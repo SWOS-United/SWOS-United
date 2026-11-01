@@ -998,12 +998,21 @@ static GameFrameResult runFrame(void)
     { extern void Perf_Begin(int); Perf_Begin(0 /* PERF_GAME */); }
     { extern void Perf_Mark(const char *label); Perf_Mark("game: the match's frame (GameLoop_Frame)"); }
 #endif
+#ifdef SWOS_DET_PROBE
+    { extern void DetProbe_FrameStart(void); DetProbe_FrameStart(); }
+#endif
     r = GameLoop_Frame();
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_End(int); Perf_End(0 /* PERF_GAME */); }
 #endif
     if (r == GAME_FRAME_MATCH_OVER || r == GAME_FRAME_QUIT)
         return r;
+#ifdef SWOS_DET_PROBE
+    if (r == GAME_FRAME_DONE || r == GAME_FRAME_HELD) {
+        extern void DetProbe_FrameEnd(void);
+        DetProbe_FrameEnd();            /* (its checksum, then the clock: src/det_probe.c) */
+    }
+#endif
 #ifdef SWOS_SDL_BUILD
     /* ... and compare the state this frame produced against the record. A
      * detour into the highlights or an instant replay deliberately skips
@@ -1024,6 +1033,9 @@ static GameFrameResult runFrame(void)
     GameLoop_EndFrame(1);
 #ifdef SWOS_SDL_BUILD
     { extern void InputLatency_Presented(void); InputLatency_Presented(); }
+#endif
+#ifdef SWOS_DET_PROBE
+    { extern void DetProbe_AfterFrame(void); DetProbe_AfterFrame(); }
 #endif
     return r;
 }
