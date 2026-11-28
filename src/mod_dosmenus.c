@@ -112,6 +112,20 @@ int DosMenus_PcLook(void)
     return !s_amigaLook && s_pc.ok;
 }
 
+/* An icon well's tint (src/menu_extras.c) on a box of menu colour `colour` in the PC look: its
+ * ramp's brightest shade. The Amiga look's -- the frame's light colour -- is no lighter than the
+ * PC's shaded boxes (a brown or red frame on gold), so there it darkened the well. 0 in the Amiga look. */
+int DosMenus_WellColour(int colour, uint8_t *r, uint8_t *g, uint8_t *b)
+{
+    if (colour < 0 || colour > 15 || !DosMenus_PcLook())
+        return 0;
+    const uint8_t *rgb = s_pc.rgb[(k_ramp[colour] + 31) & 255];
+    *r = rgb[0];
+    *g = rgb[1];
+    *b = rgb[2];
+    return 1;
+}
+
 static void init(void)
 {
     ModApi_AddHotkey(SLUG, "F5", "switches the menus between the PC's shading and the Amiga's", toggle_look);

@@ -432,7 +432,13 @@ static int32_t make_well(Extra *e, const MenuEntry *ent)
     const int32_t n = (int32_t)ent->dwHeight - 2;
     const int32_t icon = (e->rgb || e->iconIdx) && e->imagePath ? 1 : 0;
     uint8_t lr, lg, lb;
-    Platform_PaletteColour((uint8_t)_outerFrameColorsTable[(ent->bgColor & 0xF) * 2], &lr, &lg, &lb);
+    {   /* (the PC look's boxes are shaded: the well's tint there is the box's own ramp, brightest) */
+#ifdef SWOS_SDL_BUILD
+        extern int DosMenus_WellColour(int colour, uint8_t *r, uint8_t *g, uint8_t *b);
+        if (!DosMenus_WellColour(ent->bgColor & 0xF, &lr, &lg, &lb))
+#endif
+            Platform_PaletteColour((uint8_t)_outerFrameColorsTable[(ent->bgColor & 0xF) * 2], &lr, &lg, &lb);
+    }
     const uint32_t key = ((uint32_t)lr << 16 | (uint32_t)lg << 8 | lb) ^ ((uint32_t)n << 24) ^
                          (icon ? (uint32_t)(uintptr_t)(e->rgb ? (void *)e->rgb : (void *)e->iconIdx) * 2654435761u : 0) ^
                          (e->iconIdx ? palette_hash() : 0) ^      /* (its colours: the palette's) */
