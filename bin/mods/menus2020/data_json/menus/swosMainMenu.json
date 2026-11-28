@@ -81,7 +81,7 @@
           "left": 5,
           "right": -1,
           "up": 2,
-          "down": 16
+          "down": 14
         },
         {
           "op": "onselect_fire",
@@ -153,7 +153,7 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 16,
+          "right": 14,
           "up": 5,
           "down": 4
         },
@@ -190,7 +190,7 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 14,
+          "right": 16,
           "up": 3,
           "down": 11
         },
@@ -479,7 +479,7 @@
       "name": "classicCareer",
       "coords": {
         "x": 154,
-        "y": 128,
+        "y": 106,
         "w": 150,
         "h": 20
       },
@@ -492,7 +492,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 5
         },
         {
           "op": "onselect_fire",
@@ -550,7 +550,7 @@
       "name": "worldCareer",
       "coords": {
         "x": 154,
-        "y": 106,
+        "y": 128,
         "w": 150,
         "h": 20
       },
@@ -563,7 +563,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 5
+          "background_color": 4
         },
         {
           "op": "onselect_fire",
