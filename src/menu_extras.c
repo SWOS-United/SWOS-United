@@ -419,8 +419,9 @@ static void map_image(Extra *e, uint32_t hash)
 }
 
 /* An entry's icon well (MenuExtras_EntryWell): inside its frame at the left, a square as high as
- * the box less the frame, the frame's light colour over the box -- none at the top row, half at
- * the bottom -- and a .bmp icon on it. A picture of its own, shown over the finished picture with
+ * the box less the frame, the frame's light colour over the box at 45 degrees -- all of it at the
+ * bottom right corner, less towards the top left, none from the square's middle on -- and a .bmp
+ * icon on it; the same in the PC look, whose frames keep those colours. A picture of its own, shown over the finished picture with
  * its alpha, as a .png (MenuExtras_Present): drawn into the 8bpp frame, the tint's colours would
  * be the palette's nearest -- bands, not a fade. Made again when its size, colour or icon change.
  * Only on a box with a frame and a colour; 0 when there is none to show. */
@@ -432,13 +433,7 @@ static int32_t make_well(Extra *e, const MenuEntry *ent)
     const int32_t n = (int32_t)ent->dwHeight - 2;
     const int32_t icon = (e->rgb || e->iconIdx) && e->imagePath ? 1 : 0;
     uint8_t lr, lg, lb;
-    {   /* (the PC look's boxes are shaded: the well's tint there is the box's own ramp, brightest) */
-#ifdef SWOS_SDL_BUILD
-        extern int DosMenus_WellColour(int colour, uint8_t *r, uint8_t *g, uint8_t *b);
-        if (!DosMenus_WellColour(ent->bgColor & 0xF, &lr, &lg, &lb))
-#endif
-            Platform_PaletteColour((uint8_t)_outerFrameColorsTable[(ent->bgColor & 0xF) * 2], &lr, &lg, &lb);
-    }
+    Platform_PaletteColour((uint8_t)_outerFrameColorsTable[(ent->bgColor & 0xF) * 2], &lr, &lg, &lb);
     const uint32_t key = ((uint32_t)lr << 16 | (uint32_t)lg << 8 | lb) ^ ((uint32_t)n << 24) ^
                          (icon ? (uint32_t)(uintptr_t)(e->rgb ? (void *)e->rgb : (void *)e->iconIdx) * 2654435761u : 0) ^
                          (e->iconIdx ? palette_hash() : 0) ^      /* (its colours: the palette's) */
@@ -450,8 +445,11 @@ static int32_t make_well(Extra *e, const MenuEntry *ent)
         return 0;
     e->wellRgba = rgba;
     for (int32_t y = 0; y < n; y++) {
-        const uint8_t a = (uint8_t)(n > 1 ? 128 * y / (n - 1) : 0);
         for (int32_t x = 0; x < n; x++) {
+            /* at 45 degrees: all of it at the bottom right, less towards the top left, none from
+             * the square's middle on */
+            const int32_t d = x + y - (n - 1);         /* 0 on the middle's diagonal, n - 1 at the corner */
+            const uint8_t a = (uint8_t)(d <= 0 || n < 2 ? 0 : 255 * d / (n - 1));
             uint8_t *p = &rgba[((size_t)y * n + x) * 4];
             p[0] = lr; p[1] = lg; p[2] = lb; p[3] = a;
         }
