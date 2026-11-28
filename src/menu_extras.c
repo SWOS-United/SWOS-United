@@ -421,19 +421,26 @@ static void map_image(Extra *e, uint32_t hash)
 /* An entry's icon well (MenuExtras_EntryWell): inside its frame at the left, a square as high as
  * the box less the frame, the frame's light colour over the box at 45 degrees -- all of it at the
  * bottom right corner, less towards the top left, none from the square's middle on -- and a .bmp
- * icon on it; the same in the PC look, whose frames keep those colours. A picture of its own, shown over the finished picture with
+ * icon on it; in the PC look the frame's colour there (DosMenus_LineColour). A picture of its own, shown over the finished picture with
  * its alpha, as a .png (MenuExtras_Present): drawn into the 8bpp frame, the tint's colours would
  * be the palette's nearest -- bands, not a fade. Made again when its size, colour or icon change.
  * Only on a box with a frame and a colour; 0 when there is none to show. */
 static int32_t make_well(Extra *e, const MenuEntry *ent)
 {
-    extern uint8_t _outerFrameColorsTable[];
     if (ent->background != ENTRY_FRAME_AND_BACK_COLOR || !(ent->bgColor & 0xF) || ent->dwHeight < 4)
         return 0;
     const int32_t n = (int32_t)ent->dwHeight - 2;
     const int32_t icon = (e->rgb || e->iconIdx) && e->imagePath ? 1 : 0;
     uint8_t lr, lg, lb;
-    Platform_PaletteColour((uint8_t)_outerFrameColorsTable[(ent->bgColor & 0xF) * 2], &lr, &lg, &lb);
+    {   /* the frame's light colour as it is drawn: the PC look has its own numbers, and the PC menus' palette */
+        extern uint8_t MenuFrame_LightColour(uint16_t color);
+        const uint8_t light = MenuFrame_LightColour(ent->bgColor & 0xF);
+#ifdef SWOS_SDL_BUILD
+        extern int DosMenus_LineColour(int index, uint8_t *r, uint8_t *g, uint8_t *b);
+        if (!DosMenus_LineColour(light, &lr, &lg, &lb))
+#endif
+            Platform_PaletteColour(light, &lr, &lg, &lb);
+    }
     const uint32_t key = ((uint32_t)lr << 16 | (uint32_t)lg << 8 | lb) ^ ((uint32_t)n << 24) ^
                          (icon ? (uint32_t)(uintptr_t)(e->rgb ? (void *)e->rgb : (void *)e->iconIdx) * 2654435761u : 0) ^
                          (e->iconIdx ? palette_hash() : 0) ^      /* (its colours: the palette's) */

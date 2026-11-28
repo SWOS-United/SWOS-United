@@ -112,6 +112,20 @@ int DosMenus_PcLook(void)
     return !s_amigaLook && s_pc.ok;
 }
 
+/* A frame line's colour in the PC look: drawn flat, the PC menus' palette's colour of that number
+ * (frame_drawn) -- not the Amiga palette's of the same number (colour 4's frame is orange here, brown
+ * there). For what is tinted with the frame's colour: an icon well (src/menu_extras.c). 0 in the
+ * Amiga look. */
+int DosMenus_LineColour(int index, uint8_t *r, uint8_t *g, uint8_t *b)
+{
+    if (!DosMenus_PcLook())
+        return 0;
+    *r = s_pc.rgb[index & 255][0];
+    *g = s_pc.rgb[index & 255][1];
+    *b = s_pc.rgb[index & 255][2];
+    return 1;
+}
+
 static void init(void)
 {
     ModApi_AddHotkey(SLUG, "F5", "switches the menus between the PC's shading and the Amiga's", toggle_look);
