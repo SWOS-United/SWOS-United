@@ -1713,7 +1713,7 @@ void DrawMenu(void)
     enum { AGA_MENU_FG_SHIFT_BYTES = 2 };
     _menu_draw_x_offset = WIDE_MARGIN + AGA_MENU_FG_SHIFT_BYTES;
 #else
-    _menu_draw_x_offset = WIDE_MARGIN;
+    _menu_draw_x_offset = MENU_MARGIN;
 #endif
 
     BlitterCopyPanelToScreen2();

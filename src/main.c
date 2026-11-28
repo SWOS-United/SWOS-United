@@ -471,7 +471,7 @@ int Video_ApplyDisplayChange(void)
     _screen_width = w;
     _dos_view_width = w;                    /* (widescreen: the DOS view is the same picture) */
     _dos_view_height = SCREEN_HEIGHT;
-    _menu_draw_x_offset = WIDE_MARGIN;
+    _menu_draw_x_offset = MENU_MARGIN;
     Platform_ViewChanged();
     return 1;
 }
@@ -2151,7 +2151,7 @@ int main(int argc, char **argv)
     if (_sim_draw_width < SCREEN_WIDTH)        _sim_draw_width = SCREEN_WIDTH;
     if (_sim_draw_width > PITCH_VIEW_MAX_WIDTH) _sim_draw_width = PITCH_VIEW_MAX_WIDTH;
 
-    _menu_draw_x_offset = WIDE_MARGIN;
+    _menu_draw_x_offset = MENU_MARGIN;
 
     /* Arm the replay rig before the bootstrap: SWOS.c enters it in place of
      * the front-end loop once the game data is loaded. Parsing here means a

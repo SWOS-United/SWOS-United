@@ -103,7 +103,7 @@ int32_t ModApi_IsPlayMatchMenu(void)
 int32_t ModApi_MenuMargin(void)
 {
 #ifdef SWOS_SDL_BUILD
-    return (int32_t)WIDE_MARGIN;
+    return (int32_t)MENU_MARGIN;
 #else
     return 0;
 #endif

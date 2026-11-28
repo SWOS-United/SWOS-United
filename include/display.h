@@ -662,6 +662,17 @@ extern int32_t _sim_draw_width;
  * background and the in-match pitch stay at offset 0). 0 / WIDE_MARGIN=0 on Amiga. */
 #define WIDE_MARGIN                     ((_screen_width - SCREEN_WIDTH) / 2)
 extern int _menu_draw_x_offset;
+/* The menus' own margin. A menu's entries start 24 px in (ReadMenuEntry's + 24) and its layouts are
+ * 304 wide: 24..328 of the 336, their middle at 176 -- the middle of the 320 columns an Amiga shows,
+ * 8 px right of the picture's, where the backdrop and the intro's pictures are centred. On a wide
+ * screen the menus go those 8 px left, onto the picture's middle; in 4:3 they stay (a menu may
+ * draw from the picture's left edge: nothing to give). */
+#ifdef SWOS_SDL_BUILD
+extern int _menuCentreShift;            /* 8 (swos_globals.c) */
+#define MENU_MARGIN                     (WIDE_MARGIN - (WIDE_MARGIN < _menuCentreShift ? WIDE_MARGIN : _menuCentreShift))
+#else
+#define MENU_MARGIN                     WIDE_MARGIN
+#endif
 
 /* In-match HUD box: the score panel at the bottom and the controlled-player
  * name + clock at the top-left span the DISPLAY rather than the 336-wide

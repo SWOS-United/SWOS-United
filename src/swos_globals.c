@@ -131,6 +131,9 @@ int32_t _sim_draw_width  = SCREEN_WIDTH;
 /* Per-draw X shift for centering 336-wide menu content in a widescreen frame. Set to
  * WIDE_MARGIN only around the menu entry-draw loop; 0 everywhere else (and on Amiga). */
 int _menu_draw_x_offset = 0;
+#ifdef SWOS_SDL_BUILD
+int _menuCentreShift = 8;       /* (display.h MENU_MARGIN) */
+#endif
 /* These store live pointers to frontbuffer memory. On 32-bit they
  * are word-sized for layout compatibility with the Amiga port (where
  * the asm reads them as long words). On 64-bit they must be wide

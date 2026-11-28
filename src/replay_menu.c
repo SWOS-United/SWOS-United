@@ -143,7 +143,7 @@ void ReplayExitMenuAfterFriendly(void)
      * own frontbuffer position) is centred. Restored before returning. WIDE_MARGIN is 0 on
      * Amiga / non-widescreen, so this is a no-op there. */
     int saved_x_offset = _menu_draw_x_offset;
-    _menu_draw_x_offset = WIDE_MARGIN;
+    _menu_draw_x_offset = MENU_MARGIN;
 
     /* Load menu background image. On Amiga, LoadFileEx writes bitplane
      * data directly into frontbufferMaskBuffer (which is bitplane-format
