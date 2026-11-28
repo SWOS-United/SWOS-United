@@ -38,6 +38,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "../third_party/stb_image/stb_image.h"
 
@@ -420,7 +421,8 @@ static void map_image(Extra *e, uint32_t hash)
 
 /* An entry's icon well (MenuExtras_EntryWell): inside its frame at the left, a square as high as
  * the box less the frame, the frame's light colour over the box at 45 degrees -- all of it at the
- * bottom right corner, less towards the top left, none from the square's middle on -- and a .bmp
+ * bottom right corner, less towards the top left, none from the square's middle on, with a round
+ * gap about the middle -- and a .bmp
  * icon on it; in the PC look the frame's colour there (DosMenus_LineColour). A picture of its own, shown over the finished picture with
  * its alpha, as a .png (MenuExtras_Present): drawn into the 8bpp frame, the tint's colours would
  * be the palette's nearest -- bands, not a fade. Made again when its size, colour or icon change.
@@ -454,9 +456,13 @@ static int32_t make_well(Extra *e, const MenuEntry *ent)
     for (int32_t y = 0; y < n; y++) {
         for (int32_t x = 0; x < n; x++) {
             /* at 45 degrees: all of it at the bottom right, less towards the top left, none from
-             * the square's middle on */
+             * the square's middle on -- and a round gap about the middle, where the icon stands:
+             * none at the centre, all of it from the edges' middles out */
             const int32_t d = x + y - (n - 1);         /* 0 on the middle's diagonal, n - 1 at the corner */
-            const uint8_t a = (uint8_t)(d <= 0 || n < 2 ? 0 : 255 * d / (n - 1));
+            const float c = (float)(n - 1) / 2.0f;
+            const float dist = sqrtf(((float)x - c) * ((float)x - c) + ((float)y - c) * ((float)y - c));
+            const float gap = c > 0.0f && dist < c ? dist / c : 1.0f;
+            const uint8_t a = (uint8_t)(d <= 0 || n < 2 ? 0 : (float)(255 * d / (n - 1)) * gap);
             uint8_t *p = &rgba[((size_t)y * n + x) * 4];
             p[0] = lr; p[1] = lg; p[2] = lb; p[3] = a;
         }
