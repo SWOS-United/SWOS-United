@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "career_teams.h"   /* RetiredRows_Name */
 #include "team_colors.h"
 #include "squad_extras.h"
 #include "long_bench.h"
@@ -2252,8 +2253,8 @@ void OptionsMenuBeforeDraw(void)
     }
     {   /* The rows in three blocks, a gap between them (Redhair, 2026-11-27): the original's six
          * settings as the Amiga has them; SWOS United's own (LANGUAGE, GAMEPLAY, WORLD); and what
-         * opens more -- SETTINGS' pages, MODS' page, the SETUP program --, their buttons green
-         * (colour 14), the settings here blue as ever. Each row's label and value, top down; the
+         * opens more -- SETTINGS' pages, MODS' page, the SETUP program --, in colours of their
+         * own (colour 11; SETUP warns itself that the game closes), the settings blue. Each row's label and value, top down; the
          * cursor steps through the ones shown, then EXIT. */
         enum { kTop = 25, kStep = 12, kGap = 4 };   /* (below the title: the blocks between it and EXIT) */
         static const int8_t k_rows[][2] = {
@@ -2281,9 +2282,9 @@ void OptionsMenuBeforeDraw(void)
         }
         _menuEntries[prev].downEntry = 19;              /* EXIT */
         _menuEntries[19].upEntry = (int8_t)prev;
-        _menuEntries[16].bgColor = (uint16_t)((_menuEntries[16].bgColor & 0xF0) | 14);
-        _menuEntries[24].bgColor = (uint16_t)((_menuEntries[24].bgColor & 0xF0) | 14);
-        _menuEntries[28].bgColor = (uint16_t)((_menuEntries[28].bgColor & 0xF0) | 14);
+        _menuEntries[16].bgColor = (uint16_t)((_menuEntries[16].bgColor & 0xF0) | 11);    /* SETTINGS, MODS, SETUP: 11 */
+        _menuEntries[24].bgColor = (uint16_t)((_menuEntries[24].bgColor & 0xF0) | 11);
+        _menuEntries[28].bgColor = (uint16_t)((_menuEntries[28].bgColor & 0xF0) | 11);
     }
 #else
     /* WORLD (21/22), MODS (23/24) and LANGUAGE (25/26) are SDL only: the Amiga's world and mods
@@ -2863,9 +2864,6 @@ void ModesMenuSelected(void)
 
 void SWOSMainMenuInit(void)
 {
-#ifdef SWOS_SDL_BUILD
-    { extern void ModMatch_SelfTest(void); ModMatch_SelfTest(); }   /* (SWOS_MOD_MATCH_TEST) */
-#endif
     CommonMenuExit();
 }
 
@@ -8123,6 +8121,11 @@ pastTeamLoad:
                 namePtr = (uint8_t *)nameTbl[_currentDivisionIndex * 2 + 1];
             }
 
+            if (a6[7] == 0xFF) {                 /* (a retired row: its own contest's name, career_teams.c) */
+                const char *rn = RetiredRows_Name((uint8_t)slotType, a6[1], 1);
+                if (rn)
+                    namePtr = (uint8_t *)rn;
+            }
             a5->fg = (uintptr_t)CalLabel_Fit(namePtr, s_calLabel[d0], (int32_t)sizeof s_calLabel[d0]);
             a5->isInvisible = 0;
             a5++; /* next entry */
@@ -8135,9 +8138,19 @@ pastTeamLoad:
             /* --- Cup-style header (single line comp name + round info) --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
             char **nameTbl = comp_name_table((Competition *)compInfo);
+            if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */
+                char *const *sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
+                if (sc)
+                    nameTbl = (char **)sc;
+            }
             if (nameTbl)
                 namePtr = (uint8_t *)nameTbl[1];
 
+            if (a6[7] == 0xFF) {                 /* (a retired row: its own contest's name, career_teams.c) */
+                const char *rn = RetiredRows_Name((uint8_t)slotType, a6[1], 1);
+                if (rn)
+                    namePtr = (uint8_t *)rn;
+            }
             a5->fg = (uintptr_t)CalLabel_Fit(namePtr, s_calLabel[d0], (int32_t)sizeof s_calLabel[d0]);
 
             /* Height check depends on whether a4 == a6 */
@@ -8209,9 +8222,19 @@ pastTeamLoad:
             /* --- Default (slotVal >= 2) header: same as cup but different path --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
             char **nameTbl = comp_name_table((Competition *)compInfo);
+            if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */
+                char *const *sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
+                if (sc)
+                    nameTbl = (char **)sc;
+            }
             if (nameTbl)
                 namePtr = (uint8_t *)nameTbl[1];
 
+            if (a6[7] == 0xFF) {                 /* (a retired row: its own contest's name, career_teams.c) */
+                const char *rn = RetiredRows_Name((uint8_t)slotType, a6[1], 1);
+                if (rn)
+                    namePtr = (uint8_t *)rn;
+            }
             a5->fg = (uintptr_t)CalLabel_Fit(namePtr, s_calLabel[d0], (int32_t)sizeof s_calLabel[d0]);
 
             /* Height check */
