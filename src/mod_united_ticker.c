@@ -18,7 +18,9 @@
  * downloaded from sensiblesoccer.de (a text line, then its link, a pair per item); here the
  * game fetches it itself, once a run, in the background (Https_RequestAsync), and keeps it as
  * that JSON in the save folder -- never the .txt (docs/SWOS2020_MODS.md: "json is our format for
- * data"). Setting "speed": slow / normal / fast.
+ * data"). Setting "speed": off / slow / normal / fast (OPTIONS -> GENERAL: NEWS TICKER). Off: no
+ * line on the main menu; the news is still fetched, for EXTRAS' lists (TIPS AND REVIEWS, STREAMS
+ * AND VIDEOS).
  */
 #include "mod_api.h"
 
@@ -249,6 +251,10 @@ static void ticker_menu_drawn(void)
         load();
     if (!s_count)
         return;
+    if (!strcmp(ModApi_Setting(SLUG, "speed", "normal"), "off")) {
+        s_seenAt = 0;       /* (no line: ticker_frame_drawn) */
+        return;
+    }
     ModApi_MenuEntryRect(entry, &s_bx, &s_by, &s_bw, &s_bh);
     if (s_bw <= 0 || s_bh <= 0)
         return;
