@@ -18,7 +18,8 @@
  * downloaded from sensiblesoccer.de (a text line, then its link, a pair per item); here the
  * game fetches it itself, once a run, in the background (Https_RequestAsync), and keeps it as
  * that JSON in the save folder -- never the .txt (docs/SWOS2020_MODS.md: "json is our format for
- * data"). Setting "speed": off / slow / normal / fast (OPTIONS -> GENERAL: NEWS TICKER). Off: no
+ * data"). Setting "speed": off / slow / normal / fast -- slow the default; OPTIONS -> GENERAL's NEWS
+ * TICKER is ON (slow) / OFF, as SWOS 2020's, the faster two the ini's alone. Off: no
  * line on the main menu; the news is still fetched, for EXTRAS' lists (TIPS AND REVIEWS, STREAMS
  * AND VIDEOS).
  */
@@ -231,8 +232,8 @@ static int32_t     s_bx, s_by, s_bw, s_bh;
 
 static int32_t px_per_sec(void)
 {
-    const char *speed = ModApi_Setting(SLUG, "speed", "normal");
-    return !strcmp(speed, "slow") ? 30 : !strcmp(speed, "fast") ? 90 : 50;
+    const char *speed = ModApi_Setting(SLUG, "speed", "slow");     /* (slow: SWOS 2020's pace, the default) */
+    return !strcmp(speed, "normal") ? 50 : !strcmp(speed, "fast") ? 90 : 30;
 }
 
 /* Each menu frame: the news, the item's picture when it changes, the box painted back. */
@@ -251,7 +252,7 @@ static void ticker_menu_drawn(void)
         load();
     if (!s_count)
         return;
-    if (!strcmp(ModApi_Setting(SLUG, "speed", "normal"), "off")) {
+    if (!strcmp(ModApi_Setting(SLUG, "speed", "slow"), "off")) {
         s_seenAt = 0;       /* (no line: ticker_frame_drawn) */
         return;
     }

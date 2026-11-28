@@ -632,31 +632,24 @@ static void pointer_change(int32_t dir)
     save();
 }
 
-/* NEWS TICKER: [mod.ticker] speed -- off | slow | normal | fast. SWOS United's news line on the main
- * menu (src/mod_united_ticker.c), a static mod there (never in OPTIONS -> MODS): its switch is here. */
-static const char *const k_tickerSpeeds[4] = { "off", "slow", "normal", "fast" };
-static int32_t ticker_speed(void)
+/* NEWS TICKER: ON / OFF, as SWOS 2020's -- [mod.ticker] speed = slow | off (normal and fast, the ini's
+ * alone, show as ON). SWOS United's news line on the main menu (src/mod_united_ticker.c), a static
+ * mod there (never in OPTIONS -> MODS): its switch is here. */
+static int32_t ticker_on(void)
 {
     extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-    const char *v = ModApi_Setting("ticker", "speed", "normal");
-    for (int32_t i = 0; i < 4; i++)
-        if (strcmp(v, k_tickerSpeeds[i]) == 0)
-            return i;
-    return 2;
+    return strcmp(ModApi_Setting("ticker", "speed", "slow"), "off") != 0;
 }
-static void ticker_show(char *o, int32_t c)
-{
-    static const char *const k[4] = { "OFF", "SLOW", "NORMAL", "FAST" };
-    snprintf(o, (size_t)c, "%s", k[ticker_speed()]);
-}
+static void ticker_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(ticker_on())); }
 static void ticker_change(int32_t dir)
 {
     extern int32_t ModApi_SetSetting(const char *slug, const char *key, const char *value);
     extern int32_t Mods_IsOn(const char *slug);
-    const int32_t next = step(ticker_speed(), dir, 4);
-    ModApi_SetSetting("ticker", "speed", k_tickerSpeeds[next]);
+    const int32_t on = !ticker_on();
+    (void)dir;
+    ModApi_SetSetting("ticker", "speed", on ? "slow" : "off");
     note(!Mods_IsOn("ticker") ? "THIS GAME HAS NO NEWS TICKER"
-         : next == 0 ? "NO NEWS LINE ON THE MAIN MENU" : "THE NEWS LINE ON THE MAIN MENU");
+         : on ? "THE NEWS LINE ON THE MAIN MENU" : "NO NEWS LINE ON THE MAIN MENU");
 }
 
 static const Row k_controlRows[] = {
@@ -1574,7 +1567,7 @@ static const Row k_generalRows[] = {
     { "FRAME INFO OVERLAY",      overlay_show,  overlay_change },
     { "MOUSE POINTER",           pointer_show,  pointer_change },   /* (APPEARANCE's till 2026-11-25: MENU LOGO took its row) */
     { "MENU CURSOR",             cursor_show,   cursor_change },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
-    { "NEWS TICKER",             ticker_show,   ticker_change },    /* (2026-11-28: off, or its speed) */
+    { "NEWS TICKER",             ticker_show,   ticker_change },    /* (2026-11-28) */
 };
 static const Page k_generalPage = { "GENERAL OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
 _Static_assert(sizeof k_generalRows / sizeof k_generalRows[0] <= kRows, "a settings page holds kRows rows at most");

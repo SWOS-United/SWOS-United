@@ -323,7 +323,7 @@ nothing is asked.
 | Resolution | `[video] resolution = auto \| WxH` | VIDEO: PICTURE SHAPE (ORIGINAL = widescreen false; AUTO, 4:3, 16:10, 16:9, 21:9, 32:9) | the render's SHAPE, not its size; from one shape to another taken at once (FILL STRETCH: the window's shape) |
 | Auto centering | `[video] auto_centering` | VIDEO: AUTO CENTERING | a window resized, maximized or moved goes back to the middle of the display it is on (SWOS 2020's controls.cpp); windowed only |
 | Show FPS | `[video] show_fps` | VIDEO: SHOW FPS | the frames presented a second, top right, drawn over the picture (`src/fps_overlay.c`), never into the game's frame |
-| News ticker | `[mod.ticker] speed = off \| slow \| normal \| fast` | GENERAL: NEWS TICKER | SWOS United's news line on the main menu; off hides it (EXTRAS' news lists stay) |
+| News ticker | `[mod.ticker] speed = off \| slow \| normal \| fast` | GENERAL: NEWS TICKER (ON = slow, the default; OFF) | SWOS United's news line on the main menu; off hides it (EXTRAS' news lists stay); normal and fast in the ini only |
 | Mouse cursor | `[input] mouse_cursor = system \| workbench2 \| workbench1` | GENERAL: MOUSE POINTER | SWOS 2020's `cursor1.bmp` / `cursor2.bmp` as the launcher numbered them, as pixel maps in `src/mouse_cursors.c` |
 | Menu logo | `[mod.menus2020] logo = pixel \| hd` | APPEARANCE: MENU LOGO | the main menu's logo as its pixels, or drawn smooth at the window's resolution from `logo_hd.png` (`menu_extras.c`, `ModApi_SetMenuImageHD`) |
 | Menu button icons | `[mod.menus2020] icons = on \| off` | APPEARANCE: MENU BUTTON ICONS | the buttons' icons (the main menu's, the online gameplay style buttons'), each in an icon well at the button's left (`menu_extras.c`), or none: the text centred in the whole button |
