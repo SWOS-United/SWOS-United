@@ -221,13 +221,19 @@ static void load(void)
 
 /* ---- the line, gliding ----
  * The text is made into a picture once an item (ModApi_TextImage: the game's own font) and drawn
- * over the box through gfx.h each frame the window shows -- at a fractional place, clipped to the
- * box to the pixel -- so it glides at the window's resolution and refresh rate, not the game's
- * whole pixels at the menu's pace. Its place comes from the time since the item started, never
- * from adding up steps. The menu frame keeps the box painted back (the line is not in the frame). */
+ * over the box through gfx.h each frame the window shows, clipped to the box to the pixel. It moves
+ * as SWOS 2020's did (showNewsStr: ox-- a frame): the same whole number of the WINDOW's pixels every
+ * frame shown -- the number nearest its pace at the rate the frames come, chosen once an item. Its
+ * place from the clock instead (until 2026-11-28) gave steps of unequal size, frame to frame: the
+ * frames do not come at even times, and the picture's pixels are drawn unsmoothed -- it shimmered.
+ * The menu frame keeps the box painted back (the line is not in the frame). */
 static GfxTexture *s_tex;
 static int32_t     s_texW, s_texH, s_texItem = -1;
 static uint32_t    s_start, s_seenAt;
+static float       s_off;              /* how far the line has come, in the picture's pixels */
+static float       s_step;             /* ... a frame shown (0: to be chosen, at the item's first) */
+static uint32_t    s_frameAt;          /* the last frame shown */
+static float       s_frameMs = 20.0f;  /* the frames' time apart, averaged */
 static int32_t     s_bx, s_by, s_bw, s_bh;
 
 static int32_t px_per_sec(void)
@@ -259,9 +265,11 @@ static void ticker_menu_drawn(void)
     ModApi_MenuEntryRect(entry, &s_bx, &s_by, &s_bw, &s_bh);
     if (s_bw <= 0 || s_bh <= 0)
         return;
-    if (s_item < 0 || (s_tex && (float)(now - s_start) * (float)px_per_sec() / 1000.0f > (float)(s_bw + s_texW))) {
+    if (s_item < 0 || (s_tex && s_off > (float)(s_bw + s_texW))) {
         s_item = (int32_t)(next_random() % (uint32_t)s_count);     /* the first, or the last gone off */
         s_start = now;
+        s_off = 0.0f;
+        s_step = 0.0f;
     }
     if (s_texItem != s_item) {
         int32_t w = 0, h = 0;
@@ -278,6 +286,8 @@ static void ticker_menu_drawn(void)
         }
         s_texItem = s_item;
         s_start = now;
+        s_off = 0.0f;
+        s_step = 0.0f;
     }
     ModApi_RestoreMenuBackground(s_bx, s_by, s_bw, s_bh);
     s_seenAt = now ? now : 1;
@@ -290,7 +300,24 @@ static void ticker_frame_drawn(void)
     const uint32_t now = ModApi_Ticks();
     if (!s_tex || !s_seenAt || now - s_seenAt > 150 || !ModApi_InMenus())
         return;                             /* (the ticker's menu is not the one shown) */
-    const float offset = (float)(now - s_start) * (float)px_per_sec() / 1000.0f;
+    {   /* this frame's step: a whole number of the window's pixels, the same all through the item */
+        float px = 0, py = 0, pw = 0, ph = 0;
+        int32_t sw = 0, sh = 0;
+        const uint32_t gap = now - s_frameAt;
+        Gfx_PictureRect(&px, &py, &pw, &ph);
+        ModApi_ScreenSize(&sw, &sh);
+        const float scale = sw > 0 && pw > 0.0f ? pw / (float)sw : 1.0f;    /* window pixels a picture pixel */
+        if (s_frameAt && gap > 0 && gap < 100)
+            s_frameMs += ((float)gap - s_frameMs) * 0.05f;
+        s_frameAt = now;
+        if (s_step <= 0.0f) {
+            int32_t n = (int32_t)((float)px_per_sec() * scale * s_frameMs / 1000.0f + 0.5f);
+            s_step = (float)(n < 1 ? 1 : n) / scale;
+        }
+        if (gap < 100)                      /* (come back to after another screen: from where it was) */
+            s_off += s_step;
+    }
+    const float offset = s_off;
     const float boxL = (float)(s_bx + _menu_draw_x_offset), boxR = boxL + (float)s_bw;
     float x0 = boxR - offset, x1 = x0 + (float)s_texW;
     float u0 = 0.0f, u1 = 1.0f;
