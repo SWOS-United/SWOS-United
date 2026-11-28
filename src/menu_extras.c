@@ -462,7 +462,12 @@ static int32_t make_well(Extra *e, const MenuEntry *ent)
             const float c = (float)(n - 1) / 2.0f;
             const float dist = sqrtf(((float)x - c) * ((float)x - c) + ((float)y - c) * ((float)y - c));
             const float gap = c > 0.0f && dist < c ? dist / c : 1.0f;
-            const uint8_t a = (uint8_t)(d <= 0 || n < 2 ? 0 : (float)(255 * d / (n - 1)) * gap);
+            /* ... in five steps, dithered between them (Bayer 4 x 4): a pattern, not a smooth fade */
+            static const uint8_t k_bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+            const float v = d <= 0 || n < 2 ? 0.0f : (float)d / (float)(n - 1) * gap;
+            const float q = v * 4.0f, t = ((float)k_bayer[y & 3][x & 3] + 0.5f) / 16.0f;
+            const int32_t lo = (int32_t)q;
+            const uint8_t a = (uint8_t)((lo + (q - (float)lo > t ? 1 : 0)) * 255 / 4);
             uint8_t *p = &rgba[((size_t)y * n + x) * 4];
             p[0] = lr; p[1] = lg; p[2] = lb; p[3] = a;
         }
