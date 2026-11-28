@@ -37,14 +37,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 5
+          "background_color": 14
         },
         {
           "op": "nav",
           "left": -1,
-          "right": 3,
+          "right": 2,
           "up": -1,
-          "down": 1
+          "down": 5
         },
         {
           "op": "onselect_fire",
@@ -60,7 +60,7 @@
       "kind": "entry",
       "name": "practice",
       "coords": {
-        "x": 0,
+        "x": 154,
         "y": 84,
         "w": 150,
         "h": 20
@@ -78,10 +78,10 @@
         },
         {
           "op": "nav",
-          "left": -1,
-          "right": 4,
-          "up": 0,
-          "down": 2
+          "left": 5,
+          "right": -1,
+          "up": 2,
+          "down": 16
         },
         {
           "op": "onselect_fire",
@@ -97,8 +97,8 @@
       "kind": "entry",
       "name": "replays",
       "coords": {
-        "x": 0,
-        "y": 106,
+        "x": 154,
+        "y": 62,
         "w": 150,
         "h": 20
       },
@@ -115,10 +115,10 @@
         },
         {
           "op": "nav",
-          "left": -1,
-          "right": 5,
-          "up": 1,
-          "down": 11
+          "left": 0,
+          "right": -1,
+          "up": -1,
+          "down": 1
         },
         {
           "op": "onselect_fire",
@@ -134,8 +134,8 @@
       "kind": "entry",
       "name": "options",
       "coords": {
-        "x": 154,
-        "y": 62,
+        "x": 0,
+        "y": 106,
         "w": 150,
         "h": 20
       },
@@ -148,13 +148,13 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 8
         },
         {
           "op": "nav",
-          "left": 0,
-          "right": -1,
-          "up": -1,
+          "left": -1,
+          "right": 16,
+          "up": 5,
           "down": 4
         },
         {
@@ -171,8 +171,8 @@
       "kind": "entry",
       "name": "editing",
       "coords": {
-        "x": 154,
-        "y": 84,
+        "x": 0,
+        "y": 128,
         "w": 150,
         "h": 20
       },
@@ -185,14 +185,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 3
         },
         {
           "op": "nav",
-          "left": 1,
-          "right": -1,
+          "left": -1,
+          "right": 14,
           "up": 3,
-          "down": 5
+          "down": 11
         },
         {
           "op": "onselect_fire",
@@ -208,8 +208,8 @@
       "kind": "entry",
       "name": "extras",
       "coords": {
-        "x": 154,
-        "y": 106,
+        "x": 0,
+        "y": 84,
         "w": 150,
         "h": 20
       },
@@ -226,10 +226,10 @@
         },
         {
           "op": "nav",
-          "left": 2,
-          "right": -1,
-          "up": 4,
-          "down": 11
+          "left": -1,
+          "right": 1,
+          "up": 0,
+          "down": 3
         },
         {
           "op": "onselect_fire",
@@ -386,7 +386,7 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 2,
+          "up": 4,
           "down": 12
         },
         {
@@ -478,7 +478,7 @@
       "kind": "entry",
       "name": "classicCareer",
       "coords": {
-        "x": 0,
+        "x": 154,
         "y": 128,
         "w": 150,
         "h": 20
@@ -550,7 +550,7 @@
       "name": "worldCareer",
       "coords": {
         "x": 154,
-        "y": 128,
+        "y": 106,
         "w": 150,
         "h": 20
       },

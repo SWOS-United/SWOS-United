@@ -190,8 +190,11 @@ static void main_refresh(void)
     show(Main_worldCareer, 1);
     world_button();
     icons_as_chosen();
-    nav(Main_classicCareer, -1, Main_worldCareer, Main_practice, contest ? Main_continue : Main_load);
-    nav(Main_worldCareer, Main_classicCareer, -1, Main_replays, contest ? Main_continue : Main_load);
+    /* The columns (2026-11-28), as the original's: the tools on the left -- MULTIPLAYER, REPLAYS,
+     * OPTIONS, EXTRAS -- and the play on the right: PRACTICE, COMPETE, WORLD CAREER, CLASSIC CAREER. */
+    nav(Main_worldCareer, Main_options, -1, Main_compete, Main_classicCareer);
+    nav(Main_classicCareer, Main_extras, -1, Main_worldCareer, contest ? Main_continue : Main_load);
+    nav(Main_extras, -1, Main_classicCareer, Main_options, contest ? Main_continue : Main_load);
     if (s_runState >= 1 && s_runState <= 3)     /* (unpacked again mid-run: no picture until they settle) */
         ModApi_SetMenuImage(Main_credits, NULL);
     s_liveShown = -2;                   /* (unpacked again: the JSON's idle picture) */
@@ -217,15 +220,15 @@ static void main_refresh(void)
         }
     }
 #ifdef SWOS_NETPLAY
-    nav(Main_multi, -1, Main_options, Main_liveCast, Main_compete);
+    nav(Main_multi, -1, Main_practice, Main_liveCast, Main_replays);
 #else
-    /* No online play in this build: MULTIPLAYER and LIVE CAST go, COMPETE is the top. */
+    /* No online play in this build: MULTIPLAYER and LIVE CAST go, REPLAYS is the left column's top. */
     show(Main_multi, 0);
     show(Main_liveCast, 0);
-    nav(Main_compete, -1, Main_extras, -1, Main_practice);
-    nav(Main_options, Main_compete, -1, -1, Main_extras);
+    nav(Main_replays, -1, Main_compete, -1, Main_options);
+    nav(Main_practice, Main_replays, -1, -1, Main_compete);
     if (ModApi_MenuCurrentEntry() == Main_multi)
-        SetCurrentEntry(Main_compete);
+        SetCurrentEntry(Main_replays);
 #endif
 
     if (!s_loadKnown && contest) {      /* (CommonMenuExit has not moved it) */
@@ -238,9 +241,7 @@ static void main_refresh(void)
             load->x = s_loadX;
             load->y = s_loadY;
         }
-        nav(Main_practice, -1, Main_replays, Main_compete, Main_classicCareer);
-        nav(Main_replays, Main_practice, -1, Main_extras, Main_worldCareer);
-        nav(Main_continue, -1, -1, Main_classicCareer, Main_save);
+        nav(Main_continue, -1, -1, Main_extras, Main_save);
         nav(Main_save, Main_quit, Main_load, Main_continue, -1);
         nav(Main_load, Main_save, Main_credits, Main_continue, -1);
         nav(Main_quit, -1, Main_save, Main_continue, -1);
@@ -253,11 +254,9 @@ static void main_refresh(void)
         }
         load->x = (uint16_t)(cont->x + (cont->dwWidth - load->dwWidth) / 2);
         load->y = cont->y;
-        nav(Main_practice, -1, Main_replays, Main_compete, Main_classicCareer);
-        nav(Main_replays, Main_practice, -1, Main_extras, Main_worldCareer);
-        nav(Main_load, Main_quit, Main_credits, Main_classicCareer, -1);
-        nav(Main_quit, -1, Main_load, Main_classicCareer, -1);
-        nav(Main_credits, Main_load, -1, Main_worldCareer, -1);
+        nav(Main_load, Main_quit, Main_credits, Main_extras, -1);
+        nav(Main_quit, -1, Main_load, Main_extras, -1);
+        nav(Main_credits, Main_load, -1, Main_classicCareer, -1);
     }
 }
 
