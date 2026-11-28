@@ -914,11 +914,12 @@ static int32_t fork_host_style_layout(void)
         panel->dwHeight = (uint16_t)(panel->dwHeight / 2);
         line->y = (uint16_t)(panel->y + ((int32_t)panel->dwHeight - (int32_t)line->dwHeight) / 2);
         below = panel->y + panel->dwHeight;
-        top = below + (exitTop - below - (20 + 16 + 20 + 16 + 20)) / 2;
+        const int32_t xbox = Gameplay_Offered(GAMEPLAY_XBOX);   /* (not offered: dos_mode.h -- two buttons) */
+        top = below + (exitTop - below - (xbox ? 20 + 16 + 20 + 16 + 20 : 20 + 16 + 20)) / 2;
         set_entry(HostGameMessageMenu_button1, "AMIGA", 1, kGreen);          /* (rankingsMenu's) */
         set_entry(HostGameMessageMenu_button2, "PC DOS", 1, kGreen);
         set_entry(HostGameMessageMenu_button3, "XBOX", 1, kGreen);           /* (SWOS 2020's third style) */
-        set_visible(HostGameMessageMenu_button3, 1);
+        set_visible(HostGameMessageMenu_button3, xbox);
         b1->dwWidth = b2->dwWidth = b3->dwWidth = 125;
         b1->dwHeight = b2->dwHeight = b3->dwHeight = 20;
         b1->x = b2->x = b3->x = (uint16_t)(centre - 125 / 2);
@@ -926,9 +927,10 @@ static int32_t fork_host_style_layout(void)
         b2->y = (uint16_t)(top + 36);
         b3->y = (uint16_t)(top + 72);
         style_button_icons();
-        lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1, HostGameMessageMenu_button3);
+        lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1,
+                  xbox ? HostGameMessageMenu_button3 : HostGameMessageMenu_exit);
         lobby_nav(HostGameMessageMenu_button3, -1, -1, HostGameMessageMenu_button2, HostGameMessageMenu_exit);
-        lobby_nav(HostGameMessageMenu_exit, -1, -1, HostGameMessageMenu_button3, -1);
+        lobby_nav(HostGameMessageMenu_exit, -1, -1, xbox ? HostGameMessageMenu_button3 : HostGameMessageMenu_button2, -1);
     }
     return 1;
 }

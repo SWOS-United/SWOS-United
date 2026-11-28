@@ -1109,7 +1109,10 @@ static void style_show(char *o, int32_t c)
 static void style_change(int32_t dir)
 {
     extern void GameplayStyle_Set(int style, int persist);  /* OPTIONS' GAMEPLAY row (menus.c) */
-    GameplayStyle_Set(step(_gGameplayStyle, dir, GAMEPLAY_STYLES), 1);
+    int32_t next = step(_gGameplayStyle, dir, GAMEPLAY_STYLES);
+    while (!Gameplay_Offered(next))     /* (XBOX and AMIGA 60 are not offered: dos_mode.h) */
+        next = step(next, dir, GAMEPLAY_STYLES);
+    GameplayStyle_Set(next, 1);
 }
 
 static void viewer_apply(void)

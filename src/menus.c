@@ -2700,7 +2700,10 @@ void ChangeGameplayStyle(MenuEntry *entry)
 {
 #ifdef SWOS_SDL_BUILD
     /* The switch, the view and SWOS.ini: GameplayStyle_Set. */
-    GameplayStyle_Set((_gGameplayStyle + 1) % GAMEPLAY_STYLES, 1);
+    int next = (_gGameplayStyle + 1) % GAMEPLAY_STYLES;
+    while (!Gameplay_Offered(next))     /* (XBOX and AMIGA 60 are not offered: dos_mode.h) */
+        next = (next + 1) % GAMEPLAY_STYLES;
+    GameplayStyle_Set(next, 1);
 #else
     extern void ApplyGameStyle(void);
 

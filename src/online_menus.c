@@ -1024,12 +1024,18 @@ static void hostGameMessageMenu_OnInit(void)
         set_text(HostGameMessageMenu_message3, "");
         set_entry(HostGameMessageMenu_button1, "AMIGA (50FPS)", 1, kLightBrownWithRedFrame);
         set_entry(HostGameMessageMenu_button2, "PC (70FPS)", 1, kLightBrownWithRedFrame);
-        /* The third, OpenSWOS's own (scripts/import_swos2020_menus.py EXTRA_ENTRIES). */
-        set_entry(HostGameMessageMenu_button3, "XBOX (60FPS)", 1, kLightBrownWithRedFrame);
-        set_visible(HostGameMessageMenu_button3, 1);
-        lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1, HostGameMessageMenu_button3);
-        lobby_nav(HostGameMessageMenu_button3, -1, -1, HostGameMessageMenu_button2, HostGameMessageMenu_exit);
-        lobby_nav(HostGameMessageMenu_exit, -1, -1, HostGameMessageMenu_button3, -1);
+        if (Gameplay_Offered(GAMEPLAY_XBOX)) {
+            /* The third, OpenSWOS's own (scripts/import_swos2020_menus.py EXTRA_ENTRIES). */
+            set_entry(HostGameMessageMenu_button3, "XBOX (60FPS)", 1, kLightBrownWithRedFrame);
+            set_visible(HostGameMessageMenu_button3, 1);
+            lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1, HostGameMessageMenu_button3);
+            lobby_nav(HostGameMessageMenu_button3, -1, -1, HostGameMessageMenu_button2, HostGameMessageMenu_exit);
+            lobby_nav(HostGameMessageMenu_exit, -1, -1, HostGameMessageMenu_button3, -1);
+        } else {                        /* (XBOX is not offered: dos_mode.h) */
+            set_visible(HostGameMessageMenu_button3, 0);
+            lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1, HostGameMessageMenu_exit);
+            lobby_nav(HostGameMessageMenu_exit, -1, -1, HostGameMessageMenu_button2, -1);
+        }
         set_text(HostGameMessageMenu_exit,     "EXIT");
         return;
     }
@@ -1093,7 +1099,7 @@ static void hostGameMessageMenu_button2_OnSelect(void)   /* REFUSE */
 
 static void hostGameMessageMenu_button3_OnSelect(void)   /* only for the style question */
 {
-    if (s_askStyle)
+    if (s_askStyle && Gameplay_Offered(GAMEPLAY_XBOX))
         host_in_style(GAMEPLAY_XBOX);
 }
 

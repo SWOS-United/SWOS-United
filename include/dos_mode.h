@@ -30,6 +30,14 @@
  * The Amiga build plays AMIGA, DOS and MOON: it has no 60 Hz tick. */
 enum { GAMEPLAY_AMIGA = 0, GAMEPLAY_DOS = 1, GAMEPLAY_XBOX = 2, GAMEPLAY_AMIGA60 = 3,
        GAMEPLAY_MOON = 4, GAMEPLAY_STYLES = 5 };
+/* XBOX and AMIGA 60 are not offered (2026-11-28): neither OPTIONS' GAMEPLAY row nor HOST MATCH
+ * shows them. They still play when asked for -- [gameplay] style / --gameplay, a host's style, a
+ * recording's. 1 offers them again. */
+#define GAMEPLAY_OFFER_60FPS 0
+static inline int Gameplay_Offered(int style)
+{
+    return GAMEPLAY_OFFER_60FPS || (style != GAMEPLAY_XBOX && style != GAMEPLAY_AMIGA60);
+}
 extern int _gGameplayStyle;
 extern int _gDosKeepers;
 void Gameplay_SetStyle(int style);
