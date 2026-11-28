@@ -18,7 +18,7 @@
  * downloaded from sensiblesoccer.de (a text line, then its link, a pair per item); here the
  * game fetches it itself, once a run, in the background (Https_RequestAsync), and keeps it as
  * that JSON in the save folder -- never the .txt (docs/SWOS2020_MODS.md: "json is our format for
- * data"). Setting "speed": off / slow / normal / fast -- slow the default; OPTIONS -> GENERAL's NEWS
+ * data"). Setting "speed": off / slow / normal / fast -- slow the default; OPTIONS -> GENERAL's NEWS AND TIPS
  * TICKER is ON (slow) / OFF, as SWOS 2020's, the faster two the ini's alone. Off: no
  * line on the main menu; the news is still fetched, for EXTRAS' lists (TIPS AND REVIEWS, STREAMS
  * AND VIDEOS).
