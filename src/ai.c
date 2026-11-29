@@ -1039,7 +1039,9 @@ noone_near:
          *
          * Reached only when BOTH teams are computer-controlled, which in the
          * corpus means that one coach-mode recording. */
-        if (!_gDosGameplay &&
+        /* Nor does the Xbox 360 game (0x821ED730: the tick gate follows the two
+         * playerNumber tests directly). */
+        if (!_gDosGameplay && _gGameplayStyle != GAMEPLAY_XBLA &&
             a5->x.s.i >= 273 && a5->x.s.i <= 398 &&
             (a5->y.s.i <= 158 || a5->y.s.i >= 740)) {
             /* loc_118040: leave the direction unforced */
