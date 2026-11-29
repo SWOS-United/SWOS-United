@@ -62,7 +62,7 @@ GAME_TICK = 0x824F1D10                              # u32, counts the match's fr
 RAND_INDEX, RAND_SEED, RAND_KEY = 0x824F12FC, 0x824F12FD, 0x824F11DE    # u8 each
 SELECTED_TEAMS = 0x82509E50                         # 2 x TeamFile (684)
 PITCH_TYPE = 0x825433C0                             # u16
-MAX_SUBSTITUTES = 0x8253B304                        # u16
+MIN_SUBSTITUTES, MAX_SUBSTITUTES = 0x8253B300, 0x8253B304   # u16: "3 from 5", the friendly's
 
 # What the DOS recordings do not hold and this game's do, compared like the rest (the rig
 # knows the names): Rand's state and the two timers a restart waits on.
@@ -73,8 +73,8 @@ EXTRA = (("rand_seed", "u8", RAND_SEED), ("rand_xor_index", "u8", RAND_INDEX),
 
 TEAM_FILE = 684
 # XINPUT_GAMEPAD buttons -> the recording's control bits (rgd_schema: up 1,
-# down 2, left 4, right 8, fire 32, bench 64).
-PAD_BITS = ((0x0001, 1), (0x0002, 2), (0x0004, 4), (0x0008, 8), (0x1000, 32), (0x0100, 64))
+# down 2, left 4, right 8, fire 32, bench 64). The bench is the right shoulder button.
+PAD_BITS = ((0x0001, 1), (0x0002, 2), (0x0004, 4), (0x0008, 8), (0x1000, 32), (0x0200, 64))
 
 READ_BE = {"u8": ">B", "s8": ">b", "u16": ">H", "s16": ">h", "u32": ">I", "s32": ">i"}
 
@@ -139,7 +139,7 @@ def source(field):
     if name in ("p1_controls", "p2_controls"):
         return ("pad", 0 if name[1] == "1" else 1)
     if name in ("top_bench_button", "bottom_bench_button"):
-        return ("const", 0)
+        return ("bench", name.split("_")[0] + "_info.player_number")
     for base, addr, size in ((S.OFF_TOP_INFO, TOP_INFO, 144), (S.OFF_BOTTOM_INFO, BOTTOM_INFO, 144),
                              (S.OFF_TOP_GAME, TOP_GAME, 1704), (S.OFF_BOTTOM_GAME, BOTTOM_GAME, 1704),
                              (S.OFF_TOP_STATS, TOP_STATS, 14), (S.OFF_BOTTOM_STATS, BOTTOM_STATS, 14)):
@@ -220,7 +220,9 @@ def emit(folder, out_path, level, last, args):
         # the type the match is played on (its bounce factors are that row of the tables)
         pitch_pin=rec.first_read(PITCH_TYPE, ">H") if args.pitch_type is None else args.pitch_type,
         game_length=args.game_length, auto_replays=0, all_player_teams_equal=0,
-        season=args.season, min_substitutes=args.min_substitutes,
+        season=args.season,
+        min_substitutes=(rec.first_read(MIN_SUBSTITUTES, ">H") if args.min_substitutes < 0
+                         else args.min_substitutes),
         max_substitutes=rec.first_read(MAX_SUBSTITUTES, ">H"),
         training_game_career_size=0,
         sprite_index_offset=S.DOS_SPRITE_INDEX_OFFSET,
@@ -259,6 +261,10 @@ def emit(folder, out_path, level, last, args):
                     v = pointer_identity(f["cmp"][4:], v & 0xFFFFFFFF)
             elif kind == "pad":
                 v = controls(rec.pad(k + shift, v))
+            elif kind == "bench":
+                # the bench button of the pad that plays this side now (the sides swap)
+                owner = recorded_at(k + shift, v)
+                v = 1 if owner in (1, 2) and rec.pad(k + shift, owner - 1) & 0x0200 else 0
             elif kind == "frame":
                 v = k
             frames += struct.pack(PACK[f["type"]], v)

@@ -594,13 +594,54 @@ compared field of every frame, Rand included: m4 (4319 frames, a goalless stretc
 whistle). Still muted: the goals' `save_sprite`, `game_time[0]`, the classic camera.
 `on_screen` is still taken from the recording; what still reads it in the game: the
 referee (0x821CB970), the camera's look at the goals (0x821982D0) and 0x82198CD8. Not
-covered by a recording yet: a foul, a card, a penalty, a substitution, extra time, a
-human's input. Not ported: the end-of-game lines (0x82168A68: one draw when the goal
-difference is 3 or more, or four or more goals fell; 0x82164EA8) and the tests the lines
-make before they draw (0x8266CDE4, 0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 --
-commentary options, most likely). Not in the recording: the camera's velocities, the shot
-chance tables, the user tactics, the options a friendly is played with (game length,
-season) -- the converter takes those as arguments.
+covered by a recording yet: a penalty, a sending off, an injury's substitution by the
+computer on its own bench call, extra time, two people.
+
+### A person at the pad (2026-11-29)
+
+h2: 21239 frames, a whole friendly of a person against the computer, 3-2, with fouls, a
+booking, five goals, three replays cut short, a visit to the bench (tactics, then a
+substitution). It agrees in every compared field of every frame but one start-up
+leftover (the person's `quick_fire` is -1 on frames 1 and 2: a button let go in the
+menu before the kick-off). What it took:
+
+- **The pad.** The record's pad state is the input of the frame that made the record
+  (not of the one after). The bench is the right shoulder button; the left one does
+  nothing in a match. The bench itself is the PC game's, on the pitch: its variables
+  sit at 0x824F1288..0x824F12F4 (state 0x824F12A8, formation entry 0x824F12AC, player
+  to leave 0x824F12B0/B4, player to enter 0x824F12B8, block 0x824F12E0, fire block
+  0x824F12E4, last direction 0x824F12E8, delay 0x824F12EC, direction 0x824F12F0).
+- **The bench lists' key repeat** (`xblaBenchRepeat`, bench_subs.c). The block of four
+  frames after a step is the PC game's (0x82195808). On top of it the line-up list
+  (0x82194368; the marks menu too) and the tactics list (0x82191C78) each have a key
+  repeat of their own at the head of the handler: a direction seen again acts only when
+  its count reaches the wait, 25 calls for the first repeat, 4 after it; a change acts
+  at once and sets the wait to 25 -- but does not start the count anew, so the first
+  repeat comes after anything from 1 to 25 calls. No direction counts as one. The words
+  (last direction, wait, count: 0x824B1528/2C + 0x82671B20, 0x824B1530/34 + 0x82671B24)
+  are never set back by the game; ours start each match at -1, 25, 0, and are part of
+  the match's state (`_xblaBenchRepeat`, sim_state.c).
+- **The fire block** (0x8218D720). A replay cut short with fire sets it; the frame
+  after, the teams are skipped once and the block is over, whatever is held. The PC
+  game waits for both buttons to be let go.
+- **The end-of-game line** (0x82168A68): one draw when the goals are three or more
+  apart (0x82168808), else when four or more fell (0x82168938) -- `DOS_EV_GAME_OVER`.
+- **Substitutes allowed**: 0x8253B300 ("3 from 5": 0x8253B300 from 0x8253B304).
+- **The rig**, for what the recording does not carry: the camera is put where the
+  recorded game's stood after its move of the frame (the referee walks in from the
+  camera's edge: camera - 20 from above, + 271 from below, 0x82198A40 -- the same
+  rule as ours, so only the camera differs); on the frame after a goal's replay the
+  frame counter is one further and the goal's camera mode is over (the replay ends
+  it, as in the PC game; it decides whether the next break waits 75 or 60); a replay
+  cut short also sets the fire block (`fire_blocked` in the setup, told from the
+  teams' turns standing still).
+
+Not ported: 0x82164EA8 and the tests the lines make before they draw (0x8266CDE4,
+0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 -- commentary options, most likely). Not
+in the recording: the camera's velocities, the shot chance tables, the user tactics, the
+options a friendly is played with (game length, season) -- the converter takes those as
+arguments. For the style itself (not the rig) still to build: the game's camera, the
+goal replay's extra frame.
 
 ## Authoritative swos-2020 files
 - `src/options.cpp` — `setGameStyleVariables()` (1563-1843, THE table),

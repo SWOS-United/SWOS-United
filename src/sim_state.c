@@ -542,6 +542,7 @@ const SimStateRegion g_simStateRegions[] = {
     REGION(_sfxQueueCount, S, k_word16), REGION(_sfxQueueWriteIdx, S, k_word16), REGION(_goalCounter, S, k_word16),
     REGION(_lastKickSampleTick, S, k_word16), REGION(_crowdChantsOn, S, k_word16),
     REGION(_xblaSoundState, S, k_word16),
+    REGION(_xblaBenchRepeat, S, k_word16),
 
     /* advertising boards */
     REGION(_advertSlideTimer, S, k_word16), REGION(_advertIndex, S, k_word16), REGION(_currentAnimatedAdLine, S, k_word16),

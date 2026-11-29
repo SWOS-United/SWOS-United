@@ -78,4 +78,12 @@ enum {
 };
 extern uint16_t _xblaSoundState[XBLA_SOUND_WORDS];
 
+/* The Xbox 360 game's own key repeat in the bench's two lists (the line-up 0x82194368,
+ * the tactics 0x82191C78): the direction last seen, the frames a held one waits (25,
+ * then 4) and the count of them -- per list. Part of the match's state. */
+enum { XBLA_BENCH_PREV, XBLA_BENCH_DELAY, XBLA_BENCH_COUNT, XBLA_BENCH_LIST_WORDS,
+       XBLA_BENCH_WORDS = 2 * XBLA_BENCH_LIST_WORDS };
+extern uint16_t _xblaBenchRepeat[XBLA_BENCH_WORDS];
+void XblaBenchRepeatReset(void);
+
 #endif /* SWOS_DOS_MODE_H */

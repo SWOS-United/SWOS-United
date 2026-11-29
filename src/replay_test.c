@@ -1578,8 +1578,10 @@ void ReplayTest_FrameStart(void)
         }
         for (i = 0; i < count; i++)
             if (extra[i] == (int)s_frame) {
-                extern uint16_t _frameCount;
+                /* (and what else the replay leaves behind: the goal's camera mode is over) */
+                extern uint16_t _frameCount, _goalCameraMode;
                 _frameCount++;
+                _goalCameraMode = 0;
             }
         /* "fire_blocked": those of them on which the replay was cut short with the fire
          * button, which blocks the teams for that frame. */

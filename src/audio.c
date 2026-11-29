@@ -126,7 +126,7 @@ static int xblaLineDue(int which)
  * the tactics lines are spoken and draw (0x82168538, 0x82168268, 0x82167F98); the
  * cards' and the corner's timers run out on nothing, and the good pass line never
  * draws. */
-static void xblaCommentaryDraws(uint8_t event)
+static void xblaCommentaryDraws(uint8_t event, uint16_t arg)
 {
     extern uint16_t Rand(void);
     extern int16_t _trainingGame;
@@ -179,6 +179,14 @@ static void xblaCommentaryDraws(uint8_t event)
         (void)Rand();
         (void)Rand();
         break;
+    case DOS_EV_GAME_OVER: {
+        /* 0x82168A68: a line on a clear win (three goals apart, 0x82168808), else on a
+         * match of four goals or more (0x82168938); one number either way. */
+        int a = arg >> 8, b = arg & 0xFF;
+        if (abs(a - b) >= 3 || a + b >= 4)
+            (void)Rand();
+        break;
+    }
     case DOS_EV_GOAL:
     case DOS_EV_OWN_GOAL:
     case DOS_EV_NEAR_MISS:
@@ -196,7 +204,7 @@ static void xblaCommentaryDraws(uint8_t event)
 
 void Audio_DosEvent(uint8_t event, uint16_t arg)
 {
-    xblaCommentaryDraws(event);
+    xblaCommentaryDraws(event, arg);
     ModHooks_SoundEvent(event, arg);        /* (the mods: every run, a re-simulated frame's too) */
     if (s_sfxObserver && event != DOS_EV_TICK)
         s_sfxObserver(AUDIO_SFX_DOS, event, arg);
