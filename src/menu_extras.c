@@ -49,6 +49,7 @@ typedef struct {
     char    *imagePath;
     int32_t  imageX, imageY;    /* its place in the box (kCentred: centred) */
     int32_t  well;              /* "icon_well": the icon's square at the box's left (see below) */
+    int32_t  flat;              /* "flat": the box without its frame (a field text is typed in) */
     uint8_t *wellRgba;          /* ... its picture, RGBA: the tint, a .bmp icon over it */
     GfxTexture *wellTex;        /* ... its texture (made / updated at the next present) */
     uint32_t wellKey;           /* ... what it was made for (size, colour, icon): made again on a change */
@@ -159,6 +160,16 @@ void MenuExtras_Entry(int32_t ordinal, const char *description, const char *imag
     }
 }
 
+/* "flat": true -- the entry's box without its frame, the colour alone: as the game's own FILENAME
+ * field, which has none only because it is 8 px high (a box that high or lower gets no frame). */
+void MenuExtras_EntryFlat(int32_t ordinal, int32_t on)
+{
+    if (ordinal < 0 || ordinal >= kMaxEntries || !on)
+        return;
+    s_pending.entry[ordinal].flat = 1;
+    s_pendingAny = 1;
+}
+
 /* "icon_well": true -- the entry's icon in a square of its own at the box's left: the box's
  * height less its frame each way (18x18 in a 20-high box), tinted with the frame's light colour
  * (its top and left edge), none at the top to half at the bottom; the text centred in the rest. */
@@ -211,6 +222,13 @@ static MenuExtras *current(void)
         if ((uintptr_t)s_menus[i].menu == _currentMenuPtr)
             return &s_menus[i];
     return NULL;
+}
+
+/* 1: this entry's box is drawn without its frame (DrawMenuItem). */
+int32_t MenuExtras_Flat(const MenuEntry *ent)
+{
+    const MenuExtras *m = current();
+    return m && ent && ent->ordinal < kMaxEntries && m->entry[ent->ordinal].flat;
 }
 
 /* The current menu's extras, made for it if it has none yet (a compiled menu, or a JSON one

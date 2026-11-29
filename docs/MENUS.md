@@ -1034,6 +1034,9 @@ Two things a JSON menu may say that the packed format has no room for, for SWOS 
 
 - `description_entry` (the menu): its text entry N shows the selected entry's `description` (an
   entry's one line, empty for one without), set before each draw.
+- `flat` (an entry, 2026-11-29): `true` -- its box without the frame, the colour alone (the
+  multiplayer login's USERNAME / PASSWORD labels and fields; the game's own FILENAME field has no
+  frame only because a box 8 px high or lower gets none).
 - `icon_well` (an entry, 2026-11-27): `true` -- its icon in a square of its own at the box's
   left, inside the frame (the box's height less 2 each way: 18x18 in a 20-high box), each pixel
   the box's colour blended with the frame's light colour (its top / left edge) -- none at the top

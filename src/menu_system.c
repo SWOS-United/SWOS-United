@@ -1014,7 +1014,15 @@ void DrawMenuItem(MenuEntry *entry)
                     DrawMenuItemBackground(bgColor, x, y, w, h);
                 } else {
                     DrawMenuItemBackground(bgColor, x, y, w, h);
+#ifdef SWOS_SDL_BUILD
+                    {   /* (a JSON menu's "flat" entry: the colour alone, menu_extras.c) */
+                        extern int32_t MenuExtras_Flat(const MenuEntry *ent);
+                        if (!MenuExtras_Flat(entry))
+                            DrawMenuItemOuterFrame(bgColor, x, y, w, h);
+                    }
+#else
                     DrawMenuItemOuterFrame(bgColor, x, y, w, h);
+#endif
                 }
 
                 /* Inner frame if high nibble is non-zero */
