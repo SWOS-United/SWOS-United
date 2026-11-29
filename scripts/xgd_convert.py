@@ -67,7 +67,9 @@ MAX_SUBSTITUTES = 0x8253B304                        # u16
 # What the DOS recordings do not hold and this game's do, compared like the rest (the rig
 # knows the names): Rand's state and the two timers a restart waits on.
 EXTRA = (("rand_seed", "u8", RAND_SEED), ("rand_xor_index", "u8", RAND_INDEX),
-         ("stoppage_timer_total", "u16", 0x824F20E4), ("stoppage_timer_active", "u16", 0x824F20E8))
+         ("stoppage_timer_total", "u16", 0x824F20E4), ("stoppage_timer_active", "u16", 0x824F20E8),
+         ("frame_count", "u16", 0x82539C0C), ("advert_index", "u16", 0x824F1E70),
+         ("advert_slide_timer", "u16", 0x824F1E74), ("advert_line", "u16", 0x824F1E78))
 
 TEAM_FILE = 684
 # XINPUT_GAMEPAD buttons -> the recording's control bits (rgd_schema: up 1,
@@ -221,6 +223,11 @@ def emit(folder, out_path, level, last, args):
         teams=teams,
         tactics=[],                         # the user tactics: not found yet, ours are kept
     )
+    # The frame counter goes up by two on the frame after the game's replay of a goal
+    # (the recording does not carry the replay): the rig is told on which frames.
+    setup["frame_count_extra"] = [
+        j - shift for j in range(max(shift, 1), shift + count)
+        if (rec.read(j, 0x82539C0C, "u16") - rec.read(j - 1, 0x82539C0C, "u16")) & 0xFFFF == 2]
 
     frames = bytearray()
     for k in range(count):

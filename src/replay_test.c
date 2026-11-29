@@ -454,6 +454,13 @@ static void buildRegistry(void)
         regAdd("rand_xor_index",        RT_U8,  &_randXorIndex);
         regAdd("stoppage_timer_total",  RT_U16, &_stoppageTimerTotal);
         regAdd("stoppage_timer_active", RT_U16, &_stoppageTimerActive);
+        {
+            extern uint16_t _frameCount, _advertIndex, _advertSlideTimer, _currentAnimatedAdLine;
+            regAdd("frame_count",       RT_U16, &_frameCount);
+            regAdd("advert_index",      RT_U16, &_advertIndex);
+            regAdd("advert_slide_timer", RT_U16, &_advertSlideTimer);
+            regAdd("advert_line",       RT_U16, &_currentAnimatedAdLine);
+        }
     }
     regAdd("stats_timer",   RT_S16, &_statsTimer);
     regAdd("result_timer",  RT_S16, &_resultTimer);
@@ -1544,6 +1551,26 @@ void ReplayTest_FrameStart(void)
     }
     s_rec = s_frames + (size_t)s_frame * s_frameSize;
     g_rtFrameNo = (int32_t)s_setup.firstFrame + (int32_t)s_frame;  /* see above */
+    {
+        /* "frame_count_extra": frames on which the recorded game's frame counter went up
+         * by two (an Xbox 360 recording: after its replay of a goal, which the recording
+         * does not carry). The boards' lines move on that counter. */
+        static int extra[64], count = -1;
+        int i;
+        if (count < 0) {
+            for (count = 0; count < 64; count++) {
+                char path[40];
+                snprintf(path, sizeof path, "$.frame_count_extra[%d]", count);
+                if ((extra[count] = jnum(path, -1)) < 0)
+                    break;
+            }
+        }
+        for (i = 0; i < count; i++)
+            if (extra[i] == (int)s_frame) {
+                extern uint16_t _frameCount;
+                _frameCount++;
+            }
+    }
     if ((int)s_frame == s_setup.randFrame && s_setup.randSeed >= 0 && !Rollback_Enabled()) {
         /* Rand as the recorded match begins (the frame the recording says): what ran
          * before it drew its own numbers here and there. */

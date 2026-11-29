@@ -533,7 +533,9 @@ void UpdateAndApplyTeamControls(void) {
      * uses it elsewhere. The Amiga path is unchanged. */
     {
         uint16_t pick;
-        if (_gDosGameplay) {
+        /* The Xbox 360 game counts the PC game's way: its frame counter goes up by
+         * one more after the replay of a goal, and the teams' turns do not shift. */
+        if (_gDosGameplay || _gGameplayStyle == GAMEPLAY_XBLA) {
             _teamSwitchCounter++;
             pick = _teamSwitchCounter;
         } else {
