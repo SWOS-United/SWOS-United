@@ -96,6 +96,31 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
 Not yet checked: a save reloaded mid-career continuing the ranking exactly. (The Amiga build and
 `ENG-NATIONAL` unchanged: checked 2026-11-28.)
 
+## Phase 3: the 48-team World Cup (plan, 2026-11-29)
+
+The owner's choices (2026-11-29): the full format WITH the third-place match, and no change to the
+save layout. So:
+
+- **6 engine stages, 7 rounds for the player.** Groups (48: 12 x 4), round of 32 (the 24 group
+  qualifiers + the 8 best thirds), round of 16, quarter-finals, semi-finals, then ONE last stage
+  that plays both the third-place match (the semi-final losers) and the final (the winners). A
+  real 7th stage slot would grow `DIYTournamentState.slots[6]`, which every career save carries
+  as a raw block (`CompetitionSlotBuffer`, `primary_competition_context` and the four context
+  blobs) and which the engine reaches by fixed offsets (0x15A, 0x41E): every save would need a
+  migration. Declined.
+- **COMPETITION INFO / VIEW ROUNDS** gets the red up/down arrows (sprites 183/184), so the 7th
+  round line (THIRD PLACE, FINAL as separate rows) can be scrolled to (the owner, 2026-11-29).
+- **The list of 48**: `_worldCup2Copy` grows to a 48-team record under `SWOS_WORLDS` (as the
+  European cups' copies grew to 36: `career_comp_copies.c`). Save-neutral: the copies are rebuilt
+  from their templates on load; a running tournament's 64-entry `teamIds` holds the 48.
+- **The field until qualifying (phases 4-5)**: each confederation's best-ranked teams up to its
+  direct places (UEFA 16, CAF 9, AFC 8, CONCACAF 6, CONMEBOL 6, OFC 1 = 46) + the 2 best-ranked of
+  the six play-off teams (CAF 1, AFC 1, CONCACAF 2, CONMEBOL 1, OFC 1). No host, no holder.
+- **Best thirds**: points, goal difference, goals scored, then ranking; the best 8 go through.
+- **The round of 32**: each qualifying third meets a group winner from another group, in a fixed
+  order; no team meets one from its own group before the quarter-finals.
+- The draw: pots by ranking (4 pots of 12), one of each a group.
+
 ## Phase 2 so far: the calendar and the 24-team Euro (2026-11-28)
 
 - `src/nat_comps.c` / `include/nat_comps.h`: a national coach's season flags (`_someTeamFlags`) come
