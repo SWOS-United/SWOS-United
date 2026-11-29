@@ -498,6 +498,29 @@ Not followed yet (the plan, in order):
 - the proof: a recording of the Xbox 360 game (inputs and state a frame) replayed here, as
   the DOS style is proven against swos-port's recordings (docs/TESTS.md)
 
+### The comparison with the game (2026-11-29)
+
+The Xbox 360 game runs as a native recompilation with a recorder in it (not part of this
+tree): at the top of every frame of its match loop it writes the pad state and the memory
+that holds every sprite, both `TeamGeneralInfo` and `TeamGame`, the camera, the clock and
+Rand's state. That game's structs are ours field for field (it is the DOS code, recompiled
+big-endian; a `Sprite` is our 110 bytes in a 112 byte slot), so `scripts/xgd_convert.py`
+turns such a recording into the same `.swr` the replay rig reads for the DOS corpus:
+
+```bash
+python3 scripts/xgd_convert.py <folder with first.bin and frames.bin> out.swr
+bin/SWOS --replay-test=out.swr --replay-level=sprites --replay-max-errors=40
+```
+
+The `.swr`'s setup says `"gameplay": "xbla"` and carries Rand's state as the match begins,
+so the rig plays the XBLA style with the game's own random numbers instead of a pinned one.
+First run (a computer v computer friendly, 4379 frames): the setup installs, the 32 player
+values match, and in the opening frames every position, the ball and both team blocks agree;
+what differs first is the players' animation counters (`cycle_frames_timer`,
+`frame_switch_counter`) before the kick-off. Not in the recording yet: the camera's
+velocities, the shot chance tables, the user tactics, the options a friendly is played with
+(game length, season, pitch choice) -- the converter takes those as arguments.
+
 ## Authoritative swos-2020 files
 - `src/options.cpp` — `setGameStyleVariables()` (1563-1843, THE table),
   `setDeltaZVariables()` (1467-1525), `--game-style` parse (619-634).

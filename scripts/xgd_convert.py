@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Turn a recording of the Xbox 360 game into the `.swr` the replay rig reads.
+
+The Xbox 360 game (Sensible World of Soccer, Xbox Live Arcade 2007) runs as a
+native recompilation with a recorder in it (not part of this tree). One match
+is a folder with two files:
+
+    first.bin   the game's whole data range, 0x82490000..0x826E4B4C, as the
+                match begins (record 0): the setup is read from it
+    frames.bin  "XGDR", u32 version (2), u32 range count, the ranges (u32 lo,
+                hi each), then per record: u32 number, 12 + 12 bytes of pad
+                state (users 0 and 1), and the ranges' bytes. Header numbers
+                little-endian; the game's memory as it is, big-endian.
+
+Record 0 is the state the match starts from, record k the state after k frames
+of the match loop. The rig compares after each of its own frames, so frame k of
+the `.swr` is record k + 1 and the pad state of record k is the input of it.
+
+That game is the DOS release's code and data, recompiled for a big-endian
+machine: its structs are OURS field for field (Sprite 110 bytes in a 112 byte
+slot, TeamGeneralInfo, TeamGame 1704), so the DOS frame layout in
+rgd_schema.py describes it too. Only where a thing lives differs, and that is
+this file's one table: ADDRESSES. Same output as rgd_convert.py --emit
+(docs/TESTS.md section 6a), with two more setup values the rig knows:
+
+    gameplay    "xbla": the style the recording is replayed in
+    rand        seed, xor_index, xor_key: Rand's state at record 0 -- the
+                game's own random numbers are played, not a pinned one
+"""
+
+import argparse
+import json
+import os
+import struct
+import sys
+
+import rgd_schema as S
+from rgd_convert import MAGIC, SWR_HEADER_SIZE, PACK
+
+DATA_LO = 0x82490000
+
+# ---- where things live in the Xbox 360 game ------------------------------
+SPRITE_SLOT = 112
+TEAM1_SPRITES = 0x824A6BB0          # 22 players, team 1's eleven first
+# The recording's 33 sprites, in rgd_schema's order (the game's own list of
+# all sprites, at 0x824AF288, has the same order as our allSpritesArray).
+SPRITES = ([0x824A75C0, 0x824A7550, 0x824A78D0, 0x824A7940]                 # shadow, ball, goals
+           + [TEAM1_SPRITES + SPRITE_SLOT * i for i in range(22)]
+           + [0x824A6A60, 0x824A6AD0, 0x824A6980, 0x824A6B40]              # numbers, mark, booked
+           + [0x824A5B88, 0x824A57A8, None])                              # referee, corner flag, name
+TOP_INFO, BOTTOM_INFO = 0x824F1F98, 0x824F2030      # TeamGeneralInfo
+TOP_GAME, BOTTOM_GAME = 0x8253A560, 0x8253AC08      # TeamGame
+TOP_STATS, BOTTOM_STATS = 0x824F1F78, 0x824F1F88
+SPRITES_TABLES = (0x82678160, 0x8267818C)
+CAMERA_X, CAMERA_Y = 0x82539C50, 0x82539C58         # 16.16
+GAME_TIME = 0x824F20AF                              # 4 digits
+TEAM1_GOALS, TEAM2_GOALS = 0x8253B4A0, 0x8253B4A4   # u16
+GAME_STATE, GAME_STATE_PL = 0x824F20F0, 0x824F20EC  # u16
+RAND_INDEX, RAND_SEED, RAND_KEY = 0x824F12FC, 0x824F12FD, 0x824F11DE    # u8 each
+SELECTED_TEAMS = 0x82509E50                         # 2 x TeamFile (684)
+PITCH_TYPE = 0x825433C0                             # u16
+MAX_SUBSTITUTES = 0x8253B304                        # u16
+
+TEAM_FILE = 684
+# XINPUT_GAMEPAD buttons -> the recording's control bits (rgd_schema: up 1,
+# down 2, left 4, right 8, fire 32, bench 64).
+PAD_BITS = ((0x0001, 1), (0x0002, 2), (0x0004, 4), (0x0008, 8), (0x1000, 32), (0x0100, 64))
+
+READ_BE = {"u8": ">B", "s8": ">b", "u16": ">H", "s16": ">h", "u32": ">I", "s32": ">i"}
+
+
+class Recording:
+    def __init__(self, folder):
+        self.first = open(os.path.join(folder, "first.bin"), "rb").read()
+        f = self.f = open(os.path.join(folder, "frames.bin"), "rb").read()
+        if f[:4] != b"XGDR":
+            raise SystemExit("frames.bin: not an XGDR file")
+        version, n = struct.unpack_from("<II", f, 4)
+        if version != 2:
+            raise SystemExit("frames.bin: version %d, expected 2" % version)
+        self.ranges = [struct.unpack_from("<II", f, 12 + 8 * i) for i in range(n)]
+        self.head = 12 + 8 * n
+        self.size = 28 + sum(hi - lo for lo, hi in self.ranges)
+        self.count = (len(f) - self.head) // self.size
+
+    def off(self, addr):
+        o = 28
+        for lo, hi in self.ranges:
+            if lo <= addr < hi:
+                return o + addr - lo
+            o += hi - lo
+        raise KeyError("0x%08X is not in the recorded ranges" % addr)
+
+    def read(self, rec, addr, ftype):
+        return struct.unpack_from(READ_BE[ftype], self.f, self.head + rec * self.size + self.off(addr))[0]
+
+    def pad(self, rec, user):
+        return struct.unpack_from(">H", self.f, self.head + rec * self.size + 4 + 12 * user)[0]
+
+    def first_read(self, addr, fmt):
+        return struct.unpack_from(fmt, self.first, addr - DATA_LO)[0]
+
+
+def controls(buttons):
+    return sum(bit for mask, bit in PAD_BITS if buttons & mask)
+
+
+def pointer_identity(kind, value):
+    """A pointer as rgd_schema's identity (its module docstring)."""
+    if kind == "team":
+        return {TOP_INFO: 0, BOTTOM_INFO: 1}.get(value, -1)
+    if kind == "teamgame":
+        return {TOP_GAME: 0, BOTTOM_GAME: 1}.get(value, -1)
+    if kind == "stats":
+        return {TOP_STATS: 0, BOTTOM_STATS: 1}.get(value, -1)
+    if kind == "sprites_table":
+        return {SPRITES_TABLES[0]: 0, SPRITES_TABLES[1]: 1}.get(value, -1)
+    if kind == "sprite":
+        return SPRITES.index(value) if value in SPRITES else -1
+    return -1
+
+
+def source(field):
+    """Where a schema field is read from: ("mem", address) or ("const", value)."""
+    o = field["off"]
+    name = field["name"]
+    if name == "frame_no":
+        return ("frame", 0)
+    if name in ("p1_controls", "p2_controls"):
+        return ("pad", 0 if name[1] == "1" else 1)
+    if name in ("top_bench_button", "bottom_bench_button"):
+        return ("const", 0)
+    for base, addr, size in ((S.OFF_TOP_INFO, TOP_INFO, 144), (S.OFF_BOTTOM_INFO, BOTTOM_INFO, 144),
+                             (S.OFF_TOP_GAME, TOP_GAME, 1704), (S.OFF_BOTTOM_GAME, BOTTOM_GAME, 1704),
+                             (S.OFF_TOP_STATS, TOP_STATS, 14), (S.OFF_BOTTOM_STATS, BOTTOM_STATS, 14)):
+        if base <= o < base + size:
+            return ("mem", addr + o - base)
+    if S.OFF_SPRITES <= o < S.OFF_SPRITES + S.NUM_SPRITES * S.SPRITE_STRIDE:
+        slot, within = divmod(o - S.OFF_SPRITES, S.SPRITE_STRIDE)
+        return ("mem", SPRITES[slot] + within) if SPRITES[slot] else ("const", 0)
+    c = o - S.OFF_CAMERA
+    if c == 0:
+        return ("mem", CAMERA_X)
+    if c == 4:
+        return ("mem", CAMERA_Y)
+    if c in (8, 9):
+        return ("const", 0)                 # the camera's velocities: not found yet
+    if 10 <= c < 14:
+        return ("mem", GAME_TIME + c - 10)
+    # the four below are 16 bit in the game and a byte in the recording: the low one
+    if c == 14:
+        return ("mem", TEAM1_GOALS + 1)
+    if c == 15:
+        return ("mem", TEAM2_GOALS + 1)
+    if c == 16:
+        return ("mem", GAME_STATE + 1)
+    if c == 17:
+        return ("mem", GAME_STATE_PL + 1)
+    raise SystemExit("no source for %s (offset %d)" % (name, o))
+
+
+def emit(folder, out_path, level, last, args):
+    rec = Recording(folder)
+    schema = S.build_schema(1, 2, level)
+    for f in schema:
+        f["src"] = source(f)
+        if f["name"] in ("camera_x_vel", "camera_y_vel") or f["cmp"] == "ptr:shotchance":
+            f["cmp"] = "na"                 # not found in the game yet
+    frame_size = sum(S.TYPE_SIZE[f["type"]] for f in schema)
+    total = rec.count - 1
+    count = min(total, last) if last else total
+
+    blob = bytearray()
+    teams = []
+    for i in range(2):
+        a = SELECTED_TEAMS + i * TEAM_FILE - DATA_LO
+        t = rec.first[a:a + TEAM_FILE]
+        teams.append(dict(name=t[5:22].split(b"\0")[0].decode("latin-1"),
+                          country_number=t[0], team_ordinal=t[1],
+                          global_team_number=struct.unpack_from(">h", t, 2)[0],
+                          team_controls=t[4], tactics=t[24],
+                          blob_off=len(blob), blob_len=TEAM_FILE))
+        blob += t
+    setup = dict(
+        source=os.path.basename(os.path.abspath(folder)),
+        version=[1, 2], level=level, first_frame=0, last_frame=count - 1,
+        gameplay="xbla",
+        rand=dict(seed=rec.read(0, RAND_SEED, "u8"), xor_index=rec.read(0, RAND_INDEX, "u8"),
+                  xor_key=rec.read(0, RAND_KEY, "u8")),
+        fixed_random_value=-1,
+        pitch_type_or_season=args.pitch_type_or_season,
+        pitch_type=rec.first_read(PITCH_TYPE, ">H") if args.pitch_type is None else args.pitch_type,
+        game_length=args.game_length, auto_replays=0, all_player_teams_equal=0,
+        season=args.season, min_substitutes=args.min_substitutes,
+        max_substitutes=rec.first_read(MAX_SUBSTITUTES, ">H"),
+        training_game_career_size=0,
+        sprite_index_offset=S.DOS_SPRITE_INDEX_OFFSET,
+        view_width=args.view_width, view_height=args.view_height,
+        input_controls=0, initial_frame=0, extra_time=0, penalty_shootout=0,
+        top_team_marked_player=-1, bottom_team_marked_player=-1,
+        top_team_coach_no=0, top_team_player_no=0, bottom_team_coach_no=0, bottom_team_player_no=0,
+        teams=teams,
+        tactics=[],                         # the user tactics: not found yet, ours are kept
+    )
+
+    frames = bytearray()
+    for k in range(count):
+        for f in schema:
+            kind, v = f["src"]
+            if kind == "mem":
+                v = rec.read(k + 1, v, f["type"])
+                if f["cmp"].startswith("ptr:"):
+                    v = pointer_identity(f["cmp"][4:], v & 0xFFFFFFFF)
+            elif kind == "pad":
+                v = controls(rec.pad(k, v))
+            elif kind == "frame":
+                v = k
+            frames += struct.pack(PACK[f["type"]], v)
+
+    setup_js = json.dumps(setup, indent=1).encode()
+    schema_js = "".join("%s\t%s\t%d\t%s\n" % (f["name"], f["type"], f["level"], f["cmp"]) for f in schema).encode()
+    setup_off = SWR_HEADER_SIZE
+    schema_off = setup_off + len(setup_js)
+    blob_off = schema_off + len(schema_js)
+    frames_off = blob_off + len(blob)
+    hdr = bytearray(SWR_HEADER_SIZE)
+    hdr[0:8] = MAGIC
+    struct.pack_into("<10I", hdr, 8, 1, setup_off, len(setup_js), schema_off, len(schema_js),
+                     blob_off, len(blob), frames_off, count, frame_size)
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "wb") as fp:
+        for part in (hdr, setup_js, schema_js, blob, frames):
+            fp.write(part)
+    print("%s: %s v %s, %d of %d frames, level %s, %d fields a frame"
+          % (out_path, teams[0]["name"], teams[1]["name"], count, total, level, len(schema)))
+    print("  rand %s  pitch %d  max subs %d" % (setup["rand"], setup["pitch_type"], setup["max_substitutes"]))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Xbox 360 game recording -> .swr")
+    ap.add_argument("folder", help="the recording: first.bin and frames.bin")
+    ap.add_argument("out", help="OUT.swr")
+    ap.add_argument("--level", default="sprites", choices=S.LEVELS)
+    ap.add_argument("--frames", type=int, default=0, help="only the first N frames")
+    # Not found in the game's memory yet: the options a friendly was played with.
+    ap.add_argument("--pitch-type", type=int, default=None)
+    ap.add_argument("--pitch-type-or-season", type=int, default=1)
+    ap.add_argument("--game-length", type=int, default=0)
+    ap.add_argument("--season", type=int, default=-1)
+    ap.add_argument("--min-substitutes", type=int, default=-1)
+    ap.add_argument("--view-width", type=int, default=320)
+    ap.add_argument("--view-height", type=int, default=200)
+    a = ap.parse_args()
+    return emit(a.folder, a.out, a.level, a.frames, a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

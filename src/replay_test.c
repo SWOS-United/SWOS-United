@@ -140,6 +140,12 @@ static struct {
     int topTeamCoachNo, topTeamPlayerNo, bottomTeamCoachNo, bottomTeamPlayerNo;
     struct { int blobOff, blobLen, globalTeamNumber, teamControls; char name[20]; } team[2];
     struct { int blobOff, blobLen; } tactics[6];
+    /* A recording of the Xbox 360 game (scripts/xgd_convert.py): the style it is replayed
+     * in, and Rand's state as its match begins -- its own random numbers are played, not a
+     * pinned one. -1: none. No user tactics in it: ours are kept. */
+    char gameplay[8];
+    int randSeed, randXorIndex, randXorKey;
+    int noTactics;
 } s_setup;
 
 /* ===================================================================
@@ -954,7 +960,12 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
             return 1;
         }
     }
-    for (i = 0; i < 6; i++) {
+    jstr("$.gameplay", s_setup.gameplay, (int)sizeof s_setup.gameplay);
+    s_setup.randSeed     = jnum("$.rand.seed", -1);
+    s_setup.randXorIndex = jnum("$.rand.xor_index", -1);
+    s_setup.randXorKey   = jnum("$.rand.xor_key", -1);
+    s_setup.noTactics    = jnum("$.tactics[0].blob_len", -1) < 0;
+    for (i = 0; i < 6 && !s_setup.noTactics; i++) {
         snprintf(buf, sizeof buf, "$.tactics[%d].blob_off", i);
         s_setup.tactics[i].blobOff = jnum(buf, -1);
         snprintf(buf, sizeof buf, "$.tactics[%d].blob_len", i);
@@ -1170,7 +1181,14 @@ static void applySetup(void)
      * the game with itself: it plays whichever gameplay the command line chose, and it
      * must NOT pin the RNG -- a Rand() that returns a constant would hide every RNG
      * variable the rollback registry is missing. */
-    if (!Rollback_Enabled()) {
+    if (!Rollback_Enabled() && strcmp(s_setup.gameplay, "xbla") == 0) {
+        /* The Xbox 360 game's: its style, and its own random numbers (seeded as the
+         * first frame starts, ReplayTest_FrameStart). */
+        if (_gGameplayStyle != GAMEPLAY_XBLA) {
+            fprintf(stderr, "[replay] forcing --gameplay=xbla (a recording of the Xbox 360 game)\n");
+            Gameplay_SetStyle(GAMEPLAY_XBLA);
+        }
+    } else if (!Rollback_Enabled()) {
         if (_gGameplayStyle != GAMEPLAY_DOS) {
             fprintf(stderr, "[replay] forcing --gameplay=dos (the corpus is DOS)\n");
             Gameplay_SetStyle(GAMEPLAY_DOS);
@@ -1213,7 +1231,7 @@ static void applySetup(void)
      * same order the game loads a .TAC in. */
     InitUserTactics();
 
-    for (i = 0; i < 6; i++)
+    for (i = 0; i < 6 && !s_setup.noTactics; i++)
         memcpy(tac[i], s_blob + s_setup.tactics[i].blobOff, 370);
 
     installTeam(0, &_selectedTeams[0]);
@@ -1474,6 +1492,14 @@ void ReplayTest_FrameStart(void)
     }
     s_rec = s_frames + (size_t)s_frame * s_frameSize;
     g_rtFrameNo = (int32_t)s_setup.firstFrame + (int32_t)s_frame;  /* see above */
+    if (s_frame == 0 && s_setup.randSeed >= 0 && !Rollback_Enabled()) {
+        /* Rand as the recorded match begins: what ran before the first frame drew its
+         * own numbers here and there. */
+        extern uint8_t _seed, _randXorIndex, _randXorKey;
+        _seed = (uint8_t)s_setup.randSeed;
+        _randXorIndex = (uint8_t)s_setup.randXorIndex;
+        _randXorKey = (uint8_t)s_setup.randXorKey;
+    }
 
     /* A netplay match applies the input inside its own frame step, which GGPO
      * repeats (src/netplay_match.c). */
