@@ -519,12 +519,37 @@ values match, and in the opening frames every position, the ball and both team b
 what differed first was the players' animation counters before the kick-off: the Xbox 360
 game animates every player, on screen or not (`setNextPlayerFrame`, XBLA only now). With
 that, the first 112 frames agree in all 2410 compared fields but the goals' `save_sprite`.
-Next: `on_screen` itself. The game's cull is not a rectangle around the classic camera
-(0x82539C50); it follows its own "Enhanced" camera (0x82671BA4 / BA8, a focus point and a
-zoom), which the recorder does not write yet -- and who is on screen decides which player
-the computer may pick, so it has to be exact before the comparison can go further. Not in the recording yet: the camera's
-velocities, the shot chance tables, the user tactics, the options a friendly is played with
-(game length, season, pitch choice) -- the converter takes those as arguments.
+What the comparison has found since, in the order the rig reported it (recordings m3, m4):
+
+- **`on_screen`.** The game sets it in its sprite pass (`sub_82197A68`) by asking the
+  renderer (`sub_821561B8`): a sprite is on screen when it falls inside the picture of the
+  game's own camera -- 455.1 x 256 of the pitch at zoom 1 (a 1024 x 512 screen at scale
+  2.25 x 2), placed by a camera that moves on its own (floats, not the classic camera at
+  0x82539C50). The recorder writes that view per frame (`view.bin`). United does not
+  rebuild that camera yet: on such a recording the rig takes `on_screen` from the recording
+  (`ReplayTest_RecordedOnScreen`), so that what hangs on it can be compared. **Open:** the
+  rule the XBLA style itself uses -- it has to be the same on both sides of an online match
+  and in a replay, so it cannot be the display's camera.
+- **The classic camera** moves differently too (`camera_x`, `camera_y`: muted in the runs,
+  it is not match state once `on_screen` is taken care of).
+- **The tick.** The frame that takes record j to j + 1 runs on tick j + 1 (the computer's
+  wait at a restart is `(tick & 63) + 100`, the same code as ours); the setup carries it.
+- **Rand.** The same generator, but drawn from differently: the crowd's shuffle takes
+  nothing (ours took sixteen numbers a frame with the camera at an end), and the
+  advertising boards run in a loop of their own (`sub_8217B750`: 264 frames a cycle
+  whatever is on the pitch, board = Rand & 3). Both are in the XBLA style now. The game's
+  callers of Rand in a match, logged (`rand.txt`): the computer's `_aiRand` once a frame
+  (0x821ED834), the boards (0x8217B80C, 0x8217B834), and 0x8216548C, 0x821CA08C, 0x821CA578.
+- The timing constants the game uses are the Amiga's x 1.2 where the code shows them (720
+  and 420 in the computer's result screens; a game minute is 118 frames at length 0), which
+  is what the 60 fps column of `ApplyGameStyle` has.
+
+With these, a computer v computer friendly agrees through the kick-off and 611 frames into
+the match (m4). **Next:** at frame 611 the computer's side changes its controlled player
+to another man than ours does (the ball is in the air after a pass). Still muted: the
+goals' `save_sprite`, `game_time[0]`. Not in the recording yet: the camera's velocities, the
+shot chance tables, the user tactics, the options a friendly is played with (game length,
+season, pitch choice) -- the converter takes those as arguments.
 
 ## Authoritative swos-2020 files
 - `src/options.cpp` — `setGameStyleVariables()` (1563-1843, THE table),
