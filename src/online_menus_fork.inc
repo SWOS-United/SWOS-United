@@ -185,9 +185,9 @@ static const char *own_mode(void)
 {
     extern int _gDosGameplay;
     static char text[24];
-    /* The style first, no brackets: AMIGA FRIENDLY. "FRIENDLY (AMIGA)" filled the 80 wide MODE box
-     * from its left edge. */
-    snprintf(text, sizeof text, "%s %s", _gDosGameplay ? "DOS" : "AMIGA",
+    /* The style first, no brackets: AMIGA: FRIENDLY. "FRIENDLY (AMIGA)" filled the 80 wide MODE
+     * box from its left edge. */
+    snprintf(text, sizeof text, "%s: %s", _gDosGameplay ? "DOS" : "AMIGA",
              s_openMode == LOBBY_MODE_RANKED ? "RANKED" : s_openMode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY");
     return text;
 }
