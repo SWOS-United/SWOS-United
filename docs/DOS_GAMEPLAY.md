@@ -544,12 +544,40 @@ What the comparison has found since, in the order the rig reported it (recording
   and 420 in the computer's result screens; a game minute is 118 frames at length 0), which
   is what the 60 fps column of `ApplyGameStyle` has.
 
-With these, a computer v computer friendly agrees through the kick-off and 611 frames into
-the match (m4). **Next:** at frame 611 the computer's side changes its controlled player
-to another man than ours does (the ball is in the air after a pass). Still muted: the
-goals' `save_sprite`, `game_time[0]`. Not in the recording yet: the camera's velocities, the
+- **Who is picked.** Neither `UpdateControlledPlayer` (0x8218C578) nor
+  `UpdatePlayerBeingPassedTo` (0x8218C7F8) asks whether a man is in the picture: the nearest
+  one is taken, and the pass target has one path in play and out of it (ours when the game
+  is stopped). So the two picks do not hang on the camera in this style. `on_screen` is
+  still read by the referee, the camera and the game timers.
+- **The pitch.** The recording knows the pitch type the match is played on (0x825433C0;
+  the bounce factors latched at 0x82539CB8 / 0x82539CBC are that row), not the option that
+  drew it: the setup's `pitch_pin` makes `SetPitchTypeAndNumber` draw as before and take it.
+- **The dribbled ball's extra speed** (`CalculateIfPlayerWinsBall`, 0x821CA3F0) goes by
+  bit 1 of the game tick, not of the timer tick.
+- **More Rand.** The chants take nothing from the match's generator (ours took up to four
+  numbers when one started). The commentary does, as in the PC game: one number a line
+  (0x82165428: goal, own goal, near miss, keeper saved, keeper claimed, penalty, foul,
+  dangerous play), one more for the woodwork's post or bar; the good tackle and good pass
+  lines never draw (they ask 0x8244EB40 whether a line is playing, and it answers -1). The
+  match draws them in `Audio_DosEvent`, heard or not. Not ported: the end-of-game line
+  (0x82164EA8, one draw) and the four tests 0x82165428 makes before it draws (0x8266CDE4,
+  0x824A51C0, 0x824F11F4, 0x824F11E0 -- commentary options, most likely).
+- **Big-endian again.** Where the PC game differs from the Amiga's only because a 32-bit
+  move straddles two fields on x86, the Xbox 360 game is the Amiga's: the ball on the
+  diving keeper takes his x with its fraction and keeps its own y fraction.
+- **The computer.** With both sides the computer's, the random rotate has no corridor test
+  (as in the PC game), and on the random arm of a kick's after-touch the strength is not
+  set to 2 but left as it was (0x821ED730).
+- **The clock's digits** are stored units first: 0x824F1E64 units, 0x824F1E65 tens,
+  0x824F1E66 hundreds.
+
+With these, a computer v computer friendly agrees for the whole recording (m3 and m4: the
+same match, 4319 and 4379 frames, every compared field of every frame, Rand included).
+Still muted: the goals' `save_sprite`, `game_time[0]`, the classic camera. `on_screen` is
+still taken from the recording. Not covered by a recording yet: a goal, a foul, a card, a
+throw-in, half time, a human's input. Not in the recording: the camera's velocities, the
 shot chance tables, the user tactics, the options a friendly is played with (game length,
-season, pitch choice) -- the converter takes those as arguments.
+season) -- the converter takes those as arguments.
 
 ## Authoritative swos-2020 files
 - `src/options.cpp` — `setGameStyleVariables()` (1563-1843, THE table),
