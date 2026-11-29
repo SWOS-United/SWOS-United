@@ -748,6 +748,12 @@ static char s_joinAsker[MM_NAME_MAX];
  * with nothing to do (one to JOIN or ACCEPT is green). Read once, from the menu as loaded:
  * the rows are set again on every draw, a green box included. */
 static uint16_t s_mmHeadColor[3] = { kGray, kGray, kGray }, s_mmActionIdle = kLightBlue;
+/* The buttons under the table likewise: the JSON's colour is the one a button has when it can
+ * be used (HOST MATCH with no game open, CANCEL with one, the rest when not busy); one that
+ * cannot is grey. */
+enum { kMmBtnSettings, kMmBtnCustomTeam, kMmBtnHost, kMmBtnCancel, kMmBtnExit, kMmBtnRankings,
+       kMmBtnLeagues, kMmBtnMatchLogs, kMmBtnCount };
+static uint16_t s_mmButtonColor[kMmBtnCount] = { kGreen, kGreen, kGreen, kGreen, kRed, kPurple, kPurple, kPurple };
 
 static void matchMakingMenu_OnInit(void)
 {
@@ -760,6 +766,14 @@ static void matchMakingMenu_OnInit(void)
         s_mmHeadColor[1] = entry_at(MatchMakingMenu_mode_00)->bgColor;
         s_mmHeadColor[2] = entry_at(MatchMakingMenu_action_00)->bgColor;
         s_mmActionIdle   = entry_at(MatchMakingMenu_action_00 + 1)->bgColor;
+        s_mmButtonColor[kMmBtnSettings]   = entry_at(MatchMakingMenu_menuSettings)->bgColor;
+        s_mmButtonColor[kMmBtnCustomTeam] = entry_at(MatchMakingMenu_menuCustomTeam)->bgColor;
+        s_mmButtonColor[kMmBtnHost]       = entry_at(MatchMakingMenu_openGame)->bgColor;
+        s_mmButtonColor[kMmBtnCancel]     = entry_at(MatchMakingMenu_cancelGame)->bgColor;
+        s_mmButtonColor[kMmBtnExit]       = entry_at(MatchMakingMenu_menuExit)->bgColor;
+        s_mmButtonColor[kMmBtnRankings]   = entry_at(MatchMakingMenu_rankings)->bgColor;
+        s_mmButtonColor[kMmBtnLeagues]    = entry_at(MatchMakingMenu_leagues)->bgColor;
+        s_mmButtonColor[kMmBtnMatchLogs]  = entry_at(MatchMakingMenu_matchLogs)->bgColor;
     }
     for (row = 0; row < MatchMakingMenu_kGS_MaxRows; row++) {
         set_visible(MatchMakingMenu_host_00 + row, 0);

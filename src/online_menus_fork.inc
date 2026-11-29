@@ -283,14 +283,14 @@ static void mm2_buttons(MmMenuMode mode)
         if (sel >= entry_at(MatchMakingMenu_users_00) && sel <= entry_at(MatchMakingMenu_users_00 + MM_USERS - 1))
             set_entry(MatchMakingMenu_desc, "CLICK PLAYER NAME TO VIEW MATCH INFO", 0, 0);
     }
-    set_entry(MatchMakingMenu_openGame, "HOST MATCH", 1, mode == MMM_0_DEFAULT ? kGreen : kGray);
-    set_entry(MatchMakingMenu_cancelGame, "CANCEL", 1, busy ? kGreen : kGray);
-    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", 1, busy ? kGray : kGreen);
-    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", 1, busy ? kGray : kGreen);
-    set_entry(MatchMakingMenu_rankings, "RANKINGS", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_leagues, "LEAGUES", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_menuExit, "EXIT", 1, kRed);
+    set_entry(MatchMakingMenu_openGame, "HOST MATCH", 1, mode == MMM_0_DEFAULT ? s_mmButtonColor[kMmBtnHost] : kGray);
+    set_entry(MatchMakingMenu_cancelGame, "CANCEL", 1, busy ? s_mmButtonColor[kMmBtnCancel] : kGray);
+    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnSettings]);
+    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", 1, busy ? kGray : s_mmButtonColor[kMmBtnCustomTeam]);
+    set_entry(MatchMakingMenu_rankings, "RANKINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnRankings]);
+    set_entry(MatchMakingMenu_leagues, "LEAGUES", 1, busy ? kGray : s_mmButtonColor[kMmBtnLeagues]);
+    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnMatchLogs]);
+    set_entry(MatchMakingMenu_menuExit, "EXIT", 1, s_mmButtonColor[kMmBtnExit]);
     /* RANKINGS, LEAGUES, MATCH LOGS: only a service with them (online_account.h). */
     entry_at(MatchMakingMenu_rankings)->isInvisible  = Account_Has(ACCOUNT_HAS_RANKINGS) ? 0 : 1;
     entry_at(MatchMakingMenu_leagues)->isInvisible   = Account_Has(ACCOUNT_HAS_LEAGUES) ? 0 : 1;
