@@ -736,6 +736,7 @@ GameFrameResult GameLoop_Frame(void)
     /* Run gameplay update */
     RASTER(RASTER_SCROLL);
     MoveCamera();
+    { extern void ReplayTest_AfterCamera(void); ReplayTest_AfterCamera(); }
 #if MATCH_BACKGROUND_UNDRAW
     /* The scroll draws into the frame being undrawn, so it waits for the undraw, after
      * the logic below. The logic reads one thing the scroll writes: whether the camera

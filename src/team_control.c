@@ -497,6 +497,14 @@ void UpdateAndApplyTeamControls(void) {
 
     /* Fire blocking: wait until both fire buttons released */
     if (_fireBlocked) {
+        if (_gGameplayStyle == GAMEPLAY_XBLA) {
+            /* The Xbox 360 game (0x8218D720) does not wait for the buttons: the block
+             * costs this one frame, whatever is held. */
+            _fireBlocked = 0;
+            _pl1FireCounter = 0;
+            _pl2FireCounter = 0;
+            return;
+        }
         Player1StatusProc();
         if (_pl1Fire)
             return;

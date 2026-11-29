@@ -185,6 +185,14 @@ def emit(folder, out_path, level, last, args):
     total = rec.count - shift
     count = min(total, last) if last else total
 
+    def recorded_at(j, name):
+        f = next(f for f in schema if f["name"] == name)
+        return rec.read(j, f["src"][1], f["type"])
+
+    def recorded(name):
+        return recorded_at(shift, name)
+
+    side = {recorded(n + ".team_number"): n for n in ("top_info", "bottom_info")}
     blob = bytearray()
     teams = []
     for i in range(2):
@@ -219,7 +227,12 @@ def emit(folder, out_path, level, last, args):
         view_width=args.view_width, view_height=args.view_height,
         input_controls=0, initial_frame=0, extra_time=0, penalty_shootout=0,
         top_team_marked_player=-1, bottom_team_marked_player=-1,
-        top_team_coach_no=0, top_team_player_no=0, bottom_team_coach_no=0, bottom_team_player_no=0,
+        # which pad plays which team (0: the computer). The setup's "top" is team 1, which
+        # the match may have put at the bottom: taken from the side that holds team 1.
+        top_team_coach_no=recorded(side[1] + ".player_coach_number"),
+        top_team_player_no=recorded(side[1] + ".player_number"),
+        bottom_team_coach_no=recorded(side[2] + ".player_coach_number"),
+        bottom_team_player_no=recorded(side[2] + ".player_number"),
         teams=teams,
         tactics=[],                         # the user tactics: not found yet, ours are kept
     )
@@ -228,6 +241,13 @@ def emit(folder, out_path, level, last, args):
     setup["frame_count_extra"] = [
         j - shift for j in range(max(shift, 1), shift + count)
         if (rec.read(j, 0x82539C0C, "u16") - rec.read(j - 1, 0x82539C0C, "u16")) & 0xFFFF == 2]
+
+    # A replay cut short with the fire button blocks the teams for the frame after it:
+    # neither of them has its turn on it.
+    def turns(j):
+        return [recorded_at(j, n + ".update_player_index") for n in ("top_info", "bottom_info")]
+    setup["fire_blocked"] = [k for k in setup["frame_count_extra"]
+                             if turns(k + shift) == turns(k + shift - 1)]
 
     frames = bytearray()
     for k in range(count):
@@ -238,7 +258,7 @@ def emit(folder, out_path, level, last, args):
                 if f["cmp"].startswith("ptr:"):
                     v = pointer_identity(f["cmp"][4:], v & 0xFFFFFFFF)
             elif kind == "pad":
-                v = controls(rec.pad(max(0, k + shift - 1), v))
+                v = controls(rec.pad(k + shift, v))
             elif kind == "frame":
                 v = k
             frames += struct.pack(PACK[f["type"]], v)

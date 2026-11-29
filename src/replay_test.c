@@ -678,6 +678,17 @@ static int64_t recordField(const uint8_t *rec, const char *name)
     return 0;
 }
 
+/* A recording of the Xbox 360 game: once our camera has moved, it is put where that
+ * game's camera stood after its own move of this frame. Its view is not ours, and where
+ * the camera stands decides more than the picture: the referee walks in from the edge
+ * of it. Taken from the recording until that camera is rebuilt, like onScreen below. */
+void ReplayTest_AfterCamera(void)
+{
+    if (!s_rec || strcmp(s_setup.gameplay, "xbla") != 0) return;
+    _cameraX.raw = (int32_t)recordField(s_rec, "camera_x");
+    _cameraY.raw = (int32_t)recordField(s_rec, "camera_y");
+}
+
 /* A recording of the Xbox 360 game: what it had for a sprite's onScreen once this frame
  * was drawn, or -1 (another recording, or a sprite the recording does not hold). The
  * game tests a sprite against the view of its own camera, which is not ours; until
@@ -1570,6 +1581,24 @@ void ReplayTest_FrameStart(void)
                 extern uint16_t _frameCount;
                 _frameCount++;
             }
+        /* "fire_blocked": those of them on which the replay was cut short with the fire
+         * button, which blocks the teams for that frame. */
+        {
+            static int blocked[64], blockedCount = -1;
+            if (blockedCount < 0) {
+                for (blockedCount = 0; blockedCount < 64; blockedCount++) {
+                    char path[40];
+                    snprintf(path, sizeof path, "$.fire_blocked[%d]", blockedCount);
+                    if ((blocked[blockedCount] = jnum(path, -1)) < 0)
+                        break;
+                }
+            }
+            for (i = 0; i < blockedCount; i++)
+                if (blocked[i] == (int)s_frame) {
+                    extern uint16_t _fireBlocked;
+                    _fireBlocked = 1;
+                }
+        }
     }
     if ((int)s_frame == s_setup.randFrame && s_setup.randSeed >= 0 && !Rollback_Enabled()) {
         /* Rand as the recorded match begins (the frame the recording says): what ran
