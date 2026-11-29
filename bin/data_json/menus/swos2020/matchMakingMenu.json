@@ -90,7 +90,7 @@
       "coords": {
         "x": 192,
         "y": 0,
-        "w": 120,
+        "w": 112,
         "h": 15
       },
       "commands": [
@@ -997,7 +997,7 @@
       "kind": "entry",
       "name": "desc",
       "coords": {
-        "x": 20,
+        "x": -1,
         "y": 144,
         "w": 158,
         "h": 10
@@ -1013,7 +1013,7 @@
       "kind": "entry",
       "name": "menuSettings",
       "coords": {
-        "x": 34,
+        "x": 13,
         "y": 158,
         "w": 84,
         "h": 12
@@ -1046,7 +1046,7 @@
       "kind": "entry",
       "name": "openGame",
       "coords": {
-        "x": 131,
+        "x": 110,
         "y": 158,
         "w": 84,
         "h": 12
@@ -1079,7 +1079,7 @@
       "kind": "entry",
       "name": "rankings",
       "coords": {
-        "x": 228,
+        "x": 207,
         "y": 158,
         "w": 84,
         "h": 12
@@ -1112,7 +1112,7 @@
       "kind": "entry",
       "name": "menuCustomTeam",
       "coords": {
-        "x": 34,
+        "x": 13,
         "y": 173,
         "w": 84,
         "h": 12
@@ -1145,7 +1145,7 @@
       "kind": "entry",
       "name": "cancelGame",
       "coords": {
-        "x": 131,
+        "x": 110,
         "y": 173,
         "w": 84,
         "h": 12
@@ -1178,7 +1178,7 @@
       "kind": "entry",
       "name": "leagues",
       "coords": {
-        "x": 228,
+        "x": 207,
         "y": 173,
         "w": 84,
         "h": 12
@@ -1211,7 +1211,7 @@
       "kind": "entry",
       "name": "connector",
       "coords": {
-        "x": 203,
+        "x": 182,
         "y": 170,
         "w": 55,
         "h": 18
@@ -1228,7 +1228,7 @@
       "kind": "entry",
       "name": "menuExit",
       "coords": {
-        "x": 131,
+        "x": 110,
         "y": 188,
         "w": 84,
         "h": 12
@@ -1261,7 +1261,7 @@
       "kind": "entry",
       "name": "matchLogs",
       "coords": {
-        "x": 228,
+        "x": 207,
         "y": 188,
         "w": 84,
         "h": 12

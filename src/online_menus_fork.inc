@@ -325,7 +325,6 @@ static void mm2_draw(void)
     text_style(MatchMakingMenu_connectionStatus, mode == MMM_X ? kMmWhiteText : kMmYellowText, kTextLeft);
     snprintf(s_mm2Players, sizeof s_mm2Players, "%d PLAYER%s", (int)numUsers, numUsers == 1 ? "" : "S");
     set_text(MatchMakingMenu_numOfUsers, s_mm2Players);
-    entry_at(MatchMakingMenu_numOfUsers)->dwWidth = 120 - 8;    /* (its last letter off a 336-wide screen) */
     snprintf(s_mm2Name, sizeof s_mm2Name, "- %s -", s_username);
     upper_in_place(s_mm2Name);
     set_text(MatchMakingMenu_userName, s_mm2Name);
