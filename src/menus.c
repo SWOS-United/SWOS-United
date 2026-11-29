@@ -38,6 +38,7 @@
 #include "game_types.h"
 #include "world.h"
 #include "conti_view.h"        /* VIEW COMPETITIONS' CONTINENTAL CUPS */
+#include "nat_rank_view.h"     /* VIEW COMPETITIONS' FIFA RANKING */
 #include "world_supercup.h"   /* ... and slot 4's Super Cup */
 #ifdef SWOS_SDL_BUILD
 #include <SDL.h>              /* OPTIONS -> WORLD: its messages */
@@ -5584,15 +5585,16 @@ void ViewCompetitionsOnReturn(void)
 }
 
 /* OpenSWOS (a world career's): CONTINENTAL CUPS (entry 8; the SWOS 96/97 Mod 4.1's, SDL:
- * conti_view.c) and the Super Cup in slot 4 (entry 9; world_supercup.c), both hidden otherwise.
- * When one shows, the rows are laid out again in the order 1-4, the Super Cup, TOP GOAL SCORERS,
- * CONTINENTAL CUPS, MANAGEMENT RECORD (closer together when they would reach EXIT), linked in that
- * order; else the screen is the original's. */
+ * conti_view.c), the Super Cup in slot 4 (entry 9; world_supercup.c) and SWOS United's FIFA RANKING
+ * (entry 10; World 2026-27, SDL: nat_rank_view.c), all hidden otherwise. When one shows, the rows
+ * are laid out again in the order 1-4, the Super Cup, TOP GOAL SCORERS, CONTINENTAL CUPS, FIFA
+ * RANKING, MANAGEMENT RECORD (closer together when they would reach EXIT; FIFA RANKING right over
+ * MANAGEMENT RECORD when there is room), linked in that order; else the screen is the original's. */
 static void ViewCompetitionsWorldEntries(void)
 {
     extern uint8_t _currentMenu[];
     extern CompetitionSlotBuffer _diyCompetitionContextBuf;
-    static const uint8_t order[] = { 1, 2, 3, 4, 9, 5, 8, 6 };
+    static const uint8_t order[] = { 1, 2, 3, 4, 9, 5, 8, 10, 6 };
     const Menu *menu = (const Menu *)_currentMenu;
     uint8_t shown[sizeof order];
     int32_t n = 0;
@@ -5600,10 +5602,17 @@ static void ViewCompetitionsWorldEntries(void)
         return;
     _menuEntries[8].isInvisible = 1;
     _menuEntries[9].isInvisible = 1;
+    if (menu->numEntries > 10)
+        _menuEntries[10].isInvisible = 1;
     const int32_t cc = _gameType == 4 && ContiView_Available();
     const int32_t sc = _gameType == 4 && SuperCup_InSlot4();
-    if (!cc && !sc)
+    const int32_t fr = _gameType == 4 && menu->numEntries > 10 && NatRankView_Available();
+    if (!cc && !sc && !fr)
         return;
+    if (fr) {
+        _menuEntries[10].isInvisible = 0;
+        _menuEntries[10].fg = (uintptr_t)"FIFA RANKING";
+    }
     if (cc) {
         _menuEntries[8].isInvisible = 0;
         _menuEntries[8].fg = (uintptr_t)"CONTINENTAL CUPS";
@@ -5625,12 +5634,21 @@ static void ViewCompetitionsWorldEntries(void)
         e->y = (uint16_t)(top + step * i);
         if (shown[i] == 6 && step == 25)
             e->y = (uint16_t)bottom;                /* (MANAGEMENT RECORD where the original has it) */
+        if (shown[i] == 10 && step == 25 && i + 1 < n && shown[i + 1] == 6)
+            e->y = (uint16_t)(bottom - 25);         /* (FIFA RANKING right over MANAGEMENT RECORD) */
         e->upEntry = (int8_t)(i ? shown[i - 1] : -1);
         e->downEntry = (int8_t)(i + 1 < n ? shown[i + 1] : 7);
         e->directionUp = e->directionDown = -1;
     }
     _menuEntries[7].upEntry = (int8_t)(n ? shown[n - 1] : -1);
     _menuEntries[7].directionUp = -1;
+}
+
+/* VIEW COMPETITIONS' FIFA RANKING (entry 10): World 2026-27's national ranking (nat_rank_view.c). */
+__attribute__((used, externally_visible))
+void ViewNationalRanking(void)
+{
+    NatRankView_Show();
 }
 
 /* VIEW COMPETITIONS' CONTINENTAL CUPS (entry 8): the confederations' cups (conti_view.c). */

@@ -11,8 +11,9 @@
  * points difference before the match; I the match's weight. A knockout defeat in a final tournament
  * costs no points. W_e comes from a table (the Amiga has no pow), every 20 points, interpolated.
  *
- * Without the world's data (the Amiga, or a world folder without the file) the base is the national
- * records' skill, so draws and picks still have an order.
+ * Without the world's file (the Amiga, or a world package made before it) the base is the same
+ * ranking baked into the game (nat_rank_base.c, scripts/worldgen/nat_ranking_bake.py), the teams the
+ * game has records of; only without those, the national records' skill.
  */
 #include "nat_rank.h"
 
@@ -70,8 +71,8 @@ void NatRank_AddBase(uint16_t team, int32_t points, uint8_t conf, uint8_t banned
     b->banned = banned;
 }
 
-/* No world data: the national records, their skill as points (1000 + 25 a skill point), the
- * confederation their file's continent. */
+/* No world data and nothing baked: the national records, their skill as points (1000 + 25 a skill
+ * point), the confederation their file's continent. */
 static void base_from_records(void)
 {
     s_baseN = 0;
@@ -85,6 +86,31 @@ static void base_from_records(void)
     }
 }
 
+/* The base without the world's file: FIFA's points baked into the game (nat_rank_base.c: the Amiga,
+ * a world package made before the file), else the records' skill. */
+static void base_default(void)
+{
+    s_baseN = 0;
+    if (NatRank_AddBakedBase() > 0) {
+        /* only the teams this game has records of (the Amiga's table holds fewer until it gets the
+         * 211): a friendly's pick must be a team that exists */
+        uint16_t kept = 0;
+        for (uint16_t i = 0; i < s_baseN; i++) {
+            int32_t have = 0;
+            for (uint16_t k = 0; k < _natTeamsRandLimit2 && !have; k++) {
+                const NationalTeamRecord *r = (const NationalTeamRecord *)_nationalTeams + k;
+                have = PACK_BE_U16(r->countryNumber, r->teamOrdinal) == s_base[i].team;
+            }
+            if (have)
+                s_base[kept++] = s_base[i];
+        }
+        s_baseN = kept;
+        if (s_baseN)
+            return;
+    }
+    base_from_records();
+}
+
 int32_t NatRank_Ensure(void)
 {
     if (!NatRank_On())
@@ -92,7 +118,7 @@ int32_t NatRank_Ensure(void)
     if (g_natRank.init)
         return 1;
     if (!s_baseN)
-        base_from_records();
+        base_default();
     g_natRank.n = s_baseN;
     for (uint16_t i = 0; i < s_baseN; i++)
         g_natRank.e[i] = s_base[i];
@@ -114,7 +140,7 @@ void NatRank_RestoreEntry(uint16_t team, int32_t points)
         return;
     if (!g_natRank.init) {          /* (the save's list replaces the base's points, team by team) */
         if (!s_baseN)
-            base_from_records();
+            base_default();
         g_natRank.n = s_baseN;
         for (uint16_t i = 0; i < s_baseN; i++)
             g_natRank.e[i] = s_base[i];
@@ -134,6 +160,34 @@ int32_t NatRank_Points(uint16_t team)
 {
     const NatRankEntry *e = NatRank_Find(team);
     return e ? e->points : -1;
+}
+
+int32_t NatRank_Snapshot(NatRankEntry *out)
+{
+    if (!NatRank_On())
+        return 0;
+    int32_t n;
+    if (g_natRank.init) {
+        n = g_natRank.n;
+        for (int32_t i = 0; i < n; i++)
+            out[i] = g_natRank.e[i];
+    } else {                        /* (not started: the base, the career's state left alone) */
+        if (!s_baseN)
+            base_default();
+        n = s_baseN;
+        for (int32_t i = 0; i < n; i++)
+            out[i] = s_base[i];
+    }
+    for (int32_t i = 1; i < n; i++) {           /* (insertion: 211 at most, already near order) */
+        NatRankEntry e = out[i];
+        int32_t j = i - 1;
+        while (j >= 0 && (out[j].points < e.points || (out[j].points == e.points && out[j].team > e.team))) {
+            out[j + 1] = out[j];
+            j--;
+        }
+        out[j + 1] = e;
+    }
+    return n;
 }
 
 int32_t NatRank_Position(uint16_t team)
