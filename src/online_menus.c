@@ -755,6 +755,23 @@ enum { kMmBtnSettings, kMmBtnCustomTeam, kMmBtnHost, kMmBtnCancel, kMmBtnExit, k
        kMmBtnLeagues, kMmBtnMatchLogs, kMmBtnCount };
 static uint16_t s_mmButtonColor[kMmBtnCount] = { kGreen, kGreen, kGreen, kGreen, kRed, kPurple, kPurple, kPurple };
 
+/* Whether HOST MATCH (OPEN) and CANCEL (LEAVE) do anything now. Kept apart from their colour:
+ * the handlers used to ask "is the box grey", which a menu that colours a usable button grey
+ * (the JSON may) turned into a button that never answers. */
+static int32_t s_mmCanHost, s_mmCanCancel;
+
+static void mm_host_button(const char *text, int32_t enabled, int32_t usable, uint16_t color)
+{
+    set_entry(MatchMakingMenu_openGame, text, enabled, usable ? color : kGray);
+    s_mmCanHost = usable;
+}
+
+static void mm_cancel_button(const char *text, int32_t enabled, int32_t usable, uint16_t color)
+{
+    set_entry(MatchMakingMenu_cancelGame, text, enabled, usable ? color : kGray);
+    s_mmCanCancel = usable;
+}
+
 static void matchMakingMenu_OnInit(void)
 {
     static int32_t s_coloursRead;
@@ -971,8 +988,8 @@ static void matchMakingMenu_OnDraw(void)
     if (state != MM_CONNECTED) {
         set_entry(MatchMakingMenu_desc,
                   state == MM_CONNECTING ? "CONNECTING TO SERVER" : "SERVER NOT CONNECTED", 0, 0);
-        set_entry(MatchMakingMenu_openGame, "OPEN", 0, kGray);
-        set_entry(MatchMakingMenu_cancelGame, "LEAVE", 0, kGray);
+        mm_host_button("OPEN", 0, 0, kGray);
+        mm_cancel_button("LEAVE", 0, 0, kGray);
     } else if (gi) {
         if (gi->numRequested > 0)
             snprintf(s_descText, sizeof s_descText, "%s WANTS TO JOIN", gi->requested[0].name);
@@ -981,13 +998,13 @@ static void matchMakingMenu_OnDraw(void)
         else
             snprintf(s_descText, sizeof s_descText, "WAITING FOR AN OPPONENT");
         set_entry(MatchMakingMenu_desc, s_descText, 0, 0);
-        set_entry(MatchMakingMenu_openGame, "OPEN", 0, kGray);
-        set_entry(MatchMakingMenu_cancelGame, "LEAVE", 1, kLightBrownWithRedFrame);
+        mm_host_button("OPEN", 0, 0, kGray);
+        mm_cancel_button("LEAVE", 1, 1, kLightBrownWithRedFrame);
     } else {
         set_entry(MatchMakingMenu_desc,
                   numGames ? "PICK A GAME, OR OPEN YOUR OWN" : "OPEN A GAME AND WAIT", 0, 0);
-        set_entry(MatchMakingMenu_openGame, "OPEN", 1, kLightBrownWithRedFrame);
-        set_entry(MatchMakingMenu_cancelGame, "LEAVE", 0, kGray);
+        mm_host_button("OPEN", 1, 1, kLightBrownWithRedFrame);
+        mm_cancel_button("LEAVE", 0, 0, kGray);
     }
 
     /* The server has paired us with somebody: hand over to the match. */
@@ -2988,8 +3005,8 @@ static void run_live_match(void)
  * played in the HOST's style: whoever joins takes it for that game (p2p_link.c). */
 static void matchMaking_openGame_onSelect(void)
 {
-    if (entry_at(MatchMakingMenu_openGame)->bgColor == kGray)
-        return;                         /* (grey is not now: SWOS 2020's) */
+    if (!s_mmCanHost)
+        return;                         /* (not now; the box is grey, as SWOS 2020's) */
     /* A service with ranked and league / cup matches asks what this one is for first. */
     s_openMode = Account_Has(ACCOUNT_HAS_RANKED) ? Account_ChooseMode() : LOBBY_MODE_FRIENDLY;
     if (s_openMode < 0) {
@@ -3012,7 +3029,7 @@ static void matchMaking_openGame_onSelect(void)
 /* LEAVE: stop advertising, or withdraw a join request. */
 static void matchMaking_cancelGame_onSelect(void)
 {
-    if (entry_at(MatchMakingMenu_cancelGame)->bgColor == kGray)
+    if (!s_mmCanCancel)
         return;
     MmClient_LeaveGame();
 }
