@@ -23,124 +23,16 @@
       "kind": "entry",
       "name": "competition",
       "coords": {
-        "x": 1,
-        "y": 51,
-        "w": 148,
-        "h": 24
+        "x": 0,
+        "y": 62,
+        "w": 150,
+        "h": 20
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x10",
-          "literal": "  MULTIPLAYER"
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 3
-        },
-        {
-          "op": "nav",
-          "left": -1,
-          "right": 3,
-          "up": -1,
-          "down": 1
-        },
-        {
-          "op": "onselect_fire",
-          "func": "menus2020.multiplayer"
-        }
-      ],
-      "image": "grafs_2020/menus2020/multiplayer.bmp",
-      "image_x": 15,
-      "image_y": 4
-    },
-    {
-      "kind": "entry",
-      "name": "practice",
-      "coords": {
-        "x": 1,
-        "y": 79,
-        "w": 148,
-        "h": 24
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x10",
-          "literal": "  COMPETE"
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 3
-        },
-        {
-          "op": "nav",
-          "left": -1,
-          "right": 4,
-          "up": 0,
-          "down": 2
-        },
-        {
-          "op": "onselect_fire",
-          "func": "menus2020.compete"
-        }
-      ],
-      "image": "grafs_2020/menus2020/compete.bmp",
-      "image_x": 30,
-      "image_y": 4
-    },
-    {
-      "kind": "entry",
-      "name": "replays",
-      "coords": {
-        "x": 1,
-        "y": 107,
-        "w": 148,
-        "h": 24
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x10",
-          "literal": "  PRACTICE"
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 3
-        },
-        {
-          "op": "nav",
-          "left": -1,
-          "right": 5,
-          "up": 1,
-          "down": 11
-        },
-        {
-          "op": "onselect_fire",
-          "func": "menus2020.practice"
-        }
-      ],
-      "image": "grafs_2020/menus2020/practice.bmp",
-      "image_x": 27,
-      "image_y": 4
-    },
-    {
-      "kind": "entry",
-      "name": "options",
-      "coords": {
-        "x": 155,
-        "y": 51,
-        "w": 148,
-        "h": 24
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x10",
-          "literal": "OPTIONS   "
+          "literal": "MULTIPLAYER"
         },
         {
           "op": "colors",
@@ -149,9 +41,120 @@
         },
         {
           "op": "nav",
+          "left": -1,
+          "right": 2,
+          "up": -1,
+          "down": 5
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.multiplayer"
+        }
+      ],
+      "image": "grafs_2020/menus2020/multiplayer.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "practice",
+      "coords": {
+        "x": 154,
+        "y": 84,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "COMPETE"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "nav",
+          "left": 5,
+          "right": -1,
+          "up": 2,
+          "down": 14
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.compete"
+        }
+      ],
+      "image": "grafs_2020/menus2020/compete.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "replays",
+      "coords": {
+        "x": 154,
+        "y": 62,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "PRACTICE"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "nav",
           "left": 0,
           "right": -1,
           "up": -1,
+          "down": 1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.practice"
+        }
+      ],
+      "image": "grafs_2020/menus2020/practice.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "options",
+      "coords": {
+        "x": 0,
+        "y": 106,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "OPTIONS"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 8
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": 14,
+          "up": 5,
           "down": 4
         },
         {
@@ -160,35 +163,36 @@
         }
       ],
       "image": "grafs_2020/menus2020/options.bmp",
-      "image_x": 98,
-      "image_y": 4
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
     },
     {
       "kind": "entry",
       "name": "editing",
       "coords": {
-        "x": 155,
-        "y": 79,
-        "w": 148,
-        "h": 24
+        "x": 0,
+        "y": 128,
+        "w": 150,
+        "h": 20
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x10",
-          "literal": "EXTRAS   "
+          "literal": "EXTRAS"
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
+          "background_color": 3
         },
         {
           "op": "nav",
-          "left": 1,
-          "right": -1,
+          "left": -1,
+          "right": 16,
           "up": 3,
-          "down": 5
+          "down": 11
         },
         {
           "op": "onselect_fire",
@@ -196,23 +200,24 @@
         }
       ],
       "image": "grafs_2020/menus2020/extras.bmp",
-      "image_x": 98,
-      "image_y": 4
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
     },
     {
       "kind": "entry",
       "name": "extras",
       "coords": {
-        "x": 155,
-        "y": 107,
-        "w": 148,
-        "h": 24
+        "x": 0,
+        "y": 84,
+        "w": 150,
+        "h": 20
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x10",
-          "literal": "REPLAYS  "
+          "literal": "REPLAYS"
         },
         {
           "op": "colors",
@@ -221,10 +226,10 @@
         },
         {
           "op": "nav",
-          "left": 2,
-          "right": -1,
-          "up": 4,
-          "down": 11
+          "left": -1,
+          "right": 1,
+          "up": 0,
+          "down": 3
         },
         {
           "op": "onselect_fire",
@@ -232,8 +237,9 @@
         }
       ],
       "image": "grafs_2020/menus2020/replays.bmp",
-      "image_x": 101,
-      "image_y": 4
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
     },
     {
       "kind": "set_origin",
@@ -244,7 +250,7 @@
       "kind": "entry",
       "name": "exit",
       "coords": {
-        "x": -5,
+        "x": 0,
         "y": 191,
         "w": 31,
         "h": 17
@@ -276,7 +282,7 @@
       "coords": {
         "x": 0,
         "y": 216,
-        "w": 320,
+        "w": 304,
         "h": 10
       },
       "commands": [
@@ -289,8 +295,8 @@
     {
       "kind": "entry",
       "coords": {
-        "x": -3,
-        "y": 23,
+        "x": 0,
+        "y": 34,
         "w": 40,
         "h": 26
       },
@@ -320,8 +326,8 @@
     {
       "kind": "entry",
       "coords": {
-        "x": 88,
-        "y": -29,
+        "x": 87,
+        "y": -24,
         "w": 130,
         "h": 66
       },
@@ -338,8 +344,8 @@
     {
       "kind": "entry",
       "coords": {
-        "x": 88,
-        "y": 39,
+        "x": 89,
+        "y": 44,
         "w": 129,
         "h": 6
       },
@@ -361,10 +367,10 @@
       "kind": "entry",
       "name": "continueContest",
       "coords": {
-        "x": 27,
-        "y": 164,
-        "w": 250,
-        "h": 20
+        "x": 45,
+        "y": 151,
+        "w": 212,
+        "h": 14
       },
       "commands": [
         {
@@ -374,13 +380,13 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 14
         },
         {
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 2,
+          "up": 4,
           "down": 12
         },
         {
@@ -393,21 +399,21 @@
       "kind": "entry",
       "name": "saveContest",
       "coords": {
-        "x": 77,
-        "y": 188,
+        "x": 78,
+        "y": 167,
         "w": 72,
-        "h": 22
+        "h": 20
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x8010",
-          "literal": "      SAVE"
+          "flags": "0x10",
+          "literal": "SAVE"
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 10
         },
         {
           "op": "nav",
@@ -422,28 +428,29 @@
         }
       ],
       "image": "grafs_2020/menus2020/save.bmp",
-      "image_x": 6,
-      "image_y": 4
+      "image_x": 2,
+      "image_y": 3,
+      "icon_well": true
     },
     {
       "kind": "entry",
       "name": "loadOldCompetition",
       "coords": {
-        "x": 155,
-        "y": 188,
+        "x": 154,
+        "y": 167,
         "w": 72,
-        "h": 22
+        "h": 20
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x8010",
-          "literal": "   LOAD"
+          "flags": "0x10",
+          "literal": "LOAD"
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 12
         },
         {
           "op": "nav",
@@ -458,8 +465,9 @@
         }
       ],
       "image": "grafs_2020/menus2020/load.bmp",
-      "image_x": 48,
-      "image_y": 4
+      "image_x": 2,
+      "image_y": 3,
+      "icon_well": true
     },
     {
       "kind": "set_origin",
@@ -470,21 +478,21 @@
       "kind": "entry",
       "name": "classicCareer",
       "coords": {
-        "x": 1,
-        "y": 135,
-        "w": 148,
-        "h": 24
+        "x": 154,
+        "y": 106,
+        "w": 150,
+        "h": 20
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x10",
-          "literal": "     CLASSIC CAREER"
+          "literal": "CLASSIC CAREER"
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 5
         },
         {
           "op": "onselect_fire",
@@ -492,8 +500,9 @@
         }
       ],
       "image": "grafs_2020/menus2020/classic_career.png",
-      "image_x": 11,
-      "image_y": 4
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
     },
     {
       "kind": "set_origin",
@@ -504,7 +513,7 @@
       "kind": "entry",
       "name": "credits",
       "coords": {
-        "x": 281,
+        "x": 273,
         "y": 192,
         "w": 31,
         "h": 18
@@ -540,21 +549,21 @@
       "kind": "entry",
       "name": "worldCareer",
       "coords": {
-        "x": 155,
-        "y": 135,
-        "w": 148,
-        "h": 24
+        "x": 154,
+        "y": 128,
+        "w": 150,
+        "h": 20
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x10",
-          "literal": "WORLD CAREER     "
+          "literal": "WORLD CAREER"
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 12
+          "background_color": 4
         },
         {
           "op": "onselect_fire",
@@ -562,8 +571,9 @@
         }
       ],
       "image": "grafs_2020/menus2020/world_career.png",
-      "image_x": 114,
-      "image_y": 4
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
     }
   ],
   "ticker_entry": 7

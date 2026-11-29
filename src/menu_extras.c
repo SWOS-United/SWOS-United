@@ -5,6 +5,9 @@
  *   "description_entry": N        (the menu) its text entry N shows the selected entry's line
  *   "ticker_entry": N             (the menu) the box a ticker mod scrolls its news in
  *   "description": "..."          (an entry) that line
+ *   "icon_well": true             (an entry) its icon in a square of its own at the box's left,
+ *                                 tinted with the frame's light colour; the text centred in the
+ *                                 rest (MenuExtras_EntryWell)
  *   "image": "<path>"             (an entry) a .bmp under the data folder (a mod's overlay first),
  *                                 drawn in the entry's box -- centred, or at "image_x" / "image_y"
  *                                 from its top left (negative: out over its edge; the box is what
@@ -35,6 +38,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "../third_party/stb_image/stb_image.h"
 
@@ -44,6 +48,13 @@ typedef struct {
     char    *description;
     char    *imagePath;
     int32_t  imageX, imageY;    /* its place in the box (kCentred: centred) */
+    int32_t  well;              /* "icon_well": the icon's square at the box's left (see below) */
+    int32_t  flat;              /* "flat": the box without its frame (a field text is typed in) */
+    uint8_t *wellRgba;          /* ... its picture, RGBA: the tint, a .bmp icon over it */
+    GfxTexture *wellTex;        /* ... its texture (made / updated at the next present) */
+    uint32_t wellKey;           /* ... what it was made for (size, colour, icon): made again on a change */
+    int32_t  wellN, wellDirty;
+    uint8_t *iconIdx;           /* an icon given as palette indices (ModApi_SetMenuIconPixels), 0xFF clear */
     uint32_t *rgb;              /* the image, 0xRRGGBB, 0xFF000000 transparent; NULL until drawn */
     uint8_t *pixels;            /* ... as palette indices (0xFF transparent), for `paletteHash` */
     uint32_t paletteHash;
@@ -57,8 +68,8 @@ typedef struct {
 } Extra;
 
 /* The .png pictures the last menu frame drew: shown over the picture by MenuExtras_Present. */
-enum { kMaxShown = 8 };
-static struct { Extra *e; int32_t x, y; } s_shown[kMaxShown];
+enum { kMaxShown = 32 };
+static struct { Extra *e; int32_t x, y, well; } s_shown[kMaxShown];
 static int32_t s_shownCount;
 static uintptr_t s_shownMenu;   /* (the menu they are its: none of them once another is up) */
 
@@ -77,6 +88,14 @@ static void free_picture(Extra *e)
     e->hdRgba = NULL;
     e->hdTex = NULL;
     e->hdFailed = 0;
+    free(e->iconIdx);
+    e->iconIdx = NULL;
+    free(e->wellRgba);
+    if (e->wellTex)
+        Gfx_DestroyTexture(e->wellTex);
+    e->wellRgba = NULL;
+    e->wellTex = NULL;
+    e->wellKey = 0;
     for (int32_t i = 0; i < s_shownCount; i++)
         if (s_shown[i].e == e)
             s_shown[i].e = NULL;
@@ -141,6 +160,27 @@ void MenuExtras_Entry(int32_t ordinal, const char *description, const char *imag
     }
 }
 
+/* "flat": true -- the entry's box without its frame, the colour alone: as the game's own FILENAME
+ * field, which has none only because it is 8 px high (a box that high or lower gets no frame). */
+void MenuExtras_EntryFlat(int32_t ordinal, int32_t on)
+{
+    if (ordinal < 0 || ordinal >= kMaxEntries || !on)
+        return;
+    s_pending.entry[ordinal].flat = 1;
+    s_pendingAny = 1;
+}
+
+/* "icon_well": true -- the entry's icon in a square of its own at the box's left: the box's
+ * height less its frame each way (18x18 in a 20-high box), tinted with the frame's light colour
+ * (its top and left edge), none at the top to half at the bottom; the text centred in the rest. */
+void MenuExtras_EntryWell(int32_t ordinal, int32_t on)
+{
+    if (ordinal < 0 || ordinal >= kMaxEntries || !on)
+        return;
+    s_pending.entry[ordinal].well = 1;
+    s_pendingAny = 1;
+}
+
 /* The menu was built into `menu` (its final place): what was pending is its. */
 void MenuExtras_Commit(const uint8_t *menu)
 {
@@ -184,17 +224,21 @@ static MenuExtras *current(void)
     return NULL;
 }
 
-/* An entry's image, changed while its menu is up (ModApi_SetMenuImage): loaded at its next draw. */
-void ModApi_SetMenuImage(int32_t entry, const char *path)
+/* 1: this entry's box is drawn without its frame (DrawMenuItem). */
+int32_t MenuExtras_Flat(const MenuEntry *ent)
 {
-    MenuExtras *m;
-    extern uintptr_t _currentMenuPtr;
-    if (entry < 0 || entry >= kMaxEntries)
-        return;
-    m = current();
+    const MenuExtras *m = current();
+    return m && ent && ent->ordinal < kMaxEntries && m->entry[ent->ordinal].flat;
+}
+
+/* The current menu's extras, made for it if it has none yet (a compiled menu, or a JSON one
+ * without any): NULL when there is no room. */
+static MenuExtras *current_or_new(void)
+{
+    MenuExtras *m = current();
     if (!m) {
         if (s_count == kMaxMenus)
-            return;
+            return NULL;
         m = &s_menus[s_count++];
         memset(m, 0, sizeof *m);
         m->menu = (const uint8_t *)_currentMenuPtr;
@@ -202,6 +246,18 @@ void ModApi_SetMenuImage(int32_t entry, const char *path)
         for (int32_t i = 0; i < kMaxEntries; i++)
             m->entry[i].imageX = m->entry[i].imageY = kCentred;
     }
+    return m;
+}
+
+/* An entry's image, changed while its menu is up (ModApi_SetMenuImage): loaded at its next draw. */
+void ModApi_SetMenuImage(int32_t entry, const char *path)
+{
+    MenuExtras *m;
+    if (entry < 0 || entry >= kMaxEntries)
+        return;
+    m = current_or_new();
+    if (!m)
+        return;
     Extra *e = &m->entry[entry];
     if (e->imagePath && path && strcmp(e->imagePath, path) == 0)
         return;
@@ -219,6 +275,50 @@ void ModApi_SetMenuImageAt(int32_t entry, int32_t x, int32_t y)
         return;
     m->entry[entry].imageX = x;
     m->entry[entry].imageY = y;
+}
+
+/* An entry's icon well (MenuExtras_EntryWell), on or off while its menu is up: at its next draw. */
+void ModApi_SetMenuIconWell(int32_t entry, int32_t on)
+{
+    MenuExtras *m = entry >= 0 && entry < kMaxEntries ? (on ? current_or_new() : current()) : NULL;
+    if (!m)
+        return;
+    m->entry[entry].well = on ? 1 : 0;
+}
+
+/* An entry's icon as palette indices (w x h, 0xFF clear) -- one drawn by code, not a file (SWOS
+ * 2020's gameplay style icons: united_ui.c): shown in its icon well, at "image_x" / "image_y"
+ * (ModApi_SetMenuImageAt). NULL: none. Given again unchanged, nothing happens. */
+void ModApi_SetMenuIconPixels(int32_t entry, const uint8_t *idx, int32_t w, int32_t h)
+{
+    MenuExtras *m = entry >= 0 && entry < kMaxEntries ? (idx ? current_or_new() : current()) : NULL;
+    if (!m)
+        return;
+    Extra *e = &m->entry[entry];
+    if (idx && e->iconIdx && e->w == w && e->h == h && memcmp(e->iconIdx, idx, (size_t)w * (size_t)h) == 0)
+        return;
+    free(e->imagePath);
+    free_picture(e);
+    e->imagePath = NULL;
+    e->failed = 0;
+    if (!idx || w <= 0 || h <= 0)
+        return;
+    e->iconIdx = (uint8_t *)malloc((size_t)w * (size_t)h);
+    if (!e->iconIdx)
+        return;
+    memcpy(e->iconIdx, idx, (size_t)w * (size_t)h);
+    e->w = w;
+    e->h = h;
+    e->imagePath = strdup("(pixels)");          /* (an image: shown, never loaded) */
+}
+
+/* How far right an entry's centred text goes: half its icon well, so it is centred in the rest. */
+int32_t MenuExtras_TextShift(const MenuEntry *ent)
+{
+    const MenuExtras *m = current();
+    if (!m || !ent || ent->ordinal >= kMaxEntries || !m->entry[ent->ordinal].well)
+        return 0;
+    return (int32_t)ent->dwHeight / 2;
 }
 
 /* A .png image's HD copy, changed while its menu is up: loaded at its next draw. */
@@ -337,6 +437,85 @@ static void map_image(Extra *e, uint32_t hash)
     e->paletteHash = hash;
 }
 
+/* An entry's icon well (MenuExtras_EntryWell): inside its frame at the left, a square as high as
+ * the box less the frame, the frame's light colour over the box at 45 degrees -- all of it at the
+ * bottom right corner, less towards the top left, none from the square's middle on, with a round
+ * gap about the middle -- and a .bmp
+ * icon on it; in the PC look the frame's colour there (DosMenus_LineColour). A picture of its own, shown over the finished picture with
+ * its alpha, as a .png (MenuExtras_Present): drawn into the 8bpp frame, the tint's colours would
+ * be the palette's nearest -- bands, not a fade. Made again when its size, colour or icon change.
+ * Only on a box with a frame and a colour; 0 when there is none to show. */
+static int32_t make_well(Extra *e, const MenuEntry *ent)
+{
+    if (ent->background != ENTRY_FRAME_AND_BACK_COLOR || !(ent->bgColor & 0xF) || ent->dwHeight < 4)
+        return 0;
+    const int32_t n = (int32_t)ent->dwHeight - 2;
+    const int32_t icon = (e->rgb || e->iconIdx) && e->imagePath ? 1 : 0;
+    uint8_t lr, lg, lb;
+    {   /* the frame's light colour as it is drawn: the PC look has its own numbers, and the PC menus' palette */
+        extern uint8_t MenuFrame_LightColour(uint16_t color);
+        const uint8_t light = MenuFrame_LightColour(ent->bgColor & 0xF);
+#ifdef SWOS_SDL_BUILD
+        extern int DosMenus_LineColour(int index, uint8_t *r, uint8_t *g, uint8_t *b);
+        if (!DosMenus_LineColour(light, &lr, &lg, &lb))
+#endif
+            Platform_PaletteColour(light, &lr, &lg, &lb);
+    }
+    const uint32_t key = ((uint32_t)lr << 16 | (uint32_t)lg << 8 | lb) ^ ((uint32_t)n << 24) ^
+                         (icon ? (uint32_t)(uintptr_t)(e->rgb ? (void *)e->rgb : (void *)e->iconIdx) * 2654435761u : 0) ^
+                         (e->iconIdx ? palette_hash() : 0) ^      /* (its colours: the palette's) */
+                         (uint32_t)(e->imageX * 31 + e->imageY) * 40503u;
+    if (e->wellRgba && e->wellKey == key && e->wellN == n)
+        return 1;
+    uint8_t *rgba = (uint8_t *)realloc(e->wellRgba, (size_t)n * (size_t)n * 4);
+    if (!rgba)
+        return 0;
+    e->wellRgba = rgba;
+    for (int32_t y = 0; y < n; y++) {
+        for (int32_t x = 0; x < n; x++) {
+            /* at 45 degrees: all of it at the bottom right, less towards the top left, none from
+             * the square's middle on -- and a round gap about the middle, where the icon stands:
+             * none at the centre, all of it from the edges' middles out */
+            const int32_t d = x + y - (n - 1);         /* 0 on the middle's diagonal, n - 1 at the corner */
+            const float c = (float)(n - 1) / 2.0f;
+            const float dist = sqrtf(((float)x - c) * ((float)x - c) + ((float)y - c) * ((float)y - c));
+            const float gap = c > 0.0f && dist < c ? dist / c : 1.0f;
+            /* ... in five steps, dithered between them (Bayer 4 x 4): a pattern, not a smooth fade */
+            static const uint8_t k_bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+            const float v = d <= 0 || n < 2 ? 0.0f : (float)d / (float)(n - 1) * gap;
+            const float q = v * 4.0f, t = ((float)k_bayer[y & 3][x & 3] + 0.5f) / 16.0f;
+            const int32_t lo = (int32_t)q;
+            const uint8_t a = (uint8_t)((lo + (q - (float)lo > t ? 1 : 0)) * 255 / 4);
+            uint8_t *p = &rgba[((size_t)y * n + x) * 4];
+            p[0] = lr; p[1] = lg; p[2] = lb; p[3] = a;
+        }
+    }
+    if (icon) {                         /* (the icon's place in the box, less the frame: in the well) */
+        const int32_t ox = (e->imageX != kCentred ? e->imageX : ((int32_t)ent->dwWidth - e->w) / 2) - 1;
+        const int32_t oy = (e->imageY != kCentred ? e->imageY : ((int32_t)ent->dwHeight - e->h) / 2) - 1;
+        for (int32_t y = 0; y < e->h; y++)
+            for (int32_t x = 0; x < e->w; x++) {
+                uint32_t c;
+                if (e->iconIdx) {
+                    const uint8_t i = e->iconIdx[y * e->w + x];
+                    uint8_t r, g, b;
+                    Platform_PaletteColour(i, &r, &g, &b);
+                    c = i == 0xFF ? 0xFF000000u : (uint32_t)r << 16 | (uint32_t)g << 8 | b;
+                } else
+                    c = e->rgb[y * e->w + x];
+                const int32_t wx = ox + x, wy = oy + y;
+                if (c == 0xFF000000u || wx < 0 || wy < 0 || wx >= n || wy >= n)
+                    continue;
+                uint8_t *p = &rgba[((size_t)wy * n + wx) * 4];
+                p[0] = (uint8_t)(c >> 16); p[1] = (uint8_t)(c >> 8); p[2] = (uint8_t)c; p[3] = 255;
+            }
+    }
+    e->wellKey = key;
+    e->wellN = n;
+    e->wellDirty = 1;
+    return 1;
+}
+
 /* DrawMenu, after the entries: each visible entry's image in its box. */
 void MenuExtras_Drawn(void)
 {
@@ -356,13 +535,24 @@ void MenuExtras_Drawn(void)
     s_shownMenu = (uintptr_t)m->menu;
     for (int32_t i = 0; i < kMaxEntries && frame; i++) {
         Extra *e = &m->entry[i];
-        if (!e->imagePath)
+        if (!e->imagePath && !e->well)
             continue;
         const MenuEntry *ent = CalcMenuEntryAddress((uint16_t)i);
         if (!ent || ent->isInvisible)
             continue;
-        if (!e->rgb && !e->rgba && !e->failed)
+        if (e->imagePath && !e->rgb && !e->rgba && !e->iconIdx && !e->failed)
             load_image(e);
+        if (e->well && make_well(e, ent) && s_shownCount < kMaxShown) {
+            s_shown[s_shownCount].e = e;
+            s_shown[s_shownCount].x = ent->x + _menu_draw_x_offset + 1;
+            s_shown[s_shownCount].y = ent->y + 1;
+            s_shown[s_shownCount].well = 1;
+            s_shownCount++;
+            if (e->rgb || e->iconIdx)   /* (a .bmp icon, or one in palette indices: in the well's picture) */
+                continue;
+        }
+        if (!e->imagePath)
+            continue;
         if (e->rgba) {                  /* (a .png: over the finished picture, MenuExtras_Present) */
             if (e->hdPath && !e->hdRgba && !e->hdFailed) {
                 char path[1280];
@@ -380,6 +570,7 @@ void MenuExtras_Drawn(void)
                 s_shown[s_shownCount].x = ent->x + _menu_draw_x_offset +
                                           (e->imageX != kCentred ? e->imageX : ((int32_t)ent->dwWidth - e->w) / 2);
                 s_shown[s_shownCount].y = ent->y + (e->imageY != kCentred ? e->imageY : ((int32_t)ent->dwHeight - e->h) / 2);
+                s_shown[s_shownCount].well = 0;
                 s_shownCount++;
             }
             continue;
@@ -438,7 +629,41 @@ void MenuExtras_Present(void)
     Gfx_SetBlend(GFX_BLEND_ALPHA);
     for (int32_t i = 0; i < s_shownCount; i++) {
         Extra *e = s_shown[i].e;
-        if (!e || !e->rgba)
+        if (!e)
+            continue;
+        if (s_shown[i].well) {          /* (an icon well: its own picture, pixel for pixel) */
+            if (!e->wellRgba)
+                continue;
+            if (!e->wellTex || e->wellDirty) {
+                if (e->wellTex && e->wellDirty) {
+                    Gfx_DestroyTexture(e->wellTex);
+                    e->wellTex = NULL;
+                }
+                e->wellTex = Gfx_CreateTexture(e->wellN, e->wellN, 0);
+                if (!e->wellTex)
+                    continue;
+                Gfx_UpdateTexture(e->wellTex, e->wellRgba, e->wellN * 4);
+                e->wellDirty = 0;
+            }
+            const float x0 = (float)s_shown[i].x, y0 = (float)s_shown[i].y;
+            const float x1 = x0 + (float)e->wellN, y1 = y0 + (float)e->wellN;
+            const float px[6] = { x0, x1, x0, x1, x1, x0 }, py[6] = { y0, y0, y1, y0, y1, y1 };
+            const float tu[6] = { 0, 1, 0, 1, 1, 0 }, tv[6] = { 0, 0, 1, 0, 1, 1 };
+            GfxVertex v[6];
+            for (int k = 0; k < 6; k++) {
+                memset(&v[k], 0, sizeof v[k]);
+                v[k].position.x = px[k];
+                v[k].position.y = py[k];
+                v[k].color.r = v[k].color.g = v[k].color.b = lit;
+                v[k].color.a = alpha;
+                v[k].tex_coord.x = tu[k];
+                v[k].tex_coord.y = tv[k];
+            }
+            Gfx_SetSpace(GFX_SPACE_PICTURE);
+            Gfx_Geometry(e->wellTex, v, 6, NULL, 0);
+            continue;
+        }
+        if (!e->rgba)
             continue;
         GfxTexture *tex;
         if (e->hdPath && e->hdRgba) {   /* (its HD copy, in its place: filtered) */

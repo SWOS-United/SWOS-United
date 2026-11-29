@@ -143,7 +143,7 @@ void ReplayExitMenuAfterFriendly(void)
      * own frontbuffer position) is centred. Restored before returning. WIDE_MARGIN is 0 on
      * Amiga / non-widescreen, so this is a no-op there. */
     int saved_x_offset = _menu_draw_x_offset;
-    _menu_draw_x_offset = WIDE_MARGIN;
+    _menu_draw_x_offset = MENU_MARGIN;
 
     /* Load menu background image. On Amiga, LoadFileEx writes bitplane
      * data directly into frontbufferMaskBuffer (which is bitplane-format
@@ -232,6 +232,30 @@ void ReplayExitMenuAfterFriendly(void)
 
             /* Process input */
             MenuCheckControls();
+
+#ifdef SWOS_SDL_BUILD
+            {   /* The mouse, as in the menus (src/menu_mouse.c): onto a box selects it, a click takes it. */
+                extern int32_t MenuMouse_Boxes(const int16_t (*box)[4], int32_t count, int32_t *clicked);
+                static const int16_t k_boxes[2][4] = { { 101, 106, 150, 20 }, { 101, 136, 150, 20 } };
+                int32_t clicked = 0;
+                const int32_t hit = MenuMouse_Boxes(k_boxes, 2, &clicked);
+                if (hit >= 0) {
+                    const uint16_t sel = hit == 0 ? 1 : 0;      /* (REPLAY is 1, EXIT 0) */
+                    if (clicked) {
+                        _replaySelected = sel;
+                        FadeOutToBlack();
+                        _menu_draw_x_offset = saved_x_offset;
+                        s_replayExitUp = 0;
+                        return;
+                    }
+                    if (sel != _replaySelected) {
+                        _replaySelected = sel;
+                        needsRedraw = 1;
+                        continue;
+                    }
+                }
+            }
+#endif
 
             if (_menuControlsDirection == 0)
             {

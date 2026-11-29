@@ -151,25 +151,34 @@ static void world_name(void)
         snprintf(s_worldName, sizeof s_worldName, "WORLD CAREER");
 }
 
-/* ... the globe right of it, as the right column's icons, the two centred together in the box:
- * spaces after the text as wide as the gap and the icon (the game centres the text with them), the
- * icon at their end. */
-enum { kCareerIconW = 16, kCareerIconGap = 4, kCareerIconY = 4 };
+/* ... its globe on the left in its icon well, as every button's (the JSON's "image" / "icon_well"):
+ * the text alone, centred by the game in the rest of the box. */
 static void world_button(void)
 {
-    static char text[40];       /* (the menu keeps the pointer) */
     if (!s_worldName[0])
         world_name();
-    const int32_t w = ModApi_TextWidth(s_worldName, 0), sp = ModApi_TextWidth(" ", 0);
-    const int32_t n = sp > 0 ? (kCareerIconGap + kCareerIconW + sp / 2) / sp : 5;
-    const int32_t box = entry(Main_worldCareer)->dwWidth;
-    const int32_t start = (box - w - n * sp) / 2;
-    snprintf(text, sizeof text, "%s%*s", s_worldName, (int)n, "");
-    ModApi_MenuText(Main_worldCareer, text);
-    ModApi_SetMenuImageAt(Main_worldCareer, start + w + n * sp - kCareerIconW, kCareerIconY);
-    if (getenv("SWOS_WORLD_BUTTON_DEBUG"))
-        fprintf(stderr, "[menus2020] world button \"%s\": text %d + %d spaces of %d, icon at %d\n",
-                s_worldName, (int)w, (int)n, (int)sp, (int)(start + w + n * sp - kCareerIconW));
+    ModApi_MenuText(Main_worldCareer, s_worldName);
+}
+
+/* The buttons' icons as the player chose (OPTIONS -> APPEARANCE: MENU BUTTON ICONS, [mod.menus2020] icons): each in its well at the button's
+ * left (the JSON's "image" / "icon_well", menu_extras.c), or none -- the text alone, centred in the
+ * whole box. Set as the menu opens and after every action (main_refresh). */
+static const struct { int32_t entry; const char *image; } k_icons[] = {
+    { Main_multi, "grafs_2020/menus2020/multiplayer.bmp" }, { Main_compete, "grafs_2020/menus2020/compete.bmp" },
+    { Main_practice, "grafs_2020/menus2020/practice.bmp" }, { Main_options, "grafs_2020/menus2020/options.bmp" },
+    { Main_extras, "grafs_2020/menus2020/extras.bmp" },     { Main_replays, "grafs_2020/menus2020/replays.bmp" },
+    { Main_save, "grafs_2020/menus2020/save.bmp" },         { Main_load, "grafs_2020/menus2020/load.bmp" },
+    { Main_classicCareer, "grafs_2020/menus2020/classic_career.png" },
+    { Main_worldCareer, "grafs_2020/menus2020/world_career.png" },
+};
+
+static void icons_as_chosen(void)
+{
+    const int32_t on = strcmp(ModApi_Setting(SLUG, "icons", "on"), "off") != 0;
+    for (size_t i = 0; i < sizeof k_icons / sizeof k_icons[0]; i++) {
+        ModApi_SetMenuImage(k_icons[i].entry, on ? k_icons[i].image : NULL);
+        ModApi_SetMenuIconWell(k_icons[i].entry, on);
+    }
 }
 
 static void main_refresh(void)
@@ -180,8 +189,12 @@ static void main_refresh(void)
     show(Main_classicCareer, 1);       /* (CommonMenuExit hides 14 and shows 16 for MODES) */
     show(Main_worldCareer, 1);
     world_button();
-    nav(Main_classicCareer, -1, Main_worldCareer, Main_practice, contest ? Main_continue : Main_load);
-    nav(Main_worldCareer, Main_classicCareer, -1, Main_replays, contest ? Main_continue : Main_load);
+    icons_as_chosen();
+    /* The columns (2026-11-28), as the original's: the tools on the left -- MULTIPLAYER, REPLAYS,
+     * OPTIONS, EXTRAS -- and the play on the right: PRACTICE, COMPETE, CLASSIC CAREER, WORLD CAREER. */
+    nav(Main_classicCareer, Main_options, -1, Main_compete, Main_worldCareer);
+    nav(Main_worldCareer, Main_extras, -1, Main_classicCareer, contest ? Main_continue : Main_load);
+    nav(Main_extras, -1, Main_worldCareer, Main_options, contest ? Main_continue : Main_load);
     if (s_runState >= 1 && s_runState <= 3)     /* (unpacked again mid-run: no picture until they settle) */
         ModApi_SetMenuImage(Main_credits, NULL);
     s_liveShown = -2;                   /* (unpacked again: the JSON's idle picture) */
@@ -207,15 +220,15 @@ static void main_refresh(void)
         }
     }
 #ifdef SWOS_NETPLAY
-    nav(Main_multi, -1, Main_options, Main_liveCast, Main_compete);
+    nav(Main_multi, -1, Main_practice, Main_liveCast, Main_replays);
 #else
-    /* No online play in this build: MULTIPLAYER and LIVE CAST go, COMPETE is the top. */
+    /* No online play in this build: MULTIPLAYER and LIVE CAST go, REPLAYS is the left column's top. */
     show(Main_multi, 0);
     show(Main_liveCast, 0);
-    nav(Main_compete, -1, Main_extras, -1, Main_practice);
-    nav(Main_options, Main_compete, -1, -1, Main_extras);
+    nav(Main_replays, -1, Main_compete, -1, Main_options);
+    nav(Main_practice, Main_replays, -1, -1, Main_compete);
     if (ModApi_MenuCurrentEntry() == Main_multi)
-        SetCurrentEntry(Main_compete);
+        SetCurrentEntry(Main_replays);
 #endif
 
     if (!s_loadKnown && contest) {      /* (CommonMenuExit has not moved it) */
@@ -228,9 +241,7 @@ static void main_refresh(void)
             load->x = s_loadX;
             load->y = s_loadY;
         }
-        nav(Main_practice, -1, Main_replays, Main_compete, Main_classicCareer);
-        nav(Main_replays, Main_practice, -1, Main_extras, Main_worldCareer);
-        nav(Main_continue, -1, -1, Main_classicCareer, Main_save);
+        nav(Main_continue, -1, -1, Main_extras, Main_save);
         nav(Main_save, Main_quit, Main_load, Main_continue, -1);
         nav(Main_load, Main_save, Main_credits, Main_continue, -1);
         nav(Main_quit, -1, Main_save, Main_continue, -1);
@@ -243,10 +254,8 @@ static void main_refresh(void)
         }
         load->x = (uint16_t)(cont->x + (cont->dwWidth - load->dwWidth) / 2);
         load->y = cont->y;
-        nav(Main_practice, -1, Main_replays, Main_compete, Main_classicCareer);
-        nav(Main_replays, Main_practice, -1, Main_extras, Main_worldCareer);
-        nav(Main_load, Main_quit, Main_credits, Main_classicCareer, -1);
-        nav(Main_quit, -1, Main_load, Main_classicCareer, -1);
+        nav(Main_load, Main_quit, Main_credits, Main_extras, -1);
+        nav(Main_quit, -1, Main_load, Main_extras, -1);
         nav(Main_credits, Main_load, -1, Main_worldCareer, -1);
     }
 }
@@ -775,10 +784,11 @@ static void mainDraw(void)
 #endif
 }
 
-/* Back on the main menu (onReturn): the logo as chosen, the layout, the TV. */
+/* Back on the main menu (onReturn): the logo and the icons as chosen, the layout, the TV. */
 static void mainDrawn(void)
 {
     logo_as_chosen();
+    icons_as_chosen();                  /* (chosen in OPTIONS -> MODS, come back from there) */
     {   /* Back without this menu's layout -- a way to the main menu that unpacked it again and ran only
          * the game's CommonMenuExit (LOAD on CONTINUE's row, but at its own x: Playa, 2026-11-22) --
          * laid out again. */
@@ -897,10 +907,12 @@ static void replayControls_OnSelect(void) { ModApi_ShowMenu("swos2020/replaysCon
 
 static void replaysControlsMenu_OnInit(void) {}
 /* drawReplayControlsLayout(5, 23): the keyboard and the pad, at SWOS 2020's screen 5, 23 -- its
- * menus' entries 8 right of where they are imported, so placed by the header (92, 0 as imported) */
+ * menus' entries 8 right of where they are imported, so placed by the header (92, 0 as imported) --
+ * and 4 px right of that: the pad (the picture's columns 244..290) over the middle of the table's
+ * CONTROLLER column (228..307), the keyboard's left edge on the table's. */
 static void replaysControlsMenu_OnDraw(void)
 {
-    ModApi_DrawMapAtEntry(SLUG, "replay_controls_300x56_1x1_map", ReplaysControlsMenu_header, 5 - 8 - 92, 23, 0, 0,
+    ModApi_DrawMapAtEntry(SLUG, "replay_controls_300x56_1x1_map", ReplaysControlsMenu_header, 5 - 8 - 92 + 4, 23, 0, 0,
                           300, 56, 0);
 }
 

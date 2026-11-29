@@ -11,7 +11,8 @@
 #include "kit_art.h"            /* KitArt_Return */
 #include "mod_api.h"            /* ModApi_SettingInt: [mod.menus2020] accept_sound */
 
-extern void United_DrawStyleIcon(int32_t icon, int32_t x, int32_t y);   /* (united_ui.h) */
+extern void United_StyleIconPixels(int32_t icon, uint8_t out[16 * 16]);   /* (united_ui.h) */
+extern int32_t United_ButtonIcons(void);
 
 #ifndef PROJECT_SWOS2020_MATCHMAKING
 #define PROJECT_SWOS2020_MATCHMAKING 0
@@ -184,9 +185,10 @@ static const char *own_mode(void)
 {
     extern int _gDosGameplay;
     static char text[24];
-    snprintf(text, sizeof text, "%s (%s)",
-             s_openMode == LOBBY_MODE_RANKED ? "RANKED" : s_openMode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY",
-             _gDosGameplay ? "DOS" : "AMIGA");
+    /* The style, then what the game is for: AMIGA FRIENDLY. "FRIENDLY (AMIGA)" filled the 80 wide
+     * MODE box from its left edge. */
+    snprintf(text, sizeof text, "%s %s", _gDosGameplay ? "DOS" : "AMIGA",
+             s_openMode == LOBBY_MODE_RANKED ? "RANKED" : s_openMode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY");
     return text;
 }
 
@@ -282,14 +284,14 @@ static void mm2_buttons(MmMenuMode mode)
         if (sel >= entry_at(MatchMakingMenu_users_00) && sel <= entry_at(MatchMakingMenu_users_00 + MM_USERS - 1))
             set_entry(MatchMakingMenu_desc, "CLICK PLAYER NAME TO VIEW MATCH INFO", 0, 0);
     }
-    set_entry(MatchMakingMenu_openGame, "HOST MATCH", 1, mode == MMM_0_DEFAULT ? kGreen : kGray);
-    set_entry(MatchMakingMenu_cancelGame, "CANCEL", 1, busy ? kGreen : kGray);
-    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", 1, busy ? kGray : kGreen);
-    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", 1, busy ? kGray : kGreen);
-    set_entry(MatchMakingMenu_rankings, "RANKINGS", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_leagues, "LEAGUES", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_menuExit, "EXIT", 1, kRed);
+    mm_host_button("HOST MATCH", 1, mode == MMM_0_DEFAULT, s_mmButtonColor[kMmBtnHost]);
+    mm_cancel_button("CANCEL", 1, busy, s_mmButtonColor[kMmBtnCancel]);
+    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnSettings]);
+    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", 1, busy ? kGray : s_mmButtonColor[kMmBtnCustomTeam]);
+    set_entry(MatchMakingMenu_rankings, "RANKINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnRankings]);
+    set_entry(MatchMakingMenu_leagues, "LEAGUES", 1, busy ? kGray : s_mmButtonColor[kMmBtnLeagues]);
+    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnMatchLogs]);
+    set_entry(MatchMakingMenu_menuExit, "EXIT", 1, s_mmButtonColor[kMmBtnExit]);
     /* RANKINGS, LEAGUES, MATCH LOGS: only a service with them (online_account.h). */
     entry_at(MatchMakingMenu_rankings)->isInvisible  = Account_Has(ACCOUNT_HAS_RANKINGS) ? 0 : 1;
     entry_at(MatchMakingMenu_leagues)->isInvisible   = Account_Has(ACCOUNT_HAS_LEAGUES) ? 0 : 1;
@@ -320,11 +322,10 @@ static void mm2_draw(void)
         s_usersPage = 0;
 
     /* the lines above the table */
-    set_text(MatchMakingMenu_connectionStatus, mode == MMM_X ? "SERVER : DISCONNECTED" : "SERVER : CONNECTED");
+    set_text(MatchMakingMenu_connectionStatus, mode == MMM_X ? "SERVER: OFFLINE" : "SERVER: ONLINE");
     text_style(MatchMakingMenu_connectionStatus, mode == MMM_X ? kMmWhiteText : kMmYellowText, kTextLeft);
     snprintf(s_mm2Players, sizeof s_mm2Players, "%d PLAYER%s", (int)numUsers, numUsers == 1 ? "" : "S");
     set_text(MatchMakingMenu_numOfUsers, s_mm2Players);
-    entry_at(MatchMakingMenu_numOfUsers)->dwWidth = 120 - 8;    /* (its last letter off a 336-wide screen) */
     snprintf(s_mm2Name, sizeof s_mm2Name, "- %s -", s_username);
     upper_in_place(s_mm2Name);
     set_text(MatchMakingMenu_userName, s_mm2Name);
@@ -334,15 +335,15 @@ static void mm2_draw(void)
         snprintf(s_mm2Head, sizeof s_mm2Head, "JOINING PLAYER(S) (%d)", (int)numAllowed);
     else
         snprintf(s_mm2Head, sizeof s_mm2Head, "OPEN GAMES (%d)", (int)numGames);
-    set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, kGray);
-    set_entry(MatchMakingMenu_mode_00, accept ? "-" : "MODE", 0, kGray);
-    set_entry(MatchMakingMenu_action_00, "ACTION", 0, kGray);
+    set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, s_mmHeadColor[0]);
+    set_entry(MatchMakingMenu_mode_00, accept ? "-" : "MODE", 0, s_mmHeadColor[1]);
+    set_entry(MatchMakingMenu_action_00, "ACTION", 0, s_mmHeadColor[2]);
 
     /* the seven rows */
     for (r = 0; r < MM_ROWS; r++) {
         const int32_t idx = r + *page * MM_ROWS;
         const char *name = NULL;
-        uint16_t actionColor = kLightBlue;
+        uint16_t actionColor = s_mmActionIdle;
         snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "-");
         snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "-");
         snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "-");
@@ -361,13 +362,15 @@ static void mm2_draw(void)
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
                 actionColor = kGreen;
             } else if (mode == MMM_2_REQUESTED && gi && SDL_strcasecmp(gi->owner, name) == 0) {
-                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "REQUESTED");
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ASKED");   /* (REQUESTED is wider than the box) */
             }
         }
         upper_in_place(s_mm2Host[r]);
         shorten_dot(s_mm2Host[r], 96 - 2);
         set_text(MatchMakingMenu_host_00 + 1 + r, s_mm2Host[r]);
         set_text(MatchMakingMenu_mode_00 + 1 + r, s_mm2Mode[r]);
+        entry_at(MatchMakingMenu_host_00 + 1 + r)->bgColor = s_mmHostColor[name ? 0 : 1];
+        entry_at(MatchMakingMenu_mode_00 + 1 + r)->bgColor = s_mmModeColor[name ? 0 : 1];
         set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], 1, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);
@@ -872,10 +875,24 @@ static void ticker_begin(void)
 }
 
 #if PROJECT_SWOS2020_MATCHMAKING
-static void style_button_AfterDraw(MenuEntry *e)
+/* The three buttons' icons in icon wells at their left, as ONLINE RANKINGS' (united_rankings.c
+ * set_style_icons; menu_extras.c). The prompt asks other questions too (ACCEPT / REFUSE):
+ * hostGameMessageMenu_OnInit takes them away first. */
+static void style_button_icons(void)
 {
-    United_DrawStyleIcon(e == entry_at(HostGameMessageMenu_button1) ? 0
-                         : e == entry_at(HostGameMessageMenu_button2) ? 1 : 2, e->x + 32, e->y + 2);
+    extern void ModApi_SetMenuIconWell(int32_t entry, int32_t on);
+    extern void ModApi_SetMenuIconPixels(int32_t entry, const uint8_t *idx, int32_t w, int32_t h);
+    extern void ModApi_SetMenuImageAt(int32_t entry, int32_t x, int32_t y);
+    static const int32_t buttons[3] = { HostGameMessageMenu_button1, HostGameMessageMenu_button2,
+                                        HostGameMessageMenu_button3 };
+    const int32_t on = United_ButtonIcons();       /* (the one switch: [mod.menus2020] icons) */
+    for (int32_t i = 0; i < 3; i++) {
+        uint8_t px[16 * 16];
+        United_StyleIconPixels(i, px);
+        ModApi_SetMenuIconPixels(buttons[i], on ? px : NULL, 16, 16);
+        ModApi_SetMenuImageAt(buttons[i], 2, 2);
+        ModApi_SetMenuIconWell(buttons[i], on);
+    }
 }
 
 /* CHOOSE GAMEPLAY, SWOS United's: HOST MATCH, the three styles as ONLINE RANKINGS' buttons. */
@@ -886,7 +903,7 @@ static int32_t fork_host_style_layout(void)
     set_text(HostGameMessageMenu_message2, "");
     set_text(HostGameMessageMenu_message3, "");
     /* the three buttons as ONLINE RANKINGS' (rankingsMenu: 125 x 20, green, 36 apart, the
-     * style's icon 32 in -- united_api.h), centred on the menu as those are */
+     * style's icon in a well at the left), centred on the menu as those are */
     {
         MenuEntry *b1 = entry_at(HostGameMessageMenu_button1), *b2 = entry_at(HostGameMessageMenu_button2);
         MenuEntry *b3 = entry_at(HostGameMessageMenu_button3);
@@ -899,21 +916,23 @@ static int32_t fork_host_style_layout(void)
         panel->dwHeight = (uint16_t)(panel->dwHeight / 2);
         line->y = (uint16_t)(panel->y + ((int32_t)panel->dwHeight - (int32_t)line->dwHeight) / 2);
         below = panel->y + panel->dwHeight;
-        top = below + (exitTop - below - (20 + 16 + 20 + 16 + 20)) / 2;
-        set_entry(HostGameMessageMenu_button1, "     AMIGA", 1, kGreen);     /* (rankingsMenu's, */
-        set_entry(HostGameMessageMenu_button2, "     PC DOS", 1, kGreen);    /*  clear of the icon) */
-        set_entry(HostGameMessageMenu_button3, "     XBOX", 1, kGreen);      /* (SWOS 2020's third style) */
-        set_visible(HostGameMessageMenu_button3, 1);
+        const int32_t xbox = Gameplay_Offered(GAMEPLAY_XBOX);   /* (not offered: dos_mode.h -- two buttons) */
+        top = below + (exitTop - below - (xbox ? 20 + 16 + 20 + 16 + 20 : 20 + 16 + 20)) / 2;
+        set_entry(HostGameMessageMenu_button1, "AMIGA", 1, kGreen);          /* (rankingsMenu's) */
+        set_entry(HostGameMessageMenu_button2, "PC DOS", 1, kGreen);
+        set_entry(HostGameMessageMenu_button3, "XBOX", 1, kGreen);           /* (SWOS 2020's third style) */
+        set_visible(HostGameMessageMenu_button3, xbox);
         b1->dwWidth = b2->dwWidth = b3->dwWidth = 125;
         b1->dwHeight = b2->dwHeight = b3->dwHeight = 20;
         b1->x = b2->x = b3->x = (uint16_t)(centre - 125 / 2);
         b1->y = (uint16_t)top;
         b2->y = (uint16_t)(top + 36);
         b3->y = (uint16_t)(top + 72);
-        b1->afterDrawCb = b2->afterDrawCb = b3->afterDrawCb = style_button_AfterDraw;
-        lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1, HostGameMessageMenu_button3);
+        style_button_icons();
+        lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1,
+                  xbox ? HostGameMessageMenu_button3 : HostGameMessageMenu_exit);
         lobby_nav(HostGameMessageMenu_button3, -1, -1, HostGameMessageMenu_button2, HostGameMessageMenu_exit);
-        lobby_nav(HostGameMessageMenu_exit, -1, -1, HostGameMessageMenu_button3, -1);
+        lobby_nav(HostGameMessageMenu_exit, -1, -1, xbox ? HostGameMessageMenu_button3 : HostGameMessageMenu_button2, -1);
     }
     return 1;
 }

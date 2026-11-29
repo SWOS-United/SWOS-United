@@ -168,16 +168,18 @@ typedef struct {
     int       (*off)(void);                 /* non-zero: greyed out, nothing to choose (NULL: never) */
 } Row;
 
-/* A label's background (settingsPage.json's labels are grey, 7): CONTROLS tells player 1's rows
- * from player 2's by colour as well as by name. */
+/* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
+ * by name and by a gap between their blocks (Page.gaps), not by colour: no two colours that differ
+ * in both button looks suited (Redhair, 2026-11-28). */
 enum { kWaitColour = 15 };      /* a row waiting for a press: yellow (the Amiga look; PC: yellow-green) */
-enum { kLabelGrey = 7, kLabelPlayer1 = 11, kLabelPlayer2 = 10 };
+enum { kLabelGrey = 7, kLabelPlayer1 = kLabelGrey, kLabelPlayer2 = kLabelGrey };
 enum { kValueOn = 13, kValueOff = 9 };  /* a value's background (settingsPage.json's 13), greyed (Row.off) */   /* (purple -- the Amiga look's blue -- and red) */
 
 typedef struct {
     const char *title;
     const Row  *rows;
     int32_t     count;
+    uint16_t    gaps;       /* bit i: a gap above row i (blocks, as OPTIONS has them); 0 none */
 } Page;
 
 enum { kRows = 12, kValueLen = 32 };
@@ -246,9 +248,40 @@ static void nav(int32_t ordinal, int32_t up, int32_t down)
     e->directionUp = e->directionDown = -1;
 }
 
+/* The rows where settingsPage.json has them, or -- a page with gaps -- each gap kGapLines lower
+ * from it on, the note and EXIT right below the last row (all of it inside the 4:3 picture's
+ * 200 lines). The file's places are kept from the first time, the entries are changed after. */
+static void page_layout(void)
+{
+    enum { kGapLines = 3, kStepLines = 12 };
+    static int32_t s_known, s_row0, s_note, s_exit;
+    int32_t i, shift = 0, n = s_page ? s_page->count : 0;
+    if (!s_known) {
+        s_row0 = entry_at(Page_label0)->y;
+        s_note = entry_at(Page_note)->y;
+        s_exit = entry_at(Page_exit)->y;
+        s_known = 1;
+    }
+    for (i = 0; i < kRows; i++) {
+        if (s_page && (s_page->gaps & (1u << i)))
+            shift += kGapLines;
+        entry_at(Page_label0 + 2 * i)->y = entry_at(Page_label0 + 2 * i + 1)->y =
+            (uint16_t)(s_row0 + i * kStepLines + shift);
+    }
+    if (shift && n > 0) {
+        const int32_t below = s_row0 + (n - 1) * kStepLines + shift + entry_at(Page_label0)->dwHeight;
+        entry_at(Page_note)->y = (uint16_t)(below + 2);
+        entry_at(Page_exit)->y = (uint16_t)(below + 2 + 12);
+    } else {
+        entry_at(Page_note)->y = (uint16_t)s_note;
+        entry_at(Page_exit)->y = (uint16_t)s_exit;
+    }
+}
+
 static void settingsPage_OnInit(void)
 {
     int32_t i, n = s_page ? s_page->count : 0;
+    page_layout();
     for (i = 0; i < n; i++) {
         const int32_t value = Page_label0 + 2 * i + 1;
         nav(value, i ? value - 2 : -1, i + 1 < n ? value + 2 : Page_exit);
@@ -599,6 +632,26 @@ static void pointer_change(int32_t dir)
     save();
 }
 
+/* NEWS AND TIPS TICKER (SWOS 2020's name for it): ON / OFF, as SWOS 2020's -- [mod.ticker] speed = slow | off (normal and fast, the ini's
+ * alone, show as ON). SWOS United's news line on the main menu (src/mod_united_ticker.c), a static
+ * mod there (never in OPTIONS -> MODS): its switch is here. */
+static int32_t ticker_on(void)
+{
+    extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
+    return strcmp(ModApi_Setting("ticker", "speed", "slow"), "off") != 0;
+}
+static void ticker_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(ticker_on())); }
+static void ticker_change(int32_t dir)
+{
+    extern int32_t ModApi_SetSetting(const char *slug, const char *key, const char *value);
+    extern int32_t Mods_IsOn(const char *slug);
+    const int32_t on = !ticker_on();
+    (void)dir;
+    ModApi_SetSetting("ticker", "speed", on ? "slow" : "off");
+    note(!Mods_IsOn("ticker") ? "THIS GAME HAS NO NEWS TICKER"
+         : on ? "THE NEWS LINE ON THE MAIN MENU" : "NO NEWS LINE ON THE MAIN MENU");
+}
+
 static const Row k_controlRows[] = {
     { "PLAYER 1",                 p1_show,         p1_change,     kLabelPlayer1 },
     { "P1 SELECT JOYPAD",         select_show,     p1_select,     kLabelPlayer1 },
@@ -613,7 +666,8 @@ static const Row k_controlRows[] = {
     { "DISABLE SHOULDER BUTTONS", shoulders_show,  shoulders_change },
     { "STICK DEAD ZONE",          deadzone_show,   deadzone_change },
 };
-static const Page k_controlsPage = { "CONTROLS", k_controlRows, (int32_t)(sizeof k_controlRows / sizeof k_controlRows[0]) };
+static const Page k_controlsPage = { "CONTROLS", k_controlRows, (int32_t)(sizeof k_controlRows / sizeof k_controlRows[0]),
+                                     (1u << 4) | (1u << 8) };   /* player 1, player 2, the rest */
 _Static_assert(sizeof k_controlRows / sizeof k_controlRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 /* ===================================================================== VIDEO */
@@ -868,6 +922,7 @@ static void fps_change(int32_t dir)
 static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' section, below) */
 static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
+    { "MONITOR",            monitor_show,  monitor_change },
     { "WINDOW MODE",        winmode_show,  winmode_change },
     { "WINDOW SCALE",       scale_show,    scale_change },
     { "AUTO CENTERING",     centre_show,   centre_change },
@@ -875,13 +930,13 @@ static const Row k_videoRows[] = {
     { "FILL",               fill_show,     fill_change },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change },
     { "PIXEL FILTER",       filter_show,   filter_change },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
-    { "MONITOR",            monitor_show,  monitor_change },
     { "RENDERER",           renderer_show, renderer_change },
     { "VSYNC",              vsync_show,    vsync_change },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change },
     { "SHOW FPS",           fps_show,      fps_change },
 };
-static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]) };
+static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
+                                  (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */
 _Static_assert(sizeof k_videoRows / sizeof k_videoRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 /* ===================================================================== AUDIO */
@@ -1060,7 +1115,8 @@ static const Row k_audioRows[] = {
     { "COMMENTARY",             commentary_show, commentary_change },
     { "AMIGA SOUND OUTPUT",     mono_show,       mono_change },
 };
-static const Page k_audioPage = { "AUDIO OPTIONS", k_audioRows, (int32_t)(sizeof k_audioRows / sizeof k_audioRows[0]) };
+static const Page k_audioPage = { "AUDIO OPTIONS", k_audioRows, (int32_t)(sizeof k_audioRows / sizeof k_audioRows[0]),
+                                  1u << 4 };   /* the four volumes, then the rest */
 _Static_assert(sizeof k_audioRows / sizeof k_audioRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 /* ===================================================================== GAMEPLAY */
@@ -1073,7 +1129,10 @@ static void style_show(char *o, int32_t c)
 static void style_change(int32_t dir)
 {
     extern void GameplayStyle_Set(int style, int persist);  /* OPTIONS' GAMEPLAY row (menus.c) */
-    GameplayStyle_Set(step(_gGameplayStyle, dir, GAMEPLAY_STYLES), 1);
+    int32_t next = step(_gGameplayStyle, dir, GAMEPLAY_STYLES);
+    while (!Gameplay_Offered(next))     /* (XBOX and AMIGA 60 are not offered: dos_mode.h) */
+        next = step(next, dir, GAMEPLAY_STYLES);
+    GameplayStyle_Set(next, 1);
 }
 
 static void viewer_apply(void)
@@ -1120,26 +1179,34 @@ static void keepers_change(int32_t dir)
 }
 #endif
 
-/* GAME GRAPHICS: [graphics] style amiga | dos | 2020 -- what the pitch, HUD and menus are drawn from
- * (main.c reads it before anything is loaded: from the next start). */
+/* MATCH GRAPHICS (GAME GRAPHICS till 2026-11-28): [graphics] style -- the pitch and the match's
+ * sprites (players, keepers, goals, flags, the bench) and its palette; the HUD, the fonts and the
+ * menus stay as they are (main.c reads it before anything is loaded: from the next start). Three
+ * tiers, by where the art comes from (Redhair, 2026-11-27): OCS/ECS, the Amiga 500's (ocs:
+ * grafs/, swos_io.c ocs_remap -- only with the Amiga version's files); PC/AGA, the A1200's, whose
+ * pitches are the PC's (amiga; a SWOS.ini's dos, the PC game's own sprites, shows as this too: the
+ * two look the same); 2020/DLC, SWOS 2020's pitches and a pitch DLC's (2020). */
 static int32_t art_index(void)
 {
     if (!O()->dos_graphics)
-        return 0;
+        return O()->ocs_graphics ? 0 : 1;
     return strcmp(O()->dos_dir, "grafs_2020") == 0 ? 2 : 1;
 }
 static void art_show(char *o, int32_t c)
 {
-    static const char *const k[3] = { "AMIGA", "PC DOS", "SWOS 2020" };
+    static const char *const k[3] = { "OCS/ECS", "PC/AGA", "2020/DLC" };
     snprintf(o, (size_t)c, "%s", k[art_index()]);
 }
 static void art_change(int32_t dir)
 {
     extern int swos_data_exists(const char *rel);
-    const int32_t i = step(art_index(), dir, 3);
-    O()->dos_graphics = i != 0;
-    if (i)
-        snprintf(O()->dos_dir, sizeof O()->dos_dir, "%s", i == 2 ? "grafs_2020" : "grafs_dos");
+    int32_t i = step(art_index(), dir, 3);
+    if (i == 0 && !swos_data_exists("grafs/swcpich1.map"))     /* (no Amiga version's files: not offered) */
+        i = step(i, dir, 3);
+    O()->ocs_graphics = i == 0;
+    O()->dos_graphics = i == 2;
+    if (i == 2)
+        snprintf(O()->dos_dir, sizeof O()->dos_dir, "%s", "grafs_2020");
     if (i == 2 && !swos_data_exists("grafs_2020/pitch1.dat")) {
         s_restartPending = 1;
         note("NO SWOS 2020 PITCHES: THE PC GAME'S; NEXT START");
@@ -1265,13 +1332,28 @@ static void menubg_show(char *o, int32_t c)
 }
 /* MENU LOGO: the main menu's logo as its pixels (PIXEL) or drawn smooth at the window's resolution
  * (HD) -- [mod.menus2020] logo, mod_menus2020.c (the mod is part of the game, never listed under
- * MODS, so its one setting is here). Seen as the main menu is come back to. */
+ * MODS, so its settings are here: this and MENU BUTTON ICONS). Seen as the main menu is come back to. */
 static void logo_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", logo_hd() ? "HD" : "PIXEL"); }
 static void logo_change(int32_t dir)
 {
     extern int32_t ModApi_SetSetting(const char *slug, const char *key, const char *value);
     (void)dir;
     ModApi_SetSetting("menus2020", "logo", logo_hd() ? "pixel" : "hd");
+}
+/* MENU BUTTON ICONS: the buttons' icons, each in its well at the button's left (menu_extras.c), or none
+ * -- [mod.menus2020] icons: the main menu's (mod_menus2020.c) and the online gameplay style
+ * buttons' (united_ui.c United_ButtonIcons). Seen as a menu with them is shown again. */
+static int icons_on(void)
+{
+    extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
+    return strcmp(ModApi_Setting("menus2020", "icons", "on"), "off") != 0;
+}
+static void icons_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", icons_on() ? "ON" : "OFF"); }
+static void icons_change(int32_t dir)
+{
+    extern int32_t ModApi_SetSetting(const char *slug, const char *key, const char *value);
+    (void)dir;
+    ModApi_SetSetting("menus2020", "icons", icons_on() ? "off" : "on");
 }
 static void menubg_change(int32_t dir)
 {
@@ -1444,7 +1526,7 @@ static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 static const Row k_displayRows[] = {
-    { "GAME GRAPHICS",      art_show,      art_change },
+    { "MATCH GRAPHICS",     art_show,      art_change },
     { "PITCH PALETTE",      pitchpal_show, pitchpal_change },
     { "KIT COLOURS",        kitcols_show,  kitcols_change },    /* (RULES' too: which kits clash) */
     { "GK/REF CLASH KITS",  clashkits_show, clashkits_change },
@@ -1452,12 +1534,13 @@ static const Row k_displayRows[] = {
     { "RESULT BAND",        resband_show,  resband_change },
     { "KITS ON THE RESULT", reskits_show,  reskits_change },
     { "MENU BUTTON LOOK",   look_show,     look_change },     /* (the buttons' shading; MENU BACKGROUND below) */
+    { "MENU BUTTON ICONS",  icons_show,    icons_change },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
     { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off },
     { "MENU OPACITY",       opacity_show,  opacity_change },
     { "MENU LOGO",          logo_show,     logo_change },
-    { "MENU CURSOR",        cursor_show,   cursor_change },
 };
-static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]) };
+static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]),
+                                    1u << 7 };   /* the match's, then the menus' (from MENU BUTTON LOOK) */
 _Static_assert(sizeof k_displayRows / sizeof k_displayRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 static const Row k_rulesRows[] = {
@@ -1483,6 +1566,8 @@ static const Row k_generalRows[] = {
     { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change },
     { "FRAME INFO OVERLAY",      overlay_show,  overlay_change },
     { "MOUSE POINTER",           pointer_show,  pointer_change },   /* (APPEARANCE's till 2026-11-25: MENU LOGO took its row) */
+    { "MENU CURSOR",             cursor_show,   cursor_change },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
+    { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change },    /* (2026-11-28) */
 };
 static const Page k_generalPage = { "GENERAL OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
 _Static_assert(sizeof k_generalRows / sizeof k_generalRows[0] <= kRows, "a settings page holds kRows rows at most");

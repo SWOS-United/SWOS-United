@@ -30,12 +30,23 @@
  * The Amiga build plays AMIGA, DOS and MOON: it has no 60 Hz tick. */
 enum { GAMEPLAY_AMIGA = 0, GAMEPLAY_DOS = 1, GAMEPLAY_XBOX = 2, GAMEPLAY_AMIGA60 = 3,
        GAMEPLAY_MOON = 4, GAMEPLAY_STYLES = 5 };
+/* XBOX and AMIGA 60 are not offered (2026-11-28): neither OPTIONS' GAMEPLAY row nor HOST MATCH
+ * shows them. They still play when asked for -- [gameplay] style / --gameplay, a host's style, a
+ * recording's. 1 offers them again. */
+#define GAMEPLAY_OFFER_60FPS 0
+static inline int Gameplay_Offered(int style)
+{
+    return GAMEPLAY_OFFER_60FPS || (style != GAMEPLAY_XBOX && style != GAMEPLAY_AMIGA60);
+}
 extern int _gGameplayStyle;
 extern int _gDosKeepers;
 void Gameplay_SetStyle(int style);
 const char *Gameplay_StyleName(int style);    /* "AMIGA", "DOS", "XBOX", "AMIGA60", "MOON" */
 
 extern int _gDosGraphics;
+/* 1 = MATCH GRAPHICS OCS/ECS: the Amiga 500's pitches and player banks (grafs/) in place of the
+ * AGA ones (grafs_aga/, which are the PC's pitches) -- swos_io.c swos_data_path. SDL only. */
+extern int _gOcsGraphics;
 extern int _gDosGameplay;
 extern int _gDosView;      /* 1 = 320x200 DOS-shaped match view; 0 on Amiga */
 extern int _gWidescreen;   /* 1 = wider 16:9 pitch view (SDL); 0 on Amiga */

@@ -11,6 +11,6 @@
  "changes": "cosmetic",
  "default": true,
  "settings": [
-  { "key": "speed", "label": "speed", "choices": ["slow", "normal", "fast"], "default": "normal" }
+  { "key": "speed", "label": "speed", "choices": ["off", "slow", "normal", "fast"], "default": "slow" }
  ]
 }

@@ -39,6 +39,7 @@
     {
       "kind": "entry",
       "name": "desc00",
+      "flat": true,
       "coords": {
         "x": 2,
         "y": 99,
@@ -61,6 +62,7 @@
     {
       "kind": "entry",
       "name": "desc01",
+      "flat": true,
       "coords": {
         "x": 2,
         "y": 110,
@@ -83,6 +85,7 @@
     {
       "kind": "entry",
       "name": "desc02",
+      "flat": true,
       "coords": {
         "x": 2,
         "y": 121,
@@ -105,6 +108,7 @@
     {
       "kind": "entry",
       "name": "desc03",
+      "flat": true,
       "coords": {
         "x": 2,
         "y": 132,
@@ -127,6 +131,7 @@
     {
       "kind": "entry",
       "name": "desc04",
+      "flat": true,
       "coords": {
         "x": 2,
         "y": 143,
@@ -149,6 +154,7 @@
     {
       "kind": "entry",
       "name": "desc05",
+      "flat": true,
       "coords": {
         "x": 2,
         "y": 154,
@@ -171,6 +177,7 @@
     {
       "kind": "entry",
       "name": "desc06",
+      "flat": true,
       "coords": {
         "x": 2,
         "y": 165,
@@ -210,6 +217,7 @@
     {
       "kind": "entry",
       "name": "kInfo00",
+      "flat": true,
       "coords": {
         "x": 146,
         "y": 99,
@@ -232,6 +240,7 @@
     {
       "kind": "entry",
       "name": "kInfo01",
+      "flat": true,
       "coords": {
         "x": 146,
         "y": 110,
@@ -254,6 +263,7 @@
     {
       "kind": "entry",
       "name": "kInfo02",
+      "flat": true,
       "coords": {
         "x": 146,
         "y": 121,
@@ -276,6 +286,7 @@
     {
       "kind": "entry",
       "name": "kInfo03",
+      "flat": true,
       "coords": {
         "x": 146,
         "y": 132,
@@ -298,6 +309,7 @@
     {
       "kind": "entry",
       "name": "kInfo04",
+      "flat": true,
       "coords": {
         "x": 146,
         "y": 143,
@@ -320,6 +332,7 @@
     {
       "kind": "entry",
       "name": "kInfo05",
+      "flat": true,
       "coords": {
         "x": 146,
         "y": 154,
@@ -342,6 +355,7 @@
     {
       "kind": "entry",
       "name": "kInfo06",
+      "flat": true,
       "coords": {
         "x": 146,
         "y": 165,
@@ -381,6 +395,7 @@
     {
       "kind": "entry",
       "name": "cInfo00",
+      "flat": true,
       "coords": {
         "x": 228,
         "y": 99,
@@ -396,13 +411,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         }
       ]
     },
     {
       "kind": "entry",
       "name": "cInfo01",
+      "flat": true,
       "coords": {
         "x": 228,
         "y": 110,
@@ -418,13 +434,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         }
       ]
     },
     {
       "kind": "entry",
       "name": "cInfo02",
+      "flat": true,
       "coords": {
         "x": 228,
         "y": 121,
@@ -440,13 +457,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         }
       ]
     },
     {
       "kind": "entry",
       "name": "cInfo03",
+      "flat": true,
       "coords": {
         "x": 228,
         "y": 132,
@@ -462,13 +480,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         }
       ]
     },
     {
       "kind": "entry",
       "name": "cInfo04",
+      "flat": true,
       "coords": {
         "x": 228,
         "y": 143,
@@ -484,13 +503,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         }
       ]
     },
     {
       "kind": "entry",
       "name": "cInfo05",
+      "flat": true,
       "coords": {
         "x": 228,
         "y": 154,
@@ -506,13 +526,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         }
       ]
     },
     {
       "kind": "entry",
       "name": "cInfo06",
+      "flat": true,
       "coords": {
         "x": 228,
         "y": 165,
@@ -528,7 +549,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         }
       ]
     },

@@ -2,6 +2,12 @@
 """make_united_logo.py -- SWOS United's logo for the top of menus2020's main menu.
 
     scripts/make_united_logo.py [--svg out.svg] [--preview out.png]
+    scripts/make_united_logo.py --banner
+
+--banner: side by side instead (SWOS, then UNITED, one line), as the DLC Manager's banner:
+tools/dlc-manager/assets/about/swos-united-banner.png, at the size its header shows it (44 px high):
+the HD picture averaged 3 x 3 (BANNER_DOWN). Slint's software renderer scales a picture without
+averaging, so the HD one drawn a third its size lost pixels -- ragged edges.
 
 "SWOS" in the colours of the Sensible title (each letter's colour from the top, lightening into
 white, then down into the dark, a chrome rim) over "UNITED" white to grey in a red rim -- as the
@@ -25,6 +31,7 @@ import argparse
 import math
 import os
 import re
+import sys
 
 import cv2
 import numpy as np
@@ -33,13 +40,15 @@ from PIL import Image, ImageDraw
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, "bin", "mods", "menus2020", "grafs_united", "logo.png")
 OUT_HD = OUT.replace("logo.png", "logo_hd.png")     # (HD times as many pixels each way)
+BANNER = os.path.join(REPO, "tools", "dlc-manager", "assets", "about", "swos-united-banner.png")
+BANNER_DOWN = 3         # (the HD picture's 132 rows to the header's 44: dlc_manager.slint)
 HD = 4
 
 CAP = 27                # (pixels) the capitals' height: SWOS as wide as the Amiga title's "Sensible"
 PX = 200 / CAP          # units a pixel (the letters are drawn 200 units tall)
 SS = 32                 # samples a pixel, each way (8 an HD pixel)
 TOP = 3 * PX            # the capitals' top: 3 pixels for the rims above, 3 below
-STACKED = True          # SWOS over UNITED (as the Amiga's title over SOCCER); else side by side
+STACKED = "--banner" not in sys.argv     # SWOS over UNITED (as the Amiga's title over SOCCER); else side by side
 LINE_GAP = 6            # (pixels) stacked: between SWOS's capitals and UNITED's
 H = 3 + CAP + LINE_GAP + CAP + 3 if STACKED else CAP + 6     # the picture's height
 
@@ -439,9 +448,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--svg", help="also write the drawing as an SVG here")
     ap.add_argument("--preview", help="also write a 3x preview over a dark and a green ground here")
+    ap.add_argument("--banner", action="store_true", help="side by side, HD only: the DLC Manager's banner")
     args = ap.parse_args()
     px, hd, uni = build()
     h, w = px.shape[:2]
+    if args.banner:
+        big = Image.fromarray(hd, "RGBA").convert("RGBa")       # (premultiplied: the edges' alpha averaged right)
+        bw, bh = big.width // BANNER_DOWN, big.height // BANNER_DOWN
+        big.resize((bw, bh), Image.BOX).convert("RGBA").save(BANNER)
+        print("  -> %s (%dx%d)" % (os.path.relpath(BANNER, REPO), bw, bh))
+        return
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     Image.fromarray(px, "RGBA").save(OUT)
     Image.fromarray(hd, "RGBA").save(OUT_HD)     # (the menus2020 mod's logo = hd: drawn smooth in its place)
