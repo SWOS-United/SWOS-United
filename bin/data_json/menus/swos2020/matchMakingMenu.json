@@ -74,7 +74,7 @@
       "coords": {
         "x": 0,
         "y": 0,
-        "w": 112,
+        "w": 100,
         "h": 15
       },
       "commands": [
@@ -88,9 +88,9 @@
       "kind": "entry",
       "name": "numOfUsers",
       "coords": {
-        "x": 192,
+        "x": 204,
         "y": 0,
-        "w": 112,
+        "w": 100,
         "h": 15
       },
       "commands": [
