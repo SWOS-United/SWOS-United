@@ -8,6 +8,7 @@
  * Chunk 41: 10 functions (7 exported + 2 static + 1 helper)
  */
 
+#include "dos_mode.h"
 #include "raster_bars.h"     /* -DRASTER_BARS: the frame's phases as colour bands */
 #include "game_loop.h"
 #include "dos_sound.h"
@@ -736,7 +737,6 @@ GameFrameResult GameLoop_Frame(void)
     /* Run gameplay update */
     RASTER(RASTER_SCROLL);
     MoveCamera();
-    { extern void ReplayTest_AfterCamera(void); ReplayTest_AfterCamera(); }
 #if MATCH_BACKGROUND_UNDRAW
     /* The scroll draws into the frame being undrawn, so it waits for the undraw, after
      * the logic below. The logic reads one thing the scroll writes: whether the camera
@@ -1128,6 +1128,8 @@ void MatchViewEnter(void)
     { extern int _dos_view_height; _screen_height = _dos_view_height; }
     _sim_view_width  = DOS_VIEW_WIDTH;   /* pinned: the game is DOS at any width */
     _sim_view_height = DOS_VIEW_HEIGHT;
+    if (_gGameplayStyle == GAMEPLAY_XBLA)
+        _sim_view_height = 256;          /* the Xbox 360 game's view is 320x256 (0x821982D0) */
     Platform_ViewChanged();
 }
 

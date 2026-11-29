@@ -150,9 +150,9 @@ def source(field):
         return ("mem", SPRITES[slot] + within) if SPRITES[slot] else ("const", 0)
     c = o - S.OFF_CAMERA
     if c == 0:
-        return ("mem", CAMERA_X)
-    if c == 4:
-        return ("mem", CAMERA_Y)
+        return ("camera", (CAMERA_X, CAMERA_X - 4))   # the whole pixel, and its fraction: a word
+    if c == 4:                                        # of its own, 4 below
+        return ("camera", (CAMERA_Y, CAMERA_Y - 4))
     if c in (8, 9):
         return ("const", 0)                 # the camera's velocities: not found yet
     if 10 <= c < 14:
@@ -261,6 +261,8 @@ def emit(folder, out_path, level, last, args):
                     v = pointer_identity(f["cmp"][4:], v & 0xFFFFFFFF)
             elif kind == "pad":
                 v = controls(rec.pad(k + shift, v))
+            elif kind == "camera":
+                v = (rec.read(k + shift, v[0], "s16") << 16) | rec.read(k + shift, v[1], "u16")
             elif kind == "bench":
                 # the bench button of the pad that plays this side now (the sides swap)
                 owner = recorded_at(k + shift, v)
@@ -305,7 +307,7 @@ def main():
     ap.add_argument("--season", type=int, default=-1)
     ap.add_argument("--min-substitutes", type=int, default=-1)
     ap.add_argument("--view-width", type=int, default=320)
-    ap.add_argument("--view-height", type=int, default=200)
+    ap.add_argument("--view-height", type=int, default=256)   # the game's view: 320x256
     a = ap.parse_args()
     return emit(a.folder, a.out, a.level, a.frames, a)
 

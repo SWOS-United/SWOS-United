@@ -627,21 +627,48 @@ menu before the kick-off). What it took:
 - **The end-of-game line** (0x82168A68): one draw when the goals are three or more
   apart (0x82168808), else when four or more fell (0x82168938) -- `DOS_EV_GAME_OVER`.
 - **Substitutes allowed**: 0x8253B300 ("3 from 5": 0x8253B300 from 0x8253B304).
-- **The rig**, for what the recording does not carry: the camera is put where the
-  recorded game's stood after its move of the frame (the referee walks in from the
+- **The rig**, for what the recording does not carry (the referee walks in from the
   camera's edge: camera - 20 from above, + 271 from below, 0x82198A40 -- the same
-  rule as ours, so only the camera differs); on the frame after a goal's replay the
+  rule as ours); on the frame after a goal's replay the
   frame counter is one further and the goal's camera mode is over (the replay ends
   it, as in the PC game; it decides whether the next break waits 75 or 60); a replay
   cut short also sets the fire block (`fire_blocked` in the setup, told from the
   teams' turns standing still).
 
+### The camera (2026-11-30)
+
+The game's camera (0x821982D0, called first in the frame, then the scroll 0x82190D20) is
+the PC game's routine on a view of 320x256: the aim is the target less 160/128, the pan
+range 352, the Y clamps 16..608 (80..560 in training), the position's 0..352 and
+16..624, the cap 0x50000 (0x824B1760), the lead +-2 up to 40. Its own values: the margin
+is 48 in open play and 24 at corners, throw-ins, a card and on the way back from the
+bench; at the bench there is no test of where the camera stands -- a goal in view keeps
+24, else 48 while a substitute walks and 0 otherwise; 48 while a player is waited for.
+The whole pixel and the fraction are two words (0x82539C50/58, the fraction 4 below
+each) and the fraction is added signed, so a fraction of a half or more counts as below
+the pixel. At the final whistle the camera is parked at 80 lines, as in DOS. The 0x8266
+CDE4 word (-12828) is the training game.
+
+With this (`move_camera.c`, the view pinned to 320x256 in `MatchViewEnter`), our own
+camera agrees with the recorded one in every frame of m4, m5 and h2, fraction included;
+the rig no longer takes the camera from the recording, and compares it.
+
+**`on_screen` is not the game camera's.** The sprite pass (0x82197A68) asks the renderer
+(0x820AE098 -> 0x821561B8): on screen when `-w * sx < ox + x * sx < W` and the same in y,
+with x the sprite's x itself (no centre taken off), y less z, w/h the graphic's, sx 2.25,
+sy 2, W 1024 -- and (ox, oy) the origin of the renderer's own picture, which follows the
+play smoothly on its own (ox runs 0..-488 = 672 * 2.25 - 1024; many values for one game
+camera). 0x820ADA88 non-zero makes everything on screen. The focus that picture follows
+is most likely the pair MoveCamera writes as floats (0x82671BA4/A8: target plus lead
+over a scale). Not rebuilt: `on_screen` still comes from the recording. What reads it
+in the game: the referee (0x821CB970), the bench's camera (the goals), 0x82198CD8.
+
 Not ported: 0x82164EA8 and the tests the lines make before they draw (0x8266CDE4,
 0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 -- commentary options, most likely). Not
 in the recording: the camera's velocities, the shot chance tables, the user tactics, the
 options a friendly is played with (game length, season) -- the converter takes those as
-arguments. For the style itself (not the rig) still to build: the game's camera, the
-goal replay's extra frame.
+arguments. For the style itself (not the rig) still to build: the goal replay's extra
+frame, the renderer's picture for `on_screen`, and drawing a 320x256 view on our screen.
 
 ## Authoritative swos-2020 files
 - `src/options.cpp` — `setGameStyleVariables()` (1563-1843, THE table),

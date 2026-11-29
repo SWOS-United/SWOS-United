@@ -640,7 +640,7 @@ void GameOver(void)
      * which way round it goes: playa-10095214 jumps to 80.75 at f21888 on a
      * plain league match, where this test would have said 16. */
     int16_t viewY = 80;
-    if (!_gDosGameplay && _trainingGame == 0) {
+    if (!_gDosGameplay && _gGameplayStyle != GAMEPLAY_XBLA && _trainingGame == 0) {   /* (the Xbox 360 game: as DOS) */
         viewY = 16;
     }
     ReplayUpdateCameraAndSwapBuffers(viewX, viewY);

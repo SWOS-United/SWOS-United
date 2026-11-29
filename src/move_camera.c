@@ -80,6 +80,10 @@ void MoveCamera(void)
     int16_t targetY;         /* d4 — camera target Y */
     int32_t ballDeltaX;      /* d3 in velocity path — 32-bit */
     int32_t ballDeltaY;      /* d4 in velocity path — 32-bit */
+    /* The Xbox 360 game's routine (0x821982D0) is this one with the margins of its
+     * 320-wide view: 48 in open play, 24 at set pieces, cards and the bench. */
+    const int xbla = _gGameplayStyle == GAMEPLAY_XBLA;
+    const int16_t marginWide = xbla ? 48 : 63, marginNarrow = xbla ? 24 : 37;
 
     if (_showFansCounter != 0)
         return;
@@ -95,7 +99,7 @@ void MoveCamera(void)
         targetY = bookedSpr->y.s.i;
         _cameraXVelocity = 0;
         _cameraYVelocity = 0;
-        boundsMargin = 37;
+        boundsMargin = marginNarrow;
         goto offset_and_clamp_to_view;
     }
 
@@ -114,7 +118,7 @@ void MoveCamera(void)
         goto bench_camera_mode;
 
     if (_leavingSubsMenu != 0) {
-        boundsMargin = 37;
+        boundsMargin = marginNarrow;
         targetX = 211;
         targetY = 449;
         _cameraXVelocity = 0;
@@ -124,7 +128,16 @@ void MoveCamera(void)
 
     /* ---- Priority 4: Substitutes menu open ---- */
     if (_inSubstitutesMenu != 0) {
-        boundsMargin = 37;
+        boundsMargin = marginNarrow;
+        if (xbla) {
+            /* No test of where the camera stands: a goal in view keeps the margin,
+             * else it is 48 while a substitute walks and none otherwise. */
+            if ((_goal1TopSprite.imageIndex != (int16_t)0xFFFF && _goal1TopSprite.onScreen != 0) ||
+                (_goal2BottomSprite.imageIndex != (int16_t)0xFFFF && _goal2BottomSprite.onScreen != 0))
+                goto bench_camera_target_and_zero_vel;
+            boundsMargin = _substituteInProgress != 0 ? 48 : 0;
+            goto bench_camera_target_and_zero_vel;
+        }
         {
             int16_t camY = (int16_t)(_cameraY.raw >> 16);
             if (camY >= SIM_CAMERA_BENCH_Y_LO && camY <= SIM_CAMERA_BENCH_Y_HI) {
@@ -214,12 +227,12 @@ apply_accel_limits_setup:
         }
 
         /* ---- Bounds margin selection ---- */
-        boundsMargin = 63;   /* d1 = $3F, default */
+        boundsMargin = marginWide;   /* d1 = $3F, default */
 
         if (_gameStatePl == ST_GAME_IN_PROGRESS)
             goto state_based_camera_target;
 
-        boundsMargin = 63;   /* redundant but matches asm */
+        boundsMargin = marginWide;   /* redundant but matches asm */
 
         /* Narrow bounds for set pieces (corners and throw-ins) */
         if (_gameState == ST_CORNER_LEFT || _gameState == ST_CORNER_RIGHT)
@@ -231,7 +244,7 @@ apply_accel_limits_setup:
     }
 
 narrow_bounds_for_set_pieces:
-    boundsMargin = 37;   /* d1 = $25 */
+    boundsMargin = marginNarrow;   /* d1 = $25 */
 
 state_based_camera_target:
     /* Check for special game states that use fixed camera targets */
@@ -284,7 +297,7 @@ tunnel_halftime_camera_target:
     goto offset_and_clamp_to_view;
 
 bench_camera_mode:
-    boundsMargin = 0x33;    /* 51 */
+    boundsMargin = xbla ? 48 : 0x33;    /* 51 */
     goto bench_camera_target_and_zero_vel;
 
 bench_camera_target_and_zero_vel:
@@ -387,6 +400,12 @@ offset_and_clamp_to_view:
         /* Add to current fixed-point camera position */
         int32_t newXFixed = fixedDx + _cameraX.raw;
         int32_t newYFixed = fixedDy + _cameraY.raw;
+        if (xbla) {
+            /* That game keeps the fraction in a word of its own and adds it signed:
+             * a fraction of a half or more counts as below the whole pixel. */
+            newXFixed = fixedDx + (int32_t)((uint32_t)(uint16_t)cameraIntX << 16) + (int16_t)_cameraX.s.frac;
+            newYFixed = fixedDy + (int32_t)((uint32_t)(uint16_t)cameraIntY << 16) + (int16_t)_cameraY.s.frac;
+        }
 
         /* Write fractional part only (low 16 bits of fixed-point result).
          * On big-endian 68k, cameraX.raw high word = integer, low word = fraction.

@@ -678,17 +678,6 @@ static int64_t recordField(const uint8_t *rec, const char *name)
     return 0;
 }
 
-/* A recording of the Xbox 360 game: once our camera has moved, it is put where that
- * game's camera stood after its own move of this frame. Its view is not ours, and where
- * the camera stands decides more than the picture: the referee walks in from the edge
- * of it. Taken from the recording until that camera is rebuilt, like onScreen below. */
-void ReplayTest_AfterCamera(void)
-{
-    if (!s_rec || strcmp(s_setup.gameplay, "xbla") != 0) return;
-    _cameraX.raw = (int32_t)recordField(s_rec, "camera_x");
-    _cameraY.raw = (int32_t)recordField(s_rec, "camera_y");
-}
-
 /* A recording of the Xbox 360 game: what it had for a sprite's onScreen once this frame
  * was drawn, or -1 (another recording, or a sprite the recording does not hold). The
  * game tests a sprite against the view of its own camera, which is not ours; until
