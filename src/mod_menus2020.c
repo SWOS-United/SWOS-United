@@ -907,10 +907,12 @@ static void replayControls_OnSelect(void) { ModApi_ShowMenu("swos2020/replaysCon
 
 static void replaysControlsMenu_OnInit(void) {}
 /* drawReplayControlsLayout(5, 23): the keyboard and the pad, at SWOS 2020's screen 5, 23 -- its
- * menus' entries 8 right of where they are imported, so placed by the header (92, 0 as imported) */
+ * menus' entries 8 right of where they are imported, so placed by the header (92, 0 as imported) --
+ * and 4 px right of that: the pad (the picture's columns 244..290) over the middle of the table's
+ * CONTROLLER column (228..307), the keyboard's left edge on the table's. */
 static void replaysControlsMenu_OnDraw(void)
 {
-    ModApi_DrawMapAtEntry(SLUG, "replay_controls_300x56_1x1_map", ReplaysControlsMenu_header, 5 - 8 - 92, 23, 0, 0,
+    ModApi_DrawMapAtEntry(SLUG, "replay_controls_300x56_1x1_map", ReplaysControlsMenu_header, 5 - 8 - 92 + 4, 23, 0, 0,
                           300, 56, 0);
 }
 
