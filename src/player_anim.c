@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "dos_mode.h"
 #include "player_anim.h"
 #include "game_types.h"
 #include "sprites.h"     /* Sprite_AnimVisible — animation follows the RENDER view */
@@ -43,7 +44,9 @@ static void setNextPlayerFrame(Sprite *s)
      * the widescreen margin moves (movePlayer below still moves it) without its
      * frame advancing — it slides. See Sprite_AnimVisible in sprites.c; under
      * the replay rig the two are identical. */
-    if (s->onScreen == 0 && !Sprite_AnimVisible(s))
+    /* XBLA: the Xbox 360 game animates every player, on screen or not -- its recording
+     * counts the timer down for men still walking on far outside the picture. */
+    if (_gGameplayStyle != GAMEPLAY_XBLA && s->onScreen == 0 && !Sprite_AnimVisible(s))
         return;
 
     s->cycleFramesTimer -= 1;

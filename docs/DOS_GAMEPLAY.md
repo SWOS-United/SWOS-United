@@ -516,8 +516,13 @@ The `.swr`'s setup says `"gameplay": "xbla"` and carries Rand's state as the mat
 so the rig plays the XBLA style with the game's own random numbers instead of a pinned one.
 First run (a computer v computer friendly, 4379 frames): the setup installs, the 32 player
 values match, and in the opening frames every position, the ball and both team blocks agree;
-what differs first is the players' animation counters (`cycle_frames_timer`,
-`frame_switch_counter`) before the kick-off. Not in the recording yet: the camera's
+what differed first was the players' animation counters before the kick-off: the Xbox 360
+game animates every player, on screen or not (`setNextPlayerFrame`, XBLA only now). With
+that, the first 112 frames agree in all 2410 compared fields but the goals' `save_sprite`.
+Next: `on_screen` itself. The game's cull is not a rectangle around the classic camera
+(0x82539C50); it follows its own "Enhanced" camera (0x82671BA4 / BA8, a focus point and a
+zoom), which the recorder does not write yet -- and who is on screen decides which player
+the computer may pick, so it has to be exact before the comparison can go further. Not in the recording yet: the camera's
 velocities, the shot chance tables, the user tactics, the options a friendly is played with
 (game length, season, pitch choice) -- the converter takes those as arguments.
 
