@@ -214,11 +214,12 @@ static void print_usage(const char *argv0)
         "  --dos-graphics=<on|off>   Render the DOS-version graphics (bin/grafs_dos)\n"
         "                            instead of the Amiga graphics. Default: off.\n"
         "                            PC-only extra; the Amiga look is the default.\n"
-        "  --gameplay=<amiga|dos|xbox|amiga60|moon>  The gameplay style ([gameplay]\n"
+        "  --gameplay=<amiga|dos|xbox|amiga60|moon|xbla>  The gameplay style ([gameplay]\n"
         "                            style): the Amiga's (50 Hz), the DOS version's (70 Hz),\n"
         "                            or one of SWOS 2020's: XBOX (60 Hz, the Amiga's ball\n"
         "                            physics, the DOS goalkeepers), AMIGA60 (the Amiga's\n"
         "                            game at 60 Hz) or MOON (the Amiga's, a moon's gravity).\n"
+        "                            XBLA: the Xbox 360 game's own values (in the making).\n"
         "  --dos-gameplay=<on|off>   Use the DOS version's gameplay tuning: a 70 Hz\n"
         "                            game tick (movement scaled 41/64 so it doesn't\n"
         "                            play faster), plus the DOS goalkeeper reach and\n"
@@ -1048,8 +1049,9 @@ int main(int argc, char **argv)
             else if (strcmp(v, "xbox") == 0)  opts.dos_gameplay = GAMEPLAY_XBOX;
             else if (strcmp(v, "amiga60") == 0) opts.dos_gameplay = GAMEPLAY_AMIGA60;
             else if (strcmp(v, "moon") == 0)  opts.dos_gameplay = GAMEPLAY_MOON;
+            else if (strcmp(v, "xbla") == 0)  opts.dos_gameplay = GAMEPLAY_XBLA;
             else {
-                fprintf(stderr, "Invalid --gameplay value '%s' (expected amiga|dos|xbox|amiga60|moon)\n", v);
+                fprintf(stderr, "Invalid --gameplay value '%s' (expected amiga|dos|xbox|amiga60|moon|xbla)\n", v);
                 return 1;
             }
         } else if ((v = match_kv(a, "dos-gameplay")) != NULL) {
@@ -1760,6 +1762,8 @@ int main(int argc, char **argv)
             ? "XBOX (SWOS 2020's: 60fps, Amiga ball physics, DOS goalkeepers)"
             : _gGameplayStyle == GAMEPLAY_AMIGA60
             ? "AMIGA60 (SWOS 2020's: the Amiga's game at 60fps)"
+            : _gGameplayStyle == GAMEPLAY_XBLA
+            ? "XBLA (the Xbox 360 game's own values, in the making: 60fps)"
             : _gGameplayStyle == GAMEPLAY_MOON
             ? "MOON (SWOS 2020's Moon Soccer: the Amiga's game, gravity 2560)"
             : "AMIGA (the shipped default)");

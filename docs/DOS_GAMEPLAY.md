@@ -1,6 +1,7 @@
 # DOS gameplay (70 FPS) support
 
 > **Status (2026-11-02): implemented, with a third style, XBOX (section 9).**
+> **(2026-11-29): XBLA, the Xbox 360 game's own values, in the making (section 11).**
 > **(2026-09-30): DOS implemented.** Written as the research + porting plan;
 > the plan has landed. `src/dos_gameplay.c` (`ApplyGameStyle`,
 > `DosGameplay_TargetFps`) switches the §3 constants, the formations
@@ -461,6 +462,41 @@ exactly swos-2020's; DOS and XBOX have no such switch there and keep theirs. Wri
 `ApplyGameStyle` at kick-off, so it is off online and in the rigs (`Tweaks_On`), as swos-2020
 switches it off for a multiplayer match (game.cpp 21382). The log says
 `[gameplay] stronger goalkeeper AI: ...` when it is in force.
+
+## 11. XBLA (60 FPS) -- the Xbox 360 game's own values (in the making, 2026-11-29)
+
+`[gameplay] style = xbla` (`--gameplay=xbla`, OPTIONS -> GAMEPLAY). `GAMEPLAY_XBLA = 5`
+(`include/dos_mode.h`). A style of its own beside XBOX, so XBOX -- ranked matches, old
+recordings -- stays as it is while this one is brought to the game frame by frame. Once it
+matches, it takes XBOX's place and name. Off line only for now: HOST MATCH does not ask for
+it, its speedruns are not sent, and a build without it cannot play it.
+
+What it is: Sensible World of Soccer on the Xbox 360 (Xbox Live Arcade, 2007), read from
+its binary (`SWOS2007.exe`: a static recompilation and Ghidra) and measured in a running
+match. That game is the **DOS** release's code and data at a 60 Hz logic rate, with a
+global tempo factor of 50/60 that brings each frame's physics to the Amiga's pace: the
+Amiga's values, x0.8333 a frame. XBOX (section 9) is SWOS 2020's style 4, which agrees with
+the Xbox 360 game on the clock, the timers, the keeper's code, player movement and
+gravity. XBLA is XBOX but for these:
+
+| | XBLA | XBOX | |
+|---|---|---|---|
+| ball friction | ground **13**, air **8** | 16, 10 | the Amiga's x50/60, whole; the binary holds 16.0 and 10.0 as floats, scaled a frame |
+| pitch table | **-1, 1, 2, 0, 0, 0, 0** | -2, 2, 3, 0, 0, -1, -1 | the Amiga's x50/60, whole |
+| a slide's, a header's or dive's speed loss | **80**, **60** a frame | 96, 72 | `_kPlayerGroundConstant`, `_kPlayerAirConstant` x50/60; the binary computes `int(factor * 96.0)` a frame |
+| keeper reach table | **0x28000..0x60000** | 0x40000..0x78000 | the DOS table, read back in a match; SWOS 2020's "XBOX GK Values" are not in the binary |
+| formations | the **DOS** set (4-4-2, 4-3-3, Sweep) | the Amiga's | byte for byte the DOS rows in the binary |
+
+Not followed yet (the plan, in order):
+
+- the DOS release's other code paths (`_gDosGameplay`, style == DOS only today): the Xbox
+  360 game is the DOS code, so XBLA should run them, each checked for its frame rate
+- the movement delta: the game multiplies by a float 0.8333333 and truncates (`fctiwz`),
+  one less than our `x50/60` at some multiples of 6 (92160 gives 76799, not 76800)
+- ball friction as the float it is (13.33, 8.33) rather than whole
+- the random numbers: the 256-byte table is the same; where it is seeded is not found yet
+- the proof: a recording of the Xbox 360 game (inputs and state a frame) replayed here, as
+  the DOS style is proven against swos-port's recordings (docs/TESTS.md)
 
 ## Authoritative swos-2020 files
 - `src/options.cpp` — `setGameStyleVariables()` (1563-1843, THE table),

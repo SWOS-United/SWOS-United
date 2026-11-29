@@ -1123,7 +1123,7 @@ _Static_assert(sizeof k_audioRows / sizeof k_audioRows[0] <= kRows, "a settings 
 
 static void style_show(char *o, int32_t c)
 {
-    static const char *const k[GAMEPLAY_STYLES] = { "AMIGA", "PC DOS", "XBOX", "AMIGA 60", "MOON" };
+    static const char *const k[GAMEPLAY_STYLES] = { "AMIGA", "PC DOS", "XBOX", "AMIGA 60", "MOON", "XBLA" };
     snprintf(o, (size_t)c, "%s", k[_gGameplayStyle >= 0 && _gGameplayStyle < GAMEPLAY_STYLES ? _gGameplayStyle : 0]);
 }
 static void style_change(int32_t dir)
@@ -1173,7 +1173,7 @@ static void keepers_change(int32_t dir)
     (void)dir;
     O()->tweaks ^= TWEAK_STRONGER_GOALKEEPER_AI;
     Tweaks_Set(O()->tweaks);
-    note(_gGameplayStyle == GAMEPLAY_DOS || _gGameplayStyle == GAMEPLAY_XBOX
+    note(_gDosKeepers
          ? "THE AMIGA STYLES' KEEPERS; OFF LINE ONLY" : "THEY REACH A STEP FURTHER; OFF LINE ONLY");
     save();
 }

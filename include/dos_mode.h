@@ -26,13 +26,23 @@
  * to do with keepers; _gDosKeepers is the DOS goalkeeper's code (DOS and XBOX). All
  * three are set together by Gameplay_SetStyle (dos_gameplay.c). AMIGA60 and MOON are SWOS
  * 2020's styles 3 and 2 (DOS_GAMEPLAY.md section 10): the Amiga's game at 60 fps, and the
- * Amiga's with a moon's gravity. The values travel online and in recordings: never renumber.
+ * Amiga's with a moon's gravity. XBLA (2026-11-29, in the making) is the Xbox 360 game itself
+ * (Sensible World of Soccer, Xbox Live Arcade 2007), value for value as its binary has them
+ * (DOS_GAMEPLAY.md section 11) -- XBOX is SWOS 2020's approximation of it and stays as it is
+ * till XBLA is proven against the game, which then takes its place. The values travel online
+ * and in recordings: never renumber.
  * The Amiga build plays AMIGA, DOS and MOON: it has no 60 Hz tick. */
 enum { GAMEPLAY_AMIGA = 0, GAMEPLAY_DOS = 1, GAMEPLAY_XBOX = 2, GAMEPLAY_AMIGA60 = 3,
-       GAMEPLAY_MOON = 4, GAMEPLAY_STYLES = 5 };
+       GAMEPLAY_MOON = 4, GAMEPLAY_XBLA = 5, GAMEPLAY_STYLES = 6 };
+/* The styles played at 60 frames a second (SDL only). */
+static inline int Gameplay_At60(int style)
+{
+    return style == GAMEPLAY_XBOX || style == GAMEPLAY_AMIGA60 || style == GAMEPLAY_XBLA;
+}
 /* XBOX and AMIGA 60 are not offered (2026-11-28): neither OPTIONS' GAMEPLAY row nor HOST MATCH
  * shows them. They still play when asked for -- [gameplay] style / --gameplay, a host's style, a
- * recording's. 1 offers them again. */
+ * recording's. 1 offers them again. XBLA is offered off line (OPTIONS' GAMEPLAY row) while it is
+ * in the making; HOST MATCH does not ask for it: a build without it cannot play it. */
 #define GAMEPLAY_OFFER_60FPS 0
 static inline int Gameplay_Offered(int style)
 {
@@ -41,7 +51,7 @@ static inline int Gameplay_Offered(int style)
 extern int _gGameplayStyle;
 extern int _gDosKeepers;
 void Gameplay_SetStyle(int style);
-const char *Gameplay_StyleName(int style);    /* "AMIGA", "DOS", "XBOX", "AMIGA60", "MOON" */
+const char *Gameplay_StyleName(int style);    /* "AMIGA", "DOS", "XBOX", "AMIGA60", "MOON", "XBLA" */
 
 extern int _gDosGraphics;
 /* 1 = MATCH GRAPHICS OCS/ECS: the Amiga 500's pitches and player banks (grafs/) in place of the

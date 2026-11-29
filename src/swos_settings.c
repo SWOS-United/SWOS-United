@@ -332,6 +332,7 @@ static int handler(void *user, const char *section,
             else if (eqi(value, "xbox"))  opts->dos_gameplay = GAMEPLAY_XBOX;
             else if (eqi(value, "amiga60")) opts->dos_gameplay = GAMEPLAY_AMIGA60;
             else if (eqi(value, "moon"))  opts->dos_gameplay = GAMEPLAY_MOON;
+            else if (eqi(value, "xbla"))  opts->dos_gameplay = GAMEPLAY_XBLA;
         }
         /* `view` is gone (2026-09-29): the view is part of the style, one setting.
          * An old line is ignored rather than honoured -- a view that differs from the
@@ -837,17 +838,18 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
 
 
     SETTING(n) = (IniEntry){ "gameplay", "style",
-        "; style: amiga | dos | xbox | amiga60 | moon. The Amiga release is the definitive one and what\n"
+        "; style: amiga | dos | xbox | amiga60 | moon | xbla. The Amiga release is the definitive one and what\n"
         "; this port is reverse engineered from; dos is the PC release's 70 FPS physics,\n"
         "; timers and formations, and its 320x200 view -- the view is part of how it\n"
         "; plays (what is on screen decides which players the game picks), so the\n"
         "; style sets both; xbox is SWOS 2020's XBOX style: 60 FPS, the Amiga's ball\n"
         "; physics and view, the DOS goalkeepers; amiga60 is SWOS 2020's AMIGA (60FPS): the\n"
         "; Amiga's game at 60 FPS; moon is its MOON SOCCER: the Amiga's, with a moon's\n"
-        "; gravity. Online, the game plays the HOST's style.\n",
+        "; gravity; xbla is the Xbox 360 game's own values (in the making). Online, the game\n"
+        "; plays the HOST's style.\n",
         opts->dos_gameplay == GAMEPLAY_DOS ? "dos" : opts->dos_gameplay == GAMEPLAY_XBOX ? "xbox"
         : opts->dos_gameplay == GAMEPLAY_AMIGA60 ? "amiga60" : opts->dos_gameplay == GAMEPLAY_MOON ? "moon"
-        : "amiga" };
+        : opts->dos_gameplay == GAMEPLAY_XBLA ? "xbla" : "amiga" };
     SETTING(n) = (IniEntry){ "replays", "auto_save",
         "; auto_save: true | false — every match is recorded to LATEST.SRP in the save\n"
         "; folder and can be watched from HIGHLIGHTS -> LOAD. true also keeps a dated\n"

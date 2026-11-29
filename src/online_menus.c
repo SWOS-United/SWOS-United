@@ -2088,6 +2088,7 @@ static void mpGameSetupMenu_OnDraw(void)
                  ? online_menus_fork()->styleName(_gGameplayStyle)
              : _gGameplayStyle == GAMEPLAY_DOS ? "PC (70FPS)"
              : _gGameplayStyle == GAMEPLAY_XBOX ? "XBOX (60FPS)"
+             : _gGameplayStyle == GAMEPLAY_XBLA ? "XBLA (60FPS)"
              : _gGameplayStyle == GAMEPLAY_AMIGA60 ? "AMIGA (60FPS)"     /* (SWOS 2020's names) */
              : _gGameplayStyle == GAMEPLAY_MOON ? "MOON SOCCER" : "AMIGA (50FPS)");
     set_text(MpGameSetupMenu_gameStyle, s_lobbyStyle);

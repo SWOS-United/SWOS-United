@@ -468,6 +468,7 @@ char _aDosStyle[] = "DOS";
 char _aXboxStyle[] = "XBOX";
 char _aAmiga60Style[] = "AMIGA 60";     /* SWOS 2020's AMIGA (60FPS) */
 char _aMoonStyle[] = "MOON";            /* SWOS 2020's MOON SOCCER */
+char _aXblaStyle[] = "XBLA";            /* the Xbox 360 game's own values */
 /* OPTIONS -> CONTROLS: the player's own keys (SDL; src/controls_menu.c). */
 char _aControls[] = "CONTROLS";
 char _aRedefineKeys[] = "REDEFINE KEYS";
