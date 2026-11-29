@@ -4,6 +4,7 @@
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
 #ifdef SWOS_SDL_BUILD
+#include "dos_mode.h"
 #include <stdlib.h>
 #endif
 #include "player_looks.h"
@@ -149,6 +150,12 @@ void InitTeamsData(void)
     _goalOut = 0;
     _gameNotInProgressCounterWriteOnly = 0;
     _fireBlocked = 0;
+    /* The Xbox 360 game's InitTeamsData (0x8218C028) starts the teams' turns over:
+     * the second half's first turn is the top team's again. */
+    if (_gGameplayStyle == GAMEPLAY_XBLA) {
+        extern uint16_t _teamSwitchCounter;
+        _teamSwitchCounter = 0;
+    }
     _lastTeamPlayedBeforeBreak = (TeamGeneralInfo *)0;
     _stoppageTimerTotal = 0;
     _stoppageTimerActive = 0;
