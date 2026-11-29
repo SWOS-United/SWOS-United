@@ -92,13 +92,20 @@ void TurnCrowdChantsOff(void)
 /* The chants' random numbers. The Xbox 360 game's chants take none from the
  * match's generator (not one such draw in a recorded match), so in that style
  * they have a generator of their own and the match's stays in step. */
+/* The XBLA style's sound state that the match depends on (dos_mode.h). */
+uint16_t _xblaSoundState[XBLA_SOUND_WORDS];
+
 static uint16_t ChantRand(void)
 {
-    static uint32_t state = 0x2545F491u;
+    uint32_t state;
 
     if (_gGameplayStyle != GAMEPLAY_XBLA)
         return Rand();
+    /* (in the match's state, so that a frame played again draws the same) */
+    state = ((uint32_t)_xblaSoundState[XBLA_SOUND_CHANT_HI] << 16) | _xblaSoundState[XBLA_SOUND_CHANT_LO];
     state = state * 1664525u + 1013904223u;
+    _xblaSoundState[XBLA_SOUND_CHANT_HI] = (uint16_t)(state >> 16);
+    _xblaSoundState[XBLA_SOUND_CHANT_LO] = (uint16_t)state;
     return (uint16_t)((state >> 16) & 0xFFu);
 }
 

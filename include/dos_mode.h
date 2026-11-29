@@ -66,4 +66,16 @@ extern int _gWidescreen;   /* 1 = wider 16:9 pitch view (SDL); 0 on Amiga */
  * alternate sets (e.g. a SWOS-2020 graphics folder). No trailing slash. */
 extern char _gDosGraphicsDir[256];
 
+#include <stdint.h>
+/* The XBLA style's sound state that the match depends on, in the match's state
+ * (sim_state.c): the waiting commentary lines' timers, whose lines draw from the
+ * match's generator (src/audio.c), and the chants' own generator (src/sfx_crowd.c). */
+enum {
+    XBLA_SOUND_YELLOW, XBLA_SOUND_RED, XBLA_SOUND_GOOD_PASS, XBLA_SOUND_DELETED,
+    XBLA_SOUND_THROW_IN, XBLA_SOUND_CORNER, XBLA_SOUND_SUBSTITUTE, XBLA_SOUND_TACTICS,
+    XBLA_SOUND_PASS_COUNT, XBLA_SOUND_CHANT_HI, XBLA_SOUND_CHANT_LO,
+    XBLA_SOUND_WORDS
+};
+extern uint16_t _xblaSoundState[XBLA_SOUND_WORDS];
+
 #endif /* SWOS_DOS_MODE_H */

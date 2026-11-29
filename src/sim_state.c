@@ -43,6 +43,7 @@
  * _s_pitchFullPtrs (pitch.c) mirrors the fan tile slots of _pitchDatBuffer at full
  * pointer width for the renderer; SimState_Load rebuilds it from the slots.
  */
+#include "dos_mode.h"
 #include "long_bench.h"
 #ifdef SWOS_SDL_BUILD
 #include <stdio.h>      /* SimState_DescribePortableByte only; the m68k build has no stdio */
@@ -540,6 +541,7 @@ const SimStateRegion g_simStateRegions[] = {
     REGION(_crowdChantVolume, S, k_word16), REGION(_currentCrowdSample, S, k_word16), REGION(_crowdEventFlags, S, k_word16),
     REGION(_sfxQueueCount, S, k_word16), REGION(_sfxQueueWriteIdx, S, k_word16), REGION(_goalCounter, S, k_word16),
     REGION(_lastKickSampleTick, S, k_word16), REGION(_crowdChantsOn, S, k_word16),
+    REGION(_xblaSoundState, S, k_word16),
 
     /* advertising boards */
     REGION(_advertSlideTimer, S, k_word16), REGION(_advertIndex, S, k_word16), REGION(_currentAnimatedAdLine, S, k_word16),
