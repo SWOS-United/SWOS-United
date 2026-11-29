@@ -133,7 +133,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 11
         },
         {
           "op": "onselect_fire",
@@ -159,7 +159,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 9
         },
         {
           "op": "onselect_fire",
@@ -185,7 +185,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 9
         },
         {
           "op": "onselect_fire",
@@ -211,7 +211,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 9
         },
         {
           "op": "onselect_fire",
@@ -237,7 +237,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 9
         },
         {
           "op": "onselect_fire",
@@ -263,7 +263,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 9
         },
         {
           "op": "onselect_fire",
@@ -289,7 +289,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 9
         },
         {
           "op": "onselect_fire",
@@ -315,7 +315,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 9
         },
         {
           "op": "onselect_fire",
@@ -330,7 +330,7 @@
       "coords": {
         "x": 102,
         "y": 30,
-        "w": 60,
+        "w": 80,
         "h": 12
       },
       "commands": [
@@ -342,7 +342,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 11
         }
       ],
       "flat": true
@@ -353,7 +353,7 @@
       "coords": {
         "x": 102,
         "y": 44,
-        "w": 60,
+        "w": 80,
         "h": 12
       },
       "commands": [
@@ -365,7 +365,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 9
         }
       ],
       "flat": true
@@ -376,7 +376,7 @@
       "coords": {
         "x": 102,
         "y": 58,
-        "w": 60,
+        "w": 80,
         "h": 12
       },
       "commands": [
@@ -388,7 +388,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 9
         }
       ],
       "flat": true
@@ -399,7 +399,7 @@
       "coords": {
         "x": 102,
         "y": 72,
-        "w": 60,
+        "w": 80,
         "h": 12
       },
       "commands": [
@@ -411,7 +411,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 9
         }
       ],
       "flat": true
@@ -422,7 +422,7 @@
       "coords": {
         "x": 102,
         "y": 86,
-        "w": 60,
+        "w": 80,
         "h": 12
       },
       "commands": [
@@ -434,7 +434,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 9
         }
       ],
       "flat": true
@@ -445,7 +445,7 @@
       "coords": {
         "x": 102,
         "y": 100,
-        "w": 60,
+        "w": 80,
         "h": 12
       },
       "commands": [
@@ -457,7 +457,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 9
         }
       ],
       "flat": true
@@ -468,7 +468,7 @@
       "coords": {
         "x": 102,
         "y": 114,
-        "w": 60,
+        "w": 80,
         "h": 12
       },
       "commands": [
@@ -480,7 +480,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 9
         }
       ],
       "flat": true
@@ -491,7 +491,7 @@
       "coords": {
         "x": 102,
         "y": 128,
-        "w": 60,
+        "w": 80,
         "h": 12
       },
       "commands": [
@@ -503,7 +503,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 9
         }
       ],
       "flat": true
@@ -512,9 +512,9 @@
       "kind": "entry",
       "name": "action_00",
       "coords": {
-        "x": 164,
+        "x": 184,
         "y": 30,
-        "w": 60,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -525,7 +525,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 11
         },
         {
           "op": "onselect_fire",
@@ -538,9 +538,9 @@
       "kind": "entry",
       "name": "action_01",
       "coords": {
-        "x": 164,
+        "x": 184,
         "y": 44,
-        "w": 60,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -564,9 +564,9 @@
       "kind": "entry",
       "name": "action_02",
       "coords": {
-        "x": 164,
+        "x": 184,
         "y": 58,
-        "w": 60,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -590,9 +590,9 @@
       "kind": "entry",
       "name": "action_03",
       "coords": {
-        "x": 164,
+        "x": 184,
         "y": 72,
-        "w": 60,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -616,9 +616,9 @@
       "kind": "entry",
       "name": "action_04",
       "coords": {
-        "x": 164,
+        "x": 184,
         "y": 86,
-        "w": 60,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -642,9 +642,9 @@
       "kind": "entry",
       "name": "action_05",
       "coords": {
-        "x": 164,
+        "x": 184,
         "y": 100,
-        "w": 60,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -668,9 +668,9 @@
       "kind": "entry",
       "name": "action_06",
       "coords": {
-        "x": 164,
+        "x": 184,
         "y": 114,
-        "w": 60,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -694,9 +694,9 @@
       "kind": "entry",
       "name": "action_07",
       "coords": {
-        "x": 164,
+        "x": 184,
         "y": 128,
-        "w": 60,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -1051,7 +1051,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
+          "background_color": 3
         },
         {
           "op": "nav",
@@ -1084,7 +1084,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
+          "background_color": 7
         },
         {
           "op": "nav",
@@ -1117,7 +1117,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 11
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -1150,7 +1150,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
+          "background_color": 3
         },
         {
           "op": "nav",
@@ -1183,7 +1183,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
+          "background_color": 7
         },
         {
           "op": "nav",
@@ -1216,7 +1216,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 11
+          "background_color": 8
         },
         {
           "op": "nav",
