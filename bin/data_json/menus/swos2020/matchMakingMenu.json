@@ -995,7 +995,7 @@
       "kind": "entry",
       "name": "scrollUp",
       "coords": {
-        "x": 227,
+        "x": 225,
         "y": 44,
         "w": 9,
         "h": 13
@@ -1016,7 +1016,7 @@
       "kind": "entry",
       "name": "scrollDown",
       "coords": {
-        "x": 227,
+        "x": 225,
         "y": 123,
         "w": 9,
         "h": 13
