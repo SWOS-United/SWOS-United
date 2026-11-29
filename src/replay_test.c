@@ -144,7 +144,7 @@ static struct {
      * in, and Rand's state as its match begins -- its own random numbers are played, not a
      * pinned one. -1: none. No user tactics in it: ours are kept. */
     char gameplay[8];
-    int randSeed, randXorIndex, randXorKey;
+    int randFrame, randSeed, randXorIndex, randXorKey;
     int noTactics;
 } s_setup;
 
@@ -961,6 +961,7 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
         }
     }
     jstr("$.gameplay", s_setup.gameplay, (int)sizeof s_setup.gameplay);
+    s_setup.randFrame    = jnum("$.rand.frame", 0);
     s_setup.randSeed     = jnum("$.rand.seed", -1);
     s_setup.randXorIndex = jnum("$.rand.xor_index", -1);
     s_setup.randXorKey   = jnum("$.rand.xor_key", -1);
@@ -1492,9 +1493,9 @@ void ReplayTest_FrameStart(void)
     }
     s_rec = s_frames + (size_t)s_frame * s_frameSize;
     g_rtFrameNo = (int32_t)s_setup.firstFrame + (int32_t)s_frame;  /* see above */
-    if (s_frame == 0 && s_setup.randSeed >= 0 && !Rollback_Enabled()) {
-        /* Rand as the recorded match begins: what ran before the first frame drew its
-         * own numbers here and there. */
+    if ((int)s_frame == s_setup.randFrame && s_setup.randSeed >= 0 && !Rollback_Enabled()) {
+        /* Rand as the recorded match begins (the frame the recording says): what ran
+         * before it drew its own numbers here and there. */
         extern uint8_t _seed, _randXorIndex, _randXorKey;
         _seed = (uint8_t)s_setup.randSeed;
         _randXorIndex = (uint8_t)s_setup.randXorIndex;

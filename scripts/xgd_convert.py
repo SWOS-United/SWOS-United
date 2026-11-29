@@ -167,7 +167,8 @@ def emit(folder, out_path, level, last, args):
         if f["name"] in ("camera_x_vel", "camera_y_vel") or f["cmp"] == "ptr:shotchance":
             f["cmp"] = "na"                 # not found in the game yet
     frame_size = sum(S.TYPE_SIZE[f["type"]] for f in schema)
-    total = rec.count - 1
+    shift = args.shift
+    total = rec.count - shift
     count = min(total, last) if last else total
 
     blob = bytearray()
@@ -185,8 +186,9 @@ def emit(folder, out_path, level, last, args):
         source=os.path.basename(os.path.abspath(folder)),
         version=[1, 2], level=level, first_frame=0, last_frame=count - 1,
         gameplay="xbla",
-        rand=dict(seed=rec.read(0, RAND_SEED, "u8"), xor_index=rec.read(0, RAND_INDEX, "u8"),
-                  xor_key=rec.read(0, RAND_KEY, "u8")),
+        # Record 0's Rand is the state our frame (1 - shift) starts from.
+        rand=dict(frame=1 - shift, seed=rec.read(0, RAND_SEED, "u8"),
+                  xor_index=rec.read(0, RAND_INDEX, "u8"), xor_key=rec.read(0, RAND_KEY, "u8")),
         fixed_random_value=-1,
         pitch_type_or_season=args.pitch_type_or_season,
         pitch_type=rec.first_read(PITCH_TYPE, ">H") if args.pitch_type is None else args.pitch_type,
@@ -208,11 +210,11 @@ def emit(folder, out_path, level, last, args):
         for f in schema:
             kind, v = f["src"]
             if kind == "mem":
-                v = rec.read(k + 1, v, f["type"])
+                v = rec.read(k + shift, v, f["type"])
                 if f["cmp"].startswith("ptr:"):
                     v = pointer_identity(f["cmp"][4:], v & 0xFFFFFFFF)
             elif kind == "pad":
-                v = controls(rec.pad(k, v))
+                v = controls(rec.pad(max(0, k + shift - 1), v))
             elif kind == "frame":
                 v = k
             frames += struct.pack(PACK[f["type"]], v)
@@ -243,6 +245,8 @@ def main():
     ap.add_argument("out", help="OUT.swr")
     ap.add_argument("--level", default="sprites", choices=S.LEVELS)
     ap.add_argument("--frames", type=int, default=0, help="only the first N frames")
+    ap.add_argument("--shift", type=int, default=1, choices=(0, 1),
+                    help="our frame k is record k + SHIFT (default 1)")
     # Not found in the game's memory yet: the options a friendly was played with.
     ap.add_argument("--pitch-type", type=int, default=None)
     ap.add_argument("--pitch-type-or-season", type=int, default=1)
