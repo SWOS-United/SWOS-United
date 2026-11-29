@@ -205,6 +205,8 @@ def emit(folder, out_path, level, last, args):
         fixed_random_value=-1,
         pitch_type_or_season=args.pitch_type_or_season,
         pitch_type=rec.first_read(PITCH_TYPE, ">H") if args.pitch_type is None else args.pitch_type,
+        # the type the match is played on (its bounce factors are that row of the tables)
+        pitch_pin=rec.first_read(PITCH_TYPE, ">H") if args.pitch_type is None else args.pitch_type,
         game_length=args.game_length, auto_replays=0, all_player_teams_equal=0,
         season=args.season, min_substitutes=args.min_substitutes,
         max_substitutes=rec.first_read(MAX_SUBSTITUTES, ">H"),

@@ -1240,6 +1240,18 @@ static void applySetup(void)
     _pitchTypeOrSeason   = (uint16_t)s_setup.pitchTypeOrSeason;
     _friendlyPitchType   = (uint16_t)s_setup.pitchType;
     _pitchType           = (uint16_t)s_setup.pitchType;
+    {
+        /* "pitch_pin": the pitch type the recorded match was played on, where the
+         * recording knows the result of the draw and not the option that led to it
+         * (an Xbox 360 recording). SetPitchTypeAndNumber's pin: it draws the same
+         * random numbers and takes this type. */
+        int pin = jnum("$.pitch_pin", -1);
+        if (pin >= 0 && pin <= 6) {
+            char v[4];
+            snprintf(v, sizeof v, "%d", pin);
+            setenv("SWOS_PITCH_TYPE", v, 1);
+        }
+    }
     _gameLength          = (uint16_t)s_setup.gameLength;
     /* An instant replay leaves the loop body the rollback rig hooks (GameLoop's
      * PlayInstantReplayLoop branch), so the rig plays with them off. */
