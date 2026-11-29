@@ -571,12 +571,35 @@ What the comparison has found since, in the order the rig reported it (recording
 - **The clock's digits** are stored units first: 0x824F1E64 units, 0x824F1E65 tens,
   0x824F1E66 hundreds.
 
-With these, a computer v computer friendly agrees for the whole recording (m3 and m4: the
-same match, 4319 and 4379 frames, every compared field of every frame, Rand included).
-Still muted: the goals' `save_sprite`, `game_time[0]`, the classic camera. `on_screen` is
-still taken from the recording. Not covered by a recording yet: a goal, a foul, a card, a
-throw-in, half time, a human's input. Not in the recording: the camera's velocities, the
-shot chance tables, the user tactics, the options a friendly is played with (game length,
+- **The waiting lines** (its PlayEnqueuedSamples, 0x8216AF48): the PC game's timers in
+  the PC game's order, at most one a frame. Only the throw-in, the substitution and the
+  tactics lines draw (0x82168538, 0x82168268, 0x82167F98; the throw-in's 70 frames after
+  the ball went out, measured); the cards' and the corner's timers run out on nothing.
+  The timers and the chants' generator are match state (`_xblaSoundState`, sim_state.c).
+- **Whose turn.** The teams take turns on the PC game's own counter (0x824F2180), not the
+  frame counter, and its InitTeamsData (0x8218C028) sets it to 0: each half starts with the
+  top team. The frame counter (0x82539C0C) goes up by one more on the frame after the
+  game's replay of a goal -- the recording does not carry the replay -- and the boards'
+  lines move on it: the converter tells the rig on which frames (`frame_count_extra`).
+- **The pass target in play** is the game's own path (0x8218D4E8, which calls 0x8218C7F8
+  when the game is stopped): the man who was the target is stopped, as in ours.
+- **The walk off** at half time and at the end goes to points of the game's own, further
+  out for its wider picture: its tables' entries 23..26 are eleven times (600, 320) and
+  eleven times (-100, 320) (0x824C48E4, 0x824C48B8) instead of (550, 277) and (-50, 377).
+- **At the whistle** only players in the normal state are stopped, as in the PC game.
+
+With these, two computer v computer friendlies agree for the whole recording, every
+compared field of every frame, Rand included: m4 (4319 frames, a goalless stretch) and m5
+(20339 frames: a whole match, 2-1, with throw-ins, corners, half time and the final
+whistle). Still muted: the goals' `save_sprite`, `game_time[0]`, the classic camera.
+`on_screen` is still taken from the recording; what still reads it in the game: the
+referee (0x821CB970), the camera's look at the goals (0x821982D0) and 0x82198CD8. Not
+covered by a recording yet: a foul, a card, a penalty, a substitution, extra time, a
+human's input. Not ported: the end-of-game lines (0x82168A68: one draw when the goal
+difference is 3 or more, or four or more goals fell; 0x82164EA8) and the tests the lines
+make before they draw (0x8266CDE4, 0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 --
+commentary options, most likely). Not in the recording: the camera's velocities, the shot
+chance tables, the user tactics, the options a friendly is played with (game length,
 season) -- the converter takes those as arguments.
 
 ## Authoritative swos-2020 files
