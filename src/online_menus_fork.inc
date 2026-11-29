@@ -368,6 +368,8 @@ static void mm2_draw(void)
         shorten_dot(s_mm2Host[r], 96 - 2);
         set_text(MatchMakingMenu_host_00 + 1 + r, s_mm2Host[r]);
         set_text(MatchMakingMenu_mode_00 + 1 + r, s_mm2Mode[r]);
+        entry_at(MatchMakingMenu_host_00 + 1 + r)->bgColor = s_mmHostColor[name ? 0 : 1];
+        entry_at(MatchMakingMenu_mode_00 + 1 + r)->bgColor = s_mmModeColor[name ? 0 : 1];
         set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], 1, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);
