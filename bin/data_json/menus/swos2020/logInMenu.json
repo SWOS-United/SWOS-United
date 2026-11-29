@@ -39,9 +39,9 @@
       "kind": "entry",
       "name": "subTitle",
       "coords": {
-        "x": 92,
+        "x": 0,
         "y": 20,
-        "w": 125,
+        "w": 304,
         "h": 15
       },
       "commands": [
@@ -56,10 +56,10 @@
       "name": "username",
       "flat": true,
       "coords": {
-        "x": 32,
-        "y": 42,
+        "x": 40,
+        "y": 40,
         "w": 60,
-        "h": 10
+        "h": 12
       },
       "commands": [
         {
@@ -70,7 +70,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -79,10 +79,10 @@
       "name": "password",
       "flat": true,
       "coords": {
-        "x": 32,
-        "y": 59,
+        "x": 40,
+        "y": 55,
         "w": 60,
-        "h": 10
+        "h": 12
       },
       "commands": [
         {
@@ -93,7 +93,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -102,10 +102,10 @@
       "name": "usernameInput",
       "flat": true,
       "coords": {
-        "x": 99,
-        "y": 42,
-        "w": 163,
-        "h": 10
+        "x": 103,
+        "y": 40,
+        "w": 161,
+        "h": 12
       },
       "commands": [
         {
@@ -135,10 +135,10 @@
       "name": "passwordInput",
       "flat": true,
       "coords": {
-        "x": 99,
-        "y": 59,
-        "w": 163,
-        "h": 10
+        "x": 103,
+        "y": 55,
+        "w": 161,
+        "h": 12
       },
       "commands": [
         {
@@ -155,7 +155,7 @@
           "left": -1,
           "right": -1,
           "up": 4,
-          "down": 7
+          "down": 12
         },
         {
           "op": "onselect_fire",
@@ -167,9 +167,9 @@
       "kind": "entry",
       "name": "rememberLogInInfoLabel",
       "coords": {
-        "x": 99,
-        "y": 78,
-        "w": 163,
+        "x": 70,
+        "y": 95,
+        "w": 164,
         "h": 12
       },
       "commands": [
@@ -184,9 +184,9 @@
       "kind": "entry",
       "name": "rememberLogInInfo",
       "coords": {
-        "x": 205,
-        "y": 78,
-        "w": 28,
+        "x": 184,
+        "y": 95,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -208,8 +208,8 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 5,
-          "down": 11
+          "up": 12,
+          "down": 9
         }
       ]
     },
@@ -217,9 +217,9 @@
       "kind": "entry",
       "name": "showPasswordLabel",
       "coords": {
-        "x": 99,
-        "y": 92,
-        "w": 163,
+        "x": 70,
+        "y": 110,
+        "w": 164,
         "h": 12
       },
       "commands": [
@@ -234,9 +234,9 @@
       "kind": "entry",
       "name": "showPassword",
       "coords": {
-        "x": 205,
-        "y": 92,
-        "w": 28,
+        "x": 184,
+        "y": 110,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -259,7 +259,7 @@
           "left": -1,
           "right": -1,
           "up": 7,
-          "down": 11
+          "down": 16
         }
       ]
     },
@@ -267,9 +267,9 @@
       "kind": "entry",
       "name": "liveCastLabel",
       "coords": {
-        "x": 99,
-        "y": 106,
-        "w": 163,
+        "x": 70,
+        "y": 125,
+        "w": 164,
         "h": 12
       },
       "commands": [
@@ -284,9 +284,9 @@
       "kind": "entry",
       "name": "liveCast",
       "coords": {
-        "x": 205,
-        "y": 106,
-        "w": 28,
+        "x": 184,
+        "y": 125,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -308,8 +308,8 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 7,
-          "down": 12
+          "up": 9,
+          "down": 16
         }
       ]
     },
@@ -317,9 +317,9 @@
       "kind": "entry",
       "name": "logInContinue",
       "coords": {
-        "x": 42,
-        "y": 123,
-        "w": 100,
+        "x": 184,
+        "y": 75,
+        "w": 80,
         "h": 15
       },
       "commands": [
@@ -334,10 +334,10 @@
         },
         {
           "op": "nav",
-          "left": -1,
-          "right": 15,
-          "up": 11,
-          "down": 13
+          "left": 13,
+          "right": -1,
+          "up": 5,
+          "down": 7
         },
         {
           "op": "onselect_fire",
@@ -349,9 +349,9 @@
       "kind": "entry",
       "name": "OfflinelogOut",
       "coords": {
-        "x": 42,
-        "y": 141,
-        "w": 100,
+        "x": 40,
+        "y": 75,
+        "w": 80,
         "h": 15
       },
       "commands": [
@@ -362,14 +362,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
+          "background_color": 3
         },
         {
           "op": "nav",
           "left": -1,
-          "right": 16,
-          "up": 12,
-          "down": 14
+          "right": 12,
+          "up": 5,
+          "down": 7
         },
         {
           "op": "onselect_fire",
@@ -381,8 +381,8 @@
       "kind": "entry",
       "name": "news",
       "coords": {
-        "x": 34,
-        "y": 159,
+        "x": 40,
+        "y": 160,
         "w": 100,
         "h": 15
       },
@@ -394,13 +394,13 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 11
+          "background_color": 8
         },
         {
           "op": "nav",
           "left": -1,
           "right": 17,
-          "up": 13,
+          "up": 15,
           "down": 18
         },
         {
@@ -413,8 +413,8 @@
       "kind": "entry",
       "name": "registerUser",
       "coords": {
-        "x": 162,
-        "y": 123,
+        "x": 40,
+        "y": 142,
         "w": 100,
         "h": 15
       },
@@ -427,14 +427,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         },
         {
           "op": "nav",
-          "left": 12,
-          "right": -1,
-          "up": 11,
-          "down": 16
+          "left": -1,
+          "right": 16,
+          "up": 9,
+          "down": 14
         },
         {
           "op": "onselect_fire",
@@ -446,8 +446,8 @@
       "kind": "entry",
       "name": "registerUser2",
       "coords": {
-        "x": 162,
-        "y": 141,
+        "x": 164,
+        "y": 142,
         "w": 100,
         "h": 15
       },
@@ -464,9 +464,9 @@
         },
         {
           "op": "nav",
-          "left": 13,
+          "left": 15,
           "right": -1,
-          "up": 15,
+          "up": 9,
           "down": 17
         },
         {
@@ -479,8 +479,8 @@
       "kind": "entry",
       "name": "registerUser3",
       "coords": {
-        "x": 162,
-        "y": 159,
+        "x": 164,
+        "y": 160,
         "w": 100,
         "h": 15
       },
