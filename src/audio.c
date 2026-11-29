@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "dos_mode.h"
 #include "mod_hooks.h"    /* the mods' hooks */
 #include "audio.h"
 #include "audio_sfx_filter.h"
@@ -101,8 +102,42 @@ static int32_t training_ground_crowd(uint8_t kind, uint16_t id)
 
 /* dos_sound.h: something the PC game has a sound for. Kept by a recording and held
  * back on a frame played again, like the Amiga's effects, whatever the sound style. */
+/* The Xbox 360 game picks its commentary lines with the match's own generator, as
+ * the PC game does, so in that style the match draws what the game draws whether a
+ * line is heard or not: one number a line (its 0x82165428), and one more for the
+ * woodwork's choice of post or bar (in its UpdateBall, 0x821CF9E8). Its good tackle
+ * and good pass lines never draw (they ask whether a line is playing, 0x8244EB40,
+ * and the answer skips them every time). */
+static void xblaCommentaryDraws(uint8_t event)
+{
+    extern uint16_t Rand(void);
+    extern int16_t _trainingGame;
+
+    if (_gGameplayStyle != GAMEPLAY_XBLA || _trainingGame)
+        return;
+    switch (event) {
+    case DOS_EV_WOODWORK:
+        (void)Rand();
+        (void)Rand();
+        break;
+    case DOS_EV_GOAL:
+    case DOS_EV_OWN_GOAL:
+    case DOS_EV_NEAR_MISS:
+    case DOS_EV_KEEPER_SAVED:
+    case DOS_EV_KEEPER_CLAIMED:
+    case DOS_EV_PENALTY:
+    case DOS_EV_FOUL:
+    case DOS_EV_DANGEROUS_PLAY:
+        (void)Rand();
+        break;
+    default:
+        break;
+    }
+}
+
 void Audio_DosEvent(uint8_t event, uint16_t arg)
 {
+    xblaCommentaryDraws(event);
     ModHooks_SoundEvent(event, arg);        /* (the mods: every run, a re-simulated frame's too) */
     if (s_sfxObserver && event != DOS_EV_TICK)
         s_sfxObserver(AUDIO_SFX_DOS, event, arg);
