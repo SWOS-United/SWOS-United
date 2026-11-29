@@ -744,10 +744,23 @@ static int32_t s_rowGame[MatchMakingMenu_kGS_MaxRows];
 /* Who is waiting on our yes or no (hostGameMessageMenu). */
 static char s_joinAsker[MM_NAME_MAX];
 
+/* The table's colours are the menu's JSON: its header row's three boxes, and an ACTION box
+ * with nothing to do (one to JOIN or ACCEPT is green). Read once, from the menu as loaded:
+ * the rows are set again on every draw, a green box included. */
+static uint16_t s_mmHeadColor[3] = { kGray, kGray, kGray }, s_mmActionIdle = kLightBlue;
+
 static void matchMakingMenu_OnInit(void)
 {
+    static int32_t s_coloursRead;
     int32_t row;
 
+    if (!s_coloursRead) {
+        s_coloursRead = 1;
+        s_mmHeadColor[0] = entry_at(MatchMakingMenu_host_00)->bgColor;
+        s_mmHeadColor[1] = entry_at(MatchMakingMenu_mode_00)->bgColor;
+        s_mmHeadColor[2] = entry_at(MatchMakingMenu_action_00)->bgColor;
+        s_mmActionIdle   = entry_at(MatchMakingMenu_action_00 + 1)->bgColor;
+    }
     for (row = 0; row < MatchMakingMenu_kGS_MaxRows; row++) {
         set_visible(MatchMakingMenu_host_00 + row, 0);
         set_visible(MatchMakingMenu_mode_00 + row, 0);

@@ -334,15 +334,15 @@ static void mm2_draw(void)
         snprintf(s_mm2Head, sizeof s_mm2Head, "JOINING PLAYER(S) (%d)", (int)numAllowed);
     else
         snprintf(s_mm2Head, sizeof s_mm2Head, "OPEN GAMES (%d)", (int)numGames);
-    set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, kGray);
-    set_entry(MatchMakingMenu_mode_00, accept ? "-" : "MODE", 0, kGray);
-    set_entry(MatchMakingMenu_action_00, "ACTION", 0, kGray);
+    set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, s_mmHeadColor[0]);
+    set_entry(MatchMakingMenu_mode_00, accept ? "-" : "MODE", 0, s_mmHeadColor[1]);
+    set_entry(MatchMakingMenu_action_00, "ACTION", 0, s_mmHeadColor[2]);
 
     /* the seven rows */
     for (r = 0; r < MM_ROWS; r++) {
         const int32_t idx = r + *page * MM_ROWS;
         const char *name = NULL;
-        uint16_t actionColor = kLightBlue;
+        uint16_t actionColor = s_mmActionIdle;
         snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "-");
         snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "-");
         snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "-");

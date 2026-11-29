@@ -133,7 +133,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 7
         },
         {
           "op": "onselect_fire",
@@ -342,7 +342,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 7
         }
       ],
       "flat": true
@@ -525,7 +525,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 13
+          "background_color": 7
         },
         {
           "op": "onselect_fire",
