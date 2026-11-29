@@ -53,4 +53,8 @@ int32_t NatComps_FillWorldCup(void);
 void    NatComps_WcGroupsEnd(uint8_t *diy, int32_t after);
 int32_t NatComps_WcKnockoutDraw(uint8_t *diy, uint16_t numTeams, uint16_t doubled);
 
+/* 1 while the tournament being played is the 48-team World Cup's last stage: the final (its first
+ * tie, the engine's champion) and the third-place match (its second). */
+int32_t NatComps_WcLastStage(void);
+
 #endif

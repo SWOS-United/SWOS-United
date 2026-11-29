@@ -133,8 +133,16 @@ Progress:
   semi-finals (`NatComps_WcKnockoutDraw`), so no team meets its own group before the quarter-finals.
   A search in a fixed order (28 steps in the test), no random number. Checked: the round of 32 and
   the round of 16 as played follow the bracket, no same-group tie in either.
-- Still to do: step 4 (the last stage plays the third-place match AND the final; now the final is
-  missing), step 5 (VIEW ROUNDS: the red arrows, the 7th round line).
+- Step 4 (2026-11-29): the last stage is an ordinary knockout round of the 4 semi-finalists
+  (`{4, 0, 4}`, not the engine's doubled third-place stage `{2, -1, 2}`), kept in the bracket's
+  order: the semi-finals leave their winners, then their losers, so its tie 0 is the final -- the
+  tie the engine takes the champion from (`DIY_PlayCupMatchAndAdvance`, `resultCode`) -- and tie 1
+  the third-place match. The cup-final scene (`MODCAREER_CUP_FINAL`) only for the final's two teams
+  (`NatComps_WcLastStage`); `[nat-comps] World Cup won by ...` in SWOS.log. Checked: 104 matches,
+  champion the final's winner. (On that last matchday the final is listed before the third-place
+  match.)
+- Still to do: step 5 (VIEW ROUNDS: the red arrows, the 7th round line; the last stage's name: a
+  stage of 4 is named as semi-finals by the game's round table).
 
 ## Phase 2 so far: the calendar and the 24-team Euro (2026-11-28)
 

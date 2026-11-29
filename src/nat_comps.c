@@ -154,14 +154,16 @@ int32_t NatComps_FillEuro(void)
 
 /* The 48-team World Cup (FIFA's since 2026; the owner's spec, phase 3): 12 groups of 4, the
  * winners, the runners-up and the 8 best thirds into a round of 32, then the round of 16,
- * quarter-finals, semi-finals, and a last stage that plays the third-place match and the final
- * (the engine's third-place stage, {2, -1, 2}: it carries the four semi-finalists as two pairs;
- * one stage, so the tournament keeps the game's six -- a seventh would change the saves' layout).
- * After it, the one champion (the record's byte 33, as the 32-team record's). */
+ * quarter-finals, semi-finals, and a last stage of the four semi-finalists that plays the final
+ * and the third-place match (one stage, so the tournament keeps the game's six -- a seventh would
+ * change the saves' layout). An ordinary knockout round of 4 in the bracket's order
+ * (NatComps_WcKnockoutDraw): after the semi-finals the list holds their winners, then their losers,
+ * so its first tie is the final -- the one the engine takes the champion from -- and its second the
+ * third-place match. After it, the one champion (the record's byte 33, as the 32-team record's). */
 static void wc_format(CompetitionWorldCup48 *wc)
 {
     static const int8_t kRounds[6][3] = { { 48, 12, 4 }, { 32, 0, 32 }, { 16, 0, 16 }, { 8, 0, 8 },
-                                          { 4, 0, 4 }, { 2, -1, 2 } };
+                                          { 4, 0, 4 }, { 4, 0, 4 } };
     static const int8_t kRules[6] = { 0, 20, 20, 20, 20, 20 };
     wc->header.roundStringBase = 6;         /* (the stage count: InitDIYLeagueFromRecord reads it so) */
     for (int32_t r = 0; r < 6; r++) {
@@ -438,9 +440,16 @@ void NatComps_WcGroupsEnd(uint8_t *diy, int32_t after)
 int32_t NatComps_WcKnockoutDraw(uint8_t *diy, uint16_t numTeams, uint16_t doubled)
 {
     const DIYTournamentState *t = (const DIYTournamentState *)diy;
-    /* the round of 32 to the semi-finals keep the bracket; the last stage (the third-place match
-     * and the final) is the engine's own */
+    /* the round of 32 to the last stage keep the bracket: the last stage's four as the semi-finals
+     * left them, winners then losers -- the final, then the third-place match */
     return is_wc48(t) && t->header.roundComplete != 0 && !doubled && numTeams >= 4 && numTeams <= 32;
+}
+
+int32_t NatComps_WcLastStage(void)
+{
+    extern DIYTournamentState _diyFileBufferCopy;
+    const DIYTournamentState *t = &_diyFileBufferCopy;
+    return is_wc48(t) && t->header.roundComplete + 1 == t->header.totalMatchesInRound;
 }
 
 void NatComps_SeasonStart(void)

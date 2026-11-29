@@ -11822,9 +11822,25 @@ final_or_groups:
         UefaPrize_CupWon((uint8_t)baseS->field_2E, (uint16_t)baseS->resultCode);   /* (a world's UEFA prize) */
     }
 
+    /* World 2026-27's 48-team World Cup: its last stage is the final (tie 0, the champion above)
+     * and the third-place match (tie 1) -- the cup-final scene only for the final's two teams */
+    int32_t wcThirdPlace = 0;
+    if (NatComps_WcLastStage()) {
+        const uint8_t *g = a3Ex->teamGridPairings;
+        const uint16_t f1 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[0]]);
+        const uint16_t f2 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[1]]);
+        wcThirdPlace = _selTeamNumber != f1 && _selTeamNumber != f2;
+#ifdef SWOS_SDL_BUILD
+        fprintf(stderr, "[nat-comps] World Cup won by %04X (final %04X v %04X); third place: %04X v %04X\n",
+                (unsigned)(uint16_t)baseS->resultCode, (unsigned)f1, (unsigned)f2,
+                (unsigned)BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[2]]),
+                (unsigned)BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[3]]));
+#endif
+    }
+
     /* The cup's last match: the PC game's WIN CUP / LOSE CUP cutscene here (cseg_295B0: a cup
      * without groups, or with groups and a final) */
-    if (baseS->hasGroups == 0 || baseS->hasGroups == 2)
+    if ((baseS->hasGroups == 0 || baseS->hasGroups == 2) && !wcThirdPlace)
         career_result_event(MODCAREER_CUP_FINAL, mode, team1, team2,
                             _diyCupLastMatchScoreTeam1, _diyCupLastMatchScoreTeam2);
     return 0;
