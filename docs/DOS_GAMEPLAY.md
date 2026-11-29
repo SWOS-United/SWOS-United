@@ -663,6 +663,24 @@ is most likely the pair MoveCamera writes as floats (0x82671BA4/A8: target plus 
 over a scale). Not rebuilt: `on_screen` still comes from the recording. What reads it
 in the game: the referee (0x821CB970), the bench's camera (the goals), 0x82198CD8.
 
+### Before the kick-off (2026-11-30)
+
+Three numbers are drawn before the match begins and the recording starts: the one the
+players' form is rolled with (0x8266B714), the team playing up (0x824F212C) and the team
+kicking off (0x824F2128). In the first match after the game's start they are what ours
+draws (220, 2, 1); in a later one they are not, so the converter passes them on and the
+rig puts them in place of our draws (`game_rand_value`, `team_playing_up`,
+`team_starting`). The pitch type is the byte 0x825433C1. Around them: the appearance
+percentages 0x8266B718/1C, "the game is a friendly" 0x82543340, the pitch flag of the
+skill roll 0x8254333C; the skill roll itself (0x82186A28, 0x821824A0, 0x82182658) is
+ours, the bottom team's 12 points included.
+
+h3 (33059 frames, a person again, soft pitch) is **not a friendly** (0x82543340 is 0):
+the computer's team is rolled with the competition's terms (the price rank among the
+competition's teams, 0x821DD500 on the competition at 0x82548778), which the rig cannot
+set up yet -- it plays every recording as a friendly. It differs from the first frame
+(the computer's skills), nothing else was looked at.
+
 Not ported: 0x82164EA8 and the tests the lines make before they draw (0x8266CDE4,
 0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 -- commentary options, most likely). Not
 in the recording: the camera's velocities, the shot chance tables, the user tactics, the

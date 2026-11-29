@@ -678,6 +678,17 @@ static int64_t recordField(const uint8_t *rec, const char *name)
     return 0;
 }
 
+/* What the recorded match drew before its kick-off, or -1: 0 the number its players'
+ * form is rolled with ("game_rand_value"), 1 the team playing up ("team_playing_up"),
+ * 2 the team kicking off ("team_starting"). Ours come from Rand as it stands then,
+ * which is the Xbox 360 game's only in the first match after its start (0x8266B714,
+ * 0x824F212C, 0x824F2128). The three draws are still made. */
+static int s_kickOffDraw[3] = { -1, -1, -1 };
+int ReplayTest_KickOffDraw(int which)
+{
+    return s_kickOffDraw[which];
+}
+
 /* A recording of the Xbox 360 game: what it had for a sprite's onScreen once this frame
  * was drawn, or -1 (another recording, or a sprite the recording does not hold). The
  * game tests a sprite against the view of its own camera, which is not ours; until
@@ -966,6 +977,9 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
     s_setup.firstFrame = jnum("$.first_frame", 0);
     s_setup.lastFrame  = jnum("$.last_frame", 0);
     s_setup.fixedRandomValue     = jnum("$.fixed_random_value", 0);
+    s_kickOffDraw[0]             = jnum("$.game_rand_value", -1);
+    s_kickOffDraw[1]             = jnum("$.team_playing_up", -1);
+    s_kickOffDraw[2]             = jnum("$.team_starting", -1);
     s_setup.pitchTypeOrSeason    = jnum("$.pitch_type_or_season", 0);
     s_setup.pitchType            = jnum("$.pitch_type", 0);
     s_setup.gameLength           = jnum("$.game_length", 0);

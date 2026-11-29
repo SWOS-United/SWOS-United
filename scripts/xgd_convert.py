@@ -61,7 +61,7 @@ GAME_STATE, GAME_STATE_PL = 0x824F20F0, 0x824F20EC  # u16
 GAME_TICK = 0x824F1D10                              # u32, counts the match's frames
 RAND_INDEX, RAND_SEED, RAND_KEY = 0x824F12FC, 0x824F12FD, 0x824F11DE    # u8 each
 SELECTED_TEAMS = 0x82509E50                         # 2 x TeamFile (684)
-PITCH_TYPE = 0x825433C0                             # u16
+PITCH_TYPE = 0x825433C0                             # its low byte (0x825433C1)
 MIN_SUBSTITUTES, MAX_SUBSTITUTES = 0x8253B300, 0x8253B304   # u16: "3 from 5", the friendly's
 
 # What the DOS recordings do not hold and this game's do, compared like the rest (the rig
@@ -215,10 +215,15 @@ def emit(folder, out_path, level, last, args):
         # The frame that takes record j to record j + 1 runs on tick(record j) + 1.
         tick=((rec.read(max(shift - 1, 0), GAME_TICK, "u32") + 1) & 0xFFFF) if args.tick is None else args.tick,
         fixed_random_value=-1,
+        # drawn before the kick-off: the number the players' form is rolled with, the
+        # team playing up, the team kicking off
+        game_rand_value=rec.first_read(0x8266B714, ">H"),
+        team_playing_up=rec.first_read(0x824F212C, ">H"),
+        team_starting=rec.first_read(0x824F2128, ">H"),
         pitch_type_or_season=args.pitch_type_or_season,
-        pitch_type=rec.first_read(PITCH_TYPE, ">H") if args.pitch_type is None else args.pitch_type,
+        pitch_type=rec.first_read(PITCH_TYPE, ">H") & 0xFF if args.pitch_type is None else args.pitch_type,
         # the type the match is played on (its bounce factors are that row of the tables)
-        pitch_pin=rec.first_read(PITCH_TYPE, ">H") if args.pitch_type is None else args.pitch_type,
+        pitch_pin=rec.first_read(PITCH_TYPE, ">H") & 0xFF if args.pitch_type is None else args.pitch_type,
         game_length=args.game_length, auto_replays=0, all_player_teams_equal=0,
         season=args.season,
         min_substitutes=(rec.first_read(MIN_SUBSTITUTES, ">H") if args.min_substitutes < 0

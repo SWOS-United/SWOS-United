@@ -943,6 +943,11 @@ void InitGameRestoreTeams(void)
     }
 #endif
     _gameRandValue = Rand();
+    {   /* a recording that says what the match drew here (replay_test.c) */
+        extern int ReplayTest_KickOffDraw(int which);
+        int recorded = ReplayTest_KickOffDraw(0);
+        if (recorded >= 0) _gameRandValue = (uint16_t)recorded;
+    }
 
     /* Apply tactics for both teams */
     ApplyTeamTactics((uint8_t *)&_topTeamInGame);
@@ -962,6 +967,12 @@ void InitGameRestoreTeams(void)
     /* Random teamPlayingUp and teamStarting */
     _teamPlayingUp = (uint16_t)((Rand() & 1) + 1);
     _teamStarting = (uint16_t)((Rand() & 1) + 1);
+    {
+        extern int ReplayTest_KickOffDraw(int which);
+        int up = ReplayTest_KickOffDraw(1), starting = ReplayTest_KickOffDraw(2);
+        if (up >= 0) _teamPlayingUp = (uint16_t)up;
+        if (starting >= 0) _teamStarting = (uint16_t)starting;
+    }
     { extern void ModMatch_Sides(void); ModMatch_Sides(); }   /* a mod's match's own sides (mod_match.c) */
 
     /* Set time delta from game length table */
