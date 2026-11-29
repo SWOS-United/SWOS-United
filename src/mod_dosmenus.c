@@ -17,7 +17,8 @@
  * colour for that place, and every line's in its flat colour (colour 0's lines, which clear, left) -- the 336 x 256 menu mapped onto the 320 x 200 shade map. Drawing only.
  *
  * F5 (ModApi_AddHotkey; [mod.dosmenus] hotkey to change it) switches between the PC shading and
- * the Amiga's flat menus while the game runs -- Playa's ask, 2026-11-08. Not remembered: each
+ * the Amiga's flat menus while the game runs -- Playa's ask, 2026-11-08 -- and the game's own menu
+ * background with them (background_follows). Not remembered: each
  * start shows the look [mod.dosmenus] look says -- amiga | pc, the SWOS United Launcher's "Menu
  * style" (launcher options, agent A), on this mod's page and APPEARANCE OPTIONS' MENU BUTTON LOOK, which
  * change it at once -- and without that line the game's own, PROJECT_MENU_LOOK_AMIGA
@@ -97,10 +98,43 @@ static void follow_setting(void)
     s_amigaLook = strcmp(v, "pc") == 0 ? 0 : strcmp(v, "amiga") == 0 ? 1 : PROJECT_MENU_LOOK_AMIGA;
 }
 
+/* F5 takes the game's own menu background with it: the PC's blue behind the PC's buttons, the
+ * Amiga's purple behind the Amiga's (menu_backgrounds.c). Always: the mod is part of SWOS United
+ * and has no page to switch it on. For the run, as the look: [graphics] menu_background is not written. Not
+ * with the Menu backgrounds mod on -- its picture is the one shown -- nor where the PC look
+ * cannot be shown (DosMenus_PcLook: the PC game's data missing), which keeps the Amiga's. */
+int DosMenus_PcLook(void);
+
+static void background_follows(void)
+{
+    extern int32_t Mods_IsOn(const char *slug);
+    extern void MenuBackgrounds_Choose(int which);
+    extern int MenuBackdrop_Pick(const uint8_t **rgba, int32_t *w, int32_t *h, int *rule);
+    extern int Platform_MenuBackdropOn(void);
+    extern void Platform_SetMenuBackdrop(const uint8_t *rgba, int w, int h);
+    extern void Platform_SetMenuBackdropRule(int rule);
+    const int shown = Platform_MenuBackdropOn();
+    const uint8_t *rgba = NULL;
+    int32_t w = 0, h = 0;
+    int rule = 0;
+
+    if (Mods_IsOn("backgrounds"))
+        return;
+    if (shown)
+        Platform_SetMenuBackdrop(NULL, 0, 0);   /* (the picture shown is freed as the other is taken) */
+    MenuBackgrounds_Choose(DosMenus_PcLook() ? 1 : 0);
+    /* A menu is up: its backdrop now. Otherwise (a match) the next menu's backdrop takes it. */
+    if (shown && MenuBackdrop_Pick(&rgba, &w, &h, &rule) && rgba) {
+        Platform_SetMenuBackdropRule(rule);
+        Platform_SetMenuBackdrop(rgba, w, h);
+    }
+}
+
 static void toggle_look(void)
 {
     s_amigaLook = !s_amigaLook;
     fprintf(stderr, "[dosmenus] menus: %s\n", s_amigaLook ? "Amiga (flat)" : "PC (shaded)");
+    background_follows();
 }
 
 /* The PC look is in force (and the PC game's data there): SetUpTacticsButtons' PC colours. */
