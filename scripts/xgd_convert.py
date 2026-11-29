@@ -53,7 +53,9 @@ TOP_GAME, BOTTOM_GAME = 0x8253A560, 0x8253AC08      # TeamGame
 TOP_STATS, BOTTOM_STATS = 0x824F1F78, 0x824F1F88
 SPRITES_TABLES = (0x82678160, 0x8267818C)
 CAMERA_X, CAMERA_Y = 0x82539C50, 0x82539C58         # 16.16
-GAME_TIME = 0x824F1E61                              # 4 digits
+# The clock: the units, the tens and the hundreds of the minute upwards from 0x824F1E64
+# (0x824F1E61 counts something else: 59 through a minute). Ours: [1] hundreds, [2] tens, [3] units.
+GAME_TIME = (0x824F1E61, 0x824F1E66, 0x824F1E65, 0x824F1E64)
 TEAM1_GOALS, TEAM2_GOALS = 0x8253B4A0, 0x8253B4A4   # u16
 GAME_STATE, GAME_STATE_PL = 0x824F20F0, 0x824F20EC  # u16
 GAME_TICK = 0x824F1D10                              # u32, counts the match's frames
@@ -152,7 +154,7 @@ def source(field):
     if c in (8, 9):
         return ("const", 0)                 # the camera's velocities: not found yet
     if 10 <= c < 14:
-        return ("mem", GAME_TIME + c - 10)
+        return ("mem", GAME_TIME[c - 10])
     # the four below are 16 bit in the game and a byte in the recording: the low one
     if c == 14:
         return ("mem", TEAM1_GOALS + 1)
