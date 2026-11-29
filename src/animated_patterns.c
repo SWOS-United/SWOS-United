@@ -28,6 +28,7 @@
 /* ---- external asm globals ---- */
 extern uint16_t _replayState;
 extern uint16_t _animPatternsState;
+#include "dos_mode.h"
 extern uint16_t _currentGameTick;
 extern uint16_t _trainingGame;
 extern uint16_t _goalCounter;
@@ -138,8 +139,20 @@ static void swapTwoRandomIndicesFromAnimPatternsTable(void)
     uint16_t r1, r2;
     uint8_t tmp;
 
-    r1 = (uint16_t)((Rand() * 63) >> 8);
-    r2 = (uint16_t)((Rand() * 63) >> 8);
+    if (_gGameplayStyle == GAMEPLAY_XBLA) {
+        /* The Xbox 360 game's crowd does not draw from Rand: with the camera at an end
+         * its Rand still steps once a frame, where this shuffle takes sixteen (measured
+         * on a recording, docs/DOS_GAMEPLAY.md section 11). The crowd is kept moving
+         * with numbers that are a function of the match's own state and cost Rand
+         * nothing. */
+        extern int8_t _kRandomTable[];
+        uint8_t at = (uint8_t)(_currentGameTick * 7u + _animPatternsIndex * 13u);
+        r1 = (uint16_t)(((uint8_t)_kRandomTable[at] * 63) >> 8);
+        r2 = (uint16_t)(((uint8_t)_kRandomTable[(uint8_t)(at + 101u)] * 63) >> 8);
+    } else {
+        r1 = (uint16_t)((Rand() * 63) >> 8);
+        r2 = (uint16_t)((Rand() * 63) >> 8);
+    }
 
     tmp = _animPatternsRandomTable[r2];
     _animPatternsRandomTable[r2] = _animPatternsRandomTable[r1];

@@ -447,6 +447,14 @@ static void buildRegistry(void)
     regAdd("game_state",    RT_S16, &_gameState);
     regAdd("game_state_pl", RT_S16, &_gameStatePl);
     regAdd("fire_blocked",  RT_S16, &_fireBlocked);
+    {   /* (a recording of the Xbox 360 game has these too: scripts/xgd_convert.py) */
+        extern uint8_t _seed, _randXorIndex;
+        extern uint16_t _stoppageTimerTotal, _stoppageTimerActive;
+        regAdd("rand_seed",             RT_U8,  &_seed);
+        regAdd("rand_xor_index",        RT_U8,  &_randXorIndex);
+        regAdd("stoppage_timer_total",  RT_U16, &_stoppageTimerTotal);
+        regAdd("stoppage_timer_active", RT_U16, &_stoppageTimerActive);
+    }
     regAdd("stats_timer",   RT_S16, &_statsTimer);
     regAdd("result_timer",  RT_S16, &_resultTimer);
 

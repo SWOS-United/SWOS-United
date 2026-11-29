@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "dos_mode.h"
 #include "adverts.h"
 #include "game_types.h"
 #include "swos_types.h"
@@ -194,6 +195,29 @@ void ManageAdvertisements(void)
     /* Bail out conditions */
     if (_trainingGame != 0)
         return;
+    if (_gGameplayStyle == GAMEPLAY_XBLA) {
+        /* The Xbox 360 game (sub_8217B750) runs the boards in a loop of their own: no look
+         * at the game's state or at the camera, a board picked with Rand & 3 (0 becomes 2),
+         * and after a cycle -- or a Rand above 128 -- 120 frames of rest instead of waiting
+         * for the next break. A full cycle is 264 frames, and Rand is drawn from at its
+         * start whatever is on the pitch: the match's numbers depend on it. */
+        if ((int16_t)_advertIndex < 0) {
+            _advertIndex++;
+            _advertSlideTimer = 0;
+            _currentAnimatedAdLine = 0;
+            return;
+        }
+        if (_advertIndex == 0) {
+            d0 = Rand();
+            if (d0 > 128)
+                goto stop_ad_cycle;
+            if ((uint16_t)_advertInGameSprites[0].visible == 0)
+                SetAdvertisementsVisible();
+            d0 = Rand() & 3;
+            _advertIndex = d0 ? d0 : 2;
+        }
+        goto route_to_ad;
+    }
     if (_gameStatePl == ST_GAME_IN_PROGRESS)
         goto reset_ads_for_gameplay_state;
     if (_cameraY.s.i > 84)
@@ -239,6 +263,7 @@ void ManageAdvertisements(void)
         _advertIndex = d0;
     }
 
+route_to_ad:
     /* Route to selected ad setup */
     if (_advertIndex == 2) {
         d7 = SPR_ADVERT_2_PART_1;
@@ -320,7 +345,7 @@ void ManageAdvertisements(void)
     return;
 
 stop_ad_cycle:
-    _advertIndex = 0xFFFF;
+    _advertIndex = _gGameplayStyle == GAMEPLAY_XBLA ? (uint16_t)-120 : 0xFFFF;
     goto teardown_ads_and_reset_counters;
 
 reset_ads_for_gameplay_state:

@@ -62,6 +62,11 @@ SELECTED_TEAMS = 0x82509E50                         # 2 x TeamFile (684)
 PITCH_TYPE = 0x825433C0                             # u16
 MAX_SUBSTITUTES = 0x8253B304                        # u16
 
+# What the DOS recordings do not hold and this game's do, compared like the rest (the rig
+# knows the names): Rand's state and the two timers a restart waits on.
+EXTRA = (("rand_seed", "u8", RAND_SEED), ("rand_xor_index", "u8", RAND_INDEX),
+         ("stoppage_timer_total", "u16", 0x824F20E4), ("stoppage_timer_active", "u16", 0x824F20E8))
+
 TEAM_FILE = 684
 # XINPUT_GAMEPAD buttons -> the recording's control bits (rgd_schema: up 1,
 # down 2, left 4, right 8, fire 32, bench 64).
@@ -167,6 +172,10 @@ def emit(folder, out_path, level, last, args):
         f["src"] = source(f)
         if f["name"] in ("camera_x_vel", "camera_y_vel") or f["cmp"] == "ptr:shotchance":
             f["cmp"] = "na"                 # not found in the game yet
+        if f["name"] == "game_time[0]":
+            f["cmp"] = "na"                 # the byte before the three digits is not the clock's
+    for name, ftype, addr in EXTRA:
+        schema.append(dict(name=name, type=ftype, off=-1, level=0, cmp="eq", src=("mem", addr)))
     frame_size = sum(S.TYPE_SIZE[f["type"]] for f in schema)
     shift = args.shift
     total = rec.count - shift
@@ -187,9 +196,10 @@ def emit(folder, out_path, level, last, args):
         source=os.path.basename(os.path.abspath(folder)),
         version=[1, 2], level=level, first_frame=0, last_frame=count - 1,
         gameplay="xbla",
-        # Record 0's Rand is the state our frame (1 - shift) starts from.
-        rand=dict(frame=1 - shift, seed=rec.read(0, RAND_SEED, "u8"),
-                  xor_index=rec.read(0, RAND_INDEX, "u8"), xor_key=rec.read(0, RAND_KEY, "u8")),
+        # Our frame 1 starts from record `shift`, and takes its Rand from there: frame 0
+        # is ours (it draws more numbers than the game's first frame does).
+        rand=dict(frame=1, seed=rec.read(shift, RAND_SEED, "u8"),
+                  xor_index=rec.read(shift, RAND_INDEX, "u8"), xor_key=rec.read(shift, RAND_KEY, "u8")),
         # The frame that takes record j to record j + 1 runs on tick(record j) + 1.
         tick=((rec.read(max(shift - 1, 0), GAME_TICK, "u32") + 1) & 0xFFFF) if args.tick is None else args.tick,
         fixed_random_value=-1,
