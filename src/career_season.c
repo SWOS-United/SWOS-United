@@ -9,6 +9,7 @@
  */
 
 #include "nat_rank.h"          /* World 2026-27: friendlies by ranking */
+#include "nat_comps.h"         /* World 2026-27: its seasons' pick lists */
 #include "career_season.h"
 #include "uefa_coef.h"
 #include "world_conti.h"
@@ -1259,6 +1260,10 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
         src = cupFinalist;
         if (_selTeamNumber != _worldCupHostTeam && _selTeamNumber != _worldCupQualifyingTeam)
             src = cupNonFinalist;
+        /* World 2026-27 (nat_comps.c): the continental cup has its own season, so qualifying's
+         * is the group (put in the first place by setupWorldCupQualifyingGroups) and friendlies */
+        if (NatComps_On())
+            src = (void **)_cupPickEuropeNoCupFriendlyAlt;
     } else {
         src = cupFriendly;
         if (!(_someTeamFlags & 0x02)) {
@@ -1302,6 +1307,10 @@ static void setCupPickList_Europe(uint16_t **teamListPtr)
         src = _cupPickListEuropeInviteTournamentFriendly;
         if (_selTeamNumber != _euroChampionshipQualTeam)
             src = _cupPickEuropeNoCupFriendly;
+    } else if (NatComps_On()) {
+        /* World 2026-27's Nations League season (nat_comps.c; the league itself is phase 6): an
+         * invitation tournament and friendlies */
+        src = _cupPickListEuropeInviteTournamentFriendly;
     } else {
         _panicReasonCode = 0x3775;
         PanicHaltLoop();

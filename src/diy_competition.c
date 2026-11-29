@@ -16,6 +16,7 @@
 #include "world_finance.h"      /* UefaPrize_CupWon */
 #include "comp_identity.h"
 #include "nat_rank.h"          /* World 2026-27's national ranking: every national match */
+#include "nat_comps.h"         /* World 2026-27's 24-team Euro: not the 16-team one's paths */
 #include "league_zones.h"      /* a world career's table zones */
 #include "translations.h"
 #include "auto_skip_debug.h"
@@ -154,6 +155,45 @@ extern void RestoreSelectedTeams(void);
 extern void Career_LoadCompetitionSlotStateFromBuffer(uint8_t *buf);
 extern void Career_StoreCompetitionSlotStateToBuffer(uint8_t *buf);
 extern void AppendTeamsToSelectionFromTmdOrTeamFile(uint16_t *out, uint16_t *teamIds, uint16_t count);
+
+/* The original 16-team European Championship's own paths (its group fixtures, its team grid and
+ * knockout shuffles): 96/97's and Europe 1984-85's Euro. World 2026-27's has 24 teams in 6 groups
+ * (nat_comps.c), which the standard paths draw and play as any 24-team tournament. */
+/* World 2026-27's Euro (nat_comps.c): its groups drawn once at the season's start, into its seed
+ * list in group order -- its first stage takes that order as it is. Shuffled here, every pass over
+ * the stage drew the groups again: the career screen's rows (one pass) named Group D's teams for
+ * England's matches while the matches (another) were Group E's (the owner, 2026-11-28). */
+static int32_t isDrawnEuro(uint8_t compId)
+{
+    return (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2) &&
+           NatComps_On();
+}
+
+/* World 2026-27's national friendlies are standalone matches (the owner, 2026-11-28): the game's
+ * FRIENDLY is a league of the coach's team and its five opponents, so the five play each other too
+ * -- a table on PLAY MATCH, results nobody asked for moving the ranking. Its screen shows the
+ * fixture alone (DIYLeagueTournamentOnRestore) and only the coach's own friendlies move the ranking
+ * (DIY_PlayOrSimulateLeagueFixture). The league itself still runs underneath: passing its other
+ * fixtures over broke its rounds (the coach played more than five, once himself). 96/97 keeps it. */
+static int32_t isNatFriendly(void)
+{
+    extern uint16_t _isNationalSelector, _gameType;
+    extern uint8_t _aFriendly[];
+    if (!NatComps_On() || _gameType != 4 /* GAME_TYPE_CAREER */ || !_isNationalSelector ||
+        _diyCompetitionStart.base.competitionType != 0)
+        return 0;
+    /* (by its name: a loaded career's namePtr points at a copy in the save's string pool) */
+    const uint8_t *n = _diyCompetitionStart.base.namePtr;
+    const int8_t *t = _diyCompetitionStart.base.competitionName;
+    return n == _aFriendly || (n && strcmp((const char *)n, (const char *)_aFriendly) == 0) ||
+           strcmp((const char *)t, (const char *)_aFriendly) == 0;
+}
+
+static int32_t isClassicEuro(uint8_t compId)
+{
+    return (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2) &&
+           !NatComps_On();
+}
 
 /* ---- ASM globals for new functions ---- */
 extern uint16_t _gameType;
@@ -1922,7 +1962,7 @@ static void getCurrentFixtureTeamPtrs(uint8_t **team1Out, uint8_t **team2Out)
     /* Select fixture schedule: EC fixture data or general table */
     uint8_t *schedule;
     uint8_t compId = a0s->field_2E;
-    if (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2) {
+    if (isClassicEuro(compId)) {
         schedule = _euroChampFixtureData;
     } else {
         uint16_t groups = (uint16_t)a0s->totalMatchesInRound;
@@ -4189,8 +4229,7 @@ void DIY_BuildTeamGridAndIndexMaps(uint8_t *diy, uint8_t *slot,
     }
 
     /* Check for European championships — use comp-specific shuffle */
-    if (compNum == COMPID_europeanChampionships ||
-        compNum == COMPID_europeanChampionships2) {
+    if (isClassicEuro(compNum)) {
         buildCompSpecificTeamShuffle(diy);
         goto copy_and_index;
     }
@@ -4202,6 +4241,8 @@ void DIY_BuildTeamGridAndIndexMaps(uint8_t *diy, uint8_t *slot,
 
         if (field54 == 0 && field50 != 0)
             goto build_index_maps;
+        if (field54 == 0 && isDrawnEuro(compNum))
+            goto build_index_maps;      /* (its groups as drawn) */
 
         if (s->seedingType == 0) {
             DIY_ShuffleTeams(diy, slot);
@@ -4333,8 +4374,7 @@ void DIY_ShuffleTeamsAndBuildCompTeamList(uint8_t *diy, uint8_t *slot,
     }
 
     /* Check for European championships — use comp-specific shuffle */
-    if (compNum == COMPID_europeanChampionships ||
-        compNum == COMPID_europeanChampionships2) {
+    if (isClassicEuro(compNum)) {
         buildCompSpecificTeamShuffle(diy);
         goto copy_to_comp;
     }
@@ -4349,6 +4389,8 @@ void DIY_ShuffleTeamsAndBuildCompTeamList(uint8_t *diy, uint8_t *slot,
         uint16_t field50 = (uint16_t)diyS->matchPairsPerRound;
 
         if (field54 != 0 || field50 == 0) {
+            if (field54 == 0 && isDrawnEuro(compNum))
+                goto build_comp_list;   /* (its groups as drawn) */
             if (s->seedingType == 0) {
                 DIY_ShuffleTeams(diy, slot);
                 goto build_comp_list;
@@ -7625,6 +7667,23 @@ void DIYLeagueTournamentOnRestore(void)
     DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus();
     /* nullsub_15 — does nothing */
     DIYLeagueTournament_EnsureCurrentFixtureVisible();
+
+    if (isNatFriendly()) {             /* (a national friendly: the fixture alone -- isNatFriendly) */
+        for (int32_t e = 16; e <= 41; e++)
+            _menuEntries[e].isInvisible = 1;        /* (the table, its headings, its arrows) */
+        _menuEntries[9].isInvisible = 1;            /* (STATS) */
+        extern uint8_t _currentMenu[];
+        Menu *m = (Menu *)_currentMenu;
+        MenuEntry *sel = (MenuEntry *)m->selectedEntry;
+        if (!sel || sel->isInvisible) {
+            static const int8_t pick[] = { 3, 1, 5, 6, 8, 10 };
+            for (uint32_t k = 0; k < sizeof pick; k++)
+                if (!_menuEntries[pick[k]].isInvisible) {
+                    SetCurrentEntry((uint16_t)pick[k]);
+                    break;
+                }
+        }
+    }
 }
 
 /* DIYLeagueTournament16BeforeDraw — beforeDraw callback for fixture display entries 16-23 */
@@ -11989,10 +12048,15 @@ uint16_t DIY_PlayOrSimulateLeagueFixture(int16_t allowSquadChanges, int16_t sele
     r2->goalsAgainst += d1;
     LeagueSplit_AfterResult(compPtr1, compPtr2, d1, d2);   /* (a world league's split) */
     LeaguePhase_Result(compPtr1, compPtr2, d1, d2);       /* (a world's league phase) */
-    NatRank_Result((uint8_t)_diyCompetitionStart.base.field_2E,   /* (World 2026-27's ranking) */
-                   PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
-                   PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal), d1, d2, 0, 0,
-                   (int32_t)_diyCompetitionStart.base.numTeams);
+    {   /* (World 2026-27's ranking; a national friendly of two other teams is the friendlies league's
+         * own business, no match of the world's: not counted -- isNatFriendly) */
+        const uint16_t me = PACK_BE_U16(_careerTeam.team.countryNumber, _careerTeam.team.teamOrdinal);
+        const uint16_t n1 = PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal);
+        const uint16_t n2 = PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal);
+        if (!isNatFriendly() || n1 == me || n2 == me)
+            NatRank_Result((uint8_t)_diyCompetitionStart.base.field_2E, n1, n2, d1, d2, 0, 0,
+                           (int32_t)_diyCompetitionStart.base.numTeams);
+    }
 
     /* Sort standings and process promotions/relegations if diyCompetitionStart.minSubstitutes == 0 */
     if (_diyCompetitionStart.minSubstitutes == 0)

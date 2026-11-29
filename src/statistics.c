@@ -1924,6 +1924,13 @@ int32_t Career_IsTourName(const uint8_t *name)
             return 1;
     return 0;
 }
+/* The friendlies' line, by its name (a loaded career's are copies in the save's string pool). */
+int32_t Career_IsFriendlyName(const uint8_t *name)
+{
+    return name && (name == _aFriendly || name == _aFriendlies ||
+                    strcmp((const char *)name, (const char *)_aFriendly) == 0 ||
+                    strcmp((const char *)name, (const char *)_aFriendlies) == 0);
+}
 extern uint8_t _aWinners[];           /* "WINNERS" */
 extern uint8_t _aRunnerUp[];          /* "RUNNER-UP" */
 extern uint8_t _aFinalist[];          /* "FINALIST" */
@@ -2022,6 +2029,10 @@ static void SetTrophySprites_Internal(SeasonInformations *si)
             const uint8_t *ln = i < 4 ? line[i] : (ex ? (const uint8_t *)ex->name : 0);
             const int8_t cd = i < 4 ? code[i] : (ex ? ex->code : 0);
             if (!ln || cd != 1)
+                continue;
+            /* (friendlies and a tour are no competition won, whatever their table says: a national
+             * coach on top of his friendlies' table got a trophy -- the owner, 2026-11-28) */
+            if (Career_IsFriendlyName(ln) || Career_IsTourName(ln))
                 continue;
             wonLines++;
             if (i == 0)

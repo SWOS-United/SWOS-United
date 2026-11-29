@@ -43,7 +43,9 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
 ## Phases
 
 1. **Ranking** -- DONE on this branch (below).
-2. Real-year calendar, the 24-team Euro, the five continental cups with their qualifying.
+2. Real-year calendar, the 24-team Euro, the five continental cups with their qualifying --
+   the calendar and the Euro's finals IN PROGRESS on this branch (below); the cups' formats and
+   qualifying to come.
 3. The 48-team World Cup (7 stages: custom, like the 36-team league phase).
 4. Qualifying, UEFA and CONMEBOL (simulated for everyone, only the coach's stage played -- the
    pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying.
@@ -74,5 +76,88 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
   record it with `--update` on the Linux machine). First run (macOS, 3 seasons): 310 national
   matches moved the ranking, no panic; Euro knockout losers +0.00 as meant.
 
-Not yet checked: the existing golden careers unchanged (Linux), the Amiga build, a save reloaded
-mid-career continuing the ranking exactly.
+Not yet checked: a save reloaded mid-career continuing the ranking exactly. (The Amiga build and
+`ENG-NATIONAL` unchanged: checked 2026-11-28.)
+
+## Phase 2 so far: the calendar and the 24-team Euro (2026-11-28)
+
+- `src/nat_comps.c` / `include/nat_comps.h`: a national coach's season flags (`_someTeamFlags`) come
+  from the season's YEAR (`World_SeasonYear`), not the game's 20-season table, in a 4-season cycle
+  from 2026/27 (hook in `InitializeNewSeason`, `src/career_init.c`):
+
+  | step | season | Europe | Africa, North America | Asia, South America, Oceania |
+  |---|---|---|---|---|
+  | 0 | 2026/27 | invitation + friendlies (the Nations League: phase 6) | AFCON / Gold Cup | invitation + friendlies |
+  | 1 | 2027/28 | Euro 2028 | invitation + friendlies | Asian Cup / Copa America / OFC Nations Cup |
+  | 2 | 2028/29 | World Cup qualifying (the game's groups, until phases 4-5) | the same | the same |
+  | 3 | 2029/30 | World Cup (the game's 32, until phase 3) | the same | the same |
+
+  The continental cups are still the game's own records (their formats and qualifying: next). The
+  confederation is still the team FILE's (Australia, in the Oceania file, plays Oceania's cup).
+  Outside Europe a qualifying season no longer also holds the continental cup (its own season
+  now: `setCupPickListCommon`); Europe's step 0 is an invitation tournament
+  (`setCupPickList_Europe`). No host anywhere (`_euroChampionshipQualTeam` none).
+- The Euro: 24 teams, 6 groups of 4, the winners, runners-up and 4 best thirds into a round of 16,
+  QF, SF, final (51 matches). Its teams are the 24 best-ranked UEFA teams (Russia banned) until Euro
+  qualifying is built (phase 4) -- `NatComps_FillEuro`, into the career's
+  `_europeanChampionships2Copy` with the format, at the Euro season's start; a team outside them gets
+  the Euro season's invitation tournament and friendlies, as one that failed to qualify.
+- The tournament engine's paths for the ORIGINAL 16-team Euro (its group fixtures, team grid and
+  knockout shuffles, by compId 21/22: `diy_competition.c` `isClassicEuro`) are skipped in World
+  2026-27: they copy exactly 16 teams, so places 17-24 all became the list's first team (Spain
+  played itself). 96/97 and 1984-85 keep them.
+- `SWOS_TEST_NATIONAL_JOB` (`src/career_autopilot.c`): at the season's end the autopilot ACCEPTs
+  the CONSIDERed national offer's row, not the first row. A club's offer arriving after CONSIDER is
+  a new offer, listed above it, and was taken, so `ENG2627-NATIONAL` never became a national coach
+  on the Windows/WSL machine. (Blocking the club's offer instead changed `ENG-NATIONAL`'s saves; this
+  does not: 96/97's record still passes.) `ENG2627-NATIONAL` recorded on Linux, 2026-11-28.
+- Checked (Linux, `ENG2627-NATIONAL` 5 seasons): England's coach from 2027/28 plays Euro 2028, World Cup
+  qualifying 2028/29, the World Cup 2029/30, an invitation season 2030/31 and Euro 2032; both Euros
+  51 matches, every team 3 group games, the round of 16 two a group + 4 thirds, no team twice.
+
+### Testers' fixes from the first national career played (2026-11-28)
+
+- **The Euro's draw**: four pots by ranking (1-6, 7-12, 13-18, 19-24), one of each a group,
+  drawn once in `NatComps_FillEuro` and written group by group; the first stage takes that order
+  (`isDrawnEuro`, `diy_competition.c`). Shuffled there instead, each pass over the stage drew the
+  groups again: the career screen's rows named Group D's teams for England's Group E matches.
+- **STATS of a national competition crashed**: `world_winners.c` read `_competitionsTable[80..85]`
+  (a continent's national teams: a table, not a list of leagues) as a country's leagues.
+- **Shirt numbers**: in a squad-number world a call-up kept the number left in its slot (two 2s,
+  two 1s). A national coach's squad is numbered 1..20 by the call-up screen's rows, the numbers
+  belonging to the places as in 96/97 (`NatSquad_Number`, `NatSquad_Numbered`, `teams.c`).
+- **Rows 1 and 12 are the keepers'** (every world, 96/97 too): a call-up rotated in from the
+  reserves took the first free row of either kind, so outfielders sat in the keepers' rows (the
+  96/97 record had four of them in rows 1-4). Now only a keeper's row for a keeper, an outfield
+  row for the rest; a save's squad (keepers' rows, numbers) is put right whenever the season's
+  screen or the squad screen opens (`NatSquad_KeeperRows`, `NatSquad_Number`: `ContestMenuInit`).
+  `ENG-NATIONAL` re-recorded for it.
+- **Clean squads** (World 2026-27): the call-up screen shows a club's squad without its cards and
+  injuries (given back after: they are the club's), and a called-up player joins clean
+  (`NatCall_Status`); only the game's injured-on-international-duty mark stays.
+- **The bigger squads**: the call-up screen's row 17 shows a club's players 17.. (its 26/27 squad,
+  `squad_extras.c`), the box beside it steps to the next -- the managed club's row-17 control.
+- **No club finances for a national coach**: `WorldFinance_On` is off (the fair-play fine memo).
+- The team screen's picked row colours the name, not the face's cell (its orange is the menus'
+  skin colour: a picked blond looked like face 3).
+- `SWOS_GOLDEN_VIEW_STATS=1`: the autopilot opens STATS once on a competition over 16 teams.
+- **The national team in its competitions is a copy** (`_selectedTeams[0]`, 96/97 too) holding its
+  file's 16 records; the squad is `_careerTeam` with its 20 in `currentMatchPlayers`' order, which
+  everything that finds a team by number already used. `CareerTeam_Is` (`teams.c`) makes the two
+  pointer tests agree: the team screen's row-17 box (`RotatePlayersLeft`) rotated nothing, and a
+  player's value in his place (`UpdatePlayerPositionAndReturnRole`, the team screen's ticks and the
+  match's team strength) was the file's player's at that number, not the line-up's. Checked on the
+  tester's save: 4-4-2 then FORMA, all ten outfield players ticked (were 4); the box steps 18..20.
+- `[keycache] MISMATCH` in SWOS.log: a career-screen row naming other teams than the match played.
+- **Friendlies are standalone** (World 2026-27 national careers; `isNatFriendly`, `diy_competition.c`):
+  the game's FRIENDLY is a league of the coach's team and five opponents. Its screen now shows the
+  fixture alone (no table, no STATS), and only the coach's own friendlies move the ranking. The
+  league still runs underneath: passing its other fixtures over broke its rounds (England played
+  more than five, once itself). Matched by name, not by `namePtr` (a loaded career's is a copy in
+  the save's string pool, so the pointer test never held after a load).
+- **No trophy for friendlies or a tour** (`statistics.c`, every world): the "one trophy a competition
+  won" count took the friendlies' line coded won (top of its table) as a competition won.
+- Test switch `SWOS_TEST_FRIENDLY_SHOT`: a friendly's screen, whether its table is hidden, photographed.
+- Test switches: `SWOS_TEST_ROW17` (the team screen's row-17 box pressed once, the order logged),
+  with `SWOS_TEST_TICKS` (4-4-2 then USER A, each starter's tick logged); `SWOS_TEST_TEAMPTR`.
+

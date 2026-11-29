@@ -1,0 +1,42 @@
+#ifndef NAT_COMPS_H
+#define NAT_COMPS_H
+
+/* nat_comps.c -- World 2026-27's national competitions (the owner's spec, "World 2026-27 National
+ * Competitions", phase 2: the cycle and the Euro; docs/NATIONAL_COMPETITIONS_2627.md). Only in
+ * World 2026-27: 96/97 and Europe 1984-85 keep the game's own cycle (every entry point returns at
+ * once elsewhere). Both targets.
+ *
+ * The cycle follows the real calendar, by the season's year, 4 seasons long from 2026/27:
+ *
+ *   step  season   Europe                      the other confederations
+ *   0     2026/27  Nations League (*)          AFCON (CAF), Gold Cup (CONCACAF)
+ *   1     2027/28  Euro 2028, 24 teams         Asian Cup (AFC), Copa America (CONMEBOL), OFC Nations Cup
+ *   2     2028/29  World Cup qualifying (**)   World Cup qualifying
+ *   3     2029/30  World Cup                   World Cup
+ *
+ * (*) not built yet (phase 6): a season with an invitation tournament and friendlies.
+ * (**) the game's own qualifying groups until phases 4-5 move them into the World Cup's season.
+ *
+ * Each step is a season-flags byte the rest of the game already reads (_someTeamFlags: 0x80 the
+ * World Cup's season, 0x40 its qualifying, 0x02 a tournament's -- Europe's Euro, elsewhere the
+ * continental cup --, 0 none). */
+
+#include <stdint.h>
+
+int32_t NatComps_On(void);              /* World 2026-27 is the current world */
+int32_t NatComps_Step(void);            /* this season's step, 0..3 (above) */
+
+/* This season's flags for the career's national team (_selTeamNumber), in place of the game's
+ * 20-season table; and its season start: the European Championship's place when the season has
+ * one (_qualifyingStage1PendingFlag1: the team is in it), no host anywhere. Called by
+ * InitializeNewSeason for a national coach, World 2026-27 only. */
+uint8_t NatComps_SeasonFlags(void);
+void    NatComps_SeasonStart(void);
+
+/* The Euro's teams: the 24 best-ranked UEFA teams (Russia banned) until qualifying is built
+ * (phase 4), written into the career's European Championship record with today's format: 6 groups
+ * of 4, the 4 best thirds, the round of 16, quarter-finals, semi-finals, the final. 1 when the
+ * career's team is one of them. */
+int32_t NatComps_FillEuro(void);
+
+#endif

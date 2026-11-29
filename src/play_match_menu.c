@@ -1367,9 +1367,10 @@ void DrawPlayerEntries(MenuEntry *a5) {
         }
     }
 
-    /* Selected player highlight */
+    /* Selected player highlight: the name orange. Not the face's cell: the menus' skin is that same
+     * orange, so on it a face showed only its outline and hair -- a blond player picked to move
+     * looked like face 3, black with blond hair (the owner, 2026-11-28: E. Anderson). */
     if (!_viewingOpponentTeam && d1 == _selectedPlayerPosition) {
-        bgE->bgColor = (bgE->bgColor & 0xFFF0) | ORANGE_TO_BROWN_6;
         numE->bgColor = (numE->bgColor & 0xFFF0) | ORANGE_TO_BROWN_6;
     }
 

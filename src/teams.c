@@ -885,6 +885,22 @@ uint16_t SnapUpToAvgTeamValueBase(uint16_t value)
 extern uint8_t _currentMatchPlayers[];
 extern uint16_t _numPlayers;
 
+/* The career team, or the copy of it a competition plays with: a national team is _selectedTeams[0]
+ * in its competitions (96/97 too), whose 16 records are its file's, not the squad's 20 in their
+ * order. Its players and their order are _careerTeam's and currentMatchPlayers either way -- as
+ * GetPlayerAtIndex finds them, by the team's number. Code that tested the pointer alone read the
+ * copy: the team screen's row-17 box rotated nothing and a tactic change's ticks were the values of
+ * the file's players, not the line-up's (the owner, 2026-11-28). */
+int32_t CareerTeam_Is(const TeamFileEx *team)
+{
+    if (team == &_careerTeam)
+        return 1;
+    if (_gameType != GAME_TYPE_CAREER || _selTeamNumber == 0xFFFF || (const uint8_t *)team == _currentTeam)
+        return 0;
+    const uint16_t n = PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal);
+    return n == _selTeamNumber && n != _currentTeamNumber;
+}
+
 __attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
 void RotatePlayersLeft(TeamFileEx *team, uint16_t maxSubs)
 {
@@ -894,7 +910,9 @@ void RotatePlayersLeft(TeamFileEx *team, uint16_t maxSubs)
     if ((uint8_t *)team == _currentTeam) {
         arr = _playerPositions;
         count = (int16_t)_numPlayers;
-    } else if (team == &_careerTeam) {
+    } else if (CareerTeam_Is(team)) {
+        /* (the career team or its copy: currentMatchPlayers -- with the pointer test alone the team
+         * screen's row-17 box rotated nothing; CareerTeam_Is) */
         arr = _currentMatchPlayers;
         count = (int16_t)*(uint16_t *)_careerNumPlayers;
     } else {
@@ -1343,7 +1361,70 @@ int32_t SquadNumbers_On(void)
  * numbers were edited (EDIT CUSTOM TEAMS: SHIRT_NUMBERS_KEPT, shirt_edit.c). */
 int32_t SquadNumbers_Kept(const TeamFileEx *team)
 {
+    if (team && NatSquad_Numbered(team))
+        return 0;                       /* (a national coach's squad: 96/97's numbers, NatSquad_Number) */
     return SquadNumbers_On() || (team && (team->team.andWith0xFE & SHIRT_NUMBERS_KEPT));
+}
+
+/* A national coach's squad in a squad-number world: until national squads have numbers of their
+ * own, 96/97's way -- numbers belong to the places, 1..20 as the call-up screen lists them (the
+ * owner, 2026-11-28: a call-up kept the number left in its slot, so Shaw and Saka both wore 2 and
+ * both keepers 1). The squad numbered here, swaps then swap numbers and the bench is 12..16 as in
+ * 96/97 (SquadNumbers_Kept is 0 for it). */
+int32_t NatSquad_Numbered(const TeamFileEx *team)
+{
+    return _isNationalSelector && SquadNumbers_On() &&
+           BE_READ_U16(team) == BE_READ_U16(&_careerTeam);
+}
+
+/* A national squad's rows 1 and 12 hold its two keepers' places (green on the squad screen). A
+ * call-up rotated in from the reserves used to take the first free row of either kind, so a save can
+ * have outfielders there and a keeper's place further down: each keeper row that holds an outfield
+ * place swaps with the first keeper place below it (the numbers too where they belong to the
+ * places, as a swap on the team screen does). */
+void NatSquad_KeeperRows(void)
+{
+    if (!_isNationalSelector)
+        return;
+    const uint16_t team = BE_READ_U16(&_careerTeam);
+    static const uint8_t keeperRow[2] = { 0, 11 };
+    int32_t moved = 0;
+    for (int32_t k = 0; k < 2; k++) {
+        const uint16_t t = keeperRow[k];
+        PlayerFile *tp = (PlayerFile *)(GetPlayer(team, _currentMatchPlayers[t]) + 76);
+        if ((tp->positionAndFace & PF_POSITION_MASK) == 0)
+            continue;
+        for (uint16_t r = 1; r < 20; r++) {
+            if (r == 11)
+                continue;
+            PlayerFile *rp = (PlayerFile *)(GetPlayer(team, _currentMatchPlayers[r]) + 76);
+            if ((rp->positionAndFace & PF_POSITION_MASK) != 0)
+                continue;
+            const uint8_t f = _currentMatchPlayers[t];
+            _currentMatchPlayers[t] = _currentMatchPlayers[r];
+            _currentMatchPlayers[r] = f;
+            if (!SquadNumbers_Kept(&_careerTeam)) {
+                const int8_t n = tp->shirtNumber;
+                tp->shirtNumber = rp->shirtNumber;
+                rp->shirtNumber = n;
+            }
+            moved = 1;
+            break;
+        }
+    }
+    if (moved)
+        NatSquad_Number();
+}
+
+void NatSquad_Number(void)
+{
+    if (!NatSquad_Numbered(&_careerTeam))
+        return;
+    const uint16_t team = BE_READ_U16(&_careerTeam);
+    for (uint16_t row = 0; row < 20; row++) {
+        PlayerFile *pf = (PlayerFile *)(GetPlayer(team, _currentMatchPlayers[row]) + 76);
+        pf->shirtNumber = (int8_t)(row + 1);
+    }
 }
 
 void SquadNumbers_Free(uint16_t slot)

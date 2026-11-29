@@ -60,6 +60,11 @@ void SetBenchPlayersNumbers(TeamFileEx *team);
 int32_t SquadNumbers_On(void);
 int32_t SquadNumbers_Kept(const TeamFileEx *team);   /* (or a team whose numbers were edited) */
 void SquadNumbers_Free(uint16_t slot);
+/* A national coach's squad (squad-number world): numbered 1..20 by its call-up rows, 96/97's way. */
+int32_t NatSquad_Numbered(const TeamFileEx *team);
+void NatSquad_Number(void);
+void NatSquad_KeeperRows(void);
+int32_t CareerTeam_Is(const TeamFileEx *team);   /* (_careerTeam, or the copy a competition plays with) */    /* (rows 1 and 12: the keepers', a save's mix-up undone) */
 void Career_RemovePlayerFromSelectedTeamRoster(uint16_t index);
 void RemovePlayerFromTeam(uint16_t playerOrd);
 

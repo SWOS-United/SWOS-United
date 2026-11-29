@@ -15,6 +15,7 @@
 #include "league_playoffs.h"
 #include "uefa_coef.h"
 #include "nat_rank.h"
+#include "nat_comps.h"         /* World 2026-27: the national cycle by the season's year */
 #include "world_finance.h"
 #include "cpu_repl.h"
 #include "squad_extras.h"
@@ -1362,6 +1363,10 @@ void InitializeNewSeason(void)
         _worldCupQualifyingTeam = _seasonCycleNationalFlagsA[cycle];
         _euroChampionshipQualTeam = _seasonCycleNationalFlagsB[cycle];
         WorldNationals_Hosts();             /* (a classic world's cycle: its hosts) */
+        if (NatComps_On()) {                /* (World 2026-27: the real calendar, by the season's year) */
+            _someTeamFlags = NatComps_SeasonFlags();
+            NatComps_SeasonStart();
+        }
 
         /* Set cup pick list for selected region (param unused, function writes to global) */
         Career_SetCupPickList_ForSelectedRegion(0);
