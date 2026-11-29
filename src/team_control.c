@@ -239,7 +239,10 @@ __attribute__((used, externally_visible))
 void UpdatePlayerBeingPassedTo(TeamGeneralInfo *team) {
     Sprite *ball = &_ballSprite;
 
-    if (_gameStatePl != ST_GAME_IN_PROGRESS) {
+    /* The Xbox 360 game (0x8218C7F8) has one path, this one, in play too: the
+     * nearest man whether he is in the picture or not, and the man who was the
+     * target before is not stopped. */
+    if (_gameStatePl != ST_GAME_IN_PROGRESS || _gGameplayStyle == GAMEPLAY_XBLA) {
         /* ----- Stopped path ----- */
         team->ballX = ball->x.s.i;
         team->ballY = ball->y.s.i;
