@@ -146,8 +146,11 @@ void UpdateControlledPlayer(TeamGeneralInfo *team) {
         int32_t dist = (int32_t)dx * dx + (int32_t)dy * dy;
         pl->ballDistance = dist;
 
-        /* Skip filtering when game not in progress */
-        if (_gameStatePl == ST_GAME_IN_PROGRESS) {
+        /* Skip filtering when game not in progress.
+         * The Xbox 360 game has no such test here at all: its function
+         * (0x8218C578) takes the nearest man whether he is in the picture or
+         * not. It kept the test in UpdatePlayerBeingPassedTo. */
+        if (_gameStatePl == ST_GAME_IN_PROGRESS && _gGameplayStyle != GAMEPLAY_XBLA) {
             if (!pl->onScreen)
                 continue;
         }
