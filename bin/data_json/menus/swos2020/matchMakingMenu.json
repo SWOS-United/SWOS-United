@@ -11,11 +11,11 @@
   "onInit": "matchMakingMenu_OnInit",
   "onReturn": null,
   "onDraw": "matchMakingMenu_OnDraw",
-  "defaultEntry": 54,
+  "defaultEntry": 57,
   "exports": {
     "kGS_ADJUSTY": -1,
     "kGS_ADJUSTX": -32,
-    "kGS_MaxRows": 9,
+    "kGS_MaxRows": 10,
     "kGS_MaxRows2": 10,
     "kGS_ButtonY0": 29,
     "kGS_ButtonHeight": 12,
@@ -352,6 +352,32 @@
     },
     {
       "kind": "entry",
+      "name": "host_09",
+      "coords": {
+        "x": 0,
+        "y": 138,
+        "w": 100,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchMaking_host_onSelect"
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
       "name": "mode_00",
       "coords": {
         "x": 102,
@@ -540,6 +566,29 @@
       "coords": {
         "x": 102,
         "y": 126,
+        "w": 80,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "FRIENDLY"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "mode_09",
+      "coords": {
+        "x": 102,
+        "y": 138,
         "w": 80,
         "h": 10
       },
@@ -771,6 +820,32 @@
       "coords": {
         "x": 184,
         "y": 126,
+        "w": 40,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchMaking_action_onSelect"
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "action_09",
+      "coords": {
+        "x": 184,
+        "y": 138,
         "w": 40,
         "h": 10
       },
@@ -1131,9 +1206,9 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 48,
-          "up": 29,
-          "down": 50
+          "right": 51,
+          "up": 31,
+          "down": 53
         },
         {
           "op": "onselect_fire",
@@ -1163,10 +1238,10 @@
         },
         {
           "op": "nav",
-          "left": 47,
-          "right": 49,
-          "up": 29,
-          "down": 51
+          "left": 50,
+          "right": 52,
+          "up": 31,
+          "down": 54
         },
         {
           "op": "onselect_fire",
@@ -1196,10 +1271,10 @@
         },
         {
           "op": "nav",
-          "left": 48,
+          "left": 51,
           "right": -1,
-          "up": 29,
-          "down": 52
+          "up": 31,
+          "down": 55
         },
         {
           "op": "onselect_fire",
@@ -1230,9 +1305,9 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 51,
-          "up": 47,
-          "down": 54
+          "right": 54,
+          "up": 50,
+          "down": 57
         },
         {
           "op": "onselect_fire",
@@ -1262,10 +1337,10 @@
         },
         {
           "op": "nav",
-          "left": 50,
-          "right": 52,
-          "up": 48,
-          "down": 54
+          "left": 53,
+          "right": 55,
+          "up": 51,
+          "down": 57
         },
         {
           "op": "onselect_fire",
@@ -1295,10 +1370,10 @@
         },
         {
           "op": "nav",
-          "left": 51,
+          "left": 54,
           "right": -1,
-          "up": 49,
-          "down": 55
+          "up": 52,
+          "down": 58
         },
         {
           "op": "onselect_fire",
@@ -1346,8 +1421,8 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 55,
-          "up": 51,
+          "right": 58,
+          "up": 54,
           "down": -1
         },
         {
@@ -1378,9 +1453,9 @@
         },
         {
           "op": "nav",
-          "left": 54,
+          "left": 57,
           "right": -1,
-          "up": 52,
+          "up": 55,
           "down": -1
         },
         {
