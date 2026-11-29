@@ -379,6 +379,11 @@ const char _aGroupE[] = "GROUP E";
 const char _aGroupF[] = "GROUP F";
 const char _aGroupG[] = "GROUP G";
 const char _aGroupH[] = "GROUP H";
+/* (World 2026-27's 48-team World Cup has 12 groups: nat_comps.c) */
+const char _aGroupI[] = "GROUP I";
+const char _aGroupJ[] = "GROUP J";
+const char _aGroupK[] = "GROUP K";
+const char _aGroupL[] = "GROUP L";
 const char _aHigh[] = "HIGH";
 const char _aQF[] = "Q/F";
 const char _aQFinal[] = "Q-FINAL";

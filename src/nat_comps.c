@@ -22,8 +22,11 @@ extern uint8_t  _seasonPlaying;
 extern uint16_t _qualifyingStage1PendingFlag1;  /* the Euro's: the team is in its finals */
 extern uint16_t _euroChampionshipQualTeam;      /* the Euro's host (the game's name) */
 extern uint8_t  _europeanChampionships2Copy[];  /* the career's European Championship record */
+extern uint8_t  _worldCup2Copy[];               /* the career's World Cup record (48 in this world) */
+extern uint16_t _qualifyingStage1PendingFlag0;  /* the World Cup's: the team is in its finals */
+extern uint16_t _worldCupHostTeam;              /* the World Cup's host (none here) */
 
-enum { kFirstYear = 2026, kEuroTeams = 24 };
+enum { kFirstYear = 2026, kEuroTeams = 24, kWorldCupTeams = 48 };
 
 /* The season flags (_someTeamFlags) the rest of the game reads. */
 enum { kNone = 0x00, kTournament = 0x02, kWcQualifying = 0x40, kWorldCup = 0x80 };
@@ -82,6 +85,30 @@ static void euro_format(CompetitionTournament *ec)
     memcpy(ec->roundRuleFlags, kRules, sizeof kRules);
 }
 
+/* The draw of a tournament of `groups` groups of 4 whose list holds its teams best-ranked first:
+ * four pots by ranking (the first `groups`, the next `groups`, ...), one team of each in every
+ * group, in random order -- written group by group (A's four, then B's...), the order the first
+ * stage takes them in (diy_competition.c isDrawnEuro). By the game's generator (Rand2: 0..255). */
+static void draw_pots(uint8_t *list, int32_t groups)
+{
+    extern uint16_t Rand2(void);
+    uint16_t ranked[kWorldCupTeams];
+    const int32_t n = 4 * groups;
+    for (int32_t i = 0; i < n; i++)
+        ranked[i] = BE_READ_U16(list + 2 * i);
+    for (int32_t pot = 0; pot < 4; pot++) {
+        uint16_t *p = &ranked[pot * groups];
+        for (int32_t i = groups - 1; i > 0; i--) {
+            const int32_t j = (int32_t)(((uint32_t)Rand2() * (uint32_t)(i + 1)) >> 8);
+            const uint16_t x = p[i];
+            p[i] = p[j];
+            p[j] = x;
+        }
+        for (int32_t g = 0; g < groups; g++)
+            BE_WRITE_U16(list + 2 * (g * 4 + pot), p[g]);
+    }
+}
+
 int32_t NatComps_FillEuro(void)
 {
     CompetitionTournament *ec = (CompetitionTournament *)_europeanChampionships2Copy;
@@ -110,26 +137,8 @@ int32_t NatComps_FillEuro(void)
         in |= g_natRank.e[best].team == _selTeamNumber;
         n++;
     }
-    if (n == kEuroTeams) {
-        /* The draw: four pots by ranking (1-6, 7-12, 13-18, 19-24), one team of each in every
-         * group, in random order -- written group by group (A's four, then B's...), the order the
-         * first stage takes them in (diy_competition.c isDrawnEuro). */
-        extern uint16_t Rand2(void);
-        uint16_t ranked[kEuroTeams];
-        for (int32_t i = 0; i < kEuroTeams; i++)
-            ranked[i] = BE_READ_U16(list + 2 * i);
-        for (int32_t pot = 0; pot < 4; pot++) {
-            uint16_t *p = &ranked[pot * 6];
-            for (int32_t i = 5; i > 0; i--) {
-                const int32_t j = (int32_t)(((uint32_t)Rand2() * (uint32_t)(i + 1)) >> 8);
-                const uint16_t x = p[i];
-                p[i] = p[j];
-                p[j] = x;
-            }
-            for (int32_t g = 0; g < 6; g++)
-                BE_WRITE_U16(list + 2 * (g * 4 + pot), p[g]);
-        }
-    }
+    if (n == kEuroTeams)
+        draw_pots(list, 6);
     for (int32_t i = n; i < 32; i++)
         BE_WRITE_U16(list + 2 * i, 0);
 #ifdef SWOS_SDL_BUILD
@@ -142,12 +151,125 @@ int32_t NatComps_FillEuro(void)
     return n == kEuroTeams && in;
 }
 
+/* The 48-team World Cup (FIFA's since 2026; the owner's spec, phase 3): 12 groups of 4, the
+ * winners, the runners-up and the 8 best thirds into a round of 32, then the round of 16,
+ * quarter-finals, semi-finals, and a last stage that plays the third-place match and the final
+ * (the engine's third-place stage, {2, -1, 2}: it carries the four semi-finalists as two pairs;
+ * one stage, so the tournament keeps the game's six -- a seventh would change the saves' layout).
+ * After it, the one champion (the record's byte 33, as the 32-team record's). */
+static void wc_format(CompetitionWorldCup48 *wc)
+{
+    static const int8_t kRounds[6][3] = { { 48, 12, 4 }, { 32, 0, 32 }, { 16, 0, 16 }, { 8, 0, 8 },
+                                          { 4, 0, 4 }, { 2, -1, 2 } };
+    static const int8_t kRules[6] = { 0, 20, 20, 20, 20, 20 };
+    wc->header.roundStringBase = 6;         /* (the stage count: InitDIYLeagueFromRecord reads it so) */
+    for (int32_t r = 0; r < 6; r++) {
+        wc->header.rounds[r].teamCount = kRounds[r][0];
+        wc->header.rounds[r].groupCount = kRounds[r][1];
+        wc->header.rounds[r].teamGroupCount = kRounds[r][2];
+    }
+    wc->header.reserved = 1;
+    memcpy(wc->roundRuleFlags, kRules, sizeof kRules);
+}
+
+/* Each confederation's places until qualifying is built (phases 4-5): its direct places by the
+ * ranking, then the 2 best-ranked of the next in line of the play-off confederations (CAF 1, AFC 1,
+ * CONCACAF 2, CONMEBOL 1, OFC 1: FIFA's inter-confederation play-off for the last 2). */
+static const uint8_t kWcDirect[6]  = { 16, 9, 6, 6, 8, 1 };    /* UEFA CAF CONMEBOL CONCACAF AFC OFC */
+static const uint8_t kWcPlayoff[6] = { 0, 1, 1, 2, 1, 1 };
+
+/* The best-ranked team of confederation `conf` not yet taken; -1 none. */
+static int32_t best_of(int32_t conf, const uint8_t *taken)
+{
+    int32_t best = -1;
+    for (int32_t i = 0; i < g_natRank.n; i++) {
+        const NatRankEntry *e = &g_natRank.e[i];
+        if (taken[i] || e->banned || (int32_t)e->conf != conf)
+            continue;
+        if (best < 0 || e->points > g_natRank.e[best].points ||
+            (e->points == g_natRank.e[best].points && e->team < g_natRank.e[best].team))
+            best = i;
+    }
+    return best;
+}
+
+int32_t NatComps_FillWorldCup(void)
+{
+    CompetitionWorldCup48 *wc = (CompetitionWorldCup48 *)_worldCup2Copy;
+    uint8_t *list = (uint8_t *)comp_team_seed_list((Competition *)wc);
+    uint8_t taken[NATRANK_MAX];
+    int32_t pick[kWorldCupTeams], n = 0, in = 0;
+
+    if (!NatRank_Ensure() || !list)
+        return 0;
+    wc_format(wc);
+    memset(taken, 0, sizeof taken);
+    for (int32_t c = 0; c < 6; c++)
+        for (int32_t k = 0; k < kWcDirect[c]; k++) {
+            const int32_t b = best_of(c, taken);
+            if (b < 0)
+                break;
+            taken[b] = 1;
+            pick[n++] = b;
+        }
+    {   /* the play-off: its six by ranking, the best two in */
+        int32_t po[6], npo = 0;
+        for (int32_t c = 0; c < 6; c++)
+            for (int32_t k = 0; k < kWcPlayoff[c]; k++) {
+                const int32_t b = best_of(c, taken);
+                if (b < 0)
+                    break;
+                taken[b] = 1;               /* (held aside: given back below unless they qualify) */
+                po[npo++] = b;
+            }
+        for (int32_t q = 0; q < 2 && n < kWorldCupTeams; q++) {
+            int32_t best = -1;
+            for (int32_t i = 0; i < npo; i++)
+                if (po[i] >= 0 && (best < 0 || g_natRank.e[po[i]].points > g_natRank.e[po[best]].points))
+                    best = i;
+            if (best < 0)
+                break;
+            pick[n++] = po[best];
+            po[best] = -1;
+        }
+    }
+    /* best-ranked first (the pots), then the draw */
+    for (int32_t i = 1; i < n; i++) {
+        const int32_t x = pick[i];
+        int32_t j = i - 1;
+        while (j >= 0 && g_natRank.e[pick[j]].points < g_natRank.e[x].points) {
+            pick[j + 1] = pick[j];
+            j--;
+        }
+        pick[j + 1] = x;
+    }
+    for (int32_t i = 0; i < n; i++) {
+        BE_WRITE_U16(list + 2 * i, g_natRank.e[pick[i]].team);
+        in |= g_natRank.e[pick[i]].team == _selTeamNumber;
+    }
+    if (n == kWorldCupTeams)
+        draw_pots(list, 12);
+    for (int32_t i = n; i < kWorldCupTeams; i++)
+        BE_WRITE_U16(list + 2 * i, 0);
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-comps] World Cup %u: %d teams%s, groups:", (unsigned)(World_SeasonYear(_seasonPlaying) + 1),
+            (int)n, in ? " (the career's team in it)" : "");
+    for (int32_t i = 0; i < n; i++)
+        fprintf(stderr, "%s%04X", i % 4 ? " " : (i ? " | " : " "), (unsigned)BE_READ_U16(list + 2 * i));
+    fprintf(stderr, "\n");
+#endif
+    return n == kWorldCupTeams && in;
+}
+
 void NatComps_SeasonStart(void)
 {
     const uint8_t region = (uint8_t)(_selTeamNumber >> 8);
     _euroChampionshipQualTeam = 0xFFFF;     /* no host qualifies (the game does not say where) */
+    _worldCupHostTeam = 0xFFFF;
     if (region == 80 && NatComps_Step() == cup_step(80))
         _qualifyingStage1PendingFlag1 = (uint16_t)NatComps_FillEuro();
+    if (NatComps_Step() == 3)               /* (the 48, by ranking until qualifying is built: phases 4-5) */
+        _qualifyingStage1PendingFlag0 = (uint16_t)NatComps_FillWorldCup();
 #ifdef SWOS_SDL_BUILD
     fprintf(stderr, "[nat-comps] season %u/%02u: step %d, flags %02X for %04X\n",
             (unsigned)World_SeasonYear(_seasonPlaying), (unsigned)((World_SeasonYear(_seasonPlaying) + 1) % 100),

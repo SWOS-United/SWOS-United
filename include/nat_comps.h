@@ -12,7 +12,7 @@
  *   0     2026/27  Nations League (*)          AFCON (CAF), Gold Cup (CONCACAF)
  *   1     2027/28  Euro 2028, 24 teams         Asian Cup (AFC), Copa America (CONMEBOL), OFC Nations Cup
  *   2     2028/29  World Cup qualifying (**)   World Cup qualifying
- *   3     2029/30  World Cup                   World Cup
+ *   3     2029/30  World Cup, 48 teams         World Cup, 48 teams
  *
  * (*) not built yet (phase 6): a season with an invitation tournament and friendlies.
  * (**) the game's own qualifying groups until phases 4-5 move them into the World Cup's season.
@@ -38,5 +38,11 @@ void    NatComps_SeasonStart(void);
  * of 4, the 4 best thirds, the round of 16, quarter-finals, semi-finals, the final. 1 when the
  * career's team is one of them. */
 int32_t NatComps_FillEuro(void);
+
+/* The World Cup's teams: each confederation's best-ranked up to its direct places (UEFA 16, CAF 9,
+ * AFC 8, CONCACAF 6, CONMEBOL 6, OFC 1) + the 2 best-ranked of the six play-off teams, until
+ * qualifying is built (phases 4-5); drawn from 4 pots of 12 into 12 groups and written into the
+ * career's World Cup record with the 48-team format. 1 when the career's team is one of them. */
+int32_t NatComps_FillWorldCup(void);
 
 #endif

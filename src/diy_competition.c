@@ -166,8 +166,9 @@ extern void AppendTeamsToSelectionFromTmdOrTeamFile(uint16_t *out, uint16_t *tea
  * England's matches while the matches (another) were Group E's (the owner, 2026-11-28). */
 static int32_t isDrawnEuro(uint8_t compId)
 {
-    return (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2) &&
-           NatComps_On();
+    /* (and its 48-team World Cup, drawn the same way: NatComps_FillWorldCup) */
+    return (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2 ||
+            compId == COMPID_worldCup2) && NatComps_On();
 }
 
 /* World 2026-27's national friendlies are standalone matches (the owner, 2026-11-28): the game's
