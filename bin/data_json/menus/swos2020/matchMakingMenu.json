@@ -50,9 +50,9 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 112,
+        "x": 102,
         "y": 0,
-        "w": 80,
+        "w": 100,
         "h": 15
       },
       "commands": [
@@ -123,7 +123,7 @@
         "x": 0,
         "y": 30,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -147,9 +147,9 @@
       "name": "host_01",
       "coords": {
         "x": 0,
-        "y": 44,
+        "y": 42,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -173,9 +173,9 @@
       "name": "host_02",
       "coords": {
         "x": 0,
-        "y": 58,
+        "y": 54,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -185,7 +185,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 7
         },
         {
           "op": "onselect_fire",
@@ -199,9 +199,9 @@
       "name": "host_03",
       "coords": {
         "x": 0,
-        "y": 72,
+        "y": 66,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -211,7 +211,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 7
         },
         {
           "op": "onselect_fire",
@@ -225,9 +225,9 @@
       "name": "host_04",
       "coords": {
         "x": 0,
-        "y": 86,
+        "y": 78,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -251,9 +251,9 @@
       "name": "host_05",
       "coords": {
         "x": 0,
-        "y": 100,
+        "y": 90,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -277,9 +277,9 @@
       "name": "host_06",
       "coords": {
         "x": 0,
-        "y": 114,
+        "y": 102,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -303,9 +303,9 @@
       "name": "host_07",
       "coords": {
         "x": 0,
-        "y": 128,
+        "y": 114,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -329,9 +329,9 @@
       "name": "host_08",
       "coords": {
         "x": 0,
-        "y": 142,
+        "y": 126,
         "w": 100,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -357,7 +357,7 @@
         "x": 102,
         "y": 30,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -378,9 +378,9 @@
       "name": "mode_01",
       "coords": {
         "x": 102,
-        "y": 44,
+        "y": 42,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -401,9 +401,9 @@
       "name": "mode_02",
       "coords": {
         "x": 102,
-        "y": 58,
+        "y": 54,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -414,7 +414,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 7
         }
       ],
       "flat": true
@@ -424,9 +424,9 @@
       "name": "mode_03",
       "coords": {
         "x": 102,
-        "y": 72,
+        "y": 66,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -437,7 +437,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 7
         }
       ],
       "flat": true
@@ -447,9 +447,9 @@
       "name": "mode_04",
       "coords": {
         "x": 102,
-        "y": 86,
+        "y": 78,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -470,9 +470,9 @@
       "name": "mode_05",
       "coords": {
         "x": 102,
-        "y": 100,
+        "y": 90,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -493,9 +493,9 @@
       "name": "mode_06",
       "coords": {
         "x": 102,
-        "y": 114,
+        "y": 102,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -516,9 +516,9 @@
       "name": "mode_07",
       "coords": {
         "x": 102,
-        "y": 128,
+        "y": 114,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -539,9 +539,9 @@
       "name": "mode_08",
       "coords": {
         "x": 102,
-        "y": 142,
+        "y": 126,
         "w": 80,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -564,7 +564,7 @@
         "x": 184,
         "y": 30,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -588,9 +588,9 @@
       "name": "action_01",
       "coords": {
         "x": 184,
-        "y": 44,
+        "y": 42,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -614,9 +614,9 @@
       "name": "action_02",
       "coords": {
         "x": 184,
-        "y": 58,
+        "y": 54,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -640,9 +640,9 @@
       "name": "action_03",
       "coords": {
         "x": 184,
-        "y": 72,
+        "y": 66,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -666,9 +666,9 @@
       "name": "action_04",
       "coords": {
         "x": 184,
-        "y": 86,
+        "y": 78,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -692,9 +692,9 @@
       "name": "action_05",
       "coords": {
         "x": 184,
-        "y": 100,
+        "y": 90,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -718,9 +718,9 @@
       "name": "action_06",
       "coords": {
         "x": 184,
-        "y": 114,
+        "y": 102,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -744,9 +744,9 @@
       "name": "action_07",
       "coords": {
         "x": 184,
-        "y": 128,
+        "y": 114,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -770,9 +770,9 @@
       "name": "action_08",
       "coords": {
         "x": 184,
-        "y": 142,
+        "y": 126,
         "w": 40,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -796,9 +796,9 @@
       "name": "users_00",
       "coords": {
         "x": 236,
-        "y": 30,
+        "y": 33,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -816,9 +816,9 @@
       "name": "users_01",
       "coords": {
         "x": 236,
-        "y": 41,
+        "y": 43,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -836,9 +836,9 @@
       "name": "users_02",
       "coords": {
         "x": 236,
-        "y": 52,
+        "y": 53,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -858,7 +858,7 @@
         "x": 236,
         "y": 63,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -876,9 +876,9 @@
       "name": "users_04",
       "coords": {
         "x": 236,
-        "y": 74,
+        "y": 73,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -896,9 +896,9 @@
       "name": "users_05",
       "coords": {
         "x": 236,
-        "y": 85,
+        "y": 83,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -916,9 +916,9 @@
       "name": "users_06",
       "coords": {
         "x": 236,
-        "y": 96,
+        "y": 93,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -936,9 +936,9 @@
       "name": "users_07",
       "coords": {
         "x": 236,
-        "y": 107,
+        "y": 103,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -956,9 +956,9 @@
       "name": "users_08",
       "coords": {
         "x": 236,
-        "y": 118,
+        "y": 113,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -976,9 +976,9 @@
       "name": "users_09",
       "coords": {
         "x": 236,
-        "y": 129,
+        "y": 123,
         "w": 60,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -1017,7 +1017,7 @@
       "name": "scrollDown",
       "coords": {
         "x": 227,
-        "y": 127,
+        "y": 123,
         "w": 9,
         "h": 13
       },
@@ -1058,8 +1058,8 @@
       "kind": "entry",
       "name": "scrollDown2",
       "coords": {
-        "x": 296,
-        "y": 127,
+        "x": 295,
+        "y": 123,
         "w": 9,
         "h": 13
       },
@@ -1081,7 +1081,7 @@
       "coords": {
         "x": 0,
         "y": 15,
-        "w": 8,
+        "w": 40,
         "h": 12
       },
       "commands": [
@@ -1097,7 +1097,7 @@
       "name": "desc",
       "coords": {
         "x": 0,
-        "y": 143,
+        "y": 139,
         "w": 158,
         "h": 10
       },
@@ -1258,7 +1258,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 12
+          "background_color": 6
         },
         {
           "op": "nav",

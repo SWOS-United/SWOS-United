@@ -361,7 +361,7 @@ static void mm2_draw(void)
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
                 actionColor = kGreen;
             } else if (mode == MMM_2_REQUESTED && gi && SDL_strcasecmp(gi->owner, name) == 0) {
-                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "REQUESTED");
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ASKED");   /* (REQUESTED is wider than the box) */
             }
         }
         upper_in_place(s_mm2Host[r]);
