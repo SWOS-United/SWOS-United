@@ -95,6 +95,8 @@ void Career_UpdateRemovePlayersMenuEntry(void);
 /* --- Career_CopyUnavailablePlayerToCareerTeamSlot (Chunk 170) --- */
 void Career_CopyUnavailablePlayerToCareerTeamSlot(uint8_t *srcPlayer, uint8_t *dstTeam,
     uint8_t *srcName, uint16_t srcTeamNumber, uint16_t srcPlayerIndex, uint16_t dstSlotIndex);
+/* A national call-up's status in a world: clean, but for the game's injured-on-duty mark (0x08). */
+uint8_t NatCall_Status(uint8_t cardsInjuries);
 
 /* --- GetPlayerPositionFromCurrent / Career_RemoveInternationalPlayersByMask (Chunk 171) --- */
 uint16_t GetPlayerPositionFromCurrent(uint16_t playerIndex);

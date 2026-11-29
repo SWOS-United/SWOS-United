@@ -15,6 +15,8 @@
 #include "game_types.h"
 #include "league_playoffs.h"
 #include "uefa_coef.h"
+#include "nat_rank.h"
+#include "nat_comps.h"         /* World 2026-27: the national cycle by the season's year */
 #include "world_finance.h"
 #include "cpu_repl.h"
 #include "squad_extras.h"
@@ -331,6 +333,7 @@ void ChooseTeamAndStartCareer(void)
     Ic2026_Reset();             /* (the 2026 Intercontinental Cup: ic2026.c) */
     CupRecord_Reset();
     UefaCoef_Reset();
+    NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -740,6 +743,7 @@ void InitCareer(uint16_t teamNo)
     Ic2026_Reset();             /* (the 2026 Intercontinental Cup: ic2026.c) */
     CupRecord_Reset();
     UefaCoef_Reset();
+    NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -1362,6 +1366,10 @@ void InitializeNewSeason(void)
         _worldCupQualifyingTeam = _seasonCycleNationalFlagsA[cycle];
         _euroChampionshipQualTeam = _seasonCycleNationalFlagsB[cycle];
         WorldNationals_Hosts();             /* (a classic world's cycle: its hosts) */
+        if (NatComps_On()) {                /* (World 2026-27: the real calendar, by the season's year) */
+            _someTeamFlags = NatComps_SeasonFlags();
+            NatComps_SeasonStart();
+        }
 
         /* Set cup pick list for selected region (param unused, function writes to global) */
         Career_SetCupPickList_ForSelectedRegion(0);

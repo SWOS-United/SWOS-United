@@ -2828,10 +2828,29 @@ void CareerOverInit(void)
     CareerOverFinish();
 }
 
+static uint16_t s_vsTeam;               /* (the squad view's club: defined with its page, below) */
+/* A national call-up of a world club (Career_AddInternationalPlayerCommon): its players 17.. on
+ * row 17 (entry 20), the box beside it (entry 21) steps to the next. */
+static uint16_t s_callUpTeam;
+static int32_t  s_callUpCount;          /* 0: not a call-up, or the club has none */
+static int32_t  s_callUpAt;
+
+static int32_t callup_row(uint16_t *index)
+{
+    if (s_callUpCount <= 0 || s_vsTeam != s_callUpTeam)
+        return 0;
+    return SquadExtras_BenchPlayer(s_callUpTeam, s_callUpAt, index) != NULL;
+}
+
 /* ViewSquadOnSelect21 (line 73995): rotate players and redraw entry 20 */
 __attribute__((used, externally_visible))
 void ViewSquadOnSelect21(void)
 {
+    if (s_callUpCount > 0 && s_vsTeam == s_callUpTeam) {   /* (a call-up: the club's next player 17..) */
+        s_callUpAt = (s_callUpAt + 1) % s_callUpCount;
+        CallDrawMenuItem(&_menuEntries[20]);
+        return;
+    }
     RotatePlayersLeft((TeamFileEx *)_squadTeamPtr, 5);
     CallDrawMenuItem(&_menuEntries[20]);
 }
@@ -3990,6 +4009,13 @@ void ContestMenuInit(void)
     if (_retired != 0) {
         ActivateMenu(_careerOverMenu);
         return;
+    }
+
+    if (_gameType == GAME_TYPE_CAREER && _isNationalSelector) {
+        /* (a national squad as it should be whenever the season's screen opens: its keepers in rows
+         * 1 and 12, in a squad-number world numbered by its rows -- an older save's too; teams.c) */
+        NatSquad_KeeperRows();
+        NatSquad_Number();
     }
 
     ContestSetButtons();
@@ -6642,6 +6668,14 @@ void ViewSquadInit(void)
     }
 #endif
     vs_page_layout();
+    {
+        uint16_t idx;
+        if (callup_row(&idx)) {         /* (a call-up: row 17 the club's players 17.., the box to step) */
+            _menuEntries[20].isInvisible = 0;
+            if (s_callUpCount > 1)
+                _menuEntries[21].isInvisible = 0;
+        }
+    }
     uint16_t teamNum = _selTeamNumber;
     if (teamNum != 0xFFFF) {
         if (teamNum == PACK_BE_U16(_squadTeamPtr->countryNumber, _squadTeamPtr->teamOrdinal)) {
@@ -6687,7 +6721,9 @@ void ViewSquadCommon(void *entryPtr)
     _viewSquadSelectedTeam = relIdx;
 
     uint16_t outSlot, outPlayerIndex;
-    if (s_vsPage) {                     /* (page 2: the club's players 17.. still there) */
+    if (relIdx == 16 && callup_row(&outPlayerIndex)) {
+        /* (a call-up's row 17: the club's player 17.. shown there) */
+    } else if (s_vsPage) {              /* (page 2: the club's players 17.. still there) */
         const int32_t x = SquadExtras_Nth(s_vsTeam, relIdx);
         if (x < 0)
             return;
@@ -6717,7 +6753,10 @@ void ViewSquadAfterDrawCommon(void *entryPtr)
 
     uint16_t outSlot, outPlayerIndex;
     uint8_t *player;
-    if (s_vsPage) {                     /* (page 2: the club's players 17.., numbered from 17) */
+    if (d1 == 16 && callup_row(&outPlayerIndex)) {   /* (a call-up's row 17: numbered 17..) */
+        player = (uint8_t *)SquadExtras_BenchRecord(s_callUpTeam, outPlayerIndex) - sizeof(TeamFile);
+        d6 = (uint16_t)(outPlayerIndex + 1);
+    } else if (s_vsPage) {              /* (page 2: the club's players 17.., numbered from 17) */
         const int32_t x = SquadExtras_Nth(s_vsTeam, d1);
         if (x < 0)
             return;
@@ -7035,6 +7074,18 @@ void Career_AddInternationalPlayerCommon(uint8_t *selectedTeam, uint8_t *title)
     uint8_t nat = _nationalTeamNationality;
     uint16_t teamNum = teamEx->team.globalTeamNumber;
 
+    /* A world's call-up shows the club's squad clean (the owner, 2026-11-28: Aston Villa's
+     * players with their club's injury and yellow card): the cards and injuries are set aside
+     * while the screen is up, given back after -- they are the club's -- and the game's own
+     * injured-on-duty mark (below) is the only one shown. */
+    const int32_t clean = World_Current() != WORLD_9697;
+    uint8_t clubStatus[16];
+    for (uint16_t d2 = 0; d2 < 16; d2++) {
+        clubStatus[d2] = teamEx->players[d2].cardsInjuries;
+        if (clean)
+            teamEx->players[d2].cardsInjuries = 0;
+    }
+
     /* Loop 1: Mark unavailable players with injury flag in cardsInjuries.
      * For each player matching the national team nationality, check if
      * they appear in careerUnavailablePlayerList (4 entries). If found,
@@ -7062,6 +7113,22 @@ void Career_AddInternationalPlayerCommon(uint8_t *selectedTeam, uint8_t *title)
             natMask |= (1UL << d2);
         }
     }
+    /* A world club's players 17.. (its 26/27 squad, squad_extras.c): the row under 16 steps
+     * through them (ViewSquad's entry 20 and its box, as the managed club's 17..; the owner,
+     * 2026-11-28), the ones of another nation greyed like the 16. */
+    s_callUpTeam = teamNumber;
+    s_callUpCount = 0;
+    s_callUpAt = 0;
+    {
+        uint16_t idx;
+        const PlayerFile *x;
+        while (s_callUpCount < SQX_MAX &&
+               (x = SquadExtras_BenchPlayer(teamNumber, s_callUpCount, &idx)) != NULL) {
+            if (x->nationality != (int8_t)nat && idx < 32)
+                natMask |= (1UL << idx);
+            s_callUpCount++;
+        }
+    }
 
     /* Loop 3: Build unavailable mask from careerUnavailablePlayerLookupTable
      * (20 entries). If the entry's team number matches, mark that player
@@ -7082,11 +7149,14 @@ void Career_AddInternationalPlayerCommon(uint8_t *selectedTeam, uint8_t *title)
     _careerSquadScreenDidSelectPlayerFlag = 0;
     _viewSquadFlags = unavailMask;
     int16_t selected = ShowSquad((TeamFile *)teamEx, title, natMask, 0, 0, 0xFFFF);
+    s_callUpCount = 0;
 
-    if (selected < 0)
-        return;
+    if (selected >= 0)
+        addInternationalPlayerChosen(teamEx, (uint16_t)selected);
 
-    addInternationalPlayerChosen(teamEx, (uint16_t)selected);
+    if (clean)                          /* (the club's own again) */
+        for (uint16_t d2 = 0; d2 < 16; d2++)
+            teamEx->players[d2].cardsInjuries = clubStatus[d2];
 }
 
 /* The squad pick made (the screen above, or a mod's: Career_AddInternationalPlayerPicked): the
@@ -7101,11 +7171,19 @@ static void addInternationalPlayerChosen(TeamFileEx *teamEx, uint16_t selected)
      * block_ptr = teamBase + ordinal * sizeof(PlayerFile)
      * PlayerFile fields at block_ptr + sizeof(TeamFile) */
     uint8_t *srcBlock = (uint8_t *)teamEx + (uint16_t)((uint16_t)selected * sizeof(PlayerFile));
+    const PlayerFile *srcPf = &teamEx->players[selected < 16 ? selected : 0];
+    if (selected >= 16) {               /* (a world club's player 17..: his record, squad_extras.c) */
+        PlayerFile *x = SquadExtras_BenchRecord(_careerAddIntlPlayerSelectedTeamNumber, selected);
+        if (!x)
+            return;
+        srcPf = x;
+        srcBlock = (uint8_t *)x - sizeof(TeamFile);
+    }
     _careerAddIntlPlayerSelectedSrcPlayerPtr = (uintptr_t)srcBlock;
     _careerAddIntlPlayerSelectedSrcPlayerNamePtr = (uintptr_t)teamEx->team.teamName;
 
     /* Get position type of selected source player */
-    uint16_t srcPos = (teamEx->players[selected].positionAndFace & PF_POSITION_MASK) >> 5;
+    uint16_t srcPos = (srcPf->positionAndFace & PF_POSITION_MASK) >> 5;
 
     /* Check if career team is full (max 20 players) */
     if (_careerNumPlayers >= 20) {
@@ -7158,6 +7236,11 @@ static void addInternationalPlayerChosen(TeamFileEx *teamEx, uint16_t selected)
             volatile uint8_t *cmp = _currentMatchPlayers;
             uint16_t home = dstSlot;
             for (uint16_t k = 0; k < dstSlot; k++) {
+                /* (rows 1 and 12 are the keepers' and only theirs: an outfielder rotated into the
+                 * first free row took them -- every outfield row below 16 is full when a call-up
+                 * gets here, so that free row could only be a keeper's; the owner, 2026-11-28) */
+                if ((k == 0 || k == 11) != (srcPos == 0))
+                    continue;
                 uint8_t *occ = GetPlayerAtIndex(_selTeamNumber, k);
                 PlayerFile *opf = (PlayerFile *)(occ + sizeof(TeamFile));
                 if ((uint8_t)opf->playerName[0] == 0xFF) { home = k; break; }
@@ -7182,6 +7265,7 @@ static void addInternationalPlayerChosen(TeamFileEx *teamEx, uint16_t selected)
             dstFileIdx);
 
         _careerNumPlayers++;
+        NatSquad_Number();              /* (a squad-number world: his row's number, teams.c) */
         _careerAddIntlPlayerResult = 0;
         /* He is IN the squad, so there is nothing to come back to the squad
          * screen for: keep the club list open and let the manager walk to the
@@ -7268,6 +7352,8 @@ extern void Career_RemoveInternationalPlayersByMask(uint32_t removeMask);
 __attribute__((used, externally_visible))
 void SelectNationalTeamInit(void)
 {
+    NatSquad_KeeperRows();              /* (a squad whose keepers' rows an outfielder took: teams.c) */
+    NatSquad_Number();                  /* (a save's squad numbered by its rows: teams.c) */
     _careerIntlPlayersRemoveMask = 0;
     _careerNationalTeamHasPendingAddPlayer = 0;
     if (_careerNumPlayers != 20) {
@@ -7442,6 +7528,10 @@ void NationalTeamAddPlayer(void)
             volatile uint8_t *dst = (volatile uint8_t *)_careerIntlPlayerSelectedPlayerDataCopy;
             for (int16_t i = 37; i >= 0; i--) {
                 *dst++ = *src++;
+            }
+            {   /* (a world: clean, career_teams.c) */
+                PlayerFile *pp = (PlayerFile *)_careerIntlPlayerSelectedPlayerDataCopy;
+                pp->cardsInjuries = NatCall_Status(pp->cardsInjuries);
             }
 
             _careerNationalTeamHasPendingAddPlayer = 1;

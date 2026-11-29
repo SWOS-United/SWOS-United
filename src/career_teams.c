@@ -3003,6 +3003,18 @@ extern uint8_t _careerUnavailablePlayerLookupTable[];
 extern uint8_t *StringCopy(const uint8_t *src, uint8_t *dst);
 extern void SetBenchPlayersNumbers(TeamFileEx *team);
 
+/* A national call-up in a world (not 96/97, which plays as the original): he joins clean -- his
+ * club's cards and injuries stay with his club (the owner, 2026-11-28: a called-up Shaw came with
+ * his club's yellow card; "squads have to be clean"). Only the game's own mark stays: injured on
+ * international duty (careerUnavailablePlayerList, the 0x08 Career_AddInternationalPlayerCommon
+ * gives him on the call-up screen). */
+uint8_t NatCall_Status(uint8_t cardsInjuries)
+{
+    if (World_Current() == WORLD_9697)
+        return cardsInjuries;
+    return (cardsInjuries & 0xFF) == 0x08 ? 0x08 : 0;
+}
+
 __attribute__((used, externally_visible))
 void Career_CopyUnavailablePlayerToCareerTeamSlot(uint8_t *srcPlayer, uint8_t *dstTeam,
     uint8_t *srcName, uint16_t srcTeamNumber, uint16_t srcPlayerIndex, uint16_t dstSlotIndex)
@@ -3033,6 +3045,7 @@ void Career_CopyUnavailablePlayerToCareerTeamSlot(uint8_t *srcPlayer, uint8_t *d
 
     /* Restore shirtNumber (control byte preserved across copy) */
     dstPf->shirtNumber = savedShirtNumber;
+    dstPf->cardsInjuries = NatCall_Status(dstPf->cardsInjuries);   /* (a world: clean, below) */
 
     /* Clear goal stats */
     dstPf->goalStats[0] = 0;
@@ -3121,6 +3134,7 @@ void Career_RemoveInternationalPlayersByMask(uint32_t removeMask)
         }
         slot += PLAYERFILE_SIZE;  /* advance to next 38-byte player slot */
     }
+    NatSquad_Number();                  /* (the reserves moved up a row: their numbers, teams.c) */
 }
 
 /* ================================================================
@@ -3184,6 +3198,7 @@ void Career_InitInternationalSquadAndLookupTablesForNewSeason(TeamFileEx *teamPt
     }
 
     _careerNumPlayers = 0;
+    NatSquad_Number();                  /* (a squad-number world: 1..20 by the rows, teams.c) */
 }
 
 

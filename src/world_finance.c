@@ -58,7 +58,10 @@ static uint8_t s_tvPeriodKnown;                 /* (0: the period began before a
 
 int32_t WorldFinance_On(void)
 {
-    return world() && _gameType == GAME_TYPE_CAREER;
+    /* (a club's money: a national team has no wages, income or budget -- the owner, 2026-11-28: a
+     * national coach was fined by financial fair play, "MEMO FROM THE PRESIDENT") */
+    extern uint16_t _isNationalSelector;
+    return world() && _gameType == GAME_TYPE_CAREER && !_isNationalSelector;
 }
 
 /* The career club's division as a level of its league: a level of parallel groups is one level

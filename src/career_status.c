@@ -4219,6 +4219,12 @@ skipStats: ;
          * fixture's order: each packed pair turned round, and the winner bit with it. */
         uint16_t fixTop = BE_READ_U16((const uint8_t *)&slot->teamId1);
         uint16_t fixBot = BE_READ_U16((const uint8_t *)&slot->teamId2);
+        /* The career screen's row for this match names the teams that played it, or the screen and
+         * the competition disagree (World 2026-27's Euro, 2026-11-28: the row's group drawn by
+         * another pass than the matches'). */
+        if (!((fixTop == t1num && fixBot == t2num) || (fixTop == t2num && fixBot == t1num)))
+            SWOS_DBG("[keycache] MISMATCH: the row says %04X v %04X, the match was %04X v %04X\n",
+                     (unsigned)fixTop, (unsigned)fixBot, (unsigned)t1num, (unsigned)t2num);
         if (fixTop == t2num && fixBot == t1num && t1num != t2num) {
             packedGoals = (uint16_t)((packedGoals << 8) | (packedGoals >> 8));
             aggregate   = (uint16_t)((aggregate << 8) | (aggregate >> 8));
