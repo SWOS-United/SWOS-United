@@ -101,13 +101,14 @@ static void follow_setting(void)
 /* F5 takes the game's own menu background with it: the PC's blue behind the PC's buttons, the
  * Amiga's purple behind the Amiga's (menu_backgrounds.c). Always: the mod is part of SWOS United
  * and has no page to switch it on. For the run, as the look: [graphics] menu_background is not written. Not
- * with the Menu backgrounds mod on -- its picture is the one shown -- nor where the PC look
+ * while a mod shows a picture of its own behind the menus (the Menu backgrounds mod, unless it is
+ * set to "off": then the game's own is the one seen and goes with the look) -- nor where the PC look
  * cannot be shown (DosMenus_PcLook: the PC game's data missing), which keeps the Amiga's. */
 int DosMenus_PcLook(void);
 
 static void background_follows(void)
 {
-    extern int32_t Mods_IsOn(const char *slug);
+    extern int32_t ModHooks_MenuBackdrop(const uint8_t **rgba, int32_t *w, int32_t *h);
     extern void MenuBackgrounds_Choose(int which);
     extern int MenuBackdrop_Pick(const uint8_t **rgba, int32_t *w, int32_t *h, int *rule);
     extern int Platform_MenuBackdropOn(void);
@@ -118,8 +119,9 @@ static void background_follows(void)
     int32_t w = 0, h = 0;
     int rule = 0;
 
-    if (Mods_IsOn("backgrounds"))
-        return;
+    if (ModHooks_MenuBackdrop(&rgba, &w, &h) && rgba)
+        return;                                 /* (a mod's picture is the one shown) */
+    rgba = NULL;
     if (shown)
         Platform_SetMenuBackdrop(NULL, 0, 0);   /* (the picture shown is freed as the other is taken) */
     MenuBackgrounds_Choose(DosMenus_PcLook() ? 1 : 0);
