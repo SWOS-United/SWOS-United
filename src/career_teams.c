@@ -21,6 +21,7 @@
 #include "states.h"
 #include "league_split.h"
 #include "league_phase.h"
+#include "nat_comps.h"
 #include "world_playoff.h"
 #include "world_cups.h"
 #include "world_cupd.h"
@@ -2744,6 +2745,7 @@ void DIY_AdvanceToNextCompetitionSlot(void)
         DIY_BuildSeededBracketAndUpdateScores(buf, slot, comp, comp);
         LeaguePhase_GroupsEnd(buf, 1);
         Conti_GroupsEnd(buf, 1);
+        NatComps_WcGroupsEnd(buf, 1);         /* (World 2026-27's 48-team World Cup: its round of 32) */
         States_GroupsEnd(buf, 1);             /* (a world's state championship: states.c) */
     } else {
         /* Cup type: copy team grid */

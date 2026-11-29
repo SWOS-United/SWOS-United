@@ -2276,6 +2276,7 @@ void DIY_SyncCompetitionTeamGridOrBuildBracket(void)
         DIY_BuildSeededBracketAndUpdateScores(a2, a3, a4, a5);
         LeaguePhase_GroupsEnd(a2, 1);
         Conti_GroupsEnd(a2, 1);
+        NatComps_WcGroupsEnd(a2, 1);        /* (World 2026-27's 48-team World Cup: its round of 32) */
         States_GroupsEnd(a2, 1);            /* (a world's state championship: its merit order, states.c) */
     } else {
         States_KnockoutEnd();               /* (its ties' winners: a later stage's pairs, states.c) */
@@ -4383,6 +4384,9 @@ void DIY_ShuffleTeamsAndBuildCompTeamList(uint8_t *diy, uint8_t *slot,
 
     /* A world's league phase: its knockouts keep their order (include/league_phase.h) */
     if (LeaguePhase_KnockoutDraw(diy, s->numTeams))
+        goto build_comp_list;
+    /* World 2026-27's 48-team World Cup: its bracket kept to the semi-finals (nat_comps.c) */
+    if (NatComps_WcKnockoutDraw(diy, s->numTeams, s->doubleCount))
         goto build_comp_list;
 
     /* Standard shuffle path */

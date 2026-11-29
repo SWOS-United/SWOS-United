@@ -121,6 +121,21 @@ save layout. So:
   order; no team meets one from its own group before the quarter-finals.
 - The draw: pots by ranking (4 pots of 12), one of each a group.
 
+Progress:
+- Step 1 (2026-11-29, 1139568e): the record (`CompetitionWorldCup48`), the field and the draw
+  (`NatComps_FillWorldCup`); `_groupStringTable` 8 -> 12 (GROUP I..L: the 10th group's name crashed
+  the tournament screen). The engine's own merit order already gives the round of 32 its 8 best
+  thirds (points, goal difference, goals).
+- Step 3 (2026-11-29): the round of 32 drawn by the rule (`NatComps_WcGroupsEnd`, after the engine's
+  merit order: winners A..L, runners-up A..L, the 8 best thirds): each third v a winner of another
+  group (thirds best first, winners A..L), the other 4 winners v runners-up, the other 8 runners-up
+  each other; the 16 ties paired into blocks of 4 groups, and the knockouts keep the order to the
+  semi-finals (`NatComps_WcKnockoutDraw`), so no team meets its own group before the quarter-finals.
+  A search in a fixed order (28 steps in the test), no random number. Checked: the round of 32 and
+  the round of 16 as played follow the bracket, no same-group tie in either.
+- Still to do: step 4 (the last stage plays the third-place match AND the final; now the final is
+  missing), step 5 (VIEW ROUNDS: the red arrows, the 7th round line).
+
 ## Phase 2 so far: the calendar and the 24-team Euro (2026-11-28)
 
 - `src/nat_comps.c` / `include/nat_comps.h`: a national coach's season flags (`_someTeamFlags`) come

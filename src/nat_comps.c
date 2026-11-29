@@ -7,6 +7,7 @@
  */
 #include "nat_comps.h"
 
+#include "comp_identity.h"
 #include "endian_helpers.h"
 #include "game_types.h"
 #include "nat_rank.h"
@@ -259,6 +260,187 @@ int32_t NatComps_FillWorldCup(void)
     fprintf(stderr, "\n");
 #endif
     return n == kWorldCupTeams && in;
+}
+
+/* ---- the 48-team World Cup's knockout bracket (phase 3, step 3) ----
+ *
+ * After the group stage the engine leaves the tournament's list in merit order
+ * (DIY_BuildSeededBracketAndUpdateScores: its bonuses by place): the 12 winners (group A..L), the 12
+ * runners-up (A..L), the 8 best thirds (points, goal difference, goals: the best first), then the 16
+ * out. The round of 32 is drawn from it here, the spec's rule (the owner, 2026-11-26): each third
+ * meets a group winner of another group, in a fixed order (the thirds best first, the winners A..L);
+ * the other 4 winners meet runners-up, the other 8 runners-up each other, never two of one group.
+ * The 16 ties are then put in pairs whose 4 teams are of 4 groups: tie 2b and 2b+1's winners meet in
+ * the round of 16 (the knockouts keep the order: NatComps_WcKnockoutDraw), so no team meets one of
+ * its own group before the quarter-finals. A search in a fixed order: no random number, the same
+ * tables give the same bracket. */
+
+static int32_t is_wc48(const DIYTournamentState *t)
+{
+    return NatComps_On() && t->header.field_2E == COMPID_worldCup2 && t->slots[0].numTeams == 48 &&
+           t->slots[0].groups == 12;
+}
+
+static uint8_t s_wIdx[12], s_wGrp[12], s_rIdx[12], s_rGrp[12], s_tIdx[8], s_tGrp[8];
+static uint8_t s_wUsed[12], s_rUsed[12];
+static uint8_t s_tieA[16], s_tieB[16], s_tieGa[16], s_tieGb[16], s_nTie;
+static uint8_t s_inBlock[16], s_blk[8][2], s_nBlk;
+static int32_t s_nodes;
+
+static int32_t blocks(void)
+{
+    int32_t a = -1;
+    if (++s_nodes > 200000)
+        return 0;
+    for (int32_t i = 0; i < 16 && a < 0; i++)
+        if (!s_inBlock[i])
+            a = i;
+    if (a < 0)
+        return 1;
+    s_inBlock[a] = 1;
+    for (int32_t b = a + 1; b < 16; b++) {
+        if (s_inBlock[b] || s_tieGa[b] == s_tieGa[a] || s_tieGa[b] == s_tieGb[a] ||
+            s_tieGb[b] == s_tieGa[a] || s_tieGb[b] == s_tieGb[a])
+            continue;
+        s_inBlock[b] = 1;
+        s_blk[s_nBlk][0] = (uint8_t)a;
+        s_blk[s_nBlk][1] = (uint8_t)b;
+        s_nBlk++;
+        if (blocks())
+            return 1;
+        s_nBlk--;
+        s_inBlock[b] = 0;
+    }
+    s_inBlock[a] = 0;
+    return 0;
+}
+
+static void tie_push(uint8_t a, uint8_t ga, uint8_t b, uint8_t gb)
+{
+    s_tieA[s_nTie] = a; s_tieGa[s_nTie] = ga;
+    s_tieB[s_nTie] = b; s_tieGb[s_nTie] = gb;
+    s_nTie++;
+}
+
+static int32_t runners_up(void)            /* the runners-up left: each other */
+{
+    int32_t a = -1;
+    if (++s_nodes > 200000)
+        return 0;
+    for (int32_t i = 0; i < 12 && a < 0; i++)
+        if (!s_rUsed[i])
+            a = i;
+    if (a < 0)
+        return blocks();
+    s_rUsed[a] = 1;
+    for (int32_t b = a + 1; b < 12; b++) {
+        if (s_rUsed[b] || s_rGrp[b] == s_rGrp[a])
+            continue;
+        s_rUsed[b] = 1;
+        tie_push(s_rIdx[a], s_rGrp[a], s_rIdx[b], s_rGrp[b]);
+        if (runners_up())
+            return 1;
+        s_nTie--;
+        s_rUsed[b] = 0;
+    }
+    s_rUsed[a] = 0;
+    return 0;
+}
+
+static int32_t winners_left(void)          /* the 4 winners no third met: a runner-up each */
+{
+    int32_t w = -1;
+    if (++s_nodes > 200000)
+        return 0;
+    for (int32_t i = 0; i < 12 && w < 0; i++)
+        if (!s_wUsed[i])
+            w = i;
+    if (w < 0)
+        return runners_up();
+    s_wUsed[w] = 1;
+    for (int32_t r = 0; r < 12; r++) {
+        if (s_rUsed[r] || s_rGrp[r] == s_wGrp[w])
+            continue;
+        s_rUsed[r] = 1;
+        tie_push(s_wIdx[w], s_wGrp[w], s_rIdx[r], s_rGrp[r]);
+        if (winners_left())
+            return 1;
+        s_nTie--;
+        s_rUsed[r] = 0;
+    }
+    s_wUsed[w] = 0;
+    return 0;
+}
+
+static int32_t thirds(int32_t i)           /* third i (the best first): the first winner it may meet */
+{
+    if (++s_nodes > 200000)
+        return 0;
+    if (i == 8)
+        return winners_left();
+    for (int32_t w = 0; w < 12; w++) {
+        if (s_wUsed[w] || s_wGrp[w] == s_tGrp[i])
+            continue;
+        s_wUsed[w] = 1;
+        tie_push(s_wIdx[w], s_wGrp[w], s_tIdx[i], s_tGrp[i]);
+        if (thirds(i + 1))
+            return 1;
+        s_nTie--;
+        s_wUsed[w] = 0;
+    }
+    return 0;
+}
+
+void NatComps_WcGroupsEnd(uint8_t *diy, int32_t after)
+{
+    DIYTournamentState *t = (DIYTournamentState *)diy;
+    if (!after || !is_wc48(t) || t->header.roundComplete != 0)
+        return;
+    uint8_t *list = t->teamIndexOrder;
+    for (int32_t i = 0; i < 12; i++) {
+        s_wIdx[i] = list[i];
+        s_wGrp[i] = t->groupMap[list[i]];
+        s_rIdx[i] = list[12 + i];
+        s_rGrp[i] = t->groupMap[list[12 + i]];
+    }
+    for (int32_t i = 0; i < 8; i++) {
+        s_tIdx[i] = list[24 + i];
+        s_tGrp[i] = t->groupMap[list[24 + i]];
+    }
+    memset(s_wUsed, 0, sizeof s_wUsed);
+    memset(s_rUsed, 0, sizeof s_rUsed);
+    memset(s_inBlock, 0, sizeof s_inBlock);
+    s_nTie = s_nBlk = 0;
+    s_nodes = 0;
+    if (!thirds(0)) {                       /* (cannot happen with 12 groups; the engine's order kept) */
+#ifdef SWOS_SDL_BUILD
+        fprintf(stderr, "[nat-comps] World Cup: no bracket found (%d steps), the engine's order kept\n",
+                (int)s_nodes);
+#endif
+        return;
+    }
+    for (int32_t b = 0; b < 8; b++)
+        for (int32_t k = 0; k < 2; k++) {
+            const int32_t tie = s_blk[b][k];
+            list[4 * b + 2 * k] = s_tieA[tie];
+            list[4 * b + 2 * k + 1] = s_tieB[tie];
+        }
+    /* (places 32..47, the teams out, as they were: the list stays the 48, once each) */
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-comps] World Cup round of 32 (%d steps):", (int)s_nodes);
+    for (int32_t i = 0; i < 32; i++)
+        fprintf(stderr, "%s%04X%c", i % 2 ? "-" : (i % 4 ? " " : " | "),
+                (unsigned)BE_READ_U16((const uint8_t *)&t->teamIds[list[i]]), 'A' + t->groupMap[list[i]]);
+    fprintf(stderr, "\n");
+#endif
+}
+
+int32_t NatComps_WcKnockoutDraw(uint8_t *diy, uint16_t numTeams, uint16_t doubled)
+{
+    const DIYTournamentState *t = (const DIYTournamentState *)diy;
+    /* the round of 32 to the semi-finals keep the bracket; the last stage (the third-place match
+     * and the final) is the engine's own */
+    return is_wc48(t) && t->header.roundComplete != 0 && !doubled && numTeams >= 4 && numTeams <= 32;
 }
 
 void NatComps_SeasonStart(void)

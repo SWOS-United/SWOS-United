@@ -45,4 +45,12 @@ int32_t NatComps_FillEuro(void);
  * career's World Cup record with the 48-team format. 1 when the career's team is one of them. */
 int32_t NatComps_FillWorldCup(void);
 
+/* The 48-team World Cup's knockout bracket: at the group stage's end (after the engine's merit order:
+ * the tournament working buffer `diy`, a DIYTournamentState), the round of 32 drawn by the spec's
+ * rule -- each third v a winner of another group, no two of one group meeting before the
+ * quarter-finals -- into its list; the knockouts keep that order (1: the round of 32 to the
+ * semi-finals; the engine's draw otherwise). Nothing in any other competition. */
+void    NatComps_WcGroupsEnd(uint8_t *diy, int32_t after);
+int32_t NatComps_WcKnockoutDraw(uint8_t *diy, uint16_t numTeams, uint16_t doubled);
+
 #endif
