@@ -263,7 +263,9 @@ static void stopPlayers(TeamGeneralInfo *team)
          * in PL_HAPPY and PL_SAD, and on the frame `PlayersLeavingPitch` runs
          * the reference keeps their destinations while we reset every one of
          * them to the player's own position (docs/TESTS.md). */
-        if (_gDosGameplay)
+        /* (The Xbox 360 game is the PC game's here: at its final whistle the
+         * celebrating and the dejected keep their destinations.) */
+        if (_gDosGameplay || _gGameplayStyle == GAMEPLAY_XBLA)
             stops = (state == PL_NORMAL);
         else
             stops = (state == PL_HAPPY || state == PL_SAD || state == PL_NORMAL);
