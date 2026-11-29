@@ -6,7 +6,8 @@
  * (competitions/national_ranking.json, scripts/worldgen/nat_ranking.py), moved after every match
  * between two national teams by FIFA's own formula, P = P_before + I x (W - W_e), and saved with the
  * career ("national_ranking"). Only in World 2026-27: 96/97 and Europe 1984-85 never run any of it.
- * Both targets; the Amiga, which has no JSON world data, starts from the records' skill instead. */
+ * Both targets; without the world's file (the Amiga, which reads no JSON) the base is the same ranking
+ * baked into the game (src/nat_rank_base.c, scripts/worldgen/nat_ranking_bake.py). */
 
 #include <stdint.h>
 
@@ -33,10 +34,15 @@ int32_t  NatRank_On(void);             /* World 2026-27 is the current world */
 void     NatRank_Reset(void);          /* a new career / a save without it: from the base at first use */
 void     NatRank_ClearBase(void);      /* the world's data, as loaded (DataJson_LoadNationalRanking) */
 void     NatRank_AddBase(uint16_t team, int32_t points, uint8_t conf, uint8_t banned);
+int32_t  NatRank_AddBakedBase(void);    /* nat_rank_base.c (generated): the teams added, 0 without the worlds */
 int32_t  NatRank_Ensure(void);         /* the career's ranking ready; 0 when not in World 2026-27 */
 void     NatRank_RestoreEntry(uint16_t team, int32_t points);  /* a save's (conf/banned from the base) */
 
 const NatRankEntry *NatRank_Find(uint16_t team);   /* 0: not a ranked national team */
+/* The ranking as it stands, best first (points, then team word: NatRank_Position's order), into out
+ * (NATRANK_MAX); the number of teams. Changes nothing a save holds: before the career has started
+ * its ranking, the base it will start from. 0 when not in World 2026-27. */
+int32_t  NatRank_Snapshot(NatRankEntry *out);
 int32_t  NatRank_Points(uint16_t team);            /* hundredths; -1 unranked */
 int32_t  NatRank_Position(uint16_t team);          /* 1 = best; 0 unranked */
 int32_t  NatRank_Banned(uint16_t team);

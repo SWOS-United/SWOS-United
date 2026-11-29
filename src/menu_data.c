@@ -424,6 +424,7 @@ extern void ViewSquadInit(void);
 extern void ViewSquadOnSelect21(void);
 extern void ViewWorldMenu(void);
 extern void ViewContinentalCups(void);
+extern void ViewNationalRanking(void);
 
 /* ---- External string constants ---- */
 extern char _a343[];
@@ -5483,6 +5484,14 @@ Menu_ViewCompetitions _viewCompetitionsMenu = {
         { MENU_CMD_COLORS, 0xE },
         { MENU_CMD_TEXT_PTR, 0x0, 0 },
         { MENU_CMD_ONSELECT_FIRE, OpenDiySlot4 },
+        MENU_CMD_END
+    },
+    {
+        { 47, -126, -46, 15 },
+        { MENU_CMD_NAV, -1, -1, -1, -1 },
+        { MENU_CMD_COLORS, 0xE },
+        { MENU_CMD_TEXT_PTR, 0x0, 0 },
+        { MENU_CMD_ONSELECT_FIRE, ViewNationalRanking },
         MENU_CMD_END
     },
     MENU_MARK_END_MENU
