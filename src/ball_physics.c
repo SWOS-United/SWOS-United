@@ -410,7 +410,11 @@ store:
  * ================================================================== */
 static void placeBallOnDivingKeeper(Sprite *gkSprite, int16_t yOff)
 {
-    if (_gDosKeepers) {         /* the DOS keeper: DOS, and XBOX (dos_mode.h) */
+    /* The Xbox 360 game has the PC game's keeper and the Amiga's move here: its
+     * memory is big-endian again, so the long at x's integer word is x and x's
+     * fraction (measured: the ball takes the keeper's x fraction and keeps its
+     * own y fraction). */
+    if (_gDosKeepers && _gGameplayStyle != GAMEPLAY_XBLA) {     /* the DOS keeper: DOS, and XBOX (dos_mode.h) */
         _ballSprite.x.s.i    = gkSprite->x.s.i;
         _ballSprite.y.s.frac = gkSprite->y.s.frac;
     } else {
