@@ -45,6 +45,7 @@ extern uint8_t *_spriteGraphicsPtr;
 extern volatile uint16_t _panicReasonCode;
 extern volatile uint16_t _playGame;   /* nonzero only while a match plays (AGA verge margin) */
 
+#include "replay_test.h"
 extern Sprite **_allSpritesArray;      /* Null-terminated ((Sprite *)-1) pointer array */
 extern Sprite *_sortedSprites[];        /* 78 entries max */
 extern uint16_t _numSpritesToRender;
@@ -2579,6 +2580,10 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
                              d1sim <= negW || d2sim <= negH);
             int inRenderView = !(d1 >= _screen_width || d2 >= _screen_height ||
                                  d1 <= negW || d2 <= negH);
+            if (ReplayTest_Running()) {
+                int rec = ReplayTest_RecordedOnScreen(a1);
+                if (rec >= 0) onScreen = rec;
+            }
             a1->onScreen = (int16_t)onScreen;
             /* Only ever ADD to what `onScreen` already allows, and only when
              * the simulation draw width really is wider than the simulation

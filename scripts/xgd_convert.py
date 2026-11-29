@@ -53,9 +53,10 @@ TOP_GAME, BOTTOM_GAME = 0x8253A560, 0x8253AC08      # TeamGame
 TOP_STATS, BOTTOM_STATS = 0x824F1F78, 0x824F1F88
 SPRITES_TABLES = (0x82678160, 0x8267818C)
 CAMERA_X, CAMERA_Y = 0x82539C50, 0x82539C58         # 16.16
-GAME_TIME = 0x824F20AF                              # 4 digits
+GAME_TIME = 0x824F1E61                              # 4 digits
 TEAM1_GOALS, TEAM2_GOALS = 0x8253B4A0, 0x8253B4A4   # u16
 GAME_STATE, GAME_STATE_PL = 0x824F20F0, 0x824F20EC  # u16
+GAME_TICK = 0x824F1D10                              # u32, counts the match's frames
 RAND_INDEX, RAND_SEED, RAND_KEY = 0x824F12FC, 0x824F12FD, 0x824F11DE    # u8 each
 SELECTED_TEAMS = 0x82509E50                         # 2 x TeamFile (684)
 PITCH_TYPE = 0x825433C0                             # u16
@@ -189,6 +190,8 @@ def emit(folder, out_path, level, last, args):
         # Record 0's Rand is the state our frame (1 - shift) starts from.
         rand=dict(frame=1 - shift, seed=rec.read(0, RAND_SEED, "u8"),
                   xor_index=rec.read(0, RAND_INDEX, "u8"), xor_key=rec.read(0, RAND_KEY, "u8")),
+        # The frame that takes record j to record j + 1 runs on tick(record j) + 1.
+        tick=((rec.read(max(shift - 1, 0), GAME_TICK, "u32") + 1) & 0xFFFF) if args.tick is None else args.tick,
         fixed_random_value=-1,
         pitch_type_or_season=args.pitch_type_or_season,
         pitch_type=rec.first_read(PITCH_TYPE, ">H") if args.pitch_type is None else args.pitch_type,
@@ -245,6 +248,7 @@ def main():
     ap.add_argument("out", help="OUT.swr")
     ap.add_argument("--level", default="sprites", choices=S.LEVELS)
     ap.add_argument("--frames", type=int, default=0, help="only the first N frames")
+    ap.add_argument("--tick", type=int, default=None, help="the game tick of our frame 0 (default: from the recording)")
     ap.add_argument("--shift", type=int, default=1, choices=(0, 1),
                     help="our frame k is record k + SHIFT (default 1)")
     # Not found in the game's memory yet: the options a friendly was played with.

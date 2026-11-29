@@ -145,6 +145,7 @@ static struct {
      * pinned one. -1: none. No user tactics in it: ours are kept. */
     char gameplay[8];
     int randFrame, randSeed, randXorIndex, randXorKey;
+    int tick;                       /* _currentGameTick in our frame 0 */
     int noTactics;
 } s_setup;
 
@@ -662,6 +663,35 @@ static int64_t recordField(const uint8_t *rec, const char *name)
     return 0;
 }
 
+/* A recording of the Xbox 360 game: what it had for a sprite's onScreen once this frame
+ * was drawn, or -1 (another recording, or a sprite the recording does not hold). The
+ * game tests a sprite against the view of its own camera, which is not ours; until
+ * that view is rebuilt the flag is taken from the recording, so that what hangs on it
+ * (which player the computer picks) can be compared at all. */
+int ReplayTest_RecordedOnScreen(const Sprite *sprite)
+{
+    static int16_t off[33];
+    static int resolved;
+    int i;
+    if (!s_rec || strcmp(s_setup.gameplay, "xbla") != 0) return -1;
+    if (!resolved) {
+        resolved = 1;
+        for (i = 0; i < 33; i++) {
+            char name[40];
+            uint32_t f;
+            off[i] = -1;
+            snprintf(name, sizeof name, "sprite[%d].on_screen", i);
+            for (f = 0; f < s_fieldCount; f++)
+                if (strcmp(s_field[f].name, name) == 0) { off[i] = (int16_t)f; break; }
+        }
+    }
+    for (i = 0; i < 33; i++)
+        if (sprite == k_recordedSprites[i])
+            return off[i] < 0 ? -1
+                 : readTyped(s_rec + s_field[off[i]].off, s_field[off[i]].type) != 0;
+    return -1;
+}
+
 static int64_t recField(const char *name)
 {
     return recordField(s_rec, name);
@@ -961,6 +991,7 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
         }
     }
     jstr("$.gameplay", s_setup.gameplay, (int)sizeof s_setup.gameplay);
+    s_setup.tick         = jnum("$.tick", 0);
     s_setup.randFrame    = jnum("$.rand.frame", 0);
     s_setup.randSeed     = jnum("$.rand.seed", -1);
     s_setup.randXorIndex = jnum("$.rand.xor_index", -1);
@@ -1445,9 +1476,9 @@ static void applyFirstFrameSetup(void)
      * delta but shifts that phase, which costs two recordings a few
      * hundred frames (zkz-10190651 1796 -> 1028) — the two effects look
      * alike and are not. */
-    _currentGameTick = 0;
+    _currentGameTick = (uint16_t)s_setup.tick;     /* (a recording may say where its tick stood) */
     _currentTick = 0;
-    _lastGameTick = 0xFFFF;
+    _lastGameTick = (uint16_t)(s_setup.tick - 1);
     /* No button held and no bench call pending from before kick-off. */
     MatchStep_Reset();
 }
