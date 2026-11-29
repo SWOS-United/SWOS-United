@@ -19,6 +19,7 @@ extern int16_t  _kDefaultDestinations[];     /* 8 direction deltas: dx,dy pairs 
 
 extern int16_t  _gameState;
 extern int16_t  _gameStatePl;
+#include "dos_mode.h"
 extern uint16_t _currentGameTick;
 extern uint16_t _currentTick;
 extern uint16_t _runSlower;
@@ -631,7 +632,9 @@ calculate_ball_destination:
     /* Set ball speed: player speed + optional ball control delta */
     {
         int16_t speedDelta = 0;
-        if (_currentTick & 2) {  /* btst #1,currentTick+1 */
+        /* The Xbox 360 game (0x821CA3F0) tests bit 1 of its game tick, the
+         * counter that goes up once a frame. */
+        if ((_gGameplayStyle == GAMEPLAY_XBLA ? _currentGameTick : _currentTick) & 2) {  /* btst #1,currentTick+1 */
             PlayerInfo *pi = a4;
             int16_t bcSkill = pi->ballControl;
             speedDelta = _kBallSpeedDeltaWhenControlled[bcSkill];
