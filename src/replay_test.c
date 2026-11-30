@@ -689,6 +689,40 @@ int ReplayTest_KickOffDraw(int which)
     return s_kickOffDraw[which];
 }
 
+/* "rand_before" of the setup: Rand as the recorded match had it when it drew the first
+ * of its numbers before the kick-off (the players' form, the sides, who kicks off; then
+ * where the players stand to walk in). Worked out by the converter from that first
+ * number. Without it Rand stands where our start left it -- which is where the Xbox 360
+ * game's stands in the first match after its own start. */
+static int s_randBefore[3] = { -1, -1, -1 };
+int ReplayTest_RandBefore(uint8_t *seed, uint8_t *index, uint8_t *key)
+{
+    if (s_randBefore[0] < 0) return 0;
+    *seed = (uint8_t)s_randBefore[0];
+    *index = (uint8_t)s_randBefore[1];
+    *key = (uint8_t)s_randBefore[2];
+    return 1;
+}
+
+/* A recording of a competition's match ("friendly": 0 in the setup): the rig still
+ * starts it like a friendly, but the match is told it is none -- the computer's team
+ * is rolled with the competition's terms -- and gets the pitch flag of that roll
+ * ("pitch_flag") and the team's price rank offset ("price_rank_offset": the
+ * competition itself is not in the recording). */
+static int s_friendly = 1, s_pitchFlag = 1, s_priceRankOffset = 0;
+int ReplayTest_Competition(int *pitchFlag)
+{
+    if (s_friendly) return 0;
+    *pitchFlag = s_pitchFlag;
+    return 1;
+}
+int ReplayTest_PriceRankOffset(int *offset)
+{
+    if (s_friendly) return 0;
+    *offset = s_priceRankOffset;
+    return 1;
+}
+
 /* A recording of the Xbox 360 game: what it had for a sprite's onScreen once this frame
  * was drawn, or -1 (another recording, or a sprite the recording does not hold). The
  * game tests a sprite against the view of its own camera, which is not ours; until
@@ -977,6 +1011,12 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
     s_setup.firstFrame = jnum("$.first_frame", 0);
     s_setup.lastFrame  = jnum("$.last_frame", 0);
     s_setup.fixedRandomValue     = jnum("$.fixed_random_value", 0);
+    s_friendly                   = jnum("$.friendly", 1);
+    s_pitchFlag                  = jnum("$.pitch_flag", 1);
+    s_priceRankOffset            = jnum("$.price_rank_offset", 0);
+    s_randBefore[0]              = jnum("$.rand_before.seed", -1);
+    s_randBefore[1]              = jnum("$.rand_before.xor_index", -1);
+    s_randBefore[2]              = jnum("$.rand_before.xor_key", -1);
     s_kickOffDraw[0]             = jnum("$.game_rand_value", -1);
     s_kickOffDraw[1]             = jnum("$.team_playing_up", -1);
     s_kickOffDraw[2]             = jnum("$.team_starting", -1);

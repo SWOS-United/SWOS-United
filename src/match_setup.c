@@ -942,6 +942,11 @@ void InitGameRestoreTeams(void)
         InitDeterministicMode();
     }
 #endif
+    {   /* a recording that says where Rand stood here (replay_test.c) */
+        extern int ReplayTest_RandBefore(uint8_t *seed, uint8_t *index, uint8_t *key);
+        extern uint8_t _seed, _randXorIndex, _randXorKey;
+        (void)ReplayTest_RandBefore(&_seed, &_randXorIndex, &_randXorKey);
+    }
     _gameRandValue = Rand();
     {   /* a recording that says what the match drew here (replay_test.c) */
         extern int ReplayTest_KickOffDraw(int which);

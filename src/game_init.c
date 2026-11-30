@@ -1104,6 +1104,18 @@ void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
     }
 #endif
     { extern void ModMatch_TieRules(void); ModMatch_TieRules(); }   /* a mod's match's (mod_match.c) */
+    {
+        /* A recording of a competition's match (replay_test.c): not a friendly, and the
+         * pitch flag its skill roll was made with. */
+        extern int ReplayTest_Competition(int *pitchFlag);
+        int pitchFlag = 1;
+        if (ReplayTest_Competition(&pitchFlag)) {
+            _isGameFriendly = 0;
+            InitializeInGameTeamsAndStartGame((int16_t)pitchFlag, (int16_t)_minSubstitutes,
+                (int16_t)_maxSubstitutes, 0, -1, &team1->team, &team2->team);
+            goto done;
+        }
+    }
 
     /* d0=1, d1=minSubs, d2=maxSubs, d3=0, d7=-1, a1=team1, a2=team2 */
     InitializeInGameTeamsAndStartGame(1, (int16_t)_minSubstitutes,

@@ -675,11 +675,31 @@ percentages 0x8266B718/1C, "the game is a friendly" 0x82543340, the pitch flag o
 skill roll 0x8254333C; the skill roll itself (0x82186A28, 0x821824A0, 0x82182658) is
 ours, the bottom team's 12 points included.
 
-h3 (33059 frames, a person again, soft pitch) is **not a friendly** (0x82543340 is 0):
-the computer's team is rolled with the competition's terms (the price rank among the
-competition's teams, 0x821DD500 on the competition at 0x82548778), which the rig cannot
-set up yet -- it plays every recording as a friendly. It differs from the first frame
-(the computer's skills), nothing else was looked at.
+Rand itself is a counter into the table of random bytes, xored with a key, so where it
+stood before the first of those draws follows from the first record and the form number:
+the converter works it out (`rand_before`) and the rig sets it at the draw. That also
+gives the numbers of the first frame (where the players stand to walk in).
+
+**A competition's match** (h3: 33059 frames, a DIY cup with extra time and penalties, a
+person, soft pitch, the second match of a session). "The game is a friendly" 0x82543340
+is 0, the pitch flag 0x8254333C is -1, extra time and penalties are allowed
+(0x82543370, 0x82543374). The rig still starts the match like a friendly but tells it
+that it is none (`friendly`, `pitch_flag` in the setup): the computer's team is then
+rolled with the competition's terms, as in ours. The price rank offset of that roll
+needs the competition itself, which the recording does not hold; the rig takes it from
+the setup (`price_rank_offset`, 0 until tried -- the roll is capped at 125 and the
+frame-0 skills agree with 0).
+
+**The pad's moment.** The record's pad is the last state the game was given before the
+record was written, and that is the pause check's at the top of the loop, a moment
+after the frame's own read. Where the pad changed in between, the frame saw the state
+before; the converter tells it from the direction the pad's team took on the frame. (A
+recorder that notes the pad at the frame's read would end the guess.)
+
+h3 agrees up to frame 7834, where a player in a header from a stand (state 8, the
+attempt animation, timer 18) is turned towards the held direction by us and by the
+game's own routine as read (0x821CC0B0, the DOS one: no aim animation) -- but not in
+the recording, which keeps his direction for the whole header. Open.
 
 Not ported: 0x82164EA8 and the tests the lines make before they draw (0x8266CDE4,
 0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 -- commentary options, most likely). Not

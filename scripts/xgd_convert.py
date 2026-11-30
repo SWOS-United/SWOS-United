@@ -111,6 +111,14 @@ class Recording:
         return struct.unpack_from(fmt, self.first, addr - DATA_LO)[0]
 
 
+def random_table():
+    """The game's table of random bytes (the same in every release), from our source."""
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src",
+                            "swos_data_bulk_imports.c")).read()
+    body = src[src.index("_kRandomTable[257] = {") + 22:]
+    return [int(v) & 0xFF for v in body[:body.index("}")].split(",")]
+
+
 def controls(buttons):
     return sum(bit for mask, bit in PAD_BITS if buttons & mask)
 
@@ -232,7 +240,13 @@ def emit(folder, out_path, level, last, args):
         training_game_career_size=0,
         sprite_index_offset=S.DOS_SPRITE_INDEX_OFFSET,
         view_width=args.view_width, view_height=args.view_height,
-        input_controls=0, initial_frame=0, extra_time=0, penalty_shootout=0,
+        input_controls=0, initial_frame=0,
+        # a competition's match: not a friendly, the tie rules, the pitch flag of the skill
+        # roll (signed), and the computer team's price rank offset (found by trying)
+        extra_time=rec.first_read(0x82543370, ">H"), penalty_shootout=rec.first_read(0x82543374, ">H"),
+        friendly=rec.first_read(0x82543340, ">H"),
+        pitch_flag=rec.first_read(0x8254333C, ">h") if rec.first_read(0x8254333C, ">H") < 0x80 else -1,
+        price_rank_offset=args.price_rank_offset,
         top_team_marked_player=-1, bottom_team_marked_player=-1,
         # which pad plays which team (0: the computer). The setup's "top" is team 1, which
         # the match may have put at the bottom: taken from the side that holds team 1.
@@ -256,6 +270,23 @@ def emit(folder, out_path, level, last, args):
     setup["fire_blocked"] = [k for k in setup["frame_count_extra"]
                              if turns(k + shift) == turns(k + shift - 1)]
 
+    # The pad of a record is the last state the game was given before the record was
+    # written -- by the pause check at the top of the loop, a moment after the frame's own
+    # read. Where the pad changed in between, the frame saw the state of the record
+    # before: told from the direction the team of that pad took on the frame.
+    DIRECTION = {0: -1, 1: 0, 9: 1, 8: 2, 10: 3, 2: 4, 6: 5, 4: 6, 5: 7}
+
+    def seen_pad(j, user):
+        now, before = rec.pad(j, user), rec.pad(max(j - 1, 0), user)
+        if now == before:
+            return now
+        for side in ("top_info", "bottom_info"):
+            if recorded_at(j, side + ".player_number") == user + 1:
+                took = recorded_at(j, side + ".direction")
+                if DIRECTION.get(now & 15, -1) != took and DIRECTION.get(before & 15, -1) == took:
+                    return before
+        return now
+
     frames = bytearray()
     for k in range(count):
         for f in schema:
@@ -265,7 +296,7 @@ def emit(folder, out_path, level, last, args):
                 if f["cmp"].startswith("ptr:"):
                     v = pointer_identity(f["cmp"][4:], v & 0xFFFFFFFF)
             elif kind == "pad":
-                v = controls(rec.pad(k + shift, v))
+                v = controls(seen_pad(k + shift, v))
             elif kind == "camera":
                 v = (rec.read(k + shift, v[0], "s16") << 16) | rec.read(k + shift, v[1], "u16")
             elif kind == "bench":
@@ -275,6 +306,19 @@ def emit(folder, out_path, level, last, args):
             elif kind == "frame":
                 v = k
             frames += struct.pack(PACK[f["type"]], v)
+
+    # Rand before the match's first draw: Rand is a table read at a counter, xored with a
+    # key, so the counter is the place below the first record's whose value is the first
+    # number drawn (the players' form number).
+    table = random_table()
+    key, first = rec.read(0, RAND_KEY, "u8"), rec.read(0, RAND_SEED, "u8")
+    for back in range(1, 256):
+        c = (first - back) & 0xFF
+        if (table[c] ^ key) & 0xFF == setup["game_rand_value"] & 0xFF and c < first:
+            setup["rand_before"] = dict(seed=c, xor_index=rec.read(0, RAND_INDEX, "u8"), xor_key=key)
+            break
+    else:
+        print("  Rand before the kick-off: not found, the rig keeps its own")
 
     setup_js = json.dumps(setup, indent=1).encode()
     schema_js = "".join("%s\t%s\t%d\t%s\n" % (f["name"], f["type"], f["level"], f["cmp"]) for f in schema).encode()
@@ -307,6 +351,7 @@ def main():
                     help="our frame k is record k + SHIFT (default 1)")
     # Not found in the game's memory yet: the options a friendly was played with.
     ap.add_argument("--pitch-type", type=int, default=None)
+    ap.add_argument("--price-rank-offset", type=int, default=0)
     ap.add_argument("--pitch-type-or-season", type=int, default=1)
     ap.add_argument("--game-length", type=int, default=0)
     ap.add_argument("--season", type=int, default=-1)
