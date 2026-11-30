@@ -67,6 +67,9 @@ int main(int argc, char **argv) {
         for (size_t k = 0; k < sizeof k_buttonGlow / sizeof k_buttonGlow[0]; k++)
             s_glowOnly[k_buttonGlow[k]] = 1;
     }
+    /* LOGO_OWN_BLACK=1: a logo with a clear ground of its own (the POWERED BY logo): its black is the
+     * logo's, edge and all -- only what is clear is the background. */
+    const int ownBlack = getenv("LOGO_OWN_BLACK") != NULL;
     for (int i = 0; i < 256; i++) { uint32_t c = Sg_AmigaRawDosMenuPal[i]; pr[i] = c >> 16 & 255; pg[i] = c >> 8 & 255; pb[i] = c & 255; }
     /* the black around the logo, and the black panels open to it: background (clear), flooded from
      * the picture's edges through clear and near-black pixels -- a near-black the logo encloses (an
@@ -74,7 +77,7 @@ int main(int argc, char **argv) {
     {
         int *stack = malloc(sizeof(int) * (size_t)w * h), sp = 0;
         unsigned char *seen = calloc((size_t)w * h, 1);
-        #define DARKBG(i) (src[(i) * 4 + 3] <= 16 || (src[(i) * 4] < 28 && src[(i) * 4 + 1] < 28 && src[(i) * 4 + 2] < 40))
+        #define DARKBG(i) (src[(i) * 4 + 3] <= 16 || (!ownBlack && src[(i) * 4] < 28 && src[(i) * 4 + 1] < 28 && src[(i) * 4 + 2] < 40))
         for (int x = 0; x < w; x++) { stack[sp++] = x; stack[sp++] = (h - 1) * w + x; }
         for (int y = 0; y < h; y++) { stack[sp++] = y * w; stack[sp++] = y * w + w - 1; }
         while (sp) {
@@ -96,7 +99,7 @@ int main(int argc, char **argv) {
     int x0 = w, y0 = h, x1 = -1, y1 = -1;
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         unsigned char *p = src + (y * w + x) * 4;
-        if (p[3] > 16 && p[0] + p[1] + p[2] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (p[3] > 16 && (ownBlack || p[0] + p[1] + p[2] > 60)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     }
     int tw = x1 - x0 + 1, th = y1 - y0 + 1;
     /* the caption's glyphs (CHARSET.RAW's small font: ASCII cells 16x8, ink 2, shadow 8) */
