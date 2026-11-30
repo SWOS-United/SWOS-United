@@ -17,6 +17,7 @@
  * went at the hub.
  */
 #include "nat_wcq.h"
+#include "nat_wcrest.h"
 
 #include "comp_identity.h"
 #include "diy_competition.h"
@@ -518,6 +519,7 @@ static void qualifying_decided(void)
 void NatWcq_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
 {
     uint16_t h, v;
+    NatRest_TieDecided(team1, team2, team2Won);   /* (the CAF / inter-confederation ties: nat_wcrest.c) */
     if ((g_natWcq.tie != TIE_SEMI && g_natWcq.tie != TIE_FINAL) || !tie_teams(&h, &v) ||
         (uint8_t)_diyCompetitionStart.base.field_2E != COMPID_natWcqPlayoff)
         return;
@@ -540,6 +542,7 @@ void NatWcq_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
 
 void NatWcq_Step(uint16_t week)
 {
+    NatRest_Step(week);                     /* (the CAF / inter-confederation ties: nat_wcrest.c) */
     if (!NatWcq_Season())
         return;
     if (g_natWcq.tie == TIE_SEMI_PLAYED) {
@@ -562,6 +565,8 @@ void NatWcq_Step(uint16_t week)
 
 int32_t NatWcq_InSlot4(void)
 {
+    if (NatRest_InSlot4())
+        return NatRest_InSlot4();
     if (_diyCompetitionPtr != (uint8_t *)&s_tie)
         return 0;
     return g_natWcq.tie == TIE_SEMI || g_natWcq.tie == TIE_FINAL ? 2 : 1;
@@ -569,6 +574,7 @@ int32_t NatWcq_InSlot4(void)
 
 void NatWcq_RestoreSlot(void)
 {
+    NatRest_RestoreSlot();                  /* (the CAF / inter-confederation ties: nat_wcrest.c) */
     if ((g_natWcq.tie != TIE_SEMI && g_natWcq.tie != TIE_FINAL) || !NatWcq_Season())
         return;
     make_tie_record();
@@ -578,6 +584,8 @@ void NatWcq_RestoreSlot(void)
 
 int32_t NatWcq_RoundStringIndex(uint8_t compId)
 {
+    if (compId == COMPID_natRestPlayoff)
+        return NatRest_RoundStringIndex(compId);
     if (compId != COMPID_natWcqPlayoff)
         return -1;
     return g_natWcq.tie == TIE_SEMI || g_natWcq.tie == TIE_SEMI_PLAYED ? 7 : 8;   /* SEMI-FINAL, FINAL */
@@ -587,6 +595,7 @@ void NatWcq_CareerGroupEnded(void)
 {
     NatQualRow own[WCQ_GROUP_MAX];
     NatCm_CareerLeagueEnded();              /* (or CONMEBOL's league, the coach's: below) */
+    NatCaf_CareerLeagueEnded();             /* (or CAF's group: nat_wcrest.c) */
     if (!NatWcq_Season() || g_natWcq.done ||
         _currentCompetitionPtr != (uint8_t *)_worldCupQualifyingGroupsTable[g_natWcq.mine])
         return;
@@ -606,6 +615,7 @@ void NatWcq_CareerGroupEnded(void)
 void NatWcq_SeasonEndFlags(void)
 {
     NatCm_SeasonEndFlags();
+    NatRest_SeasonEndFlags();
     if (!NatWcq_Season() || !g_natWcq.done)
         return;
     if (in_qual())
@@ -627,6 +637,7 @@ void NatWcq_ShowMemo(void)
     static char outC[] = "ONLY FRIENDLIES ARE LEFT THIS SEASON.";
     const uint8_t memo = g_natWcq.memo;
     NatCm_ShowMemo();                       /* (CONMEBOL's, the coach's) */
+    NatRest_ShowMemo();                     /* (CAF's, the inter-confederation play-off's) */
     g_natWcq.memo = MEMO_NONE;
     if (memo == MEMO_NONE || !NatWcq_Season())
         return;
@@ -961,6 +972,10 @@ void NatCm_CareerLeagueEnded(void)
     }
     g_natCm.halves = 2;
     cm_decide();
+    if (g_natCm.playoff == _selTeamNumber) {    /* the 7th: the inter-confederation play-off, played */
+        NatIc_Enter();
+        return;
+    }
     {
         const int32_t in = NatComps_FillWorldCup();
 #ifdef SWOS_SDL_BUILD

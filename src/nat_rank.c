@@ -261,7 +261,7 @@ static int32_t weight(uint8_t id, int32_t knockout, int32_t stageTeams)
     if (comp_is_continental_cup(id))
         return (knockout && stageTeams <= 8) ? 40 : 35;
     if (comp_is_wc_qualifier(id) || comp_is_ec_qualifier(id) || id == COMPID_natQualPlayoff ||
-        id == COMPID_natWcqPlayoff)
+        id == COMPID_natWcqPlayoff || id == COMPID_natRestPlayoff)
         return 25;
     if (id == COMPID_friendly || id == COMPID_invitationTournament || id == COMPID_tour)
         return 10;

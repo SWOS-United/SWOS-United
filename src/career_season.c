@@ -12,6 +12,7 @@
 #include "nat_comps.h"         /* World 2026-27: its seasons' pick lists */
 #include "nat_qual.h"
 #include "nat_wcq.h"
+#include "nat_wcrest.h"
 #include "career_season.h"
 #include "uefa_coef.h"
 #include "world_conti.h"
@@ -1255,6 +1256,11 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
                                   uint16_t **teamListPtr)
 {
     void **src = worldCupFriendly;
+    if (NatCaf_Season()) {                  /* (World 2026-27: an African coach's World Cup qualifying
+                                             * group: nat_wcrest.c) */
+        NatCaf_PickList();
+        return;
+    }
     if (NatCm_Season()) {                   /* (World 2026-27: a South American coach's World Cup
                                              * qualifying league, friendlies, then the World Cup --
                                              * nat_wcq.c) */

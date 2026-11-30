@@ -237,6 +237,43 @@ ranking among the six until phase 5).
   Cup played; 7th -- through the play-off, the memo as above. A European coach's career meanwhile
   had CONMEBOL simulated over both seasons, and the World Cup both confederations' qualifiers.
 
+## Phase 5: qualifying -- CAF and the inter-confederation play-off (2026-11-30)
+
+`src/nat_wcrest.c` / `include/nat_wcrest.h` (`NatCaf_*`, `NatIc_*`, `NatRest_*`).
+
+- **CAF**: the 54 drawn at the qualifying season's start into 9 groups of 6 by ranking pots (6 pots
+  of 9); home and away over two seasons as CONMEBOL's league -- each pair once a season, the
+  simulated first half at i's or j's home by parity and the return the other way round. The 9
+  winners qualify. The 4 best runners-up -- compared a game, their two matches against the sixth
+  left out (a simulated group keeps each pair's goals and points; the coach's group is read whole)
+  -- play single-match semi-finals (1 v 4, 2 v 3) and a final at one venue; the winner goes to the
+  inter-confederation play-off. An African coach's group is the game's AFRICA qualification copy
+  rewritten as a league of the 6 (as CONMEBOL's; again on load), the second season's table from
+  the first's (`NatCaf_SlotZeroSet`); its play-off ties are played.
+- **The inter-confederation play-off** (the World Cup's season): CAF's, CONMEBOL's 7th, CONCACAF's
+  2, AFC's and OFC's -- from qualifying where it is built (CAF, CONMEBOL), else the best-ranked
+  after the direct places (`NatComps_IcField`, nat_comps.c `wc_field`). Two brackets of 3 at a
+  neutral venue: the 2 best-ranked wait in the finals; the other 4 play semi-finals, 1 v 4 and 2 v 3
+  of them (the two CONCACAF teams apart), the stronger pair's winner against the 2nd seed. A coach
+  whose team is in it (CONMEBOL's 7th, CAF's play-off winner) plays its ties (`NatIc_Enter`);
+  otherwise it is simulated when the World Cup is drawn (`NatIc_Winners`). Its 2 winners take the
+  World Cup's last places.
+- **The coach's ties**: single matches in slot 4, one at a time, the week after the match before
+  (`COMPID_natRestPlayoff` 253; CAF WORLD CUP PLAY-OFF / INTER-CONFEDERATION PLAY-OFF, SEMI-FINAL or
+  FINAL), saved as `national_rest_tie` and back in slot 4 on load. A simulated neutral match has no
+  home edge (`NatQual_SimMatchEdge`).
+- Memos: the half played; "<TEAM> ARE AMONG THE 4 BEST RUNNERS-UP: / THE CAF PLAY-OFF, A SEMI-FINAL
+  AND A FINAL."; the semi-final won; "<TEAM> GO INTO THE INTER-CONFEDERATION / PLAY-OFF FOR A PLACE
+  AT THE WORLD CUP."; its semi-final won; qualified; out.
+- Saved: `national_caf`, `national_ic`, `national_rest_tie`. Test switch: `SWOS_TEST_CAF_PLACE=<n>`
+  (2: second and among the 4 best runners-up).
+- Checked 2026-11-30: an African coach (`SWOS_TEST_NATIONALITY=5113`, `SWOS_TEST_CAF_PLACE=2`): both
+  halves of its group played, second, the CAF semi-final played (lost), the rest simulated, the World
+  Cup drawn; Brazil 7th in CONMEBOL: a seed of the inter-confederation play-off, its final played
+  and won, the World Cup joined; a save with that final to play, loaded: played, qualified.
+- Still to come: CONCACAF, AFC and OFC (until then by ranking: their direct places and their
+  play-off teams).
+
 ## Phase 3: the 48-team World Cup (plan, 2026-11-29)
 
 The owner's choices (2026-11-29): the full format WITH the third-place match, and no change to the

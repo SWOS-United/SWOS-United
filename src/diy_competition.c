@@ -9450,6 +9450,7 @@ static int32_t continental_record(const uint8_t *record)
     case COMPID_ic2026:                 /* (the 2026 Intercontinental Cup: ic2026.c) */
     case COMPID_natQualPlayoff:         /* (the Euro qualifying play-off: nat_qual.c) */
     case COMPID_natWcqPlayoff:          /* (the World Cup qualifying play-off: nat_wcq.c) */
+    case COMPID_natRestPlayoff:         /* (the CAF / inter-confederation play-offs: nat_wcrest.c) */
         return 1;
     default:
         return 0;

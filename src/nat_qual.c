@@ -239,7 +239,13 @@ typedef NatQualRow Row;
 
 void sim_match(uint16_t home, uint16_t away, int32_t *gh, int32_t *ga)
 {
-    const int32_t we = NatRank_Expected(NatRank_Points(home) - NatRank_Points(away) + kHome);
+    NatQual_SimMatchEdge(home, away, kHome, gh, ga);
+}
+
+/* The same with the home side's edge given (0: a neutral venue). */
+void NatQual_SimMatchEdge(uint16_t home, uint16_t away, int32_t edge, int32_t *gh, int32_t *ga)
+{
+    const int32_t we = NatRank_Expected(NatRank_Points(home) - NatRank_Points(away) + edge);
     const uint32_t lh = 400 + 22 * (uint32_t)we / 100, la = 400 + 22 * (uint32_t)(10000 - we) / 100;
     const uint32_t ph = lh * 256 / 6000, pa = la * 256 / 6000;    /* (goals: 6 tries of lambda/6) */
     *gh = *ga = 0;
@@ -471,8 +477,14 @@ uint16_t NatQual_Week(void)
 uint16_t NatQual_SimTie(uint8_t compId, uint16_t h, uint16_t v, uint8_t *goalsH, uint8_t *goalsV,
                         int32_t stageTeams)
 {
+    return NatQual_SimTieEdge(compId, h, v, kHome, goalsH, goalsV, stageTeams);
+}
+
+uint16_t NatQual_SimTieEdge(uint8_t compId, uint16_t h, uint16_t v, int32_t edge, uint8_t *goalsH,
+                            uint8_t *goalsV, int32_t stageTeams)
+{
     int32_t gh, gv, pens = 0;
-    sim_match(h, v, &gh, &gv);
+    NatQual_SimMatchEdge(h, v, edge, &gh, &gv);
     if (gh == gv) {
         const int32_t we = NatRank_Expected(NatRank_Points(h) - NatRank_Points(v));
         pens = (int32_t)below(10000) < we ? 1 : 2;

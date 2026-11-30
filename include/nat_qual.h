@@ -72,9 +72,12 @@ uint32_t NatQual_Below(uint32_t n);                         /* 0..n-1, the game'
 void     NatQual_Shuffle(uint16_t *a, int32_t n);
 /* A simulated match by FIFA's expected result (the home side 100 points up). */
 void     NatQual_SimMatch(uint16_t home, uint16_t away, int32_t *gh, int32_t *ga);
+void     NatQual_SimMatchEdge(uint16_t home, uint16_t away, int32_t edge, int32_t *gh, int32_t *ga);
 /* A simulated single tie (penalties by the expected result), the ranking moved: the winner. */
 uint16_t NatQual_SimTie(uint8_t compId, uint16_t h, uint16_t v, uint8_t *goalsH, uint8_t *goalsV,
                         int32_t stageTeams);
+uint16_t NatQual_SimTieEdge(uint8_t compId, uint16_t h, uint16_t v, int32_t edge, uint8_t *goalsH,
+                            uint8_t *goalsV, int32_t stageTeams);   /* (edge 0: a neutral venue) */
 /* The career's group as its league ended, by place: its teams (0: not a table). */
 int32_t  NatQual_ReadOwn(NatQualRow *out);
 int32_t  NatQual_RowsLeft(void);                            /* calendar rows after the current */

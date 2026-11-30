@@ -36,7 +36,8 @@
 #include "uefa_coef.h"         /* "uefa_coef", "uefa_qualifying" in career saves */
 #include "nat_rank.h"          /* "national_ranking" in career saves (World 2026-27) */
 #include "nat_qual.h"
-#include "nat_wcq.h"          /* "national_qualifying": its Euro qualifying draw */
+#include "nat_wcq.h"
+#include "nat_wcrest.h"          /* "national_qualifying": its Euro qualifying draw */
 #include "season_extra.h"      /* "season_extra_lines" in career saves */
 #include "ic2026.h"            /* "ic2026" in career saves */
 #include "league_playoffs.h"   /* "league_stages" in career saves */
@@ -7897,6 +7898,42 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         json_out_emit("}", 1, &out);
     }
 
+    /* World 2026-27's CAF qualifying and inter-confederation play-off (nat_wcrest.c). */
+    if (g_natCaf.season1 != 0xFF || g_natCaf.season2 != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d", "national_caf",
+                     "season1", (int)g_natCaf.season1, "season2", (int)g_natCaf.season2, "done", (int)g_natCaf.done,
+                     "halves", (int)g_natCaf.halves, "mine", (int)g_natCaf.mine, "in_wc", (int)g_natCaf.inWc,
+                     "ru_winner", (int)g_natCaf.ruWinner);
+        wp_emit_u16(&out, "teams", &g_natCaf.team[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "played", (const uint16_t *)&g_natCaf.played[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "won", (const uint16_t *)&g_natCaf.won[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "drawn", (const uint16_t *)&g_natCaf.drawn[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "lost", (const uint16_t *)&g_natCaf.lost[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "gf", (const uint16_t *)&g_natCaf.gf[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "ga", (const uint16_t *)&g_natCaf.ga[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "points", (const uint16_t *)&g_natCaf.pts[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u8(&out, "pair_gf", &g_natCaf.pairGf[0][0][0], CAF_GROUPS * CAF_SIZE * CAF_SIZE);
+        wp_emit_u8(&out, "pair_points", &g_natCaf.pairPts[0][0][0], CAF_GROUPS * CAF_SIZE * CAF_SIZE);
+        wp_emit_u8(&out, "hosted", &g_natCaf.hosted[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "qualified", g_natCaf.qual, CAF_GROUPS);
+        wp_emit_u16(&out, "runners_up", g_natCaf.ru, 4);
+        wp_emit_u16(&out, "ru_semi_winners", g_natCaf.ruSemiWin, 2);
+        json_out_emit("}", 1, &out);
+    }
+    if (g_natIc.season != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d", "national_ic", "season", (int)g_natIc.season,
+                     "done", (int)g_natIc.done);
+        wp_emit_u16(&out, "seeds", g_natIc.seed, 2);
+        wp_emit_u16(&out, "semis", &g_natIc.semi[0][0], 4);
+        wp_emit_u16(&out, "semi_winners", g_natIc.semiWin, 2);
+        wp_emit_u16(&out, "winners", g_natIc.winner, 2);
+        json_out_emit("}", 1, &out);
+    }
+    if (g_natRestTie.state)
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d}", "national_rest_tie",
+                     "kind", (int)g_natRestTie.kind, "stage", (int)g_natRestTie.stage,
+                     "state", (int)g_natRestTie.state, "week", (int)g_natRestTie.week);
+
     /* Retired calendar rows' contest names (career_teams.c): [slot, season, row key, long, short]. */
     if (RetiredRows_Count() > 0) {
         mjson_printf(json_out_emit, &out, ",\n  %Q:[", "retired_rows");
@@ -9276,6 +9313,51 @@ static void apply_semantic_load(const char *src, int src_size)
             wp_load_u16(nc, nclen, "$.points", (uint16_t *)g_natCm.pts, CM_TEAMS);
             wp_load_u16(nc, nclen, "$.hosted", g_natCm.hosted, CM_TEAMS);
             wp_load_u16(nc, nclen, "$.qualified", g_natCm.qual, CM_DIRECT);
+        }
+    }
+
+    /* World 2026-27's CAF qualifying, inter-confederation play-off, the coach's tie (nat_wcrest.c). */
+    NatRest_Reset();
+    {
+        const char *o = NULL;
+        int ol = 0;
+        long v = 0;
+        if (mjson_find(src, src_size, "$.national_caf", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.season1", &v) > 0) g_natCaf.season1 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.season2", &v) > 0) g_natCaf.season2 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natCaf.done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.halves", &v) > 0) g_natCaf.halves = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.mine", &v) > 0) g_natCaf.mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.in_wc", &v) > 0) g_natCaf.inWc = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.ru_winner", &v) > 0) g_natCaf.ruWinner = (uint16_t)v;
+            wp_load_u16(o, ol, "$.teams", &g_natCaf.team[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.played", (uint16_t *)&g_natCaf.played[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.won", (uint16_t *)&g_natCaf.won[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.drawn", (uint16_t *)&g_natCaf.drawn[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.lost", (uint16_t *)&g_natCaf.lost[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.gf", (uint16_t *)&g_natCaf.gf[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.ga", (uint16_t *)&g_natCaf.ga[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.points", (uint16_t *)&g_natCaf.pts[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u8(o, ol, "$.pair_gf", &g_natCaf.pairGf[0][0][0], CAF_GROUPS * CAF_SIZE * CAF_SIZE);
+            wp_load_u8(o, ol, "$.pair_points", &g_natCaf.pairPts[0][0][0], CAF_GROUPS * CAF_SIZE * CAF_SIZE);
+            wp_load_u8(o, ol, "$.hosted", &g_natCaf.hosted[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.qualified", g_natCaf.qual, CAF_GROUPS);
+            wp_load_u16(o, ol, "$.runners_up", g_natCaf.ru, 4);
+            wp_load_u16(o, ol, "$.ru_semi_winners", g_natCaf.ruSemiWin, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_ic", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.season", &v) > 0) g_natIc.season = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natIc.done = (uint8_t)v;
+            wp_load_u16(o, ol, "$.seeds", g_natIc.seed, 2);
+            wp_load_u16(o, ol, "$.semis", &g_natIc.semi[0][0], 4);
+            wp_load_u16(o, ol, "$.semi_winners", g_natIc.semiWin, 2);
+            wp_load_u16(o, ol, "$.winners", g_natIc.winner, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_rest_tie", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.kind", &v) > 0) g_natRestTie.kind = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.stage", &v) > 0) g_natRestTie.stage = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.state", &v) > 0) g_natRestTie.state = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.week", &v) > 0) g_natRestTie.week = (uint8_t)v;
         }
     }
 

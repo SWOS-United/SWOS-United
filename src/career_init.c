@@ -18,7 +18,8 @@
 #include "nat_rank.h"
 #include "nat_comps.h"         /* World 2026-27: the national cycle by the season's year */
 #include "nat_qual.h"
-#include "nat_wcq.h"          /* and its Euro qualifying */
+#include "nat_wcq.h"
+#include "nat_wcrest.h"          /* and its Euro qualifying */
 #include "world_finance.h"
 #include "cpu_repl.h"
 #include "squad_extras.h"
@@ -339,6 +340,7 @@ void ChooseTeamAndStartCareer(void)
     NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
     NatWcq_Reset();             /* (its World Cup qualifying too) */
     NatCm_Reset();              /* (and CONMEBOL's two-season league) */
+    NatRest_Reset();            /* (CAF's groups, the inter-confederation play-off) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -752,6 +754,7 @@ void InitCareer(uint16_t teamNo)
     NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
     NatWcq_Reset();             /* (its World Cup qualifying too) */
     NatCm_Reset();              /* (and CONMEBOL's two-season league) */
+    NatRest_Reset();            /* (CAF's groups, the inter-confederation play-off) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -1403,6 +1406,7 @@ void InitializeNewSeason(void)
         compTablePtr++;
         Career_SetCurrentCompetitionSlot(comp, 0, _currentDivisionIndex, 0);
         NatCm_SlotZeroSet(comp);    /* (CONMEBOL's second half: the first's table, nat_wcq.c) */
+        NatCaf_SlotZeroSet(comp);   /* (CAF's, nat_wcrest.c) */
 
         /* SWOS2.s reads (primaryCompStringOffset), which on Amiga IS
          * competitionFileBuffer+0x28 = the comp namePtr that
@@ -1821,6 +1825,7 @@ static void Rebuild_CompetitionSlotPointers(void)
         if (!SaveJson_RestoreCupPickList())
             Career_RestoreCupPickListWithoutDraw();
         NatCm_RestoreRecord();      /* (CONMEBOL's league, the coach's: its record again, nat_wcq.c) */
+        NatCaf_RestoreRecord();     /* (CAF's group, nat_wcrest.c) */
         compTablePtr = (void **)&_careerCupPickList;
     } else {
         uint16_t tableIdx = (_selTeamNumber == 0xFFFF)

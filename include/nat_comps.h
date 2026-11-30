@@ -46,6 +46,9 @@ int32_t NatComps_FillEuroWith(const uint16_t *teams, int32_t n);
  * AFC 8, CONCACAF 6, CONMEBOL 6, OFC 1) + the 2 best-ranked of the six play-off teams, until
  * qualifying is built (phases 4-5); drawn from 4 pots of 12 into 12 groups and written into the
  * career's World Cup record with the 48-team format. 1 when the career's team is one of them. */
+/* The inter-confederation play-off's six (CAF, CONMEBOL, CONCACAF x2, AFC, OFC): from qualifying
+ * where decided, else by ranking; their confederations in conf. n written. */
+int32_t NatComps_IcField(uint16_t *six, uint8_t *conf);
 int32_t NatComps_FillWorldCup(void);     /* (UEFA's and CONMEBOL's from qualifying once decided:
                                          *  nat_wcq.c) */
 
