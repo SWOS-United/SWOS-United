@@ -65,6 +65,15 @@ extern void DIYLeagueTournamentResult(MenuEntry *);
 extern void DIYLeagueTournamentMatch(MenuEntry *);
 extern void MenuSystem_LatchSeasonSkip(void);
 
+/* SWOS_TEST_NATIONAL_JOB: the national offer taken (CONSIDER, then ACCEPT) -- except =offer, which
+ * only CONSIDERs it (kept to the season's end, not withdrawn): the season-end save then holds it,
+ * for a player to ACCEPT (a job-offer save, as GERJOB.CAR). */
+static int32_t national_take(void)
+{
+    const char *e = getenv("SWOS_TEST_NATIONAL_JOB");
+    return e && strcmp(e, "offer") != 0;
+}
+
 static const char *s_save;          /* --career-golden */
 static const char *s_outDir = ".";  /* --golden-out */
 static int32_t     s_seasons = 3;   /* --golden-seasons */
@@ -581,7 +590,7 @@ static void at_hub(void)
          * that has it -- JOB OFFERS, the first offer, ACCEPT -- the next season a national coach's */
         extern uint16_t _isNationalSelector, _numNewJobOffers, _numJobOffers;
         static const MenuEntryFn jobs[] = { (MenuEntryFn)JobOffersMenuRetired, (MenuEntryFn)JobOffersMenu };
-        if (getenv("SWOS_TEST_NATIONAL_JOB") && _isNationalSelector == 0 && !s_nationalTaken &&
+        if (national_take() && _isNationalSelector == 0 && !s_nationalTaken &&
             _numNewJobOffers + _numJobOffers > 0 && select_first(jobs, 2)) {
             s_nationalTaken = 1;    /* (ACCEPT: GotJobOfferInit below, at the season's end) */
             say("[golden] the national team's job offer: accepted\n");
@@ -1029,7 +1038,7 @@ void CareerAutopilot_Tick(void)
          * offer's row), at the season's end even when a club's has come since -- a new offer's row
          * is above it, and the first row took the club's (World 2026-27, 2026-11-28) */
         static const MenuEntryFn national[] = { (MenuEntryFn)OldJobOffersCommon };
-        if (!(getenv("SWOS_TEST_NATIONAL_JOB") && _jobOffersFromRetired && _isNationalSelector == 0 &&
+        if (!(national_take() && _jobOffersFromRetired && _isNationalSelector == 0 &&
               _lastNationalityCall != 0xFFFF && IsOldJobOffer(_lastNationalityCall) == 0 &&
               select_first(national, 1)))
             select_first(offer, _jobOffersFromRetired ? 2 : 1);
