@@ -796,6 +796,24 @@ void DrawReplayFrame(void)
     uint32_t d0;
 
 #ifdef SWOS_SDL_BUILD
+    /* Smooth motion (an experiment, platform_sdl.c) and the slow motion's two extra ticks (the
+     * end of this function): there they come after this frame is drawn and BEFORE it is shown --
+     * the buffers are swapped when this function is back -- so the picture on screen was still
+     * the last frame's while the figures' cells and the camera were this frame's already: the two
+     * did not belong together for two ticks of three, and the figures shook. With the figures
+     * in their cells the two ticks are waited here, before anything of this frame is drawn: the
+     * frame on screen stands as long, with its own figures. */
+    static int32_t s_slowWaited;
+    {
+        extern int32_t Platform_SmoothFigures(void);
+        extern int Platform_VBlank(void);
+        s_slowWaited = 0;
+        if (Platform_SmoothFigures() && _replayState == 3 && _paused == 0) {
+            Platform_VBlank();
+            Platform_VBlank();
+            s_slowWaited = 1;
+        }
+    }
     /* A loaded .SRP plays from its own frame stream (src/replay_v2.c); the score overlay
      * and the pause handling below are shared. */
     {
@@ -1122,7 +1140,11 @@ after_decode:
      * which is exactly the stutter testers hear during R-then-R
      * slomo. Use Platform_VBlank instead so we both pace at 50 Hz AND
      * keep AudioSDL_Tick firing on every wait iteration. */
+#ifdef SWOS_SDL_BUILD
+    if (_replayState == 3 && _paused == 0 && !s_slowWaited) {
+#else
     if (_replayState == 3 && _paused == 0) {
+#endif
 #ifdef SWOS_SDL_BUILD
         extern int Platform_VBlank(void);
         Platform_VBlank();

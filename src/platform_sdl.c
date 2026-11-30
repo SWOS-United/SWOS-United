@@ -350,6 +350,12 @@ uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t
     }
 }
 
+/* The match's (or a replay's) figures are drawn into cells, not the frame. */
+int32_t Platform_SmoothFigures(void)
+{
+    return smooth_motion_on() && s_smooth_motion == 2;
+}
+
 /* The cell just given was not drawn into: the atlas as it was before it. */
 void Platform_SpriteCellUndo(void)
 {
