@@ -226,12 +226,13 @@ static void xblaPictureCamStep(int16_t targetX, int16_t targetY, int16_t margin)
     int16_t camX, camY, dx, dy, simDx, simDy;
     int32_t fx = 0, fy = 0, nx, ny;
 
-    /* (the match's camera moves five pixels a frame at most: more is a placement) */
+    /* (the match's camera moves five pixels a frame, some twenty when it parks at the final
+     *  whistle: more than that is a placement) */
     simDx = (int16_t)(_cameraX.s.i - s_pictureSimX);
     simDy = (int16_t)(_cameraY.s.i - s_pictureSimY);
     s_pictureSimX = _cameraX.s.i;
     s_pictureSimY = _cameraY.s.i;
-    if (!s_pictureCamValid || simDx > 8 || simDx < -8 || simDy > 8 || simDy < -8) {
+    if (!s_pictureCamValid || simDx > 40 || simDx < -40 || simDy > 40 || simDy < -40) {
         xblaPictureCamSnap();
         return;
     }
