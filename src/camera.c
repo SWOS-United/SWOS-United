@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include <stdlib.h>
 #include "dos_mode.h"      /* GAMEPLAY_XBLA: its camera's own range */
 #include "camera.h"
 #include "game_types.h"
@@ -62,10 +63,18 @@ static int xblaPictureOrigin16(int axis, int32_t size, int32_t pitch, int32_t *o
 {
     static const int32_t k_view[2] = { (int32_t)(((int64_t)1024 << 16) * 4 / 9), (int32_t)256 << 16 };
     int32_t max = pitch - size, v;
-    if (_gGameplayStyle != GAMEPLAY_XBLA || _replayState != 0)
+    /* SWOS_XBLA_PICTURE (a trial switch): soft, the original's camera (default); tight,
+     * the same target followed four times as fast; classic, the match's own camera. */
+    static int mode = -1;
+    extern int32_t g_xblaPictureTight[2];
+    if (mode < 0) {
+        const char *e = getenv("SWOS_XBLA_PICTURE");
+        mode = !e ? 0 : e[0] == 't' ? 1 : e[0] == 'c' ? 2 : 0;
+    }
+    if (_gGameplayStyle != GAMEPLAY_XBLA || _replayState != 0 || mode == 2)
         return 0;
     if (max <= 0) { *origin = 0; return 1; }
-    v = _xblaView[axis] + k_view[axis] / 2 - (size << 16) / 2;
+    v = (mode == 1 ? g_xblaPictureTight[axis] : _xblaView[axis]) + k_view[axis] / 2 - (size << 16) / 2;
     if (v < 0) v = 0;
     else if (v > (max << 16)) v = max << 16;
     /* The bench's menu is drawn into the picture at whole pixels, and the presenter

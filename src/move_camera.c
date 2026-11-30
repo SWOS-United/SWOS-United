@@ -138,9 +138,21 @@ static void xblaViewSetTarget(int16_t x, int16_t y)
 /* One frame of the camera: a twentieth (3 x 1/60) of the way to the target. It moves
  * after the frame is drawn, so the sprites of a frame are tested against the picture
  * the frame before left: the step comes first in a frame, the new target after it. */
+/* For the PICTURE only, not match state: the same target followed faster, a quarter of
+ * the way a frame (SWOS_XBLA_PICTURE=tight, camera.c). The original's camera needs a
+ * third of a second to close most of a distance, and the pitch under a player who turns
+ * answers that late. */
+int32_t g_xblaPictureTight[2];
+
 void XblaView_Step(void)
 {
     int32_t dx = _xblaView[2] - _xblaView[0], dy = _xblaView[3] - _xblaView[1];
+    g_xblaPictureTight[0] += (_xblaView[2] - g_xblaPictureTight[0]) / 4;
+    g_xblaPictureTight[1] += (_xblaView[3] - g_xblaPictureTight[1]) / 4;
+    if (_xblaView[4] == 1 || _xblaView[4] == 3 || _xblaView[4] == 5) {
+        g_xblaPictureTight[0] = _xblaView[2];
+        g_xblaPictureTight[1] = _xblaView[3];
+    }
     if (_xblaView[4] == 3 || _xblaView[4] == 5) {
         int32_t rest = _xblaView[4] == 3 ? 25 : 0;
         _xblaView[0] += dx - (rest ? dx / rest : 0);
