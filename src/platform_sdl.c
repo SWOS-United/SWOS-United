@@ -171,6 +171,7 @@ static int           s_cut_on;                /* a cutscene is up (Platform_Cuts
 static int           s_smooth_motion;         /* 0 off, 1 the camera alone, 2 the camera and the figures (the atlas) */
 static Uint64        s_smooth_frame_perf;     /* when the frame on screen was made (Platform_Present) */
 static int           s_smooth_deferred;       /* this frame is shown by the refreshes' loop, not at once */
+static double        s_smooth_stood;          /* how long the picture before this one stood (s): this one's way takes as long */
 static uint32_t      s_frame_serial;          /* the frames of the game shown (Platform_FrameSerial) */
 uint32_t Platform_FrameSerial(void) { return s_frame_serial; }
 static int  smooth_motion_on(void);
@@ -3979,8 +3980,8 @@ static int smooth_motion_alpha(double *alpha)
     until = GpuNative_UntilVblank();
     if (until < 0.0)
         return 0;
-    a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) *
-        (double)Platform_ActivePacingFps();
+    a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) /
+        (s_smooth_stood > 0.0 ? s_smooth_stood : 1.0 / (double)Platform_ActivePacingFps());
     *alpha = a < 0.0 ? 0.0 : a > 1.3 ? 1.3 : a;     /* (a little past the frame: a refresh just after the next is due) */
     return 1;
 #else
@@ -4131,7 +4132,23 @@ int Platform_Present(void)
         present_interval_stats();
     s_frame_skip_now = frame_skip_on() && !s_frame_skip_now && frame_is_late();
     s_frames_skipped += s_frame_skip_now;
-    s_smooth_frame_perf = SDL_GetPerformanceCounter();      /* (smooth motion: this frame's time) */
+    {   /* Smooth motion: when the picture on screen was drawn, and how long the one before it stood.
+         * A replay's slow motion shows each frame for three ticks (highlight.c): its figures take
+         * that long from the last frame's place to this one's -- counted from the tick again each
+         * time, they went there and jumped back twice a frame. A frame is new when its figures
+         * were drawn (the atlas's serial); with none (a menu) each tick is one. */
+        static uint32_t drawn;
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double tick = 1.0 / (double)Platform_ActivePacingFps();
+        if (s_atlas.serial != drawn || !s_atlas.count) {
+            double stood = s_smooth_frame_perf ? (double)(now - s_smooth_frame_perf) / (double)s_perf_freq : tick;
+            if (stood < tick * 0.5 || stood > tick * 8.0)
+                stood = tick;
+            s_smooth_stood = stood;
+            s_smooth_frame_perf = now;
+            drawn = s_atlas.serial;
+        }
+    }
     s_frame_serial++;
     /* Smooth motion shows a frame once for each refresh of the screen (smooth_motion_show_again,
      * below) and not here as well -- where the game does not pace at the screen's own rate, and
