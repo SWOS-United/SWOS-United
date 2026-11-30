@@ -51,6 +51,26 @@ extern void SetCameraCoordinates(int16_t targetX, int16_t targetY);
  * 16.16 because the presenter's sub-pixel shift needs the fraction: scaling
  * makes the render camera move by well under a pixel per frame, so the
  * remainder is now most of the motion rather than a rounding detail. */
+/* The Xbox 360 style draws from that game's own picture (move_camera.c: `_xblaView`,
+ * the soft camera of its renderer, 455.1 x 256 of the pitch) and not from the 320x256
+ * camera its match is computed with, which the original never shows: ours has the same
+ * middle, whatever its size, and stays on the pitch. Not during a replay, which places
+ * the classic camera itself. `axis` 0 x, 1 y; `size` the picture's, `pitch` 672 or 880. */
+extern uint16_t _replayState;
+static int xblaPictureOrigin16(int axis, int32_t size, int32_t pitch, int32_t *origin)
+{
+    static const int32_t k_view[2] = { (int32_t)(((int64_t)1024 << 16) * 4 / 9), (int32_t)256 << 16 };
+    int32_t max = pitch - size, v;
+    if (_gGameplayStyle != GAMEPLAY_XBLA || _replayState != 0)
+        return 0;
+    if (max <= 0) { *origin = 0; return 1; }
+    v = _xblaView[axis] + k_view[axis] / 2 - (size << 16) / 2;
+    if (v < 0) v = 0;
+    else if (v > (max << 16)) v = max << 16;
+    *origin = v;
+    return 1;
+}
+
 static int32_t viewOriginX16(int32_t width)
 {
     int32_t pan = 0x2A0 - SCREEN_WIDTH;                /* 336 — the sim range */
@@ -58,8 +78,12 @@ static int32_t viewOriginX16(int32_t width)
 
     /* The Xbox 360 style's camera ranges over its own 320-wide view, 352, and at the
      * bench goes all the way: scaled by that, a 336-wide picture stays on the pitch. */
-    if (_gGameplayStyle == GAMEPLAY_XBLA)
+    if (_gGameplayStyle == GAMEPLAY_XBLA) {
+        int32_t x;
+        if (xblaPictureOrigin16(0, width, 0x2A0, &x))
+            return x;
         pan = 0x2A0 - _sim_view_width;
+    }
 
     if (max <= 0)   return 0;                          /* whole pitch visible */
     if (max >= pan) return _cameraX.raw;               /* 336 wide: identity */
@@ -94,6 +118,11 @@ static int32_t viewOriginY16(int32_t height)
     const int32_t pan = 880 - _sim_view_height;        /* the simulation's range */
     int32_t max = 880 - height;                         /* how far the picture may pan */
 
+    {
+        int32_t y;
+        if (xblaPictureOrigin16(1, height, 880, &y))
+            return y;
+    }
     if (max <= 0)   return 0;
     if (max >= pan) return _cameraY.raw;                /* not taller: identity */
 
