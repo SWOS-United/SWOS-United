@@ -1212,7 +1212,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     s_present_stats = (getenv("SWOS_PRESENT_STATS") != NULL);
     s_smooth_motion = (getenv("SWOS_SMOOTH") != NULL);
     if (s_smooth_motion)
-        fprintf(stderr, "[render] smooth motion: on (SWOS_SMOOTH; SCROLL LOCK switches it)\n");
+        fprintf(stderr, "[render] smooth motion: on (SWOS_SMOOTH; SCROLL LOCK or INSERT switches it)\n");
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     if (s_present_stats && s_gpu)
         GpuNative_LatencyOn();
@@ -2726,7 +2726,7 @@ static void pump_events_any_thread(void)
             }
             /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
              * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
-            if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_SCROLLLOCK)
+            if (ev.key.repeat == 0 && (ev.key.keysym.sym == SDLK_SCROLLLOCK || ev.key.keysym.sym == SDLK_INSERT))
                 Platform_ToggleSmoothMotion();      /* (an experiment: smooth motion) */
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_F9 ||
@@ -3147,6 +3147,10 @@ static void draw_overlays(void)
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
+    if (s_smooth_motion) {          /* (the experiment's mark, top left: green it works here, yellow it cannot) */
+        const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
+        Gfx_FillRect(&mark, smooth_motion_on() ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 255, 220, 0, 255 });
+    }
     if (!s_cut_on) {
         { extern void OnlineMenus_DrawOverlay(void); OnlineMenus_DrawOverlay(); }   /* (the lobby's chat) */
         { extern void CreditsMenu_DrawOverlay(void); CreditsMenu_DrawOverlay(); }   /* (FULL CREDITS' scrolling text) */
@@ -3681,7 +3685,8 @@ static void latency_input_read(void)
 #endif
 }
 
-/* ---- Smooth motion: an EXPERIMENT (Direct3D 11 only; SCROLL LOCK switches it, or SWOS_SMOOTH=1) ----
+/* ---- Smooth motion: an EXPERIMENT (Direct3D 11 only; SCROLL LOCK or INSERT switches it, or SWOS_SMOOTH=1;
+ * a green mark top left while it is on) ----
  * The game makes 50 or 70 frames a second and the screen shows 60: the pitch scrolls in uneven
  * steps. Here the frame on screen is shown again for every refresh of the screen, shifted as far
  * towards its own camera as the time since it was made says -- from the camera of the frame
