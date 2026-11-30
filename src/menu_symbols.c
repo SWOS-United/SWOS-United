@@ -172,6 +172,8 @@ extern void DesignDIYTournamentOnSelect89(void);
 extern void DesignDIYTournamentOnSelect9(void);
 extern void DesignDIYTournamentOnSelect91(void);
 extern void DesignDIYTournamentReinit(void);
+extern void DesignDIYTournamentRoundsDown(void);
+extern void DesignDIYTournamentRoundsUp(void);
 extern void DesignDIYTournament_AdjustStageQualifiers(void);
 extern void DrawPlayerEntries(void);
 extern void EditCustomTeamMenu(void);
@@ -894,6 +896,8 @@ const MenuSymbol _menuSymbols[] = {
     { "DesignDIYTournamentOnSelect9", (void*)DesignDIYTournamentOnSelect9, SYM_FUNC },
     { "DesignDIYTournamentOnSelect91", (void*)DesignDIYTournamentOnSelect91, SYM_FUNC },
     { "DesignDIYTournamentReinit", (void*)DesignDIYTournamentReinit, SYM_FUNC },
+    { "DesignDIYTournamentRoundsDown", (void*)DesignDIYTournamentRoundsDown, SYM_FUNC },
+    { "DesignDIYTournamentRoundsUp", (void*)DesignDIYTournamentRoundsUp, SYM_FUNC },
     { "DesignDIYTournament_AdjustStageQualifiers", (void*)DesignDIYTournament_AdjustStageQualifiers, SYM_FUNC },
     { "DrawPlayerEntries", (void*)DrawPlayerEntries, SYM_FUNC },
     { "EditCustomTeamMenu", (void*)EditCustomTeamMenu, SYM_FUNC },

@@ -142,8 +142,17 @@ Progress:
   The cup-final scene (`MODCAREER_CUP_FINAL`) only for the final's two teams; `[nat-comps] World Cup
   won by ...` in SWOS.log. Checked: 104 matches, the third-place match then the final, the champion
   the final's winner.
-- Still to do: step 5 (VIEW ROUNDS: the red arrows, the 7th round line; the last stage's name: a
-  stage of 4 is named as semi-finals by the game's round table).
+- Step 5 (2026-11-29): COMPETITION INFO (STATS -> COMPETITION INFO, the view-only
+  `_designDiyTournamentMenu`) shows the World Cup's 7 rounds in its 6 rows: the last stage as two,
+  THIRD PLACE ("THE SEMI-FINAL LOSERS") and FINAL ("MATCH WINNER WINS TOURNAMENT"), rounds 1-6 or
+  2-7 under the red arrows (sprites 183/184, entries 93 and 94 appended to the menu -- JSON,
+  `menu_data.c` template and `menu_data.h` struct by hand -- placed beside the first and sixth rows
+  and shown only for this World Cup when looking, `DesignDIYTournamentReinit`). The rows are drawn
+  from copies of the stage slots (`wcBuildRows`), never edited; their numbers follow the scroll; the
+  round being played stays highlighted (`wcHighlightCurrent`); the group stage reads "TOP 2 IN EACH
+  GROUP AND THE 8 BEST THIRDS QUALIFY" (the game's own text says runners-up). Checked by screenshots
+  (`SWOS_GOLDEN_HUB_PATH='VIEW COMPETITIONS/WORLD CUP/STATS/COMPETITION INFO/#94/#93'`).
+- Not yet: the round of 32 / 16 are named KNOCKOUT (the game's name for a stage over 8).
 
 ## Phase 2 so far: the calendar and the 24-team Euro (2026-11-28)
 

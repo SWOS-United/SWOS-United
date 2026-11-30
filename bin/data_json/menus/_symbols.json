@@ -147,6 +147,8 @@
     "DesignDIYTournamentInit",
     "DesignDIYTournamentOK",
     "DesignDIYTournamentOnDraw",
+    "DesignDIYTournamentRoundsDown",
+    "DesignDIYTournamentRoundsUp",
     "DesignDIYTournamentOnSelect11",
     "DesignDIYTournamentOnSelect13",
     "DesignDIYTournamentOnSelect2",

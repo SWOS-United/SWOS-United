@@ -462,6 +462,11 @@ void NatComps_WcKnockoutEnd(uint8_t *diy)
     l[3] = w1;
 }
 
+int32_t NatComps_WcTournament(const uint8_t *diy)
+{
+    return is_wc48((const DIYTournamentState *)diy);
+}
+
 int32_t NatComps_WcLastStage(void)
 {
     extern DIYTournamentState _diyFileBufferCopy;

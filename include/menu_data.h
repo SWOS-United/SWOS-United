@@ -904,6 +904,23 @@ typedef struct Menu_DesignDiyTournament
   MenuCmd_Colors entry92_colors;
   MenuCmd_TextNoPtr entry92_text;
   MenuCommand entry92_end;
+  /* SWOS United: the red scroll arrows of World 2026-27's 48-team World Cup's 7 rounds (its last
+   * stage shown as two: THIRD PLACE, FINAL), placed and shown by DesignDIYTournamentReinit only
+   * there (nat_comps.c). Appended last so no entry's number moves (entries 93, 94). */
+  MenuCoords8 entry93_rc;
+  MenuCmd_Invisible entry93_invisible;
+  MenuCmd_Nav entry93_nav;
+  MenuCmd_Colors entry93_colors;
+  MenuCmd_SpriteFg entry93_sprite;
+  MenuCmd_OnSelect entry93_onSelect;
+  MenuCommand entry93_end;
+  MenuCoords8 entry94_rc;
+  MenuCmd_Invisible entry94_invisible;
+  MenuCmd_Nav entry94_nav;
+  MenuCmd_Colors entry94_colors;
+  MenuCmd_SpriteFg entry94_sprite;
+  MenuCmd_OnSelect entry94_onSelect;
+  MenuCommand entry94_end;
   MenuMark markEndMenu;
 } Menu_DesignDiyTournament;
 #pragma pack(pop)

@@ -61,4 +61,8 @@ void    NatComps_WcKnockoutEnd(uint8_t *diy);
  * (its first tie) and the final (its second: the champion is taken from it). */
 int32_t NatComps_WcLastStage(void);
 
+/* 1 when the tournament working buffer `diy` (a DIYTournamentState) is the 48-team World Cup: its
+ * COMPETITION INFO shows 7 rounds (the last stage as THIRD PLACE and FINAL) under red arrows. */
+int32_t NatComps_WcTournament(const uint8_t *diy);
+
 #endif

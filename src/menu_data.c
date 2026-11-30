@@ -180,6 +180,8 @@ extern void DesignDIYLeagueSetName(void);
 extern void DesignDIYTournamentInit(void);
 extern void DesignDIYTournamentOK(void);
 extern void DesignDIYTournamentOnDraw(void);
+extern void DesignDIYTournamentRoundsUp(void);
+extern void DesignDIYTournamentRoundsDown(void);
 extern void DesignDIYTournamentOnSelect11(void);
 extern void DesignDIYTournamentOnSelect13(void);
 extern void DesignDIYTournamentOnSelect2(void);
@@ -3749,6 +3751,20 @@ Menu_DesignDiyTournament _designDiyTournamentMenu = {
     { -72, -68, 120, 9 },
     { MENU_CMD_COLORS, 0x0 },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },
+    MENU_CMD_END,
+    { 0, 0, 8, 14 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, -1, 94 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 183 },
+    { MENU_CMD_ONSELECT_FIRE, DesignDIYTournamentRoundsUp },
+    MENU_CMD_END,
+    { 0, 0, 8, 14 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, 93, 91 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 184 },
+    { MENU_CMD_ONSELECT_FIRE, DesignDIYTournamentRoundsDown },
     MENU_CMD_END,
     MENU_MARK_END_MENU
 };

@@ -5599,11 +5599,34 @@ void DesignDIYTournament_UpdatePitchTypeSeasonalUI(void)
     }
 }
 
+/* (the 48-team World Cup's 7 rounds in COMPETITION INFO: DesignDIYTournamentOnDraw, below) */
+static int16_t s_wcTop;
+static int32_t wcRoundsView(void);
+static void wcHighlightCurrent(void);
+extern uint8_t _currentMenu[];
+
 /* DesignDIYTournamentReinit — reinitialize tournament design menu state (SWOS2.s line 49522) */
 __attribute__((used, externally_visible))
 void DesignDIYTournamentReinit(void)
 {
     DIYCompetition *buf = &_diyFileBufferCopy.header;
+    {   /* the 48-team World Cup's red arrows (entries 93, 94: appended, hidden elsewhere) */
+        const Menu *m = (const Menu *)_currentMenu;
+        if (m->numEntries > 94) {
+            const int32_t on = wcRoundsView();
+            MenuEntry *up = &_menuEntries[93], *down = &_menuEntries[94];
+            up->isInvisible = down->isInvisible = !on;
+            if (on) {                       /* (beside the first and the sixth round's rows, right of
+                                             *  their description lines: where the menu put them) */
+                const MenuEntry *desc = &_menuEntries[22];
+                up->x = down->x = (int16_t)(desc->x + desc->dwWidth + 2);
+                up->y = _menuEntries[17].y;
+                down->y = (int16_t)(_menuEntries[17 + 5 * 12].y + 2);
+                _menuEntries[91].upEntry = 94;
+                _menuEntries[91].directionUp = -1;
+            }
+        }
+    }
     if (_pitchType != 0xFFFE) {  /* SEASONAL */
         buf->pitchTypeOrSeason = 0;
         buf->pitchType         = (int16_t)_pitchType;
@@ -5628,6 +5651,12 @@ void DesignDIYTournamentReinit(void)
         _menuEntries[92].isInvisible = 1;
 
         /* Color entries for current stage block */
+        if (wcRoundsView()) {               /* (the World Cup's 7 rounds: the current one's rows) */
+            s_wcTop = (int16_t)(_diyFileBufferCopy.header.roundComplete >= 5);
+            wcHighlightCurrent();
+            SetCurrentEntry(0x5B);
+            goto reinit_done;
+        }
         uint16_t val = (uint16_t)_diyFileBufferCopy.header.roundComplete;
         uint16_t startIdx = val * 0xC + 0x11;
         MenuEntry *e = CalcMenuEntryAddress(startIdx);
@@ -5653,6 +5682,7 @@ void DesignDIYTournamentReinit(void)
         _menuEntries[92].isInvisible = 1;
         _menuEntries[91].x += 0x20;
     }
+reinit_done: ;
 }
 
 /* DesignDIYTournamentInit — init tournament design menu (SWOS2.s line 49513)
@@ -6080,11 +6110,83 @@ void DesignDIYTournament_RedrawStageItemsFromBlock(uint8_t *blk, uint16_t count)
  * Main draw callback for the tournament design menu.
  * Iterates 6 stages, configures visibility/content of menu entries.
  * IDA bug: ($2A26).w is menuEntries[9] (hardcoded absolute address). */
+/* World 2026-27's 48-team World Cup (nat_comps.c): its COMPETITION INFO shows 7 rounds in the six
+ * rows -- its last stage (the 4 semi-finalists) as two, THIRD PLACE and FINAL -- the red arrows
+ * (entries 93, 94) showing rounds 1-6 or 2-7. Only when looking (the career's VIEW ROUNDS): the
+ * rows are drawn from copies, never edited. s_wcTop: the first round shown. */
+static int16_t s_wcTop;
+static DIYTournamentSlot s_wcRows[7];
+
+static int32_t wcRoundsView(void)
+{
+    return _diyTournamentLookOnly != 0 && NatComps_WcTournament((const uint8_t *)&_diyFileBufferCopy);
+}
+
+/* the 7 rounds: stages 1-5 as they are, the last stage as the third-place match (2 teams: the
+ * semi-finals' losers) and the final (2 teams, its winner the champion) */
+static void wcBuildRows(void)
+{
+    for (int32_t i = 0; i < 5; i++)
+        s_wcRows[i] = _diyFileBufferCopy.slots[i];
+    s_wcRows[5] = _diyFileBufferCopy.slots[5];
+    s_wcRows[5].numTeams = 2;
+    s_wcRows[5].doubleCount = 1;            /* (the engine's third-place look: an arrow to the final) */
+    s_wcRows[5].divisionFactor = 2;
+    s_wcRows[6] = _diyFileBufferCopy.slots[5];
+    s_wcRows[6].numTeams = 2;
+    s_wcRows[6].doubleCount = 0;
+    s_wcRows[6].divisionFactor = 1;
+}
+
+/* the round being played highlighted where it is shown (DesignDIYTournamentReinit's look) */
+static void wcHighlightCurrent(void)
+{
+    extern void DesignDIYTournament_ApplyInactiveMenuColors(void);
+    const int16_t stage = (int16_t)_diyFileBufferCopy.header.roundComplete;
+    DesignDIYTournament_ApplyInactiveMenuColors();
+    for (int16_t v = stage; v <= (stage == 5 ? 6 : stage); v++) {
+        const int16_t row = (int16_t)(v - s_wcTop);
+        if (row < 0 || row > 5)
+            continue;
+        MenuEntry *e = CalcMenuEntryAddress((uint16_t)(row * 0xC + 0x11));
+        for (int16_t i = 0xB; i >= 0; i--, e++)
+            if (e->background == 2 && (e->bgColor & 0xF) != 0)
+                e->bgColor = (e->bgColor & 0xFFF0) | 0xB;
+    }
+}
+
+__attribute__((used, externally_visible))
+void DesignDIYTournamentRoundsUp(void)
+{
+    if (s_wcTop > 0) {
+        s_wcTop--;
+        wcHighlightCurrent();
+        DrawMenu();
+    }
+}
+
+__attribute__((used, externally_visible))
+void DesignDIYTournamentRoundsDown(void)
+{
+    if (s_wcTop < 1) {
+        s_wcTop++;
+        wcHighlightCurrent();
+        DrawMenu();
+    }
+}
+
 __attribute__((used, externally_visible))
 void DesignDIYTournamentOnDraw(void)
 {
-    DIYTournamentSlot *slot = _diyFileBufferCopy.slots;
+    DIYTournamentSlot *slotBase = _diyFileBufferCopy.slots;
     uint16_t numStages = (uint16_t)_diyFileBufferCopy.header.totalMatchesInRound;
+    const int32_t wcView = wcRoundsView();
+    if (wcView) {                           /* (the 48-team World Cup: 7 rounds, from s_wcTop) */
+        wcBuildRows();
+        slotBase = &s_wcRows[s_wcTop];
+        numStages = (uint16_t)(7 - s_wcTop);
+    }
+    DIYTournamentSlot *slot = slotBase;
     int16_t scanCount = (int16_t)numStages - 1;
     int16_t found3rdPlayoff = 0;
 
@@ -6111,7 +6213,7 @@ void DesignDIYTournamentOnDraw(void)
 
     /* Main loop: configure entries for each of 6 stage slots */
     MenuEntry *a4 = &_menuEntries[17]; /* menuEntries+$3B8 */
-    slot = _diyFileBufferCopy.slots;
+    slot = slotBase;
     int16_t d7 = 0;
 
     /* A world's league phase (include/league_phase.h): its first stage is one table of 36
@@ -6133,6 +6235,8 @@ void DesignDIYTournamentOnDraw(void)
 
         /* Entry pair: show both */
         a4->isInvisible = 0;
+        if (wcView)
+            a4->fgWord = (uint16_t)(d7 + 1 + s_wcTop);  /* (the World Cup's: the round's number) */
         a4++;
         a4->isInvisible = 0;
 
@@ -6163,7 +6267,9 @@ void DesignDIYTournamentOnDraw(void)
             if (slot->isLeagueFormat == 0) {
                 /* Knockout stage: determine round name */
                 const uint8_t *name;
-                if (slot->doubleCount != 0) {
+                if (wcView && d7 + s_wcTop == 5) {
+                    name = (const uint8_t *)"THIRD PLACE";  /* (the World Cup's: tie 0 of its last stage) */
+                } else if (slot->doubleCount != 0) {
                     name = _a3rdPlayOff; /* "3RD PLAY-OFF" */
                 } else if (slot->numTeams == 2) {
                     name = _aFinal_4; /* "FINAL" */
@@ -6209,7 +6315,9 @@ void DesignDIYTournamentOnDraw(void)
             uint8_t *dst = (uint8_t *)a4->fg;
             if (slot->isLeagueFormat == 0) {
                 /* Knockout qualification text */
-                if (slot->formatFlag16E != 2) {
+                if (wcView && d7 + s_wcTop == 5) {
+                    StringCopy((const uint8_t *)"(THE SEMI-FINAL LOSERS)", dst);
+                } else if (slot->formatFlag16E != 2) {
                     if (slot->divisionFactor == 1) {
                         StringCopy(_aMatchWinnerWin, dst); /* "(MATCH WINNER WINS TOURNAMENT)" */
                     } else {
@@ -6230,6 +6338,10 @@ void DesignDIYTournamentOnDraw(void)
 
                 if (d7 == 0 && lpDays) {
                     StringCopy((const uint8_t *)"(TOP 8 TO THE LAST 16, 9-24 PLAY-OFFS)", dst);
+                    goto after_qual_text;
+                }
+                if (wcView && d7 + s_wcTop == 0) {  /* (the World Cup's: thirds, not runners-up) */
+                    StringCopy((const uint8_t *)"(TOP 2 IN EACH GROUP AND THE 8 BEST THIRDS QUALIFY)", dst);
                     goto after_qual_text;
                 }
                 if (d0 == 1) {
