@@ -431,6 +431,25 @@
           "index": 0
         }
       ]
+    },
+    {
+      "kind": "coords_mode",
+      "wide": true
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 0,
+        "y": 0,
+        "w": 304,
+        "h": 6
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0xf"
+        }
+      ]
     }
   ]
 }

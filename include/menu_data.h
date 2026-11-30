@@ -1903,6 +1903,9 @@ typedef struct Menu_ManagementRecord
   MenuEntry_Byte_TextPtrOnly entry15;
   MenuEntry_Byte_TextNoPtrOnly entry16;
   MenuEntry_Byte_SpriteFgOnly entries17_22[6];   /* the trophies: one a competition won (was 4, 2026-11-27) */
+  MenuMark markWideCoords3;
+  MenuEntry_Wide_TextNoPtrOnly entry23;          /* SWOS United: FIFA RANKING POINT DIFFERENCE, a World 2026-27
+                                                  * national season's (statistics.c; appended, 2026-11-29) */
   MenuMark markEndMenu;
 } Menu_ManagementRecord;
 #pragma pack(pop)

@@ -240,6 +240,12 @@ Progress:
   league still runs underneath: passing its other fixtures over broke its rounds (England played
   more than five, once itself). Matched by name, not by `namePtr` (a loaded career's is a copy in
   the save's string pool, so the pointer test never held after a load).
+- **MANAGEMENT RECORD of a national season** (2026-11-29, the owner): no FRIENDLY line
+  (`RenderCompLine_Internal`, statistics.c), and a yellow "FIFA RANKING POINT DIFFERENCE +X.XX / -X.XX"
+  right over CAREER TOTAL (entry 23, appended to `_managementRecordMenu`: JSON, template, struct) --
+  the coached team's points won or lost that season, summed in `NatRank_Result` into
+  `g_natRank.seasonDiff[season]` and saved as `national_ranking.season_diff` (signed hundredths; an
+  older save: none, so 0). World 2026-27 national seasons only.
 - **The friendlies league's own fixtures are never shown** (2026-11-29, the owner: MEXICO v SPAIN came
   up on NEXT MATCH after England's friendly): `natFriendlyCpuFixtures` (`diy_competition.c`) plays
   every fixture of two computer teams at once, as VIEW RESULT does -- after the coach's match (his

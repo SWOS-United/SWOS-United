@@ -53,6 +53,13 @@ void NatRank_Reset(void)
 {
     g_natRank.init = 0;
     g_natRank.n = 0;
+    for (int32_t i = 0; i < NATRANK_SEASONS; i++)
+        g_natRank.seasonDiff[i] = 0;
+}
+
+int32_t NatRank_SeasonDiff(int32_t season)
+{
+    return season >= 0 && season < NATRANK_SEASONS ? g_natRank.seasonDiff[season] : 0;
 }
 
 void NatRank_ClearBase(void)
@@ -274,6 +281,15 @@ void NatRank_Result(uint8_t compId, uint16_t team1, uint16_t team2, uint16_t goa
     }
     a->points += da;
     b->points += db;
+    {   /* (the coached national team's: its season's tally, the MANAGEMENT RECORD's) */
+        extern uint16_t _isNationalSelector, _selTeamNumber, _currentSeasonShowing;
+        if (_isNationalSelector && _currentSeasonShowing < NATRANK_SEASONS) {
+            if (a->team == _selTeamNumber)
+                g_natRank.seasonDiff[_currentSeasonShowing] += da;
+            else if (b->team == _selTeamNumber)
+                g_natRank.seasonDiff[_currentSeasonShowing] += db;
+        }
+    }
 #ifdef SWOS_SDL_BUILD
     fprintf(stderr, "[nat-rank] comp %u: %04X %u-%u %04X%s -> %+d.%02d / %+d.%02d\n", (unsigned)compId,
             (unsigned)team1, (unsigned)goals1, (unsigned)goals2, (unsigned)team2,

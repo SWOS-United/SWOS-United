@@ -22,10 +22,14 @@ typedef struct NatRankEntry {
 
 #define NATRANK_MAX 256
 
+#define NATRANK_SEASONS 40             /* (a career's most: CAREER_MAX_SEASONS) */
+
 typedef struct NatRankState {
     uint8_t      init;                 /* 0: not started this career (taken from the base at first use) */
     uint16_t     n;
     NatRankEntry e[NATRANK_MAX];
+    int32_t      seasonDiff[NATRANK_SEASONS];   /* the coached national team's points won or lost, a season
+                                                 * (hundredths; MANAGEMENT RECORD) */
 } NatRankState;
 
 extern NatRankState g_natRank;         /* the career's (saved) */
@@ -46,6 +50,10 @@ int32_t  NatRank_Snapshot(NatRankEntry *out);
 int32_t  NatRank_Points(uint16_t team);            /* hundredths; -1 unranked */
 int32_t  NatRank_Position(uint16_t team);          /* 1 = best; 0 unranked */
 int32_t  NatRank_Banned(uint16_t team);
+
+/* The coached national team's ranking points won (+) or lost (-) in career season `season`
+ * (hundredths): the MANAGEMENT RECORD's FIFA RANKING POINT DIFFERENCE. */
+int32_t  NatRank_SeasonDiff(int32_t season);
 
 /* A match between two national teams (both 80..85) has been decided: compId the competition's,
  * shootout 0 none / 1 team1 won it / 2 team2 won it, knockout nonzero in a knockout tie,

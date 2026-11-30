@@ -5893,6 +5893,12 @@ Menu_ManagementRecord _managementRecordMenu = {
             MENU_CMD_END
         }
     },
+    MENU_MARK_WIDE_COORDS,
+    {
+        { 0, 0, 304, 6 },
+        { MENU_CMD_TEXT_NO_PTR, 0xF },
+        MENU_CMD_END
+    },
     MENU_MARK_END_MENU
 };
 Menu_SelectTeamsForTactics _selectTeamsForTacticsMenu = {

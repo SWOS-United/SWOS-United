@@ -7812,6 +7812,19 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d", "national_ranking", "count", (int)g_natRank.n);
         wp_emit_u16(&out, "teams", nt, g_natRank.n);
         wp_emit_u32(&out, "points", np, g_natRank.n);
+        {   /* (the coached team's points a season, signed hundredths: the MANAGEMENT RECORD's; a save
+             * of a career that never coached a nation: none) */
+            int last = -1;
+            for (int i = 0; i < NATRANK_SEASONS; i++)
+                if (g_natRank.seasonDiff[i])
+                    last = i;
+            if (last >= 0) {
+                mjson_printf(json_out_emit, &out, ",%Q:[", "season_diff");
+                for (int i = 0; i <= last; i++)
+                    mjson_printf(json_out_emit, &out, i ? ",%d" : "%d", (int)g_natRank.seasonDiff[i]);
+                json_out_emit("]", 1, &out);
+            }
+        }
         json_out_emit("}", 1, &out);
     }
 
@@ -9092,6 +9105,17 @@ static void apply_semantic_load(const char *src, int src_size)
             int b = wp_load_u32(nr, nrlen, "$.points", np, NATRANK_MAX);
             for (int i = 0; i < a && i < b; i++)
                 NatRank_RestoreEntry(nt[i], (int32_t)np[i]);
+            const char *sd = NULL;
+            int sdlen = 0;
+            if (mjson_find(nr, nrlen, "$.season_diff", &sd, &sdlen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt, i = 0;
+                while ((off = mjson_next(sd, sdlen, off, &ko, &kl, &vo, &vl, &vt)) != 0 && i < NATRANK_SEASONS) {
+                    long v = 0;     /* (mjson_get_long: the Amiga's, no floats) */
+                    if (vt == MJSON_TOK_NUMBER && mjson_get_long(sd + vo, vl, "$", &v) > 0)
+                        g_natRank.seasonDiff[i] = (int32_t)v;
+                    i++;
+                }
+            }
         }
     }
 

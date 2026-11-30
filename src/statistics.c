@@ -12,6 +12,7 @@
 #include "comp_identity.h"
 #include "game_types.h"
 #include "nat_comps.h"
+#include "nat_rank.h"
 #include "world.h"
 #include "league_split.h"   /* LeagueSplit_ZoneRecord: a league in zones */
 #include "menu_system.h"
@@ -1327,6 +1328,7 @@ void TopGoalScorersBeforeDrawCommon(MenuEntry *entry)
 
 /* Externs for Chunk 137 */
 extern uint16_t _currentSeasonNumber;
+extern uint8_t  _currentMenu[];
 extern uint16_t _currentSeasonShowing;
 extern uint8_t  _seasonInformationsArray[];
 extern uint16_t _youreSacked;
@@ -2088,6 +2090,13 @@ static void SetTrophySprites_Internal(SeasonInformations *si)
  * Render one competition result block (2-3 lines) in the
  * management record menu. Modifies the running Y position.
  * ================================================================ */
+static int32_t sameText(const uint8_t *a, const uint8_t *b)   /* (no strcmp on the Amiga) */
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+
 static void RenderCompLine_Internal(const uint8_t *compName, int8_t resultCodeByte,
                                     uint8_t qualFlag, SeasonInformations *si, uint16_t *pY)
 {
@@ -2101,6 +2110,11 @@ static void RenderCompLine_Internal(const uint8_t *compName, int8_t resultCodeBy
     uint16_t colorBits;
 
     if (compName == (const uint8_t *)0)
+        return;
+    /* World 2026-27's national seasons: no FRIENDLY line (the owner, 2026-11-29). (By its text too: a
+     * loaded career's name is a copy in the save's string pool.) */
+    if (NatComps_On() && (si->clubNo >> 8) >= 80 && (si->clubNo >> 8) <= 85 &&
+        (compName == _aFriendly || sameText(compName, _aFriendly)))
         return;
 
     /* Entry 7 = competition name line */
@@ -2461,6 +2475,43 @@ void FillManagementRecordInfo(void)
     }
 
     d5 += 13 - sq[5];
+
+    /* --- FIFA RANKING POINT DIFFERENCE (entry 23, appended): a World 2026-27 national season's,
+     *     yellow, right over CAREER TOTAL (the owner, 2026-11-29) --- */
+    {
+        const Menu *m = (const Menu *)_currentMenu;
+        if (m->numEntries > 23) {
+            MenuEntry *fr = &_menuEntries[23];
+            fr->isInvisible = 1;
+            if (NatComps_On() && (si->clubNo >> 8) >= 80 && (si->clubNo >> 8) <= 85) {
+                static char s_frDiff[48];
+                const int32_t d = NatRank_SeasonDiff((int32_t)_currentSeasonNumber);
+                uint32_t ad = (uint32_t)(d < 0 ? -d : d), whole = ad / 100, k = 0;
+                char digits[12];
+                int32_t nd = 0;
+                const char *head = "FIFA RANKING POINT DIFFERENCE ";
+                while (*head)
+                    s_frDiff[k++] = *head++;
+                s_frDiff[k++] = d < 0 ? '-' : '+';
+                do {                    /* (by hand: the Amiga has no snprintf) */
+                    digits[nd++] = (char)('0' + whole % 10);
+                    whole /= 10;
+                } while (whole);
+                while (nd)
+                    s_frDiff[k++] = digits[--nd];
+                s_frDiff[k++] = '.';
+                s_frDiff[k++] = (char)('0' + (ad % 100) / 10);
+                s_frDiff[k++] = (char)('0' + ad % 10);
+                s_frDiff[k] = 0;
+                fr->fg = (uintptr_t)s_frDiff;
+                fr->x = _menuEntries[12].x;     /* (the full-width lines', as the top scorer's) */
+                fr->dwWidth = _menuEntries[12].dwWidth;
+                fr->y = (int16_t)(_menuEntries[15].y - 12);
+                fr->stringFlags = (uint16_t)((fr->stringFlags & 0xFFF0) | 15);    /* (yellow) */
+                fr->isInvisible = 0;
+            }
+        }
+    }
 
     /* --- Top scorer header (entry 12) --- */
     entry = &_menuEntries[12]; /* $2A0/56 = 12 */
