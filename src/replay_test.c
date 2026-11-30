@@ -755,7 +755,8 @@ int ReplayTest_OnScreenSeen(int ours, int recorded)
     s_onScreenSeen++;
     if (!ours != !recorded) s_onScreenOff++;
     if (dump && last != s_frame) {
-        fprintf(dump, "%u %.4f %.4f\n", s_frame, _xblaView[0] / 65536.0, _xblaView[1] / 65536.0);
+        fprintf(dump, "%u %.4f %.4f %d %d\n", s_frame, _xblaView[0] / 65536.0, _xblaView[1] / 65536.0,
+                (int)Render_CameraX(), (int)Render_CameraY());      /* (and the picture's corner) */
         last = s_frame;
     }
     return own ? ours : recorded;

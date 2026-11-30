@@ -79,13 +79,8 @@ static int xblaPictureOrigin16(int axis, int32_t size, int32_t pitch, int32_t *o
          * (move_camera.c: g_xblaPictureCam), mapped onto our picture exactly as that
          * style's is -- the callers do it, with *origin as the camera. A replay places
          * the match's camera itself: then that one, its view's middle in the picture's. */
-        extern int32_t g_xblaPictureCam[2];
-        if (_replayState != 0) {
-            v = (axis ? _cameraY.raw : _cameraX.raw) + ((axis ? 256 - 272 : 320 - 336) * 32768);
-            if (v < 0) v = 0;
-            *origin = v;
-        } else
-            *origin = g_xblaPictureCam[axis];
+        extern int32_t XblaPictureCam_Corner(int axis, int placed);
+        *origin = XblaPictureCam_Corner(axis, _replayState != 0);
         return 2;
     }
     if (mode == 3) {

@@ -195,11 +195,25 @@ static int16_t s_pictureSimX, s_pictureSimY;
 static void xblaPictureCamSnap(void)
 {
     int32_t x = (int32_t)_cameraX.s.i + 160 - 168, y = (int32_t)_cameraY.s.i + 128 - 136;
+    /* (the Amiga style's camera never leaves 16..592: the pitch's first and last rows of
+     *  tiles are not for showing) */
     if (x < 0) x = 0; else if (x > 336) x = 336;
-    if (y < 16) y = 16; else if (y > 608) y = 608;
+    if (y < 16) y = 16; else if (y > 592) y = 592;
     g_xblaPictureCam[0] = x * 65536;
     g_xblaPictureCam[1] = y * 65536;
     s_pictureCamValid = 1;
+}
+
+/* For the picture (camera.c): the camera's corner, 16.16. Before its first step -- the
+ * teams coming out, when MoveCamera does nothing -- and through a replay, which places
+ * the match's camera itself, it stands where that one does. */
+int32_t XblaPictureCam_Corner(int axis, int placed)
+{
+    if (!s_pictureCamValid || placed) {
+        xblaPictureCamSnap();
+        s_pictureCamValid = 0;      /* (and takes up from the match's again at its next step) */
+    }
+    return g_xblaPictureCam[axis];
 }
 
 void XblaPictureCam_Reset(void)
