@@ -580,7 +580,13 @@ What the comparison has found since, in the order the rig reported it (recording
   frame counter, and its InitTeamsData (0x8218C028) sets it to 0: each half starts with the
   top team. The frame counter (0x82539C0C) goes up by one more on the frame after the
   game's replay of a goal -- the recording does not carry the replay -- and the boards'
-  lines move on it: the converter tells the rig on which frames (`frame_count_extra`).
+  lines move on it. The style does this itself since 2026-11-30: the frame on which the
+  restart takes a goal's replay (game_timers.c, break mode 1 with the goal's camera on)
+  marks it, and the next frame begins with the counter one further, the goal's camera
+  mode over and the picture at the kick-off (game_loop.c) -- whether we show the goal
+  again or not. The converter's `frame_count_extra` is no longer applied; the compared
+  frame counter says whether the style did it, and it does on every goal of the eight
+  recordings.
 - **The pass target in play** is the game's own path (0x8218D4E8, which calls 0x8218C7F8
   when the game is stopped): the man who was the target is stopped, as in ours.
 - **The walk off** at half time and at the end goes to points of the game's own, further

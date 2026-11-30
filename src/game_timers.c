@@ -8,6 +8,7 @@
  * Chunk 49: 2 exported functions + internal helpers
  */
 
+#include "dos_mode.h"      /* GAMEPLAY_XBLA: the goal that game always shows again */
 #include "game_timers.h"
 #include "dos_sound.h"
 #include "game_types.h"
@@ -318,6 +319,10 @@ static void __attribute__((noinline)) handleBreakCameraMode(TeamGeneralInfo *a6)
     case 1: /* handle replay/highlight, set ball position */
         if (_playingPenalties == 0 && _inSubstitutesMenu == 0) {
             if (_goalCameraMode != 0) {
+                /* The Xbox 360 game shows the goal again here, always; what that leaves
+                 * behind is the style's whether we show it or not (game_loop.c). */
+                if (_gGameplayStyle == GAMEPLAY_XBLA)
+                    _xblaView[5] = 1;
                 if (_autoSaveHighlights != 0)
                     _saveHighlightScene = 1;
                 if (_autoReplays != 0

@@ -88,9 +88,10 @@ __attribute__((used, externally_visible))
  * 16.16, the top left corner of the picture in pitch pixels: [0], [1] where it is,
  * [2], [3] where it is going. [4]: 1, the next target is taken at once (the camera's
  * state when it is made); 2 then 3, all but, a frame on (after the replay of a goal);
- * 4 then 5, the whole way (that replay cut short).
+ * 4 then 5, the whole way (that replay cut short). [5]: the frame replayed a goal,
+ * for the next frame to take up (game_loop.c).
  * ------------------------------------------------------------------ */
-int32_t _xblaView[5] = { 0, 0, 0, 0, 1 };
+int32_t _xblaView[6] = { 0, 0, 0, 0, 1, 0 };
 
 #define XBLA_VIEW_W   ((int32_t)(((int64_t)1024 << 16) * 4 / 9))    /* 1024 / 2.25 */
 #define XBLA_VIEW_H   ((int32_t)256 << 16)
@@ -101,6 +102,7 @@ static void xblaViewSetTarget(int16_t x, int16_t y);
  * pitch's middle (336, 16), and moves from there once the teams are out. */
 void XblaView_Reset(void)
 {
+    _xblaView[5] = 0;
     _xblaView[4] = 1;
     xblaViewSetTarget(336, 16);
 }

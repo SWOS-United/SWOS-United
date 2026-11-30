@@ -674,6 +674,18 @@ GameFrameResult GameLoop_Frame(void)
             return GAME_FRAME_HELD;
     }
 
+    if (_xblaView[5]) {
+        /* What the Xbox 360 game's replay of a goal leaves behind, on the frame after it
+         * (the replay is not part of the match's frames there either, and the style has
+         * this whether we show the goal again or not): the frame counter one further --
+         * the boards' lines move on it --, the goal's camera mode over, the picture at
+         * the kick-off (move_camera.c; all the way when the replay was cut short). */
+        _xblaView[5] = 0;
+        _frameCount++;
+        _goalCameraMode = 0;
+        XblaView_Snap(_fireBlocked != 0);
+    }
+
     /* Frame counters */
     _frameCount += 1;
     if (_spaceReplayTimer != 0)
@@ -880,8 +892,6 @@ GameFrameResult GameLoop_Frame(void)
         HandleInstantReplayStateSwitch();
         _instantReplayFlag = 0;
         _goalCameraMode = 0;
-        if (_gGameplayStyle == GAMEPLAY_XBLA)
-            XblaView_Snap(_fireBlocked != 0);
     }
 
     return GAME_FRAME_DONE;

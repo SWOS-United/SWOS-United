@@ -743,7 +743,7 @@ int ReplayTest_PriceRankOffset(int *offset)
 static uint32_t s_onScreenSeen, s_onScreenOff;
 int ReplayTest_OnScreenSeen(int ours, int recorded)
 {
-    extern int32_t _xblaView[5];
+    extern int32_t _xblaView[6];
     static FILE *dump;
     static int own = -1;
     static uint32_t last = (uint32_t)-1;
@@ -1655,25 +1655,10 @@ void ReplayTest_FrameStart(void)
     {
         /* "frame_count_extra": frames on which the recorded game's frame counter went up
          * by two (an Xbox 360 recording: after its replay of a goal, which the recording
-         * does not carry). The boards' lines move on that counter. */
-        static int extra[64], count = -1;
+         * does not carry). The boards' lines move on that counter.
+         * The style does that itself (game_loop.c, at the end of the frame before): nothing
+         * to do here, the compared frame counter says whether it did. */
         int i;
-        if (count < 0) {
-            for (count = 0; count < 64; count++) {
-                char path[40];
-                snprintf(path, sizeof path, "$.frame_count_extra[%d]", count);
-                if ((extra[count] = jnum(path, -1)) < 0)
-                    break;
-            }
-        }
-        for (i = 0; i < count; i++)
-            if (extra[i] == (int)s_frame) {
-                /* (and what else the replay leaves behind: the goal's camera mode is over) */
-                extern uint16_t _frameCount, _goalCameraMode;
-                _frameCount++;
-                _goalCameraMode = 0;
-                XblaView_Snap(0);
-            }
         /* "fire_blocked": those of them on which the replay was cut short with the fire
          * button, which blocks the teams for that frame. */
         {
