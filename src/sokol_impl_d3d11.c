@@ -8,6 +8,7 @@
  *   Swapchain           the back buffer's render target view, the buffers resized first when the
  *                       window's client area changed
  *   FrameEnd            Present
+ *   Latency*, InputRead SWOS_PRESENT_STATS: the controls' read to the refresh that showed the frame
  *   Read*               a capture: after sg_commit the back buffer copied into a staging texture
  *                       and mapped (before Present, which discards it)
  *   GenerateMipmaps     sokol's images cannot take GENERATE_MIPS: level 0 copied into a helper
@@ -175,10 +176,103 @@ void GpuNative_Swapchain(sg_swapchain *sc)
     sc->d3d11.render_view = D.rtv;
 }
 
+/* SWOS_PRESENT_STATS=1 (GpuNative_LatencyOn): how long a frame takes from the controls being read
+ * for it to the screen's refresh that showed it, and how long Present itself held the game up --
+ * what vsync costs, measured on the player's own machine. The swapchain says which of its presents
+ * the screen last showed and the clock at a refresh (GetFrameStatistics); the controls' clock at
+ * each present is kept by the present's number. A press comes half a frame before the read on
+ * average, which is not in the figure. Every 250 frames shown, a line in SWOS.log. */
+enum { kLatRing = 64 };
+static struct {
+    int      on, seen;
+    LONGLONG freq, input, stamp[kLatRing];
+    UINT     lastShown, lastSyncRefresh;
+    LONGLONG lastSync;
+    double   period;                    /* a refresh, in clock ticks (measured) */
+    double   sum, lo, hi, psum, phi;
+    int      n, presents;
+} L;
+
+static LONGLONG qpc(void)
+{
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart;
+}
+
+void GpuNative_LatencyOn(void)
+{
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    L.freq = f.QuadPart;
+    L.on = L.freq > 0;
+}
+
+void GpuNative_InputRead(void)
+{
+    if (L.on)
+        L.input = qpc();
+}
+
+static void latency_frame(LONGLONG before, LONGLONG after)
+{
+    const double ms = 1000.0 / (double)L.freq;
+    DXGI_FRAME_STATISTICS fs;
+    UINT last = 0;
+    const double held = (double)(after - before) * ms;
+
+    L.psum += held;
+    if (held > L.phi)
+        L.phi = held;
+    L.presents++;
+    if (FAILED(IDXGISwapChain1_GetLastPresentCount(D.sc, &last)))
+        return;
+    L.stamp[last % kLatRing] = L.input;
+    memset(&fs, 0, sizeof fs);
+    if (FAILED(IDXGISwapChain1_GetFrameStatistics(D.sc, &fs)) || !fs.SyncQPCTime.QuadPart)
+        return;                         /* (disjoint after a mode change, or none yet) */
+    if (L.lastSync && fs.SyncRefreshCount > L.lastSyncRefresh && fs.SyncRefreshCount - L.lastSyncRefresh < 1000)
+        L.period = (double)(fs.SyncQPCTime.QuadPart - L.lastSync) / (double)(fs.SyncRefreshCount - L.lastSyncRefresh);
+    L.lastSync = fs.SyncQPCTime.QuadPart;
+    L.lastSyncRefresh = fs.SyncRefreshCount;
+    if (L.seen && fs.PresentCount != L.lastShown && last - fs.PresentCount < kLatRing &&
+        L.stamp[fs.PresentCount % kLatRing]) {
+        /* the refresh that showed it: the clock's refresh, less the refreshes since */
+        const double shown = (double)fs.SyncQPCTime.QuadPart -
+                             (double)(int32_t)(fs.SyncRefreshCount - fs.PresentRefreshCount) * L.period;
+        const double lat = (shown - (double)L.stamp[fs.PresentCount % kLatRing]) * ms;
+        if (lat > -5.0 && lat < 500.0) {
+            if (!L.n || lat < L.lo) L.lo = lat;
+            if (!L.n || lat > L.hi) L.hi = lat;
+            L.sum += lat;
+            L.n++;
+        }
+    }
+    L.lastShown = fs.PresentCount;
+    L.seen = 1;
+    if (L.n >= 250) {
+        fprintf(stderr, "[present] latency, controls read -> shown: %.1f ms mean, %.1f..%.1f ms (%d frames shown of %d "
+                        "presented; a refresh %.2f ms); Present held the game %.2f ms mean, %.2f ms at most; vsync %s\n",
+                L.sum / L.n, L.lo, L.hi, L.n, L.presents, L.period * ms, L.psum / L.presents, L.phi,
+                D.vsync ? "on" : "off");
+        L.sum = L.psum = L.phi = 0.0;
+        L.n = L.presents = 0;
+    }
+}
+
 void GpuNative_FrameEnd(void)
 {
-    if (D.sc)
+    if (!D.sc)
+        return;
+    if (!L.on) {
         IDXGISwapChain1_Present(D.sc, D.vsync ? 1 : 0, 0);
+        return;
+    }
+    {
+        const LONGLONG before = qpc();
+        IDXGISwapChain1_Present(D.sc, D.vsync ? 1 : 0, 0);
+        latency_frame(before, qpc());
+    }
 }
 
 int32_t GpuNative_ReadBeforeEndPass(int w, int h)

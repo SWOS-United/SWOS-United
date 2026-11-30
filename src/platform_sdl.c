@@ -29,6 +29,7 @@
 #include "pixel_filter.h"    /* [video] pixel_filter (launcher options, agent B) */
 #include "match_setup.h"     /* [video] improved_pitch_palette */
 #include "gpu_slang.h"       /* (a shader preset is a filter of its own) */
+#include "gpu_native.h"      /* (Direct3D 11: SWOS_PRESENT_STATS' latency, GpuNative_InputRead) */
 
 #include <SDL.h>
 #include <stdio.h>
@@ -429,8 +430,11 @@ static int           s_vsync_enabled;
  * vsync says (the PortMaster handhelds' 60 Hz panels). DOS gameplay paces at 70 Hz, so
  * there the presents held the whole game to 60 and it played 14% slow. A frame that
  * starts past its deadline runs in full and only isn't shown, so the match keeps its
- * rate, never two in a row. Nothing here touches the simulation. */
-static int           s_frame_skip;
+ * rate, never two in a row. Nothing here touches the simulation.
+ * On by itself where vsync is on and the game paces faster than the monitor refreshes (DOS
+ * gameplay's 70 on a 60 Hz screen: frame_skip_on): every present waits for a refresh there, so
+ * the same 14% -- and each frame shown a refresh late, behind the one before it. */
+static int           s_frame_skip;       /* SWOS_FRAME_SKIP */
 static int           s_frame_skip_now;   /* this frame is not shown */
 static int           s_frames_skipped;   /* for SWOS_PRESENT_STATS */
 
@@ -487,6 +491,15 @@ static int Platform_ActivePacingFps(void)
     if (_playHighlightFlag != 0 && _replayPlaybackFps > 0)
         return _replayPlaybackFps;
     return DosGameplay_TargetFps();
+}
+
+/* Frames that start late are not shown (s_frame_skip's note): asked for, or vsync holding a
+ * game that paces faster than the monitor. Read live -- the gameplay style and a replay's own
+ * rate change the pace. */
+static int frame_skip_on(void)
+{
+    return s_frame_skip ||
+           (s_vsync_enabled && s_display_hz > 0 && Platform_ActivePacingFps() > s_display_hz);
 }
 
 /* Run the Amiga Level-3 VBlank ISR body, throttled to ~50 Hz max and
@@ -1078,6 +1091,9 @@ int Platform_Init(const PlatformInitOptions *opts)
                  s_display_hz == Platform_ActivePacingFps())
                     ? "vsync alone (timer disabled — rates match)"
                     : "software timer");
+        if (frame_skip_on())
+            fprintf(stderr, "[render] frame skip: on (vsync, and the game paces faster than the monitor) -- "
+                            "a frame that starts late is not shown\n");
 
 #ifndef SWOS_WASM_BUILD   /* the browser paces a WASM frame; SDL_Delay there only busy-waits */
         /* What a 1 ms sleep really costs on this machine. The software timer
@@ -1183,6 +1199,10 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     s_present_stats = (getenv("SWOS_PRESENT_STATS") != NULL);
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_present_stats && s_gpu)
+        GpuNative_LatencyOn();
+#endif
     s_frame_skip    = (getenv("SWOS_FRAME_SKIP") != NULL);
     {
         const char *pc = getenv("SWOS_PRESENT_CAPTURE");
@@ -3616,7 +3636,7 @@ static void present_interval_stats(void)
                             "(%d Hz): %d long (>1.5x), %d short (<0.5x) of %d\n",
                     (double)s_sum / s_n * ms, (double)s_min * ms, (double)s_max * ms,
                     period * ms, Platform_ActivePacingFps(), s_long, s_short, s_n);
-            if (s_frame_skip)
+            if (frame_skip_on())
                 fprintf(stderr, "[present] frame skip: %d of %d not shown\n",
                         s_frames_skipped, s_n);
             s_frames_skipped = 0;
@@ -3634,6 +3654,16 @@ static int frame_is_late(void)
     return s_next_frame_perf && SDL_GetPerformanceCounter() > s_next_frame_perf + period;
 }
 
+/* The controls were just read for the frame about to run (SWOS_PRESENT_STATS on Direct3D 11:
+ * the clock its latency is measured from, src/sokol_impl_d3d11.c). */
+static void latency_input_read(void)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_present_stats && s_gpu)
+        GpuNative_InputRead();
+#endif
+}
+
 int Platform_Present(void)
 {
     /* Stamp first so the async timer callback sees a recent main-thread
@@ -3646,7 +3676,7 @@ int Platform_Present(void)
     key_script_tick();
     if (s_present_stats)
         present_interval_stats();
-    s_frame_skip_now = s_frame_skip && !s_frame_skip_now && frame_is_late();
+    s_frame_skip_now = frame_skip_on() && !s_frame_skip_now && frame_is_late();
     s_frames_skipped += s_frame_skip_now;
     Platform_RenderFrame();
 
@@ -3747,6 +3777,7 @@ int Platform_Present(void)
         s_display_hz == Platform_ActivePacingFps()) {
         s_next_frame_perf = SDL_GetPerformanceCounter();
         pump_events_any_thread();       /* (after the present's own wait: see below) */
+        latency_input_read();
         return _quitToDos ? 1 : 0;
     }
 
@@ -3759,7 +3790,7 @@ int Platform_Present(void)
     {
     const Sint64 frame_perf = (Sint64)((double)s_perf_freq * k_frame_secs);
     /* Skipping is how the frames catch up, so they must be allowed to fall behind. */
-    if ((Sint64)(now - s_next_frame_perf) > frame_perf * (s_frame_skip ? 3 : s_catchup_frames)) {
+    if ((Sint64)(now - s_next_frame_perf) > frame_perf * (frame_skip_on() ? 3 : s_catchup_frames)) {
         /* Further behind than we catch up on (s_catchup_frames: one frame) — drop the
          * rest, and run what is left back to back. */
         s_next_frame_perf = now - (Uint64)(frame_perf * (s_catchup_frames - 1));
@@ -3788,6 +3819,7 @@ int Platform_Present(void)
      * ~40 ms more than a plain SDL game, by a 240 fps camera). Pumped again here, the
      * frame about to run reads what was pressed up to now. */
     pump_events_any_thread();
+    latency_input_read();
     return _quitToDos ? 1 : 0;
 }
 
