@@ -231,6 +231,11 @@ Progress:
   league still runs underneath: passing its other fixtures over broke its rounds (England played
   more than five, once itself). Matched by name, not by `namePtr` (a loaded career's is a copy in
   the save's string pool, so the pointer test never held after a load).
+- **The friendlies league's own fixtures are never shown** (2026-11-29, the owner: MEXICO v SPAIN came
+  up on NEXT MATCH after England's friendly): `natFriendlyCpuFixtures` (`diy_competition.c`) plays
+  every fixture of two computer teams at once, as VIEW RESULT does -- after the coach's match (his
+  result stays on the screen), on NEXT MATCH and when the screen opens on one -- until his own
+  fixture or the round's end. `[nat-comps] friendly: N ... played unseen` in SWOS.log.
 - **No trophy for friendlies or a tour** (`statistics.c`, every world): the "one trophy a competition
   won" count took the friendlies' line coded won (top of its table) as a competition won.
 - Test switch `SWOS_TEST_FRIENDLY_SHOT`: a friendly's screen, whether its table is hidden, photographed.

@@ -191,6 +191,8 @@ static int32_t isNatFriendly(void)
            strcmp((const char *)t, (const char *)_aFriendly) == 0;
 }
 
+static void natFriendlyCpuFixtures(void);   /* (below: a national friendly's other fixtures) */
+
 static int32_t isClassicEuro(uint8_t compId)
 {
     return (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2) &&
@@ -7792,6 +7794,10 @@ void DIYLeagueTournamentOnRestore(void)
     DIYLeagueTournament_EnsureCurrentFixtureVisible();
 
     if (isNatFriendly()) {             /* (a national friendly: the fixture alone -- isNatFriendly) */
+        if ((int16_t)_diyFixtureViewMode > 0) {     /* (opened on a fixture of two others: played) */
+            natFriendlyCpuFixtures();
+            DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus();
+        }
         for (int32_t e = 16; e <= 41; e++)
             _menuEntries[e].isInvisible = 1;        /* (the table, its headings, its arrows) */
         _menuEntries[9].isInvisible = 1;            /* (STATS) */
@@ -9281,6 +9287,13 @@ void DIYLeagueTournamentNextMatch(void)
     if (_diyFixtureViewMode == 1) return;
 
     _diyFixtureViewMode = 1;
+    natFriendlyCpuFixtures();       /* (a national friendly: to the coach's own fixture) */
+    if (_diyAllMatchesPlayed || (int16_t)compEx->minSubstitutes == 0) {
+        _diyFixtureViewMode = 0xFFFF;   /* (none of his left in the round: its end, as the game's) */
+        DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus();
+        DrawMenu();
+        return;
+    }
     DIYLeagueTournament_ScrollFixtureListToCurrentFixture();
     DIYLeagueTournament_DrawPlayMatchAndFixtureHeader();
 
@@ -10003,6 +10016,44 @@ void DIYLeagueTournamentViewResult(MenuEntry *entry)
     DIYLeagueTournamentMatchCommon(0);
 }
 
+/* World 2026-27's national friendlies (isNatFriendly): the friendlies league's own fixtures -- two
+ * computer teams -- are played at once, as VIEW RESULT plays them, never shown: after the coach's
+ * match (its result stays on the screen) and before NEXT MATCH would show one (the owner,
+ * 2026-11-29: MEXICO v SPAIN came up after England's friendly). The league needs them played (its
+ * rounds); the ranking leaves them out (DIY_PlayOrSimulateLeagueFixture). Until the coach's own
+ * fixture or the round's end. */
+static void natFriendlyCpuFixtures(void)
+{
+    if (!isNatFriendly())
+        return;
+    TeamFileEx *const left = _diyLeftTeamPtr, *const right = _diyRightTeamPtr;
+    const uint16_t leftRes = _diyLeftTeamResult, rightRes = _diyRightTeamResult;
+    int32_t n = 0;
+    for (int32_t guard = 0; guard < 32; guard++) {
+        DIYCompetitionEx *c = &_diyCompetitionStart;
+        if (_diyAllMatchesPlayed || (int16_t)c->minSubstitutes == 0)
+            break;
+        const uint16_t cls = DIY_GetCurrentFixtureTeamClass();
+        if (cls != 0 && cls != 1)           /* (the coach's own fixture: his to play) */
+            break;
+        if (DIY_PlayOrSimulateLeagueFixture(_diyTournamentType, 0) != 0)
+            break;
+        n++;
+        if ((_diyTournamentType != 0 && (int16_t)c->leagueCurrentSlot != 0) ||
+            ((int16_t)c->minSubstitutes == 0 && c->base.hasGroups != 1))
+            _diyAllMatchesPlayed = 1;       /* (as DIYLeagueTournamentMatchCommon decides it) */
+    }
+    if (n) {
+        _diyLeftTeamPtr = left;             /* (the screen keeps what it showed: the coach's match) */
+        _diyRightTeamPtr = right;
+        _diyLeftTeamResult = leftRes;
+        _diyRightTeamResult = rightRes;
+#ifdef SWOS_SDL_BUILD
+        fprintf(stderr, "[nat-comps] friendly: %d of the friendlies league's own fixtures played unseen\n", (int)n);
+#endif
+    }
+}
+
 /* ================================================================
  * DIYLeagueTournamentMatchCommon  (SWOS2.s line 42422)
  *
@@ -10049,6 +10100,7 @@ void DIYLeagueTournamentMatchCommon(uint16_t action)
 
     if (setAllPlayed)
         _diyAllMatchesPlayed = 1;
+    natFriendlyCpuFixtures();       /* (a national friendly: the rest of its round, unseen) */
 
     DIY_SortLeagueTableByStandings();
     DIYSetTeamNamesAndResults();
