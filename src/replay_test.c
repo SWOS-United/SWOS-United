@@ -696,6 +696,10 @@ int ReplayTest_KickOffDraw(int which)
  * number. Without it Rand stands where our start left it -- which is where the Xbox 360
  * game's stands in the first match after its own start. */
 static int s_randBefore[3] = { -1, -1, -1 };
+/* "fire_counter_start" of the setup: the two pads' fire counters as the recorded game's
+ * menus left them. Negative is a button that went down and was not seen released yet; the
+ * first poll of the match then reads the release and the team's first turn a short press. */
+static int s_fireCounterStart[2] = { 0, 0 };
 int ReplayTest_RandBefore(uint8_t *seed, uint8_t *index, uint8_t *key)
 {
     if (s_randBefore[0] < 0) return 0;
@@ -1020,6 +1024,8 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
     s_randBefore[0]              = jnum("$.rand_before.seed", -1);
     s_randBefore[1]              = jnum("$.rand_before.xor_index", -1);
     s_randBefore[2]              = jnum("$.rand_before.xor_key", -1);
+    s_fireCounterStart[0]        = jnum("$.fire_counter_start[0]", 0);
+    s_fireCounterStart[1]        = jnum("$.fire_counter_start[1]", 0);
     s_kickOffDraw[0]             = jnum("$.game_rand_value", -1);
     s_kickOffDraw[1]             = jnum("$.team_playing_up", -1);
     s_kickOffDraw[2]             = jnum("$.team_starting", -1);
@@ -1445,6 +1451,14 @@ void ReplayTest_Run(void)
         Rollback_MatchStart();
     if (NetplayMatch_Enabled() && NetplayMatch_Start() != 0)
         finish(1);
+    {
+        extern uint16_t _pl1FireCounter[1], _pl2FireCounter[1];
+        extern uint8_t  _pl1LastFired, _pl2LastFired;
+        _pl1FireCounter[0] = (uint16_t)s_fireCounterStart[0];
+        _pl2FireCounter[0] = (uint16_t)s_fireCounterStart[1];
+        _pl1LastFired = s_fireCounterStart[0] < 0;
+        _pl2LastFired = s_fireCounterStart[1] < 0;
+    }
     fprintf(stderr, "[replay] kick-off\n");
     InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
     /* The match ended before the recording did — every remaining frame is a

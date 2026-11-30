@@ -63,6 +63,7 @@ RAND_INDEX, RAND_SEED, RAND_KEY = 0x824F12FC, 0x824F12FD, 0x824F11DE    # u8 eac
 SELECTED_TEAMS = 0x82509E50                         # 2 x TeamFile (684)
 PITCH_TYPE = 0x825433C0                             # its low byte (0x825433C1)
 MIN_SUBSTITUTES, MAX_SUBSTITUTES = 0x8253B300, 0x8253B304   # u16: "3 from 5", the friendly's
+PAD_FIRE_COUNTERS = (0x82539C8C, 0x82539C98)        # s16, pad 1 and pad 2 (0x8218D720 reads them)
 
 # What the DOS recordings do not hold and this game's do, compared like the rest (the rig
 # knows the names): Rand's state and the two timers a restart waits on.
@@ -359,6 +360,11 @@ def emit(folder, out_path, level, last, args):
             break
     else:
         print("  Rand before the kick-off: not found, the rig keeps its own")
+
+    # The pads' fire counters as the menus left them: -1 is a button that went down and
+    # has not been seen released, so the match's first poll makes a short press of it.
+    setup["fire_counter_start"] = [struct.unpack_from(">h", rec.first, a - 0x82490000)[0]
+                                   for a in PAD_FIRE_COUNTERS]
 
     setup_js = json.dumps(setup, indent=1).encode()
     schema_js = "".join("%s\t%s\t%d\t%s\n" % (f["name"], f["type"], f["level"], f["cmp"]) for f in schema).encode()

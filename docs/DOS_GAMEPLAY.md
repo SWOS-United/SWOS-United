@@ -601,9 +601,11 @@ match. (The computer does not use its bench in practice.)
 
 h2: 21239 frames, a whole friendly of a person against the computer, 3-2, with fouls, a
 booking, five goals, three replays cut short, a visit to the bench (tactics, then a
-substitution). It agrees in every compared field of every frame but one start-up
-leftover (the person's `quick_fire` is -1 on frames 1 and 2: a button let go in the
-menu before the kick-off). What it took:
+substitution). It agrees in every compared field of every frame. (The person's
+`quick_fire` is -1 on frames 1 and 2: the menus leave the pad's fire counter at -1, a
+button down and not yet seen released, and the match's first poll makes a short press
+of it. The counters are at 0x82539C8C and 0x82539C98, pad 1 and pad 2; the converter
+hands them over as `fire_counter_start` and the rig starts from them.) What it took:
 
 - **The pad.** The record's pad state is the input of the frame that made the record
   (not of the one after). The bench is the right shoulder button; the left one does
@@ -696,8 +698,7 @@ before; the converter tells it from the direction the pad's team took on the fra
 recorder that notes the pad at the frame's read would end the guess.)
 
 With these h3 agrees in every frame (33059: the cup tie, fouls, bookings of both sides,
-extra time, the shoot-out) but for the same start-up leftover as h2: the person's
-`quick_fire` is -1 on the first frame or two (a button let go before the kick-off). What it showed in the game itself, all three the PC game's:
+extra time, the shoot-out), the start-up `quick_fire` of h2 included (`fire_counter_start`). What it showed in the game itself, all three the PC game's:
 
 - **A header from a stand** (0x821CC0B0): the player is turned towards the held
   direction, but there is no switch to the aim animation (`headers.c`).
