@@ -594,8 +594,8 @@ compared field of every frame, Rand included: m4 (4319 frames, a goalless stretc
 whistle). Still muted: the goals' `save_sprite`, `game_time[0]`, the classic camera.
 `on_screen` is still taken from the recording; what still reads it in the game: the
 referee (0x821CB970), the camera's look at the goals (0x821982D0) and 0x82198CD8. Not
-covered by a recording yet: a penalty in play, a sending off, the computer's own
-substitution, a league's or career's match, two people.
+covered by a recording yet: a penalty in play, a sending off, a league's or career's
+match, two people. (The computer does not use its bench in practice.)
 
 ### A person at the pad (2026-11-29)
 
