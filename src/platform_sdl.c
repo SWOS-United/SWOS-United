@@ -168,12 +168,13 @@ static uint32_t     *s_frame_rgba;
 static int           s_subpixel_scroll = 1;   /* [video] subpixel_scroll — see present_frame_copy */
 static int           s_cut_on;                /* a cutscene is up (Platform_CutsceneShow) */
 /* (smooth motion, an experiment: below, before Platform_Present) */
-static int           s_smooth_motion;         /* 0 off, 1 the camera alone, 2 the camera and the ball's layers */
+static int           s_smooth_motion;         /* 0 off, 1 the camera alone, 2 the camera and the figures (the atlas) */
 static Uint64        s_smooth_frame_perf;     /* when the frame on screen was made (Platform_Present) */
 static int           s_smooth_deferred;       /* this frame is shown by the refreshes' loop, not at once */
 static int  smooth_motion_on(void);
 static int  smooth_motion_shift(float *sx, float *sy);
-static void smooth_motion_layer_shift(int i, float camX, float camY, float *lx, float *ly);
+static int  smooth_motion_sprites(float camX, float camY);
+static int  smooth_motion_alpha(double *alpha);
 void Platform_ToggleSmoothMotion(void);
 
 Uint64 Platform_NowMs(void);           /* defined below; used by the freshness stamp */
@@ -193,11 +194,11 @@ uint8_t *Platform_HudLayerBuffer(void)
 
 /* Called once per frame before the sprites are drawn. Clears only what was
  * dirtied last frame. */
-static void object_layers_reset(void);
+static void sprite_atlas_reset(void);
 
 void Platform_HudLayerReset(void)
 {
-    object_layers_reset();          /* (smooth motion's layers: the same once a frame) */
+    sprite_atlas_reset();           /* (smooth motion's figures: the same once a frame) */
     if (!s_hud_layer) return;
     if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
         for (int y = s_hud_y0; y < s_hud_y1; y++)
@@ -244,6 +245,8 @@ void Platform_KeepFrameFresh(void)
     extern void Render_KeepScrollSubpixel(void);
     if (s_hud_stamp)
         s_hud_stamp = Platform_NowMs();
+    if (s_atlas.count && s_atlas.stamp)
+        s_atlas.stamp = Platform_NowMs();       /* (smooth motion's figures: the frame's, kept with it) */
     Render_KeepScrollSubpixel();
     ModHooks_FrameKept();               /* (a mod's drawing that keeps the frame's age) */
 }
@@ -258,74 +261,114 @@ static int hud_layer_pending(void)
            s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0;
 }
 
-/* ---- Object layers: smooth motion's (an experiment; the notes before Platform_Present) ----
- * The ball (0) and its shadow (1), each drawn into a layer of its own as the HUD is into its
- * (sprites.c DrawQueuedSprites), with where it is in the world this frame and where it was the
- * frame before: the picture shown for a refresh of the screen has it between the two. */
-enum { kObjLayers = 2 };
+/* ---- The sprite atlas: smooth motion's (an experiment; the notes before Platform_Present) ----
+ * While smooth motion is on, every figure of the match -- players, the ball and its shadow, the
+ * referee, the goals -- is drawn into a cell of this atlas in place of the frame
+ * (sprites.c DrawQueuedSprites, as the HUD is into its layer), in the game's order, with its
+ * place in the world this frame; where it was the frame before is kept by the sprite. The
+ * presenter draws the cells over the frame's picture one by one, each where the figure is at the
+ * refresh the picture is for. A row of the atlas is a row of the frame buffer (_screen_width):
+ * the blit writes to it as it does to the frame. */
+enum { kAtlasSprites = 128 };
 static struct {
-    uint8_t *buf;
-    int      x0, y0, x1, y1;            /* what was drawn, to clear (x1, y1 exclusive) */
-    int32_t  curX, curY, prevX, prevY;  /* the world position, 16.16 */
-    int      drawnX, drawnY;            /* its whole pixels, which the sprite was drawn at */
-    Uint64   stamp, prevStamp;          /* when (ms): a move is two frames one after the other */
-} s_obj[kObjLayers];
+    uint8_t  *buf;
+    int       shelfX, shelfY, shelfH;   /* the next cell: shelves of cells, a pixel apart */
+    int       count, prevCount;
+    uint32_t  serial;
+    Uint64    stamp, prevStamp;         /* when (ms) this frame's figures were drawn, and the last frame's */
+    struct {
+        const void *id;
+        int      cx, cy, w, h;          /* the cell */
+        int      x, y;                  /* where its top left was drawn, on the screen */
+        int32_t  worldX, worldY;        /* its place in the world, 16.16 */
+        int      drawnX, drawnY;        /* ... and that place's whole pixels, which it was drawn at */
+        int32_t  prevX, prevY;          /* its place the frame before */
+        int      moved;                 /* it was there the frame before */
+    } s[kAtlasSprites];
+    struct { const void *id; int32_t x, y; } prev[kAtlasSprites];
+    GpuSprite list[kAtlasSprites];
+} s_atlas;
 
-uint8_t *Platform_ObjectLayerBuffer(int which)
+/* A figure about to be drawn: its cell, as the frame buffer's base to draw it with (the figure's
+ * place on the screen, x, y, taken off: the blit then lands in the cell). NULL: no cell -- smooth
+ * motion is not showing figures, the figure is off the screen, or there is no room. */
+uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t worldX, int32_t worldY,
+                             int drawnX, int drawnY)
 {
-    if (which < 0 || which >= kObjLayers || !smooth_motion_on() || s_smooth_motion != 2)
-        return NULL;        /* (2: with the ball's layers; 1: the camera alone, to compare) */
-    if (!s_obj[which].buf) {
-        s_obj[which].buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
-        s_obj[which].x0 = s_obj[which].y0 = 0x7FFF;
+    if (!smooth_motion_on() || s_smooth_motion != 2 || w <= 0 || h <= 0 || w > _screen_width ||
+        s_atlas.count >= kAtlasSprites)
+        return NULL;        /* (2: with the figures; 1: the camera alone, to compare) */
+    if (x >= _screen_width || y >= _screen_height || x + w <= 0 || y + h <= 0)
+        return NULL;
+    if (!s_atlas.buf) {
+        s_atlas.buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * GPU_SPRITE_ATLAS_H);
+        if (!s_atlas.buf)
+            return NULL;
     }
-    return s_obj[which].buf;
+    if (s_atlas.shelfX + w > _screen_width) {
+        s_atlas.shelfY += s_atlas.shelfH + 1;
+        s_atlas.shelfX = 0;
+        s_atlas.shelfH = 0;
+    }
+    if (s_atlas.shelfY + h > GPU_SPRITE_ATLAS_H)
+        return NULL;
+    {
+        const int i = s_atlas.count++;
+        s_atlas.s[i].id = id;
+        s_atlas.s[i].cx = s_atlas.shelfX;
+        s_atlas.s[i].cy = s_atlas.shelfY;
+        s_atlas.s[i].w = w;
+        s_atlas.s[i].h = h;
+        s_atlas.s[i].x = x;
+        s_atlas.s[i].y = y;
+        s_atlas.s[i].worldX = worldX;
+        s_atlas.s[i].worldY = worldY;
+        s_atlas.s[i].drawnX = drawnX;
+        s_atlas.s[i].drawnY = drawnY;
+        s_atlas.s[i].moved = 0;
+        for (int k = 0; k < s_atlas.prevCount; k++)
+            if (s_atlas.prev[k].id == id) {
+                s_atlas.s[i].prevX = s_atlas.prev[k].x;
+                s_atlas.s[i].prevY = s_atlas.prev[k].y;
+                s_atlas.s[i].moved = 1;
+                break;
+            }
+        s_atlas.shelfX += w + 1;
+        if (h > s_atlas.shelfH)
+            s_atlas.shelfH = h;
+        s_atlas.stamp = Platform_NowMs();
+        return s_atlas.buf + ((intptr_t)s_atlas.s[i].cy - y) * (intptr_t)_screen_width + (s_atlas.s[i].cx - x);
+    }
 }
 
-void Platform_ObjectLayerMark(int which, int x, int y, int w, int h, int32_t worldX, int32_t worldY,
-                              int drawnX, int drawnY)
+/* Once a frame, before the sprites are drawn (Platform_HudLayerReset): the cells cleared, this
+ * frame's figures become the last frame's. */
+static void sprite_atlas_reset(void)
 {
-    if (which < 0 || which >= kObjLayers || !s_obj[which].buf || w <= 0 || h <= 0)
+    if (!s_atlas.buf)
         return;
-    int x0 = x - 1, y0 = y - 1, x1 = x + w + 1, y1 = y + h + 1;
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 > _screen_width) x1 = _screen_width;
-    if (y1 > _screen_height) y1 = _screen_height;
-    if (x0 < s_obj[which].x0) s_obj[which].x0 = x0;
-    if (y0 < s_obj[which].y0) s_obj[which].y0 = y0;
-    if (x1 > s_obj[which].x1) s_obj[which].x1 = x1;
-    if (y1 > s_obj[which].y1) s_obj[which].y1 = y1;
-    s_obj[which].prevX = s_obj[which].curX;
-    s_obj[which].prevY = s_obj[which].curY;
-    s_obj[which].prevStamp = s_obj[which].stamp;
-    s_obj[which].curX = worldX;
-    s_obj[which].curY = worldY;
-    s_obj[which].drawnX = drawnX;
-    s_obj[which].drawnY = drawnY;
-    s_obj[which].stamp = Platform_NowMs();
-}
-
-/* Once a frame, before the sprites are drawn (Platform_HudLayerReset): what the last frame drew, cleared. */
-static void object_layers_reset(void)
-{
-    for (int i = 0; i < kObjLayers; i++) {
-        if (!s_obj[i].buf)
-            continue;
-        if (s_obj[i].x1 > s_obj[i].x0 && s_obj[i].y1 > s_obj[i].y0)
-            for (int y = s_obj[i].y0; y < s_obj[i].y1; y++)
-                SDL_memset(s_obj[i].buf + (size_t)y * _screen_width + s_obj[i].x0, 0,
-                           (size_t)(s_obj[i].x1 - s_obj[i].x0));
-        s_obj[i].x0 = s_obj[i].y0 = 0x7FFF;
-        s_obj[i].x1 = s_obj[i].y1 = 0;
+    if (s_atlas.count) {
+        const int rows = s_atlas.shelfY + s_atlas.shelfH;
+        SDL_memset(s_atlas.buf, 0, (size_t)(rows < GPU_SPRITE_ATLAS_H ? rows : GPU_SPRITE_ATLAS_H) * (size_t)_screen_width);
+        for (int i = 0; i < s_atlas.count; i++) {
+            s_atlas.prev[i].id = s_atlas.s[i].id;
+            s_atlas.prev[i].x = s_atlas.s[i].worldX;
+            s_atlas.prev[i].y = s_atlas.s[i].worldY;
+        }
+        s_atlas.prevCount = s_atlas.count;
+        s_atlas.prevStamp = s_atlas.stamp;
+    } else {
+        s_atlas.prevCount = 0;
     }
+    s_atlas.count = 0;
+    s_atlas.shelfX = s_atlas.shelfY = s_atlas.shelfH = 0;
+    s_atlas.serial++;
 }
 
-/* A layer to show: drawn in this frame (100 ms, as the HUD's). */
-static int object_layer_pending(int i)
+/* Figures to show: drawn in this frame (100 ms, as the HUD's). */
+static int sprite_atlas_pending(void)
 {
-    return s_obj[i].buf && s_obj[i].stamp && !s_cut_on && Platform_NowMs() - s_obj[i].stamp <= 100 &&
-           s_obj[i].x1 > s_obj[i].x0 && s_obj[i].y1 > s_obj[i].y0;
+    return s_atlas.buf && s_atlas.count && s_atlas.stamp && !s_cut_on && Platform_NowMs() - s_atlas.stamp <= 100;
 }
 
 /* ---- Two-pass scaling -----------------------------------------------------
@@ -3222,7 +3265,7 @@ static void draw_overlays(void)
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
-    if (s_smooth_motion) {          /* (the experiment's mark, top left: green the camera and the ball, blue the camera alone, yellow it cannot here) */
+    if (s_smooth_motion) {          /* (the experiment's mark, top left: green the camera and the figures, blue the camera alone, yellow it cannot here) */
         const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
         Gfx_FillRect(&mark, !smooth_motion_on() ? (SDL_Color){ 255, 220, 0, 255 } :
                             s_smooth_motion == 2 ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 0, 160, 255, 255 });
@@ -3320,13 +3363,13 @@ static void render_frame_gpu(int pump_full)
         f.fracX = f.fracY = 0;
     f.subpixel = s_subpixel_scroll;
     f.shiftOn = smooth_motion_shift(&f.shiftX, &f.shiftY);     /* (smooth motion, an experiment) */
-    for (int i = 0; i < kObjLayers; i++) {
-        if (!smooth_motion_on() || !object_layer_pending(i))
-            continue;
-        f.layer[i] = s_obj[i].buf;
+    if (smooth_motion_on() && sprite_atlas_pending()) {
+        f.sprites = s_atlas.buf;
+        f.spritesSerial = s_atlas.serial;
         f.hudPitch = _screen_width;
-        smooth_motion_layer_shift(i, f.shiftOn ? f.shiftX : (float)f.fracX / 65536.0f,
-                                  f.shiftOn ? f.shiftY : (float)f.fracY / 65536.0f, &f.layerX[i], &f.layerY[i]);
+        f.spriteCount = smooth_motion_sprites(f.shiftOn ? f.shiftX : (float)f.fracX / 65536.0f,
+                                              f.shiftOn ? f.shiftY : (float)f.fracY / 65536.0f);
+        f.spriteList = s_atlas.list;
     }
     f.smooth = s_scaling_smooth;
     f.stretch = s_stretch;
@@ -3798,7 +3841,7 @@ void Platform_ToggleSmoothMotion(void)
     /* off -> the camera and the ball (2) -> the camera alone (1, to compare) -> off */
     s_smooth_motion = s_smooth_motion == 0 ? 2 : s_smooth_motion == 2 ? 1 : 0;
     fprintf(stderr, "[render] smooth motion: %s%s\n",
-            s_smooth_motion == 2 ? "on, the camera and the ball" : s_smooth_motion ? "on, the camera alone" : "off",
+            s_smooth_motion == 2 ? "on, the camera and the figures" : s_smooth_motion ? "on, the camera alone" : "off",
             smooth_motion_on() || !s_smooth_motion ? "" : " (not here: Direct3D 11 with subpixel_scroll only)");
 }
 
@@ -3849,20 +3892,30 @@ static int smooth_motion_shift(float *sx, float *sy)
     return 1;
 }
 
-/* An object layer's shift: the picture's (`camX`, `camY`: the camera moves under it), less how far
- * the object is from the whole pixels it was drawn at -- on its way from the last frame's place. */
-static void smooth_motion_layer_shift(int i, float camX, float camY, float *lx, float *ly)
+/* Where each of the frame's figures is shown now: where it was drawn, less the picture's shift
+ * (`camX`, `camY`: the camera moves under it), and on its way from the last frame's place -- from
+ * the whole pixels it was drawn at to where it is by the refresh. A figure that was not there the
+ * frame before, or is more than 24 pixels from where it was, is where the frame has it. */
+static int smooth_motion_sprites(float camX, float camY)
 {
-    double a = 1.0, x = (double)s_obj[i].curX / 65536.0, y = (double)s_obj[i].curY / 65536.0;
-    const double dx = (double)(s_obj[i].curX - s_obj[i].prevX) / 65536.0,
-                 dy = (double)(s_obj[i].curY - s_obj[i].prevY) / 65536.0;
-    if (smooth_motion_alpha(&a) && s_obj[i].prevStamp && s_obj[i].stamp - s_obj[i].prevStamp <= 100 &&
-        dx <= 24.0 && dx >= -24.0 && dy <= 24.0 && dy >= -24.0) {
-        x -= (1.0 - a) * dx;
-        y -= (1.0 - a) * dy;
+    double a = 1.0;
+    const int moving = smooth_motion_alpha(&a) && s_atlas.prevStamp && s_atlas.stamp - s_atlas.prevStamp <= 100;
+    for (int i = 0; i < s_atlas.count; i++) {
+        double x = (double)s_atlas.s[i].worldX / 65536.0, y = (double)s_atlas.s[i].worldY / 65536.0;
+        const double dx = (double)(s_atlas.s[i].worldX - s_atlas.s[i].prevX) / 65536.0,
+                     dy = (double)(s_atlas.s[i].worldY - s_atlas.s[i].prevY) / 65536.0;
+        if (moving && s_atlas.s[i].moved && dx <= 24.0 && dx >= -24.0 && dy <= 24.0 && dy >= -24.0) {
+            x -= (1.0 - a) * dx;
+            y -= (1.0 - a) * dy;
+        }
+        s_atlas.list[i].cx = (int16_t)s_atlas.s[i].cx;
+        s_atlas.list[i].cy = (int16_t)s_atlas.s[i].cy;
+        s_atlas.list[i].w = (int16_t)s_atlas.s[i].w;
+        s_atlas.list[i].h = (int16_t)s_atlas.s[i].h;
+        s_atlas.list[i].x = (float)((double)s_atlas.s[i].x - (double)camX + (x - (double)s_atlas.s[i].drawnX));
+        s_atlas.list[i].y = (float)((double)s_atlas.s[i].y - (double)camY + (y - (double)s_atlas.s[i].drawnY));
     }
-    *lx = camX - (float)(x - (double)s_obj[i].drawnX);
-    *ly = camY - (float)(y - (double)s_obj[i].drawnY);
+    return s_atlas.count;
 }
 
 static void smooth_wait_until(Uint64 t)

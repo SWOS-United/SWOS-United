@@ -30,6 +30,13 @@ void    GpuPresent_Shutdown(void);
 int32_t GpuPresent_Active(void);
 int32_t GpuPresent_Vsync(void);                 /* what the driver gave */
 
+/* A figure in smooth motion's atlas: its cell, and where its top left is shown, in the picture's pixels. */
+enum { GPU_SPRITE_ATLAS_H = 512 };
+typedef struct GpuSprite {
+    int16_t cx, cy, w, h;
+    float   x, y;
+} GpuSprite;
+
 /* One frame of the picture. */
 typedef struct {
     const uint8_t  *index;      /* the 8bpp frame (w x h, `indexPitch` bytes a row), or NULL */
@@ -43,10 +50,13 @@ typedef struct {
     int             subpixel;   /* [video] subpixel_scroll */
     int             shiftOn;    /* smooth motion (an experiment): shiftX, shiftY in place of the remainder -- */
     float           shiftX, shiftY;     /* how far the camera shown is from the one the frame was drawn at, in its pixels */
-    /* smooth motion's object layers (the ball, its shadow): each a picture of its own over the frame's
-     * (w x h, `hudPitch` a row, index 0 clear), shown layerX, layerY of its pixels from where it was drawn */
-    const uint8_t  *layer[2];
-    float           layerX[2], layerY[2];
+    /* smooth motion's sprites (an experiment): the match's figures, each drawn into a cell of an
+     * atlas of its own (w wide, `hudPitch` a row, GPU_SPRITE_ATLAS_H rows, index 0 clear) in place
+     * of the frame, and shown over the picture one by one, in this order */
+    const uint8_t  *sprites;
+    uint32_t        spritesSerial;      /* changes when the atlas does */
+    const struct GpuSprite *spriteList;
+    int             spriteCount;
     int             smooth;     /* [video] scaling = smooth */
     int             stretch;    /* the picture fills the window (widescreen = stretch) */
     /* the menus' true-colour backdrop (Platform_SetMenuBackdrop): drawn covering the window, and

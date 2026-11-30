@@ -49,8 +49,10 @@ static struct {
     sg_sampler    nearest, linear;
     sg_image      index, argb, hudImage, palette;
     sg_view       indexView, argbView, hudView, paletteView;
-    sg_image      layerImage[2];        /* (smooth motion's object layers) */
-    sg_view       layerView[2];
+    sg_image      spritesImage;         /* (smooth motion's atlas) */
+    sg_view       spritesView;
+    uint32_t      spritesSerial;
+    int           spritesUp;
     int           imgW, imgH, imgK;     /* (imgK: the argb image is imgK times the frame, a pixel filter's) */
     uint8_t      *stage;                /* the packed frame / HUD (sokol takes whole images) */
     uint32_t     *palStage;
@@ -428,7 +430,7 @@ static int ensure_images(int w, int h, int k)
         sg_destroy_view(G.indexView); sg_destroy_image(G.index);
         sg_destroy_view(G.argbView);  sg_destroy_image(G.argb);
         sg_destroy_view(G.hudView);   sg_destroy_image(G.hudImage);
-        for (int i = 0; i < 2; i++) { sg_destroy_view(G.layerView[i]); sg_destroy_image(G.layerImage[i]); }
+        sg_destroy_view(G.spritesView); sg_destroy_image(G.spritesImage);
     }
     free(G.stage);
     G.stage = (uint8_t *)malloc((size_t)w * h * 4);
@@ -438,10 +440,9 @@ static int ensure_images(int w, int h, int k)
     G.indexView = make_view(G.index);
     G.argbView = make_view(G.argb);
     G.hudView = make_view(G.hudImage);
-    for (int i = 0; i < 2; i++) {
-        G.layerImage[i] = make_image(w, h, SG_PIXELFORMAT_R8, "layer");
-        G.layerView[i] = make_view(G.layerImage[i]);
-    }
+    G.spritesImage = make_image(w, GPU_SPRITE_ATLAS_H, SG_PIXELFORMAT_R8, "sprites");
+    G.spritesView = make_view(G.spritesImage);
+    G.spritesUp = 0;
     G.imgW = w;
     G.imgH = h;
     G.imgK = k;
@@ -579,9 +580,11 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
         }
         if (f->hud)
             upload_r8(G.hudImage, f->hud, f->hudPitch, f->w, f->h);
-        for (int i = 0; i < 2; i++)
-            if (f->layer[i])
-                upload_r8(G.layerImage[i], f->layer[i], f->hudPitch, f->w, f->h);
+        if (f->sprites && (!G.spritesUp || G.spritesSerial != f->spritesSerial)) {
+            upload_r8(G.spritesImage, f->sprites, f->hudPitch, f->w, GPU_SPRITE_ATLAS_H);
+            G.spritesSerial = f->spritesSerial;
+            G.spritesUp = 1;
+        }
     }
 
     s_clear[0] = clear ? clear[0] / 255.0f : 0.0f;
@@ -724,20 +727,48 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     draw_picture(s_key > 0.0f ? G.hud : G.world, f->argb ? G.argbView : G.indexView, world, n, 0,
                  f->argb != NULL);
     s_texK = 1.0f;
-    for (int i = 0; i < 2; i++) {       /* (smooth motion's object layers: each where it is now) */
-        float lx = f->layerX[i], ly = f->layerY[i];
-        if (!f->layer[i] || f->argb)
-            continue;
-        if (n > 0.0f) {
-            lx = floorf(lx * n + 0.5f) / n;
-            ly = floorf(ly * n + 0.5f) / n;
-        } else {
-            lx = sx >= 2.0f ? floorf(lx * sx + 0.5f) / sx : floorf(lx + 0.5f);
-            ly = sy >= 2.0f ? floorf(ly * sy + 0.5f) / sy : floorf(ly + 0.5f);
+    if (f->sprites && !f->argb && G.spritesUp)      /* (smooth motion's figures, one by one, in the game's order) */
+        for (int i = 0; i < f->spriteCount; i++) {
+            const GpuSprite *sp = &f->spriteList[i];
+            float x = sp->x, y = sp->y;
+            vs_present_params_t vp;
+            fs_present_params_t fp;
+            sg_bindings b;
+            if (n > 0.0f) {
+                x = floorf(x * n + 0.5f) / n;
+                y = floorf(y * n + 0.5f) / n;
+            } else {
+                x = sx >= 2.0f ? floorf(x * sx + 0.5f) / sx : floorf(x + 0.5f);
+                y = sy >= 2.0f ? floorf(y * sy + 0.5f) / sy : floorf(y + 0.5f);
+            }
+            vp.dst[0] = x / (float)f->w * 2.0f - 1.0f;
+            vp.dst[1] = 1.0f - y / (float)f->h * 2.0f;
+            vp.dst[2] = (x + (float)sp->w) / (float)f->w * 2.0f - 1.0f;
+            vp.dst[3] = 1.0f - (y + (float)sp->h) / (float)f->h * 2.0f;
+            if (s_flipDst) {
+                vp.dst[1] = -vp.dst[1];
+                vp.dst[3] = -vp.dst[3];
+            }
+            vp.src[0] = (float)sp->cx;
+            vp.src[1] = (float)sp->cy;
+            vp.src[2] = (float)(sp->cx + sp->w);
+            vp.src[3] = (float)(sp->cy + sp->h);
+            memset(&fp, 0, sizeof fp);
+            fp.size[0] = (float)f->w;
+            fp.size[1] = (float)GPU_SPRITE_ATLAS_H;
+            fp.mode[0] = n;
+            fp.mode[1] = 1.0f;          /* (index 0 clear, as the HUD's) */
+            memset(&b, 0, sizeof b);
+            b.views[VIEW_idx_tex] = G.spritesView;
+            b.views[VIEW_pal_tex] = G.paletteView;
+            b.samplers[SMP_idx_smp] = G.nearest;
+            b.samplers[SMP_pal_smp] = G.nearest;
+            sg_apply_pipeline(G.hud);
+            sg_apply_bindings(&b);
+            sg_apply_uniforms(UB_vs_present_params, &(sg_range){ &vp, sizeof vp });
+            sg_apply_uniforms(UB_fs_present_params, &(sg_range){ &fp, sizeof fp });
+            sg_draw(0, 4, 1);
         }
-        const float at[4] = { lx, ly, lx + (float)f->w, ly + (float)f->h };
-        draw_picture(G.hud, G.layerView[i], at, n, 1, 0);
-    }
     if (f->hud) {
         const float flat[4] = { 0.0f, 0.0f, (float)f->w, (float)f->h };
         draw_picture(G.hud, G.hudView, flat, nHud, 1, 0);

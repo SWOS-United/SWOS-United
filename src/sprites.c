@@ -2084,12 +2084,30 @@ void DarkenRectangle(uint16_t spriteIndex, int16_t x, int16_t y)
  *   +8 = x (int16_t)
  *   +10 = y (int16_t)
  * ================================================================ */
-__attribute__((used, externally_visible))
 /* Lowest z that means "screen-pinned HUD", not a world object. The HUD sprites
  * are assigned 8000/9000/10000+ in game_hud.c and game_state.c; pitch-derived
  * world depths never come near it. */
 #define HUD_LAYER_Z_MIN 8000
 
+#ifdef SWOS_SDL_BUILD
+/* Smooth motion (an experiment): where a figure of the match is drawn in place of the frame -- its
+ * cell in the atlas, as a frame buffer's base with the figure's place on the screen taken off, so
+ * that the blit lands in the cell. NULL: into the frame as ever (smooth motion off, the HUD, the
+ * bench or the statistics up -- they are drawn into the frame after the figures and would be under
+ * them -- or no room). The figure's place in the world goes with it: x, and y less its height. */
+static uint8_t *smooth_cell(const Sprite *spr, const SpriteGraphics *g, int16_t d1, int16_t d2)
+{
+    extern uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h,
+                                        int32_t worldX, int32_t worldY, int drawnX, int drawnY);
+    extern uint16_t _inSubstitutesMenu, _showingUserStats;
+    if (!g || spr->z.s.i >= HUD_LAYER_Z_MIN || _inSubstitutesMenu || _showingUserStats)
+        return NULL;
+    return Platform_SpriteCell(spr, (int)d1 + _menu_draw_x_offset, (int)d2, g->pixWidth, g->nlines,
+                               spr->x.raw, spr->y.raw - spr->z.raw, spr->x.s.i, spr->y.s.i - spr->z.s.i);
+}
+#endif
+
+__attribute__((used, externally_visible))
 void DrawQueuedSprites(void)
 {
     uint8_t *a2 = (uint8_t *)_renderStackPtr;
@@ -2153,7 +2171,18 @@ void DrawQueuedSprites(void)
          * Original asm used address range check (goalie1Sprite..bottomCornerLeftPositions),
          * but sprites moved from asm to C data sections so addresses are no longer contiguous. */
         if (a4->teamNumber == 1 || a4->teamNumber == 2) {
+#ifdef SWOS_SDL_BUILD
+            {   /* (smooth motion: a player into his cell; a mod's drawing over him stays the frame's) */
+                const uintptr_t frame = _frontbufferBasePtr;
+                uint8_t *pc = smooth_cell(a4, a0, d1, d2);
+                if (pc)
+                    _frontbufferBasePtr = (uintptr_t)pc;
+                QueueMaskedSpriteBlitClipped(a0, d1, d2);
+                _frontbufferBasePtr = frame;
+            }
+#else
             QueueMaskedSpriteBlitClipped(a0, d1, d2);
+#endif
             { extern void ModHooks_PlayerDrawn(const Sprite *, const SpriteGraphics *, int16_t, int16_t);
               ModHooks_PlayerDrawn(a4, a0, (int16_t)(d1 + _menu_draw_x_offset), d2); }   /* (the hair mod; where it landed) */
             continue;
@@ -2191,26 +2220,12 @@ void DrawQueuedSprites(void)
         }
 #endif
 #ifdef SWOS_SDL_BUILD
-        /* Smooth motion (an experiment, platform_sdl.c): the ball and its shadow are drawn into a
-         * layer of their own each, as the HUD is, so that the picture shown for a refresh of the
-         * screen can have them where they are by then -- between the last frame's place and this
-         * one's. Off: no layer, drawn into the frame as ever. Where it is written only. */
-        uint8_t *objLayer = NULL;
-        extern Sprite _ballSprite, _ballShadowSprite;
-        if (!hudLayer && (a4 == &_ballSprite || a4 == &_ballShadowSprite)) {
-            extern uint8_t *Platform_ObjectLayerBuffer(int which);
-            extern void     Platform_ObjectLayerMark(int which, int x, int y, int w, int h,
-                                                     int32_t worldX, int32_t worldY, int drawnX, int drawnY);
-            const int which = a4 == &_ballSprite ? 0 : 1;
-            objLayer = Platform_ObjectLayerBuffer(which);
-            if (objLayer) {
-                savedFbBase = _frontbufferBasePtr;
-                _frontbufferBasePtr = (uintptr_t)objLayer;
-                Platform_ObjectLayerMark(which, (int)d1 + _menu_draw_x_offset, (int)d2,
-                                         a0 ? a0->pixWidth : 0, a0 ? a0->nlines : 0,
-                                         a4->x.raw, a4->y.raw - a4->z.raw,
-                                         a4->x.s.i, a4->y.s.i - a4->z.s.i);
-            }
+        /* Smooth motion (an experiment, platform_sdl.c): a figure of the match is drawn into a cell
+         * of its own, as the HUD is into its layer. Where it is written only. */
+        uint8_t *cell = hudLayer ? NULL : smooth_cell(a4, a0, d1, d2);
+        if (cell) {
+            savedFbBase = _frontbufferBasePtr;
+            _frontbufferBasePtr = (uintptr_t)cell;
         }
 #endif
         /* Check sprite save flag: if SPRITE_SAVESPRITE ($48) in the sprite struct */
@@ -2220,7 +2235,7 @@ void DrawQueuedSprites(void)
             DrawSpriteClipped(a0, d1, d2);
         }
 #ifdef SWOS_SDL_BUILD
-        if (hudLayer || objLayer)
+        if (hudLayer || cell)
             _frontbufferBasePtr = savedFbBase;
 #endif
     }
