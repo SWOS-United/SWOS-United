@@ -2100,6 +2100,18 @@ static uint8_t *smooth_cell_sized(const Sprite *spr, const SpriteGraphics *g, in
                                         int32_t worldX, int32_t worldY, int drawnX, int drawnY);
     if (!g || spr->z.s.i >= HUD_LAYER_Z_MIN)
         return NULL;
+    {
+        /* The ball's shadow has whole pixels only (UpdateBall sets it from the ball's, a pixel right
+         * and down on the ground): with its own stale fraction it stood up to a pixel off the ball,
+         * which has the ball's true place -- and that pixel is all of the shadow that shows beside a
+         * ball on the ground. Its place is the ball's, the whole pixels between the two added. */
+        extern Sprite _ballSprite, _ballShadowSprite;
+        if (spr == &_ballShadowSprite)
+            return Platform_SpriteCell(spr, (int)d1 + _menu_draw_x_offset, (int)d2, g->pixWidth + more, g->nlines + more,
+                                       _ballSprite.x.raw + (int32_t)(spr->x.s.i - _ballSprite.x.s.i) * 65536,
+                                       _ballSprite.y.raw + (int32_t)(spr->y.s.i - spr->z.s.i - _ballSprite.y.s.i) * 65536,
+                                       spr->x.s.i, spr->y.s.i - spr->z.s.i);
+    }
     return Platform_SpriteCell(spr, (int)d1 + _menu_draw_x_offset, (int)d2, g->pixWidth + more, g->nlines + more,
                                spr->x.raw, spr->y.raw - spr->z.raw, spr->x.s.i, spr->y.s.i - spr->z.s.i);
 }
