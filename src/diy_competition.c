@@ -18,6 +18,7 @@
 #include "comp_identity.h"
 #include "nat_rank.h"          /* World 2026-27's national ranking: every national match */
 #include "nat_qual.h"
+#include "season_loop.h"
 #include "nat_wcq.h"          /* World 2026-27's Euro qualifying play-off tie */
 #include "nat_comps.h"         /* World 2026-27's 24-team Euro: not the 16-team one's paths */
 #include "league_zones.h"      /* a world career's table zones */
@@ -8337,6 +8338,7 @@ void ShowDIYCupMenuWithParams(uint16_t arg0, uint16_t arg1, uint16_t arg2)
                                   debounce_iters, (unsigned)_fire, (unsigned)_shortFire);
             }
 #endif
+            SeasonLoop_Frame();     /* (held: the loop paused, its caption glowing: season_loop.c) */
         } while (_fire != 0);
         SWOS_AUTOSKIP_LOG("ShowDIYCupMenuWithParams: debounce exited fire=%u", (unsigned)_fire);
     }
@@ -10296,6 +10298,7 @@ void ShowDiyLeaguesTournamentMenu(uint16_t type, uint16_t viewOnly, uint16_t foc
                                   debounce_iters, (unsigned)_fire, (unsigned)_shortFire);
             }
 #endif
+            SeasonLoop_Frame();     /* (held: the loop paused, its caption glowing: season_loop.c) */
         } while (_fire != 0);
         SWOS_AUTOSKIP_LOG("ShowDiyLeaguesTournamentMenu: debounce exited fire=%u", (unsigned)_fire);
     }
