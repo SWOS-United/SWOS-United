@@ -6,7 +6,8 @@
  * own league and group tables (Playa, 2026-11-29; the cells as conti_view.c's classic
  * group tables, after the game's diyLeagueTournamentMenu): an orange head row (the positions shown,
  * CONF., POINTS), a row a team -- its place, its name on red (the career's national team blue, a
- * banned one grey), its confederation and points on grey. 21 teams a page; the red scroll arrows (the
+ * banned one grey), its confederation, points and +/- (since the ranking the career started from)
+ * on grey. 21 teams a page; the red scroll arrows (the
  * game's sprites 183/184) turn the page. The screen opens on the career's team's page. Viewing
  * changes nothing a save holds (NatRank_Snapshot).
  *
@@ -35,12 +36,15 @@ enum { NR_header, NR_exit, NR_scrollUp, NR_scrollDown, NR_tHead, NR_tText, NR_ta
 
 /* The table's geometry: conti_view.c's classic tables' (CG_*), the columns centred on the screen. */
 enum { T_TOP = 20, T_HEAD = 8, T_ROW = 6, T_STEP = 7, kRows = 21 };
-enum { X_PLACE = 31, X_NAME = 50, W_NAME = 120, X_CONF = 171, W_CONF = 60, X_PTS = 232, W_PTS = 56 };
+/* (the name column narrowed for the +/- column: the owner, 2026-11-29; 100 holds the longest name) */
+enum { X_PLACE = 31, X_NAME = 50, W_NAME = 100, X_CONF = 151, W_CONF = 52, X_PTS = 204, W_PTS = 46,
+       X_DIFF = 251, W_DIFF = 46 };
 
 static NatRankEntry s_rank[NATRANK_MAX];
 static char         s_name[NATRANK_MAX][18];
 static char         s_place[NATRANK_MAX][5];
 static char         s_pts[NATRANK_MAX][12];
+static char         s_diff[NATRANK_MAX][12];  /* (+/-: the points since the ranking the career started from) */
 static int32_t      s_n, s_top, s_mine = -1, s_loaded;
 static char         s_head[40];
 
@@ -85,6 +89,13 @@ static void load(void)
         snprintf(s_place[i], sizeof s_place[i], "%d", (int)(i + 1));
         snprintf(s_pts[i], sizeof s_pts[i], "%d.%02d", (int)(s_rank[i].points / 100),
                  (int)(s_rank[i].points % 100));
+        {
+            const int32_t base = NatRank_BasePoints(s_rank[i].team);
+            const int32_t d = base < 0 ? 0 : s_rank[i].points - base;
+            const int32_t ad = d < 0 ? -d : d;
+            snprintf(s_diff[i], sizeof s_diff[i], "%s%d.%02d", d > 0 ? "+" : d < 0 ? "-" : "",
+                     (int)(ad / 100), (int)(ad % 100));
+        }
         if (s_rank[i].team == mine)
             s_mine = i;
     }
@@ -110,7 +121,7 @@ static void natRankingMenu_table(MenuEntry *self)
 {
     (void)self;
     const MenuEntry *th = entry_at(NR_tHead), *tt = entry_at(NR_tText);
-    MenuEntry cell[4];
+    MenuEntry cell[5];
 #define CELL(i, tmpl, cx, cy, cw, ch, text, colour, flags) do { \
         cell[i] = *(tmpl); cell[i].isInvisible = 0; \
         cell[i].x = (int16_t)((tmpl)->x + (cx)); cell[i].y = (int16_t)((tmpl)->y + (cy)); \
@@ -122,7 +133,8 @@ static void natRankingMenu_table(MenuEntry *self)
     CELL(0, th, X_NAME, y, W_NAME, T_HEAD, s_head, 5, 0);
     CELL(1, th, X_CONF, y, W_CONF, T_HEAD, "CONF.", 5, 0);
     CELL(2, th, X_PTS, y, W_PTS, T_HEAD, "POINTS", 5, 0);
-    DrawMultipleItems(3, cell);
+    CELL(3, th, X_DIFF, y, W_DIFF, T_HEAD, "+/-", 5, 0);
+    DrawMultipleItems(4, cell);
     y += T_HEAD + 1;
     for (int32_t i = s_top; i < s_n && i < s_top + kRows; i++, y += T_STEP) {
         const NatRankEntry *e = &s_rank[i];
@@ -132,7 +144,8 @@ static void natRankingMenu_table(MenuEntry *self)
         CELL(1, th, X_NAME, y, W_NAME, T_ROW, s_name[i], colour, 0x8000);
         CELL(2, th, X_CONF, y, W_CONF, T_ROW, e->conf < 6 ? k_conf[e->conf] : "-", 7, 0);
         CELL(3, th, X_PTS, y, W_PTS, T_ROW, s_pts[i], 7, 0);
-        DrawMultipleItems(4, cell);
+        CELL(4, th, X_DIFF, y, W_DIFF, T_ROW, s_diff[i], 7, 0);
+        DrawMultipleItems(5, cell);
     }
 #undef CELL
 }

@@ -54,6 +54,9 @@ int32_t  NatRank_Banned(uint16_t team);
 /* The coached national team's ranking points won (+) or lost (-) in career season `season`
  * (hundredths): the MANAGEMENT RECORD's FIFA RANKING POINT DIFFERENCE. */
 int32_t  NatRank_SeasonDiff(int32_t season);
+/* `team`'s points in the ranking a career starts from (the world's file, else the baked one:
+ * FIFA's of 2026-11-25), hundredths; -1 unranked. FIFA RANKING's +/- column. */
+int32_t  NatRank_BasePoints(uint16_t team);
 
 /* A match between two national teams (both 80..85) has been decided: compId the competition's,
  * shootout 0 none / 1 team1 won it / 2 team2 won it, knockout nonzero in a knockout tie,

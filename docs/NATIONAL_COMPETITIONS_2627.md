@@ -86,7 +86,9 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
   `openswos/natRankingMenu` (`src/nat_rank_view.c`): the ranking as it stands, drawn as SWOS's own
   league tables (the cells of `conti_view.c`'s classic group tables: orange head row, the name on
   red, the career's national team blue, a banned team grey, CONF. and POINTS on grey), 21 a page,
-  the red arrows (sprites 183/184) turn the page; it opens on the coached team's page. Viewing
+  the red arrows (sprites 183/184) turn the page; it opens on the coached team's page. A fourth
+  column "+/-" (2026-11-29, the owner): each team's points now minus the ranking the career started
+  from (`NatRank_BasePoints`: FIFA's of 2026-11-25); the name column narrowed to 100 for it. Viewing
   changes nothing saved (`NatRank_Snapshot`: before the first match, the base). A new entry of a
   compiled menu needs its block in `src/menu_data.c` and `include/menu_data.h` by hand as well as
   the JSON (`scripts/emit_menus.py` fills an existing template), and `_symbols.json` +

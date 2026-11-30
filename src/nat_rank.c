@@ -57,6 +57,18 @@ void NatRank_Reset(void)
         g_natRank.seasonDiff[i] = 0;
 }
 
+static void base_default(void);
+
+int32_t NatRank_BasePoints(uint16_t team)
+{
+    if (!s_baseN)
+        base_default();
+    for (uint16_t i = 0; i < s_baseN; i++)
+        if (s_base[i].team == team)
+            return s_base[i].points;
+    return -1;
+}
+
 int32_t NatRank_SeasonDiff(int32_t season)
 {
     return season >= 0 && season < NATRANK_SEASONS ? g_natRank.seasonDiff[season] : 0;
