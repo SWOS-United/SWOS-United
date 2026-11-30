@@ -60,7 +60,8 @@ TEAM1_GOALS, TEAM2_GOALS = 0x8253B4A0, 0x8253B4A4   # u16
 GAME_STATE, GAME_STATE_PL = 0x824F20F0, 0x824F20EC  # u16
 GAME_TICK = 0x824F1D10                              # u32, counts the match's frames
 RAND_INDEX, RAND_SEED, RAND_KEY = 0x824F12FC, 0x824F12FD, 0x824F11DE    # u8 each
-SELECTED_TEAMS = 0x82509E50                         # 2 x TeamFile (684)
+SELECTED_TEAMS = 0x82509E50                         # 2 x TeamFile (684): a friendly's two
+MATCH_TEAMS = 0x8266B70C                            # 2 x pointer: the TeamFiles the match was given
 PITCH_TYPE = 0x825433C0                             # its low byte (0x825433C1)
 MIN_SUBSTITUTES, MAX_SUBSTITUTES = 0x8253B300, 0x8253B304   # u16: "3 from 5", the friendly's
 PAD_FIRE_COUNTERS = (0x82539C8C, 0x82539C98)        # s16, pad 1 and pad 2 (0x8218D720 reads them)
@@ -230,7 +231,10 @@ def emit(folder, out_path, level, last, args):
     blob = bytearray()
     teams = []
     for i in range(2):
-        a = SELECTED_TEAMS + i * TEAM_FILE - DATA_LO
+        # (a friendly's are the two at SELECTED_TEAMS; a league's or a career's lie elsewhere)
+        a = struct.unpack_from(">I", rec.first, MATCH_TEAMS + 4 * i - DATA_LO)[0] - DATA_LO
+        if not 0 <= a <= len(rec.first) - TEAM_FILE:
+            a = SELECTED_TEAMS + i * TEAM_FILE - DATA_LO
         t = rec.first[a:a + TEAM_FILE]
         teams.append(dict(name=t[5:22].split(b"\0")[0].decode("latin-1"),
                           country_number=t[0], team_ordinal=t[1],
@@ -351,12 +355,22 @@ def emit(folder, out_path, level, last, args):
     # number drawn (the players' form number).
     table = random_table()
     key, first = rec.read(0, RAND_KEY, "u8"), rec.read(0, RAND_SEED, "u8")
+    # The counter is a byte and wraps. A draw AT counter 0 moves the index on and takes a
+    # new key, so a place on the far side of 0 was read with the key before: the table's
+    # at the index before -- or, the counter standing at 0 with nothing drawn there yet
+    # (a career's first match: entering the competition sets counter and index from a
+    # frame count, 0x821ABEE0), with the key as it is.
+    index = rec.read(0, RAND_INDEX, "u8")
     for back in range(1, 256):
         c = (first - back) & 0xFF
-        if (table[c] ^ key) & 0xFF == setup["game_rand_value"] & 0xFF and c < first:
+        if c < first or first == 0:
+            k, i = key, index
+        else:
+            i = (index - 1) & 0xFF
+            k = table[i] if i else 0
+        if (table[c] ^ k) & 0xFF == setup["game_rand_value"] & 0xFF:
             # (one draw earlier still: the chance of a card comes before the form number)
-            setup["rand_before"] = dict(seed=(c - 1) & 0xFF, xor_index=rec.read(0, RAND_INDEX, "u8"),
-                                        xor_key=key)
+            setup["rand_before"] = dict(seed=(c - 1) & 0xFF, xor_index=i, xor_key=k)
             break
     else:
         print("  Rand before the kick-off: not found, the rig keeps its own")

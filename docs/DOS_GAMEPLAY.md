@@ -698,6 +698,20 @@ matches on end in one recording, no card that mattered) agrees through its first
 16557 frames (`--frames 16557`); the converter takes a recording from its first record
 only, so the matches after the first are not played.
 
+### A career's match (2026-11-30)
+
+h7: 17632 frames, a league match of a career (a person against the computer). It agrees
+in every frame; the style did not change for it, the converter did:
+
+- **The teams.** The two TeamFiles at 0x82509E50 are a friendly's. A match is handed two
+  pointers (0x8266B70C, 0x8266B710): in a career the person's team lies in a buffer of
+  its own (0x82500618) and the opponent in the list of the league's teams.
+- **Rand before the kick-off.** Entering a competition (DIY 0x821ABB28, season
+  0x821ABDE8, career 0x821ABEE0) sets Rand's counter and index from a frame count
+  (0x82539C1C). The draws before the kick-off can then lie on the far side of the
+  counter's wrap: read with the key before, or with the key as it is when the counter
+  stands at 0 and nothing was drawn there yet.
+
 ### Before the kick-off (2026-11-30)
 
 Three numbers are drawn before the match begins and the recording starts: the one the
