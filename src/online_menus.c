@@ -409,11 +409,11 @@ static void server_save(void)
  * and there is no onReturn to redo it in. Every assignment here is a pointer
  * store, so doing it each frame costs nothing. */
 /* The two fields are in the field font ("font": "field" in the menu's JSON), which has small
- * letters, and take SWOS 2020's 21 characters (the widest letters apart, the boxes show them
- * whole; 21 of those, their end). A user name is the
+ * letters, and take 22 characters, as a player's name has (SWOS 2020's took 21): the boxes
+ * show them whole, the widest letters apart (22 of those, their end). A user name is the
  * same name whatever its case: it is typed, shown, kept and sent in small letters.
  * A name or password longer than that from before stays what it is (it can only get shorter). */
-enum { kLoginChars = 21 };
+enum { kLoginChars = 22 };
 
 static void name_small(char *s)
 {
