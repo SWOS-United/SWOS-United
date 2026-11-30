@@ -36,6 +36,9 @@ void         GpuNative_Swapchain(sg_swapchain *sc);
 void         GpuNative_FrameEnd(void);
 
 #if defined(SOKOL_D3D11)
+/* Vsync: the wait for the screen's refresh, before the controls are read for the next frame
+ * (src/sokol_impl_d3d11.c's head). Nothing without vsync, or for a frame that was not presented. */
+void         GpuNative_WaitFrame(void);
 /* SWOS_PRESENT_STATS (Direct3D 11): LatencyOn once; InputRead as the controls are read for the
  * frame about to run -- FrameEnd then logs how long that read took to reach the screen. */
 void         GpuNative_LatencyOn(void);

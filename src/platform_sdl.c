@@ -3664,6 +3664,17 @@ static void latency_input_read(void)
 #endif
 }
 
+/* Vsync on Direct3D 11: the wait for the screen's refresh comes here, after the frame was handed
+ * over and before the controls are read for the next -- not inside the present, behind a queue of
+ * frames (src/sokol_impl_d3d11.c's head). */
+static void wait_for_screen(void)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_gpu)
+        GpuNative_WaitFrame();
+#endif
+}
+
 int Platform_Present(void)
 {
     /* Stamp first so the async timer callback sees a recent main-thread
@@ -3775,6 +3786,7 @@ int Platform_Present(void)
      * toggle, a replay at another rate) does not resume against a stale one. */
     if (s_vsync_enabled && s_display_hz > 0 &&
         s_display_hz == Platform_ActivePacingFps()) {
+        wait_for_screen();
         s_next_frame_perf = SDL_GetPerformanceCounter();
         pump_events_any_thread();       /* (after the present's own wait: see below) */
         latency_input_read();
@@ -3818,6 +3830,7 @@ int Platform_Present(void)
      * after its VBlank wait, so a frame sees the stick as it is then (ReportBot 0051:
      * ~40 ms more than a plain SDL game, by a 240 fps camera). Pumped again here, the
      * frame about to run reads what was pressed up to now. */
+    wait_for_screen();
     pump_events_any_thread();
     latency_input_read();
     return _quitToDos ? 1 : 0;

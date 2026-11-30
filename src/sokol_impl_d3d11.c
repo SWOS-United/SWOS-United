@@ -8,6 +8,16 @@
  *   Swapchain           the back buffer's render target view, the buffers resized first when the
  *                       window's client area changed
  *   FrameEnd            Present
+ *   WaitFrame           vsync: the wait for the screen's refresh, BEFORE the controls are read for
+ *                       the next frame. Present with an interval queues frames -- three by default --
+ *                       and holds the game inside Present once the queue is full, so a game that
+ *                       makes frames as fast as the screen shows them (or faster) had every frame
+ *                       wait behind the queue: 83 ms from the controls to the screen where 26 ms is
+ *                       what the window costs anyway (measured: 70 frames a second on a 60 Hz
+ *                       screen). The swapchain is a waitable one holding ONE frame (Windows 8.1):
+ *                       its handle is set when it takes the next frame, and the game waits on that
+ *                       -- then reads the controls, so the frame it makes is the newest there can be.
+ *                       Windows 8 and earlier: the queue of one alone (IDXGIDevice1).
  *   Latency*, InputRead SWOS_PRESENT_STATS: the controls' read to the refresh that showed the frame
  *   Read*               a capture: after sg_commit the back buffer copied into a staging texture
  *                       and mapped (before Present, which discards it)
@@ -26,7 +36,7 @@
 #define COBJMACROS
 #define SOKOL_IMPL
 #include "../third_party/sokol/sokol_gfx.h"
-#include <dxgi1_2.h>
+#include <dxgi1_3.h>
 #include <stdio.h>
 #include <string.h>
 #include <SDL.h>
@@ -42,6 +52,9 @@ static struct {
     ID3D11Device           *dev;
     ID3D11DeviceContext    *ctx;
     IDXGISwapChain1        *sc;
+    HANDLE                  frameWait;      /* (vsync: the swapchain takes a frame -- GpuNative_WaitFrame) */
+    UINT                    scFlags;
+    int32_t                 waitDue, waitOff;
     ID3D11RenderTargetView *rtv;
     UINT                    bw, bh;
     int32_t                 vsync;
@@ -121,7 +134,29 @@ int32_t GpuNative_Init(SDL_Window *window, int32_t vsync, int32_t *vsyncOut, sg_
     desc.Scaling = DXGI_SCALING_STRETCH;
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     desc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
-    if (FAILED(IDXGIFactory2_CreateSwapChainForHwnd(factory, (IUnknown *)D.dev, D.hwnd, &desc, NULL, NULL, &D.sc))) {
+    if (vsync) {        /* (a waitable swapchain, one frame in its queue: the head) */
+        IDXGISwapChain2 *sc2 = NULL;
+        desc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+        if (SUCCEEDED(IDXGIFactory2_CreateSwapChainForHwnd(factory, (IUnknown *)D.dev, D.hwnd, &desc, NULL, NULL, &D.sc)) &&
+            SUCCEEDED(IDXGISwapChain1_QueryInterface(D.sc, &IID_IDXGISwapChain2, (void **)&sc2)) && sc2) {
+            IDXGISwapChain2_SetMaximumFrameLatency(sc2, 1);
+            D.frameWait = IDXGISwapChain2_GetFrameLatencyWaitableObject(sc2);
+            D.scFlags = desc.Flags;
+        }
+        RELEASE(sc2);
+        if (!D.frameWait) {     /* (Windows 8 and earlier: an ordinary swapchain, the device's queue one frame) */
+            IDXGIDevice1 *dev1 = NULL;
+            RELEASE(D.sc);
+            desc.Flags = 0;
+            if (SUCCEEDED(ID3D11Device_QueryInterface(D.dev, &IID_IDXGIDevice1, (void **)&dev1)) && dev1)
+                IDXGIDevice1_SetMaximumFrameLatency(dev1, 1);
+            RELEASE(dev1);
+        }
+        fprintf(stderr, "[gpu] d3d11: vsync with a queue of one frame%s\n",
+                D.frameWait ? ", the game waits for the screen before it reads the controls" : "");
+    }
+    if (!D.sc &&
+        FAILED(IDXGIFactory2_CreateSwapChainForHwnd(factory, (IUnknown *)D.dev, D.hwnd, &desc, NULL, NULL, &D.sc))) {
         fprintf(stderr, "[gpu] d3d11: no swapchain on the window\n");
         RELEASE(dxdev); RELEASE(adapter); RELEASE(factory);
         GpuNative_Shutdown();
@@ -154,6 +189,9 @@ void GpuNative_Shutdown(void)
     }
     RELEASE(D.staging);
     RELEASE(D.rtv);
+    if (D.frameWait)
+        CloseHandle(D.frameWait);
+    D.frameWait = NULL;
     RELEASE(D.sc);
     if (D.ctx)
         ID3D11DeviceContext_ClearState(D.ctx);
@@ -167,7 +205,7 @@ void GpuNative_Swapchain(sg_swapchain *sc)
 {
     if (sc->width > 0 && sc->height > 0 && ((UINT)sc->width != D.bw || (UINT)sc->height != D.bh)) {
         RELEASE(D.rtv);
-        if (SUCCEEDED(IDXGISwapChain1_ResizeBuffers(D.sc, 0, (UINT)sc->width, (UINT)sc->height, DXGI_FORMAT_UNKNOWN, 0))) {
+        if (SUCCEEDED(IDXGISwapChain1_ResizeBuffers(D.sc, 0, (UINT)sc->width, (UINT)sc->height, DXGI_FORMAT_UNKNOWN, D.scFlags))) {
             D.bw = (UINT)sc->width;
             D.bh = (UINT)sc->height;
         }
@@ -189,7 +227,7 @@ static struct {
     UINT     lastShown, lastSyncRefresh;
     LONGLONG lastSync;
     double   period;                    /* a refresh, in clock ticks (measured) */
-    double   sum, lo, hi, psum, phi;
+    double   sum, lo, hi, psum, phi, wsum, whi;
     int      n, presents;
 } L;
 
@@ -252,12 +290,21 @@ static void latency_frame(LONGLONG before, LONGLONG after)
     L.seen = 1;
     if (L.n >= 250) {
         fprintf(stderr, "[present] latency, controls read -> shown: %.1f ms mean, %.1f..%.1f ms (%d frames shown of %d "
-                        "presented; a refresh %.2f ms); Present held the game %.2f ms mean, %.2f ms at most; vsync %s\n",
+                        "presented; a refresh %.2f ms); Present held the game %.2f ms mean, %.2f ms at most, the wait "
+                        "for the screen %.2f ms mean, %.2f ms at most; vsync %s\n",
                 L.sum / L.n, L.lo, L.hi, L.n, L.presents, L.period * ms, L.psum / L.presents, L.phi,
-                D.vsync ? "on" : "off");
-        L.sum = L.psum = L.phi = 0.0;
+                L.wsum / L.presents, L.whi, D.vsync ? "on" : "off");
+        L.sum = L.psum = L.phi = L.wsum = L.whi = 0.0;
         L.n = L.presents = 0;
     }
+}
+
+/* A frame was presented with vsync: the swapchain's handle is set when it takes the next one.
+ * Not while the window shows nothing (minimised, covered: no refresh comes for it). */
+static void present_frame(void)
+{
+    const HRESULT hr = IDXGISwapChain1_Present(D.sc, D.vsync ? 1 : 0, 0);
+    D.waitDue = D.frameWait && D.vsync && hr == S_OK;
 }
 
 void GpuNative_FrameEnd(void)
@@ -265,13 +312,39 @@ void GpuNative_FrameEnd(void)
     if (!D.sc)
         return;
     if (!L.on) {
-        IDXGISwapChain1_Present(D.sc, D.vsync ? 1 : 0, 0);
+        present_frame();
         return;
     }
     {
         const LONGLONG before = qpc();
-        IDXGISwapChain1_Present(D.sc, D.vsync ? 1 : 0, 0);
+        present_frame();
         latency_frame(before, qpc());
+    }
+}
+
+/* Vsync: wait until the swapchain takes the next frame (the head) -- once for each frame presented,
+ * so a frame that was not shown (the frame skip) waits for nothing. A refresh that does not come
+ * within three (the window gone from the screen in a way Present did not say) is not waited for
+ * again for a while: the game's own pace holds then, as without vsync. */
+void GpuNative_WaitFrame(void)
+{
+    if (!D.waitDue)
+        return;
+    D.waitDue = 0;
+    if (D.waitOff > 0) {
+        D.waitOff--;
+        return;
+    }
+    {
+        const LONGLONG before = L.on ? qpc() : 0;
+        if (WaitForSingleObject(D.frameWait, 50) != WAIT_OBJECT_0)
+            D.waitOff = 120;
+        if (L.on) {
+            const double waited = (double)(qpc() - before) * 1000.0 / (double)L.freq;
+            L.wsum += waited;
+            if (waited > L.whi)
+                L.whi = waited;
+        }
     }
 }
 
