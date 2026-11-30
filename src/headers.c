@@ -321,7 +321,10 @@ PlayerHittingStaticHeader(Sprite *player, TeamGeneralInfo *team)
     if (delta == 4)
         goto apply_hit;
 
-    if (delta < 4) {
+    /* The Xbox 360 game (0x821CC148) has reloaded the input direction by now and tests
+     * that, not the difference: an input of up..down-right turns the player clockwise,
+     * the rest counter-clockwise, whichever way is shorter. */
+    if (_gGameplayStyle == GAMEPLAY_XBLA ? team->currentAllowedDirection < 4 : delta < 4) {
         /* bcs: delta < 4 → increment path (turn toward input) */
         inputDir = team->currentAllowedDirection;
         int16_t d = player->direction + 1;

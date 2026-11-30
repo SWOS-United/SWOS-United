@@ -107,6 +107,10 @@ class Recording:
     def pad(self, rec, user):
         return struct.unpack_from(">H", self.f, self.head + rec * self.size + 4 + 12 * user)[0]
 
+    def stick(self, rec, user):
+        """The left stick of the pad state: x, y (up is positive)."""
+        return struct.unpack_from(">hh", self.f, self.head + rec * self.size + 4 + 12 * user + 4)
+
     def first_read(self, addr, fmt):
         return struct.unpack_from(fmt, self.first, addr - DATA_LO)[0]
 
@@ -119,8 +123,24 @@ def random_table():
     return [int(v) & 0xFF for v in body[:body.index("}")].split(",")]
 
 
-def controls(buttons):
-    return sum(bit for mask, bit in PAD_BITS if buttons & mask)
+# The left stick is a direction too, each axis on its own, from about 3/8 of its way
+# (measured on a recording: the step lies between 12734 and 12976; the game takes its
+# dead zone 1029 off first, 0x824A9F2C, and 1029 + 3/8 * (32767 - 1029) is 12931).
+STICK_STEP = 12931
+
+
+def controls(buttons, stick=(0, 0)):
+    bits = sum(bit for mask, bit in PAD_BITS if buttons & mask)
+    x, y = stick
+    if y >= STICK_STEP:
+        bits |= 1
+    if y <= -STICK_STEP:
+        bits |= 2
+    if x <= -STICK_STEP:
+        bits |= 4
+    if x >= STICK_STEP:
+        bits |= 8
+    return bits
 
 
 def pointer_identity(kind, value):
@@ -148,6 +168,8 @@ def source(field):
         return ("pad", 0 if name[1] == "1" else 1)
     if name in ("top_bench_button", "bottom_bench_button"):
         return ("bench", name.split("_")[0] + "_info.player_number")
+    if name == "user_key":
+        return ("key", 0)
     for base, addr, size in ((S.OFF_TOP_INFO, TOP_INFO, 144), (S.OFF_BOTTOM_INFO, BOTTOM_INFO, 144),
                              (S.OFF_TOP_GAME, TOP_GAME, 1704), (S.OFF_BOTTOM_GAME, BOTTOM_GAME, 1704),
                              (S.OFF_TOP_STATS, TOP_STATS, 14), (S.OFF_BOTTOM_STATS, BOTTOM_STATS, 14)):
@@ -186,6 +208,9 @@ def emit(folder, out_path, level, last, args):
             f["cmp"] = "na"                 # not found in the game yet
         if f["name"] == "game_time[0]":
             f["cmp"] = "na"                 # the byte before the three digits is not the clock's
+    if not any(f["name"] == "user_key" for f in schema):
+        # (the schema of this version has no key field; the rig reads one by name)
+        schema.append(dict(name="user_key", type="u8", off=-1, level=0, cmp="in", src=("key", 0)))
     for name, ftype, addr in EXTRA:
         schema.append(dict(name=name, type=ftype, off=-1, level=0, cmp="eq", src=("mem", addr)))
     frame_size = sum(S.TYPE_SIZE[f["type"]] for f in schema)
@@ -278,7 +303,9 @@ def emit(folder, out_path, level, last, args):
     DIRECTION = {0: -1, 1: 0, 9: 1, 8: 2, 10: 3, 2: 4, 6: 5, 4: 6, 5: 7}
 
     def seen_pad(j, user):
-        now, before = rec.pad(j, user), rec.pad(max(j - 1, 0), user)
+        """The control bits the frame of record j saw from the pad of `user`."""
+        now = controls(rec.pad(j, user), rec.stick(j, user))
+        before = controls(rec.pad(max(j - 1, 0), user), rec.stick(max(j - 1, 0), user))
         if now == before:
             return now
         for side in ("top_info", "bottom_info"):
@@ -297,9 +324,19 @@ def emit(folder, out_path, level, last, args):
                 if f["cmp"].startswith("ptr:"):
                     v = pointer_identity(f["cmp"][4:], v & 0xFFFFFFFF)
             elif kind == "pad":
-                v = controls(seen_pad(k + shift, v))
+                v = seen_pad(k + shift, v)
             elif kind == "camera":
                 v = (rec.read(k + shift, v[0], "s16") << 16) | rec.read(k + shift, v[1], "u16")
+            elif kind == "key":
+                # Y shows the statistics, the PC game's 'S'. The key is taken on one frame,
+                # the screen goes up at that frame's end and then holds the next one in a
+                # loop of its own (0x8216F944) until fire -- so the recording has no frame
+                # of the screen itself: the pad is seen with Y before the held frame and
+                # without it after (the button that closed the screen is down by then).
+                # The key goes to the frame before the held one.
+                y = [bool((rec.pad(j, 0) | rec.pad(j, 1)) & 0x8000) for j in (k + shift, k + shift + 1)
+                     if j < rec.count]
+                v = ord("S") if len(y) == 2 and y[0] and not y[1] else 0
             elif kind == "bench":
                 # the bench button of the pad that plays this side now (the sides swap)
                 owner = recorded_at(k + shift, v)

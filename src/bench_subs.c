@@ -898,7 +898,9 @@ static void leaveSubsMenu(void)
     InitCurrentGoalHighlight();
     _benchOff = 1;
     _cameraLeavingSubsTimer = (uint16_t)_gsCameraLeavingSubs;  /* Amiga 50 / DOS 55 */
-    _leavingSubsMenu = 1;
+    /* (The Xbox 360 game, 0x82196E..: the flag is cleared here, so the camera does not
+     * go by the bench's leaving point but straight back to the play.) */
+    _leavingSubsMenu = _gGameplayStyle == GAMEPLAY_XBLA ? 0 : 1;
     CheckIfGoalkeeperClaimedTheBall();
     _bench1Called = 0;
     _bench2Called = 0;

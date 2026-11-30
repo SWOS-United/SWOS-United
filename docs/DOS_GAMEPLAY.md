@@ -595,7 +595,7 @@ whistle). Still muted: the goals' `save_sprite`, `game_time[0]`, the classic cam
 `on_screen` is still taken from the recording; what still reads it in the game: the
 referee (0x821CB970), the camera's look at the goals (0x821982D0) and 0x82198CD8. Not
 covered by a recording yet: a penalty in play, a sending off, a league's or career's
-match, two people. (The computer does not use its bench in practice.)
+match. (The computer does not use its bench in practice.)
 
 ### A person at the pad (2026-11-29)
 
@@ -707,6 +707,32 @@ extra time, the shoot-out) but for the same start-up leftover as h2: the person'
   before the form number, so Rand is set one draw earlier still.
 - **The end of a shoot-out**: the players leave (state 24, then the result), no winner is
   named and state 30 never appears (`goalkeeper.c`).
+
+### Two people (2026-11-30)
+
+h4: 17913 frames, a friendly of two people on two pads, with the stick, the statistics
+screen, the bench called and left by its button, headers from a stand. It agrees in
+every frame. What it showed:
+
+- **A header from a stand, the hit** (0x821CC148): the turn towards the held direction
+  goes clockwise when the *direction held* is up..down-right and counter-clockwise
+  otherwise -- the routine has reloaded the input by then and tests that, not the
+  difference (`PlayerHittingStaticHeader`). One step, a second if that is not it yet.
+- **Leaving the bench by its button** (0x82196E..): the "leaving" flag is cleared, not
+  set, so the camera does not go by the bench's leaving point (`leaveSubsMenu`).
+- **The statistics** (Y; the PC game's 'S'): the key is taken on one frame, the screen
+  goes up at that frame's end and holds the next frame in a loop of its own (0x8216F944)
+  until fire, which sets the fire block. No frame of the screen is in a recording. The
+  game tick runs on meanwhile, as in DOS (`interrupts.c`, `match_step.c`).
+- **The stick**: the left stick is a direction, each axis on its own, from about 3/8 of
+  its way (the step measured between 12734 and 12976; the converter takes 12931).
+- **The rig**: the bench is called on the frame of the press (the one-frame deferral is
+  an estimate for the DOS recordings); the converter gives 'S' on the frame before the
+  held one and reads the stick.
+
+To record two people the runtime must report a second local user: the title does not
+take the second pad otherwise (`REX_EXTRA_LOCAL_USERS=1`, a local change to the SDK's
+xam_user.cpp; `run_rec.ps1 -TwoPads` sets it and `--hid.shared_pads=false`).
 
 Not ported: 0x82164EA8 and the tests the lines make before they draw (0x8266CDE4,
 0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 -- commentary options, most likely). Not
