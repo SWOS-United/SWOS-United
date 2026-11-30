@@ -195,6 +195,7 @@ uint8_t *Platform_HudLayerBuffer(void)
 /* Called once per frame before the sprites are drawn. Clears only what was
  * dirtied last frame. */
 static void sprite_atlas_reset(void);
+static void sprite_atlas_keep(void);
 
 void Platform_HudLayerReset(void)
 {
@@ -245,8 +246,7 @@ void Platform_KeepFrameFresh(void)
     extern void Render_KeepScrollSubpixel(void);
     if (s_hud_stamp)
         s_hud_stamp = Platform_NowMs();
-    if (s_atlas.count && s_atlas.stamp)
-        s_atlas.stamp = Platform_NowMs();       /* (smooth motion's figures: the frame's, kept with it) */
+    sprite_atlas_keep();                /* (smooth motion's figures: the frame's, kept with it) */
     Render_KeepScrollSubpixel();
     ModHooks_FrameKept();               /* (a mod's drawing that keeps the frame's age) */
 }
@@ -363,6 +363,12 @@ static void sprite_atlas_reset(void)
     s_atlas.count = 0;
     s_atlas.shelfX = s_atlas.shelfY = s_atlas.shelfH = 0;
     s_atlas.serial++;
+}
+
+static void sprite_atlas_keep(void)
+{
+    if (s_atlas.count && s_atlas.stamp)
+        s_atlas.stamp = Platform_NowMs();
 }
 
 /* Figures to show: drawn in this frame (100 ms, as the HUD's). */
