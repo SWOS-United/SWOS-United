@@ -13,7 +13,12 @@
  * Places by points, goal difference, goals, then ranking. The best thirds are compared by points,
  * goal difference and goals A GAME (groups of 5 and 6 alike; UEFA drops the matches against the
  * sixth instead). The 8 best play 4 single ties, the best against the worst, at the better's home;
- * a draw is decided on penalties by the expected result. The coach's tie is simulated too, for now.
+ * a draw is decided on penalties by the expected result. The coach's own tie is PLAYED: a single
+ * match with extra time and penalties in slot 4 (as ic2026.c's), the week after the group's last
+ * match; the Euro joins the season once it is decided (NatQual_Step).
+ *
+ * The hub then says how it went, once, as a memo from the president (NatQual_ShowMemo): qualified,
+ * the play-off to play, or out (the season over, or only friendlies left).
  */
 #include "nat_qual.h"
 
@@ -25,6 +30,7 @@
 #include "nat_rank.h"
 #include "random.h"
 #include "world.h"
+#include "career_teams.h"   /* AppendTeamsToSelectionFromTmdOrTeamFile */
 
 #include <string.h>
 #ifdef SWOS_SDL_BUILD
@@ -50,6 +56,15 @@ extern uint8_t *GetCurrentSeasonPointer(void);
 extern void Career_SetCurrentCompetitionSlot(uint8_t *comp, uint16_t slot, uint16_t divisionIndex,
                                              uint16_t hasSelectedTeams);
 extern void Career_LoadCompetitionSlotStateFromBuffer(uint8_t *slot);
+extern void Career_StoreCompetitionSlotStateToBuffer(uint8_t *slot);
+extern void Career_RetireSlotCalendarEntries(uint8_t slot);
+extern void DIY_BuildTeamSelectionPointerCache(void);
+extern void DIY_UpdateCompetitionProgressOrAdvanceSlot(uint8_t *blk);
+extern CompetitionSlotBuffer _diyCompetitionContextBuf;
+extern uint8_t *_diyCompetitionPtr;
+extern uint32_t *_diyCompetitionTablePtr;
+extern uint16_t _competitionSlotUpdatedFlag;
+extern Playoffs _div1Playoffs;
 
 NatQualState g_natQual = { 0xFF };
 
@@ -305,10 +320,201 @@ static void euro_into_season(void)
     Career_LoadCompetitionSlotStateFromBuffer((uint8_t *)&_primaryCompetitionBuf);  /* (as it was) */
 }
 
+/* ---- the notices ---- */
+
+enum { MEMO_NONE, MEMO_IN, MEMO_OUT, MEMO_PLAYOFF };
+
+/* Calendar rows left after the current one: none -- the season is over for the coach. */
+static int32_t rows_left(void)
+{
+    extern uint16_t _teamSelectionKeyCacheCount, _teamSelectionKeyCacheIndex;
+    return _teamSelectionKeyCacheIndex + 1 < _teamSelectionKeyCacheCount;
+}
+
+void NatQual_ShowMemo(void)
+{
+    extern void *_clubMessagesTable[];
+    extern volatile uint16_t _currentMessage;
+    extern uintptr_t _plNameForMessage[];
+    extern void ShowMenu(uint8_t *packedMenu);
+    extern uint8_t _chairmanMemosMenu[];
+    extern TeamFileEx _careerTeam;
+    static char inA[] = "CONGRATULATIONS! %b HAVE QUALIFIED";
+    static char inB[] = "FOR THE EUROPEAN CHAMPIONSHIPS.";
+    static char poA[] = "%b FINISHED AMONG THE BEST THIRDS:";
+    static char poB[] = "ONE PLAY-OFF MATCH FOR A PLACE AT THE EURO.";
+    static char outA[] = "YOU DID NOT QUALIFY FOR THE EUROS.";
+    static char outB[] = "YOUR SEASON IS OVER.";
+    static char outC[] = "ONLY FRIENDLIES ARE LEFT THIS SEASON.";
+    const uint8_t memo = g_natQual.memo;
+    g_natQual.memo = MEMO_NONE;
+    if (memo == MEMO_NONE || !NatQual_EuroSeason())
+        return;
+    char *l1, *l2;
+    switch (memo) {
+    case MEMO_IN:      l1 = inA;  l2 = inB; break;
+    case MEMO_PLAYOFF: l1 = poA;  l2 = poB; break;
+    default:           l1 = outA; l2 = rows_left() ? outC : outB; break;
+    }
+    void *t0 = _clubMessagesTable[0], *t1 = _clubMessagesTable[1];
+    const uintptr_t name = _plNameForMessage[0];
+    const uint16_t msg = _currentMessage;
+    _clubMessagesTable[0] = l1;             /* message 1's two lines ours for this one memo (as */
+    _clubMessagesTable[1] = l2;             /*  world_finance.c's ffp_memo) */
+    _plNameForMessage[0] = (uintptr_t)_careerTeam.team.teamName;
+    _currentMessage = 1;
+    ShowMenu(_chairmanMemosMenu);           /* the memo alone: not ShowChairmanMessage, which plays
+                                             * the PC chairman's scene first (the owner, 2026-11-30) */
+    _clubMessagesTable[0] = t0;
+    _clubMessagesTable[1] = t1;
+    _plNameForMessage[0] = name;
+    _currentMessage = msg;
+}
+
+/* ---- the coach's play-off tie (slot 4, as ic2026.c's) ---- */
+
+static CompetitionCup s_tie;
+static char kTieName0[] = "E.C. QUALIFYING PLAY-OFF", kTieName1[] = "E.C. PLAY-OFF";
+
+static int32_t my_tie(void)                 /* the coach's tie, 0..3; -1 not in the play-off */
+{
+    for (int32_t t = 0; t < NATQ_THIRDS / 2; t++)
+        if (g_natQual.playoff[2 * t] == _selTeamNumber || g_natQual.playoff[2 * t + 1] == _selTeamNumber)
+            return t;
+    return -1;
+}
+
+static void make_tie_record(void)
+{
+    const int32_t t = my_tie();
+    uint8_t *z = (uint8_t *)&s_tie;
+    for (uint32_t i = 0; i < sizeof s_tie; i++)
+        z[i] = 0;
+    if (t < 0)
+        return;
+    s_tie.header.comp = _div1Playoffs.comp;
+    s_tie.header.comp.compId = (uint8_t)COMPID_natQualPlayoff;
+    s_tie.header.comp.teamNumber = -1;
+    s_tie.header.comp.isPlayoff = 0;
+    s_tie.header.comp.reserved1 = 15;
+    s_tie.header.comp.reserved2 = 21;
+    s_tie.header.comp.seedReorderFlag = 1;
+    s_tie.header.comp.beginMonth = (int8_t)g_natQual.tieWeek;
+    s_tie.header.comp.endMonth = (int8_t)g_natQual.tieWeek;
+    s_tie.header.teams = 2;
+    s_tie.header.awayGoalsMode = 0;
+    s_tie.header.subsAndPointsForWin = _div1Playoffs.subsAndMaxSubs;
+    s_tie.header.roundStringBase = 1;
+    s_tie.roundRuleFlags[0] = (int8_t)0x14;    /* (one match; extra time, penalties) */
+    s_tie.name[0] = kTieName0;
+    s_tie.name[1] = kTieName1;
+    s_tie.teamSeedList[0].countryNumber = (uint8_t)(g_natQual.playoff[2 * t] >> 8);     /* (the better */
+    s_tie.teamSeedList[0].teamOrdinal = (uint8_t)g_natQual.playoff[2 * t];              /*  third at home) */
+    s_tie.teamSeedList[1].countryNumber = (uint8_t)(g_natQual.playoff[2 * t + 1] >> 8);
+    s_tie.teamSeedList[1].teamOrdinal = (uint8_t)g_natQual.playoff[2 * t + 1];
+}
+
+static void build_tie(uint16_t week)
+{
+    const int32_t t = my_tie();
+    g_natQual.tie = 1;
+    g_natQual.tieWeek = (uint8_t)week;
+    make_tie_record();
+    _diyCompetitionTablePtr = (uint32_t *)0;
+    Career_RetireSlotCalendarEntries(4);
+    Career_SetCurrentCompetitionSlot((uint8_t *)&s_tie, 4, 0, 0);
+    {
+        uint8_t *ctx = (uint8_t *)&_diyCompetitionContextBuf;
+        uint16_t ids[2];
+        BE_WRITE_U16(&ids[0], g_natQual.playoff[2 * t]);
+        BE_WRITE_U16(&ids[1], g_natQual.playoff[2 * t + 1]);
+        AppendTeamsToSelectionFromTmdOrTeamFile(((DIYCompetitionEx *)ctx)->cupTeamIds, ids, 2);
+        Career_LoadCompetitionSlotStateFromBuffer(ctx);
+        DIY_BuildTeamSelectionPointerCache();
+        DIY_UpdateCompetitionProgressOrAdvanceSlot((uint8_t *)&_diyCompetitionStart);
+        Career_StoreCompetitionSlotStateToBuffer(ctx);
+        _competitionSlotUpdatedFlag = 1;
+        _diyCompetitionContextBuf.tourn.header.slotStateA = _primaryCompetitionBuf.tourn.header.slotStateA;
+        _diyCompetitionContextBuf.tourn.header.slotStateB = _primaryCompetitionBuf.tourn.header.slotStateB;
+        _diyCompetitionContextBuf.tourn.header.slotStateC = _primaryCompetitionBuf.tourn.header.slotStateC;
+    }
+    Career_LoadCompetitionSlotStateFromBuffer((uint8_t *)&_primaryCompetitionBuf);  /* (as it was) */
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-qual] the career's play-off tie: %04X v %04X, week %u (played)\n",
+            (unsigned)g_natQual.playoff[2 * t], (unsigned)g_natQual.playoff[2 * t + 1], (unsigned)week);
+#endif
+}
+
+void NatQual_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
+{
+    const int32_t t = my_tie();
+    if (g_natQual.tie != 1 || t < 0 || (uint8_t)_diyCompetitionStart.base.field_2E != COMPID_natQualPlayoff)
+        return;
+    const uint16_t h = g_natQual.playoff[2 * t], v = g_natQual.playoff[2 * t + 1];
+    if (!((team1 == h && team2 == v) || (team1 == v && team2 == h)))
+        return;
+    const uint16_t w = team2Won ? team2 : team1;
+    g_natQual.euro[20 + t] = w;
+    g_natQual.tie = 2;                      /* (the Euro at the next step: NatQual_Step) */
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-qual] play-off (played): %04X v %04X -> %04X\n", (unsigned)h, (unsigned)v, (unsigned)w);
+#endif
+}
+
+/* After the qualifying is decided -- the coach's tie too -- the Euro drawn and, the coach's team in it,
+ * put in the season; the notice for the hub. */
+static void qualifying_decided(void)
+{
+#ifdef SWOS_SDL_BUILD
+    {   /* SWOS_TEST_EURO_QUALIFY=1 (the career rigs): the coach's team in the 24 whatever its group gave
+         * -- in the last play-off winner's place -- so the Euro's way into the season can be tested */
+        const char *e = getenv("SWOS_TEST_EURO_QUALIFY");
+        if (e && e[0] == '1' && !in_euro())
+            g_natQual.euro[NATQ_EURO - 1] = _selTeamNumber;
+    }
+#endif
+    const int32_t in = in_euro();
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-qual] the career's team %04X %s\n", (unsigned)_selTeamNumber,
+            in ? "qualified: the Euro joins the season" : "did not qualify");
+#endif
+    _qualifyingStage1PendingFlag1 = (uint16_t)in;
+    g_natQual.memo = (uint8_t)(in ? MEMO_IN : MEMO_OUT);
+    if (in && NatComps_FillEuroWith(g_natQual.euro, NATQ_EURO))
+        euro_into_season();
+}
+
+void NatQual_Step(void)
+{
+    if (g_natQual.tie != 2 || !NatQual_EuroSeason())
+        return;
+    g_natQual.tie = 3;
+    qualifying_decided();
+}
+
+int32_t NatQual_InSlot4(void)
+{
+    return _diyCompetitionPtr == (uint8_t *)&s_tie ? (g_natQual.tie == 1 ? 2 : 1) : 0;
+}
+
+void NatQual_RestoreSlot(void)
+{
+    if (g_natQual.tie != 1 || !NatQual_EuroSeason())
+        return;
+    make_tie_record();
+    _diyCompetitionPtr = (uint8_t *)&s_tie;
+    _diyCompetitionTablePtr = (uint32_t *)0;
+}
+
+int32_t NatQual_RoundStringIndex(uint8_t compId)
+{
+    return compId == COMPID_natQualPlayoff ? 8 : -1;     /* (FINAL: one match decides the place) */
+}
+
 void NatQual_CareerGroupEnded(void)
 {
     Row table[NATQ_GROUPS][NATQ_GROUP_MAX], thirds[NATQ_GROUPS];
-    int32_t ne = 0;
+    int32_t ne = 0, mine = -1;
 
     if (!NatQual_EuroSeason() || g_natQual.done ||
         _currentCompetitionPtr != (uint8_t *)_ecQualifyingGroupsTable[g_natQual.mine])
@@ -337,6 +543,22 @@ void NatQual_CareerGroupEnded(void)
                 }
         sort_rows(r, n);
     }
+#ifdef SWOS_SDL_BUILD
+    {   /* SWOS_TEST_EURO_PLAYOFF=1 (the career rigs): the coach's team third in its group, so its
+         * play-off tie is played (with the best thirds below); =2 fourth: out */
+        const char *e = getenv("SWOS_TEST_EURO_PLAYOFF");
+        Row *r = table[g_natQual.mine];
+        const int32_t at = e && e[0] == '2' ? 3 : 2;
+        if (e && (e[0] == '1' || e[0] == '2'))
+            for (int32_t i = 0; i < g_natQual.size[g_natQual.mine]; i++)
+                if (r[i].team == _selTeamNumber && i != at) {
+                    const Row x = r[i];
+                    r[i] = r[at];
+                    r[at] = x;
+                    break;
+                }
+    }
+#endif
     for (int32_t g = 0; g < NATQ_GROUPS; g++) {
         for (int32_t i = 0; i < g_natQual.size[g]; i++)
             for (int32_t k = 0; k < g_natQual.size[g]; k++)
@@ -352,8 +574,24 @@ void NatQual_CareerGroupEnded(void)
             thirds[j] = thirds[j - 1];
             thirds[j - 1] = x;
         }
+#ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_TEST_EURO_PLAYOFF") && getenv("SWOS_TEST_EURO_PLAYOFF")[0] == '1')
+        for (int32_t i = NATQ_THIRDS; i < NATQ_GROUPS; i++)   /* (and among the 8 best) */
+            if (thirds[i].team == _selTeamNumber) {
+                const Row x = thirds[i];
+                thirds[i] = thirds[NATQ_THIRDS - 1];
+                thirds[NATQ_THIRDS - 1] = x;
+            }
+#endif
     for (int32_t t = 0; t < NATQ_THIRDS / 2; t++) {           /* 1-8, 2-7, 3-6, 4-5: the better at home */
         const uint16_t h = thirds[t].team, v = thirds[NATQ_THIRDS - 1 - t].team;
+        g_natQual.playoff[2 * t] = h;
+        g_natQual.playoff[2 * t + 1] = v;
+        if (h == _selTeamNumber || v == _selTeamNumber) {      /* (the coach's: played, slot 4) */
+            mine = t;
+            g_natQual.euro[ne++] = 0;
+            continue;
+        }
         int32_t gh, gv, pens = 0;
         sim_match(h, v, &gh, &gv);
         if (gh == gv) {
@@ -361,22 +599,11 @@ void NatQual_CareerGroupEnded(void)
             pens = (int32_t)below(10000) < we ? 1 : 2;
         }
         NatRank_Result(COMPID_ecQualifyingGroup1, h, v, (uint16_t)gh, (uint16_t)gv, pens, 1, 8);
-        g_natQual.playoff[2 * t] = h;
-        g_natQual.playoff[2 * t + 1] = v;
         g_natQual.playoffGoals[2 * t] = (uint8_t)gh;
         g_natQual.playoffGoals[2 * t + 1] = (uint8_t)gv;
         g_natQual.euro[ne++] = gh > gv || pens == 1 ? h : v;
     }
     g_natQual.done = 1;
-#ifdef SWOS_SDL_BUILD
-    {   /* SWOS_TEST_EURO_QUALIFY=1 (the career rigs): the coach's team in the 24 whatever its group gave
-         * -- in the last play-off winner's place -- so the Euro's way into the season can be tested */
-        const char *e = getenv("SWOS_TEST_EURO_QUALIFY");
-        if (e && e[0] == '1' && !in_euro())
-            g_natQual.euro[NATQ_EURO - 1] = _selTeamNumber;
-    }
-#endif
-    const int32_t in = in_euro();
 #ifdef SWOS_SDL_BUILD
     for (int32_t g = 0; g < NATQ_GROUPS; g++) {
         fprintf(stderr, "[nat-qual] group %d%s:", g + 1, g == g_natQual.mine ? " (played)" : "");
@@ -386,15 +613,20 @@ void NatQual_CareerGroupEnded(void)
         fprintf(stderr, "\n");
     }
     for (int32_t t = 0; t < NATQ_THIRDS / 2; t++)
-        fprintf(stderr, "[nat-qual] play-off: %04X %u-%u %04X -> %04X\n", (unsigned)g_natQual.playoff[2 * t],
-                (unsigned)g_natQual.playoffGoals[2 * t], (unsigned)g_natQual.playoffGoals[2 * t + 1],
-                (unsigned)g_natQual.playoff[2 * t + 1], (unsigned)g_natQual.euro[20 + t]);
-    fprintf(stderr, "[nat-qual] the career's team %04X %s\n", (unsigned)_selTeamNumber,
-            in ? "qualified: the Euro joins the season" : "did not qualify");
+        if (t != mine)
+            fprintf(stderr, "[nat-qual] play-off: %04X %u-%u %04X -> %04X\n", (unsigned)g_natQual.playoff[2 * t],
+                    (unsigned)g_natQual.playoffGoals[2 * t], (unsigned)g_natQual.playoffGoals[2 * t + 1],
+                    (unsigned)g_natQual.playoff[2 * t + 1], (unsigned)g_natQual.euro[20 + t]);
 #endif
-    _qualifyingStage1PendingFlag1 = (uint16_t)in;
-    if (in && NatComps_FillEuroWith(g_natQual.euro, NATQ_EURO))
-        euro_into_season();
+    if (mine >= 0) {                        /* the coach's tie: the week after this match day */
+        extern uint8_t _teamSelectionKeyCache[];
+        extern uint16_t _teamSelectionKeyCacheOffset;
+        const uint8_t key = ((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey;
+        g_natQual.memo = MEMO_PLAYOFF;
+        build_tie((uint16_t)(key + 1));
+        return;
+    }
+    qualifying_decided();
 }
 
 void NatQual_SeasonEndFlags(void)
@@ -403,8 +635,6 @@ void NatQual_SeasonEndFlags(void)
         return;
     if (in_euro())
         _qualifyingStage1PendingFlag1 = 1;
-    else
-        for (int32_t i = 0; i < NATQ_THIRDS; i++)
-            if (g_natQual.playoff[i] == _selTeamNumber)
-                _qualifyingStage2PendingFlag1 = 1;      /* (reached the play-off) */
+    else if (my_tie() >= 0)
+        _qualifyingStage2PendingFlag1 = 1;      /* (reached the play-off) */
 }

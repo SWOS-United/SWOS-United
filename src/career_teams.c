@@ -1876,6 +1876,7 @@ void Career_AdvanceToNextTeamSelectionKeyCacheEntry(void)
         CupD_Step(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
         SuperCup_Step(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
         Ic2026_Step(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
+        NatQual_Step();         /* (World 2026-27: the coach's Euro play-off decided -- the Euro joins) */
         UefaQual_Daily();       /* (a world's: the career club's qualifying tie decided) */
         Conti_Daily();          /* (or its tie in another confederation's cup) */
         WorldPlayoff_Advance(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
@@ -2153,7 +2154,8 @@ void Career_ProcessCurrentCompetitionSlotAfterMatch(void)
         if (!WorldPlayoff_CareerLeagueEnded() &&   /* a world's play-off the club plays (world_playoff.c), */
             !CupD_InSlot4() &&                     /* a Coppa Italia Serie D tie's slot (world_cupd.c), */
             !SuperCup_InSlot4() &&                 /* a Super Cup tie's (world_supercup.c), */
-            !Ic2026_InSlot4())                     /* the 2026 Intercontinental Cup's (ic2026.c) */
+            !Ic2026_InSlot4() &&                   /* the 2026 Intercontinental Cup's (ic2026.c), */
+            !NatQual_InSlot4())                    /* the Euro qualifying play-off's (nat_qual.c) */
             DIY_RebuildCompetitionAndTeamSelectionCaches();
     }
 }
@@ -2279,7 +2281,8 @@ void Career_OpenCompetitionSlotMenuAndApplyChanges(uint16_t d2)
     if (!WorldPlayoff_CareerLeagueEnded() &&    /* a world's play-off the club plays (world_playoff.c), */
         !CupD_InSlot4() &&                      /* a Coppa Italia Serie D tie's slot (world_cupd.c), */
         !SuperCup_InSlot4() &&                  /* a Super Cup tie's (world_supercup.c), */
-        !Ic2026_InSlot4())                      /* the 2026 Intercontinental Cup's (ic2026.c) */
+        !Ic2026_InSlot4() &&                    /* the 2026 Intercontinental Cup's (ic2026.c), */
+        !NatQual_InSlot4())                     /* the Euro qualifying play-off's (nat_qual.c) */
         DIY_RebuildCompetitionAndTeamSelectionCaches();
 }
 

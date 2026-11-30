@@ -7847,6 +7847,9 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         wp_emit_u16(&out, "playoff", g_natQual.playoff, NATQ_THIRDS);
         wp_emit_u8(&out, "playoff_goals", g_natQual.playoffGoals, NATQ_THIRDS);
         wp_emit_u16(&out, "euro", g_natQual.euro, NATQ_EURO);
+        if (g_natQual.tie)                  /* (the coach's play-off tie, played: nat_qual.c) */
+            mjson_printf(json_out_emit, &out, ",%Q:%d,%Q:%d", "tie", (int)g_natQual.tie,
+                         "tie_week", (int)g_natQual.tieWeek);
         json_out_emit("}", 1, &out);
     }
 
@@ -9161,6 +9164,8 @@ static void apply_semantic_load(const char *src, int src_size)
             wp_load_u16(nq, nqlen, "$.playoff", g_natQual.playoff, NATQ_THIRDS);
             wp_load_u8(nq, nqlen, "$.playoff_goals", g_natQual.playoffGoals, NATQ_THIRDS);
             wp_load_u16(nq, nqlen, "$.euro", g_natQual.euro, NATQ_EURO);
+            if (mjson_get_long(nq, nqlen, "$.tie", &v) > 0) g_natQual.tie = (uint8_t)v;
+            if (mjson_get_long(nq, nqlen, "$.tie_week", &v) > 0) g_natQual.tieWeek = (uint8_t)v;
             for (int g = 0; g < NATQ_GROUPS; g++)
                 for (int i = 0; i < NATQ_GROUP_MAX; i++) {
                     g_natQual.team[g][i] = qt[g * NATQ_GROUP_MAX + i];

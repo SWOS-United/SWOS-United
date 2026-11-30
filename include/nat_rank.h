@@ -52,7 +52,7 @@ int32_t  NatRank_Position(uint16_t team);          /* 1 = best; 0 unranked */
 int32_t  NatRank_Banned(uint16_t team);
 
 /* The coached national team's ranking points won (+) or lost (-) in career season `season`
- * (hundredths): the MANAGEMENT RECORD's FIFA RANKING POINT DIFFERENCE. */
+ * (hundredths): the MANAGEMENT RECORD's FIFA RANKING (+/-X.XX). */
 int32_t  NatRank_SeasonDiff(int32_t season);
 /* `team`'s points in the ranking a career starts from (the world's file, else the baked one:
  * FIFA's of 2026-11-25), hundredths; -1 unranked. FIFA RANKING's +/- column. */

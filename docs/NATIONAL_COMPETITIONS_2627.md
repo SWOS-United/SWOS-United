@@ -117,14 +117,40 @@ qualifying group first and the Euro in the SAME season (the owner's decision).
   The 10 winners and 10 runners-up qualify; the thirds are compared by points, goal difference and
   goals A GAME (UEFA instead drops the matches against the sixth); the 8 best play 4 single ties,
   1-8, 2-7, 3-6, 4-5 at the better's home, a draw decided on penalties by the expected result.
-  **The coach's play-off tie is simulated too, for now** (next: played).
+  **The coach's own play-off tie is PLAYED** (2026-11-30, the owner): a single match with extra
+  time and penalties, E.C. QUALIFYING PLAY-OFF / FINAL, in slot 4 the week after the group's last
+  match (`build_tie`, made as ic2026.c's tie: `COMPID_natQualPlayoff` 251). Its result
+  (`NatQual_TieDecided`, beside `Ic2026_TieDecided`) completes the 24; the Euro is put in the
+  season at the next calendar step (`NatQual_Step`, in `Career_AdvanceToNextTeamSelectionKeyCacheEntry`),
+  never inside the cup's own processing. The ranking counts it as a qualifier (weight 25). Saved:
+  `national_qualifying.tie` / `tie_week` (only when there is one), the tie back in slot 4 on load
+  (`NatQual_RestoreSlot`). The slot-4 rebuild after a league's end skips it (`NatQual_InSlot4`).
 - **The Euro**: the 24 drawn by pots (`NatComps_FillEuroWith`) and, when the coach's team is in
   it, put in the season's third slot (`Career_SetCurrentCompetitionSlot(..., 2, ...)`; the pick list
   gets it too, so a save keeps it). Not qualified: the season goes on with its friendlies.
+- **Shown at once** (2026-11-30, the owner: the Euro's fixtures came up only after NEXT MATCH had
+  thrown the coach into it): back at the hub after the last qualifier, its list runs on into the
+  Euro's matches -- the list's length (`_teamSelectionKeyCache_ListCount`) was set only when the
+  screen opened, so a contest that joined the season during the match was cut off; PlayMatch and
+  NextMatch now take the calendar's length as they come back (menus.c). And a memo from the
+  president says how it went, once (`NatQual_ShowMemo`: the chairman memos menu alone, not
+  `ShowChairmanMessage`, which plays a mod's PC chairman scene first -- the owner, 2026-11-30): "CONGRATULATIONS! <TEAM> HAVE QUALIFIED / FOR THE EUROPEAN
+  CHAMPIONSHIPS.", "<TEAM> FINISHED AMONG THE BEST THIRDS: / ONE PLAY-OFF MATCH FOR A PLACE AT THE
+  EURO.", or "YOU DID NOT QUALIFY FOR THE EUROS. / YOUR SEASON IS OVER." (ONLY FRIENDLIES ARE LEFT
+  THIS SEASON when some are).
 - **Flags**: `_qualifyingStage1PendingFlag1` the team in the Euro, `...Stage2...Flag1` it reached
   the play-off (`NatQual_SeasonEndFlags`): MANAGEMENT RECORD's (QUALIFIED) / (NOT QUALIFIED).
 - Saved: `national_qualifying` (the season, the draw, the places, the play-off, the 24).
 - `SWOS_TEST_EURO_QUALIFY=1` (SDL, the rigs): the coach's team in the 24 whatever its group gave.
+  `SWOS_TEST_EURO_PLAYOFF=1`: the coach's team third in its group and among the 8 best thirds (its
+  tie played); `=2` fourth (out). `SWOS_GOLDEN_SHOT_MEMO=1` (the autopilot): a screenshot of each memo.
+- Checked 2026-11-30 from a Germany career saved before its last qualifier (GERJOB.CAR's, 2031/32):
+  qualified -- the memo, then the hub with BELGIUM V GERMANY, TURKEY V GERMANY, GERMANY V GEORGIA and
+  PLAY MATCH; the play-off -- its memo, the hub's E.C. PLAY-OFF row GERMANY V ROMANIA, the tie played,
+  then the Euro and the qualified memo; a save made with the tie to play, loaded: the tie back in
+  slot 4, played, the Euro joined; out -- the memo, the season over. (The autopilot simulates its own
+  team's matches as the computer's, so its hub rows only get their teams when the team is the
+  player's, as in a game.)
 - Checked from `ENGJOB.CAR` (England's coach from 2027/28): 54 teams drawn, England's group of 6
   played (10 matches), the rest simulated, the play-off; England 4th, not qualified, friendlies on;
   with the test switch the Euro joined the season and played its 51 matches, and the record reads
@@ -276,12 +302,15 @@ Progress:
   more than five, once itself). Matched by name, not by `namePtr` (a loaded career's is a copy in
   the save's string pool, so the pointer test never held after a load).
 - **MANAGEMENT RECORD of a national season** (2026-11-29, the owner): no FRIENDLY line
-  (`RenderCompLine_Internal`, statistics.c), and a yellow "FIFA RANKING POINT DIFFERENCE +X.XX / -X.XX"
-  right over CAREER TOTAL (entry 23, appended to `_managementRecordMenu`: JSON, template, struct) --
-  the coached team's points won or lost that season, summed in `NatRank_Result` into
-  `g_natRank.seasonDiff[season]` and saved as `national_ranking.season_diff` (signed hundredths; an
-  older save: none, so 0). Over it, "CURRENT FIFA RANKING: <place> (<points>)" (entry 24): the
-  season's national team in the ranking as it stands now, from a copy (`NatRank_Snapshot`). World
+  (`RenderCompLine_Internal`, statistics.c), and three yellow rows, labels in one column and
+  their values aligned in the next (the owner, 2026-11-30): "FIFA RANKING: 2nd", "CURRENT POINTS:
+  1368.10", "SEASONAL PROGRESS: +4.91" (entries 23-25 the labels, 26-28 the values, appended to
+  `_managementRecordMenu`: JSON, template, struct), the block centred across the record and between
+  the last top-scorer line and CAREER TOTAL (`FifaRankingLines_Place`). The place and points are the ranking as it stands
+  now, from a copy (`NatRank_Snapshot`); the difference is the coached team's points won or lost that
+  season, summed in `NatRank_Result` into `g_natRank.seasonDiff[season]` and saved as
+  `national_ranking.season_diff` (signed hundredths; an older save: none, so 0). A team not in the
+  ranking shows the SEASONAL PROGRESS row alone. World
   2026-27 national seasons only.
 - **The friendlies league's own fixtures are never shown** (2026-11-29, the owner: MEXICO v SPAIN came
   up on NEXT MATCH after England's friendly): `natFriendlyCpuFixtures` (`diy_competition.c`) plays

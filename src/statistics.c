@@ -2283,6 +2283,91 @@ do_print:
  * Called as a menu beforeDraw callback.
  * ================================================================ */
 __attribute__((used, externally_visible))
+/* The MANAGEMENT RECORD's FIFA RANKING lines' text, by hand (the Amiga has no snprintf). */
+static int32_t fifa_append(char *s, int32_t k, const char *t)
+{
+    while (*t)
+        s[k++] = *t++;
+    return k;
+}
+
+static int32_t fifa_append_num(char *s, int32_t k, uint32_t v)
+{
+    char digits[12];
+    int32_t nd = 0;
+    do {
+        digits[nd++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v);
+    while (nd)
+        s[k++] = digits[--nd];
+    return k;
+}
+
+/* <whole>.<hh> of a value in hundredths; signed: a + or - always in front */
+static int32_t fifa_append_hundredths(char *s, int32_t k, int32_t v, int32_t sign)
+{
+    const uint32_t a = (uint32_t)(v < 0 ? -v : v);
+    if (sign)
+        s[k++] = v < 0 ? '-' : '+';
+    k = fifa_append_num(s, k, a / 100);
+    s[k++] = '.';
+    s[k++] = (char)('0' + (a % 100) / 10);
+    s[k++] = (char)('0' + a % 10);
+    return k;
+}
+
+/* "1st", "2nd", "3rd", "4th" ... "11th", "12th", "13th", "21st" */
+static int32_t fifa_append_ordinal(char *s, int32_t k, uint32_t v)
+{
+    static const char kSuffix[4][3] = { "th", "st", "nd", "rd" };
+    const uint32_t t = v % 10;
+    k = fifa_append_num(s, k, v);
+    return fifa_append(s, k, kSuffix[(v % 100) / 10 == 1 || t > 3 ? 0 : t]);
+}
+
+/* The FIFA RANKING rows (labels 23-25, values 26-28; a hidden label's row is left out): one block,
+ * the labels left-aligned in a column, the values left-aligned in the next, centred across the
+ * record and between the last top-scorer line and CAREER TOTAL (entry 15). */
+enum { FIFA_LABEL = 23, FIFA_VALUE = 26, FIFA_ROWS = 3, FIFA_ROW_H = 9, FIFA_GAP = 6 };
+
+static void FifaRankingLines_Place(void)
+{
+    extern uint16_t GetTextWidth(uint8_t *text, uint8_t *charsTable);
+    extern void *_charTables[];
+    const Menu *m = (const Menu *)_currentMenu;
+    int32_t r, n = 0, labelW = 0, valueW = 0, x, y, top, bottom;
+    if (m->numEntries <= FIFA_VALUE + FIFA_ROWS - 1)
+        return;
+    for (r = 0; r < FIFA_ROWS; r++) {
+        const MenuEntry *l = &_menuEntries[FIFA_LABEL + r], *v = &_menuEntries[FIFA_VALUE + r];
+        if (l->isInvisible)
+            continue;
+        const int32_t lw = GetTextWidth((uint8_t *)l->fg, (uint8_t *)_charTables[0]);
+        const int32_t vw = GetTextWidth((uint8_t *)v->fg, (uint8_t *)_charTables[0]);
+        if (lw > labelW) labelW = lw;
+        if (vw > valueW) valueW = vw;
+        n++;
+    }
+    if (!n)
+        return;
+    x = _menuEntries[12].x + (_menuEntries[12].dwWidth - (labelW + FIFA_GAP + valueW)) / 2;
+    top = _menuEntries[_menuEntries[14].isInvisible ? 13 : 14].y;
+    bottom = _menuEntries[15].y;
+    y = (top + bottom) / 2 - (FIFA_ROW_H * (n - 1)) / 2;
+    for (r = 0; r < FIFA_ROWS; r++) {
+        MenuEntry *l = &_menuEntries[FIFA_LABEL + r], *v = &_menuEntries[FIFA_VALUE + r];
+        if (l->isInvisible)
+            continue;
+        l->x = (int16_t)x;
+        l->dwWidth = (uint16_t)labelW;
+        v->x = (int16_t)(x + labelW + FIFA_GAP);
+        v->dwWidth = (uint16_t)valueW;
+        l->y = v->y = (int16_t)y;
+        y += FIFA_ROW_H;
+    }
+}
+
 void FillManagementRecordInfo(void)
 {
     SeasonInformations *si;
@@ -2476,84 +2561,45 @@ void FillManagementRecordInfo(void)
 
     d5 += 13 - sq[5];
 
-    /* --- FIFA RANKING POINT DIFFERENCE (entry 23, appended): a World 2026-27 national season's,
-     *     yellow, right over CAREER TOTAL (the owner, 2026-11-29) --- */
+    /* --- FIFA RANKING (entries 23-28, appended): a World 2026-27 national season's, yellow, three
+     *     rows (the owner, 2026-11-30):
+     *         FIFA RANKING:       <place, 1st 2nd ...>
+     *         CURRENT POINTS:     <points>
+     *         SEASONAL PROGRESS:  <+/-the season's change>
+     *     the values aligned under each other; the ranking as it stands now (from a copy: looking
+     *     changes nothing a save holds, NatRank_Snapshot). A team not in the ranking has only the
+     *     last row. Placed at the end (FifaRankingLines_Place). --- */
     {
         const Menu *m = (const Menu *)_currentMenu;
-        if (m->numEntries > 23) {
-            MenuEntry *fr = &_menuEntries[23];
-            fr->isInvisible = 1;
+        if (m->numEntries > FIFA_VALUE + FIFA_ROWS - 1) {
+            static char s_place[16], s_points[16], s_diff[16];
+            static char kLabel[FIFA_ROWS][20] = { "FIFA RANKING:", "CURRENT POINTS:", "SEASONAL PROGRESS:" };
+            char *values[FIFA_ROWS] = { s_place, s_points, s_diff };
+            int32_t r, shown = 0;
             if (NatComps_On() && (si->clubNo >> 8) >= 80 && (si->clubNo >> 8) <= 85) {
-                static char s_frDiff[48];
-                const int32_t d = NatRank_SeasonDiff((int32_t)_currentSeasonNumber);
-                uint32_t ad = (uint32_t)(d < 0 ? -d : d), whole = ad / 100, k = 0;
-                char digits[12];
-                int32_t nd = 0;
-                const char *head = "FIFA RANKING POINT DIFFERENCE ";
-                while (*head)
-                    s_frDiff[k++] = *head++;
-                s_frDiff[k++] = d < 0 ? '-' : '+';
-                do {                    /* (by hand: the Amiga has no snprintf) */
-                    digits[nd++] = (char)('0' + whole % 10);
-                    whole /= 10;
-                } while (whole);
-                while (nd)
-                    s_frDiff[k++] = digits[--nd];
-                s_frDiff[k++] = '.';
-                s_frDiff[k++] = (char)('0' + (ad % 100) / 10);
-                s_frDiff[k++] = (char)('0' + ad % 10);
-                s_frDiff[k] = 0;
-                fr->fg = (uintptr_t)s_frDiff;
-                fr->x = _menuEntries[12].x;     /* (the full-width lines', as the top scorer's) */
-                fr->dwWidth = _menuEntries[12].dwWidth;
-                fr->y = (int16_t)(_menuEntries[15].y - 12);
-                fr->stringFlags = (uint16_t)((fr->stringFlags & 0xFFF0) | 15);    /* (yellow) */
-                fr->isInvisible = 0;
-            }
-        }
-        /* CURRENT FIFA RANKING: <place> (<points>) -- the season's national team in the ranking as it
-         * stands now, one line over the difference (entry 24; the owner, 2026-11-29). From a copy:
-         * looking changes nothing a save holds (NatRank_Snapshot). */
-        if (m->numEntries > 24) {
-            MenuEntry *cr = &_menuEntries[24];
-            cr->isInvisible = 1;
-            if (!_menuEntries[23].isInvisible) {
                 static NatRankEntry s_snap[NATRANK_MAX];
-                static char s_cur[48];
                 const int32_t n = NatRank_Snapshot(s_snap);
-                for (int32_t i = 0; i < n; i++) {
-                    if (s_snap[i].team != si->clubNo)
-                        continue;
-                    const uint32_t pts = (uint32_t)(s_snap[i].points < 0 ? 0 : s_snap[i].points);
-                    uint32_t v, k = 0;
-                    char digits[12];
-                    int32_t nd;
-                    const char *head = "CURRENT FIFA RANKING: ";
-                    while (*head)
-                        s_cur[k++] = *head++;
-                    for (v = (uint32_t)(i + 1), nd = 0; nd == 0 || v; v /= 10)     /* (by hand: no snprintf) */
-                        digits[nd++] = (char)('0' + v % 10);
-                    while (nd)
-                        s_cur[k++] = digits[--nd];
-                    s_cur[k++] = ' ';
-                    s_cur[k++] = '(';
-                    for (v = pts / 100, nd = 0; nd == 0 || v; v /= 10)
-                        digits[nd++] = (char)('0' + v % 10);
-                    while (nd)
-                        s_cur[k++] = digits[--nd];
-                    s_cur[k++] = '.';
-                    s_cur[k++] = (char)('0' + (pts % 100) / 10);
-                    s_cur[k++] = (char)('0' + pts % 10);
-                    s_cur[k++] = ')';
-                    s_cur[k] = 0;
-                    cr->fg = (uintptr_t)s_cur;
-                    cr->x = _menuEntries[23].x;
-                    cr->dwWidth = _menuEntries[23].dwWidth;
-                    cr->y = (int16_t)(_menuEntries[23].y - 10);
-                    cr->stringFlags = (uint16_t)((cr->stringFlags & 0xFFF0) | 15);    /* (yellow) */
-                    cr->isInvisible = 0;
-                    break;
+                int32_t i;
+                for (i = 0; i < n && s_snap[i].team != si->clubNo; i++)
+                    ;
+                if (i < n) {
+                    s_place[fifa_append_ordinal(s_place, 0, (uint32_t)(i + 1))] = 0;
+                    s_points[fifa_append_hundredths(s_points, 0,
+                                                    s_snap[i].points < 0 ? 0 : s_snap[i].points, 0)] = 0;
+                    shown = 7;
+                } else {
+                    shown = 4;
                 }
+                s_diff[fifa_append_hundredths(s_diff, 0,
+                                              NatRank_SeasonDiff((int32_t)_currentSeasonNumber), 1)] = 0;
+            }
+            for (r = 0; r < FIFA_ROWS; r++) {
+                MenuEntry *l = &_menuEntries[FIFA_LABEL + r], *v = &_menuEntries[FIFA_VALUE + r];
+                l->isInvisible = v->isInvisible = (uint16_t)!(shown >> r & 1);
+                l->fg = (uintptr_t)kLabel[r];
+                v->fg = (uintptr_t)values[r];
+                l->stringFlags = (uint16_t)((l->stringFlags & 0x0FF0) | 0x8000 | 15);  /* (yellow) */
+                v->stringFlags = (uint16_t)((v->stringFlags & 0x0FF0) | 0x8000 | 15);
             }
         }
     }
@@ -2634,4 +2680,6 @@ void FillManagementRecordInfo(void)
      * flags -- a title won after the league -- shows trophies too) */
     for (int32_t i = 0; i < TROPHY_SLOTS; i++)
         _menuEntries[17 + i].y = d5;
+
+    FifaRankingLines_Place();
 }

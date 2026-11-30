@@ -25,7 +25,12 @@ typedef struct NatQualState {
     uint8_t  place[NATQ_GROUPS][NATQ_GROUP_MAX];  /* once done: each team's final place, 1 = first */
     uint16_t playoff[NATQ_THIRDS];          /* once done: the play-off's ties, 0-1, 2-3, ...: home first */
     uint8_t  playoffGoals[NATQ_THIRDS];
-    uint16_t euro[NATQ_EURO];               /* once done: the 24, in the order they qualified */
+    uint16_t euro[NATQ_EURO];               /* once done: the 24, in the order they qualified (the
+                                             * coach's play-off tie's place 0 until it is played) */
+    uint8_t  tie;                           /* the coach's play-off tie: 0 none, 1 in slot 4 to play,
+                                             * 2 played (the Euro still to put in the season), 3 over */
+    uint8_t  tieWeek;                       /* its week (the calendar's key) */
+    uint8_t  memo;                          /* a notice for the hub (NatQual_ShowMemo; not saved) */
 } NatQualState;
 
 extern NatQualState g_natQual;             /* the career's (saved) */
@@ -44,5 +49,20 @@ void    NatQual_PickList(void);
 void    NatQual_CareerGroupEnded(void);
 /* The season's end (UpdateBoardConfidenceModifiers): the coach's qualification flags. */
 void    NatQual_SeasonEndFlags(void);
+
+/* The coach's play-off tie (a best third), played in slot 4 as a single match with extra time and
+ * penalties (as ic2026.c's): decided (diy_competition.c, beside Ic2026_TieDecided); the Euro put in
+ * the season at the next calendar step (NatQual_Step, career_teams.c), never inside the cup's own
+ * processing; 2 its tie under way, 1 decided and still in the slot, 0 not ours (the rebuilds'
+ * guards); a loaded career's tie back in slot 4; its round's name (world_cups.c). */
+void    NatQual_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won);
+void    NatQual_Step(void);
+int32_t NatQual_InSlot4(void);
+void    NatQual_RestoreSlot(void);
+int32_t NatQual_RoundStringIndex(uint8_t compId);
+
+/* The hub, back from a match (menus.c): the qualifying's notice, once -- qualified, the play-off to
+ * play, or out -- as a memo from the president. */
+void    NatQual_ShowMemo(void);
 
 #endif

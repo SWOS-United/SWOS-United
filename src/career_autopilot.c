@@ -823,6 +823,35 @@ static int32_t national_callups(void)
     return added > 0;
 }
 
+/* Test (SWOS_GOLDEN_SHOT_MEMO=1): a screenshot of every memo from the chairman or the president (the
+ * Euro qualifying's notices: nat_qual.c), drawn first. 1: this tick was the test's. */
+static int32_t memo_shot(const Menu *menu)
+{
+    extern void ChairmanMemosInit(void);
+    static int32_t on = -1, wait;
+    static const void *shot;
+    if (on < 0)
+        on = getenv("SWOS_GOLDEN_SHOT_MEMO") != NULL;
+    if (!on)
+        return 0;
+    if (menu->onInit != ChairmanMemosInit) {
+        shot = 0;                   /* (the next memo: its own) */
+        return 0;
+    }
+    if (!shot) {
+        shot = menu;
+        wait = 3;
+        return 1;
+    }
+    if (wait == 0)
+        return 0;                   /* (taken: CONTINUE) */
+    if (--wait == 0) {
+        Platform_RequestScreenshot();
+        say("[golden] memo screenshot\n");
+    }
+    return 1;
+}
+
 void CareerAutopilot_Tick(void)
 {
     const Menu *menu;
@@ -955,6 +984,8 @@ void CareerAutopilot_Tick(void)
                 static int32_t midPasses, midDone;
                 if (mid == (const char *)1)
                     mid = getenv("SWOS_GOLDEN_SAVE_MID");
+                if (mid && !midDone && strchr(mid, ':') && (int32_t)_currentSeasonShowing == atoi(mid))
+                    SWOS_DBG("[golden] season %u hub pass %d\n", (unsigned)_currentSeasonShowing, (int)midPasses + 1);
                 if (mid && !midDone && strchr(mid, ':') && (int32_t)_currentSeasonShowing == atoi(mid) &&
                     ++midPasses == atoi(strchr(mid, ':') + 1)) {
                     midDone = 1;
@@ -1123,6 +1154,8 @@ void CareerAutopilot_Tick(void)
         }
         _pl1Fire = 1;
     }
+    else if (memo_shot(menu))           /* (test: SWOS_GOLDEN_SHOT_MEMO) */
+        return;
     else
         _shortFire = 1;
 }

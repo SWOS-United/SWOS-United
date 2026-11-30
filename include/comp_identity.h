@@ -98,7 +98,8 @@ enum CompId {
      * (conti_season.c: one id, its cup saved beside it), the state championship (states.c).
      * 244..246 are the USA's, Argentina's and Brazil's cups; 248 a world's group contest
      * (world_playoff.c, the Poule Scudetto); 249 a Super Cup's tie (world_supercup.c);
-     * 250..255 are left. */
+     * 250 the 2026 Intercontinental Cup's tie (ic2026.c), 251 the Euro qualifying play-off
+     * tie (nat_qual.c); 252..255 are left. */
     COMPID_uefaTieChampionsLeague            = 239,
     COMPID_uefaTieEuropaLeague               = 240,
     COMPID_uefaTieConferenceLeague           = 241,
@@ -113,6 +114,8 @@ enum CompId {
     COMPID_ic2026                            = 250,     /* (World 2026-27's first season: the real 2026 FIFA
                                                          * Intercontinental Cup's tie of the career club, slot 4:
                                                          * ic2026.c) */
+    COMPID_natQualPlayoff                    = 251,     /* (World 2026-27's Euro qualifying: the national
+                                                         * coach's play-off tie, slot 4: nat_qual.c) */
 };
 
 /* Read a competition's id (compId = byte 0 of the record). Endian-neutral

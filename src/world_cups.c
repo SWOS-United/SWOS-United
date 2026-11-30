@@ -3,6 +3,7 @@
  * (include/world_cups.h; docs/WORLD_2026_27.md, phase 4).
  */
 #include "ic2026.h"
+#include "nat_qual.h"
 #include "game_types.h"
 #include "uefa_coef.h"
 #include "conti_season.h"
@@ -550,6 +551,9 @@ int32_t WorldCups_RoundStringIndex(uint8_t compId, uint16_t round, uint16_t roun
     const int32_t ic = Ic2026_RoundStringIndex(compId);         /* (the 2026 Intercontinental: ic2026.c) */
     if (ic >= 0)
         return ic;
+    const int32_t nq = NatQual_RoundStringIndex(compId);        /* (the Euro qualifying play-off: nat_qual.c) */
+    if (nq >= 0)
+        return nq;
     const int32_t uq = UefaQual_RoundStringIndex(compId);       /* (a UEFA qualifying tie: uefa_coef.c) */
     if (uq >= 0)
         return uq;

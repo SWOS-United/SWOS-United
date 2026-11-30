@@ -4237,7 +4237,7 @@ Menu_EditTeams _editTeamsMenu = {
         }
     },
     {
-        { 12, 0, 10, 8 },    /* (x 12, not 11: a two-digit number clear of the face card -- Playa, 2026-11-22) */
+        { 12, 0, 10, 8 },
         { MENU_CMD_NUMBER, 0x0, 0 },
         MENU_CMD_END
     },
@@ -5882,7 +5882,7 @@ Menu_ManagementRecord _managementRecordMenu = {
             { MENU_CMD_SPRITE_FG, 0 },
             MENU_CMD_END
         },
-        {   /* (two more trophies: one a competition won, 2026-11-27) */
+        {
             { -104, -122, 20, 12 },
             { MENU_CMD_SPRITE_FG, 0 },
             MENU_CMD_END
@@ -5895,14 +5895,36 @@ Menu_ManagementRecord _managementRecordMenu = {
     },
     MENU_MARK_WIDE_COORDS,
     {
-        { 0, 0, 304, 6 },
-        { MENU_CMD_TEXT_NO_PTR, 0xF },
-        MENU_CMD_END
-    },
-    {
-        { 0, 0, 304, 6 },
-        { MENU_CMD_TEXT_NO_PTR, 0xF },
-        MENU_CMD_END
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        }
     },
     MENU_MARK_END_MENU
 };

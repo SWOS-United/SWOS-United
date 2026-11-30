@@ -17,6 +17,7 @@
 #include "world_finance.h"      /* UefaPrize_CupWon */
 #include "comp_identity.h"
 #include "nat_rank.h"          /* World 2026-27's national ranking: every national match */
+#include "nat_qual.h"          /* World 2026-27's Euro qualifying play-off tie */
 #include "nat_comps.h"         /* World 2026-27's 24-team Euro: not the 16-team one's paths */
 #include "league_zones.h"      /* a world career's table zones */
 #include "translations.h"
@@ -9444,6 +9445,7 @@ static int32_t continental_record(const uint8_t *record)
     case COMPID_worldSuperCup:
         return SuperCup_UefaTie();
     case COMPID_ic2026:                 /* (the 2026 Intercontinental Cup: ic2026.c) */
+    case COMPID_natQualPlayoff:         /* (the Euro qualifying play-off: nat_qual.c) */
         return 1;
     default:
         return 0;
@@ -11183,6 +11185,9 @@ setDecisive:
         Ic2026_TieDecided(PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
                           PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
                           d7 & 1);
+        NatQual_TieDecided(PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
+                           PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
+                           d7 & 1);
         UefaQual_TieDecided(PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
                             PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
                             d7 & 1);

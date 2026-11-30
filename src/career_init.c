@@ -1870,6 +1870,7 @@ static void Rebuild_CompetitionSlotPointers(void)
     CupD_RestoreSlot();             /* a Coppa Italia Serie D tie under way (world_cupd.c) */
     SuperCup_RestoreSlot();         /* a Super Cup tie under way (world_supercup.c) */
     Ic2026_RestoreSlot();           /* the 2026 Intercontinental Cup's tie under way (ic2026.c) */
+    NatQual_RestoreSlot();          /* the Euro qualifying play-off tie under way (nat_qual.c) */
 
     /* Slot 3 (quaternary, euro cups) — re-derive from the SAVED euro-cup
      * slot CONTEXT, not from quaternaryCompetitionPtr.

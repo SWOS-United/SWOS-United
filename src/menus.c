@@ -55,6 +55,7 @@
 #include "deterministic.h"
 #include "string_utils.h"
 #include "text_render.h"
+#include "nat_qual.h"    /* NatQual_ShowMemo: the Euro qualifying's notice at the hub */
 #include "cal_label.h"   /* CareerGameListCommon: a long competition name fitted */
 #include "edit_tactics.h"
 #include "teams.h"
@@ -4144,10 +4145,15 @@ void PlayMatchMenu(MenuEntry *callerEntry)
     TeamSelectionKeyCache_GetCurrentListPtr();
     SelectActiveContestAndRound();
     ContestMenuOnReturn_SetButtonsAndDefaultSelection(callerEntry);
+    /* (the list as long as the calendar now is: a contest that joined the season during the match
+     * -- World 2026-27's Euro after its qualifying, a world's tie -- was cut off at the old length
+     * until the screen was opened again, Playa 2026-11-30) */
+    _teamSelectionKeyCache_ListCount = _teamSelectionKeyCacheCount;
     RestoreContestScrollPosition();
     BuildGameListArrayFromTeamSelectionKeyCache();
     CheckTransfers();
     /* ContestMenuOnReturn_NoOp() — no-op, skip */
+    NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
@@ -4175,10 +4181,15 @@ void NextMatch(MenuEntry *callerEntry)
     TeamSelectionKeyCache_GetCurrentListPtr();
     ContestMenuOnReturn_SetButtonsAndDefaultSelection(callerEntry);
     SelectActiveContestAndRound();
+    /* (the list as long as the calendar now is: a contest that joined the season during the match
+     * -- World 2026-27's Euro after its qualifying, a world's tie -- was cut off at the old length
+     * until the screen was opened again, Playa 2026-11-30) */
+    _teamSelectionKeyCache_ListCount = _teamSelectionKeyCacheCount;
     RestoreContestScrollPosition();
     BuildGameListArrayFromTeamSelectionKeyCache();
     CheckTransfers();
     /* ContestMenuOnReturn_NoOp() — no-op, skip */
+    NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
