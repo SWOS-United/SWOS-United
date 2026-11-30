@@ -4,7 +4,7 @@
  * sokol in src/sokol_impl.c, Metal in src/sokol_impl_metal.m.
  *
  *   Init                a hardware device (feature level 11.1, else 11.0) and a flip-model swapchain on SDL's
- *                       window (RGBA8, two buffers)
+ *                       window (RGBA8; two buffers in a window, three on the whole screen: buffers_wanted)
  *   Swapchain           the back buffer's render target view, the buffers resized first when the
  *                       window's client area changed
  *   FrameEnd            Present, with no interval -- with vsync as well. A flip-model swapchain's
@@ -56,7 +56,8 @@ static struct {
     IDXGIOutput            *out;            /* (vsync: the screen the window is on -- GpuNative_WaitFrame) */
     int32_t                 outAge;
     ID3D11RenderTargetView *rtv;
-    UINT                    bw, bh;
+    UINT                    bw, bh, buffers;
+    SDL_Window             *window;
     int32_t                 vsync;
     ID3D11Texture2D        *staging;
     UINT                    sw, sh;
@@ -75,6 +76,17 @@ static int make_rtv(void)
         D.rtv = NULL;
     RELEASE(bb);
     return D.rtv != NULL;
+}
+
+/* The swapchain's buffers: two in a window, three where the window is the whole screen. Measured
+ * (SWOS_PRESENT_STATS, 70 frames a second on a 60 Hz screen), from the controls' read to the frame
+ * on the screen: the whole screen with two, Present waits for the refresh -- the screen shows one
+ * buffer, the other is the frame waiting, and there is none to draw into: 67 ms, the game held to
+ * the screen's 60; with three 10 ms and the game's own pace. A window with two 24 ms, with three
+ * 42 ms (the compositor takes them a refresh later). */
+static UINT buffers_wanted(void)
+{
+    return D.window && (SDL_GetWindowFlags(D.window) & SDL_WINDOW_FULLSCREEN) ? 3 : 2;
 }
 
 void GpuNative_DrawableSize(int *w, int *h)
@@ -130,7 +142,9 @@ int32_t GpuNative_Init(SDL_Window *window, int32_t vsync, int32_t *vsyncOut, sg_
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    desc.BufferCount = 2;
+    D.window = window;
+    D.buffers = buffers_wanted();
+    desc.BufferCount = D.buffers;
     desc.Scaling = DXGI_SCALING_STRETCH;
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     desc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
@@ -150,6 +164,7 @@ int32_t GpuNative_Init(SDL_Window *window, int32_t vsync, int32_t *vsyncOut, sg_
     }
     D.vsync = vsync != 0;
     *vsyncOut = D.vsync;
+    fprintf(stderr, "[gpu] d3d11: %u buffers, %ux%u (%s)\n", D.buffers, D.bw, D.bh, D.buffers == 3 ? "the whole screen" : "a window");
     env->d3d11.device = D.dev;
     env->d3d11.device_context = D.ctx;
     return 0;
@@ -179,11 +194,15 @@ void GpuNative_FrameBegin(void) {}
 
 void GpuNative_Swapchain(sg_swapchain *sc)
 {
-    if (sc->width > 0 && sc->height > 0 && ((UINT)sc->width != D.bw || (UINT)sc->height != D.bh)) {
+    const UINT buffers = buffers_wanted();
+    if (sc->width > 0 && sc->height > 0 &&
+        ((UINT)sc->width != D.bw || (UINT)sc->height != D.bh || buffers != D.buffers)) {
         RELEASE(D.rtv);
-        if (SUCCEEDED(IDXGISwapChain1_ResizeBuffers(D.sc, 0, (UINT)sc->width, (UINT)sc->height, DXGI_FORMAT_UNKNOWN, 0))) {
+        if (SUCCEEDED(IDXGISwapChain1_ResizeBuffers(D.sc, buffers, (UINT)sc->width, (UINT)sc->height, DXGI_FORMAT_UNKNOWN, 0))) {
             D.bw = (UINT)sc->width;
             D.bh = (UINT)sc->height;
+            D.buffers = buffers;
+            fprintf(stderr, "[gpu] d3d11: %u buffers, %ux%u (%s)\n", buffers, D.bw, D.bh, buffers == 3 ? "the whole screen" : "a window");
         }
         make_rtv();
     }
