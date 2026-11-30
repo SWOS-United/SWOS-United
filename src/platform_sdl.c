@@ -3346,6 +3346,20 @@ static void render_frame_gpu(int pump_full)
         capture_presented_frame();
         Perf_End(PERF_PRESENT);         /* (not the present itself: the wait for the screen) */
         GpuPresent_End();
+        if (s_present_stats) {          /* (how many pictures a second reach the presenter) */
+            static Uint64 since;
+            static int32_t count;
+            const Uint64 now = SDL_GetPerformanceCounter();
+            if (!since)
+                since = now;
+            if (++count >= 300) {
+                fprintf(stderr, "[present] %.1f pictures a second handed over%s\n",
+                        (double)count * (double)s_perf_freq / (double)(now - since),
+                        smooth_motion_on() ? " (smooth motion)" : "");
+                count = 0;
+                since = now;
+            }
+        }
     }
     Perf_End(PERF_PRESENT);
     SDL_UnlockMutex(s_render_mtx);
