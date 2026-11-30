@@ -3807,7 +3807,7 @@ static int smooth_motion_alpha(double *alpha)
         return 0;
     a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) *
         (double)Platform_ActivePacingFps();
-    *alpha = a < 0.0 ? 0.0 : a > 1.0 ? 1.0 : a;
+    *alpha = a < 0.0 ? 0.0 : a > 1.3 ? 1.3 : a;     /* (a little past the frame: a refresh just after the next is due) */
     return 1;
 #else
     (void)alpha;
@@ -3861,33 +3861,50 @@ static void smooth_wait_until(Uint64 t)
     }
 }
 
-/* Between two frames of the game: the frame on screen again for each refresh of the screen that
- * comes before the next frame is due (`deadline`), handed over three milliseconds before the
- * refresh. Returns with time left for the caller's own wait to the deadline. */
+/* Between two frames of the game: the frame on screen handed over once for EVERY refresh of the
+ * screen -- three milliseconds before it (SWOS_SMOOTH_LEAD), or at once when it is nearer. A
+ * refresh that comes just after the next frame of the game is due (`deadline`) is this frame's
+ * too, handed over before the game runs: the next frame would not be ready for it. (Leaving those
+ * out, and the ones nearer than the lead, showed one refresh in six the picture before -- 50
+ * pictures a second on a 60 Hz screen.) Returns with time left for the caller's wait. */
 static void smooth_motion_show_again(Uint64 deadline)
 {
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     static double leadMs = -1.0;
-    if (leadMs < 0.0) {                 /* SWOS_SMOOTH_LEAD=<ms>: how long before the refresh (3) */
+    static Uint64 shownFor;             /* the refresh the last picture was handed over for */
+    if (leadMs < 0.0) {
         const char *v = getenv("SWOS_SMOOTH_LEAD");
         leadMs = v && atof(v) > 0.0 ? atof(v) : 3.0;
     }
-    const Uint64 lead = (Uint64)((double)s_perf_freq * leadMs / 1000.0), past = (Uint64)((double)s_perf_freq * 0.0003);
+    const Uint64 ms = (Uint64)((double)s_perf_freq / 1000.0);
+    const Uint64 lead = (Uint64)((double)s_perf_freq * leadMs / 1000.0), past = ms / 3;
     if (!smooth_motion_on())
         return;
     for (int32_t i = 0; i < 8; i++) {
         const Uint64 now = SDL_GetPerformanceCounter();
         const double until = GpuNative_UntilVblank();
-        Uint64 refresh;
+        Uint64 refresh, at;
         if (until < 0.0)
             return;
         refresh = now + (Uint64)(until * (double)s_perf_freq);
+        if (refresh >= deadline + lead + 2 * ms)
+            return;                     /* (the next frame of the game is in time for it) */
+        if (shownFor && (refresh > shownFor ? refresh - shownFor : shownFor - refresh) < 4 * ms) {
+            /* (this refresh has its picture: handed over before the last frame of the game ran) */
+            if (refresh + past >= deadline)
+                return;
+            smooth_wait_until(refresh + past);
+            continue;
+        }
+        at = refresh > lead ? refresh - lead : now;
+        if (at + 2 * ms > deadline)
+            at = deadline > 2 * ms ? deadline - 2 * ms : now;   /* (before the game runs) */
+        if (at > now)
+            smooth_wait_until(at);
+        render_frame_impl(1);
+        shownFor = refresh;
         if (refresh + past >= deadline)
-            return;                     /* (the next frame of the game comes first) */
-        if (refresh > now + lead) {
-            smooth_wait_until(refresh - lead);
-            render_frame_impl(1);
-        }                               /* (else too late for this refresh: the next one) */
+            return;
         smooth_wait_until(refresh + past);
     }
 #else
