@@ -46,6 +46,7 @@ extern volatile uint16_t _panicReasonCode;
 extern volatile uint16_t _playGame;   /* nonzero only while a match plays (AGA verge margin) */
 
 #include "replay_test.h"
+#include "dos_mode.h"      /* GAMEPLAY_XBLA: onScreen from that game's own picture */
 extern Sprite **_allSpritesArray;      /* Null-terminated ((Sprite *)-1) pointer array */
 extern Sprite *_sortedSprites[];        /* 78 entries max */
 extern uint16_t _numSpritesToRender;
@@ -2580,9 +2581,12 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
                              d1sim <= negW || d2sim <= negH);
             int inRenderView = !(d1 >= _screen_width || d2 >= _screen_height ||
                                  d1 <= negW || d2 <= negH);
+            if (_gGameplayStyle == GAMEPLAY_XBLA)
+                onScreen = XblaView_OnScreen(a1->x.s.i, (int16_t)(a1->y.s.i - a1->z.s.i),
+                                             a0->pixWidth, a0->nlines);
             if (ReplayTest_Running()) {
                 int rec = ReplayTest_RecordedOnScreen(a1);
-                if (rec >= 0) onScreen = rec;
+                if (rec >= 0) onScreen = ReplayTest_OnScreenSeen(onScreen, rec);
             }
             a1->onScreen = (int16_t)onScreen;
             /* Only ever ADD to what `onScreen` already allows, and only when

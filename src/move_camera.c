@@ -73,6 +73,93 @@ static const int32_t nextCameraDirections[16] = {
  * SetCameraCoordinates handles the integer position update.
  * ================================================================ */
 __attribute__((used, externally_visible))
+/* ------------------------------------------------------------------
+ * The Xbox 360 game's picture (GAMEPLAY_XBLA).
+ *
+ * That game draws through a camera of its renderer (class at vtable 0x82015B90), and
+ * a sprite is `onScreen` when it falls in THAT camera's picture: 1024 x 512 screen
+ * pixels at 2.25 x 2, so 455.1 x 256 of the pitch. MoveCamera hands it the point to
+ * look at -- the target plus the lead, before any clamp of the classic camera
+ * (0x821986F8 -> 0x82190D20 -> SetTarget 0x82158970) -- and the camera closes three
+ * times the frame's time of the remaining distance each frame (0x82158B38, the time
+ * capped at 0.02 s). The original takes the real time of the frame; here it is a
+ * sixtieth, always, so that both ends of a match and a replay see the same picture.
+ *
+ * 16.16, the top left corner of the picture in pitch pixels: [0], [1] where it is,
+ * [2], [3] where it is going. [4]: 1, the next target is taken at once (the camera's
+ * state when it is made); 2 then 3, all but, a frame on (after the replay of a goal);
+ * 4 then 5, the whole way (that replay cut short).
+ * ------------------------------------------------------------------ */
+int32_t _xblaView[5] = { 0, 0, 0, 0, 1 };
+
+#define XBLA_VIEW_W   ((int32_t)(((int64_t)1024 << 16) * 4 / 9))    /* 1024 / 2.25 */
+#define XBLA_VIEW_H   ((int32_t)256 << 16)
+
+static void xblaViewSetTarget(int16_t x, int16_t y);
+
+/* A match begins: the picture stands where the classic camera does, at the top of the
+ * pitch's middle (336, 16), and moves from there once the teams are out. */
+void XblaView_Reset(void)
+{
+    _xblaView[4] = 1;
+    xblaViewSetTarget(336, 16);
+}
+
+/* After the replay of a goal the picture has all but arrived at the next target when
+ * the match goes on: 96 % of the way, measured (the camera keeps moving through the
+ * fade, about fifty steps of its largest, 6 %). A replay cut short with the fire
+ * button leaves it there altogether. */
+void XblaView_Snap(int whole)
+{
+    _xblaView[4] = whole ? 4 : 2;
+}
+
+static void xblaViewSetTarget(int16_t x, int16_t y)
+{
+    int32_t tx = (int32_t)x * 65536 - XBLA_VIEW_W / 2;
+    int32_t ty = (int32_t)y * 65536 - XBLA_VIEW_H / 2;
+    if (tx < 0) tx = 0;
+    if (tx + XBLA_VIEW_W > ((int32_t)672 << 16)) tx = ((int32_t)672 << 16) - XBLA_VIEW_W;
+    if (ty < 0) ty = 0;
+    if (ty + XBLA_VIEW_H > ((int32_t)880 << 16)) ty = ((int32_t)880 << 16) - XBLA_VIEW_H;
+    if (_xblaView[4] == 1) {
+        _xblaView[0] = tx;
+        _xblaView[1] = ty;
+        _xblaView[4] = 0;
+    } else if (_xblaView[4] == 2 || _xblaView[4] == 4) {
+        _xblaView[4]++;         /* the frame itself is still tested against the old picture */
+    }
+    _xblaView[2] = tx;
+    _xblaView[3] = ty;
+}
+
+/* One frame of the camera: a twentieth (3 x 1/60) of the way to the target. It moves
+ * after the frame is drawn, so the sprites of a frame are tested against the picture
+ * the frame before left: the step comes first in a frame, the new target after it. */
+void XblaView_Step(void)
+{
+    int32_t dx = _xblaView[2] - _xblaView[0], dy = _xblaView[3] - _xblaView[1];
+    if (_xblaView[4] == 3 || _xblaView[4] == 5) {
+        int32_t rest = _xblaView[4] == 3 ? 25 : 0;
+        _xblaView[0] += dx - (rest ? dx / rest : 0);
+        _xblaView[1] += dy - (rest ? dy / rest : 0);
+        _xblaView[4] = 0;
+        return;
+    }
+    _xblaView[0] += dx / 20;
+    _xblaView[1] += dy / 20;
+}
+
+/* Is a sprite at (x, y - z), w wide and h high, in that picture? (0x821561B8: the
+ * sprite's own x and y, no hot spot taken off.) */
+int XblaView_OnScreen(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    int32_t dx = (int32_t)x * 65536 - _xblaView[0];
+    int32_t dy = (int32_t)y * 65536 - _xblaView[1];
+    return dx < XBLA_VIEW_W && dx > -((int32_t)w * 65536) &&
+           dy < XBLA_VIEW_H && dy > -((int32_t)h * 65536);
+}
+
 void MoveCamera(void)
 {
     int16_t boundsMargin;    /* d1 — controls how tight the camera clamp is */
@@ -326,6 +413,9 @@ offset_and_clamp_to_view:
      * actually draw: a 272-line render driven by the DOS Y clamp (664) would scroll 56
      * lines past the bottom of the 880-tall pitch. So the camera moves like DOS and stops
      * where this port can still draw -- position differs at the edges, by design. */
+    if (xbla)
+        xblaViewSetTarget((int16_t)(targetX + (int16_t)_cameraXVelocity),
+                          (int16_t)(targetY + (int16_t)_cameraYVelocity));
     targetX -= (SIM_CAM_AIM_WIDTH / 2);
     targetY -= (int16_t)(SIM_CAM_AIM_HEIGHT / 2);
 

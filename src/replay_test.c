@@ -734,6 +734,33 @@ int ReplayTest_PriceRankOffset(int *offset)
  * game tests a sprite against the view of its own camera, which is not ours; until
  * that view is rebuilt the flag is taken from the recording, so that what hangs on it
  * (which player the computer picks) can be compared at all. */
+/* How often our own `onScreen` (the picture rebuilt in move_camera.c) and the recorded
+ * one disagree: a count for the end of the run, not a divergence -- the recorded game
+ * moves its picture by the real time of each frame, so it is not ours to the pixel.
+ * Returns the one the match is to use: the recorded one, or ours when the environment
+ * says SWOS_REPLAY_OWN_ONSCREEN. SWOS_XBLA_VIEW_DUMP names a file for our picture's
+ * corner, a line a frame. */
+static uint32_t s_onScreenSeen, s_onScreenOff;
+int ReplayTest_OnScreenSeen(int ours, int recorded)
+{
+    extern int32_t _xblaView[5];
+    static FILE *dump;
+    static int own = -1;
+    static uint32_t last = (uint32_t)-1;
+    if (own < 0) {
+        const char *name = getenv("SWOS_XBLA_VIEW_DUMP");
+        own = getenv("SWOS_REPLAY_OWN_ONSCREEN") != NULL;
+        if (name) dump = fopen(name, "w");
+    }
+    s_onScreenSeen++;
+    if (!ours != !recorded) s_onScreenOff++;
+    if (dump && last != s_frame) {
+        fprintf(dump, "%u %.4f %.4f\n", s_frame, _xblaView[0] / 65536.0, _xblaView[1] / 65536.0);
+        last = s_frame;
+    }
+    return own ? ours : recorded;
+}
+
 int ReplayTest_RecordedOnScreen(const Sprite *sprite)
 {
     static int16_t off[33];
@@ -1423,6 +1450,9 @@ static void finish(int code)
     /* A run that kept going past a divergence (--replay-max-errors) still
      * failed, whatever reason it finally stopped for. */
     if (s_errors && code == 0) code = 2;
+    if (s_onScreenSeen)
+        fprintf(stderr, "[replay] on_screen: ours differs from the recorded in %u of %u sprite tests\n",
+                s_onScreenOff, s_onScreenSeen);
     if (code == 0)
         fprintf(stderr, "[replay] PASS — %u/%u frames matched (%u fields each)\n",
                 s_frame, s_frameCount, s_compareCount);
@@ -1642,6 +1672,7 @@ void ReplayTest_FrameStart(void)
                 extern uint16_t _frameCount, _goalCameraMode;
                 _frameCount++;
                 _goalCameraMode = 0;
+                XblaView_Snap(0);
             }
         /* "fire_blocked": those of them on which the replay was cut short with the fire
          * button, which blocks the teams for that frame. */
@@ -1659,6 +1690,7 @@ void ReplayTest_FrameStart(void)
                 if (blocked[i] == (int)s_frame) {
                     extern uint16_t _fireBlocked;
                     _fireBlocked = 1;
+                    XblaView_Snap(1);
                 }
         }
     }

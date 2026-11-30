@@ -1023,6 +1023,7 @@ apply_palette_and_pitch:
     /* Clear substitution and goalkeeper replacement counts */
     _team1NumSubs = 0;
     XblaBenchRepeatReset();
+    XblaView_Reset();
     _team2NumSubs = 0;
     _team1GoalkeeperReplaced = 0;
     _team2GoalkeeperReplaced = 0;

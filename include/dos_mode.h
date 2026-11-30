@@ -84,6 +84,14 @@ extern uint16_t _xblaSoundState[XBLA_SOUND_WORDS];
 enum { XBLA_BENCH_PREV, XBLA_BENCH_DELAY, XBLA_BENCH_COUNT, XBLA_BENCH_LIST_WORDS,
        XBLA_BENCH_WORDS = 2 * XBLA_BENCH_LIST_WORDS };
 extern uint16_t _xblaBenchRepeat[XBLA_BENCH_WORDS];
+
+/* The picture of the Xbox 360 game's own camera (move_camera.c): what `onScreen`
+ * is measured against in that style. Match state. */
+extern int32_t _xblaView[5];
+void XblaView_Reset(void);
+void XblaView_Snap(int whole);
+void XblaView_Step(void);
+int  XblaView_OnScreen(int16_t x, int16_t y, int16_t w, int16_t h);
 void XblaBenchRepeatReset(void);
 
 #endif /* SWOS_DOS_MODE_H */

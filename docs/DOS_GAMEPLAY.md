@@ -661,9 +661,33 @@ with x the sprite's x itself (no centre taken off), y less z, w/h the graphic's,
 sy 2, W 1024 -- and (ox, oy) the origin of the renderer's own picture, which follows the
 play smoothly on its own (ox runs 0..-488 = 672 * 2.25 - 1024; many values for one game
 camera). 0x820ADA88 non-zero makes everything on screen. The focus that picture follows
-is most likely the pair MoveCamera writes as floats (0x82671BA4/A8: target plus lead
-over a scale). Not rebuilt: `on_screen` still comes from the recording. What reads it
-in the game: the referee (0x821CB970), the bench's camera (the goals), 0x82198CD8.
+is the pair MoveCamera writes (0x82671BA4/A8: target plus lead over the zoom, which is
+1). What reads `on_screen` in the game: the referee (0x821CB970), the bench's camera
+(the goals), 0x82198CD8.
+
+**That picture, rebuilt (2026-11-30).** The renderer's camera is a small class (vtable
+0x82015B90, made by 0x82158BE0): SetTarget (0x82158970) takes the point to look at,
+takes half the picture off (1024 / 2.25 / 2 = 227.56 and 128) and keeps the corner on
+the 672 x 880 pitch; its step (0x82158B38) adds `(target - position) * dt * 3` with
+`dt` capped at 0.02 s; a flag makes the next target land at once (set when the camera
+is made). MoveCamera hands the point over through 0x82190D20 after the sprite pass, so
+a frame's sprites are tested against the picture the frame before left.
+
+`dt` is the real time of the frame: on the recordings the share closed per frame runs
+from 4.4 % to 5.5 % where it should be 5 %, and a frame that took long moves the picture
+by several steps at once. So the original's `on_screen` hangs on the machine's timing
+and no rule can match it to the last sprite. The style's rule (`_xblaView`,
+move_camera.c, match state) is that camera with a sixtieth for every frame, in 16.16:
+a twentieth of the way per frame; the picture starts at the point (336, 16); after the
+replay of a goal it is 96 % of the way to the next target a frame later (measured, three
+of three in m5), and all the way when the replay was cut short with the fire button.
+Against the recordings its corner is 0.15 to 0.25 pixels off on average (99th
+percentile 2.5; the rest are the long frames), and `on_screen` agrees in 99.4 to 99.8 %
+of the sprite tests (m4 432 of 120114, m5 1823 of 563160, h2 2152 of 599045, h3 6016 of
+930313, h4 1232 of 518940). The rig still plays a recording with the recorded flag --
+what hangs on it has to be compared frame by frame -- and prints that count;
+`SWOS_REPLAY_OWN_ONSCREEN=1` plays it with ours, `SWOS_XBLA_VIEW_DUMP=<file>` writes
+our corner a frame.
 
 ### Before the kick-off (2026-11-30)
 

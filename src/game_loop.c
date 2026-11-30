@@ -736,6 +736,8 @@ GameFrameResult GameLoop_Frame(void)
 
     /* Run gameplay update */
     RASTER(RASTER_SCROLL);
+    if (_gGameplayStyle == GAMEPLAY_XBLA)
+        XblaView_Step();
     MoveCamera();
 #if MATCH_BACKGROUND_UNDRAW
     /* The scroll draws into the frame being undrawn, so it waits for the undraw, after
@@ -878,6 +880,8 @@ GameFrameResult GameLoop_Frame(void)
         HandleInstantReplayStateSwitch();
         _instantReplayFlag = 0;
         _goalCameraMode = 0;
+        if (_gGameplayStyle == GAMEPLAY_XBLA)
+            XblaView_Snap(_fireBlocked != 0);
     }
 
     return GAME_FRAME_DONE;
