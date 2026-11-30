@@ -464,7 +464,9 @@ end_shootout:
      * `winningTeamPtr` is not cosmetic on the Amiga side: it is what
      * `UpdatePlayers`' post-match gate reads to pick the winning or losing
      * reaction animation. */
-    if (_gDosGameplay) {
+    /* (The Xbox 360 game ends its shoot-out as DOS does: its state goes from the last
+     * penalty to the players leaving, no winner named.) */
+    if (_gDosGameplay || _gGameplayStyle == GAMEPLAY_XBLA) {
         PlayersLeavingPitch();
         return;
     }

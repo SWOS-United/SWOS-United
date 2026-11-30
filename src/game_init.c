@@ -1107,12 +1107,12 @@ void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
     {
         /* A recording of a competition's match (replay_test.c): not a friendly, and the
          * pitch flag its skill roll was made with. */
-        extern int ReplayTest_Competition(int *pitchFlag);
-        int pitchFlag = 1;
-        if (ReplayTest_Competition(&pitchFlag)) {
+        extern int ReplayTest_Competition(int *pitchFlag, int *cards);
+        int pitchFlag = 1, cards = 0;
+        if (ReplayTest_Competition(&pitchFlag, &cards)) {
             _isGameFriendly = 0;
             InitializeInGameTeamsAndStartGame((int16_t)pitchFlag, (int16_t)_minSubstitutes,
-                (int16_t)_maxSubstitutes, 0, -1, &team1->team, &team2->team);
+                (int16_t)_maxSubstitutes, (int16_t)cards, -1, &team1->team, &team2->team);
             goto done;
         }
     }

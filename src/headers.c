@@ -286,7 +286,8 @@ SetStaticHeaderDirection(Sprite *player, TeamGeneralInfo *team)
      * with the listing: playa-10144556's header keeps frame_delay 10 (the
      * attempt list's own `-10`) and image 612 from frame 1304 to 1312, where
      * the aim table would have put 5 there. Amiga behaviour is unchanged. */
-    if (!_gDosGameplay)
+    /* (The Xbox 360 game's routine, 0x821CC0B0, is the PC game's: no tail.) */
+    if (!_gDosGameplay && _gGameplayStyle != GAMEPLAY_XBLA)
         SetPlayerAnimationTableAndPictureIndex(&_staticHeaderAimAnimTable, player);
 }
 

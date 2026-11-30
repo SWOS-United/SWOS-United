@@ -594,8 +594,8 @@ compared field of every frame, Rand included: m4 (4319 frames, a goalless stretc
 whistle). Still muted: the goals' `save_sprite`, `game_time[0]`, the classic camera.
 `on_screen` is still taken from the recording; what still reads it in the game: the
 referee (0x821CB970), the camera's look at the goals (0x821982D0) and 0x82198CD8. Not
-covered by a recording yet: a penalty, a sending off, an injury's substitution by the
-computer on its own bench call, extra time, two people.
+covered by a recording yet: a penalty in play, a sending off, the computer's own
+substitution, a league's or career's match, two people.
 
 ### A person at the pad (2026-11-29)
 
@@ -687,8 +687,7 @@ is 0, the pitch flag 0x8254333C is -1, extra time and penalties are allowed
 that it is none (`friendly`, `pitch_flag` in the setup): the computer's team is then
 rolled with the competition's terms, as in ours. The price rank offset of that roll
 needs the competition itself, which the recording does not hold; the rig takes it from
-the setup (`price_rank_offset`, 0 until tried -- the roll is capped at 125 and the
-frame-0 skills agree with 0).
+the setup (`price_rank_offset`; h3 agrees with 0 -- the roll is capped at 125).
 
 **The pad's moment.** The record's pad is the last state the game was given before the
 record was written, and that is the pause check's at the top of the loop, a moment
@@ -696,10 +695,18 @@ after the frame's own read. Where the pad changed in between, the frame saw the 
 before; the converter tells it from the direction the pad's team took on the frame. (A
 recorder that notes the pad at the frame's read would end the guess.)
 
-h3 agrees up to frame 7834, where a player in a header from a stand (state 8, the
-attempt animation, timer 18) is turned towards the held direction by us and by the
-game's own routine as read (0x821CC0B0, the DOS one: no aim animation) -- but not in
-the recording, which keeps his direction for the whole header. Open.
+With these h3 agrees in every frame (33059: the cup tie, fouls, bookings of both sides,
+extra time, the shoot-out) but for the same start-up leftover as h2: the person's
+`quick_fire` is -1 on the first frame or two (a button let go before the kick-off). What it showed in the game itself, all three the PC game's:
+
+- **A header from a stand** (0x821CC0B0): the player is turned towards the held
+  direction, but there is no switch to the aim animation (`headers.c`).
+- **Bookings in a competition**: the match's third parameter (0x8254334C) is 1 there, and
+  with it the computer's players are booked too (`TryBookingThePlayer`). The card
+  decision itself (0x821CF448..) is ours, roll for roll. The chance of a card is drawn
+  before the form number, so Rand is set one draw earlier still.
+- **The end of a shoot-out**: the players leave (state 24, then the result), no winner is
+  named and state 30 never appears (`goalkeeper.c`).
 
 Not ported: 0x82164EA8 and the tests the lines make before they draw (0x8266CDE4,
 0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 -- commentary options, most likely). Not

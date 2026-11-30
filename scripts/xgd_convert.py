@@ -246,6 +246,7 @@ def emit(folder, out_path, level, last, args):
         extra_time=rec.first_read(0x82543370, ">H"), penalty_shootout=rec.first_read(0x82543374, ">H"),
         friendly=rec.first_read(0x82543340, ">H"),
         pitch_flag=rec.first_read(0x8254333C, ">h") if rec.first_read(0x8254333C, ">H") < 0x80 else -1,
+        competition_cards=rec.first_read(0x8254334C, ">H"),   # (the match's third parameter)
         price_rank_offset=args.price_rank_offset,
         top_team_marked_player=-1, bottom_team_marked_player=-1,
         # which pad plays which team (0: the computer). The setup's "top" is team 1, which
@@ -315,7 +316,9 @@ def emit(folder, out_path, level, last, args):
     for back in range(1, 256):
         c = (first - back) & 0xFF
         if (table[c] ^ key) & 0xFF == setup["game_rand_value"] & 0xFF and c < first:
-            setup["rand_before"] = dict(seed=c, xor_index=rec.read(0, RAND_INDEX, "u8"), xor_key=key)
+            # (one draw earlier still: the chance of a card comes before the form number)
+            setup["rand_before"] = dict(seed=(c - 1) & 0xFF, xor_index=rec.read(0, RAND_INDEX, "u8"),
+                                        xor_key=key)
             break
     else:
         print("  Rand before the kick-off: not found, the rig keeps its own")

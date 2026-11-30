@@ -914,6 +914,11 @@ void InitGameRestoreTeams(void)
     /* Pick player card chance from table based on game length */
     uint16_t lenIdx = _gameLengthInGame;
     uint16_t *cardChanceTable = (uint16_t *)_playerCardChancesPerGameLength[lenIdx];
+    {   /* a recording that says where Rand stood here (replay_test.c) */
+        extern int ReplayTest_RandBefore(uint8_t *seed, uint8_t *index, uint8_t *key);
+        extern uint8_t _seed, _randXorIndex, _randXorKey;
+        (void)ReplayTest_RandBefore(&_seed, &_randXorIndex, &_randXorKey);
+    }
     uint8_t r = Rand();
     _playerCardChance = cardChanceTable[(r & 0x1E) >> 1];
 
@@ -942,11 +947,6 @@ void InitGameRestoreTeams(void)
         InitDeterministicMode();
     }
 #endif
-    {   /* a recording that says where Rand stood here (replay_test.c) */
-        extern int ReplayTest_RandBefore(uint8_t *seed, uint8_t *index, uint8_t *key);
-        extern uint8_t _seed, _randXorIndex, _randXorKey;
-        (void)ReplayTest_RandBefore(&_seed, &_randXorIndex, &_randXorKey);
-    }
     _gameRandValue = Rand();
     {   /* a recording that says what the match drew here (replay_test.c) */
         extern int ReplayTest_KickOffDraw(int which);

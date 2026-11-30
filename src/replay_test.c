@@ -690,7 +690,8 @@ int ReplayTest_KickOffDraw(int which)
 }
 
 /* "rand_before" of the setup: Rand as the recorded match had it when it drew the first
- * of its numbers before the kick-off (the players' form, the sides, who kicks off; then
+ * of its numbers before the kick-off (the cards' chance, the players' form, the sides,
+ * who kicks off; then
  * where the players stand to walk in). Worked out by the converter from that first
  * number. Without it Rand stands where our start left it -- which is where the Xbox 360
  * game's stands in the first match after its own start. */
@@ -709,11 +710,12 @@ int ReplayTest_RandBefore(uint8_t *seed, uint8_t *index, uint8_t *key)
  * is rolled with the competition's terms -- and gets the pitch flag of that roll
  * ("pitch_flag") and the team's price rank offset ("price_rank_offset": the
  * competition itself is not in the recording). */
-static int s_friendly = 1, s_pitchFlag = 1, s_priceRankOffset = 0;
-int ReplayTest_Competition(int *pitchFlag)
+static int s_friendly = 1, s_pitchFlag = 1, s_priceRankOffset = 0, s_competitionCards = 0;
+int ReplayTest_Competition(int *pitchFlag, int *cards)
 {
     if (s_friendly) return 0;
     *pitchFlag = s_pitchFlag;
+    *cards = s_competitionCards;    /* ("competition_cards": the computer's players are booked too) */
     return 1;
 }
 int ReplayTest_PriceRankOffset(int *offset)
@@ -1013,6 +1015,7 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
     s_setup.fixedRandomValue     = jnum("$.fixed_random_value", 0);
     s_friendly                   = jnum("$.friendly", 1);
     s_pitchFlag                  = jnum("$.pitch_flag", 1);
+    s_competitionCards           = jnum("$.competition_cards", 0);
     s_priceRankOffset            = jnum("$.price_rank_offset", 0);
     s_randBefore[0]              = jnum("$.rand_before.seed", -1);
     s_randBefore[1]              = jnum("$.rand_before.xor_index", -1);
