@@ -42,6 +42,9 @@ uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entry);
  * string is the characters as typed; the entry should draw it the same way after. Off again
  * with on 0. */
 void InputText_SetRaw(int32_t on, int32_t shown);
+/* SDL: the next InputText calls take a name's letters as small ones, not capitals (an entry in
+ * the field font). Off again with on 0. */
+void InputText_SetSmall(int32_t on);
 
 /* ---- InsertCharacter ----
  * Inserts a character at pos in inMenuKeyboardBuffer, shifting right.

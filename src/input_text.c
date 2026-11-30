@@ -39,6 +39,10 @@ extern int  InputSDL_RawChar(void);
 static int     s_rawMode, s_rawShown;
 static uint8_t s_raw[100];
 
+/* The next InputText calls take a name's letters as small ones (a field in the field font). */
+static int s_small;
+void InputText_SetSmall(int32_t on) { s_small = on; }
+
 void InputText_SetRaw(int32_t on, int32_t shown)
 {
     s_rawMode  = on;
@@ -371,7 +375,9 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         if (!s_rawMode) {               /* the characters typed (SDL_TEXTINPUT), A..Z, 0..9 and the extras */
             int ch;
             while ((ch = InputSDL_RawChar()) >= 0) {
-                const uint8_t c = typed_char(ch);
+                uint8_t c = typed_char(ch);
+                if (s_small && c >= 'A' && c <= 'Z')
+                    c = (uint8_t)(c - 'A' + 'a');
                 if (c && GetStringLength(_inMenuKeyboardBuffer) != maxLen) {
                     InsertCharacter(pos, c);
                     pos++;

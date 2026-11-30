@@ -411,15 +411,15 @@ static void server_save(void)
 /* The two fields are in the field font ("font": "field" in the menu's JSON), which has small
  * letters, and take SWOS 2020's 21 characters (the widest letters apart, the boxes show them
  * whole; 21 of those, their end). A user name is the
- * same name whatever its case: it is kept and sent in small letters, and shown in capitals.
+ * same name whatever its case: it is typed, shown, kept and sent in small letters.
  * A name or password longer than that from before stays what it is (it can only get shorter). */
 enum { kLoginChars = 21 };
 
-static void name_case(char *s, int32_t upper)
+static void name_small(char *s)
 {
     for (; *s; s++)
-        if (upper ? (*s >= 'a' && *s <= 'z') : (*s >= 'A' && *s <= 'Z'))
-            *s = (char)(*s ^ 0x20);
+        if (*s >= 'A' && *s <= 'Z')
+            *s = (char)(*s - 'A' + 'a');
 }
 
 static uint16_t login_cap(const char *s, size_t size)
@@ -428,14 +428,6 @@ static uint16_t login_cap(const char *s, size_t size)
     if (n < kLoginChars)
         n = kLoginChars;
     return (uint16_t)(n + 1 < size ? n + 1 : size);
-}
-
-static const char *username_text(void)
-{
-    static char shown[sizeof s_username];
-    snprintf(shown, sizeof shown, "%s", s_username);
-    name_case(shown, 1);
-    return shown;
 }
 
 static const char *password_text(void)
@@ -468,7 +460,7 @@ static void logInMenu_layout(void)
     set_text(LogInMenu_subTitle, s_loginLine[0] ? s_loginLine : Account_Prompt());
     set_text(LogInMenu_username, accounts ? "USERNAME" : "NAME");
     set_text(LogInMenu_password, accounts ? "PASSWORD" : "SERVER");
-    set_text(LogInMenu_usernameInput, username_text());
+    set_text(LogInMenu_usernameInput, s_username);
     set_text(LogInMenu_passwordInput, accounts ? password_text() : server_text());
     set_text(LogInMenu_logInContinue, "LOGIN");
     /* SPEEDRUN's (SWOS 2020's): PLAY OFFLINE and LATEST RUNS */
@@ -510,7 +502,7 @@ static void login_load(void)
     s_rememberLogin = g_arcadeOpts->netplay_remember != 0;
     if (s_rememberLogin && !s_username[0])
         snprintf(s_username, sizeof s_username, "%s", g_arcadeOpts->netplay_name);
-    name_case(s_username, 0);
+    name_small(s_username);
 }
 
 static void login_save(void)
@@ -566,12 +558,10 @@ static void logInMenu_OnDraw(void)
 
 static void usernameInput_OnSelect(void)
 {
-    MenuEntry *e = entry_at(LogInMenu_usernameInput);
-    name_case(s_username, 1);           /* typed in capitals, as it is shown */
-    e->fg = (uintptr_t)s_username;
-    InputText(login_cap(s_username, sizeof s_username), (uint8_t *)e);
-    name_case(s_username, 0);
-    e->fg = (uintptr_t)username_text();
+    InputText_SetSmall(1);
+    InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
+    InputText_SetSmall(0);
+    name_small(s_username);
     login_save();
 }
 
@@ -709,7 +699,7 @@ int32_t OnlineMenus_ServerLogIn(int32_t purpose, const char *as, void (*news)(vo
     login_load();
     if (s_loggedInAs[0])                /* (SWOS 2020 showed the logged-in player's name) */
         snprintf(s_username, sizeof s_username, "%s", s_loggedInAs);
-    name_case(s_username, 0);
+    name_small(s_username);
     s_loginLine[0] = 0;
     s_speedrunLogin = purpose;
     s_serverNews = news;
@@ -3510,7 +3500,7 @@ void OnlineMenus_SetAutoLogin(const char *name)
 {
     snprintf(s_autoLogin, sizeof s_autoLogin, "%s", (name && name[0]) ? name : "PLAYER");
     snprintf(s_username, sizeof s_username, "%s", s_autoLogin);
-    name_case(s_username, 0);
+    name_small(s_username);
     OnlineMenus_SetStartMenu("swos2020/matchMakingMenu");
 }
 
