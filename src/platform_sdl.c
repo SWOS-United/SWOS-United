@@ -3988,7 +3988,9 @@ static int smooth_motion_alpha(double *alpha)
         return 0;
     a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) /
         (s_smooth_stood > 0.0 ? s_smooth_stood : 1.0 / (double)Platform_ActivePacingFps());
-    *alpha = a < 0.0 ? 0.0 : a > 1.3 ? 1.3 : a;     /* (a little past the frame: a refresh just after the next is due) */
+    /* (a little past the frame: a refresh just after the next is due. A frame that stands -- the
+     *  match paused, a menu over it -- is where the game has it: no further) */
+    *alpha = a < 0.0 ? 0.0 : a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     return 1;
 #else
     (void)alpha;
