@@ -48,8 +48,8 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
    qualifying to come.
 3. The 48-team World Cup (7 stages: custom, like the 36-team league phase).
 4. Qualifying, UEFA and CONMEBOL (simulated for everyone, only the coach's stage played -- the
-   pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying -- its groups DONE (below),
-   the coach's play-off tie, UEFA's and CONMEBOL's World Cup qualifying to come.
+   pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying DONE, UEFA's World Cup
+   qualifying DONE (below); CONMEBOL's to come.
 5. Qualifying, CAF / AFC / CONCACAF / OFC and the inter-confederation play-off.
 6. Nations League.
 
@@ -157,6 +157,49 @@ qualifying group first and the Euro in the SAME season (the owner's decision).
   E.C. QUALIFYING GROUP 6, POSITION 4 (QUALIFIED), EUROPEAN CHAMPIONSHIPS. Not yet checked: a save
   made between the group's end and the Euro, loaded.
 
+## Phase 4: qualifying -- World Cup qualifying, UEFA (2026-11-30)
+
+`src/nat_wcq.c` / `include/nat_wcq.h`: UEFA's World Cup qualifying is played in the World Cup's own
+season (step 3), as the Euro's is in the Euro's. Europe's step 2 (2028/29) is no longer a qualifying
+season: its flags are 0, a Nations League season (an invitation tournament and friendlies until
+phase 6).
+
+- **The draw** (`NatWcq_DrawUefa`, from `NatComps_SeasonStart`): the 54 UEFA teams best-ranked first
+  in pots of 12, one of each pot a group; the last pot's 6 into 6 random groups -- six groups of 5,
+  six of 4 (UEFA's 2026 qualifying). The coach's group can be either size (World 2026-27's odd
+  leagues play in real rounds: `fixture_rounds.c`). Its record is a WORLD CUP QUALIFYING GROUP of
+  the 8 the game names (groups 9-12 swap labels with one of them), home and away. The season's list
+  is that group, then friendlies (`NatWcq_PickList`, `setCupPickList_Europe`).
+- **The group's end** (`NatWcq_CareerGroupEnded`): the other 11 groups simulated (nat_qual.c's
+  match), the 12 winners in. The 12 runners-up and the 4 best thirds -- compared a game on their
+  matches against places 1-4 (a simulated group of 5 drops both legs against its fifth; the coach's
+  group of 5 is read as a whole) -- are ranked into 4 pots of 4 and drawn into 4 paths, one of each:
+  semi-finals pot 1 v pot 4 and pot 2 v pot 3 at the better-ranked's, the final at the
+  better-ranked's. Every other path is simulated at once.
+- **The coach's path is played**: its semi-final in slot 4 the week after the group's last match
+  (W.C. QUALIFYING PLAY-OFF / SEMI-FINAL, `COMPID_natWcqPlayoff` 252, the Euro play-off's tie record
+  -- `NatQual_MakeTie` / `NatQual_PutTie`), then, won, the final the week after it
+  (`NatWcq_Step`, at the calendar's step); lost, the path's final is simulated. Saved as
+  `national_wc_qualifying.tie` / `tie_week` (1 the semi-final to play, 3 the final), back in slot 4
+  on load (`NatWcq_RestoreSlot`). The ranking counts both as qualifiers.
+- **The World Cup**: UEFA's 16 from qualifying (`NatComps_FillWorldCupWith`; the other
+  confederations by ranking until phase 5), put in the season's third slot when the coach's team
+  is one of them. A coach from another confederation: UEFA's whole qualifying simulated at the
+  season's start, the 48 at once.
+- **Memos** (the president's, alone): "<TEAM> GO INTO THE WORLD CUP PLAY-OFFS: / A SEMI-FINAL AND A
+  FINAL FOR A PLACE.", "<TEAM> WON THE PLAY-OFF SEMI-FINAL: / ONE MORE MATCH FOR A PLACE AT THE
+  WORLD CUP.", "CONGRATULATIONS! <TEAM> HAVE QUALIFIED / FOR THE WORLD CUP.", "YOU DID NOT QUALIFY
+  FOR THE WORLD CUP. / YOUR SEASON IS OVER." (or ONLY FRIENDLIES ARE LEFT THIS SEASON).
+- **Flags**: `_qualifyingStage1PendingFlag0` the team qualified, `...Stage2...Flag0` it reached the
+  play-off (`NatWcq_SeasonEndFlags`).
+- Test switches: `SWOS_TEST_WCQ_PLAYOFF=1` the coach's team second (its path played), `=2` third and
+  among the 4 best, `=3` fourth (out); `SWOS_TEST_WCQ_QUALIFY=1` in whatever it gave.
+- Checked 2026-11-30 from GERJOB.CAR's Germany played on to 2033/34 (group 7, five teams): won the
+  group, the World Cup joined; second -- the semi-final v 5027 and the final v 5032 played and won,
+  the World Cup joined, the three memos as above; fourth -- out, the season over; saves made with the
+  semi-final and with the final to play, loaded: played on, qualified. The hub (the team the
+  player's): W.C. PLAY-OFF / S-FINAL, GERMANY V SCOTLAND, PLAY MATCH. 96/97's golden careers pass.
+
 ## Phase 3: the 48-team World Cup (plan, 2026-11-29)
 
 The owner's choices (2026-11-29): the full format WITH the third-place match, and no change to the
@@ -235,8 +278,8 @@ Progress:
   |---|---|---|---|---|
   | 0 | 2026/27 | invitation + friendlies (the Nations League: phase 6) | AFCON / Gold Cup | invitation + friendlies |
   | 1 | 2027/28 | Euro 2028 | invitation + friendlies | Asian Cup / Copa America / OFC Nations Cup |
-  | 2 | 2028/29 | World Cup qualifying (the game's groups, until phases 4-5) | the same | the same |
-  | 3 | 2029/30 | World Cup (the game's 32, until phase 3) | the same | the same |
+  | 2 | 2028/29 | Nations League season (invitation + friendlies until phase 6) | World Cup qualifying (the game's groups, until phases 4-5) | the same |
+  | 3 | 2029/30 | UEFA World Cup qualifying (nat_wcq.c), then the World Cup | the World Cup | the same |
 
   The continental cups are still the game's own records (their formats and qualifying: next). The
   confederation is still the team FILE's (Australia, in the Oceania file, plays Oceania's cup).

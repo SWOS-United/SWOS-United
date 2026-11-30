@@ -13,6 +13,7 @@
  * Saved with the career ("national_qualifying"). */
 
 #include <stdint.h>
+#include "game_types.h"   /* CompetitionCup */
 
 enum { NATQ_GROUPS = 10, NATQ_GROUP_MAX = 6, NATQ_EURO = 24, NATQ_THIRDS = 8 };
 
@@ -64,5 +65,27 @@ int32_t NatQual_RoundStringIndex(uint8_t compId);
 /* The hub, back from a match (menus.c): the qualifying's notice, once -- qualified, the play-off to
  * play, or out -- as a memo from the president. */
 void    NatQual_ShowMemo(void);
+
+/* ---- shared with nat_wcq.c (the World Cup's qualifying) ---- */
+typedef struct NatQualRow { uint16_t team; int16_t played, pts, gf, ga; } NatQualRow;
+uint32_t NatQual_Below(uint32_t n);                         /* 0..n-1, the game's generator */
+void     NatQual_Shuffle(uint16_t *a, int32_t n);
+/* A simulated match by FIFA's expected result (the home side 100 points up). */
+void     NatQual_SimMatch(uint16_t home, uint16_t away, int32_t *gh, int32_t *ga);
+/* A simulated single tie (penalties by the expected result), the ranking moved: the winner. */
+uint16_t NatQual_SimTie(uint8_t compId, uint16_t h, uint16_t v, uint8_t *goalsH, uint8_t *goalsV,
+                        int32_t stageTeams);
+/* The career's group as its league ended, by place: its teams (0: not a table). */
+int32_t  NatQual_ReadOwn(NatQualRow *out);
+int32_t  NatQual_RowsLeft(void);                            /* calendar rows after the current */
+uint16_t NatQual_Week(void);                                /* the calendar's week now */
+/* A finals record put in the season's third slot (the pick list: the caller's, first). */
+void     NatQual_IntoSeason(uint8_t *rec);
+/* A memo from the president, alone: two lines (%b the coach's team). */
+void     NatQual_Memo(char *l1, char *l2);
+/* A single tie's record (one match, extra time, penalties), home first; and it put in slot 4. */
+void     NatQual_MakeTie(CompetitionCup *rec, uint8_t compId, uint16_t week, char *name0,
+                         char *name1, uint16_t home, uint16_t away);
+void     NatQual_PutTie(CompetitionCup *rec, uint16_t home, uint16_t away);
 
 #endif

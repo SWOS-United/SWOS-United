@@ -68,6 +68,13 @@ extern Playoffs _div1Playoffs;
 
 NatQualState g_natQual = { 0xFF };
 
+/* (shared with nat_wcq.c, the World Cup's qualifying: nat_qual.h) */
+#define below     NatQual_Below
+#define shuffle   NatQual_Shuffle
+#define sim_match NatQual_SimMatch
+#define read_own  NatQual_ReadOwn
+#define rows_left NatQual_RowsLeft
+
 enum { kHome = 10000 };                     /* the home side's edge, hundredths of a ranking point */
 
 void NatQual_Reset(void)
@@ -82,12 +89,12 @@ int32_t NatQual_EuroSeason(void)
            (uint8_t)(_selTeamNumber >> 8) == 80;
 }
 
-static uint32_t below(uint32_t n)           /* 0..n-1 by the game's generator (Rand2: 0..255) */
+uint32_t below(uint32_t n)           /* 0..n-1 by the game's generator (Rand2: 0..255) */
 {
     return ((uint32_t)Rand2() * n) >> 8;
 }
 
-static void shuffle(uint16_t *a, int32_t n)
+void shuffle(uint16_t *a, int32_t n)
 {
     for (int32_t i = n - 1; i > 0; i--) {
         const int32_t j = (int32_t)below((uint32_t)(i + 1));
@@ -228,9 +235,9 @@ void NatQual_PickList(void)
 
 /* ---- the other groups, the thirds, the play-off ---- */
 
-typedef struct { uint16_t team; int16_t played, pts, gf, ga; } Row;
+typedef NatQualRow Row;
 
-static void sim_match(uint16_t home, uint16_t away, int32_t *gh, int32_t *ga)
+void sim_match(uint16_t home, uint16_t away, int32_t *gh, int32_t *ga)
 {
     const int32_t we = NatRank_Expected(NatRank_Points(home) - NatRank_Points(away) + kHome);
     const uint32_t lh = 400 + 22 * (uint32_t)we / 100, la = 400 + 22 * (uint32_t)(10000 - we) / 100;
@@ -273,7 +280,7 @@ static void sort_rows(Row *r, int32_t n)
 
 /* The coach's group as its league ended: the DIY competition's table, by place (world_playoff.c
  * read_table's way). */
-static int32_t read_own(Row *out)
+int32_t read_own(Row *out)
 {
     DIYCompetitionEx *ex = &_diyCompetitionStart;
     const int32_t n = (uint16_t)ex->base.numTeams;
@@ -305,13 +312,14 @@ static int32_t third_better(const Row *a, const Row *b)
     return NatRank_Points(a->team) > NatRank_Points(b->team);
 }
 
-static void euro_into_season(void)
+/* A finals record (the Euro, the World Cup) put in the season's third slot, the current slot's
+ * state kept (the pick list: the caller's, first). */
+void NatQual_IntoSeason(uint8_t *rec)
 {
     const uint16_t a = _tertiaryCompetitionContextBuf.tourn.header.slotStateA;
     const uint16_t b = _tertiaryCompetitionContextBuf.tourn.header.slotStateB;
     const uint16_t c = _tertiaryCompetitionContextBuf.tourn.header.slotStateC;
-    NatQual_PickList();                     /* (the Euro the season's third: saved with the list) */
-    Career_SetCurrentCompetitionSlot(_europeanChampionships2Copy, 2, 0, 0);
+    Career_SetCurrentCompetitionSlot(rec, 2, 0, 0);
     ((SeasonInformations *)GetCurrentSeasonPointer())->strPtr2 =
         ((DIYCompetition *)_careerCompetitionSlotPtrTable[2])->namePtr;
     _tertiaryCompetitionContextBuf.tourn.header.slotStateC = c;
@@ -320,18 +328,25 @@ static void euro_into_season(void)
     Career_LoadCompetitionSlotStateFromBuffer((uint8_t *)&_primaryCompetitionBuf);  /* (as it was) */
 }
 
+static void euro_into_season(void)
+{
+    NatQual_PickList();                     /* (the Euro the season's third: saved with the list) */
+    NatQual_IntoSeason(_europeanChampionships2Copy);
+}
+
 /* ---- the notices ---- */
 
 enum { MEMO_NONE, MEMO_IN, MEMO_OUT, MEMO_PLAYOFF };
 
 /* Calendar rows left after the current one: none -- the season is over for the coach. */
-static int32_t rows_left(void)
+int32_t rows_left(void)
 {
     extern uint16_t _teamSelectionKeyCacheCount, _teamSelectionKeyCacheIndex;
     return _teamSelectionKeyCacheIndex + 1 < _teamSelectionKeyCacheCount;
 }
 
-void NatQual_ShowMemo(void)
+/* A memo from the president, alone (no chairman scene): two lines, %b the coach's team. */
+void NatQual_Memo(char *l1, char *l2)
 {
     extern void *_clubMessagesTable[];
     extern volatile uint16_t _currentMessage;
@@ -339,6 +354,23 @@ void NatQual_ShowMemo(void)
     extern void ShowMenu(uint8_t *packedMenu);
     extern uint8_t _chairmanMemosMenu[];
     extern TeamFileEx _careerTeam;
+    void *t0 = _clubMessagesTable[0], *t1 = _clubMessagesTable[1];
+    const uintptr_t name = _plNameForMessage[0];
+    const uint16_t msg = _currentMessage;
+    _clubMessagesTable[0] = l1;             /* message 1's two lines ours for this one memo (as */
+    _clubMessagesTable[1] = l2;             /*  world_finance.c's ffp_memo) */
+    _plNameForMessage[0] = (uintptr_t)_careerTeam.team.teamName;
+    _currentMessage = 1;
+    ShowMenu(_chairmanMemosMenu);           /* the memo alone: not ShowChairmanMessage, which plays
+                                             * the PC chairman's scene first (the owner, 2026-11-30) */
+    _clubMessagesTable[0] = t0;
+    _clubMessagesTable[1] = t1;
+    _plNameForMessage[0] = name;
+    _currentMessage = msg;
+}
+
+void NatQual_ShowMemo(void)
+{
     static char inA[] = "CONGRATULATIONS! %b HAVE QUALIFIED";
     static char inB[] = "FOR THE EUROPEAN CHAMPIONSHIPS.";
     static char poA[] = "%b FINISHED AMONG THE BEST THIRDS:";
@@ -356,19 +388,7 @@ void NatQual_ShowMemo(void)
     case MEMO_PLAYOFF: l1 = poA;  l2 = poB; break;
     default:           l1 = outA; l2 = rows_left() ? outC : outB; break;
     }
-    void *t0 = _clubMessagesTable[0], *t1 = _clubMessagesTable[1];
-    const uintptr_t name = _plNameForMessage[0];
-    const uint16_t msg = _currentMessage;
-    _clubMessagesTable[0] = l1;             /* message 1's two lines ours for this one memo (as */
-    _clubMessagesTable[1] = l2;             /*  world_finance.c's ffp_memo) */
-    _plNameForMessage[0] = (uintptr_t)_careerTeam.team.teamName;
-    _currentMessage = 1;
-    ShowMenu(_chairmanMemosMenu);           /* the memo alone: not ShowChairmanMessage, which plays
-                                             * the PC chairman's scene first (the owner, 2026-11-30) */
-    _clubMessagesTable[0] = t0;
-    _clubMessagesTable[1] = t1;
-    _plNameForMessage[0] = name;
-    _currentMessage = msg;
+    NatQual_Memo(l1, l2);
 }
 
 /* ---- the coach's play-off tie (slot 4, as ic2026.c's) ---- */
@@ -384,50 +404,47 @@ static int32_t my_tie(void)                 /* the coach's tie, 0..3; -1 not in 
     return -1;
 }
 
-static void make_tie_record(void)
+/* A single tie's record (one match, extra time, penalties: roundRuleFlags 0x14), home side first,
+ * in week `week` -- as ic2026.c's, from the first division's play-off record. */
+void NatQual_MakeTie(CompetitionCup *rec, uint8_t compId, uint16_t week, char *name0, char *name1,
+                     uint16_t home, uint16_t away)
 {
-    const int32_t t = my_tie();
-    uint8_t *z = (uint8_t *)&s_tie;
-    for (uint32_t i = 0; i < sizeof s_tie; i++)
+    uint8_t *z = (uint8_t *)rec;
+    for (uint32_t i = 0; i < sizeof *rec; i++)
         z[i] = 0;
-    if (t < 0)
-        return;
-    s_tie.header.comp = _div1Playoffs.comp;
-    s_tie.header.comp.compId = (uint8_t)COMPID_natQualPlayoff;
-    s_tie.header.comp.teamNumber = -1;
-    s_tie.header.comp.isPlayoff = 0;
-    s_tie.header.comp.reserved1 = 15;
-    s_tie.header.comp.reserved2 = 21;
-    s_tie.header.comp.seedReorderFlag = 1;
-    s_tie.header.comp.beginMonth = (int8_t)g_natQual.tieWeek;
-    s_tie.header.comp.endMonth = (int8_t)g_natQual.tieWeek;
-    s_tie.header.teams = 2;
-    s_tie.header.awayGoalsMode = 0;
-    s_tie.header.subsAndPointsForWin = _div1Playoffs.subsAndMaxSubs;
-    s_tie.header.roundStringBase = 1;
-    s_tie.roundRuleFlags[0] = (int8_t)0x14;    /* (one match; extra time, penalties) */
-    s_tie.name[0] = kTieName0;
-    s_tie.name[1] = kTieName1;
-    s_tie.teamSeedList[0].countryNumber = (uint8_t)(g_natQual.playoff[2 * t] >> 8);     /* (the better */
-    s_tie.teamSeedList[0].teamOrdinal = (uint8_t)g_natQual.playoff[2 * t];              /*  third at home) */
-    s_tie.teamSeedList[1].countryNumber = (uint8_t)(g_natQual.playoff[2 * t + 1] >> 8);
-    s_tie.teamSeedList[1].teamOrdinal = (uint8_t)g_natQual.playoff[2 * t + 1];
+    rec->header.comp = _div1Playoffs.comp;
+    rec->header.comp.compId = compId;
+    rec->header.comp.teamNumber = -1;
+    rec->header.comp.isPlayoff = 0;
+    rec->header.comp.reserved1 = 15;
+    rec->header.comp.reserved2 = 21;
+    rec->header.comp.seedReorderFlag = 1;
+    rec->header.comp.beginMonth = (int8_t)week;
+    rec->header.comp.endMonth = (int8_t)week;
+    rec->header.teams = 2;
+    rec->header.awayGoalsMode = 0;
+    rec->header.subsAndPointsForWin = _div1Playoffs.subsAndMaxSubs;
+    rec->header.roundStringBase = 1;
+    rec->roundRuleFlags[0] = (int8_t)0x14;
+    rec->name[0] = name0;
+    rec->name[1] = name1;
+    rec->teamSeedList[0].countryNumber = (uint8_t)(home >> 8);
+    rec->teamSeedList[0].teamOrdinal = (uint8_t)home;
+    rec->teamSeedList[1].countryNumber = (uint8_t)(away >> 8);
+    rec->teamSeedList[1].teamOrdinal = (uint8_t)away;
 }
 
-static void build_tie(uint16_t week)
+/* That record put in the season's fifth slot (slot 4) and its calendar, the current slot kept. */
+void NatQual_PutTie(CompetitionCup *rec, uint16_t home, uint16_t away)
 {
-    const int32_t t = my_tie();
-    g_natQual.tie = 1;
-    g_natQual.tieWeek = (uint8_t)week;
-    make_tie_record();
     _diyCompetitionTablePtr = (uint32_t *)0;
     Career_RetireSlotCalendarEntries(4);
-    Career_SetCurrentCompetitionSlot((uint8_t *)&s_tie, 4, 0, 0);
+    Career_SetCurrentCompetitionSlot((uint8_t *)rec, 4, 0, 0);
     {
         uint8_t *ctx = (uint8_t *)&_diyCompetitionContextBuf;
         uint16_t ids[2];
-        BE_WRITE_U16(&ids[0], g_natQual.playoff[2 * t]);
-        BE_WRITE_U16(&ids[1], g_natQual.playoff[2 * t + 1]);
+        BE_WRITE_U16(&ids[0], home);
+        BE_WRITE_U16(&ids[1], away);
         AppendTeamsToSelectionFromTmdOrTeamFile(((DIYCompetitionEx *)ctx)->cupTeamIds, ids, 2);
         Career_LoadCompetitionSlotStateFromBuffer(ctx);
         DIY_BuildTeamSelectionPointerCache();
@@ -439,6 +456,53 @@ static void build_tie(uint16_t week)
         _diyCompetitionContextBuf.tourn.header.slotStateC = _primaryCompetitionBuf.tourn.header.slotStateC;
     }
     Career_LoadCompetitionSlotStateFromBuffer((uint8_t *)&_primaryCompetitionBuf);  /* (as it was) */
+}
+
+/* The week the calendar is at (the entry just played). */
+uint16_t NatQual_Week(void)
+{
+    extern uint8_t _teamSelectionKeyCache[];
+    extern uint16_t _teamSelectionKeyCacheOffset;
+    return ((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey;
+}
+
+/* A simulated single tie: its goals, a draw on penalties by the expected result; the ranking moved.
+ * The winner. */
+uint16_t NatQual_SimTie(uint8_t compId, uint16_t h, uint16_t v, uint8_t *goalsH, uint8_t *goalsV,
+                        int32_t stageTeams)
+{
+    int32_t gh, gv, pens = 0;
+    sim_match(h, v, &gh, &gv);
+    if (gh == gv) {
+        const int32_t we = NatRank_Expected(NatRank_Points(h) - NatRank_Points(v));
+        pens = (int32_t)below(10000) < we ? 1 : 2;
+    }
+    NatRank_Result(compId, h, v, (uint16_t)gh, (uint16_t)gv, pens, 1, stageTeams);
+    if (goalsH)
+        *goalsH = (uint8_t)gh;
+    if (goalsV)
+        *goalsV = (uint8_t)gv;
+    return gh > gv || pens == 1 ? h : v;
+}
+
+static void make_tie_record(void)
+{
+    const int32_t t = my_tie();
+    if (t < 0) {
+        memset(&s_tie, 0, sizeof s_tie);
+        return;
+    }
+    NatQual_MakeTie(&s_tie, (uint8_t)COMPID_natQualPlayoff, g_natQual.tieWeek, kTieName0, kTieName1,
+                    g_natQual.playoff[2 * t], g_natQual.playoff[2 * t + 1]);   /* (the better third at home) */
+}
+
+static void build_tie(uint16_t week)
+{
+    const int32_t t = my_tie();
+    g_natQual.tie = 1;
+    g_natQual.tieWeek = (uint8_t)week;
+    make_tie_record();
+    NatQual_PutTie(&s_tie, g_natQual.playoff[2 * t], g_natQual.playoff[2 * t + 1]);
 #ifdef SWOS_SDL_BUILD
     fprintf(stderr, "[nat-qual] the career's play-off tie: %04X v %04X, week %u (played)\n",
             (unsigned)g_natQual.playoff[2 * t], (unsigned)g_natQual.playoff[2 * t + 1], (unsigned)week);
@@ -592,16 +656,9 @@ void NatQual_CareerGroupEnded(void)
             g_natQual.euro[ne++] = 0;
             continue;
         }
-        int32_t gh, gv, pens = 0;
-        sim_match(h, v, &gh, &gv);
-        if (gh == gv) {
-            const int32_t we = NatRank_Expected(NatRank_Points(h) - NatRank_Points(v));
-            pens = (int32_t)below(10000) < we ? 1 : 2;
-        }
-        NatRank_Result(COMPID_ecQualifyingGroup1, h, v, (uint16_t)gh, (uint16_t)gv, pens, 1, 8);
-        g_natQual.playoffGoals[2 * t] = (uint8_t)gh;
-        g_natQual.playoffGoals[2 * t + 1] = (uint8_t)gv;
-        g_natQual.euro[ne++] = gh > gv || pens == 1 ? h : v;
+        const uint16_t w = NatQual_SimTie(COMPID_ecQualifyingGroup1, h, v, &g_natQual.playoffGoals[2 * t],
+                                          &g_natQual.playoffGoals[2 * t + 1], 8);
+        g_natQual.euro[ne++] = w;
     }
     g_natQual.done = 1;
 #ifdef SWOS_SDL_BUILD
@@ -619,11 +676,8 @@ void NatQual_CareerGroupEnded(void)
                     (unsigned)g_natQual.playoff[2 * t + 1], (unsigned)g_natQual.euro[20 + t]);
 #endif
     if (mine >= 0) {                        /* the coach's tie: the week after this match day */
-        extern uint8_t _teamSelectionKeyCache[];
-        extern uint16_t _teamSelectionKeyCacheOffset;
-        const uint8_t key = ((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey;
         g_natQual.memo = MEMO_PLAYOFF;
-        build_tie((uint16_t)(key + 1));
+        build_tie((uint16_t)(NatQual_Week() + 1));
         return;
     }
     qualifying_decided();

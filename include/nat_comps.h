@@ -11,11 +11,12 @@
  *   step  season   Europe                      the other confederations
  *   0     2026/27  Nations League (*)          AFCON (CAF), Gold Cup (CONCACAF)
  *   1     2027/28  Euro 2028, 24 teams         Asian Cup (AFC), Copa America (CONMEBOL), OFC Nations Cup
- *   2     2028/29  World Cup qualifying (**)   World Cup qualifying
- *   3     2029/30  World Cup, 48 teams         World Cup, 48 teams
+ *   2     2028/29  Nations League (*)          World Cup qualifying (**)
+ *   3     2029/30  WC qualifying + WC, 48      World Cup, 48 teams
  *
  * (*) not built yet (phase 6): a season with an invitation tournament and friendlies.
- * (**) the game's own qualifying groups until phases 4-5 move them into the World Cup's season.
+ * (**) the game's own qualifying groups until phase 5. UEFA's World Cup qualifying is played in the
+ *      World Cup's season (nat_wcq.c), as the Euro's in the Euro's (nat_qual.c).
  *
  * Each step is a season-flags byte the rest of the game already reads (_someTeamFlags: 0x80 the
  * World Cup's season, 0x40 its qualifying, 0x02 a tournament's -- Europe's Euro, elsewhere the
@@ -46,6 +47,8 @@ int32_t NatComps_FillEuroWith(const uint16_t *teams, int32_t n);
  * qualifying is built (phases 4-5); drawn from 4 pots of 12 into 12 groups and written into the
  * career's World Cup record with the 48-team format. 1 when the career's team is one of them. */
 int32_t NatComps_FillWorldCup(void);
+/* The same with UEFA's 16 from its qualifying (nat_wcq.c, n = 16; 0: by ranking). */
+int32_t NatComps_FillWorldCupWith(const uint16_t *uefa, int32_t n);
 
 /* The 48-team World Cup's knockout bracket: at the group stage's end (after the engine's merit order:
  * the tournament working buffer `diy`, a DIYTournamentState), the round of 32 drawn by the spec's

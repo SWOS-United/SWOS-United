@@ -4,6 +4,7 @@
  */
 #include "ic2026.h"
 #include "nat_qual.h"
+#include "nat_wcq.h"
 #include "game_types.h"
 #include "uefa_coef.h"
 #include "conti_season.h"
@@ -554,6 +555,9 @@ int32_t WorldCups_RoundStringIndex(uint8_t compId, uint16_t round, uint16_t roun
     const int32_t nq = NatQual_RoundStringIndex(compId);        /* (the Euro qualifying play-off: nat_qual.c) */
     if (nq >= 0)
         return nq;
+    const int32_t nw = NatWcq_RoundStringIndex(compId);         /* (the World Cup qualifying play-off: nat_wcq.c) */
+    if (nw >= 0)
+        return nw;
     const int32_t uq = UefaQual_RoundStringIndex(compId);       /* (a UEFA qualifying tie: uefa_coef.c) */
     if (uq >= 0)
         return uq;

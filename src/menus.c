@@ -56,6 +56,7 @@
 #include "string_utils.h"
 #include "text_render.h"
 #include "nat_qual.h"    /* NatQual_ShowMemo: the Euro qualifying's notice at the hub */
+#include "nat_wcq.h"     /* NatWcq_ShowMemo: the World Cup qualifying's */
 #include "cal_label.h"   /* CareerGameListCommon: a long competition name fitted */
 #include "edit_tactics.h"
 #include "teams.h"
@@ -4154,6 +4155,7 @@ void PlayMatchMenu(MenuEntry *callerEntry)
     CheckTransfers();
     /* ContestMenuOnReturn_NoOp() — no-op, skip */
     NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
+    NatWcq_ShowMemo();      /* (and the World Cup qualifying's: nat_wcq.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
@@ -4190,6 +4192,7 @@ void NextMatch(MenuEntry *callerEntry)
     CheckTransfers();
     /* ContestMenuOnReturn_NoOp() — no-op, skip */
     NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
+    NatWcq_ShowMemo();      /* (and the World Cup qualifying's: nat_wcq.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;

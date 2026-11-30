@@ -30,7 +30,8 @@
 
 #include <stdlib.h>
 #include "long_bench.h"
-#include "nat_qual.h"          /* World 2026-27: Euro qualifying's season-end flags */
+#include "nat_qual.h"
+#include "nat_wcq.h"          /* World 2026-27: Euro qualifying's season-end flags */
 #include "squad_extras.h"
 #include "bteam.h"
 #include "career_status.h"
@@ -1960,6 +1961,7 @@ void UpdateBoardConfidenceModifiers(void) {
     _qualifyingStage2PendingFlag0 = 0;
     _qualifyingStage2PendingFlag1 = 0;
     NatQual_SeasonEndFlags();           /* (World 2026-27's Euro qualifying, decided in the season: nat_qual.c) */
+    NatWcq_SeasonEndFlags();            /* (its UEFA World Cup qualifying: nat_wcq.c) */
 
     if (_isNationalSelector == 0)
         goto check_winners;

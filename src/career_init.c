@@ -17,7 +17,8 @@
 #include "uefa_coef.h"
 #include "nat_rank.h"
 #include "nat_comps.h"         /* World 2026-27: the national cycle by the season's year */
-#include "nat_qual.h"          /* and its Euro qualifying */
+#include "nat_qual.h"
+#include "nat_wcq.h"          /* and its Euro qualifying */
 #include "world_finance.h"
 #include "cpu_repl.h"
 #include "squad_extras.h"
@@ -336,6 +337,7 @@ void ChooseTeamAndStartCareer(void)
     UefaCoef_Reset();
     NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
     NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
+    NatWcq_Reset();             /* (its World Cup qualifying too) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -747,6 +749,7 @@ void InitCareer(uint16_t teamNo)
     UefaCoef_Reset();
     NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
     NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
+    NatWcq_Reset();             /* (its World Cup qualifying too) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -1871,6 +1874,7 @@ static void Rebuild_CompetitionSlotPointers(void)
     SuperCup_RestoreSlot();         /* a Super Cup tie under way (world_supercup.c) */
     Ic2026_RestoreSlot();           /* the 2026 Intercontinental Cup's tie under way (ic2026.c) */
     NatQual_RestoreSlot();          /* the Euro qualifying play-off tie under way (nat_qual.c) */
+    NatWcq_RestoreSlot();           /* the World Cup qualifying play-off's (nat_wcq.c) */
 
     /* Slot 3 (quaternary, euro cups) — re-derive from the SAVED euro-cup
      * slot CONTEXT, not from quaternaryCompetitionPtr.

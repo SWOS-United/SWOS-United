@@ -35,7 +35,8 @@
 #include "world_winners.h"     /* "season_winners" */
 #include "uefa_coef.h"         /* "uefa_coef", "uefa_qualifying" in career saves */
 #include "nat_rank.h"          /* "national_ranking" in career saves (World 2026-27) */
-#include "nat_qual.h"          /* "national_qualifying": its Euro qualifying draw */
+#include "nat_qual.h"
+#include "nat_wcq.h"          /* "national_qualifying": its Euro qualifying draw */
 #include "season_extra.h"      /* "season_extra_lines" in career saves */
 #include "ic2026.h"            /* "ic2026" in career saves */
 #include "league_playoffs.h"   /* "league_stages" in career saves */
@@ -7853,6 +7854,30 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         json_out_emit("}", 1, &out);
     }
 
+    /* World 2026-27's UEFA World Cup qualifying (nat_wcq.c): the season's draw, once decided each
+     * team's place, the play-off paths and the 16; the coach's play-off tie under way. */
+    if (g_natWcq.season != 0xFF && NatRank_On()) {
+        static uint16_t wt[WCQ_GROUPS * WCQ_GROUP_MAX];
+        static uint8_t  wpl[WCQ_GROUPS * WCQ_GROUP_MAX];
+        for (int g = 0; g < WCQ_GROUPS; g++)
+            for (int i = 0; i < WCQ_GROUP_MAX; i++) {
+                wt[g * WCQ_GROUP_MAX + i] = g_natWcq.team[g][i];
+                wpl[g * WCQ_GROUP_MAX + i] = g_natWcq.place[g][i];
+            }
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d", "national_wc_qualifying",
+                     "season", (int)g_natWcq.season, "done", (int)g_natWcq.done, "mine", (int)g_natWcq.mine);
+        wp_emit_u8(&out, "sizes", g_natWcq.size, WCQ_GROUPS);
+        wp_emit_u16(&out, "teams", wt, WCQ_GROUPS * WCQ_GROUP_MAX);
+        wp_emit_u8(&out, "places", wpl, WCQ_GROUPS * WCQ_GROUP_MAX);
+        wp_emit_u16(&out, "paths", &g_natWcq.path[0][0], WCQ_PATHS * 4);
+        wp_emit_u16(&out, "semi_winners", &g_natWcq.semiWin[0][0], WCQ_PATHS * 2);
+        wp_emit_u16(&out, "qualified", g_natWcq.qual, WCQ_UEFA);
+        if (g_natWcq.tie)
+            mjson_printf(json_out_emit, &out, ",%Q:%d,%Q:%d", "tie", (int)g_natWcq.tie,
+                         "tie_week", (int)g_natWcq.tieWeek);
+        json_out_emit("}", 1, &out);
+    }
+
     /* Retired calendar rows' contest names (career_teams.c): [slot, season, row key, long, short]. */
     if (RetiredRows_Count() > 0) {
         mjson_printf(json_out_emit, &out, ",\n  %Q:[", "retired_rows");
@@ -9173,6 +9198,38 @@ static void apply_semantic_load(const char *src, int src_size)
                 }
             if (g_natQual.mine >= 8 || g_natQual.season == 0xFF)
                 NatQual_Reset();
+        }
+    }
+
+    /* World 2026-27's UEFA World Cup qualifying (nat_wcq.c); a save without it: none. */
+    NatWcq_Reset();
+    {
+        const char *nw = NULL;
+        int nwlen = 0;
+        if (mjson_find(src, src_size, "$.national_wc_qualifying", &nw, &nwlen) == MJSON_TOK_OBJECT) {
+            static uint16_t wt[WCQ_GROUPS * WCQ_GROUP_MAX];
+            static uint8_t  wpl[WCQ_GROUPS * WCQ_GROUP_MAX];
+            long v = 0;
+            memset(wt, 0, sizeof wt);
+            memset(wpl, 0, sizeof wpl);
+            if (mjson_get_long(nw, nwlen, "$.season", &v) > 0) g_natWcq.season = (uint8_t)v;
+            if (mjson_get_long(nw, nwlen, "$.done", &v) > 0) g_natWcq.done = (uint8_t)v;
+            if (mjson_get_long(nw, nwlen, "$.mine", &v) > 0) g_natWcq.mine = (uint8_t)v;
+            wp_load_u8(nw, nwlen, "$.sizes", g_natWcq.size, WCQ_GROUPS);
+            wp_load_u16(nw, nwlen, "$.teams", wt, WCQ_GROUPS * WCQ_GROUP_MAX);
+            wp_load_u8(nw, nwlen, "$.places", wpl, WCQ_GROUPS * WCQ_GROUP_MAX);
+            wp_load_u16(nw, nwlen, "$.paths", &g_natWcq.path[0][0], WCQ_PATHS * 4);
+            wp_load_u16(nw, nwlen, "$.semi_winners", &g_natWcq.semiWin[0][0], WCQ_PATHS * 2);
+            wp_load_u16(nw, nwlen, "$.qualified", g_natWcq.qual, WCQ_UEFA);
+            if (mjson_get_long(nw, nwlen, "$.tie", &v) > 0) g_natWcq.tie = (uint8_t)v;
+            if (mjson_get_long(nw, nwlen, "$.tie_week", &v) > 0) g_natWcq.tieWeek = (uint8_t)v;
+            for (int g = 0; g < WCQ_GROUPS; g++)
+                for (int i = 0; i < WCQ_GROUP_MAX; i++) {
+                    g_natWcq.team[g][i] = wt[g * WCQ_GROUP_MAX + i];
+                    g_natWcq.place[g][i] = wpl[g * WCQ_GROUP_MAX + i];
+                }
+            if ((g_natWcq.mine >= 8 && g_natWcq.mine != 0xFF) || g_natWcq.season == 0xFF)
+                NatWcq_Reset();
         }
     }
 
