@@ -946,8 +946,18 @@ static GameFrameResult runFrame(void)
         extern void ReplayTest_FrameEnd(void);
         ReplayTest_FrameEnd();
     }
+    {   /* SWOS_INPUT_LATENCY (perf_stats.c) */
+        extern void InputLatency_Logic(int human0, int dir0, int fire0, int human1, int dir1, int fire1);
+        InputLatency_Logic(_topTeamData.playerNumber != 0, _topTeamData.currentAllowedDirection,
+                           _topTeamData.firePressed,
+                           _bottomTeamData.playerNumber != 0, _bottomTeamData.currentAllowedDirection,
+                           _bottomTeamData.firePressed);
+    }
 #endif
     GameLoop_EndFrame(1);
+#ifdef SWOS_SDL_BUILD
+    { extern void InputLatency_Presented(void); InputLatency_Presented(); }
+#endif
     return r;
 }
 
@@ -1162,6 +1172,13 @@ void MatchViewEnter(void)
 void MatchViewLeave(void)
 {
     extern int _gDosView;
+    {   /* SWOS_INPUT_LATENCY (perf_stats.c): this match's figures */
+        extern void InputLatency_Report(const char *style, int fps);
+        extern int DosGameplay_TargetFps(void);
+        static const char *const k_style[] = { "amiga", "dos", "xbox", "amiga60", "moon", "xbla" };
+        InputLatency_Report(_gGameplayStyle >= 0 && _gGameplayStyle < 6 ? k_style[_gGameplayStyle] : "?",
+                            DosGameplay_TargetFps());
+    }
     if (s_viewXblaPinned) {
         s_viewXblaPinned = 0;
         _sim_view_width  = SCREEN_WIDTH;
