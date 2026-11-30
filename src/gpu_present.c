@@ -49,6 +49,8 @@ static struct {
     sg_sampler    nearest, linear;
     sg_image      index, argb, hudImage, palette;
     sg_view       indexView, argbView, hudView, paletteView;
+    sg_image      layerImage[2];        /* (smooth motion's object layers) */
+    sg_view       layerView[2];
     int           imgW, imgH, imgK;     /* (imgK: the argb image is imgK times the frame, a pixel filter's) */
     uint8_t      *stage;                /* the packed frame / HUD (sokol takes whole images) */
     uint32_t     *palStage;
@@ -426,6 +428,7 @@ static int ensure_images(int w, int h, int k)
         sg_destroy_view(G.indexView); sg_destroy_image(G.index);
         sg_destroy_view(G.argbView);  sg_destroy_image(G.argb);
         sg_destroy_view(G.hudView);   sg_destroy_image(G.hudImage);
+        for (int i = 0; i < 2; i++) { sg_destroy_view(G.layerView[i]); sg_destroy_image(G.layerImage[i]); }
     }
     free(G.stage);
     G.stage = (uint8_t *)malloc((size_t)w * h * 4);
@@ -435,6 +438,10 @@ static int ensure_images(int w, int h, int k)
     G.indexView = make_view(G.index);
     G.argbView = make_view(G.argb);
     G.hudView = make_view(G.hudImage);
+    for (int i = 0; i < 2; i++) {
+        G.layerImage[i] = make_image(w, h, SG_PIXELFORMAT_R8, "layer");
+        G.layerView[i] = make_view(G.layerImage[i]);
+    }
     G.imgW = w;
     G.imgH = h;
     G.imgK = k;
@@ -572,6 +579,9 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
         }
         if (f->hud)
             upload_r8(G.hudImage, f->hud, f->hudPitch, f->w, f->h);
+        for (int i = 0; i < 2; i++)
+            if (f->layer[i])
+                upload_r8(G.layerImage[i], f->layer[i], f->hudPitch, f->w, f->h);
     }
 
     s_clear[0] = clear ? clear[0] / 255.0f : 0.0f;
@@ -714,6 +724,20 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     draw_picture(s_key > 0.0f ? G.hud : G.world, f->argb ? G.argbView : G.indexView, world, n, 0,
                  f->argb != NULL);
     s_texK = 1.0f;
+    for (int i = 0; i < 2; i++) {       /* (smooth motion's object layers: each where it is now) */
+        float lx = f->layerX[i], ly = f->layerY[i];
+        if (!f->layer[i] || f->argb)
+            continue;
+        if (n > 0.0f) {
+            lx = floorf(lx * n + 0.5f) / n;
+            ly = floorf(ly * n + 0.5f) / n;
+        } else {
+            lx = sx >= 2.0f ? floorf(lx * sx + 0.5f) / sx : floorf(lx + 0.5f);
+            ly = sy >= 2.0f ? floorf(ly * sy + 0.5f) / sy : floorf(ly + 0.5f);
+        }
+        const float at[4] = { lx, ly, lx + (float)f->w, ly + (float)f->h };
+        draw_picture(G.hud, G.layerView[i], at, n, 1, 0);
+    }
     if (f->hud) {
         const float flat[4] = { 0.0f, 0.0f, (float)f->w, (float)f->h };
         draw_picture(G.hud, G.hudView, flat, nHud, 1, 0);

@@ -43,6 +43,10 @@ typedef struct {
     int             subpixel;   /* [video] subpixel_scroll */
     int             shiftOn;    /* smooth motion (an experiment): shiftX, shiftY in place of the remainder -- */
     float           shiftX, shiftY;     /* how far the camera shown is from the one the frame was drawn at, in its pixels */
+    /* smooth motion's object layers (the ball, its shadow): each a picture of its own over the frame's
+     * (w x h, `hudPitch` a row, index 0 clear), shown layerX, layerY of its pixels from where it was drawn */
+    const uint8_t  *layer[2];
+    float           layerX[2], layerY[2];
     int             smooth;     /* [video] scaling = smooth */
     int             stretch;    /* the picture fills the window (widescreen = stretch) */
     /* the menus' true-colour backdrop (Platform_SetMenuBackdrop): drawn covering the window, and

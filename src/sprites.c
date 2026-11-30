@@ -2190,6 +2190,29 @@ void DrawQueuedSprites(void)
             }
         }
 #endif
+#ifdef SWOS_SDL_BUILD
+        /* Smooth motion (an experiment, platform_sdl.c): the ball and its shadow are drawn into a
+         * layer of their own each, as the HUD is, so that the picture shown for a refresh of the
+         * screen can have them where they are by then -- between the last frame's place and this
+         * one's. Off: no layer, drawn into the frame as ever. Where it is written only. */
+        uint8_t *objLayer = NULL;
+        extern Sprite _ballSprite, _ballShadowSprite;
+        if (!hudLayer && (a4 == &_ballSprite || a4 == &_ballShadowSprite)) {
+            extern uint8_t *Platform_ObjectLayerBuffer(int which);
+            extern void     Platform_ObjectLayerMark(int which, int x, int y, int w, int h,
+                                                     int32_t worldX, int32_t worldY, int drawnX, int drawnY);
+            const int which = a4 == &_ballSprite ? 0 : 1;
+            objLayer = Platform_ObjectLayerBuffer(which);
+            if (objLayer) {
+                savedFbBase = _frontbufferBasePtr;
+                _frontbufferBasePtr = (uintptr_t)objLayer;
+                Platform_ObjectLayerMark(which, (int)d1 + _menu_draw_x_offset, (int)d2,
+                                         a0 ? a0->pixWidth : 0, a0 ? a0->nlines : 0,
+                                         a4->x.raw, a4->y.raw - a4->z.raw,
+                                         a4->x.s.i, a4->y.s.i - a4->z.s.i);
+            }
+        }
+#endif
         /* Check sprite save flag: if SPRITE_SAVESPRITE ($48) in the sprite struct */
         if (a4->saveSprite != 0) {
             DrawSprite_entry2(a0, d1, d2);
@@ -2197,7 +2220,7 @@ void DrawQueuedSprites(void)
             DrawSpriteClipped(a0, d1, d2);
         }
 #ifdef SWOS_SDL_BUILD
-        if (hudLayer)
+        if (hudLayer || objLayer)
             _frontbufferBasePtr = savedFbBase;
 #endif
     }

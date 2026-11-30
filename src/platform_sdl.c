@@ -170,8 +170,10 @@ static int           s_cut_on;                /* a cutscene is up (Platform_Cuts
 /* (smooth motion, an experiment: below, before Platform_Present) */
 static int           s_smooth_motion;         /* on */
 static Uint64        s_smooth_frame_perf;     /* when the frame on screen was made (Platform_Present) */
+static int           s_smooth_deferred;       /* this frame is shown by the refreshes' loop, not at once */
 static int  smooth_motion_on(void);
 static int  smooth_motion_shift(float *sx, float *sy);
+static void smooth_motion_layer_shift(int i, float camX, float camY, float *lx, float *ly);
 void Platform_ToggleSmoothMotion(void);
 
 Uint64 Platform_NowMs(void);           /* defined below; used by the freshness stamp */
@@ -191,8 +193,11 @@ uint8_t *Platform_HudLayerBuffer(void)
 
 /* Called once per frame before the sprites are drawn. Clears only what was
  * dirtied last frame. */
+static void object_layers_reset(void);
+
 void Platform_HudLayerReset(void)
 {
+    object_layers_reset();          /* (smooth motion's layers: the same once a frame) */
     if (!s_hud_layer) return;
     if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
         for (int y = s_hud_y0; y < s_hud_y1; y++)
@@ -251,6 +256,76 @@ static int hud_layer_pending(void)
     return s_hud_layer && s_subpixel_scroll && s_hud_stamp && !s_cut_on &&
            (Platform_NowMs() - s_hud_stamp) <= 100 &&
            s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0;
+}
+
+/* ---- Object layers: smooth motion's (an experiment; the notes before Platform_Present) ----
+ * The ball (0) and its shadow (1), each drawn into a layer of its own as the HUD is into its
+ * (sprites.c DrawQueuedSprites), with where it is in the world this frame and where it was the
+ * frame before: the picture shown for a refresh of the screen has it between the two. */
+enum { kObjLayers = 2 };
+static struct {
+    uint8_t *buf;
+    int      x0, y0, x1, y1;            /* what was drawn, to clear (x1, y1 exclusive) */
+    int32_t  curX, curY, prevX, prevY;  /* the world position, 16.16 */
+    int      drawnX, drawnY;            /* its whole pixels, which the sprite was drawn at */
+    Uint64   stamp, prevStamp;          /* when (ms): a move is two frames one after the other */
+} s_obj[kObjLayers];
+
+uint8_t *Platform_ObjectLayerBuffer(int which)
+{
+    if (which < 0 || which >= kObjLayers || !smooth_motion_on())
+        return NULL;
+    if (!s_obj[which].buf) {
+        s_obj[which].buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        s_obj[which].x0 = s_obj[which].y0 = 0x7FFF;
+    }
+    return s_obj[which].buf;
+}
+
+void Platform_ObjectLayerMark(int which, int x, int y, int w, int h, int32_t worldX, int32_t worldY,
+                              int drawnX, int drawnY)
+{
+    if (which < 0 || which >= kObjLayers || !s_obj[which].buf || w <= 0 || h <= 0)
+        return;
+    int x0 = x - 1, y0 = y - 1, x1 = x + w + 1, y1 = y + h + 1;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > _screen_width) x1 = _screen_width;
+    if (y1 > _screen_height) y1 = _screen_height;
+    if (x0 < s_obj[which].x0) s_obj[which].x0 = x0;
+    if (y0 < s_obj[which].y0) s_obj[which].y0 = y0;
+    if (x1 > s_obj[which].x1) s_obj[which].x1 = x1;
+    if (y1 > s_obj[which].y1) s_obj[which].y1 = y1;
+    s_obj[which].prevX = s_obj[which].curX;
+    s_obj[which].prevY = s_obj[which].curY;
+    s_obj[which].prevStamp = s_obj[which].stamp;
+    s_obj[which].curX = worldX;
+    s_obj[which].curY = worldY;
+    s_obj[which].drawnX = drawnX;
+    s_obj[which].drawnY = drawnY;
+    s_obj[which].stamp = Platform_NowMs();
+}
+
+/* Once a frame, before the sprites are drawn (Platform_HudLayerReset): what the last frame drew, cleared. */
+static void object_layers_reset(void)
+{
+    for (int i = 0; i < kObjLayers; i++) {
+        if (!s_obj[i].buf)
+            continue;
+        if (s_obj[i].x1 > s_obj[i].x0 && s_obj[i].y1 > s_obj[i].y0)
+            for (int y = s_obj[i].y0; y < s_obj[i].y1; y++)
+                SDL_memset(s_obj[i].buf + (size_t)y * _screen_width + s_obj[i].x0, 0,
+                           (size_t)(s_obj[i].x1 - s_obj[i].x0));
+        s_obj[i].x0 = s_obj[i].y0 = 0x7FFF;
+        s_obj[i].x1 = s_obj[i].y1 = 0;
+    }
+}
+
+/* A layer to show: drawn in this frame (100 ms, as the HUD's). */
+static int object_layer_pending(int i)
+{
+    return s_obj[i].buf && s_obj[i].stamp && !s_cut_on && Platform_NowMs() - s_obj[i].stamp <= 100 &&
+           s_obj[i].x1 > s_obj[i].x0 && s_obj[i].y1 > s_obj[i].y0;
 }
 
 /* ---- Two-pass scaling -----------------------------------------------------
@@ -3244,6 +3319,14 @@ static void render_frame_gpu(int pump_full)
         f.fracX = f.fracY = 0;
     f.subpixel = s_subpixel_scroll;
     f.shiftOn = smooth_motion_shift(&f.shiftX, &f.shiftY);     /* (smooth motion, an experiment) */
+    for (int i = 0; i < kObjLayers; i++) {
+        if (!smooth_motion_on() || !object_layer_pending(i))
+            continue;
+        f.layer[i] = s_obj[i].buf;
+        f.hudPitch = _screen_width;
+        smooth_motion_layer_shift(i, f.shiftOn ? f.shiftX : (float)f.fracX / 65536.0f,
+                                  f.shiftOn ? f.shiftY : (float)f.fracY / 65536.0f, &f.layerX[i], &f.layerY[i]);
+    }
     f.smooth = s_scaling_smooth;
     f.stretch = s_stretch;
     if ((f.index || (f.argb && f.argbScale > 1)) && backdrop_shown()) {
@@ -3711,33 +3794,58 @@ static int smooth_motion_on(void)
 #endif
 }
 
-/* The shift for the frame handed over now: it is on the screen at the next refresh. */
-static int smooth_motion_shift(float *sx, float *sy)
+/* How far the picture handed over now is between the frame before the one on screen (0) and that
+ * frame (1): it is on the screen at the next refresh. 0 where that is not known. */
+static int smooth_motion_alpha(double *alpha)
 {
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
-    extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
-    int32_t cx, cy, px, py;
-    double dx, dy, until, a;
-    if (!smooth_motion_on() || s_cut_on || !s_smooth_frame_perf || !Render_ScrollMotion(&cx, &cy, &px, &py))
+    double until, a;
+    if (!smooth_motion_on() || s_cut_on || !s_smooth_frame_perf)
         return 0;
-    dx = (double)(cx - px) / 65536.0;
-    dy = (double)(cy - py) / 65536.0;
-    if (dx > 24.0 || dx < -24.0 || dy > 24.0 || dy < -24.0)
-        return 0;                       /* (a cut, not a move: the frame where it is) */
     until = GpuNative_UntilVblank();
     if (until < 0.0)
         return 0;
     a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) *
         (double)Platform_ActivePacingFps();
-    if (a < 0.0) a = 0.0;
-    if (a > 1.0) a = 1.0;
+    *alpha = a < 0.0 ? 0.0 : a > 1.0 ? 1.0 : a;
+    return 1;
+#else
+    (void)alpha;
+    return 0;
+#endif
+}
+
+/* The picture's shift: the camera shown, from the camera the frame was drawn at, in its pixels. */
+static int smooth_motion_shift(float *sx, float *sy)
+{
+    extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
+    int32_t cx, cy, px, py;
+    double dx, dy, a;
+    if (!smooth_motion_alpha(&a) || !Render_ScrollMotion(&cx, &cy, &px, &py))
+        return 0;
+    dx = (double)(cx - px) / 65536.0;
+    dy = (double)(cy - py) / 65536.0;
+    if (dx > 24.0 || dx < -24.0 || dy > 24.0 || dy < -24.0)
+        return 0;                       /* (a cut, not a move: the frame where it is) */
     *sx = (float)((double)((uint32_t)cx & 0xFFFFu) / 65536.0 - (1.0 - a) * dx);
     *sy = (float)((double)((uint32_t)cy & 0xFFFFu) / 65536.0 - (1.0 - a) * dy);
     return 1;
-#else
-    (void)sx; (void)sy;
-    return 0;
-#endif
+}
+
+/* An object layer's shift: the picture's (`camX`, `camY`: the camera moves under it), less how far
+ * the object is from the whole pixels it was drawn at -- on its way from the last frame's place. */
+static void smooth_motion_layer_shift(int i, float camX, float camY, float *lx, float *ly)
+{
+    double a = 1.0, x = (double)s_obj[i].curX / 65536.0, y = (double)s_obj[i].curY / 65536.0;
+    const double dx = (double)(s_obj[i].curX - s_obj[i].prevX) / 65536.0,
+                 dy = (double)(s_obj[i].curY - s_obj[i].prevY) / 65536.0;
+    if (smooth_motion_alpha(&a) && s_obj[i].prevStamp && s_obj[i].stamp - s_obj[i].prevStamp <= 100 &&
+        dx <= 24.0 && dx >= -24.0 && dy <= 24.0 && dy >= -24.0) {
+        x -= (1.0 - a) * dx;
+        y -= (1.0 - a) * dy;
+    }
+    *lx = camX - (float)(x - (double)s_obj[i].drawnX);
+    *ly = camY - (float)(y - (double)s_obj[i].drawnY);
 }
 
 static void smooth_wait_until(Uint64 t)
@@ -3754,12 +3862,17 @@ static void smooth_wait_until(Uint64 t)
 }
 
 /* Between two frames of the game: the frame on screen again for each refresh of the screen that
- * comes before the next frame is due (`deadline`), handed over a millisecond and a half before the
+ * comes before the next frame is due (`deadline`), handed over three milliseconds before the
  * refresh. Returns with time left for the caller's own wait to the deadline. */
 static void smooth_motion_show_again(Uint64 deadline)
 {
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
-    const Uint64 lead = (Uint64)((double)s_perf_freq * 0.0015), past = (Uint64)((double)s_perf_freq * 0.0003);
+    static double leadMs = -1.0;
+    if (leadMs < 0.0) {                 /* SWOS_SMOOTH_LEAD=<ms>: how long before the refresh (3) */
+        const char *v = getenv("SWOS_SMOOTH_LEAD");
+        leadMs = v && atof(v) > 0.0 ? atof(v) : 3.0;
+    }
+    const Uint64 lead = (Uint64)((double)s_perf_freq * leadMs / 1000.0), past = (Uint64)((double)s_perf_freq * 0.0003);
     if (!smooth_motion_on())
         return;
     for (int32_t i = 0; i < 8; i++) {
@@ -3817,7 +3930,16 @@ int Platform_Present(void)
     s_frame_skip_now = frame_skip_on() && !s_frame_skip_now && frame_is_late();
     s_frames_skipped += s_frame_skip_now;
     s_smooth_frame_perf = SDL_GetPerformanceCounter();      /* (smooth motion: this frame's time) */
-    Platform_RenderFrame();
+    /* Smooth motion shows a frame once for each refresh of the screen (smooth_motion_show_again,
+     * below) and not here as well -- where the game does not pace at the screen's own rate, and
+     * the screen's refreshes are known. */
+    s_smooth_deferred = 0;
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    s_smooth_deferred = smooth_motion_on() && !s_harness_turbo && GpuNative_UntilVblank() >= 0.0 &&
+                        !(s_vsync_enabled && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps());
+#endif
+    if (!s_smooth_deferred)
+        Platform_RenderFrame();
 
 #ifdef SWOS_WASM_BUILD
     /* The browser owns the event loop, so a C program must hand control back
@@ -3933,6 +4055,8 @@ int Platform_Present(void)
         /* Further behind than we catch up on (s_catchup_frames: one frame) — drop the
          * rest, and run what is left back to back. */
         s_next_frame_perf = now - (Uint64)(frame_perf * (s_catchup_frames - 1));
+        if (s_smooth_deferred)
+            Platform_RenderFrame();     /* (no time for the refreshes' loop: shown now) */
     } else {
         smooth_motion_show_again(s_next_frame_perf);    /* (an experiment: the frame again for each refresh) */
         now = SDL_GetPerformanceCounter();
