@@ -171,12 +171,20 @@ int XblaView_OnScreen(int16_t x, int16_t y, int16_t w, int16_t h)
  * `onScreen` on the renderer's soft camera above; neither is pleasant to look through
  * on our screen. So the PICTURE is given a camera of its own: this routine's tail once
  * more with the Amiga style's numbers -- a 336x272 view, margins 63 and 37 -- on the
- * same target and lead, with a position of its own. Drawing only (camera.c): not match
- * state, nothing in the match reads it.
+ * same target and lead, with a position of its own. Nothing in the match's play reads it
+ * (camera.c draws from it).
  * ------------------------------------------------------------------ */
-int32_t g_xblaPictureCam[2];        /* 16.16, the picture's corner as the Amiga style's camera */
-static int s_pictureCamValid;
-static int16_t s_pictureSimX, s_pictureSimY;
+/* [0], [1]: 16.16, the picture's corner as the Amiga style's camera. [2]: it has one (0
+ * before its first step and through a replay: then it stands where the match's does).
+ * [3], [4]: where the match's camera stood at the last step. Match state all the same
+ * (sim_state.c): the clock's and the names' sprites are placed by the picture and the
+ * replay ring records it, and both are state -- a frame played again from a loaded
+ * state has to find this camera where it was. */
+int32_t _xblaPicture[5];
+#define g_xblaPictureCam   _xblaPicture
+#define s_pictureCamValid  _xblaPicture[2]
+#define s_pictureSimX      _xblaPicture[3]
+#define s_pictureSimY      _xblaPicture[4]
 
 /* The match's camera was put somewhere (a kick-off, a replay's end): the picture's goes
  * with it, the two views' middles together. */
@@ -216,8 +224,8 @@ static void xblaPictureCamStep(int16_t targetX, int16_t targetY, int16_t margin)
 
     /* (the match's camera moves five pixels a frame, some twenty when it parks at the final
      *  whistle: more than that is a placement) */
-    simDx = (int16_t)(_cameraX.s.i - s_pictureSimX);
-    simDy = (int16_t)(_cameraY.s.i - s_pictureSimY);
+    simDx = (int16_t)(_cameraX.s.i - (int16_t)s_pictureSimX);
+    simDy = (int16_t)(_cameraY.s.i - (int16_t)s_pictureSimY);
     s_pictureSimX = _cameraX.s.i;
     s_pictureSimY = _cameraY.s.i;
     if (!s_pictureCamValid ||

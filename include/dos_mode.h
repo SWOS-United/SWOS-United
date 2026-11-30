@@ -88,6 +88,7 @@ extern uint16_t _xblaBenchRepeat[XBLA_BENCH_WORDS];
 /* The picture of the Xbox 360 game's own camera (move_camera.c): what `onScreen`
  * is measured against in that style. Match state. */
 extern int32_t _xblaView[6];
+extern int32_t _xblaPicture[5];     /* the picture's own camera in that style (move_camera.c) */
 void XblaView_Reset(void);
 void XblaView_Snap(int whole);
 void XblaView_Step(void);

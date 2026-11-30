@@ -544,6 +544,7 @@ const SimStateRegion g_simStateRegions[] = {
     REGION(_xblaSoundState, S, k_word16),
     REGION(_xblaBenchRepeat, S, k_word16),
     REGION(_xblaView, S, k_word32),
+    REGION(_xblaPicture, S, k_word32),
 
     /* advertising boards */
     REGION(_advertSlideTimer, S, k_word16), REGION(_advertIndex, S, k_word16), REGION(_currentAnimatedAdLine, S, k_word16),
