@@ -1048,7 +1048,17 @@ after_decode:
      * releases. */
     if (_normalReplayRunning == 0) {
         uint16_t frame = (_currentGameTick >> 1) & 0x1F;
+#ifdef SWOS_SDL_BUILD
+        /* (smooth motion: the figures are drawn over the frame, so the R goes into the layer over
+         *  them -- into the frame it was under a figure crossing it) */
+        extern uintptr_t Platform_OverLayerBegin(void);
+        extern void Platform_OverLayerEnd(uintptr_t frame);
+        const uintptr_t smoothFrame = Platform_OverLayerBegin();
+#endif
         DarkenRectangle(SPR_REPLAY_FRAME_00 + frame, (uint16_t)(0xB + overlayMargin), 0xE);
+#ifdef SWOS_SDL_BUILD
+        Platform_OverLayerEnd(smoothFrame);
+#endif
     }
 
     /* Show score overlay during normal replay (same playfield-relative offset).
