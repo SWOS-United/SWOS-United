@@ -3,7 +3,6 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
-#include <stdlib.h>
 #include "dos_mode.h"      /* GAMEPLAY_XBLA: its camera's own range */
 #include "camera.h"
 #include "game_types.h"
@@ -52,59 +51,20 @@ extern void SetCameraCoordinates(int16_t targetX, int16_t targetY);
  * 16.16 because the presenter's sub-pixel shift needs the fraction: scaling
  * makes the render camera move by well under a pixel per frame, so the
  * remainder is now most of the motion rather than a rounding detail. */
-/* The Xbox 360 style draws from that game's own picture (move_camera.c: `_xblaView`,
- * the soft camera of its renderer, 455.1 x 256 of the pitch) and not from the 320x256
- * camera its match is computed with, which the original never shows: ours has the same
- * middle, whatever its size, and stays on the pitch. Not during a replay, which places
- * the classic camera itself. `axis` 0 x, 1 y; `size` the picture's, `pitch` 672 or 880. */
+/* The Xbox 360 style's picture has a camera of its own, the Amiga style's
+ * (move_camera.c: XblaPictureCam_Corner), and not the 320x256 one its match is computed
+ * with or the renderer's soft one its `onScreen` is measured against: the first keeps its
+ * fraction signed and flickered under our sub-pixel shift, the second answers a turn a
+ * third of a second late. The callers map this camera onto the picture exactly as the
+ * Amiga style's is. A replay places the match's camera itself: then that one, its view's
+ * middle in the picture's. Returns 0 in every other style. */
 extern uint16_t _replayState;
-extern uint16_t _inSubstitutesMenu;
-static int xblaPictureOrigin16(int axis, int32_t size, int32_t pitch, int32_t *origin)
+static int xblaPictureCamera16(int axis, int32_t *camera)
 {
-    static const int32_t k_view[2] = { (int32_t)(((int64_t)1024 << 16) * 4 / 9), (int32_t)256 << 16 };
-    int32_t max = pitch - size, v;
-    /* SWOS_XBLA_PICTURE (a trial switch): united (default, below); soft, the original's camera; tight,
-     * the same target followed four times as fast; classic, the match's own camera scaled
-     * onto the picture; direct, the picture centred on that camera. */
-    static int mode = -1;
-    extern int32_t g_xblaPictureTight[2];
-    if (mode < 0) {
-        const char *e = getenv("SWOS_XBLA_PICTURE");
-        mode = !e ? 4 : e[0] == 's' ? 0 : e[0] == 't' ? 1 : e[0] == 'c' ? 2 : e[0] == 'd' ? 3 : 4;
-    }
-    if (_gGameplayStyle != GAMEPLAY_XBLA || mode == 2)
+    extern int32_t XblaPictureCam_Corner(int axis, int placed);
+    if (_gGameplayStyle != GAMEPLAY_XBLA)
         return 0;
-    if (mode == 4) {
-        /* united (the default): the picture has a camera of its own, the Amiga style's
-         * (move_camera.c: g_xblaPictureCam), mapped onto our picture exactly as that
-         * style's is -- the callers do it, with *origin as the camera. A replay places
-         * the match's camera itself: then that one, its view's middle in the picture's. */
-        extern int32_t XblaPictureCam_Corner(int axis, int placed);
-        *origin = XblaPictureCam_Corner(axis, _replayState != 0);
-        return 2;
-    }
-    if (mode == 3) {
-        /* direct: the picture has the middle of the match's own 320x256 camera, the
-         * way the PC and Amiga styles hang on theirs (replays included). */
-        if (max <= 0) { *origin = 0; return 1; }
-        v = (axis ? _cameraY.raw : _cameraX.raw) + ((axis ? 256 : 320) << 15) - (size << 15);
-        if (v < 0) v = 0;
-        else if (v > (max << 16)) v = max << 16;
-        *origin = v;
-        return 1;
-    }
-    if (_replayState != 0)
-        return 0;
-    if (max <= 0) { *origin = 0; return 1; }
-    v = (mode == 1 ? g_xblaPictureTight[axis] : _xblaView[axis]) + k_view[axis] / 2 - (size << 16) / 2;
-    if (v < 0) v = 0;
-    else if (v > (max << 16)) v = max << 16;
-    /* The bench's menu is drawn into the picture at whole pixels, and the presenter
-     * shifts the whole picture by this origin's fraction: under a camera that takes two
-     * seconds to come to rest the menu trembled all that while. Whole pixels with it up. */
-    if (_inSubstitutesMenu != 0)
-        v &= ~(int32_t)0xFFFF;
-    *origin = v;
+    *camera = XblaPictureCam_Corner(axis, _replayState != 0);
     return 1;
 }
 
@@ -113,16 +73,8 @@ static int32_t viewOriginX16(int32_t width)
     int32_t pan = 0x2A0 - SCREEN_WIDTH;                /* 336 — the sim range */
     int32_t max = (int32_t)(0x2A0 - width);            /* how far we may pan */
 
-    /* The Xbox 360 style's camera ranges over its own 320-wide view, 352, and at the
-     * bench goes all the way: scaled by that, a 336-wide picture stays on the pitch. */
     int32_t cam = _cameraX.raw;
-    if (_gGameplayStyle == GAMEPLAY_XBLA) {
-        int32_t x;
-        int r = xblaPictureOrigin16(0, width, 0x2A0, &x);
-        if (r == 1) return x;
-        if (r == 2) cam = x;                           /* the picture's own camera, 336 wide */
-        else pan = 0x2A0 - _sim_view_width;
-    }
+    (void)xblaPictureCamera16(0, &cam);                /* (its own camera, 336 wide as the Amiga's) */
 
     if (max <= 0)   return 0;                          /* whole pitch visible */
     if (max >= pan) return cam;                        /* 336 wide: identity */
@@ -158,12 +110,8 @@ static int32_t viewOriginY16(int32_t height)
     int32_t max = 880 - height;                         /* how far the picture may pan */
     int32_t cam = _cameraY.raw;
 
-    {
-        int32_t y;
-        int r = xblaPictureOrigin16(1, height, 880, &y);
-        if (r == 1) return y;
-        if (r == 2) { cam = y; pan = 880 - 272; }       /* the picture's own camera, 272 high */
-    }
+    if (xblaPictureCamera16(1, &cam))
+        pan = 880 - 272;                                /* its own camera, 272 high as the Amiga's */
     if (max <= 0)   return 0;
     if (max >= pan) return cam;                         /* not taller: identity */
 
