@@ -183,11 +183,11 @@ static void upper_in_place(char *s)
 /* This player's own game: what OPEN made it for, in which style (getMatchMakingModeStr). */
 static const char *own_mode(void)
 {
-    extern int _gDosGameplay;
     static char text[24];
     /* The style, then what the game is for: AMIGA FRIENDLY. "FRIENDLY (AMIGA)" filled the 80 wide
-     * MODE box from its left edge. */
-    snprintf(text, sizeof text, "%s %s", _gDosGameplay ? "DOS" : "AMIGA",
+     * MODE box from its left edge. (The 60 fps style was shown as AMIGA: only DOS was asked for.) */
+    snprintf(text, sizeof text, "%s %s",
+             _gGameplayStyle == GAMEPLAY_DOS ? "DOS" : _gGameplayStyle == GAMEPLAY_XBLA ? "XBLA" : "AMIGA",
              s_openMode == LOBBY_MODE_RANKED ? "RANKED" : s_openMode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY");
     return text;
 }

@@ -1122,11 +1122,20 @@ static void hostGameMessageMenu_OnDraw(void)
 }
 
 /* OPEN's question answered: the style, as OPTIONS would set it (saved), then the game. */
+static int32_t s_openMode;          /* (defined with OPEN's game below: what it counts for) */
+
 static void host_in_style(int style)
 {
     extern void GameplayStyle_Set(int style, int persist);
     s_askStyle = 0;
     GameplayStyle_Set(style, 1);
+    /* A ranked or a league / cup game is counted on a ranking, and the code that picks it
+     * (united_matches.c) knows the Amiga's and the PC's only: an XBLA game would have gone
+     * to the Amiga's. Until the 60 fps ranking is asked for there, XBLA hosts a friendly. */
+    if (style == GAMEPLAY_XBLA && s_openMode != LOBBY_MODE_FRIENDLY) {
+        fprintf(stderr, "[mm] XBLA: a friendly -- its ranking is not played for yet\n");
+        s_openMode = LOBBY_MODE_FRIENDLY;
+    }
     fprintf(stderr, "[mm] hosting a %s game\n", Gameplay_StyleName(style));
     MmClient_CreateGame();
     SetExitMenuFlag();
