@@ -704,6 +704,23 @@ matches on end in one recording, no card that mattered) agrees through its first
 16557 frames (`--frames 16557`); the converter takes a recording from its first record
 only, so the matches after the first are not played.
 
+### On line (2026-11-30)
+
+The style plays through the netplay frame step as the other styles do. What it took: its
+picture's camera in the match state (`_xblaPicture`: the clock's sprite and the replay
+ring are placed by it, and GGPO's sync test found frame 101 different after a load).
+Checked with the recordings as input, the style's own `on_screen` in force
+(`SWOS_REPLAY_OWN_ONSCREEN=1`: the recorded flag is the rig's and is not rolled back):
+`--netplay-match=synctest:4` re-simulates m4, m5 and h3 with matching checksums throughout
+(33056 frames of h3, 8264 loads); two peers over the loopback with stalls
+(`--netplay-match=p2p --netplay-stall=8`, 359 rollbacks) both come out as the plain run,
+26420 frames to the final whistle. The recordings with a replay cut short stop at that
+frame: the block is the rig's doing from outside, not the match's. HOST MATCH's third
+button asks for XBLA (`Gameplay_Hosted60`), a joiner plays the host's style, and
+NETPLAY_COMPAT is 24 -- the match state has the style's four regions in every style, so a
+build without them cannot share a match. `tests/netplay_compat.txt` is not updated (its
+corpus is not on this machine).
+
 ### A career's match (2026-11-30)
 
 h7: 17632 frames, a league match of a career (a person against the computer). It agrees

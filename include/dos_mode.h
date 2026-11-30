@@ -41,12 +41,19 @@ static inline int Gameplay_At60(int style)
 }
 /* XBOX and AMIGA 60 are not offered (2026-11-28): neither OPTIONS' GAMEPLAY row nor HOST MATCH
  * shows them. They still play when asked for -- [gameplay] style / --gameplay, a host's style, a
- * recording's. 1 offers them again. XBLA is offered off line (OPTIONS' GAMEPLAY row) while it is
- * in the making; HOST MATCH does not ask for it: a build without it cannot play it. */
+ * recording's. 1 offers them again. XBLA is offered: OPTIONS' GAMEPLAY row, and HOST MATCH's
+ * third button (Gameplay_Hosted60, below). */
 #define GAMEPLAY_OFFER_60FPS 0
 static inline int Gameplay_Offered(int style)
 {
     return GAMEPLAY_OFFER_60FPS || (style != GAMEPLAY_XBOX && style != GAMEPLAY_AMIGA60);
+}
+/* The 60 fps style HOST MATCH's third button asks for: XBLA, the Xbox 360 game's own (a
+ * joiner plays the host's style, and NETPLAY_COMPAT 24 keeps a build without it away);
+ * XBOX where that is still offered. */
+static inline int Gameplay_Hosted60(void)
+{
+    return GAMEPLAY_OFFER_60FPS ? GAMEPLAY_XBOX : GAMEPLAY_XBLA;
 }
 extern int _gGameplayStyle;
 extern int _gDosKeepers;
