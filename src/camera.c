@@ -57,6 +57,7 @@ extern void SetCameraCoordinates(int16_t targetX, int16_t targetY);
  * middle, whatever its size, and stays on the pitch. Not during a replay, which places
  * the classic camera itself. `axis` 0 x, 1 y; `size` the picture's, `pitch` 672 or 880. */
 extern uint16_t _replayState;
+extern uint16_t _inSubstitutesMenu;
 static int xblaPictureOrigin16(int axis, int32_t size, int32_t pitch, int32_t *origin)
 {
     static const int32_t k_view[2] = { (int32_t)(((int64_t)1024 << 16) * 4 / 9), (int32_t)256 << 16 };
@@ -67,6 +68,11 @@ static int xblaPictureOrigin16(int axis, int32_t size, int32_t pitch, int32_t *o
     v = _xblaView[axis] + k_view[axis] / 2 - (size << 16) / 2;
     if (v < 0) v = 0;
     else if (v > (max << 16)) v = max << 16;
+    /* The bench's menu is drawn into the picture at whole pixels, and the presenter
+     * shifts the whole picture by this origin's fraction: under a camera that takes two
+     * seconds to come to rest the menu trembled all that while. Whole pixels with it up. */
+    if (_inSubstitutesMenu != 0)
+        v &= ~(int32_t)0xFFFF;
     *origin = v;
     return 1;
 }
