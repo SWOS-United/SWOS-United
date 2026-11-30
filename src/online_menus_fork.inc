@@ -914,11 +914,11 @@ static int32_t fork_host_style_layout(void)
         panel->dwHeight = (uint16_t)(panel->dwHeight / 2);
         line->y = (uint16_t)(panel->y + ((int32_t)panel->dwHeight - (int32_t)line->dwHeight) / 2);
         below = panel->y + panel->dwHeight;
-        const int32_t xbox = Gameplay_Offered(GAMEPLAY_XBOX);   /* (not offered: dos_mode.h -- two buttons) */
+        const int32_t xbox = Gameplay_Offered(Gameplay_Hosted60());   /* (the 60 fps style: a third button) */
         top = below + (exitTop - below - (xbox ? 20 + 16 + 20 + 16 + 20 : 20 + 16 + 20)) / 2;
         set_entry(HostGameMessageMenu_button1, "AMIGA", 1, kGreen);          /* (rankingsMenu's) */
         set_entry(HostGameMessageMenu_button2, "PC DOS", 1, kGreen);
-        set_entry(HostGameMessageMenu_button3, "XBOX", 1, kGreen);           /* (SWOS 2020's third style) */
+        set_entry(HostGameMessageMenu_button3, "XBLA", 1, kGreen);           /* (SWOS 2020's third style's place) */
         set_visible(HostGameMessageMenu_button3, xbox);
         b1->dwWidth = b2->dwWidth = b3->dwWidth = 125;
         b1->dwHeight = b2->dwHeight = b3->dwHeight = 20;
@@ -974,7 +974,7 @@ static void fork_lobby_layout(void)
 
 static const char *fork_style_name(int32_t style)
 {
-    return style == GAMEPLAY_DOS ? "PC DOS" : style == GAMEPLAY_XBOX ? "XBOX" : "AMIGA";   /* (SWOS 2020's) */
+    return style == GAMEPLAY_DOS ? "PC DOS" : style == GAMEPLAY_XBLA ? "XBLA" : "AMIGA";   /* (SWOS 2020's, its XBOX now XBLA) */
 }
 
 static void fork_lobby_status(int32_t st)

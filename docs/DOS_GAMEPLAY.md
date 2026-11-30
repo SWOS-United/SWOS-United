@@ -704,6 +704,19 @@ matches on end in one recording, no card that mattered) agrees through its first
 16557 frames (`--frames 16557`); the converter takes a recording from its first record
 only, so the matches after the first are not played.
 
+### In XBOX's place (2026-11-30)
+
+XBLA has the value 2, which was XBOX's (SWOS 2020's approximation of this game: its style
+4, section 9 -- what that section says of XBOX is history now, the 60 fps column of the
+table lives on in AMIGA60). `style = xbox` and `--gameplay=xbox` are still read, as XBLA;
+SWOS.ini is written with `xbla`. Told apart from the old rules: a peer by NETPLAY_COMPAT
+24; a recording by its state layout, which `--srp-resim` refuses when it is not this
+build's; a recording's header by bit 256 beside 32 (32 alone is the old XBOX, 2026-11-02 to
+2026-11-30). Playing a recording back is not touched: it shows recorded positions. The
+names the server gives stay -- the ranking is still "XBOX SWOS WORLD ONLINE", the speedrun
+boards' style still XBOX, and the game reads them for XBLA; XBLA's own speedruns are not
+sent yet (mod_online_records.c `record_style`).
+
 ### On line (2026-11-30)
 
 The style plays through the netplay frame step as the other styles do. What it took: its

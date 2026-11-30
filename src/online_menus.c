@@ -1026,10 +1026,8 @@ static void hostGameMessageMenu_OnInit(void)
         set_entry(HostGameMessageMenu_button2, "PC (70FPS)", 1, kLightBrownWithRedFrame);
         if (Gameplay_Offered(Gameplay_Hosted60())) {
             /* The third, OpenSWOS's own (scripts/import_swos2020_menus.py EXTRA_ENTRIES): the
-             * 60 fps style a host can ask for -- XBLA, or XBOX where that is still offered. */
-            set_entry(HostGameMessageMenu_button3,
-                      Gameplay_Hosted60() == GAMEPLAY_XBLA ? "XBLA (60FPS)" : "XBOX (60FPS)",
-                      1, kLightBrownWithRedFrame);
+             * 60 fps style a host can ask for. */
+            set_entry(HostGameMessageMenu_button3, "XBLA (60FPS)", 1, kLightBrownWithRedFrame);
             set_visible(HostGameMessageMenu_button3, 1);
             lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1, HostGameMessageMenu_button3);
             lobby_nav(HostGameMessageMenu_button3, -1, -1, HostGameMessageMenu_button2, HostGameMessageMenu_exit);
@@ -2090,7 +2088,6 @@ static void mpGameSetupMenu_OnDraw(void)
              FORK_HOOK(styleName) && online_menus_fork()->styleName(_gGameplayStyle)
                  ? online_menus_fork()->styleName(_gGameplayStyle)
              : _gGameplayStyle == GAMEPLAY_DOS ? "PC (70FPS)"
-             : _gGameplayStyle == GAMEPLAY_XBOX ? "XBOX (60FPS)"
              : _gGameplayStyle == GAMEPLAY_XBLA ? "XBLA (60FPS)"
              : _gGameplayStyle == GAMEPLAY_AMIGA60 ? "AMIGA (60FPS)"     /* (SWOS 2020's names) */
              : _gGameplayStyle == GAMEPLAY_MOON ? "MOON SOCCER" : "AMIGA (50FPS)");
@@ -2472,8 +2469,8 @@ static void lineup_screen(int32_t uniformFirst)
  * agree ... otherwise, cancel and leave lobby". Only a warning: nothing is refused. */
 static void customTacticsWarningMenu_OnInit(void)
 {
-    set_text(CustomTacticsWarningMenu_header, _gGameplayStyle == GAMEPLAY_XBOX
-             ? "WARNING FOR RANKED MATCH XBOX" : "WARNING FOR RANKED MATCH AMIGA");
+    set_text(CustomTacticsWarningMenu_header, _gGameplayStyle == GAMEPLAY_XBLA
+             ? "WARNING FOR RANKED MATCH XBLA" : "WARNING FOR RANKED MATCH AMIGA");
 }
 
 /* The lobby is not drawn while this is up and its OnDraw is what keeps the link going. */

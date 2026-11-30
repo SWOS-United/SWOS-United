@@ -23,42 +23,42 @@
  * by. AMIGA and DOS are the two releases; XBOX is SWOS 2020's (its style 4, docs/
  * DOS_GAMEPLAY.md section 9): 60 fps, the Amiga's ball physics, the DOS goalkeepers.
  * _gDosGameplay is (style == DOS) -- the DOS release's code paths, most of them nothing
- * to do with keepers; _gDosKeepers is the DOS goalkeeper's code (DOS and XBOX). All
+ * to do with keepers; _gDosKeepers is the DOS goalkeeper's code (DOS and XBLA). All
  * three are set together by Gameplay_SetStyle (dos_gameplay.c). AMIGA60 and MOON are SWOS
  * 2020's styles 3 and 2 (DOS_GAMEPLAY.md section 10): the Amiga's game at 60 fps, and the
- * Amiga's with a moon's gravity. XBLA (2026-11-29, in the making) is the Xbox 360 game itself
- * (Sensible World of Soccer, Xbox Live Arcade 2007), value for value as its binary has them
- * (DOS_GAMEPLAY.md section 11) -- XBOX is SWOS 2020's approximation of it and stays as it is
- * till XBLA is proven against the game, which then takes its place. The values travel online
- * and in recordings: never renumber.
+ * Amiga's with a moon's gravity. XBLA is the Xbox 360 game itself (Sensible World of
+ * Soccer, Xbox Live Arcade 2007), value for value as its binary has them and frame for
+ * frame as recordings of it play (DOS_GAMEPLAY.md section 11). It has the value 2, which was
+ * XBOX's -- SWOS 2020's approximation of that game, which it replaced on 2026-11-30: a
+ * recording or a peer that says 2 with the old rules is told apart by its state layout
+ * (and NETPLAY_COMPAT 24), a recording's header by its XBLA bit (replay_v2.c). "xbox" is
+ * still read from SWOS.ini and the command line, as XBLA. The values travel online and in
+ * recordings: never renumber.
  * The Amiga build plays AMIGA, DOS and MOON: it has no 60 Hz tick. */
-enum { GAMEPLAY_AMIGA = 0, GAMEPLAY_DOS = 1, GAMEPLAY_XBOX = 2, GAMEPLAY_AMIGA60 = 3,
-       GAMEPLAY_MOON = 4, GAMEPLAY_XBLA = 5, GAMEPLAY_STYLES = 6 };
+enum { GAMEPLAY_AMIGA = 0, GAMEPLAY_DOS = 1, GAMEPLAY_XBLA = 2, GAMEPLAY_AMIGA60 = 3,
+       GAMEPLAY_MOON = 4, GAMEPLAY_STYLES = 5 };
 /* The styles played at 60 frames a second (SDL only). */
 static inline int Gameplay_At60(int style)
 {
-    return style == GAMEPLAY_XBOX || style == GAMEPLAY_AMIGA60 || style == GAMEPLAY_XBLA;
+    return style == GAMEPLAY_XBLA || style == GAMEPLAY_AMIGA60;
 }
-/* XBOX and AMIGA 60 are not offered (2026-11-28): neither OPTIONS' GAMEPLAY row nor HOST MATCH
- * shows them. They still play when asked for -- [gameplay] style / --gameplay, a host's style, a
- * recording's. 1 offers them again. XBLA is offered: OPTIONS' GAMEPLAY row, and HOST MATCH's
- * third button (Gameplay_Hosted60, below). */
+/* AMIGA 60 is not offered (2026-11-28): neither OPTIONS' GAMEPLAY row nor HOST MATCH shows
+ * it. It still plays when asked for -- [gameplay] style / --gameplay, a host's style, a
+ * recording's. 1 offers it again. */
 #define GAMEPLAY_OFFER_60FPS 0
 static inline int Gameplay_Offered(int style)
 {
-    return GAMEPLAY_OFFER_60FPS || (style != GAMEPLAY_XBOX && style != GAMEPLAY_AMIGA60);
+    return GAMEPLAY_OFFER_60FPS || style != GAMEPLAY_AMIGA60;
 }
-/* The 60 fps style HOST MATCH's third button asks for: XBLA, the Xbox 360 game's own (a
- * joiner plays the host's style, and NETPLAY_COMPAT 24 keeps a build without it away);
- * XBOX where that is still offered. */
+/* The 60 fps style HOST MATCH's third button asks for. */
 static inline int Gameplay_Hosted60(void)
 {
-    return GAMEPLAY_OFFER_60FPS ? GAMEPLAY_XBOX : GAMEPLAY_XBLA;
+    return GAMEPLAY_XBLA;
 }
 extern int _gGameplayStyle;
 extern int _gDosKeepers;
 void Gameplay_SetStyle(int style);
-const char *Gameplay_StyleName(int style);    /* "AMIGA", "DOS", "XBOX", "AMIGA60", "MOON", "XBLA" */
+const char *Gameplay_StyleName(int style);    /* "AMIGA", "DOS", "XBLA", "AMIGA60", "MOON" */
 
 extern int _gDosGraphics;
 /* 1 = MATCH GRAPHICS OCS/ECS: the Amiga 500's pitches and player banks (grafs/) in place of the

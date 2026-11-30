@@ -176,9 +176,8 @@ int _gDosKeepers = 0;
 
 const char *Gameplay_StyleName(int style)
 {
-    return style == GAMEPLAY_DOS ? "DOS" : style == GAMEPLAY_XBOX ? "XBOX"
-         : style == GAMEPLAY_AMIGA60 ? "AMIGA60" : style == GAMEPLAY_MOON ? "MOON"
-         : style == GAMEPLAY_XBLA ? "XBLA" : "AMIGA";
+    return style == GAMEPLAY_DOS ? "DOS" : style == GAMEPLAY_XBLA ? "XBLA"
+         : style == GAMEPLAY_AMIGA60 ? "AMIGA60" : style == GAMEPLAY_MOON ? "MOON" : "AMIGA";
 }
 
 /* The one place the style changes: the three flags together, and the OPTIONS row's
@@ -194,7 +193,7 @@ void Gameplay_SetStyle(int style)
         style = GAMEPLAY_AMIGA;
     _gGameplayStyle = style;
     _gDosGameplay = style == GAMEPLAY_DOS;
-    _gDosKeepers = style == GAMEPLAY_DOS || style == GAMEPLAY_XBOX || style == GAMEPLAY_XBLA;
+    _gDosKeepers = style == GAMEPLAY_DOS || style == GAMEPLAY_XBLA;
     _gameplayStyleOption = (uint16_t)style;
 }
 

@@ -55,7 +55,7 @@
 extern void SetExitMenuFlag(void);
 
 enum { T_GOALS, T_HEADER, T_TACKLE, T_YELLOW, T_RED, T_MATCH };
-enum { kTargets = 8, kStyles = 6 };    /* (kStyles: dos_mode.h's GAMEPLAY_STYLES) */
+enum { kTargets = 8, kStyles = 5 };    /* (kStyles: dos_mode.h's GAMEPLAY_STYLES) */
 
 static const struct {
     const char *name, *key;

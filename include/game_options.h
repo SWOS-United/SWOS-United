@@ -56,9 +56,8 @@ typedef struct {
 } GameOption;
 
 static const GameOptionValue kGoWorld[]    = { { "9697", "96/97", 0 }, { "2627", "2026-27", 0 } };
-static const GameOptionValue kGoGameplay[] = { { "amiga", "Amiga", 0 }, { "dos", "PC (DOS)", 0 }, { "xbox", "Xbox", 0 },
-                                               { "amiga60", "Amiga 60 fps", 0 }, { "moon", "Moon Soccer", 0 },
-                                               { "xbla", "XBLA", 0 } };
+static const GameOptionValue kGoGameplay[] = { { "amiga", "Amiga", 0 }, { "dos", "PC (DOS)", 0 }, { "xbla", "XBLA", 0 },
+                                               { "amiga60", "Amiga 60 fps", 0 }, { "moon", "Moon Soccer", 0 } };
 /* MATCH GRAPHICS' three tiers (src/settings_menus.c art_*): the Amiga 500's, the A1200's (whose
  * pitches are the PC's; made from either copy), SWOS 2020's and a pitch DLC's. */
 static const GameOptionValue kGoGraphics[] = { { "ocs", "OCS/ECS (Amiga 500)", GAME_OPTION_VALUE_AMIGA },

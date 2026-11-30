@@ -1175,8 +1175,8 @@ void MatchViewLeave(void)
     {   /* SWOS_INPUT_LATENCY (perf_stats.c): this match's figures */
         extern void InputLatency_Report(const char *style, int fps);
         extern int DosGameplay_TargetFps(void);
-        static const char *const k_style[] = { "amiga", "dos", "xbox", "amiga60", "moon", "xbla" };
-        InputLatency_Report(_gGameplayStyle >= 0 && _gGameplayStyle < 6 ? k_style[_gGameplayStyle] : "?",
+        static const char *const k_style[] = { "amiga", "dos", "xbla", "amiga60", "moon" };
+        InputLatency_Report(_gGameplayStyle >= 0 && _gGameplayStyle < 5 ? k_style[_gGameplayStyle] : "?",
                             DosGameplay_TargetFps());
     }
     if (s_viewXblaPinned) {
