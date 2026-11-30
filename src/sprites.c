@@ -2095,15 +2095,20 @@ void DarkenRectangle(uint16_t spriteIndex, int16_t x, int16_t y)
  * that the blit lands in the cell. NULL: into the frame as ever (smooth motion off, the HUD, the
  * bench or the statistics up -- they are drawn into the frame after the figures and would be under
  * them -- or no room). The figure's place in the world goes with it: x, and y less its height. */
-static uint8_t *smooth_cell(const Sprite *spr, const SpriteGraphics *g, int16_t d1, int16_t d2)
+static uint8_t *smooth_cell_sized(const Sprite *spr, const SpriteGraphics *g, int16_t d1, int16_t d2, int more)
 {
     extern uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h,
                                         int32_t worldX, int32_t worldY, int drawnX, int drawnY);
     extern uint16_t _inSubstitutesMenu, _showingUserStats;
     if (!g || spr->z.s.i >= HUD_LAYER_Z_MIN || _inSubstitutesMenu || _showingUserStats)
         return NULL;
-    return Platform_SpriteCell(spr, (int)d1 + _menu_draw_x_offset, (int)d2, g->pixWidth, g->nlines,
+    return Platform_SpriteCell(spr, (int)d1 + _menu_draw_x_offset, (int)d2, g->pixWidth + more, g->nlines + more,
                                spr->x.raw, spr->y.raw - spr->z.raw, spr->x.s.i, spr->y.s.i - spr->z.s.i);
+}
+
+static uint8_t *smooth_cell(const Sprite *spr, const SpriteGraphics *g, int16_t d1, int16_t d2)
+{
+    return smooth_cell_sized(spr, g, d1, d2, 0);
 }
 #endif
 
@@ -2162,8 +2167,22 @@ void DrawQueuedSprites(void)
         {   /* a mod's drawing of it moved, or left out (mod_hooks.h ModHooks_SpriteDraw: the
              * drawing only -- the sprite, match state, is as it was) */
             extern int32_t ModHooks_SpriteDraw(const Sprite *, const SpriteGraphics *, int16_t *, int16_t *);
-            if (ModHooks_SpriteDraw(a4, a0, &d1, &d2))
+            /* (smooth motion: what a mod draws in the figure's place -- the pitch decals' goal
+             *  fronts -- goes into a cell as the figure would: the mod draws at the figure's place
+             *  into ModApi_Frame, which is the frame buffer's base. A cell with room to spare, its
+             *  own size is the mod's; given back when no mod drew.) */
+            extern void Platform_SpriteCellUndo(void);
+            const uintptr_t frame = _frontbufferBasePtr;
+            uint8_t *mc = a4->z.s.i < HUD_LAYER_Z_MIN ? smooth_cell_sized(a4, a0, d1, d2, 32) : NULL;
+            int32_t drawn;
+            if (mc)
+                _frontbufferBasePtr = (uintptr_t)mc;
+            drawn = ModHooks_SpriteDraw(a4, a0, &d1, &d2);
+            _frontbufferBasePtr = frame;
+            if (drawn)
                 continue;
+            if (mc)
+                Platform_SpriteCellUndo();
         }
 #endif
 

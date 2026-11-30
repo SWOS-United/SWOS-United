@@ -287,6 +287,7 @@ static struct {
     } s[kAtlasSprites];
     struct { const void *id; int32_t x, y; } prev[kAtlasSprites];
     GpuSprite list[kAtlasSprites];
+    int       undoX, undoY, undoH, undoCount;   /* the atlas before the last cell (Platform_SpriteCellUndo) */
 } s_atlas;
 
 /* A figure about to be drawn: its cell, as the frame buffer's base to draw it with (the figure's
@@ -301,10 +302,15 @@ uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t
     if (x >= _screen_width || y >= _screen_height || x + w <= 0 || y + h <= 0)
         return NULL;
     if (!s_atlas.buf) {
-        s_atlas.buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * GPU_SPRITE_ATLAS_H);
+        /* (64 rows to spare past the last: a mod's drawing bigger than its cell lands there, not outside) */
+        s_atlas.buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * (GPU_SPRITE_ATLAS_H + 64));
         if (!s_atlas.buf)
             return NULL;
     }
+    s_atlas.undoX = s_atlas.shelfX;
+    s_atlas.undoY = s_atlas.shelfY;
+    s_atlas.undoH = s_atlas.shelfH;
+    s_atlas.undoCount = s_atlas.count;
     if (s_atlas.shelfX + w > _screen_width) {
         s_atlas.shelfY += s_atlas.shelfH + 1;
         s_atlas.shelfX = 0;
@@ -339,6 +345,17 @@ uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t
         s_atlas.stamp = Platform_NowMs();
         return s_atlas.buf + ((intptr_t)s_atlas.s[i].cy - y) * (intptr_t)_screen_width + (s_atlas.s[i].cx - x);
     }
+}
+
+/* The cell just given was not drawn into: the atlas as it was before it. */
+void Platform_SpriteCellUndo(void)
+{
+    if (s_atlas.count != s_atlas.undoCount + 1)
+        return;
+    s_atlas.count = s_atlas.undoCount;
+    s_atlas.shelfX = s_atlas.undoX;
+    s_atlas.shelfY = s_atlas.undoY;
+    s_atlas.shelfH = s_atlas.undoH;
 }
 
 /* Once a frame, before the sprites are drawn (Platform_HudLayerReset): the cells cleared, this
