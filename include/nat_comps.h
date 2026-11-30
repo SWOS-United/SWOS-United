@@ -53,8 +53,12 @@ int32_t NatComps_FillWorldCup(void);
 void    NatComps_WcGroupsEnd(uint8_t *diy, int32_t after);
 int32_t NatComps_WcKnockoutDraw(uint8_t *diy, uint16_t numTeams, uint16_t doubled);
 
-/* 1 while the tournament being played is the 48-team World Cup's last stage: the final (its first
- * tie, the engine's champion) and the third-place match (its second). */
+/* A knockout stage's end (after the engine's grid copy): the semi-finals' losers put before their
+ * winners, so the last stage plays the third-place match first and the final last. */
+void    NatComps_WcKnockoutEnd(uint8_t *diy);
+
+/* 1 while the tournament being played is the 48-team World Cup's last stage: the third-place match
+ * (its first tie) and the final (its second: the champion is taken from it). */
 int32_t NatComps_WcLastStage(void);
 
 #endif

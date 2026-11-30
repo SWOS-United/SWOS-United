@@ -2281,6 +2281,7 @@ void DIY_SyncCompetitionTeamGridOrBuildBracket(void)
     } else {
         States_KnockoutEnd();               /* (its ties' winners: a later stage's pairs, states.c) */
         DIY_CopyTeamGridFromCompToDIY(a2, a3, a4, a5);
+        NatComps_WcKnockoutEnd(a2);         /* (the 48-team World Cup: third place before the final) */
     }
 }
 
@@ -11810,10 +11811,11 @@ final_or_groups:
     }
 
     /* Determine competition winner from grid bracket */
+    const int32_t wcLast = NatComps_WcLastStage();  /* (the 48-team World Cup: the final is tie 1) */
     {
-        int8_t slotIdx = (int8_t)a3Ex->teamGridPairings[0];  /* first grid slot */
-        if (a3Ex->matchData.cup.cupRoundResults[0] & 0x01)
-            slotIdx = (int8_t)a3Ex->teamGridPairings[1]; /* second grid slot */
+        int8_t slotIdx = (int8_t)a3Ex->teamGridPairings[wcLast ? 2 : 0];  /* first grid slot */
+        if (a3Ex->matchData.cup.cupRoundResults[wcLast ? 1 : 0] & 0x01)
+            slotIdx = (int8_t)a3Ex->teamGridPairings[wcLast ? 3 : 1]; /* second grid slot */
         int16_t slotWord = (int16_t)slotIdx;
         /* cupTeamIds is BE-packed (295c9f3) — read the winner's id
          * with BE_READ_U16 so resultCode holds the packed value
@@ -11822,19 +11824,19 @@ final_or_groups:
         UefaPrize_CupWon((uint8_t)baseS->field_2E, (uint16_t)baseS->resultCode);   /* (a world's UEFA prize) */
     }
 
-    /* World 2026-27's 48-team World Cup: its last stage is the final (tie 0, the champion above)
-     * and the third-place match (tie 1) -- the cup-final scene only for the final's two teams */
+    /* World 2026-27's 48-team World Cup: its last stage is the third-place match (tie 0) and the
+     * final (tie 1, the champion above) -- the cup-final scene only for the final's two teams */
     int32_t wcThirdPlace = 0;
-    if (NatComps_WcLastStage()) {
+    if (wcLast) {
         const uint8_t *g = a3Ex->teamGridPairings;
-        const uint16_t f1 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[0]]);
-        const uint16_t f2 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[1]]);
+        const uint16_t f1 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[2]]);
+        const uint16_t f2 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[3]]);
         wcThirdPlace = _selTeamNumber != f1 && _selTeamNumber != f2;
 #ifdef SWOS_SDL_BUILD
         fprintf(stderr, "[nat-comps] World Cup won by %04X (final %04X v %04X); third place: %04X v %04X\n",
                 (unsigned)(uint16_t)baseS->resultCode, (unsigned)f1, (unsigned)f2,
-                (unsigned)BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[2]]),
-                (unsigned)BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[3]]));
+                (unsigned)BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[0]]),
+                (unsigned)BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[1]]));
 #endif
     }
 

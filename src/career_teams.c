@@ -2751,6 +2751,7 @@ void DIY_AdvanceToNextCompetitionSlot(void)
         /* Cup type: copy team grid */
         States_KnockoutEnd();
         DIY_CopyTeamGridFromCompToDIY(buf, slot, comp, comp);
+        NatComps_WcKnockoutEnd(buf);          /* (the 48-team World Cup: third place before the final) */
     }
 
     /* Increment current slot index */
