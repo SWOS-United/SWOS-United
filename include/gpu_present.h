@@ -41,6 +41,8 @@ typedef struct {
     int             hudPitch;
     uint16_t        fracX, fracY;   /* the camera's sub-pixel remainder, 16.16 (0: none) */
     int             subpixel;   /* [video] subpixel_scroll */
+    int             shiftOn;    /* smooth motion (an experiment): shiftX, shiftY in place of the remainder -- */
+    float           shiftX, shiftY;     /* how far the camera shown is from the one the frame was drawn at, in its pixels */
     int             smooth;     /* [video] scaling = smooth */
     int             stretch;    /* the picture fills the window (widescreen = stretch) */
     /* the menus' true-colour backdrop (Platform_SetMenuBackdrop): drawn covering the window, and

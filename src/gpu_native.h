@@ -41,6 +41,8 @@ void         GpuNative_FrameEnd(void);
 int32_t      GpuNative_WaitFrame(void);
 /* SWOS_PRESENT_STATS (Direct3D 11): LatencyOn once; InputRead as the controls are read for the
  * frame about to run -- FrameEnd then logs how long that read took to reach the screen. */
+/* Seconds until the screen's next refresh (below 0: not known): smooth motion's. */
+double       GpuNative_UntilVblank(void);
 void         GpuNative_LatencyOn(void);
 void         GpuNative_InputRead(void);
 #endif

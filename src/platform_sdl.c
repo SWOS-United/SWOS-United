@@ -167,6 +167,12 @@ static uint32_t     *s_frame_rgba;
  * that made the D3D path crawl before the single-bulk-upload rework. */
 static int           s_subpixel_scroll = 1;   /* [video] subpixel_scroll — see present_frame_copy */
 static int           s_cut_on;                /* a cutscene is up (Platform_CutsceneShow) */
+/* (smooth motion, an experiment: below, before Platform_Present) */
+static int           s_smooth_motion;         /* on */
+static Uint64        s_smooth_frame_perf;     /* when the frame on screen was made (Platform_Present) */
+static int  smooth_motion_on(void);
+static int  smooth_motion_shift(float *sx, float *sy);
+void Platform_ToggleSmoothMotion(void);
 
 Uint64 Platform_NowMs(void);           /* defined below; used by the freshness stamp */
 static uint8_t      *s_hud_layer;      /* 8bpp, same geometry as the frontbuffer */
@@ -1204,6 +1210,9 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     s_present_stats = (getenv("SWOS_PRESENT_STATS") != NULL);
+    s_smooth_motion = (getenv("SWOS_SMOOTH") != NULL);
+    if (s_smooth_motion)
+        fprintf(stderr, "[render] smooth motion: on (SWOS_SMOOTH; SCROLL LOCK switches it)\n");
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     if (s_present_stats && s_gpu)
         GpuNative_LatencyOn();
@@ -2717,6 +2726,8 @@ static void pump_events_any_thread(void)
             }
             /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
              * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
+            if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_SCROLLLOCK)
+                Platform_ToggleSmoothMotion();      /* (an experiment: smooth motion) */
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_F9 ||
                  ev.key.keysym.sym == SDLK_F11 ||
@@ -3228,6 +3239,7 @@ static void render_frame_gpu(int pump_full)
     if (!s_subpixel_scroll || s_cut_on || !Render_ScrollSubpixel(&f.fracX, &f.fracY))
         f.fracX = f.fracY = 0;
     f.subpixel = s_subpixel_scroll;
+    f.shiftOn = smooth_motion_shift(&f.shiftX, &f.shiftY);     /* (smooth motion, an experiment) */
     f.smooth = s_scaling_smooth;
     f.stretch = s_stretch;
     if ((f.index || (f.argb && f.argbScale > 1)) && backdrop_shown()) {
@@ -3669,6 +3681,102 @@ static void latency_input_read(void)
 #endif
 }
 
+/* ---- Smooth motion: an EXPERIMENT (Direct3D 11 only; SCROLL LOCK switches it, or SWOS_SMOOTH=1) ----
+ * The game makes 50 or 70 frames a second and the screen shows 60: the pitch scrolls in uneven
+ * steps. Here the frame on screen is shown again for every refresh of the screen, shifted as far
+ * towards its own camera as the time since it was made says -- from the camera of the frame
+ * before it at the frame's start to its own a frame later (the swos.eu replayer's "smooth
+ * motion", the camera's half of it). The picture is the finished frame, moved as a whole: the
+ * pitch scrolls evenly, a figure keeps the game's steps over it. The HUD does not move (its
+ * layer). Nothing of the match is touched; what is shown is a frame behind at the most.
+ * Needs [video] subpixel_scroll (the shift is its). */
+void Platform_ToggleSmoothMotion(void)
+{
+    s_smooth_motion = !s_smooth_motion;
+    fprintf(stderr, "[render] smooth motion: %s%s\n", s_smooth_motion ? "on" : "off",
+            smooth_motion_on() || !s_smooth_motion ? "" : " (not here: Direct3D 11 with subpixel_scroll only)");
+}
+
+static int smooth_motion_on(void)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    return s_smooth_motion && s_gpu && s_subpixel_scroll;
+#else
+    return 0;
+#endif
+}
+
+/* The shift for the frame handed over now: it is on the screen at the next refresh. */
+static int smooth_motion_shift(float *sx, float *sy)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
+    int32_t cx, cy, px, py;
+    double dx, dy, until, a;
+    if (!smooth_motion_on() || s_cut_on || !s_smooth_frame_perf || !Render_ScrollMotion(&cx, &cy, &px, &py))
+        return 0;
+    dx = (double)(cx - px) / 65536.0;
+    dy = (double)(cy - py) / 65536.0;
+    if (dx > 24.0 || dx < -24.0 || dy > 24.0 || dy < -24.0)
+        return 0;                       /* (a cut, not a move: the frame where it is) */
+    until = GpuNative_UntilVblank();
+    if (until < 0.0)
+        return 0;
+    a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) *
+        (double)Platform_ActivePacingFps();
+    if (a < 0.0) a = 0.0;
+    if (a > 1.0) a = 1.0;
+    *sx = (float)((double)((uint32_t)cx & 0xFFFFu) / 65536.0 - (1.0 - a) * dx);
+    *sy = (float)((double)((uint32_t)cy & 0xFFFFu) / 65536.0 - (1.0 - a) * dy);
+    return 1;
+#else
+    (void)sx; (void)sy;
+    return 0;
+#endif
+}
+
+static void smooth_wait_until(Uint64 t)
+{
+    const Uint64 margin = (Uint64)((double)s_perf_freq * 0.002);
+    Uint64 now = SDL_GetPerformanceCounter();
+    if (t > now + margin) {
+        const Uint32 ms = (Uint32)((double)(t - now - margin) * 1000.0 / (double)s_perf_freq);
+        if (ms > 0)
+            SDL_Delay(ms);
+    }
+    while (SDL_GetPerformanceCounter() < t) {
+    }
+}
+
+/* Between two frames of the game: the frame on screen again for each refresh of the screen that
+ * comes before the next frame is due (`deadline`), handed over a millisecond and a half before the
+ * refresh. Returns with time left for the caller's own wait to the deadline. */
+static void smooth_motion_show_again(Uint64 deadline)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    const Uint64 lead = (Uint64)((double)s_perf_freq * 0.0015), past = (Uint64)((double)s_perf_freq * 0.0003);
+    if (!smooth_motion_on())
+        return;
+    for (int32_t i = 0; i < 8; i++) {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double until = GpuNative_UntilVblank();
+        Uint64 refresh;
+        if (until < 0.0)
+            return;
+        refresh = now + (Uint64)(until * (double)s_perf_freq);
+        if (refresh + past >= deadline)
+            return;                     /* (the next frame of the game comes first) */
+        if (refresh > now + lead) {
+            smooth_wait_until(refresh - lead);
+            render_frame_impl(1);
+        }                               /* (else too late for this refresh: the next one) */
+        smooth_wait_until(refresh + past);
+    }
+#else
+    (void)deadline;
+#endif
+}
+
 /* Vsync, and the game paces at the screen's own rate: was this frame paced by the screen? The
  * other presenters' present waited for the refresh already. Direct3D 11's does not (its frames are
  * handed over without a queue, src/sokol_impl_d3d11.c's head): the wait for the refresh comes
@@ -3703,6 +3811,7 @@ int Platform_Present(void)
         present_interval_stats();
     s_frame_skip_now = frame_skip_on() && !s_frame_skip_now && frame_is_late();
     s_frames_skipped += s_frame_skip_now;
+    s_smooth_frame_perf = SDL_GetPerformanceCounter();      /* (smooth motion: this frame's time) */
     Platform_RenderFrame();
 
 #ifdef SWOS_WASM_BUILD
@@ -3820,6 +3929,8 @@ int Platform_Present(void)
          * rest, and run what is left back to back. */
         s_next_frame_perf = now - (Uint64)(frame_perf * (s_catchup_frames - 1));
     } else {
+        smooth_motion_show_again(s_next_frame_perf);    /* (an experiment: the frame again for each refresh) */
+        now = SDL_GetPerformanceCounter();
         /* Sleep almost-to-deadline, leaving a 2 ms margin for the spin. */
         const Uint64 spin_margin = (Uint64)((double)s_perf_freq * 0.002);
         if (s_next_frame_perf > now + spin_margin) {

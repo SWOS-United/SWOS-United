@@ -640,9 +640,10 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     float qx = 0.0f, qy = 0.0f;
     if (G.toOff == 2)
         n = nHud = 0.0f;                /* (Original is the picture at its own size: no scaling) */
-    if (G.toOff != 2 && f->subpixel && (f->fracX || f->fracY)) {
+    if (G.toOff != 2 && f->subpixel && (f->fracX || f->fracY || f->shiftOn)) {
         /* (in the source's pixels: a filtered frame's are fk to the frame's one) */
-        const float fx = (float)f->fracX / 65536.0f * (float)fk, fy = (float)f->fracY / 65536.0f * (float)fk;
+        const float fx = (f->shiftOn ? f->shiftX : (float)f->fracX / 65536.0f) * (float)fk,
+                    fy = (f->shiftOn ? f->shiftY : (float)f->fracY / 65536.0f) * (float)fk;
         if (n > 0.0f) {
             qx = floorf(fx * n + 0.5f) / n;
             qy = floorf(fy * n + 0.5f) / n;

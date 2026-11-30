@@ -38,6 +38,7 @@
 #define SOKOL_IMPL
 #include "../third_party/sokol/sokol_gfx.h"
 #include <dxgi1_2.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <SDL.h>
@@ -307,6 +308,46 @@ void GpuNative_FrameEnd(void)
         IDXGISwapChain1_Present(D.sc, 0, 0);
         latency_frame(before, qpc());
     }
+}
+
+/* Seconds until the screen's next refresh, from the swapchain's frame statistics (the clock at a
+ * refresh, and the refreshes counted: the length of one measured over sixty). Below 0: not known.
+ * Smooth motion's (src/platform_sdl.c): it shows a frame again for each refresh. */
+double GpuNative_UntilVblank(void)
+{
+    static LONGLONG freq, anchorSync;
+    static UINT anchorCount;
+    static double period;
+    DXGI_FRAME_STATISTICS fs;
+    double since, n;
+
+    if (!D.sc)
+        return -1.0;
+    if (!freq) {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        freq = f.QuadPart;
+    }
+    memset(&fs, 0, sizeof fs);
+    if (FAILED(IDXGISwapChain1_GetFrameStatistics(D.sc, &fs)) || !fs.SyncQPCTime.QuadPart || freq <= 0)
+        return -1.0;
+    if (!anchorSync || fs.SyncRefreshCount < anchorCount || fs.SyncRefreshCount - anchorCount > 100000) {
+        anchorSync = fs.SyncQPCTime.QuadPart;
+        anchorCount = fs.SyncRefreshCount;
+    } else if (fs.SyncRefreshCount - anchorCount >= (period > 0.0 ? 60u : 4u)) {
+        const double p = (double)(fs.SyncQPCTime.QuadPart - anchorSync) / (double)(fs.SyncRefreshCount - anchorCount);
+        if (p > (double)freq / 500.0 && p < (double)freq / 20.0)        /* (20 .. 500 Hz) */
+            period = p;
+        anchorSync = fs.SyncQPCTime.QuadPart;
+        anchorCount = fs.SyncRefreshCount;
+    }
+    if (period <= 0.0)
+        return -1.0;
+    since = (double)(qpc() - fs.SyncQPCTime.QuadPart);
+    if (since < 0.0)
+        return -since / (double)freq;
+    n = floor(since / period) + 1.0;
+    return (n * period - since) / (double)freq;
 }
 
 /* Vsync: wait for the next refresh of the screen the window is on (looked up again now and then:
