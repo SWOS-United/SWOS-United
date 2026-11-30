@@ -168,7 +168,7 @@ static uint32_t     *s_frame_rgba;
 static int           s_subpixel_scroll = 1;   /* [video] subpixel_scroll — see present_frame_copy */
 static int           s_cut_on;                /* a cutscene is up (Platform_CutsceneShow) */
 /* (smooth motion, an experiment: below, before Platform_Present) */
-static int           s_smooth_motion;         /* on */
+static int           s_smooth_motion;         /* 0 off, 1 the camera alone, 2 the camera and the ball's layers */
 static Uint64        s_smooth_frame_perf;     /* when the frame on screen was made (Platform_Present) */
 static int           s_smooth_deferred;       /* this frame is shown by the refreshes' loop, not at once */
 static int  smooth_motion_on(void);
@@ -273,8 +273,8 @@ static struct {
 
 uint8_t *Platform_ObjectLayerBuffer(int which)
 {
-    if (which < 0 || which >= kObjLayers || !smooth_motion_on())
-        return NULL;
+    if (which < 0 || which >= kObjLayers || !smooth_motion_on() || s_smooth_motion != 2)
+        return NULL;        /* (2: with the ball's layers; 1: the camera alone, to compare) */
     if (!s_obj[which].buf) {
         s_obj[which].buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
         s_obj[which].x0 = s_obj[which].y0 = 0x7FFF;
@@ -1285,7 +1285,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     s_present_stats = (getenv("SWOS_PRESENT_STATS") != NULL);
-    s_smooth_motion = (getenv("SWOS_SMOOTH") != NULL);
+    s_smooth_motion = getenv("SWOS_SMOOTH") ? 2 : 0;
     if (s_smooth_motion)
         fprintf(stderr, "[render] smooth motion: on (SWOS_SMOOTH; SCROLL LOCK or INSERT switches it)\n");
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
@@ -3222,9 +3222,10 @@ static void draw_overlays(void)
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
-    if (s_smooth_motion) {          /* (the experiment's mark, top left: green it works here, yellow it cannot) */
+    if (s_smooth_motion) {          /* (the experiment's mark, top left: green the camera and the ball, blue the camera alone, yellow it cannot here) */
         const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
-        Gfx_FillRect(&mark, smooth_motion_on() ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 255, 220, 0, 255 });
+        Gfx_FillRect(&mark, !smooth_motion_on() ? (SDL_Color){ 255, 220, 0, 255 } :
+                            s_smooth_motion == 2 ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 0, 160, 255, 255 });
     }
     if (!s_cut_on) {
         { extern void OnlineMenus_DrawOverlay(void); OnlineMenus_DrawOverlay(); }   /* (the lobby's chat) */
@@ -3794,8 +3795,10 @@ static void latency_input_read(void)
  * Needs [video] subpixel_scroll (the shift is its). */
 void Platform_ToggleSmoothMotion(void)
 {
-    s_smooth_motion = !s_smooth_motion;
-    fprintf(stderr, "[render] smooth motion: %s%s\n", s_smooth_motion ? "on" : "off",
+    /* off -> the camera and the ball (2) -> the camera alone (1, to compare) -> off */
+    s_smooth_motion = s_smooth_motion == 0 ? 2 : s_smooth_motion == 2 ? 1 : 0;
+    fprintf(stderr, "[render] smooth motion: %s%s\n",
+            s_smooth_motion == 2 ? "on, the camera and the ball" : s_smooth_motion ? "on, the camera alone" : "off",
             smooth_motion_on() || !s_smooth_motion ? "" : " (not here: Direct3D 11 with subpixel_scroll only)");
 }
 
