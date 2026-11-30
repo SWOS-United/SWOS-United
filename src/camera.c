@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "dos_mode.h"      /* GAMEPLAY_XBLA: its camera's own range */
 #include "camera.h"
 #include "game_types.h"
 #include "scroll_blit.h"
@@ -52,8 +53,13 @@ extern void SetCameraCoordinates(int16_t targetX, int16_t targetY);
  * remainder is now most of the motion rather than a rounding detail. */
 static int32_t viewOriginX16(int32_t width)
 {
-    const int32_t pan = 0x2A0 - SCREEN_WIDTH;          /* 336 — the sim range */
+    int32_t pan = 0x2A0 - SCREEN_WIDTH;                /* 336 — the sim range */
     int32_t max = (int32_t)(0x2A0 - width);            /* how far we may pan */
+
+    /* The Xbox 360 style's camera ranges over its own 320-wide view, 352, and at the
+     * bench goes all the way: scaled by that, a 336-wide picture stays on the pitch. */
+    if (_gGameplayStyle == GAMEPLAY_XBLA)
+        pan = 0x2A0 - _sim_view_width;
 
     if (max <= 0)   return 0;                          /* whole pitch visible */
     if (max >= pan) return _cameraX.raw;               /* 336 wide: identity */

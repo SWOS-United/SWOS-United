@@ -1121,10 +1121,22 @@ extern void Platform_ViewChanged(void);
 
 static int s_viewSavedW, s_viewSavedH;
 
+/* The Xbox 360 game simulates a 320x256 view (0x821982D0) whatever is drawn, and so
+ * does its style in the Amiga view: only the simulation's view is pinned, the picture
+ * stays the one the menus have and is mapped onto that camera (camera.c). */
+static int s_viewXblaPinned;
+
 void MatchViewEnter(void)
 {
     extern int _gDosView;
-    if (!_gDosView) return;
+    if (!_gDosView) {
+        if (_gGameplayStyle == GAMEPLAY_XBLA) {
+            _sim_view_width  = 320;
+            _sim_view_height = 256;
+            s_viewXblaPinned = 1;
+        }
+        return;
+    }
     s_viewSavedW = _screen_width;      /* whatever the menus are using, including
                                         * an adaptive widescreen width */
     s_viewSavedH = _screen_height;
@@ -1140,6 +1152,12 @@ void MatchViewEnter(void)
 void MatchViewLeave(void)
 {
     extern int _gDosView;
+    if (s_viewXblaPinned) {
+        s_viewXblaPinned = 0;
+        _sim_view_width  = SCREEN_WIDTH;
+        _sim_view_height = SCREEN_HEIGHT;
+        return;
+    }
     if (!_gDosView) return;
     if (!s_viewSavedW) return;         /* never entered */
     _screen_width    = s_viewSavedW;
