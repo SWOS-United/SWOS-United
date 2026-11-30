@@ -32,7 +32,8 @@ static void web_text_field(int on)
 
 #ifdef SWOS_SDL_BUILD
 /* RAW text (InputText_SetRaw): a password's characters as typed, small letters and symbols
- * too, kept in s_raw while the field draws each as '*' -- or, shown, as the menu font can. */
+ * too, kept in s_raw while the field draws each as '*' -- or, shown, as the menu font can
+ * (shown 1: capitals) or as they are (shown 2: a field in the field font, field_font.h). */
 extern void InputSDL_RawText(int on);
 extern int  InputSDL_RawChar(void);
 static int     s_rawMode, s_rawShown;
@@ -48,6 +49,8 @@ static uint8_t raw_face(uint8_t c)
 {
     if (!s_rawShown)
         return '*';
+    if (s_rawShown == 2)
+        return (c >= ' ' && c <= '~') ? c : '?';
     if (c >= 'a' && c <= 'z')
         return (uint8_t)(c - 'a' + 'A');
     return (c >= ' ' && c <= 'Z') ? c : '?';
