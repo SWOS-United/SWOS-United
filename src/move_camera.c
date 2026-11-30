@@ -232,7 +232,11 @@ static void xblaPictureCamStep(int16_t targetX, int16_t targetY, int16_t margin)
     simDy = (int16_t)(_cameraY.s.i - s_pictureSimY);
     s_pictureSimX = _cameraX.s.i;
     s_pictureSimY = _cameraY.s.i;
-    if (!s_pictureCamValid || simDx > 40 || simDx < -40 || simDy > 40 || simDy < -40) {
+    if (!s_pictureCamValid ||
+        ((simDx > 40 || simDx < -40 || simDy > 40 || simDy < -40) &&
+         /* (not for the result: that game puts its camera there at a stroke, the Amiga
+          *  style's walks, and the picture is the Amiga's) */
+         _gameState != ST_RESULT_ON_HALFTIME && _gameState != ST_RESULT_AFTER_THE_GAME)) {
         xblaPictureCamSnap();
         return;
     }
