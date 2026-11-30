@@ -689,6 +689,15 @@ what hangs on it has to be compared frame by frame -- and prints that count;
 `SWOS_REPLAY_OWN_ONSCREEN=1` plays it with ours, `SWOS_XBLA_VIEW_DUMP=<file>` writes
 our corner a frame.
 
+### A penalty and a sending-off (2026-11-30)
+
+h6: 18056 frames, two people at two pads, with a foul by the last man (a straight red
+card, the side a man short from there) and a penalty in open play. It agrees in every
+frame as it stands -- nothing in the style had to change for it. h5 (one person, three
+matches on end in one recording, no card that mattered) agrees through its first match,
+16557 frames (`--frames 16557`); the converter takes a recording from its first record
+only, so the matches after the first are not played.
+
 ### Before the kick-off (2026-11-30)
 
 Three numbers are drawn before the match begins and the recording starts: the one the
