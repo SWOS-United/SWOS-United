@@ -303,10 +303,12 @@ void NatRank_Result(uint8_t compId, uint16_t team1, uint16_t team2, uint16_t goa
         }
     }
 #ifdef SWOS_SDL_BUILD
-    fprintf(stderr, "[nat-rank] comp %u: %04X %u-%u %04X%s -> %+d.%02d / %+d.%02d\n", (unsigned)compId,
+    /* (the sign apart: a change under a point, -0.16, printed as +0.16 with %+d of its whole part) */
+    fprintf(stderr, "[nat-rank] comp %u: %04X %u-%u %04X%s -> %c%d.%02d / %c%d.%02d\n", (unsigned)compId,
             (unsigned)team1, (unsigned)goals1, (unsigned)goals2, (unsigned)team2,
             shootout ? (shootout == 1 ? " (pens: 1)" : " (pens: 2)") : "",
-            (int)(da / 100), (int)((da < 0 ? -da : da) % 100), (int)(db / 100), (int)((db < 0 ? -db : db) % 100));
+            da < 0 ? '-' : '+', (int)((da < 0 ? -da : da) / 100), (int)((da < 0 ? -da : da) % 100),
+            db < 0 ? '-' : '+', (int)((db < 0 ? -db : db) / 100), (int)((db < 0 ? -db : db) % 100));
 #endif
 }
 
