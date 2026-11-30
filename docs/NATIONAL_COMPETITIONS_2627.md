@@ -152,7 +152,8 @@ Progress:
   round being played stays highlighted (`wcHighlightCurrent`); the group stage reads "TOP 2 IN EACH
   GROUP AND THE 8 BEST THIRDS QUALIFY" (the game's own text says runners-up). Checked by screenshots
   (`SWOS_GOLDEN_HUB_PATH='VIEW COMPETITIONS/WORLD CUP/STATS/COMPETITION INFO/#94/#93'`).
-- Not yet: the round of 32 / 16 are named KNOCKOUT (the game's name for a stage over 8).
+- The round of 32 and of 16 are named LAST 32 and LAST 16 in that screen -- this World Cup only (the
+  owner, 2026-11-29); every other tournament keeps the game's KNOCKOUT.
 
 ## Phase 2 so far: the calendar and the 24-team Euro (2026-11-28)
 

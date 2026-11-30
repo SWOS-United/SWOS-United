@@ -6269,6 +6269,10 @@ void DesignDIYTournamentOnDraw(void)
                 const uint8_t *name;
                 if (wcView && d7 + s_wcTop == 5) {
                     name = (const uint8_t *)"THIRD PLACE";  /* (the World Cup's: tie 0 of its last stage) */
+                } else if (wcView && slot->numTeams == 32) {
+                    name = (const uint8_t *)"LAST 32";      /* (the World Cup's only: the game says KNOCKOUT) */
+                } else if (wcView && slot->numTeams == 16) {
+                    name = (const uint8_t *)"LAST 16";
                 } else if (slot->doubleCount != 0) {
                     name = _a3rdPlayOff; /* "3RD PLAY-OFF" */
                 } else if (slot->numTeams == 2) {
