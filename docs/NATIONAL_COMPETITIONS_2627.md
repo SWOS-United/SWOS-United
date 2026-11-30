@@ -48,7 +48,8 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
    qualifying to come.
 3. The 48-team World Cup (7 stages: custom, like the 36-team league phase).
 4. Qualifying, UEFA and CONMEBOL (simulated for everyone, only the coach's stage played -- the
-   pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying.
+   pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying -- its groups DONE (below),
+   the coach's play-off tie, UEFA's and CONMEBOL's World Cup qualifying to come.
 5. Qualifying, CAF / AFC / CONCACAF / OFC and the inter-confederation play-off.
 6. Nations League.
 
@@ -97,6 +98,38 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
 
 Not yet checked: a save reloaded mid-career continuing the ranking exactly. (The Amiga build and
 `ENG-NATIONAL` unchanged: checked 2026-11-28.)
+
+## Phase 4: qualifying -- Euro qualifying (2026-11-29)
+
+`src/nat_qual.c` / `include/nat_qual.h`: a European national coach's Euro season (step 1) plays its
+qualifying group first and the Euro in the SAME season (the owner's decision).
+
+- **The draw** (`NatQual_DrawEuro`, from `NatComps_SeasonStart`): the UEFA teams (Russia banned:
+  54) best-ranked first in pots of 10, one of each pot a group, the last pot's into as many groups,
+  which then have 6 -- 4 groups of 6 and 6 of 5. The coach's group is always one of 6: the game's
+  league engine plays even groups only (the original drew none odd either). Its record is an
+  E.C. QUALIFYING GROUP of the 8 the game names (groups 9-10 swap labels with one of them); the
+  season's list is that group, then friendlies (`NatQual_PickList`, `setCupPickList_Europe`).
+- **The group's end** (`NatQual_CareerGroupEnded`, beside `WorldPlayoff_CareerLeagueEnded` in
+  `career_teams.c`): the other nine groups are played unseen, each match by FIFA's expected result
+  (the home side 100 points up; goals from 6 tries of lambda/6, lambda 0.4-2.6), and the ranking
+  moves for every one (a qualifier's weight). Places by points, goal difference, goals, ranking.
+  The 10 winners and 10 runners-up qualify; the thirds are compared by points, goal difference and
+  goals A GAME (UEFA instead drops the matches against the sixth); the 8 best play 4 single ties,
+  1-8, 2-7, 3-6, 4-5 at the better's home, a draw decided on penalties by the expected result.
+  **The coach's play-off tie is simulated too, for now** (next: played).
+- **The Euro**: the 24 drawn by pots (`NatComps_FillEuroWith`) and, when the coach's team is in
+  it, put in the season's third slot (`Career_SetCurrentCompetitionSlot(..., 2, ...)`; the pick list
+  gets it too, so a save keeps it). Not qualified: the season goes on with its friendlies.
+- **Flags**: `_qualifyingStage1PendingFlag1` the team in the Euro, `...Stage2...Flag1` it reached
+  the play-off (`NatQual_SeasonEndFlags`): MANAGEMENT RECORD's (QUALIFIED) / (NOT QUALIFIED).
+- Saved: `national_qualifying` (the season, the draw, the places, the play-off, the 24).
+- `SWOS_TEST_EURO_QUALIFY=1` (SDL, the rigs): the coach's team in the 24 whatever its group gave.
+- Checked from `ENGJOB.CAR` (England's coach from 2027/28): 54 teams drawn, England's group of 6
+  played (10 matches), the rest simulated, the play-off; England 4th, not qualified, friendlies on;
+  with the test switch the Euro joined the season and played its 51 matches, and the record reads
+  E.C. QUALIFYING GROUP 6, POSITION 4 (QUALIFIED), EUROPEAN CHAMPIONSHIPS. Not yet checked: a save
+  made between the group's end and the Euro, loaded.
 
 ## Phase 3: the 48-team World Cup (plan, 2026-11-29)
 

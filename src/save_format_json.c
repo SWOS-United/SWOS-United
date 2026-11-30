@@ -35,6 +35,7 @@
 #include "world_winners.h"     /* "season_winners" */
 #include "uefa_coef.h"         /* "uefa_coef", "uefa_qualifying" in career saves */
 #include "nat_rank.h"          /* "national_ranking" in career saves (World 2026-27) */
+#include "nat_qual.h"          /* "national_qualifying": its Euro qualifying draw */
 #include "season_extra.h"      /* "season_extra_lines" in career saves */
 #include "ic2026.h"            /* "ic2026" in career saves */
 #include "league_playoffs.h"   /* "league_stages" in career saves */
@@ -7828,6 +7829,27 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         json_out_emit("}", 1, &out);
     }
 
+    /* World 2026-27's Euro qualifying (nat_qual.c): the season's draw, and once decided each team's
+     * place, the play-off and the 24. */
+    if (g_natQual.season != 0xFF && NatRank_On()) {
+        static uint16_t qt[NATQ_GROUPS * NATQ_GROUP_MAX];
+        static uint8_t  qp[NATQ_GROUPS * NATQ_GROUP_MAX];
+        for (int g = 0; g < NATQ_GROUPS; g++)
+            for (int i = 0; i < NATQ_GROUP_MAX; i++) {
+                qt[g * NATQ_GROUP_MAX + i] = g_natQual.team[g][i];
+                qp[g * NATQ_GROUP_MAX + i] = g_natQual.place[g][i];
+            }
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d", "national_qualifying",
+                     "season", (int)g_natQual.season, "done", (int)g_natQual.done, "mine", (int)g_natQual.mine);
+        wp_emit_u8(&out, "sizes", g_natQual.size, NATQ_GROUPS);
+        wp_emit_u16(&out, "teams", qt, NATQ_GROUPS * NATQ_GROUP_MAX);
+        wp_emit_u8(&out, "places", qp, NATQ_GROUPS * NATQ_GROUP_MAX);
+        wp_emit_u16(&out, "playoff", g_natQual.playoff, NATQ_THIRDS);
+        wp_emit_u8(&out, "playoff_goals", g_natQual.playoffGoals, NATQ_THIRDS);
+        wp_emit_u16(&out, "euro", g_natQual.euro, NATQ_EURO);
+        json_out_emit("}", 1, &out);
+    }
+
     /* Retired calendar rows' contest names (career_teams.c): [slot, season, row key, long, short]. */
     if (RetiredRows_Count() > 0) {
         mjson_printf(json_out_emit, &out, ",\n  %Q:[", "retired_rows");
@@ -9116,6 +9138,36 @@ static void apply_semantic_load(const char *src, int src_size)
                     i++;
                 }
             }
+        }
+    }
+
+    /* World 2026-27's Euro qualifying (nat_qual.c); a save without it: none. */
+    NatQual_Reset();
+    {
+        const char *nq = NULL;
+        int nqlen = 0;
+        if (mjson_find(src, src_size, "$.national_qualifying", &nq, &nqlen) == MJSON_TOK_OBJECT) {
+            static uint16_t qt[NATQ_GROUPS * NATQ_GROUP_MAX];
+            static uint8_t  qp[NATQ_GROUPS * NATQ_GROUP_MAX];
+            long v = 0;     /* (mjson_get_long: the Amiga's, no floats) */
+            memset(qt, 0, sizeof qt);
+            memset(qp, 0, sizeof qp);
+            if (mjson_get_long(nq, nqlen, "$.season", &v) > 0) g_natQual.season = (uint8_t)v;
+            if (mjson_get_long(nq, nqlen, "$.done", &v) > 0) g_natQual.done = (uint8_t)v;
+            if (mjson_get_long(nq, nqlen, "$.mine", &v) > 0) g_natQual.mine = (uint8_t)v;
+            wp_load_u8(nq, nqlen, "$.sizes", g_natQual.size, NATQ_GROUPS);
+            wp_load_u16(nq, nqlen, "$.teams", qt, NATQ_GROUPS * NATQ_GROUP_MAX);
+            wp_load_u8(nq, nqlen, "$.places", qp, NATQ_GROUPS * NATQ_GROUP_MAX);
+            wp_load_u16(nq, nqlen, "$.playoff", g_natQual.playoff, NATQ_THIRDS);
+            wp_load_u8(nq, nqlen, "$.playoff_goals", g_natQual.playoffGoals, NATQ_THIRDS);
+            wp_load_u16(nq, nqlen, "$.euro", g_natQual.euro, NATQ_EURO);
+            for (int g = 0; g < NATQ_GROUPS; g++)
+                for (int i = 0; i < NATQ_GROUP_MAX; i++) {
+                    g_natQual.team[g][i] = qt[g * NATQ_GROUP_MAX + i];
+                    g_natQual.place[g][i] = qp[g * NATQ_GROUP_MAX + i];
+                }
+            if (g_natQual.mine >= 8 || g_natQual.season == 0xFF)
+                NatQual_Reset();
         }
     }
 

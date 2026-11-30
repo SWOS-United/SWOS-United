@@ -58,6 +58,10 @@ int32_t  NatRank_SeasonDiff(int32_t season);
  * FIFA's of 2026-11-25), hundredths; -1 unranked. FIFA RANKING's +/- column. */
 int32_t  NatRank_BasePoints(uint16_t team);
 
+/* FIFA's expected result W_e x 10000 (0..10000) of a team `drHundredths` ranking points (hundredths)
+ * above its opponent: the formula's own, for a simulated match (nat_qual.c). */
+int32_t  NatRank_Expected(int32_t drHundredths);
+
 /* A match between two national teams (both 80..85) has been decided: compId the competition's,
  * shootout 0 none / 1 team1 won it / 2 team2 won it, knockout nonzero in a knockout tie,
  * stageTeams the teams left in that stage (QF on = 8 or fewer). Anything else is ignored. */

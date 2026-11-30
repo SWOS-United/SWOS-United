@@ -38,6 +38,8 @@ void    NatComps_SeasonStart(void);
  * of 4, the 4 best thirds, the round of 16, quarter-finals, semi-finals, the final. 1 when the
  * career's team is one of them. */
 int32_t NatComps_FillEuro(void);
+/* The same from the qualifiers (nat_qual.c, n = 24): best-ranked first for the pots, then drawn. */
+int32_t NatComps_FillEuroWith(const uint16_t *teams, int32_t n);
 
 /* The World Cup's teams: each confederation's best-ranked up to its direct places (UEFA 16, CAF 9,
  * AFC 8, CONCACAF 6, CONMEBOL 6, OFC 1) + the 2 best-ranked of the six play-off teams, until

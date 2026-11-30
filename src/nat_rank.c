@@ -243,6 +243,11 @@ static int32_t expected(int32_t drHundredths)
     return kExpected[i] + (kExpected[i + 1] - kExpected[i]) * f / 2000;
 }
 
+int32_t NatRank_Expected(int32_t drHundredths)
+{
+    return expected(drHundredths);
+}
+
 /* A final tournament's: the World Cup, the Euro, a continental cup. */
 static int32_t is_finals(uint8_t id)
 {

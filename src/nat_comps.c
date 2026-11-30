@@ -10,6 +10,7 @@
 #include "comp_identity.h"
 #include "endian_helpers.h"
 #include "game_types.h"
+#include "nat_qual.h"
 #include "nat_rank.h"
 #include "world.h"
 
@@ -110,18 +111,63 @@ static void draw_pots(uint8_t *list, int32_t groups)
     }
 }
 
-int32_t NatComps_FillEuro(void)
+/* The Euro's 24 into the career's record: `teams` (n of them, any order), best-ranked first for the
+ * pots, then drawn (draw_pots). 1 when all 24 are in and the career's team among them. */
+static int32_t fill_euro_list(const uint16_t *teams, int32_t n, const char *how)
 {
     CompetitionTournament *ec = (CompetitionTournament *)_europeanChampionships2Copy;
     uint8_t *list = (uint8_t *)comp_team_seed_list((Competition *)ec);
-    uint8_t taken[NATRANK_MAX];
-    int32_t n = 0, in = 0;
+    uint16_t t[kEuroTeams];
+    int32_t in = 0;
 
-    if (!NatRank_Ensure() || !list)
+    if (!list || n > kEuroTeams)
         return 0;
     euro_format(ec);
+    for (int32_t i = 0; i < n; i++)
+        t[i] = teams[i];
+    for (int32_t i = 1; i < n; i++)         /* (best-ranked first: points, then the team word) */
+        for (int32_t j = i; j > 0; j--) {
+            const int32_t pa = NatRank_Points(t[j - 1]), pb = NatRank_Points(t[j]);
+            if (pa > pb || (pa == pb && t[j - 1] < t[j]))
+                break;
+            const uint16_t x = t[j - 1];
+            t[j - 1] = t[j];
+            t[j] = x;
+        }
+    for (int32_t i = 0; i < n; i++) {
+        BE_WRITE_U16(list + 2 * i, t[i]);
+        in |= t[i] == _selTeamNumber;
+    }
+    if (n == kEuroTeams)
+        draw_pots(list, 6);
+    for (int32_t i = n; i < 32; i++)
+        BE_WRITE_U16(list + 2 * i, 0);
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-comps] Euro %u: %d teams %s%s:", (unsigned)(World_SeasonYear(_seasonPlaying) + 1),
+            (int)n, how, in ? " (the career's team in it)" : "");
+    for (int32_t i = 0; i < n; i++)
+        fprintf(stderr, " %04X", (unsigned)BE_READ_U16(list + 2 * i));
+    fprintf(stderr, "\n");
+#else
+    (void)how;
+#endif
+    return n == kEuroTeams && in;
+}
+
+int32_t NatComps_FillEuroWith(const uint16_t *teams, int32_t n)
+{
+    return fill_euro_list(teams, n, "by qualifying");
+}
+
+int32_t NatComps_FillEuro(void)
+{
+    uint16_t t[kEuroTeams];
+    uint8_t taken[NATRANK_MAX];
+    int32_t n = 0;
+
+    if (!NatRank_Ensure())
+        return 0;
     memset(taken, 0, sizeof taken);
-    /* the best-ranked first: the pots, below */
     while (n < kEuroTeams) {
         int32_t best = -1;
         for (int32_t i = 0; i < g_natRank.n; i++) {
@@ -134,22 +180,9 @@ int32_t NatComps_FillEuro(void)
         if (best < 0)
             break;
         taken[best] = 1;
-        BE_WRITE_U16(list + 2 * n, g_natRank.e[best].team);
-        in |= g_natRank.e[best].team == _selTeamNumber;
-        n++;
+        t[n++] = g_natRank.e[best].team;
     }
-    if (n == kEuroTeams)
-        draw_pots(list, 6);
-    for (int32_t i = n; i < 32; i++)
-        BE_WRITE_U16(list + 2 * i, 0);
-#ifdef SWOS_SDL_BUILD
-    fprintf(stderr, "[nat-comps] Euro %u: %d teams by ranking%s:", (unsigned)(World_SeasonYear(_seasonPlaying) + 1),
-            (int)n, in ? " (the career's team in it)" : "");
-    for (int32_t i = 0; i < n; i++)
-        fprintf(stderr, " %04X", (unsigned)BE_READ_U16(list + 2 * i));
-    fprintf(stderr, "\n");
-#endif
-    return n == kEuroTeams && in;
+    return fill_euro_list(t, n, "by ranking");
 }
 
 /* The 48-team World Cup (FIFA's since 2026; the owner's spec, phase 3): 12 groups of 4, the
@@ -511,8 +544,13 @@ void NatComps_SeasonStart(void)
     const uint8_t region = (uint8_t)(_selTeamNumber >> 8);
     _euroChampionshipQualTeam = 0xFFFF;     /* no host qualifies (the game does not say where) */
     _worldCupHostTeam = 0xFFFF;
-    if (region == 80 && NatComps_Step() == cup_step(80))
-        _qualifyingStage1PendingFlag1 = (uint16_t)NatComps_FillEuro();
+    if (region == 80 && NatComps_Step() == cup_step(80)) {
+        /* Euro qualifying, then the finals, in this one season (nat_qual.c): the Euro's teams once
+         * the coach's group is over; without a draw (no ranking), the 24 best-ranked as before */
+        _qualifyingStage1PendingFlag1 = 0;
+        if (!NatQual_DrawEuro())
+            _qualifyingStage1PendingFlag1 = (uint16_t)NatComps_FillEuro();
+    }
     if (NatComps_Step() == 3)               /* (the 48, by ranking until qualifying is built: phases 4-5) */
         _qualifyingStage1PendingFlag0 = (uint16_t)NatComps_FillWorldCup();
 #ifdef SWOS_SDL_BUILD

@@ -17,6 +17,7 @@
 #include "uefa_coef.h"
 #include "nat_rank.h"
 #include "nat_comps.h"         /* World 2026-27: the national cycle by the season's year */
+#include "nat_qual.h"          /* and its Euro qualifying */
 #include "world_finance.h"
 #include "cpu_repl.h"
 #include "squad_extras.h"
@@ -334,6 +335,7 @@ void ChooseTeamAndStartCareer(void)
     CupRecord_Reset();
     UefaCoef_Reset();
     NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
+    NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -744,6 +746,7 @@ void InitCareer(uint16_t teamNo)
     CupRecord_Reset();
     UefaCoef_Reset();
     NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
+    NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();

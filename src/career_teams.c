@@ -22,6 +22,7 @@
 #include "league_split.h"
 #include "league_phase.h"
 #include "nat_comps.h"
+#include "nat_qual.h"
 #include "world_playoff.h"
 #include "world_cups.h"
 #include "world_cupd.h"
@@ -2148,6 +2149,7 @@ void Career_ProcessCurrentCompetitionSlotAfterMatch(void)
          * region = minSubstitutes */
         if (((DIYCompetitionEx *)slotPtr)->minSubstitutes != 0)
             return;
+        NatQual_CareerGroupEnded();               /* (World 2026-27's Euro qualifying group: nat_qual.c) */
         if (!WorldPlayoff_CareerLeagueEnded() &&   /* a world's play-off the club plays (world_playoff.c), */
             !CupD_InSlot4() &&                     /* a Coppa Italia Serie D tie's slot (world_cupd.c), */
             !SuperCup_InSlot4() &&                 /* a Super Cup tie's (world_supercup.c), */
@@ -2273,6 +2275,7 @@ void Career_OpenCompetitionSlotMenuAndApplyChanges(uint16_t d2)
         return;
     if (((DIYCompetitionEx *)slotPtr)->minSubstitutes != 0)
         return;
+    NatQual_CareerGroupEnded();                 /* (World 2026-27's Euro qualifying group: nat_qual.c) */
     if (!WorldPlayoff_CareerLeagueEnded() &&    /* a world's play-off the club plays (world_playoff.c), */
         !CupD_InSlot4() &&                      /* a Coppa Italia Serie D tie's slot (world_cupd.c), */
         !SuperCup_InSlot4() &&                  /* a Super Cup tie's (world_supercup.c), */

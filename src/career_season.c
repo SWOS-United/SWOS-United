@@ -10,6 +10,7 @@
 
 #include "nat_rank.h"          /* World 2026-27: friendlies by ranking */
 #include "nat_comps.h"         /* World 2026-27: its seasons' pick lists */
+#include "nat_qual.h"
 #include "career_season.h"
 #include "uefa_coef.h"
 #include "world_conti.h"
@@ -1291,6 +1292,12 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
 static void setCupPickList_Europe(uint16_t **teamListPtr)
 {
     void **src;
+    if (NatQual_EuroSeason()) {             /* (World 2026-27's Euro season: the coach's qualifying
+                                             * group, friendlies, then the Euro -- nat_qual.c; its
+                                             * draw at the season's start, a load's from the save) */
+        NatQual_PickList();
+        return;
+    }
     if (_someTeamFlags & 0x80) {
         src = _cupPickListEuropeWorldCupFriendly;
         if (_qualifyingStage1PendingFlag0 == 0)
