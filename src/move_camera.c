@@ -97,11 +97,13 @@ int32_t _xblaView[6] = { 0, 0, 0, 0, 1, 0 };
 #define XBLA_VIEW_H   ((int32_t)256 << 16)
 
 static void xblaViewSetTarget(int16_t x, int16_t y);
+void XblaPictureCam_Reset(void);
 
 /* A match begins: the picture stands where the classic camera does, at the top of the
  * pitch's middle (336, 16), and moves from there once the teams are out. */
 void XblaView_Reset(void)
 {
+    XblaPictureCam_Reset();
     _xblaView[5] = 0;
     _xblaView[4] = 1;
     xblaViewSetTarget(336, 16);
@@ -172,6 +174,90 @@ int XblaView_OnScreen(int16_t x, int16_t y, int16_t w, int16_t h)
     int32_t dy = (int32_t)y * 65536 - _xblaView[1];
     return dx < XBLA_VIEW_W && dx > -((int32_t)w * 65536) &&
            dy < XBLA_VIEW_H && dy > -((int32_t)h * 65536);
+}
+
+/* ------------------------------------------------------------------
+ * The picture's own camera in the Xbox 360 style.
+ *
+ * That style's match runs on a 320x256 camera with that game's margins, and its
+ * `onScreen` on the renderer's soft camera above; neither is pleasant to look through
+ * on our screen. So the PICTURE is given a camera of its own: this routine's tail once
+ * more with the Amiga style's numbers -- a 336x272 view, margins 63 and 37 -- on the
+ * same target and lead, with a position of its own. Drawing only (camera.c): not match
+ * state, nothing in the match reads it.
+ * ------------------------------------------------------------------ */
+int32_t g_xblaPictureCam[2];        /* 16.16, the picture's corner as the Amiga style's camera */
+static int s_pictureCamValid;
+static int16_t s_pictureSimX, s_pictureSimY;
+
+/* The match's camera was put somewhere (a kick-off, a replay's end): the picture's goes
+ * with it, the two views' middles together. */
+static void xblaPictureCamSnap(void)
+{
+    int32_t x = (int32_t)_cameraX.s.i + 160 - 168, y = (int32_t)_cameraY.s.i + 128 - 136;
+    if (x < 0) x = 0; else if (x > 336) x = 336;
+    if (y < 16) y = 16; else if (y > 608) y = 608;
+    g_xblaPictureCam[0] = x * 65536;
+    g_xblaPictureCam[1] = y * 65536;
+    s_pictureCamValid = 1;
+}
+
+void XblaPictureCam_Reset(void)
+{
+    s_pictureCamValid = 0;
+}
+
+static void xblaPictureCamStep(int16_t targetX, int16_t targetY, int16_t margin)
+{
+    int16_t camX, camY, dx, dy, simDx, simDy;
+    int32_t fx = 0, fy = 0, nx, ny;
+
+    /* (the match's camera moves five pixels a frame at most: more is a placement) */
+    simDx = (int16_t)(_cameraX.s.i - s_pictureSimX);
+    simDy = (int16_t)(_cameraY.s.i - s_pictureSimY);
+    s_pictureSimX = _cameraX.s.i;
+    s_pictureSimY = _cameraY.s.i;
+    if (!s_pictureCamValid || simDx > 8 || simDx < -8 || simDy > 8 || simDy < -8) {
+        xblaPictureCamSnap();
+        return;
+    }
+
+    margin = margin == 48 ? 63 : margin == 24 ? 37 : margin;    /* that game's -> the Amiga's */
+    targetX = (int16_t)(targetX - 168 + (int16_t)_cameraXVelocity);
+    targetY = (int16_t)(targetY - 136 + (int16_t)_cameraYVelocity);
+    if (336 - margin <= margin) targetX = 168;
+    else {
+        if (targetX < margin) targetX = margin;
+        if (targetX >= 336 - margin) targetX = (int16_t)(336 - margin);
+    }
+    if (_trainingGame != 0) {
+        if (targetY <= 0x50) targetY = 0x50;
+        if (targetY >= 544) targetY = 544;
+    } else {
+        if (targetY <= 0x10) targetY = 0x10;
+        if (targetY >= 592) targetY = 592;
+    }
+
+    camX = (int16_t)(g_xblaPictureCam[0] >> 16);
+    camY = (int16_t)(g_xblaPictureCam[1] >> 16);
+    dx = (int16_t)(targetX - camX);
+    dy = (int16_t)(targetY - camY);
+    if (dx == 0 && dy == 0)
+        return;
+    if (dx != 0) fx = (int32_t)0x4000 * (int32_t)(int16_t)(dx >> 2);
+    if (dy != 0) fy = (int32_t)0x4000 * (int32_t)(int16_t)(dy >> 2);
+    if (fx >= MAX_CAMERA_MOVEMENT) fx = MAX_CAMERA_MOVEMENT;
+    if (fx <= -MAX_CAMERA_MOVEMENT) fx = -MAX_CAMERA_MOVEMENT;
+    if (fy >= MAX_CAMERA_MOVEMENT) fy = MAX_CAMERA_MOVEMENT;
+    if (fy <= -MAX_CAMERA_MOVEMENT) fy = -MAX_CAMERA_MOVEMENT;
+    nx = g_xblaPictureCam[0] + fx;
+    ny = g_xblaPictureCam[1] + fy;
+    if (nx < 0) nx = (int32_t)(uint16_t)nx;                                    /* whole part 0 */
+    if ((nx >> 16) >= 336) nx = ((int32_t)336 << 16) | (nx & 0xFFFF);
+    if ((ny >> 16) < 0x10) ny = ((int32_t)0x10 << 16) | (ny & 0xFFFF);
+    if ((ny >> 16) >= 608) ny = ((int32_t)608 << 16) | (ny & 0xFFFF);
+    g_xblaPictureCam[0] = nx;
+    g_xblaPictureCam[1] = ny;
 }
 
 void MoveCamera(void)
@@ -427,9 +513,11 @@ offset_and_clamp_to_view:
      * actually draw: a 272-line render driven by the DOS Y clamp (664) would scroll 56
      * lines past the bottom of the 880-tall pitch. So the camera moves like DOS and stops
      * where this port can still draw -- position differs at the edges, by design. */
-    if (xbla)
+    if (xbla) {
         xblaViewSetTarget((int16_t)(targetX + (int16_t)_cameraXVelocity),
                           (int16_t)(targetY + (int16_t)_cameraYVelocity));
+        xblaPictureCamStep(targetX, targetY, boundsMargin);
+    }
     targetX -= (SIM_CAM_AIM_WIDTH / 2);
     targetY -= (int16_t)(SIM_CAM_AIM_HEIGHT / 2);
 

@@ -75,18 +75,18 @@ static int xblaPictureOrigin16(int axis, int32_t size, int32_t pitch, int32_t *o
     if (_gGameplayStyle != GAMEPLAY_XBLA || mode == 2)
         return 0;
     if (mode == 4) {
-        /* united (the default): the picture hangs on the match's camera the way the
-         * other styles' does. Across, their map (the caller's: the camera's range spread
-         * over the picture's). Down, the camera's own steps one for one -- its 256 lines
-         * in the middle of the picture's -- and not its range stretched onto ours, which
-         * is a few percent off one and made every line shimmer. */
-        if (axis == 0) return 0;
-        if (max <= 0) { *origin = 0; return 1; }
-        v = _cameraY.raw + (256 << 15) - (size << 15);
-        if (v < 0) v = 0;
-        else if (v > (max << 16)) v = max << 16;
-        *origin = v;
-        return 1;
+        /* united (the default): the picture has a camera of its own, the Amiga style's
+         * (move_camera.c: g_xblaPictureCam), mapped onto our picture exactly as that
+         * style's is -- the callers do it, with *origin as the camera. A replay places
+         * the match's camera itself: then that one, its view's middle in the picture's. */
+        extern int32_t g_xblaPictureCam[2];
+        if (_replayState != 0) {
+            v = (axis ? _cameraY.raw : _cameraX.raw) + ((axis ? 256 - 272 : 320 - 336) * 32768);
+            if (v < 0) v = 0;
+            *origin = v;
+        } else
+            *origin = g_xblaPictureCam[axis];
+        return 2;
     }
     if (mode == 3) {
         /* direct: the picture has the middle of the match's own 320x256 camera, the
@@ -120,17 +120,19 @@ static int32_t viewOriginX16(int32_t width)
 
     /* The Xbox 360 style's camera ranges over its own 320-wide view, 352, and at the
      * bench goes all the way: scaled by that, a 336-wide picture stays on the pitch. */
+    int32_t cam = _cameraX.raw;
     if (_gGameplayStyle == GAMEPLAY_XBLA) {
         int32_t x;
-        if (xblaPictureOrigin16(0, width, 0x2A0, &x))
-            return x;
-        pan = 0x2A0 - _sim_view_width;
+        int r = xblaPictureOrigin16(0, width, 0x2A0, &x);
+        if (r == 1) return x;
+        if (r == 2) cam = x;                           /* the picture's own camera, 336 wide */
+        else pan = 0x2A0 - _sim_view_width;
     }
 
     if (max <= 0)   return 0;                          /* whole pitch visible */
-    if (max >= pan) return _cameraX.raw;               /* 336 wide: identity */
+    if (max >= pan) return cam;                        /* 336 wide: identity */
 
-    int32_t x = (int32_t)(((int64_t)_cameraX.raw * max) / pan);
+    int32_t x = (int32_t)(((int64_t)cam * max) / pan);
     if (x < 0) x = 0;
     else if (x > (max << 16)) x = max << 16;
     return x;
@@ -157,18 +159,20 @@ int16_t Render_CameraX(void)
  * unchanged to the pixel. Render-only: `_cameraY`, what the game reads, is untouched. */
 static int32_t viewOriginY16(int32_t height)
 {
-    const int32_t pan = 880 - _sim_view_height;        /* the simulation's range */
+    int32_t pan = 880 - _sim_view_height;              /* the simulation's range */
     int32_t max = 880 - height;                         /* how far the picture may pan */
+    int32_t cam = _cameraY.raw;
 
     {
         int32_t y;
-        if (xblaPictureOrigin16(1, height, 880, &y))
-            return y;
+        int r = xblaPictureOrigin16(1, height, 880, &y);
+        if (r == 1) return y;
+        if (r == 2) { cam = y; pan = 880 - 272; }       /* the picture's own camera, 272 high */
     }
     if (max <= 0)   return 0;
-    if (max >= pan) return _cameraY.raw;                /* not taller: identity */
+    if (max >= pan) return cam;                         /* not taller: identity */
 
-    int32_t y = (int32_t)(((int64_t)_cameraY.raw * max) / pan);
+    int32_t y = (int32_t)(((int64_t)cam * max) / pan);
     if (y < 0) y = 0;
     else if (y > (max << 16)) y = max << 16;
     return y;
