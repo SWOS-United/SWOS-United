@@ -286,8 +286,9 @@ static struct {
         int      drawnX, drawnY;        /* ... and that place's whole pixels, which it was drawn at */
         int32_t  prevX, prevY;          /* its place the frame before */
         int      moved;                 /* it was there the frame before */
+        int      kind;                  /* a replay's: its image + 1 (Platform_SpriteCellKind), 0 none */
     } s[kAtlasSprites];
-    struct { const void *id; int32_t x, y; int w, h; } prev[kAtlasSprites];
+    struct { const void *id; int32_t x, y; int w, h, kind; } prev[kAtlasSprites];
     int       paired;                   /* a replay's figures (no id) have been paired with the last frame's */
     GpuSprite list[kAtlasSprites];
     int       undoX, undoY, undoH, undoCount;   /* the atlas before the last cell (Platform_SpriteCellUndo) */
@@ -335,6 +336,7 @@ uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t
         s_atlas.s[i].drawnX = drawnX;
         s_atlas.s[i].drawnY = drawnY;
         s_atlas.s[i].moved = 0;
+        s_atlas.s[i].kind = 0;
         for (int k = 0; id && k < s_atlas.prevCount; k++)
             if (s_atlas.prev[k].id == id) {
                 s_atlas.s[i].prevX = s_atlas.prev[k].x;
@@ -354,6 +356,13 @@ uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t
 int32_t Platform_SmoothFigures(void)
 {
     return smooth_motion_on() && s_smooth_motion == 2;
+}
+
+/* The cell just given is a replay's figure with this image: the same image is paired first. */
+void Platform_SpriteCellKind(int kind)
+{
+    if (s_atlas.count > 0)
+        s_atlas.s[s_atlas.count - 1].kind = kind;
 }
 
 /* The cell just given was not drawn into: the atlas as it was before it. */
@@ -382,6 +391,7 @@ void Platform_SpriteAtlasReset(void)
             s_atlas.prev[i].y = s_atlas.s[i].worldY;
             s_atlas.prev[i].w = s_atlas.s[i].w;
             s_atlas.prev[i].h = s_atlas.s[i].h;
+            s_atlas.prev[i].kind = s_atlas.s[i].kind;
         }
         s_atlas.prevCount = s_atlas.count;
         s_atlas.prevStamp = s_atlas.stamp;
@@ -428,8 +438,8 @@ void Platform_OverLayerEnd(uintptr_t frame)
 }
 
 /* A replay's figures come without a name: a recording says what was drawn where, not which figure
- * it is. Each is paired with the nearest of the last frame's figures of about its size, the
- * closest pairs first, none further than 24 pixels -- as the swos.eu replayer pairs them. Once a
+ * it is. Each is paired with the nearest of the last frame's figures of about its size -- those
+ * with its own image before any other -- the closest pairs first, none further than 24 pixels -- as the swos.eu replayer pairs them. Once a
  * frame, before its figures are first shown. */
 static void sprite_atlas_pair(void)
 {
@@ -448,7 +458,11 @@ static void sprite_atlas_pair(void)
             if (s_atlas.prev[k].id || dw > 8 || dw < -8 || dh > 8 || dh < -8 ||
                 dx > 24 * 256 || dx < -24 * 256 || dy > 24 * 256 || dy < -24 * 256)
                 continue;
-            pairs[n].d = (dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4);
+            /* (the same image first: the ball's shadow is a pixel from the ball, and nearer to
+             *  where the ball was than the ball is once it has moved -- paired by nearness alone the two
+             *  took each other's way, and the shadow slid about under the ball) */
+            pairs[n].d = (dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4) +
+                         (s_atlas.s[i].kind && s_atlas.s[i].kind == s_atlas.prev[k].kind ? 0 : 1 << 28);
             pairs[n].i = (int16_t)i;
             pairs[n].k = (int16_t)k;
             n++;

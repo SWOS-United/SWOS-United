@@ -2135,6 +2135,8 @@ uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more)
         uint8_t *cell = Platform_SpriteCell(NULL, col, y, g->pixWidth + more, g->nlines + more,
                                             (int32_t)wx * 65536, (int32_t)wy * 65536, wx, wy);
         if (cell) {
+            extern void Platform_SpriteCellKind(int kind);
+            Platform_SpriteCellKind((int)image + 1);
             _frontbufferBasePtr = (uintptr_t)cell;
             s_replayCell = 1;
         }
