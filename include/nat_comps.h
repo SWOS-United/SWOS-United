@@ -61,6 +61,15 @@ void    NatComps_WcKnockoutEnd(uint8_t *diy);
  * (its first tie) and the final (its second: the champion is taken from it). */
 int32_t NatComps_WcLastStage(void);
 
+/* The 48-team World Cup over (`tourn` the tournament buffer, the working one or a career slot's):
+ * `team`'s place from its last stage -- 1 the final's winner, 2 its loser, 3 the third-place
+ * match's winner, 4 its loser; 0 otherwise (another competition, not over, out before). The game's
+ * own place for a last stage of 2 does not tell the four apart (MANAGEMENT RECORD said REACHED
+ * SEMI-FINAL for a lost final: the owner, 2026-11-29). */
+int32_t NatComps_WcFinalPlace(const uint8_t *tourn, uint16_t team);
+/* The same from the last stage's image itself (a DIYCompetitionEx): 1..4, 0 not in it. */
+int32_t NatComps_WcStagePlace(const uint8_t *stage, uint16_t team);
+
 /* 1 when the tournament working buffer `diy` (a DIYTournamentState) is the 48-team World Cup: its
  * COMPETITION INFO shows 7 rounds (the last stage as THIRD PLACE and FINAL) under red arrows. */
 int32_t NatComps_WcTournament(const uint8_t *diy);

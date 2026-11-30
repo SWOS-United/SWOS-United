@@ -467,6 +467,38 @@ int32_t NatComps_WcTournament(const uint8_t *diy)
     return is_wc48((const DIYTournamentState *)diy);
 }
 
+int32_t NatComps_WcFinalPlace(const uint8_t *tourn, uint16_t team)
+{
+    extern DIYTournamentState _diyFileBufferCopy;
+    extern DIYCompetitionEx _diyCompetitionStart;
+    const DIYTournamentState *t = (const DIYTournamentState *)tourn;
+    if (!is_wc48(t) || t->header.currentRoundIndex == 0 ||   /* (not over) */
+        t->header.roundComplete + 1 != t->header.totalMatchesInRound)
+        return 0;
+    /* the last stage's image: the working buffer's is the live stage, a career slot's its snapshot
+     * (as FindTeamInDIY reads them) */
+    const DIYCompetitionEx *st = tourn == (const uint8_t *)&_diyFileBufferCopy
+        ? &_diyCompetitionStart
+        : (const DIYCompetitionEx *)(tourn + offsetof(CompetitionSlotBuffer, stageSnapshot));
+    return NatComps_WcStagePlace((const uint8_t *)st, team);
+}
+
+int32_t NatComps_WcStagePlace(const uint8_t *stage, uint16_t team)
+{
+    const DIYCompetitionEx *st = (const DIYCompetitionEx *)stage;
+    const uint8_t *g = st->teamGridPairings;
+    const uint8_t *res = st->matchData.cup.cupRoundResults;
+    for (int32_t tie = 0; tie < 2; tie++) {
+        const uint16_t a = BE_READ_U16((const uint8_t *)&st->cupTeamIds[(int8_t)g[2 * tie]]);
+        const uint16_t b = BE_READ_U16((const uint8_t *)&st->cupTeamIds[(int8_t)g[2 * tie + 1]]);
+        if (team != a && team != b)
+            continue;
+        const int32_t won = (res[tie] & 1) ? team == b : team == a;   /* (bit 0: the second team won) */
+        return tie == 1 ? (won ? 1 : 2) : (won ? 3 : 4);    /* (tie 1 the final, tie 0 third place) */
+    }
+    return 0;
+}
+
 int32_t NatComps_WcLastStage(void)
 {
     extern DIYTournamentState _diyFileBufferCopy;

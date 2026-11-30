@@ -129,6 +129,7 @@ extern void FlashColor0Delay(uint32_t loopCount, uint16_t color);
 
 /* ASM data tables */
 extern void *_cupRoundStringTable[];
+extern const char _aThirdPlacePlay[], _aFinal_2[];   /* (the World Cup's last stage: its two matches) */
 extern uint8_t _diyLeagueSeasonStateTable[];
 extern volatile uint8_t _diyLeagueScratchBuffer[];
 extern CompetitionSlotBuffer _primaryCompetitionBuf;          /* slot-0 untangle (S6): typed buffer */
@@ -1064,6 +1065,12 @@ __attribute__((used, externally_visible))
 uint16_t GetCupRoundStringIndex(uint16_t cur, uint16_t flag, uint16_t idx,
                                   uint16_t stage, uint16_t opt)
 {
+    /* World 2026-27's 48-team World Cup (nat_comps.c): its last stage, a knockout of 4 -- the
+     * third-place match and the final -- is "3RD PLACE AND FINAL" (27). No other tournament ends
+     * on a knockout of 4 (a final of 2, or a final group: flag). */
+    if (flag == 0 && idx != 0 && cur + 1 == idx && stage == 4 && NatComps_On())
+        return 27;
+
     idx--;
 
     if (flag != 0) {
@@ -7167,6 +7174,8 @@ void DesignDIYCup_BuildMenuTitleString(void)
         /* +0x15A = first slot record's _pad_00 word */
         uint16_t d4 = *(uint16_t *)_diyFileBufferCopy.slots->_pad_00;
         const char *roundStr = GetCupRoundString(d0, d1, d2, d3, d4);
+        if (GetCupRoundStringIndex(d0, d1, d2, d3, d4) == 27)
+            dst = StringCopy((const uint8_t *)"- ", dst);  /* (WORLD CUP - 3RD PLACE AND FINAL) */
         dst = StringCopy((const uint8_t *)roundStr, dst);
         /* Fall through to replay/leg check */
     } else {
@@ -11442,6 +11451,10 @@ uint16_t PlayDIYCupFixtureAndCacheResult(TeamFileEx *team1, TeamFileEx *team2,
         /* +0x15A = first slot record's _pad_00 (read as uint16). */
         uint16_t d4 = *(uint16_t *)_diyFileBufferCopy.slots->_pad_00;
         const char *roundStr = GetCupRoundString(d0, d1, (uint16_t)d2, d3, d4);
+        if (GetCupRoundStringIndex(d0, d1, (uint16_t)d2, d3, d4) == 27)  /* (the World Cup's last
+                                                 * stage: the match itself -- tie 0 the third place) */
+            roundStr = ((DIYCompetitionEx *)a6)->matchData.cup.currentMatchIndex == 0
+                           ? (const char *)_aThirdPlacePlay : (const char *)_aFinal_2;
         strDst = StringCopy((const uint8_t *)roundStr, strDst);
     } else {
         /* Non-groups path */
@@ -12001,10 +12014,17 @@ final_or_groups:
         const uint16_t f2 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[3]]);
         wcThirdPlace = _selTeamNumber != f1 && _selTeamNumber != f2;
 #ifdef SWOS_SDL_BUILD
-        fprintf(stderr, "[nat-comps] World Cup won by %04X (final %04X v %04X); third place: %04X v %04X\n",
-                (unsigned)(uint16_t)baseS->resultCode, (unsigned)f1, (unsigned)f2,
-                (unsigned)BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[0]]),
-                (unsigned)BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[1]]));
+        {
+            const uint16_t t3 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[0]]);
+            const uint16_t t4 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[1]]);
+            fprintf(stderr, "[nat-comps] World Cup won by %04X (final %04X v %04X); third place: %04X v %04X;"
+                    " places %04X:%d %04X:%d %04X:%d %04X:%d\n",
+                    (unsigned)(uint16_t)baseS->resultCode, (unsigned)f1, (unsigned)f2, (unsigned)t3, (unsigned)t4,
+                    (unsigned)f1, (int)NatComps_WcStagePlace((const uint8_t *)a3Ex, f1),
+                    (unsigned)f2, (int)NatComps_WcStagePlace((const uint8_t *)a3Ex, f2),
+                    (unsigned)t3, (int)NatComps_WcStagePlace((const uint8_t *)a3Ex, t3),
+                    (unsigned)t4, (int)NatComps_WcStagePlace((const uint8_t *)a3Ex, t4));
+        }
 #endif
     }
 

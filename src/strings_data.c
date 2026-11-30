@@ -430,6 +430,8 @@ const char _aSFinal[] = "S-FINAL";
 const char _aSecondRound[] = "SECOND ROUND";
 const char _aSixthRound[] = "SIXTH ROUND";
 const char _aThirdPlacePlay[] = "THIRD PLACE PLAY-OFF";
+/* (World 2026-27's 48-team World Cup: its last stage, the third-place match and the final -- nat_comps.c) */
+const char _aThirdPlaceAndFinal[] = "3RD PLACE AND FINAL";
 const char _aThirdRound[] = "THIRD ROUND";
 
 /* --- Career Letters/Messages --- */

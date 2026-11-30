@@ -11,6 +11,7 @@
 #include "translations.h"
 #include "comp_identity.h"
 #include "game_types.h"
+#include "nat_comps.h"
 #include "world.h"
 #include "league_split.h"   /* LeagueSplit_ZoneRecord: a league in zones */
 #include "menu_system.h"
@@ -1632,6 +1633,15 @@ static int16_t EncodeCompetitionPositionForSeasonInfo_impl(
     }
 
     if (d1 == 1) return d1;   /* winner */
+
+    {   /* World 2026-27's 48-team World Cup: its last stage plays the final and the third-place
+         * match, four teams the game's place cannot tell apart (nat_comps.c) */
+        const int32_t wc = NatComps_WcFinalPlace(compBuf, _selTeamNumber);
+        if (wc == 1) return 1;      /* WINNERS */
+        if (wc == 2) return 2;      /* RUNNER-UP */
+        if (wc == 3) return -103;   /* THIRD PLACE */
+        if (wc == 4) return -105;   /* FOURTH PLACE */
+    }
 
     /* Check playoff groups special cases — read the first DIYTournamentSlot
      * record at parent +0x15A; its _pad_00[2] bytes are interpreted as a

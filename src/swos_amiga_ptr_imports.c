@@ -249,6 +249,7 @@ extern char _aSweep[];
 extern char _aThanksForAllYo[];
 extern char _aThanksForAllYo_0[];
 extern char _aThirdPlacePlay[];
+extern char _aThirdPlaceAndFinal[];
 extern char _aThirdRound[];
 extern char _aThisSeasonAndW[];
 extern char _aThisSeasonAndW_0[];
@@ -1480,7 +1481,7 @@ void *_divStringTable[4] = {
     _aDiv2,
     _aDiv3,
 };
-void *_cupRoundStringTable[27] = {
+void *_cupRoundStringTable[28] = {
     _aFirstRound,
     _aSecondRound,
     _aThirdRound,
@@ -1508,8 +1509,9 @@ void *_cupRoundStringTable[27] = {
     _aIcAapCup,              /* 24 */
     _aIcDerby,               /* 25 */
     _aIcChallenger,          /* 26 */
+    _aThirdPlaceAndFinal,    /* 27: World 2026-27's 48-team World Cup's last stage (nat_comps.c) */
 };
-void *_roundStringTable[27] = {
+void *_roundStringTable[28] = {
     _aRound1,
     _aRound2,
     _aRound3,
@@ -1537,6 +1539,7 @@ void *_roundStringTable[27] = {
     _aIcAapCup,              /* 24 */
     _aIcDerby,               /* 25 */
     _aIcChallenger,          /* 26 */
+    _aThirdPlaceAndFinal,    /* 27: World 2026-27's 48-team World Cup's last stage (nat_comps.c) */
 };
 void *_rndStringTable[15] = {
     _aRnd1,

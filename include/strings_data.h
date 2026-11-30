@@ -415,6 +415,7 @@ extern const char _aSFinal[];
 extern const char _aSecondRound[];
 extern const char _aSixthRound[];
 extern const char _aThirdPlacePlay[];
+extern const char _aThirdPlaceAndFinal[];
 extern const char _aThirdRound[];
 
 /* --- Career Letters/Messages --- */

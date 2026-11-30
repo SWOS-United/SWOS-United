@@ -152,6 +152,15 @@ Progress:
   round being played stays highlighted (`wcHighlightCurrent`); the group stage reads "TOP 2 IN EACH
   GROUP AND THE 8 BEST THIRDS QUALIFY" (the game's own text says runners-up). Checked by screenshots
   (`SWOS_GOLDEN_HUB_PATH='VIEW COMPETITIONS/WORLD CUP/STATS/COMPETITION INFO/#94/#93'`).
+- The last stage's name (2026-11-29, the owner): "3RD PLACE AND FINAL" -- round index 27 in both
+  `_cupRoundStringTable` and `_roundStringTable` (28 long), returned by `GetCupRoundStringIndex` for a
+  last stage that is a knockout of 4 in World 2026-27 (no other tournament ends so). The tournament
+  screen reads "WORLD CUP - 3RD PLACE AND FINAL", the hub's fixture list "WORLD CUP / 3RD PLACE AND
+  FINAL"; the match's own round (stadium screen) is THIRD PLACE PLAY-OFF or FINAL by its tie.
+- MANAGEMENT RECORD (2026-11-29, the owner: a lost final said REACHED SEMI-FINAL): the game's place
+  for a last stage of 4 cannot tell its teams apart; `NatComps_WcFinalPlace` reads the last stage's
+  two ties -- WINNERS / RUNNER-UP for the final, THIRD PLACE / FOURTH PLACE for the other
+  (`EncodeCompetitionPositionForSeasonInfo_impl`, statistics.c). The end's log line gives all four.
 - The round of 32 and of 16 are named LAST 32 and LAST 16 in that screen -- this World Cup only (the
   owner, 2026-11-29); every other tournament keeps the game's KNOCKOUT.
 
