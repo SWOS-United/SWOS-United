@@ -1037,6 +1037,12 @@ Two things a JSON menu may say that the packed format has no room for, for SWOS 
 - `flat` (an entry, 2026-11-29): `true` -- its box without the frame, the colour alone (the
   multiplayer login's USERNAME / PASSWORD labels and fields; the game's own FILENAME field has no
   frame only because a box 8 px high or lower gets none).
+- `font` (an entry, 2026-11-30): `"field"` -- its text in the field font instead of the menu
+  font: 8 rows, each character as wide as its ink and a pixel to the next, small letters and
+  ASCII's symbols
+  (`include/field_font.h`; the multiplayer login's two fields, a password being more than
+  capitals). The entry's text colour, the menu font's shadow, its alignment; a text wider than
+  the box shows its end. `"field_mono"`: the same in fixed cells of 8 px (40 columns in 320).
 - `icon_well` (an entry, 2026-11-27): `true` -- its icon in a square of its own at the box's
   left, inside the frame (the box's height less 2 each way: 18x18 in a 20-high box), each pixel
   the box's colour blended with the frame's light colour (its top / left edge) -- none at the top

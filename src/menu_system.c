@@ -1231,6 +1231,16 @@ fg_text_common:
 
     textColor = flags & STR_COLOR_MASK;
 #ifdef SWOS_SDL_BUILD
+    {   /* (a JSON menu's "font": "field" entry: small letters too, field_font.h) */
+        extern int32_t MenuExtras_FieldFont(const MenuEntry *ent);
+        extern void FieldFont_DrawEntry(const MenuEntry *e, const uint8_t *text, uint16_t colour, uint16_t flags,
+                                        int32_t mono);
+        const int32_t field = MenuExtras_FieldFont(entry);
+        if (field) {
+            FieldFont_DrawEntry(entry, textPtr, textColor ? textColor : 2, flags, field == 2);
+            goto post_draw_callback;
+        }
+    }
     if (menu_overlap_on())
         menu_overlap_text(entry, textPtr, charTable, textY, flags);
 #endif

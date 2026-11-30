@@ -590,6 +590,7 @@ int MenuJson_BuildPacked(const char *j, int jl, uint8_t *out, int outcap)
     extern void MenuExtras_DescriptionEntry(int32_t entry);
     extern void MenuExtras_EntryWell(int32_t ordinal, int32_t on);
     extern void MenuExtras_EntryFlat(int32_t ordinal, int32_t on);
+    extern void MenuExtras_EntryFont(int32_t ordinal, const char *font);
     extern void MenuExtras_Entry(int32_t ordinal, const char *description, const char *image, int32_t imageX,
                                  int32_t imageY);
     int32_t extrasOrdinal = 0;
@@ -634,11 +635,13 @@ int MenuJson_BuildPacked(const char *j, int jl, uint8_t *out, int outcap)
         if (!strcmp(kind, "entry")) {
 #ifdef SWOS_SDL_BUILD
             {   /* (docs/MENUS.md §13: what the packed format has no room for) */
-                char desc[160] = "", image[160] = "";
+                char desc[160] = "", image[160] = "", font[24] = "";
                 mjson_get_string(it, itl, "$.description", desc, (int)sizeof desc);
                 mjson_get_string(it, itl, "$.image", image, (int)sizeof image);
                 MenuExtras_EntryWell(extrasOrdinal, mj_bool_def(it, itl, "$.icon_well", 0));
                 MenuExtras_EntryFlat(extrasOrdinal, mj_bool_def(it, itl, "$.flat", 0));
+                mjson_get_string(it, itl, "$.font", font, (int)sizeof font);
+                MenuExtras_EntryFont(extrasOrdinal, font);
                 MenuExtras_Entry(extrasOrdinal++, desc, image, (int32_t)mj_long_def(it, itl, "$.image_x", -32768),
                                  (int32_t)mj_long_def(it, itl, "$.image_y", -32768));
             }

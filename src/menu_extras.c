@@ -50,6 +50,7 @@ typedef struct {
     int32_t  imageX, imageY;    /* its place in the box (kCentred: centred) */
     int32_t  well;              /* "icon_well": the icon's square at the box's left (see below) */
     int32_t  flat;              /* "flat": the box without its frame (a field text is typed in) */
+    int32_t  fieldFont;         /* "font": "field" 1, "field_mono" 2: its text in the field font (field_font.h) */
     uint8_t *wellRgba;          /* ... its picture, RGBA: the tint, a .bmp icon over it */
     GfxTexture *wellTex;        /* ... its texture (made / updated at the next present) */
     uint32_t wellKey;           /* ... what it was made for (size, colour, icon): made again on a change */
@@ -222,6 +223,24 @@ static MenuExtras *current(void)
         if ((uintptr_t)s_menus[i].menu == _currentMenuPtr)
             return &s_menus[i];
     return NULL;
+}
+
+/* "font": "field" -- the entry's text in the field font, which has small letters (field_font.h),
+ * "field_mono" in its fixed cells; any other name, or none, is the menu font. */
+void MenuExtras_EntryFont(int32_t ordinal, const char *font)
+{
+    const int32_t which = !font ? 0 : strcmp(font, "field") == 0 ? 1 : strcmp(font, "field_mono") == 0 ? 2 : 0;
+    if (ordinal < 0 || ordinal >= kMaxEntries || !which)
+        return;
+    s_pending.entry[ordinal].fieldFont = which;
+    s_pendingAny = 1;
+}
+
+/* This entry's text is drawn in the field font (DrawMenuItem): 1, or 2 in its fixed cells. */
+int32_t MenuExtras_FieldFont(const MenuEntry *ent)
+{
+    const MenuExtras *m = current();
+    return m && ent && ent->ordinal < kMaxEntries ? m->entry[ent->ordinal].fieldFont : 0;
 }
 
 /* 1: this entry's box is drawn without its frame (DrawMenuItem). */

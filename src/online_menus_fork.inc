@@ -185,9 +185,10 @@ static const char *own_mode(void)
 {
     extern int _gDosGameplay;
     static char text[24];
-    snprintf(text, sizeof text, "%s (%s)",
-             s_openMode == LOBBY_MODE_RANKED ? "RANKED" : s_openMode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY",
-             _gDosGameplay ? "DOS" : "AMIGA");
+    /* The style, then what the game is for: AMIGA FRIENDLY. "FRIENDLY (AMIGA)" filled the 80 wide
+     * MODE box from its left edge. */
+    snprintf(text, sizeof text, "%s %s", _gDosGameplay ? "DOS" : "AMIGA",
+             s_openMode == LOBBY_MODE_RANKED ? "RANKED" : s_openMode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY");
     return text;
 }
 
@@ -283,14 +284,14 @@ static void mm2_buttons(MmMenuMode mode)
         if (sel >= entry_at(MatchMakingMenu_users_00) && sel <= entry_at(MatchMakingMenu_users_00 + MM_USERS - 1))
             set_entry(MatchMakingMenu_desc, "CLICK PLAYER NAME TO VIEW MATCH INFO", 0, 0);
     }
-    set_entry(MatchMakingMenu_openGame, "HOST MATCH", 1, mode == MMM_0_DEFAULT ? kGreen : kGray);
-    set_entry(MatchMakingMenu_cancelGame, "CANCEL", 1, busy ? kGreen : kGray);
-    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", 1, busy ? kGray : kGreen);
-    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", 1, busy ? kGray : kGreen);
-    set_entry(MatchMakingMenu_rankings, "RANKINGS", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_leagues, "LEAGUES", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", 1, busy ? kGray : kPurple);
-    set_entry(MatchMakingMenu_menuExit, "EXIT", 1, kRed);
+    mm_host_button("HOST MATCH", 1, mode == MMM_0_DEFAULT, s_mmButtonColor[kMmBtnHost]);
+    mm_cancel_button("CANCEL", 1, busy, s_mmButtonColor[kMmBtnCancel]);
+    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnSettings]);
+    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", 1, busy ? kGray : s_mmButtonColor[kMmBtnCustomTeam]);
+    set_entry(MatchMakingMenu_rankings, "RANKINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnRankings]);
+    set_entry(MatchMakingMenu_leagues, "LEAGUES", 1, busy ? kGray : s_mmButtonColor[kMmBtnLeagues]);
+    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnMatchLogs]);
+    set_entry(MatchMakingMenu_menuExit, "EXIT", 1, s_mmButtonColor[kMmBtnExit]);
     /* RANKINGS, LEAGUES, MATCH LOGS: only a service with them (online_account.h). */
     entry_at(MatchMakingMenu_rankings)->isInvisible  = Account_Has(ACCOUNT_HAS_RANKINGS) ? 0 : 1;
     entry_at(MatchMakingMenu_leagues)->isInvisible   = Account_Has(ACCOUNT_HAS_LEAGUES) ? 0 : 1;
@@ -321,11 +322,10 @@ static void mm2_draw(void)
         s_usersPage = 0;
 
     /* the lines above the table */
-    set_text(MatchMakingMenu_connectionStatus, mode == MMM_X ? "SERVER : DISCONNECTED" : "SERVER : CONNECTED");
+    set_text(MatchMakingMenu_connectionStatus, mode == MMM_X ? "SERVER: OFFLINE" : "SERVER: ONLINE");
     text_style(MatchMakingMenu_connectionStatus, mode == MMM_X ? kMmWhiteText : kMmYellowText, kTextLeft);
     snprintf(s_mm2Players, sizeof s_mm2Players, "%d PLAYER%s", (int)numUsers, numUsers == 1 ? "" : "S");
     set_text(MatchMakingMenu_numOfUsers, s_mm2Players);
-    entry_at(MatchMakingMenu_numOfUsers)->dwWidth = 120 - 8;    /* (its last letter off a 336-wide screen) */
     snprintf(s_mm2Name, sizeof s_mm2Name, "- %s -", s_username);
     upper_in_place(s_mm2Name);
     set_text(MatchMakingMenu_userName, s_mm2Name);
@@ -335,15 +335,15 @@ static void mm2_draw(void)
         snprintf(s_mm2Head, sizeof s_mm2Head, "JOINING PLAYER(S) (%d)", (int)numAllowed);
     else
         snprintf(s_mm2Head, sizeof s_mm2Head, "OPEN GAMES (%d)", (int)numGames);
-    set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, kGray);
-    set_entry(MatchMakingMenu_mode_00, accept ? "-" : "MODE", 0, kGray);
-    set_entry(MatchMakingMenu_action_00, "ACTION", 0, kGray);
+    set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, s_mmHeadColor[0]);
+    set_entry(MatchMakingMenu_mode_00, accept ? "-" : "MODE", 0, s_mmHeadColor[1]);
+    set_entry(MatchMakingMenu_action_00, "ACTION", 0, s_mmHeadColor[2]);
 
     /* the seven rows */
     for (r = 0; r < MM_ROWS; r++) {
         const int32_t idx = r + *page * MM_ROWS;
         const char *name = NULL;
-        uint16_t actionColor = kLightBlue;
+        uint16_t actionColor = s_mmActionIdle;
         snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "-");
         snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "-");
         snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "-");
@@ -362,13 +362,15 @@ static void mm2_draw(void)
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
                 actionColor = kGreen;
             } else if (mode == MMM_2_REQUESTED && gi && SDL_strcasecmp(gi->owner, name) == 0) {
-                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "REQUESTED");
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ASKED");   /* (REQUESTED is wider than the box) */
             }
         }
         upper_in_place(s_mm2Host[r]);
         shorten_dot(s_mm2Host[r], 96 - 2);
         set_text(MatchMakingMenu_host_00 + 1 + r, s_mm2Host[r]);
         set_text(MatchMakingMenu_mode_00 + 1 + r, s_mm2Mode[r]);
+        entry_at(MatchMakingMenu_host_00 + 1 + r)->bgColor = s_mmHostColor[name ? 0 : 1];
+        entry_at(MatchMakingMenu_mode_00 + 1 + r)->bgColor = s_mmModeColor[name ? 0 : 1];
         set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], 1, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);

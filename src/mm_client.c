@@ -874,15 +874,66 @@ static void mm_service(uint32_t timeoutMs)
         fail(MM_FAIL_NO_ANSWER);
 }
 
+/* SWOS_MM_FAKE=open|full|host|accept|join: MATCH MAKING as it looks with a server connected, for a
+ * picture of the menu with nobody online (the menu editor's). No socket is opened and nothing
+ * is sent; the lists are made up, with names and counts that fill the table:
+ *   open    connected, others' games to join
+ *   full    as open, with more games than the table has rows (its second page)
+ *   host    this player's own game open, waiting
+ *   accept  this player's own game, two players asking to join
+ *   join    asked to join another's game
+ * Looked at once. Anything else, or unset: the real client. */
+static int32_t mm_fake(void)
+{
+    static int32_t s_looked, s_on;
+    static const char *const kUsers[] = {
+        "YOUR NAME", "SENSIBLE", "A VERY LONG PLAYER NAME", "JOPS", "AMIGA4EVER", "GOALSCORER",
+        "KEEPER", "MIDFIELD GENERAL", "STRIKER", "SUB", "REFEREE", "LINESMAN",
+    };
+    const char *v;
+    int32_t i, n = 0;
+
+    if (s_looked)
+        return s_on;
+    s_looked = 1;
+    v = getenv("SWOS_MM_FAKE");
+    if (!v || (strcmp(v, "open") && strcmp(v, "full") && strcmp(v, "host") && strcmp(v, "accept") && strcmp(v, "join")))
+        return 0;
+    s_on = 1;
+    s_mm.state = MM_CONNECTED;
+    s_mm.failure = MM_FAIL_NONE;
+    snprintf(s_mm.userName, sizeof s_mm.userName, "%s", kUsers[0]);
+    s_mm.numUsers = (int32_t)(sizeof kUsers / sizeof kUsers[0]);
+    for (i = 0; i < s_mm.numUsers; i++)
+        snprintf(s_mm.users[i].name, sizeof s_mm.users[i].name, "%s", kUsers[i]);
+    memset(&s_mm.gameInfo, 0, sizeof s_mm.gameInfo);
+    s_mm.inGame = strcmp(v, "open") != 0 && strcmp(v, "full") != 0;
+    if (!strcmp(v, "host") || !strcmp(v, "accept"))
+        snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[0]);
+    for (i = 1; i <= (strcmp(v, "full") ? 3 : 10); i++)
+        snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[i]);
+    s_mm.numGames = n;
+    snprintf(s_mm.gameInfo.owner, sizeof s_mm.gameInfo.owner, "%s", kUsers[strcmp(v, "join") ? 0 : 1]);
+    if (!strcmp(v, "accept")) {
+        snprintf(s_mm.gameInfo.requested[0].name, MM_NAME_MAX, "%s", kUsers[2]);
+        snprintf(s_mm.gameInfo.requested[1].name, MM_NAME_MAX, "%s", kUsers[3]);
+        s_mm.gameInfo.numRequested = 2;
+    }
+    fprintf(stderr, "[mm] SWOS_MM_FAKE=%s: a made-up server, nothing is sent\n", v);
+    return 1;
+}
+
 void MmClient_Poll(void)
 {
+    if (mm_fake())
+        return;
     /* From the game loop: never block. */
     mm_service(0);
 }
 
 /* ---- reads ---------------------------------------------------------------- */
 
-MmState   MmClient_State(void)   { return s_mm.state; }
+MmState   MmClient_State(void)   { (void)mm_fake(); return s_mm.state; }
 MmFailure MmClient_Failure(void) { return s_mm.failure; }
 const char *MmClient_UserName(void) { return s_mm.userName; }
 

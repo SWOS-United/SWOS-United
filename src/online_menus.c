@@ -351,7 +351,7 @@ static int32_t s_liveCast = 1;
 /* A project with accounts (include/online_account.h: SWOS United's) asks for a PASSWORD in
  * that row instead, and checks the two at LOGIN; the server is then its own. */
 static char    s_password[33];
-static char    s_passwordShown[33];         /* what the row draws: '*'s, or the capitals */
+static char    s_passwordShown[33];         /* what the row draws: '*'s, or the characters */
 static int32_t s_showPassword;
 static int32_t s_checking;                  /* LOGIN: the account is being checked */
 static char    s_loginLine[64];             /* under the title: the prompt, or how the check went */
@@ -408,13 +408,34 @@ static void server_save(void)
  * USERNAME / PASSWORD / SHOW PASSWORD come back and the buttons lose their text,
  * and there is no onReturn to redo it in. Every assignment here is a pointer
  * store, so doing it each frame costs nothing. */
+/* The two fields are in the field font ("font": "field" in the menu's JSON), which has small
+ * letters, and take 22 characters, as a player's name has (SWOS 2020's took 21): the boxes
+ * show them whole, the widest letters apart (22 of those, their end). A user name is the
+ * same name whatever its case: it is typed, shown, kept and sent in small letters.
+ * A name or password longer than that from before stays what it is (it can only get shorter). */
+enum { kLoginChars = 22 };
+
+static void name_small(char *s)
+{
+    for (; *s; s++)
+        if (*s >= 'A' && *s <= 'Z')
+            *s = (char)(*s - 'A' + 'a');
+}
+
+static uint16_t login_cap(const char *s, size_t size)
+{
+    size_t n = strlen(s);
+    if (n < kLoginChars)
+        n = kLoginChars;
+    return (uint16_t)(n + 1 < size ? n + 1 : size);
+}
+
 static const char *password_text(void)
 {
     uint32_t i;
     for (i = 0; s_password[i] && i < sizeof s_passwordShown - 1; i++) {
-        char c = s_password[i];
-        s_passwordShown[i] = !s_showPassword ? '*' : (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') :
-                             (c >= ' ' && c <= 'Z') ? c : '?';
+        char c = s_password[i];     /* (the field font has the small letters: field_font.h) */
+        s_passwordShown[i] = !s_showPassword ? '*' : (c >= ' ' && c <= '~') ? c : '?';
     }
     s_passwordShown[i] = 0;
     return s_passwordShown;
@@ -481,6 +502,7 @@ static void login_load(void)
     s_rememberLogin = g_arcadeOpts->netplay_remember != 0;
     if (s_rememberLogin && !s_username[0])
         snprintf(s_username, sizeof s_username, "%s", g_arcadeOpts->netplay_name);
+    name_small(s_username);
 }
 
 static void login_save(void)
@@ -536,7 +558,10 @@ static void logInMenu_OnDraw(void)
 
 static void usernameInput_OnSelect(void)
 {
-    InputText(sizeof s_username, (uint8_t *)entry_at(LogInMenu_usernameInput));
+    InputText_SetSmall(1);
+    InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
+    InputText_SetSmall(0);
+    name_small(s_username);
     login_save();
 }
 
@@ -567,8 +592,8 @@ static void passwordInput_OnSelect(void)
         return;
     }
     e->fg = (uintptr_t)s_password;
-    InputText_SetRaw(1, s_showPassword);
-    InputText(sizeof s_password, (uint8_t *)e);
+    InputText_SetRaw(1, s_showPassword ? 2 : 0);
+    InputText(login_cap(s_password, sizeof s_password), (uint8_t *)e);
     InputText_SetRaw(0, 0);
     e->fg = (uintptr_t)password_text();
 }
@@ -620,7 +645,7 @@ static void logInMenuLogInContinue_OnSelect(void)
         return;
     }
     if (!s_username[0])
-        snprintf(s_username, sizeof s_username, "PLAYER");
+        snprintf(s_username, sizeof s_username, "player");
     login_save();
     login_connect();
 }
@@ -674,6 +699,7 @@ int32_t OnlineMenus_ServerLogIn(int32_t purpose, const char *as, void (*news)(vo
     login_load();
     if (s_loggedInAs[0])                /* (SWOS 2020 showed the logged-in player's name) */
         snprintf(s_username, sizeof s_username, "%s", s_loggedInAs);
+    name_small(s_username);
     s_loginLine[0] = 0;
     s_speedrunLogin = purpose;
     s_serverNews = news;
@@ -744,10 +770,61 @@ static int32_t s_rowGame[MatchMakingMenu_kGS_MaxRows];
 /* Who is waiting on our yes or no (hostGameMessageMenu). */
 static char s_joinAsker[MM_NAME_MAX];
 
+/* The table's colours are the menu's JSON: its header row's three boxes, and an ACTION box
+ * with nothing to do (one to JOIN or ACCEPT is green). Read once, from the menu as loaded:
+ * the rows are set again on every draw, a green box included. */
+static uint16_t s_mmHeadColor[3] = { kGray, kGray, kGray }, s_mmActionIdle = kLightBlue;
+/* A row's name and mode boxes: [0] a row with a game (or a player asking to join) in it, the
+ * JSON's FIRST row; [1] an empty row, the JSON's LAST row. */
+static uint16_t s_mmHostColor[2], s_mmModeColor[2];
+/* The buttons under the table likewise: the JSON's colour is the one a button has when it can
+ * be used (HOST MATCH with no game open, CANCEL with one, the rest when not busy); one that
+ * cannot is grey. */
+enum { kMmBtnSettings, kMmBtnCustomTeam, kMmBtnHost, kMmBtnCancel, kMmBtnExit, kMmBtnRankings,
+       kMmBtnLeagues, kMmBtnMatchLogs, kMmBtnCount };
+static uint16_t s_mmButtonColor[kMmBtnCount] = { kGreen, kGreen, kGreen, kGreen, kRed, kPurple, kPurple, kPurple };
+
+/* Whether HOST MATCH (OPEN) and CANCEL (LEAVE) do anything now. Kept apart from their colour:
+ * the handlers used to ask "is the box grey", which a menu that colours a usable button grey
+ * (the JSON may) turned into a button that never answers. */
+static int32_t s_mmCanHost, s_mmCanCancel;
+
+static void mm_host_button(const char *text, int32_t enabled, int32_t usable, uint16_t color)
+{
+    set_entry(MatchMakingMenu_openGame, text, enabled, usable ? color : kGray);
+    s_mmCanHost = usable;
+}
+
+static void mm_cancel_button(const char *text, int32_t enabled, int32_t usable, uint16_t color)
+{
+    set_entry(MatchMakingMenu_cancelGame, text, enabled, usable ? color : kGray);
+    s_mmCanCancel = usable;
+}
+
 static void matchMakingMenu_OnInit(void)
 {
+    static int32_t s_coloursRead;
     int32_t row;
 
+    if (!s_coloursRead) {
+        s_coloursRead = 1;
+        s_mmHeadColor[0] = entry_at(MatchMakingMenu_host_00)->bgColor;
+        s_mmHeadColor[1] = entry_at(MatchMakingMenu_mode_00)->bgColor;
+        s_mmHeadColor[2] = entry_at(MatchMakingMenu_action_00)->bgColor;
+        s_mmActionIdle   = entry_at(MatchMakingMenu_action_00 + 1)->bgColor;
+        s_mmHostColor[0] = entry_at(MatchMakingMenu_host_00 + 1)->bgColor;
+        s_mmModeColor[0] = entry_at(MatchMakingMenu_mode_00 + 1)->bgColor;
+        s_mmHostColor[1] = entry_at(MatchMakingMenu_host_00 + MatchMakingMenu_kGS_MaxRows - 1)->bgColor;
+        s_mmModeColor[1] = entry_at(MatchMakingMenu_mode_00 + MatchMakingMenu_kGS_MaxRows - 1)->bgColor;
+        s_mmButtonColor[kMmBtnSettings]   = entry_at(MatchMakingMenu_menuSettings)->bgColor;
+        s_mmButtonColor[kMmBtnCustomTeam] = entry_at(MatchMakingMenu_menuCustomTeam)->bgColor;
+        s_mmButtonColor[kMmBtnHost]       = entry_at(MatchMakingMenu_openGame)->bgColor;
+        s_mmButtonColor[kMmBtnCancel]     = entry_at(MatchMakingMenu_cancelGame)->bgColor;
+        s_mmButtonColor[kMmBtnExit]       = entry_at(MatchMakingMenu_menuExit)->bgColor;
+        s_mmButtonColor[kMmBtnRankings]   = entry_at(MatchMakingMenu_rankings)->bgColor;
+        s_mmButtonColor[kMmBtnLeagues]    = entry_at(MatchMakingMenu_leagues)->bgColor;
+        s_mmButtonColor[kMmBtnMatchLogs]  = entry_at(MatchMakingMenu_matchLogs)->bgColor;
+    }
     for (row = 0; row < MatchMakingMenu_kGS_MaxRows; row++) {
         set_visible(MatchMakingMenu_host_00 + row, 0);
         set_visible(MatchMakingMenu_mode_00 + row, 0);
@@ -792,38 +869,19 @@ static void matchMaking_link_list(void)
     entry_at(MatchMakingMenu_rankings)->upEntry     = (int8_t)last;
 }
 
-/* Where SWOS 2020's .mnu put things, corrected (ReportBot 0035). Absolute positions, set
- * on every draw: coming back from SETTINGS restores the menu from its template.
+/* RANKINGS, LEAGUES, MATCH LOGS: only a service with them (online_account.h). Set on every
+ * draw: coming back from SETTINGS restores the menu from its template.
  *
- *  - The nine buttons stand in three columns from x 34 to 312 of the menu's 320, hard
- *    against the right edge. Centred under the header (whose middle is 152) they start
- *    at 13; the line of help above them moves with them.
- *  - "N ONLINE" is right-aligned in a box ending at 312, the last pixel of the 336-wide
- *    screen, where the font's trailing column fell off it and took the final letter
- *    with it. The box ends 8 short of that.
- *
- * An entry's x is the .mnu's + 24 (menu_load_json.c, as UnpackMenu). */
+ * Where the entries stand is the menu's JSON (swos2020/matchMakingMenu.json), nothing here:
+ * the nine buttons in three columns centred under the header (13, 110, 207; SWOS 2020's .mnu
+ * had them hard against the right edge, from 34 to 312 -- ReportBot 0035), the line of help
+ * above them, and "N PLAYERS" in a box ending 8 short of 312, the last pixel of the 336-wide
+ * screen, where the font's trailing column fell off it and took the final letter with it. */
 static void matchMaking_layout(void)
 {
-    enum { kLeft = 13 + 24, kStep = 97, kShift = 34 - 13 };
-    static const int16_t column[3][3] = {
-        { MatchMakingMenu_menuSettings, MatchMakingMenu_menuCustomTeam, -1 },
-        { MatchMakingMenu_openGame, MatchMakingMenu_cancelGame, MatchMakingMenu_menuExit },
-        { MatchMakingMenu_rankings, MatchMakingMenu_leagues, MatchMakingMenu_matchLogs },
-    };
-    int32_t c, r;
-
-    for (c = 0; c < 3; c++)
-        for (r = 0; r < 3; r++)
-            if (column[c][r] >= 0)
-                entry_at(column[c][r])->x = (uint16_t)(kLeft + c * kStep);
-    /* RANKINGS, LEAGUES, MATCH LOGS: only a service with them (online_account.h). */
     entry_at(MatchMakingMenu_rankings)->isInvisible  = Account_Has(ACCOUNT_HAS_RANKINGS) ? 0 : 1;
     entry_at(MatchMakingMenu_leagues)->isInvisible   = Account_Has(ACCOUNT_HAS_LEAGUES) ? 0 : 1;
     entry_at(MatchMakingMenu_matchLogs)->isInvisible = Account_Has(ACCOUNT_HAS_MATCH_LOGS) ? 0 : 1;
-    entry_at(MatchMakingMenu_desc)->x = (uint16_t)(20 + 24 - kShift);
-    entry_at(MatchMakingMenu_connector)->x = (uint16_t)(203 + 24 - kShift);
-    entry_at(MatchMakingMenu_numOfUsers)->dwWidth = 120 - 8;
 }
 
 static void matchMakingMenu_OnDraw(void)
@@ -963,8 +1021,8 @@ static void matchMakingMenu_OnDraw(void)
     if (state != MM_CONNECTED) {
         set_entry(MatchMakingMenu_desc,
                   state == MM_CONNECTING ? "CONNECTING TO SERVER" : "SERVER NOT CONNECTED", 0, 0);
-        set_entry(MatchMakingMenu_openGame, "OPEN", 0, kGray);
-        set_entry(MatchMakingMenu_cancelGame, "LEAVE", 0, kGray);
+        mm_host_button("OPEN", 0, 0, kGray);
+        mm_cancel_button("LEAVE", 0, 0, kGray);
     } else if (gi) {
         if (gi->numRequested > 0)
             snprintf(s_descText, sizeof s_descText, "%s WANTS TO JOIN", gi->requested[0].name);
@@ -973,13 +1031,13 @@ static void matchMakingMenu_OnDraw(void)
         else
             snprintf(s_descText, sizeof s_descText, "WAITING FOR AN OPPONENT");
         set_entry(MatchMakingMenu_desc, s_descText, 0, 0);
-        set_entry(MatchMakingMenu_openGame, "OPEN", 0, kGray);
-        set_entry(MatchMakingMenu_cancelGame, "LEAVE", 1, kLightBrownWithRedFrame);
+        mm_host_button("OPEN", 0, 0, kGray);
+        mm_cancel_button("LEAVE", 1, 1, kLightBrownWithRedFrame);
     } else {
         set_entry(MatchMakingMenu_desc,
                   numGames ? "PICK A GAME, OR OPEN YOUR OWN" : "OPEN A GAME AND WAIT", 0, 0);
-        set_entry(MatchMakingMenu_openGame, "OPEN", 1, kLightBrownWithRedFrame);
-        set_entry(MatchMakingMenu_cancelGame, "LEAVE", 0, kGray);
+        mm_host_button("OPEN", 1, 1, kLightBrownWithRedFrame);
+        mm_cancel_button("LEAVE", 0, 0, kGray);
     }
 
     /* The server has paired us with somebody: hand over to the match. */
@@ -2981,8 +3039,8 @@ static void run_live_match(void)
  * played in the HOST's style: whoever joins takes it for that game (p2p_link.c). */
 static void matchMaking_openGame_onSelect(void)
 {
-    if (entry_at(MatchMakingMenu_openGame)->bgColor == kGray)
-        return;                         /* (grey is not now: SWOS 2020's) */
+    if (!s_mmCanHost)
+        return;                         /* (not now; the box is grey, as SWOS 2020's) */
     /* A service with ranked and league / cup matches asks what this one is for first. */
     s_openMode = Account_Has(ACCOUNT_HAS_RANKED) ? Account_ChooseMode() : LOBBY_MODE_FRIENDLY;
     if (s_openMode < 0) {
@@ -3005,7 +3063,7 @@ static void matchMaking_openGame_onSelect(void)
 /* LEAVE: stop advertising, or withdraw a join request. */
 static void matchMaking_cancelGame_onSelect(void)
 {
-    if (entry_at(MatchMakingMenu_cancelGame)->bgColor == kGray)
+    if (!s_mmCanCancel)
         return;
     MmClient_LeaveGame();
 }
@@ -3443,6 +3501,7 @@ void OnlineMenus_SetAutoLogin(const char *name)
 {
     snprintf(s_autoLogin, sizeof s_autoLogin, "%s", (name && name[0]) ? name : "PLAYER");
     snprintf(s_username, sizeof s_username, "%s", s_autoLogin);
+    name_small(s_username);
     OnlineMenus_SetStartMenu("swos2020/matchMakingMenu");
 }
 
