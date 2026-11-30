@@ -63,17 +63,31 @@ static int xblaPictureOrigin16(int axis, int32_t size, int32_t pitch, int32_t *o
 {
     static const int32_t k_view[2] = { (int32_t)(((int64_t)1024 << 16) * 4 / 9), (int32_t)256 << 16 };
     int32_t max = pitch - size, v;
-    /* SWOS_XBLA_PICTURE (a trial switch): soft, the original's camera (default); tight,
+    /* SWOS_XBLA_PICTURE (a trial switch): united (default, below); soft, the original's camera; tight,
      * the same target followed four times as fast; classic, the match's own camera scaled
      * onto the picture; direct, the picture centred on that camera. */
     static int mode = -1;
     extern int32_t g_xblaPictureTight[2];
     if (mode < 0) {
         const char *e = getenv("SWOS_XBLA_PICTURE");
-        mode = !e ? 0 : e[0] == 't' ? 1 : e[0] == 'c' ? 2 : e[0] == 'd' ? 3 : 0;
+        mode = !e ? 4 : e[0] == 's' ? 0 : e[0] == 't' ? 1 : e[0] == 'c' ? 2 : e[0] == 'd' ? 3 : 4;
     }
     if (_gGameplayStyle != GAMEPLAY_XBLA || mode == 2)
         return 0;
+    if (mode == 4) {
+        /* united (the default): the picture hangs on the match's camera the way the
+         * other styles' does. Across, their map (the caller's: the camera's range spread
+         * over the picture's). Down, the camera's own steps one for one -- its 256 lines
+         * in the middle of the picture's -- and not its range stretched onto ours, which
+         * is a few percent off one and made every line shimmer. */
+        if (axis == 0) return 0;
+        if (max <= 0) { *origin = 0; return 1; }
+        v = _cameraY.raw + (256 << 15) - (size << 15);
+        if (v < 0) v = 0;
+        else if (v > (max << 16)) v = max << 16;
+        *origin = v;
+        return 1;
+    }
     if (mode == 3) {
         /* direct: the picture has the middle of the match's own 320x256 camera, the
          * way the PC and Amiga styles hang on theirs (replays included). */
