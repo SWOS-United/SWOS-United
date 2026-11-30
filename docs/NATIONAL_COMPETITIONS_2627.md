@@ -49,7 +49,7 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
 3. The 48-team World Cup (7 stages: custom, like the 36-team league phase).
 4. Qualifying, UEFA and CONMEBOL (simulated for everyone, only the coach's stage played -- the
    pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying DONE, UEFA's World Cup
-   qualifying DONE (below); CONMEBOL's to come.
+   qualifying DONE, CONMEBOL's DONE (below).
 5. Qualifying, CAF / AFC / CONCACAF / OFC and the inter-confederation play-off.
 6. Nations League.
 
@@ -199,6 +199,43 @@ phase 6).
   the World Cup joined, the three memos as above; fourth -- out, the season over; saves made with the
   semi-final and with the final to play, loaded: played on, qualified. The hub (the team the
   player's): W.C. PLAY-OFF / S-FINAL, GERMANY V SCOTLAND, PLAY MATCH. 96/97's golden careers pass.
+
+## Phase 4: qualifying -- World Cup qualifying, CONMEBOL (2026-11-30)
+
+`src/nat_wcq.c` (`NatCm_*`, `g_natCm`): one league of the 10, home and away, over two seasons (the
+owner's spec): each pair once in the qualifying season (step 2), the return matches in the World
+Cup's (step 3). Places 1-6 qualify, the 7th goes to the inter-confederation play-off (decided by
+ranking among the six until phase 5).
+
+- **A South American coach plays it**: the game's SOUTH AMERICA qualification record (its copy,
+  `_southAmericaWorldCupQualificationCopy`, the pick list's slot 0) rewritten as a league of the 10
+  in a WORLD CUP QUALIFYING GROUP's layout -- type 0, byte 10 (the league's `rounds`) 1, byte 13
+  the 10, byte 14 the 6 marked as through (`cm_make_record`). Its copy comes back as the game's
+  tournament on load, so it is rewritten there (`NatCm_RestoreRecord`, `Rebuild_CompetitionSlotPointers`).
+  The second season's table starts from the first's: right after slot 0 is set
+  (`NatCm_SlotZeroSet`, `InitializeNewSeason`) every row's played / won / drawn / lost / goals /
+  points are written in and the table sorted. A coach who starts in the World Cup's season plays
+  all 18 (rounds 2). At the end (`NatCm_CareerLeagueEnded`, from `NatWcq_CareerGroupEnded`) the
+  first half's table is kept, or the 6 and the 7th decided and the World Cup filled -- joining the
+  season when the coach's team is in it.
+- **For every other coach it is simulated** at each season's start (`NatCm_SeasonStart`): each pair
+  once, at i's or j's home by parity (kept in `hosted`), the second half the other way round.
+- **The World Cup** takes UEFA's 16 and CONMEBOL's 6 from qualifying once decided that season
+  (`fill_world_cup`, nat_comps.c), CONMEBOL's 7th as its play-off team; the rest by ranking.
+- Career_UpdateWorldCupCompetitions (the game's own World Cup list from every qualifying record,
+  at a qualifying season's end) does nothing in World 2026-27: its World Cup is drawn by nat_comps.c.
+- Memos: "HALF OF THE WORLD CUP QUALIFYING IS PLAYED: / THE RETURN MATCHES COME NEXT SEASON.",
+  qualified, out, and for the 7th "SEVENTH PLACE: <TEAM> QUALIFIED THROUGH / THE
+  INTER-CONFEDERATION PLAY-OFF." or "... LOST OUT IN THE / INTER-CONFEDERATION PLAY-OFF."
+- Saved: `national_conmebol` (both seasons, the teams, the table, who hosted, the 6, the 7th).
+- Test switches: `SWOS_TEST_CM_PLACE=<n>` the coach's team placed n-th; and for the career rigs
+  `SWOS_TEST_NATIONALITY=<national team, hex>` (menus.c) -- the manager's nationality that team's,
+  so `SWOS_TEST_NATIONAL_JOB` offers it (5202 Brazil).
+- Checked 2026-11-30: a Flamengo career (`SWOS_TEST_NATIONAL_JOB=1 SWOS_TEST_NATIONALITY=5202`),
+  Brazil's coach from 2027/28: 2028/29 the first half played (9 matches), 2029/30 the table from it,
+  18 played, Brazil 8th, out; from a save at 2029/30's first hub: placed 1st -- qualified, the World
+  Cup played; 7th -- through the play-off, the memo as above. A European coach's career meanwhile
+  had CONMEBOL simulated over both seasons, and the World Cup both confederations' qualifiers.
 
 ## Phase 3: the 48-team World Cup (plan, 2026-11-29)
 

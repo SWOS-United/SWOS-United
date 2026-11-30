@@ -232,9 +232,12 @@ static int32_t best_of(int32_t conf, const uint8_t *taken)
     return best;
 }
 
-/* `uefa` (n of them, 0 none): UEFA's places from its qualifying (nat_wcq.c) in place of the ranking's. */
-static int32_t fill_world_cup(const uint16_t *uefa, int32_t nUefa)
+/* UEFA's places from its qualifying and CONMEBOL's from its league (nat_wcq.c) once decided this
+ * season, in place of the ranking's; CONMEBOL's 7th its play-off team. */
+static int32_t fill_world_cup(void)
 {
+    uint16_t uefa[WCQ_UEFA], cm[CM_DIRECT], cmPo = 0;
+    const int32_t nUefa = NatWcq_Qualified(uefa), nCm = NatCm_Qualified(cm, &cmPo);
     CompetitionWorldCup48 *wc = (CompetitionWorldCup48 *)_worldCup2Copy;
     uint8_t *list = (uint8_t *)comp_team_seed_list((Competition *)wc);
     uint8_t taken[NATRANK_MAX];
@@ -251,7 +254,16 @@ static int32_t fill_world_cup(const uint16_t *uefa, int32_t nUefa)
                 pick[n++] = i;
                 break;
             }
-    for (int32_t c = nUefa ? 1 : 0; c < 6; c++)
+    for (int32_t k = 0; k < nCm; k++)
+        for (int32_t i = 0; i < g_natRank.n; i++)
+            if (!taken[i] && g_natRank.e[i].team == cm[k]) {
+                taken[i] = 1;
+                pick[n++] = i;
+                break;
+            }
+    for (int32_t c = 0; c < 6; c++) {
+        if ((c == 0 && nUefa) || (c == 2 && nCm))
+            continue;
         for (int32_t k = 0; k < kWcDirect[c]; k++) {
             const int32_t b = best_of(c, taken);
             if (b < 0)
@@ -259,12 +271,17 @@ static int32_t fill_world_cup(const uint16_t *uefa, int32_t nUefa)
             taken[b] = 1;
             pick[n++] = b;
         }
+    }
     if (nUefa)                              /* (UEFA's 16 all from its qualifying: the rest out) */
         for (int32_t i = 0; i < g_natRank.n; i++)
             if (g_natRank.e[i].conf == 0)
                 taken[i] = 1;
     {   /* the play-off: its six by ranking, the best two in */
         int32_t po[6], npo = 0;
+        if (nCm)                            /* (CONMEBOL's: its 7th; the rest out) */
+            for (int32_t i = 0; i < g_natRank.n; i++)
+                if (g_natRank.e[i].conf == 2 && g_natRank.e[i].team != cmPo)
+                    taken[i] = 1;
         for (int32_t c = 0; c < 6; c++)
             for (int32_t k = 0; k < kWcPlayoff[c]; k++) {
                 const int32_t b = best_of(c, taken);
@@ -304,7 +321,8 @@ static int32_t fill_world_cup(const uint16_t *uefa, int32_t nUefa)
         BE_WRITE_U16(list + 2 * i, 0);
 #ifdef SWOS_SDL_BUILD
     fprintf(stderr, "[nat-comps] World Cup %u: %d teams%s%s, groups:", (unsigned)(World_SeasonYear(_seasonPlaying) + 1),
-            (int)n, nUefa ? " (UEFA's by qualifying)" : "", in ? " (the career's team in it)" : "");
+            (int)n, nUefa ? (nCm ? " (UEFA's and CONMEBOL's by qualifying)" : " (UEFA's by qualifying)")
+                          : nCm ? " (CONMEBOL's by qualifying)" : "", in ? " (the career's team in it)" : "");
     for (int32_t i = 0; i < n; i++)
         fprintf(stderr, "%s%04X", i % 4 ? " " : (i ? " | " : " "), (unsigned)BE_READ_U16(list + 2 * i));
     fprintf(stderr, "\n");
@@ -314,12 +332,7 @@ static int32_t fill_world_cup(const uint16_t *uefa, int32_t nUefa)
 
 int32_t NatComps_FillWorldCup(void)
 {
-    return fill_world_cup((const uint16_t *)0, 0);
-}
-
-int32_t NatComps_FillWorldCupWith(const uint16_t *uefa, int32_t n)
-{
-    return fill_world_cup(uefa, n);
+    return fill_world_cup();
 }
 
 /* ---- the 48-team World Cup's knockout bracket (phase 3, step 3) ----
@@ -575,16 +588,17 @@ void NatComps_SeasonStart(void)
         if (!NatQual_DrawEuro())
             _qualifyingStage1PendingFlag1 = (uint16_t)NatComps_FillEuro();
     }
+    if (NatComps_Step() == 2)               /* (CONMEBOL's league, first half: nat_wcq.c) */
+        NatCm_SeasonStart();
     if (NatComps_Step() == 3) {
-        /* UEFA's qualifying in this season (nat_wcq.c): a European coach's group, the World Cup's 48
-         * once it is over; for any other coach all of it simulated now, and the 48 at once (the
-         * other confederations by ranking until phase 5) */
-        uint16_t uefa[WCQ_UEFA];
+        /* UEFA's qualifying in this season and CONMEBOL's second half (nat_wcq.c): the coach's group
+         * or league played, the World Cup's 48 once it is over; the rest simulated now, and for any
+         * other coach the 48 at once (the other confederations by ranking until phase 5) */
         _qualifyingStage1PendingFlag0 = 0;
-        if (!NatWcq_DrawUefa())
+        NatCm_SeasonStart();
+        NatWcq_DrawUefa();
+        if (!NatWcq_Season() && !NatCm_Season())
             _qualifyingStage1PendingFlag0 = (uint16_t)NatComps_FillWorldCup();
-        else if (!NatWcq_Season())
-            _qualifyingStage1PendingFlag0 = (uint16_t)NatComps_FillWorldCupWith(uefa, NatWcq_Qualified(uefa));
     }
 #ifdef SWOS_SDL_BUILD
     fprintf(stderr, "[nat-comps] season %u/%02u: step %d, flags %02X for %04X\n",

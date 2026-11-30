@@ -338,6 +338,7 @@ void ChooseTeamAndStartCareer(void)
     NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
     NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
     NatWcq_Reset();             /* (its World Cup qualifying too) */
+    NatCm_Reset();              /* (and CONMEBOL's two-season league) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -750,6 +751,7 @@ void InitCareer(uint16_t teamNo)
     NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
     NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
     NatWcq_Reset();             /* (its World Cup qualifying too) */
+    NatCm_Reset();              /* (and CONMEBOL's two-season league) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -1400,6 +1402,7 @@ void InitializeNewSeason(void)
         uint8_t *comp = (uint8_t *)*compTablePtr;
         compTablePtr++;
         Career_SetCurrentCompetitionSlot(comp, 0, _currentDivisionIndex, 0);
+        NatCm_SlotZeroSet(comp);    /* (CONMEBOL's second half: the first's table, nat_wcq.c) */
 
         /* SWOS2.s reads (primaryCompStringOffset), which on Amiga IS
          * competitionFileBuffer+0x28 = the comp namePtr that
@@ -1817,6 +1820,7 @@ static void Rebuild_CompetitionSlotPointers(void)
         extern void Career_RestoreCupPickListWithoutDraw(void);
         if (!SaveJson_RestoreCupPickList())
             Career_RestoreCupPickListWithoutDraw();
+        NatCm_RestoreRecord();      /* (CONMEBOL's league, the coach's: its record again, nat_wcq.c) */
         compTablePtr = (void **)&_careerCupPickList;
     } else {
         uint16_t tableIdx = (_selTeamNumber == 0xFFFF)

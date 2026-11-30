@@ -12,13 +12,14 @@
  * whole) -- are ranked into 4 pots of 4 and drawn into 4 paths, one of each pot: semi-finals pot 1 v
  * pot 4 and pot 2 v pot 3 at the better-ranked's, the final at the better-ranked's. The coach's
  * semi-final and final are played in slot 4 (COMPID_natWcqPlayoff), the week after the match
- * before; the 16 then go into the World Cup (NatComps_FillWorldCupWith), which joins the season
+ * before; the 16 then go into the World Cup (NatComps_FillWorldCup), which joins the season
  * (its third slot) when the coach's team is one of them. A memo from the president says how it
  * went at the hub.
  */
 #include "nat_wcq.h"
 
 #include "comp_identity.h"
+#include "diy_competition.h"
 #include "endian_helpers.h"
 #include "game_types.h"
 #include "nat_comps.h"
@@ -508,7 +509,7 @@ static void qualifying_decided(void)
 #endif
     _qualifyingStage1PendingFlag0 = (uint16_t)in;
     g_natWcq.memo = (uint8_t)(in ? MEMO_IN : MEMO_OUT);
-    if (in && NatComps_FillWorldCupWith(g_natWcq.qual, WCQ_UEFA)) {
+    if (in && NatComps_FillWorldCup()) {
         NatWcq_PickList();                  /* (the World Cup the season's third: saved with the list) */
         NatQual_IntoSeason(_worldCup2Copy);
     }
@@ -585,6 +586,7 @@ int32_t NatWcq_RoundStringIndex(uint8_t compId)
 void NatWcq_CareerGroupEnded(void)
 {
     NatQualRow own[WCQ_GROUP_MAX];
+    NatCm_CareerLeagueEnded();              /* (or CONMEBOL's league, the coach's: below) */
     if (!NatWcq_Season() || g_natWcq.done ||
         _currentCompetitionPtr != (uint8_t *)_worldCupQualifyingGroupsTable[g_natWcq.mine])
         return;
@@ -603,6 +605,7 @@ void NatWcq_CareerGroupEnded(void)
 
 void NatWcq_SeasonEndFlags(void)
 {
+    NatCm_SeasonEndFlags();
     if (!NatWcq_Season() || !g_natWcq.done)
         return;
     if (in_qual())
@@ -623,6 +626,7 @@ void NatWcq_ShowMemo(void)
     static char outB[] = "YOUR SEASON IS OVER.";
     static char outC[] = "ONLY FRIENDLIES ARE LEFT THIS SEASON.";
     const uint8_t memo = g_natWcq.memo;
+    NatCm_ShowMemo();                       /* (CONMEBOL's, the coach's) */
     g_natWcq.memo = MEMO_NONE;
     if (memo == MEMO_NONE || !NatWcq_Season())
         return;
@@ -631,5 +635,381 @@ void NatWcq_ShowMemo(void)
     case MEMO_PLAYOFF: NatQual_Memo(poA, poB); break;
     case MEMO_SEMI:    NatQual_Memo(smA, smB); break;
     default:           NatQual_Memo(outA, NatQual_RowsLeft() ? outC : outB); break;
+    }
+}
+
+/* ==== CONMEBOL: one league of 10, home and away, over two seasons (include/nat_wcq.h) ==== */
+
+extern uint8_t _southAmericaWorldCupQualificationCopy[];
+extern CompetitionSlotBuffer _primaryCompetitionBuf;
+extern void Career_LoadCompetitionSlotStateFromBuffer(uint8_t *slot);
+extern void Career_StoreCompetitionSlotStateToBuffer(uint8_t *slot);
+extern void DIY_SortLeagueTableByStandings(void);
+extern CompetitionCup _worldCupQualifyingGroup1;
+extern const char _aWorldCupQualif_1[], _aWCQualifier_0[];
+
+NatCmState g_natCm = { 0xFF, 0xFF };
+
+enum { CM_MEMO_NONE, CM_MEMO_HALF, CM_MEMO_IN, CM_MEMO_OUT, CM_MEMO_PO_IN, CM_MEMO_PO_OUT };
+
+void NatCm_Reset(void)
+{
+    memset(&g_natCm, 0, sizeof g_natCm);
+    g_natCm.season1 = g_natCm.season2 = 0xFF;
+}
+
+static int32_t team_conf(uint16_t team)
+{
+    if (!NatRank_Ensure())
+        return -1;
+    for (int32_t i = 0; i < g_natRank.n; i++)
+        if (g_natRank.e[i].team == team)
+            return g_natRank.e[i].conf;
+    return -1;
+}
+
+int32_t NatCm_Season(void)
+{
+    const uint8_t cur = (uint8_t)_currentSeasonShowing;
+    return NatComps_On() && _isNationalSelector && g_natCm.coach &&
+           (g_natCm.season1 == cur || g_natCm.season2 == cur);
+}
+
+/* The 10, best-ranked first. 1 when there are 10. */
+static int32_t cm_pick_teams(void)
+{
+    static NatRankEntry snap[NATRANK_MAX];
+    const int32_t n = NatRank_Snapshot(snap);
+    int32_t k = 0;
+    for (int32_t i = 0; i < n && k < CM_TEAMS; i++)
+        if (snap[i].conf == 2 && !snap[i].banned)
+            g_natCm.team[k++] = snap[i].team;
+    return k == CM_TEAMS;
+}
+
+static int32_t cm_index(uint16_t team)
+{
+    for (int32_t i = 0; i < CM_TEAMS; i++)
+        if (g_natCm.team[i] == team)
+            return i;
+    return -1;
+}
+
+static void cm_add(int32_t i, int32_t f, int32_t a)
+{
+    g_natCm.played[i]++;
+    g_natCm.gf[i] = (int16_t)(g_natCm.gf[i] + f);
+    g_natCm.ga[i] = (int16_t)(g_natCm.ga[i] + a);
+    if (f > a) {
+        g_natCm.won[i]++;
+        g_natCm.pts[i] = (int16_t)(g_natCm.pts[i] + 3);
+    } else if (f == a) {
+        g_natCm.drawn[i]++;
+        g_natCm.pts[i]++;
+    } else
+        g_natCm.lost[i]++;
+}
+
+/* A half simulated: each pair once. The first at the home of i or j by parity (kept in hosted);
+ * the second the other way round. */
+static void cm_sim_half(int32_t half)
+{
+    for (int32_t i = 0; i < CM_TEAMS; i++)
+        for (int32_t j = i + 1; j < CM_TEAMS; j++) {
+            int32_t h = (i + j) & 1 ? i : j;
+            if (half == 2) {
+                if (g_natCm.hosted[i] & (1u << j))
+                    h = j;
+                else if (g_natCm.hosted[j] & (1u << i))
+                    h = i;
+                else
+                    h = h == i ? j : i;
+            } else
+                g_natCm.hosted[h] |= (uint16_t)(1u << (h == i ? j : i));
+            const int32_t v = h == i ? j : i;
+            int32_t gh, gv;
+            NatQual_SimMatch(g_natCm.team[h], g_natCm.team[v], &gh, &gv);
+            NatRank_Result(COMPID_southAmericaWorldCupQualification, g_natCm.team[h], g_natCm.team[v],
+                           (uint16_t)gh, (uint16_t)gv, 0, 0, 0);
+            cm_add(h, gh, gv);
+            cm_add(v, gv, gh);
+        }
+    g_natCm.halves = (uint8_t)half;
+}
+
+static void cm_table(NatQualRow *r)
+{
+    for (int32_t i = 0; i < CM_TEAMS; i++) {
+        r[i].team = g_natCm.team[i];
+        r[i].played = g_natCm.played[i];
+        r[i].pts = g_natCm.pts[i];
+        r[i].gf = g_natCm.gf[i];
+        r[i].ga = g_natCm.ga[i];
+    }
+    sort_rows(r, CM_TEAMS);
+}
+
+static void cm_log(const char *what)
+{
+#ifdef SWOS_SDL_BUILD
+    NatQualRow r[CM_TEAMS];
+    cm_table(r);
+    fprintf(stderr, "[nat-wcq] CONMEBOL %s:", what);
+    for (int32_t i = 0; i < CM_TEAMS; i++)
+        fprintf(stderr, " %04X %dpts %d-%d (%d)", (unsigned)r[i].team, (int)r[i].pts, (int)r[i].gf, (int)r[i].ga,
+                (int)r[i].played);
+    fprintf(stderr, "\n");
+#else
+    (void)what;
+#endif
+}
+
+/* The 6 and the 7th from the table. */
+static void cm_decide(void)
+{
+    NatQualRow r[CM_TEAMS];
+    cm_table(r);
+#ifdef SWOS_SDL_BUILD
+    {   /* SWOS_TEST_CM_PLACE=<n> (the rigs): the coach's team placed n-th */
+        const char *e = getenv("SWOS_TEST_CM_PLACE");
+        const int32_t at = e ? atoi(e) - 1 : -1;
+        if (at >= 0 && at < CM_TEAMS)
+            for (int32_t i = 0; i < CM_TEAMS; i++)
+                if (r[i].team == _selTeamNumber && i != at) {
+                    const NatQualRow x = r[i];
+                    r[i] = r[at];
+                    r[at] = x;
+                    break;
+                }
+    }
+#endif
+    for (int32_t i = 0; i < CM_DIRECT; i++)
+        g_natCm.qual[i] = r[i].team;
+    g_natCm.playoff = r[CM_DIRECT].team;
+    g_natCm.done = 1;
+    cm_log("decided");
+}
+
+int32_t NatCm_Qualified(uint16_t *six, uint16_t *seventh)
+{
+    if (!g_natCm.done || g_natCm.season2 != (uint8_t)_currentSeasonShowing)
+        return 0;
+    memcpy(six, g_natCm.qual, sizeof g_natCm.qual);
+    *seventh = g_natCm.playoff;
+    return CM_DIRECT;
+}
+
+/* The coach's record: the SOUTH AMERICA qualification copy rewritten as a league of the 10 (a
+ * WORLD CUP QUALIFYING GROUP's layout: type 0, byte 10 its meetings, byte 13 its teams, byte 14
+ * the places marked as through), the coach first. */
+static void cm_make_record(int32_t meetings)
+{
+    CompetitionCup *rec = (CompetitionCup *)_southAmericaWorldCupQualificationCopy;
+    int32_t w = 1;
+    *rec = _worldCupQualifyingGroup1;
+    rec->header.comp.compId = (uint8_t)COMPID_southAmericaWorldCupQualification;
+    rec->header.comp.teamNumber = 82;
+    rec->header.teams = (int8_t)meetings;               /* (byte 10: CompLeagueHeader.rounds) */
+    rec->header.roundStringBase = CM_TEAMS;             /* (divisions[0].teams) */
+    rec->roundRuleFlags[0] = CM_DIRECT;                 /* (divisions[0].promoted) */
+    rec->name[0] = (char *)_aWorldCupQualif_1;
+    rec->name[1] = (char *)_aWCQualifier_0;
+    memset(rec->teamSeedList, 0, sizeof rec->teamSeedList);
+    BE_WRITE_U16(&rec->teamSeedList[0], _selTeamNumber);
+    for (int32_t i = 0; i < CM_TEAMS; i++)
+        if (g_natCm.team[i] != _selTeamNumber)
+            BE_WRITE_U16(&rec->teamSeedList[w++], g_natCm.team[i]);
+}
+
+void NatCm_SeasonStart(void)
+{
+    const int32_t step = NatComps_Step();
+    const uint8_t cur = (uint8_t)_currentSeasonShowing;
+    const int32_t coach = _isNationalSelector && team_conf(_selTeamNumber) == 2;
+    if (step == 2) {
+        NatCm_Reset();
+        if (!cm_pick_teams())
+            return;
+        g_natCm.season1 = cur;
+        if (coach && cm_index(_selTeamNumber) >= 0) {
+            g_natCm.coach = 1;
+            cm_make_record(1);
+#ifdef SWOS_SDL_BUILD
+            fprintf(stderr, "[nat-wcq] CONMEBOL World Cup %u qualifying, first half: the career's team plays it\n",
+                    (unsigned)(World_SeasonYear(_seasonPlaying) + 2));
+#endif
+            return;
+        }
+        cm_sim_half(1);
+        cm_log("first half (simulated)");
+    } else if (step == 3) {
+        const int32_t first = g_natCm.season1 != 0xFF && g_natCm.halves == 1 && (uint8_t)(g_natCm.season1 + 1) == cur;
+        if (!first) {
+            NatCm_Reset();
+            if (!cm_pick_teams())
+                return;
+        }
+        g_natCm.season2 = cur;
+        g_natCm.coach = 0;
+        if (coach && cm_index(_selTeamNumber) >= 0) {
+            g_natCm.coach = 1;
+            cm_make_record(first ? 1 : 2);
+#ifdef SWOS_SDL_BUILD
+            fprintf(stderr, "[nat-wcq] CONMEBOL World Cup %u qualifying, %s: the career's team plays it\n",
+                    (unsigned)(World_SeasonYear(_seasonPlaying) + 1), first ? "second half" : "home and away");
+#endif
+            return;
+        }
+        if (!first)
+            cm_sim_half(1);
+        cm_sim_half(2);
+        cm_decide();
+    }
+}
+
+void NatCm_PickList(void)
+{
+    _careerCupPickList[0] = (void *)_southAmericaWorldCupQualificationCopy;
+    _careerCupPickList[1] = (void *)(uintptr_t)-2;
+    _careerCupPickList[2] = (void *)_friendlyCopy;
+    if (g_natCm.done && g_natCm.inWc && g_natCm.season2 == (uint8_t)_currentSeasonShowing) {
+        _careerCupPickList[3] = (void *)_worldCup2Copy;
+        _careerCupPickList[4] = (void *)(uintptr_t)-1;
+        return;
+    }
+    _careerCupPickList[3] = (void *)(uintptr_t)-1;
+    _careerCupPickList[4] = 0;
+}
+
+/* Its meetings this season: once each half; both in a World Cup season with no first half. */
+static int32_t cm_meetings(void)
+{
+    const uint8_t cur = (uint8_t)_currentSeasonShowing;
+    if (g_natCm.season1 == cur)
+        return 1;
+    return g_natCm.season1 != 0xFF && (uint8_t)(g_natCm.season1 + 1) == g_natCm.season2 ? 1 : 2;
+}
+
+void NatCm_RestoreRecord(void)
+{
+    if (NatCm_Season())
+        cm_make_record(cm_meetings());
+}
+
+/* The coach's league table (the working buffer), every row's stats. */
+static int32_t cm_read_own(int32_t write)
+{
+    DIYCompetitionEx *ex = &_diyCompetitionStart;
+    const int32_t n = (uint16_t)ex->base.numTeams;
+    int32_t seen = 0;
+    if (n != CM_TEAMS)
+        return 0;
+    for (int32_t k = 0; k < n; k++) {
+        DIYTeamStats *st = (DIYTeamStats *)((uint8_t *)&ex->base + ex->matchData.league.teamEntryOffsets[k] +
+                                            DIY_STANDINGS_OFFSET);
+        const TeamFileEx *t = (const TeamFileEx *)diy_resolve_team(st->teamSelOffset);
+        const int32_t i = t ? cm_index(PACK_BE_U16(t->team.countryNumber, t->team.teamOrdinal)) : -1;
+        if (i < 0)
+            continue;
+        if (write) {                        /* the first half's into the table */
+            st->gamesPlayed = (uint16_t)g_natCm.played[i];
+            st->wins = (uint16_t)g_natCm.won[i];
+            st->draws = (uint16_t)g_natCm.drawn[i];
+            st->losses = (uint16_t)g_natCm.lost[i];
+            st->goalsFor = (uint16_t)g_natCm.gf[i];
+            st->goalsAgainst = (uint16_t)g_natCm.ga[i];
+            st->points = (uint16_t)g_natCm.pts[i];
+        } else {
+            g_natCm.played[i] = (int16_t)st->gamesPlayed;
+            g_natCm.won[i] = (int16_t)st->wins;
+            g_natCm.drawn[i] = (int16_t)st->draws;
+            g_natCm.lost[i] = (int16_t)st->losses;
+            g_natCm.gf[i] = (int16_t)st->goalsFor;
+            g_natCm.ga[i] = (int16_t)st->goalsAgainst;
+            g_natCm.pts[i] = (int16_t)st->points;
+        }
+        seen++;
+    }
+    return seen == CM_TEAMS;
+}
+
+void NatCm_SlotZeroSet(const uint8_t *comp)
+{
+    if (comp != _southAmericaWorldCupQualificationCopy || !NatCm_Season() ||
+        g_natCm.season2 != (uint8_t)_currentSeasonShowing || g_natCm.halves != 1)
+        return;
+    Career_LoadCompetitionSlotStateFromBuffer((uint8_t *)&_primaryCompetitionBuf);
+    if (cm_read_own(1)) {               /* (its teams resolve through the selection slot 0 just set) */
+        DIY_SortLeagueTableByStandings();
+        Career_StoreCompetitionSlotStateToBuffer((uint8_t *)&_primaryCompetitionBuf);
+        cm_log("second half starts from");
+    }
+}
+
+void NatCm_CareerLeagueEnded(void)
+{
+    const uint8_t cur = (uint8_t)_currentSeasonShowing;
+    if (!NatCm_Season() || g_natCm.done || _currentCompetitionPtr != _southAmericaWorldCupQualificationCopy)
+        return;
+    if (!cm_read_own(0))
+        return;
+    if (cur == g_natCm.season1 && cur != g_natCm.season2) {
+        g_natCm.halves = 1;
+        g_natCm.memo = CM_MEMO_HALF;
+        cm_log("first half (played)");
+        return;
+    }
+    g_natCm.halves = 2;
+    cm_decide();
+    {
+        const int32_t in = NatComps_FillWorldCup();
+#ifdef SWOS_SDL_BUILD
+        fprintf(stderr, "[nat-wcq] the career's team %04X %s\n", (unsigned)_selTeamNumber,
+                in ? "qualified: the World Cup joins the season" : "did not qualify");
+#endif
+        g_natCm.inWc = (uint8_t)in;
+        _qualifyingStage1PendingFlag0 = (uint16_t)in;
+        g_natCm.memo = (uint8_t)(g_natCm.playoff == _selTeamNumber ? (in ? CM_MEMO_PO_IN : CM_MEMO_PO_OUT)
+                                                                 : (in ? CM_MEMO_IN : CM_MEMO_OUT));
+        if (in) {
+            NatCm_PickList();               /* (the World Cup the season's third: saved with the list) */
+            NatQual_IntoSeason(_worldCup2Copy);
+        }
+    }
+}
+
+void NatCm_SeasonEndFlags(void)
+{
+    if (!NatCm_Season() || !g_natCm.done || g_natCm.season2 != (uint8_t)_currentSeasonShowing)
+        return;
+    if (g_natCm.inWc)
+        _qualifyingStage1PendingFlag0 = 1;
+    else if (g_natCm.playoff == _selTeamNumber)
+        _qualifyingStage2PendingFlag0 = 1;      /* (reached the inter-confederation play-off) */
+}
+
+void NatCm_ShowMemo(void)
+{
+    static char hA[] = "HALF OF THE WORLD CUP QUALIFYING IS PLAYED:";
+    static char hB[] = "THE RETURN MATCHES COME NEXT SEASON.";
+    static char inA[] = "CONGRATULATIONS! %b HAVE QUALIFIED";
+    static char inB[] = "FOR THE WORLD CUP.";
+    static char piA[] = "SEVENTH PLACE: %b QUALIFIED THROUGH";
+    static char piB[] = "THE INTER-CONFEDERATION PLAY-OFF.";
+    static char poA[] = "SEVENTH PLACE: %b LOST OUT IN THE";
+    static char poB[] = "INTER-CONFEDERATION PLAY-OFF.";
+    static char outA[] = "YOU DID NOT QUALIFY FOR THE WORLD CUP.";
+    static char outB[] = "YOUR SEASON IS OVER.";
+    static char outC[] = "ONLY FRIENDLIES ARE LEFT THIS SEASON.";
+    const uint8_t memo = g_natCm.memo;
+    g_natCm.memo = CM_MEMO_NONE;
+    if (memo == CM_MEMO_NONE || !NatCm_Season())
+        return;
+    switch (memo) {
+    case CM_MEMO_HALF:   NatQual_Memo(hA, hB); break;
+    case CM_MEMO_IN:     NatQual_Memo(inA, inB); break;
+    case CM_MEMO_PO_IN:  NatQual_Memo(piA, piB); break;
+    case CM_MEMO_PO_OUT: NatQual_Memo(poA, poB); break;
+    default:             NatQual_Memo(outA, NatQual_RowsLeft() ? outC : outB); break;
     }
 }

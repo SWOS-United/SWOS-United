@@ -61,4 +61,47 @@ int32_t NatWcq_RoundStringIndex(uint8_t compId);
 void    NatWcq_ShowMemo(void);
 /* The season's end (UpdateBoardConfidenceModifiers): the coach's qualification flags. */
 void    NatWcq_SeasonEndFlags(void);
+
+/* ---- CONMEBOL: one league of 10, home and away, over two seasons ----
+ *
+ * The first half (each pair once) in the qualifying season (step 2), the second (the return
+ * matches) in the World Cup's (step 3); places 1-6 qualify, the 7th goes to the inter-confederation
+ * play-off (by ranking until phase 5). A South American coach plays it: the game's SOUTH AMERICA
+ * qualification record (its copy) rewritten as a league of the 10, played once each season, the
+ * second season's table starting from the first's (NatCm_SlotZeroSet). For every other coach it is
+ * simulated at each season's start. A coach who starts in the World Cup's season plays all 18. */
+enum { CM_TEAMS = 10, CM_DIRECT = 6 };
+typedef struct NatCmState {
+    uint8_t  season1;                       /* the career season of the first half; 0xFF none */
+    uint8_t  season2;                       /* of the second; 0xFF none */
+    uint8_t  coach;                         /* the coach's team plays it (its record in slot 0) */
+    uint8_t  done;                          /* decided (the second half over) */
+    uint8_t  halves;                        /* the halves played so far, 0..2 */
+    uint16_t team[CM_TEAMS];                /* best-ranked first */
+    int16_t  played[CM_TEAMS], won[CM_TEAMS], drawn[CM_TEAMS], lost[CM_TEAMS];
+    int16_t  gf[CM_TEAMS], ga[CM_TEAMS], pts[CM_TEAMS];
+    uint16_t hosted[CM_TEAMS];              /* a simulated first half: bit j of i, i hosted j */
+    uint16_t qual[CM_DIRECT];               /* once done: places 1-6 */
+    uint16_t playoff;                       /* the 7th */
+    uint8_t  inWc;                          /* once done: the coach's team in the World Cup */
+    uint8_t  memo;                          /* (not saved) */
+} NatCmState;
+extern NatCmState g_natCm;                  /* the career's (saved) */
+void    NatCm_Reset(void);
+/* This season the national coach plays it (its record in slot 0). */
+int32_t NatCm_Season(void);
+/* The season's start (nat_comps.c), steps 2 and 3: the first half, or the second, set up or simulated. */
+void    NatCm_SeasonStart(void);
+/* The season's competitions (career_season.c, setCupPickListCommon). */
+void    NatCm_PickList(void);
+/* InitializeNewSeason, slot 0 just set (career_init.c): the second half's table from the first's. */
+void    NatCm_SlotZeroSet(const uint8_t *comp);
+/* The 6 and the 7th once decided this season (n written; 0 while not). */
+int32_t NatCm_Qualified(uint16_t *six, uint16_t *seventh);
+/* The coach's league over (NatWcq_CareerGroupEnded calls it); its notice; its season-end flags;
+ * a loaded career's record rewritten again (its copy comes back as the game's). */
+void    NatCm_CareerLeagueEnded(void);
+void    NatCm_ShowMemo(void);
+void    NatCm_SeasonEndFlags(void);
+void    NatCm_RestoreRecord(void);
 #endif

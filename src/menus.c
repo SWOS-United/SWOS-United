@@ -529,6 +529,20 @@ void InitMainMenuStuff(void)
     SetDefaultNameAndSurname();
 
     _plNationality = CN_ENGLAND;
+#ifdef SWOS_SDL_BUILD
+    {   /* SWOS_TEST_NATIONALITY=<national team, hex> (the career rigs): the manager's nationality
+         * that team's (its record's code: a world's are its own), so SWOS_TEST_NATIONAL_JOB's offer
+         * is that team's (World 2026-27: 5202 Brazil, 5200 Argentina) */
+        extern uint8_t _nationalTeams[];
+        extern uint16_t _numNationalTeams;
+        const char *e = getenv("SWOS_TEST_NATIONALITY");
+        const uint16_t want = e && *e ? (uint16_t)strtoul(e, (char **)0, 16) : 0;
+        const NationalTeamRecord *rec = (const NationalTeamRecord *)_nationalTeams;
+        for (uint16_t i = 0; want && i < _numNationalTeams; i++, rec++)
+            if (PACK_BE_U16(rec->countryNumber, rec->teamOrdinal) == want)
+                _plNationality = rec->nationalityCode;
+    }
+#endif
 
     /* Original asm clears competitionOver 3 times (likely a bug or
      * intended to clear 3 consecutive words, but label is the same) */

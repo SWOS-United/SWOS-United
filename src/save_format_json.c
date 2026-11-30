@@ -7878,6 +7878,25 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         json_out_emit("}", 1, &out);
     }
 
+    /* World 2026-27's CONMEBOL World Cup qualifying league (nat_wcq.c), over two seasons. */
+    if (g_natCm.season1 != 0xFF || g_natCm.season2 != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d",
+                     "national_conmebol", "season1", (int)g_natCm.season1, "season2", (int)g_natCm.season2,
+                     "coach", (int)g_natCm.coach, "done", (int)g_natCm.done, "halves", (int)g_natCm.halves,
+                     "in_wc", (int)g_natCm.inWc, "playoff", (int)g_natCm.playoff);
+        wp_emit_u16(&out, "teams", g_natCm.team, CM_TEAMS);
+        wp_emit_u16(&out, "played", (const uint16_t *)g_natCm.played, CM_TEAMS);
+        wp_emit_u16(&out, "won", (const uint16_t *)g_natCm.won, CM_TEAMS);
+        wp_emit_u16(&out, "drawn", (const uint16_t *)g_natCm.drawn, CM_TEAMS);
+        wp_emit_u16(&out, "lost", (const uint16_t *)g_natCm.lost, CM_TEAMS);
+        wp_emit_u16(&out, "gf", (const uint16_t *)g_natCm.gf, CM_TEAMS);
+        wp_emit_u16(&out, "ga", (const uint16_t *)g_natCm.ga, CM_TEAMS);
+        wp_emit_u16(&out, "points", (const uint16_t *)g_natCm.pts, CM_TEAMS);
+        wp_emit_u16(&out, "hosted", g_natCm.hosted, CM_TEAMS);
+        wp_emit_u16(&out, "qualified", g_natCm.qual, CM_DIRECT);
+        json_out_emit("}", 1, &out);
+    }
+
     /* Retired calendar rows' contest names (career_teams.c): [slot, season, row key, long, short]. */
     if (RetiredRows_Count() > 0) {
         mjson_printf(json_out_emit, &out, ",\n  %Q:[", "retired_rows");
@@ -9230,6 +9249,33 @@ static void apply_semantic_load(const char *src, int src_size)
                 }
             if ((g_natWcq.mine >= 8 && g_natWcq.mine != 0xFF) || g_natWcq.season == 0xFF)
                 NatWcq_Reset();
+        }
+    }
+
+    /* World 2026-27's CONMEBOL league (nat_wcq.c); a save without it: none. */
+    NatCm_Reset();
+    {
+        const char *nc = NULL;
+        int nclen = 0;
+        if (mjson_find(src, src_size, "$.national_conmebol", &nc, &nclen) == MJSON_TOK_OBJECT) {
+            long v = 0;
+            if (mjson_get_long(nc, nclen, "$.season1", &v) > 0) g_natCm.season1 = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.season2", &v) > 0) g_natCm.season2 = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.coach", &v) > 0) g_natCm.coach = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.done", &v) > 0) g_natCm.done = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.halves", &v) > 0) g_natCm.halves = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.in_wc", &v) > 0) g_natCm.inWc = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.playoff", &v) > 0) g_natCm.playoff = (uint16_t)v;
+            wp_load_u16(nc, nclen, "$.teams", g_natCm.team, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.played", (uint16_t *)g_natCm.played, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.won", (uint16_t *)g_natCm.won, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.drawn", (uint16_t *)g_natCm.drawn, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.lost", (uint16_t *)g_natCm.lost, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.gf", (uint16_t *)g_natCm.gf, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.ga", (uint16_t *)g_natCm.ga, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.points", (uint16_t *)g_natCm.pts, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.hosted", g_natCm.hosted, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.qualified", g_natCm.qual, CM_DIRECT);
         }
     }
 
