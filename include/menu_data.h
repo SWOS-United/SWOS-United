@@ -1906,6 +1906,8 @@ typedef struct Menu_ManagementRecord
   MenuMark markWideCoords3;
   MenuEntry_Wide_TextNoPtrOnly entry23;          /* SWOS United: FIFA RANKING POINT DIFFERENCE, a World 2026-27
                                                   * national season's (statistics.c; appended, 2026-11-29) */
+  MenuEntry_Wide_TextNoPtrOnly entry24;          /* SWOS United: CURRENT FIFA RANKING, the same seasons'
+                                                  * (appended, 2026-11-29) */
   MenuMark markEndMenu;
 } Menu_ManagementRecord;
 #pragma pack(pop)

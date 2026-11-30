@@ -2511,6 +2511,51 @@ void FillManagementRecordInfo(void)
                 fr->isInvisible = 0;
             }
         }
+        /* CURRENT FIFA RANKING: <place> (<points>) -- the season's national team in the ranking as it
+         * stands now, one line over the difference (entry 24; the owner, 2026-11-29). From a copy:
+         * looking changes nothing a save holds (NatRank_Snapshot). */
+        if (m->numEntries > 24) {
+            MenuEntry *cr = &_menuEntries[24];
+            cr->isInvisible = 1;
+            if (!_menuEntries[23].isInvisible) {
+                static NatRankEntry s_snap[NATRANK_MAX];
+                static char s_cur[48];
+                const int32_t n = NatRank_Snapshot(s_snap);
+                for (int32_t i = 0; i < n; i++) {
+                    if (s_snap[i].team != si->clubNo)
+                        continue;
+                    const uint32_t pts = (uint32_t)(s_snap[i].points < 0 ? 0 : s_snap[i].points);
+                    uint32_t v, k = 0;
+                    char digits[12];
+                    int32_t nd;
+                    const char *head = "CURRENT FIFA RANKING: ";
+                    while (*head)
+                        s_cur[k++] = *head++;
+                    for (v = (uint32_t)(i + 1), nd = 0; nd == 0 || v; v /= 10)     /* (by hand: no snprintf) */
+                        digits[nd++] = (char)('0' + v % 10);
+                    while (nd)
+                        s_cur[k++] = digits[--nd];
+                    s_cur[k++] = ' ';
+                    s_cur[k++] = '(';
+                    for (v = pts / 100, nd = 0; nd == 0 || v; v /= 10)
+                        digits[nd++] = (char)('0' + v % 10);
+                    while (nd)
+                        s_cur[k++] = digits[--nd];
+                    s_cur[k++] = '.';
+                    s_cur[k++] = (char)('0' + (pts % 100) / 10);
+                    s_cur[k++] = (char)('0' + pts % 10);
+                    s_cur[k++] = ')';
+                    s_cur[k] = 0;
+                    cr->fg = (uintptr_t)s_cur;
+                    cr->x = _menuEntries[23].x;
+                    cr->dwWidth = _menuEntries[23].dwWidth;
+                    cr->y = (int16_t)(_menuEntries[23].y - 10);
+                    cr->stringFlags = (uint16_t)((cr->stringFlags & 0xFFF0) | 15);    /* (yellow) */
+                    cr->isInvisible = 0;
+                    break;
+                }
+            }
+        }
     }
 
     /* --- Top scorer header (entry 12) --- */

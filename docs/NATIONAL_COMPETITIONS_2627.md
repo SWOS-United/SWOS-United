@@ -247,7 +247,9 @@ Progress:
   right over CAREER TOTAL (entry 23, appended to `_managementRecordMenu`: JSON, template, struct) --
   the coached team's points won or lost that season, summed in `NatRank_Result` into
   `g_natRank.seasonDiff[season]` and saved as `national_ranking.season_diff` (signed hundredths; an
-  older save: none, so 0). World 2026-27 national seasons only.
+  older save: none, so 0). Over it, "CURRENT FIFA RANKING: <place> (<points>)" (entry 24): the
+  season's national team in the ranking as it stands now, from a copy (`NatRank_Snapshot`). World
+  2026-27 national seasons only.
 - **The friendlies league's own fixtures are never shown** (2026-11-29, the owner: MEXICO v SPAIN came
   up on NEXT MATCH after England's friendly): `natFriendlyCpuFixtures` (`diy_competition.c`) plays
   every fixture of two computer teams at once, as VIEW RESULT does -- after the coach's match (his
