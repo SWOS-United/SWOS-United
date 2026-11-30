@@ -35,6 +35,13 @@ void         GpuNative_FrameBegin(void);
 void         GpuNative_Swapchain(sg_swapchain *sc);
 void         GpuNative_FrameEnd(void);
 
+#if defined(SOKOL_D3D11)
+/* SWOS_PRESENT_STATS (Direct3D 11): LatencyOn once; InputRead as the controls are read for the
+ * frame about to run -- FrameEnd then logs how long that read took to reach the screen. */
+void         GpuNative_LatencyOn(void);
+void         GpuNative_InputRead(void);
+#endif
+
 /* A capture of the screen pass: Before while its pass is still open (0: nothing to read), then
  * sg_end_pass + sg_commit, then After -- the pixels as RGBA, top row first. */
 int32_t      GpuNative_ReadBeforeEndPass(int w, int h);
