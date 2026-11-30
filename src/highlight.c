@@ -805,7 +805,9 @@ void DrawReplayFrame(void)
         if (_playHighlightFlag != 0 && ReplayV2_Loaded()) {
             /* (the HUD layer cleared before the frame: the frame box goes on it, then the score) */
             extern void Platform_HudLayerReset(void);
+            extern void Platform_SpriteAtlasReset(void);
             Platform_HudLayerReset();
+            Platform_SpriteAtlasReset();        /* (smooth motion's figures: this frame's) */
             ReplayV2_DrawFrame();
             if (_replayState == 0)
                 return;
@@ -816,6 +818,7 @@ void DrawReplayFrame(void)
 
 #ifdef SWOS_SDL_BUILD
     static int32_t s_modFirst;                  /* (the mods' replay hooks: a new replay) */
+    { extern void Platform_SpriteAtlasReset(void); Platform_SpriteAtlasReset(); }   /* (smooth motion's figures: this frame's) */
 #endif
     if (_replayState == 1) {
         /* STATE 1 → 2: Initialize replay */
@@ -954,15 +957,30 @@ sprite_decode:
             sy = worldY - (int32_t)Render_CameraY();
             {   /* (a mod's own drawing of it in its place: the blit adds _menu_draw_x_offset) */
                 extern int32_t ModHooks_ReplaySpriteDraw(uint16_t, int16_t, int16_t, int16_t, int16_t);
-                if (ModHooks_ReplaySpriteDraw((uint16_t)sprIdx, (int16_t)worldX, (int16_t)worldY,
-                                              (int16_t)(sx + _menu_draw_x_offset), (int16_t)sy))
+                extern uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more);
+                extern void SmoothReplay_End(uintptr_t frame, int32_t drawn);
+                const uintptr_t frame = SmoothReplay_Begin((uint16_t)sprIdx, (int16_t)(sx + _menu_draw_x_offset), (int16_t)sy, 32);
+                const int32_t drawn = ModHooks_ReplaySpriteDraw((uint16_t)sprIdx, (int16_t)worldX, (int16_t)worldY,
+                                                                (int16_t)(sx + _menu_draw_x_offset), (int16_t)sy);
+                SmoothReplay_End(frame, drawn);     /* (smooth motion: a mod's drawing into a cell) */
+                if (drawn)
                     sprIdx = 0xFFFFFFFFu;
             }
         }
 #endif
-        if (sprIdx != 0xFFFFFFFFu)
+        if (sprIdx != 0xFFFFFFFFu) {
+#ifdef SWOS_SDL_BUILD
+            extern uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more);
+            extern void SmoothReplay_End(uintptr_t frame, int32_t drawn);
+            extern int _menu_draw_x_offset;
+            const uintptr_t frame = SmoothReplay_Begin((uint16_t)sprIdx, (int16_t)(sx + _menu_draw_x_offset), (int16_t)sy, 0);
+#endif
             DarkenRectangle((uint16_t)sprIdx, (uint16_t)(int16_t)sx,
                               (uint16_t)(int16_t)sy);
+#ifdef SWOS_SDL_BUILD
+            SmoothReplay_End(frame, 1);             /* (smooth motion: the figure into a cell) */
+#endif
+        }
     }
 
     /* Read next entry after sprite */

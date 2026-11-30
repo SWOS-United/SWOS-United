@@ -2529,9 +2529,16 @@ void ReplayV2_DrawFrame(void)
             int16_t blitX = (int16_t)(sx - _menu_draw_x_offset);
             /* (a mod's own drawing of it in its place: the frame's column is sx) */
             extern int32_t ModHooks_ReplaySpriteDraw(uint16_t, int16_t, int16_t, int16_t, int16_t);
-            if (ModHooks_ReplaySpriteDraw(image, (int16_t)BE_READ_U16(sp + 2), (int16_t)BE_READ_U16(sp + 4), sx, sy))
+            extern uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more);
+            extern void SmoothReplay_End(uintptr_t frame, int32_t drawn);
+            uintptr_t frame = SmoothReplay_Begin(image, sx, sy, 32);      /* (smooth motion: into a cell) */
+            const int32_t drawn = ModHooks_ReplaySpriteDraw(image, (int16_t)BE_READ_U16(sp + 2), (int16_t)BE_READ_U16(sp + 4), sx, sy);
+            SmoothReplay_End(frame, drawn);
+            if (drawn)
                 continue;
+            frame = SmoothReplay_Begin(image, sx, sy, 0);
             DarkenRectangle(image, blitX, sy);
+            SmoothReplay_End(frame, 1);
             if (s_trace)
                 trace_sprite(g->ordinal, (int16_t)(blitX + _menu_draw_x_offset), sy);
         }

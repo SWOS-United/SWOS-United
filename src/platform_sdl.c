@@ -171,10 +171,13 @@ static int           s_cut_on;                /* a cutscene is up (Platform_Cuts
 static int           s_smooth_motion;         /* 0 off, 1 the camera alone, 2 the camera and the figures (the atlas) */
 static Uint64        s_smooth_frame_perf;     /* when the frame on screen was made (Platform_Present) */
 static int           s_smooth_deferred;       /* this frame is shown by the refreshes' loop, not at once */
+static uint32_t      s_frame_serial;          /* the frames of the game shown (Platform_FrameSerial) */
+uint32_t Platform_FrameSerial(void) { return s_frame_serial; }
 static int  smooth_motion_on(void);
 static int  smooth_motion_shift(float *sx, float *sy);
 static int  smooth_motion_sprites(float camX, float camY);
 static int  smooth_motion_alpha(double *alpha);
+static void sprite_atlas_pair(void);
 void Platform_ToggleSmoothMotion(void);
 
 Uint64 Platform_NowMs(void);           /* defined below; used by the freshness stamp */
@@ -194,12 +197,10 @@ uint8_t *Platform_HudLayerBuffer(void)
 
 /* Called once per frame before the sprites are drawn. Clears only what was
  * dirtied last frame. */
-static void sprite_atlas_reset(void);
 static void sprite_atlas_keep(void);
 
 void Platform_HudLayerReset(void)
 {
-    sprite_atlas_reset();           /* (smooth motion's figures: the same once a frame) */
     if (!s_hud_layer) return;
     if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
         for (int y = s_hud_y0; y < s_hud_y1; y++)
@@ -285,7 +286,8 @@ static struct {
         int32_t  prevX, prevY;          /* its place the frame before */
         int      moved;                 /* it was there the frame before */
     } s[kAtlasSprites];
-    struct { const void *id; int32_t x, y; } prev[kAtlasSprites];
+    struct { const void *id; int32_t x, y; int w, h; } prev[kAtlasSprites];
+    int       paired;                   /* a replay's figures (no id) have been paired with the last frame's */
     GpuSprite list[kAtlasSprites];
     int       undoX, undoY, undoH, undoCount;   /* the atlas before the last cell (Platform_SpriteCellUndo) */
 } s_atlas;
@@ -332,7 +334,7 @@ uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t
         s_atlas.s[i].drawnX = drawnX;
         s_atlas.s[i].drawnY = drawnY;
         s_atlas.s[i].moved = 0;
-        for (int k = 0; k < s_atlas.prevCount; k++)
+        for (int k = 0; id && k < s_atlas.prevCount; k++)
             if (s_atlas.prev[k].id == id) {
                 s_atlas.s[i].prevX = s_atlas.prev[k].x;
                 s_atlas.s[i].prevY = s_atlas.prev[k].y;
@@ -358,9 +360,9 @@ void Platform_SpriteCellUndo(void)
     s_atlas.shelfH = s_atlas.undoH;
 }
 
-/* Once a frame, before the sprites are drawn (Platform_HudLayerReset): the cells cleared, this
- * frame's figures become the last frame's. */
-static void sprite_atlas_reset(void)
+/* Once a frame, before its figures are drawn (a match's: DrawSprites; a replay's: DrawReplayFrame):
+ * the cells cleared, this frame's figures become the last frame's. */
+void Platform_SpriteAtlasReset(void)
 {
     if (!s_atlas.buf)
         return;
@@ -371,6 +373,8 @@ static void sprite_atlas_reset(void)
             s_atlas.prev[i].id = s_atlas.s[i].id;
             s_atlas.prev[i].x = s_atlas.s[i].worldX;
             s_atlas.prev[i].y = s_atlas.s[i].worldY;
+            s_atlas.prev[i].w = s_atlas.s[i].w;
+            s_atlas.prev[i].h = s_atlas.s[i].h;
         }
         s_atlas.prevCount = s_atlas.count;
         s_atlas.prevStamp = s_atlas.stamp;
@@ -378,8 +382,91 @@ static void sprite_atlas_reset(void)
         s_atlas.prevCount = 0;
     }
     s_atlas.count = 0;
+    s_atlas.paired = 0;
     s_atlas.shelfX = s_atlas.shelfY = s_atlas.shelfH = 0;
     s_atlas.serial++;
+}
+
+/* The layer over the figures: what the game draws after them in a frame (the bench, the
+ * statistics, a mod's drawing over the match) -- into the frame it would be under the figures, which
+ * are drawn over the frame's picture. From Platform_OverLayerBegin to Platform_OverLayerEnd the
+ * frame buffer's base is this layer, cleared to kOverKey (an index the game's drawing is not
+ * expected to use: the presenter leaves it clear). Only in a frame whose figures went to the atlas. */
+enum { kOverKey = 255 };
+static uint8_t *s_over;
+static uint32_t s_over_serial;          /* the atlas's serial of the frame it was drawn in */
+extern volatile uintptr_t _frontbufferBasePtr;
+
+uintptr_t Platform_OverLayerBegin(void)
+{
+    uintptr_t frame;
+    if (!smooth_motion_on() || s_smooth_motion != 2 || !s_atlas.count)
+        return 0;
+    if (!s_over) {
+        s_over = (uint8_t *)SDL_malloc((size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        if (!s_over)
+            return 0;
+    }
+    SDL_memset(s_over, kOverKey, (size_t)_screen_width * (size_t)_screen_height);
+    s_over_serial = s_atlas.serial;
+    frame = _frontbufferBasePtr;
+    _frontbufferBasePtr = (uintptr_t)s_over;
+    return frame;
+}
+
+void Platform_OverLayerEnd(uintptr_t frame)
+{
+    if (frame)
+        _frontbufferBasePtr = frame;
+}
+
+/* A replay's figures come without a name: a recording says what was drawn where, not which figure
+ * it is. Each is paired with the nearest of the last frame's figures of about its size, the
+ * closest pairs first, none further than 24 pixels -- as the swos.eu replayer pairs them. Once a
+ * frame, before its figures are first shown. */
+static void sprite_atlas_pair(void)
+{
+    static struct { int32_t d; int16_t i, k; } pairs[kAtlasSprites * 8];
+    static uint8_t usedPrev[kAtlasSprites];
+    int n = 0;
+    if (s_atlas.paired)
+        return;
+    s_atlas.paired = 1;
+    for (int i = 0; i < s_atlas.count; i++) {
+        if (s_atlas.s[i].id)
+            continue;
+        for (int k = 0; k < s_atlas.prevCount && n < (int)(sizeof pairs / sizeof pairs[0]); k++) {
+            const int32_t dx = (s_atlas.s[i].worldX - s_atlas.prev[k].x) >> 8, dy = (s_atlas.s[i].worldY - s_atlas.prev[k].y) >> 8;
+            const int dw = s_atlas.s[i].w - s_atlas.prev[k].w, dh = s_atlas.s[i].h - s_atlas.prev[k].h;
+            if (s_atlas.prev[k].id || dw > 8 || dw < -8 || dh > 8 || dh < -8 ||
+                dx > 24 * 256 || dx < -24 * 256 || dy > 24 * 256 || dy < -24 * 256)
+                continue;
+            pairs[n].d = (dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4);
+            pairs[n].i = (int16_t)i;
+            pairs[n].k = (int16_t)k;
+            n++;
+        }
+    }
+    for (int a = 1; a < n; a++) {       /* (the closest first: an insertion sort, a few hundred pairs) */
+        const int32_t d = pairs[a].d;
+        const int16_t i = pairs[a].i, k = pairs[a].k;
+        int b = a - 1;
+        for (; b >= 0 && pairs[b].d > d; b--)
+            pairs[b + 1] = pairs[b];
+        pairs[b + 1].d = d;
+        pairs[b + 1].i = i;
+        pairs[b + 1].k = k;
+    }
+    SDL_memset(usedPrev, 0, sizeof usedPrev);
+    for (int a = 0; a < n; a++) {
+        const int i = pairs[a].i, k = pairs[a].k;
+        if (s_atlas.s[i].moved || usedPrev[k])
+            continue;
+        usedPrev[k] = 1;
+        s_atlas.s[i].prevX = s_atlas.prev[k].x;
+        s_atlas.s[i].prevY = s_atlas.prev[k].y;
+        s_atlas.s[i].moved = 1;
+    }
 }
 
 static void sprite_atlas_keep(void)
@@ -3393,6 +3480,10 @@ static void render_frame_gpu(int pump_full)
         f.spriteCount = smooth_motion_sprites(f.shiftOn ? f.shiftX : (float)f.fracX / 65536.0f,
                                               f.shiftOn ? f.shiftY : (float)f.fracY / 65536.0f);
         f.spriteList = s_atlas.list;
+        if (s_over && s_over_serial == s_atlas.serial) {
+            f.over = s_over;
+            f.overKey = kOverKey;
+        }
     }
     f.smooth = s_scaling_smooth;
     f.stretch = s_stretch;
@@ -3923,6 +4014,7 @@ static int smooth_motion_sprites(float camX, float camY)
 {
     double a = 1.0;
     const int moving = smooth_motion_alpha(&a) && s_atlas.prevStamp && s_atlas.stamp - s_atlas.prevStamp <= 100;
+    sprite_atlas_pair();
     for (int i = 0; i < s_atlas.count; i++) {
         double x = (double)s_atlas.s[i].worldX / 65536.0, y = (double)s_atlas.s[i].worldY / 65536.0;
         const double dx = (double)(s_atlas.s[i].worldX - s_atlas.s[i].prevX) / 65536.0,
@@ -4040,6 +4132,7 @@ int Platform_Present(void)
     s_frame_skip_now = frame_skip_on() && !s_frame_skip_now && frame_is_late();
     s_frames_skipped += s_frame_skip_now;
     s_smooth_frame_perf = SDL_GetPerformanceCounter();      /* (smooth motion: this frame's time) */
+    s_frame_serial++;
     /* Smooth motion shows a frame once for each refresh of the screen (smooth_motion_show_again,
      * below) and not here as well -- where the game does not pace at the screen's own rate, and
      * the screen's refreshes are known. */

@@ -57,6 +57,10 @@ typedef struct {
     uint32_t        spritesSerial;      /* changes when the atlas does */
     const struct GpuSprite *spriteList;
     int             spriteCount;
+    /* ... and what the game drew after the figures (the bench, the statistics): a layer over them,
+     * w x h, `hudPitch` a row, `overKey` its clear index; changes with spritesSerial */
+    const uint8_t  *over;
+    int             overKey;
     int             smooth;     /* [video] scaling = smooth */
     int             stretch;    /* the picture fills the window (widescreen = stretch) */
     /* the menus' true-colour backdrop (Platform_SetMenuBackdrop): drawn covering the window, and

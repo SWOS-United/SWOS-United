@@ -204,9 +204,16 @@ void Render_PublishScrollSubpixel(void)
      * harmless, a constant sub-pixel offset that self-corrects once the camera moves. */
     s_scroll_frac_y = (uint16_t)((uint32_t)Render_CameraY16() & 0xFFFFu);
 
-    s_scroll_prev_x = s_scroll_cur_x;
-    s_scroll_prev_y = s_scroll_cur_y;
-    s_scroll_prev_ms = s_scroll_frac_ms;
+    {   /* (the frame before's camera: a replay pans in steps, a publish each -- the first of a frame counts) */
+        extern uint32_t Platform_FrameSerial(void);
+        static uint32_t serial;
+        if (Platform_FrameSerial() != serial) {
+            serial = Platform_FrameSerial();
+            s_scroll_prev_x = s_scroll_cur_x;
+            s_scroll_prev_y = s_scroll_cur_y;
+            s_scroll_prev_ms = s_scroll_frac_ms;
+        }
+    }
     s_scroll_cur_x = truex;
     s_scroll_cur_y = Render_CameraY16();
 

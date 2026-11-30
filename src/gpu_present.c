@@ -51,6 +51,10 @@ static struct {
     sg_view       indexView, argbView, hudView, paletteView;
     sg_image      spritesImage;         /* (smooth motion's atlas) */
     sg_view       spritesView;
+    sg_image      overImage;            /* (... and its layer over the figures) */
+    sg_view       overView;
+    uint32_t      overSerial;
+    int           overUp;
     uint32_t      spritesSerial;
     int           spritesUp;
     int           imgW, imgH, imgK;     /* (imgK: the argb image is imgK times the frame, a pixel filter's) */
@@ -431,6 +435,7 @@ static int ensure_images(int w, int h, int k)
         sg_destroy_view(G.argbView);  sg_destroy_image(G.argb);
         sg_destroy_view(G.hudView);   sg_destroy_image(G.hudImage);
         sg_destroy_view(G.spritesView); sg_destroy_image(G.spritesImage);
+        sg_destroy_view(G.overView); sg_destroy_image(G.overImage);
     }
     free(G.stage);
     G.stage = (uint8_t *)malloc((size_t)w * h * 4);
@@ -443,6 +448,9 @@ static int ensure_images(int w, int h, int k)
     G.spritesImage = make_image(w, GPU_SPRITE_ATLAS_H, SG_PIXELFORMAT_R8, "sprites");
     G.spritesView = make_view(G.spritesImage);
     G.spritesUp = 0;
+    G.overImage = make_image(w, h, SG_PIXELFORMAT_R8, "over");
+    G.overView = make_view(G.overImage);
+    G.overUp = 0;
     G.imgW = w;
     G.imgH = h;
     G.imgK = k;
@@ -584,6 +592,11 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
             upload_r8(G.spritesImage, f->sprites, f->hudPitch, f->w, GPU_SPRITE_ATLAS_H);
             G.spritesSerial = f->spritesSerial;
             G.spritesUp = 1;
+        }
+        if (f->over && (!G.overUp || G.overSerial != f->spritesSerial)) {
+            upload_r8(G.overImage, f->over, f->hudPitch, f->w, f->h);
+            G.overSerial = f->spritesSerial;
+            G.overUp = 1;
         }
     }
 
@@ -769,6 +782,13 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
             sg_apply_uniforms(UB_fs_present_params, &(sg_range){ &fp, sizeof fp });
             sg_draw(0, 4, 1);
         }
+    if (f->over && !f->argb && G.overUp) {      /* (what the game drew over the figures: over them) */
+        const float flat[4] = { 0.0f, 0.0f, (float)f->w, (float)f->h };
+        const float key = s_key;
+        s_key = (float)f->overKey + 1.0f;
+        draw_picture(G.hud, G.overView, flat, nHud, 0, 0);
+        s_key = key;
+    }
     if (f->hud) {
         const float flat[4] = { 0.0f, 0.0f, (float)f->w, (float)f->h };
         draw_picture(G.hud, G.hudView, flat, nHud, 1, 0);
