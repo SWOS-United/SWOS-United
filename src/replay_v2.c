@@ -521,8 +521,19 @@ static void write_head(void)
     /* The camera in full 16.16. A wide display's draw origin scales the fraction too
      * (Render_CameraX16), so the integer part alone put playback a pixel out at 484 wide
      * on some frames. */
-    BE_WRITE_U32(h + 2, (uint32_t)_cameraX.raw);
-    BE_WRITE_U32(h + 6, (uint32_t)_cameraY.raw);
+    if (_gGameplayStyle == GAMEPLAY_XBLA) {
+        /* The Xbox 360 style: the PICTURE's camera (move_camera.c), which is an Amiga
+         * style's -- 336 x 272, and what the match was seen through. Its match's own is a
+         * 320 x 256 one that stands half a pixel to and fro, as that game's does (its
+         * fraction is signed): a recording of it flickered, and showed another part of the
+         * pitch than the player saw. META says 272 for the simulated height to match. */
+        extern int32_t XblaPictureCam_Corner(int axis, int placed);
+        BE_WRITE_U32(h + 2, (uint32_t)XblaPictureCam_Corner(0, 0));
+        BE_WRITE_U32(h + 6, (uint32_t)XblaPictureCam_Corner(1, 0));
+    } else {
+        BE_WRITE_U32(h + 2, (uint32_t)_cameraX.raw);
+        BE_WRITE_U32(h + 6, (uint32_t)_cameraY.raw);
+    }
     BE_WRITE_U16(h + 10, _team1TotalGoals);
     BE_WRITE_U16(h + 12, _team2TotalGoals);
     BE_WRITE_U16(h + 14, _animPatternsState);
@@ -741,7 +752,7 @@ static uint8_t *build_meta(void)
      * view, 272 in the Amiga's, whatever the picture. Playback maps the recorded camera
      * onto its own picture from it, exactly as the live match did (camera.c
      * viewOriginY16). 0 in a file from before it was kept. */
-    BE_WRITE_U16(q, (uint16_t)_sim_view_height);                  q += 2;
+    BE_WRITE_U16(q, (uint16_t)(_gGameplayStyle == GAMEPLAY_XBLA ? 272 : _sim_view_height));   q += 2;   /* (XBLA: its picture's camera, write_head) */
     BE_WRITE_U32(q, (uint32_t)time(NULL));                        q += 4;
     snprintf((char *)q, 32, "%s", Build_Version());               q += 32;
     q += 4;     /* the final score, patched in at the end of the match */

@@ -741,6 +741,8 @@ int ReplayTest_PriceRankOffset(int *offset)
  * says SWOS_REPLAY_OWN_ONSCREEN. SWOS_XBLA_VIEW_DUMP names a file for our picture's
  * corner, a line a frame. */
 static uint32_t s_onScreenSeen, s_onScreenOff;
+static int s_onScreenIdx = -1;                      /* the sprite ReplayTest_RecordedOnScreen was asked for */
+static uint32_t s_onScreenOffBy[33];
 int ReplayTest_OnScreenSeen(int ours, int recorded)
 {
     extern int32_t _xblaView[6];
@@ -753,7 +755,10 @@ int ReplayTest_OnScreenSeen(int ours, int recorded)
         if (name) dump = fopen(name, "w");
     }
     s_onScreenSeen++;
-    if (!ours != !recorded) s_onScreenOff++;
+    if (!ours != !recorded) {
+        s_onScreenOff++;
+        if (s_onScreenIdx >= 0 && s_onScreenIdx < 33) s_onScreenOffBy[s_onScreenIdx]++;
+    }
     if (dump && last != s_frame) {
         fprintf(dump, "%u %.4f %.4f %d %d\n", s_frame, _xblaView[0] / 65536.0, _xblaView[1] / 65536.0,
                 (int)Render_CameraX(), (int)Render_CameraY());      /* (and the picture's corner) */
@@ -781,7 +786,7 @@ int ReplayTest_RecordedOnScreen(const Sprite *sprite)
     }
     for (i = 0; i < 33; i++)
         if (sprite == k_recordedSprites[i])
-            return off[i] < 0 ? -1
+            return s_onScreenIdx = i, off[i] < 0 ? -1
                  : readTyped(s_rec + s_field[off[i]].off, s_field[off[i]].type) != 0;
     return -1;
 }
@@ -1451,9 +1456,17 @@ static void finish(int code)
     /* A run that kept going past a divergence (--replay-max-errors) still
      * failed, whatever reason it finally stopped for. */
     if (s_errors && code == 0) code = 2;
-    if (s_onScreenSeen)
+    if (s_onScreenSeen) {
+        int i;
         fprintf(stderr, "[replay] on_screen: ours differs from the recorded in %u of %u sprite tests\n",
                 s_onScreenOff, s_onScreenSeen);
+        if (s_onScreenOff) {
+            fprintf(stderr, "[replay] on_screen: by sprite");
+            for (i = 0; i < 33; i++)
+                if (s_onScreenOffBy[i]) fprintf(stderr, " [%d] %u", i, s_onScreenOffBy[i]);
+            fprintf(stderr, "\n");
+        }
+    }
     if (code == 0)
         fprintf(stderr, "[replay] PASS — %u/%u frames matched (%u fields each)\n",
                 s_frame, s_frameCount, s_compareCount);
