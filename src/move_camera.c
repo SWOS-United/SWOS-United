@@ -217,7 +217,7 @@ void XblaPictureCam_Reset(void)
     s_pictureCamValid = 0;
 }
 
-static void xblaPictureCamStep(int16_t targetX, int16_t targetY, int16_t margin)
+static void xblaPictureCamStep(int16_t targetX, int16_t targetY, int16_t margin, int pictureCase)
 {
     int16_t camX, camY, dx, dy, simDx, simDy;
     int32_t fx = 0, fy = 0, nx, ny;
@@ -237,7 +237,20 @@ static void xblaPictureCamStep(int16_t targetX, int16_t targetY, int16_t margin)
         return;
     }
 
-    margin = margin == 48 ? 63 : margin == 24 ? 37 : margin;    /* that game's -> the Amiga's */
+    /* The margin: the Amiga style's own, as its routine has it. In open play, at set pieces
+     * and cards that is the Xbox 360 game's translated (48 -> 63, 24 -> 37, none stays). At
+     * the bench the two games' rules part, and the picture has the Amiga's: 51 while a man
+     * walks on; with the substitutes' menu up 37, and once this camera stands at the
+     * bench's height (303..323 for 272 lines) 51 while a substitute is on his way and none
+     * otherwise. (The Amiga asks first whether a goal is in view there, which at that
+     * height none can be: they lie above 303 and below 595.) */
+    if (pictureCase == 1)
+        margin = 51;
+    else if (pictureCase == 2) {
+        const int16_t y = (int16_t)(g_xblaPictureCam[1] >> 16);
+        margin = y >= 303 && y <= 323 ? (_substituteInProgress != 0 ? 51 : 0) : 37;
+    } else
+        margin = margin == 48 ? 63 : margin == 24 ? 37 : margin;
     targetX = (int16_t)(targetX - 168 + (int16_t)_cameraXVelocity);
     targetY = (int16_t)(targetY - 136 + (int16_t)_cameraYVelocity);
     if (336 - margin <= margin) targetX = 168;
@@ -286,6 +299,10 @@ void MoveCamera(void)
      * 320-wide view: 48 in open play, 24 at set pieces, cards and the bench. */
     const int xbla = _gGameplayStyle == GAMEPLAY_XBLA;
     const int16_t marginWide = xbla ? 48 : 63, marginNarrow = xbla ? 24 : 37;
+    /* For the picture's camera in the Xbox 360 style (xblaPictureCamStep): which of the
+     * Amiga style's own margin rules the frame falls under where that game's differ --
+     * 0 none (its margin, translated), 1 the bench (51), 2 the substitutes' menu. */
+    int pictureCase = 0;
 
     if (_showFansCounter != 0)
         return;
@@ -334,10 +351,12 @@ void MoveCamera(void)
         if (xbla) {
             /* No test of where the camera stands: a goal in view keeps the margin,
              * else it is 48 while a substitute walks and none otherwise. */
+            pictureCase = 2;
             if ((_goal1TopSprite.imageIndex != (int16_t)0xFFFF && _goal1TopSprite.onScreen != 0) ||
                 (_goal2BottomSprite.imageIndex != (int16_t)0xFFFF && _goal2BottomSprite.onScreen != 0))
                 goto bench_camera_target_and_zero_vel;
             boundsMargin = _substituteInProgress != 0 ? 48 : 0;
+            pictureCase = 2;
             goto bench_camera_target_and_zero_vel;
         }
         {
@@ -500,6 +519,7 @@ tunnel_halftime_camera_target:
 
 bench_camera_mode:
     boundsMargin = xbla ? 48 : 0x33;    /* 51 */
+    pictureCase = 1;
     goto bench_camera_target_and_zero_vel;
 
 bench_camera_target_and_zero_vel:
@@ -531,7 +551,7 @@ offset_and_clamp_to_view:
     if (xbla) {
         xblaViewSetTarget((int16_t)(targetX + (int16_t)_cameraXVelocity),
                           (int16_t)(targetY + (int16_t)_cameraYVelocity));
-        xblaPictureCamStep(targetX, targetY, boundsMargin);
+        xblaPictureCamStep(targetX, targetY, boundsMargin, pictureCase);
     }
     targetX -= (SIM_CAM_AIM_WIDTH / 2);
     targetY -= (int16_t)(SIM_CAM_AIM_HEIGHT / 2);
