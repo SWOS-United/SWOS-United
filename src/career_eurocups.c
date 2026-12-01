@@ -8,6 +8,7 @@
  * Chunk 65: 7 exported + 12 static functions ported from SWOS2.s.
  */
 
+#include "nat_comps.h"
 #include "world_europe.h"
 #include "world_nationals.h"
 #include <stdio.h>
@@ -943,8 +944,8 @@ void Career_UpdateWorldCupCompetitions(void)
     if (_someTeamFlags & 0x80)
         _worldCupHostTeam = _primaryCompetitionBuf.tourn.header.winnerTeam;
 
-    if (!(_someTeamFlags & 0x40))
-        return;
+    if (!(_someTeamFlags & 0x40) || NatComps_On())
+        return;                     /* (World 2026-27 draws its World Cup itself: nat_comps.c) */
 
     uint8_t *a5 = _worldCup2Copy;
     /* qualifier list = the cup *Copy's embedded teamSeedList — see the EC variant

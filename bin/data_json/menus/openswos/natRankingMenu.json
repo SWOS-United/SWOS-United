@@ -1,0 +1,194 @@
+{
+ "name": "natRankingMenu",
+ "comment": "SWOS United's FIFA RANKING (VIEW COMPETITIONS entry 10, World 2026-27 careers): the national ranking as it stands in the career, drawn as SWOS's own league/group tables (an orange head row, a row a team: its place, its name, its confederation and points on grey; the career's national team blue), 21 teams a page, the red scroll arrows for the rest. tHead / tText are the cells' templates, table the entry whose before_draw draws them (as contiRoundMenu's classic tables). JSON-only; handlers in src/nat_rank_view.c.",
+ "menu_flags": {
+  "dos_redraw": true
+ },
+ "onInit": "natRankingMenu_OnInit",
+ "onReturn": "natRankingMenu_OnInit",
+ "onDraw": "natRankingMenu_OnDraw",
+ "defaultEntry": 1,
+ "items": [
+  {
+   "kind": "entry",
+   "name": "header",
+   "coords": {
+    "x": 86,
+    "y": 0,
+    "w": 176,
+    "h": 16
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x10",
+     "literal": "FIFA RANKING"
+    },
+    {
+     "op": "colors",
+     "frame_color": 1,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "exit",
+   "coords": {
+    "x": 110,
+    "y": 182,
+    "w": 100,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "EXIT"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 12
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "natRankingMenu_exit"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "scrollUp",
+   "coords": {
+    "x": 302,
+    "y": 19,
+    "w": 8,
+    "h": 14
+   },
+   "commands": [
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 0
+    },
+    {
+     "op": "sprite_fg",
+     "index": 183
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "natRankingMenu_scrollUp"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "scrollDown",
+   "coords": {
+    "x": 302,
+    "y": 165,
+    "w": 8,
+    "h": 14
+   },
+   "commands": [
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 0
+    },
+    {
+     "op": "sprite_fg",
+     "index": 184
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "natRankingMenu_scrollDown"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tHead",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 8
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 5
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tText",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 18,
+    "h": 6
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "table",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 1,
+    "h": 1
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "before_draw",
+     "func": "natRankingMenu_table"
+    }
+   ]
+  }
+ ]
+}

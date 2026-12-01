@@ -34,6 +34,10 @@
 #include "world_playoff.h"     /* "world_playoff" in career saves */
 #include "world_winners.h"     /* "season_winners" */
 #include "uefa_coef.h"         /* "uefa_coef", "uefa_qualifying" in career saves */
+#include "nat_rank.h"          /* "national_ranking" in career saves (World 2026-27) */
+#include "nat_qual.h"
+#include "nat_wcq.h"
+#include "nat_wcrest.h"          /* "national_qualifying": its Euro qualifying draw */
 #include "season_extra.h"      /* "season_extra_lines" in career saves */
 #include "ic2026.h"            /* "ic2026" in career saves */
 #include "league_playoffs.h"   /* "league_stages" in career saves */
@@ -4155,6 +4159,46 @@ void DataJson_LoadNationalTeams(void)
  * for file -- teams/ITALY.json, competitions/leagues.json -- holding only what differs:
  * a competition record by its id, a country's team file whole. `path` is 96/97's
  * ("data_json/..."); the world's is written to `out`. 0 for 96/97, which has none. */
+/* World 2026-27's national ranking (competitions/national_ranking.json, scripts/worldgen/
+ * nat_ranking.py): the base a career's ranking starts from (nat_rank.c). Another world, or none of
+ * the file: no base (nat_rank.c then takes the national records' skill, in World 2026-27 only). */
+void DataJson_LoadNationalRanking(void)
+{
+    NatRank_ClearBase();
+    char wpath[256];
+    int len = 0;
+    char *j = dj_world_path("data_json/competitions/national_ranking.json", wpath, sizeof wpath)
+                  ? dj_slurp(wpath, &len) : NULL;
+    if (!j && dj_world_path("data_json/national_ranking.json", wpath, sizeof wpath))
+        j = dj_slurp(wpath, &len);
+    if (!j)
+        return;
+    const char *arr = NULL;
+    int arrLen = 0, n = 0, banned = 0;
+    if (mjson_find(j, len, "$.teams", &arr, &arrLen) == MJSON_TOK_ARRAY) {
+        int off = 0, ko, kl, vo, vl, vt;
+        while ((off = mjson_next(arr, arrLen, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+            double c = -1, o = -1, pts = -1, conf = 255;
+            int ban = 0;
+            if (vt != MJSON_TOK_OBJECT)
+                continue;
+            mjson_get_number(arr + vo, vl, "$.country", &c);
+            mjson_get_number(arr + vo, vl, "$.ordinal", &o);
+            mjson_get_number(arr + vo, vl, "$.points", &pts);
+            mjson_get_number(arr + vo, vl, "$.confederation", &conf);
+            mjson_get_bool(arr + vo, vl, "$.banned", &ban);
+            if (c < 80 || c > 85 || o < 0 || o > 255 || pts < 0)
+                continue;
+            NatRank_AddBase((uint16_t)(((int)c << 8) | (int)o), (int32_t)pts,
+                            (uint8_t)(conf >= 0 && conf < 6 ? conf : NATRANK_CONF_NONE), (uint8_t)(ban != 0));
+            n++;
+            banned += ban != 0;
+        }
+    }
+    fprintf(stderr, "[nat-rank] %s: %d national teams ranked, %d banned\n", wpath, n, banned);
+    free(j);
+}
+
 static int dj_world_path(const char *path, char *out, size_t out_size)
 {
     const char *rel = strncmp(path, "data_json/", 10) == 0 ? path + 10 : path;
@@ -4265,6 +4309,21 @@ static char *dj_slurp_country_teams(int countryNum, char *team_file, int team_fi
         return dj_slurp(wpath, out_len);
     }
 #if SWOS_WORLDS
+    if (!team_file[0]) {
+        /* A world's team pool's own file number (include/team_pool.h: "data/TEAM.<file>, or the
+         * world's teams/<json>"): its JSON. A pool club reached by its own id -- a player of it on
+         * the foreign market -- loaded data/team.191, which a PC install has not got, and the
+         * loader retried for ever (tester, 2026-11-30: the game froze on MAKE OFFER). */
+        int32_t np = 0;
+        const TeamPool *tp = World_TeamPools(&np);
+        for (int32_t i = 0; i < np; i++)
+            if (tp[i].file == (uint8_t)countryNum && tp[i].json) {
+                char wpath[256];
+                snprintf(team_file, team_file_size, "teams/%s", tp[i].json);
+                snprintf(wpath, sizeof wpath, "data_json/worlds/%s/%s", World_Tag(), team_file);
+                return dj_slurp(wpath, out_len);
+            }
+    }
     if (!team_file[0] && WorldPacks_Path(countryNum)) {
         /* Another world's country, a pack number for the session (include/world_packs.h). */
         snprintf(team_file, team_file_size, "%s", WorldPacks_Path(countryNum) + 10);
@@ -4436,6 +4495,47 @@ int32_t DataJson_LoadTeamExtras(int32_t file, int32_t ordinal, PlayerFile *out, 
                         load_player_file_body(xa + vo2, vl2, (uint8_t *)&out[n]);
                         n++;
                     }
+            }
+            break;
+        }
+    }
+    free(jj);
+    return n;
+}
+
+/* A world club's squad players' "wage_price" (scripts/worldgen/squad_prices.py: the price a raised
+ * one had before, which the career pays him by while he is his club's): out[i] for its extra i, -1
+ * none; the count read. */
+int32_t DataJson_LoadTeamExtraWagePrices(int32_t file, int32_t ordinal, int8_t *out, int32_t max)
+{
+    char team_file[128];
+    int jlen = 0, n = 0;
+    for (int32_t i = 0; i < max; i++)
+        out[i] = -1;
+    char *jj = dj_slurp_country_teams((int)file, team_file, (int)sizeof team_file, &jlen);
+    if (!jj)
+        return 0;
+    const char *arr;
+    int alen;
+    if (mjson_find(jj, jlen, "$.teams", &arr, &alen) == MJSON_TOK_ARRAY) {
+        int pos = 0, voff, vlen, vt;
+        while ((pos = fast_array_next(arr, alen, pos, &voff, &vlen, &vt)) != 0) {
+            double o = -1;
+            const char *xa;
+            int xl;
+            if (vt != MJSON_TOK_OBJECT ||
+                !mjson_get_number(arr + voff, vlen, "$.team.team_ordinal", &o) || (int32_t)o != ordinal)
+                continue;
+            if (mjson_find(arr + voff, vlen, "$.extra_players", &xa, &xl) == MJSON_TOK_ARRAY) {
+                int p2 = 0, vo2, vl2, vt2;
+                while (n < max && (p2 = fast_array_next(xa, xl, p2, &vo2, &vl2, &vt2)) != 0) {
+                    double w = -1;
+                    if (vt2 != MJSON_TOK_OBJECT)
+                        continue;
+                    if (mjson_get_number(xa + vo2, vl2, "$.wage_price", &w) && w >= 0 && w <= 127)
+                        out[n] = (int8_t)w;
+                    n++;
+                }
             }
             break;
         }
@@ -7759,6 +7859,182 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
                      "winners", (int)ic->winner[0], (int)ic->winner[1], (int)ic->winner[2]);
     }
 
+    /* World 2026-27's national ranking (nat_rank.c): per national team its packed word and its
+     * points (hundredths), once the career has started it. */
+    if (g_natRank.init && NatRank_On()) {
+        static uint16_t nt[NATRANK_MAX];
+        static uint32_t np[NATRANK_MAX];
+        for (int i = 0; i < g_natRank.n; i++) {
+            nt[i] = g_natRank.e[i].team;
+            np[i] = (uint32_t)(g_natRank.e[i].points < 0 ? 0 : g_natRank.e[i].points);
+        }
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d", "national_ranking", "count", (int)g_natRank.n);
+        wp_emit_u16(&out, "teams", nt, g_natRank.n);
+        wp_emit_u32(&out, "points", np, g_natRank.n);
+        {   /* (the coached team's points a season, signed hundredths: the MANAGEMENT RECORD's; a save
+             * of a career that never coached a nation: none) */
+            int last = -1;
+            for (int i = 0; i < NATRANK_SEASONS; i++)
+                if (g_natRank.seasonDiff[i])
+                    last = i;
+            if (last >= 0) {
+                mjson_printf(json_out_emit, &out, ",%Q:[", "season_diff");
+                for (int i = 0; i <= last; i++)
+                    mjson_printf(json_out_emit, &out, i ? ",%d" : "%d", (int)g_natRank.seasonDiff[i]);
+                json_out_emit("]", 1, &out);
+            }
+        }
+        json_out_emit("}", 1, &out);
+    }
+
+    /* World 2026-27's Euro qualifying (nat_qual.c): the season's draw, and once decided each team's
+     * place, the play-off and the 24. */
+    if (g_natQual.season != 0xFF && NatRank_On()) {
+        static uint16_t qt[NATQ_GROUPS * NATQ_GROUP_MAX];
+        static uint8_t  qp[NATQ_GROUPS * NATQ_GROUP_MAX];
+        for (int g = 0; g < NATQ_GROUPS; g++)
+            for (int i = 0; i < NATQ_GROUP_MAX; i++) {
+                qt[g * NATQ_GROUP_MAX + i] = g_natQual.team[g][i];
+                qp[g * NATQ_GROUP_MAX + i] = g_natQual.place[g][i];
+            }
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d", "national_qualifying",
+                     "season", (int)g_natQual.season, "done", (int)g_natQual.done, "mine", (int)g_natQual.mine);
+        wp_emit_u8(&out, "sizes", g_natQual.size, NATQ_GROUPS);
+        wp_emit_u16(&out, "teams", qt, NATQ_GROUPS * NATQ_GROUP_MAX);
+        wp_emit_u8(&out, "places", qp, NATQ_GROUPS * NATQ_GROUP_MAX);
+        wp_emit_u16(&out, "playoff", g_natQual.playoff, NATQ_THIRDS);
+        wp_emit_u8(&out, "playoff_goals", g_natQual.playoffGoals, NATQ_THIRDS);
+        wp_emit_u16(&out, "euro", g_natQual.euro, NATQ_EURO);
+        if (g_natQual.tie)                  /* (the coach's play-off tie, played: nat_qual.c) */
+            mjson_printf(json_out_emit, &out, ",%Q:%d,%Q:%d", "tie", (int)g_natQual.tie,
+                         "tie_week", (int)g_natQual.tieWeek);
+        json_out_emit("}", 1, &out);
+    }
+
+    /* World 2026-27's UEFA World Cup qualifying (nat_wcq.c): the season's draw, once decided each
+     * team's place, the play-off paths and the 16; the coach's play-off tie under way. */
+    if (g_natWcq.season != 0xFF && NatRank_On()) {
+        static uint16_t wt[WCQ_GROUPS * WCQ_GROUP_MAX];
+        static uint8_t  wpl[WCQ_GROUPS * WCQ_GROUP_MAX];
+        for (int g = 0; g < WCQ_GROUPS; g++)
+            for (int i = 0; i < WCQ_GROUP_MAX; i++) {
+                wt[g * WCQ_GROUP_MAX + i] = g_natWcq.team[g][i];
+                wpl[g * WCQ_GROUP_MAX + i] = g_natWcq.place[g][i];
+            }
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d", "national_wc_qualifying",
+                     "season", (int)g_natWcq.season, "done", (int)g_natWcq.done, "mine", (int)g_natWcq.mine);
+        wp_emit_u8(&out, "sizes", g_natWcq.size, WCQ_GROUPS);
+        wp_emit_u16(&out, "teams", wt, WCQ_GROUPS * WCQ_GROUP_MAX);
+        wp_emit_u8(&out, "places", wpl, WCQ_GROUPS * WCQ_GROUP_MAX);
+        wp_emit_u16(&out, "paths", &g_natWcq.path[0][0], WCQ_PATHS * 4);
+        wp_emit_u16(&out, "semi_winners", &g_natWcq.semiWin[0][0], WCQ_PATHS * 2);
+        wp_emit_u16(&out, "qualified", g_natWcq.qual, WCQ_UEFA);
+        if (g_natWcq.tie)
+            mjson_printf(json_out_emit, &out, ",%Q:%d,%Q:%d", "tie", (int)g_natWcq.tie,
+                         "tie_week", (int)g_natWcq.tieWeek);
+        json_out_emit("}", 1, &out);
+    }
+
+    /* World 2026-27's CONMEBOL World Cup qualifying league (nat_wcq.c), over two seasons. */
+    if (g_natCm.season1 != 0xFF || g_natCm.season2 != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d",
+                     "national_conmebol", "season1", (int)g_natCm.season1, "season2", (int)g_natCm.season2,
+                     "coach", (int)g_natCm.coach, "done", (int)g_natCm.done, "halves", (int)g_natCm.halves,
+                     "in_wc", (int)g_natCm.inWc, "playoff", (int)g_natCm.playoff);
+        wp_emit_u16(&out, "teams", g_natCm.team, CM_TEAMS);
+        wp_emit_u16(&out, "played", (const uint16_t *)g_natCm.played, CM_TEAMS);
+        wp_emit_u16(&out, "won", (const uint16_t *)g_natCm.won, CM_TEAMS);
+        wp_emit_u16(&out, "drawn", (const uint16_t *)g_natCm.drawn, CM_TEAMS);
+        wp_emit_u16(&out, "lost", (const uint16_t *)g_natCm.lost, CM_TEAMS);
+        wp_emit_u16(&out, "gf", (const uint16_t *)g_natCm.gf, CM_TEAMS);
+        wp_emit_u16(&out, "ga", (const uint16_t *)g_natCm.ga, CM_TEAMS);
+        wp_emit_u16(&out, "points", (const uint16_t *)g_natCm.pts, CM_TEAMS);
+        wp_emit_u16(&out, "hosted", g_natCm.hosted, CM_TEAMS);
+        wp_emit_u16(&out, "qualified", g_natCm.qual, CM_DIRECT);
+        json_out_emit("}", 1, &out);
+    }
+
+    /* World 2026-27's CAF qualifying and inter-confederation play-off (nat_wcrest.c). */
+    if (g_natCaf.season1 != 0xFF || g_natCaf.season2 != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d", "national_caf",
+                     "season1", (int)g_natCaf.season1, "season2", (int)g_natCaf.season2, "done", (int)g_natCaf.done,
+                     "halves", (int)g_natCaf.halves, "mine", (int)g_natCaf.mine, "in_wc", (int)g_natCaf.inWc,
+                     "ru_winner", (int)g_natCaf.ruWinner);
+        wp_emit_u16(&out, "teams", &g_natCaf.team[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "played", (const uint16_t *)&g_natCaf.played[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "won", (const uint16_t *)&g_natCaf.won[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "drawn", (const uint16_t *)&g_natCaf.drawn[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "lost", (const uint16_t *)&g_natCaf.lost[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "gf", (const uint16_t *)&g_natCaf.gf[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "ga", (const uint16_t *)&g_natCaf.ga[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "points", (const uint16_t *)&g_natCaf.pts[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u8(&out, "pair_gf", &g_natCaf.pairGf[0][0][0], CAF_GROUPS * CAF_SIZE * CAF_SIZE);
+        wp_emit_u8(&out, "pair_points", &g_natCaf.pairPts[0][0][0], CAF_GROUPS * CAF_SIZE * CAF_SIZE);
+        wp_emit_u8(&out, "hosted", &g_natCaf.hosted[0][0], CAF_GROUPS * CAF_SIZE);
+        wp_emit_u16(&out, "qualified", g_natCaf.qual, CAF_GROUPS);
+        wp_emit_u16(&out, "runners_up", g_natCaf.ru, 4);
+        wp_emit_u16(&out, "ru_semi_winners", g_natCaf.ruSemiWin, 2);
+        json_out_emit("}", 1, &out);
+    }
+    if (g_natIc.season != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d", "national_ic", "season", (int)g_natIc.season,
+                     "done", (int)g_natIc.done);
+        wp_emit_u16(&out, "seeds", g_natIc.seed, 2);
+        wp_emit_u16(&out, "semis", &g_natIc.semi[0][0], 4);
+        wp_emit_u16(&out, "semi_winners", g_natIc.semiWin, 2);
+        wp_emit_u16(&out, "winners", g_natIc.winner, 2);
+        json_out_emit("}", 1, &out);
+    }
+    if (g_natCc.season1 != 0xFF || g_natCc.season2 != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d", "national_concacaf",
+                     "season1", (int)g_natCc.season1, "season2", (int)g_natCc.season2, "r2_done", (int)g_natCc.r2Done,
+                     "done", (int)g_natCc.done, "in_wc", (int)g_natCc.inWc, "coach_r1", (int)g_natCc.coachR1,
+                     "r2_mine", (int)g_natCc.r2Mine, "r3_mine", (int)g_natCc.r3Mine);
+        wp_emit_u16(&out, "r1", g_natCc.r1, 4);
+        wp_emit_u16(&out, "r1_winners", g_natCc.r1Win, 2);
+        wp_emit_u8(&out, "r2_sizes", g_natCc.r2Size, CC_R2G);
+        wp_emit_u16(&out, "r2", &g_natCc.r2[0][0], CC_R2G * CC_R2MAX);
+        wp_emit_u16(&out, "r2_through", g_natCc.r2Qual, 2 * CC_R2G);
+        wp_emit_u16(&out, "r3", &g_natCc.r3[0][0], CC_R3G * CC_R3N);
+        wp_emit_u16(&out, "qualified", g_natCc.qual, 2 * CC_R3G);
+        wp_emit_u16(&out, "playoff", g_natCc.ic, 2);
+        json_out_emit("}", 1, &out);
+    }
+    if (g_natAfc.season1 != 0xFF || g_natAfc.season2 != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d",
+                     "national_afc", "season1", (int)g_natAfc.season1, "season2", (int)g_natAfc.season2,
+                     "r2_done", (int)g_natAfc.r2Done, "done", (int)g_natAfc.done, "in_wc", (int)g_natAfc.inWc,
+                     "coach_r1", (int)g_natAfc.coachR1, "r2_mine", (int)g_natAfc.r2Mine, "r3_mine", (int)g_natAfc.r3Mine,
+                     "r4_mine", (int)g_natAfc.r4Mine, "stage2", (int)g_natAfc.stage2, "r4_week", (int)g_natAfc.r4Week,
+                     "playoff", (int)g_natAfc.ic);
+        wp_emit_u16(&out, "r1", g_natAfc.r1, AFC_R1);
+        wp_emit_u16(&out, "r1_winners", g_natAfc.r1Win, AFC_R1 / 2);
+        wp_emit_u16(&out, "r2", &g_natAfc.r2[0][0], AFC_R2G * AFC_R2N);
+        wp_emit_u16(&out, "r2_through", g_natAfc.r2Qual, 2 * AFC_R2G);
+        wp_emit_u16(&out, "r3", &g_natAfc.r3[0][0], AFC_R3G * AFC_R3N);
+        wp_emit_u16(&out, "r4", &g_natAfc.r4[0][0], AFC_R4G * AFC_R4N);
+        wp_emit_u16(&out, "qualified", g_natAfc.qual, 2 * AFC_R3G + AFC_R4G);
+        wp_emit_u16(&out, "r5", g_natAfc.r5, 2);
+        json_out_emit("}", 1, &out);
+    }
+    if (g_natOfc.season != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d",
+                     "national_ofc", "season", (int)g_natOfc.season, "done", (int)g_natOfc.done,
+                     "in_wc", (int)g_natOfc.inWc, "coach_r1", (int)g_natOfc.coachR1, "r2_mine", (int)g_natOfc.r2Mine,
+                     "r2_done", (int)g_natOfc.r2Done, "r1_winner", (int)g_natOfc.r1Win,
+                     "qualified", (int)g_natOfc.qual, "playoff", (int)g_natOfc.ic);
+        wp_emit_u16(&out, "r1", g_natOfc.r1, 4);
+        wp_emit_u16(&out, "r1_semi_winners", g_natOfc.r1Semi, 2);
+        wp_emit_u16(&out, "r2", &g_natOfc.r2[0][0], OFC_R2G * OFC_R2N);
+        wp_emit_u16(&out, "r3", g_natOfc.r3, 4);
+        wp_emit_u16(&out, "r3_semi_winners", g_natOfc.r3Semi, 2);
+        json_out_emit("}", 1, &out);
+    }
+    if (g_natRestTie.state)
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d}", "national_rest_tie",
+                     "kind", (int)g_natRestTie.kind, "stage", (int)g_natRestTie.stage,
+                     "state", (int)g_natRestTie.state, "week", (int)g_natRestTie.week);
+
     /* Retired calendar rows' contest names (career_teams.c): [slot, season, row key, long, short]. */
     if (RetiredRows_Count() > 0) {
         mjson_printf(json_out_emit, &out, ",\n  %Q:[", "retired_rows");
@@ -9020,6 +9296,225 @@ static void apply_semantic_load(const char *src, int src_size)
             if (mjson_get_long(ic, iclen, "$.team_b", &v) > 0) st->teamB = (uint16_t)v;
             if (mjson_get_long(ic, iclen, "$.week", &v) > 0) st->week = (uint8_t)v;
             wp_load_u16(ic, iclen, "$.winners", st->winner, 3);
+        }
+    }
+
+    /* World 2026-27's national ranking (nat_rank.c); a save without it: from the world's base at
+     * first use. */
+    NatRank_Reset();
+    {
+        const char *nr = NULL;
+        int nrlen = 0;
+        if (mjson_find(src, src_size, "$.national_ranking", &nr, &nrlen) == MJSON_TOK_OBJECT) {
+            static uint16_t nt[NATRANK_MAX];
+            static uint32_t np[NATRANK_MAX];
+            int a = wp_load_u16(nr, nrlen, "$.teams", nt, NATRANK_MAX);
+            int b = wp_load_u32(nr, nrlen, "$.points", np, NATRANK_MAX);
+            for (int i = 0; i < a && i < b; i++)
+                NatRank_RestoreEntry(nt[i], (int32_t)np[i]);
+            const char *sd = NULL;
+            int sdlen = 0;
+            if (mjson_find(nr, nrlen, "$.season_diff", &sd, &sdlen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt, i = 0;
+                while ((off = mjson_next(sd, sdlen, off, &ko, &kl, &vo, &vl, &vt)) != 0 && i < NATRANK_SEASONS) {
+                    long v = 0;     /* (mjson_get_long: the Amiga's, no floats) */
+                    if (vt == MJSON_TOK_NUMBER && mjson_get_long(sd + vo, vl, "$", &v) > 0)
+                        g_natRank.seasonDiff[i] = (int32_t)v;
+                    i++;
+                }
+            }
+        }
+    }
+
+    /* World 2026-27's Euro qualifying (nat_qual.c); a save without it: none. */
+    NatQual_Reset();
+    {
+        const char *nq = NULL;
+        int nqlen = 0;
+        if (mjson_find(src, src_size, "$.national_qualifying", &nq, &nqlen) == MJSON_TOK_OBJECT) {
+            static uint16_t qt[NATQ_GROUPS * NATQ_GROUP_MAX];
+            static uint8_t  qp[NATQ_GROUPS * NATQ_GROUP_MAX];
+            long v = 0;     /* (mjson_get_long: the Amiga's, no floats) */
+            memset(qt, 0, sizeof qt);
+            memset(qp, 0, sizeof qp);
+            if (mjson_get_long(nq, nqlen, "$.season", &v) > 0) g_natQual.season = (uint8_t)v;
+            if (mjson_get_long(nq, nqlen, "$.done", &v) > 0) g_natQual.done = (uint8_t)v;
+            if (mjson_get_long(nq, nqlen, "$.mine", &v) > 0) g_natQual.mine = (uint8_t)v;
+            wp_load_u8(nq, nqlen, "$.sizes", g_natQual.size, NATQ_GROUPS);
+            wp_load_u16(nq, nqlen, "$.teams", qt, NATQ_GROUPS * NATQ_GROUP_MAX);
+            wp_load_u8(nq, nqlen, "$.places", qp, NATQ_GROUPS * NATQ_GROUP_MAX);
+            wp_load_u16(nq, nqlen, "$.playoff", g_natQual.playoff, NATQ_THIRDS);
+            wp_load_u8(nq, nqlen, "$.playoff_goals", g_natQual.playoffGoals, NATQ_THIRDS);
+            wp_load_u16(nq, nqlen, "$.euro", g_natQual.euro, NATQ_EURO);
+            if (mjson_get_long(nq, nqlen, "$.tie", &v) > 0) g_natQual.tie = (uint8_t)v;
+            if (mjson_get_long(nq, nqlen, "$.tie_week", &v) > 0) g_natQual.tieWeek = (uint8_t)v;
+            for (int g = 0; g < NATQ_GROUPS; g++)
+                for (int i = 0; i < NATQ_GROUP_MAX; i++) {
+                    g_natQual.team[g][i] = qt[g * NATQ_GROUP_MAX + i];
+                    g_natQual.place[g][i] = qp[g * NATQ_GROUP_MAX + i];
+                }
+            if (g_natQual.mine >= 8 || g_natQual.season == 0xFF)
+                NatQual_Reset();
+        }
+    }
+
+    /* World 2026-27's UEFA World Cup qualifying (nat_wcq.c); a save without it: none. */
+    NatWcq_Reset();
+    {
+        const char *nw = NULL;
+        int nwlen = 0;
+        if (mjson_find(src, src_size, "$.national_wc_qualifying", &nw, &nwlen) == MJSON_TOK_OBJECT) {
+            static uint16_t wt[WCQ_GROUPS * WCQ_GROUP_MAX];
+            static uint8_t  wpl[WCQ_GROUPS * WCQ_GROUP_MAX];
+            long v = 0;
+            memset(wt, 0, sizeof wt);
+            memset(wpl, 0, sizeof wpl);
+            if (mjson_get_long(nw, nwlen, "$.season", &v) > 0) g_natWcq.season = (uint8_t)v;
+            if (mjson_get_long(nw, nwlen, "$.done", &v) > 0) g_natWcq.done = (uint8_t)v;
+            if (mjson_get_long(nw, nwlen, "$.mine", &v) > 0) g_natWcq.mine = (uint8_t)v;
+            wp_load_u8(nw, nwlen, "$.sizes", g_natWcq.size, WCQ_GROUPS);
+            wp_load_u16(nw, nwlen, "$.teams", wt, WCQ_GROUPS * WCQ_GROUP_MAX);
+            wp_load_u8(nw, nwlen, "$.places", wpl, WCQ_GROUPS * WCQ_GROUP_MAX);
+            wp_load_u16(nw, nwlen, "$.paths", &g_natWcq.path[0][0], WCQ_PATHS * 4);
+            wp_load_u16(nw, nwlen, "$.semi_winners", &g_natWcq.semiWin[0][0], WCQ_PATHS * 2);
+            wp_load_u16(nw, nwlen, "$.qualified", g_natWcq.qual, WCQ_UEFA);
+            if (mjson_get_long(nw, nwlen, "$.tie", &v) > 0) g_natWcq.tie = (uint8_t)v;
+            if (mjson_get_long(nw, nwlen, "$.tie_week", &v) > 0) g_natWcq.tieWeek = (uint8_t)v;
+            for (int g = 0; g < WCQ_GROUPS; g++)
+                for (int i = 0; i < WCQ_GROUP_MAX; i++) {
+                    g_natWcq.team[g][i] = wt[g * WCQ_GROUP_MAX + i];
+                    g_natWcq.place[g][i] = wpl[g * WCQ_GROUP_MAX + i];
+                }
+            if ((g_natWcq.mine >= 8 && g_natWcq.mine != 0xFF) || g_natWcq.season == 0xFF)
+                NatWcq_Reset();
+        }
+    }
+
+    /* World 2026-27's CONMEBOL league (nat_wcq.c); a save without it: none. */
+    NatCm_Reset();
+    {
+        const char *nc = NULL;
+        int nclen = 0;
+        if (mjson_find(src, src_size, "$.national_conmebol", &nc, &nclen) == MJSON_TOK_OBJECT) {
+            long v = 0;
+            if (mjson_get_long(nc, nclen, "$.season1", &v) > 0) g_natCm.season1 = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.season2", &v) > 0) g_natCm.season2 = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.coach", &v) > 0) g_natCm.coach = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.done", &v) > 0) g_natCm.done = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.halves", &v) > 0) g_natCm.halves = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.in_wc", &v) > 0) g_natCm.inWc = (uint8_t)v;
+            if (mjson_get_long(nc, nclen, "$.playoff", &v) > 0) g_natCm.playoff = (uint16_t)v;
+            wp_load_u16(nc, nclen, "$.teams", g_natCm.team, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.played", (uint16_t *)g_natCm.played, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.won", (uint16_t *)g_natCm.won, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.drawn", (uint16_t *)g_natCm.drawn, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.lost", (uint16_t *)g_natCm.lost, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.gf", (uint16_t *)g_natCm.gf, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.ga", (uint16_t *)g_natCm.ga, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.points", (uint16_t *)g_natCm.pts, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.hosted", g_natCm.hosted, CM_TEAMS);
+            wp_load_u16(nc, nclen, "$.qualified", g_natCm.qual, CM_DIRECT);
+        }
+    }
+
+    /* World 2026-27's CAF qualifying, inter-confederation play-off, the coach's tie (nat_wcrest.c). */
+    NatRest_Reset();
+    {
+        const char *o = NULL;
+        int ol = 0;
+        long v = 0;
+        if (mjson_find(src, src_size, "$.national_caf", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.season1", &v) > 0) g_natCaf.season1 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.season2", &v) > 0) g_natCaf.season2 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natCaf.done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.halves", &v) > 0) g_natCaf.halves = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.mine", &v) > 0) g_natCaf.mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.in_wc", &v) > 0) g_natCaf.inWc = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.ru_winner", &v) > 0) g_natCaf.ruWinner = (uint16_t)v;
+            wp_load_u16(o, ol, "$.teams", &g_natCaf.team[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.played", (uint16_t *)&g_natCaf.played[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.won", (uint16_t *)&g_natCaf.won[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.drawn", (uint16_t *)&g_natCaf.drawn[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.lost", (uint16_t *)&g_natCaf.lost[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.gf", (uint16_t *)&g_natCaf.gf[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.ga", (uint16_t *)&g_natCaf.ga[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.points", (uint16_t *)&g_natCaf.pts[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u8(o, ol, "$.pair_gf", &g_natCaf.pairGf[0][0][0], CAF_GROUPS * CAF_SIZE * CAF_SIZE);
+            wp_load_u8(o, ol, "$.pair_points", &g_natCaf.pairPts[0][0][0], CAF_GROUPS * CAF_SIZE * CAF_SIZE);
+            wp_load_u8(o, ol, "$.hosted", &g_natCaf.hosted[0][0], CAF_GROUPS * CAF_SIZE);
+            wp_load_u16(o, ol, "$.qualified", g_natCaf.qual, CAF_GROUPS);
+            wp_load_u16(o, ol, "$.runners_up", g_natCaf.ru, 4);
+            wp_load_u16(o, ol, "$.ru_semi_winners", g_natCaf.ruSemiWin, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_ic", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.season", &v) > 0) g_natIc.season = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natIc.done = (uint8_t)v;
+            wp_load_u16(o, ol, "$.seeds", g_natIc.seed, 2);
+            wp_load_u16(o, ol, "$.semis", &g_natIc.semi[0][0], 4);
+            wp_load_u16(o, ol, "$.semi_winners", g_natIc.semiWin, 2);
+            wp_load_u16(o, ol, "$.winners", g_natIc.winner, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_concacaf", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.season1", &v) > 0) g_natCc.season1 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.season2", &v) > 0) g_natCc.season2 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r2_done", &v) > 0) g_natCc.r2Done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natCc.done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.in_wc", &v) > 0) g_natCc.inWc = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.coach_r1", &v) > 0) g_natCc.coachR1 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r2_mine", &v) > 0) g_natCc.r2Mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r3_mine", &v) > 0) g_natCc.r3Mine = (uint8_t)v;
+            wp_load_u16(o, ol, "$.r1", g_natCc.r1, 4);
+            wp_load_u16(o, ol, "$.r1_winners", g_natCc.r1Win, 2);
+            wp_load_u8(o, ol, "$.r2_sizes", g_natCc.r2Size, CC_R2G);
+            wp_load_u16(o, ol, "$.r2", &g_natCc.r2[0][0], CC_R2G * CC_R2MAX);
+            wp_load_u16(o, ol, "$.r2_through", g_natCc.r2Qual, 2 * CC_R2G);
+            wp_load_u16(o, ol, "$.r3", &g_natCc.r3[0][0], CC_R3G * CC_R3N);
+            wp_load_u16(o, ol, "$.qualified", g_natCc.qual, 2 * CC_R3G);
+            wp_load_u16(o, ol, "$.playoff", g_natCc.ic, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_afc", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.season1", &v) > 0) g_natAfc.season1 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.season2", &v) > 0) g_natAfc.season2 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r2_done", &v) > 0) g_natAfc.r2Done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natAfc.done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.in_wc", &v) > 0) g_natAfc.inWc = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.coach_r1", &v) > 0) g_natAfc.coachR1 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r2_mine", &v) > 0) g_natAfc.r2Mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r3_mine", &v) > 0) g_natAfc.r3Mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r4_mine", &v) > 0) g_natAfc.r4Mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.stage2", &v) > 0) g_natAfc.stage2 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r4_week", &v) > 0) g_natAfc.r4Week = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.playoff", &v) > 0) g_natAfc.ic = (uint16_t)v;
+            wp_load_u16(o, ol, "$.r1", g_natAfc.r1, AFC_R1);
+            wp_load_u16(o, ol, "$.r1_winners", g_natAfc.r1Win, AFC_R1 / 2);
+            wp_load_u16(o, ol, "$.r2", &g_natAfc.r2[0][0], AFC_R2G * AFC_R2N);
+            wp_load_u16(o, ol, "$.r2_through", g_natAfc.r2Qual, 2 * AFC_R2G);
+            wp_load_u16(o, ol, "$.r3", &g_natAfc.r3[0][0], AFC_R3G * AFC_R3N);
+            wp_load_u16(o, ol, "$.r4", &g_natAfc.r4[0][0], AFC_R4G * AFC_R4N);
+            wp_load_u16(o, ol, "$.qualified", g_natAfc.qual, 2 * AFC_R3G + AFC_R4G);
+            wp_load_u16(o, ol, "$.r5", g_natAfc.r5, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_ofc", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.season", &v) > 0) g_natOfc.season = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natOfc.done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.in_wc", &v) > 0) g_natOfc.inWc = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.coach_r1", &v) > 0) g_natOfc.coachR1 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r2_mine", &v) > 0) g_natOfc.r2Mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r2_done", &v) > 0) g_natOfc.r2Done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.r1_winner", &v) > 0) g_natOfc.r1Win = (uint16_t)v;
+            if (mjson_get_long(o, ol, "$.qualified", &v) > 0) g_natOfc.qual = (uint16_t)v;
+            if (mjson_get_long(o, ol, "$.playoff", &v) > 0) g_natOfc.ic = (uint16_t)v;
+            wp_load_u16(o, ol, "$.r1", g_natOfc.r1, 4);
+            wp_load_u16(o, ol, "$.r1_semi_winners", g_natOfc.r1Semi, 2);
+            wp_load_u16(o, ol, "$.r2", &g_natOfc.r2[0][0], OFC_R2G * OFC_R2N);
+            wp_load_u16(o, ol, "$.r3", g_natOfc.r3, 4);
+            wp_load_u16(o, ol, "$.r3_semi_winners", g_natOfc.r3Semi, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_rest_tie", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.kind", &v) > 0) g_natRestTie.kind = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.stage", &v) > 0) g_natRestTie.stage = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.state", &v) > 0) g_natRestTie.state = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.week", &v) > 0) g_natRestTie.week = (uint8_t)v;
         }
     }
 

@@ -8,6 +8,11 @@
  * Chunks 67-68: 2 exported functions ported from SWOS2.s.
  */
 
+#include "nat_rank.h"          /* World 2026-27: friendlies by ranking */
+#include "nat_comps.h"         /* World 2026-27: its seasons' pick lists */
+#include "nat_qual.h"
+#include "nat_wcq.h"
+#include "nat_wcrest.h"
 #include "career_season.h"
 #include "uefa_coef.h"
 #include "world_conti.h"
@@ -1251,6 +1256,30 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
                                   uint16_t **teamListPtr)
 {
     void **src = worldCupFriendly;
+    if (NatCc_Season()) {                   /* (World 2026-27: a CONCACAF coach's World Cup qualifying
+                                             * round: nat_wcrest.c) */
+        NatCc_PickList();
+        return;
+    }
+    if (NatCaf_Season()) {                  /* (World 2026-27: an African coach's World Cup qualifying
+                                             * group: nat_wcrest.c) */
+        NatCaf_PickList();
+        return;
+    }
+    if (NatAfc_Season()) {                  /* (an AFC coach's round: nat_wcrest.c) */
+        NatAfc_PickList();
+        return;
+    }
+    if (NatOfc_Season()) {                  /* (an OFC coach's) */
+        NatOfc_PickList();
+        return;
+    }
+    if (NatCm_Season()) {                   /* (World 2026-27: a South American coach's World Cup
+                                             * qualifying league, friendlies, then the World Cup --
+                                             * nat_wcq.c) */
+        NatCm_PickList();
+        return;
+    }
     if (_someTeamFlags & 0x80) {
         if (_qualifyingStage1PendingFlag0 == 0)
             src = worldCupInvite;
@@ -1258,6 +1287,10 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
         src = cupFinalist;
         if (_selTeamNumber != _worldCupHostTeam && _selTeamNumber != _worldCupQualifyingTeam)
             src = cupNonFinalist;
+        /* World 2026-27 (nat_comps.c): the continental cup has its own season, so qualifying's
+         * is the group (put in the first place by setupWorldCupQualifyingGroups) and friendlies */
+        if (NatComps_On())
+            src = (void **)_cupPickEuropeNoCupFriendlyAlt;
     } else {
         src = cupFriendly;
         if (!(_someTeamFlags & 0x02)) {
@@ -1285,6 +1318,18 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
 static void setCupPickList_Europe(uint16_t **teamListPtr)
 {
     void **src;
+    if (NatQual_EuroSeason()) {             /* (World 2026-27's Euro season: the coach's qualifying
+                                             * group, friendlies, then the Euro -- nat_qual.c; its
+                                             * draw at the season's start, a load's from the save) */
+        NatQual_PickList();
+        return;
+    }
+    if (NatWcq_Season()) {                  /* (World 2026-27's World Cup season: the coach's UEFA
+                                             * qualifying group, friendlies, then the World Cup --
+                                             * nat_wcq.c) */
+        NatWcq_PickList();
+        return;
+    }
     if (_someTeamFlags & 0x80) {
         src = _cupPickListEuropeWorldCupFriendly;
         if (_qualifyingStage1PendingFlag0 == 0)
@@ -1301,6 +1346,10 @@ static void setCupPickList_Europe(uint16_t **teamListPtr)
         src = _cupPickListEuropeInviteTournamentFriendly;
         if (_selTeamNumber != _euroChampionshipQualTeam)
             src = _cupPickEuropeNoCupFriendly;
+    } else if (NatComps_On()) {
+        /* World 2026-27's Nations League season (nat_comps.c; the league itself is phase 6): an
+         * invitation tournament and friendlies */
+        src = _cupPickListEuropeInviteTournamentFriendly;
     } else {
         _panicReasonCode = 0x3775;
         PanicHaltLoop();
@@ -1408,7 +1457,10 @@ static void setupFriendlyCupTeams(void)
     uint16_t countSoFar = 1;
 
     for (int16_t i = teamCount - 2; i >= 0; i--) {
-        uint16_t teamId = pickRandomNationalTeamId(minPrice, maxPrice, 0, listBase, countSoFar);
+        /* (World 2026-27: an opponent ranked near the team, nat_rank.c; else the game's own pick) */
+        uint16_t teamId = NatRank_PickOpponent(_selTeamNumber, (const uint8_t *)listBase, countSoFar);
+        if (teamId == 0xFFFF)
+            teamId = pickRandomNationalTeamId(minPrice, maxPrice, 0, listBase, countSoFar);
         BE_WRITE_U16(teamList, teamId); teamList++;
         countSoFar++;
     }
@@ -1434,7 +1486,10 @@ static void setupInvitationTournamentTeams(void)
     uint16_t countSoFar = 1;
 
     for (int16_t i = teamCount - 2; i >= 0; i--) {
-        uint16_t teamId = pickRandomNationalTeamId(minPrice, maxPrice, 0, listBase, countSoFar);
+        /* (World 2026-27: an opponent ranked near the team, nat_rank.c; else the game's own pick) */
+        uint16_t teamId = NatRank_PickOpponent(_selTeamNumber, (const uint8_t *)listBase, countSoFar);
+        if (teamId == 0xFFFF)
+            teamId = pickRandomNationalTeamId(minPrice, maxPrice, 0, listBase, countSoFar);
         BE_WRITE_U16(teamList, teamId); teamList++;
         countSoFar++;
     }

@@ -77,6 +77,7 @@ static void copy_name(int8_t *dst, const int8_t *src)
 #if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
 
 extern int32_t DataJson_LoadTeamExtras(int32_t file, int32_t ordinal, PlayerFile *out, int32_t max);
+extern int32_t DataJson_LoadTeamExtraWagePrices(int32_t file, int32_t ordinal, int8_t *out, int32_t max);
 
 /* A few clubs' blocks, read from their team file once (xtra.py's xcache: round robin). */
 #define NCACHE 8
@@ -87,6 +88,7 @@ typedef struct {
     uint16_t   gone;                    /* bit i: the block's player i is no longer there */
     int8_t     world;
     PlayerFile p[SQX_MAX];
+    int8_t     wage[SQX_MAX];           /* "wage_price", -1 none (squad_prices.py) */
 } Block;
 static Block    s_cache[NCACHE];
 static uint8_t  s_rr;
@@ -155,6 +157,7 @@ static Block *block(uint16_t team)
     b->valid = 1;
     const int32_t n = DataJson_LoadTeamExtras(team >> 8, team & 0xFF, b->p, SQX_MAX);
     b->n = (uint8_t)(n > 0 ? n : 0);
+    DataJson_LoadTeamExtraWagePrices(team >> 8, team & 0xFF, b->wage, SQX_MAX);
     work_out_gone(b);
     return b;
 }
@@ -189,15 +192,20 @@ void SquadExtras_ClubLoaded(void)
                 (unsigned)_selTeamNumber, (int)added, (unsigned)_careerNumPlayers);
 }
 
-int32_t SquadExtras_IsOwnExtra(const PlayerFile *p)
+int32_t SquadExtras_OwnExtraWagePrice(const PlayerFile *p)
 {
     if (!SquadExtras_On() || !p->playerName[0])
-        return 0;
+        return -1;
     const Block *b = block(_selTeamNumber);
     for (int32_t i = 0; i < b->n; i++)
         if (same_name(b->p[i].playerName, p->playerName))
-            return 1;
-    return 0;
+            return b->wage[i] >= 0 ? b->wage[i] : (uint8_t)p->price;
+    return -1;
+}
+
+int32_t SquadExtras_IsOwnExtra(const PlayerFile *p)
+{
+    return SquadExtras_OwnExtraWagePrice(p) >= 0;
 }
 
 int32_t SquadExtras_Count(uint16_t team)
@@ -426,6 +434,7 @@ int32_t SquadExtras_SelfTest(int32_t file, int32_t ordinal)
 void SquadExtras_Changed(void) {}
 void SquadExtras_ClubLoaded(void) { s_added = 0; }
 int32_t SquadExtras_IsOwnExtra(const PlayerFile *p) { (void)p; return 0; }
+int32_t SquadExtras_OwnExtraWagePrice(const PlayerFile *p) { (void)p; return -1; }
 int32_t SquadExtras_Count(uint16_t team) { (void)team; return 0; }
 PlayerFile *SquadExtras_Player(uint16_t team, uint16_t index) { (void)team; (void)index; return 0; }
 uint8_t *SquadExtras_GetPlayer(uint16_t team, uint16_t index) { (void)team; (void)index; return 0; }

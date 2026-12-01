@@ -55,6 +55,9 @@ void    SquadExtras_ClubLoaded(void);
 int32_t SquadExtras_TakeAdded(void);
 /* A player of the managed club's own extras (by name): paid like a reserve. */
 int32_t SquadExtras_IsOwnExtra(const PlayerFile *p);
+/* The same, and the price his wages are worked out from: his team file's "wage_price" (the price
+ * he had before scripts/worldgen/squad_prices.py raised it), else his price; -1: not one. */
+int32_t SquadExtras_OwnExtraWagePrice(const PlayerFile *p);
 
 /* Another club's extras: how many it has (gone ones counted), the one at `index` (16..) or NULL
  * when gone, GetPlayer's view of him (the player - 76, as GetPlayer returns a record's), or NULL

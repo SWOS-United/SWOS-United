@@ -83,5 +83,7 @@ void FixtureRounds_Install(void)
 
 int32_t FixtureRounds_Real(int32_t n)
 {
-    return !(n & 1) || (s_installed && n >= FIRST_ODD && n <= LAST_ODD);
+    /* (3: the original's own table is already real rounds -- one pair a day, the third club
+     * resting: (0,1) (2,0) (1,2); AFC's round 4 plays a league of 3, nat_wcrest.c) */
+    return !(n & 1) || n == 3 || (s_installed && n >= FIRST_ODD && n <= LAST_ODD);
 }

@@ -11,6 +11,7 @@
  */
 
 #include <stdlib.h>
+#include <stdio.h>
 #include "swos_fixed_team_name.h"   /* SWOS_TeamNameCopy: a 17-byte name may have no NUL */
 #include "career_params.h"   /* num_seasons: the career's last season; job_offers_capacity */
 #include "job_offers.h"
@@ -22,6 +23,7 @@
 #include "random.h"
 #include "string_utils.h"
 #include "world.h"
+#include "nat_comps.h"
 
 /* Prevent GCC from converting byte loops to memcpy/memset (no libc) */
 #pragma GCC optimize("no-tree-loop-distribute-patterns")
@@ -61,6 +63,7 @@ extern CompetitionSlotBuffer _primaryCompetitionBuf;           /* slot-0 untangl
 /* diyTeamMinDivisionIndex migrated to primaryCompetitionBuf.tourn.header.minDivisionIndex (slot-0 untangle, S6) */
 /* diyTeamMaxDivisionOffset migrated to primaryCompetitionBuf.tourn.header.maxDivisionOffset (slot-0 untangle, S6) */
 extern uint16_t _nat_teams_rand_limit1;
+extern uint16_t _numNationalTeams;
 extern uint8_t  _nationalTeams[];
 extern uint8_t  _nationalTeamFileCode;
 extern uint8_t  _teamFileBuffer;
@@ -154,6 +157,16 @@ static inline uint8_t *getCurrentSeasonPointer(void) {
 }
 
 
+/* The offers a manager holds at once, new and considered together: the original's 5
+ * (career_params.json's job_offers_capacity); World 2026-27 10 (the owner, 2026-11-30), as far as
+ * the queues go (include/career_capacity.h: 5 on the Amiga). */
+static uint16_t jobOffersCapacity(void)
+{
+    if (NatComps_On())
+        return (uint16_t)(10u < CAREER_MAX_JOB_OFFERS ? 10u : CAREER_MAX_JOB_OFFERS);
+    return _careerParams.job_offers_capacity;
+}
+
 /* ================================================================
  * IsOldJobOffer  (SWOS2.s line 84210)
  *
@@ -195,7 +208,7 @@ JobOffer *GetJobOfferPtr(uint16_t index)
 __attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
 void AddJobOffer(uint16_t teamNumber, uint32_t initialFunds)
 {
-    if (_numNewJobOffers >= _careerParams.job_offers_capacity)
+    if (_numNewJobOffers >= jobOffersCapacity())
         return;
 
     uint16_t count = _numNewJobOffers;
@@ -214,6 +227,10 @@ void AddJobOffer(uint16_t teamNumber, uint32_t initialFunds)
     _newJobOffers[0].amountOffered = initialFunds;
     *(uint8_t *)_newJobOffers[0].teamName = 0xFF;
     _numNewJobOffers++;
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[job-offer] %04X (season %u)%s\n", (unsigned)teamNumber, (unsigned)_currentSeasonShowing,
+            initialFunds == 0xFFFFFFFFu ? " national" : "");
+#endif
 }
 
 /* ================================================================
@@ -396,7 +413,7 @@ void JobOffers_ConvertNewOfferToOffer(uint16_t teamNumber, uint32_t initialFunds
     RemoveJobOffer(teamNumber);
 
     /* Add to old offers (max job_offers_capacity: 5) */
-    if (_numJobOffers >= _careerParams.job_offers_capacity)
+    if (_numJobOffers >= jobOffersCapacity())
         return;
 
     JobOffer *dest = &_jobOffers[_numJobOffers];
@@ -713,21 +730,26 @@ extern uint8_t _gotJobOfferMenu[];
  * the new ones followed by the old ones, page 0 the first five. With 5 offers at most (the
  * original's) there is one page and every row is the original's. */
 #define JOB_OFFER_ROWS 5u
-#define JOB_OFFERS_NEXT_PAGE_ENTRY 17   /* NEXT PAGE, left of EXIT (12) */
+#define JOB_OFFERS_NEXT_PAGE_ENTRY 17   /* NEXT PAGE, left of EXIT (12): hidden since the arrows */
 #define JOB_OFFERS_EXIT_ENTRY      12
-static uint16_t s_jobOfferPage;
+#define JOB_OFFERS_UP_ENTRY        18   /* the red arrows (the owner, 2026-11-30): the five rows */
+#define JOB_OFFERS_DOWN_ENTRY      19   /*  scrolled one offer up / down */
+extern uint8_t _currentMenu[];
+static uint16_t s_jobOfferPage;         /* (the first offer the rows show: new ones, then the old) */
 
-static uint16_t jobOfferPages(void)
+/* The first offer the rows can start from: the offers past the 5 rows. */
+static uint16_t jobOfferLastStart(void)
 {
-    uint16_t total = (uint16_t)(_numNewJobOffers + _numJobOffers);
-    uint16_t pages = (uint16_t)((total + JOB_OFFER_ROWS - 1) / JOB_OFFER_ROWS);
-    return pages ? pages : 1;
+    const uint16_t total = (uint16_t)(_numNewJobOffers + _numJobOffers);
+    return total > JOB_OFFER_ROWS ? (uint16_t)(total - JOB_OFFER_ROWS) : 0;
 }
+
+
 
 /* This page's new offers [*newStart, +*newCount) and old ones [*oldStart, +*oldCount). */
 static void jobOfferPageRange(uint16_t *newStart, uint16_t *newCount, uint16_t *oldStart, uint16_t *oldCount)
 {
-    const uint16_t first = (uint16_t)(s_jobOfferPage * JOB_OFFER_ROWS), last = (uint16_t)(first + JOB_OFFER_ROWS);
+    const uint16_t first = s_jobOfferPage, last = (uint16_t)(first + JOB_OFFER_ROWS);
     const uint16_t n = _numNewJobOffers, o = _numJobOffers;
     *newStart = first < n ? first : n;
     *newCount = (uint16_t)((last < n ? last : n) - *newStart);
@@ -742,16 +764,25 @@ static void jobOfferPageRange(uint16_t *newStart, uint16_t *newCount, uint16_t *
 __attribute__((used, externally_visible))
 void JobOffers_UpdateMenuEntryLayout(void)
 {
-    /* (a page past the last, when offers were taken or withdrawn: the last) */
-    const uint16_t pages = jobOfferPages();
-    if (s_jobOfferPage >= pages)
-        s_jobOfferPage = (uint16_t)(pages - 1);
+    /* (rows past the last offer, when offers were taken or withdrawn: back to the last five) */
+    const uint16_t lastStart = jobOfferLastStart();
+    if (s_jobOfferPage > lastStart)
+        s_jobOfferPage = lastStart;
     uint16_t newStart, newCount, oldStart, oldCount;
     jobOfferPageRange(&newStart, &newCount, &oldStart, &oldCount);
 
-    /* NEXT PAGE only with more than one page, and EXIT's left goes to it then */
-    _menuEntries[JOB_OFFERS_NEXT_PAGE_ENTRY].isInvisible = pages <= 1;
-    _menuEntries[JOB_OFFERS_EXIT_ENTRY].leftEntry = pages > 1 ? JOB_OFFERS_NEXT_PAGE_ENTRY : -1;
+    /* the red arrows only with more than 5 offers (a menu without them: the original's), and
+     * EXIT's left goes to the down arrow then; NEXT PAGE never */
+    {
+        const Menu *m = (const Menu *)_currentMenu;
+        const int32_t arrows = m->numEntries > JOB_OFFERS_DOWN_ENTRY && lastStart > 0;
+        _menuEntries[JOB_OFFERS_NEXT_PAGE_ENTRY].isInvisible = 1;
+        if (m->numEntries > JOB_OFFERS_DOWN_ENTRY) {
+            _menuEntries[JOB_OFFERS_UP_ENTRY].isInvisible = (uint16_t)!arrows;
+            _menuEntries[JOB_OFFERS_DOWN_ENTRY].isInvisible = (uint16_t)!arrows;
+        }
+        _menuEntries[JOB_OFFERS_EXIT_ENTRY].leftEntry = arrows ? JOB_OFFERS_DOWN_ENTRY : -1;
+    }
 
     /* Hide entries 13,14 and 15,16 */
     _menuEntries[13].isInvisible = 1;
@@ -847,12 +878,34 @@ void OldJobOffersCommon(MenuEntry *entry)
     SetExitMenuFlag();
 }
 
-/* JobOffersNextPage — NEXT PAGE (entry 17, shown with more than one page): the next five
- * offers, after the last page the first. */
+/* JobOffersNextPage -- NEXT PAGE (entry 17, hidden since the arrows): the next five offers,
+ * after the last the first. */
 __attribute__((used, externally_visible))
 void JobOffersNextPage(void)
 {
-    s_jobOfferPage = (uint16_t)((s_jobOfferPage + 1) % jobOfferPages());
+    const uint16_t lastStart = jobOfferLastStart();
+    s_jobOfferPage = s_jobOfferPage >= lastStart ? 0 : (uint16_t)(s_jobOfferPage + JOB_OFFER_ROWS);
+    JobOffers_UpdateMenuEntryLayout();
+    DrawMenu();
+}
+
+/* The red arrows (entries 18, 19): the rows one offer up / down. */
+__attribute__((used, externally_visible))
+void JobOffersArrowUp(void)
+{
+    if (s_jobOfferPage == 0)
+        return;
+    s_jobOfferPage--;
+    JobOffers_UpdateMenuEntryLayout();
+    DrawMenu();
+}
+
+__attribute__((used, externally_visible))
+void JobOffersArrowDown(void)
+{
+    if (s_jobOfferPage >= jobOfferLastStart())
+        return;
+    s_jobOfferPage++;
     JobOffers_UpdateMenuEntryLayout();
     DrawMenu();
 }
@@ -1070,6 +1123,87 @@ void JobOffersAfterDrawCommon(void *entryPtr)
 static int32_t s_testNationalOffered;      /* SWOS_TEST_NATIONAL_JOB: the offer made */
 #endif
 
+/* ---- World 2026-27's club offers abroad (the owner, 2026-11-30: a manager who won everything with
+ * Bayern was offered only Stuttgart and Leipzig -- at least as many offers should come from the top
+ * clubs abroad, England, Spain, Italy, France). Every club offer is looked for abroad first half of
+ * the time and at home first the other half, each falling back to the other; abroad is the top
+ * division of a big league (weighted below; not the manager's own country), its club at the level of
+ * the manager's: from 6 under to 3 over the career club's average price with the board fully behind
+ * him, from 11 under to 2 under with no confidence. The original's search of the foreign clubs loaded
+ * (TMD) stays for 96/97, Europe 1984-85 and a sacked manager. ---- */
+extern TeamFileEx _careerTeam;
+static const uint8_t kAbroad[][2] = {       /* country, weight (the owner, 2026-11-30: more diversity,
+                                             * other continents too) */
+    { 8, 3 }, { 35, 3 }, { 20, 3 }, { 14, 3 }, { 13, 2 },           /* ENG ESP ITA GER FRA */
+    { 29, 2 }, { 25, 2 }, { 38, 2 }, { 2, 2 }, { 33, 2 }, { 15, 2 }, /* POR NED TUR BEL SCO GRE */
+    { 46, 2 }, { 43, 2 }, { 73, 2 }, { 60, 2 }, { 89, 2 },           /* BRA ARG USA MEX KSA */
+    { 31, 1 }, { 39, 1 }, { 6, 1 }, { 41, 1 }, { 27, 1 }, { 37, 1 }, /* RUS UKR CZE SRB NOR SUI */
+    { 7, 1 }, { 1, 1 }, { 4, 1 }, { 28, 1 }, { 36, 1 },              /* DEN AUT CRO POL SWE */
+    { 96, 1 }, { 98, 1 }, { 71, 1 }, { 49, 1 }, { 55, 1 }, { 87, 1 }, /* QAT UAE URU COL JPN KOR */
+    { 59, 1 }, { 69, 1 }, { 91, 1 }, { 50, 1 }, { 65, 1 },           /* EGY RSA MAR ECU PER */
+};
+
+static int32_t world_offers_abroad(void)
+{
+#if SWOS_WORLDS
+    return World_Current() == WORLD_2627 && _isNationalSelector == 0 && _youreSacked == 0 &&
+           _careerJobOfferMode == 0;
+#else
+    return 0;
+#endif
+}
+
+/* A club abroad at the manager's level: its team id, or 0 (none found in eight countries -- a
+ * league with no club at his level is passed over). */
+static uint16_t world_find_abroad(void)
+{
+    const uint8_t own = World_FileCountry((uint8_t)(_selTeamNumber >> 8));
+    int32_t conf = GetBoardConfidenceScore();
+    conf = conf < 0 ? 0 : conf > 200 ? 200 : conf;
+    const int32_t avg = GetAveragePlayerPrice(&_careerTeam);
+    const int32_t hi = avg - 2 + 5 * conf / 200, lo = hi - 9;
+    int32_t total = 0;
+    for (uint32_t c = 0; c < sizeof kAbroad / sizeof kAbroad[0]; c++)
+        if (kAbroad[c][0] != own)
+            total += kAbroad[c][1];
+    for (int32_t attempt = 0; attempt < 8 && total > 0; attempt++) {
+        int32_t pick = (int32_t)(((uint32_t)Rand() * (uint32_t)total) >> 8);
+        uint8_t country = 0;
+        for (uint32_t c = 0; c < sizeof kAbroad / sizeof kAbroad[0]; c++) {
+            if (kAbroad[c][0] == own)
+                continue;
+            if (pick < kAbroad[c][1]) {
+                country = kAbroad[c][0];
+                break;
+            }
+            pick -= kAbroad[c][1];
+        }
+        if (!country)
+            continue;
+        extern int32_t Career_TeamFileExists(uint8_t ext);
+        if (!Career_TeamFileExists(country))        /* (a world without that league's file) */
+            continue;
+        LoadTeamFile(country);
+        const uint16_t count = *(uint16_t *)&_teamFileBuffer;
+        TeamFileEx *t = (TeamFileEx *)(&_teamFileBuffer + 2);
+        uint16_t cand[40];
+        int32_t n = 0;
+        for (uint16_t i = 0; i < count && n < 40; i++) {
+            const TeamFile *tf = &t[i].team;
+            if (tf->league != 0 || Team_IsOutsideLeague(tf))
+                continue;
+            const int32_t a = GetAveragePlayerPrice(&t[i]);
+            const uint16_t id = PACK_BE_U16(tf->countryNumber, tf->teamOrdinal);
+            if (a < lo || a > hi || id == _selTeamNumber || IsNewJobOffer(id) == 0 || IsOldJobOffer(id) == 0)
+                continue;
+            cand[n++] = id;
+        }
+        if (n)
+            return cand[((uint32_t)Rand() * (uint32_t)n) >> 8];
+    }
+    return 0;
+}
+
 __attribute__((used, externally_visible))
 void Career_MaybeGenerateJobOffer(void)
 {
@@ -1084,7 +1218,7 @@ void Career_MaybeGenerateJobOffer(void)
         _seasonWeeksDeducted < _careerParams.job_offer_first_week)
         return;
 
-    int16_t maxNewOffers = (int16_t)_careerParams.job_offers_capacity - (int16_t)_numJobOffers;
+    int16_t maxNewOffers = (int16_t)jobOffersCapacity() - (int16_t)_numJobOffers;
     if (maxNewOffers == 0)
         return;
     if ((int16_t)_numNewJobOffers >= maxNewOffers)
@@ -1143,7 +1277,8 @@ void Career_MaybeGenerateJobOffer(void)
         int16_t d0w = (int16_t)d0;
         int32_t d0l = (int32_t)(d0w << 2);
         uint16_t divided = (uint16_t)((uint32_t)d0l / (uint32_t)_wageScalingDivisor);
-        if (divided != 3)
+        /* (World 2026-27: from the season's second half, not its last quarter only -- more offers) */
+        if (world_offers_abroad() ? divided < 2 || divided > 3 : divided != 3)
             return;
     }
 
@@ -1166,9 +1301,11 @@ checkNational:
                 if (conf < 0xC8)
                     goto noNational;
             }
-            /* Check if team code is valid for national selector */
+            /* Check if team code is valid for national selector (World 2026-27: a nation with a
+             * squad in the clubs, from the first season -- nat_comps.c) */
             uint16_t natHigh = natCall >> 8;
-            if (IsTeamCodeOkForNationalSelector(natHigh) != 0) {
+            if (NatComps_On() ? NatComps_TeamEligible(natCall) != 0
+                              : IsTeamCodeOkForNationalSelector(natHigh) != 0) {
                 /* Valid national offer */
                 AddJobOffer(natCall, (uint32_t)-1);
                 return;
@@ -1183,7 +1320,13 @@ noNational:
     /* Random chance to generate offer */
     {
         uint16_t rnd = Rand();
-        if (rnd >= _careerParams.job_offer_pass)     /* (42, the original's) */
+        uint16_t pass = _careerParams.job_offer_pass;   /* (42, the original's) */
+        if (world_offers_abroad()) {        /* (World 2026-27: 1.5 to 3 times that, with the board's */
+            int32_t conf = GetBoardConfidenceScore();   /*  confidence -- more opportunity) */
+            conf = conf < 0 ? 0 : conf > 200 ? 200 : conf;
+            pass = (uint16_t)(pass * 3 / 2 + pass * 3 * conf / 400);   /* (1.5x .. 3x: more offers) */
+        }
+        if (rnd >= pass)
             return;
     }
 
@@ -1255,7 +1398,16 @@ searchDomestic:
     /* Try domestic (selected teams) first */
     {
         uint16_t rnd = Rand();
-        if (rnd < 0x15) {
+        /* World 2026-27 (the owner, 2026-11-30): a club manager doing well is looked at more -- this
+         * roll's 21/256 (the original's) rising with the board's confidence to 64/256 at 200 (the
+         * own nation's mark, checkNational): a national team tried about 1 roll in 18 .. 1 in 6 */
+        uint16_t lookedAt = 0x15;
+        if (NatComps_On() && _isNationalSelector == 0) {
+            int32_t conf = GetBoardConfidenceScore();
+            conf = conf < 0 ? 0 : conf > 200 ? 200 : conf;
+            lookedAt = (uint16_t)(0x15 + (0x40 - 0x15) * conf / 200);
+        }
+        if (rnd < lookedAt) {
             /* Try national team selector offer */
             if (_isNationalSelector != 0)
                 goto searchNational;
@@ -1263,8 +1415,16 @@ searchDomestic:
             /* Random chance for national team if player qualifies */
             rnd = Rand();
             if (rnd < 0x55) {
+                if (world_offers_abroad()) {    /* (World 2026-27: a big league's top flight) */
+                    foundTeamId = world_find_abroad();
+                    if (foundTeamId)
+                        goto foundWithBalance;
+                    return;
+                }
                 goto searchForeign;
             }
+            if (NatComps_On())                  /* (World 2026-27: no season gate) */
+                goto searchNational;
             if (IsPlayerOkForNationalSelector() == 0)
                 goto searchNational;
             goto searchForeign;
@@ -1273,6 +1433,14 @@ searchDomestic:
         /* Search among selected teams (home division) */
         if (_isNationalSelector != 0)
             return;
+
+        /* World 2026-27: abroad first half of the time (and after the home search finds none) */
+        const int32_t abroad = world_offers_abroad();
+        if (abroad && (Rand() & 1)) {
+            foundTeamId = world_find_abroad();
+            if (foundTeamId)
+                goto foundWithBalance;
+        }
 
         uint16_t selTeam = _selTeamNumber;
         uint8_t *a0;
@@ -1328,6 +1496,12 @@ searchDomestic:
             goto foundWithBalance;
         }
 
+        if (abroad) {
+            foundTeamId = world_find_abroad();
+            if (foundTeamId)
+                goto foundWithBalance;
+            return;
+        }
         if (_youreSacked != 0)
             goto searchForeign;
         return;
@@ -1387,7 +1561,8 @@ searchNational:
         for (;;) {
             for (int16_t tries = 99; tries >= 0; tries--) {
                 uint16_t rnd = Rand();
-                uint32_t idx32 = (uint32_t)rnd * (uint32_t)_nat_teams_rand_limit1;
+                /* (World 2026-27: any of the national teams, not the first records only) */
+                uint32_t idx32 = (uint32_t)rnd * (uint32_t)(NatComps_On() ? _numNationalTeams : _nat_teams_rand_limit1);
                 uint16_t idx = (uint16_t)(idx32 >> 8);
                 NationalTeamRecord *rec = (NationalTeamRecord *)_nationalTeams + (uint32_t)idx;
 
@@ -1403,7 +1578,8 @@ searchNational:
                 if (teamId == _lastNationalityCall)
                     continue;
 
-                if (IsTeamCodeOkForNationalSelector(rec->countryNumber) == 0)
+                if (NatComps_On() ? NatComps_NationalityEligible(rec->nationalityCode) == 0
+                                  : IsTeamCodeOkForNationalSelector(rec->countryNumber) == 0)
                     continue;
                 if (IsNewJobOffer(teamId) == 0)
                     continue;

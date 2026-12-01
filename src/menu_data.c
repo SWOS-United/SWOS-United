@@ -180,6 +180,8 @@ extern void DesignDIYLeagueSetName(void);
 extern void DesignDIYTournamentInit(void);
 extern void DesignDIYTournamentOK(void);
 extern void DesignDIYTournamentOnDraw(void);
+extern void DesignDIYTournamentRoundsUp(void);
+extern void DesignDIYTournamentRoundsDown(void);
 extern void DesignDIYTournamentOnSelect11(void);
 extern void DesignDIYTournamentOnSelect13(void);
 extern void DesignDIYTournamentOnSelect2(void);
@@ -263,6 +265,8 @@ extern void JobOffersAfterDrawCommon(void);
 extern void JobOffersCommon(void);
 extern void JobOffersExit(void);
 extern void JobOffersNextPage(void);
+extern void JobOffersArrowUp(void);
+extern void JobOffersArrowDown(void);
 extern void JobOffersFinish(void);
 extern void JobOffersInit(void);
 extern void JobOffersMenu(void);
@@ -424,6 +428,7 @@ extern void ViewSquadInit(void);
 extern void ViewSquadOnSelect21(void);
 extern void ViewWorldMenu(void);
 extern void ViewContinentalCups(void);
+extern void ViewNationalRanking(void);
 
 /* ---- External string constants ---- */
 extern char _a343[];
@@ -3749,6 +3754,20 @@ Menu_DesignDiyTournament _designDiyTournamentMenu = {
     { MENU_CMD_COLORS, 0x0 },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },
     MENU_CMD_END,
+    { 0, 0, 8, 14 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, -1, 94 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 183 },
+    { MENU_CMD_ONSELECT_FIRE, DesignDIYTournamentRoundsUp },
+    MENU_CMD_END,
+    { 0, 0, 8, 14 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, 93, 91 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 184 },
+    { MENU_CMD_ONSELECT_FIRE, DesignDIYTournamentRoundsDown },
+    MENU_CMD_END,
     MENU_MARK_END_MENU
 };
 Menu_FriendlyGame _friendlyGameMenu = {
@@ -4220,7 +4239,7 @@ Menu_EditTeams _editTeamsMenu = {
         }
     },
     {
-        { 12, 0, 10, 8 },    /* (x 12, not 11: a two-digit number clear of the face card -- Playa, 2026-11-22) */
+        { 12, 0, 10, 8 },
         { MENU_CMD_NUMBER, 0x0, 0 },
         MENU_CMD_END
     },
@@ -5485,6 +5504,14 @@ Menu_ViewCompetitions _viewCompetitionsMenu = {
         { MENU_CMD_ONSELECT_FIRE, OpenDiySlot4 },
         MENU_CMD_END
     },
+    {
+        { 47, -126, -46, 15 },
+        { MENU_CMD_NAV, -1, -1, -1, -1 },
+        { MENU_CMD_COLORS, 0xE },
+        { MENU_CMD_TEXT_PTR, 0x0, 0 },
+        { MENU_CMD_ONSELECT_FIRE, ViewNationalRanking },
+        MENU_CMD_END
+    },
     MENU_MARK_END_MENU
 };
 Menu_Contest _contestMenu = {
@@ -5857,7 +5884,7 @@ Menu_ManagementRecord _managementRecordMenu = {
             { MENU_CMD_SPRITE_FG, 0 },
             MENU_CMD_END
         },
-        {   /* (two more trophies: one a competition won, 2026-11-27) */
+        {
             { -104, -122, 20, 12 },
             { MENU_CMD_SPRITE_FG, 0 },
             MENU_CMD_END
@@ -5865,6 +5892,39 @@ Menu_ManagementRecord _managementRecordMenu = {
         {
             { -104, -122, 20, 12 },
             { MENU_CMD_SPRITE_FG, 0 },
+            MENU_CMD_END
+        }
+    },
+    MENU_MARK_WIDE_COORDS,
+    {
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
+            MENU_CMD_END
+        },
+        {
+            { 0, 0, 304, 6 },
+            { MENU_CMD_TEXT_NO_PTR, 0xf },
             MENU_CMD_END
         }
     },
@@ -9550,6 +9610,18 @@ Menu_JobOffers _jobOffersMenu = {
         { MENU_CMD_ONSELECT_FIRE, JobOffersNextPage },
         MENU_CMD_END
     },
+    { 0, 0, 8, 14 },
+    { MENU_CMD_NAV, -1, 1, -1, 19 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 183 },
+    { MENU_CMD_ONSELECT_FIRE, JobOffersArrowUp },
+    MENU_CMD_END,
+    { 0, -71, 8, 14 },
+    { MENU_CMD_NAV, -1, 12, 18, -1 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 184 },
+    { MENU_CMD_ONSELECT_FIRE, JobOffersArrowDown },
+    MENU_CMD_END,
     MENU_MARK_END_MENU
 };
 Menu_GotJobOffer _gotJobOfferMenu = {

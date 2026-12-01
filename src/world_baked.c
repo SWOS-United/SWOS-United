@@ -98,9 +98,14 @@ void World_InstallBaked(void)
 {
 #if SWOS_WORLDS
     switch (World_Current()) {
-    case WORLD_2627:
+    case WORLD_2627: {
+        extern void NatCodes_InstallFifa(void);
+        extern void NatNames_InstallFifa(void);
         WorldData2627_InstallBaked();
+        NatCodes_InstallFifa();         /* (its nations' three letters FIFA's: nat_fifa_codes.c, the owner) */
+        NatNames_InstallFifa();         /* (its league countries' names FIFA's: nat_fifa_names.c) */
         return;
+    }
     case WORLD_8485:
         WorldData8485_InstallBaked();
 #ifndef SWOS_SDL_BUILD

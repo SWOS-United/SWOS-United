@@ -149,6 +149,7 @@ extern char _aGroupE[];
 extern char _aGroupF[];
 extern char _aGroupG[];
 extern char _aGroupH[];
+extern char _aGroupI[], _aGroupJ[], _aGroupK[], _aGroupL[];
 extern char _aHare[];
 extern char _aHasJoinedTheCl[];
 extern char _aImproveOnOurPe[];
@@ -248,6 +249,7 @@ extern char _aSweep[];
 extern char _aThanksForAllYo[];
 extern char _aThanksForAllYo_0[];
 extern char _aThirdPlacePlay[];
+extern char _aThirdPlaceAndFinal[];
 extern char _aThirdRound[];
 extern char _aThisSeasonAndW[];
 extern char _aThisSeasonAndW_0[];
@@ -735,7 +737,9 @@ struct __attribute__((packed)) {
 
 #undef PITCH_8
 
-void *_groupStringTable[8] = {
+/* 12: World 2026-27's 48-team World Cup has 12 groups (nat_comps.c); every other tournament 8 at
+ * most. The tournament screen indexes it by the group shown (DIYLeagueTournament16BeforeDraw). */
+void *_groupStringTable[12] = {
     _aGroupA,
     _aGroupB,
     _aGroupC,
@@ -744,6 +748,10 @@ void *_groupStringTable[8] = {
     _aGroupF,
     _aGroupG,
     _aGroupH,
+    _aGroupI,
+    _aGroupJ,
+    _aGroupK,
+    _aGroupL,
 };
 /* ---- DIY Cup string tables (SWOS2.s lines 70274..70433) ----
  * All 21 of these were previously emitted as 4-byte stubs holding
@@ -1473,7 +1481,7 @@ void *_divStringTable[4] = {
     _aDiv2,
     _aDiv3,
 };
-void *_cupRoundStringTable[27] = {
+void *_cupRoundStringTable[28] = {
     _aFirstRound,
     _aSecondRound,
     _aThirdRound,
@@ -1501,8 +1509,9 @@ void *_cupRoundStringTable[27] = {
     _aIcAapCup,              /* 24 */
     _aIcDerby,               /* 25 */
     _aIcChallenger,          /* 26 */
+    _aThirdPlaceAndFinal,    /* 27: World 2026-27's 48-team World Cup's last stage (nat_comps.c) */
 };
-void *_roundStringTable[27] = {
+void *_roundStringTable[28] = {
     _aRound1,
     _aRound2,
     _aRound3,
@@ -1530,6 +1539,7 @@ void *_roundStringTable[27] = {
     _aIcAapCup,              /* 24 */
     _aIcDerby,               /* 25 */
     _aIcChallenger,          /* 26 */
+    _aThirdPlaceAndFinal,    /* 27: World 2026-27's 48-team World Cup's last stage (nat_comps.c) */
 };
 void *_rndStringTable[15] = {
     _aRnd1,
