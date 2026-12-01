@@ -54,9 +54,9 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 65,
+        "x": 72,
         "y": 0,
-        "w": 174,
+        "w": 160,
         "h": 12
       },
       "commands": [
@@ -75,10 +75,10 @@
       "kind": "entry",
       "name": "gameStyle",
       "coords": {
-        "x": -8,
-        "y": 1,
-        "w": 120,
-        "h": 15
+        "x": 0,
+        "y": 0,
+        "w": 67,
+        "h": 12
       },
       "commands": [
         {
@@ -91,10 +91,10 @@
       "kind": "entry",
       "name": "teamDB",
       "coords": {
-        "x": -8,
-        "y": 12,
+        "x": 0,
+        "y": 13,
         "w": 120,
-        "h": 15
+        "h": 10
       },
       "commands": [
         {
@@ -107,10 +107,10 @@
       "kind": "entry",
       "name": "connectionStatus",
       "coords": {
-        "x": 193,
-        "y": 1,
-        "w": 120,
-        "h": 15
+        "x": 237,
+        "y": 0,
+        "w": 67,
+        "h": 12
       },
       "commands": [
         {
@@ -123,16 +123,19 @@
       "kind": "entry",
       "name": "latency",
       "coords": {
-        "x": 193,
-        "y": 12,
+        "x": 92,
+        "y": 13,
         "w": 120,
-        "h": 15
+        "h": 10
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x4000",
           "literal": ""
+        },
+        {
+          "op": "invisible"
         }
       ]
     },
@@ -140,10 +143,10 @@
       "kind": "entry",
       "name": "latencyLabel",
       "coords": {
-        "x": 207,
-        "y": 12,
+        "x": 200,
+        "y": 13,
         "w": 64,
-        "h": 15
+        "h": 10
       },
       "commands": [
         {
@@ -157,10 +160,10 @@
       "kind": "entry",
       "name": "latencyPing",
       "coords": {
-        "x": 273,
-        "y": 12,
+        "x": 264,
+        "y": 13,
         "w": 40,
-        "h": 15
+        "h": 10
       },
       "commands": [
         {
@@ -174,16 +177,19 @@
       "kind": "entry",
       "name": "latencyPercent",
       "coords": {
-        "x": 281,
-        "y": 12,
-        "w": 32,
-        "h": 15
+        "x": 182,
+        "y": 13,
+        "w": 30,
+        "h": 10
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x4000",
           "literal": ""
+        },
+        {
+          "op": "invisible"
         }
       ]
     },
@@ -191,10 +197,10 @@
       "kind": "entry",
       "name": "location_00",
       "coords": {
-        "x": -8,
+        "x": 0,
         "y": 25,
-        "w": 34,
-        "h": 12
+        "w": 30,
+        "h": 10
       },
       "commands": [
         {
@@ -206,16 +212,17 @@
           "frame_color": 0,
           "background_color": 11
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "location_01",
       "coords": {
-        "x": -8,
-        "y": 39,
-        "w": 34,
-        "h": 12
+        "x": 0,
+        "y": 36,
+        "w": 30,
+        "h": 10
       },
       "commands": [
         {
@@ -225,18 +232,23 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 11
+          "background_color": 7
         }
-      ]
+      ],
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "own": 13
+      }
     },
     {
       "kind": "entry",
       "name": "location_02",
       "coords": {
-        "x": -8,
-        "y": 53,
-        "w": 34,
-        "h": 12
+        "x": 0,
+        "y": 47,
+        "w": 30,
+        "h": 10
       },
       "commands": [
         {
@@ -246,18 +258,19 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 11
+          "background_color": 7
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "cPlayers_00",
       "coords": {
-        "x": 28,
+        "x": 31,
         "y": 25,
-        "w": 106,
-        "h": 12
+        "w": 100,
+        "h": 10
       },
       "commands": [
         {
@@ -269,16 +282,17 @@
           "frame_color": 0,
           "background_color": 11
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "cPlayers_01",
       "coords": {
-        "x": 28,
-        "y": 39,
-        "w": 106,
-        "h": 12
+        "x": 31,
+        "y": 36,
+        "w": 100,
+        "h": 10
       },
       "commands": [
         {
@@ -288,18 +302,45 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 11
+          "background_color": 7
         }
-      ]
+      ],
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "own": 13
+      }
     },
     {
       "kind": "entry",
       "name": "cPlayers_02",
       "coords": {
-        "x": 28,
-        "y": 53,
-        "w": 106,
-        "h": 12
+        "x": 31,
+        "y": 47,
+        "w": 100,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "teams_00",
+      "coords": {
+        "x": 132,
+        "y": 25,
+        "w": 100,
+        "h": 10
       },
       "commands": [
         {
@@ -310,42 +351,22 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 11
-        }
-      ]
-    },
-    {
-      "kind": "entry",
-      "name": "teams_00",
-      "coords": {
-        "x": 136,
-        "y": 25,
-        "w": 96,
-        "h": 12
-      },
-      "commands": [
-        {
-          "op": "text_no_ptr",
-          "flags": "0x0"
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 6
         },
         {
           "op": "onselect_fire",
           "func": "mpGameSetup_teams_onSelect"
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "teams_01",
       "coords": {
-        "x": 136,
-        "y": 39,
-        "w": 96,
-        "h": 12
+        "x": 132,
+        "y": 36,
+        "w": 100,
+        "h": 10
       },
       "commands": [
         {
@@ -353,24 +374,30 @@
           "flags": "0x0"
         },
         {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 6
-        },
-        {
           "op": "onselect_fire",
           "func": "mpGameSetup_teams_onSelect"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
         }
-      ]
+      ],
+      "state_colors": {
+        "noteam": 6,
+        "empty": 9,
+        "other": 7
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "teams_02",
       "coords": {
-        "x": 136,
-        "y": 53,
-        "w": 96,
-        "h": 12
+        "x": 132,
+        "y": 47,
+        "w": 100,
+        "h": 10
       },
       "commands": [
         {
@@ -380,22 +407,23 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 6
+          "background_color": 13
         },
         {
           "op": "onselect_fire",
           "func": "mpGameSetup_teams_onSelect"
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "tactics_00",
       "coords": {
-        "x": 234,
+        "x": 233,
         "y": 25,
-        "w": 44,
-        "h": 12
+        "w": 40,
+        "h": 10
       },
       "commands": [
         {
@@ -405,22 +433,23 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 6
+          "background_color": 11
         },
         {
           "op": "onselect_fire",
           "func": "mpGameSetup_tactics_onSelect"
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "tactics_01",
       "coords": {
-        "x": 234,
-        "y": 39,
-        "w": 44,
-        "h": 12
+        "x": 233,
+        "y": 36,
+        "w": 40,
+        "h": 10
       },
       "commands": [
         {
@@ -430,22 +459,28 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 6
+          "background_color": 13
         },
         {
           "op": "onselect_fire",
           "func": "mpGameSetup_tactics_onSelect"
         }
-      ]
+      ],
+      "flat": true,
+      "state_colors": {
+        "noteam": 13,
+        "empty": 9,
+        "other": 7
+      }
     },
     {
       "kind": "entry",
       "name": "tactics_02",
       "coords": {
-        "x": 234,
-        "y": 53,
-        "w": 44,
-        "h": 12
+        "x": 233,
+        "y": 47,
+        "w": 40,
+        "h": 10
       },
       "commands": [
         {
@@ -455,22 +490,23 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 6
+          "background_color": 13
         },
         {
           "op": "onselect_fire",
           "func": "mpGameSetup_tactics_onSelect"
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "go_00",
       "coords": {
-        "x": 280,
+        "x": 274,
         "y": 25,
-        "w": 32,
-        "h": 12
+        "w": 30,
+        "h": 10
       },
       "commands": [
         {
@@ -480,22 +516,23 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 10
+          "background_color": 11
         },
         {
           "op": "onselect_fire",
           "func": "mpGameSetup_go_onSelect"
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "go_01",
       "coords": {
-        "x": 280,
-        "y": 39,
-        "w": 32,
-        "h": 12
+        "x": 274,
+        "y": 36,
+        "w": 30,
+        "h": 10
       },
       "commands": [
         {
@@ -511,16 +548,24 @@
           "op": "onselect_fire",
           "func": "mpGameSetup_go_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "ready": 14,
+        "empty": 9,
+        "other": 10,
+        "otherready": 14
+      },
+      "flat": true,
+      "pc_gradient_center": true
     },
     {
       "kind": "entry",
       "name": "go_02",
       "coords": {
-        "x": 280,
-        "y": 53,
-        "w": 32,
-        "h": 12
+        "x": 274,
+        "y": 47,
+        "w": 30,
+        "h": 10
       },
       "commands": [
         {
@@ -536,15 +581,17 @@
           "op": "onselect_fire",
           "func": "mpGameSetup_go_onSelect"
         }
-      ]
+      ],
+      "flat": true,
+      "pc_gradient_center": true
     },
     {
       "kind": "entry",
       "name": "oppoActivity",
       "coords": {
-        "x": 2,
-        "y": 67,
-        "w": 300,
+        "x": 0,
+        "y": 69,
+        "w": 304,
         "h": 10
       },
       "commands": [
@@ -558,9 +605,9 @@
       "kind": "entry",
       "name": "rankedMode1Label",
       "coords": {
-        "x": 163,
-        "y": 80,
-        "w": 74,
+        "x": 165,
+        "y": 81,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -572,7 +619,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -580,16 +627,16 @@
       "kind": "entry",
       "name": "rankedModeOption1",
       "coords": {
-        "x": 238,
-        "y": 80,
-        "w": 74,
+        "x": 235,
+        "y": 81,
+        "w": 69,
         "h": 12
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "SELECT"
+          "literal": "SELECT MATCH"
         },
         {
           "op": "colors",
@@ -600,15 +647,18 @@
           "op": "onselect_fire",
           "func": "selectRankedModeOption1"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "gameStyle1Label",
       "coords": {
-        "x": 163,
-        "y": 93,
-        "w": 74,
+        "x": 165,
+        "y": 94,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -620,7 +670,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -628,9 +678,9 @@
       "kind": "entry",
       "name": "gameStyle1",
       "coords": {
-        "x": 238,
-        "y": 93,
-        "w": 74,
+        "x": 235,
+        "y": 94,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -642,7 +692,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 13
+          "background_color": 7
         },
         {
           "op": "onselect_fire",
@@ -654,9 +704,9 @@
       "kind": "entry",
       "name": "teamDB1Label",
       "coords": {
-        "x": 163,
-        "y": 106,
-        "w": 74,
+        "x": 165,
+        "y": 107,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -668,7 +718,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -676,9 +726,9 @@
       "kind": "entry",
       "name": "teamDB1",
       "coords": {
-        "x": 238,
-        "y": 106,
-        "w": 74,
+        "x": 235,
+        "y": 107,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -690,7 +740,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 13
+          "background_color": 7
         },
         {
           "op": "onselect_fire",
@@ -702,9 +752,9 @@
       "kind": "entry",
       "name": "etPen1Label",
       "coords": {
-        "x": 163,
-        "y": 119,
-        "w": 27,
+        "x": 165,
+        "y": 120,
+        "w": 34,
         "h": 12
       },
       "commands": [
@@ -716,7 +766,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -724,9 +774,9 @@
       "kind": "entry",
       "name": "legOpt1",
       "coords": {
-        "x": 191,
-        "y": 119,
-        "w": 46,
+        "x": 200,
+        "y": 120,
+        "w": 34,
         "h": 12
       },
       "commands": [
@@ -751,15 +801,18 @@
           "op": "onselect_fire",
           "func": "selectLegOpt1"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "etPen1",
       "coords": {
-        "x": 238,
-        "y": 119,
-        "w": 74,
+        "x": 235,
+        "y": 120,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -771,7 +824,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 13
+          "background_color": 7
         },
         {
           "op": "nav",
@@ -784,15 +837,18 @@
           "op": "onselect_fire",
           "func": "selectEtPen1"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "gameLength1Label",
       "coords": {
-        "x": 163,
-        "y": 132,
-        "w": 74,
+        "x": 165,
+        "y": 133,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -804,7 +860,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -812,9 +868,9 @@
       "kind": "entry",
       "name": "gameLength1",
       "coords": {
-        "x": 238,
-        "y": 132,
-        "w": 74,
+        "x": 235,
+        "y": 133,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -832,15 +888,18 @@
           "op": "onselect_fire",
           "func": "selectGameLength1"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "pitchType1Label",
       "coords": {
-        "x": 163,
-        "y": 145,
-        "w": 74,
+        "x": 165,
+        "y": 146,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -852,7 +911,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -860,9 +919,9 @@
       "kind": "entry",
       "name": "pitchType1",
       "coords": {
-        "x": 238,
-        "y": 145,
-        "w": 74,
+        "x": 235,
+        "y": 146,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -879,15 +938,18 @@
           "op": "onselect_fire",
           "func": "selectPitchType1"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "subs1Label",
       "coords": {
-        "x": 163,
-        "y": 158,
-        "w": 74,
+        "x": 165,
+        "y": 159,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -899,7 +961,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -907,9 +969,9 @@
       "kind": "entry",
       "name": "minSubs1",
       "coords": {
-        "x": 238,
-        "y": 158,
-        "w": 14,
+        "x": 235,
+        "y": 159,
+        "w": 12,
         "h": 12
       },
       "commands": [
@@ -927,15 +989,18 @@
           "op": "onselect_fire",
           "func": "selectMinSubs1"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "subs1LabelFrom",
       "coords": {
-        "x": 252,
-        "y": 158,
-        "w": 46,
+        "x": 248,
+        "y": 159,
+        "w": 43,
         "h": 12
       },
       "commands": [
@@ -947,7 +1012,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -955,9 +1020,9 @@
       "kind": "entry",
       "name": "maxSubs1",
       "coords": {
-        "x": 298,
-        "y": 158,
-        "w": 14,
+        "x": 292,
+        "y": 159,
+        "w": 12,
         "h": 12
       },
       "commands": [
@@ -975,15 +1040,18 @@
           "op": "onselect_fire",
           "func": "selectMaxSubs1"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "ggpoFrameDelayLabel",
       "coords": {
-        "x": 163,
-        "y": 171,
-        "w": 74,
+        "x": 165,
+        "y": 172,
+        "w": 69,
         "h": 12
       },
       "commands": [
@@ -995,7 +1063,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 9
         }
       ]
     },
@@ -1003,9 +1071,9 @@
       "kind": "entry",
       "name": "ggpoFrameDelayDec",
       "coords": {
-        "x": 238,
-        "y": 171,
-        "w": 14,
+        "x": 235,
+        "y": 172,
+        "w": 12,
         "h": 12
       },
       "commands": [
@@ -1017,7 +1085,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 13
+          "background_color": 7
         },
         {
           "op": "nav",
@@ -1030,15 +1098,18 @@
           "op": "onselect_fire",
           "func": "selectGgpoFrameDelayDec"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "ggpoFrameDelay_",
       "coords": {
-        "x": 252,
-        "y": 171,
-        "w": 46,
+        "x": 248,
+        "y": 172,
+        "w": 43,
         "h": 12
       },
       "commands": [
@@ -1069,9 +1140,9 @@
       "kind": "entry",
       "name": "ggpoFrameDelayInc",
       "coords": {
-        "x": 298,
-        "y": 171,
-        "w": 14,
+        "x": 292,
+        "y": 172,
+        "w": 12,
         "h": 12
       },
       "commands": [
@@ -1096,16 +1167,19 @@
           "op": "onselect_fire",
           "func": "selectGgpoFrameDelayInc"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "cancel",
       "coords": {
-        "x": 163,
-        "y": 184,
-        "w": 74,
-        "h": 16
+        "x": 165,
+        "y": 185,
+        "w": 69,
+        "h": 15
       },
       "commands": [
         {
@@ -1128,10 +1202,10 @@
       "kind": "entry",
       "name": "start",
       "coords": {
-        "x": 238,
-        "y": 184,
-        "w": 74,
-        "h": 16
+        "x": 235,
+        "y": 185,
+        "w": 69,
+        "h": 15
       },
       "commands": [
         {
@@ -1141,23 +1215,27 @@
         },
         {
           "op": "colors",
-          "frame_color": 0,
-          "background_color": 7
+          "frame_color": 15,
+          "background_color": 14
         },
         {
           "op": "onselect_fire",
           "func": "selectMPSettingStart"
         }
-      ]
+      ],
+      "pc_gradient_center": true,
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "matchInfo",
       "coords": {
-        "x": -8,
-        "y": 80,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 59,
+        "w": 304,
+        "h": 10
       },
       "commands": [
         {
@@ -1182,9 +1260,9 @@
       "kind": "entry",
       "name": "chatLabel",
       "coords": {
-        "x": -8,
-        "y": 93,
-        "w": 69,
+        "x": 0,
+        "y": 81,
+        "w": 60,
         "h": 12
       },
       "commands": [
@@ -1204,9 +1282,9 @@
       "kind": "entry",
       "name": "liveCastUrlBtn",
       "coords": {
-        "x": 62,
-        "y": 93,
-        "w": 99,
+        "x": 61,
+        "y": 81,
+        "w": 103,
         "h": 12
       },
       "commands": [
@@ -1225,7 +1303,7 @@
           "left": -1,
           "right": -1,
           "up": 47,
-          "down": 60
+          "down": 62
         },
         {
           "op": "onselect_fire",
@@ -1237,10 +1315,10 @@
       "kind": "entry",
       "name": "chatMsg00",
       "coords": {
-        "x": -8,
-        "y": 104,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 94,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1253,10 +1331,10 @@
       "kind": "entry",
       "name": "chatMsg01",
       "coords": {
-        "x": -8,
-        "y": 112,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 102,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1269,10 +1347,10 @@
       "kind": "entry",
       "name": "chatMsg02",
       "coords": {
-        "x": -8,
-        "y": 120,
+        "x": 0,
+        "y": 110,
         "w": 169,
-        "h": 12
+        "h": 8
       },
       "commands": [
         {
@@ -1285,10 +1363,10 @@
       "kind": "entry",
       "name": "chatMsg03",
       "coords": {
-        "x": -8,
-        "y": 128,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 118,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1301,10 +1379,10 @@
       "kind": "entry",
       "name": "chatMsg04",
       "coords": {
-        "x": -8,
-        "y": 136,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 126,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1317,10 +1395,10 @@
       "kind": "entry",
       "name": "chatMsg05",
       "coords": {
-        "x": -8,
-        "y": 144,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 134,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1333,10 +1411,10 @@
       "kind": "entry",
       "name": "chatMsg06",
       "coords": {
-        "x": -8,
-        "y": 152,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 142,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1349,10 +1427,10 @@
       "kind": "entry",
       "name": "chatMsg07",
       "coords": {
-        "x": -8,
-        "y": 160,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 150,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1365,10 +1443,10 @@
       "kind": "entry",
       "name": "chatMsg08",
       "coords": {
-        "x": -8,
-        "y": 168,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 158,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1381,10 +1459,42 @@
       "kind": "entry",
       "name": "chatMsg09",
       "coords": {
-        "x": -8,
-        "y": 176,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 166,
+        "w": 165,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x8000"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "chatMsg10",
+      "coords": {
+        "x": 0,
+        "y": 174,
+        "w": 165,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x8000"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "chatMsg11",
+      "coords": {
+        "x": 0,
+        "y": 182,
+        "w": 165,
+        "h": 8
       },
       "commands": [
         {
@@ -1397,8 +1507,8 @@
       "kind": "entry",
       "name": "scrollUp",
       "coords": {
-        "x": 152,
-        "y": 106,
+        "x": 156,
+        "y": 94,
         "w": 9,
         "h": 13
       },
@@ -1413,7 +1523,7 @@
           "left": -1,
           "right": -1,
           "up": 49,
-          "down": 61
+          "down": 63
         },
         {
           "op": "onselect_fire",
@@ -1425,8 +1535,8 @@
       "kind": "entry",
       "name": "scrollDown",
       "coords": {
-        "x": 152,
-        "y": 175,
+        "x": 156,
+        "y": 177,
         "w": 9,
         "h": 13
       },
@@ -1440,8 +1550,8 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 60,
-          "down": 62
+          "up": 62,
+          "down": 64
         },
         {
           "op": "onselect_fire",
@@ -1453,10 +1563,10 @@
       "kind": "entry",
       "name": "inputChatMsg",
       "coords": {
-        "x": -8,
-        "y": 188,
-        "w": 169,
-        "h": 12
+        "x": 0,
+        "y": 190,
+        "w": 164,
+        "h": 10
       },
       "commands": [
         {
@@ -1472,14 +1582,15 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 61,
+          "up": 63,
           "down": -1
         },
         {
           "op": "onselect_fire",
           "func": "selectInputChatMsg"
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
@@ -1501,8 +1612,8 @@
       "kind": "entry",
       "name": "switchShortPressesLabel",
       "coords": {
-        "x": -8,
-        "y": 106,
+        "x": 0,
+        "y": 94,
         "w": 120,
         "h": 12
       },
@@ -1523,9 +1634,9 @@
       "kind": "entry",
       "name": "switchShortPresses",
       "coords": {
-        "x": 113,
-        "y": 106,
-        "w": 48,
+        "x": 121,
+        "y": 94,
+        "w": 43,
         "h": 12
       },
       "commands": [
@@ -1542,14 +1653,17 @@
           "op": "onselect_fire",
           "func": "selectSwitchShortPresses"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "switchKickoffSyncLabel",
       "coords": {
-        "x": -8,
-        "y": 119,
+        "x": 0,
+        "y": 107,
         "w": 120,
         "h": 12
       },
@@ -1570,9 +1684,9 @@
       "kind": "entry",
       "name": "switchKickoffSync",
       "coords": {
-        "x": 113,
-        "y": 119,
-        "w": 48,
+        "x": 121,
+        "y": 107,
+        "w": 43,
         "h": 12
       },
       "commands": [
@@ -1589,14 +1703,17 @@
           "op": "onselect_fire",
           "func": "selectSwitchKickoffSync"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     },
     {
       "kind": "entry",
       "name": "switchCardsInjuriesLabel",
       "coords": {
-        "x": -8,
-        "y": 132,
+        "x": 0,
+        "y": 120,
         "w": 120,
         "h": 12
       },
@@ -1617,9 +1734,9 @@
       "kind": "entry",
       "name": "switchCardsInjuries",
       "coords": {
-        "x": 113,
-        "y": 132,
-        "w": 48,
+        "x": 121,
+        "y": 120,
+        "w": 43,
         "h": 12
       },
       "commands": [
@@ -1636,7 +1753,10 @@
           "op": "onselect_fire",
           "func": "selectSwitchCardsInjuries"
         }
-      ]
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     }
   ]
 }

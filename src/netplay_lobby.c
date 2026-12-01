@@ -1715,6 +1715,9 @@ static void team_check(void)
 int32_t NetplayLobby_CanStart(void)
 {
     const LobbyPlayer *host = &s_lobby.players[0], *joiner = &s_lobby.players[1];
+    if (s_fake)                         /* (SWOS_LOBBY_FAKE: no link to wait for -- both ready is enough) */
+        return s_lobby.me == 1 && s_lobby.state == LOBBY_OPEN && host->hasTeam && host->ready &&
+               joiner->known && joiner->hasTeam && joiner->ready;
     return s_lobby.me == 1 && s_lobby.state == LOBBY_OPEN &&
            !team_blocks(host) && !team_blocks(joiner) &&     /* the server has vouched for both, or is not there */
            !NetplayLobby_LegBlocked(&host->team) && !NetplayLobby_LegBlocked(&joiner->team) &&
