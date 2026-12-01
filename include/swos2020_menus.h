@@ -3,6 +3,7 @@
  *
  * EDITED BY HAND since: matchMakingMenu has two rows more than SWOS 2020's (host_08 / _09,
  * mode_08 / _09, action_08 / _09; kGS_MaxRows 10, 59 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
+ * mpGameSetupMenu has two chat rows more (chatMsg10 / 11, 72 entries).
  * Running the import again would put SWOS 2020's menu and numbers back -- over that menu's
  * and the other menus' JSON as edited here.
  *
@@ -19,7 +20,7 @@
     X(newsMenu, "swos2020/newsMenu", NewsMenu, 52) \
     X(messageMenu, "swos2020/messageMenu", MessageMenu, 11) \
     X(AboutMPMenu, "swos2020/AboutMPMenu", AboutMPMenuNS, 10) \
-    X(mpGameSetupMenu, "swos2020/mpGameSetupMenu", MpGameSetupMenu, 70) \
+    X(mpGameSetupMenu, "swos2020/mpGameSetupMenu", MpGameSetupMenu, 72) \
     X(matchMakingMenu, "swos2020/matchMakingMenu", MatchMakingMenu, 59) \
     X(openLobbyMenu, "swos2020/openLobbyMenu", OpenLobbyMenu, 9) \
     X(mpWaitingMenu, "swos2020/mpWaitingMenu", MpWaitingMenu, 7) \
@@ -779,18 +780,20 @@ enum {
     MpGameSetupMenu_chatMsg07 = 57,
     MpGameSetupMenu_chatMsg08 = 58,
     MpGameSetupMenu_chatMsg09 = 59,
-    MpGameSetupMenu_scrollUp = 60,
-    MpGameSetupMenu_scrollDown = 61,
-    MpGameSetupMenu_inputChatMsg = 62,
-    MpGameSetupMenu_dummy = 63,
-    MpGameSetupMenu_switchShortPressesLabel = 64,
-    MpGameSetupMenu_switchShortPresses = 65,
-    MpGameSetupMenu_switchKickoffSyncLabel = 66,
-    MpGameSetupMenu_switchKickoffSync = 67,
-    MpGameSetupMenu_switchCardsInjuriesLabel = 68,
-    MpGameSetupMenu_switchCardsInjuries = 69,
+    MpGameSetupMenu_chatMsg10 = 60,
+    MpGameSetupMenu_chatMsg11 = 61,
+    MpGameSetupMenu_scrollUp = 62,
+    MpGameSetupMenu_scrollDown = 63,
+    MpGameSetupMenu_inputChatMsg = 64,
+    MpGameSetupMenu_dummy = 65,
+    MpGameSetupMenu_switchShortPressesLabel = 66,
+    MpGameSetupMenu_switchShortPresses = 67,
+    MpGameSetupMenu_switchKickoffSyncLabel = 68,
+    MpGameSetupMenu_switchKickoffSync = 69,
+    MpGameSetupMenu_switchCardsInjuriesLabel = 70,
+    MpGameSetupMenu_switchCardsInjuries = 71,
 };
-#define MpGameSetupMenu_numEntries 70
+#define MpGameSetupMenu_numEntries 72
 #define MpGameSetupMenu_kGS_ADJUSTY (0)
 #define MpGameSetupMenu_kGS_MaxRows (3)
 #define MpGameSetupMenu_kGS_ButtonY0 (25)
