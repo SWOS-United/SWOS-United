@@ -772,6 +772,8 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
     snprintf(s_locText[row], sizeof s_locText[row], known ? "     %.2s" : "-", iso ? iso : "XX");
     set_entry(MpGameSetupMenu_location_01 + row, s_locText[row], 0, kPurple);
     s_stars[row] = info ? star_level(srn) : -1;
+    if (known && NetplayLobby_Fake())   /* (SWOS_LOBBY_FAKE: the widest, five full stars; or ..._STARS) */
+        s_stars[row] = (int8_t)(getenv("SWOS_LOBBY_FAKE_STARS") ? atoi(getenv("SWOS_LOBBY_FAKE_STARS")) : 9);
 
     /* the name from the left, shortened with a dot clear of the stars (SWOS 2020's shortenName) */
     snprintf(s_rowName2[row], sizeof s_rowName2[row], gone ? "-" : " %s", known ? p->name : "WAITING...");
