@@ -20,6 +20,7 @@
 #include "kit_variants.h"
 #include "player_looks.h"
 #include "save_format_json.h"
+#include "team_packs.h"
 #include "mjson.h"
 #include "game_types.h"
 #include "endian_helpers.h"
@@ -4359,6 +4360,10 @@ int DataJson_CountryHasTeamFile(int countryNum)
 {
     char team_file[128], rel[32], found[1024];
     int jlen = 0;
+#ifdef SWOS_SDL_BUILD
+    if (TeamPacks_Memory(countryNum, NULL))
+        return 1;
+#endif
     char *jj = dj_slurp_country_teams(countryNum, team_file, (int)sizeof team_file, &jlen);
     if (jj) {
         free(jj);
@@ -4376,6 +4381,20 @@ int DataJson_LoadTeamFileForCountry(int countryNum, unsigned char *teamFileBuf, 
 {
     char team_file[128];
     int jlen = 0;
+#ifdef SWOS_SDL_BUILD
+    {   /* a pack held in memory (include/team_packs.h): its records as they are */
+        int32_t held = 0;
+        const struct TeamFileEx *teams = TeamPacks_Memory(countryNum, &held);
+        if (teams) {
+            const int n = held < maxTeams ? held : maxTeams;
+            memcpy(teamFileBuf + 2, teams, (size_t)n * sizeof(TeamFileEx));
+            for (int t = 0; t < n; t++)
+                KitVariants_NormaliseTeam((struct TeamFile *)(teamFileBuf + 2 + (size_t)t * sizeof(TeamFileEx)));
+            *(unsigned short *)teamFileBuf = (unsigned short)n;
+            return n;
+        }
+    }
+#endif
     char *jj = dj_slurp_country_teams(countryNum, team_file, (int)sizeof team_file, &jlen);
     if (!jj)
         return -1;

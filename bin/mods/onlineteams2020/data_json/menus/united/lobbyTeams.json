@@ -1,0 +1,270 @@
+{
+  "name": "lobbyTeams",
+  "source": {
+    "project": "swos-2020",
+    "file": "src/mpgame.cpp (ChooseTeamsOnDraw, the lobby's layout)"
+  },
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": null,
+  "onReturn": null,
+  "onDraw": "unitedLobbyTeamsMenu_OnDraw",
+  "defaultEntry": 0,
+  "exports": {},
+  "items": [
+    {
+      "kind": "entry",
+      "name": "clubs",
+      "coords": {
+        "x": 92,
+        "y": 31,
+        "w": 120,
+        "h": 21
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": 1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "ClubTeams"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "nationals",
+      "coords": {
+        "x": 92,
+        "y": 60,
+        "w": 120,
+        "h": 21
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 0,
+          "down": 2
+        },
+        {
+          "op": "onselect_fire",
+          "func": "NationalTeams"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "original",
+      "coords": {
+        "x": 92,
+        "y": 89,
+        "w": 120,
+        "h": 21
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 1,
+          "down": 3
+        },
+        {
+          "op": "onselect_fire",
+          "func": "OriginalCustomTeams"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "online",
+      "coords": {
+        "x": 28,
+        "y": 118,
+        "w": 120,
+        "h": 21
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": 4,
+          "up": 2,
+          "down": 5
+        },
+        {
+          "op": "onselect_fire",
+          "func": "unitedLobbyOnlineTeams"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "funCup",
+      "coords": {
+        "x": 156,
+        "y": 118,
+        "w": 120,
+        "h": 21
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": 3,
+          "right": -1,
+          "up": 2,
+          "down": 5
+        },
+        {
+          "op": "onselect_fire",
+          "func": "TeamPacksTeams"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "myTeam",
+      "coords": {
+        "x": 92,
+        "y": 147,
+        "w": 120,
+        "h": 21
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 3,
+          "down": 6
+        },
+        {
+          "op": "onselect_fire",
+          "func": "unitedLobbyMyTeam"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "exit",
+      "coords": {
+        "x": 102,
+        "y": 185,
+        "w": 100,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 5,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "ExitChooseTeams"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "header",
+      "coords": {
+        "x": 0,
+        "y": 0,
+        "w": 304,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "CHOOSE YOUR TEAM"
+        },
+        {
+          "op": "colors",
+          "frame_color": 1,
+          "background_color": 7
+        }
+      ]
+    }
+  ]
+}
