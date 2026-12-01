@@ -32,11 +32,16 @@ static void web_text_field(int on)
 
 #ifdef SWOS_SDL_BUILD
 /* RAW text (InputText_SetRaw): a password's characters as typed, small letters and symbols
- * too, kept in s_raw while the field draws each as '*' -- or, shown, as the menu font can. */
+ * too, kept in s_raw while the field draws each as '*' -- or, shown, as the menu font can
+ * (shown 1: capitals) or as they are (shown 2: a field in the field font, field_font.h). */
 extern void InputSDL_RawText(int on);
 extern int  InputSDL_RawChar(void);
 static int     s_rawMode, s_rawShown;
 static uint8_t s_raw[100];
+
+/* The next InputText calls take a name's letters as small ones (a field in the field font). */
+static int s_small;
+void InputText_SetSmall(int32_t on) { s_small = on; }
 
 void InputText_SetRaw(int32_t on, int32_t shown)
 {
@@ -48,6 +53,8 @@ static uint8_t raw_face(uint8_t c)
 {
     if (!s_rawShown)
         return '*';
+    if (s_rawShown == 2)
+        return (c >= ' ' && c <= '~') ? c : '?';
     if (c >= 'a' && c <= 'z')
         return (uint8_t)(c - 'a' + 'A');
     return (c >= ' ' && c <= 'Z') ? c : '?';
@@ -368,7 +375,9 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         if (!s_rawMode) {               /* the characters typed (SDL_TEXTINPUT), A..Z, 0..9 and the extras */
             int ch;
             while ((ch = InputSDL_RawChar()) >= 0) {
-                const uint8_t c = typed_char(ch);
+                uint8_t c = typed_char(ch);
+                if (s_small && c >= 'A' && c <= 'Z')
+                    c = (uint8_t)(c - 'A' + 'a');
                 if (c && GetStringLength(_inMenuKeyboardBuffer) != maxLen) {
                     InsertCharacter(pos, c);
                     pos++;

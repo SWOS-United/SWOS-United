@@ -352,7 +352,7 @@ static int32_t s_liveCast = 1;
 /* A project with accounts (include/online_account.h: SWOS United's) asks for a PASSWORD in
  * that row instead, and checks the two at LOGIN; the server is then its own. */
 static char    s_password[33];
-static char    s_passwordShown[33];         /* what the row draws: '*'s, or the capitals */
+static char    s_passwordShown[33];         /* what the row draws: '*'s, or the characters */
 static int32_t s_showPassword;
 static int32_t s_checking;                  /* LOGIN: the account is being checked */
 static char    s_loginLine[64];             /* under the title: the prompt, or how the check went */
@@ -409,13 +409,34 @@ static void server_save(void)
  * USERNAME / PASSWORD / SHOW PASSWORD come back and the buttons lose their text,
  * and there is no onReturn to redo it in. Every assignment here is a pointer
  * store, so doing it each frame costs nothing. */
+/* The two fields are in the field font ("font": "field" in the menu's JSON), which has small
+ * letters, and take 22 characters, as a player's name has (SWOS 2020's took 21): the boxes
+ * show them whole, the widest letters apart (22 of those, their end). A user name is the
+ * same name whatever its case: it is typed, shown, kept and sent in small letters.
+ * A name or password longer than that from before stays what it is (it can only get shorter). */
+enum { kLoginChars = 22 };
+
+static void name_small(char *s)
+{
+    for (; *s; s++)
+        if (*s >= 'A' && *s <= 'Z')
+            *s = (char)(*s - 'A' + 'a');
+}
+
+static uint16_t login_cap(const char *s, size_t size)
+{
+    size_t n = strlen(s);
+    if (n < kLoginChars)
+        n = kLoginChars;
+    return (uint16_t)(n + 1 < size ? n + 1 : size);
+}
+
 static const char *password_text(void)
 {
     uint32_t i;
     for (i = 0; s_password[i] && i < sizeof s_passwordShown - 1; i++) {
-        char c = s_password[i];
-        s_passwordShown[i] = !s_showPassword ? '*' : (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') :
-                             (c >= ' ' && c <= 'Z') ? c : '?';
+        char c = s_password[i];     /* (the field font has the small letters: field_font.h) */
+        s_passwordShown[i] = !s_showPassword ? '*' : (c >= ' ' && c <= '~') ? c : '?';
     }
     s_passwordShown[i] = 0;
     return s_passwordShown;
@@ -482,6 +503,7 @@ static void login_load(void)
     s_rememberLogin = g_arcadeOpts->netplay_remember != 0;
     if (s_rememberLogin && !s_username[0])
         snprintf(s_username, sizeof s_username, "%s", g_arcadeOpts->netplay_name);
+    name_small(s_username);
 }
 
 static void login_save(void)
@@ -537,7 +559,10 @@ static void logInMenu_OnDraw(void)
 
 static void usernameInput_OnSelect(void)
 {
-    InputText(sizeof s_username, (uint8_t *)entry_at(LogInMenu_usernameInput));
+    InputText_SetSmall(1);
+    InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
+    InputText_SetSmall(0);
+    name_small(s_username);
     login_save();
 }
 
@@ -568,8 +593,8 @@ static void passwordInput_OnSelect(void)
         return;
     }
     e->fg = (uintptr_t)s_password;
-    InputText_SetRaw(1, s_showPassword);
-    InputText(sizeof s_password, (uint8_t *)e);
+    InputText_SetRaw(1, s_showPassword ? 2 : 0);
+    InputText(login_cap(s_password, sizeof s_password), (uint8_t *)e);
     InputText_SetRaw(0, 0);
     e->fg = (uintptr_t)password_text();
 }
@@ -621,7 +646,7 @@ static void logInMenuLogInContinue_OnSelect(void)
         return;
     }
     if (!s_username[0])
-        snprintf(s_username, sizeof s_username, "PLAYER");
+        snprintf(s_username, sizeof s_username, "player");
     login_save();
     login_connect();
 }
@@ -675,6 +700,7 @@ int32_t OnlineMenus_ServerLogIn(int32_t purpose, const char *as, void (*news)(vo
     login_load();
     if (s_loggedInAs[0])                /* (SWOS 2020 showed the logged-in player's name) */
         snprintf(s_username, sizeof s_username, "%s", s_loggedInAs);
+    name_small(s_username);
     s_loginLine[0] = 0;
     s_speedrunLogin = purpose;
     s_serverNews = news;
@@ -3475,6 +3501,7 @@ void OnlineMenus_SetAutoLogin(const char *name)
 {
     snprintf(s_autoLogin, sizeof s_autoLogin, "%s", (name && name[0]) ? name : "PLAYER");
     snprintf(s_username, sizeof s_username, "%s", s_autoLogin);
+    name_small(s_username);
     OnlineMenus_SetStartMenu("swos2020/matchMakingMenu");
 }
 
