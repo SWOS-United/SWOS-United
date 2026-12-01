@@ -1750,7 +1750,7 @@ static void lobby_layout(void)
     lobby_hide(MpGameSetupMenu_teamDB1);
     lobby_hide(MpGameSetupMenu_matchInfo);
     set_entry(MpGameSetupMenu_chatLabel, s_lobbyPane == LOBBY_PANE_CHAT ? "CHAT" : "SWITCHES", 0, kGreen);
-    entry_at(MpGameSetupMenu_chatLabel)->dwWidth = 69;      /* (the .mnu's runs under the button) */
+    /* (CHAT's width, 69 so it does not run under the button beside it, is the menu's JSON) */
     /* The arrows: SWOS 2020 draws its own; here, small boxes with the direction in them. */
     entry_at(MpGameSetupMenu_scrollUp)->background = ENTRY_FRAME_AND_BACK_COLOR;
     entry_at(MpGameSetupMenu_scrollDown)->background = ENTRY_FRAME_AND_BACK_COLOR;
