@@ -63,8 +63,8 @@ static int xblaPictureCamera16(int axis, int32_t *camera)
 {
     extern int32_t XblaPictureCam_Corner(int axis, int placed);
     extern uint16_t _playHighlightFlag;
-    /* (a recording played back has its camera in the file, for any style's picture: an
-     *  XBLA match's is this camera already, replay_v2.c write_head) */
+    /* (a recording played back has its camera in the file, shown by the other styles'
+     *  map: an XBLA match's .SRP holds its 320x256 camera, replay_v2.c write_head) */
     if (_gGameplayStyle != GAMEPLAY_XBLA || _playHighlightFlag != 0)
         return 0;
     if (_replayState != 0) {
