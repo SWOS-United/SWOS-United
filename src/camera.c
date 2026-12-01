@@ -56,8 +56,8 @@ extern void SetCameraCoordinates(int16_t targetX, int16_t targetY);
  * with or the renderer's soft one its `onScreen` is measured against: the first keeps its
  * fraction signed and flickered under our sub-pixel shift, the second answers a turn a
  * third of a second late. The callers map this camera onto the picture exactly as the
- * Amiga style's is. A replay places the match's camera itself: then that one, its view's
- * middle in the picture's. Returns 0 in every other style. */
+ * Amiga style's is. Returns 0 -- the caller's own camera, `_cameraX` -- in every other
+ * style and whenever something recorded is shown (below). */
 extern uint16_t _replayState;
 static int xblaPictureCamera16(int axis, int32_t *camera)
 {
@@ -67,7 +67,17 @@ static int xblaPictureCamera16(int axis, int32_t *camera)
      *  XBLA match's is this camera already, replay_v2.c write_head) */
     if (_gGameplayStyle != GAMEPLAY_XBLA || _playHighlightFlag != 0)
         return 0;
-    *camera = XblaPictureCam_Corner(axis, _replayState != 0);
+    if (_replayState != 0) {
+        /* The match's own replay of a scene: the ring holds the origin each frame was DRAWN
+         * from, and highlight.c hands `_cameraX` the camera that maps back onto exactly that
+         * (ReplaySimCameraX, Render_SimCameraYFromRender) -- by the other styles' map, which
+         * is then the one to take. The picture's camera is let go of meanwhile, to take up
+         * from the match's when play goes on. (It stood eight pixels off the recorded
+         * picture here, placed by the two views' middles.) */
+        (void)XblaPictureCam_Corner(axis, 1);
+        return 0;
+    }
+    *camera = XblaPictureCam_Corner(axis, 0);
     return 1;
 }
 
