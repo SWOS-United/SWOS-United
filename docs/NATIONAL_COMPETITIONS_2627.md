@@ -508,6 +508,12 @@ seasons (cycle steps 0 and 2) -- in the Invitation tournament's place:
   kept in the save: played, goals, points -- League A's quarter-finalists and the promoted light
   blue, the relegated red), then League A's finals (each tie's winner yellow), PREV / NEXT ROUND.
 - Test switch: `SWOS_TEST_NL_PLACE=<n>` (the coach's team n-th in its group).
+- Save and load (2026-12-01, England, `SWOS_GOLDEN_SAVE_MID` then `SWOS_GOLDEN_KEEP_RANDOM=1`): a save
+  in the middle of its 2028/29 Nations League group, and two in the 48-team World Cup 2029/30 (its
+  group stage; its knockouts), each loaded ends the season byte for byte as the run that was not
+  stopped -- the FIFA ranking included (0 differing values).
+- Golden careers: a national coach of every confederation (ENG2627-NATIONAL, MAR-, BRA-, MEX-, JPN-,
+  NZL2627-NATIONAL: five seasons each, played twice).
 
 ## Phase 3: the 48-team World Cup (plan, 2026-11-29)
 
