@@ -1,7 +1,9 @@
 # DOS gameplay (70 FPS) support
 
-> **Status (2026-11-02): implemented, with a third style, XBOX (section 9).**
-> **(2026-11-29): XBLA, the Xbox 360 game's own values, in the making (section 11).**
+> **Status (2026-11-30): XBLA, the Xbox 360 game itself, has replaced XBOX (section 11).**
+> It plays every recording of that game frame for frame and has XBOX's value 2; section 9
+> (XBOX, SWOS 2020's style 4, 2026-11-02 to 2026-11-30) is kept as the record.
+> **(2026-11-02): a third style, XBOX (section 9).**
 > **(2026-09-30): DOS implemented.** Written as the research + porting plan;
 > the plan has landed. `src/dos_gameplay.c` (`ApplyGameStyle`,
 > `DosGameplay_TargetFps`) switches the §3 constants, the formations
@@ -42,8 +44,9 @@ default 0), set via `--game-style=N` / ini `gameStyle`:
 | 3 | Amiga | 60 | experimental |
 | 4 | XBOX | 60 | XBLA tuning (DOS keeper dist + strong keeper AI) |
 
-**0 (DOS/70)** and **1 (Amiga/50)** are the two releases; **4 (XBOX/60)** is
-OpenSWOS's third style since 2026-11-02 (section 9). 2 and 3 are reference points. The style→FPS map (`render.cpp::getTargerFPS()` 4620-4640,
+**0 (DOS/70)** and **1 (Amiga/50)** are the two releases; **4 (XBOX/60)** was
+OpenSWOS's third style from 2026-11-02 (section 9) until XBLA, the Xbox 360 game's own
+rules, took its place on 2026-11-30 (section 11). 2 and 3 are reference points. The style→FPS map (`render.cpp::getTargerFPS()` 4620-4640,
 `game.cpp:8927`) is `0→70, 1→50, 2→50, 3→60, 4→60`.
 
 **For our port:** `_gDosGameplay` (`include/dos_mode.h`) selects DOS(70) vs
@@ -64,7 +67,7 @@ internal "game style" enum so 60 FPS modes can be added later.
   **Done:** the timer now runs at `1000 / Platform_ActivePacingFps()` — 70 Hz
   (~14 ms; throttle ~12 ms) when the DOS style is active. The multiplayer frame budget per mode (from
   swos-2020 `issue-list.txt`): `1000/50 = 20 ms` (Amiga), `1000/70 ≈ 14.29 ms`
-  (DOS), `1000/60 ≈ 16.67 ms` (XBOX).
+  (DOS), `1000/60 ≈ 16.67 ms` (XBLA, as XBOX before it).
 
 ## 3. The per-FPS constant table (load-bearing)
 
@@ -387,7 +390,12 @@ reads consult prev/curr + alpha). Bigger than the DOS speed_factor, but the only
 faithful path. NOTE: `.HIL`/`.RPL` replays and the arcade attract reels are
 frame-rate-tagged (§7.6) — a decoupled loop must record/replay at the logic rate.
 
-## 9. XBOX (60 FPS) — SWOS 2020's style 4 (implemented 2026-11-02)
+## 9. XBOX (60 FPS) — SWOS 2020's style 4 (2026-11-02 to 2026-11-30)
+
+> **History.** XBLA (section 11) took this style's place, value and menu entry on
+> 2026-11-30; `style = xbox` now reads as XBLA. What follows is what XBOX was, kept because
+> AMIGA60 (section 10) still uses its 60 fps column and old recordings (META flag 32 alone)
+> were made with it.
 
 `[gameplay] style = xbox` (`--gameplay=xbox`, OPTIONS -> GAMEPLAY's third value, the
 online OPEN prompt's third button). `_gGameplayStyle` (`include/dos_mode.h`) is the
@@ -440,17 +448,18 @@ swos-2020's `setGameStyleVariables` styles 3 and 2 (`options.cpp` 1707-1820):
 |---|---|---|
 | frame rate | 60 | 50 |
 | ball | the Amiga's (16, 10, its pitch table), gravity **3840** | the Amiga's, gravity **2560** |
-| player movement | x50/60, as XBOX | the Amiga's |
+| player movement | x50/60, as XBOX did | the Amiga's |
 | keeper | save distance **24**, `GS_27_22` **22**, reach **0x38000..0x70000**, the Amiga keeper's code | save distance **16**, the rest the Amiga's |
 | keeper's loose ball | -0x8000 (swos-2020's `GS_SF` is -0x8000 in its styles 1-3) | -0x8000 |
-| timers | XBOX's (clock 59, the Amiga's x1.2) | the Amiga's |
+| timers | XBOX's (clock 59, the Amiga's x1.2; section 9) | the Amiga's |
 | formations, view, the rest | the Amiga's | the Amiga's |
 | Amiga build | no (no 60 Hz tick: plays AMIGA) | yes: OPTIONS steps AMIGA -> DOS -> MOON |
 
 swos-2020's own menu cannot select MOON (`changeGameStyle` returns at once) and its online
 OPEN prompt offers PC, AMIGA and XBOX only; ours is the same online (the OPEN prompt is
 unchanged), but the direct-IP lobby plays the host's style whatever it is. The handshake's
-style byte carries 3 and 4, recordings SIMV byte 3 and META flags 64 / 128 (32 is XBOX's).
+style byte carries 3 and 4, recordings SIMV byte 3 and META flags 64 / 128 (32 + 256 is XBLA's,
+32 alone the old XBOX's).
 NETPLAY_COMPAT 13. swos-2020 refuses its SPEEDRUN challenge in MOON (`challengeGame0Extras`);
 the speedrun mod keeps its times by style, so it is not refused here.
 
@@ -458,18 +467,33 @@ the speedrun mod keeps its times by style, so it is not refused here.
 the `[tweaks] stronger_goalkeeper_ai` key (`TWEAK_STRONGER_GOALKEEPER_AI`, docs/MODS.md §4; a
 mod may switch it with `ModApi_SetTweak`). In the styles with the Amiga's keepers -- AMIGA,
 AMIGA60, MOON -- the reach table one step lower (AMIGA and MOON 0x28000.., AMIGA60 0x30000..),
-exactly swos-2020's; DOS and XBOX have no such switch there and keep theirs. Written by
+exactly swos-2020's; DOS and XBLA keep theirs (swos-2020 has no such switch for DOS and XBOX). Written by
 `ApplyGameStyle` at kick-off, so it is off online and in the rigs (`Tweaks_On`), as swos-2020
 switches it off for a multiplayer match (game.cpp 21382). The log says
 `[gameplay] stronger goalkeeper AI: ...` when it is in force.
 
-## 11. XBLA (60 FPS) -- the Xbox 360 game's own values (in the making, 2026-11-29)
+## 11. XBLA (60 FPS) -- the Xbox 360 game itself (2026-11-29; in XBOX's place since 2026-11-30)
 
-`[gameplay] style = xbla` (`--gameplay=xbla`, OPTIONS -> GAMEPLAY). `GAMEPLAY_XBLA = 5`
-(`include/dos_mode.h`). A style of its own beside XBOX, so XBOX -- ranked matches, old
-recordings -- stays as it is while this one is brought to the game frame by frame. Once it
-matches, it takes XBOX's place and name. Off line only for now: HOST MATCH does not ask for
-it, its speedruns are not sent, and a build without it cannot play it.
+`[gameplay] style = xbla` (`--gameplay=xbla`, OPTIONS -> GAMEPLAY's third value, HOST MATCH's
+third button "XBLA (60FPS)"; `xbox` is still read as its name). `GAMEPLAY_XBLA = 2`
+(`include/dos_mode.h`), the value XBOX had. It began as a style of its own beside XBOX
+(value 5) and was brought to the game frame by frame; once every recording agreed it took
+XBOX's place ("In XBOX's place" below). Where it stands now:
+
+- **Proven** against eight recordings of the Xbox 360 game (m4, m5, h2-h7: friendlies, a DIY
+  cup with extra time and penalties, a career's league match, one and two people, cards, a
+  sending-off, a penalty, the bench): every frame agrees in every compared field, the camera
+  and Rand included. The one thing that is not the game's to the last sprite is `on_screen`,
+  which in the original hangs on the machine's frame timing ("The camera").
+- **On line** with NETPLAY_COMPAT 24 ("On line"); hosted, it is a friendly for now: ranked
+  and tournament matches know the Amiga (ranking 5) and PC (13) only, and the 60 fps ranking
+  8 is not wired in `united_matches.c`.
+- **Its speedruns are not sent yet** (`mod_online_records.c` `record_style`: XBLA gives -1;
+  SWOS 2020's board for it is style 4, XBOX).
+- **The picture** is drawn through an Amiga-style camera of its own, the recordings keep the
+  game's 320x256 camera ("The picture and the recordings").
+
+The rest of this section is the record of how it was done, in order.
 
 What it is: Sensible World of Soccer on the Xbox 360 (Xbox Live Arcade, 2007), read from
 its binary (`SWOS2007.exe`: a static recompilation and Ghidra) and measured in a running
@@ -487,7 +511,8 @@ gravity. XBLA is XBOX but for these:
 | keeper reach table | **0x28000..0x60000** | 0x40000..0x78000 | the DOS table, read back in a match; SWOS 2020's "XBOX GK Values" are not in the binary |
 | formations | the **DOS** set (4-4-2, 4-3-3, Sweep) | the Amiga's | byte for byte the DOS rows in the binary |
 
-Not followed yet (the plan, in order):
+The plan as it stood on 2026-11-29 (all of it settled by the comparison below: what was the
+game's was found there, what was not did not matter to any recording):
 
 - the DOS release's other code paths (`_gDosGameplay`, style == DOS only today): the Xbox
   360 game is the DOS code, so XBLA should run them, each checked for its frame rate
@@ -822,8 +847,49 @@ Not ported: 0x82164EA8 and the tests the lines make before they draw (0x8266CDE4
 0x824A51C0, 0x824F11F4, 0x824F11E0, 0x8265A980 -- commentary options, most likely). Not
 in the recording: the camera's velocities, the shot chance tables, the user tactics, the
 options a friendly is played with (game length, season) -- the converter takes those as
-arguments. For the style itself (not the rig) still to build: the goal replay's extra
-frame, the renderer's picture for `on_screen`, and drawing a 320x256 view on our screen.
+arguments. For the style itself (not the rig) still to build then: the goal replay's extra
+frame, the renderer's picture for `on_screen`, and drawing a 320x256 view on our screen --
+all three done since (`_xblaView`, "The camera"; "The picture and the recordings").
+
+### The picture and the recordings (2026-11-30 / 2026-12-01)
+
+**The simulation's view is 320x256 in every view** (`MatchViewEnter`): in the Amiga view the
+camera ran on 336x272 before, which is another game. What is SHOWN is the chosen view, mapped
+onto the camera's range (352) as the other styles map theirs.
+
+**The picture has a camera of its own** (`move_camera.c` `g_xblaPictureCam`,
+`XblaPictureCam_Corner`; camera.c): the Amiga style's numbers -- 336x272, margins 63 / 37,
+51 / 37 / 0 at the bench as the Amiga's -- aimed at the game camera's target plus its lead,
+vertically 16..592. It is only the picture, but match state (`_xblaPicture`): the clock's
+sprite and the replay ring are placed by it. Tried and dropped, at the screen: the
+renderer's soft camera as the picture (the pitch answers about a third of a second late,
+which feels like input lag), the same four times faster (the lead makes it seasick), and the
+game camera itself (its signed fraction makes the picture shake by a pixel under the
+sub-pixel scroll). Input lag measured with `SWOS_INPUT_LATENCY=1` (`[latency]` in SWOS.log at
+the match's end, without VSync): 7.8 ms into the match and 24.3 ms to the picture,
+against the PC style's 6.5 / 20.5 -- no lag of the style's own; what was felt was VSync,
+which the `--vsync` switch had saved into SWOS.ini.
+
+**A `.SRP` and the live stream keep the game's camera, in whole pixels** (`replay_v2.c`
+`write_head`, since 2026-12-01): the 320x256 camera the match is computed with, its fraction
+cleared, as the Xbox 360 game's highlights keep it -- the original's `.HIL` holds that
+camera in whole pixels beside the point its Enhanced picture aims at. With the fraction it
+flickered (the fraction is signed and stands half a pixel to and fro, as the original's
+does); the whole pixels stand still (a new recording of m5: two steps back and forth in
+20339 frames). META says 256 for the simulated height. Every viewer maps it onto its own
+picture as for the PC style's 320x200 camera; a 320x256 view shows the original's framing,
+a wider one follows that camera's margins rather than the Amiga-style picture the match was
+played through. The picture's camera is not in the file: it would be a second track (the
+original's counterpart is its Enhanced aim point), a format change for later. Between
+2026-12-01 01:52 (ea71782a) and this, `.SRP`s held the picture's camera with height 272;
+before, the game camera with its fraction and height 256 -- swos.eu's replayer takes only
+the whole pixels of an XBLA file with height 256.
+
+**The highlights and the match's replay of a goal** keep the origin each frame was drawn
+from, in whole pixels, as in every style; played back, that origin is shown as recorded
+(camera.c: the picture's camera is let go of while `_replayState` is set). The frame after a
+goal's replay is the style's own (`_xblaView[5]`: the frame counter one further, the goal's
+camera mode over, the picture at the kick-off), whether or not United shows the replay.
 
 ## Authoritative swos-2020 files
 - `src/options.cpp` — `setGameStyleVariables()` (1563-1843, THE table),
