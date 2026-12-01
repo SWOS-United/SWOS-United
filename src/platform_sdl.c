@@ -3977,27 +3977,28 @@ void Platform_ToggleSmoothMotion(void)
     s_smooth_motion = s_smooth_motion == 0 ? 2 : s_smooth_motion == 2 ? 1 : 0;
     fprintf(stderr, "[render] smooth motion: %s%s\n",
             s_smooth_motion == 2 ? "on, the camera and the figures" : s_smooth_motion ? "on, the camera alone" : "off",
-            smooth_motion_on() || !s_smooth_motion ? "" : " (not here: Direct3D 11 with subpixel_scroll only)");
+            smooth_motion_on() || !s_smooth_motion ? "" :
+            " (not here yet: it needs the GPU presenter, subpixel_scroll, and the screen's clock -- "
+            "OpenGL and Metal have it with vsync on, after the first refreshes)");
 }
+
+/* The screen's clock is known (GpuPresent_UntilRefresh): asked once a frame, in Platform_Present
+ * -- smooth_motion_on is asked for every figure drawn. */
+static int s_smooth_clock;
 
 static int smooth_motion_on(void)
 {
-#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
-    return s_smooth_motion && s_gpu && s_subpixel_scroll;
-#else
-    return 0;
-#endif
+    return s_smooth_motion && s_gpu && s_subpixel_scroll && s_smooth_clock;
 }
 
 /* How far the picture handed over now is between the frame before the one on screen (0) and that
  * frame (1): it is on the screen at the next refresh. 0 where that is not known. */
 static int smooth_motion_alpha(double *alpha)
 {
-#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     double until, a;
     if (!smooth_motion_on() || s_cut_on || !s_smooth_frame_perf)
         return 0;
-    until = GpuNative_UntilVblank();
+    until = GpuPresent_UntilRefresh();
     if (until < 0.0)
         return 0;
     a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) /
@@ -4006,10 +4007,6 @@ static int smooth_motion_alpha(double *alpha)
      *  match paused, a menu over it -- is where the game has it: no further) */
     *alpha = a < 0.0 ? 0.0 : a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     return 1;
-#else
-    (void)alpha;
-    return 0;
-#endif
 }
 
 /* The picture's shift: the camera shown, from the camera the frame was drawn at, in its pixels. */
@@ -4077,7 +4074,6 @@ static void smooth_wait_until(Uint64 t)
  * pictures a second on a 60 Hz screen.) Returns with time left for the caller's wait. */
 static void smooth_motion_show_again(Uint64 deadline)
 {
-#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     static double leadMs = -1.0;
     static Uint64 shownFor;             /* the refresh the last picture was handed over for */
     if (leadMs < 0.0) {
@@ -4090,7 +4086,7 @@ static void smooth_motion_show_again(Uint64 deadline)
         return;
     for (int32_t i = 0; i < 8; i++) {
         const Uint64 now = SDL_GetPerformanceCounter();
-        const double until = GpuNative_UntilVblank();
+        const double until = GpuPresent_UntilRefresh();
         Uint64 refresh, at;
         if (until < 0.0)
             return;
@@ -4115,9 +4111,7 @@ static void smooth_motion_show_again(Uint64 deadline)
             return;
         smooth_wait_until(refresh + past);
     }
-#else
-    (void)deadline;
-#endif
+
 }
 
 /* Vsync, and the game paces at the screen's own rate: was this frame paced by the screen? The
@@ -4176,10 +4170,9 @@ int Platform_Present(void)
      * below) and not here as well -- where the game does not pace at the screen's own rate, and
      * the screen's refreshes are known. */
     s_smooth_deferred = 0;
-#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
-    s_smooth_deferred = smooth_motion_on() && !s_harness_turbo && GpuNative_UntilVblank() >= 0.0 &&
+    s_smooth_clock = s_smooth_motion && s_gpu && GpuPresent_UntilRefresh() >= 0.0;
+    s_smooth_deferred = smooth_motion_on() && !s_harness_turbo &&
                         !(s_vsync_enabled && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps());
-#endif
     if (!s_smooth_deferred)
         Platform_RenderFrame();
 

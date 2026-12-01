@@ -115,6 +115,105 @@ int32_t GpuPresent_Compiled(void) { return 1; }
 int32_t GpuPresent_Active(void) { return G.up; }
 int32_t GpuPresent_Vsync(void) { return G.vsync; }
 
+/* ---- The screen's clock, where the backend has none of its own (OpenGL, Metal) ----
+ * With vsync the present waits until the screen takes the frame (a free buffer: one at a refresh),
+ * so the moments it comes back are refreshes -- not every one (a present that found a free buffer
+ * at once comes back early), so a moment counts only where it lies on the beat kept so far, within
+ * a quarter refresh, and then pulls the beat a tenth of the way towards it. The beat's length: the
+ * display mode's rate, then measured over at least sixty refreshes between two such moments. */
+static struct {
+    Uint64 freq;
+    double period;                      /* a refresh, in counter ticks (0: not known) */
+    Uint64 anchor;                      /* a refresh, on the beat */
+    Uint64 spanStart;                   /* where the measuring of the length began */
+    double spanBeats;
+} C;
+
+static void clock_period_from_mode(void)
+{
+    SDL_DisplayMode dm;
+    const int d = G.window ? SDL_GetWindowDisplayIndex(G.window) : -1;
+    if (d >= 0 && SDL_GetCurrentDisplayMode(d, &dm) == 0 && dm.refresh_rate >= 20 && dm.refresh_rate <= 500)
+        C.period = (double)C.freq / (double)dm.refresh_rate;
+}
+
+static void clock_presented(void)
+{
+    Uint64 now = SDL_GetPerformanceCounter();
+    if (!G.vsync)
+        return;
+#if defined(SOKOL_METAL)
+    {
+        /* Metal says when a drawable was on the screen: that moment is a refresh exactly (the
+         * present itself comes back at once, three drawables deep). On SDL's clock: both count
+         * mach_absolute_time. */
+        static double seen;
+        const double at = GpuNative_LastPresented();
+        if (at <= 0.0 || at == seen)
+            return;
+        seen = at;
+        now = (Uint64)(at * (double)SDL_GetPerformanceFrequency());
+    }
+#endif
+    if (!C.freq) {
+        C.freq = SDL_GetPerformanceFrequency();
+        clock_period_from_mode();
+    }
+    if (C.period <= 0.0)
+        return;
+    if (!C.anchor || now < C.anchor) {
+        C.anchor = C.spanStart = now;
+        C.spanBeats = 0.0;
+        return;
+    }
+    {
+        const double since = (double)(now - C.anchor), beats = floor(since / C.period + 0.5);
+        const double off = since - beats * C.period;
+        if (beats > (double)C.freq / C.period * 2.0) {          /* (two seconds without a present: start again) */
+            C.anchor = C.spanStart = now;
+            C.spanBeats = 0.0;
+            return;
+        }
+        if (off > C.period * 0.25 || off < -C.period * 0.25)
+            return;                                             /* (came back off the beat: not a refresh) */
+        C.anchor += (Uint64)(beats * C.period + off * 0.1);
+        C.spanBeats += beats;
+        if (C.spanBeats >= 60.0) {
+            const double p = (double)(now - C.spanStart) / C.spanBeats;
+            if (p > (double)C.freq / 500.0 && p < (double)C.freq / 20.0 && p > C.period * 0.9 && p < C.period * 1.1) {
+                static double logged;
+                const double hz = (double)C.freq / p;
+                if (logged == 0.0 || hz - logged > 0.05 || logged - hz > 0.05) {
+                    fprintf(stderr, "[gpu] the screen's clock: %.3f Hz, measured\n", hz);
+                    logged = hz;
+                }
+                C.period = p;
+            }
+            C.spanStart = now;
+            C.spanBeats = 0.0;
+        }
+    }
+}
+
+double GpuPresent_UntilRefresh(void)
+{
+    if (!G.up)
+        return -1.0;
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    return GpuNative_UntilVblank();
+#else
+    if (!G.vsync || !C.anchor || C.period <= 0.0)
+        return -1.0;
+    {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double since = (double)(now - C.anchor);
+        if (since < 0.0)
+            return -since / (double)C.freq;
+        return ((floor(since / C.period) + 1.0) * C.period - since) / (double)C.freq;
+    }
+#endif
+}
+
 #include "gpu_native.h"     /* (Metal, Direct3D 11: src/sokol_impl_metal.m, src/sokol_impl_d3d11.c) */
 #if defined(GPU_NATIVE)
 #define SokolGl_Renderer GpuNative_Renderer
@@ -990,9 +1089,13 @@ void GpuPresent_End(void)
         sg_commit();
     s_committed = 0;
     GpuNative_FrameEnd();               /* (Metal: sokol presented the drawable; D3D11: Present) */
+#if !defined(SOKOL_D3D11)
+    clock_presented();                  /* (Metal: the next drawable is waited for at the next frame's start; see there) */
+#endif
 #else
     sg_commit();
     SDL_GL_SwapWindow(G.window);
+    clock_presented();
 #endif
 }
 
@@ -1005,6 +1108,7 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync) { (void)window; (void)vsy
 void    GpuPresent_Shutdown(void) {}
 int32_t GpuPresent_Active(void) { return 0; }
 int32_t GpuPresent_Vsync(void) { return 0; }
+double  GpuPresent_UntilRefresh(void) { return -1.0; }
 int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3]) { (void)f; (void)clear; return 0; }
 void    GpuPresent_End(void) {}
 void    GpuPresent_EndPass(void) {}

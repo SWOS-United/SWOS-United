@@ -29,6 +29,11 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync);
 void    GpuPresent_Shutdown(void);
 int32_t GpuPresent_Active(void);
 int32_t GpuPresent_Vsync(void);                 /* what the driver gave */
+/* The screen's clock (smooth motion): seconds until the screen's next refresh, below 0 when it is
+ * not known. Direct3D 11 reads it from the swapchain's statistics; OpenGL and Metal from when the
+ * present came back with vsync on -- it waits for a refresh there, so those moments are the
+ * screen's refreshes -- at the length of one measured, the display mode's until then. */
+double  GpuPresent_UntilRefresh(void);
 
 /* A figure in smooth motion's atlas: its cell, and where its top left is shown, in the picture's pixels. */
 enum { GPU_SPRITE_ATLAS_H = 512 };

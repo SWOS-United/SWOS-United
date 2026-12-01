@@ -47,6 +47,13 @@ void         GpuNative_LatencyOn(void);
 void         GpuNative_InputRead(void);
 #endif
 
+#if defined(SOKOL_METAL)
+/* When the last drawable reached the screen, in seconds of the host clock (CACurrentMediaTime,
+ * mach_absolute_time's -- SDL's performance counter's too); 0 when none has yet. Smooth motion's
+ * clock (src/gpu_present.c). */
+double       GpuNative_LastPresented(void);
+#endif
+
 /* A capture of the screen pass: Before while its pass is still open (0: nothing to read), then
  * sg_end_pass + sg_commit, then After -- the pixels as RGBA, top row first. */
 int32_t      GpuNative_ReadBeforeEndPass(int w, int h);
