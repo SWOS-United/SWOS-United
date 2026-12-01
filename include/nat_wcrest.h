@@ -178,6 +178,37 @@ void    NatCupq_PickList(void);
 void    NatCupq_RestoreRecord(void);
 void    NatCupq_CareerLeagueEnded(void);    /* the coach's group over */
 
+/* The UEFA Nations League (the owner's spec, phase 6), in Europe's seasons after a tournament
+ * (2026/27, 2028/29, then every 2 seasons), in the Invitation tournament's place: leagues A, B, C of
+ * 16 (4 groups of 4) and D of 6 (2 groups of 3), home and away -- the career's first edition by the
+ * ranking (1-16 A, 17-32 B, 33-48 C, the rest D), then promotion and relegation (A's 4th places
+ * down; B's winners up, 4th places down; C's winners up, its 2 worst 4th places down; D's winners
+ * up). League A's winners and runners-up: quarter-finals over two legs (1A-2B, 1B-2A, 1C-2D,
+ * 1D-2C), semi-finals and a final. The coach's group is a league (slot 0, friendlies beside it), its
+ * ties are played (slot 4); everything else simulated. */
+enum { NL_TEAMS = 54, NL_GROUPS = 14 };
+typedef struct NatNlState {
+    uint8_t  season;                        /* the edition's season (cur()); 0xFF none */
+    uint8_t  init;                          /* the leagues known (else the ranking's) */
+    uint8_t  mine;                          /* the coach's group (0-3 A, 4-7 B, 8-11 C, 12-13 D); 0xFF */
+    uint8_t  done;                          /* the groups decided (the next edition's leagues in lg) */
+    uint8_t  coachStage;                    /* League A's knockouts: 1 its quarter-final, 2 its
+                                             * semi-final, 3 its final; 0 none (or over) */
+    uint16_t lg[NL_TEAMS];                  /* A 0-15, B 16-31, C 32-47, D 48-53 */
+    uint16_t grp[NL_GROUPS][4];             /* (D's: 3, the fourth 0) */
+    uint16_t qf[8], qfWin[4], sfWin[2], winner;
+    /* the groups' final tables (done): by place -- team, played, goals for and against, points
+     * (VIEW WORLD's NATIONS LEAGUE: conti_view.c) */
+    uint16_t tabTeam[NL_GROUPS][4];
+    uint8_t  tabPl[NL_GROUPS][4], tabGf[NL_GROUPS][4], tabGa[NL_GROUPS][4], tabPts[NL_GROUPS][4];
+} NatNlState;
+extern NatNlState g_natNl;
+void    NatNl_SeasonStart(void);            /* a European coach's season (nat_comps.c) */
+int32_t NatNl_Season(void);                 /* this season the coach plays its group */
+void    NatNl_PickList(void);
+void    NatNl_RestoreRecord(void);
+void    NatNl_CareerLeagueEnded(void);
+
 void    NatRest_Reset(void);                /* a new career / a load without them */
 int32_t NatCaf_Season(void);                /* this season an African coach plays its group */
 void    NatCaf_SeasonStart(void);           /* steps 2 and 3 (nat_comps.c) */

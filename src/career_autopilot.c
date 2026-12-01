@@ -171,7 +171,7 @@ static int32_t view_world(const Menu *menu)
         return 1;
     }
     if (stage == 3) {
-        if (++waited == 2) {
+        if (++waited == 20) {               /* (the row's screen opened and drawn) */
             extern void Platform_RequestScreenshot(void);
             Platform_RequestScreenshot();
         } else if (waited == 80) {

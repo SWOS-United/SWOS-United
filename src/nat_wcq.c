@@ -607,6 +607,7 @@ void NatWcq_CareerGroupEnded(void)
 {
     NatQualRow own[WCQ_GROUP_MAX];
     NatCupq_CareerLeagueEnded();            /* (or a continental cup's qualifying group: nat_wcrest.c) */
+    NatNl_CareerLeagueEnded();              /* (or the Nations League's group) */
     NatCm_CareerLeagueEnded();              /* (or CONMEBOL's league, the coach's: below) */
     NatCaf_CareerLeagueEnded();             /* (or CAF's group: nat_wcrest.c) */
     NatCc_CareerLeagueEnded();              /* (or CONCACAF's) */

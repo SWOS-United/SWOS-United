@@ -38,6 +38,7 @@
 #include "comp_identity.h"
 #include "diy_competition.h"
 #include "text_render.h"
+#include "nat_wcrest.h"                 /* g_natNl: the Nations League's view */
 
 #include <stdio.h>
 #include <string.h>
@@ -1074,7 +1075,8 @@ static void refresh_view(void)
             left->stringFlags = (uint16_t)(0x4000 | (l->win == 1 ? 15 : 2));    /* (the club through: yellow) */
             right->stringFlags = (uint16_t)(0x8000 | (l->win == 2 ? 15 : 2));
         } else {
-            left->stringFlags = (uint16_t)(0x8000 | (l->kind != L_TABLE || !l->win ? 2 : l->win == 1 ? 13 : 14));
+            left->stringFlags = (uint16_t)(0x8000 | (l->kind != L_TABLE || !l->win ? 2 : l->win == 1 ? 13 :
+                                                     l->win == 3 ? 10 : 14));   /* (3: down -- red) */
             for (int32_t j = 0; j < 7; j++) {
                 MenuEntry *k = entry_at(base + 4 + j);
                 k->isInvisible = !l->k[j][0];
@@ -1247,11 +1249,121 @@ static void euro_summary_lines(void)
         text_line(L_TEXT, "NOTHING PLAYED YET");
 }
 
+/* ---- World 2026-27's UEFA Nations League (nat_wcrest.c): a page a league, then League A's finals ---- */
+
+static int32_t s_nl, s_nk;              /* the Nations League shown; its page (0-3 A-D, 4 the finals) */
+static void open(const char *name);
+
+static int32_t nl_new_league(uint16_t team)    /* (the next edition's: lg after the groups) */
+{
+    for (int32_t i = 0; i < NL_TEAMS; i++)
+        if (g_natNl.lg[i] == team)
+            return i < 16 ? 0 : i < 32 ? 1 : i < 48 ? 2 : 3;
+    return -1;
+}
+
+static void nl_lines(int32_t k)
+{
+    static const char *const kL[4] = { "LEAGUE A", "LEAGUE B", "LEAGUE C", "LEAGUE D" };
+    static const uint8_t kG0[4] = { 0, 4, 8, 12 }, kNG[4] = { 4, 4, 4, 2 };
+    s_nlines = 0;
+    s_top = 0;
+    {   /* (the edition's season: a season number, the career's -- its year from the season played now) */
+        extern uint16_t _currentSeasonShowing;
+        extern uint8_t _seasonPlaying;
+        const unsigned y = (unsigned)(World_SeasonYear(_seasonPlaying) - ((uint8_t)_currentSeasonShowing - g_natNl.season));
+        snprintf(s_viewHeader, sizeof s_viewHeader, "UEFA NATIONS LEAGUE %u/%02u", y, (y + 1) % 100);
+    }
+    if (k == 4) {                       /* League A's finals */
+        snprintf(s_viewSub, sizeof s_viewSub, "LEAGUE A - FINALS");
+        if (!g_natNl.done) {
+            text_line(L_TEXT, "TO BE PLAYED");
+            return;
+        }
+        static const char *const kStage[3] = { "QUARTER-FINALS", "SEMI-FINALS", "FINAL" };
+        for (int32_t st = 0; st < 3; st++) {
+            const uint16_t *pair = st == 0 ? g_natNl.qf : st == 1 ? g_natNl.qfWin : g_natNl.sfWin;
+            const uint16_t *win = st == 0 ? g_natNl.qfWin : st == 1 ? g_natNl.sfWin : &g_natNl.winner;
+            const int32_t n = st == 0 ? 4 : st == 1 ? 2 : 1;
+            keep_together(1 + n);
+            text_line(L_HEAD, kStage[st]);
+            for (int32_t i = 0; i < n; i++) {
+                const uint16_t a = pair[2 * i], b = pair[2 * i + 1], w = win[i];
+                Line *l = add(L_TIE);
+                snprintf(l->a, sizeof l->a, "%s", a ? team_name(a) : "?");
+                snprintf(l->b, sizeof l->b, "%s", "V");
+                snprintf(l->c, sizeof l->c, "%s", b ? team_name(b) : "?");
+                l->win = !w ? 0 : w == a ? 1 : 2;
+            }
+            add(L_TEXT);
+        }
+        if (g_natNl.winner)
+            text_line(L_HEAD, "WINNERS");
+        if (g_natNl.winner)
+            text_line(L_TEXT, team_name(g_natNl.winner));
+        return;
+    }
+    snprintf(s_viewSub, sizeof s_viewSub, "%s", kL[k]);
+    for (int32_t g = kG0[k]; g < kG0[k] + kNG[k]; g++) {
+        const int32_t n = g < 12 ? 4 : 3;
+        keep_together(2 + n);
+        Line *h = add(L_TABHEAD);
+        snprintf(h->a, sizeof h->a, "GROUP %d", (int)(g - kG0[k] + 1));
+        if (g_natNl.done) {
+            snprintf(h->k[0], sizeof h->k[0], "PL");
+            snprintf(h->k[4], sizeof h->k[4], "F");
+            snprintf(h->k[5], sizeof h->k[5], "A");
+            snprintf(h->k[6], sizeof h->k[6], "PTS");
+        }
+        for (int32_t i = 0; i < n; i++) {
+            const uint16_t t = g_natNl.done ? g_natNl.tabTeam[g][i] : g_natNl.grp[g][i];
+            if (!t)
+                continue;
+            Line *l = add(L_TABLE);
+            if (!g_natNl.done) {
+                snprintf(l->a, sizeof l->a, "%s", team_name(t));
+                continue;
+            }
+            snprintf(l->a, sizeof l->a, "%d %s", (int)i + 1, team_name(t));
+            put_num(l, 0, g_natNl.tabPl[g][i]);
+            put_num(l, 4, g_natNl.tabGf[g][i]);
+            put_num(l, 5, g_natNl.tabGa[g][i]);
+            put_num(l, 6, g_natNl.tabPts[g][i]);
+            {   /* (on: League A's quarter-finals, a promotion; off: a relegation) */
+                const int32_t to = nl_new_league(t);
+                l->win = (uint8_t)((k == 0 && i < 2) || (to >= 0 && to < k) ? 1 : to > k ? 3 : 0);
+            }
+        }
+        if (!g_natNl.done)
+            text_line(L_TEXT, "TO BE PLAYED");
+        add(L_TEXT);
+    }
+}
+
+void ContiView_ShowNationsLeague(void)
+{
+    s_euro = 0;
+    s_nl = 1;
+    s_nk = 0;
+    if (g_natNl.mine < NL_GROUPS)       /* (the coach's league first) */
+        s_nk = g_natNl.mine < 12 ? g_natNl.mine / 4 : 3;
+    s_vc = -1;
+    open(CONTI_ROUND_MENU_NAME);
+    s_nl = 0;
+}
+
+int32_t ContiView_NationsLeagueAvailable(void)
+{
+    return World_Current() == WORLD_2627 && g_natNl.init && g_natNl.season != 0xFF;
+}
+
 static void contiRoundMenu_OnInit(void)
 {
     int32_t c, r;
     s_ngt = s_nchunk = s_tpages = s_tpage = 0;
-    if (s_euro) {
+    if (s_nl) {
+        nl_lines(s_nk);
+    } else if (s_euro) {
         euro_stages();
         if (s_ek >= 0 && s_ek < s_nestage)
             euro_stage_lines(s_ek);
@@ -1262,7 +1374,10 @@ static void contiRoundMenu_OnInit(void)
     else
         summary_lines();
     MenuEntry *prev = entry_at(RV_prev), *next = entry_at(RV_next);
-    if (s_euro) {
+    if (s_nl) {
+        prev->isInvisible = s_nk <= 0;
+        next->isInvisible = s_nk >= 4;
+    } else if (s_euro) {
         prev->isInvisible = s_ek <= 0;
         next->isInvisible = s_ek < 0 || s_ek + 1 >= s_nestage;
     } else {
@@ -1304,6 +1419,13 @@ static void contiRoundMenu_scrollDown(void) { page(1); }
 static void other_round(int32_t dir)
 {
     int32_t c, r;
+    if (s_nl) {
+        if (s_nk + dir >= 0 && s_nk + dir <= 4) {
+            s_nk += dir;
+            contiRoundMenu_OnInit();
+        }
+        return;
+    }
     if (s_euro) {
         if (s_ek >= 0 && s_ek + dir >= 0 && s_ek + dir < s_nestage) {
             s_ek += dir;
@@ -1538,6 +1660,8 @@ int32_t ContiView_CupsOfContinent(uint8_t continent, uint8_t *out, int32_t max)
     return 0;
 }
 const char *ContiView_CupName(int32_t c) { (void)c; return ""; }
+void ContiView_ShowNationsLeague(void) {}
+int32_t ContiView_NationsLeagueAvailable(void) { return 0; }
 void ContiView_ShowCup(int32_t c) { (void)c; }
 void ContiView_Init(void) {}
 int32_t ContiView_SelfTest(void) { return 0; }

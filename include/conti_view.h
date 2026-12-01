@@ -23,6 +23,11 @@ void ContiView_ShowConfs(void);         /* CONTINENTAL CUPS */
 int32_t ContiView_CupsOfContinent(uint8_t continent, uint8_t *out, int32_t max);
 const char *ContiView_CupName(int32_t cup);
 void ContiView_ShowCup(int32_t cup);
+/* VIEW WORLD / EUROPE's UEFA NATIONS LEAGUE (World 2026-27, an edition this career has): a page a
+ * league (its groups -- to be played, or their tables, promotion and relegation marked), then League
+ * A's finals. */
+int32_t ContiView_NationsLeagueAvailable(void);
+void ContiView_ShowNationsLeague(void);
 int32_t ContiView_SelfTest(void);
 /* STAT > SUMMARY: the career club's European cup's record, a conti cup's rounds (0: none for the contest viewed) */
 int32_t ContiView_StatSummaryAvailable(void);

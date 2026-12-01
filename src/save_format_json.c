@@ -8049,6 +8049,23 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         wp_emit_u16(&out, "gold_cup_six", g_natCupq.gcSix, 6);
         json_out_emit("}", 1, &out);
     }
+    if (g_natNl.init) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d",
+                     "national_nations_league", "season", (int)g_natNl.season, "mine", (int)g_natNl.mine,
+                     "done", (int)g_natNl.done, "coach_stage", (int)g_natNl.coachStage,
+                     "winner", (int)g_natNl.winner);
+        wp_emit_u16(&out, "leagues", g_natNl.lg, NL_TEAMS);
+        wp_emit_u16(&out, "groups_teams", &g_natNl.grp[0][0], NL_GROUPS * 4);
+        wp_emit_u16(&out, "quarter_finals", g_natNl.qf, 8);
+        wp_emit_u16(&out, "qf_winners", g_natNl.qfWin, 4);
+        wp_emit_u16(&out, "sf_winners", g_natNl.sfWin, 2);
+        wp_emit_u16(&out, "table_teams", &g_natNl.tabTeam[0][0], NL_GROUPS * 4);
+        wp_emit_u8(&out, "table_played", &g_natNl.tabPl[0][0], NL_GROUPS * 4);
+        wp_emit_u8(&out, "table_for", &g_natNl.tabGf[0][0], NL_GROUPS * 4);
+        wp_emit_u8(&out, "table_against", &g_natNl.tabGa[0][0], NL_GROUPS * 4);
+        wp_emit_u8(&out, "table_points", &g_natNl.tabPts[0][0], NL_GROUPS * 4);
+        json_out_emit("}", 1, &out);
+    }
     if (g_natRestTie.state)
         mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d}", "national_rest_tie",
                      "kind", (int)g_natRestTie.kind, "stage", (int)g_natRestTie.stage,
@@ -9525,6 +9542,24 @@ static void apply_semantic_load(const char *src, int src_size)
             wp_load_u16(o, ol, "$.r4", &g_natAfc.r4[0][0], AFC_R4G * AFC_R4N);
             wp_load_u16(o, ol, "$.qualified", g_natAfc.qual, 2 * AFC_R3G + AFC_R4G);
             wp_load_u16(o, ol, "$.r5", g_natAfc.r5, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_nations_league", &o, &ol) == MJSON_TOK_OBJECT) {
+            g_natNl.init = 1;
+            if (mjson_get_long(o, ol, "$.season", &v) > 0) g_natNl.season = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.mine", &v) > 0) g_natNl.mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natNl.done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.coach_stage", &v) > 0) g_natNl.coachStage = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.winner", &v) > 0) g_natNl.winner = (uint16_t)v;
+            wp_load_u16(o, ol, "$.leagues", g_natNl.lg, NL_TEAMS);
+            wp_load_u16(o, ol, "$.groups_teams", &g_natNl.grp[0][0], NL_GROUPS * 4);
+            wp_load_u16(o, ol, "$.quarter_finals", g_natNl.qf, 8);
+            wp_load_u16(o, ol, "$.qf_winners", g_natNl.qfWin, 4);
+            wp_load_u16(o, ol, "$.sf_winners", g_natNl.sfWin, 2);
+            wp_load_u16(o, ol, "$.table_teams", &g_natNl.tabTeam[0][0], NL_GROUPS * 4);
+            wp_load_u8(o, ol, "$.table_played", &g_natNl.tabPl[0][0], NL_GROUPS * 4);
+            wp_load_u8(o, ol, "$.table_for", &g_natNl.tabGf[0][0], NL_GROUPS * 4);
+            wp_load_u8(o, ol, "$.table_against", &g_natNl.tabGa[0][0], NL_GROUPS * 4);
+            wp_load_u8(o, ol, "$.table_points", &g_natNl.tabPts[0][0], NL_GROUPS * 4);
         }
         if (mjson_find(src, src_size, "$.national_cup_qualifying", &o, &ol) == MJSON_TOK_OBJECT) {
             if (mjson_get_long(o, ol, "$.season", &v) > 0) g_natCupq.season = (uint8_t)v;

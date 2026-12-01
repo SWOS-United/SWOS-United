@@ -1832,6 +1832,7 @@ static void Rebuild_CompetitionSlotPointers(void)
         NatAfc_RestoreRecord();     /* (AFC's) */
         NatOfc_RestoreRecord();     /* (OFC's) */
         NatCupq_RestoreRecord();    /* (a continental cup's qualifying group) */
+        NatNl_RestoreRecord();      /* (the Nations League's group) */
         compTablePtr = (void **)&_careerCupPickList;
     } else {
         uint16_t tableIdx = (_selTeamNumber == 0xFFFF)

@@ -1338,6 +1338,11 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
 static void setCupPickList_Europe(uint16_t **teamListPtr)
 {
     void **src;
+    if (NatNl_Season()) {                   /* (World 2026-27: the Nations League's season -- its group and
+                                             * friendlies, nat_wcrest.c) */
+        NatNl_PickList();
+        return;
+    }
     if (NatQual_EuroSeason()) {             /* (World 2026-27's Euro season: the coach's qualifying
                                              * group, friendlies, then the Euro -- nat_qual.c; its
                                              * draw at the season's start, a load's from the save) */

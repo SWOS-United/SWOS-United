@@ -931,6 +931,8 @@ void NatComps_SeasonStart(void)
     _euroChampionshipQualTeam = 0xFFFF;     /* no host qualifies (the game does not say where) */
     _worldCupHostTeam = 0xFFFF;
     NatComps_CupSeasonStart();              /* (outside Europe: the continental cup, its season's) */
+    if (region == 80 && (NatComps_Step() == 0 || NatComps_Step() == 2))
+        NatNl_SeasonStart();                /* (Europe's after a tournament: the Nations League, nat_wcrest.c) */
     if (region == 80 && NatComps_Step() == cup_step(80)) {
         /* Euro qualifying, then the finals, in this one season (nat_qual.c): the Euro's teams once
          * the coach's group is over; without a draw (no ranking), the 24 best-ranked as before */

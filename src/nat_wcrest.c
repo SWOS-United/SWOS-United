@@ -66,18 +66,22 @@ NatOfcState g_natOfc = { 0xFF };
 
 enum { MEMO_NONE, MEMO_HALF, MEMO_IN, MEMO_OUT, MEMO_CAF_PO, MEMO_CAF_FINAL, MEMO_IC, MEMO_IC_FINAL,
        MEMO_R1_WON, MEMO_NEXT_SEASON, MEMO_AFC_R4, MEMO_AFC_R5, MEMO_OFC_R1_FINAL, MEMO_OFC_SEMI,
-       MEMO_OFC_FINAL, MEMO_CUP_IN, MEMO_CUP_OUT };
+       MEMO_OFC_FINAL, MEMO_CUP_IN, MEMO_CUP_OUT, MEMO_NL_QF, MEMO_NL_UP, MEMO_NL_DOWN, MEMO_NL_SF,
+       MEMO_NL_F, MEMO_NL_WON };
 static uint8_t s_memo;                      /* (the hub's notice: not saved) */
 enum { KIND_CAF = 1, KIND_IC = 2, KIND_CC_R1 = 3, KIND_AFC_R1 = 4, KIND_AFC_R5 = 5, KIND_OFC_R1 = 6,
-       KIND_OFC_R3 = 7, KIND_CUPQ = 8 };
-static const char *const kKindName[9] = { "", "CAF play-off", "inter-confederation play-off",
+       KIND_OFC_R3 = 7, KIND_CUPQ = 8, KIND_NL_QF = 9, KIND_NL_FIN = 10 };
+static uint8_t s_nlMemoLeague;              /* (the Nations League notice's league: not saved) */
+static const char *const kKindName[11] = { "", "CAF play-off", "inter-confederation play-off",
     "CONCACAF first round", "AFC first round", "AFC fifth round", "OFC first round", "OFC third round",
-    "cup qualifying preliminary round" };
+    "cup qualifying preliminary round", "Nations League quarter-final", "Nations League finals" };
 static int32_t two_legged(uint8_t kind)
 {
-    return kind == KIND_CC_R1 || kind == KIND_AFC_R1 || kind == KIND_AFC_R5 || kind == KIND_CUPQ;
+    return kind == KIND_CC_R1 || kind == KIND_AFC_R1 || kind == KIND_AFC_R5 || kind == KIND_CUPQ ||
+           kind == KIND_NL_QF;
 }
 static void cq_r1_decided(void);
+static void nl_after(uint8_t kind, uint8_t stage, uint16_t week);
 static void afc_r1_decided(void);
 static void afc_r5_decided(void);
 static void ofc_step(uint8_t stage, uint16_t week);
@@ -106,6 +110,9 @@ void NatRest_Reset(void)
     memset(&g_natCupq, 0, sizeof g_natCupq);
     g_natCupq.season = g_natCupq.gcSeason = 0xFF;
     g_natCupq.mine = 0xFF;
+    memset(&g_natNl, 0, sizeof g_natNl);
+    g_natNl.season = 0xFF;
+    g_natNl.mine = 0xFF;
     s_memo = MEMO_NONE;
 }
 
@@ -572,6 +579,21 @@ static int32_t tie_teams(uint16_t *a, uint16_t *b)
             x = g_natOfc.r3Semi[0];
             y = g_natOfc.r3Semi[1];
         }
+    } else if (g_natRestTie.kind == KIND_NL_QF) {
+        for (int32_t k = 0; k < 4; k++)
+            if (g_natNl.qf[2 * k] == _selTeamNumber || g_natNl.qf[2 * k + 1] == _selTeamNumber) {
+                x = g_natNl.qf[2 * k];
+                y = g_natNl.qf[2 * k + 1];
+            }
+    } else if (g_natRestTie.kind == KIND_NL_FIN) {
+        if (g_natRestTie.stage == ST_SEMI) {
+            const int32_t k = g_natNl.qfWin[2] == _selTeamNumber || g_natNl.qfWin[3] == _selTeamNumber;
+            x = g_natNl.qfWin[2 * k];
+            y = g_natNl.qfWin[2 * k + 1];
+        } else {
+            x = g_natNl.sfWin[0];
+            y = g_natNl.sfWin[1];
+        }
     } else if (g_natRestTie.kind == KIND_CUPQ) {
         const int32_t k2 = 2 * g_natCupq.ties;
         for (int32_t p = 0; p < g_natCupq.ties; p++)
@@ -606,7 +628,15 @@ static void make_tie_record(void)
     }
     if (g_natRestTie.kind == KIND_CAF)
         NatQual_MakeTie(&s_tie, (uint8_t)COMPID_natRestPlayoff, g_natRestTie.week, kCaf0, kCaf1, a, b);
-    else if (g_natRestTie.kind == KIND_CUPQ) {     /* (the cup's qualifying: its names) */
+    else if (g_natRestTie.kind == KIND_NL_QF || g_natRestTie.kind == KIND_NL_FIN) {
+        extern char *NatNl_TieName(void);
+        if (g_natRestTie.kind == KIND_NL_QF)
+            NatQual_MakeTie2(&s_tie, (uint8_t)COMPID_natRestPlayoff, g_natRestTie.week, NatNl_TieName(),
+                             NatNl_TieName(), a, b);
+        else
+            NatQual_MakeTie(&s_tie, (uint8_t)COMPID_natRestPlayoff, g_natRestTie.week, NatNl_TieName(),
+                            NatNl_TieName(), a, b);
+    } else if (g_natRestTie.kind == KIND_CUPQ) {     /* (the cup's qualifying: its names) */
         extern char *NatCupq_TieName(int32_t shortName);
         NatQual_MakeTie2(&s_tie, (uint8_t)COMPID_natRestPlayoff, g_natRestTie.week, NatCupq_TieName(0),
                          NatCupq_TieName(1), a, b);
@@ -831,7 +861,16 @@ void NatRest_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
     const uint16_t w = team2Won ? team2 : team1;
     if (g_natRestTie.kind == KIND_CC_R1)
         g_natCc.r1Win[g_natCc.r1[1] == a || g_natCc.r1[2] == a] = w;
-    else if (g_natRestTie.kind == KIND_CUPQ) {
+    else if (g_natRestTie.kind == KIND_NL_QF) {
+        for (int32_t k = 0; k < 4; k++)
+            if (g_natNl.qf[2 * k] == a || g_natNl.qf[2 * k + 1] == a)
+                g_natNl.qfWin[k] = w;
+    } else if (g_natRestTie.kind == KIND_NL_FIN) {
+        if (g_natRestTie.stage == ST_SEMI)
+            g_natNl.sfWin[g_natNl.qfWin[2] == a || g_natNl.qfWin[3] == a] = w;
+        else
+            g_natNl.winner = w;
+    } else if (g_natRestTie.kind == KIND_CUPQ) {
         for (int32_t p = 0; p < g_natCupq.ties; p++)
             if (g_natCupq.r1[p] == a || g_natCupq.r1[2 * g_natCupq.ties - 1 - p] == a)
                 g_natCupq.r1Win[p] = w;
@@ -872,7 +911,7 @@ void NatRest_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
     g_natRestTie.state = TS_PLAYED;
 #ifdef SWOS_SDL_BUILD
     fprintf(stderr, "[nat-rest] %s %s (played): %04X v %04X -> %04X\n",
-            kKindName[g_natRestTie.kind < 9 ? g_natRestTie.kind : 0], two_legged(g_natRestTie.kind) ? "tie" :
+            kKindName[g_natRestTie.kind < 11 ? g_natRestTie.kind : 0], two_legged(g_natRestTie.kind) ? "tie" :
             g_natRestTie.stage == ST_SEMI ? "semi-final" : "final", (unsigned)a,
             (unsigned)b, (unsigned)w);
 #endif
@@ -914,6 +953,10 @@ void NatRest_Step(uint16_t week)
     }
     if (kind == KIND_CUPQ) {
         cq_r1_decided();
+        return;
+    }
+    if (kind == KIND_NL_QF || kind == KIND_NL_FIN) {
+        nl_after(kind, stage, week);
         return;
     }
     if (kind == KIND_AFC_R5) {
@@ -986,6 +1029,8 @@ int32_t NatRest_RoundStringIndex(uint8_t compId)
         return 0;                                   /* ROUND 1 */
     if (g_natRestTie.kind == KIND_AFC_R5)
         return 4;                                   /* ROUND 5 */
+    if (g_natRestTie.kind == KIND_NL_QF)
+        return 6;                                   /* QUARTER-FINAL */
     return g_natRestTie.stage == ST_SEMI ? 7 : 8;   /* SEMI-FINAL, FINAL */
 }
 
@@ -1073,6 +1118,35 @@ void NatRest_ShowMemo(void)
     case MEMO_OFC_R1_FINAL: NatQual_Memo(o1A, o1B); break;
     case MEMO_OFC_SEMI:  NatQual_Memo(osA, osB); break;
     case MEMO_OFC_FINAL: NatQual_Memo(ofA, ofB); break;
+    case MEMO_NL_QF: {
+        static char a[] = "%b ARE IN THE NATIONS LEAGUE", b[] = "QUARTER-FINALS: TWO MATCHES IN MARCH.";
+        NatQual_Memo(a, b);
+        break;
+    }
+    case MEMO_NL_SF: {
+        static char a[] = "%b ARE IN THE NATIONS LEAGUE FINALS:", b[] = "A SEMI-FINAL, THEN THE FINAL.";
+        NatQual_Memo(a, b);
+        break;
+    }
+    case MEMO_NL_F: {
+        static char a[] = "%b ARE IN THE NATIONS LEAGUE FINAL:", b[] = "ONE MORE MATCH FOR THE TROPHY.";
+        NatQual_Memo(a, b);
+        break;
+    }
+    case MEMO_NL_WON: {
+        static char a[] = "CONGRATULATIONS! %b HAVE WON", b[] = "THE UEFA NATIONS LEAGUE.";
+        NatQual_Memo(a, b);
+        break;
+    }
+    case MEMO_NL_UP:
+    case MEMO_NL_DOWN: {
+        static char a[48], b[44];
+        static const char *const kL[4] = { "A", "B", "C", "D" };
+        cup_line(a, "%b ARE ", memo == MEMO_NL_UP ? "PROMOTED:" : "RELEGATED:", "");
+        cup_line(b, "LEAGUE ", kL[s_nlMemoLeague & 3], " IN THE NEXT NATIONS LEAGUE.");
+        NatQual_Memo(a, b);
+        break;
+    }
     case MEMO_CUP_IN: {
         static char ciB[40];
         cup_line(ciB, "FOR THE ", NatComps_CupShortName(g_natCupq.cup), ".");
@@ -2662,3 +2736,265 @@ char *NatCupq_TieName(int32_t shortName)
 {
     return kCqName[g_natCupq.cup <= CQ_OFC ? g_natCupq.cup : 0][shortName ? 1 : 0];
 }
+
+/* ==== the UEFA Nations League (include/nat_wcrest.h; phase 6) ==== */
+
+NatNlState g_natNl = { .season = 0xFF, .mine = 0xFF };
+
+extern uint8_t _ecQualifyingGroup1Copy[];
+static char kNlName[4][2][20] = {
+    { "NATIONS LEAGUE A", "N. LEAGUE A" }, { "NATIONS LEAGUE B", "N. LEAGUE B" },
+    { "NATIONS LEAGUE C", "N. LEAGUE C" }, { "NATIONS LEAGUE D", "N. LEAGUE D" },
+};
+static char kNl0[] = "NATIONS LEAGUE";
+
+static int32_t nl_league(int32_t g) { return g < 12 ? g / 4 : 3; }
+static int32_t nl_size(int32_t g)   { return g < 12 ? 4 : 3; }
+
+int32_t NatNl_Season(void)
+{
+    return coach_on() && team_conf(_selTeamNumber) == 0 && g_natNl.season == cur() && g_natNl.mine < NL_GROUPS;
+}
+
+static void nl_make_record(void)
+{
+    const int32_t g = g_natNl.mine, l = nl_league(g);
+    CompetitionCup *rec = (CompetitionCup *)_ecQualifyingGroup1Copy;
+    make_league(_ecQualifyingGroup1Copy, (uint8_t)COMPID_ecQualifyingGroup1, 80, g_natNl.grp[g], nl_size(g), 2,
+                l == 0 ? 2 : 1);
+    rec->name[0] = kNlName[l][0];
+    rec->name[1] = kNlName[l][1];
+}
+
+/* A league's teams best-ranked first, drawn into its groups from pots. */
+static void nl_draw(void)
+{
+    static const uint8_t kFirst[4] = { 0, 16, 32, 48 }, kN[4] = { 16, 16, 16, 6 }, kG[4] = { 4, 4, 4, 2 },
+                         kG0[4] = { 0, 4, 8, 12 };
+    memset(g_natNl.grp, 0, sizeof g_natNl.grp);
+    for (int32_t l = 0; l < 4; l++) {
+        uint16_t t[16];
+        uint8_t size[4];
+        const int32_t n = kN[l];
+        memcpy(t, &g_natNl.lg[kFirst[l]], (uint32_t)n * sizeof t[0]);
+        for (int32_t i = 1; i < n; i++)
+            for (int32_t j = i; j > 0 && ranked_above(t[j], t[j - 1]); j--) {
+                const uint16_t x = t[j];
+                t[j] = t[j - 1];
+                t[j - 1] = x;
+            }
+        draw_into(t, n, kG[l], &g_natNl.grp[kG0[l]][0], 4, size);
+    }
+}
+
+void NatNl_SeasonStart(void)
+{
+    if (!coach_on() || team_conf(_selTeamNumber) != 0)
+        return;
+    if (!g_natNl.init) {                    /* (the career's first edition: by the ranking) */
+        uint16_t t[64];
+        if (conf_teams(0, t, 64) != NL_TEAMS)
+            return;
+        memcpy(g_natNl.lg, t, sizeof g_natNl.lg);
+        g_natNl.init = 1;
+    }
+    g_natNl.season = cur();
+    g_natNl.done = 0;
+    g_natNl.coachStage = 0;
+    memset(g_natNl.qf, 0, sizeof g_natNl.qf);
+    memset(g_natNl.qfWin, 0, sizeof g_natNl.qfWin);
+    memset(g_natNl.sfWin, 0, sizeof g_natNl.sfWin);
+    g_natNl.winner = 0;
+    nl_draw();
+    g_natNl.mine = (uint8_t)group_of(&g_natNl.grp[0][0], NL_GROUPS, 4, _selTeamNumber);
+    if (g_natNl.mine < NL_GROUPS)
+        nl_make_record();
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-nl] Nations League %u/%02u: the career's team in %s, group %d\n",
+            (unsigned)World_SeasonYear(_seasonPlaying), (unsigned)((World_SeasonYear(_seasonPlaying) + 1) % 100),
+            g_natNl.mine < NL_GROUPS ? kNlName[nl_league(g_natNl.mine)][0] : "none",
+            (int)(g_natNl.mine < NL_GROUPS ? g_natNl.mine % 4 + 1 : 0));
+#endif
+}
+
+void NatNl_PickList(void)
+{
+    _careerCupPickList[0] = (void *)_ecQualifyingGroup1Copy;
+    _careerCupPickList[1] = (void *)(uintptr_t)-2;
+    _careerCupPickList[2] = (void *)_friendlyCopy;
+    _careerCupPickList[3] = (void *)(uintptr_t)-1;
+    _careerCupPickList[4] = 0;
+}
+
+void NatNl_RestoreRecord(void)
+{
+    if (NatNl_Season())
+        nl_make_record();
+}
+
+/* League A's knockouts from `from` on (0 the quarter-finals, 1 the semi-finals, 2 the final),
+ * every tie not the coach's simulated (the coach's: its winner already set). */
+static void nl_sim_ko(int32_t from)
+{
+    if (from <= 0)
+        for (int32_t k = 0; k < 4; k++)
+            if (!g_natNl.qfWin[k])
+                g_natNl.qfWin[k] = sim_two_legs((uint8_t)COMPID_natRestPlayoff, g_natNl.qf[2 * k],
+                                                g_natNl.qf[2 * k + 1], 8);
+    if (from <= 1)
+        for (int32_t k = 0; k < 2; k++)
+            if (!g_natNl.sfWin[k])
+                g_natNl.sfWin[k] = sim_neutral(g_natNl.qfWin[2 * k], g_natNl.qfWin[2 * k + 1], 4);
+    if (!g_natNl.winner)
+        g_natNl.winner = sim_neutral(g_natNl.sfWin[0], g_natNl.sfWin[1], 2);
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-nl] League A finals: %04X %04X -> %04X\n", (unsigned)g_natNl.sfWin[0],
+            (unsigned)g_natNl.sfWin[1], (unsigned)g_natNl.winner);
+#endif
+}
+
+static int32_t in_pair(const uint16_t *p, uint16_t t) { return p[0] == t || p[1] == t; }
+
+/* The groups over (r[g], the coach's read from its league): League A's quarter-finals drawn, the next
+ * edition's leagues (promotion and relegation) into lg. */
+static void nl_decide(GRow (*r)[4])
+{
+    for (int32_t g = 0; g < NL_GROUPS; g++)     /* (the tables, for VIEW WORLD) */
+        for (int32_t i = 0; i < 4; i++) {
+            const int32_t in = i < nl_size(g);
+            g_natNl.tabTeam[g][i] = in ? r[g][i].team : 0;
+            g_natNl.tabPl[g][i] = (uint8_t)(in ? r[g][i].played : 0);
+            g_natNl.tabGf[g][i] = (uint8_t)(in ? r[g][i].gf : 0);
+            g_natNl.tabGa[g][i] = (uint8_t)(in ? r[g][i].ga : 0);
+            g_natNl.tabPts[g][i] = (uint8_t)(in ? r[g][i].pts : 0);
+        }
+    uint16_t a[16], b[16], c[16], d[6], fourthC[4];
+    GRow c4[4];
+    int32_t na = 0, nb = 0, nc = 0, nd = 0;
+    static const uint8_t kQ[4][2] = { { 0, 1 }, { 1, 0 }, { 2, 3 }, { 3, 2 } };     /* 1X v 2Y */
+    for (int32_t k = 0; k < 4; k++) {
+        g_natNl.qf[2 * k] = r[kQ[k][0]][0].team;
+        g_natNl.qf[2 * k + 1] = r[kQ[k][1]][1].team;
+    }
+    for (int32_t g = 0; g < 4; g++) {       /* A: its 4th places down */
+        for (int32_t i = 0; i < 3; i++)
+            a[na++] = r[g][i].team;
+        b[nb++] = r[g][3].team;
+    }
+    for (int32_t g = 4; g < 8; g++) {       /* B: winners up, 4th places down */
+        a[na++] = r[g][0].team;
+        for (int32_t i = 1; i < 3; i++)
+            b[nb++] = r[g][i].team;
+        c[nc++] = r[g][3].team;
+    }
+    for (int32_t g = 8; g < 12; g++) {      /* C: winners up, the 2 worst 4th places down */
+        b[nb++] = r[g][0].team;
+        for (int32_t i = 1; i < 3; i++)
+            c[nc++] = r[g][i].team;
+        c4[g - 8] = r[g][3];
+    }
+    grow_sort(c4, 4);
+    for (int32_t i = 0; i < 4; i++)
+        fourthC[i] = c4[i].team;
+    c[nc++] = fourthC[0];
+    c[nc++] = fourthC[1];
+    d[nd++] = fourthC[2];
+    d[nd++] = fourthC[3];
+    for (int32_t g = 12; g < 14; g++) {     /* D: winners up */
+        c[nc++] = r[g][0].team;
+        for (int32_t i = 1; i < 3; i++)
+            d[nd++] = r[g][i].team;
+    }
+    if (na == 16 && nb == 16 && nc == 16 && nd == 6) {
+        memcpy(&g_natNl.lg[0], a, sizeof a);
+        memcpy(&g_natNl.lg[16], b, sizeof b);
+        memcpy(&g_natNl.lg[32], c, sizeof c);
+        memcpy(&g_natNl.lg[48], d, sizeof d);
+    }
+    g_natNl.done = 1;
+}
+
+/* The coach's league in the next edition: 0-3 (A-D); -1 not in it. */
+static int32_t nl_next_league(void)
+{
+    for (int32_t i = 0; i < NL_TEAMS; i++)
+        if (g_natNl.lg[i] == _selTeamNumber)
+            return i < 16 ? 0 : i < 32 ? 1 : i < 48 ? 2 : 3;
+    return -1;
+}
+
+void NatNl_CareerLeagueEnded(void)
+{
+    GRow r[NL_GROUPS][4];
+    if (!NatNl_Season() || g_natNl.done ||
+        (uint8_t)_diyCompetitionStart.base.field_2E != COMPID_ecQualifyingGroup1)
+        return;
+    const int32_t mine = g_natNl.mine, was = nl_league(mine);
+    if (!read_group(r[mine], nl_size(mine)))
+        return;
+    test_place(r[mine], nl_size(mine), "SWOS_TEST_NL_PLACE");
+    log_group(kNlName[was][0], mine % 4, 1, r[mine], nl_size(mine));
+    for (int32_t g = 0; g < NL_GROUPS; g++)
+        if (g != mine)
+            sim_group_at(g_natNl.grp[g], nl_size(g), 2, (uint8_t)COMPID_ecQualifyingGroup1, 0, r[g]);
+    nl_decide(r);
+    for (int32_t k = 0; k < 4; k++)
+        if (in_pair(&g_natNl.qf[2 * k], _selTeamNumber)) {
+            g_natNl.coachStage = 1;         /* (its quarter-final from the next step) */
+            s_memo = MEMO_NL_QF;
+            build_tie_later(KIND_NL_QF, ST_SEMI);
+            return;
+        }
+    nl_sim_ko(0);
+    {
+        const int32_t now = nl_next_league();
+        s_nlMemoLeague = (uint8_t)now;
+        s_memo = now < 0 || now == was ? MEMO_NONE : now < was ? MEMO_NL_UP : MEMO_NL_DOWN;
+    }
+}
+
+/* The coach's tie played (NatRest_Step): the next round, or the rest simulated. */
+static void nl_after(uint8_t kind, uint8_t stage, uint16_t week)
+{
+    if (kind == KIND_NL_QF) {
+        int32_t k = 0;
+        for (int32_t i = 0; i < 4; i++)
+            if (in_pair(&g_natNl.qf[2 * i], _selTeamNumber))
+                k = i;
+        for (int32_t i = 0; i < 4; i++)
+            if (i != k && !g_natNl.qfWin[i])
+                g_natNl.qfWin[i] = sim_two_legs((uint8_t)COMPID_natRestPlayoff, g_natNl.qf[2 * i],
+                                                g_natNl.qf[2 * i + 1], 8);
+        if (g_natNl.qfWin[k] == _selTeamNumber) {
+            g_natNl.coachStage = 2;
+            s_memo = MEMO_NL_SF;
+            build_tie(KIND_NL_FIN, ST_SEMI, (uint16_t)(week + 2));
+            return;
+        }
+        g_natNl.coachStage = 0;
+        nl_sim_ko(1);
+        return;
+    }
+    if (stage == ST_SEMI) {
+        const int32_t k = in_pair(&g_natNl.qfWin[2], _selTeamNumber);
+        if (!g_natNl.sfWin[1 - k])
+            g_natNl.sfWin[1 - k] = sim_neutral(g_natNl.qfWin[2 * (1 - k)], g_natNl.qfWin[2 * (1 - k) + 1], 4);
+        if (g_natNl.sfWin[k] == _selTeamNumber) {
+            g_natNl.coachStage = 3;
+            s_memo = MEMO_NL_F;
+            build_tie(KIND_NL_FIN, ST_FINAL, (uint16_t)(week + 1));
+            return;
+        }
+        g_natNl.coachStage = 0;
+        nl_sim_ko(2);
+        return;
+    }
+    g_natNl.coachStage = 0;
+    if (g_natNl.winner == _selTeamNumber)
+        s_memo = MEMO_NL_WON;
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-nl] League A final (played): won by %04X\n", (unsigned)g_natNl.winner);
+#endif
+}
+
+char *NatNl_TieName(void) { return kNl0; }

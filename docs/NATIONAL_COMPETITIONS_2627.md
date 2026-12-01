@@ -52,7 +52,7 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
    qualifying DONE, CONMEBOL's DONE (below).
 5. Qualifying, CAF / AFC / CONCACAF / OFC and the inter-confederation play-off -- DONE on this
    branch (below, 2026-11-30).
-6. Nations League.
+6. Nations League -- DONE on this branch (below, 2026-12-01).
 
 ## Phase 1: the ranking
 
@@ -477,6 +477,37 @@ saved as `national_cup_qualifying`), in the cup's own season, before its finals:
   the 24-team finals in slot 2 (semi-final); Japan forced into the preliminary round -- the tie won,
   the group won, the finals; New Zealand's OFC Cup (a direct place); Mexico's Copa (the Gold Cup's 6,
   simulated); Morocco's AFCON 2031 qualifying -- third, out, friendlies.
+
+## Phase 6: the UEFA Nations League (2026-12-01)
+
+The spec's "UEFA Nations League" (`nat_wcrest.c`, "the UEFA Nations League"; `NatNlState`, saved as
+`national_nations_league`), in Europe's seasons after a tournament -- 2026/27, 2028/29, then every 2
+seasons (cycle steps 0 and 2) -- in the Invitation tournament's place:
+
+| league | teams | groups | promotion and relegation |
+|---|---|---|---|
+| A | 16 | 4 of 4 | 4th places down to B; winners and runners-up to the quarter-finals |
+| B | 16 | 4 of 4 | winners up to A, 4th places down to C |
+| C | 16 | 4 of 4 | winners up to B, the 2 worst 4th places down to D |
+| D | 6 | 2 of 3 | winners up to C |
+
+- UEFA's 54 (Russia left out). The career's first edition by the ranking (1-16 A, 17-32 B, 33-48 C,
+  the rest D); then each edition's promotion and relegation, kept in the save. Each league drawn
+  from pots by ranking.
+- Groups home and away (6 matches, 4 in League D). The coach's group is a league (the first E.C.
+  qualifying group's copy, unused in these seasons, named NATIONS LEAGUE A..D) in slot 0 with the
+  friendlies (`NatNl_PickList`); League D's group of 3 plays as AFC round 4's (the career team never
+  rests on the last day). At its end every other group is simulated and the next edition's leagues
+  decided (`nl_decide`; the worst 4th places by points, goal difference, goals, then ranking).
+- League A's knockouts: quarter-finals 1A-2B, 1B-2A, 1C-2D, 1D-2C over two legs, semi-finals and a
+  final, single matches. The coach's ties are played in slot 4 (`KIND_NL_QF`, `KIND_NL_FIN`), the
+  rest simulated.
+- Notices: the quarter-finals, the finals, the final, the title; promoted / relegated to League X.
+- VIEW WORLD / EUROPE: a green row UEFA NATIONS LEAGUE (`ContiView_ShowNationsLeague`, conti_view.c;
+  the career has an edition) -- a page a league (its groups: TO BE PLAYED, or their final tables,
+  kept in the save: played, goals, points -- League A's quarter-finalists and the promoted light
+  blue, the relegated red), then League A's finals (each tie's winner yellow), PREV / NEXT ROUND.
+- Test switch: `SWOS_TEST_NL_PLACE=<n>` (the coach's team n-th in its group).
 
 ## Phase 3: the 48-team World Cup (plan, 2026-11-29)
 

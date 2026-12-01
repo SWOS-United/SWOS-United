@@ -3391,6 +3391,7 @@ extern const char *ModComps_RowLabel(void);     /* (src/mod_comps.c) */
 extern int32_t     ModComps_Choose(void);
 static uint8_t     k_modCompsMarker;
 #ifdef SWOS_SDL_BUILD
+static uint8_t     k_nlMarker;          /* VIEW WORLD / EUROPE's UEFA NATIONS LEAGUE row (conti_view.c) */
 static uint8_t     k_contiMarker[16];  /* VIEW WORLD's rows of a world's other confederations' cups
                                          * (conti_view.c): each cup's marker, caught as the mods' is */
 #endif
@@ -3806,6 +3807,13 @@ loc_E2D0:
             *leagueNumsOut++ = 0xFFFF;
             d1++;
         }
+        if (d7 == CN_EUROPE && ContiView_NationsLeagueAvailable() && d1 < 10) {
+            static char kNl[] = "UEFA NATIONS LEAGUE";  /* (World 2026-27: conti_view.c) */
+            *teamNamesPtr++ = (void *)kNl;
+            *leaguesPtrOut++ = (void *)&k_nlMarker;
+            *leagueNumsOut++ = 0xFFFF;
+            d1++;
+        }
     }
 #endif
     _numLeaguesInCountry = d1;
@@ -3905,6 +3913,11 @@ loc_E2D0:
         (uint8_t *)_leaguesPtrTable[_selectedLeagueIndex] >= k_contiMarker &&
         (uint8_t *)_leaguesPtrTable[_selectedLeagueIndex] < k_contiMarker + sizeof k_contiMarker) {
         ContiView_ShowCup((int32_t)((uint8_t *)_leaguesPtrTable[_selectedLeagueIndex] - k_contiMarker));
+        goto loc_E012;
+    }
+    if (_selectedTeamIndex < 0 && _selectedLeagueIndex >= 0 &&
+        (uint8_t *)_leaguesPtrTable[_selectedLeagueIndex] == &k_nlMarker) {
+        ContiView_ShowNationsLeague();
         goto loc_E012;
     }
 #endif
