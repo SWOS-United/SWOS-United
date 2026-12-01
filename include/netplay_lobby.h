@@ -95,6 +95,9 @@ typedef enum {
 void               NetplayLobby_Begin(int32_t localPlayer, const char *localName);
 void               NetplayLobby_Poll(void);
 void               NetplayLobby_End(void);
+/* SWOS_LOBBY_FAKE=<scene>: the lobby made up as it looks in that scene, for a picture of the menu
+ * with no link (the menu editor's). Nothing is sent or read. 1 if it was made up. */
+int32_t            NetplayLobby_Fake(void);
 int32_t            NetplayLobby_IsOpen(void);    /* from Begin to End: an online session */
 
 LobbyState         NetplayLobby_State(void);
