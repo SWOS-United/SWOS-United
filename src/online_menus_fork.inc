@@ -705,17 +705,8 @@ static void lobby2020_layout(void)
         entry_at(MpGameSetupMenu_location_00 + i)->isDisabled = 1;
     }
     set_entry(MpGameSetupMenu_location_00, "LOC.", 0, kGray);       /* (SWOS 2020 since its flags) */
-    /* LOC. 4 wider (room between the flag and the country), GO 4 narrower; the columns between
-     * them move along. From LOC.'s own x, so every draw puts them in the same place. */
-    for (i = 0; i < 3; i++) {
-        const int32_t L = entry_at(MpGameSetupMenu_location_00 + i)->x;
-        entry_at(MpGameSetupMenu_location_00 + i)->dwWidth = 30 + 4;
-        entry_at(MpGameSetupMenu_cPlayers_00 + i)->x = (uint16_t)(L + 32 + 4);
-        entry_at(MpGameSetupMenu_teams_00 + i)->x    = (uint16_t)(L + 140 + 4);
-        entry_at(MpGameSetupMenu_tactics_00 + i)->x  = (uint16_t)(L + 238 + 4);
-        entry_at(MpGameSetupMenu_go_00 + i)->x       = (uint16_t)(L + 284 + 4);
-        entry_at(MpGameSetupMenu_go_00 + i)->dwWidth = 36 - 4;
-    }
+    /* (Where the columns stand -- LOC. 34 wide, GO 32, the ones between moved along -- is the
+     * menu's JSON, swos2020/mpGameSetupMenu.json, not code: the menu editor draws what the game does.) */
     snprintf(s_teamDb1, sizeof s_teamDb1, "%.2s/%.2s", tag, strlen(tag) >= 4 ? tag + 2 : "");
     snprintf(s_teamDb, sizeof s_teamDb, "TEAM DB: %s", s_teamDb1);
     set_visible(MpGameSetupMenu_teamDB, 1);
@@ -724,15 +715,9 @@ static void lobby2020_layout(void)
     set_visible(MpGameSetupMenu_teamDB1, 1);
     set_entry(MpGameSetupMenu_teamDB1, s_teamDb1, 0, kGray);      /* (the world each game plays: not the lobby's) */
     /* LATENCY: right-aligned under CONNECTED, as SWOS 2020 places it (its prediction figure,
-     * latencyPercent, is not drawn here) */
-    {
-        const MenuEntry *cs = entry_at(MpGameSetupMenu_connectionStatus);
-        MenuEntry *ping = entry_at(MpGameSetupMenu_latencyPing), *label = entry_at(MpGameSetupMenu_latencyLabel);
-        ping->x = (uint16_t)(cs->x + cs->dwWidth - ping->dwWidth);
-        label->x = (uint16_t)(ping->x - label->dwWidth - 2);
-        text_flags(MpGameSetupMenu_latencyPing, kWhiteText2, 1u << 14);
-        text_flags(MpGameSetupMenu_latencyLabel, kWhiteText2, 1u << 14);
-    }
+     * latencyPercent, is not drawn here). Where both stand is the menu's JSON. */
+    text_flags(MpGameSetupMenu_latencyPing, kWhiteText2, 1u << 14);
+    text_flags(MpGameSetupMenu_latencyLabel, kWhiteText2, 1u << 14);
     /* the chat's arrows: SWOS 2020's red ones, nothing behind them */
     entry_at(MpGameSetupMenu_scrollUp)->background = entry_at(MpGameSetupMenu_scrollDown)->background = 0;
     set_text(MpGameSetupMenu_scrollUp, " ");

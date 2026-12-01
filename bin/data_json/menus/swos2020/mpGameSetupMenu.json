@@ -140,7 +140,7 @@
       "kind": "entry",
       "name": "latencyLabel",
       "coords": {
-        "x": 115,
+        "x": 207,
         "y": 12,
         "w": 64,
         "h": 15
@@ -157,7 +157,7 @@
       "kind": "entry",
       "name": "latencyPing",
       "coords": {
-        "x": 183,
+        "x": 273,
         "y": 12,
         "w": 40,
         "h": 15
@@ -193,7 +193,7 @@
       "coords": {
         "x": -8,
         "y": 25,
-        "w": 30,
+        "w": 34,
         "h": 12
       },
       "commands": [
@@ -214,7 +214,7 @@
       "coords": {
         "x": -8,
         "y": 39,
-        "w": 30,
+        "w": 34,
         "h": 12
       },
       "commands": [
@@ -235,7 +235,7 @@
       "coords": {
         "x": -8,
         "y": 53,
-        "w": 30,
+        "w": 34,
         "h": 12
       },
       "commands": [
@@ -254,7 +254,7 @@
       "kind": "entry",
       "name": "cPlayers_00",
       "coords": {
-        "x": 24,
+        "x": 28,
         "y": 25,
         "w": 106,
         "h": 12
@@ -275,7 +275,7 @@
       "kind": "entry",
       "name": "cPlayers_01",
       "coords": {
-        "x": 24,
+        "x": 28,
         "y": 39,
         "w": 106,
         "h": 12
@@ -296,7 +296,7 @@
       "kind": "entry",
       "name": "cPlayers_02",
       "coords": {
-        "x": 24,
+        "x": 28,
         "y": 53,
         "w": 106,
         "h": 12
@@ -317,7 +317,7 @@
       "kind": "entry",
       "name": "teams_00",
       "coords": {
-        "x": 132,
+        "x": 136,
         "y": 25,
         "w": 96,
         "h": 12
@@ -342,7 +342,7 @@
       "kind": "entry",
       "name": "teams_01",
       "coords": {
-        "x": 132,
+        "x": 136,
         "y": 39,
         "w": 96,
         "h": 12
@@ -367,7 +367,7 @@
       "kind": "entry",
       "name": "teams_02",
       "coords": {
-        "x": 132,
+        "x": 136,
         "y": 53,
         "w": 96,
         "h": 12
@@ -392,7 +392,7 @@
       "kind": "entry",
       "name": "tactics_00",
       "coords": {
-        "x": 230,
+        "x": 234,
         "y": 25,
         "w": 44,
         "h": 12
@@ -417,7 +417,7 @@
       "kind": "entry",
       "name": "tactics_01",
       "coords": {
-        "x": 230,
+        "x": 234,
         "y": 39,
         "w": 44,
         "h": 12
@@ -442,7 +442,7 @@
       "kind": "entry",
       "name": "tactics_02",
       "coords": {
-        "x": 230,
+        "x": 234,
         "y": 53,
         "w": 44,
         "h": 12
@@ -467,9 +467,9 @@
       "kind": "entry",
       "name": "go_00",
       "coords": {
-        "x": 276,
+        "x": 280,
         "y": 25,
-        "w": 36,
+        "w": 32,
         "h": 12
       },
       "commands": [
@@ -492,9 +492,9 @@
       "kind": "entry",
       "name": "go_01",
       "coords": {
-        "x": 276,
+        "x": 280,
         "y": 39,
-        "w": 36,
+        "w": 32,
         "h": 12
       },
       "commands": [
@@ -517,9 +517,9 @@
       "kind": "entry",
       "name": "go_02",
       "coords": {
-        "x": 276,
+        "x": 280,
         "y": 53,
-        "w": 36,
+        "w": 32,
         "h": 12
       },
       "commands": [
@@ -1184,7 +1184,7 @@
       "coords": {
         "x": -8,
         "y": 93,
-        "w": 169,
+        "w": 69,
         "h": 12
       },
       "commands": [
