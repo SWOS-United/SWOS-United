@@ -2065,10 +2065,10 @@ static __attribute__((unused)) int32_t lobby_on_screen(void)
 
 static void mpGameSetupMenu_OnInit(void)
 {
-    NetplayLobby_Fake();                /* (SWOS_LOBBY_FAKE: a made-up lobby, the menu editor's) */
+    const int32_t fake = NetplayLobby_Fake();   /* (SWOS_LOBBY_FAKE: a made-up lobby, the menu editor's) */
     Platform_SetFrameHook(lobby_frame_hook);
     NetplayLobby_SetKitsHook(my_kits);
-    s_lobbyPane  = LOBBY_PANE_CHAT;
+    s_lobbyPane  = fake && strstr(getenv("SWOS_LOBBY_FAKE"), "switches") ? LOBBY_PANE_SWITCHES : LOBBY_PANE_CHAT;
     s_chatScroll = 0;
     lobby_layout();
 
