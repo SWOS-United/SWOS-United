@@ -23,7 +23,7 @@ static const NatRankBaked kBase[211] = {
     { 82,   2, 2, 0, 180091 },   /* BRAZIL */
     { 81,  19, 1, 0, 179135 },   /* MOROCCO */
     { 80,   5, 0, 0, 179037 },   /* BELGIUM */
-    { 80,  19, 0, 0, 177406 },   /* HOLLAND */
+    { 80,  19, 0, 0, 177406 },   /* NETHERLANDS */
     { 82,   4, 2, 0, 173590 },   /* COLOMBIA */
     { 80,  17, 0, 0, 173022 },   /* GERMANY */
     { 80,  44, 0, 0, 172615 },   /* SWITZERLAND */
@@ -47,7 +47,7 @@ static const NatRankBaked kBase[211] = {
     { 84,  24, 4, 0, 156002 },   /* SOUTH KOREA */
     { 82,   6, 2, 0, 155989 },   /* PARAGUAY */
     { 81,   0, 1, 0, 155794 },   /* ALGERIA */
-    { 80,  45, 0, 0, 155622 },   /* TURKEY */
+    { 80,  45, 0, 0, 155622 },   /* TURKIYE */
     { 80,  43, 0, 0, 154905 },   /* SWEDEN */
     { 80,  37, 0, 1, 154559 },   /* RUSSIA */
     { 80,  46, 0, 0, 153059 },   /* UKRAINE */
@@ -70,7 +70,7 @@ static const NatRankBaked kBase[211] = {
     { 80,   9, 0, 0, 145142 },   /* CZECHIA */
     { 84,  22, 4, 0, 144394 },   /* SAUDI ARABIA */
     { 83,   2, 3, 0, 144000 },   /* COSTA RICA */
-    { 80,  35, 0, 0, 143939 },   /* REPUBLIC IRELAND */
+    { 80,  35, 0, 0, 143939 },   /* REP. OF IRELAND */
     { 80,  50, 0, 0, 143115 },   /* BOSNIA-HERZ. */
     { 80,  36, 0, 0, 142990 },   /* ROMANIA */
     { 81,   4, 1, 0, 142207 },   /* BURKINA FASO */
@@ -80,7 +80,7 @@ static const NatRankBaked kBase[211] = {
     { 80,  31, 0, 0, 139522 },   /* NORTHERN IRELAND */
     { 81,  30, 1, 0, 139258 },   /* TUNISIA */
     { 80,   0, 0, 0, 138842 },   /* ALBANIA */
-    { 84,  28, 4, 0, 138591 },   /* UNITED ARAB EMIS */
+    { 84,  28, 4, 0, 138591 },   /* UNITED ARAB EMIR. */
     { 83,   7, 3, 0, 137681 },   /* JAMAICA */
     { 83,   6, 3, 0, 137307 },   /* HONDURAS */
     { 81,  11, 1, 0, 136702 },   /* GHANA */
@@ -122,7 +122,7 @@ static const NatRankBaked kBase[211] = {
     { 81,  37, 1, 0, 120061 },   /* COMOROS */
     { 81,  44, 1, 0, 119169 },   /* LIBYA */
     { 81,  42, 1, 0, 118603 },   /* GAMBIA */
-    { 81,  40, 1, 0, 118452 },   /* EQUAT. GUINEA */
+    { 81,  40, 1, 0, 118452 },   /* EQUATORIAL GUINEA */
     { 81,  45, 1, 0, 118226 },   /* MADAGASCAR */
     { 80,   1, 0, 0, 118101 },   /* ARMENIA */
     { 84,  36, 4, 0, 117314 },   /* LEBANON */
@@ -137,12 +137,12 @@ static const NatRankBaked kBase[211] = {
     { 81,  43, 1, 0, 115901 },   /* GUINEA-BISSAU */
     { 84,  16, 4, 0, 115105 },   /* NORTH KOREA */
     { 81,  26, 1, 0, 115024 },   /* SUDAN */
-    { 80,  13, 0, 0, 115018 },   /* FAROE ISLES */
+    { 80,  13, 0, 0, 115018 },   /* FAROE ISLANDS */
     { 80,   3, 0, 0, 114518 },   /* AZERBAIJAN */
     { 81,  48, 1, 0, 114508 },   /* RWANDA */
     { 81,  33, 1, 0, 114392 },   /* ZIMBABWE */
     { 80,   8, 0, 0, 113797 },   /* CYPRUS */
-    { 83,  12, 3, 0, 113770 },   /* SURINAM */
+    { 83,  12, 3, 0, 113770 },   /* SURINAME */
     { 81,  47, 1, 0, 113595 },   /* NAMIBIA */
     { 81,  17, 1, 0, 112722 },   /* MALAWI */
     { 81,  24, 1, 0, 112650 },   /* SIERRA LEONE */
@@ -164,7 +164,7 @@ static const NatRankBaked kBase[211] = {
     { 81,  15, 1, 0, 106363 },   /* LESOTHO */
     { 84,  30, 4, 0, 105945 },   /* YEMEN */
     { 84,  23, 4, 0, 105709 },   /* SINGAPORE */
-    { 81,  35, 1, 0, 104966 },   /* CENTRAL AFRICA */
+    { 81,  35, 1, 0, 104966 },   /* CENTRAL AFR. REP. */
     { 85,   3, 5, 0, 103595 },   /* SOLOMON ISLANDS */
     { 84,   4, 4, 0, 103523 },   /* HONG KONG */
     { 85,   1, 5, 0, 103344 },   /* FIJI */
@@ -177,9 +177,9 @@ static const NatRankBaked kBase[211] = {
     { 85,  10, 5, 0, 100590 },   /* VANUATU */
     { 80,  29, 0, 0, 100400 },   /* MALTA */
     { 83,  23, 3, 0,  99775 },   /* CUBA */
-    { 83,  32, 3, 0,  98980 },   /* ST. LUCIA */
+    { 83,  32, 3, 0,  98980 },   /* SAINT LUCIA */
     { 83,  16, 3, 0,  98977 },   /* ANTIGUA-BARBUDA */
-    { 83,  11, 3, 0,  98133 },   /* ST. VINCENT */
+    { 83,  11, 3, 0,  98133 },   /* ST. VINCENT-GREN. */
     { 81,  27, 1, 0,  97928 },   /* ESWATINI */
     { 84,  19, 5, 0,  96914 },   /* PAPUA NEW GUINEA */
     { 83,  27, 3, 0,  96896 },   /* GRENADA */
@@ -191,7 +191,7 @@ static const NatRankBaked kBase[211] = {
     { 83,  19, 3, 0,  92772 },   /* BARBADOS */
     { 83,  29, 3, 0,  92159 },   /* MONTSERRAT */
     { 84,  33, 4, 0,  92083 },   /* CAMBODIA */
-    { 84,  27, 4, 0,  91887 },   /* TAIWAN */
+    { 84,  27, 4, 0,  91887 },   /* CHINESE TAIPEI */
     { 84,  40, 4, 0,  91454 },   /* NEPAL */
     { 84,  14, 1, 0,  90624 },   /* MAURITIUS */
     { 81,  36, 1, 0,  89685 },   /* CHAD */
@@ -208,7 +208,7 @@ static const NatRankBaked kBase[211] = {
     { 85,   4, 5, 0,  87161 },   /* AMERICAN SAMOA */
     { 84,  32, 4, 0,  87081 },   /* BHUTAN */
     { 84,  37, 4, 0,  85803 },   /* MACAU */
-    { 81,  49, 1, 0,  85510 },   /* SAO TOME */
+    { 81,  49, 1, 0,  85510 },   /* SAO TOME-PRINCIPE */
     { 81,  39, 1, 0,  85358 },   /* DJIBOUTI */
     { 84,   2, 4, 0,  84628 },   /* BRUNEI */
     { 84,  18, 4, 0,  84459 },   /* PAKISTAN */
@@ -218,9 +218,9 @@ static const NatRankBaked kBase[211] = {
     { 83,  22, 3, 0,  82500 },   /* CAYMAN ISLANDS */
     { 84,  44, 4, 0,  82316 },   /* TIMOR-LESTE */
     { 84,  34, 4, 0,  81954 },   /* GUAM */
-    { 83,  33, 3, 0,  80626 },   /* TURKS-CAICOS */
+    { 83,  33, 3, 0,  80626 },   /* TURKS-CAICOS IS. */
     { 81,  50, 1, 0,  79563 },   /* SEYCHELLES */
-    { 83,  34, 3, 0,  79475 },   /* US VIRGIN IS. */
+    { 83,  34, 3, 0,  79475 },   /* U.S. VIRGIN IS. */
     { 80,  25, 0, 0,  78316 },   /* LIECHTENSTEIN */
     { 83,  18, 3, 0,  77183 },   /* BAHAMAS */
     { 83,  21, 3, 0,  75275 },   /* BRIT. VIRGIN IS. */
@@ -240,4 +240,17 @@ int32_t NatRank_AddBakedBase(void)
 #else
     return 0;
 #endif
+}
+
+/* The nations of a national team file (80..85) in the baked base: 0 without the worlds. */
+int32_t NatRank_BakedFileTeams(uint8_t file)
+{
+    int32_t n = 0;
+#if SWOS_WORLDS
+    for (uint16_t i = 0; i < (uint16_t)(sizeof kBase / sizeof kBase[0]); i++)
+        n += kBase[i].country == file;
+#else
+    (void)file;
+#endif
+    return n;
 }

@@ -2408,10 +2408,17 @@ void Career_UpdatePlayerWeeklyWageCache(uint16_t playerIndex)
     PlayerFile *pf = (PlayerFile *)(player + 76);
     uint8_t someFlag = (uint8_t)pf->form;
 
+    /* A world club's own squad player is paid by the price he had before squad_prices.py raised it
+     * ("wage_price"): the club's wage bill -- and the team value, running costs and gate receipts
+     * made from it -- stay the import's (the owner, 2026-11-30: no bank balance may suffer). */
+    const int32_t wagePrice = SquadExtras_OwnExtraWagePrice(pf);
+    if (wagePrice >= 0 && wagePrice != (uint8_t)pf->price)
+        avgBase = _avgTeamValueBases[GetDisplayedPlayerValueAtPrice(player, (uint8_t)wagePrice) & 0xFF];
+
     if (someFlag == PLAYER_FORM_TRIALIST) {
         /* Trialist: reduce wage (default 33%) */
         avgBase = (uint16_t)((uint32_t)avgBase * _careerParams.wage_trialist_pct / 100);
-    } else if (someFlag == PLAYER_FORM_RESERVE || SquadExtras_IsOwnExtra(pf)) {
+    } else if (someFlag == PLAYER_FORM_RESERVE || wagePrice >= 0) {
         /* Youth: reduce wage (default 66%) -- and a world club's own players 17.. while they are
          * its (squad_extras.c: the Mod's xtra_wage) */
         avgBase = (uint16_t)((uint32_t)avgBase * _careerParams.wage_reserve_pct / 100);

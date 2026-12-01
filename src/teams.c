@@ -755,10 +755,16 @@ uint16_t GetDisplayedPlayerValue(uint8_t *ptr)
 
 normal_path:
     /* --- Normal path (ptr within currentTeam or careerTeam) --- */
+    return GetDisplayedPlayerValueAtPrice(ptr, (uint8_t)((PlayerFile *)(ptr + 76))->price);
+}
+
+/* GetDisplayedPlayerValue's normal path (a player of currentTeam / careerTeam: his age and form
+ * counted) at another price than his: a world club's own squad player is paid by the price he had
+ * before squad_prices.py raised it (squad_extras.c SquadExtras_OwnExtraWagePrice). */
+uint16_t GetDisplayedPlayerValueAtPrice(uint8_t *ptr, uint8_t priceByte)
+{
     {
         int16_t formFactor = GetAgeAdjustedPlayerFormFactor(ptr);
-        PlayerFile *pf = (PlayerFile *)(ptr + 76);
-        uint8_t priceByte = (uint8_t)pf->price;
         int16_t priceIndex = (int16_t)(int8_t)priceByte;  /* ext.w d0 */
         uint8_t tableVal = _avgTeamValues[priceIndex];      /* move.b (avgTeamValues + d0.w),d0 */
         /* After move.b, d0.b = tableVal, d0 high byte preserved from ext.w.

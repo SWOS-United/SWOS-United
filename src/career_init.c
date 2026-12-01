@@ -1506,6 +1506,7 @@ void InitializeNewSeason(void)
 
     /* Set up DIY competition for slot 4 */
     DIY_SelectCompetitionSlot4FromCurrentDivision();
+    NatRest_SeasonReady();          /* (a national coach's first-round tie, before the groups: nat_wcrest.c) */
 
     InitializeNewSeason_BuildTeamBudgetRankTable();
 
@@ -1826,6 +1827,9 @@ static void Rebuild_CompetitionSlotPointers(void)
             Career_RestoreCupPickListWithoutDraw();
         NatCm_RestoreRecord();      /* (CONMEBOL's league, the coach's: its record again, nat_wcq.c) */
         NatCaf_RestoreRecord();     /* (CAF's group, nat_wcrest.c) */
+        NatCc_RestoreRecord();      /* (CONCACAF's) */
+        NatAfc_RestoreRecord();     /* (AFC's) */
+        NatOfc_RestoreRecord();     /* (OFC's) */
         compTablePtr = (void **)&_careerCupPickList;
     } else {
         uint16_t tableIdx = (_selTeamNumber == 0xFFFF)

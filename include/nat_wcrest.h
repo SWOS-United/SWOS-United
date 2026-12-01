@@ -50,6 +50,92 @@ extern NatIcState g_natIc;
 typedef struct NatRestTie { uint8_t kind, stage, state, week; } NatRestTie;
 extern NatRestTie g_natRestTie;
 
+/* CONCACAF: round 1 the 4 lowest-ranked, two legs (32 v 35, 33 v 34); round 2 the other 31 and
+ * the 2 winners in 6 groups (three of 6, three of 5 -- 2026's 28 byes were 31 with no host),
+ * played once, the top 2 on; round 3 (the World Cup's season) 3 groups of 4, home and away: the
+ * winners and runners-up qualify, the 2 best thirds to the inter-confederation play-off. */
+enum { CC_R2G = 6, CC_R2MAX = 6, CC_R3G = 3, CC_R3N = 4 };
+typedef struct NatCcState {
+    uint8_t  season1, season2;              /* rounds 1-2's season, round 3's; 0xFF none */
+    uint8_t  r2Done, done, inWc;
+    uint8_t  coachR1;                       /* the coach's team plays round 1 (1 to play, 2 won, 3 lost) */
+    uint8_t  r2Mine, r3Mine;                /* the coach's group; 0xFF none */
+    uint16_t r1[4], r1Win[2];               /* ties 0 v 3, 1 v 2: the better-ranked at home first */
+    uint8_t  r2Size[CC_R2G];
+    uint16_t r2[CC_R2G][CC_R2MAX];
+    uint16_t r2Qual[2 * CC_R2G];            /* each group's 1st and 2nd */
+    uint16_t r3[CC_R3G][CC_R3N];
+    uint16_t qual[2 * CC_R3G], ic[2];
+} NatCcState;
+extern NatCcState g_natCc;
+int32_t NatCc_Season(void);                 /* this season a CONCACAF coach plays a round of it */
+void    NatCc_SeasonStart(void);            /* steps 2 and 3 */
+void    NatCc_PickList(void);
+void    NatCc_RestoreRecord(void);
+void    NatCc_CareerLeagueEnded(void);      /* the coach's group over (slot 0, or 1 after round 1) */
+/* CONCACAF's 6 and its 2 play-off teams once decided this season (n written; 0 while not). */
+int32_t NatCc_Qualified(uint16_t *six, uint16_t *two);
+/* InitializeNewSeason's end: a coach's first-round tie put in slot 4, before the groups. */
+void    NatRest_SeasonReady(void);
+/* A league over in slot 1 or 2 (career_teams.c): a qualifying group played there. */
+void    NatRest_SideLeagueEnded(void);
+
+/* AFC (the owner's spec): round 1 ranks 27-46, two legs (27 v 46 ...), 10 on; round 2 the 26 others
+ * and the 10 in 9 groups of 4, home and away, the top 2 on (18) -- both in the qualifying season;
+ * the World Cup's season: round 3 3 groups of 6, home and away, the top 2 qualify (6), the 3rd and
+ * 4th to round 4: 2 groups of 3 at one venue, played once, the winners qualify (2), the runners-up
+ * to round 5: two legs, the winner to the inter-confederation play-off. A coach's groups are
+ * leagues (round 4's in slot 2, beside the friendlies), its two-legged ties in slot 4. */
+enum { AFC_R1 = 20, AFC_R2G = 9, AFC_R2N = 4, AFC_R3G = 3, AFC_R3N = 6, AFC_R4G = 2, AFC_R4N = 3 };
+typedef struct NatAfcState {
+    uint8_t  season1, season2;              /* rounds 1-2's season, rounds 3-5's; 0xFF none */
+    uint8_t  r2Done, done, inWc;
+    uint8_t  coachR1;                       /* the coach's team in round 1: 1 to play, 2 won, 3 lost */
+    uint8_t  r2Mine, r3Mine, r4Mine;        /* the coach's group; 0xFF none */
+    uint8_t  stage2;                        /* the coach's World Cup season: 0 round 3, 1 round 4 in
+                                             * slot 2, 2 round 5 to play, 3 over */
+    uint8_t  r4Week;                        /* round 4's first week (its record's) */
+    uint16_t r1[AFC_R1], r1Win[AFC_R1 / 2]; /* ties i v 19-i */
+    uint16_t r2[AFC_R2G][AFC_R2N];
+    uint16_t r2Qual[2 * AFC_R2G];
+    uint16_t r3[AFC_R3G][AFC_R3N];
+    uint16_t r4[AFC_R4G][AFC_R4N];
+    uint16_t qual[2 * AFC_R3G + AFC_R4G];   /* round 3's 6, then round 4's 2 */
+    uint16_t r5[2], ic;                     /* round 5's two; its winner (0: to play) */
+} NatAfcState;
+extern NatAfcState g_natAfc;
+int32_t NatAfc_Season(void);                /* this season an AFC coach plays a round of it */
+void    NatAfc_SeasonStart(void);           /* steps 2 and 3 */
+void    NatAfc_PickList(void);
+void    NatAfc_RestoreRecord(void);
+void    NatAfc_CareerLeagueEnded(void);     /* the coach's group over (slot 0, 1 or 2) */
+int32_t NatAfc_Qualified(uint16_t *eight, uint16_t *icTeam);
+
+/* OFC, all in the World Cup's season: round 1 the 4 lowest-ranked, semi-finals and a final at one
+ * venue, the winner on; round 2 the 7 others and it, 2 groups of 4 at one venue, played once, the
+ * top 2 on; round 3 semi-finals (1A v 2B, 1B v 2A) and a final at one venue: the winner qualifies,
+ * the runner-up to the inter-confederation play-off. A coach's group is a league, its single
+ * matches in slot 4. */
+enum { OFC_R2G = 2, OFC_R2N = 4 };
+typedef struct NatOfcState {
+    uint8_t  season;                        /* 0xFF none */
+    uint8_t  done, inWc;
+    uint8_t  coachR1;                       /* 1 to play, 2 won, 3 lost */
+    uint8_t  r2Mine;                        /* 0xFF none */
+    uint8_t  r2Done;
+    uint16_t r1[4], r1Semi[2], r1Win;       /* semi-finals 0 v 3, 1 v 2 (0: to play) */
+    uint16_t r2[OFC_R2G][OFC_R2N];
+    uint16_t r3[4], r3Semi[2];              /* 1A, 2B, 1B, 2A: semi-finals 0 v 1, 2 v 3 */
+    uint16_t qual, ic;
+} NatOfcState;
+extern NatOfcState g_natOfc;
+int32_t NatOfc_Season(void);
+void    NatOfc_SeasonStart(void);           /* step 3 */
+void    NatOfc_PickList(void);
+void    NatOfc_RestoreRecord(void);
+void    NatOfc_CareerLeagueEnded(void);
+int32_t NatOfc_Qualified(uint16_t *one, uint16_t *icTeam);
+
 void    NatRest_Reset(void);                /* a new career / a load without them */
 int32_t NatCaf_Season(void);                /* this season an African coach plays its group */
 void    NatCaf_SeasonStart(void);           /* steps 2 and 3 (nat_comps.c) */

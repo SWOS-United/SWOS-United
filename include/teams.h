@@ -31,6 +31,7 @@ uint16_t GetAveragePlayerPriceInSelectedTeams(void);
 /* ---- Player display value utilities ---- */
 uint16_t GetPlayerRandomNum(PlayerFile *playerFile);
 uint16_t GetDisplayedPlayerValue(uint8_t *ptr);
+uint16_t GetDisplayedPlayerValueAtPrice(uint8_t *ptr, uint8_t price);
 void InitPlayerValueDisplayStruct(uint8_t *playerEntry, uint8_t *dst);
 
 /* ---- Value snapping utilities ---- */

@@ -1744,7 +1744,20 @@ typedef struct Menu_JobOffers
   MenuMark markWideCoords4;
   MenuEntry_Wide_TextNoPtrOnly entry16;
   MenuMark markByteCoords5;
-  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry17;   /* NEXT PAGE (OpenSWOS: job_offers_capacity > 5) */
+  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry17;   /* NEXT PAGE (OpenSWOS: job_offers_capacity > 5; hidden
+                                                         * since the arrows, 2026-11-30) */
+  MenuCoords8 entry18_rc;                               /* SWOS United: the red up arrow, the offers scrolled */
+  MenuCmd_Nav entry18_nav;                              /*  one up (more than 5 of them: job_offers.c) */
+  MenuCmd_Colors entry18_colors;
+  MenuCmd_SpriteFg entry18_sprite;
+  MenuCmd_OnSelect entry18_onSelect;
+  MenuCommand entry18_end;
+  MenuCoords8 entry19_rc;                               /* SWOS United: the red down arrow, one down */
+  MenuCmd_Nav entry19_nav;
+  MenuCmd_Colors entry19_colors;
+  MenuCmd_SpriteFg entry19_sprite;
+  MenuCmd_OnSelect entry19_onSelect;
+  MenuCommand entry19_end;
   MenuMark markEndMenu;
 } Menu_JobOffers;
 #pragma pack(pop)

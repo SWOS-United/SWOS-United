@@ -84,11 +84,16 @@ int32_t  NatQual_RowsLeft(void);                            /* calendar rows aft
 uint16_t NatQual_Week(void);                                /* the calendar's week now */
 /* A finals record put in the season's third slot (the pick list: the caller's, first). */
 void     NatQual_IntoSeason(uint8_t *rec);
+/* A record into slot 1 or 2 mid-season, the slot's earlier rows retired (kept by name). */
+void     NatQual_IntoSlot(uint8_t *rec, uint16_t slot);
 /* A memo from the president, alone: two lines (%b the coach's team). */
 void     NatQual_Memo(char *l1, char *l2);
 /* A single tie's record (one match, extra time, penalties), home first; and it put in slot 4. */
 void     NatQual_MakeTie(CompetitionCup *rec, uint8_t compId, uint16_t week, char *name0,
                          char *name1, uint16_t home, uint16_t away);
 void     NatQual_PutTie(CompetitionCup *rec, uint16_t home, uint16_t away);
+/* The same over two legs (weeks week and week + 2). */
+void     NatQual_MakeTie2(CompetitionCup *rec, uint8_t compId, uint16_t week, char *name0, char *name1,
+                          uint16_t home, uint16_t away);
 
 #endif

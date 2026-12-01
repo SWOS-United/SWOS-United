@@ -249,14 +249,17 @@ static int32_t rank_index(uint16_t team)
  * qualifying where decided, else its best-ranked left. */
 static void wc_field(int32_t *pick, int32_t *np, uint8_t *taken, uint16_t *ic, uint8_t *icConf, int32_t *nIc)
 {
-    uint16_t fixed[6][WCQ_UEFA], po[6];
+    uint16_t fixed[6][WCQ_UEFA], po[6][2];
     int32_t nf[6];
     int32_t n = 0, k6 = 0;
     memset(nf, 0, sizeof nf);
     memset(po, 0, sizeof po);
     nf[0] = NatWcq_Qualified(fixed[0]);
-    nf[2] = NatCm_Qualified(fixed[2], &po[2]);
-    nf[1] = NatCaf_Qualified(fixed[1], &po[1]);
+    nf[2] = NatCm_Qualified(fixed[2], &po[2][0]);
+    nf[1] = NatCaf_Qualified(fixed[1], &po[1][0]);
+    nf[3] = NatCc_Qualified(fixed[3], po[3]);
+    nf[4] = NatAfc_Qualified(fixed[4], &po[4][0]);
+    nf[5] = NatOfc_Qualified(fixed[5], &po[5][0]);
     memset(taken, 0, NATRANK_MAX);
     for (int32_t c = 0; c < 6; c++) {
         if (nf[c]) {
@@ -284,7 +287,7 @@ static void wc_field(int32_t *pick, int32_t *np, uint8_t *taken, uint16_t *ic, u
         for (int32_t k = 0; k < kWcPlayoff[c]; k++) {
             int32_t b;
             if (nf[c])
-                b = po[c] ? rank_index(po[c]) : -1;
+                b = po[c][k] ? rank_index(po[c][k]) : -1;
             else {
                 b = best_of(c, taken);
                 if (b >= 0)
@@ -617,6 +620,8 @@ void NatComps_SeasonStart(void)
     if (NatComps_Step() == 2) {             /* (CONMEBOL's league and CAF's groups, first half) */
         NatCm_SeasonStart();
         NatCaf_SeasonStart();
+        NatCc_SeasonStart();
+        NatAfc_SeasonStart();
     }
     if (NatComps_Step() == 3) {
         /* UEFA's qualifying in this season and CONMEBOL's second half (nat_wcq.c): the coach's group
@@ -625,8 +630,12 @@ void NatComps_SeasonStart(void)
         _qualifyingStage1PendingFlag0 = 0;
         NatCm_SeasonStart();
         NatCaf_SeasonStart();
+        NatCc_SeasonStart();
+        NatAfc_SeasonStart();
+        NatOfc_SeasonStart();
         NatWcq_DrawUefa();
-        if (!NatWcq_Season() && !NatCm_Season() && !NatCaf_Season())
+        if (!NatWcq_Season() && !NatCm_Season() && !NatCaf_Season() && !NatCc_Season() && !NatAfc_Season() &&
+            !NatOfc_Season())
             _qualifyingStage1PendingFlag0 = (uint16_t)NatComps_FillWorldCup();
     }
 #ifdef SWOS_SDL_BUILD
@@ -634,4 +643,35 @@ void NatComps_SeasonStart(void)
             (unsigned)World_SeasonYear(_seasonPlaying), (unsigned)((World_SeasonYear(_seasonPlaying) + 1) % 100),
             (int)NatComps_Step(), (unsigned)NatComps_SeasonFlags(), (unsigned)_selTeamNumber);
 #endif
+}
+
+/* ---- national job offers (the owner, 2026-11-30) ----
+ *
+ * In World 2026-27 every national team offers jobs whose nation has a squad in the clubs' database:
+ * at least 4 goalkeepers and 30 outfield players of its nationality. The list is fixed
+ * (src/nat_job_nations.c, written by scripts/worldgen/national_jobs.py: rerun it when the teams
+ * change); those nations are the career intro's nationalities too. */
+
+extern const uint8_t g_natJobNations[];
+extern const int32_t g_natJobNationsCount;
+
+int32_t NatComps_NationalityEligible(uint8_t nat)
+{
+    if (nat == 0xFF)
+        return 0;
+    for (int32_t i = 0; i < g_natJobNationsCount; i++)
+        if (g_natJobNations[i] == nat)
+            return 1;
+    return 0;
+}
+
+int32_t NatComps_TeamEligible(uint16_t team)
+{
+    extern uint8_t _nationalTeams[];
+    extern uint16_t _numNationalTeams;
+    const NationalTeamRecord *r = (const NationalTeamRecord *)_nationalTeams;
+    for (uint16_t i = 0; i < _numNationalTeams; i++, r++)
+        if (PACK_BE_U16(r->countryNumber, r->teamOrdinal) == team)
+            return NatComps_NationalityEligible(r->nationalityCode);
+    return 0;
 }

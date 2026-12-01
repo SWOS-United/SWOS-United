@@ -234,6 +234,8 @@
     "JobOffersExit",
     "JobOffersFinish",
     "JobOffersInit",
+    "JobOffersArrowDown",
+    "JobOffersArrowUp",
     "JobOffersMenu",
     "JobOffersMenuRetired",
     "JobOffersNextPage",

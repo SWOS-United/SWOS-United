@@ -1256,9 +1256,22 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
                                   uint16_t **teamListPtr)
 {
     void **src = worldCupFriendly;
+    if (NatCc_Season()) {                   /* (World 2026-27: a CONCACAF coach's World Cup qualifying
+                                             * round: nat_wcrest.c) */
+        NatCc_PickList();
+        return;
+    }
     if (NatCaf_Season()) {                  /* (World 2026-27: an African coach's World Cup qualifying
                                              * group: nat_wcrest.c) */
         NatCaf_PickList();
+        return;
+    }
+    if (NatAfc_Season()) {                  /* (an AFC coach's round: nat_wcrest.c) */
+        NatAfc_PickList();
+        return;
+    }
+    if (NatOfc_Season()) {                  /* (an OFC coach's) */
+        NatOfc_PickList();
         return;
     }
     if (NatCm_Season()) {                   /* (World 2026-27: a South American coach's World Cup

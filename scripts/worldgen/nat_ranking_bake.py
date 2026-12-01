@@ -65,6 +65,19 @@ int32_t NatRank_AddBakedBase(void)
     return 0;
 #endif
 }
+
+/* The nations of a national team file (80..85) in the baked base: 0 without the worlds. */
+int32_t NatRank_BakedFileTeams(uint8_t file)
+{
+    int32_t n = 0;
+#if SWOS_WORLDS
+    for (uint16_t i = 0; i < (uint16_t)(sizeof kBase / sizeof kBase[0]); i++)
+        n += kBase[i].country == file;
+#else
+    (void)file;
+#endif
+    return n;
+}
 """ % (doc.get("date", "?"), len(rows), "\n".join(rows))
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(body)

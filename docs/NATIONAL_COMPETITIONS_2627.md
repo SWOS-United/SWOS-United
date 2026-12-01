@@ -50,7 +50,8 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
 4. Qualifying, UEFA and CONMEBOL (simulated for everyone, only the coach's stage played -- the
    pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying DONE, UEFA's World Cup
    qualifying DONE, CONMEBOL's DONE (below).
-5. Qualifying, CAF / AFC / CONCACAF / OFC and the inter-confederation play-off.
+5. Qualifying, CAF / AFC / CONCACAF / OFC and the inter-confederation play-off -- DONE on this
+   branch (below, 2026-11-30).
 6. Nations League.
 
 ## Phase 1: the ranking
@@ -237,6 +238,35 @@ ranking among the six until phase 5).
   Cup played; 7th -- through the play-off, the memo as above. A European coach's career meanwhile
   had CONMEBOL simulated over both seasons, and the World Cup both confederations' qualifiers.
 
+## National job offers and the manager's nationality (2026-11-30, the owner)
+
+In World 2026-27 every national team offers career jobs whose nation has a squad among the clubs a
+manager can choose: **at least 4 goalkeepers and 30 outfield players** of its nationality in the
+clubs of a division of their country's league (not the continental cups' guest clubs, the reserve
+pools, a club past its league's divisions -- `Team_IsOutsideLeague`'s rule). The list is fixed:
+`src/nat_job_nations.c`, written by `scripts/worldgen/national_jobs.py --write` -- **rerun it when the
+world's teams change**. Today: 94 nations among 2,003 selectable clubs.
+
+- Those nations are the career intro's nationalities (`career_nationalities`, menus.c), by their
+  three letters, OTHER last (the picker's counter is no longer a byte: the list can pass 127).
+- Offers from the first season: the original's gates -- nothing before the 4th season, then only
+  in the seasons its masks name (`IsTeamCodeOkForNationalSelector` / `IsPlayerOkForNationalSelector`)
+  -- are skipped in World 2026-27; a national offer is drawn from every national record, not the
+  first `job_offer_pick` only (job_offers.c); the reputation window stays (a national team's skill
+  against the manager's reputation, as the original). How often a national team is tried is the
+  original's (about 1 offer roll in 12). 96/97 and Europe 1984-85 keep the original's rules.
+
+## FIFA's three-letter codes (2026-11-30, the owner)
+
+World 2026-27 shows FIFA's code for each of its 211 nations wherever a nationality is shown (squads,
+transfers, the career intro, ...): `src/nat_fifa_codes.c`, written by `scripts/worldgen/fifa_codes.py
+--write` from the national records and the FIFA ranking, puts them into `_shortCountryNames` when the
+world is installed (`World_InstallBaked`, before the world's tables are kept for MULTIPLAYER). 47
+change (HOL -> NED, JAP -> JPN, ROM -> ROU, SAF -> RSA, ...; three pairs swap: China/Chile CHN/CHI,
+Nigeria/Niger NGA/NIG, Iraq IRQ). 96/97 and Europe 1984-85 keep the game's. Nationality 59 keeps BAH
+(96/97's), the same as Bahamas' now: no nation or player of World 2026-27 has it. The online player
+rankings (united_rankings.c, the site's users) keep their own codes.
+
 ## Phase 5: qualifying -- CAF and the inter-confederation play-off (2026-11-30)
 
 `src/nat_wcrest.c` / `include/nat_wcrest.h` (`NatCaf_*`, `NatIc_*`, `NatRest_*`).
@@ -271,8 +301,44 @@ ranking among the six until phase 5).
   halves of its group played, second, the CAF semi-final played (lost), the rest simulated, the World
   Cup drawn; Brazil 7th in CONMEBOL: a seed of the inter-confederation play-off, its final played
   and won, the World Cup joined; a save with that final to play, loaded: played, qualified.
-- Still to come: CONCACAF, AFC and OFC (until then by ranking: their direct places and their
-  play-off teams).
+- **CONCACAF** (`NatCc_*`): round 1 the 4 lowest-ranked, two legs (32 v 35, 33 v 34) in slot 4 at
+  weeks 62/64; round 2 the other 31 and the 2 winners in 6 groups, played once, the top 2 on (the
+  qualifying season); round 3 (the World Cup's season) 3 groups of 4, home and away: winners and
+  runners-up qualify, the 2 best thirds to the inter-confederation play-off. A coach whose round 1 is
+  won plays the group in slot 1 beside the friendlies. Saved: `national_concacaf`. Test switches:
+  `SWOS_TEST_CC_R1=1` (the coach's team into round 1), `SWOS_TEST_CC_PLACE=<n>`.
+- **AFC** (`NatAfc_*`, 2026-11-30): round 1 ranks 27-46, two legs (27 v 46 ...), in slot 4 at weeks
+  62/64; round 2 the 26 others and the 10 winners in 9 groups of 4 (4 pots of 9), home and away, the
+  top 2 on -- both in the qualifying season. The World Cup's season: round 3 the 18 in 3 groups of 6
+  (6 pots of 3), home and away, the top 2 qualify; the 3rd and 4th drawn into round 4 (pots of 2),
+  2 groups of 3 at one venue, played once: the winners qualify, the runners-up play round 5, two
+  legs, its winner to the inter-confederation play-off. A coach's group is a league in slot 0 (or
+  slot 1 after round 1); round 4's group of 3 goes into **slot 2** beside the friendlies, from the
+  week after round 3 (its record in the OCEANIA qualification copy, which an AFC coach never uses);
+  rounds 1 and 5 are slot 4 ties. A league of 3 is allowed now (`FixtureRounds_Real`: the original's
+  3-team table is already one match a day). Saved: `national_afc`. Test switches: `SWOS_TEST_AFC_R1=1`,
+  `SWOS_TEST_AFC_R2=<n>`, `SWOS_TEST_AFC_PLACE=<n>` (round 3), `SWOS_TEST_AFC_R4=<n>`.
+- **OFC** (`NatOfc_*`, 2026-11-30), all in the World Cup's season: round 1 the 4 lowest-ranked,
+  semi-finals and a final at one venue (slot 4, single matches); round 2 the 7 others and the winner,
+  2 groups of 4 at one venue, played once, the top 2 on; round 3 semi-finals (1A v 2B, 1B v 2A) and a
+  final at one venue: the winner qualifies, the runner-up to the inter-confederation play-off.
+  Saved: `national_ofc`. Test switches: `SWOS_TEST_OFC_R1=1`, `SWOS_TEST_OFC_PLACE=<n>`.
+- **A slot changed only at a calendar step.** A tie or a league decided when a group ends in slot 1
+  or 2 is put in at the next calendar step (`NatRest_Step`: a pending tie, `TS_PENDING`; AFC's
+  round 4, `stage2` 4), never inside the competition's own processing: `NatQual_IntoSlot` from there
+  brought the ended league's last match back ("duplicate team fixture") and lost the new one.
+- **The OCEANIA CUP** (2027/28) is still 96/97's record until phase 2 gives the OFC Nations Cup its
+  format: a league of the whole Oceania file, sized for 96/97's 4. With the world's 11 it panicked
+  (0x8885) as an OFC coach's 2027/28 began; it is now sized to the file (`fit_oceania_cup`,
+  world_cups.c, after the competitions' JSON; `NatRank_BakedFileTeams`).
+- Checked 2026-11-30 (autopilot careers, `SWOS_TEST_NATIONAL_JOB=1`): Japan
+  (`SWOS_TEST_NATIONALITY=5409`, a Kashiwa Reysol career) -- round 2 played; round 3 played, third;
+  round 4's group of 3 played in slot 2, second; round 5 played and won; the inter-confederation
+  semi-final and final played and won; the World Cup joined. Saves inside round 4 and between round
+  5's legs, loaded: played on. New Zealand (5502, Auckland City) -- round 1's semi-final played and
+  lost, the rest simulated; and, from round 2 (first), round 3's semi-final and final played and
+  won, the World Cup joined. Every confederation's qualifiers in each World Cup (UEFA 16, CAF 9, AFC
+  8, CONCACAF 6, CONMEBOL 6, OFC 1, the play-off's 2).
 
 ## Phase 3: the 48-team World Cup (plan, 2026-11-29)
 

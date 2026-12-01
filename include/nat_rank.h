@@ -39,6 +39,7 @@ void     NatRank_Reset(void);          /* a new career / a save without it: from
 void     NatRank_ClearBase(void);      /* the world's data, as loaded (DataJson_LoadNationalRanking) */
 void     NatRank_AddBase(uint16_t team, int32_t points, uint8_t conf, uint8_t banned);
 int32_t  NatRank_AddBakedBase(void);    /* nat_rank_base.c (generated): the teams added, 0 without the worlds */
+int32_t  NatRank_BakedFileTeams(uint8_t file);   /* nat_rank_base.c: the nations of a national file */
 int32_t  NatRank_Ensure(void);         /* the career's ranking ready; 0 when not in World 2026-27 */
 void     NatRank_RestoreEntry(uint16_t team, int32_t points);  /* a save's (conf/banned from the base) */
 

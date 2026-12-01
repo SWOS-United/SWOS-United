@@ -49,7 +49,12 @@ int32_t NatComps_FillEuroWith(const uint16_t *teams, int32_t n);
 /* The inter-confederation play-off's six (CAF, CONMEBOL, CONCACAF x2, AFC, OFC): from qualifying
  * where decided, else by ranking; their confederations in conf. n written. */
 int32_t NatComps_IcField(uint16_t *six, uint8_t *conf);
-int32_t NatComps_FillWorldCup(void);     /* (UEFA's and CONMEBOL's from qualifying once decided:
+int32_t NatComps_FillWorldCup(void);
+/* National jobs (World 2026-27): a nation with a squad in the clubs' database -- 4 goalkeepers
+ * and 30 outfield players of its nationality -- offers them, from the first season; its
+ * nationality is a career manager's to choose. */
+int32_t NatComps_NationalityEligible(uint8_t nat);
+int32_t NatComps_TeamEligible(uint16_t team);     /* (UEFA's and CONMEBOL's from qualifying once decided:
                                          *  nat_wcq.c) */
 
 /* The 48-team World Cup's knockout bracket: at the group stage's end (after the engine's merit order:

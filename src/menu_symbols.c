@@ -237,6 +237,8 @@ extern void ImportTacticsSelectTactics(void);
 extern void ImportTeamsMenu(void);
 extern void JmpShowHighlights(void);
 extern void JobOffersAfterDrawCommon(void);
+extern void JobOffersArrowDown(void);
+extern void JobOffersArrowUp(void);
 extern void JobOffersCommon(void);
 extern void JobOffersExit(void);
 extern void JobOffersFinish(void);
@@ -961,6 +963,8 @@ const MenuSymbol _menuSymbols[] = {
     { "ImportTeamsMenu", (void*)ImportTeamsMenu, SYM_FUNC },
     { "JmpShowHighlights", (void*)JmpShowHighlights, SYM_FUNC },
     { "JobOffersAfterDrawCommon", (void*)JobOffersAfterDrawCommon, SYM_FUNC },
+    { "JobOffersArrowDown", (void*)JobOffersArrowDown, SYM_FUNC },
+    { "JobOffersArrowUp", (void*)JobOffersArrowUp, SYM_FUNC },
     { "JobOffersCommon", (void*)JobOffersCommon, SYM_FUNC },
     { "JobOffersExit", (void*)JobOffersExit, SYM_FUNC },
     { "JobOffersFinish", (void*)JobOffersFinish, SYM_FUNC },

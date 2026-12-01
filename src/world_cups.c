@@ -333,9 +333,26 @@ static Competition **own_table(uint8_t country)
     return t;
 }
 
+/* The OCEANIA CUP is still 96/97's record in World 2026-27 (the OFC Nations Cup's own format is
+ * phase 2, docs/NATIONAL_COMPETITIONS_2627.md): a league of the whole Oceania file, sized for
+ * 96/97's 4 -- the world's file holds 11, which panicked (0x8885) as an OFC coach's 2027/28 began.
+ * Sized to the file here, after the competitions' JSON (which writes the record again); the region's
+ * records are kept and put back for 96/97 by world_switch.c. */
+static void fit_oceania_cup(void)
+{
+#if SWOS_WORLDS
+    extern CompetitionCup _oceaniaCup;
+    extern int32_t NatRank_BakedFileTeams(uint8_t file);
+    const int32_t n = NatRank_BakedFileTeams(85);
+    if (World_Current() == WORLD_2627 && n >= 2 && n <= 32)
+        _oceaniaCup.header.roundStringBase = (int8_t)n;
+#endif
+}
+
 void WorldCups_Install(void)
 {
     int32_t count = 0;
+    fit_oceania_cup();
     const WorldCup *cups = World_Cups(&count);
     for (int32_t i = 0; i < count; i++) {
         Competition **tbl = own_table(cups[i].country);

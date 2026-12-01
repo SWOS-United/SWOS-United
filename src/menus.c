@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "transfer_window.h"
 #include "career_teams.h"   /* RetiredRows_Name */
 #include "team_colors.h"
 #include "squad_extras.h"
@@ -56,6 +57,7 @@
 #include "string_utils.h"
 #include "text_render.h"
 #include "nat_qual.h"    /* NatQual_ShowMemo: the Euro qualifying's notice at the hub */
+#include "nat_comps.h"   /* NatComps_NationalityEligible: World 2026-27's career nationalities */
 #include "nat_wcq.h"     /* NatWcq_ShowMemo: the World Cup qualifying's */
 #include "cal_label.h"   /* CareerGameListCommon: a long competition name fitted */
 #include "edit_tactics.h"
@@ -5473,15 +5475,48 @@ extern uint8_t  _nationalityOrdinalsArray[];
  * (include/national_teams.h), OTHER still last; a world's own adds the SWOS 96/97 Mod's four
  * before OTHER (careerworld.py MENU_NATS: East Germany 153, the USSR 154, West Germany 155,
  * Yugoslavia 37 -- a coach can be one), each once. */
+extern uint8_t  _shortCountryNames[];
 static const uint8_t *career_nationalities(int32_t *count)
 {
-    static uint8_t world[NATIONALITIES_MAX + 4];
+    static uint8_t world[256];
     int32_t n = 0;
     while (n < (int32_t)NATIONALITIES_MAX - 1 && _nationalityOrdinalsArray[n] != 0xFF)
         n++;                                    /* (the nationalities before OTHER: 63 the original's) */
     if (World_Current() == WORLD_9697) {
         *count = n + 1;
         return _nationalityOrdinalsArray;
+    }
+    if (NatComps_On()) {
+        /* World 2026-27 (the owner, 2026-11-30): every nation with a squad in the clubs' database --
+         * the ones whose national team offers jobs (nat_comps.c) -- by their three letters, OTHER
+         * last */
+        extern uint8_t _nationalTeams[];
+        extern uint16_t _numNationalTeams;
+        const NationalTeamRecord *r = (const NationalTeamRecord *)_nationalTeams;
+        int32_t w = 0;
+        for (uint16_t i = 0; i < _numNationalTeams && w < (int32_t)sizeof world - 1; i++, r++) {
+            const uint8_t nat = r->nationalityCode;
+            int32_t dup = 0;
+            if (nat == 0xFF || !NatComps_NationalityEligible(nat))
+                continue;
+            for (int32_t k = 0; k < w; k++)
+                dup |= world[k] == nat;
+            if (!dup)
+                world[w++] = nat;
+        }
+        for (int32_t i = 1; i < w; i++)         /* (by name: the three letters as one number) */
+            for (int32_t j = i; j > 0; j--) {
+                const uint8_t *x0 = _shortCountryNames + world[j] * 3, *y0 = _shortCountryNames + world[j - 1] * 3;
+                if (((uint32_t)x0[0] << 16 | (uint32_t)x0[1] << 8 | x0[2]) >=
+                    ((uint32_t)y0[0] << 16 | (uint32_t)y0[1] << 8 | y0[2]))
+                    break;
+                const uint8_t x = world[j];
+                world[j] = world[j - 1];
+                world[j - 1] = x;
+            }
+        world[w++] = 0xFF;
+        *count = w;
+        return world;
     }
     static const uint8_t modNats[4] = { 153, 154, 155, 37 };
     int32_t w = 0;
@@ -5795,14 +5830,14 @@ __attribute__((used, externally_visible))
 void ChangeNationality(MenuEntry *entry)
 {
     uint16_t ctrl = _controlMask;
-    int8_t ord;
+    int16_t ord;                    /* (World 2026-27's list is longer than 127: not a byte) */
     int32_t count;
     const uint8_t *table = career_nationalities(&count);
 
     /* Right or Down → increment */
     if (ctrl == 0x81 || ctrl == 0x101)
     {
-        ord = (int8_t)_nationalityOrdinal;
+        ord = (int16_t)_nationalityOrdinal;
         ord++;
         if (ord >= count)
             ord = 0;
@@ -5810,10 +5845,10 @@ void ChangeNationality(MenuEntry *entry)
     /* Left or Up → decrement */
     else if (ctrl == 0x41 || ctrl == 0x201)
     {
-        ord = (int8_t)_nationalityOrdinal;
+        ord = (int16_t)_nationalityOrdinal;
         ord--;
         if (ord < 0)
-            ord = (int8_t)(count - 1);
+            ord = (int16_t)(count - 1);
     }
     else
     {
@@ -5822,7 +5857,7 @@ void ChangeNationality(MenuEntry *entry)
 
     _nationalityOrdinal = (uint8_t)ord;
     {
-        int16_t idx = (int16_t)(int8_t)ord;  /* ext.w d0 */
+        int16_t idx = ord;
         _plNationality = table[idx];
     }
     SetNationalityField();
@@ -8009,6 +8044,51 @@ __attribute__((used, externally_visible))
  * _gameListArray. */
 static uint8_t s_calLabel[14][32];
 
+/* World 2026-27's transfer windows on the fixture list (transfer_window.c): the previous row's
+ * calendar key, the line this row has above it (1 TRANSFER WINDOW OPEN, green; 2 TRANSFER
+ * DEADLINE DAY, red) -- drawn in entry 33, which every row hides and draws anyway. */
+static int32_t s_twPrevKey;
+static uint8_t s_twMark;
+static uint16_t s_twY;
+
+/* The line itself, centred across the fixture list's box (entry 18), in the rows' font, after the
+ * row's own entries: entry 33 is not free -- it is the template's 15th row, drawn with this
+ * callback. */
+static void tw_draw_line(void)
+{
+    static char kOpens[] = "TRANSFER WINDOW OPEN", kDeadline[] = "TRANSFER DEADLINE DAY";
+    extern void *_charTables[];
+    extern uint16_t DrawMenuTextCentered(uint16_t x, uint16_t y, uint16_t color, uint8_t *text,
+                                         uint8_t *charsTable);
+    if (!s_twMark)
+        return;
+    const uint16_t flags = _menuEntries[35].stringFlags;
+    uint8_t *font = (uint8_t *)_charTables[((flags & STR_FLAGS_MASK) >> 2) / 4];
+    if (!font)
+        return;
+    DrawMenuTextCentered((uint16_t)(_menuEntries[18].x + (_menuEntries[18].dwWidth >> 1)), s_twY,
+                         s_twMark == 1 ? 14 : 10,               /* (green as the Super Cups', red) */
+                         (uint8_t *)(s_twMark == 1 ? kOpens : kDeadline), font);
+}
+
+static int32_t tw_prev_key(const uint8_t *entry)
+{
+    extern uint8_t _teamSelectionKeyCache[];
+    extern uint16_t _teamSelectionKeyCacheCount;
+    const uint8_t *p = _teamSelectionKeyCache;
+    int32_t prev = -1;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++) {
+        const uint16_t stride = ((const TeamSelectionKeyCacheEntry *)p)->entryStride;
+        if (p == entry)
+            return prev;
+        prev = p[1];
+        if (stride < 10 || stride > KEYCACHE_STRIDE_MAX)
+            break;
+        p += stride;
+    }
+    return -1;
+}
+
 void CareerGameListCommon(MenuEntry *item)
 {
     MenuEntry *a5 = item;
@@ -8043,6 +8123,18 @@ void CareerGameListCommon(MenuEntry *item)
 
     /* Hide entry 33 (first slot) */
     a5->isInvisible = 1;
+    {   /* (World 2026-27: a transfer window opening or its deadline before this row, in entry 33) */
+        const int32_t key = a6[1], prev = d0 == 0 ? tw_prev_key(a6) : s_twPrevKey;
+        s_twMark = key != prev ? (uint8_t)TransferWindow_Between(prev, key) : 0;
+        s_twPrevKey = key;
+        if (s_twMark) {
+            if ((uint16_t)(d2 + 12 - _gameListY) >= _contestEntryHeight)
+                goto hideAll;
+            s_twY = d2;                     /* (drawn at the row's end: tw_draw_line) */
+            d2 += 12;                       /* (a fixture row's pitch: the owner, the same gap */
+            d4 += 12;                       /*  below the line as between the fixtures) */
+        }
+    }
     a5++; /* entry 34 */
 
     /* Initialize team name pointers to "ERROR" */
@@ -8610,6 +8702,7 @@ skipExtraPad:
         /* No game — draw all 11 entries at once */
         MenuEntry *drawStart = &_menuEntries[33];
         DrawMultipleItems(11, drawStart);
+        tw_draw_line();
         return;
     }
 
@@ -8619,6 +8712,7 @@ skipExtraPad:
         DrawMenuItem(first);
         MenuEntry *rest = &_menuEntries[36]; /* entry 36 = menuEntries + 0x7E0/0x38 */
         DrawMultipleItems(8, rest);
+        tw_draw_line();
         return;
     }
 

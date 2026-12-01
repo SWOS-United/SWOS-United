@@ -596,6 +596,9 @@ void NatWcq_CareerGroupEnded(void)
     NatQualRow own[WCQ_GROUP_MAX];
     NatCm_CareerLeagueEnded();              /* (or CONMEBOL's league, the coach's: below) */
     NatCaf_CareerLeagueEnded();             /* (or CAF's group: nat_wcrest.c) */
+    NatCc_CareerLeagueEnded();              /* (or CONCACAF's) */
+    NatAfc_CareerLeagueEnded();             /* (or AFC's) */
+    NatOfc_CareerLeagueEnded();             /* (or OFC's) */
     if (!NatWcq_Season() || g_natWcq.done ||
         _currentCompetitionPtr != (uint8_t *)_worldCupQualifyingGroupsTable[g_natWcq.mine])
         return;

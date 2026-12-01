@@ -265,6 +265,8 @@ extern void JobOffersAfterDrawCommon(void);
 extern void JobOffersCommon(void);
 extern void JobOffersExit(void);
 extern void JobOffersNextPage(void);
+extern void JobOffersArrowUp(void);
+extern void JobOffersArrowDown(void);
 extern void JobOffersFinish(void);
 extern void JobOffersInit(void);
 extern void JobOffersMenu(void);
@@ -9608,6 +9610,18 @@ Menu_JobOffers _jobOffersMenu = {
         { MENU_CMD_ONSELECT_FIRE, JobOffersNextPage },
         MENU_CMD_END
     },
+    { 0, 0, 8, 14 },
+    { MENU_CMD_NAV, -1, 1, -1, 19 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 183 },
+    { MENU_CMD_ONSELECT_FIRE, JobOffersArrowUp },
+    MENU_CMD_END,
+    { 0, -71, 8, 14 },
+    { MENU_CMD_NAV, -1, 12, 18, -1 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 184 },
+    { MENU_CMD_ONSELECT_FIRE, JobOffersArrowDown },
+    MENU_CMD_END,
     MENU_MARK_END_MENU
 };
 Menu_GotJobOffer _gotJobOfferMenu = {

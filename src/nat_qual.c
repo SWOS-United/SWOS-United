@@ -334,6 +334,38 @@ void NatQual_IntoSeason(uint8_t *rec)
     Career_LoadCompetitionSlotStateFromBuffer((uint8_t *)&_primaryCompetitionBuf);  /* (as it was) */
 }
 
+/* A record put in slot 1 or 2 mid-season (a group after a won preliminary round, a second group),
+ * the slot's earlier rows kept by name; the current slot's state kept (the pick list: the
+ * caller's, first). */
+void NatQual_IntoSlot(uint8_t *rec, uint16_t slot)
+{
+    extern CompetitionSlotBuffer _competitionContextBuf;
+    extern void Career_RetireSlotCalendarEntries(uint8_t slot);
+    CompetitionSlotBuffer *buf = slot == 1 ? &_competitionContextBuf : &_tertiaryCompetitionContextBuf;
+    const uint16_t a = buf->tourn.header.slotStateA, b = buf->tourn.header.slotStateB,
+                   c = buf->tourn.header.slotStateC;
+    Career_RetireSlotCalendarEntries((uint8_t)slot);
+    Career_SetCurrentCompetitionSlot(rec, slot, 0, 0);
+    if (slot == 1)
+        ((SeasonInformations *)GetCurrentSeasonPointer())->strPtr1 =
+            ((DIYCompetition *)_careerCompetitionSlotPtrTable[1])->namePtr;
+    else
+        ((SeasonInformations *)GetCurrentSeasonPointer())->strPtr2 =
+            ((DIYCompetition *)_careerCompetitionSlotPtrTable[2])->namePtr;
+    buf->tourn.header.slotStateC = c;
+    buf->tourn.header.slotStateB = b;
+    buf->tourn.header.slotStateA = a;
+    Career_LoadCompetitionSlotStateFromBuffer((uint8_t *)&_primaryCompetitionBuf);  /* (as it was) */
+}
+
+void NatQual_MakeTie2(CompetitionCup *rec, uint8_t compId, uint16_t week, char *name0, char *name1,
+                      uint16_t home, uint16_t away)
+{
+    NatQual_MakeTie(rec, compId, week, name0, name1, home, away);
+    rec->header.comp.endMonth = (int8_t)(week + 2);
+    rec->roundRuleFlags[0] = (int8_t)0x94;     /* (two legs, extra time, penalties: uefa_coef.c's) */
+}
+
 static void euro_into_season(void)
 {
     NatQual_PickList();                     /* (the Euro the season's third: saved with the list) */

@@ -24,6 +24,7 @@
 #include "nat_comps.h"
 #include "nat_qual.h"
 #include "nat_wcq.h"
+#include "nat_wcrest.h"
 #include "world_playoff.h"
 #include "world_cups.h"
 #include "world_cupd.h"
@@ -247,6 +248,12 @@ static int32_t teamFileExists(uint8_t ext)
     snprintf(name, sizeof name, "data/team.%03d", ext);
     return Resload_FileSize(name) != 0;
 #endif
+}
+
+/* (the same, for job_offers.c's World 2026-27 offers abroad: a league's file before LoadTeamFile) */
+int32_t Career_TeamFileExists(uint8_t ext)
+{
+    return teamFileExists(ext);
 }
 
 /* ================================================================
@@ -2147,8 +2154,11 @@ void Career_ProcessCurrentCompetitionSlotAfterMatch(void)
         Career_AutoPlayOrSimulateLeagueFixtureLoop();
         Career_StoreCompetitionSlotStateToBuffer(slotPtr);
         /* slotPtr+0x2C = compSlot/slotId word (DIYCompetition.compSlot field) */
-        if (*(uint16_t *)&((DIYCompetition *)slotPtr)->compSlot != 0)
+        if (*(uint16_t *)&((DIYCompetition *)slotPtr)->compSlot != 0) {
+            if (((DIYCompetitionEx *)slotPtr)->minSubstitutes == 0)   /* (a league over in slot 1/2: a */
+                NatRest_SideLeagueEnded();                           /*  qualifying group, nat_wcrest.c) */
             return;
+        }
         /* slotPtr+0x60 = first byte of competition's extended (DIYCompetitionEx)
          * region = minSubstitutes */
         if (((DIYCompetitionEx *)slotPtr)->minSubstitutes != 0)
@@ -2276,8 +2286,11 @@ void Career_OpenCompetitionSlotMenuAndApplyChanges(uint16_t d2)
     }
 
     /* Rebuild caches if competition is done (type==0, no round/phase left) */
-    if (*(uint16_t *)&((DIYCompetition *)slotPtr)->compSlot != 0)
+    if (*(uint16_t *)&((DIYCompetition *)slotPtr)->compSlot != 0) {
+        if (*(uint16_t *)slotPtr == 0 && ((DIYCompetitionEx *)slotPtr)->minSubstitutes == 0)
+            NatRest_SideLeagueEnded();      /* (a qualifying group over in slot 1/2: nat_wcrest.c) */
         return;
+    }
     if (*(uint16_t *)slotPtr != 0)
         return;
     if (((DIYCompetitionEx *)slotPtr)->minSubstitutes != 0)

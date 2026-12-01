@@ -93,7 +93,7 @@
   {
    "country": 80,
    "ordinal": 19,
-   "name": "HOLLAND",
+   "name": "NETHERLANDS",
    "code": "NED",
    "rank": 9,
    "points": 177406,
@@ -333,7 +333,7 @@
   {
    "country": 80,
    "ordinal": 45,
-   "name": "TURKEY",
+   "name": "TURKIYE",
    "code": "TUR",
    "rank": 33,
    "points": 155622,
@@ -563,7 +563,7 @@
   {
    "country": 80,
    "ordinal": 35,
-   "name": "REPUBLIC IRELAND",
+   "name": "REP. OF IRELAND",
    "code": "IRL",
    "rank": 56,
    "points": 143939,
@@ -663,7 +663,7 @@
   {
    "country": 84,
    "ordinal": 28,
-   "name": "UNITED ARAB EMIS",
+   "name": "UNITED ARAB EMIR.",
    "code": "UAE",
    "rank": 66,
    "points": 138591,
@@ -1083,7 +1083,7 @@
   {
    "country": 81,
    "ordinal": 40,
-   "name": "EQUAT. GUINEA",
+   "name": "EQUATORIAL GUINEA",
    "code": "EQG",
    "rank": 108,
    "points": 118452,
@@ -1233,7 +1233,7 @@
   {
    "country": 80,
    "ordinal": 13,
-   "name": "FAROE ISLES",
+   "name": "FAROE ISLANDS",
    "code": "FRO",
    "rank": 123,
    "points": 115018,
@@ -1283,7 +1283,7 @@
   {
    "country": 83,
    "ordinal": 12,
-   "name": "SURINAM",
+   "name": "SURINAME",
    "code": "SUR",
    "rank": 128,
    "points": 113770,
@@ -1503,7 +1503,7 @@
   {
    "country": 81,
    "ordinal": 35,
-   "name": "CENTRAL AFRICA",
+   "name": "CENTRAL AFR. REP.",
    "code": "CTA",
    "rank": 150,
    "points": 104966,
@@ -1633,7 +1633,7 @@
   {
    "country": 83,
    "ordinal": 32,
-   "name": "ST. LUCIA",
+   "name": "SAINT LUCIA",
    "code": "LCA",
    "rank": 163,
    "points": 98980,
@@ -1653,7 +1653,7 @@
   {
    "country": 83,
    "ordinal": 11,
-   "name": "ST. VINCENT",
+   "name": "ST. VINCENT-GREN.",
    "code": "VIN",
    "rank": 165,
    "points": 98133,
@@ -1773,7 +1773,7 @@
   {
    "country": 84,
    "ordinal": 27,
-   "name": "TAIWAN",
+   "name": "CHINESE TAIPEI",
    "code": "TPE",
    "rank": 177,
    "points": 91887,
@@ -1943,7 +1943,7 @@
   {
    "country": 81,
    "ordinal": 49,
-   "name": "SAO TOME",
+   "name": "SAO TOME-PRINCIPE",
    "code": "STP",
    "rank": 194,
    "points": 85510,
@@ -2043,7 +2043,7 @@
   {
    "country": 83,
    "ordinal": 33,
-   "name": "TURKS-CAICOS",
+   "name": "TURKS-CAICOS IS.",
    "code": "TCA",
    "rank": 204,
    "points": 80626,
@@ -2063,7 +2063,7 @@
   {
    "country": 83,
    "ordinal": 34,
-   "name": "US VIRGIN IS.",
+   "name": "U.S. VIRGIN IS.",
    "code": "VIR",
    "rank": 206,
    "points": 79475,
