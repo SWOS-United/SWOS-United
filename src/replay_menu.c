@@ -224,6 +224,19 @@ void ReplayExitMenuAfterFriendly(void)
              * loops in commit b0e5326. */
             WaitForVSync();
 
+#ifdef SWOS_SDL_BUILD
+            {   /* The window was closed (or the game told to quit) with this menu up: it is
+                 * EXIT, at once. The loop asked for nothing but the pad, so the window went
+                 * and the game ran on behind it, for good. */
+                extern uint16_t _quitToDos;
+                if (_quitToDos) {
+                    _replaySelected = 0;
+                    _menu_draw_x_offset = saved_x_offset;
+                    s_replayExitUp = 0;
+                    return;
+                }
+            }
+#endif
             /* Draw shining frame on selected item */
             if (_replaySelected != 0)
                 DrawReplayContinueShiningFrame(0x65, 0x6A);

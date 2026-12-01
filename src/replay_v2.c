@@ -2360,8 +2360,14 @@ static void viewer_overlay(void)
     }
     box_clamp();                        /* (the screen may have changed its shape) */
     const int32_t frameNo = s_view.pos / 4, total = (int32_t)s_play.frameCount;
+    /* The mouse first, on the box where it was drawn; then everything from where it is now.
+     * The bar was once placed before the box moved: dragged fast, it was drawn outside the box,
+     * where box_hud_clear never reached, and its pieces stayed on the screen. */
+    {
+        const int32_t hx1 = s_box.x + kBarX, hy = s_box.y + 3 + 2 * kRow + 9;
+        box_mouse(hx1 + (total ? (int32_t)((int64_t)kBarW * frameNo / total) : 0) - 3, hy, total);
+    }
     const int32_t bx1 = s_box.x + kBarX, bx2 = bx1 + kBarW, by = s_box.y + 3 + 2 * kRow + 9;
-    box_mouse(bx1 + (total ? (int32_t)((int64_t)(bx2 - bx1) * frameNo / total) : 0) - 3, by, total);
     const int32_t bx = s_box.x, top = s_box.y, y2 = top + 3, y1 = y2 + kRow, y0 = y1 + kRow;
     const int32_t xp = s_box.x + kBarX + (total ? (int32_t)((int64_t)kBarW * frameNo / total) : 0) - 3;
     const int32_t bottom = top + kBoxH;
