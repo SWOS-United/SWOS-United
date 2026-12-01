@@ -2049,6 +2049,16 @@ static void SetTrophySprites_Internal(SeasonInformations *si)
             wonLines++;
             if (i == 0)
                 continue;               /* (the league's own: its trophy is the flags') */
+            if (i == 2 && (si->trophyFlags & (1 << 8)) && World_Current() == WORLD_2627) {
+                /* (a World Cup / Euro won in the third slot before 2026-12-01: the slot's cup's trophy
+                 *  was given -- its own, as UpdateBoardConfidenceModifiers gives now) */
+                const int32_t wc = strcmp((const char *)ln, "WORLD CUP") == 0;
+                const int32_t ec = strcmp((const char *)ln, "EUROPEAN CHAMPIONSHIPS") == 0;
+                if (wc || ec) {
+                    flags = (uint16_t)((flags & ~(1 << 8)) | (wc ? 1 << 0 : 1 << 1));
+                    continue;
+                }
+            }
             const int32_t sc = SuperCup_RecordKind((const char *)ln);
             if (!sc && WorldPlayoff_IsTitleLine(country, (const char *)ln))
                 titleLines++;

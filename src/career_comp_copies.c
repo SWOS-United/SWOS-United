@@ -80,7 +80,13 @@ uint8_t _copaAmericaCopy                      [112 + CC64] __attribute__((aligne
 uint8_t _africanNationsCupCopy                [112 + CC64] __attribute__((aligned(4)));
 uint8_t _northAmericanCupCopy                 [112 + CC64] __attribute__((aligned(4)));
 uint8_t _asianCupCopy                         [112 + CC64] __attribute__((aligned(4)));
+/* World 2026-27's OFC Nations Cup is a tournament (src/nat_comps.c: 8 teams, 2 groups, semi-finals),
+ * 112 bytes + CC64; the record rebuilt from its template on load is the 92 of the game's league. */
+#if SWOS_WORLDS
+uint8_t _oceaniaCupCopy                       [112 + CC64] __attribute__((aligned(4)));
+#else
 uint8_t _oceaniaCupCopy                       [92 + CC64] __attribute__((aligned(4)));
+#endif
 /* World 2026-27's World Cup has 48 teams (CompetitionWorldCup48, 144 bytes + CC64: src/nat_comps.c);
  * as the European cups' copies, its saved list runs to its template's size. */
 #if SWOS_WORLDS

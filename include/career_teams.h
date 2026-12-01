@@ -114,6 +114,10 @@ void TeamSelectionKeyCache_BuildFromCompetitionBlock(uint8_t *blk);
 void RetiredRows_Reset(void);
 void RetiredRows_Add(uint8_t slot, uint8_t season, uint8_t key, const char *longName, const char *shortName);
 const char *RetiredRows_Name(uint8_t slot, uint8_t key, int32_t shortName);      /* key: the row's sortKey */
+void RetiredRows_AddKind(uint8_t slot, uint8_t season, uint8_t key, const char *longName, const char *shortName,
+                         uint8_t kind);                                          /* (its contest's type too) */
+int32_t RetiredRows_Kind(uint8_t slot, uint8_t key);    /* the contest's type, 0 league; -1 not known */
+int32_t RetiredRows_KindAt(int32_t i);                  /* (0xFF not known: for the save) */
 int32_t RetiredRows_Count(void);
 int32_t RetiredRows_At(int32_t i, uint8_t *slot, uint8_t *season, uint8_t *key,
                        const char **longName, const char **shortName);

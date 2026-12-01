@@ -2117,7 +2117,16 @@ check_tertiary_winner:
     if (_tertiaryCompetitionPtr != 0 &&
         _selTeamNumber == _tertiaryCompetitionContextBuf.tourn.header.winnerTeam &&
         comp_id((void *)_tertiaryCompetitionPtr) != COMPID_friendly) {  /* non-NULL: guarded by && above */
-        _leagueTitleBonusActive = 1;
+        /* World 2026-27 puts the World Cup and the Euro a coach qualified for in the third slot
+         * (nat_qual.c / nat_wcq.c / nat_wcrest.c NatQual_IntoSeason): their own trophies, not the
+         * slot's cup's (the owner, 2026-12-01: Australia's World Cup showed the small silver cup) */
+        const uint8_t terId = comp_id((void *)_tertiaryCompetitionPtr);
+        if (terId == COMPID_worldCup2)
+            _wonWorldCup = 1;
+        else if (comp_is_continental_cup(terId))
+            _wonContinentalCup = 1;
+        else
+            _leagueTitleBonusActive = 1;
     }
 
     /* Check quaternary (Euro cups) */

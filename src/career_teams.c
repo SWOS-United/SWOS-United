@@ -1955,6 +1955,7 @@ void Career_AdvanceToNextTeamSelectionKeyCacheEntry(void)
  * ("retired_rows"); the list asks for it (menus.c). */
 typedef struct RetiredRow {
     uint8_t slot, season, key;
+    uint8_t kind;                       /* its contest's type (0 league, 1 cup, 2 tournament); 0xFF unknown */
     char    name[2][RETIRED_ROW_NAME];
 } RetiredRow;
 static RetiredRow s_retired[RETIRED_ROWS_MAX];
@@ -1971,6 +1972,12 @@ static void copy_name(char *d, const char *src)
 }
 
 void RetiredRows_Add(uint8_t slot, uint8_t season, uint8_t key, const char *longName, const char *shortName)
+{
+    RetiredRows_AddKind(slot, season, key, longName, shortName, 0xFF);
+}
+
+void RetiredRows_AddKind(uint8_t slot, uint8_t season, uint8_t key, const char *longName, const char *shortName,
+                         uint8_t kind)
 {
     for (uint16_t i = 0; i < s_retiredN; i++) {
         RetiredRow *r = &s_retired[i];
@@ -1990,6 +1997,7 @@ void RetiredRows_Add(uint8_t slot, uint8_t season, uint8_t key, const char *long
     r->slot = slot;
     r->season = season;
     r->key = key;
+    r->kind = kind;
     copy_name(r->name[0], longName);
     copy_name(r->name[1], shortName ? shortName : longName);
 }
@@ -2004,6 +2012,21 @@ const char *RetiredRows_Name(uint8_t slot, uint8_t key, int32_t shortName)
     }
     return 0;
 }
+
+/* A retired row's contest type (0 league, 1 cup, 2 tournament); -1 not known (a save before
+ * 2026-12-01, or none). */
+int32_t RetiredRows_Kind(uint8_t slot, uint8_t key)
+{
+    extern uint16_t _currentSeasonShowing;
+    for (uint16_t i = 0; i < s_retiredN; i++) {
+        const RetiredRow *r = &s_retired[i];
+        if (r->slot == slot && r->key == key && r->season == (uint8_t)_currentSeasonShowing)
+            return r->kind == 0xFF ? -1 : (int32_t)r->kind;
+    }
+    return -1;
+}
+
+int32_t RetiredRows_KindAt(int32_t i) { return i >= 0 && i < s_retiredN ? (int32_t)s_retired[i].kind : 0xFF; }
 
 int32_t RetiredRows_Count(void) { return s_retiredN; }
 
@@ -2031,7 +2054,11 @@ void Career_RetireSlotCalendarEntries(uint8_t slot)
         TeamSelectionKeyCacheEntry *x = (TeamSelectionKeyCacheEntry *)e;
         if (x->compSlot == slot) {
             if (x->roundIdx != 0xFF && names && names[0])      /* (its contest's names, kept) */
-                RetiredRows_Add(slot, (uint8_t)_currentSeasonShowing, x->sortKey, names[0], names[1]);
+                RetiredRows_AddKind(slot, (uint8_t)_currentSeasonShowing, x->sortKey, names[0], names[1],
+                                    /* (a league's kept -- its rows are drawn as a league's, its rest
+                                     *  days left out: menus.c; the others' unknown, their saves as
+                                     *  before) */
+                                    (uint8_t)(((Competition *)held[slot])->type == 0 ? 0 : 0xFF));
             x->roundIdx = 0xFF;
         }
         e += x->entryStride;

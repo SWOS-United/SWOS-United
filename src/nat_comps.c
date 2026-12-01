@@ -1,9 +1,10 @@
 /*
  * nat_comps.c -- World 2026-27's national competitions (include/nat_comps.h).
  *
- * Phase 2 of the owner's spec: the cycle by the season's year, and the 24-team European
- * Championship. Everything here is reached only through NatComps_On(): 96/97 and Europe 1984-85
- * keep the game's own 20-season table (_careerTeamFlagsByRegionTable) and their own Euro.
+ * Phase 2 of the owner's spec: the cycle by the season's year, the 24-team European
+ * Championship and the five continental cups in today's formats. Everything here is reached only
+ * through NatComps_On(): 96/97 and Europe 1984-85 keep the game's own 20-season table
+ * (_careerTeamFlagsByRegionTable), their own Euro and their own continental cups.
  */
 #include "nat_comps.h"
 
@@ -69,6 +70,14 @@ uint8_t NatComps_SeasonFlags(void)
     if (step == 2)                  /* (Europe's World Cup qualifying is in the World Cup's season: nat_wcq.c;
                                      *  its 2028/29 is a Nations League season, as 2026/27) */
         return region == 80 ? kNone : kWcQualifying;
+    if (region != 80 && NatRank_Ensure()) { /* (the continental cups: by the team's confederation --
+                                             *  Australia's is the AFC's --, a CONCACAF team in the
+                                             *  Copa's season only when it is in the Copa's field) */
+        extern int32_t NatComps_CoachCupSeason(void);
+        const int32_t f = NatComps_CoachCupSeason();
+        if (f >= 0)
+            return f ? kTournament : kNone;
+    }
     return step == cup_step(region) ? kTournament : kNone;
 }
 
@@ -186,6 +195,277 @@ int32_t NatComps_FillEuro(void)
         t[n++] = g_natRank.e[best].team;
     }
     return fill_euro_list(t, n, "by ranking");
+}
+
+/* ---- the continental cups (the owner's spec, "Continental cups"; phase 2, step A) ----
+ *
+ * Outside Europe each confederation's championship in today's format, in its real season (cup_step):
+ *
+ *   cup                 record (the career's copy)   teams  format
+ *   Africa Cup of Nat.  _africanNationsCupCopy        24     6 groups of 4, the 4 best thirds, last 16
+ *   Gold Cup            _northAmericanCupCopy         16     4 groups of 4, quarter-finals
+ *   Asian Cup           _asianCupCopy                 24     as AFCON
+ *   Copa America        _copaAmericaCopy              16     10 CONMEBOL + 6 CONCACAF, as the Gold Cup
+ *   OFC Nations Cup     _oceaniaCupCopy               8      2 groups of 4, semi-finals
+ *
+ * No third-place match anywhere. A confederation is the ranking's (FIFA's: Australia plays the Asian
+ * Cup), not the team file's. The field: the best-ranked of the confederation until qualifying is
+ * built (step B), the Copa's 6 CONCACAF teams the best-ranked until the Gold Cup decides them. Filled
+ * at the cup season's start for the coach's cup only (the others are never played), its list drawn
+ * from pots by ranking in group order (diy_competition.c isDrawnEuro); the slot's state holds it from
+ * there, and a load puts the record's format and names back (NatComps_CupRestore). The Oceania cup
+ * is the game's 4-team league: its copy is rebuilt as a tournament (career_comp_copies.c sizes it). */
+
+extern uint8_t _africanNationsCupCopy[], _northAmericanCupCopy[], _asianCupCopy[], _copaAmericaCopy[],
+               _oceaniaCupCopy[];
+extern CompetitionTournament _asianCup;
+static int32_t best_of(int32_t conf, const uint8_t *taken);
+static int32_t rank_index(uint16_t team);
+
+enum { kUefa = 0, kCaf = 1, kConmebol = 2, kConcacaf = 3, kAfc = 4, kOfc = 5 };
+enum { kCupAfcon = 0, kCupGold, kCupAsian, kCupCopa, kCupOfc, kCups };
+
+typedef struct CupSpec {
+    uint8_t *copy;
+    uint8_t  compId, region, teams, groups, stages;
+    char    *name0, *name1;
+} CupSpec;
+
+static char kAfconName[] = "AFRICA CUP OF NATIONS", kAfconShort[] = "AFCON";
+static char kGoldName[] = "GOLD CUP";
+static char kAsianName[] = "ASIAN CUP";
+static char kCopaName[] = "COPA AMERICA";
+static char kOfcName[] = "OFC NATIONS CUP", kOfcShort[] = "OFC CUP";
+
+static const CupSpec *cup_spec(int32_t cup)
+{
+    static CupSpec s[kCups];
+    if (!s[0].copy) {
+        const CupSpec t[kCups] = {
+            { _africanNationsCupCopy, COMPID_africanNationsCup, 81, 24, 6, 5, kAfconName, kAfconShort },
+            { _northAmericanCupCopy,  COMPID_northAmericanCup,  83, 16, 4, 4, kGoldName,  kGoldName },
+            { _asianCupCopy,          COMPID_asianCup,          84, 24, 6, 5, kAsianName, kAsianName },
+            { _copaAmericaCopy,       COMPID_copaAmerica,       82, 16, 4, 4, kCopaName,  kCopaName },
+            { _oceaniaCupCopy,        COMPID_oceaniaCup,        85,  8, 2, 3, kOfcName,   kOfcShort },
+        };
+        memcpy(s, t, sizeof s);
+    }
+    return &s[cup];
+}
+
+/* The cup's record in the career's copy: its format (groups of 4, the knockouts after them; one
+ * match each, extra time and penalties), its names, its list read (byte 7: the list is the record's,
+ * not the region file's -- Career_InitCompetitionTeamSelectionFromAltTableHeaderSpec). The OFC's
+ * copy gets a tournament's header first (the Asian Cup's, renumbered). */
+static void cup_format(int32_t cup)
+{
+    const CupSpec *c = cup_spec(cup);
+    CompetitionTournament *r = (CompetitionTournament *)c->copy;
+    if (cup == kCupOfc) {
+        memcpy(r, &_asianCup, sizeof *r);
+        r->header.comp.compId = (int8_t)c->compId;
+        r->header.comp.teamNumber = (int8_t)c->region;
+    }
+    r->header.comp.reserved2 = 41;          /* (CompetitionTournament's teamSeedList, as the Euro's) */
+    r->header.comp.seedReorderFlag = 0;
+    r->header.roundStringBase = (int8_t)c->stages;
+    for (int32_t i = 0; i < 6; i++) {
+        const int32_t k = i < c->stages ? 1 << (c->stages - i) : 1;   /* (16 8 4 2 after 24's groups) */
+        if (i == 0) {
+            r->header.rounds[0].teamCount = (int8_t)c->teams;
+            r->header.rounds[0].groupCount = (int8_t)c->groups;
+            r->header.rounds[0].teamGroupCount = 4;
+        } else if (i < c->stages) {
+            r->header.rounds[i].teamCount = (int8_t)k;
+            r->header.rounds[i].groupCount = 0;
+            r->header.rounds[i].teamGroupCount = (int8_t)k;
+        } else {                            /* (the champion, then the record's end mark) */
+            r->header.rounds[i].teamCount = 1;
+            r->header.rounds[i].groupCount = 1;
+            r->header.rounds[i].teamGroupCount = 1;
+        }
+        r->roundRuleFlags[i] = (int8_t)(i == 0 || i >= c->stages ? 0 : 0x14);
+    }
+    r->name[0] = c->name0;
+    r->name[1] = c->name1;
+}
+
+static int32_t team_conf(uint16_t team)
+{
+    const int32_t i = rank_index(team);
+    return i < 0 ? -1 : (int32_t)g_natRank.e[i].conf;
+}
+
+/* The `n` best-ranked teams of confederation `conf` not yet taken, appended to t[] (*nt of them). */
+static void take_best(int32_t conf, int32_t n, uint8_t *taken, uint16_t *t, int32_t *nt)
+{
+    for (int32_t k = 0; k < n; k++) {
+        const int32_t b = best_of(conf, taken);
+        if (b < 0)
+            return;
+        taken[b] = 1;
+        t[(*nt)++] = g_natRank.e[b].team;
+    }
+}
+
+/* The cup's field by the ranking (step A): the confederation's best-ranked, the Copa's 10 + 6. */
+static int32_t cup_field(int32_t cup, uint16_t *t)
+{
+    static const int8_t kConf[kCups] = { kCaf, kConcacaf, kAfc, kConmebol, kOfc };
+    uint8_t taken[NATRANK_MAX];
+    int32_t n = 0;
+    memset(taken, 0, sizeof taken);
+    if (cup == kCupCopa) {
+        take_best(kConmebol, 10, taken, t, &n);
+        take_best(kConcacaf, 6, taken, t, &n);
+    } else
+        take_best(kConf[cup], cup_spec(cup)->teams, taken, t, &n);
+    return n;
+}
+
+/* The cup the coach's team plays this season (by its confederation and the cycle); -1 none. */
+static int32_t coach_cup(void)
+{
+    const int32_t conf = team_conf(_selTeamNumber), step = NatComps_Step();
+    switch (conf) {
+    case kCaf:      return step == 0 ? kCupAfcon : -1;
+    case kConcacaf: return step == 0 ? kCupGold : step == 1 ? kCupCopa : -1;
+    case kAfc:      return step == 1 ? kCupAsian : -1;
+    case kConmebol: return step == 1 ? kCupCopa : -1;
+    case kOfc:      return step == 1 ? kCupOfc : -1;
+    default:        return -1;
+    }
+}
+
+static int32_t s_cup = -1, s_cupIn;         /* this season's: the coach's cup, his team in its field */
+
+/* The cup filled: format, the field best-ranked first, drawn from pots (draw_pots), the coach's
+ * place noted. */
+static void cup_fill(int32_t cup)
+{
+    const CupSpec *c = cup_spec(cup);
+    uint16_t t[kEuroTeams];
+    const int32_t n = cup_field(cup, t);
+    uint8_t *list = (uint8_t *)((CompetitionTournament *)c->copy)->teamSeedList;
+    cup_format(cup);
+    for (int32_t i = 1; i < n; i++)         /* (best-ranked first: points, then the team word) */
+        for (int32_t j = i; j > 0; j--) {
+            const int32_t pa = NatRank_Points(t[j - 1]), pb = NatRank_Points(t[j]);
+            if (pa > pb || (pa == pb && t[j - 1] < t[j]))
+                break;
+            const uint16_t x = t[j - 1];
+            t[j - 1] = t[j];
+            t[j] = x;
+        }
+    s_cupIn = 0;
+    for (int32_t i = 0; i < n; i++) {
+        BE_WRITE_U16(list + 2 * i, t[i]);
+        s_cupIn |= t[i] == _selTeamNumber;
+    }
+    if (n == c->teams)
+        draw_pots(list, c->groups);
+    else
+        s_cupIn = 0;                        /* (a field short of its size is not played) */
+    for (int32_t i = n; i < 32; i++)
+        BE_WRITE_U16(list + 2 * i, 0);
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[nat-comps] %s %u: %d teams by ranking%s:", c->name0,
+            (unsigned)(World_SeasonYear(_seasonPlaying) + 1), (int)n, s_cupIn ? " (the career's team in it)" : "");
+    for (int32_t i = 0; i < n; i++)
+        fprintf(stderr, " %04X", (unsigned)BE_READ_U16(list + 2 * i));
+    fprintf(stderr, "\n");
+#endif
+}
+
+/* The season's flags: a CONCACAF team in the Copa plays a tournament in the Copa's season too. */
+static int32_t cup_season_extra(void)
+{
+    uint16_t t[kEuroTeams];
+    if (!NatRank_Ensure() || coach_cup() != kCupCopa || team_conf(_selTeamNumber) != kConcacaf)
+        return 0;
+    const int32_t n = cup_field(kCupCopa, t);
+    for (int32_t i = 0; i < n; i++)
+        if (t[i] == _selTeamNumber)
+            return 1;
+    return 0;
+}
+
+/* 1 the coach's cup is played this season (his team may still be out of its field), 0 none, -1 no
+ * confederation known (the team file's cycle then). */
+int32_t NatComps_CoachCupSeason(void)
+{
+    const int32_t conf = team_conf(_selTeamNumber), cup = coach_cup();
+    if (conf < 0)
+        return -1;
+    if (cup < 0)
+        return 0;
+    return cup == kCupCopa && conf == kConcacaf ? cup_season_extra() : 1;
+}
+
+/* A cup's copy back to its template, as a career's start and a load make it (the save's copy
+ * lists are read by the template's layout: save_format_json.c comp_copy_teamlists) -- so a career
+ * saved and loaded again saves what the one that went on saves. */
+static void cup_reset(int32_t cup)
+{
+    extern CompetitionCareer _careerContests[];
+    uint8_t *copy = cup_spec(cup)->copy;
+    for (const CompetitionCareer *e = _careerContests; (uintptr_t)e->competition != 0xFFFFFFFFu; e++)
+        if ((uint8_t *)e->competitionCopy == copy) {
+            memcpy(copy, e->competition, e->templateSize);
+            return;
+        }
+}
+
+void NatComps_CupSeasonStart(void)
+{
+    s_cup = -1;
+    s_cupIn = 0;
+    if (!NatComps_On())
+        return;
+    for (int32_t c = 0; c < kCups; c++)     /* (last season's cup over: its copy as loaded) */
+        cup_reset(c);
+    if (!NatRank_Ensure() || (s_cup = coach_cup()) < 0)
+        return;
+    cup_fill(s_cup);
+    if (!s_cupIn)
+        cup_reset(s_cup);                   /* (not played: nothing kept) */
+}
+
+void *NatComps_CupRecord(int32_t *in)
+{
+    if (!NatComps_On() || s_cup < 0) {
+        if (in)
+            *in = 0;
+        return 0;
+    }
+    if (in)
+        *in = s_cupIn;
+    return cup_spec(s_cup)->copy;
+}
+
+void NatComps_CupRestore(void)
+{
+    extern CompetitionSlotBuffer _primaryCompetitionBuf;
+    const DIYTournamentState *t = &_primaryCompetitionBuf.tourn;
+    s_cup = NatComps_On() && NatRank_Ensure() ? coach_cup() : -1;
+    s_cupIn = 0;
+    if (s_cup < 0 || t->header.field_2E != cup_spec(s_cup)->compId)
+        return;                             /* (not played: the copy is the template's) */
+    /* the record as filled: its format, names, and its list -- the running tournament's teams, in
+     * the order the list gave them (Career_InitCompetitionTeamSelectionFromAltTableHeaderSpec) */
+    const CupSpec *c = cup_spec(s_cup);
+    uint8_t *list = (uint8_t *)((CompetitionTournament *)c->copy)->teamSeedList;
+    cup_format(s_cup);
+    for (int32_t i = 0; i < 32; i++)
+        BE_WRITE_U16(list + 2 * i, i < c->teams ? BE_READ_U16((const uint8_t *)&t->teamIds[i]) : 0);
+    s_cupIn = 1;
+}
+
+int32_t NatComps_CupDrawn(uint8_t compId)
+{
+    return NatComps_On() && (compId == COMPID_africanNationsCup || compId == COMPID_northAmericanCup ||
+                             compId == COMPID_asianCup || compId == COMPID_copaAmerica ||
+                             compId == COMPID_oceaniaCup);
 }
 
 /* The 48-team World Cup (FIFA's since 2026; the owner's spec, phase 3): 12 groups of 4, the
@@ -610,6 +890,7 @@ void NatComps_SeasonStart(void)
     const uint8_t region = (uint8_t)(_selTeamNumber >> 8);
     _euroChampionshipQualTeam = 0xFFFF;     /* no host qualifies (the game does not say where) */
     _worldCupHostTeam = 0xFFFF;
+    NatComps_CupSeasonStart();              /* (outside Europe: the continental cup, its season's) */
     if (region == 80 && NatComps_Step() == cup_step(80)) {
         /* Euro qualifying, then the finals, in this one season (nat_qual.c): the Euro's teams once
          * the coach's group is over; without a draw (no ranking), the 24 best-ranked as before */

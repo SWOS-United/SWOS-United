@@ -1291,6 +1291,21 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
          * is the group (put in the first place by setupWorldCupQualifyingGroups) and friendlies */
         if (NatComps_On())
             src = (void **)_cupPickEuropeNoCupFriendlyAlt;
+    } else if (NatComps_On() && (_someTeamFlags & 0x02)) {
+        /* World 2026-27's continental cup (nat_comps.c): the coach's, in today's format, when his
+         * team is in its field; else invitation and friendlies, as a Euro's non-qualifier */
+        static void *cupList[5];
+        int32_t in = 0;
+        void *rec = NatComps_CupRecord(&in);
+        src = inviteFriendly;
+        if (rec && in) {
+            cupList[0] = rec;
+            cupList[1] = (void *)(intptr_t)-2;
+            cupList[2] = (void *)_friendlyCopy;
+            cupList[3] = (void *)(intptr_t)-1;
+            cupList[4] = 0;
+            src = cupList;
+        }
     } else {
         src = cupFriendly;
         if (!(_someTeamFlags & 0x02)) {

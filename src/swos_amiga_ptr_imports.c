@@ -250,6 +250,7 @@ extern char _aThanksForAllYo[];
 extern char _aThanksForAllYo_0[];
 extern char _aThirdPlacePlay[];
 extern char _aThirdPlaceAndFinal[];
+extern char _aThirdPlaceFinalShort[];
 extern char _aThirdRound[];
 extern char _aThisSeasonAndW[];
 extern char _aThisSeasonAndW_0[];
@@ -1539,7 +1540,8 @@ void *_roundStringTable[28] = {
     _aIcAapCup,              /* 24 */
     _aIcDerby,               /* 25 */
     _aIcChallenger,          /* 26 */
-    _aThirdPlaceAndFinal,    /* 27: World 2026-27's 48-team World Cup's last stage (nat_comps.c) */
+    _aThirdPlaceFinalShort,  /* 27: World 2026-27's 48-team World Cup's last stage (nat_comps.c): the
+                              *  career screen's row, short (the owner, 2026-12-01) */
 };
 void *_rndStringTable[15] = {
     _aRnd1,

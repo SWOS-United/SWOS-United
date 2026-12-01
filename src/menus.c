@@ -3763,6 +3763,24 @@ disableEntry:
     }
 }
 
+/* A calendar entry of a league with no match of the career team's: its rest day (a league of an
+ * odd number -- World 2026-27's AFC round 4, a group of 3 -- whose day it sits out). Its match is
+ * the other teams', played without it, so the career screen leaves it out: only the team's own
+ * fixtures (the owner, 2026-12-01). A cup round not drawn yet has no match either -- a cup's row,
+ * kept. World 2026-27 only; 96/97's list is as it was. */
+static int32_t restDayRow(const uint8_t *listEntry)
+{
+    extern uint8_t *_careerCompetitionSlotPtrTable[];
+    if (World_Current() != WORLD_2627 || listEntry[5] != 0)
+        return 0;
+    const int8_t slot = (int8_t)listEntry[0];
+    if (slot < 0 || slot > 4 || !_careerCompetitionSlotPtrTable[slot])
+        return 0;
+    if (listEntry[7] == 0xFF)               /* (retired: its own contest's type -- the slot's is another's) */
+        return RetiredRows_Kind((uint8_t)slot, listEntry[1]) == 0;
+    return *(const uint16_t *)_careerCompetitionSlotPtrTable[slot] == 0;   /* (type 0: a league) */
+}
+
 /* BuildGameListArrayFromTeamSelectionKeyCache (SWOS2.s line 60406) */
 __attribute__((used, externally_visible))
 void BuildGameListArrayFromTeamSelectionKeyCache(void)
@@ -3788,6 +3806,16 @@ void BuildGameListArrayFromTeamSelectionKeyCache(void)
                 remaining--;
             }
             return;
+        }
+        if (restDayRow(listEntry) &&        /* (World 2026-27: the career team's rest day, not a row; */
+            ((TeamSelectionKeyCacheEntry *)listEntry)->entryStride >= KEYCACHE_STRIDE_MIN &&   /* a bad */
+            ((TeamSelectionKeyCacheEntry *)listEntry)->entryStride <= KEYCACHE_STRIDE_MAX) {   /* stride: */
+            const uint16_t stride = ((TeamSelectionKeyCacheEntry *)listEntry)->entryStride;  /* below) */
+            listIdx++;
+            gameIdx = 0;
+            listEntry += stride;
+            gameEntry = listEntry;
+            continue;
         }
         for (;;) {
             *out++ = listEntry;
@@ -8320,11 +8348,26 @@ pastTeamLoad:
         goto afterHeader;
     }
 
+    /* World 2026-27: a qualifying round in the third slot (AFC's round 4, played before the World
+     * Cup takes the slot) orange, as the second slot's -- the World Cup itself yellow (the owner,
+     * 2026-12-01) */
+    {   /* a national coach's friendlies green, as the clubs' Super Cups (slot 4): the owner, 2026-12-01 */
+        extern uint16_t _isNationalSelector;
+        if (_isNationalSelector && compInfo && a6[7] != 0xFF && comp_id(compInfo) == COMPID_friendly)
+            d5 = 14;
+    }
+    if (slotType == 2 && NatComps_On() &&
+        (a6[7] == 0xFF ? RetiredRows_Kind(2, a6[1]) == 0
+                       : compInfo && comp_is_wc_qualifier(comp_id(compInfo))))
+        d5 = 6;
+
     {
         /* Get competition slot ptr table entry
          * careerCompetitionSlotPtrTable is really an array of 5 pointers (20 bytes) */
         uint8_t *a3slot = _careerCompetitionSlotPtrTable[slotType];
         uint16_t slotVal = *(uint16_t *)a3slot;
+        if (a6[7] == 0xFF && RetiredRows_Kind((uint8_t)slotType, a6[1]) == 0)
+            slotVal = 0;                    /* (a retired league's row: drawn as it was, one line) */
 
         if (slotVal == 0) {
             /* --- League-style header --- */

@@ -462,7 +462,16 @@ static int32_t tie_teams(uint16_t *h, uint16_t *v)
         *v = g_natWcq.path[p][2 * s + 1];
         return 1;
     }
-    if (g_natWcq.tie == TIE_FINAL || g_natWcq.tie == TIE_FINAL_PLAYED) {
+    if (g_natWcq.tie == TIE_OVER) {         /* (the last tie played: the final, else the semi-final) */
+        const int32_t fin = g_natWcq.semiWin[p][0] == _selTeamNumber || g_natWcq.semiWin[p][1] == _selTeamNumber;
+        if (!fin) {
+            const int32_t s = g_natWcq.path[p][2] == _selTeamNumber || g_natWcq.path[p][3] == _selTeamNumber;
+            *h = g_natWcq.path[p][2 * s];
+            *v = g_natWcq.path[p][2 * s + 1];
+            return 1;
+        }
+    }
+    if (g_natWcq.tie == TIE_FINAL || g_natWcq.tie == TIE_FINAL_PLAYED || g_natWcq.tie == TIE_OVER) {
         *h = final_home(p);
         *v = *h == g_natWcq.semiWin[p][0] ? g_natWcq.semiWin[p][1] : g_natWcq.semiWin[p][0];
         return 1;
@@ -574,8 +583,11 @@ int32_t NatWcq_InSlot4(void)
 
 void NatWcq_RestoreSlot(void)
 {
+    extern CompetitionSlotBuffer _diyCompetitionContextBuf;
     NatRest_RestoreSlot();                  /* (the CAF / inter-confederation ties: nat_wcrest.c) */
-    if ((g_natWcq.tie != TIE_SEMI && g_natWcq.tie != TIE_FINAL) || !NatWcq_Season())
+    /* any tie the coach played this season: its row stays to the season's end (as nat_qual.c's) */
+    if (g_natWcq.tie == TIE_NONE || !NatWcq_Season() ||
+        (uint8_t)_diyCompetitionContextBuf.tourn.header.field_2E != COMPID_natWcqPlayoff)
         return;
     make_tie_record();
     _diyCompetitionPtr = (uint8_t *)&s_tie;

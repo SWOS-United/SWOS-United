@@ -80,7 +80,9 @@ static void afc_r1_decided(void);
 static void afc_r5_decided(void);
 static void ofc_step(uint8_t stage, uint16_t week);
 enum { ST_SEMI = 1, ST_FINAL = 2 };
-enum { TS_SLOT = 1, TS_PLAYED = 2, TS_PENDING = 3 };   /* (pending: built at the next calendar step) */
+enum { TS_SLOT = 1, TS_PLAYED = 2, TS_PENDING = 3,     /* (pending: built at the next calendar step) */
+       TS_DONE = 4 };                                   /* (decided: its row stays in slot 4, so a load
+                                                         *  builds its record again -- NatRest_RestoreSlot) */
 
 void NatRest_Reset(void)
 {
@@ -632,6 +634,7 @@ static void build_tie_later(uint8_t kind, uint8_t stage)
 }
 
 static void afc_r4_into_slot(uint16_t week);
+static int32_t afc_r4_here(void);
 
 /* The coach's qualifying over: the World Cup drawn and, the team in it, joining the season. */
 static void coach_decided(int32_t reachedPlayoff)
@@ -660,6 +663,14 @@ static void coach_decided(int32_t reachedPlayoff)
             NatCc_PickList();
     } else if (conf == 4) {
         g_natAfc.inWc = (uint8_t)in;
+        if (in && afc_r4_here()) {
+            /* round 4 played this season: its rows are slot 2's, and this is called inside its
+             * processing -- the World Cup into slot 2 at the next calendar step (NatRest_Step), its
+             * rows retired then. Put in at once its group's rows were read as the World Cup's: a
+             * row of garbage teams, VerifyTeamLoaded's panic (the owner, 2026-12-01) */
+            g_natAfc.stage2 = 5;
+            return;
+        }
         g_natAfc.stage2 = 3;
         if (in)
             NatAfc_PickList();
@@ -855,6 +866,15 @@ void NatRest_Step(uint16_t week)
         afc_r4_into_slot(week);
         return;
     }
+    if (g_natAfc.stage2 == 5 && g_natAfc.season2 == cur()) {     /* (the World Cup into slot 2, */
+        g_natAfc.stage2 = 3;                                      /*  round 4's rows retired) */
+        NatAfc_PickList();
+        NatQual_IntoSlot(_worldCup2Copy, 2);
+#ifdef SWOS_SDL_BUILD
+        fprintf(stderr, "[nat-rest] AFC: the World Cup into slot 2 (week %u)\n", (unsigned)week);
+#endif
+        return;
+    }
     if (g_natRestTie.state == TS_PENDING) {
         build_tie(g_natRestTie.kind, g_natRestTie.stage, (uint16_t)(week + 1));
         return;
@@ -862,7 +882,7 @@ void NatRest_Step(uint16_t week)
     if (g_natRestTie.state != TS_PLAYED)
         return;
     const uint8_t kind = g_natRestTie.kind, stage = g_natRestTie.stage;
-    memset(&g_natRestTie, 0, sizeof g_natRestTie);
+    g_natRestTie.state = TS_DONE;           /* (kind, stage, week kept: the row's record on a load) */
     if (kind == KIND_CC_R1) {
         extern void NatCc_R1Decided(void);
         NatCc_R1Decided();
@@ -923,7 +943,11 @@ int32_t NatRest_InSlot4(void)
 
 void NatRest_RestoreSlot(void)
 {
-    if (g_natRestTie.state != TS_SLOT || !coach_on())
+    extern CompetitionSlotBuffer _diyCompetitionContextBuf;
+    /* the tie to play, and one played or decided: its row stays on the career screen (a save after
+     * it loaded with slot 4 empty, and the screen crashed drawing the row, 2026-12-01) */
+    if ((g_natRestTie.state != TS_SLOT && g_natRestTie.state != TS_PLAYED && g_natRestTie.state != TS_DONE) ||
+        !coach_on() || (uint8_t)_diyCompetitionContextBuf.tourn.header.field_2E != COMPID_natRestPlayoff)
         return;
     make_tie_record();
     _diyCompetitionPtr = (uint8_t *)&s_tie;
@@ -1541,6 +1565,16 @@ static int32_t group_of(const uint16_t *t, int32_t groups, int32_t size, uint16_
     return -1;
 }
 
+/* Round 4 is in slot 2 this season: put there (stage 1 on), its rows to the season's end unless the
+ * World Cup took the slot (stage 3 with the team in it). */
+static int32_t afc_r4_here(void)
+{
+    if (g_natAfc.season2 != cur() || g_natAfc.r4Mine >= AFC_R4G || g_natAfc.stage2 == 0 ||
+        g_natAfc.stage2 == 4)
+        return 0;
+    return !(g_natAfc.stage2 == 3 && g_natAfc.done && g_natAfc.inWc);
+}
+
 /* Round 4's record (the coach's group of 3, played once from r4Week) in the OCEANIA copy, which an
  * AFC coach never uses: slot 0 keeps round 3's. */
 static void afc_r4_record(void)
@@ -1557,7 +1591,7 @@ static void afc_make_record(void)
     if (g_natAfc.season2 == cur() && g_natAfc.r3Mine < AFC_R3G) {
         make_league(_asiaWorldCupQualificationCopy, (uint8_t)COMPID_asiaWorldCupQualification, 84,
                     g_natAfc.r3[g_natAfc.r3Mine], AFC_R3N, 2, 2);
-        if (g_natAfc.stage2 == 1 && g_natAfc.r4Mine < AFC_R4G)
+        if (afc_r4_here())
             afc_r4_record();
     } else if (g_natAfc.r2Mine < AFC_R2G)
         make_league(_asiaWorldCupQualificationCopy, (uint8_t)COMPID_asiaWorldCupQualification, 84,
@@ -1800,12 +1834,13 @@ void NatAfc_PickList(void)
     _careerCupPickList[0] = (void *)_asiaWorldCupQualificationCopy;
     _careerCupPickList[1] = (void *)(uintptr_t)-2;
     _careerCupPickList[2] = (void *)_friendlyCopy;
-    if (g_natAfc.season2 == cur() && g_natAfc.done && g_natAfc.inWc) {
+    if (g_natAfc.season2 == cur() && g_natAfc.done && g_natAfc.inWc && g_natAfc.stage2 != 5) {
         _careerCupPickList[3] = (void *)_worldCup2Copy;
         _careerCupPickList[4] = (void *)(uintptr_t)-1;
         return;
     }
-    if (g_natAfc.season2 == cur() && g_natAfc.stage2 == 1) {   /* (round 4 in slot 2) */
+    if (afc_r4_here()) {                    /* (round 4 in slot 2: played, its rows there -- also
+                                             *  in round 5 and after a way out, to the season's end) */
         _careerCupPickList[3] = (void *)_oceaniaWorldCupQualificationCopy;
         _careerCupPickList[4] = (void *)(uintptr_t)-1;
         return;

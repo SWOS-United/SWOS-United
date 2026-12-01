@@ -93,7 +93,9 @@ typedef struct NatAfcState {
     uint8_t  coachR1;                       /* the coach's team in round 1: 1 to play, 2 won, 3 lost */
     uint8_t  r2Mine, r3Mine, r4Mine;        /* the coach's group; 0xFF none */
     uint8_t  stage2;                        /* the coach's World Cup season: 0 round 3, 1 round 4 in
-                                             * slot 2, 2 round 5 to play, 3 over */
+                                             * slot 2, 2 round 5 to play, 3 over, 4 round 4 into slot
+                                             * 2 at the next step, 5 the World Cup into slot 2 at the
+                                             * next step (round 4's rows there till then) */
     uint8_t  r4Week;                        /* round 4's first week (its record's) */
     uint16_t r1[AFC_R1], r1Win[AFC_R1 / 2]; /* ties i v 19-i */
     uint16_t r2[AFC_R2G][AFC_R2N];

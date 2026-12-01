@@ -929,7 +929,9 @@ void CareerAutopilot_Tick(void)
         return;
     if (numbers_test(menu))             /* (test: SWOS_GOLDEN_SHOT_NUMBERS) */
         return;
-    _careerTeam.team.teamControls = 1;  /* the career club's matches are simulated */
+    /* (SWOS_GOLDEN_PLAYER=1: the career club the player's, as in a game -- a national coach's VIEW
+     *  RESULT then decides its matches; the screens a player meets come up, 2026-12-01) */
+    _careerTeam.team.teamControls = getenv("SWOS_GOLDEN_PLAYER") ? 2 : 1;
     MenuSystem_LatchSeasonSkip();
     if (menu->onInit == ContestMenuInit) {
         extern void BTeam_TestRequests(void), SquadExtras_TestRequests(void);
@@ -1069,9 +1071,15 @@ void CareerAutopilot_Tick(void)
          * offer's row), at the season's end even when a club's has come since -- a new offer's row
          * is above it, and the first row took the club's (World 2026-27, 2026-11-28) */
         static const MenuEntryFn national[] = { (MenuEntryFn)OldJobOffersCommon };
-        if (!(national_take() && _jobOffersFromRetired && _isNationalSelector == 0 &&
-              _lastNationalityCall != 0xFFFF && IsOldJobOffer(_lastNationalityCall) == 0 &&
-              select_first(national, 1)))
+        extern void JobOffersArrowDown(void);
+        int32_t natRow = 0;
+        if (national_take() && _jobOffersFromRetired && _isNationalSelector == 0 &&
+            _lastNationalityCall != 0xFFFF && IsOldJobOffer(_lastNationalityCall) == 0)
+            /* (its row may be past the first five, below the club offers that came since: the
+             * red arrow down until it shows -- the old offers follow the new, 2026-12-01) */
+            for (int32_t k = 0; k < 16 && !(natRow = select_first(national, 1)); k++)
+                JobOffersArrowDown();
+        if (!natRow)
             select_first(offer, _jobOffersFromRetired ? 2 : 1);
         _shortFire = 1;
     }

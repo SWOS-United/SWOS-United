@@ -1823,6 +1823,7 @@ static void Rebuild_CompetitionSlotPointers(void)
          * them again put a team in two groups (career_season.c s_cupPickNoDraw) */
         extern int32_t SaveJson_RestoreCupPickList(void);
         extern void Career_RestoreCupPickListWithoutDraw(void);
+        NatComps_CupRestore();      /* (the continental cup's record: format and names, nat_comps.c) */
         if (!SaveJson_RestoreCupPickList())
             Career_RestoreCupPickListWithoutDraw();
         NatCm_RestoreRecord();      /* (CONMEBOL's league, the coach's: its record again, nat_wcq.c) */

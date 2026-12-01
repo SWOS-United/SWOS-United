@@ -11,6 +11,7 @@
 #include "world.h"
 #include "career_teams.h"
 #include "comp_identity.h"
+#include "nat_comps.h"         /* NatComps_On: World 2026-27's national records in VIEW WORLD */
 #include "swos_platform.h"   /* HLOG — force-included by the SDL Makefile, not the
                                Amiga one, so include it explicitly */
 #include "endian_helpers.h"  /* BE_READ_U16 / PACK_BE_U16 */
@@ -3329,6 +3330,37 @@ static int16_t s_groupLevel = -1;
 #define COUNTRY_DEPTH (2 + (s_groupLevel >= 0))
 
 /* The rows of a league with groups, written on through names, comps and nums; how many. */
+/* A region table's national record (a template) is one the career plays: its copy is in one of
+ * the season's five slots (World 2026-27's VIEW WORLD, below). */
+static int32_t natRecordPlayed(const uint8_t *tmpl)
+{
+    extern CompetitionCareer _careerContests[];
+    extern uint8_t *_currentCompetitionPtr, *_secondaryCompetitionPtr, *_tertiaryCompetitionPtr,
+                   *_quaternaryCompetitionPtr, *_diyCompetitionPtr;
+    for (const CompetitionCareer *e = _careerContests; (uintptr_t)e->competition != 0xFFFFFFFFu; e++)
+        if ((const uint8_t *)e->competition == tmpl) {
+            const uint8_t *c = (const uint8_t *)e->competitionCopy;
+            return c == _currentCompetitionPtr || c == _secondaryCompetitionPtr ||
+                   c == _tertiaryCompetitionPtr || c == _quaternaryCompetitionPtr || c == _diyCompetitionPtr;
+        }
+    return 0;
+}
+
+/* One of the 8 (96/97) World Cup qualifying groups is in the season's slots. */
+static int32_t natWcqGroupPlayed(void)
+{
+    extern uint8_t *_currentCompetitionPtr, *_secondaryCompetitionPtr, *_tertiaryCompetitionPtr,
+                   *_quaternaryCompetitionPtr, *_diyCompetitionPtr;
+    uint8_t *const slots[5] = { _currentCompetitionPtr, _secondaryCompetitionPtr, _tertiaryCompetitionPtr,
+                                _quaternaryCompetitionPtr, _diyCompetitionPtr };
+    for (int32_t i = 0; i < 5; i++) {
+        const uint8_t id = slots[i] ? comp_id(slots[i]) : 0xFFu;
+        if (id >= COMPID_worldCupQualifyingGroup1 && id <= COMPID_worldCupQualifyingGroup8)
+            return 1;
+    }
+    return 0;
+}
+
 static uint16_t groupedLeagueRows(const LeagueGroups *lg, uint8_t *compEntry,
                                   void ***names, void ***comps, uint16_t **nums)
 {
@@ -3555,6 +3587,27 @@ loc_E086:
         goto loc_E086;
 #endif
 
+    /* World 2026-27's national careers (nat_comps.c, nat_qual.c, nat_wcq.c, nat_wcrest.c): its
+     * qualifying and continental cups are their own, so the region tables' 96/97 national records --
+     * each continent's World Cup qualification and its cup -- are never filled: they showed one club
+     * (team 0000, the first file's first) in every row (the owner, 2026-12-01, VIEW WORLD as
+     * Australia's coach). Such a row only for the record the career is playing (its copy in a slot). */
+    if (_gameType == GAME_TYPE_CAREER && NatComps_On() &&
+        (compEntry == _northAmericaWorldCupQualification || compEntry == _southAmericaWorldCupQualification ||
+         compEntry == _africaWorldCupQualification || compEntry == _asiaWorldCupQualification ||
+         compEntry == _oceaniaWorldCupQualification || compEntry == _africanNationsCup ||
+         compEntry == _copaAmerica || compEntry == _northAmericanCup || compEntry == _asianCup ||
+         compEntry == _oceaniaCup)) {
+        if (!natRecordPlayed(compEntry))
+            goto loc_E086;
+        goto skip_continental_check_nat;
+    }
+    /* (and Europe's row of the 8 World Cup qualifying groups, the entry 252: the same, its groups
+     * shown only when the career plays one of them -- VLLAZNIA SHKODER in every row of GROUP 5,
+     * the owner, 2026-12-01) */
+    if (_gameType == GAME_TYPE_CAREER && NatComps_On() && (uintptr_t)compEntry == 252 && !natWcqGroupPlayed())
+        goto loc_E086;
+
     /* Career mode continental cup filtering (loc_13E0A6) */
     if (_gameType == GAME_TYPE_CAREER) {
         /* NOTE: Copa Libertadores is deliberately NOT filtered here. It is a
@@ -3642,6 +3695,7 @@ skip_continental_check:
         }
     }
 
+skip_continental_check_nat:
     /* loc_13E1CE: depth level filtering */
     if (_showCupsAndOther == 0 &&
         _teamsType != ORIGINAL_CUSTOM_TEAMS &&

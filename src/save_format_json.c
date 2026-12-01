@@ -7511,8 +7511,13 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
             for (uint16_t i = 0; i < nrows; i++) {
                 DIYTeamStats *r = diy_ovr_row((DIYCompetitionEx *)stage, i);
                 if (i > 0) json_out_emit(",", 1, &out);
+                if (r->teamSelOffset != (int32_t)i)     /* (a row not its own team's: kept, see the load) */
+                    mjson_printf(json_out_emit, &out, "{%Q:%d,", "id",
+                                 (int)diy_teamseloffset_to_identity(r->teamSelOffset));
+                else
+                    json_out_emit("{", 1, &out);
                 mjson_printf(json_out_emit, &out,
-                    "{%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u}",
+                    "%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u}",
                     "gp",  (unsigned)r->gamesPlayed,
                     "w",   (unsigned)r->wins,
                     "d",   (unsigned)r->draws,
@@ -8040,9 +8045,15 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         mjson_printf(json_out_emit, &out, ",\n  %Q:[", "retired_rows");
         for (int i = 0; i < RetiredRows_Count(); i++) {
             uint8_t sl, se, ky; const char *ln, *sn;
-            if (RetiredRows_At(i, &sl, &se, &ky, &ln, &sn))
-                mjson_printf(json_out_emit, &out, "%s[%d,%d,%d,%Q,%Q]", i ? "," : "",
-                             (int)sl, (int)se, (int)ky, ln, sn);
+            if (RetiredRows_At(i, &sl, &se, &ky, &ln, &sn)) {
+                const int32_t kd = RetiredRows_KindAt(i);    /* (its contest's type: only when known) */
+                if (kd != 0xFF)
+                    mjson_printf(json_out_emit, &out, "%s[%d,%d,%d,%Q,%Q,%d]", i ? "," : "",
+                                 (int)sl, (int)se, (int)ky, ln, sn, (int)kd);
+                else
+                    mjson_printf(json_out_emit, &out, "%s[%d,%d,%d,%Q,%Q]", i ? "," : "",
+                                 (int)sl, (int)se, (int)ky, ln, sn);
+            }
         }
         json_out_emit("]", 1, &out);
     }
@@ -8632,7 +8643,14 @@ static void apply_semantic_load(const char *src, int src_size)
                     mjson_get_long(e, el, "$.ga",  &ga);
                     mjson_get_long(e, el, "$.pts", &pts);
                     DIYTeamStats *r = diy_ovr_row(stage, i);
-                    r->teamSelOffset = (int32_t)i; /* identity = selTeamsPtr team index i (step-4 phase 3) */
+                    /* identity = selTeamsPtr team index i (step-4 phase 3) -- unless the row says
+                     * otherwise: a drawn tournament's group rows (World 2026-27's Euro, World Cup and
+                     * continental cups) are not in team order, and taking them as such put a group's
+                     * results against other teams after a load (2026-12-01). Written only then, so a
+                     * save whose rows are in order is as before. */
+                    long id = (long)i;
+                    mjson_get_long(e, el, "$.id", &id);
+                    r->teamSelOffset = diy_identity_to_teamseloffset((int32_t)id);
                     r->gamesPlayed  = (uint16_t)gp;
                     r->wins         = (uint16_t)w;
                     r->draws        = (uint16_t)d;
@@ -9536,7 +9554,10 @@ static void apply_semantic_load(const char *src, int src_size)
                     continue;
                 if (mjson_get_string(rr + vo, vl, "$[4]", sn, (int)sizeof sn) <= 0)
                     sn[0] = 0;
-                RetiredRows_Add((uint8_t)f[0], (uint8_t)f[1], (uint8_t)f[2], ln, sn[0] ? sn : ln);
+                long kd = 0xFF;                 /* (its contest's type: a save before 2026-12-01 has none) */
+                mjson_get_long(rr + vo, vl, "$[5]", &kd);
+                RetiredRows_AddKind((uint8_t)f[0], (uint8_t)f[1], (uint8_t)f[2], ln, sn[0] ? sn : ln,
+                                    (uint8_t)(kd >= 0 && kd <= 2 ? kd : 0xFF));
             }
         }
     }
@@ -10441,8 +10462,13 @@ static int16_t write_competition_buf(uint8_t *filename, const char *kind)
             for (uint16_t i = 0; i < nrows; i++) {
                 DIYTeamStats *r = diy_ovr_row((DIYCompetitionEx *)stage, i);
                 if (i > 0) json_out_emit(",", 1, &out);
+                if (r->teamSelOffset != (int32_t)i)     /* (a row not its own team's: kept, see the load) */
+                    mjson_printf(json_out_emit, &out, "{%Q:%d,", "id",
+                                 (int)diy_teamseloffset_to_identity(r->teamSelOffset));
+                else
+                    json_out_emit("{", 1, &out);
                 mjson_printf(json_out_emit, &out,
-                    "{%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u}",
+                    "%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u,%Q:%u}",
                     "gp",  (unsigned)r->gamesPlayed,
                     "w",   (unsigned)r->wins,
                     "d",   (unsigned)r->draws,
@@ -10733,7 +10759,9 @@ static int16_t load_competition_mem(const uint8_t *src, uint32_t src_size, const
                     mjson_get_long(e, el, "$.ga",  &ga);
                     mjson_get_long(e, el, "$.pts", &pts);
                     DIYTeamStats *r = diy_ovr_row(stage, i);
-                    r->teamSelOffset = (int32_t)i; /* identity = selTeamsPtr team index i (step-4 phase 3) */
+                    long id = (long)i;  /* (a row not in team order says which: see the career's loader) */
+                    mjson_get_long(e, el, "$.id", &id);
+                    r->teamSelOffset = diy_identity_to_teamseloffset((int32_t)id);
                     r->gamesPlayed  = (uint16_t)gp;
                     r->wins         = (uint16_t)w;
                     r->draws        = (uint16_t)d;

@@ -607,7 +607,12 @@ int32_t NatQual_InSlot4(void)
 
 void NatQual_RestoreSlot(void)
 {
-    if (g_natQual.tie != 1 || !NatQual_EuroSeason())
+    /* the tie to play, and one played: its row stays on the career screen to the season's end, so
+     * slot 4 keeps it (a save after the play-off loaded with slot 4 empty, and the screen crashed
+     * drawing that row, 2026-12-01) -- the saved slot says so */
+    extern CompetitionSlotBuffer _diyCompetitionContextBuf;
+    if (g_natQual.tie == 0 || !NatQual_EuroSeason() ||
+        (uint8_t)_diyCompetitionContextBuf.tourn.header.field_2E != COMPID_natQualPlayoff)
         return;
     make_tie_record();
     _diyCompetitionPtr = (uint8_t *)&s_tie;

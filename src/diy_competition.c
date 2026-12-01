@@ -171,8 +171,9 @@ extern void AppendTeamsToSelectionFromTmdOrTeamFile(uint16_t *out, uint16_t *tea
 static int32_t isDrawnEuro(uint8_t compId)
 {
     /* (and its 48-team World Cup, drawn the same way: NatComps_FillWorldCup) */
-    return (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2 ||
-            compId == COMPID_worldCup2) && NatComps_On();
+    return ((compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2 ||
+             compId == COMPID_worldCup2) && NatComps_On()) ||
+           NatComps_CupDrawn(compId);       /* (and the continental cups: NatComps_CupSeasonStart) */
 }
 
 /* World 2026-27's national friendlies are standalone matches (the owner, 2026-11-28): the game's
@@ -460,6 +461,37 @@ void DIY_ShuffleLeagueTeamOrder(void)
         }
     }
 #endif
+    /* A league of 3 (World 2026-27's AFC round 4: nat_wcrest.c) plays one match a day, the third
+     * club resting: the career team never rests on the last day. There its own matches were over
+     * and the last day's (two computer teams) never came: the hub's row for it opened the career
+     * team's screen with nothing to play, the group was never finished and the qualifying never
+     * decided (the owner, 2026-12-01, Australia's round 4). Resting on the first day, that match is
+     * simulated before its own first, as every league's are. */
+    if (count == 3) {
+        const uint8_t *sched = _fixtureSchedulePtrTable[count - 2];
+        uint8_t plays[3] = { 0 };
+        int16_t restLast = -1, restFirst = -1, mine = -1;
+        plays[sched[4]] = plays[sched[5]] = 1;          /* (day 3: pair 2) */
+        for (uint16_t p = 0; p < 3; p++) {
+            const DIYTeamStats *st = (const DIYTeamStats *)((uint8_t *)&comp->base +
+                                     shuffleIdx[p] * 18u + DIY_STANDINGS_OFFSET);
+            if (!plays[p])
+                restLast = (int16_t)p;
+            if (p != sched[0] && p != sched[1])         /* (day 1: pair 0) */
+                restFirst = (int16_t)p;
+            if (st->teamSelOffset == -1)
+                mine = (int16_t)p;
+        }
+        if (mine >= 0 && mine == restLast && restFirst >= 0 && restFirst != mine) {
+            const uint8_t x = shuffleIdx[restFirst];
+            shuffleIdx[restFirst] = shuffleIdx[mine];
+            shuffleIdx[mine] = x;
+#ifdef SWOS_SDL_BUILD
+            fprintf(stderr, "[league3] the career team rests on the first day, not the last (place %d -> %d)\n",
+                    (int)mine, (int)restFirst);
+#endif
+        }
+    }
 }
 
 /* ================================================================
