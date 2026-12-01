@@ -138,6 +138,46 @@ void    NatOfc_RestoreRecord(void);
 void    NatOfc_CareerLeagueEnded(void);
 int32_t NatOfc_Qualified(uint16_t *one, uint16_t *icTeam);
 
+/* The continental cups' qualifying (the owner's spec, "Continental cups / Qualifying"; phase 2,
+ * step B), in the cup's own season, before its finals (nat_comps.c):
+ *   AFCON      CAF's 12 lowest-ranked in 6 two-legged ties, the 6 winners and the 42 others in 12
+ *              groups of 4, home and away: winners and runners-up (24)
+ *   Asian Cup  AFC's 12 lowest in 6 ties, 40 in 10 groups: winners, runners-up, 4 best thirds (24)
+ *   Gold Cup   CONCACAF's 6 lowest in 3 ties, 32 in 8 groups: winners and runners-up (16)
+ *   OFC Cup    the 4 lowest in one group played once: its winner and the 7 others (8)
+ *   Copa       no qualifying: CONMEBOL's 10 and the Gold Cup's 6 best CONCACAF teams (how far they
+ *              got, then the ranking) -- the Gold Cup simulated where the career did not play it
+ * Drawn best-ranked first into pots; every match the coach's team does not play simulated (a
+ * qualifier's weight in the ranking). The coach's tie is played (two legs, slot 4, before the
+ * groups, as AFC's first round), its group is a league (slot 0, or 1 after a tie, friendlies
+ * beside it); the cup joins the season in slot 2 when the coach's team qualifies. */
+enum { CUPQ_MAXG = 12, CUPQ_R1 = 12, CUPQ_FIELD = 24 };
+typedef struct NatCupqState {
+    uint8_t  season;                        /* the cup's season (cur()); 0xFF none */
+    uint8_t  cup;                           /* nat_comps.c's: 0 AFCON, 1 Gold Cup, 2 Asian Cup, 4 OFC */
+    uint8_t  coachR1;                       /* the coach's team in the preliminary round: 1 to play,
+                                             * 2 won, 3 lost; 0 not in it */
+    uint8_t  mine;                          /* the coach's group; 0xFF none */
+    uint8_t  done, in;                      /* the field decided; the coach's team in it */
+    uint8_t  groups, ties, legs;            /* this cup's draw */
+    uint8_t  nField;
+    uint16_t r1[CUPQ_R1], r1Win[CUPQ_R1 / 2];   /* ties i v (2*ties-1-i) */
+    uint16_t grp[CUPQ_MAXG][4];
+    uint16_t field[CUPQ_FIELD];             /* the finals' teams once decided */
+    uint8_t  gcSeason;                      /* the Gold Cup's season its 6 for the Copa are of; 0xFF */
+    uint16_t gcSix[6];
+} NatCupqState;
+extern NatCupqState g_natCupq;
+/* The cup's season start (nat_comps.c, the coach's cup `cup`): 2 the coach's team plays qualifying
+ * (the finals filled when it is decided: NatComps_CupQualified); 1 the field decided now (n in *n,
+ * the teams in out); 0 none (no ranking). The Copa's field (CONMEBOL's 10 and the Gold Cup's 6). */
+int32_t NatCupq_SeasonStart(int32_t cup, uint16_t *out, int32_t *n);
+int32_t NatCupq_CopaField(uint16_t *out);
+int32_t NatCupq_Season(void);               /* this season the coach plays a qualifying round */
+void    NatCupq_PickList(void);
+void    NatCupq_RestoreRecord(void);
+void    NatCupq_CareerLeagueEnded(void);    /* the coach's group over */
+
 void    NatRest_Reset(void);                /* a new career / a load without them */
 int32_t NatCaf_Season(void);                /* this season an African coach plays its group */
 void    NatCaf_SeasonStart(void);           /* steps 2 and 3 (nat_comps.c) */

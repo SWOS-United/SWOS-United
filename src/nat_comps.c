@@ -315,6 +315,9 @@ static int32_t cup_field(int32_t cup, uint16_t *t)
     uint8_t taken[NATRANK_MAX];
     int32_t n = 0;
     memset(taken, 0, sizeof taken);
+    if (cup == kCupCopa && (n = NatCupq_CopaField(t)) == 16)
+        return n;                           /* (step B: the Gold Cup's 6 -- nat_wcrest.c) */
+    n = 0;
     if (cup == kCupCopa) {
         take_best(kConmebol, 10, taken, t, &n);
         take_best(kConcacaf, 6, taken, t, &n);
@@ -341,12 +344,14 @@ static int32_t s_cup = -1, s_cupIn;         /* this season's: the coach's cup, h
 
 /* The cup filled: format, the field best-ranked first, drawn from pots (draw_pots), the coach's
  * place noted. */
-static void cup_fill(int32_t cup)
+static void cup_fill_list(int32_t cup, const uint16_t *teams, int32_t n, const char *how)
 {
     const CupSpec *c = cup_spec(cup);
     uint16_t t[kEuroTeams];
-    const int32_t n = cup_field(cup, t);
     uint8_t *list = (uint8_t *)((CompetitionTournament *)c->copy)->teamSeedList;
+    if (n > kEuroTeams)
+        n = kEuroTeams;
+    memcpy(t, teams, (uint32_t)n * sizeof t[0]);
     cup_format(cup);
     for (int32_t i = 1; i < n; i++)         /* (best-ranked first: points, then the team word) */
         for (int32_t j = i; j > 0; j--) {
@@ -369,11 +374,13 @@ static void cup_fill(int32_t cup)
     for (int32_t i = n; i < 32; i++)
         BE_WRITE_U16(list + 2 * i, 0);
 #ifdef SWOS_SDL_BUILD
-    fprintf(stderr, "[nat-comps] %s %u: %d teams by ranking%s:", c->name0,
-            (unsigned)(World_SeasonYear(_seasonPlaying) + 1), (int)n, s_cupIn ? " (the career's team in it)" : "");
+    fprintf(stderr, "[nat-comps] %s %u: %d teams %s%s:", c->name0,
+            (unsigned)(World_SeasonYear(_seasonPlaying) + 1), (int)n, how, s_cupIn ? " (the career's team in it)" : "");
     for (int32_t i = 0; i < n; i++)
         fprintf(stderr, " %04X", (unsigned)BE_READ_U16(list + 2 * i));
     fprintf(stderr, "\n");
+#else
+    (void)how;
 #endif
 }
 
@@ -426,9 +433,40 @@ void NatComps_CupSeasonStart(void)
         cup_reset(c);
     if (!NatRank_Ensure() || (s_cup = coach_cup()) < 0)
         return;
-    cup_fill(s_cup);
+    {   /* (step B: the field from qualifying -- the coach's team in it, the finals filled when it is
+         *  decided, NatComps_CupQualified; else now. The ranking's without a draw.) */
+        uint16_t t[kEuroTeams];
+        int32_t n = 0;
+        const int32_t q = s_cup == kCupCopa ? 0 : NatCupq_SeasonStart(s_cup, t, &n);
+        if (q == 2)
+            return;                         /* (s_cupIn 0, the copy the template's till then) */
+        if (q == 0)
+            n = cup_field(s_cup, t);
+        cup_fill_list(s_cup, t, n, q == 1 ? "by qualifying" : s_cup == kCupCopa ? "(the Gold Cup's 6)" : "by ranking");
+    }
     if (!s_cupIn)
         cup_reset(s_cup);                   /* (not played: nothing kept) */
+}
+
+int32_t NatComps_CupQualified(const uint16_t *teams, int32_t n)
+{
+    if (!NatComps_On() || s_cup < 0)
+        return 0;
+    cup_fill_list(s_cup, teams, n, "by qualifying");
+    if (!s_cupIn)
+        cup_reset(s_cup);
+    return s_cupIn;
+}
+
+void *NatComps_CupCopy(int32_t cup)
+{
+    return cup >= 0 && cup < kCups ? cup_spec(cup)->copy : 0;
+}
+
+const char *NatComps_CupShortName(int32_t cup)
+{
+    static const char *const k[kCups] = { "AFCON", "GOLD CUP", "ASIAN CUP", "COPA AMERICA", "OFC NATIONS CUP" };
+    return cup >= 0 && cup < kCups ? k[cup] : "";
 }
 
 void *NatComps_CupRecord(int32_t *in)
@@ -445,10 +483,12 @@ void *NatComps_CupRecord(int32_t *in)
 
 void NatComps_CupRestore(void)
 {
-    extern CompetitionSlotBuffer _primaryCompetitionBuf;
+    extern CompetitionSlotBuffer _primaryCompetitionBuf, _tertiaryCompetitionContextBuf;
     const DIYTournamentState *t = &_primaryCompetitionBuf.tourn;
     s_cup = NatComps_On() && NatRank_Ensure() ? coach_cup() : -1;
     s_cupIn = 0;
+    if (s_cup >= 0 && t->header.field_2E != cup_spec(s_cup)->compId)
+        t = &_tertiaryCompetitionContextBuf.tourn;      /* (after qualifying: the season's third) */
     if (s_cup < 0 || t->header.field_2E != cup_spec(s_cup)->compId)
         return;                             /* (not played: the copy is the template's) */
     /* the record as filled: its format, names, and its list -- the running tournament's teams, in

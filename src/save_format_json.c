@@ -8035,6 +8035,20 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         wp_emit_u16(&out, "r3_semi_winners", g_natOfc.r3Semi, 2);
         json_out_emit("}", 1, &out);
     }
+    if (g_natCupq.season != 0xFF || g_natCupq.gcSeason != 0xFF) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d,%Q:%d",
+                     "national_cup_qualifying", "season", (int)g_natCupq.season, "cup", (int)g_natCupq.cup,
+                     "coach_r1", (int)g_natCupq.coachR1, "mine", (int)g_natCupq.mine, "done", (int)g_natCupq.done,
+                     "in", (int)g_natCupq.in, "groups", (int)g_natCupq.groups, "ties", (int)g_natCupq.ties,
+                     "legs", (int)g_natCupq.legs, "field_n", (int)g_natCupq.nField,
+                     "gold_cup_season", (int)g_natCupq.gcSeason);
+        wp_emit_u16(&out, "r1", g_natCupq.r1, CUPQ_R1);
+        wp_emit_u16(&out, "r1_winners", g_natCupq.r1Win, CUPQ_R1 / 2);
+        wp_emit_u16(&out, "groups_teams", &g_natCupq.grp[0][0], CUPQ_MAXG * 4);
+        wp_emit_u16(&out, "field", g_natCupq.field, CUPQ_FIELD);
+        wp_emit_u16(&out, "gold_cup_six", g_natCupq.gcSix, 6);
+        json_out_emit("}", 1, &out);
+    }
     if (g_natRestTie.state)
         mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%d}", "national_rest_tie",
                      "kind", (int)g_natRestTie.kind, "stage", (int)g_natRestTie.stage,
@@ -9511,6 +9525,24 @@ static void apply_semantic_load(const char *src, int src_size)
             wp_load_u16(o, ol, "$.r4", &g_natAfc.r4[0][0], AFC_R4G * AFC_R4N);
             wp_load_u16(o, ol, "$.qualified", g_natAfc.qual, 2 * AFC_R3G + AFC_R4G);
             wp_load_u16(o, ol, "$.r5", g_natAfc.r5, 2);
+        }
+        if (mjson_find(src, src_size, "$.national_cup_qualifying", &o, &ol) == MJSON_TOK_OBJECT) {
+            if (mjson_get_long(o, ol, "$.season", &v) > 0) g_natCupq.season = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.cup", &v) > 0) g_natCupq.cup = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.coach_r1", &v) > 0) g_natCupq.coachR1 = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.mine", &v) > 0) g_natCupq.mine = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.done", &v) > 0) g_natCupq.done = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.in", &v) > 0) g_natCupq.in = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.groups", &v) > 0) g_natCupq.groups = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.ties", &v) > 0) g_natCupq.ties = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.legs", &v) > 0) g_natCupq.legs = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.field_n", &v) > 0) g_natCupq.nField = (uint8_t)v;
+            if (mjson_get_long(o, ol, "$.gold_cup_season", &v) > 0) g_natCupq.gcSeason = (uint8_t)v;
+            wp_load_u16(o, ol, "$.r1", g_natCupq.r1, CUPQ_R1);
+            wp_load_u16(o, ol, "$.r1_winners", g_natCupq.r1Win, CUPQ_R1 / 2);
+            wp_load_u16(o, ol, "$.groups_teams", &g_natCupq.grp[0][0], CUPQ_MAXG * 4);
+            wp_load_u16(o, ol, "$.field", g_natCupq.field, CUPQ_FIELD);
+            wp_load_u16(o, ol, "$.gold_cup_six", g_natCupq.gcSix, 6);
         }
         if (mjson_find(src, src_size, "$.national_ofc", &o, &ol) == MJSON_TOK_OBJECT) {
             if (mjson_get_long(o, ol, "$.season", &v) > 0) g_natOfc.season = (uint8_t)v;

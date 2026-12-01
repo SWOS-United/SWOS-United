@@ -44,8 +44,8 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
 
 1. **Ranking** -- DONE on this branch (below).
 2. Real-year calendar, the 24-team Euro, the five continental cups with their qualifying --
-   the calendar and the Euro DONE (below); the five cups' finals in today's formats DONE (step A,
-   2026-12-01, the field by ranking); their qualifying rounds to come (step B).
+   DONE: the calendar and the Euro; the five cups' finals in today's formats (step A, 2026-12-01)
+   and their qualifying rounds (step B, 2026-12-01).
 3. The 48-team World Cup (7 stages: custom, like the 36-team league phase).
 4. Qualifying, UEFA and CONMEBOL (simulated for everyone, only the coach's stage played -- the
    pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying DONE, UEFA's World Cup
@@ -432,6 +432,51 @@ The spec's "Continental cups" table, outside Europe (`src/nat_comps.c`, "the con
 - The test rig: `SWOS_TEST_NATIONAL_JOB` scrolls the season-end JOB OFFERS with the red arrow to
   the CONSIDERed national offer (the club offers since stood above it, past the first five rows, and
   the first row -- a club's -- was taken).
+
+## Phase 2, step B: the continental cups' qualifying (2026-12-01)
+
+The spec's "Qualifying" table (`nat_wcrest.c`, "the continental cups' qualifying"; `NatCupqState`,
+saved as `national_cup_qualifying`), in the cup's own season, before its finals:
+
+| cup | preliminary | group stage | through |
+|---|---|---|---|
+| AFCON | CAF's 12 lowest, 6 ties over two legs | 48: 12 groups of 4, home and away | winners, runners-up (24) |
+| Asian Cup | AFC's 12 lowest, 6 ties | 40: 10 groups | winners, runners-up, 4 best thirds (24) |
+| Gold Cup | CONCACAF's 6 lowest, 3 ties | 32: 8 groups | winners, runners-up (16) |
+| OFC Nations Cup | -- | the 4 lowest, one group played once | its winner and the 7 others (8) |
+| Copa America | -- | -- | CONMEBOL's 10 + the Gold Cup's 6 best CONCACAF teams |
+
+- Drawn best-ranked first (`conf_teams`, `draw_into`: pots); every match the coach's team does not
+  play simulated, a qualifier's weight in the ranking. Thirds compared by points, goal difference,
+  goals, then ranking.
+- The coach's preliminary tie: two legs in slot 4 before the groups (`KIND_CUPQ`, weeks 62/64, as
+  AFC's first round); won, its group into slot 1 beside the friendlies; lost, out (friendlies). Its
+  group: a league (the confederation's World Cup qualifying copy, unused in a cup's season, named
+  "AFCON QUALIFYING" ...), in slot 0 with the friendlies. At its end the others are simulated, the
+  field decided (`cq_decide`), the finals filled from it (`NatComps_CupQualified`, pots by ranking)
+  and, the coach's team in it, the cup into slot 2 (`NatQual_IntoSeason`, as the Euro's). Notices:
+  "CONGRATULATIONS! ... HAVE QUALIFIED / FOR THE ASIAN CUP." or "YOU DID NOT QUALIFY FOR THE ...".
+  A coach's team with a direct place (the OFC's best 7) or not in it: the field at the season's
+  start, the cup in slot 0 as in step A.
+- The Copa's 6 (`NatCupq_CopaField`, once a season, kept in the save): the Gold Cup's 16 -- the
+  career's last season if its coach played that qualifying, else simulated -- through simulated
+  finals (4 groups once, quarter-finals 1A-2B..., semi-finals, final); the career team's own
+  stage from its record (WINNERS, RUNNER-UP, SEMI-FINAL, QUARTER-FINAL); by stage, then ranking.
+- A load: the group's record again (`NatCupq_RestoreRecord`), the finals' copy from slot 0 or 2
+  (`NatComps_CupRestore`).
+- `NatRest_SeasonReady` builds a first-round tie when the last one is only `TS_DONE` (decided, its
+  row kept: the World Cup's cycle left it so -- no tie could be built after it).
+- A save in the middle of the coach's qualifying group, loaded (`SWOS_GOLDEN_KEEP_RANDOM=1`), ends
+  the season with every result, table, ranking and record of the run that was not stopped; the save
+  differs only in the third slot's bytes past the cup's 24 teams (leftovers of the working
+  tournament buffer's earlier contests, copied in when the cup joins -- the Euro's way in has them
+  too), which nothing reads.
+- Test switches: `SWOS_TEST_CUPQ_R1=1` (the coach's team the lowest: the preliminary round),
+  `SWOS_TEST_CUPQ_PLACE=<n>` (its place in its group).
+- Checked (Linux): Japan's Asian Cup 2028 qualifying -- third in its group, among the 4 best thirds,
+  the 24-team finals in slot 2 (semi-final); Japan forced into the preliminary round -- the tie won,
+  the group won, the finals; New Zealand's OFC Cup (a direct place); Mexico's Copa (the Gold Cup's 6,
+  simulated); Morocco's AFCON 2031 qualifying -- third, out, friendlies.
 
 ## Phase 3: the 48-team World Cup (plan, 2026-11-29)
 

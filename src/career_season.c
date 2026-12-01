@@ -1256,6 +1256,11 @@ static void setCupPickListCommon(void **worldCupFriendly, void **worldCupInvite,
                                   uint16_t **teamListPtr)
 {
     void **src = worldCupFriendly;
+    if (NatCupq_Season()) {                 /* (World 2026-27: the coach's continental cup qualifying,
+                                             * friendlies, then the cup -- nat_wcrest.c) */
+        NatCupq_PickList();
+        return;
+    }
     if (NatCc_Season()) {                   /* (World 2026-27: a CONCACAF coach's World Cup qualifying
                                              * round: nat_wcrest.c) */
         NatCc_PickList();

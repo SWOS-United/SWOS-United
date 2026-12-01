@@ -52,6 +52,12 @@ void    NatComps_CupSeasonStart(void);
 void    NatComps_CupRestore(void);
 void   *NatComps_CupRecord(int32_t *in);
 int32_t NatComps_CupDrawn(uint8_t compId);
+/* Step B (nat_wcrest.c's qualifying): the coach's cup filled from its qualifiers once decided (1 the
+ * coach's team in it); a cup's career copy (0 AFCON, 1 Gold Cup, 2 Asian Cup, 3 Copa, 4 OFC); its
+ * short name for the notices. */
+int32_t NatComps_CupQualified(const uint16_t *teams, int32_t n);
+void   *NatComps_CupCopy(int32_t cup);
+const char *NatComps_CupShortName(int32_t cup);
 
 /* The World Cup's teams: each confederation's best-ranked up to its direct places (UEFA 16, CAF 9,
  * AFC 8, CONCACAF 6, CONMEBOL 6, OFC 1) + the 2 best-ranked of the six play-off teams, until

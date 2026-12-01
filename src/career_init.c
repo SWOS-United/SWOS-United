@@ -1831,6 +1831,7 @@ static void Rebuild_CompetitionSlotPointers(void)
         NatCc_RestoreRecord();      /* (CONCACAF's) */
         NatAfc_RestoreRecord();     /* (AFC's) */
         NatOfc_RestoreRecord();     /* (OFC's) */
+        NatCupq_RestoreRecord();    /* (a continental cup's qualifying group) */
         compTablePtr = (void **)&_careerCupPickList;
     } else {
         uint16_t tableIdx = (_selTeamNumber == 0xFFFF)
