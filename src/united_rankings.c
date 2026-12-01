@@ -341,7 +341,7 @@ static void rankingMenu_OnDraw(void)
         }
     }
 
-    entry_at(RankingMenu_header)->fg = (uintptr_t)(s_rankId == 13 ? "PC DOS RANKING" : s_rankId == 8 ? "XBOX RANKING" : "AMIGA RANKING");
+    entry_at(RankingMenu_header)->fg = (uintptr_t)(s_rankId == 13 ? "PC DOS RANKING" : s_rankId == 8 ? "XBLA RANKING" : "AMIGA RANKING");
     entry_at(RankingMenu_timeStamp)->fg = (uintptr_t)s_date;
     pages = s_count ? (s_count + ROWS - 1) / ROWS : 1;
     if (s_page >= pages)

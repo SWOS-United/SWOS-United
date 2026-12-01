@@ -117,7 +117,7 @@ typedef struct {
     uint32_t matchId, legId;
     int32_t  host;                  /* this player opened the game */
     int32_t  completed;
-    int32_t  dosStyle;              /* played the PC game's way (else the Amiga's) */
+    int32_t  style;                 /* GAMEPLAY_*: the style it was played in (its ranking) */
     int32_t  mine[3], theirs[3];    /* goals: [0] the ninety minutes, [1] extra time, [2] penalties */
     char     opponent[24];
 } AccountResult;

@@ -6,7 +6,7 @@
  *              looks for the player's open league and cup matches (view=matches&uid=); with
  *              none, the same screen says so and offers ONLINE LEAGUES and JOIN DISCORD TO APPLY.
  *   THE LOBBY  both players' SRN for the game's style (view=userdetail: the Amiga ranking 5, the
- *              PC's 13) as the bot's lines; a ranked match the two ratings do not allow --
+ *              PC's 13, XBLA's 8 -- SWOS 2020's XBOX ranking, XBLA is its successor) as the bot's lines; a ranked match the two ratings do not allow --
  *              login_check.php's [SRN_DIFF_LIMIT], 750 and 1200 -- becomes a friendly (the
  *              host's rules). SELECT MATCH (league / cup, the host's): the first open leg
  *              between the two of them in a tournament of the game's style.
@@ -44,6 +44,7 @@
 #include <SDL.h>
 
 #include "dos_graphics.h"
+#include "dos_mode.h"           /* the gameplay style: which ranking a game is for */
 #include "https_client.h"
 #include "menu_load_json.h"
 #include "menu_system.h"
@@ -97,7 +98,7 @@ static void job_add(JobKind kind, const char *url, const char *form, uint32_t le
 /* ---- what the site said ---- */
 
 typedef struct {
-    int32_t have, failed, uid, srnAmiga, srnPC;
+    int32_t have, failed, uid, srnAmiga, srnPC, srnXbla;
     char    name[24];
     char    country[32];                /* the old site's nation (a name), the new one's flag code */
 } Player;
@@ -128,9 +129,26 @@ static int32_t  s_hostPending;
 static uint32_t s_sessionId;
 static int32_t  s_lastApplied, s_rankingsAsked;
 
-static int32_t srn_for_style(const Player *p, int32_t dos)
+/* The ranking a game in this style is played for: 13 the PC's, 8 XBLA's (SWOS 2020's XBOX
+ * ranking: XBLA is its successor), 5 the Amiga's for the rest. */
+static int32_t ranking_for_style(int32_t style)
 {
-    const int32_t v = dos ? p->srnPC : p->srnAmiga;
+    return style == GAMEPLAY_DOS ? 13 : style == GAMEPLAY_XBLA ? 8 : 5;
+}
+
+static int32_t style_ranking(void)
+{
+    return ranking_for_style(_gGameplayStyle);
+}
+
+static int32_t srn_in(const Player *p, int32_t rid)
+{
+    return rid == 13 ? p->srnPC : rid == 8 ? p->srnXbla : p->srnAmiga;
+}
+
+static int32_t srn_for_style(const Player *p)
+{
+    const int32_t v = srn_in(p, style_ranking());
     return v == UNRANKED ? 1000 : v;    /* (SWOS 2020: an unranked player counts as 1000) */
 }
 
@@ -139,7 +157,7 @@ static void parse_user(const char *xml, uint32_t len, Player *p)
     const char *end = xml + len, *q = xml, *b, *blockEnd;
     const char *id = strstr(xml, " id=\"");
     p->uid = id ? atoi(id + 5) : 0;
-    p->srnAmiga = p->srnPC = UNRANKED;
+    p->srnAmiga = p->srnPC = p->srnXbla = UNRANKED;
     {
         char *nl;
         United_XmlText(xml, end, "nation", p->country, sizeof p->country);
@@ -156,6 +174,8 @@ static void parse_user(const char *xml, uint32_t len, Player *p)
             p->srnAmiga = atoi(v);
         else if (rid == 13)
             p->srnPC = atoi(v);
+        else if (rid == 8)
+            p->srnXbla = atoi(v);
         q = blockEnd;
     }
     p->have = p->uid > 0;
@@ -201,7 +221,7 @@ static void parse_legs(const char *xml, uint32_t len)
 
 static int32_t s_rankingsPending;
 
-/* api/rankings/users: this player's and the other's SRN in that ranking (5 Amiga, 13 PC). */
+/* api/rankings/users: this player's and the other's SRN in that ranking (5 Amiga, 13 PC, 8 XBLA). */
 static void parse_ranking(const char *body, uint32_t len, int32_t rid)
 {
     UnitedJson all = { body, (int32_t)len }, users, u;
@@ -220,6 +240,8 @@ static void parse_ranking(const char *body, uint32_t len, int32_t rid)
             continue;
         if (rid == 13)
             p->srnPC = United_JsonInt(u, "$.rating");
+        else if (rid == 8)
+            p->srnXbla = United_JsonInt(u, "$.rating");
         else
             p->srnAmiga = United_JsonInt(u, "$.rating");
         if (!p->country[0])
@@ -554,13 +576,13 @@ static void ask_legs(void)
     job_add(JOB_MY_MATCHES, United_ApiUrl("matches", query), NULL, 0);
 }
 
-/* The new site: both rankings in full, for this player's SRN and the other's. */
+/* The new site: the three rankings in full, for this player's SRN and the other's. */
 static void ask_rankings(void)
 {
-    static const int32_t ids[2] = { 5, 13 };
+    static const int32_t ids[3] = { 5, 13, 8 };
     int32_t i;
     s_rankingsPending = 0;
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < 3; i++) {
         char query[48];
         snprintf(query, sizeof query, "ranking_id=%d", (int)ids[i]);
         job_add(JOB_RANKING, United_NewApiUrl("rankings/users", query), NULL, (uint32_t)ids[i]);
@@ -598,13 +620,12 @@ static void srn_lines(void)
     if (!s_me.have || !s_peer.have)
         return;
     s_srnTold = 1;
-    snprintf(line, sizeof line, "SRN OF %s : %d", United_UserName(), (int)srn_for_style(&s_me, _gDosGameplay));
+    snprintf(line, sizeof line, "SRN OF %s : %d", United_UserName(), (int)srn_for_style(&s_me));
     NetplayLobby_ChatNotice(line);
-    snprintf(line, sizeof line, "SRN OF %s : %d", s_peer.name, (int)srn_for_style(&s_peer, _gDosGameplay));
+    snprintf(line, sizeof line, "SRN OF %s : %d", s_peer.name, (int)srn_for_style(&s_peer));
     NetplayLobby_ChatNotice(line);
     if (s_host && rules->mode == LOBBY_MODE_RANKED &&
-        !ranked_allowed(srn_for_style(&s_me, _gDosGameplay), srn_for_style(&s_peer, _gDosGameplay),
-                        !_gDosGameplay)) {
+        !ranked_allowed(srn_for_style(&s_me), srn_for_style(&s_peer), style_ranking() == 5)) {
         LobbyRules r = *rules;
         snprintf(line, sizeof line, "SRN DIFF CANNOT EXCEED %d", (int)s_limit);
         NetplayLobby_ChatNotice(line);
@@ -759,7 +780,9 @@ static void selectExitOpenLobby(void)
 
 int32_t Account_ChosenStyle(void)
 {
-    return s_choice == LOBBY_MODE_LEAGUE && s_havePicked ? (s_picked.rankingId == 13 ? 1 : 0) : -1;
+    if (s_choice != LOBBY_MODE_LEAGUE || !s_havePicked)
+        return -1;
+    return s_picked.rankingId == 13 ? GAMEPLAY_DOS : s_picked.rankingId == 8 ? GAMEPLAY_XBLA : GAMEPLAY_AMIGA;
 }
 
 /* The selected league / cup leg, if it is known here. */
@@ -788,7 +811,7 @@ int32_t Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_
     if (!p || !p->have)
         return 0;
     snprintf(country, cap, "%s", p->country);
-    *srn = _gDosGameplay ? p->srnPC : p->srnAmiga;
+    *srn = srn_in(p, style_ranking());
     return 1;
 }
 
@@ -833,7 +856,7 @@ void Account_LobbyOpened(int32_t host)
     s_lastApplied = s_rankingsAsked = 0;
     memset(&s_peer, 0, sizeof s_peer);
     memset(&s_me, 0, sizeof s_me);
-    s_me.srnAmiga = s_me.srnPC = s_peer.srnAmiga = s_peer.srnPC = UNRANKED;
+    s_me.srnAmiga = s_me.srnPC = s_me.srnXbla = s_peer.srnAmiga = s_peer.srnPC = s_peer.srnXbla = UNRANKED;
     ask_limits();
     if (!United_NewSite())
         ask_user(JOB_MY_DETAIL, United_UserName());
@@ -1021,7 +1044,7 @@ void Account_UserSelected(const char *name)
 /* SELECT MATCH: the first open leg between the two of us in a tournament of this game's style. */
 void Account_SelectMatch(void)
 {
-    const int32_t rid = _gDosGameplay ? 13 : 5;
+    const int32_t rid = style_ranking();
     int32_t i, wrongStyle = 0;
     if (!s_host || s_legsLoaded <= 0)
         return;
@@ -1106,7 +1129,7 @@ static void submit(uint32_t legId, const AccountResult *r)
  * to the site. None: the rules' leg is cleared and START waits for SELECT MATCH. */
 static void next_leg(uint32_t matchId, uint32_t playedLeg)
 {
-    const int32_t rid = _gDosGameplay ? 13 : 5;
+    const int32_t rid = style_ranking();
     const OpenLeg *pick = NULL;
     int32_t i;
     for (i = 0; i < s_legCount && !pick; i++) {
@@ -1151,7 +1174,7 @@ void Account_MatchPlayed(const AccountResult *r)
         json_escape(s_peer.name, opp, sizeof opp);
         if (!s_rankedMatchId) {
             snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"ranking_id\":%d,\"opponent_username\":\"%s\",\"leg_count\":1}",
-                     key, r->dosStyle ? 13 : 5, opp);
+                     key, (int)ranking_for_style(r->style), opp);
             job_add(JOB_N_CREATE, United_NewApiUrl("swos-matches/create", NULL), form, 0);
         } else {
             snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"match_id\":%u}", key, (unsigned)s_rankedMatchId);
@@ -1167,7 +1190,7 @@ void Account_MatchPlayed(const AccountResult *r)
             return;
         if (!s_rankedMatchId)
             snprintf(query, sizeof query, "format=xml&rid=%d&hid=%d&aid=%d&action=createOOO&hash=%s",
-                     r->dosStyle ? 13 : 5, (int)s_me.uid, (int)s_peer.uid, UNITED_RANKED_CREATE_KEY);
+                     (int)ranking_for_style(r->style), (int)s_me.uid, (int)s_peer.uid, UNITED_RANKED_CREATE_KEY);
         else
             snprintf(query, sizeof query, "format=xml&mid=%u&hid=%d&aid=%d&action=createOOOleg&hash=%s",
                      (unsigned)s_rankedMatchId, (int)s_me.uid, (int)s_peer.uid, UNITED_RANKED_ADDLEG_KEY);
@@ -1332,7 +1355,7 @@ static void tournaInfoMenu_OnDraw(void)
             ti_upper(s_tiName[r]);
             ti_shorten(s_tiName[r], 70 + 25 - 8 - 8);
             snprintf(s_tiRank[r], sizeof s_tiRank[r], "%s",
-                     s_ti[t].rankingId == 13 ? "PC DOS" : s_ti[t].rankingId == 8 ? "XBOX" : "AMIGA");
+                     s_ti[t].rankingId == 13 ? "PC DOS" : s_ti[t].rankingId == 8 ? "XBLA" : "AMIGA");
         }
         ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r], t == s_tiCur && t < s_tiCount ? kTiRed : kTiGray);
         ti_cell(TournaInfoMenu_ranking_01 + r, s_tiRank[r], t == s_tiCur && t < s_tiCount ? kTiRed : kTiGray);

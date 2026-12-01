@@ -577,7 +577,7 @@ static void oooInfoMenu_OnDraw(void)
             if (on)
                 snprintf(s_oooInfo, sizeof s_oooInfo, "ID: %u-%u", (unsigned)l->matchId, (unsigned)l->legId);
         }
-        cell(OooInfoMenu_ranking_01 + r, !l ? "" : l->rankingId == 13 ? "PC DOS" : l->rankingId == 8 ? "XBOX" : "AMIGA", kGray);
+        cell(OooInfoMenu_ranking_01 + r, !l ? "" : l->rankingId == 13 ? "PC DOS" : l->rankingId == 8 ? "XBLA" : "AMIGA", kGray);
         cell(OooInfoMenu_home_01 + r, s_oooHome[r], on ? kRed : l && strcmp(s_oooHome[r], s_name) != 0 ? kDarkBlue : kGray);
         cell(OooInfoMenu_away_01 + r, s_oooAway[r], on ? kRed : l && strcmp(s_oooAway[r], s_name) != 0 ? kDarkBlue : kGray);
         link_entry(OooInfoMenu_ranking_01 + r, -1, OooInfoMenu_home_01 + r, r ? OooInfoMenu_ranking_01 + r - 1 : -1,

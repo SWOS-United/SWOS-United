@@ -1129,9 +1129,9 @@ static void host_in_style(int style)
     extern void GameplayStyle_Set(int style, int persist);
     s_askStyle = 0;
     GameplayStyle_Set(style, 1);
-    /* A ranked or a league / cup game is counted on a ranking, and the code that picks it
-     * (united_matches.c) knows the Amiga's and the PC's only: an XBLA game would have gone
-     * to the Amiga's. Until the 60 fps ranking is asked for there, XBLA hosts a friendly. */
+    /* XBLA's ranking is 8 (SWOS 2020's XBOX ranking, united_matches.c asks and reports it), but
+     * ranked XBLA matches are not open yet: until they are, XBLA hosts a friendly here. A league
+     * or cup leg the site has in ranking 8 does not come through here (Account_ChosenStyle). */
     if (style == GAMEPLAY_XBLA && s_openMode != LOBBY_MODE_FRIENDLY) {
         fprintf(stderr, "[mm] XBLA: a friendly -- its ranking is not played for yet\n");
         s_openMode = LOBBY_MODE_FRIENDLY;
@@ -2939,7 +2939,6 @@ static void tell_service(int32_t completed)
 {
     extern uint16_t _statsTeam1Goals, _statsTeam2Goals, _team1PenaltyGoals, _team2PenaltyGoals;
     extern ScorerInfo _team1Scorers[], _team2Scorers[];
-    extern int _gDosGameplay;
     const LobbyRules *rules = NetplayLobby_Rules();
     const int32_t me = NetplayLobby_LocalPlayer();
     const LobbyPlayer *other = NetplayLobby_Player(3 - me);
@@ -2958,7 +2957,7 @@ static void tell_service(int32_t completed)
     r.legId     = rules->legId;
     r.host      = me == 1;
     r.completed = completed;
-    r.dosStyle  = _gDosGameplay != 0;
+    r.style     = _gGameplayStyle;
     memcpy(r.mine, goals[me - 1], sizeof r.mine);       /* (player 1 is the top team, team 1) */
     memcpy(r.theirs, goals[2 - me], sizeof r.theirs);
     snprintf(r.opponent, sizeof r.opponent, "%s", other ? other->name : "");
@@ -3060,7 +3059,7 @@ static void matchMaking_openGame_onSelect(void)
     if (Account_Has(ACCOUNT_HAS_RANKED) && Account_ChosenStyle() >= 0) {
         extern void GameplayStyle_Set(int dos, int persist);
         GameplayStyle_Set(Account_ChosenStyle(), 1);
-        fprintf(stderr, "[mm] hosting a %s game (the match's)\n", Account_ChosenStyle() ? "DOS" : "AMIGA");
+        fprintf(stderr, "[mm] hosting a %s game (the match's)\n", Gameplay_StyleName(Account_ChosenStyle()));
         MmClient_CreateGame();
         return;
     }
