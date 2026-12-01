@@ -2166,7 +2166,9 @@ static void mpGameSetupMenu_OnDraw(void)
     set_text(MpGameSetupMenu_connectionStatus, s_lobbyConn);
     if (FORK_HOOK(lobbyStatus))
         online_menus_fork()->lobbyStatus((int32_t)st);
-    if (P2PLink_PingMs() >= 0)
+    if (NetplayLobby_FakePingMs() >= 0)         /* (SWOS_LOBBY_FAKE: the made-up lobby's) */
+        snprintf(s_lobbyPing, sizeof s_lobbyPing, "%dMS", NetplayLobby_FakePingMs());
+    else if (P2PLink_PingMs() >= 0)
         snprintf(s_lobbyPing, sizeof s_lobbyPing, "%dMS", P2PLink_PingMs());
     else
         snprintf(s_lobbyPing, sizeof s_lobbyPing, "...");

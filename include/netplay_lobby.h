@@ -98,6 +98,9 @@ void               NetplayLobby_End(void);
 /* SWOS_LOBBY_FAKE=<scene>: the lobby made up as it looks in that scene, for a picture of the menu
  * with no link (the menu editor's). Nothing is sent or read. 1 if it was made up. */
 int32_t            NetplayLobby_Fake(void);
+/* The made-up lobby's round trip in ms (SWOS_LOBBY_FAKE_PING, else 16; -1 once its link is gone),
+ * or -1 when the lobby is a real one: the link's own then. */
+int32_t            NetplayLobby_FakePingMs(void);
 int32_t            NetplayLobby_IsOpen(void);    /* from Begin to End: an online session */
 
 LobbyState         NetplayLobby_State(void);
