@@ -70,6 +70,10 @@ int32_t CustomTeam_IsEdited(const TeamFileEx *team);
  * the record -- so a doctored team gives a checksum the server does not know. */
 void CustomTeam_Claim(const TeamFileEx *team, uint8_t uuid[16], uint8_t checksum[8]);
 
+/* The database's teams have changed (a pack held in memory replaced): CustomTeam_Allowed's kept
+ * answer dropped. */
+void    CustomTeam_Forget(void);
+
 /* MY CUSTOM TEAMS, from the matchmaking menu: the three slots; choosing one edits it
  * (an empty one first asks for a team of the database to start from). */
 void CustomTeam_Manage(void);

@@ -2280,6 +2280,10 @@ static int32_t on_my_row(int32_t column00)
     return current_ordinal() == my_row(column00) && NetplayLobby_State() == LOBBY_OPEN;
 }
 
+/* A fork's own screen of teams to choose from (include/online_menus.h). */
+static int32_t (*s_teamChooser)(TeamFileEx *out);
+void OnlineMenus_SetTeamChooser(int32_t (*choose)(TeamFileEx *out)) { s_teamChooser = choose; }
+
 /* TEAMS: the game's own team list -- clubs, national sides and custom teams -- the
  * way IMPORT TEAM uses it (edit_tactics.c). */
 static void mpGameSetup_teams_onSelect(void)
@@ -2303,6 +2307,17 @@ static void mpGameSetup_teams_onSelect(void)
     NetplayLobby_SetReady(0);
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_CHOOSING_TEAM);
     NetplayLobby_Poll();
+
+    if (s_teamChooser) {
+        static TeamFileEx chosen;
+        const int32_t r = s_teamChooser(&chosen);
+        if (r >= 0) {
+            if (r && lobby_pick_team(&chosen))
+                lineup_screen(0);
+            NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
+            return;
+        }
+    }
 
     /* A player with custom teams is offered those first (MY CUSTOM TEAM, src/
      * custom_team.c), with OTHER TEAMS for the game's own list; one without goes

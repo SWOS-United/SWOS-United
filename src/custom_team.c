@@ -179,18 +179,23 @@ static const TeamDbEntry *base_with_players(const TeamFileEx *team, uint8_t is[k
     return NULL;
 }
 
+/* The last answer, kept: the lobby asks about the same team several times a second. */
+static int32_t s_allowedAnswer = -1;
+
+/* The database's teams have changed (the fun cup's, read again): asked afresh. */
+void CustomTeam_Forget(void) { s_allowedAnswer = -1; }
+
 int32_t CustomTeam_Allowed(const TeamFileEx *team)
 {
-    /* The last answer, kept: the lobby asks about the same team several times a second. */
     static TeamFileEx asked;
-    static int32_t answer = -1;
+    int32_t answer = s_allowedAnswer;
     const TeamDbEntry *base;
     uint8_t is[kPlayers];
 
     if (answer >= 0 && memcmp(&asked, team, sizeof asked) == 0)
         return answer;
     asked = *team;
-    answer = base_with_players(team, is, 1) != NULL;
+    s_allowedAnswer = answer = base_with_players(team, is, 1) != NULL;
     base = TeamDb_Team(team->team.countryNumber, team->team.teamOrdinal);
     if (!base)
         base = TeamDb_Team9697(team->team.countryNumber, team->team.teamOrdinal);

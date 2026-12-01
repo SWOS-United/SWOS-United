@@ -128,6 +128,10 @@ match it plays. `HOST_ENV="SWOS_TEAMCHECK_CORRUPT=1" TEAMCHECK_REFUSE=1 scripts/
 asks about the other player's team with a checksum that is not its data's, and requires the
 refusal, and that no match is played.
 
+**Memory packs** (SWOS United's fun cup, `src/united_onlineteams.c`): teams no server list can name.
+For them alone the lobby takes UNKNOWN as unverified, after `CustomTeam_Allowed` has found the
+team in the game's own copy; CHANGED is still refused.
+
 ## 6. Team packs: teams a mod brings (built 2026-11-04)
 
 A **team pack** is a mod's `data_json/teampacks/<name>.json` in the database's own team format

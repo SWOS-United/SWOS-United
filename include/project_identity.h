@@ -95,6 +95,12 @@
  * (MY CUSTOM TEAMS' IMPORT FROM SWOS 2020, src/united_teamimport.c). */
 #define PROJECT_SWOS2020_TEAMS  "https://sensiblesoccer.de/swos2020/mp/db/teams/"
 
+/* SWOS 2020's FUN CUP teams (src/united_onlineteams.c): a 7z of customs-<NAME>.edt team databases,
+ * each with its description beside it, customs-<NAME>.txt. And its ONLINE CUSTOM TEAMS: the team
+ * database of the players' own teams. */
+#define PROJECT_FUNCUP_ARCHIVE  "https://sensiblesoccer.de/swos2020/mp/db/customs-X.7z"
+#define PROJECT_ONLINE_CUSTOMS  "https://sensiblesoccer.de/swos2020/mp/db/CUSTOMS.EDT"
+
 /* SWOS 2020's ban list, "NAME, MODE, *" a line (src/online_account_united.c): read at each log-in. */
 #define PROJECT_BAN_LIST        "https://sensiblesoccer.de/swos2020/ban-users.txt"
 
@@ -152,7 +158,7 @@
  * its main menu, its challenge and speedrun screens, SWOS Galore, the news ticker, and the
  * records read from SWOS 2020's servers. And the PC menu shading (dosmenus, 2026-11-25): APPEARANCE
  * OPTIONS' MENU BUTTON LOOK = PC is its, so it is the game's, not a mod to turn off. */
-#define PROJECT_STATIC_MODS     "menus2020, challenges2020, swos2020-challenges, speedrun2020, galore2020, ticker, online-records, discord2020, teamimport2020, dosmenus, pitchdecals"
+#define PROJECT_STATIC_MODS     "menus2020, challenges2020, swos2020-challenges, speedrun2020, galore2020, ticker, online-records, discord2020, teamimport2020, dosmenus, pitchdecals, onlineteams2020"
 
 /* DEFAULT MODS: canonical mods this game turns ON by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them off ([mods] disabled), unlike a static one.

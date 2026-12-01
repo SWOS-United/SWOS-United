@@ -7015,13 +7015,8 @@ extern uint16_t _selectedTeamCountryNumber;
 extern TeamFileEx *_selectedTeamPtr;
 extern uint8_t  _aStatistics[];
 
-/* ChooseTeamsDialog — set up team selection globals and show choose-teams menu.
- * If teamsType >= 0 after menu, calls SelectTeamsFinalMenu(255).
- * Assembly: d2=showClub, d3=showNational, d4=showOrigCustom, a0=title, a1=onSelect.
- * Returns via globals: selectedTeamCountryNumber, selectedTeamPtr. */
-__attribute__((used, externally_visible))
-void ChooseTeamsDialog(uint16_t showClub, uint16_t showNational, uint16_t showOrigCustom,
-                        uint8_t *title, void *onSelect)
+static void choose_teams_dialog(uint8_t *menu, uint16_t showClub, uint16_t showNational,
+                                uint16_t showOrigCustom, uint8_t *title, void *onSelect)
 {
     _showClubTeams = showClub;
     _showNationalTeams = showNational;
@@ -7039,13 +7034,31 @@ void ChooseTeamsDialog(uint16_t showClub, uint16_t showNational, uint16_t showOr
     _selectTeamsNoLimit = 1;
     _selectedTeamCountryNumber = 0xFFFF;
     _selectedTeamPtr = (TeamFileEx *)0;
-    ShowMenu(_chooseTeamsMenu);
+    ShowMenu(menu);
     if ((int16_t)_teamsType >= 0) {
         _loadTeam = 1;
         _showCupsAndOther = 0;
         _playSeason = 0;
         SelectTeamsFinalMenu(255);
     }
+}
+
+/* ChooseTeamsDialog — set up team selection globals and show choose-teams menu.
+ * If teamsType >= 0 after menu, calls SelectTeamsFinalMenu(255).
+ * Assembly: d2=showClub, d3=showNational, d4=showOrigCustom, a0=title, a1=onSelect.
+ * Returns via globals: selectedTeamCountryNumber, selectedTeamPtr. */
+__attribute__((used, externally_visible))
+void ChooseTeamsDialog(uint16_t showClub, uint16_t showNational, uint16_t showOrigCustom,
+                        uint8_t *title, void *onSelect)
+{
+    choose_teams_dialog(_chooseTeamsMenu, showClub, showNational, showOrigCustom, title, onSelect);
+}
+
+/* The same with a mod's own screen in CHOOSE TEAMS' place (SWOS United's lobby,
+ * src/united_onlineteams.c): its entries set _teamsType as CHOOSE TEAMS' do. One team. */
+void ChooseTeamsDialogOn(uint8_t *menu, uint8_t *title)
+{
+    choose_teams_dialog(menu, 1, 1, 1, title, (void *)0);
 }
 
 /* ChooseTeamsDialogWithNationality — same as ChooseTeamsDialog but passes
