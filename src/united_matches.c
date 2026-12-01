@@ -717,6 +717,16 @@ static void openLobbyMenu_OnInit(void)
 
 static void openLobbyMenu_OnDraw(void)
 {
+    /* MATCH MAKING is not drawn while OPEN is up, and its OnDraw is what pumps the client:
+     * unpumped, the server's pings went unanswered and it dropped this player while they
+     * were choosing (hostGameMessageMenu_OnDraw does the same). Nothing left to host for:
+     * back to MATCH MAKING, which says SERVER: OFFLINE. */
+    MmClient_Poll();
+    if (MmClient_State() != MM_CONNECTED) {
+        s_choice = -1;
+        SetExitMenuFlag();
+        return;
+    }
     jobs_pump();
     if (s_waitLegs && s_legsLoaded) {
         s_waitLegs = 0;
