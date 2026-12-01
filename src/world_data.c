@@ -8883,7 +8883,7 @@ const char *WorldData2627_DataFingerprint(void)
     switch (World_Current()) {
 #if SWOS_WORLDS
     case WORLD_2627:
-        return "5ee895db7e02dcaa";
+        return "cd1ce59c9df16481";
 #endif
     default:
         return "";
