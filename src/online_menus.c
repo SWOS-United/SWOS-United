@@ -2147,7 +2147,7 @@ static void mpGameSetupMenu_OnDraw(void)
         set_visible(MpGameSetupMenu_rankedModeOption1, matchText != NULL && rules->mode == LOBBY_MODE_LEAGUE);
         if (matchText) {
             set_entry(MpGameSetupMenu_matchInfo, matchText, 0, 0);
-            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT MATCH", host && open,
+            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT", host && open,
                       host && open ? kLightBlue : kGray);
         }
     }

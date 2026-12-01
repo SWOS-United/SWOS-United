@@ -589,7 +589,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "SELECT MATCH"
+          "literal": "SELECT"
         },
         {
           "op": "colors",
