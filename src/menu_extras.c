@@ -51,6 +51,11 @@ typedef struct {
     int32_t  well;              /* "icon_well": the icon's square at the box's left (see below) */
     int32_t  flat;              /* "flat": the box without its frame (a field text is typed in) */
     int32_t  fieldFont;         /* "font": "field" 1, "field_mono" 2: its text in the field font (field_font.h) */
+    struct { char key[16]; int16_t color; } state[8];  /* "state_colors": {"ready": 14, ...} (MenuExtras_StateColor) */
+    int32_t  nStates;
+    struct { char key[16]; int8_t on; } flatState[8];  /* "state_flat": {"join": false, ...} (MenuExtras_StateFlat) */
+    int32_t  nFlatStates;
+    int32_t  pcGradientDx;      /* "pc_gradient_dx": shaded in the PC look as if it stood n px further right (MenuExtras_PcGradientDx) */
     uint8_t *wellRgba;          /* ... its picture, RGBA: the tint, a .bmp icon over it */
     GfxTexture *wellTex;        /* ... its texture (made / updated at the next present) */
     uint32_t wellKey;           /* ... what it was made for (size, colour, icon): made again on a change */
@@ -171,6 +176,59 @@ void MenuExtras_EntryFlat(int32_t ordinal, int32_t on)
     s_pendingAny = 1;
 }
 
+/* "state_colors": {"<state>": <colour>, ...} -- the colour the code gives the entry in that state
+ * (the lobby's GO when ready, a row with nobody in it...): which states an entry has is the code's,
+ * the colours the menu's (MenuExtras_StateColor). */
+void MenuExtras_EntryStateColor(int32_t ordinal, const char *state, int32_t color)
+{
+    Extra *x;
+    if (ordinal < 0 || ordinal >= kMaxEntries || !state || !state[0])
+        return;
+    x = &s_pending.entry[ordinal];
+    if (x->nStates >= (int32_t)(sizeof x->state / sizeof x->state[0]))
+        return;
+    snprintf(x->state[x->nStates].key, sizeof x->state[0].key, "%s", state);
+    x->state[x->nStates++].color = (int16_t)color;
+    s_pendingAny = 1;
+}
+
+/* "state_flat": {"<state>": true|false, ...} -- whether the code draws the entry flat (no frame) or
+ * as a button in that state (MenuExtras_StateFlat, MenuExtras_SetFlat). */
+void MenuExtras_EntryStateFlat(int32_t ordinal, const char *state, int32_t on)
+{
+    Extra *x;
+    if (ordinal < 0 || ordinal >= kMaxEntries || !state || !state[0])
+        return;
+    x = &s_pending.entry[ordinal];
+    if (x->nFlatStates >= (int32_t)(sizeof x->flatState / sizeof x->flatState[0]))
+        return;
+    snprintf(x->flatState[x->nFlatStates].key, sizeof x->flatState[0].key, "%s", state);
+    x->flatState[x->nFlatStates++].on = (int8_t)(on != 0);
+    s_pendingAny = 1;
+}
+
+/* "pc_gradient_dx": <n> -- in the PC look (mod dosmenus) the entry's box is shaded as if it stood n
+ * pixels further right (negative: further left, where the gradient is darker -- a green that turns
+ * yellow at the screen's bright right stays green), its own gradient kept. */
+/* "pc_gradient_center": true -- shaded as if it stood in the middle of the screen, across (dx then
+ * kGradientCentre: dosmenus works out the move from the box). */
+enum { kGradientCentre = -32768 };
+void MenuExtras_EntryPcGradientCentre(int32_t ordinal, int32_t on)
+{
+    if (ordinal < 0 || ordinal >= kMaxEntries || !on)
+        return;
+    s_pending.entry[ordinal].pcGradientDx = kGradientCentre;
+    s_pendingAny = 1;
+}
+
+void MenuExtras_EntryPcGradientDx(int32_t ordinal, int32_t dx)
+{
+    if (ordinal < 0 || ordinal >= kMaxEntries || !dx)
+        return;
+    s_pending.entry[ordinal].pcGradientDx = dx;
+    s_pendingAny = 1;
+}
+
 /* "icon_well": true -- the entry's icon in a square of its own at the box's left: the box's
  * height less its frame each way (18x18 in a 20-high box), tinted with the frame's light colour
  * (its top and left edge), none at the top to half at the bottom; the text centred in the rest. */
@@ -241,6 +299,49 @@ int32_t MenuExtras_FieldFont(const MenuEntry *ent)
 {
     const MenuExtras *m = current();
     return m && ent && ent->ordinal < kMaxEntries ? m->entry[ent->ordinal].fieldFont : 0;
+}
+
+/* The colour the current menu's JSON gives entry `ordinal` in `state` ("state_colors"), else `fallback`. */
+int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback)
+{
+    const MenuExtras *m = current();
+    int32_t i;
+    if (!m || ordinal < 0 || ordinal >= kMaxEntries || !state)
+        return fallback;
+    for (i = 0; i < m->entry[ordinal].nStates; i++)
+        if (!strcmp(m->entry[ordinal].state[i].key, state))
+            return m->entry[ordinal].state[i].color;
+    return fallback;
+}
+
+/* Whether the current menu's JSON draws entry `ordinal` flat in `state` ("state_flat"): 1, 0, else `fallback`. */
+int32_t MenuExtras_StateFlat(int32_t ordinal, const char *state, int32_t fallback)
+{
+    const MenuExtras *m = current();
+    int32_t i;
+    if (!m || ordinal < 0 || ordinal >= kMaxEntries || !state)
+        return fallback;
+    for (i = 0; i < m->entry[ordinal].nFlatStates; i++)
+        if (!strcmp(m->entry[ordinal].flatState[i].key, state))
+            return m->entry[ordinal].flatState[i].on;
+    return fallback;
+}
+
+static MenuExtras *current_or_new(void);
+
+/* The code's say on whether entry `ordinal` of the current menu is drawn flat (a state's "state_flat"). */
+void MenuExtras_SetFlat(int32_t ordinal, int32_t on)
+{
+    MenuExtras *m = current_or_new();
+    if (m && ordinal >= 0 && ordinal < kMaxEntries)
+        m->entry[ordinal].flat = on != 0;
+}
+
+/* The entry's "pc_gradient_dx" (0 none; -32768 "pc_gradient_center"). */
+int32_t MenuExtras_PcGradientDx(const MenuEntry *ent)
+{
+    const MenuExtras *m = current();
+    return m && ent && ent->ordinal < kMaxEntries ? m->entry[ent->ordinal].pcGradientDx : 0;
 }
 
 /* 1: this entry's box is drawn without its frame (DrawMenuItem). */

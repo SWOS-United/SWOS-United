@@ -590,6 +590,10 @@ int MenuJson_BuildPacked(const char *j, int jl, uint8_t *out, int outcap)
     extern void MenuExtras_DescriptionEntry(int32_t entry);
     extern void MenuExtras_EntryWell(int32_t ordinal, int32_t on);
     extern void MenuExtras_EntryFlat(int32_t ordinal, int32_t on);
+    extern void MenuExtras_EntryStateColor(int32_t ordinal, const char *state, int32_t color);
+    extern void MenuExtras_EntryStateFlat(int32_t ordinal, const char *state, int32_t on);
+    extern void MenuExtras_EntryPcGradientDx(int32_t ordinal, int32_t dx);
+    extern void MenuExtras_EntryPcGradientCentre(int32_t ordinal, int32_t on);
     extern void MenuExtras_EntryFont(int32_t ordinal, const char *font);
     extern void MenuExtras_Entry(int32_t ordinal, const char *description, const char *image, int32_t imageX,
                                  int32_t imageY);
@@ -640,6 +644,33 @@ int MenuJson_BuildPacked(const char *j, int jl, uint8_t *out, int outcap)
                 mjson_get_string(it, itl, "$.image", image, (int)sizeof image);
                 MenuExtras_EntryWell(extrasOrdinal, mj_bool_def(it, itl, "$.icon_well", 0));
                 MenuExtras_EntryFlat(extrasOrdinal, mj_bool_def(it, itl, "$.flat", 0));
+                MenuExtras_EntryPcGradientDx(extrasOrdinal, (int32_t)mj_long_def(it, itl, "$.pc_gradient_dx", 0));
+                MenuExtras_EntryPcGradientCentre(extrasOrdinal, mj_bool_def(it, itl, "$.pc_gradient_center", 0));
+                {   /* "state_colors": {"<state>": <colour>, ...} */
+                    const char *sc; int scl;
+                    if (mjson_find(it, itl, "$.state_colors", &sc, &scl) == MJSON_TOK_OBJECT) {
+                        int ko, kl, vo2, vl2, vt2, off = 0;
+                        while ((off = mjson_next(sc, scl, off, &ko, &kl, &vo2, &vl2, &vt2)) != 0) {
+                            char key[16];
+                            if (vt2 != MJSON_TOK_NUMBER || kl < 3 || kl - 2 >= (int)sizeof key)
+                                continue;
+                            memcpy(key, sc + ko + 1, (size_t)(kl - 2));     /* (the key without its quotes) */
+                            key[kl - 2] = 0;
+                            MenuExtras_EntryStateColor(extrasOrdinal, key, atoi(sc + vo2));
+                        }
+                    }
+                    if (mjson_find(it, itl, "$.state_flat", &sc, &scl) == MJSON_TOK_OBJECT) {   /* {"<state>": true|false} */
+                        int ko, kl, vo2, vl2, vt2, off = 0;
+                        while ((off = mjson_next(sc, scl, off, &ko, &kl, &vo2, &vl2, &vt2)) != 0) {
+                            char key[16];
+                            if ((vt2 != MJSON_TOK_TRUE && vt2 != MJSON_TOK_FALSE) || kl < 3 || kl - 2 >= (int)sizeof key)
+                                continue;
+                            memcpy(key, sc + ko + 1, (size_t)(kl - 2));
+                            key[kl - 2] = 0;
+                            MenuExtras_EntryStateFlat(extrasOrdinal, key, vt2 == MJSON_TOK_TRUE);
+                        }
+                    }
+                }
                 mjson_get_string(it, itl, "$.font", font, (int)sizeof font);
                 MenuExtras_EntryFont(extrasOrdinal, font);
                 MenuExtras_Entry(extrasOrdinal++, desc, image, (int32_t)mj_long_def(it, itl, "$.image_x", -32768),
