@@ -1031,8 +1031,15 @@ void NetplayLobby_End(void)
  *   lost       the connection lost              reconnect  after a match, finding them again
  *   refused    the other's team not a database team
  *   unknown    the server does not know this player's team
- *   ranked     a ranked match, both teams       league     a league / cup match, both teams */
-static int32_t s_fake;
+ *   ranked     a ranked match, both teams       league     a league / cup match, both teams
+ *   highping   both teams, a round trip of 999 ms (the widest LATENCY)
+ * LATENCY shows SWOS_LOBBY_FAKE_PING ms, else 16 (999 in highping). */
+static int32_t s_fake, s_fakePing = -1;
+
+int32_t NetplayLobby_FakePingMs(void)
+{
+    return s_fake && s_lobby.state != LOBBY_FAILED ? s_fakePing : -1;
+}
 
 static void fake_team(LobbyPlayer *p, const char *name)
 {
@@ -1044,7 +1051,7 @@ int32_t NetplayLobby_Fake(void)
 {
     static const char *const kScenes[] = { "alone", "arrived", "choosing", "arranging", "teams",
         "oneready", "bothready", "client", "starting", "left", "lost", "reconnect", "refused",
-        "unknown", "ranked", "league" };
+        "unknown", "ranked", "league", "highping" };
     const char *v = getenv("SWOS_LOBBY_FAKE");
     LobbyPlayer *host, *guest;
     uint32_t i;
@@ -1059,6 +1066,8 @@ int32_t NetplayLobby_Fake(void)
     NetplayLobby_Begin(1, "REDHAIR");
     s_fake = 1;
     s_lobby.delay = 1;
+    s_fakePing = getenv("SWOS_LOBBY_FAKE_PING") ? atoi(getenv("SWOS_LOBBY_FAKE_PING"))
+               : !strcmp(v, "highping") ? 999 : 16;
     host = &s_lobby.players[0];
     guest = &s_lobby.players[1];
     fprintf(stderr, "[lobby] SWOS_LOBBY_FAKE=%s: a made-up lobby, nothing is sent\n", v);
@@ -1854,6 +1863,7 @@ void               NetplayLobby_Begin(int32_t localPlayer, const char *localName
 void               NetplayLobby_Poll(void) {}
 void               NetplayLobby_End(void) {}
 int32_t            NetplayLobby_Fake(void) { return 0; }
+int32_t            NetplayLobby_FakePingMs(void) { return -1; }
 int32_t            NetplayLobby_Rematch(const char *notice) { (void)notice; return 1; }
 LobbyState         NetplayLobby_State(void) { return LOBBY_CLOSED; }
 int32_t            NetplayLobby_LocalPlayer(void) { return 0; }
