@@ -3530,13 +3530,16 @@ static struct { uint32_t *at; int x0, y0, x1, y1, px; } s_hudl[4];  /* each HUD 
 
 static struct {
     unsigned long present_n;            /* the blank counter at the game frame's queued swap */
+    long          serial;               /* the presenter's count of frames then */
     int32_t       cx, cy, px, py;       /* its camera and the one before (Render_ScrollMotion) */
     int           motion;               /* (the camera known) */
     Uint64        t_frame;              /* when the frame was made */
-} s_snap;
-static SDL_SpinLock     s_vbl_lock;     /* (the blank clock: the thread writes, the game reads) */
+} s_snap;                               /* (written after the present, under s_vbl_lock) */
+static SDL_SpinLock     s_vbl_lock;     /* (the blank clock and s_snap: the thread reads) */
 static volatile int     s_smooth_live;  /* the game's say: smooth motion on, frames slower than the TV */
-static volatile int     s_sa_again, s_sa_late, s_sa_busy, s_sa_newer, s_sa_blanks;
+static volatile int     s_sa_again, s_sa_late, s_sa_busy, s_sa_newer, s_sa_blanks, s_sa_raced;
+static Uint64           s_rf_start;     /* the game's render_frame_ogx: when it began (0: not in it) */
+static Uint64           s_rf_dur;       /* and how long it takes to the queued swap (an average) */
 static SDL_Thread      *s_smooth_thread;
 
 /* The TV's vertical blanks by their number (pbkit's VBlank counter): one seen exactly -- the
@@ -3658,7 +3661,7 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
 {
     extern unsigned long Ogx_VblCounter(void);
     extern void Ogx_WaitVbl(void), Ogx_ThreadHigh(void), Ogx_SleepMs(int);
-    extern void Ogx_PresentShift(int on, float sx, float sy), Ogx_PresentAgain(void);
+    extern int Ogx_PresentAgainAt(long serial, int on, float sx, float sy);
     (void)unused;
     Ogx_ThreadHigh();
     for (;;) {
@@ -3670,7 +3673,10 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         const Uint64 next = t + s_vbl_period;   /* (blank m + 1) */
         SDL_AtomicUnlock(&s_vbl_lock);
         s_sa_blanks++;
-        if (!s_smooth_live || s_snap.present_n != m - 1)
+        SDL_AtomicLock(&s_vbl_lock);
+        const unsigned long pn = s_snap.present_n;
+        SDL_AtomicUnlock(&s_vbl_lock);
+        if (!s_smooth_live || pn != m - 1)
             continue;                   /* (no frame went on the TV at this blank) */
         const Uint64 ms = s_perf_freq / 1000;
         const Uint64 decide = next - ms * 2;    /* (the sleep wakes up to a tick late) */
@@ -3682,22 +3688,24 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
             s_sa_late++;
             continue;
         }
-        if (SDL_TryLockMutex(s_render_mtx) != 0) {
-            s_sa_busy++;                /* (the game presenting just now) */
+        SDL_AtomicLock(&s_vbl_lock);
+        const typeof(s_snap) snap = s_snap;
+        const Uint64 rf = s_rf_start, rfd = s_rf_dur;
+        SDL_AtomicUnlock(&s_vbl_lock);
+        if (!s_smooth_live || snap.present_n != m - 1 || Ogx_VblCounter() != m) {
+            s_sa_newer++;               /* (a newer frame queued: it has the refresh) */
             continue;
         }
-        if (!s_smooth_live || s_snap.present_n != m - 1 || Ogx_VblCounter() != m) {
-            s_sa_newer++;               /* (a newer frame queued: it has the refresh) */
-            SDL_UnlockMutex(s_render_mtx);
+        if (rf && rf + rfd + ms / 4 < next) {
+            s_sa_busy++;                /* (the game presenting just now, and done before the blank) */
             continue;
         }
         float sx = 0.0f, sy = 0.0f;
-        const int on = s_snap.motion &&
-                       ogx_shift_of(s_snap.cx, s_snap.cy, s_snap.px, s_snap.py, s_snap.t_frame, next, &sx, &sy);
-        Ogx_PresentShift(on, sx, sy);
-        Ogx_PresentAgain();
-        s_sa_again++;
-        SDL_UnlockMutex(s_render_mtx);
+        const int on = snap.motion && ogx_shift_of(snap.cx, snap.cy, snap.px, snap.py, snap.t_frame, next, &sx, &sy);
+        if (Ogx_PresentAgainAt(snap.serial, on, sx, sy))
+            s_sa_again++;
+        else
+            s_sa_raced++;               /* (the game's frame came first after all) */
     }
     return 0;
 }
@@ -3715,10 +3723,11 @@ static void ogx_smooth_stats(int frames)
         return;
     if (s_smooth_live && lines++ < 300)         /* (whole numbers: nxdk's printf has no %f) */
         fprintf(stderr, "[ogxbox] smooth: %d frames, %d shown again, %d blanks; not again: %d a newer frame, "
-                        "%d woken too late, %d the presenter busy; the TV's %d us\n",
-                nframes, s_sa_again, s_sa_blanks, s_sa_newer, s_sa_late, s_sa_busy,
-                (int)(s_vbl_period * 1000000 / s_perf_freq));
-    s_sa_again = s_sa_late = s_sa_busy = s_sa_newer = s_sa_blanks = 0;
+                        "%d woken too late, %d the game's present done in time, %d the game's first; "
+                        "its present takes %d us, the TV's %d us\n",
+                nframes, s_sa_again, s_sa_blanks, s_sa_newer, s_sa_late, s_sa_busy, s_sa_raced,
+                (int)(s_rf_dur * 1000000 / s_perf_freq), (int)(s_vbl_period * 1000000 / s_perf_freq));
+    s_sa_again = s_sa_late = s_sa_busy = s_sa_newer = s_sa_blanks = s_sa_raced = 0;
     nframes = 0;
     t0 = now;
 }
@@ -3726,6 +3735,11 @@ static void ogx_smooth_stats(int frames)
 static void render_frame_ogx(void)
 {
     SDL_LockMutex(s_render_mtx);
+    const Uint64 rf_start = SDL_GetPerformanceCounter();
+    struct { int32_t cx, cy, px, py; int motion; } cam = {0};
+    SDL_AtomicLock(&s_vbl_lock);
+    s_rf_start = rf_start;              /* (smooth motion's thread: the game presenting) */
+    SDL_AtomicUnlock(&s_vbl_lock);
     Perf_Begin(PERF_PRESENT);
     refresh_palette_from_copper();
     menu_fade_over_backdrop();
@@ -3734,6 +3748,9 @@ static void render_frame_ogx(void)
     uint32_t *fb = ogx_frame_target(&fbpx);
     if (!fb) {
         Perf_End(PERF_PRESENT);
+        SDL_AtomicLock(&s_vbl_lock);
+        s_rf_start = 0;
+        SDL_AtomicUnlock(&s_vbl_lock);
         SDL_UnlockMutex(s_render_mtx);
         return;
     }
@@ -3761,10 +3778,9 @@ static void render_frame_ogx(void)
         if (hud) {
             ogx_hud_layer(hud, fbpx, slot);
             Ogx_PresentHud(1);
-            s_snap.motion = Render_ScrollMotion(&s_snap.cx, &s_snap.cy, &s_snap.px, &s_snap.py);
-            s_snap.t_frame = s_ogx_frame_perf;
-            Ogx_PresentShift(s_snap.motion && ogx_shift_of(s_snap.cx, s_snap.cy, s_snap.px, s_snap.py,
-                                                           s_snap.t_frame, ogx_next_vbl(), &sx, &sy), sx, sy);
+            cam.motion = Render_ScrollMotion(&cam.cx, &cam.cy, &cam.px, &cam.py);
+            Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py,
+                                                        s_ogx_frame_perf, ogx_next_vbl(), &sx, &sy), sx, sy);
             s_smooth_live = s_display_hz > 0 && Platform_ActivePacingFps() < s_display_hz;
             if (s_smooth_live && !s_smooth_thread)
                 s_smooth_thread = SDL_CreateThread(ogx_smooth_thread_fn, "smooth", NULL);
@@ -3788,7 +3804,21 @@ static void render_frame_ogx(void)
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
     SDL_RenderPresent(s_renderer);
-    { extern unsigned long Ogx_VblCounter(void); s_snap.present_n = Ogx_VblCounter(); }  /* (smooth motion) */
+    {   /* (smooth motion: what its thread shows again -- this frame, as presented) */
+        extern unsigned long Ogx_VblCounter(void);
+        extern long Ogx_PresentSerial(void);
+        const Uint64 now = SDL_GetPerformanceCounter();
+        SDL_AtomicLock(&s_vbl_lock);
+        s_snap.present_n = Ogx_VblCounter();
+        s_snap.serial = Ogx_PresentSerial();
+        s_snap.cx = cam.cx; s_snap.cy = cam.cy; s_snap.px = cam.px; s_snap.py = cam.py;
+        s_snap.motion = cam.motion;
+        s_snap.t_frame = s_ogx_frame_perf;
+        if (now - rf_start < s_perf_freq / 20)
+            s_rf_dur = s_rf_dur ? s_rf_dur + ((int64_t)(now - rf_start) - (int64_t)s_rf_dur) / 16 : now - rf_start;
+        s_rf_start = 0;
+        SDL_AtomicUnlock(&s_vbl_lock);
+    }
     SDL_UnlockMutex(s_render_mtx);
 }
 #endif

@@ -211,6 +211,11 @@ static void config_frame_buffers(void)
     pb_ogx_config(s_frameBuffers, !s_fbForPbkit, s_fbForPbkit ? XVideoGetFB() : NULL);
 }
 
+/* The presenter's state and the push buffer: the game's present, and smooth motion's thread
+ * showing the last frame again (Ogx_PresentAgainAt) while the game makes the next. */
+static RTL_CRITICAL_SECTION s_gpuLock;
+static volatile LONG        s_presentSerial;   /* (one more per game frame presented) */
+
 int Ogx_PresentInit(void)
 {
     /* The extra buffer is sharp's first pass's (a picture not a whole number of times the
@@ -254,6 +259,7 @@ int Ogx_PresentInit(void)
     load_shaders();
     s_on = 1;
     s_mainThread = GetCurrentThreadId();
+    RtlInitializeCriticalSection(&s_gpuLock);
     {
         const VIDEO_MODE vm = XVideoGetMode();
         MM_STATISTICS ms;
@@ -343,9 +349,11 @@ int Ogx_RingIndex(const void *fb) { return s_on ? ring_of(fb) : -1; }
 void Ogx_PresentHud(int on) { s_hudOn = on && s_hudTex && s_dyn; }
 void Ogx_PresentShift(int on, float sx, float sy)
 {
+    if (s_on) RtlEnterCriticalSection(&s_gpuLock);
     s_shiftOn = on;
     s_shiftX = sx;
     s_shiftY = sy;
+    if (s_on) RtlLeaveCriticalSection(&s_gpuLock);
 }
 
 unsigned long Ogx_VblCounter(void) { return (unsigned long)pb_get_vbl_counter(); }
@@ -530,9 +538,44 @@ static void present_draw(void);
 
 /* One frame: `pixels` (ARGB8888, which is the NV2A's A8R8G8B8 in memory) on the TV.
  * `aspect_w` / `aspect_h` is the picture's shape on it (4:3 for the Amiga's 336x272). */
+static void present_locked(const void *pixels, int w, int h, int pitch, int aspect_w, int aspect_h);
+
 void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int aspect_h)
 {
-    if (!s_on || w <= 0 || h <= 0)
+    if (!s_on)
+        return;
+    RtlEnterCriticalSection(&s_gpuLock);
+    present_locked(pixels, w, h, pitch, aspect_w, aspect_h);
+    InterlockedIncrement(&s_presentSerial);
+    RtlLeaveCriticalSection(&s_gpuLock);
+}
+
+long Ogx_PresentSerial(void) { return s_presentSerial; }
+
+/* The last frame again with its own shift, unless the game presented another since `serial`
+ * (1: shown). From smooth motion's thread. */
+int Ogx_PresentAgainAt(long serial, int on, float sx, float sy)
+{
+    int shown = 0;
+    if (!s_on)
+        return 0;
+    RtlEnterCriticalSection(&s_gpuLock);
+    if (s_presentSerial == serial && s_tex && s_lay.w > 0) {
+        const int on0 = s_shiftOn;
+        const float x0 = s_shiftX, y0 = s_shiftY;
+        s_shiftOn = on; s_shiftX = sx; s_shiftY = sy;
+        present_stats();
+        present_draw();
+        s_shiftOn = on0; s_shiftX = x0; s_shiftY = y0;
+        shown = 1;
+    }
+    RtlLeaveCriticalSection(&s_gpuLock);
+    return shown;
+}
+
+static void present_locked(const void *pixels, int w, int h, int pitch, int aspect_w, int aspect_h)
+{
+    if (w <= 0 || h <= 0)
         return;
     present_stats();
     g_ogxPresentStage = GetCurrentThreadId() == s_mainThread ? "main: waiting for the GPU to go idle"
