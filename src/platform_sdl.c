@@ -3534,14 +3534,24 @@ static struct {
     int32_t       cx, cy, px, py;       /* its camera and the one before (Render_ScrollMotion) */
     int           motion;               /* (the camera known) */
     Uint64        t_frame;              /* when the frame was made */
-} s_snap;                               /* (written after the present, under s_vbl_lock) */
-static SDL_SpinLock     s_vbl_lock;     /* (the blank clock and s_snap: the thread reads) */
+} s_snapb[2];                           /* (written after the present: the game writes the one not
+                                         *  current, then makes it current) */
+static volatile int     s_snapi;        /* the current one */
+/* No locks between the two: the thread is above the game's priority on one CPU, so what it does
+ * between two waits the game never sees half done -- and a spin lock it waited on, held by the
+ * game, would never be let go (the game does not run while it spins): the hang of 7885241c. The
+ * game's writes are made whole by the swapped copy (s_snapb) and the plain words (s_rf_*); the
+ * thread's blank clock is read by the game with a sequence number (s_vbl_seq). */
+static volatile unsigned s_vbl_seq;     /* (odd: the thread writing the blank clock) */
 static volatile int     s_smooth_live;  /* the game's say: smooth motion on, frames slower than the TV */
-static volatile int     s_sa_again, s_sa_late, s_sa_busy, s_sa_newer, s_sa_blanks, s_sa_raced;
+static volatile int     s_sa_again, s_sa_late, s_sa_busy, s_sa_newer, s_sa_blanks, s_sa_raced, s_sa_gpulate;
 static char             s_tr[2][160];   /* a trace a blank: frames queued since the last, the thread's say */
 static volatile int     s_trw, s_trn;   /* (the half being written, its length) */
-static Uint64           s_rf_start;     /* the game's render_frame_ogx: when it began (0: not in it) */
-static Uint64           s_rf_dur;       /* and how long it takes to the queued swap (an average) */
+static volatile int      s_rf_busy;     /* the game in render_frame_ogx, since s_rf_start */
+static volatile uint32_t s_rf_start;    /* (the performance counter's low word) */
+static volatile uint32_t s_rf_dur;      /* how long it takes to the queued swap (an average) */
+static Uint64            s_lead;        /* how long before the blank the picture again is queued
+                                         * (it has to be drawn by the GPU in time: learnt) */
 static SDL_Thread      *s_smooth_thread;
 
 /* The TV's vertical blanks by their number (pbkit's VBlank counter): one seen exactly -- the
@@ -3580,9 +3590,14 @@ static Uint64 ogx_next_vbl(void)
     const Uint64 now = SDL_GetPerformanceCounter();
     if (!s_vbl_period)
         s_vbl_period = s_perf_freq * 1001 / 60000;
-    SDL_AtomicLock(&s_vbl_lock);
-    const Uint64 t = s_vbl_ref_t ? ogx_vbl_time(Ogx_VblCounter() + 1) : now + s_vbl_period / 2;
-    SDL_AtomicUnlock(&s_vbl_lock);
+    Uint64 t;
+    unsigned q;
+    do {                                /* (the thread finishes a write before the game runs again) */
+        q = s_vbl_seq;
+        __asm__ volatile("" ::: "memory");
+        t = s_vbl_ref_t ? ogx_vbl_time(Ogx_VblCounter() + 1) : now + s_vbl_period / 2;
+        __asm__ volatile("" ::: "memory");
+    } while ((q & 1) || q != s_vbl_seq);
     return t > now ? t : now;
 }
 
@@ -3670,18 +3685,35 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
 {
     extern unsigned long Ogx_VblCounter(void);
     extern void Ogx_WaitVbl(void), Ogx_ThreadHigh(void), Ogx_SleepMs(int);
-    extern int Ogx_PresentAgainAt(long serial, int on, float sx, float sy);
+    extern unsigned long Ogx_PresentAgainAt(long serial, int on, float sx, float sy), Ogx_Scanout(void);
+    const Uint64 ms = s_perf_freq / 1000;
+    unsigned long againBuf = 0, againBlank = 0;
     (void)unused;
     Ogx_ThreadHigh();
+    s_lead = ms * 3;
     for (;;) {
         Ogx_WaitVbl();
         const Uint64 t = SDL_GetPerformanceCounter();
         const unsigned long m = Ogx_VblCounter();
-        SDL_AtomicLock(&s_vbl_lock);
+        s_vbl_seq++;
+        __asm__ volatile("" ::: "memory");
         ogx_vbl_exact(m, t);
+        __asm__ volatile("" ::: "memory");
+        s_vbl_seq++;
         const Uint64 next = t + s_vbl_period;   /* (blank m + 1) */
-        SDL_AtomicUnlock(&s_vbl_lock);
         s_sa_blanks++;
+        if (againBuf) {                 /* (the picture again: on the TV at the blank it was for?) */
+            if (m == againBlank) {
+                if (Ogx_Scanout() != againBuf) {
+                    s_lead = s_lead + ms / 2 < ms * 8 ? s_lead + ms / 2 : ms * 8;
+                    s_sa_gpulate++;
+                    ogx_tr('!');
+                } else if (s_lead > ms * 3 / 2) {
+                    s_lead -= s_lead / 64;
+                }
+            }
+            againBuf = 0;
+        }
         {   extern long Ogx_PresentSerial(void);
             static long last;
             const long sn = Ogx_PresentSerial();
@@ -3689,41 +3721,38 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
             last = sn;
             ogx_tr(d >= 0 && d <= 9 ? (char)('0' + d) : '+');
         }
-        SDL_AtomicLock(&s_vbl_lock);
-        const unsigned long pn = s_snap.present_n;
-        SDL_AtomicUnlock(&s_vbl_lock);
+        const unsigned long pn = s_snapb[s_snapi].present_n;
         if (!s_smooth_live || pn != m - 1) {
             ogx_tr((long)(m - pn) >= 2 && (long)(m - pn) <= 9 ? (char)('a' + (m - pn) - 2) : '?');
             continue;                   /* (no frame went on the TV at this blank) */
         }
-        const Uint64 ms = s_perf_freq / 1000;
-        const Uint64 decide = next - ms * 2;    /* (the sleep wakes up to a tick late) */
+        const Uint64 decide = next - s_lead - ms;   /* (the sleep wakes up to a tick late) */
         Uint64 now = SDL_GetPerformanceCounter();
         if (decide > now)
             Ogx_SleepMs((int)((decide - now) / ms));
         now = SDL_GetPerformanceCounter();
-        if (now + ms / 2 > next) {
+        if (now + s_lead * 3 / 4 > next) {
             s_sa_late++;
             ogx_tr('L');
             continue;
         }
-        SDL_AtomicLock(&s_vbl_lock);
-        const typeof(s_snap) snap = s_snap;
-        const Uint64 rf = s_rf_start, rfd = s_rf_dur;
-        SDL_AtomicUnlock(&s_vbl_lock);
+        const typeof(s_snapb[0]) snap = s_snapb[s_snapi];
+        const int rfb = s_rf_busy;
+        const uint32_t rf = s_rf_start, rfd = s_rf_dur;
         if (!s_smooth_live || snap.present_n != m - 1 || Ogx_VblCounter() != m) {
             s_sa_newer++;               /* (a newer frame queued: it has the refresh) */
             ogx_tr(Ogx_VblCounter() != m ? 'C' : 'N');
             continue;
         }
-        if (rf && rf + rfd + ms / 4 < next) {
+        if (rfb && (int32_t)(rf + rfd + (uint32_t)(ms / 4) - (uint32_t)(now + s_lead)) < 0) {
             s_sa_busy++;                /* (the game presenting just now, and done before the blank) */
             ogx_tr('P');
             continue;
         }
         float sx = 0.0f, sy = 0.0f;
         const int on = snap.motion && ogx_shift_of(snap.cx, snap.cy, snap.px, snap.py, snap.t_frame, next, &sx, &sy);
-        if (Ogx_PresentAgainAt(snap.serial, on, sx, sy)) {
+        if ((againBuf = Ogx_PresentAgainAt(snap.serial, on, sx, sy)) != 0) {
+            againBlank = m + 1;
             s_sa_again++;
             ogx_tr('A');
         } else {
@@ -3747,10 +3776,11 @@ static void ogx_smooth_stats(int frames)
         return;
     if (s_smooth_live && lines++ < 300)         /* (whole numbers: nxdk's printf has no %f) */
         fprintf(stderr, "[ogxbox] smooth: %d frames, %d shown again, %d blanks; not again: %d a newer frame, "
-                        "%d woken too late, %d the game's present done in time, %d the game's first; "
-                        "its present takes %d us, the TV's %d us\n",
-                nframes, s_sa_again, s_sa_blanks, s_sa_newer, s_sa_late, s_sa_busy, s_sa_raced,
-                (int)(s_rf_dur * 1000000 / s_perf_freq), (int)(s_vbl_period * 1000000 / s_perf_freq));
+                        "%d woken too late, %d the game's present done in time, %d the game's first; %d on the TV a blank "
+                        "late; its present takes %d us, queued %d us before the blank, the TV's %d us\n",
+                nframes, s_sa_again, s_sa_blanks, s_sa_newer, s_sa_late, s_sa_busy, s_sa_raced, s_sa_gpulate,
+                (int)((Uint64)s_rf_dur * 1000000 / s_perf_freq), (int)(s_lead * 1000000 / s_perf_freq),
+                (int)(s_vbl_period * 1000000 / s_perf_freq));
     if (s_smooth_live && lines < 40) {          /* (the trace: per blank the frames queued since the one
                                                  *  before, then A again, N a newer frame, C the blank
                                                  *  passed, P the game's present due in time, R the game
@@ -3762,7 +3792,7 @@ static void ogx_smooth_stats(int frames)
         s_tr[w][n < (int)sizeof s_tr[0] ? n : (int)sizeof s_tr[0] - 1] = 0;
         fprintf(stderr, "[ogxbox] smooth trace: %s\n", s_tr[w]);
     }
-    s_sa_again = s_sa_late = s_sa_busy = s_sa_newer = s_sa_blanks = s_sa_raced = 0;
+    s_sa_again = s_sa_late = s_sa_busy = s_sa_newer = s_sa_blanks = s_sa_raced = s_sa_gpulate = 0;
     nframes = 0;
     t0 = now;
 }
@@ -3772,9 +3802,8 @@ static void render_frame_ogx(void)
     SDL_LockMutex(s_render_mtx);
     const Uint64 rf_start = SDL_GetPerformanceCounter();
     struct { int32_t cx, cy, px, py; int motion; } cam = {0};
-    SDL_AtomicLock(&s_vbl_lock);
-    s_rf_start = rf_start;              /* (smooth motion's thread: the game presenting) */
-    SDL_AtomicUnlock(&s_vbl_lock);
+    s_rf_start = (uint32_t)rf_start;    /* (smooth motion's thread: the game presenting) */
+    s_rf_busy = 1;
     Perf_Begin(PERF_PRESENT);
     refresh_palette_from_copper();
     menu_fade_over_backdrop();
@@ -3783,9 +3812,7 @@ static void render_frame_ogx(void)
     uint32_t *fb = ogx_frame_target(&fbpx);
     if (!fb) {
         Perf_End(PERF_PRESENT);
-        SDL_AtomicLock(&s_vbl_lock);
-        s_rf_start = 0;
-        SDL_AtomicUnlock(&s_vbl_lock);
+        s_rf_busy = 0;
         SDL_UnlockMutex(s_render_mtx);
         return;
     }
@@ -3812,6 +3839,12 @@ static void render_frame_ogx(void)
         ogx_smooth_stats(1);
         if (hud) {
             ogx_hud_layer(hud, fbpx, slot);
+            {   extern void Ogx_PresentHudRect(const void *fb, int x0, int y0, int x1, int y1);
+                if (slot >= 0 && slot < 4 && s_hudl[slot].at)
+                    Ogx_PresentHudRect(fb, s_hudl[slot].x0, s_hudl[slot].y0, s_hudl[slot].x1, s_hudl[slot].y1);
+                else
+                    Ogx_PresentHudRect(fb, 0, 0, 0, 0);
+            }
             Ogx_PresentHud(1);
             cam.motion = Render_ScrollMotion(&cam.cx, &cam.cy, &cam.px, &cam.py);
             Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py,
@@ -3843,16 +3876,18 @@ static void render_frame_ogx(void)
         extern unsigned long Ogx_VblCounter(void);
         extern long Ogx_PresentSerial(void);
         const Uint64 now = SDL_GetPerformanceCounter();
-        SDL_AtomicLock(&s_vbl_lock);
-        s_snap.present_n = Ogx_VblCounter();
-        s_snap.serial = Ogx_PresentSerial();
-        s_snap.cx = cam.cx; s_snap.cy = cam.cy; s_snap.px = cam.px; s_snap.py = cam.py;
-        s_snap.motion = cam.motion;
-        s_snap.t_frame = s_ogx_frame_perf;
+        const int ni = !s_snapi;
+        s_snapb[ni].present_n = Ogx_VblCounter();
+        s_snapb[ni].serial = Ogx_PresentSerial();
+        s_snapb[ni].cx = cam.cx; s_snapb[ni].cy = cam.cy; s_snapb[ni].px = cam.px; s_snapb[ni].py = cam.py;
+        s_snapb[ni].motion = cam.motion;
+        s_snapb[ni].t_frame = s_ogx_frame_perf;
+        __asm__ volatile("" ::: "memory");
+        s_snapi = ni;
         if (now - rf_start < s_perf_freq / 20)
-            s_rf_dur = s_rf_dur ? s_rf_dur + ((int64_t)(now - rf_start) - (int64_t)s_rf_dur) / 16 : now - rf_start;
-        s_rf_start = 0;
-        SDL_AtomicUnlock(&s_vbl_lock);
+            s_rf_dur = s_rf_dur ? (uint32_t)((int32_t)s_rf_dur + ((int32_t)(now - rf_start) - (int32_t)s_rf_dur) / 16)
+                                : (uint32_t)(now - rf_start);
+        s_rf_busy = 0;
     }
     SDL_UnlockMutex(s_render_mtx);
 }

@@ -342,6 +342,26 @@ uint32_t *Ogx_HudTarget(const void *fb)
     return (uint32_t *)(s_hudTex + (size_t)r * s_texPitch * TEX_H + ((const uint8_t *)fb - s_texRing[r]));
 }
 
+/* The HUD's box in the layer of the frame at `fb`, in its pixels (x1 <= x0: none): only it is
+ * drawn over the picture, in texels of the ring texture. */
+static struct { int u0, v0, u1, v1; } s_hudRect[4];
+
+void Ogx_PresentHudRect(const void *fb, int x0, int y0, int x1, int y1)
+{
+    const int r = ring_of(fb);
+    if (r < 0 || r >= 4)
+        return;
+    const size_t off = (size_t)((const uint8_t *)fb - s_texRing[r]);
+    const int bx = (int)(off % (size_t)s_texPitch) / 4, by = (int)(off / (size_t)s_texPitch);
+    RtlEnterCriticalSection(&s_gpuLock);
+    s_hudRect[r].u0 = bx + x0; s_hudRect[r].v0 = by + y0;
+    s_hudRect[r].u1 = bx + x1; s_hudRect[r].v1 = by + y1;
+    RtlLeaveCriticalSection(&s_gpuLock);
+}
+
+/* The frame buffer on the TV just now (pbkit's VBlank handler writes it). */
+unsigned long Ogx_Scanout(void) { return *(volatile DWORD *)(0xFD000000 + 0x00600800) & 0x03FFFFFF; }
+
 /* Which of the ring's textures a frame at `fb` is in (-1: none). */
 int Ogx_RingIndex(const void *fb) { return s_on ? ring_of(fb) : -1; }
 
@@ -553,10 +573,11 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
 long Ogx_PresentSerial(void) { return s_presentSerial; }
 
 /* The last frame again with its own shift, unless the game presented another since `serial`
- * (1: shown). From smooth motion's thread. */
-int Ogx_PresentAgainAt(long serial, int on, float sx, float sy)
+ * (the frame buffer it went into, to see at the next blank whether it made it; 0: not shown).
+ * From smooth motion's thread. */
+unsigned long Ogx_PresentAgainAt(long serial, int on, float sx, float sy)
 {
-    int shown = 0;
+    unsigned long shown = 0;
     if (!s_on)
         return 0;
     RtlEnterCriticalSection(&s_gpuLock);
@@ -564,10 +585,10 @@ int Ogx_PresentAgainAt(long serial, int on, float sx, float sy)
         const int on0 = s_shiftOn;
         const float x0 = s_shiftX, y0 = s_shiftY;
         s_shiftOn = on; s_shiftX = sx; s_shiftY = sy;
+        shown = (unsigned long)pb_back_buffer() & 0x03FFFFFF;
         present_stats();
         present_draw();
         s_shiftOn = on0; s_shiftX = x0; s_shiftY = y0;
-        shown = 1;
     }
     RtlLeaveCriticalSection(&s_gpuLock);
     return shown;
@@ -681,7 +702,23 @@ static void present_draw(void)
                     oy = s_shiftOn ? floorf(s_shiftY * sy + 0.5f) : 0.0f;
         const float x0 = (float)s_lay.x0, y0 = (float)s_lay.y0, x1 = x0 + (float)s_lay.dw, y1 = y0 + (float)s_lay.dh;
         const float u0 = (float)s_lay.tx, v0 = (float)s_lay.ty, u1 = u0 + (float)s_lay.w, v1 = v0 + (float)s_lay.h;
-        put_quad(put_quad(v, x0 - ox, y0 - oy, x1 - ox, y1 - oy, u0, v0, u1, v1), x0, y0, x1, y1, u0, v0, u1, v1);
+        /* the HUD: only its box (the GPU's time is what a picture again has least of) */
+        const int r = ring_of(s_tex);
+        int hud = s_hudOn && r >= 0 && r < 4;
+        float hu0 = 0, hv0 = 0, hu1 = 0, hv1 = 0;
+        if (hud) {
+            hu0 = (float)s_hudRect[r].u0; hv0 = (float)s_hudRect[r].v0;
+            hu1 = (float)s_hudRect[r].u1; hv1 = (float)s_hudRect[r].v1;
+            if (hu0 < u0) hu0 = u0;
+            if (hv0 < v0) hv0 = v0;
+            if (hu1 > u1) hu1 = u1;
+            if (hv1 > v1) hv1 = v1;
+            hud = hu1 > hu0 && hv1 > hv0;
+        }
+        put_quad(v, x0 - ox, y0 - oy, x1 - ox, y1 - oy, u0, v0, u1, v1);
+        if (hud)
+            put_quad(v + 4 * 6, x0 + (hu0 - u0) * sx, y0 + (hv0 - v0) * sy, x0 + (hu1 - u0) * sx,
+                     y0 + (hv1 - v0) * sy, hu0, hv0, hu1, hv1);
         __asm__ volatile("sfence" ::: "memory");
         set_attrib(0, 4, 6 * sizeof(float), &v[0]);
         set_attrib(9, 2, 6 * sizeof(float), &v[4]);
@@ -689,11 +726,18 @@ static void present_draw(void)
         p = pb_push1(p, NV097_BREAK_VERTEX_BUFFER_CACHE, 0);
         pb_end(p);
         pb_target_back_buffer();
-        pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);  /* (the edge the move uncovers too) */
+        {   /* black where the moved picture is not: four strips, not the screen */
+            const int px0 = (int)(x0 - ox), py0 = (int)(y0 - oy), px1 = (int)(x1 - ox), py1 = (int)(y1 - oy);
+            const int sw = s_lay.sw, sh = s_lay.sh;
+            const int cy0 = py0 < 0 ? 0 : py0 > sh ? sh : py0, cy1 = py1 < 0 ? 0 : py1 > sh ? sh : py1;
+            if (cy0 > 0) pb_fill(0, 0, sw, cy0, 0xff000000);
+            if (cy1 < sh) pb_fill(0, cy1, sw, sh - cy1, 0xff000000);
+            if (cy1 > cy0 && px0 > 0) pb_fill(0, cy0, px0 < sw ? px0 : sw, cy1 - cy0, 0xff000000);
+            if (cy1 > cy0 && px1 < sw) pb_fill(px1 > 0 ? px1 : 0, cy0, sw - (px1 > 0 ? px1 : 0), cy1 - cy0, 0xff000000);
+        }
         set_texture(s_tex, TEX_W, TEX_H, s_texPitch, s_lay.mode == LAY_SINGLE_LINEAR);
         draw_quads(0, 4);
-        if (s_hudOn) {
-            const int r = ring_of(s_tex);
+        if (hud) {
             set_texture(s_hudTex + (size_t)(r > 0 ? r : 0) * s_texPitch * TEX_H, TEX_W, TEX_H, s_texPitch,
                         s_lay.mode == LAY_SINGLE_LINEAR);
             p = pb_begin();
