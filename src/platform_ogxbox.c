@@ -16,6 +16,7 @@
 #undef strtold
 #undef fread
 #include <windows.h>
+#include <xboxkrnl/xboxkrnl.h>
 #include <direct.h>
 #include <stdlib.h>
 #include <string.h>
@@ -316,18 +317,42 @@ const char *ogx_rw_path(const char *path, const char *mode)
     return ogx_path(path);
 }
 
-/* rename() over an existing file fails on FATX as on Windows; the game's
- * save-by-temp-file pattern expects POSIX replace. */
+/* rename() as POSIX has it: an existing target is replaced. Not nxdk's MoveFileA: it
+ * refuses an existing target (ReplaceIfExists FALSE) and, when it fails, leaves the
+ * source open with DELETE access -- SWOS.ini's temp file then could neither be put in
+ * place nor written again (EEXIST, then EBUSY on every later save). Here, the kernel's
+ * rename with ReplaceIfExists, and the handle always closed. */
 int ogx_rename(const char *from, const char *to)
 {
     char a[MAX_PATH], b[MAX_PATH];
+    ANSI_STRING path;
+    OBJECT_ATTRIBUTES oa;
+    IO_STATUS_BLOCK io;
+    FILE_RENAME_INFORMATION ri;
+    HANDLE h;
+    NTSTATUS st;
+
     ogx_path_into(a, sizeof a, from);
     ogx_path_into(b, sizeof b, to);
     dc_clear();
-    if (rename(a, b) == 0)
-        return 0;
-    remove(b);
-    return rename(a, b);
+    RtlInitAnsiString(&path, a);
+    InitializeObjectAttributes(&oa, &path, OBJ_CASE_INSENSITIVE, ObDosDevicesDirectory(), NULL);
+    st = NtOpenFile(&h, DELETE | SYNCHRONIZE, &oa, &io, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT);
+    if (!NT_SUCCESS(st)) {
+        errno = ENOENT;
+        return -1;
+    }
+    ri.ReplaceIfExists = TRUE;
+    ri.RootDirectory = ObDosDevicesDirectory();
+    RtlInitAnsiString(&ri.FileName, b);
+    st = NtSetInformationFile(h, &io, &ri, sizeof ri, FileRenameInformation);
+    NtClose(h);
+    if (!NT_SUCCESS(st)) {
+        errno = EACCES;
+        return -1;
+    }
+    return 0;
 }
 
 DIR *opendir(const char *path)

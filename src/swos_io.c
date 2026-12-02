@@ -319,7 +319,12 @@ void swos_save_dir_init(void)
      * truncation (a home path this long can't happen in practice). */
     char user[512];
 
-# if defined(SWOS_ANDROID_BUILD)
+# if defined(SWOS_OGXBOX_BUILD)
+    /* Original Xbox: the game's own folder (D:\, where the XBE is) -- SWOS.ini, SWOS.log and
+     * save/ beside it, reached by FTP. Without this, no USERPROFILE: save/ was never made and
+     * no match or career could be saved. */
+    snprintf(user, sizeof user, ".");
+# elif defined(SWOS_ANDROID_BUILD)
     /* Android: the app's own folder on shared storage, Android/data/<app id>/files -- a PC
      * reaches it over USB, so it is where the player copies the assets folder OpenSWOS Setup
      * made (docs/MOBILE.md), and finds SWOS.ini, SWOS.log and save/. No permission is needed
