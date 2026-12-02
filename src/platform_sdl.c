@@ -641,6 +641,8 @@ static SDL_mutex    *s_render_mtx;       /* serializes Platform_RenderFrame call
 
 static Uint64        s_perf_freq;
 static Uint64        s_next_frame_perf;  /* high-res counter for 50 Hz pacing */
+static uint32_t      s_frame_serial;     /* the game's frames shown (camera.c: a replay's camera before) */
+uint32_t Platform_FrameSerial(void) { return s_frame_serial; }
 /* How many frames late the limiter will still catch up on, by running frames back to
  * back, before it drops the rest: one -- a burst of frames after a hitch only looks
  * worse. (A live match caught up on its whole prediction window, the host's CATCH UP
@@ -3837,6 +3839,9 @@ extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int
  * more than 24 pixels from the last frame's is a cut. On with SMOOTH SCROLLING ([video]
  * subpixel_scroll), in a match, where the picture is one quad (not sharp's two passes). */
 static Uint64        s_ogx_frame_perf;       /* when the game's frame on screen was made */
+static Uint64        s_ogx_frame_dur;        /* how long the frame before it stood (perf ticks): this one's way
+                                              * takes as long -- a frame of the pacing, three in a replay's
+                                              * slow motion (Platform_Present) */
 static Uint64        s_vbl_period;
 static struct { uint32_t *at; int x0, y0, x1, y1, px; } s_hudl[4];  /* each HUD layer's last box (to clear) */
 
@@ -3845,7 +3850,7 @@ static struct {
     long          serial;               /* the presenter's count of frames then */
     int32_t       cx, cy, px, py;       /* its camera and the one before (Render_ScrollMotion) */
     int           motion;               /* (the camera known) */
-    Uint64        t_frame;              /* when the frame was made */
+    Uint64        t_frame, dur;              /* when the frame was made */
     int           atlas, nfig;          /* its figures: the atlas texture (-1: none), how many */
     int           mode;                 /* the picture: 0 as it is, 1 the camera's remainder, 2 smooth motion */
     struct { int16_t cx, cy, w, h; float bx, by, dx, dy; } fig[128];
@@ -3925,7 +3930,7 @@ static int ogx_smooth_on(void)
 
 /* The shift of a present on the TV at `t_show`, in the frame's pixels: from the frame's camera
  * (cx, cy), the one before it (px, py) and when it was made (t_frame). */
-static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, Uint64 t_frame, Uint64 t_show,
+static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, Uint64 t_frame, Uint64 dur, Uint64 t_show,
                         float *sx, float *sy)
 {
     double dx, dy, a = 1.0;
@@ -3937,8 +3942,8 @@ static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, Uint64 t
         /* (as vsync-experiment's smooth_motion_alpha: a little past the frame -- a refresh just
          *  after the next frame is due, 70 on 60 as well -- and a frame that stands, the match
          *  paused, where the game has it) */
-        a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) / (double)s_perf_freq *
-            (double)Platform_ActivePacingFps();
+        a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) /
+            (dur ? (double)dur : (double)s_perf_freq / (double)Platform_ActivePacingFps());
         a = a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     }
     *sx = (float)((double)((uint32_t)cx & 0xFFFFu) / 65536.0 - (1.0 - a) * dx);
@@ -4024,15 +4029,15 @@ static int smooth_figures_on(void)
            Platform_ActivePacingFps() != s_display_hz && Ogx_PresentOn() && Ogx_ShiftPossible();
 }
 
-static double ogx_alpha(Uint64 t_frame, Uint64 t_show)
+static double ogx_alpha(Uint64 t_frame, Uint64 dur, Uint64 t_show)
 {
     double a = 1.0;
     if (s_display_hz <= 0 || Platform_ActivePacingFps() != s_display_hz) {
         /* (as vsync-experiment's smooth_motion_alpha: a little past the frame -- a refresh just
          *  after the next frame is due, 70 on 60 as well -- and a frame that stands, the match
          *  paused, where the game has it) */
-        a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) / (double)s_perf_freq *
-            (double)Platform_ActivePacingFps();
+        a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) /
+            (dur ? (double)dur : (double)s_perf_freq / (double)Platform_ActivePacingFps());
         a = a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     }
     return a;
@@ -4210,14 +4215,14 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         float sx = 0.0f, sy = 0.0f;
         int on = 0;
         if (snap->mode == 2)
-            on = ogx_shift_of(snap->cx, snap->cy, snap->px, snap->py, snap->t_frame, next, &sx, &sy);
+            on = ogx_shift_of(snap->cx, snap->cy, snap->px, snap->py, snap->t_frame, snap->dur, next, &sx, &sy);
         else if (snap->mode == 1) {     /* (SMOOTH SCROLLING without smooth motion: the remainder alone) */
             sx = (float)((uint32_t)snap->cx & 0xFFFFu) / 65536.0f;
             sy = (float)((uint32_t)snap->cy & 0xFFFFu) / 65536.0f;
             on = 1;
         }
         const int nf = snap->atlas >= 0 ? snap->nfig : 0;
-        const double a = ogx_alpha(snap->t_frame, next);
+        const double a = ogx_alpha(snap->t_frame, snap->dur, next);
         for (int i = 0; i < nf; i++) {
             figs[i].cx = snap->fig[i].cx; figs[i].cy = snap->fig[i].cy;
             figs[i].w = snap->fig[i].w;   figs[i].h = snap->fig[i].h;
@@ -4347,7 +4352,7 @@ static void render_frame_ogx(void)
                 const Uint64 show = ogx_next_vbl();
                 if (s_smooth_motion)
                     Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py,
-                                                                s_ogx_frame_perf, show, &sx, &sy), sx, sy);
+                                                                s_ogx_frame_perf, s_ogx_frame_dur, show, &sx, &sy), sx, sy);
                 else {          /* (SMOOTH SCROLLING alone: the camera's remainder below a pixel, as on a PC) */
                     sx = (float)((uint32_t)cam.cx & 0xFFFFu) / 65536.0f;
                     sy = (float)((uint32_t)cam.cy & 0xFFFFu) / 65536.0f;
@@ -4355,7 +4360,7 @@ static void render_frame_ogx(void)
                 }
                 if (figs_gpu)
                     Ogx_PresentFigures(s_figway_atlas,
-                                       ogx_figs_at(s_figway, s_figway_n, ogx_alpha(s_ogx_frame_perf, show), figs), figs);
+                                       ogx_figs_at(s_figway, s_figway_n, ogx_alpha(s_ogx_frame_perf, s_ogx_frame_dur, show), figs), figs);
                 else
                     Ogx_PresentFigures(-1, 0, NULL);
             }
@@ -4441,6 +4446,7 @@ static void render_frame_ogx(void)
         s_snapb[ni].cx = cam.cx; s_snapb[ni].cy = cam.cy; s_snapb[ni].px = cam.px; s_snapb[ni].py = cam.py;
         s_snapb[ni].motion = cam.motion;
         s_snapb[ni].t_frame = s_ogx_frame_perf;
+        s_snapb[ni].dur = s_ogx_frame_dur;
         s_snapb[ni].atlas = hud && figs_gpu ? s_figway_atlas : -1;
         s_snapb[ni].nfig = hud && figs_gpu ? s_figway_n : 0;
         for (int i = 0; i < s_snapb[ni].nfig; i++) {
@@ -4842,10 +4848,16 @@ int Platform_Present(void)
     {   /* (smooth motion: this frame's time -- its start, the pacing's deadline it waited for: the
          *  frames' moments a frame apart, not shifted by how long each took to make) */
         const Uint64 now = SDL_GetPerformanceCounter();
+        const Uint64 before = s_ogx_frame_perf, one = s_perf_freq / (Uint64)(Platform_ActivePacingFps() > 0 ? Platform_ActivePacingFps() : 50);
         s_ogx_frame_perf = s_next_frame_perf && now >= s_next_frame_perf && now - s_next_frame_perf < s_perf_freq / 20
                          ? s_next_frame_perf : now;
+        /* (how long the frame before stood: a frame of the pacing, or up to four -- a replay's slow
+         *  motion stands three -- its successor's way spread over as long; more is a pause, a frame) */
+        const Uint64 stood = s_ogx_frame_perf - before;
+        s_ogx_frame_dur = before && stood > one + one / 4 && stood < one * 4 + one / 2 ? stood : one;
     }
 #endif
+    s_frame_serial++;
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
      * firing a concurrent render while we're holding the mutex. */
