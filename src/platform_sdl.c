@@ -106,6 +106,8 @@ void InputSDL_ClearKeyState(void);
 extern volatile uintptr_t _frontbufferBasePtr;
 extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
 extern void Platform_PinRect(int x, int y, int w, int h);
+extern int Ogx_RingIndex(const void *fb);
+extern void Ogx_PresentHudRect(const void *fb, int x0, int y0, int x1, int y1);
 extern volatile uintptr_t _frontbufferBaseAltPtr;
 extern volatile uint16_t _gTextInputActive;   /* input_text.c: a name is being typed */
 extern uint8_t  _frontbufferBase[];
@@ -4383,9 +4385,49 @@ static void render_frame_ogx(void)
     s_directFrame = fb;
     s_directPitch = fbpx;
     s_pinN = 0;
-    draw_overlays();
+    {   /* With the HUD on its layer (the picture moves under it) the overlays -- the FPS corner, the
+         * mark -- go there too, unmoved, as a PC draws them over the presented picture: SDL's
+         * renderer drawn into the layer for them, which it writes see-through (its pixels have no
+         * alpha), made opaque where they are (Platform_PinRect) and added to the layer's box. */
+        SDL_Surface *ws = hud ? SDL_GetWindowSurface(s_window) : NULL;
+        void *keep = ws ? ws->pixels : NULL;
+        if (ws) {
+            ws->pixels = hud;
+            s_directFrame = hud;
+        }
+        draw_overlays();
+        if (ws) {
+            ws->pixels = keep;
+            const int slot = Ogx_RingIndex(fb);
+            for (int i = 0; i < s_pinN && slot >= 0 && slot < 4; i++) {
+                int x0 = s_pinRects[4 * i], y0 = s_pinRects[4 * i + 1];
+                int x1 = x0 + s_pinRects[4 * i + 2], y1 = y0 + s_pinRects[4 * i + 3];
+                if (x0 < 0) x0 = 0;
+                if (y0 < 0) y0 = 0;
+                if (x1 > _screen_width) x1 = _screen_width;
+                if (y1 > _screen_height) y1 = _screen_height;
+                if (x1 <= x0 || y1 <= y0)
+                    continue;
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++)
+                        hud[(size_t)y * fbpx + x] |= 0xFF000000u;
+                if (!s_hudl[slot].at) {
+                    s_hudl[slot].at = hud;
+                    s_hudl[slot].px = fbpx;
+                    s_hudl[slot].x0 = x0; s_hudl[slot].y0 = y0;
+                    s_hudl[slot].x1 = x1; s_hudl[slot].y1 = y1;
+                } else {
+                    if (x0 < s_hudl[slot].x0) s_hudl[slot].x0 = x0;
+                    if (y0 < s_hudl[slot].y0) s_hudl[slot].y0 = y0;
+                    if (x1 > s_hudl[slot].x1) s_hudl[slot].x1 = x1;
+                    if (y1 > s_hudl[slot].y1) s_hudl[slot].y1 = y1;
+                }
+            }
+            if (s_pinN && slot >= 0 && slot < 4 && s_hudl[slot].at)
+                Ogx_PresentHudRect(fb, s_hudl[slot].x0, s_hudl[slot].y0, s_hudl[slot].x1, s_hudl[slot].y1);
+        }
+    }
     s_directFrame = NULL;
-    { extern void Ogx_PresentPins(int n, const int16_t *xywh); Ogx_PresentPins(s_pinN, s_pinRects); }
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
     {   /* (smooth motion: this frame for its thread -- it draws every refresh from it; published

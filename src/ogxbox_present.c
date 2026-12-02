@@ -324,26 +324,7 @@ typedef struct { int16_t cx, cy, w, h; float x, y; } OgxFig;
 static uint8_t *s_atlasTex[2];
 static int      s_figAtlas = -1, s_figCount;
 static OgxFig   s_figs[OGX_FIGS];
-enum { OGX_PINS = 4 };
-enum { DYN_VERTS = 8 + 4 * OGX_FIGS + 4 * OGX_PINS };  /* a slot of s_dyn: the picture, the HUD, the figures, the pins */
-/* What the overlays drew into the frame that must not move with the picture (the FPS corner,
- * smooth motion's mark): drawn again where it is, unshifted, over the figures. Frame pixels. */
-static struct { int16_t x, y, w, h; } s_pins[OGX_PINS];
-static int s_pinCount;
-
-void Ogx_PresentPins(int n, const int16_t *xywh)
-{
-    if (!s_on)
-        return;
-    if (n > OGX_PINS) n = OGX_PINS;
-    RtlEnterCriticalSection(&s_gpuLock);
-    for (int i = 0; i < n; i++) {
-        s_pins[i].x = xywh[4 * i]; s_pins[i].y = xywh[4 * i + 1];
-        s_pins[i].w = xywh[4 * i + 2]; s_pins[i].h = xywh[4 * i + 3];
-    }
-    s_pinCount = n;
-    RtlLeaveCriticalSection(&s_gpuLock);
-}
+enum { DYN_VERTS = 8 + 4 * OGX_FIGS };  /* a slot of s_dyn: the picture, the HUD, the figures */
 
 /* Smooth motion's: where a frame drawn at `fb` (in a ring texture) has its HUD layer -- the same
  * place in the HUD's texture -- or NULL (no memory, or not a ring texture's frame). */
@@ -777,7 +758,7 @@ static void present_draw(void)
             pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);
         set_texture(pb_extra_buffer(0), w, s_lay.dh, (int)pb_back_buffer_pitch(), 1);
         draw_quads(s_lay.n1, s_lay.n2);
-    } else if ((s_shiftOn || s_hudOn || s_figCount || s_pinCount) && s_dyn) {
+    } else if ((s_shiftOn || s_hudOn || s_figCount) && s_dyn) {
         /* smooth motion: the picture moved (snapped to TV pixels), the HUD's layer where it is */
         float *v = s_dyn + (s_dynSlot++ & 7) * DYN_VERTS * 6;
         const float sx = (float)s_lay.dw / (float)s_lay.w, sy = (float)s_lay.dh / (float)s_lay.h;
@@ -812,13 +793,6 @@ static void present_draw(void)
             put_quad(v + (8 + 4 * i) * 6, fx, fy, fx + (float)f->w * sx, fy + (float)f->h * sy,
                      (float)f->cx, (float)f->cy, (float)(f->cx + f->w), (float)(f->cy + f->h));
         }
-        const int npin = s_shiftOn ? s_pinCount : 0;   /* (unmoved: nothing to pin) */
-        for (int i = 0; i < npin; i++) {
-            const float px0 = (float)s_pins[i].x + fu, py0 = (float)s_pins[i].y + fv;
-            const float px1 = px0 + (float)s_pins[i].w, py1 = py0 + (float)s_pins[i].h;
-            put_quad(v + (8 + 4 * OGX_FIGS + 4 * i) * 6, x0 + px0 * sx, y0 + py0 * sy, x0 + px1 * sx, y0 + py1 * sy,
-                     u0 + px0, v0 + py0, u0 + px1, v0 + py1);
-        }
         __asm__ volatile("sfence" ::: "memory");
         set_attrib(0, 4, 6 * sizeof(float), &v[0]);
         set_attrib(9, 2, 6 * sizeof(float), &v[4]);
@@ -847,18 +821,6 @@ static void present_draw(void)
         if (nfig) {
             set_texture(s_atlasTex[s_figAtlas], TEX_W, OGX_ATLAS_H, s_texPitch, 0);
             draw_quads(8, 4 * nfig);
-        }
-        if (npin) {                     /* (opaque, as the frame is: no alpha test) */
-            p = pb_begin();
-            p = pb_push1(p, NV097_SET_ALPHA_TEST_ENABLE, 0);
-            pb_end(p);
-            set_texture(s_tex, TEX_W, TEX_H, s_texPitch, s_lay.mode == LAY_SINGLE_LINEAR);
-            draw_quads(8 + 4 * OGX_FIGS, 4 * npin);
-            if (nfig || hud) {
-                p = pb_begin();
-                p = pb_push1(p, NV097_SET_ALPHA_TEST_ENABLE, 1);
-                pb_end(p);
-            }
         }
         if (hud) {
             set_texture(s_hudTex + (size_t)(r > 0 ? r : 0) * s_texPitch * TEX_H, TEX_W, TEX_H, s_texPitch,
