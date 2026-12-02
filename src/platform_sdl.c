@@ -104,6 +104,7 @@ void InputSDL_ClearKeyState(void);
  * stride = SCREEN_WIDTH. `frontbufferBasePtr` is the live pointer to
  * the buffer the game last drew into. */
 extern volatile uintptr_t _frontbufferBasePtr;
+extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
 extern volatile uintptr_t _frontbufferBaseAltPtr;
 extern volatile uint16_t _gTextInputActive;   /* input_text.c: a name is being typed */
 extern uint8_t  _frontbufferBase[];
@@ -336,6 +337,17 @@ static int hud_layer_pending(void)
  *  frame are drawn into, on the original Xbox. The rows of the atlas's texture, ogxbox_present.c.) */
 enum { OGX_ATLAS_H = 256 };
 static int smooth_figures_on(void);
+/* Smooth motion's switch, as in branch vsync-experiment (INSERT or SCROLL LOCK there; here BLACK
+ * too): off -> the camera and the figures (2) -> the camera alone (1, to compare) -> off. A mark
+ * top left while it is on: green the camera and the figures, blue the camera alone, yellow it
+ * cannot here (SMOOTH SCROLLING off, sharp's two passes, the game as fast as the TV). */
+static int s_smooth_motion = 2;
+void Platform_ToggleSmoothMotion(void)
+{
+    s_smooth_motion = s_smooth_motion == 0 ? 2 : s_smooth_motion == 2 ? 1 : 0;
+    fprintf(stderr, "[ogxbox] smooth motion: %s\n",
+            s_smooth_motion == 2 ? "on, the camera and the figures" : s_smooth_motion ? "on, the camera alone" : "off");
+}
 
 /* ---- The sprite atlas: smooth motion's (an experiment; the notes before Platform_Present) ----
  * While smooth motion is on, every figure of the match -- players, the ball and its shadow, the
@@ -3108,6 +3120,12 @@ static void pump_events_any_thread(void)
             }
             /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
              * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
+#ifdef SWOS_OGXBOX_BUILD
+            if (ev.key.repeat == 0 && (ev.key.keysym.sym == SDLK_SCROLLLOCK || ev.key.keysym.sym == SDLK_INSERT)) {
+                extern void Platform_ToggleSmoothMotion(void);
+                Platform_ToggleSmoothMotion();      /* (smooth motion, as in vsync-experiment) */
+            }
+#endif
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_F9 ||
                  ev.key.keysym.sym == SDLK_F11 ||
@@ -3527,6 +3545,18 @@ static void draw_overlays(void)
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
+#ifdef SWOS_OGXBOX_BUILD
+    if (s_smooth_motion && Render_ScrollMotion(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, &(int32_t){0})) {
+        /* (smooth motion's mark, top left, in a match: green the camera and the figures, blue the
+         *  camera alone, yellow it cannot here) -- as in vsync-experiment */
+        extern int Ogx_ShiftPossible(void);
+        const int can = s_subpixel_scroll && Ogx_ShiftPossible() && s_display_hz > 0 &&
+                        Platform_ActivePacingFps() < s_display_hz;
+        const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
+        Gfx_FillRect(&mark, !can ? (SDL_Color){ 255, 220, 0, 255 } :
+                            s_smooth_motion == 2 ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 0, 160, 255, 255 });
+    }
+#endif
     if (!s_cut_on) {
         { extern void OnlineMenus_DrawOverlay(void); OnlineMenus_DrawOverlay(); }   /* (the lobby's chat) */
         { extern void CreditsMenu_DrawOverlay(void); CreditsMenu_DrawOverlay(); }   /* (FULL CREDITS' scrolling text) */
@@ -3864,7 +3894,8 @@ static int ogx_smooth_on(void)
 {
     extern int Ogx_ShiftPossible(void);
     int32_t cx, cy, px, py;
-    return s_subpixel_scroll && !s_cut_on && Ogx_ShiftPossible() && Render_ScrollMotion(&cx, &cy, &px, &py);
+    return s_smooth_motion && s_subpixel_scroll && !s_cut_on && Ogx_ShiftPossible() &&
+           Render_ScrollMotion(&cx, &cy, &px, &py);
 }
 
 /* The shift of a present on the TV at `t_show`, in the frame's pixels: from the frame's camera
@@ -3961,7 +3992,7 @@ static int       s_ogx_fig_ready;               /* the atlas texture and the HUD
 static int smooth_figures_on(void)
 {
     extern int Ogx_ShiftPossible(void);
-    return s_ogx_fig_ready && s_subpixel_scroll && !s_cut_on && s_display_hz > 0 &&
+    return s_smooth_motion == 2 && s_ogx_fig_ready && s_subpixel_scroll && !s_cut_on && s_display_hz > 0 &&
            Platform_ActivePacingFps() < s_display_hz && Ogx_PresentOn() && Ogx_ShiftPossible();
 }
 

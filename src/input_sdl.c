@@ -123,6 +123,9 @@ static const struct { int button; uint8_t tap, hold; const char *what; } k_padKe
      * pause goes to WHITE, which nxdk's driver reports as the left shoulder. */
     { SDL_CONTROLLER_BUTTON_START,      0x45, 0,    "ESC quit the match"                },
     { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 0x19, 0,  "P   pause (white)"                 },
+    /* BLACK (the right shoulder to nxdk): smooth motion on and off, as INSERT on a keyboard
+     * (branch vsync-experiment's key) -- no key of the game's */
+    { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 0,   0,  "    smooth motion on/off (black)"  },
 #else
     { SDL_CONTROLLER_BUTTON_START,      0x19, 0x45, "P   pause; hold: ESC quit the match" },
 #endif
@@ -1341,6 +1344,14 @@ static void pad_hold_poll(uint32_t now)
 
 static void pad_key_button(int entry, SDL_JoystickID which, int down, uint32_t now)
 {
+#ifdef SWOS_OGXBOX_BUILD
+    if (k_padKeys[entry].button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
+        extern void Platform_ToggleSmoothMotion(void);
+        if (down)
+            Platform_ToggleSmoothMotion();
+        return;
+    }
+#endif
     /* A recording being viewed: Y pauses and resumes it (SWOS 2020's REPLAY CONTROLS: P, (Y)) */
     if (down && k_padKeys[entry].button == SDL_CONTROLLER_BUTTON_Y) {
         extern int32_t ReplayV2_ViewerActive(void);
