@@ -776,6 +776,12 @@ int main(int argc, char **argv)
     if (freopen("SWOS_stdout.log", "w", stdout))
         setvbuf(stdout, NULL, _IONBF, 0);
     fprintf(stderr, "[ogxbox] main reached\n");
+    {   /* (what the box gives the game at all: a run started again by itself had 7 MB less
+         *  by the video mode than a fresh one -- 2026-12-02 -- and nothing said where) */
+        extern void Ogx_LogMemory(const char *when);
+        extern int Ogx_WasRelaunched(void);
+        Ogx_LogMemory(Ogx_WasRelaunched() ? "at the start (started again by itself)" : "at the start");
+    }
     { extern void Ogx_WatchdogStart(void); Ogx_WatchdogStart(); }
     /* (an exception's where into the log: platform_ogxbox.c; the frame lives on main's stack) */
     void *ogxCrashFrame[2];
