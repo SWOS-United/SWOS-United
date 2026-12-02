@@ -111,6 +111,9 @@ void FpsOverlay_Draw(void)
         h = 7 * px;
         x0 = vx + vw - w - px * 2;
         y0 = vy + px * 2;
+#ifdef SWOS_OGXBOX_BUILD
+        { extern void Platform_PinRect(int x, int y, int w, int h); Platform_PinRect(x0, y0, w, h); }  /* (not moved with the picture) */
+#endif
         {
             const SDL_FRect box = { (float)x0, (float)y0, (float)w, (float)h };
             const SDL_Color bg = { 0, 0, 0, 160 };

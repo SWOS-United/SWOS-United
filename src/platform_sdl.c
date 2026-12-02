@@ -105,6 +105,7 @@ void InputSDL_ClearKeyState(void);
  * the buffer the game last drew into. */
 extern volatile uintptr_t _frontbufferBasePtr;
 extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
+extern void Platform_PinRect(int x, int y, int w, int h);
 extern volatile uintptr_t _frontbufferBaseAltPtr;
 extern volatile uint16_t _gTextInputActive;   /* input_text.c: a name is being typed */
 extern uint8_t  _frontbufferBase[];
@@ -3553,6 +3554,7 @@ static void draw_overlays(void)
         const int can = s_subpixel_scroll && Ogx_ShiftPossible() && s_display_hz > 0 &&
                         Platform_ActivePacingFps() < s_display_hz;
         const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
+        Platform_PinRect(2, 2, 4, 4);
         Gfx_FillRect(&mark, !can ? (SDL_Color){ 255, 220, 0, 255 } :
                             s_smooth_motion == 2 ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 0, 160, 255, 255 });
     }
@@ -3794,6 +3796,19 @@ static void ogx_hud_over(uint32_t *fb, int fbpx)
 static uint32_t *s_directFrame;
 static int       s_directPitch;
 
+/* The overlays' parts that stay where they are while the picture moves (smooth motion on the
+ * Xbox: ogxbox_present.c's pins), in the frame's pixels; collected while they are drawn. */
+static int16_t s_pinRects[4 * 4];
+static int     s_pinN;
+void Platform_PinRect(int x, int y, int w, int h)
+{
+    if (s_pinN < 4 && w > 0 && h > 0) {
+        s_pinRects[4 * s_pinN] = (int16_t)x; s_pinRects[4 * s_pinN + 1] = (int16_t)y;
+        s_pinRects[4 * s_pinN + 2] = (int16_t)w; s_pinRects[4 * s_pinN + 3] = (int16_t)h;
+        s_pinN++;
+    }
+}
+
 uint32_t *Platform_DirectFrame(int *pitch_px)
 {
     if (pitch_px)
@@ -3894,8 +3909,7 @@ static int ogx_smooth_on(void)
 {
     extern int Ogx_ShiftPossible(void);
     int32_t cx, cy, px, py;
-    return s_smooth_motion && s_subpixel_scroll && !s_cut_on && Ogx_ShiftPossible() &&
-           Render_ScrollMotion(&cx, &cy, &px, &py);
+    return s_subpixel_scroll && !s_cut_on && Ogx_ShiftPossible() && Render_ScrollMotion(&cx, &cy, &px, &py);
 }
 
 /* The shift of a present on the TV at `t_show`, in the frame's pixels: from the frame's camera
@@ -4307,15 +4321,21 @@ static void render_frame_ogx(void)
             cam.motion = Render_ScrollMotion(&cam.cx, &cam.cy, &cam.px, &cam.py);
             {
                 const Uint64 show = ogx_next_vbl();
-                Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py,
-                                                            s_ogx_frame_perf, show, &sx, &sy), sx, sy);
+                if (s_smooth_motion)
+                    Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py,
+                                                                s_ogx_frame_perf, show, &sx, &sy), sx, sy);
+                else {          /* (SMOOTH SCROLLING alone: the camera's remainder below a pixel, as on a PC) */
+                    sx = (float)((uint32_t)cam.cx & 0xFFFFu) / 65536.0f;
+                    sy = (float)((uint32_t)cam.cy & 0xFFFFu) / 65536.0f;
+                    Ogx_PresentShift(cam.motion, sx, sy);
+                }
                 if (figs_gpu)
                     Ogx_PresentFigures(s_figway_atlas,
                                        ogx_figs_at(s_figway, s_figway_n, ogx_alpha(s_ogx_frame_perf, show), figs), figs);
                 else
                     Ogx_PresentFigures(-1, 0, NULL);
             }
-            s_smooth_live = s_display_hz > 0 && Platform_ActivePacingFps() < s_display_hz;
+            s_smooth_live = s_smooth_motion && s_display_hz > 0 && Platform_ActivePacingFps() < s_display_hz;
             if (s_smooth_live && !s_smooth_thread)
                 s_smooth_thread = SDL_CreateThread(ogx_smooth_thread_fn, "smooth", NULL);
             if (!told && figs_gpu) {
@@ -4337,8 +4357,10 @@ static void render_frame_ogx(void)
     Gfx_BeginFrame();
     s_directFrame = fb;
     s_directPitch = fbpx;
+    s_pinN = 0;
     draw_overlays();
     s_directFrame = NULL;
+    { extern void Ogx_PresentPins(int n, const int16_t *xywh); Ogx_PresentPins(s_pinN, s_pinRects); }
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
     {   /* (smooth motion: this frame for its thread -- it draws every refresh from it; published
