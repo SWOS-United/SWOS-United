@@ -3768,6 +3768,14 @@ disableEntry:
  * the other teams', played without it, so the career screen leaves it out: only the team's own
  * fixtures (the owner, 2026-12-01). A cup round not drawn yet has no match either -- a cup's row,
  * kept. World 2026-27 only; 96/97's list is as it was. */
+/* A row of a contest no longer in its slot (career_teams.c's retired rows). Its round byte is 0xFF
+ * -- but so is a row whose match is played (a league's or a friendly's day gone by), which is still
+ * its slot's own: only the list of retired rows tells them apart (Moldova save, 2026-12-01). */
+static int32_t retiredRow(uint8_t slot, const uint8_t *row)
+{
+    return row[7] == 0xFF && RetiredRows_Name(slot, row[1], 0) != 0;
+}
+
 static int32_t restDayRow(const uint8_t *listEntry)
 {
     extern uint8_t *_careerCompetitionSlotPtrTable[];
@@ -3776,7 +3784,7 @@ static int32_t restDayRow(const uint8_t *listEntry)
     const int8_t slot = (int8_t)listEntry[0];
     if (slot < 0 || slot > 4 || !_careerCompetitionSlotPtrTable[slot])
         return 0;
-    if (listEntry[7] == 0xFF)               /* (retired: its own contest's type -- the slot's is another's) */
+    if (retiredRow((uint8_t)slot, listEntry))   /* (retired: its own contest's type -- the slot's is another's) */
         return RetiredRows_Kind((uint8_t)slot, listEntry[1]) == 0;
     return *(const uint16_t *)_careerCompetitionSlotPtrTable[slot] == 0;   /* (type 0: a league) */
 }
@@ -8364,13 +8372,19 @@ pastTeamLoad:
     /* World 2026-27: a qualifying round in the third slot (AFC's round 4, played before the World
      * Cup takes the slot) orange, as the second slot's -- the World Cup itself yellow (the owner,
      * 2026-12-01) */
-    {   /* a national coach's friendlies green, as the clubs' Super Cups (slot 4): the owner, 2026-12-01 */
+    {   /* a national coach's calendar: green is the friendlies' alone, as the clubs' Super Cups -- any
+         * other row the slot would draw green (slot 4's ties: the W.C. play-off, the Nations League's
+         * and the cups' qualifying ties) orange instead (the owner, 2026-12-01) */
         extern uint16_t _isNationalSelector;
-        if (_isNationalSelector && compInfo && a6[7] != 0xFF && comp_id(compInfo) == COMPID_friendly)
-            d5 = 14;
+        if (_isNationalSelector) {
+            if (compInfo && !retiredRow((uint8_t)slotType, a6) && comp_id(compInfo) == COMPID_friendly)
+                d5 = 14;
+            else if (d5 == 14)
+                d5 = 6;
+        }
     }
     if (slotType == 2 && NatComps_On() &&
-        (a6[7] == 0xFF ? RetiredRows_Kind(2, a6[1]) == 0
+        (retiredRow(2, a6) ? RetiredRows_Kind(2, a6[1]) == 0
                        : compInfo && comp_is_wc_qualifier(comp_id(compInfo))))
         d5 = 6;
 

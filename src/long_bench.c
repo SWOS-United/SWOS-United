@@ -103,6 +103,8 @@ static int32_t side_of(const TeamGame *tg)
 
 static int32_t club_bench(const TeamFile *t, uint8_t *et);
 
+#define NAT_BENCH 9                     /* a national career's bench: its squad's rows 12..20 */
+
 static int32_t world_benches(void)
 {
     return World_Current() == WORLD_2627;
@@ -179,12 +181,21 @@ static int32_t match_bench(const TeamFile *t1, const TeamFile *t2, uint8_t *et)
     *et = 0;
     /* (netplay plays the game's bench of 5, always: Playa, 2026-11-14 -- the lobby's pre-match
      *  screens, the live match, its resim) */
-    if (!world_benches() || _trainingGame || _isNationalSelector || NetplayMatch_Enabled())
+    if (!world_benches() || _trainingGame || NetplayMatch_Enabled())
         return 0;
 #ifdef SWOS_NETPLAY
     if (NetplayLobby_IsOpen())
         return 0;
 #endif
+    if (_isNationalSelector) {
+        /* a national coach's every match: the squad's rows 12..20 on the bench -- the game's five
+         * and four more (the owner, 2026-12-01); a smaller squad, its players past the eleven. The
+         * other nation's places past its 16 stay empty, as a club's with no players 17.. */
+        if (_gameType != GAME_TYPE_CAREER)
+            return 0;
+        const int32_t n = (int32_t)_careerNumPlayers - 11;
+        return n > NAT_BENCH ? NAT_BENCH : n;
+    }
     if (_gameType == GAME_TYPE_CAREER) {
         /* the career club's country: its contests by name, its league by division, else its own */
         const TeamFile *club = (const TeamFile *)&_careerTeam;
