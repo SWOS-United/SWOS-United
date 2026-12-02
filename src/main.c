@@ -2165,6 +2165,9 @@ int main(int argc, char **argv)
         int aspectW;
         int w = Video_WideWidth(dw, dh, &aspectW);
         if (opts.widescreen != 1)      w = SCREEN_WIDTH;   /* the Amiga's own width (stretched or not) */
+#ifdef SWOS_OGXBOX_BUILD
+        { extern void Ogx_SetOriginalShape(int on); Ogx_SetOriginalShape(opts.widescreen != 1); }
+#endif
         s_videoFollows = opts.widescreen == 1 && !(opts.res_w > 0 && opts.res_h > 0);
         _screen_width = w;
         /* WIDESCREEN IN THE DOS VIEW means the widescreen PICTURE: the same w x 272 as the

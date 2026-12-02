@@ -854,10 +854,18 @@ int Ogx_View240Height(void)
     return XVideoGetMode().height == 1080 ? 270 : 240;
 }
 
+/* PICTURE SHAPE ORIGINAL ([video] widescreen=false; main.c): the picture stays 4:3 on a 16:9 TV
+ * too, with a border either side. */
+static int s_originalShape;
+void Ogx_SetOriginalShape(int on) { s_originalShape = on; }
+
 /* Its width: square pixels on this display -- 320 on 4:3, 426 on 16:9 (720p: exactly 3x,
- * 1278x720), 480 in 1080i (4x, 1920x1080). */
+ * 1278x720), 480 in 1080i (4x, 1920x1080); with ORIGINAL 4:3 whatever the TV (320, 360 in
+ * 1080i). */
 int Ogx_View240Width(void)
 {
+    if (s_originalShape)
+        return (Ogx_View240Height() * 4 / 3) & ~1;
     return (Ogx_View240Height() * s_daW / s_daH) & ~1;
 }
 
