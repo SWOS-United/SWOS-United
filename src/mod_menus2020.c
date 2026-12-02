@@ -948,7 +948,9 @@ static void replays(void)
 enum { Quit_quit, Quit_return };
 static int32_t s_quitChosen;
 
-#if defined(SWOS_SWITCH_BUILD)
+#if defined(SWOS_OGXBOX_BUILD)
+#define QUIT_TO "QUIT TO DASHBOARD"     /* (the original Xbox: _WIN32 is defined there too) */
+#elif defined(SWOS_SWITCH_BUILD)
 #define QUIT_TO "QUIT TO SWITCH"
 #elif defined(SWOS_IOS_BUILD)
 #define QUIT_TO "QUIT TO IOS"
