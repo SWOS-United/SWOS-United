@@ -41,11 +41,15 @@ static int       s_on;
  * so the CPU never waits for the GPU: pbkit keeps at most three frames not yet shown, so
  * the one four frames back has been drawn. (Waiting for the GPU to go idle before each
  * upload cost 3 ms a frame: a tester's log, 2026-12-02.) */
+/* All four at the largest picture (672x272), allocated once. The game draws straight into
+ * them (platform_sdl.c, Ogx_NextTexture): the frame is never copied on its way to the GPU. */
 #define TEX_RING 4
+#define TEX_W    672                    /* (PITCH_VIEW_MAX_WIDTH) */
+#define TEX_H    272                    /* (PLATFORM_SCREEN_H) */
 static uint8_t  *s_texRing[TEX_RING];
 static uint8_t  *s_tex;                 /* (this frame's) */
 static int       s_texNext;
-static int       s_texW, s_texH, s_texPitch;
+static const int s_texPitch = TEX_W * 4;     /* (2688: whole 64 bytes, as the NV2A wants) */
 static float    *s_verts;               /* 4 x (x, y, z, w, u, v) */
 static int       s_smooth = 1;
 static int       s_haveExtra;           /* pb_extra_buffers(1) was given (Ogx_PresentInit) */
@@ -190,6 +194,11 @@ int Ogx_PresentInit(void)
         pb_kill();
         return 0;
     }
+    if (!alloc_ring()) {
+        fprintf(stderr, "[ogxbox] no memory for the picture's textures: the CPU presents\n");
+        pb_kill();
+        return 0;
+    }
     load_shaders();
     s_on = 1;
     s_mainThread = GetCurrentThreadId();
@@ -206,30 +215,46 @@ int Ogx_PresentInit(void)
     return 1;
 }
 
-/* The textures, at least w x h each (a pitch of whole 64 bytes, as the NV2A wants). */
-static int ensure_texture(int w, int h)
+/* The ring. In the memory nxdk's XVideoSetMode set aside for a framebuffer when it is big
+ * enough (1280x720: 3.6 MB, contiguous and write-combined, and never shown -- pbkit has its
+ * own): that is 2.9 MB the game keeps. Otherwise allocated. */
+static int alloc_ring(void)
 {
-    if (s_texRing[0] && w <= s_texW && h <= s_texH)
-        return 1;
-    while (pb_busy()) {                 /* (the old ones may still be read) */
-    }
-    for (int i = 0; i < TEX_RING; i++)
-        if (s_texRing[i]) {
-            MmFreeContiguousMemory(s_texRing[i]);
-            s_texRing[i] = NULL;
-        }
-    s_texPitch = (w * 4 + 63) & ~63;
+    const VIDEO_MODE vm = XVideoGetMode();
+    const size_t one = (size_t)s_texPitch * TEX_H;
+    uint8_t *fb = XVideoGetFB();
+    const int inFb = fb && (size_t)vm.width * vm.height * (vm.bpp / 8) >= TEX_RING * one;
     for (int i = 0; i < TEX_RING; i++) {
-        s_texRing[i] = MmAllocateContiguousMemoryEx((SIZE_T)s_texPitch * h, 0, OGX_MAXRAM, 0,
-                                                    PAGE_READWRITE | PAGE_WRITECOMBINE);
-        if (!s_texRing[i]) {
-            s_texW = s_texH = 0;
+        s_texRing[i] = inFb ? fb + i * one
+                            : MmAllocateContiguousMemoryEx(one, 0, OGX_MAXRAM, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
+        if (!s_texRing[i])
             return 0;
-        }
+        memset(s_texRing[i], 0, one);
     }
-    s_texW = w;
-    s_texH = h;
+    fprintf(stderr, "[ogxbox] the picture's four textures: %s\n", inFb ? "in nxdk's unused framebuffer" : "allocated");
     return 1;
+}
+
+/* The ring texture `p` lies in, or -1. */
+static int ring_of(const void *p)
+{
+    for (int i = 0; i < TEX_RING; i++)
+        if ((const uint8_t *)p >= s_texRing[i] && (const uint8_t *)p < s_texRing[i] + (size_t)s_texPitch * TEX_H)
+            return i;
+    return -1;
+}
+
+/* The next texture to draw a frame into (platform_sdl.c): TEX_W x TEX_H, `*pitch` bytes a row.
+ * The one four frames back -- drawn by now (pbkit holds three; Ogx_Present waits for the
+ * buffer on screen). */
+void *Ogx_NextTexture(int *pitch)
+{
+    if (!s_on)
+        return NULL;
+    uint8_t *t = s_texRing[s_texNext];
+    s_texNext = (s_texNext + 1) % TEX_RING;
+    *pitch = s_texPitch;
+    return t;
 }
 
 static void set_attrib(unsigned index, unsigned size, unsigned stride, const void *data)
@@ -302,15 +327,17 @@ static float sharp_coord(float c, float scale, int size)
 }
 
 /* The layout, worked out again only when something in it changes. */
-static struct { int w, h, aw, ah, smooth, sw, sh; int x0, y0, dw, dh, mode, n1, n2; } s_lay;
+static struct { int tx, ty, w, h, aw, ah, smooth, sw, sh; int x0, y0, dw, dh, mode, n1, n2; } s_lay;
 enum { LAY_SINGLE_LINEAR, LAY_SINGLE_NEAREST, LAY_SHARP_TWO_PASS };
 
-static void layout(int w, int h, int aspect_w, int aspect_h)
+/* The picture is the w x h at (tx, ty) of its texture. */
+static void layout(int tx, int ty, int w, int h, int aspect_w, int aspect_h)
 {
     const int sw = (int)pb_back_buffer_width(), sh = (int)pb_back_buffer_height();
-    if (s_lay.w == w && s_lay.h == h && s_lay.aw == aspect_w && s_lay.ah == aspect_h &&
-        s_lay.smooth == s_smooth && s_lay.sw == sw && s_lay.sh == sh)
+    if (s_lay.tx == tx && s_lay.ty == ty && s_lay.w == w && s_lay.h == h && s_lay.aw == aspect_w &&
+        s_lay.ah == aspect_h && s_lay.smooth == s_smooth && s_lay.sw == sw && s_lay.sh == sh)
         return;
+    s_lay.tx = tx; s_lay.ty = ty;
     s_lay.w = w; s_lay.h = h; s_lay.aw = aspect_w; s_lay.ah = aspect_h;
     s_lay.smooth = s_smooth; s_lay.sw = sw; s_lay.sh = sh;
     while (pb_busy()) {                 /* (the vertices below may still be read) */
@@ -351,7 +378,7 @@ static void layout(int w, int h, int aspect_w, int aspect_h)
         const float sy = (float)s_lay.dh / h, sx = (float)s_lay.dw / w;
         for (int j = 0; j < s_lay.dh; j++) {
             const float c = sharp_coord((j + 0.5f) * h / s_lay.dh, sy, h);
-            v = put_quad(v, 0, (float)j, (float)w, (float)(j + 1), 0, c, (float)w, c);
+            v = put_quad(v, 0, (float)j, (float)w, (float)(j + 1), (float)tx, ty + c, (float)(tx + w), ty + c);
         }
         s_lay.n1 = s_lay.dh * 4;
         /* pass 2, onto the screen: the columns, from the rows pass 1 made */
@@ -364,7 +391,7 @@ static void layout(int w, int h, int aspect_w, int aspect_h)
     }
     if (s_lay.mode != LAY_SHARP_TWO_PASS) {
         put_quad(v, (float)s_lay.x0, (float)s_lay.y0, (float)(s_lay.x0 + s_lay.dw), (float)(s_lay.y0 + s_lay.dh),
-                 0, 0, (float)w, (float)h);
+                 (float)tx, (float)ty, (float)(tx + w), (float)(ty + h));
         s_lay.n1 = 4;
         s_lay.n2 = 0;
     }
@@ -386,14 +413,23 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
 
     LONGLONG t = now_us(), t1;
     g_ogxPresentStage = "uploading the picture";
-    if (!ensure_texture(w, h))
+    if (w > TEX_W || h > TEX_H)
         return;
-    s_tex = s_texRing[s_texNext];
-    s_texNext = (s_texNext + 1) % TEX_RING;
-    for (int y = 0; y < h; y++)
-        memcpy(s_tex + (size_t)y * s_texPitch, (const uint8_t *)pixels + (size_t)y * pitch, (size_t)w * 4);
+    int tx = 0, ty = 0;
+    const int r = ring_of(pixels);
+    if (r >= 0 && pitch == s_texPitch) {        /* drawn in place (Ogx_NextTexture): nothing to copy */
+        s_tex = s_texRing[r];
+        const size_t off = (size_t)((const uint8_t *)pixels - s_tex);
+        ty = (int)(off / (size_t)s_texPitch);
+        tx = (int)(off % (size_t)s_texPitch) / 4;
+    } else {
+        int unused;
+        s_tex = Ogx_NextTexture(&unused);
+        for (int y = 0; y < h; y++)
+            memcpy(s_tex + (size_t)y * s_texPitch, (const uint8_t *)pixels + (size_t)y * pitch, (size_t)w * 4);
+    }
     if ((int)pb_back_buffer_width() + (int)pb_back_buffer_height() > 0)
-        layout(w, h, aspect_w, aspect_h);
+        layout(tx, ty, w, h, aspect_w, aspect_h);
     t1 = now_us(); s_st.us[ST_UPLOAD] += t1 - t; t = t1;
 
     /* Never draw into the buffer on the TV. pbkit lets up to two finished frames wait
@@ -427,7 +463,7 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     if (s_lay.mode == LAY_SHARP_TWO_PASS) {
         /* pass 1: the rows, into the extra buffer */
         pb_target_extra_buffer(0);
-        set_texture(s_tex, w, h, s_texPitch, 1);
+        set_texture(s_tex, TEX_W, TEX_H, s_texPitch, 1);
         draw_quads(0, s_lay.n1);
         p = pb_begin();                 /* (all of it written before pass 2 reads it) */
         p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_ASK_FOR_IDLE, 0);
@@ -443,7 +479,7 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
         pb_target_back_buffer();
         if (s_lay.dw < s_lay.sw || s_lay.dh < s_lay.sh)
             pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);
-        set_texture(s_tex, w, h, s_texPitch, s_lay.mode == LAY_SINGLE_LINEAR);
+        set_texture(s_tex, TEX_W, TEX_H, s_texPitch, s_lay.mode == LAY_SINGLE_LINEAR);
         draw_quads(0, 4);
     }
 

@@ -162,8 +162,6 @@ static void ogx_render_present(SDL_Renderer *r)
                     cw, 240, s->pitch, cw, 240);
     } else
         Ogx_Present(s->pixels, s->w, s->h, s->pitch, 4 * s->w, 3 * PLATFORM_SCREEN_W);
-    if (s->w != _screen_width || s->h != _screen_height)    /* (the view changed: from the next frame) */
-        SDL_SetWindowSize(s_window, _screen_width, _screen_height);
 }
 #define SDL_RenderPresent(r) ogx_render_present(r)
 #endif
@@ -1201,6 +1199,12 @@ int Platform_Init(const PlatformInitOptions *opts)
     SDL_EventState(SDL_MOUSEMOTION, SDL_DISABLE);
 
     s_tex_idx = 0;
+#ifdef SWOS_OGXBOX_BUILD
+    /* (The NV2A presenter draws in place, render_frame_ogx: neither SDL's texture nor the RAM
+     * frame is used -- 2.9 MB the Xbox keeps.) */
+    if (Ogx_PresentOn())
+        goto frame_buffers_done;
+#endif
     for (int ti = 0; ti < PLATFORM_TEX_RING && !s_gpu; ti++) {
         s_textures[ti] = SDL_CreateTexture(
             s_renderer,
@@ -1218,6 +1222,9 @@ int Platform_Init(const PlatformInitOptions *opts)
         fprintf(stderr, "frame buffer alloc failed (%d x %d)\n", _screen_width, PLATFORM_SCREEN_H);
         return -1;
     }
+#ifdef SWOS_OGXBOX_BUILD
+frame_buffers_done:
+#endif
 
     /* Bring up the audio + input subsystems. Failures here are non-fatal —
      * we'd still rather see graphics than nothing. */
@@ -2412,9 +2419,9 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
         for (int x = 0; x < _screen_width; ++x) {
             if (tc && tc[x] && tci[x] == line[x]) {     /* a menu picture's own colour */
                 const uint32_t c = tc[x];
-                out[x] = 0xFF000000u | ((((c >> 16) & 0xFF) * (uint32_t)tcFade >> 7) << 16) |
+                const uint32_t px = 0xFF000000u | ((((c >> 16) & 0xFF) * (uint32_t)tcFade >> 7) << 16) |
                          ((((c >> 8) & 0xFF) * (uint32_t)tcFade >> 7) << 8) | ((c & 0xFF) * (uint32_t)tcFade >> 7);
-                out[x] = fade_over(out[x], bd ? &bd[(size_t)y * _screen_width + x] : NULL, fadeA);
+                out[x] = fade_over(px, bd ? &bd[(size_t)y * _screen_width + x] : NULL, fadeA);
                 continue;
             }
             if (keyed && line[x] == MENU_BACKDROP_KEY) {   /* the menus' true-colour backdrop */
@@ -2423,23 +2430,27 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
             }
             if (uline && uline[x] != line[x] && !menu_solid(line[x])) {
                 const SDL_Color mc = s_palette[line[x]];
+                uint32_t px;
                 if (keyed && uline[x] == MENU_BACKDROP_KEY)
-                    out[x] = bd ? blend_argb(mc, bd[(size_t)y * _screen_width + x], alpha)
-                                : ((uint32_t)alpha << 24) | ((uint32_t)mc.r << 16) | ((uint32_t)mc.g << 8) | mc.b;
+                    px = bd ? blend_argb(mc, bd[(size_t)y * _screen_width + x], alpha)
+                            : ((uint32_t)alpha << 24) | ((uint32_t)mc.r << 16) | ((uint32_t)mc.g << 8) | mc.b;
                 else {
                     const SDL_Color uc = s_palette[uline[x]];
-                    out[x] = blend_argb(mc, 0xFF000000u | ((uint32_t)uc.r << 16) | ((uint32_t)uc.g << 8) | uc.b, alpha);
+                    px = blend_argb(mc, 0xFF000000u | ((uint32_t)uc.r << 16) | ((uint32_t)uc.g << 8) | uc.b, alpha);
                 }
-                out[x] = fade_over(out[x], bd ? &bd[(size_t)y * _screen_width + x] : NULL, fadeA);
+                out[x] = fade_over(px, bd ? &bd[(size_t)y * _screen_width + x] : NULL, fadeA);
                 continue;
             }
+            /* (one store a pixel, never read back: on the original Xbox `out` is the GPU's
+             * write-combined texture, where a read costs as much as a cache miss) */
             SDL_Color c = s_palette[line[x]];
-            out[x] = ((uint32_t)0xFFu << 24) |
-                     ((uint32_t)c.r  << 16) |
-                     ((uint32_t)c.g  <<  8) |
-                     ((uint32_t)c.b  <<  0);
+            uint32_t px = ((uint32_t)0xFFu << 24) |
+                          ((uint32_t)c.r  << 16) |
+                          ((uint32_t)c.g  <<  8) |
+                          ((uint32_t)c.b  <<  0);
             if (fadeA < 255)
-                out[x] = fade_over(out[x], bd ? &bd[(size_t)y * _screen_width + x] : NULL, fadeA);
+                px = fade_over(px, bd ? &bd[(size_t)y * _screen_width + x] : NULL, fadeA);
+            out[x] = px;
         }
     }
 }
@@ -3389,6 +3400,99 @@ static void frame_captures(uint32_t *fb, int pump_full)
     }
 }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* The original Xbox, with the NV2A presenter: the frame is drawn ONCE, straight into the
+ * GPU's texture. The window's surface -- what SDL's software renderer draws the overlays
+ * into -- is pointed at the next of the presenter's textures (Ogx_NextTexture), the 8bpp
+ * frame converted into it, the HUD layer written over it, and the overlays drawn by SDL on
+ * top; the presenter then shows that texture as it is. Before, the frame went to the TV in
+ * four copies: converted into RAM, uploaded into SDL's texture, copied by SDL into the
+ * window and memcpy'd into the GPU's texture -- 15 ms of a 16.7 ms frame at 426x240 (a
+ * tester's log, 2026-12-02). Everything here writes the texture and never reads it: it is
+ * write-combined, where a read costs as much as a cache miss. */
+extern void *Ogx_NextTexture(int *pitch);
+
+static uint32_t *ogx_frame_target(int *pitchPx)
+{
+    SDL_Surface *s = SDL_GetWindowSurface(s_window);
+    if (s && (s->w != _screen_width || s->h != _screen_height)) {  /* (the view changed) */
+        SDL_SetWindowSize(s_window, _screen_width, _screen_height);
+        s = SDL_GetWindowSurface(s_window);
+    }
+    if (!s || s->w != _screen_width || s->h != _screen_height || s->format->BytesPerPixel != 4)
+        return NULL;
+    int pitch = 0;
+    void *t = Ogx_NextTexture(&pitch);
+    if (!t || pitch < s->w * 4)
+        return NULL;
+    if (!(s->flags & SDL_PREALLOC)) {   /* (SDL's own pixels, once: ours from now on, never freed by it) */
+        SDL_SIMDFree(s->pixels);
+        s->flags |= SDL_PREALLOC;
+    }
+    s->pixels = t;
+    s->pitch  = pitch;
+    *pitchPx  = pitch / 4;
+    return (uint32_t *)t;
+}
+
+/* The HUD layer (clock, names, score) over the frame: its non-zero entries, as
+ * present_hud_strip's blend of compose_hud_strip's strip would put them -- unshifted, the
+ * Xbox's picture is never shifted by a sub-pixel. */
+static void ogx_hud_over(uint32_t *fb, int fbpx)
+{
+    s_hud_strip_w = s_hud_strip_h = 0;
+    if (!hud_layer_pending())
+        return;
+    for (int y = s_hud_y0; y < s_hud_y1; y++) {
+        const uint8_t *src = s_hud_layer + (size_t)y * _screen_width;
+        uint32_t      *dst = fb + (size_t)y * fbpx;
+        for (int x = s_hud_x0; x < s_hud_x1; x++) {
+            const uint8_t ci = src[x];
+            if (ci) {
+                const SDL_Color c = s_palette[ci];
+                dst[x] = 0xFF000000u | ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | (uint32_t)c.b;
+            }
+        }
+    }
+}
+
+static void render_frame_ogx(void)
+{
+    SDL_LockMutex(s_render_mtx);
+    Perf_Begin(PERF_PRESENT);
+    refresh_palette_from_copper();
+    menu_fade_over_backdrop();
+
+    int fbpx = 0;
+    uint32_t *fb = ogx_frame_target(&fbpx);
+    if (!fb) {
+        Perf_End(PERF_PRESENT);
+        SDL_UnlockMutex(s_render_mtx);
+        return;
+    }
+    int arcade_full = 0;
+    { extern int _gArcadeMode;
+      extern int Arcade_RenderFullScreen(uint32_t *, int, int, int);
+      if (_gArcadeMode)
+          arcade_full = Arcade_RenderFullScreen(fb, fbpx, _screen_width, _screen_height); }
+    if (!arcade_full) {
+        chunky_to_rgba(fb, fbpx);
+        { extern int _gArcadeMode;
+          extern void Arcade_CompositeOverlay(uint32_t *, int, int, int);
+          if (_gArcadeMode)
+              Arcade_CompositeOverlay(fb, fbpx, _screen_width, _screen_height); }
+    }
+    ogx_hud_over(fb, fbpx);
+    /* (no SDL_RenderClear and no copy of the frame: it is in place already) */
+    Gfx_BeginFrame();
+    draw_overlays();
+    Gfx_EndFrame();
+    Perf_End(PERF_PRESENT);
+    SDL_RenderPresent(s_renderer);
+    SDL_UnlockMutex(s_render_mtx);
+}
+#endif
+
 static void render_frame_impl(int pump_full)
 {
     /* SDL_PollEvent -> SDL_PumpEvents pulls from the OS window message queue, which on
@@ -3418,6 +3522,13 @@ static void render_frame_impl(int pump_full)
         render_frame_gpu(pump_full);
         return;
     }
+#ifdef SWOS_OGXBOX_BUILD
+    if (Ogx_PresentOn() && s_renderer) {
+        if (pump_full && s_frame_skip_now) return;
+        render_frame_ogx();
+        return;
+    }
+#endif
     if (!s_renderer || !s_textures[0]) return;
     if (pump_full && s_frame_skip_now) return;
 
