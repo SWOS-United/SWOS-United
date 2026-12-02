@@ -1498,27 +1498,6 @@ int InputSDL_Init(void)
 
     virtual_pads_attach();
 
-#ifdef SWOS_OGXBOX_BUILD
-    /* Original Xbox: nxdk's SDL 2.0.9 has no mapping of its own pad driver's layout
-     * (src/joystick/xbox: buttons A B X Y LB RB Back Start LThumb RThumb, the d-pad
-     * as hat 0, axes LX LY LT RX RY RT) and matched a USB adapter's entry with other
-     * buttons and axes; the menus read a direction nobody pressed. Each pad gets the
-     * driver's own layout under its GUID; the one SDL had chosen goes in the log. */
-    for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-        char guid[33], map[512];
-        SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid, sizeof guid);
-        char *was = SDL_GameControllerMappingForGUID(SDL_JoystickGetDeviceGUID(i));
-        fprintf(stderr, "[ogxbox] pad %d %s: SDL's mapping was %s\n", i, guid, was ? was : "(none)");
-        if (was)
-            SDL_free(was);
-        snprintf(map, sizeof map, "%s,%s,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,"
-                 "back:b6,start:b7,leftstick:b8,rightstick:b9,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,"
-                 "dpright:h0.2,leftx:a0,lefty:a1,lefttrigger:a2,rightx:a3,righty:a4,righttrigger:a5,",
-                 guid, "Original Xbox Controller");
-        fprintf(stderr, "[ogxbox] pad %d: the driver's layout -> %d\n", i, SDL_GameControllerAddMapping(map));
-    }
-#endif
-
     int n = SDL_NumJoysticks();
     fprintf(stderr, "[input] SDL_NumJoysticks=%d\n", n);
     s_assigningAtStart = 1;         /* (AUTO-DETECT JOYPADS is about pads plugged in later) */
@@ -2611,6 +2590,32 @@ void InputSDL_PostFrame(void)
         p1_fire |= pf;
     }
     p1_fire = sample_fire(p1_fire, !split, NULL);       /* a press is never lost between two reads */
+#ifdef SWOS_OGXBOX_BUILD
+    {   /* Original Xbox: the menus read player 1 as up-right whatever was pressed. What the
+         * pad really reports, each time it changes (at most 300 lines): its axes, hat and
+         * buttons raw, the keyboard's directions, and what player 1 ends up with. */
+        static char s_last[160];
+        static int s_lines;
+        SDL_Joystick *j = s_player_dev[0] >= 0 ? dev_joystick(s_player_dev[0]) : NULL;
+        if (j && s_lines < 300) {
+            char now[160];
+            unsigned btn = 0;
+            for (int b = 0; b < SDL_JoystickNumButtons(j) && b < 16; b++)
+                if (SDL_JoystickGetButton(j, b))
+                    btn |= 1u << b;
+            snprintf(now, sizeof now, "axes %d %d %d %d %d %d hat %d btn 0x%03x kbd %d%d%d%d -> p1 %d%d%d%d",
+                     SDL_JoystickGetAxis(j, 0), SDL_JoystickGetAxis(j, 1), SDL_JoystickGetAxis(j, 2),
+                     SDL_JoystickGetAxis(j, 3), SDL_JoystickGetAxis(j, 4), SDL_JoystickGetAxis(j, 5),
+                     SDL_JoystickNumHats(j) ? SDL_JoystickGetHat(j, 0) : -1, btn,
+                     s_kbd_up, s_kbd_down, s_kbd_left, s_kbd_right, p1_up, p1_down, p1_left, p1_right);
+            if (strcmp(now, s_last)) {
+                strcpy(s_last, now);
+                fprintf(stderr, "[ogxbox-pad] %s\n", now);
+                s_lines++;
+            }
+        }
+    }
+#endif
 
     /* Player 2: pad 1 only -- or pad 0 when split. No keyboard binding — keeping the
      * keyboard single-player avoids hijacking arrow / fire keys when a P2 pad is
