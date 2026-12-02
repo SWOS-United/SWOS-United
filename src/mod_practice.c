@@ -1110,8 +1110,13 @@ static int32_t tr_opponent(uint16_t global, TeamFileEx *out)
     static uint8_t *s_file;
     static uint32_t s_size;
     if (!s_file) {
+        /* (the speedrun mod can be off: no folder then -- printed as "%s", NULL crashed the
+         *  original Xbox, whose C library has no "(null)"; a tester's crash log, 2026-12-02) */
+        const char *dir = ModApi_ModDir("speedrun");
         char path[1100];
-        snprintf(path, sizeof path, "%s/teams/SPEEDRUN.EDT", ModApi_ModDir("speedrun"));
+        if (!dir)
+            return 0;
+        snprintf(path, sizeof path, "%s/teams/SPEEDRUN.EDT", dir);
         s_file = (uint8_t *)ModApi_ReadFile(path, &s_size);
         if (!s_file)
             return 0;
