@@ -3514,6 +3514,145 @@ uint32_t *Platform_DirectFrame(int *pitch_px)
     return s_directFrame;
 }
 
+extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
+/* ---- Smooth motion on the original Xbox: an EXPERIMENT (ported from branch vsync-experiment) ----
+ * The Amiga's match makes 50 frames a second, the TV shows 60: the pitch scrolls in uneven steps.
+ * The finished frame is shown again for every refresh before the next one is due, moved as far
+ * towards its own camera as the time since it was made says -- from the camera of the frame
+ * before it to its own, a frame later -- and every present carries the camera's remainder below
+ * a pixel, snapped to TV pixels (a third of one in 720p). The HUD goes on a layer of its own that
+ * stays (Ogx_HudTarget); what the overlays draw (the FPS) still moves with the picture. A camera
+ * more than 24 pixels from the last frame's is a cut. On with SMOOTH SCROLLING ([video]
+ * subpixel_scroll), in a match, where the picture is one quad (not sharp's two passes). */
+static Uint64        s_ogx_frame_perf;       /* when the game's frame on screen was made */
+static unsigned long s_vbl_last;
+static Uint64        s_vbl_edge, s_vbl_period;
+static struct { uint32_t *at; int x0, y0, x1, y1, px; } s_hudl[4];  /* each HUD layer's last box (to clear) */
+
+/* A vertical blank seen (`exact`: just now, by a wait on it), its period from consecutive ones. */
+static void ogx_vbl_poll(int exact)
+{
+    extern unsigned long Ogx_VblCounter(void);
+    const unsigned long c = Ogx_VblCounter();
+    const Uint64 now = SDL_GetPerformanceCounter();
+    if (!s_vbl_period)
+        s_vbl_period = s_perf_freq * 1001 / 60000;     /* (59.94 Hz until measured) */
+    if (c == s_vbl_last)
+        return;
+    if (exact) {
+        if (c == s_vbl_last + 1 && s_vbl_edge) {
+            const Uint64 d = now - s_vbl_edge;
+            if (d * 10 > s_vbl_period * 8 && d * 10 < s_vbl_period * 12)
+                s_vbl_period = (s_vbl_period * 15 + d) / 16;
+        }
+        s_vbl_edge = now;
+    }
+    s_vbl_last = c;
+}
+
+/* When a present queued now is on the TV: the next vertical blank. */
+static Uint64 ogx_next_vbl(void)
+{
+    const Uint64 now = SDL_GetPerformanceCounter();
+    ogx_vbl_poll(0);
+    if (!s_vbl_edge || now < s_vbl_edge)
+        return now + s_vbl_period / 2;
+    return s_vbl_edge + ((now - s_vbl_edge) / s_vbl_period + 1) * s_vbl_period;
+}
+
+static int ogx_smooth_on(void)
+{
+    extern int Ogx_ShiftPossible(void);
+    int32_t cx, cy, px, py;
+    return s_subpixel_scroll && !s_cut_on && Ogx_ShiftPossible() && Render_ScrollMotion(&cx, &cy, &px, &py);
+}
+
+/* The shift of a present on the TV at `t_show`, in the frame's pixels. */
+static int ogx_smooth_shift(Uint64 t_show, float *sx, float *sy)
+{
+    int32_t cx, cy, px, py;
+    double dx, dy, a = 1.0;
+    if (!Render_ScrollMotion(&cx, &cy, &px, &py))
+        return 0;
+    dx = (double)(cx - px) / 65536.0;
+    dy = (double)(cy - py) / 65536.0;
+    if (dx > 24.0 || dx < -24.0 || dy > 24.0 || dy < -24.0)
+        return 0;                       /* (a cut, not a move: the frame where it is) */
+    if (s_display_hz <= 0 || Platform_ActivePacingFps() < s_display_hz) {
+        a = (t_show > s_ogx_frame_perf ? (double)(t_show - s_ogx_frame_perf) : 0.0) / (double)s_perf_freq *
+            (double)Platform_ActivePacingFps();
+        if (a > 1.0) a = 1.0;
+    }
+    *sx = (float)((double)((uint32_t)cx & 0xFFFFu) / 65536.0 - (1.0 - a) * dx);
+    *sy = (float)((double)((uint32_t)cy & 0xFFFFu) / 65536.0 - (1.0 - a) * dy);
+    return 1;
+}
+
+static void ogx_hud_layer_clear(int slot)
+{
+    if (slot >= 0 && slot < 4 && s_hudl[slot].at)
+        for (int y = s_hudl[slot].y0; y < s_hudl[slot].y1; y++)
+            memset(s_hudl[slot].at + (size_t)y * s_hudl[slot].px + s_hudl[slot].x0, 0,
+                   (size_t)(s_hudl[slot].x1 - s_hudl[slot].x0) * 4);
+    if (slot >= 0 && slot < 4)
+        s_hudl[slot].at = NULL;
+}
+
+/* The HUD into its layer (opaque where it is, see-through elsewhere) instead of into the frame. */
+static void ogx_hud_layer(uint32_t *hud, int fbpx, int slot)
+{
+    s_hud_strip_w = s_hud_strip_h = 0;
+    ogx_hud_layer_clear(slot);
+    if (!hud_layer_pending())
+        return;
+    for (int y = s_hud_y0; y < s_hud_y1; y++) {
+        const uint8_t *src = s_hud_layer + (size_t)y * _screen_width;
+        uint32_t      *dst = hud + (size_t)y * fbpx;
+        for (int x = s_hud_x0; x < s_hud_x1; x++) {
+            const uint8_t ci = src[x];
+            if (ci) {
+                const SDL_Color c = s_palette[ci];
+                dst[x] = 0xFF000000u | ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | (uint32_t)c.b;
+            }
+        }
+    }
+    if (slot >= 0 && slot < 4) {
+        s_hudl[slot].at = hud;
+        s_hudl[slot].px = fbpx;
+        s_hudl[slot].x0 = s_hud_x0; s_hudl[slot].y0 = s_hud_y0;
+        s_hudl[slot].x1 = s_hud_x1; s_hudl[slot].y1 = s_hud_y1;
+    }
+}
+
+/* Between two of the game's frames: the frame on the TV again for each refresh that comes before
+ * the next one is due (`deadline`), each moved for its own refresh. */
+static void ogx_show_again(Uint64 deadline)
+{
+    extern unsigned long Ogx_VblCounter(void);
+    extern void Ogx_PresentShift(int on, float sx, float sy), Ogx_PresentAgain(void);
+    const Uint64 margin = s_perf_freq / 1000;
+    if (!Ogx_PresentOn() || s_display_hz <= 0 || Platform_ActivePacingFps() >= s_display_hz || !ogx_smooth_on())
+        return;
+    for (int i = 0; i < 4; i++) {
+        const unsigned long c0 = Ogx_VblCounter();
+        while (Ogx_VblCounter() == c0) {
+            if (SDL_GetPerformanceCounter() + s_vbl_period / 4 > deadline)
+                return;
+            SDL_Delay(1);
+        }
+        ogx_vbl_poll(1);
+        const Uint64 show = s_vbl_edge + s_vbl_period;
+        if (show + margin >= deadline)
+            return;                     /* (the game's next frame takes that refresh) */
+        float sx = 0.0f, sy = 0.0f;
+        const int on = ogx_smooth_shift(show, &sx, &sy);
+        SDL_LockMutex(s_render_mtx);
+        Ogx_PresentShift(on, sx, sy);
+        Ogx_PresentAgain();
+        SDL_UnlockMutex(s_render_mtx);
+    }
+}
+
 static void render_frame_ogx(void)
 {
     SDL_LockMutex(s_render_mtx);
@@ -3540,7 +3679,28 @@ static void render_frame_ogx(void)
           if (_gArcadeMode)
               Arcade_CompositeOverlay(fb, fbpx, _screen_width, _screen_height); }
     }
-    ogx_hud_over(fb, fbpx);
+    {   /* (smooth motion: the HUD on its layer, the picture's move for the refresh it is shown at) */
+        extern uint32_t *Ogx_HudTarget(const void *fb);
+        extern int Ogx_RingIndex(const void *fb);
+        const int slot = Ogx_RingIndex(fb);
+        extern void Ogx_PresentHud(int on), Ogx_PresentShift(int on, float sx, float sy);
+        static int told;
+        uint32_t *hud = ogx_smooth_on() ? Ogx_HudTarget(fb) : NULL;
+        float sx = 0.0f, sy = 0.0f;
+        if (hud) {
+            ogx_hud_layer(hud, fbpx, slot);
+            Ogx_PresentHud(1);
+            Ogx_PresentShift(ogx_smooth_shift(ogx_next_vbl(), &sx, &sy), sx, sy);
+            if (!told++)
+                fprintf(stderr, "[ogxbox] smooth motion: on (SMOOTH SCROLLING; the game at %d, the TV at %d Hz)\n",
+                        Platform_ActivePacingFps(), s_display_hz);
+        } else {
+            ogx_hud_layer_clear(slot);
+            Ogx_PresentHud(0);
+            Ogx_PresentShift(0, 0.0f, 0.0f);
+            ogx_hud_over(fb, fbpx);
+        }
+    }
     /* (no SDL_RenderClear and no copy of the frame: it is in place already) */
     Gfx_BeginFrame();
     s_directFrame = fb;
@@ -3925,6 +4085,9 @@ static int frame_is_late(void)
 
 int Platform_Present(void)
 {
+#ifdef SWOS_OGXBOX_BUILD
+    s_ogx_frame_perf = SDL_GetPerformanceCounter();     /* (smooth motion: this frame's time) */
+#endif
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
      * firing a concurrent render while we're holding the mutex. */
@@ -4053,6 +4216,10 @@ int Platform_Present(void)
          * rest, and run what is left back to back. */
         s_next_frame_perf = now - (Uint64)(frame_perf * (s_catchup_frames - 1));
     } else {
+#ifdef SWOS_OGXBOX_BUILD
+        ogx_show_again(s_next_frame_perf);  /* (smooth motion: the frame again for each refresh) */
+        now = SDL_GetPerformanceCounter();
+#endif
         /* Sleep almost-to-deadline, leaving a 2 ms margin for the spin. */
         const Uint64 spin_margin = (Uint64)((double)s_perf_freq * 0.002);
         if (s_next_frame_perf > now + spin_margin) {

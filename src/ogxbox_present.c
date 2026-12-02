@@ -57,6 +57,19 @@ static int       s_smooth = 1;
 static int       s_haveExtra;           /* pb_extra_buffers(1) was given (Ogx_PresentInit) */
 static DWORD     s_mainThread;          /* (Ogx_PresentInit runs on it) */
 
+/* Smooth motion (platform_sdl.c, an experiment ported from vsync-experiment): the finished
+ * picture moved by `s_shiftX/Y` of its pixels (the camera's way since the frame was drawn, at
+ * this refresh), the HUD on a layer of its own that stays -- the same layout as a frame in its
+ * ring texture, A8R8G8B8, alpha 0 where there is none -- drawn over it with the alpha test. The
+ * quads are written for every present, into a few slots in turn (the GPU may still read the last
+ * ones). Single-quad layouts only (Ogx_ShiftPossible). */
+static int       s_shiftOn, s_hudOn;
+static float     s_shiftX, s_shiftY;
+static uint8_t  *s_hudTex;              /* one a ring texture (the GPU may still read the last one);
+                                         * allocated on first use: Ogx_HudTarget */
+static float    *s_dyn;                 /* 8 slots x 2 quads x 4 x (x, y, z, w, u, v) */
+static int       s_dynSlot;
+
 /* For the watchdog (platform_ogxbox.c): where a present is, and how many have finished. */
 volatile const char *g_ogxPresentStage = "none yet";
 volatile LONG        g_ogxPresents;
@@ -297,6 +310,46 @@ void *Ogx_NextTexture(int *pitch)
     return t;
 }
 
+/* Smooth motion's: where a frame drawn at `fb` (in a ring texture) has its HUD layer -- the same
+ * place in the HUD's texture -- or NULL (no memory, or not a ring texture's frame). */
+uint32_t *Ogx_HudTarget(const void *fb)
+{
+    const int r = ring_of(fb);
+    if (!s_on || r < 0)
+        return NULL;
+    if (!s_hudTex) {
+        const size_t one = (size_t)s_texPitch * TEX_H * (size_t)s_texCount;
+        s_hudTex = MmAllocateContiguousMemoryEx(one, 0, OGX_MAXRAM, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
+        s_dyn = MmAllocateContiguousMemoryEx(8 * 8 * 6 * sizeof(float), 0, OGX_MAXRAM, 0,
+                                             PAGE_READWRITE | PAGE_WRITECOMBINE);
+        if (!s_hudTex || !s_dyn) {
+            fprintf(stderr, "[ogxbox] smooth motion: no memory for the HUD's layer\n");
+            if (s_hudTex) MmFreeContiguousMemory(s_hudTex);
+            if (s_dyn) MmFreeContiguousMemory(s_dyn);
+            s_hudTex = NULL;
+            s_dyn = NULL;
+            return NULL;
+        }
+        memset(s_hudTex, 0, one);
+        fprintf(stderr, "[ogxbox] smooth motion: the HUD's layer, %u KB\n", (unsigned)(one / 1024));
+    }
+    return (uint32_t *)(s_hudTex + (size_t)r * s_texPitch * TEX_H + ((const uint8_t *)fb - s_texRing[r]));
+}
+
+/* Which of the ring's textures a frame at `fb` is in (-1: none). */
+int Ogx_RingIndex(const void *fb) { return s_on ? ring_of(fb) : -1; }
+
+/* This frame's HUD is on its layer (1) or in the picture (0); the picture's shift. */
+void Ogx_PresentHud(int on) { s_hudOn = on && s_hudTex && s_dyn; }
+void Ogx_PresentShift(int on, float sx, float sy)
+{
+    s_shiftOn = on;
+    s_shiftX = sx;
+    s_shiftY = sy;
+}
+
+unsigned long Ogx_VblCounter(void) { return (unsigned long)pb_get_vbl_counter(); }
+
 static void set_attrib(unsigned index, unsigned size, unsigned stride, const void *data)
 {
     uint32_t *p = pb_begin();
@@ -457,6 +510,14 @@ static void layout(int tx, int ty, int w, int h, int aspect_w, int aspect_h)
             s_lay.x0, s_lay.y0, sw, sh, kMode[s_lay.mode]);
 }
 
+/* Can the picture be moved (one quad: not sharp's two passes)? */
+int Ogx_ShiftPossible(void) { return s_on && s_lay.w > 0 && s_lay.mode != LAY_SHARP_TWO_PASS; }
+
+/* Its scale: TV pixels a pixel of the picture, across (to snap a shift to them). */
+float Ogx_PictureScaleX(void) { return s_lay.w > 0 ? (float)s_lay.dw / (float)s_lay.w : 1.0f; }
+
+static void present_draw(void);
+
 /* One frame: `pixels` (ARGB8888, which is the NV2A's A8R8G8B8 in memory) on the TV.
  * `aspect_w` / `aspect_h` is the picture's shape on it (4:3 for the Amiga's 336x272). */
 void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int aspect_h)
@@ -486,7 +547,24 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     }
     if ((int)pb_back_buffer_width() + (int)pb_back_buffer_height() > 0)
         layout(tx, ty, w, h, aspect_w, aspect_h);
-    t1 = now_us(); s_st.us[ST_UPLOAD] += t1 - t; t = t1;
+    t1 = now_us(); s_st.us[ST_UPLOAD] += t1 - t;
+    present_draw();
+}
+
+/* Smooth motion: the last picture again, as Ogx_PresentShift now says (platform_sdl.c, between
+ * two of the game's frames: one for each refresh of the TV). */
+void Ogx_PresentAgain(void)
+{
+    if (!s_on || !s_tex || s_lay.w <= 0)
+        return;
+    present_stats();
+    present_draw();
+}
+
+static void present_draw(void)
+{
+    LONGLONG t = now_us(), t1;
+    const int w = s_lay.w;
 
     /* Never draw into the buffer on the TV. pbkit lets up to two finished frames wait
      * for their VBlank while the third buffer is drawn -- and with two waiting, the third
@@ -542,6 +620,40 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
             pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);
         set_texture(pb_extra_buffer(0), w, s_lay.dh, (int)pb_back_buffer_pitch(), 1);
         draw_quads(s_lay.n1, s_lay.n2);
+    } else if ((s_shiftOn || s_hudOn) && s_dyn) {
+        /* smooth motion: the picture moved (snapped to TV pixels), the HUD's layer where it is */
+        float *v = s_dyn + (s_dynSlot++ & 7) * 8 * 6;
+        const float sx = (float)s_lay.dw / (float)s_lay.w, sy = (float)s_lay.dh / (float)s_lay.h;
+        const float ox = s_shiftOn ? floorf(s_shiftX * sx + 0.5f) : 0.0f,
+                    oy = s_shiftOn ? floorf(s_shiftY * sy + 0.5f) : 0.0f;
+        const float x0 = (float)s_lay.x0, y0 = (float)s_lay.y0, x1 = x0 + (float)s_lay.dw, y1 = y0 + (float)s_lay.dh;
+        const float u0 = (float)s_lay.tx, v0 = (float)s_lay.ty, u1 = u0 + (float)s_lay.w, v1 = v0 + (float)s_lay.h;
+        put_quad(put_quad(v, x0 - ox, y0 - oy, x1 - ox, y1 - oy, u0, v0, u1, v1), x0, y0, x1, y1, u0, v0, u1, v1);
+        __asm__ volatile("sfence" ::: "memory");
+        set_attrib(0, 4, 6 * sizeof(float), &v[0]);
+        set_attrib(9, 2, 6 * sizeof(float), &v[4]);
+        p = pb_begin();
+        p = pb_push1(p, NV097_BREAK_VERTEX_BUFFER_CACHE, 0);
+        pb_end(p);
+        pb_target_back_buffer();
+        pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);  /* (the edge the move uncovers too) */
+        set_texture(s_tex, TEX_W, TEX_H, s_texPitch, s_lay.mode == LAY_SINGLE_LINEAR);
+        draw_quads(0, 4);
+        if (s_hudOn) {
+            const int r = ring_of(s_tex);
+            set_texture(s_hudTex + (size_t)(r > 0 ? r : 0) * s_texPitch * TEX_H, TEX_W, TEX_H, s_texPitch,
+                        s_lay.mode == LAY_SINGLE_LINEAR);
+            p = pb_begin();
+            p = pb_push1(p, NV097_SET_ALPHA_FUNC, NV097_SET_ALPHA_FUNC_V_GREATER);
+            p = pb_push1(p, NV097_SET_ALPHA_REF, 0x7F);
+            p = pb_push1(p, NV097_SET_ALPHA_TEST_ENABLE, 1);
+            pb_end(p);
+            draw_quads(4, 4);
+            p = pb_begin();
+            p = pb_push1(p, NV097_SET_ALPHA_TEST_ENABLE, 0);
+            pb_end(p);
+        }
+        s_vertsChanged = 1;             /* (s_verts' address is the GPU's again next time: tell it) */
     } else {
         pb_target_back_buffer();
         if (s_lay.dw < s_lay.sw || s_lay.dh < s_lay.sh)
