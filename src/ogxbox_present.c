@@ -409,6 +409,10 @@ void Ogx_PresentFigures(int atlas, int n, const void *figs)
 /* The HUD's box in the layer of the frame at `fb`, in its pixels (x1 <= x0: none): only it is
  * drawn over the picture, in texels of the ring texture. */
 static struct { int u0, v0, u1, v1; } s_hudRect[4];
+/* Where the frame drawn in ring texture r has its top left, in texels: the picture shown may be a
+ * part of it (the middle 240 lines and the view's width: Ogx_View240*), its figures and pins are
+ * in the frame's pixels. */
+static struct { int x, y; } s_fbOrg[4];
 
 void Ogx_PresentHudRect(const void *fb, int x0, int y0, int x1, int y1)
 {
@@ -418,6 +422,7 @@ void Ogx_PresentHudRect(const void *fb, int x0, int y0, int x1, int y1)
     const size_t off = (size_t)((const uint8_t *)fb - s_texRing[r]);
     const int bx = (int)(off % (size_t)s_texPitch) / 4, by = (int)(off / (size_t)s_texPitch);
     RtlEnterCriticalSection(&s_gpuLock);
+    s_fbOrg[r].x = bx; s_fbOrg[r].y = by;
     s_hudRect[r].u0 = bx + x0; s_hudRect[r].v0 = by + y0;
     s_hudRect[r].u1 = bx + x1; s_hudRect[r].v1 = by + y1;
     RtlLeaveCriticalSection(&s_gpuLock);
@@ -799,15 +804,17 @@ static void present_draw(void)
                      y0 + (hv1 - v0) * sy, hu0, hv0, hu1, hv1);
         /* the figures: each where it is at this refresh, snapped to TV pixels, moved with the picture */
         const int nfig = s_figAtlas >= 0 ? s_figCount : 0;
+        const float fu = r >= 0 && r < 4 ? (float)s_fbOrg[r].x - u0 : 0.0f,     /* (the frame's origin in */
+                    fv = r >= 0 && r < 4 ? (float)s_fbOrg[r].y - v0 : 0.0f;     /*  the picture's pixels) */
         for (int i = 0; i < nfig; i++) {
             const OgxFig *f = &s_figs[i];
-            const float fx = x0 + floorf(f->x * sx + 0.5f) - ox, fy = y0 + floorf(f->y * sy + 0.5f) - oy;
+            const float fx = x0 + floorf((f->x + fu) * sx + 0.5f) - ox, fy = y0 + floorf((f->y + fv) * sy + 0.5f) - oy;
             put_quad(v + (8 + 4 * i) * 6, fx, fy, fx + (float)f->w * sx, fy + (float)f->h * sy,
                      (float)f->cx, (float)f->cy, (float)(f->cx + f->w), (float)(f->cy + f->h));
         }
         const int npin = s_shiftOn ? s_pinCount : 0;   /* (unmoved: nothing to pin) */
         for (int i = 0; i < npin; i++) {
-            const float px0 = (float)s_pins[i].x, py0 = (float)s_pins[i].y;
+            const float px0 = (float)s_pins[i].x + fu, py0 = (float)s_pins[i].y + fv;
             const float px1 = px0 + (float)s_pins[i].w, py1 = py0 + (float)s_pins[i].h;
             put_quad(v + (8 + 4 * OGX_FIGS + 4 * i) * 6, x0 + px0 * sx, y0 + py0 * sy, x0 + px1 * sx, y0 + py1 * sy,
                      u0 + px0, v0 + py0, u0 + px1, v0 + py1);
