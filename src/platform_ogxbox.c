@@ -248,4 +248,14 @@ DWORD GetModuleFileNameA(HMODULE m, LPSTR out, DWORD cap)
     return n;
 }
 
+/* ---- video ---------------------------------------------------------- */
+
+#include <hal/video.h>
+
+/* The mode every nxdk sample sets before SDL: 640x480, 32 bpp. 1 when set. */
+int Ogx_SetVideoMode(void)
+{
+    return XVideoSetMode(640, 480, 32, REFRESH_DEFAULT) ? 1 : 0;
+}
+
 #endif /* SWOS_OGXBOX_BUILD */

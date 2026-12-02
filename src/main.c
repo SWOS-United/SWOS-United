@@ -2012,11 +2012,32 @@ int main(int argc, char **argv)
      * and is ignored on Linux/WASM/older SDL. */
     SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
 
+#ifdef SWOS_OGXBOX_BUILD
+    /* Original Xbox: the console's video mode has to be set before SDL's video
+     * starts (every nxdk sample does this first; without it the first start
+     * hung in SDL_Init, black screen). Then the subsystems one at a time, each
+     * in the log, so a hang names its part. */
+    {
+        extern int Ogx_SetVideoMode(void);
+        fprintf(stderr, "[ogxbox] video mode 640x480x32: %s\n", Ogx_SetVideoMode() ? "ok" : "FAILED");
+        static const struct { Uint32 flag; const char *name; } kSub[] = {
+            { SDL_INIT_EVENTS, "events" }, { SDL_INIT_VIDEO, "video" }, { SDL_INIT_AUDIO, "audio" },
+            { SDL_INIT_JOYSTICK, "joystick" }, { SDL_INIT_GAMECONTROLLER, "gamecontroller" },
+        };
+        for (size_t i = 0; i < sizeof kSub / sizeof kSub[0]; i++) {
+            fprintf(stderr, "[ogxbox] SDL_InitSubSystem(%s) ...\n", kSub[i].name);
+            if (SDL_InitSubSystem(kSub[i].flag) != 0)
+                fprintf(stderr, "[ogxbox] SDL_InitSubSystem(%s): %s\n", kSub[i].name, SDL_GetError());
+        }
+        fprintf(stderr, "[ogxbox] SDL up\n");
+    }
+#else
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS |
                   SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
+#endif
 
     /* (swos_save_dir_init() now runs earlier, before Settings_Load — see above.) */
 

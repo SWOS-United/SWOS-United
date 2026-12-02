@@ -823,6 +823,15 @@ int Platform_Init(const PlatformInitOptions *opts)
      * pixels unequal (2026-11-25). */
     int client_w = window_w(win_scale);
     int client_h = _screen_height * win_scale;
+#ifdef SWOS_OGXBOX_BUILD
+    /* Original Xbox: the window IS the TV picture nxdk set up (640x480), and
+     * nxdk's SDL asserts when a window is bigger than the video mode -- 2x the
+     * Amiga's 320x256 is 640x512. The renderer scales the game into it. */
+    client_w = 640;
+    client_h = 480;
+    wflags = SDL_WINDOW_SHOWN;
+    gpu_wanted = 0;
+#endif
     int pinned = 0;
     s_pinned_w = s_pinned_h = 0;
     s_window = SDL_CreateWindow(
