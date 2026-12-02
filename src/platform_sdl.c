@@ -147,8 +147,7 @@ static void ogx_render_present(SDL_Renderer *r)
     }
     /* The Amiga's 336x272 is a 4:3 TV picture; a wider view is wider by as much. The
      * 320x240 match picture (game_loop.c) has square pixels: 4:3 as it is, 2x in 640x480. */
-    extern int _gView240On;
-    if (_gView240On && s->w == 320 && s->h == 240)
+    if (s->w == 320 && s->h == 240)     /* (by its size: the flag is down for the last frame) */
         Ogx_Present(s->pixels, s->w, s->h, s->pitch, 4, 3);
     else
         Ogx_Present(s->pixels, s->w, s->h, s->pitch, 4 * s->w, 3 * PLATFORM_SCREEN_W);
