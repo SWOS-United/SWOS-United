@@ -32,8 +32,10 @@
 #include "swos_io.h"            /* swos_assets_dir */
 #include "swos_settings.h"      /* Settings_Save */
 #include "menu_dialog.h"        /* MenuDialog_Show */
+#if !defined(SWOS_OGXBOX_BUILD)          /* (nxdk: no processes to spawn) */
 #include <spawn.h>
 #include <unistd.h>
+#endif
 
 extern char **environ;
 
@@ -185,7 +187,7 @@ static void version_signature(char *out, uint32_t cap)
 
 void AssetsCheck_Run(PlatformInitOptions *opts, const char *iniPath)
 {
-#if defined(SWOS_WASM_BUILD) || defined(SWOS_SWITCH_BUILD)
+#if defined(SWOS_WASM_BUILD) || defined(SWOS_SWITCH_BUILD) || defined(SWOS_OGXBOX_BUILD)
     (void)opts; (void)iniPath;
 #else
     const char *driver = SDL_GetCurrentVideoDriver();
@@ -262,7 +264,7 @@ void AssetsCheck_SetWorld(int32_t state, const char *tag, const char *have, cons
 
 void AssetsCheck_World(PlatformInitOptions *opts)
 {
-#if defined(SWOS_WASM_BUILD) || defined(SWOS_SWITCH_BUILD)
+#if defined(SWOS_WASM_BUILD) || defined(SWOS_SWITCH_BUILD) || defined(SWOS_OGXBOX_BUILD)
     (void)opts;
 #else
     const char *driver = SDL_GetCurrentVideoDriver();
@@ -294,7 +296,7 @@ void AssetsCheck_World(PlatformInitOptions *opts)
 }
 
 /* ---- the notice, shown (MenuDialog_Show: include/menu_dialog.h) ---- */
-#if !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD)
+#if !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_OGXBOX_BUILD)
 
 /* OpenSWOS Setup beside the game: openswos-setup(.exe) in the game's folder; on a Mac the
  * setup's app inside SWOS.app (Contents/Helpers), beside it, or beside a bare binary. Never on

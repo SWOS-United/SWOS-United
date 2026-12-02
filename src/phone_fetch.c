@@ -9,7 +9,7 @@
  */
 #include "phone_fetch.h"
 
-#if defined(SWOS_SDL_BUILD) && !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD)
+#if defined(SWOS_SDL_BUILD) && !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_OGXBOX_BUILD)
 
 #include <dirent.h>
 #include <errno.h>

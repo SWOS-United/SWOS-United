@@ -22,7 +22,7 @@
  */
 #include "platform_sdl.h"
 
-#if defined(_WIN32) || defined(__CYGWIN__)
+#if (defined(_WIN32) || defined(__CYGWIN__)) && !defined(SWOS_OGXBOX_BUILD)
 
 #include <stdlib.h>
 #include <windows.h>

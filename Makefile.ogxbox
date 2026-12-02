@@ -1,0 +1,69 @@
+# ============================================================================
+#  OpenSWOS -- original Xbox (nxdk homebrew)            EXPERIMENTAL, branch ogxbox
+# ============================================================================
+#
+#     export NXDK_DIR=~/tools/nxdk
+#     export PATH=$NXDK_DIR/bin:/usr/lib/llvm-14/bin:$PATH
+#     make -f Makefile.ogxbox -j16          -> bin-ogxbox/default.xbe (+ .iso)
+#
+#  nxdk (https://github.com/XboxDev/nxdk) is the free Xbox SDK: clang targeting
+#  i386-pc-win32 with -march=pentium3, PDCLib as the C library, an SDL2 port on
+#  pbkit, lwIP for the network. No Microsoft XDK is involved.
+#
+#  The game is a flavour of the SDL build, like the Switch: SDL's renderer (no
+#  GPU presenter: the NV2A has no GL), no shader compiler, no netplay (yet).
+#  NOTE: nxdk's target is i386-pc-win32, so _WIN32 is defined -- every
+#  Windows-only path in src/ has to be fenced off with SWOS_OGXBOX_BUILD.
+# ============================================================================
+
+NXDK_DIR ?= $(HOME)/tools/nxdk
+
+XBE_TITLE  = OpenSWOS
+OUTPUT_DIR = bin-ogxbox
+GEN_XISO   = $(OUTPUT_DIR)/OpenSWOS.iso
+NXDK_SDL   = y
+
+SRCS := $(wildcard $(CURDIR)/src/*.c) $(wildcard $(CURDIR)/src/generated/*.c)
+# fork.mk's parts: LZMA (plain C) yes; the online API client and mbedTLS not
+# yet -- they assume POSIX sockets (the Windows build is Cygwin), the Xbox has
+# lwIP. Offline first: SWOS_HTTPS stays undefined, so only the API's headers
+# are needed (its callers are fenced by SWOS_HTTPS).
+LZMA_SRCS := $(wildcard $(CURDIR)/third_party/lzma/*.c)
+SRCS += $(LZMA_SRCS)
+# The API client's files fence their HTTPS parts themselves (the account state
+# United's menus read stays).
+SRCS += $(wildcard $(CURDIR)/third_party/swos-api/client/src/*.c)
+
+# The build stamp (include/swos_build.h), as the SDL Makefile makes it.
+BUILD_STAMP_UNUSED := $(shell sh scripts/gen_build_info.sh)
+
+# Same data-module toggles as the SDL Makefile (see Makefile.switch for why
+# they are not optional).
+DATA_FLAGS := -DCOMPETITION_DATA_C=1 -DTACTICS_DATA_C=1 -DFIXTURE_DATA_C=1 \
+              -DSIMULATION_DATA_C=1 -DPLAYER_DATA_C=1 -DRENDER_DATA_C=1 \
+              -DPALETTE_DATA_C=1 -DSTRINGS_DATA_C=1 -DGENERAL_DATA_C=1
+
+CFLAGS += -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
+          -DSWOS_TEST_RULES=1 -DSWOS_WORLDS=1 -DSWOS_ONLINE_CLIENT=0 \
+          -O2 -std=gnu11 -fno-strict-aliasing \
+          -Wall -Wno-unused-function -Wno-unused-variable \
+          -Wno-unused-but-set-variable -Wno-attributes -Wno-multichar \
+          -Wno-pointer-sign -Wno-int-conversion -Wno-incompatible-pointer-types \
+          -Wno-braces -Wno-address-of-packed-member -Wno-strict-aliasing \
+          -Wno-array-bounds -Wno-unknown-warning-option \
+          -Wno-pointer-to-int-cast -Wno-comment -Wno-unknown-pragmas \
+          -DSTBI_NO_SIMD -DDR_MP3_NO_SIMD \
+          -include $(CURDIR)/include/swos_platform.h \
+          -include $(CURDIR)/include/sdl_compat_ogxbox.h \
+          -I$(CURDIR)/include/ogxbox \
+          -I$(CURDIR)/src -I$(CURDIR)/include \
+          -I$(CURDIR)/third_party/swos-api/client/include \
+          -I$(CURDIR)/third_party/lzma \
+          $(EXTRA_CFLAGS)
+
+include $(NXDK_DIR)/Makefile
+
+# The LZMA SDK treats _WIN32 as desktop Windows (Unicode file API, SSE checks
+# through the OS); built as the portable C it also is. _MSC_VER stays: it
+# picks Z7_FASTCALL, which united_scn.c's calls have to agree with.
+$(LZMA_SRCS:.c=.obj): CFLAGS += -U_WIN32

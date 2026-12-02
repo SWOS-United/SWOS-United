@@ -232,3 +232,10 @@ bin/mods/*/classic/*/INDEX.BIN
 
 # The classic seasons (scripts/make_seasons_package.py): their authors' teams, never committed
 bin/seasons/
+
+# Original Xbox build (Makefile.ogxbox, nxdk): objects beside the sources, the linked PE, the XBE/ISO
+*.obj
+*.c.d
+/main.exe
+/main.lib
+/bin-ogxbox/

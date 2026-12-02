@@ -218,7 +218,7 @@ const char *swos_ini_path(void)
 
 #ifndef SWOS_WASM_BUILD
 #include <errno.h>
-#if defined(_WIN32) && !defined(__CYGWIN__)
+#if defined(_WIN32) && !defined(__CYGWIN__) && !defined(SWOS_OGXBOX_BUILD)
 #include <direct.h>
 #define SWOS_MKDIR(p) _mkdir(p)
 #else

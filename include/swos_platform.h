@@ -120,6 +120,16 @@ int SwosSwitchLog(const char *fmt, ...);
  * the platform's correct typedef — `unsigned int` on 32-bit ILP32,
  * `unsigned long` on 64-bit LP64, `unsigned long long` on Win64
  * LLP64 — which is exactly what we want. */
+#if defined(SWOS_OGXBOX_BUILD)
+/* The game's own WriteFile (src/file_io.c, the Amiga-era name) would clash at
+ * link time with nxdk's Win32 WriteFile in libwinapi; the game never calls the
+ * Win32 one. src/platform_ogxbox.c undoes this before <windows.h>. */
+#define WriteFile SWOS_WriteFile
+/* nxdk's PDCLib types uintptr_t as unsigned long (i386-pc-win32), not
+ * __UINTPTR_TYPE__ (unsigned int): take its definition. */
+#include <stdint.h>
+#define _UINTPTR_T_DEFINED 1
+#endif
 #ifndef _UINTPTR_T_DEFINED
 typedef __UINTPTR_TYPE__ uintptr_t;
 #define _UINTPTR_T_DEFINED 1
