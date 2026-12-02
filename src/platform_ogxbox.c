@@ -663,6 +663,46 @@ DWORD GetModuleFileNameA(HMODULE m, LPSTR out, DWORD cap)
 #include <hal/video.h>
 
 /* The mode every nxdk sample sets before SDL: 640x480, 32 bpp. 1 when set. */
+
+/* ---- memcpy / memset / memmove -------------------------------------------
+ * PDCLib's are a byte at a time, and nxdk builds with -fno-builtin, so every copy in
+ * the game, in SDL and in the C library went through them: 3.9 ms for one 400 KB frame
+ * into the GPU's write-combined memory (a tester's log, 2026-12-02), the presenter's
+ * whole budget. These are the CPU's string instructions, a 32-bit word at a time;
+ * defined here, the linker takes them before the library's. */
+#undef memcpy
+#undef memset
+#undef memmove
+void *memcpy(void *dst, const void *src, size_t n)
+{
+    void *ret = dst;
+    size_t words = n >> 2, rest = n & 3;
+    __asm__ volatile("rep movsl" : "+D"(dst), "+S"(src), "+c"(words) : : "memory");
+    __asm__ volatile("rep movsb" : "+D"(dst), "+S"(src), "+c"(rest) : : "memory");
+    return ret;
+}
+
+void *memset(void *dst, int c, size_t n)
+{
+    void *ret = dst;
+    const uint32_t v = (uint8_t)c * 0x01010101u;
+    size_t words = n >> 2, rest = n & 3;
+    __asm__ volatile("rep stosl" : "+D"(dst), "+c"(words) : "a"(v) : "memory");
+    __asm__ volatile("rep stosb" : "+D"(dst), "+c"(rest) : "a"(v) : "memory");
+    return ret;
+}
+
+void *memmove(void *dst, const void *src, size_t n)
+{
+    if ((uintptr_t)dst - (uintptr_t)src >= n)       /* (no overlap with dst after src) */
+        return memcpy(dst, src, n);
+    /* backwards, a byte at a time from the end: the direction flag set for it only */
+    void *d = (uint8_t *)dst + n - 1;
+    const void *s = (const uint8_t *)src + n - 1;
+    __asm__ volatile("std\n\trep movsb\n\tcld" : "+D"(d), "+S"(s), "+c"(n) : : "memory");
+    return dst;
+}
+
 /* ---- watchdog: the Xbox's hangs leave a log cut short --------------------
  * FATX commits a file's size lazily: switched off after a hang, SWOS.log lost its
  * last lines -- exactly the ones that say where it stopped. A thread flushes the

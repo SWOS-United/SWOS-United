@@ -37,7 +37,14 @@
 #define OGX_MAXRAM 0x03FFAFFF
 
 static int       s_on;
-static uint8_t  *s_tex;                 /* contiguous, write-combined: the GPU reads it */
+/* The picture's textures: contiguous, write-combined (the GPU reads them). FOUR in turn,
+ * so the CPU never waits for the GPU: pbkit keeps at most three frames not yet shown, so
+ * the one four frames back has been drawn. (Waiting for the GPU to go idle before each
+ * upload cost 3 ms a frame: a tester's log, 2026-12-02.) */
+#define TEX_RING 4
+static uint8_t  *s_texRing[TEX_RING];
+static uint8_t  *s_tex;                 /* (this frame's) */
+static int       s_texNext;
 static int       s_texW, s_texH, s_texPitch;
 static float    *s_verts;               /* 4 x (x, y, z, w, u, v) */
 static int       s_smooth = 1;
@@ -87,10 +94,9 @@ static void present_stats(void)
         const DWORD vbl = pb_get_vbl_counter();
         if (s_st.lines++ < 900)
             fprintf(stderr, "[ogxbox-present] %lu ms: %d main + %d timer-thread frames, longest gap %d ms, "
-                            "%lu vblanks; ms in SDL drawing %ld, GPU idle wait %ld, upload %ld, swap wait %ld\n",
+                            "%lu vblanks; ms in SDL drawing %ld, upload %ld, swap wait %ld\n",
                     (unsigned long)(now - s_st.t0), s_st.main, s_st.worker,
-                    s_st.maxGap, (unsigned long)(vbl - s_st.vbl0), (long)(s_st.us[ST_FLUSH] / 1000),
-                    (long)(s_st.us[ST_IDLE] / 1000), (long)(s_st.us[ST_UPLOAD] / 1000),
+                    s_st.maxGap, (unsigned long)(vbl - s_st.vbl0), (long)(s_st.us[ST_FLUSH] / 1000), (long)(s_st.us[ST_UPLOAD] / 1000),
                     (long)(s_st.us[ST_SWAP] / 1000));
         s_st.t0 = now;
         s_st.vbl0 = vbl;
@@ -179,19 +185,26 @@ int Ogx_PresentInit(void)
     return 1;
 }
 
-/* The texture, at least w x h (a pitch of whole 64 bytes, as the NV2A wants). */
+/* The textures, at least w x h each (a pitch of whole 64 bytes, as the NV2A wants). */
 static int ensure_texture(int w, int h)
 {
-    if (s_tex && w <= s_texW && h <= s_texH)
+    if (s_texRing[0] && w <= s_texW && h <= s_texH)
         return 1;
-    if (s_tex)
-        MmFreeContiguousMemory(s_tex);
+    while (pb_busy()) {                 /* (the old ones may still be read) */
+    }
+    for (int i = 0; i < TEX_RING; i++)
+        if (s_texRing[i]) {
+            MmFreeContiguousMemory(s_texRing[i]);
+            s_texRing[i] = NULL;
+        }
     s_texPitch = (w * 4 + 63) & ~63;
-    s_tex = MmAllocateContiguousMemoryEx((SIZE_T)s_texPitch * h, 0, OGX_MAXRAM, 0,
-                                         PAGE_READWRITE | PAGE_WRITECOMBINE);
-    if (!s_tex) {
-        s_texW = s_texH = 0;
-        return 0;
+    for (int i = 0; i < TEX_RING; i++) {
+        s_texRing[i] = MmAllocateContiguousMemoryEx((SIZE_T)s_texPitch * h, 0, OGX_MAXRAM, 0,
+                                                    PAGE_READWRITE | PAGE_WRITECOMBINE);
+        if (!s_texRing[i]) {
+            s_texW = s_texH = 0;
+            return 0;
+        }
     }
     s_texW = w;
     s_texH = h;
@@ -279,6 +292,8 @@ static void layout(int w, int h, int aspect_w, int aspect_h)
         return;
     s_lay.w = w; s_lay.h = h; s_lay.aw = aspect_w; s_lay.ah = aspect_h;
     s_lay.smooth = s_smooth; s_lay.sw = sw; s_lay.sh = sh;
+    while (pb_busy()) {                 /* (the vertices below may still be read) */
+    }
 
     /* The display's shape (4:3, 16:9) over sw x sh: its pixels are not square in a 720 wide
      * mode. The picture, aspect_w:aspect_h on the TV, as big as fits. */
@@ -348,14 +363,12 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     g_ogxPresentStage = GetCurrentThreadId() == s_mainThread ? "main: waiting for the GPU to go idle"
                                                              : "timer thread: waiting for the GPU to go idle";
 
-    /* The GPU is done with the last frame (its texture and vertices) once idle. */
     LONGLONG t = now_us(), t1;
-    while (pb_busy()) {
-    }
-    t1 = now_us(); s_st.us[ST_IDLE] += t1 - t; t = t1;
     g_ogxPresentStage = "uploading the picture";
     if (!ensure_texture(w, h))
         return;
+    s_tex = s_texRing[s_texNext];
+    s_texNext = (s_texNext + 1) % TEX_RING;
     for (int y = 0; y < h; y++)
         memcpy(s_tex + (size_t)y * s_texPitch, (const uint8_t *)pixels + (size_t)y * pitch, (size_t)w * 4);
     if ((int)pb_back_buffer_width() + (int)pb_back_buffer_height() > 0)
