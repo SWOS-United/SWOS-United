@@ -760,11 +760,40 @@ static int s_daW = 4, s_daH = 3;
 
 void Ogx_DisplayAspect(int *w, int *h) { *w = s_daW; *h = s_daH; }
 
+/* The 240-line picture's width (game_loop.c, [video] match_view=320x240): square pixels on
+ * this display -- 320 on 4:3, 426 on 16:9 (720p: exactly 3x, 1278x720). */
+int Ogx_View240Width(void)
+{
+    return (240 * s_daW / s_daH) & ~1;
+}
+
+/* 640x480 after all (Ogx_PresentInit, when the presenter does not fit in a bigger mode). */
+int Ogx_VideoFallback480(void)
+{
+    const DWORD av = XVideoGetEncoderSettings();
+    s_daW = 4; s_daH = 3;
+    if (av & VIDEO_WIDESCREEN) { s_daW = 16; s_daH = 9; }
+    fprintf(stderr, "[ogxbox] back to 640x480\n");
+    return XVideoSetMode(640, 480, 32, REFRESH_DEFAULT) ? 1 : 0;
+}
+
+/* The TV mode: 720p when the dashboard allows it (component cable, NTSC, 720p ticked) --
+ * 240 lines exactly three times, and always 16:9 with square pixels; else 640x480 (480p,
+ * 480i, PAL60, PAL 50 letterboxed). 1080i: pbkit cannot yet (its 7680-byte line is no
+ * tile pitch, and three buffers plus depth would be 33 MB). */
 int Ogx_SetVideoMode(void)
 {
     const DWORD av = XVideoGetEncoderSettings();
-    if (av & VIDEO_WIDESCREEN) { s_daW = 16; s_daH = 9; }
-    const int ok = XVideoSetMode(640, 480, 32, REFRESH_DEFAULT);
+    int ok = 0;
+    if ((av & VIDEO_MODE_720P) && (av & VIDEO_ADAPTER_MASK) == AV_PACK_HDTV &&
+        XVideoSetMode(1280, 720, 32, REFRESH_DEFAULT)) {
+        ok = 1;
+        s_daW = 16; s_daH = 9;
+    }
+    if (!ok) {
+        if (av & VIDEO_WIDESCREEN) { s_daW = 16; s_daH = 9; }
+        ok = XVideoSetMode(640, 480, 32, REFRESH_DEFAULT);
+    }
     const VIDEO_MODE vm = XVideoGetMode();
     fprintf(stderr, "[ogxbox] dashboard AV settings 0x%08lx:%s%s%s%s%s%s; video mode %dx%d at %d Hz, display %d:%d\n",
             (unsigned long)av, av & VIDEO_MODE_480P ? " 480p" : "", av & VIDEO_MODE_720P ? " 720p" : "",

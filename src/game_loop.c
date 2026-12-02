@@ -1155,7 +1155,7 @@ static int s_viewXblaPinned;
  * lines would show men the simulation does not animate. */
 int _gMatchView240;         /* the option (main.c, VIDEO OPTIONS) */
 int _gView240On;            /* this match is drawn so (camera.c) */
-static int s_view240SavedW, s_view240SavedH;
+static int s_view240SavedW, s_view240SavedH, s_view240SavedDraw;
 
 void MatchViewEnter(void)
 {
@@ -1174,11 +1174,20 @@ void MatchViewEnter(void)
             const int online = NetplayLobby_IsOpen();
 #endif
             if (_gMatchView240 && !_gView240On && !online) {
-                s_view240SavedW = _screen_width;
-                s_view240SavedH = _screen_height;
-                _screen_width   = 320;
-                _screen_height  = 240;
-                _gView240On     = 1;
+#ifdef SWOS_OGXBOX_BUILD
+                extern int Ogx_View240Width(void);
+                const int w = Ogx_View240Width();    /* (426 on a 16:9 TV: 720p's 3x) */
+#else
+                const int w = 320;
+#endif
+                s_view240SavedW    = _screen_width;
+                s_view240SavedH    = _screen_height;
+                s_view240SavedDraw = _sim_draw_width;
+                _screen_width      = w;
+                _screen_height     = 240;
+                /* (offline: the men in a wider picture's margins are animated, as with MORE PITCH) */
+                _sim_draw_width    = w > SCREEN_WIDTH ? w : SCREEN_WIDTH;
+                _gView240On        = 1;
                 Platform_ViewChanged();
             }
         }
@@ -1207,9 +1216,10 @@ void MatchViewLeave(void)
                             DosGameplay_TargetFps());
     }
     if (_gView240On) {
-        _gView240On    = 0;
-        _screen_width  = s_view240SavedW;
-        _screen_height = s_view240SavedH;
+        _gView240On     = 0;
+        _screen_width   = s_view240SavedW;
+        _screen_height  = s_view240SavedH;
+        _sim_draw_width = s_view240SavedDraw;
         Platform_ViewChanged();
     }
     if (s_viewXblaPinned) {

@@ -162,6 +162,14 @@ int Ogx_PresentInit(void)
 {
     pb_extra_buffers(1);                /* (sharp's first pass draws into it) */
     int err = pb_init();
+    if (err && XVideoGetMode().width > 640) {
+        extern int Ogx_VideoFallback480(void);
+        fprintf(stderr, "[ogxbox] pb_init failed (%d) at %dx%d\n", err, XVideoGetMode().width, XVideoGetMode().height);
+        if (Ogx_VideoFallback480()) {
+            pb_extra_buffers(1);
+            err = pb_init();
+        }
+    }
     if (err) {
         fprintf(stderr, "[ogxbox] pb_init failed (%d): the CPU presents\n", err);
         return 0;
@@ -180,8 +188,13 @@ int Ogx_PresentInit(void)
     s_mainThread = GetCurrentThreadId();
     {
         const VIDEO_MODE vm = XVideoGetMode();
-        fprintf(stderr, "[ogxbox] NV2A presenter on: %lux%lu at %d Hz, triple-buffered, vsync\n",
-                (unsigned long)pb_back_buffer_width(), (unsigned long)pb_back_buffer_height(), vm.refresh);
+        MM_STATISTICS ms;
+        ms.Length = sizeof ms;
+        ms.AvailablePages = 0;
+        MmQueryStatistics(&ms);
+        fprintf(stderr, "[ogxbox] NV2A presenter on: %lux%lu at %d Hz, triple-buffered, vsync; %lu KB free\n",
+                (unsigned long)pb_back_buffer_width(), (unsigned long)pb_back_buffer_height(), vm.refresh,
+                (unsigned long)ms.AvailablePages * 4);
     }
     return 1;
 }
