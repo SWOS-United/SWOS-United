@@ -3525,9 +3525,10 @@ extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int
  * more than 24 pixels from the last frame's is a cut. On with SMOOTH SCROLLING ([video]
  * subpixel_scroll), in a match, where the picture is one quad (not sharp's two passes). */
 static Uint64        s_ogx_frame_perf;       /* when the game's frame on screen was made */
-static Uint64        s_ogx_work;             /* how long a frame takes from its start to its present
-                                              * (the quickest lately, slowly forgotten: the next frame
-                                              * may present that early, and must find the buffer free) */
+static Uint64        s_ogx_work;             /* how long a frame takes from its start to its swap queued
+                                              * (pb_finished: drawn, the wait for a free buffer included)
+                                              * -- the quickest lately, slowly forgotten: the next frame
+                                              * may be queued that early */
 static Uint64        s_vbl_edge, s_vbl_period;
 static struct { uint32_t *at; int x0, y0, x1, y1, px; } s_hudl[4];  /* each HUD layer's last box (to clear) */
 
@@ -3558,7 +3559,7 @@ static void ogx_vbl_exact(unsigned long n, Uint64 t)
 
 static Uint64 ogx_vbl_time(unsigned long n)
 {
-    return s_vbl_ref_t + (Uint64)((int64_t)(n - s_vbl_ref_n) * (int64_t)s_vbl_period);
+    return s_vbl_ref_t + (Uint64)((int64_t)(long)(n - s_vbl_ref_n) * (int64_t)s_vbl_period);
 }
 
 /* When a present queued now is on the TV: the next vertical blank. */
@@ -3684,14 +3685,15 @@ static unsigned long ogx_wait_vbl(unsigned long n, Uint64 until)
 
 /* Between two of the game's frames: the frame on the TV again at the refresh after the one that
  * shows it (blank n + 2, the frame presented at n), when that refresh comes before the next frame
- * can be presented -- its start (`deadline`) and the quickest a frame has taken to its present,
- * less a millisecond -- moved for that refresh. At 50 on 60 it is one frame in five. The refresh
+ * can be queued -- its start (`deadline`) and the quickest a frame has taken to its queued swap,
+ * less half a millisecond -- moved for that refresh. (The refresh with no frame of its own: one
+ * in five at 50 on 60, the 3.3 ms a frame is longer than a refresh.) At 50 on 60 it is one frame in five. The refresh
  * may be after the deadline: queued at the blank before it, the game runs meanwhile. */
 static void ogx_show_again(Uint64 deadline)
 {
     extern unsigned long Ogx_VblCounter(void);
     extern void Ogx_PresentShift(int on, float sx, float sy), Ogx_PresentAgain(void);
-    const Uint64 margin = s_perf_freq / 1000, guard = s_perf_freq * 2 / 1000;
+    const Uint64 margin = s_perf_freq / 2000, guard = s_perf_freq * 2 / 1000;
     if (!Ogx_PresentOn() || s_display_hz <= 0 || Platform_ActivePacingFps() >= s_display_hz || !ogx_smooth_on())
         return;
     ogx_show_again_stats();
@@ -3784,7 +3786,15 @@ static void render_frame_ogx(void)
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
     SDL_RenderPresent(s_renderer);
-    { extern unsigned long Ogx_VblCounter(void); s_ogx_present_n = Ogx_VblCounter(); }  /* (smooth motion) */
+    {   /* (smooth motion: the blank counter and the time from the frame's start, at the queued swap) */
+        extern unsigned long Ogx_VblCounter(void);
+        const Uint64 now = SDL_GetPerformanceCounter();
+        s_ogx_present_n = Ogx_VblCounter();
+        if (s_next_frame_perf && now > s_next_frame_perf && now - s_next_frame_perf < s_perf_freq / 10) {
+            const Uint64 w = now - s_next_frame_perf;   /* (s_next_frame_perf: still this frame's start) */
+            s_ogx_work = !s_ogx_work || w < s_ogx_work ? w : s_ogx_work + (w - s_ogx_work) / 64;
+        }
+    }
     SDL_UnlockMutex(s_render_mtx);
 }
 #endif
@@ -4162,11 +4172,6 @@ int Platform_Present(void)
 {
 #ifdef SWOS_OGXBOX_BUILD
     s_ogx_frame_perf = SDL_GetPerformanceCounter();     /* (smooth motion: this frame's time) */
-    if (s_next_frame_perf && s_ogx_frame_perf > s_next_frame_perf &&
-        s_ogx_frame_perf - s_next_frame_perf < s_perf_freq / 10) {
-        const Uint64 w = s_ogx_frame_perf - s_next_frame_perf;  /* (from its start: the deadline it waited for) */
-        s_ogx_work = !s_ogx_work || w < s_ogx_work ? w : s_ogx_work + (w - s_ogx_work) / 32;
-    }
 #endif
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
