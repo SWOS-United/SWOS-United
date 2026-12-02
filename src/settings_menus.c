@@ -943,11 +943,17 @@ static void resolution_change(int32_t dir)
         i++;
     i = (i + (dir < 0 ? 3 : 1)) % 4;
     O()->ogx_resolution = k[i];
-    note(k[i] == 1080 ? "1080I, 480X270 4X: AT THE NEXT START, IF THE DASHBOARD ALLOWS IT"
-       : k[i] == 720  ? "720P, 426X240 3X: AT THE NEXT START, IF THE DASHBOARD ALLOWS IT"
-       : k[i] == 480  ? "640X480: AT THE NEXT START"
-                      : "720P IF THE DASHBOARD ALLOWS IT, ELSE 640X480: AT THE NEXT START");
+    note(k[i] == 1080 ? "1080I, 480X270 4X, IF THE DASHBOARD ALLOWS IT"
+       : k[i] == 720  ? "720P, 426X240 3X, IF THE DASHBOARD ALLOWS IT"
+       : k[i] == 480  ? "640X480"
+                      : "720P IF THE DASHBOARD ALLOWS IT, ELSE 640X480");
     save();
+    {   /* (leaving the page asks RESTART NOW / LATER -- unless the TV is in that mode already) */
+        extern int Ogx_VideoHeight(void);
+        const int now = Ogx_VideoHeight() >= 1080 ? 1080 : Ogx_VideoHeight() >= 720 ? 720 : 480;
+        if ((k[i] ? k[i] : 720) != now)
+            s_restartPending = 1;
+    }
 }
 #endif
 

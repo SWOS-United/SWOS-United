@@ -502,6 +502,16 @@ static int32_t s_rigRun;      /* --replay-test, --srp-resim, --career-golden (Mo
  * which the PC game plays only when the intro is not skipped, still play (src/mod_api.c). */
 static int32_t s_relaunchSkip;
 int32_t Main_RelaunchSkippedIntro(void) { return s_relaunchSkip; }
+/* This run is the game started again by itself (Main_Relaunch). */
+static int main_relaunched(void)
+{
+#ifdef SWOS_OGXBOX_BUILD
+    extern int Ogx_WasRelaunched(void);
+    return Ogx_WasRelaunched();
+#else
+    return getenv("SWOS_RELAUNCHED") != NULL;
+#endif
+}
 static int32_t s_worldArg;    /* --world named the world (mods_start: the season's world) */
 static int32_t s_worldSet;    /* the start's world is set (mods_start then asks World_Current) */
 
@@ -674,6 +684,18 @@ int32_t Main_Relaunch(void)
     fprintf(stderr, "[mods] started again (pid %d): this one closes\n", (int)pid);
     Platform_RequestQuit();
     return 1;
+}
+#elif defined(SWOS_OGXBOX_BUILD)
+/* The original Xbox: the same .xbe launched again (platform_ogxbox.c Ogx_Relaunch -- the box
+ * reboots into it, quickly); the intro skipped through the launch data. SWOS.ini is written as
+ * each setting changes, so nothing is waited for. */
+static void note_self(char **argv) { (void)argv; }
+static void wait_for_parent(void) {}
+int32_t Main_CanRelaunch(void) { return 1; }
+int32_t Main_Relaunch(void)
+{
+    extern int Ogx_Relaunch(void);
+    return Ogx_Relaunch();
 }
 #else
 static void note_self(char **argv) { (void)argv; }
@@ -1898,7 +1920,7 @@ int main(int argc, char **argv)
       if (getenv("SWOS_MOD_MATCH_TEST") && strcmp(getenv("SWOS_MOD_MATCH_TEST"), "entry") == 0) ModMatch_SelfTest(); }
     /* (SWOS_SKIP_INTRO=1: straight to the menus -- a test's; src/mod_match.c ModMatch_SelfTest too) */
     if ((getenv("SWOS_MOD_MATCH_TEST") && strcmp(getenv("SWOS_MOD_MATCH_TEST"), "entry") != 0) ||
-        getenv("SWOS_SKIP_INTRO"))
+        getenv("SWOS_SKIP_INTRO") || main_relaunched())
     { extern volatile uint8_t _skipLoaderIntro; _skipLoaderIntro = 1; }
     {   /* (launcher options, agent A: docs/SETTINGS.md) the start-up's, the FPS counter, and the
          * built-in formations -- the game's own in a rig, whatever SWOS.ini says */
@@ -1908,7 +1930,7 @@ int main(int argc, char **argv)
         extern void TacticsExpert_Set(int32_t expert);
         if (opts.skip_intro)
             _skipLoaderIntro = 1;
-        s_relaunchSkip = getenv("SWOS_RELAUNCHED") && !opts.skip_intro;
+        s_relaunchSkip = main_relaunched() && !opts.skip_intro;
         _skipLoaderReels = (uint8_t)(opts.skip_image_reels != 0);
         _gNoLoadPause = opts.no_load_pause;
         FpsOverlay_Set(opts.show_fps);

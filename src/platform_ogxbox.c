@@ -787,6 +787,48 @@ void Ogx_CrashLogInstall(void *frame)
     __asm__ volatile("movl %%fs:0, %%eax\n\tmovl %%eax, (%0)\n\tmovl %0, %%fs:0" : : "r"(f) : "eax", "memory");
 }
 
+/* ---- starting again: a setting the start reads (RESOLUTION) --------------
+ * Main_Relaunch (main.c): this .xbe launched again, as the dashboard does -- the box reboots
+ * into it quickly. The launch data says so to the new run, which skips the intro. */
+#include <hal/xbox.h>
+static const char k_relaunchTag[] = "OpenSWOS: started again";
+#define OGX_LAUNCH_PAGE 0x1000          /* (nxdk's hal/xbox.c LaunchDataPageSize) */
+
+int Ogx_WasRelaunched(void)
+{
+    unsigned long type = 0;
+    const unsigned char *data = NULL;
+    return XGetLaunchInfo(&type, &data) == 0 && type == LDT_TITLE && data &&
+           memcmp(data, k_relaunchTag, sizeof k_relaunchTag) == 0;
+}
+
+int Ogx_Relaunch(void)
+{
+    /* (XeImageFileName: \Device\Harddisk0\PartitionN\...\default.xbe; a launch path wants
+     *  the last backslash as ';') */
+    if (!XeImageFileName->Buffer || !XeImageFileName->Length || XeImageFileName->Length >= sizeof LaunchDataPage->Header.szLaunchPath)
+        return 0;
+    if (!LaunchDataPage && !(LaunchDataPage = MmAllocateContiguousMemory(OGX_LAUNCH_PAGE)))
+        return 0;
+    PLAUNCH_DATA_PAGE page = LaunchDataPage;
+    MmPersistContiguousMemory(page, OGX_LAUNCH_PAGE, TRUE);
+    memset(page, 0, OGX_LAUNCH_PAGE);
+    page->Header.dwLaunchDataType = LDT_TITLE;
+    page->Header.dwTitleId = CURRENT_XBE_HEADER->CertificateHeader->TitleID;
+    memcpy(page->Header.szLaunchPath, XeImageFileName->Buffer, XeImageFileName->Length);
+    page->Header.szLaunchPath[XeImageFileName->Length] = 0;
+    char *slash = strrchr(page->Header.szLaunchPath, '\\');
+    if (!slash)
+        return 0;
+    *slash = ';';
+    memcpy(page->LaunchData, k_relaunchTag, sizeof k_relaunchTag);
+    fprintf(stderr, "[ogxbox] starting again: %s\n", page->Header.szLaunchPath);
+    fflush(stderr);
+    flush_stream(stderr);
+    HalReturnToFirmware(HalQuickRebootRoutine);
+    return 0;
+}
+
 void Ogx_WatchdogStart(void)
 {
     HANDLE t = CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
