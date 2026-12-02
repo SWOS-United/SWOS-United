@@ -1,0 +1,19 @@
+/* Original Xbox presenter (src/ogxbox_present.c): the vertices come in screen
+ * pixels already, the texture coordinates in texels. Passed straight through. */
+struct vIn {
+	float4 tex : TEXCOORD;
+	float4 pos : POSITION;
+};
+
+struct vOut {
+	float4 pos  : POSITION;
+	float4 tex0 : TEXCOORD0;
+};
+
+vOut main(vIn I)
+{
+	vOut result;
+	result.pos  = I.pos;
+	result.tex0 = I.tex;
+	return result;
+}

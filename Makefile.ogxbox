@@ -10,8 +10,9 @@
 #  i386-pc-win32 with -march=pentium3, PDCLib as the C library, an SDL2 port on
 #  pbkit, lwIP for the network. No Microsoft XDK is involved.
 #
-#  The game is a flavour of the SDL build, like the Switch: SDL's renderer (no
-#  GPU presenter: the NV2A has no GL), no shader compiler, no netplay (yet).
+#  The game is a flavour of the SDL build, like the Switch: SDL's software
+#  renderer draws at the picture's size, the NV2A scales it to the TV through
+#  pbkit (src/ogxbox_present.c); no netplay (yet).
 #  NOTE: nxdk's target is i386-pc-win32, so _WIN32 is defined -- every
 #  Windows-only path in src/ has to be fenced off with SWOS_OGXBOX_BUILD.
 # ============================================================================
@@ -33,6 +34,10 @@ SRCS += $(LZMA_SRCS)
 # The API client's files fence their HTTPS parts themselves (the account state
 # United's menus read stays).
 SRCS += $(wildcard $(CURDIR)/third_party/swos-api/client/src/*.c)
+
+# The NV2A presenter's shaders (src/ogxbox_present.c): Cg, compiled by nxdk's
+# rules (cgc + vp20compiler / fp20compiler) into .inl files it includes.
+SHADER_OBJS = $(CURDIR)/src/ogxbox_vs.inl $(CURDIR)/src/ogxbox_ps.inl
 
 # The build stamp (include/swos_build.h), as the SDL Makefile makes it.
 BUILD_STAMP_UNUSED := $(shell sh scripts/gen_build_info.sh)

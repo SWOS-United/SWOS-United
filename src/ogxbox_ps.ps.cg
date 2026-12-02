@@ -1,0 +1,9 @@
+/* Original Xbox presenter (src/ogxbox_present.c): the picture's texel. */
+struct vOut {
+	float4 tex0 : TEXCOORD0;
+};
+
+float4 main(vOut I, uniform sampler2D picture) : COLOR
+{
+	return tex2D(picture, I.tex0.xy);
+}

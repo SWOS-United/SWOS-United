@@ -239,3 +239,4 @@ bin/seasons/
 /main.exe
 /main.lib
 /bin-ogxbox/
+/src/ogxbox_*.inl

@@ -124,6 +124,29 @@ extern uint16_t _quitToDos;
 /* ---- SDL state ----------------------------------------------------- */
 static SDL_Window   *s_window;
 static SDL_Renderer *s_renderer;
+#ifdef SWOS_OGXBOX_BUILD
+/* Original Xbox: the frame goes to the TV through the NV2A (src/ogxbox_present.c) --
+ * SDL draws it at the picture's own size, the GPU scales it. Every present below
+ * goes through here; without the presenter, SDL's own. */
+extern int  Ogx_PresentInit(void);
+extern int  Ogx_PresentOn(void);
+extern void Ogx_PresentSmooth(int on);
+extern void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int aspect_h);
+static void ogx_render_present(SDL_Renderer *r)
+{
+    SDL_Surface *s;
+    if (!Ogx_PresentOn() || !(s = SDL_GetWindowSurface(s_window))) {
+        (SDL_RenderPresent)(r);
+        return;
+    }
+    SDL_RenderFlush(r);                 /* (SDL batches its drawing until the present) */
+    /* The Amiga's 336x272 is a 4:3 TV picture; a wider view is wider by as much. */
+    Ogx_Present(s->pixels, s->w, s->h, s->pitch, 4 * s->w, 3 * PLATFORM_SCREEN_W);
+    if (s->w != _screen_width || s->h != _screen_height)    /* (the view changed: from the next frame) */
+        SDL_SetWindowSize(s_window, _screen_width, _screen_height);
+}
+#define SDL_RenderPresent(r) ogx_render_present(r)
+#endif
 /* A small RING of streaming textures. We upload into a DIFFERENT one each frame so
  * we never lock/refill the texture the GPU is still sampling from a recent frame.
  * That per-frame resource contention is what stalls SDL's D3D11 texture-upload
@@ -671,8 +694,11 @@ static void apply_picture_scaling(void)
          * picture_rect does the same) */
 #ifdef SWOS_OGXBOX_BUILD
         /* Original Xbox: 640x480 holds 320x256 only once whole (2x is 512 rows),
-         * which left a small picture in the corner: fill the height instead. */
+         * which left a small picture in the corner: fill the height instead. With
+         * the NV2A presenter the window is the picture's size, and SHARP / SMOOTH
+         * is the GPU's filter. */
         SDL_RenderSetIntegerScale(s_renderer, SDL_FALSE);
+        Ogx_PresentSmooth(s_scaling_smooth);
 #else
         SDL_RenderSetIntegerScale(s_renderer, s_scaling_smooth ? SDL_FALSE : SDL_TRUE);
 #endif
@@ -837,6 +863,11 @@ int Platform_Init(const PlatformInitOptions *opts)
     client_h = 480;
     wflags = SDL_WINDOW_SHOWN;
     gpu_wanted = 0;
+    /* With the NV2A presenter, the picture's own size: SDL never scales, the GPU does. */
+    if (Ogx_PresentInit()) {
+        client_w = _screen_width;
+        client_h = _screen_height;
+    }
 #endif
     int pinned = 0;
     s_pinned_w = s_pinned_h = 0;
@@ -1601,6 +1632,9 @@ void Platform_SetStretchShape(int w, int h)
 void Platform_SetWindowScale(int scale)
 {
     if (!s_window) return;
+#ifdef SWOS_OGXBOX_BUILD
+    return;                         /* (the TV is the window: nothing to scale) */
+#endif
     const int most = Platform_WindowScaleMax();
     s_win_scale_auto = scale <= 0;
     if (scale < 1 || scale > most)      /* (AUTO, or more than the monitor takes) */
