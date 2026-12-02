@@ -710,12 +710,11 @@ void Ogx_WatchdogStart(void)
         CloseHandle(t);
 }
 
-/* The TV mode, from what the dashboard allows (its AV settings):
- *   60 Hz (NTSC, PAL60)  720x480 -- a TV's whole line, not 640x480's narrower one
- *   50 Hz (PAL)          720x576 -- 2 x 272 rows fit (544): whole multiples, sharp pixels
- * 640x480 if the box refuses. The display's shape (4:3, or 16:9 with the dashboard's
- * widescreen) is what the presenter fits the picture to: a 720 wide mode's pixels are
- * not square. */
+/* The TV mode: 640x480 at the dashboard's rate. Not 720x480: pbkit sizes its buffers by the
+ * tile pitch (3072 bytes a row) but draws with the 720 pixels' 2880, and the GPU stopped on
+ * a "zeta buffer limit error" (a tester, 2026-12-02); nxdk's mode table has no 576-line,
+ * 720p or 1080i mode at all. The display's shape (4:3, or 16:9 with the dashboard's
+ * widescreen) is what the presenter fits the picture to. */
 static int s_daW = 4, s_daH = 3;
 
 void Ogx_DisplayAspect(int *w, int *h) { *w = s_daW; *h = s_daH; }
@@ -724,11 +723,7 @@ int Ogx_SetVideoMode(void)
 {
     const DWORD av = XVideoGetEncoderSettings();
     if (av & VIDEO_WIDESCREEN) { s_daW = 16; s_daH = 9; }
-    int ok = XVideoSetMode(720, 480, 32, REFRESH_DEFAULT);
-    if (ok && XVideoGetMode().refresh == 50 && XVideoSetMode(720, 576, 32, 50))
-        ok = 1;
-    if (!ok)
-        ok = XVideoSetMode(640, 480, 32, REFRESH_DEFAULT);
+    const int ok = XVideoSetMode(640, 480, 32, REFRESH_DEFAULT);
     const VIDEO_MODE vm = XVideoGetMode();
     fprintf(stderr, "[ogxbox] dashboard AV settings 0x%08lx:%s%s%s%s%s%s; video mode %dx%d at %d Hz, display %d:%d\n",
             (unsigned long)av, av & VIDEO_MODE_480P ? " 480p" : "", av & VIDEO_MODE_720P ? " 720p" : "",
