@@ -177,6 +177,12 @@ static int32_t match_bench(const TeamFile *t1, const TeamFile *t2, uint8_t *et)
     extern int32_t NetplayLobby_IsOpen(void);   /* (netplay_lobby.c: only in a netplay build) */
 #endif
     *et = 0;
+#ifdef SWOS_SDL_BUILD
+    /* (SWOS_LONG_BENCH_FAKE=<n>: a bench of n without a world's data -- the menu editor's
+     *  pre-match screen with row 17 and its box) */
+    if (getenv("SWOS_LONG_BENCH_FAKE"))
+        return atoi(getenv("SWOS_LONG_BENCH_FAKE"));
+#endif
     /* (netplay plays the game's bench of 5, always: Playa, 2026-11-14 -- the lobby's pre-match
      *  screens, the live match, its resim) */
     if (!world_benches() || _trainingGame || _isNationalSelector || NetplayMatch_Enabled())

@@ -1179,7 +1179,8 @@ void MatchViewEnter(void)
                 const int w = Ogx_View240Width();    /* (426 on a 16:9 TV: 720p's 3x) */
                 const int h = Ogx_View240Height();   /* (270 in 1080i: 4x) */
 #else
-                const int w = 320, h = 240;
+                /* (SWOS_VIEW240_W=426: the Xbox's 16:9 picture, to look at it here) */
+                const int w = getenv("SWOS_VIEW240_W") ? atoi(getenv("SWOS_VIEW240_W")) & ~1 : 320, h = 240;
 #endif
                 s_view240SavedW    = _screen_width;
                 s_view240SavedH    = _screen_height;

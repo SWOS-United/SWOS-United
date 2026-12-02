@@ -1021,16 +1021,28 @@ void DrawMenuItem(MenuEntry *entry)
     uint16_t flags, flagsMask, textY, textX, textColor;
     uint16_t charHeight, entryHeight;
 
-    if (entry->isInvisible)
+#ifdef SWOS_SDL_BUILD
+    /* SWOS_MENU_SHOW_ALL=1 (the menu editor): every entry drawn, the ones hidden in this state too
+     * -- a bench row with nobody on it, row 17 and its box -- so all of them can be laid out. */
+    static int showAll = -1;
+    if (showAll < 0)
+        showAll = getenv("SWOS_MENU_SHOW_ALL") != NULL;
+#else
+    enum { showAll = 0 };
+#endif
+    if (entry->isInvisible && !showAll)
         return;
+    /* (one the game hides: drawn as its JSON has it -- its beforeDraw would fill it from what is
+     *  not there, e.g. a 17th player, and the game halts) */
+    const int hiddenShown = entry->isInvisible;
 
     /* Mark as drawn */
     entry->alreadyDrawn = 1;
 
     /* Call beforeDraw callback — a5 = entry in original asm */
-    if (entry->beforeDraw != 0) {
+    if (entry->beforeDraw != 0 && !hiddenShown) {
         CallMenuOnSelect((void *)entry->beforeDraw, entry);
-        if (entry->isInvisible)
+        if (entry->isInvisible && !showAll)
             return;
     }
 
@@ -1342,7 +1354,7 @@ post_draw_callback:
 #ifdef SWOS_SDL_BUILD
     s_fillGradientDx = 0;               /* (the entry's box is drawn: lines and boxes after are no entry's) */
 #endif
-    if (entry->afterDrawCb != 0) {
+    if (entry->afterDrawCb != 0 && !hiddenShown) {
         CallMenuOnSelect((void *)entry->afterDrawCb, entry);
     }
 }
