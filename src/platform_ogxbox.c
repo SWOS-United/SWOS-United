@@ -14,6 +14,7 @@
 #undef strtod
 #undef strtof
 #undef strtold
+#undef fread
 #include <windows.h>
 #include <direct.h>
 #include <stdlib.h>
@@ -28,6 +29,56 @@ struct ogx_dir {
     char pat[MAX_PATH];
     struct dirent ent;
 };
+
+/* ---- start-up I/O profile: calls and time per kind, logged with every
+ * [startup] step (Ogx_IoReport), to see where a 60x slower start goes. */
+enum { IO_FOPEN, IO_FREAD, IO_STAT, IO_DIR, IO_KINDS };
+static const char *const kIoName[IO_KINDS] = { "fopen", "fread", "stat", "dir" };
+static volatile LONG s_ioCalls[IO_KINDS];
+static volatile LONGLONG s_ioTicks[IO_KINDS];
+static volatile LONGLONG s_ioBytes;
+static LONGLONG s_ioLast[IO_KINDS], s_ioLastCalls[IO_KINDS], s_ioLastBytes;
+
+static LONGLONG io_now(void)
+{
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart;
+}
+
+static void io_add(int kind, LONGLONG t0)
+{
+    InterlockedIncrement(&s_ioCalls[kind]);
+    __atomic_fetch_add(&s_ioTicks[kind], io_now() - t0, __ATOMIC_RELAXED);
+}
+
+void Ogx_IoReport(const char *what)
+{
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    const double ms = 1000.0 / (double)f.QuadPart;
+    char line[256];
+    int n = snprintf(line, sizeof line, "[ogxbox-io] %-16s", what);
+    for (int k = 0; k < IO_KINDS; k++) {
+        const LONGLONG c = s_ioCalls[k], t = s_ioTicks[k];
+        n += snprintf(line + n, sizeof line - (size_t)n, " %s %lld/%.0fms", kIoName[k],
+                      c - s_ioLastCalls[k], (double)(t - s_ioLast[k]) * ms);
+        s_ioLastCalls[k] = c;
+        s_ioLast[k] = t;
+    }
+    snprintf(line + n, sizeof line - (size_t)n, " read %lldKB\n", (s_ioBytes - s_ioLastBytes) / 1024);
+    s_ioLastBytes = s_ioBytes;
+    fputs(line, stderr);
+}
+
+size_t ogx_fread(void *buf, size_t size, size_t n, FILE *f)
+{
+    const LONGLONG t0 = io_now();
+    const size_t got = fread(buf, size, n, f);
+    io_add(IO_FREAD, t0);
+    __atomic_fetch_add(&s_ioBytes, (LONGLONG)(got * size), __ATOMIC_RELAXED);
+    return got;
+}
 
 /* "data/x/" -> "D:\data\x": backslashes, no trailing one (but "D:\"), and
  * a relative path anchored at D:, the XBE's folder -- nxdk has no working
@@ -74,7 +125,10 @@ FILE *ogx_fopen(const char *path, const char *mode)
 {
     char p[MAX_PATH];
     ogx_path_into(p, sizeof p, path);
-    return fopen(p, mode);
+    const LONGLONG t0 = io_now();
+    FILE *f = fopen(p, mode);
+    io_add(IO_FOPEN, t0);
+    return f;
 }
 
 FILE *ogx_freopen(const char *path, const char *mode, FILE *f)
@@ -109,7 +163,9 @@ DIR *opendir(const char *path)
         d->pat[n++] = '\\';
     d->pat[n++] = '*';
     d->pat[n] = 0;
+    const LONGLONG t0 = io_now();
     d->h = FindFirstFileA(d->pat, &d->fd);
+    io_add(IO_DIR, t0);
     if (d->h == INVALID_HANDLE_VALUE) {
         free(d);
         return NULL;
@@ -122,8 +178,13 @@ struct dirent *readdir(DIR *d)
 {
     if (!d)
         return NULL;
-    if (!d->first && !FindNextFileA(d->h, &d->fd))
-        return NULL;
+    if (!d->first) {
+        const LONGLONG t0 = io_now();
+        const BOOL more = FindNextFileA(d->h, &d->fd);
+        io_add(IO_DIR, t0);
+        if (!more)
+            return NULL;
+    }
     d->first = 0;
     strncpy(d->ent.d_name, d->fd.cFileName, sizeof d->ent.d_name - 1);
     d->ent.d_name[sizeof d->ent.d_name - 1] = 0;
@@ -154,7 +215,10 @@ int ogx_stat(const char *path, struct stat *st)
     WIN32_FILE_ATTRIBUTE_DATA a;
     char p[MAX_PATH];
     ogx_path_into(p, sizeof p, path);
-    if (!GetFileAttributesExA(p, GetFileExInfoStandard, &a))
+    const LONGLONG t0 = io_now();
+    const BOOL ok = GetFileAttributesExA(p, GetFileExInfoStandard, &a);
+    io_add(IO_STAT, t0);
+    if (!ok)
         return -1;
     const uint64_t t = ((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
     st->st_mode = (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? (S_IFDIR | 0755) : (S_IFREG | 0644);

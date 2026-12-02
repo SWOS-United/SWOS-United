@@ -840,6 +840,9 @@ int Platform_Init(const PlatformInitOptions *opts)
 #endif
     int pinned = 0;
     s_pinned_w = s_pinned_h = 0;
+#ifdef SWOS_OGXBOX_BUILD
+    pinned = 1;     /* (the post-creation fit below would shrink it to a whole multiple again) */
+#endif
     s_window = SDL_CreateWindow(
         s_title,
         SDL_WINDOWPOS_CENTERED_DISPLAY(screen),

@@ -148,6 +148,10 @@ float  ogx_strtof(const char *s, char **end);
 #define strtod ogx_strtod
 #define strtof ogx_strtof
 #define strtold ogx_strtod
+/* fread counted for the start-up profile (Ogx_IoReport, src/platform_ogxbox.c). */
+size_t ogx_fread(void *buf, size_t size, size_t n, FILE *f);
+#define fread(b, s, n, f) ogx_fread((b), (s), (n), (f))
+void Ogx_IoReport(const char *what);
 /* nxdk's PDCLib types uintptr_t as unsigned long (i386-pc-win32), not
  * __UINTPTR_TYPE__ (unsigned int): take its definition. */
 #include <stdint.h>

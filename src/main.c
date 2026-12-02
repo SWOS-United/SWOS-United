@@ -726,6 +726,9 @@ void Startup_Mark(const char *what)
     const Uint32 now = SDL_GetTicks();
     fprintf(stderr, "[startup] %-16s %5u ms (+%u)\n", what, (unsigned)now, (unsigned)(now - last));
     last = now;
+#ifdef SWOS_OGXBOX_BUILD
+    Ogx_IoReport(what);
+#endif
 }
 
 int main(int argc, char **argv)
