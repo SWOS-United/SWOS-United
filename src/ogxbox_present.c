@@ -23,6 +23,7 @@
 #undef strtof
 #undef strtold
 #undef fread
+#include <windows.h>
 #include <hal/video.h>
 #include <pbkit/pbkit.h>
 #include <xboxkrnl/xboxkrnl.h>
@@ -39,6 +40,36 @@ static uint8_t  *s_tex;                 /* contiguous, write-combined: the GPU r
 static int       s_texW, s_texH, s_texPitch;
 static float    *s_verts;               /* 4 x (x, y, z, w, u, v) */
 static int       s_smooth = 1;
+static DWORD     s_mainThread;          /* (Ogx_PresentInit runs on it) */
+
+/* Once a second, what the presents were ([ogxbox-present], at most 900 lines): how many
+ * came from the main thread and how many from SDL's timer thread (platform_sdl.c's
+ * stand-in render when the main thread has not drawn for 60 ms -- possibly a frame
+ * half drawn), the longest gap between two, and the vertical blanks in that second. */
+static struct { DWORD t0, last, vbl0; int main, worker, maxGap, lines; } s_st;
+
+static void present_stats(void)
+{
+    const DWORD now = GetTickCount();
+    if (s_st.t0 == 0) {
+        s_st.t0 = s_st.last = now;
+        s_st.vbl0 = pb_get_vbl_counter();
+    }
+    if (GetCurrentThreadId() == s_mainThread) s_st.main++;
+    else                                       s_st.worker++;
+    if ((int)(now - s_st.last) > s_st.maxGap) s_st.maxGap = (int)(now - s_st.last);
+    s_st.last = now;
+    if (now - s_st.t0 >= 1000) {
+        const DWORD vbl = pb_get_vbl_counter();
+        if (s_st.lines++ < 900)
+            fprintf(stderr, "[ogxbox-present] %lu ms: %d main + %d timer-thread frames, longest gap %d ms, "
+                            "%lu vblanks\n", (unsigned long)(now - s_st.t0), s_st.main, s_st.worker,
+                    s_st.maxGap, (unsigned long)(vbl - s_st.vbl0));
+        s_st.t0 = now;
+        s_st.vbl0 = vbl;
+        s_st.main = s_st.worker = s_st.maxGap = 0;
+    }
+}
 
 int Ogx_PresentOn(void) { return s_on; }
 
@@ -106,8 +137,12 @@ int Ogx_PresentInit(void)
     }
     load_shaders();
     s_on = 1;
-    fprintf(stderr, "[ogxbox] NV2A presenter on: %lux%lu, triple-buffered, vsync\n",
-            (unsigned long)pb_back_buffer_width(), (unsigned long)pb_back_buffer_height());
+    s_mainThread = GetCurrentThreadId();
+    {
+        const VIDEO_MODE vm = XVideoGetMode();
+        fprintf(stderr, "[ogxbox] NV2A presenter on: %lux%lu at %d Hz, triple-buffered, vsync\n",
+                (unsigned long)pb_back_buffer_width(), (unsigned long)pb_back_buffer_height(), vm.refresh);
+    }
     return 1;
 }
 
@@ -148,6 +183,7 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
 {
     if (!s_on || w <= 0 || h <= 0)
         return;
+    present_stats();
 
     /* The GPU is done with the last frame (its texture and vertices) once idle. */
     while (pb_busy()) {
