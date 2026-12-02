@@ -44,6 +44,7 @@ static int       s_on;
 /* All four at the largest picture (672x272), allocated once. The game draws straight into
  * them (platform_sdl.c, Ogx_NextTexture): the frame is never copied on its way to the GPU. */
 #define TEX_RING 4
+static int       s_texCount = TEX_RING;    /* (two when double-buffered: config_frame_buffers) */
 #define TEX_W    672                    /* (PITCH_VIEW_MAX_WIDTH) */
 #define TEX_H    272                    /* (PLATFORM_SCREEN_H) */
 static uint8_t  *s_texRing[TEX_RING];
@@ -188,6 +189,10 @@ static void config_frame_buffers(void)
     const VIDEO_MODE vm = XVideoGetMode();
     s_fbForPbkit   = vm.width >= 1920;
     s_frameBuffers = s_fbForPbkit ? 2 : 3;
+    /* Double-buffered, two textures are enough: a frame's present waits until the frame
+     * before it is on the screen -- drawn -- so the texture the CPU fills next (that one's
+     * texture before it) is no longer read. Triple-buffered, frames can queue: four. */
+    s_texCount     = s_frameBuffers == 2 ? 2 : TEX_RING;
     pb_ogx_config(s_frameBuffers, !s_fbForPbkit, s_fbForPbkit ? XVideoGetFB() : NULL);
 }
 
@@ -216,7 +221,9 @@ int Ogx_PresentInit(void)
         return 0;
     }
     pb_show_front_screen();
-    s_vertCap = ((int)pb_back_buffer_width() + (int)pb_back_buffer_height() + 2) * 4;
+    /* (one quad, but for sharp's two passes, which need the extra buffer: a quad per row and
+     *  column. At 1080i that was 288 KB for nothing.) */
+    s_vertCap = s_haveExtra ? ((int)pb_back_buffer_width() + (int)pb_back_buffer_height() + 2) * 4 : 4;
     s_verts = MmAllocateContiguousMemoryEx((SIZE_T)s_vertCap * 6 * sizeof(float), 0, OGX_MAXRAM, 0,
                                            PAGE_READWRITE | PAGE_WRITECOMBINE);
     if (!s_verts) {
@@ -254,22 +261,22 @@ static int alloc_ring(void)
     const VIDEO_MODE vm = XVideoGetMode();
     const size_t one = (size_t)s_texPitch * TEX_H;
     uint8_t *fb = s_fbForPbkit ? NULL : XVideoGetFB();
-    const int inFb = fb && (size_t)vm.width * vm.height * (vm.bpp / 8) >= TEX_RING * one;
-    for (int i = 0; i < TEX_RING; i++) {
+    const int inFb = fb && (size_t)vm.width * vm.height * (vm.bpp / 8) >= (size_t)s_texCount * one;
+    for (int i = 0; i < s_texCount; i++) {
         s_texRing[i] = inFb ? fb + i * one
                             : MmAllocateContiguousMemoryEx(one, 0, OGX_MAXRAM, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
         if (!s_texRing[i])
             return 0;
         memset(s_texRing[i], 0, one);
     }
-    fprintf(stderr, "[ogxbox] the picture's four textures: %s\n", inFb ? "in nxdk's unused framebuffer" : "allocated");
+    fprintf(stderr, "[ogxbox] the picture's %d textures: %s\n", s_texCount, inFb ? "in nxdk's unused framebuffer" : "allocated");
     return 1;
 }
 
 /* The ring texture `p` lies in, or -1. */
 static int ring_of(const void *p)
 {
-    for (int i = 0; i < TEX_RING; i++)
+    for (int i = 0; i < s_texCount; i++)
         if ((const uint8_t *)p >= s_texRing[i] && (const uint8_t *)p < s_texRing[i] + (size_t)s_texPitch * TEX_H)
             return i;
     return -1;
@@ -283,7 +290,7 @@ void *Ogx_NextTexture(int *pitch)
     if (!s_on)
         return NULL;
     uint8_t *t = s_texRing[s_texNext];
-    s_texNext = (s_texNext + 1) % TEX_RING;
+    s_texNext = (s_texNext + 1) % s_texCount;
     *pitch = s_texPitch;
     return t;
 }
