@@ -767,6 +767,14 @@ int Ogx_View240Width(void)
     return (240 * s_daW / s_daH) & ~1;
 }
 
+void Ogx_LogMemory(const char *when)
+{
+    MM_STATISTICS ms;
+    ms.Length = sizeof ms;
+    if (NT_SUCCESS(MmQueryStatistics(&ms)))
+        fprintf(stderr, "[ogxbox] memory %s: %lu KB free\n", when, (unsigned long)ms.AvailablePages * 4);
+}
+
 /* 640x480 after all (Ogx_PresentInit, when the presenter does not fit in a bigger mode). */
 int Ogx_VideoFallback480(void)
 {

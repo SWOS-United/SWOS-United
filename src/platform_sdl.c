@@ -174,7 +174,11 @@ static void ogx_render_present(SDL_Renderer *r)
  * separating the CPU's upload target from the GPU's read target keeps the pipeline
  * flowing. Ring depth 4 stays a frame clear of D3D11's default 3-frame latency
  * queue. Harmless on OpenGL (which never stalled). */
+#ifdef SWOS_OGXBOX_BUILD
+#define PLATFORM_TEX_RING 1     /* (SDL's software renderer: no GPU to contend with, and 1.5 MB each) */
+#else
 #define PLATFORM_TEX_RING 4
+#endif
 /* The streaming texture is TALLER than the screen. Rows [0, _screen_height)
  * are the frame; the rows below are a scratch strip carrying the HUD overlay,
  * so the HUD ships to the GPU inside the SAME upload as the world and is then

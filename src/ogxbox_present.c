@@ -48,6 +48,7 @@ static int       s_texNext;
 static int       s_texW, s_texH, s_texPitch;
 static float    *s_verts;               /* 4 x (x, y, z, w, u, v) */
 static int       s_smooth = 1;
+static int       s_haveExtra;           /* pb_extra_buffers(1) was given (Ogx_PresentInit) */
 static DWORD     s_mainThread;          /* (Ogx_PresentInit runs on it) */
 
 /* For the watchdog (platform_ogxbox.c): where a present is, and how many have finished. */
@@ -160,12 +161,18 @@ static int s_vertCap;
 
 int Ogx_PresentInit(void)
 {
-    pb_extra_buffers(1);                /* (sharp's first pass draws into it) */
+    /* The extra buffer is sharp's first pass's (a picture not a whole number of times the
+     * screen). At 640x480 only: at 720p it would cost 3.6 MB the game does not have (the
+     * 240-line picture is a whole 3x there; anything else is drawn smooth). */
+    s_haveExtra = XVideoGetMode().width <= 640;
+    if (s_haveExtra)
+        pb_extra_buffers(1);
     int err = pb_init();
     if (err && XVideoGetMode().width > 640) {
         extern int Ogx_VideoFallback480(void);
         fprintf(stderr, "[ogxbox] pb_init failed (%d) at %dx%d\n", err, XVideoGetMode().width, XVideoGetMode().height);
         if (Ogx_VideoFallback480()) {
+            s_haveExtra = 1;
             pb_extra_buffers(1);
             err = pb_init();
         }
@@ -334,7 +341,7 @@ static void layout(int w, int h, int aspect_w, int aspect_h)
     s_lay.y0 = (sh - s_lay.dh) / 2;
 
     float *v = s_verts;
-    if (s_smooth) {
+    if (s_smooth || (!s_haveExtra && !(s_lay.dw % w == 0 && s_lay.dh % h == 0))) {
         s_lay.mode = LAY_SINGLE_LINEAR;
     } else if (s_lay.dw % w == 0 && s_lay.dh % h == 0) {
         s_lay.mode = LAY_SINGLE_NEAREST;

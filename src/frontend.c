@@ -251,6 +251,9 @@ void FrontEndPreLoopSetup(void)
 
 #ifdef SWOS_SDL_BUILD
     { extern void Startup_Mark(const char *what); Startup_Mark("main menu"); }
+#ifdef SWOS_OGXBOX_BUILD
+    { extern void Ogx_LogMemory(const char *when); Ogx_LogMemory("at the main menu"); }
+#endif
 #endif
     _menuFade = 1;
 }
