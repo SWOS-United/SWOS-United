@@ -350,6 +350,10 @@ void Ogx_PresentShift(int on, float sx, float sy)
 
 unsigned long Ogx_VblCounter(void) { return (unsigned long)pb_get_vbl_counter(); }
 
+/* The rest of this time slice to the other threads (a wait on the VBlank counter: a Sleep(1)
+ * wakes too late to time the blank by). */
+void Ogx_Yield(void) { NtYieldExecution(); }
+
 static void set_attrib(unsigned index, unsigned size, unsigned stride, const void *data)
 {
     uint32_t *p = pb_begin();

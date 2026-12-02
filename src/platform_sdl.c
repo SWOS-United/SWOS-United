@@ -3526,7 +3526,8 @@ extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int
  * subpixel_scroll), in a match, where the picture is one quad (not sharp's two passes). */
 static Uint64        s_ogx_frame_perf;       /* when the game's frame on screen was made */
 static Uint64        s_ogx_work;             /* how long a frame takes from its start to its present
-                                              * (the slowest lately, slowly forgotten) */
+                                              * (the quickest lately, slowly forgotten: the next frame
+                                              * may present that early, and must find the buffer free) */
 static unsigned long s_vbl_last;
 static Uint64        s_vbl_edge, s_vbl_period;
 static struct { uint32_t *at; int x0, y0, x1, y1, px; } s_hudl[4];  /* each HUD layer's last box (to clear) */
@@ -3627,27 +3628,53 @@ static void ogx_hud_layer(uint32_t *hud, int fbpx, int slot)
 }
 
 /* Between two of the game's frames: the frame on the TV again for each refresh that comes before
- * the next one is presented -- its start (`deadline`) and the time a frame takes to its present,
- * less a margin -- each moved for its own refresh. A refresh may be after the deadline: queued
+ * the next one can be presented -- its start (`deadline`) and the quickest a frame has taken to its
+ * present, less a millisecond -- each moved for its own refresh. A refresh may be after the deadline: queued
  * at the vertical blank before it, the game runs meanwhile. */
+static struct { int calls, again, taken, noEdge; Uint32 t0; } s_sa;   /* (once a second: [ogxbox] smooth) */
+
+static void ogx_show_again_stats(void)
+{
+    const Uint32 now = SDL_GetTicks();
+    static int lines;
+    if (!s_sa.t0)
+        s_sa.t0 = now;
+    if (now - s_sa.t0 < 1000)
+        return;
+    if (s_sa.calls && lines++ < 300)
+        fprintf(stderr, "[ogxbox] smooth: %d frames, %d shown again, %d refreshes the next frame takes, "
+                        "%d without a blank before its start; a frame to its present %.1f ms, the TV's %.2f ms\n",
+                s_sa.calls, s_sa.again, s_sa.taken, s_sa.noEdge, 1000.0 * (double)s_ogx_work / (double)s_perf_freq,
+                1000.0 * (double)s_vbl_period / (double)s_perf_freq);
+    memset(&s_sa, 0, sizeof s_sa);
+    s_sa.t0 = now;
+}
+
 static void ogx_show_again(Uint64 deadline)
 {
     extern unsigned long Ogx_VblCounter(void);
-    extern void Ogx_PresentShift(int on, float sx, float sy), Ogx_PresentAgain(void);
-    const Uint64 margin = s_perf_freq * 3 / 1000;
+    extern void Ogx_PresentShift(int on, float sx, float sy), Ogx_PresentAgain(void), Ogx_Yield(void);
+    const Uint64 margin = s_perf_freq / 1000;    /* (the window is 20 - 16.7 ms: a refresh's spare) */
     if (!Ogx_PresentOn() || s_display_hz <= 0 || Platform_ActivePacingFps() >= s_display_hz || !ogx_smooth_on())
         return;
+    ogx_show_again_stats();
+    s_sa.calls++;
     for (int i = 0; i < 4; i++) {
         const unsigned long c0 = Ogx_VblCounter();
         while (Ogx_VblCounter() == c0) {
-            if (SDL_GetPerformanceCounter() + s_perf_freq * 2 / 1000 > deadline)   /* (back by the deadline) */
+            if (SDL_GetPerformanceCounter() + s_perf_freq * 2 / 1000 > deadline) {   /* (back by the deadline) */
+                s_sa.noEdge++;
                 return;
-            SDL_Delay(1);
+            }
+            Ogx_Yield();
         }
         ogx_vbl_poll(1);
         const Uint64 show = s_vbl_edge + s_vbl_period;
-        if (show + margin >= deadline + s_ogx_work)
+        if (show + margin >= deadline + s_ogx_work) {
+            s_sa.taken++;
             return;                     /* (the game's next frame takes that refresh) */
+        }
+        s_sa.again++;
         float sx = 0.0f, sy = 0.0f;
         const int on = ogx_smooth_shift(show, &sx, &sy);
         SDL_LockMutex(s_render_mtx);
@@ -4094,7 +4121,7 @@ int Platform_Present(void)
     if (s_next_frame_perf && s_ogx_frame_perf > s_next_frame_perf &&
         s_ogx_frame_perf - s_next_frame_perf < s_perf_freq / 10) {
         const Uint64 w = s_ogx_frame_perf - s_next_frame_perf;  /* (from its start: the deadline it waited for) */
-        s_ogx_work = w > s_ogx_work ? w : s_ogx_work - (s_ogx_work - w) / 32;
+        s_ogx_work = !s_ogx_work || w < s_ogx_work ? w : s_ogx_work + (w - s_ogx_work) / 32;
     }
 #endif
     /* Stamp first so the async timer callback sees a recent main-thread
