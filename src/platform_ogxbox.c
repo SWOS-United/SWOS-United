@@ -805,6 +805,8 @@ void Ogx_DisplayAspect(int *w, int *h) { *w = s_daW; *h = s_daH; }
 
 /* The whole-times picture's lines (game_loop.c, [video] match_view=320x240): 240 -- 2x in
  * 480, 3x in 720 -- or 270 in 1080i, 4x. */
+int Ogx_VideoHeight(void) { return XVideoGetMode().height; }
+
 int Ogx_View240Height(void)
 {
     return XVideoGetMode().height == 1080 ? 270 : 240;

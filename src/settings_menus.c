@@ -924,8 +924,16 @@ static void fps_change(int32_t dir)
  * the next start: the video mode, pbkit's buffers and the textures are made once. */
 static void resolution_show(char *o, int32_t c)
 {
-    const int r = O()->ogx_resolution;
-    snprintf(o, (size_t)c, "%s", r == 480 ? "480" : r == 720 ? "720P" : r == 1080 ? "1080I" : "AUTO");
+    /* The choice, and in brackets the mode the TV is in now when that is another (a choice
+     * the dashboard does not allow, or one for the next start). */
+    extern int Ogx_VideoHeight(void);
+    const int r = O()->ogx_resolution, now = Ogx_VideoHeight();
+    const char *nowName = now >= 1080 ? "1080I" : now >= 720 ? "720P" : "480";
+    const char *name = r == 480 ? "480" : r == 720 ? "720P" : r == 1080 ? "1080I" : "AUTO";
+    if (r && r == (now >= 1080 ? 1080 : now >= 720 ? 720 : 480))
+        snprintf(o, (size_t)c, "%s", name);
+    else
+        snprintf(o, (size_t)c, "%s (%s)", name, nowName);
 }
 static void resolution_change(int32_t dir)
 {
