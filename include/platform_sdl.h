@@ -76,6 +76,9 @@ typedef struct {
                                               * remainder so scrolling is continuous instead of stepping
                                               * 1,2,1,2 px (default 1). Quantised to whole output pixels,
                                               * so it never blurs. PC-only; see platform_sdl.c. */
+    int                    match_view_240;   /* 1 = matches in a 320x240 picture (the Amiga and XBLA
+                                              * styles; the DOS view keeps its 320x200): 4:3 with square
+                                              * pixels, exactly twice in 640x480. [video] match_view */
     int                    scaling_smooth;   /* 1 = two-pass scaling (default): pre-multiply the frame
                                               * by a whole number with NEAREST, then let the leftover
                                               * fraction resample LINEARLY, so a non-integer fullscreen

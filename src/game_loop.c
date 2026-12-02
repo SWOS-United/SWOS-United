@@ -1146,6 +1146,17 @@ static int s_viewSavedW, s_viewSavedH;
  * stays the one the menus have and is mapped onto that camera (camera.c). */
 static int s_viewXblaPinned;
 
+/* [video] match_view=320x240: a match drawn as a 320x240 picture in the Amiga and XBLA
+ * styles -- 4:3 with square pixels, so exactly twice its size in a 640x480 TV mode (the
+ * original Xbox's). Render-only like the DOS view's widescreen picture: the simulation
+ * keeps its view, and camera.c maps the shorter picture onto that camera. Not online:
+ * there the peers agree what is drawn. The DOS view keeps its own 320x200 (which is also
+ * a whole number of times in 480 lines), because a picture taller than its 200 simulated
+ * lines would show men the simulation does not animate. */
+int _gMatchView240;         /* the option (main.c, VIDEO OPTIONS) */
+int _gView240On;            /* this match is drawn so (camera.c) */
+static int s_view240SavedW, s_view240SavedH;
+
 void MatchViewEnter(void)
 {
     extern int _gDosView;
@@ -1154,6 +1165,22 @@ void MatchViewEnter(void)
             _sim_view_width  = 320;
             _sim_view_height = 256;
             s_viewXblaPinned = 1;
+        }
+        {
+#ifdef SWOS_OGXBOX_BUILD
+            const int online = 0;                       /* (no netplay there yet) */
+#else
+            extern int32_t NetplayLobby_IsOpen(void);
+            const int online = NetplayLobby_IsOpen();
+#endif
+            if (_gMatchView240 && !_gView240On && !online) {
+                s_view240SavedW = _screen_width;
+                s_view240SavedH = _screen_height;
+                _screen_width   = 320;
+                _screen_height  = 240;
+                _gView240On     = 1;
+                Platform_ViewChanged();
+            }
         }
         return;
     }
@@ -1178,6 +1205,12 @@ void MatchViewLeave(void)
         static const char *const k_style[] = { "amiga", "dos", "xbla", "amiga60", "moon" };
         InputLatency_Report(_gGameplayStyle >= 0 && _gGameplayStyle < 5 ? k_style[_gGameplayStyle] : "?",
                             DosGameplay_TargetFps());
+    }
+    if (_gView240On) {
+        _gView240On    = 0;
+        _screen_width  = s_view240SavedW;
+        _screen_height = s_view240SavedH;
+        Platform_ViewChanged();
     }
     if (s_viewXblaPinned) {
         s_viewXblaPinned = 0;

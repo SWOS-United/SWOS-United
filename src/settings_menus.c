@@ -919,13 +919,29 @@ static void fps_change(int32_t dir)
     save();
 }
 
+/* MATCH VIEW: [video] match_view (game_loop.c MatchViewEnter); from the next kick-off. */
+static void matchview_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->match_view_240 ? "320X240" : "STYLE"); }
+static void matchview_change(int32_t dir)
+{
+    extern int _gMatchView240;
+    (void)dir;
+    O()->match_view_240 = !O()->match_view_240;
+    _gMatchView240 = O()->match_view_240;
+    note(O()->match_view_240 ? "MATCHES 320X240, 2X IN 640X480 (NOT DOS VIEW)" : "MATCHES AS THE GAMEPLAY STYLE DRAWS THEM");
+    save();
+}
+
 static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' section, below) */
 static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
     { "MONITOR",            monitor_show,  monitor_change },
     { "WINDOW MODE",        winmode_show,  winmode_change },
     { "WINDOW SCALE",       scale_show,    scale_change },
+#ifdef SWOS_OGXBOX_BUILD
+    { "MATCH VIEW",         matchview_show, matchview_change },  /* (a TV: no window to centre) */
+#else
     { "AUTO CENTERING",     centre_show,   centre_change },
+#endif
     { "PICTURE SHAPE",      shape_show,    shape_change },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change },

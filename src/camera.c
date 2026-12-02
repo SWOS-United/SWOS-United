@@ -81,6 +81,16 @@ static int xblaPictureCamera16(int axis, int32_t *camera)
     return 1;
 }
 
+/* The 320x240 match picture (game_loop.c, [video] match_view) is SMALLER than the view
+ * its camera aims for: shown 1:1 it would hold the ball 8 px right of and 16 px below its
+ * middle, and never show the pitch's right and bottom edges. So it is scaled like a
+ * larger one: it reaches each edge of the pitch exactly when the camera does. */
+extern int _gView240On;
+static int view240Scaled(int32_t size, int32_t picture)
+{
+    return _gView240On && size == picture;
+}
+
 static int32_t viewOriginX16(int32_t width)
 {
     int32_t pan = 0x2A0 - SCREEN_WIDTH;                /* 336 — the sim range */
@@ -90,7 +100,8 @@ static int32_t viewOriginX16(int32_t width)
     (void)xblaPictureCamera16(0, &cam);                /* (its own camera, 336 wide as the Amiga's) */
 
     if (max <= 0)   return 0;                          /* whole pitch visible */
-    if (max >= pan) return cam;                        /* 336 wide: identity */
+    if (max >= pan && !(max > pan && view240Scaled(width, _screen_width)))
+        return cam;                                    /* 336 wide: identity */
 
     int32_t x = (int32_t)(((int64_t)cam * max) / pan);
     if (x < 0) x = 0;
@@ -126,7 +137,8 @@ static int32_t viewOriginY16(int32_t height)
     if (xblaPictureCamera16(1, &cam))
         pan = 880 - 272;                                /* its own camera, 272 high as the Amiga's */
     if (max <= 0)   return 0;
-    if (max >= pan) return cam;                         /* not taller: identity */
+    if (max >= pan && !(max > pan && view240Scaled(height, _screen_height)))
+        return cam;                                     /* not taller: identity */
 
     int32_t y = (int32_t)(((int64_t)cam * max) / pan);
     if (y < 0) y = 0;
@@ -152,7 +164,7 @@ int16_t Render_SimCameraYFromRender(int16_t renderY)
     int32_t max = 880 - _screen_height;
     int32_t y;
     if (max <= 0)        y = 0;
-    else if (max >= pan) y = renderY;
+    else if (max >= pan && !(max > pan && _gView240On)) y = renderY;
     else                 y = ((int32_t)renderY * pan + max / 2) / max;
     if (y < 0) y = 0;
     else if (y > pan) y = pan;

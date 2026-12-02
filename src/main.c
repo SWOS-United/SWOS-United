@@ -2090,6 +2090,7 @@ int main(int argc, char **argv)
          * is exactly what it did when this was set at startup. The view changes
          * at kick-off and changes back after (game_loop.c). */
         { extern int _gDosView; _gDosView = dosView; }
+        { extern int _gMatchView240; _gMatchView240 = opts.match_view_240; }
         if (dosView)
             ;   /* reported below, once the display shape is known */
         if (opts.view_style == VIEW_STYLE_AMIGA && opts.dos_gameplay == GAMEPLAY_DOS)

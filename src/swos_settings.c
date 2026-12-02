@@ -238,6 +238,8 @@ static int handler(void *user, const char *section,
             int n = atoi(value); if (n >= 0 && n <= 100) opts->crt_vignette = n;
         } else if (eqi(name, "crt_corners")) {
             int n = atoi(value); if (n >= 0 && n <= 100) opts->crt_corners = n;
+        } else if (eqi(name, "match_view")) {
+            opts->match_view_240 = eqi(value, "320x240");
         } else if (eqi(name, "scaling")) {
             if      (eqi(value, "smooth")) opts->scaling_smooth = 1;
             else if (eqi(value, "sharp"))  opts->scaling_smooth = 0;
@@ -699,6 +701,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: accel (the GPU presenter, else SDL's) | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "video",  "match_view", "; match_view: style | 320x240. style: the picture the gameplay style draws (Amiga 336x272, DOS 320x200).\n"
+        "; 320x240: a match is a 320x240 picture -- 4:3, exactly twice in 640x480 (the DOS view keeps 320x200)", opts->match_view_240 ? "320x240" : "style" };
     SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"
         "; square and as big as the next -- a window or screen it does not fill leaves a border.\n"
         "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft", opts->scaling_smooth ? "smooth" : "sharp" };
