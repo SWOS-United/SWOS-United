@@ -118,7 +118,14 @@ extern volatile uint16_t _keyCount;
  * hold did not fire -- so Start pauses as it did, one tap's length later. */
 #define PAD_HOLD_MS 700
 static const struct { int button; uint8_t tap, hold; const char *what; } k_padKeys[] = {
+#ifdef SWOS_OGXBOX_BUILD
+    /* Original Xbox (the tester's choice): Start is ESC, leaving the match on a press;
+     * pause goes to WHITE, which nxdk's driver reports as the left shoulder. */
+    { SDL_CONTROLLER_BUTTON_START,      0x45, 0,    "ESC quit the match"                },
+    { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 0x19, 0,  "P   pause (white)"                 },
+#else
     { SDL_CONTROLLER_BUTTON_START,      0x19, 0x45, "P   pause; hold: ESC quit the match" },
+#endif
     { SDL_CONTROLLER_BUTTON_BACK,       0x21, 0,    "S   statistics"                   },
     { SDL_CONTROLLER_BUTTON_Y,          0x13, 0,    "R   instant replay"               },
     { SDL_CONTROLLER_BUTTON_X,          0x25, 0,    "H   replay after the match"       },
