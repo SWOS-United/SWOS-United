@@ -822,10 +822,21 @@ static void present_draw(void)
             set_texture(s_atlasTex[s_figAtlas], TEX_W, OGX_ATLAS_H, s_texPitch, 0);
             draw_quads(8, 4 * nfig);
         }
-        if (hud) {
+        if (hud) {                      /* (with its alpha, premultiplied: the overlays' see-through
+                                         *  parts -- the result's band -- blended over the picture) */
+            p = pb_begin();
+            p = pb_push1(p, NV097_SET_ALPHA_TEST_ENABLE, 0);
+            p = pb_push1(p, NV097_SET_BLEND_FUNC_SFACTOR, NV097_SET_BLEND_FUNC_SFACTOR_V_ONE);
+            p = pb_push1(p, NV097_SET_BLEND_FUNC_DFACTOR, NV097_SET_BLEND_FUNC_DFACTOR_V_ONE_MINUS_SRC_ALPHA);
+            p = pb_push1(p, NV097_SET_BLEND_EQUATION, NV097_SET_BLEND_EQUATION_V_FUNC_ADD);
+            p = pb_push1(p, NV097_SET_BLEND_ENABLE, 1);
+            pb_end(p);
             set_texture(s_hudTex + (size_t)(r > 0 ? r : 0) * s_texPitch * TEX_H, TEX_W, TEX_H, s_texPitch,
                         s_lay.mode == LAY_SINGLE_LINEAR);
             draw_quads(4, 4);
+            p = pb_begin();
+            p = pb_push1(p, NV097_SET_BLEND_ENABLE, 0);
+            pb_end(p);
         }
         if (nfig || hud) {
             p = pb_begin();

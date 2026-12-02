@@ -376,8 +376,10 @@ static struct {
         int32_t  prevX, prevY;          /* its place the frame before */
         int      moved;                 /* it was there the frame before */
         int      kind;                  /* a replay's: its image + 1 (Platform_SpriteCellKind), 0 none */
+        int      pk;                    /* the last frame's it is paired with (prev[]), -1 none */
+        float    fx, fy, vx, vy;        /* a replay's: its place and way smoothed (ogx_figures_prepare) */
     } s[kAtlasSprites];
-    struct { const void *id; int32_t x, y; int w, h, kind; } prev[kAtlasSprites];
+    struct { const void *id; int32_t x, y; int w, h, kind; float fx, fy, vx, vy; } prev[kAtlasSprites];
     int       paired;                   /* a replay's figures (no id) have been paired with the last frame's */
     int       undoX, undoY, undoH, undoCount;   /* the atlas before the last cell (Platform_SpriteCellUndo) */
 } s_atlas;
@@ -425,8 +427,10 @@ uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t
         s_atlas.s[i].drawnY = drawnY;
         s_atlas.s[i].moved = 0;
         s_atlas.s[i].kind = 0;
+        s_atlas.s[i].pk = -1;
         for (int k = 0; id && k < s_atlas.prevCount; k++)
             if (s_atlas.prev[k].id == id) {
+                s_atlas.s[i].pk = k;
                 s_atlas.s[i].prevX = s_atlas.prev[k].x;
                 s_atlas.s[i].prevY = s_atlas.prev[k].y;
                 s_atlas.s[i].moved = 1;
@@ -480,6 +484,8 @@ void Platform_SpriteAtlasReset(void)
             s_atlas.prev[i].w = s_atlas.s[i].w;
             s_atlas.prev[i].h = s_atlas.s[i].h;
             s_atlas.prev[i].kind = s_atlas.s[i].kind;
+            s_atlas.prev[i].fx = s_atlas.s[i].fx; s_atlas.prev[i].fy = s_atlas.s[i].fy;
+            s_atlas.prev[i].vx = s_atlas.s[i].vx; s_atlas.prev[i].vy = s_atlas.s[i].vy;
         }
         s_atlas.prevCount = s_atlas.count;
         s_atlas.prevStamp = s_atlas.stamp;
@@ -572,6 +578,7 @@ static void sprite_atlas_pair(void)
         if (s_atlas.s[i].moved || usedPrev[k])
             continue;
         usedPrev[k] = 1;
+        s_atlas.s[i].pk = k;
         s_atlas.s[i].prevX = s_atlas.prev[k].x;
         s_atlas.s[i].prevY = s_atlas.prev[k].y;
         s_atlas.s[i].moved = 1;
@@ -3810,15 +3817,34 @@ static int       s_directPitch;
 
 /* The overlays' parts that stay where they are while the picture moves (smooth motion on the
  * Xbox: ogxbox_present.c's pins), in the frame's pixels; collected while they are drawn. */
-static int16_t s_pinRects[4 * 4];
+enum { kPins = 8 };
+static int16_t s_pinRects[4 * kPins];
+static uint8_t s_pinOpaque[kPins];
 static int     s_pinN;
-void Platform_PinRect(int x, int y, int w, int h)
+static int     s_directIsLayer;         /* s_directFrame is the HUD's layer (premultiplied ARGB) */
+static void pin_rect(int x, int y, int w, int h, int opaque)
 {
-    if (s_pinN < 4 && w > 0 && h > 0) {
+    if (s_pinN < kPins && w > 0 && h > 0) {
         s_pinRects[4 * s_pinN] = (int16_t)x; s_pinRects[4 * s_pinN + 1] = (int16_t)y;
         s_pinRects[4 * s_pinN + 2] = (int16_t)w; s_pinRects[4 * s_pinN + 3] = (int16_t)h;
+        s_pinOpaque[s_pinN] = (uint8_t)opaque;
         s_pinN++;
     }
+}
+/* SDL drew it (opaque, its pixels without alpha: made opaque in the layer) */
+void Platform_PinRect(int x, int y, int w, int h) { pin_rect(x, y, w, h, 1); }
+/* written into Platform_OverlayLayer with its alpha (kept as it is) */
+void Platform_LayerRect(int x, int y, int w, int h) { pin_rect(x, y, w, h, 0); }
+
+/* Where an overlay with see-through parts goes with its alpha, premultiplied (the colour times
+ * the alpha), when it does not go into the frame: the Xbox's HUD layer, shown over the moving
+ * picture with its alpha. NULL: into the frame (Gfx), as ever. The frame's pixels, its pitch. */
+uint32_t *Platform_OverlayLayer(int *pitch_px)
+{
+    if (!s_directIsLayer || !s_directFrame)
+        return NULL;
+    *pitch_px = s_directPitch;
+    return s_directFrame;
 }
 
 uint32_t *Platform_DirectFrame(int *pitch_px)
@@ -3849,6 +3875,7 @@ static struct {
     unsigned long present_n;            /* the blank counter at the game frame's queued swap */
     long          serial;               /* the presenter's count of frames then */
     int32_t       cx, cy, px, py;       /* its camera and the one before (Render_ScrollMotion) */
+    int32_t       ex, ey;               /* a replay's smoothed camera less the drawn one */
     int           motion;               /* (the camera known) */
     Uint64        t_frame, dur;              /* when the frame was made */
     int           atlas, nfig;          /* its figures: the atlas texture (-1: none), how many */
@@ -3930,8 +3957,8 @@ static int ogx_smooth_on(void)
 
 /* The shift of a present on the TV at `t_show`, in the frame's pixels: from the frame's camera
  * (cx, cy), the one before it (px, py) and when it was made (t_frame). */
-static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, Uint64 t_frame, Uint64 dur, Uint64 t_show,
-                        float *sx, float *sy)
+static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, int32_t ex, int32_t ey,
+                        Uint64 t_frame, Uint64 dur, Uint64 t_show, float *sx, float *sy)
 {
     double dx, dy, a = 1.0;
     dx = (double)(cx - px) / 65536.0;
@@ -3946,8 +3973,9 @@ static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, Uint64 t
             (dur ? (double)dur : (double)s_perf_freq / (double)Platform_ActivePacingFps());
         a = a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     }
-    *sx = (float)((double)((uint32_t)cx & 0xFFFFu) / 65536.0 - (1.0 - a) * dx);
-    *sy = (float)((double)((uint32_t)cy & 0xFFFFu) / 65536.0 - (1.0 - a) * dy);
+    /* (ex, ey: how far a replay's smoothed camera is from the one the frame is drawn at) */
+    *sx = (float)((double)(((uint32_t)(cx - ex) & 0xFFFFu) + ex) / 65536.0 - (1.0 - a) * dx);
+    *sy = (float)((double)(((uint32_t)(cy - ey) & 0xFFFFu) + ey) / 65536.0 - (1.0 - a) * dy);
     return 1;
 }
 
@@ -4089,6 +4117,10 @@ static void ogx_figures_into_frame(int over)
 static int ogx_figures_prepare(void)
 {
     extern uint32_t *Ogx_AtlasTarget(int i, int *pitchPx);
+    static uint32_t preparedSerial;
+    static int prepared;
+    if (prepared && preparedSerial == s_atlas.serial)
+        return 1;                       /* (the same frame presented again: a replay's slow motion) */
     const int ai = !s_atlas_tex_i;
     int pitch = 0;
     uint32_t *tex = Ogx_AtlasTarget(ai, &pitch);
@@ -4113,6 +4145,8 @@ static int ogx_figures_prepare(void)
     s_atlas_tex_rows[ai] = rows;
     s_atlas_tex_i = ai;
     sprite_atlas_pair();
+    prepared = 1;
+    preparedSerial = s_atlas.serial;
     {
         const int moving = s_atlas.prevStamp && s_atlas.stamp - s_atlas.prevStamp <= 100;
         int n = 0;
@@ -4122,14 +4156,37 @@ static int ogx_figures_prepare(void)
                          dy = (double)(s_atlas.s[i].worldY - s_atlas.s[i].prevY) / 65536.0;
             f->cx = (int16_t)s_atlas.s[i].cx; f->cy = (int16_t)s_atlas.s[i].cy;
             f->w = (int16_t)s_atlas.s[i].w;   f->h = (int16_t)s_atlas.s[i].h;
-            f->bx = (float)((double)s_atlas.s[i].x + ((double)s_atlas.s[i].worldX / 65536.0 - s_atlas.s[i].drawnX));
-            f->by = (float)((double)s_atlas.s[i].y + ((double)s_atlas.s[i].worldY / 65536.0 - s_atlas.s[i].drawnY));
-            if (moving && s_atlas.s[i].moved && dx <= 24.0 && dx >= -24.0 && dy <= 24.0 && dy >= -24.0) {
-                f->dx = (float)dx;
-                f->dy = (float)dy;
+            const float wx = (float)((double)s_atlas.s[i].worldX / 65536.0), wy = (float)((double)s_atlas.s[i].worldY / 65536.0);
+            const int way = moving && s_atlas.s[i].moved && dx <= 24.0 && dx >= -24.0 && dy <= 24.0 && dy >= -24.0;
+            const int pk = s_atlas.s[i].pk;
+            /* A replay's places are whole pixels (the camera's too): steps of 1, 2, 1, 2 for a
+             * steady 1.5 -- moved from one to the next each refresh, the figure lurched. Its place
+             * and way smoothed (an alpha-beta filter: predicted from the last, a part of what it
+             * missed by taken in), and moved along that; a jump starts it again. The match's places
+             * have their fractions: as they are. */
+            if (!s_atlas.s[i].id && way && pk >= 0) {
+                const float pfx = s_atlas.prev[pk].fx, pfy = s_atlas.prev[pk].fy;
+                const float ex = wx - (pfx + s_atlas.prev[pk].vx), ey = wy - (pfy + s_atlas.prev[pk].vy);
+                if (ex > 3.0f || ex < -3.0f || ey > 3.0f || ey < -3.0f) {
+                    s_atlas.s[i].fx = wx; s_atlas.s[i].fy = wy;
+                    s_atlas.s[i].vx = (float)dx; s_atlas.s[i].vy = (float)dy;
+                } else {
+                    s_atlas.s[i].fx = pfx + s_atlas.prev[pk].vx + 0.4f * ex;
+                    s_atlas.s[i].fy = pfy + s_atlas.prev[pk].vy + 0.4f * ey;
+                    s_atlas.s[i].vx = s_atlas.prev[pk].vx + 0.12f * ex;
+                    s_atlas.s[i].vy = s_atlas.prev[pk].vy + 0.12f * ey;
+                }
+                f->dx = s_atlas.s[i].fx - pfx;
+                f->dy = s_atlas.s[i].fy - pfy;
             } else {
-                f->dx = f->dy = 0.0f;
+                s_atlas.s[i].fx = wx; s_atlas.s[i].fy = wy;
+                s_atlas.s[i].vx = way ? (float)dx : 0.0f;
+                s_atlas.s[i].vy = way ? (float)dy : 0.0f;
+                f->dx = way ? (float)dx : 0.0f;
+                f->dy = way ? (float)dy : 0.0f;
             }
+            f->bx = (float)((double)s_atlas.s[i].x + (s_atlas.s[i].fx - s_atlas.s[i].drawnX));
+            f->by = (float)((double)s_atlas.s[i].y + (s_atlas.s[i].fy - s_atlas.s[i].drawnY));
         }
         s_figway_n = n;
         s_figway_atlas = ai;
@@ -4215,7 +4272,7 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         float sx = 0.0f, sy = 0.0f;
         int on = 0;
         if (snap->mode == 2)
-            on = ogx_shift_of(snap->cx, snap->cy, snap->px, snap->py, snap->t_frame, snap->dur, next, &sx, &sy);
+            on = ogx_shift_of(snap->cx, snap->cy, snap->px, snap->py, snap->ex, snap->ey, snap->t_frame, snap->dur, next, &sx, &sy);
         else if (snap->mode == 1) {     /* (SMOOTH SCROLLING without smooth motion: the remainder alone) */
             sx = (float)((uint32_t)snap->cx & 0xFFFFu) / 65536.0f;
             sy = (float)((uint32_t)snap->cy & 0xFFFFu) / 65536.0f;
@@ -4296,7 +4353,7 @@ static void render_frame_ogx(void)
 {
     SDL_LockMutex(s_render_mtx);
     const Uint64 rf_start = SDL_GetPerformanceCounter();
-    struct { int32_t cx, cy, px, py; int motion; } cam = {0};
+    struct { int32_t cx, cy, px, py, ex, ey; int motion; } cam = {0};
     s_rf_start = (uint32_t)rf_start;    /* (smooth motion's thread: the game presenting) */
     s_rf_busy = 1;
     Perf_Begin(PERF_PRESENT);
@@ -4359,10 +4416,42 @@ static void render_frame_ogx(void)
             }
             Ogx_PresentHud(1);
             cam.motion = Render_ScrollMotion(&cam.cx, &cam.cy, &cam.px, &cam.py);
+            {   /* A replay's camera is in whole pixels as its figures are (ogx_figures_prepare):
+                 * smoothed as they are, once a frame -- not again when the same frame is presented
+                 * again (slow motion); the picture moved by how far it is from the drawn one. */
+                extern uint16_t _replayState;
+                extern volatile uint16_t _playHighlightFlag;
+                static double fx, fy, vx, vy;
+                static int fon;
+                static uint32_t fserial;
+                const int rep = _replayState || _playHighlightFlag;
+                if (!rep || !cam.motion) {
+                    fon = 0;
+                } else {
+                    const double wx = cam.cx / 65536.0, wy = cam.cy / 65536.0;
+                    double pfx = fx, pfy = fy;
+                    if (!fon || fserial != s_atlas.serial) {
+                        const double ex = wx - (fx + vx), ey = wy - (fy + vy);
+                        if (!fon || ex > 3.0 || ex < -3.0 || ey > 3.0 || ey < -3.0) {
+                            pfx = cam.px / 65536.0; pfy = cam.py / 65536.0;
+                            fx = wx; fy = wy; vx = wx - pfx; vy = wy - pfy;
+                        } else {
+                            fx = pfx + vx + 0.4 * ex; fy = pfy + vy + 0.4 * ey;
+                            vx += 0.12 * ex;          vy += 0.12 * ey;
+                        }
+                        fon = 1;
+                        fserial = s_atlas.serial;
+                        cam.px = (int32_t)(pfx * 65536.0); cam.py = (int32_t)(pfy * 65536.0);
+                        const int32_t ncx = (int32_t)(fx * 65536.0), ncy = (int32_t)(fy * 65536.0);
+                        cam.ex = ncx - cam.cx; cam.ey = ncy - cam.cy;
+                        cam.cx = ncx; cam.cy = ncy;
+                    }
+                }
+            }
             {
                 const Uint64 show = ogx_next_vbl();
                 if (s_smooth_motion)
-                    Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py,
+                    Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py, cam.ex, cam.ey,
                                                                 s_ogx_frame_perf, s_ogx_frame_dur, show, &sx, &sy), sx, sy);
                 else {          /* (SMOOTH SCROLLING alone: the camera's remainder below a pixel, as on a PC) */
                     sx = (float)((uint32_t)cam.cx & 0xFFFFu) / 65536.0f;
@@ -4414,8 +4503,10 @@ static void render_frame_ogx(void)
         if (ws) {
             ws->pixels = hud;
             s_directFrame = hud;
+            s_directIsLayer = 1;
         }
         draw_overlays();
+        s_directIsLayer = 0;
         if (ws) {
             SDL_RenderFlush(s_renderer);
             ws->pixels = keep;
@@ -4429,7 +4520,7 @@ static void render_frame_ogx(void)
                 if (y1 > _screen_height) y1 = _screen_height;
                 if (x1 <= x0 || y1 <= y0)
                     continue;
-                for (int y = y0; y < y1; y++)
+                for (int y = y0; y < y1 && s_pinOpaque[i]; y++)
                     for (int x = x0; x < x1; x++)
                         hud[(size_t)y * fbpx + x] |= 0xFF000000u;
                 if (!s_hudl[slot].at) {
@@ -4459,12 +4550,28 @@ static void render_frame_ogx(void)
         extern void Ogx_PresentDefer(int on);
         const int ni = !s_snapi;
         const int defer = s_smooth_live && s_smooth_thread;
+        extern uint16_t _replayState;
+        extern volatile uint16_t _playHighlightFlag;
+        static uint32_t pubAtlas;
+        static Uint64 lastNewT;
+        /* (a replay's frame presented again -- slow motion's extra ticks: its way goes on, not
+         *  from its start again; a frame's way as long as the one before stood) */
+        const int again = (_replayState || _playHighlightFlag) && hud && figs_gpu && s_atlas.serial == pubAtlas &&
+                          s_snapb[s_snapi].serial;
+        if (again) {
+            s_snapb[ni] = s_snapb[s_snapi];
+        } else {
+        const Uint64 one = s_perf_freq / (Uint64)(Platform_ActivePacingFps() > 0 ? Platform_ActivePacingFps() : 50);
+        const Uint64 stood = s_ogx_frame_perf - lastNewT;
+        lastNewT = s_ogx_frame_perf;
+        pubAtlas = hud && figs_gpu ? s_atlas.serial : 0;
         s_snapb[ni].mode = !hud || !cam.motion ? 0 : s_smooth_motion ? 2 : 1;
         s_snapb[ni].serial = Ogx_PresentSerial() + 1;
         s_snapb[ni].cx = cam.cx; s_snapb[ni].cy = cam.cy; s_snapb[ni].px = cam.px; s_snapb[ni].py = cam.py;
         s_snapb[ni].motion = cam.motion;
+        s_snapb[ni].ex = cam.ex; s_snapb[ni].ey = cam.ey;
         s_snapb[ni].t_frame = s_ogx_frame_perf;
-        s_snapb[ni].dur = s_ogx_frame_dur;
+        s_snapb[ni].dur = stood > one + one / 4 && stood < one * 4 + one / 2 ? stood : one;
         s_snapb[ni].atlas = hud && figs_gpu ? s_figway_atlas : -1;
         s_snapb[ni].nfig = hud && figs_gpu ? s_figway_n : 0;
         for (int i = 0; i < s_snapb[ni].nfig; i++) {
@@ -4473,6 +4580,8 @@ static void render_frame_ogx(void)
             s_snapb[ni].fig[i].bx = s_figway[i].bx; s_snapb[ni].fig[i].by = s_figway[i].by;
             s_snapb[ni].fig[i].dx = s_figway[i].dx; s_snapb[ni].fig[i].dy = s_figway[i].dy;
         }
+        }
+        s_snapb[ni].serial = Ogx_PresentSerial() + 1;
         {   /* (a replay's first frames, one line each: what its smooth motion is made from) */
             extern uint16_t _replayState;
             extern volatile uint16_t _playHighlightFlag;
@@ -4520,6 +4629,8 @@ static void render_frame_ogx(void)
 #endif
 
 #ifndef SWOS_OGXBOX_BUILD
+uint32_t *Platform_OverlayLayer(int *pitch_px) { (void)pitch_px; return NULL; }   /* (overlays: into the frame) */
+void Platform_LayerRect(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 uint32_t *Platform_DirectFrame(int *pitch_px)       /* (the frame is never drawn in place here) */
 {
     if (pitch_px)

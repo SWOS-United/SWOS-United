@@ -287,6 +287,35 @@ static void frame_under(void)
     s_dirty |= draw_kits();
     if (!s_dirty)
         return;
+    {   /* The Xbox with the picture moving under the HUD (smooth motion): into the HUD's layer, with
+         * its alpha, under what is there -- the band is only where the HUD's text is not, the kits
+         * are opaque -- so it stays where the HUD is, as a PC draws it over the presented picture. */
+        extern uint32_t *Platform_OverlayLayer(int *pitch_px);
+        extern void Platform_LayerRect(int x, int y, int w, int h);
+        int lp = 0;
+        uint32_t *L = Platform_OverlayLayer(&lp);
+        if (L) {
+            int32_t bx0 = s_layerW, by0 = s_layerH, bx1 = 0, by1 = 0;
+            for (int32_t y = 0; y < s_layerH; y++) {
+                const uint32_t *src = s_layer + (size_t)y * s_layerW;
+                uint32_t *dst = L + (size_t)y * lp;
+                for (int32_t x = 0; x < s_layerW; x++) {
+                    const uint32_t v = src[x], a = v >> 24;
+                    if (!a)
+                        continue;
+                    dst[x] = a == 255 ? v : (a << 24) | ((((v >> 16) & 0xFF) * a / 255) << 16) |
+                                            ((((v >> 8) & 0xFF) * a / 255) << 8) | ((v & 0xFF) * a / 255);
+                    if (x < bx0) bx0 = x;
+                    if (x >= bx1) bx1 = x + 1;
+                    if (y < by0) by0 = y;
+                    by1 = y + 1;
+                }
+            }
+            if (bx1 > bx0)
+                Platform_LayerRect(bx0, by0, bx1 - bx0, by1 - by0);
+            return;
+        }
+    }
     if (!s_tex || s_texW != s_layerW || s_texH != s_layerH) {
         if (s_tex)
             Gfx_DestroyTexture(s_tex);
