@@ -729,7 +729,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
                      opts->ogx_screen[m][2], opts->ogx_screen[m][3]);
             SETTING(n) = (IniEntry){ "video", key[m], m ? NULL :
                 "; xbox_screen_<mode>: left,top,right,bottom -- TV pixels the TV hides at each edge in that mode\n"
-                "; (VIDEO OPTIONS' SCREEN LEFT / SCREEN RIGHT). The picture moves into the rest, never stretched", val[m] };
+                "; (VIDEO OPTIONS' SCREEN POSITION: fire, d-pad, fire). The picture moves into the rest, never stretched", val[m] };
         }
     }
 #endif

@@ -83,7 +83,7 @@ typedef struct {
                                               * top, right, bottom -- per mode (480, 720p, 1080i).
                                               * The picture moves into what is left and, whole times
                                               * as ever, gets as much narrower: never stretched.
-                                              * [video] xbox_screen_<mode>; VIDEO OPTIONS' SCREEN rows */
+                                              * [video] xbox_screen_<mode>; VIDEO OPTIONS' SCREEN POSITION */
     int                    match_view_240;   /* 1 = matches in a 320x240 picture (the Amiga and XBLA
                                               * styles; the DOS view keeps its 320x200): 4:3 with square
                                               * pixels, exactly twice in 640x480. [video] match_view */

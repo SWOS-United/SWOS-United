@@ -880,7 +880,7 @@ int Ogx_ScreenModeIndex(void) { return mode_index(); }
 
 static int base240(void) { return XVideoGetMode().height == 1080 ? 270 : 240; }
 
-/* Its multiple: 2 in 480, 3 in 720p, 4 in 1080i (the SCREEN rows step by it). */
+/* Its multiple: 2 in 480, 3 in 720p, 4 in 1080i (SCREEN POSITION steps by it). */
 int Ogx_View240Multiple(void) { return XVideoGetMode().height / base240(); }
 
 /* The room on a sw x sh back buffer. */
