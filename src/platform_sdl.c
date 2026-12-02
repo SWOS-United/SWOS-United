@@ -3538,6 +3538,8 @@ static struct {
 static SDL_SpinLock     s_vbl_lock;     /* (the blank clock and s_snap: the thread reads) */
 static volatile int     s_smooth_live;  /* the game's say: smooth motion on, frames slower than the TV */
 static volatile int     s_sa_again, s_sa_late, s_sa_busy, s_sa_newer, s_sa_blanks, s_sa_raced;
+static char             s_tr[2][160];   /* a trace a blank: frames queued since the last, the thread's say */
+static volatile int     s_trw, s_trn;   /* (the half being written, its length) */
 static Uint64           s_rf_start;     /* the game's render_frame_ogx: when it began (0: not in it) */
 static Uint64           s_rf_dur;       /* and how long it takes to the queued swap (an average) */
 static SDL_Thread      *s_smooth_thread;
@@ -3657,6 +3659,13 @@ static void ogx_hud_layer(uint32_t *hud, int fbpx, int slot)
  * ~1.5 ms before the blank. The frame's camera and time are a copy taken at its present (the
  * game makes the next one meanwhile). */
 
+static void ogx_tr(char c)
+{
+    char *t = s_tr[s_trw];
+    if (s_trn < (int)sizeof s_tr[0] - 1)
+        t[s_trn++] = c;
+}
+
 static int SDLCALL ogx_smooth_thread_fn(void *unused)
 {
     extern unsigned long Ogx_VblCounter(void);
@@ -3673,11 +3682,20 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         const Uint64 next = t + s_vbl_period;   /* (blank m + 1) */
         SDL_AtomicUnlock(&s_vbl_lock);
         s_sa_blanks++;
+        {   extern long Ogx_PresentSerial(void);
+            static long last;
+            const long sn = Ogx_PresentSerial();
+            const long d = sn - last;
+            last = sn;
+            ogx_tr(d >= 0 && d <= 9 ? (char)('0' + d) : '+');
+        }
         SDL_AtomicLock(&s_vbl_lock);
         const unsigned long pn = s_snap.present_n;
         SDL_AtomicUnlock(&s_vbl_lock);
-        if (!s_smooth_live || pn != m - 1)
+        if (!s_smooth_live || pn != m - 1) {
+            ogx_tr((long)(m - pn) >= 2 && (long)(m - pn) <= 9 ? (char)('a' + (m - pn) - 2) : '?');
             continue;                   /* (no frame went on the TV at this blank) */
+        }
         const Uint64 ms = s_perf_freq / 1000;
         const Uint64 decide = next - ms * 2;    /* (the sleep wakes up to a tick late) */
         Uint64 now = SDL_GetPerformanceCounter();
@@ -3686,6 +3704,7 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         now = SDL_GetPerformanceCounter();
         if (now + ms / 2 > next) {
             s_sa_late++;
+            ogx_tr('L');
             continue;
         }
         SDL_AtomicLock(&s_vbl_lock);
@@ -3694,18 +3713,23 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         SDL_AtomicUnlock(&s_vbl_lock);
         if (!s_smooth_live || snap.present_n != m - 1 || Ogx_VblCounter() != m) {
             s_sa_newer++;               /* (a newer frame queued: it has the refresh) */
+            ogx_tr(Ogx_VblCounter() != m ? 'C' : 'N');
             continue;
         }
         if (rf && rf + rfd + ms / 4 < next) {
             s_sa_busy++;                /* (the game presenting just now, and done before the blank) */
+            ogx_tr('P');
             continue;
         }
         float sx = 0.0f, sy = 0.0f;
         const int on = snap.motion && ogx_shift_of(snap.cx, snap.cy, snap.px, snap.py, snap.t_frame, next, &sx, &sy);
-        if (Ogx_PresentAgainAt(snap.serial, on, sx, sy))
+        if (Ogx_PresentAgainAt(snap.serial, on, sx, sy)) {
             s_sa_again++;
-        else
+            ogx_tr('A');
+        } else {
             s_sa_raced++;               /* (the game's frame came first after all) */
+            ogx_tr('R');
+        }
     }
     return 0;
 }
@@ -3727,6 +3751,17 @@ static void ogx_smooth_stats(int frames)
                         "its present takes %d us, the TV's %d us\n",
                 nframes, s_sa_again, s_sa_blanks, s_sa_newer, s_sa_late, s_sa_busy, s_sa_raced,
                 (int)(s_rf_dur * 1000000 / s_perf_freq), (int)(s_vbl_period * 1000000 / s_perf_freq));
+    if (s_smooth_live && lines < 40) {          /* (the trace: per blank the frames queued since the one
+                                                 *  before, then A again, N a newer frame, C the blank
+                                                 *  passed, P the game's present due in time, R the game
+                                                 *  first, L woken late; a/b/c.. the frame on since 2/3/4..
+                                                 *  blanks -- no decision) */
+        const int w = s_trw, n = s_trn;
+        s_trw = !w;
+        s_trn = 0;
+        s_tr[w][n < (int)sizeof s_tr[0] ? n : (int)sizeof s_tr[0] - 1] = 0;
+        fprintf(stderr, "[ogxbox] smooth trace: %s\n", s_tr[w]);
+    }
     s_sa_again = s_sa_late = s_sa_busy = s_sa_newer = s_sa_blanks = s_sa_raced = 0;
     nframes = 0;
     t0 = now;

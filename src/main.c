@@ -772,6 +772,8 @@ int main(int argc, char **argv)
      * (platform_ogxbox.c): unbuffered, every line was a write to the hard disk on
      * the game's thread -- a 50 ms hitch each second in a match from the
      * presenter's own once-a-second line (a tester's log, 2026-12-02). */
+    remove("SWOS.prev.log");            /* (the run before stays: a crash, then a run to see it) */
+    rename("SWOS.log", "SWOS.prev.log");
     if (freopen("SWOS.log", "w", stderr))
         setvbuf(stderr, NULL, _IOFBF, 32768);
     if (freopen("SWOS_stdout.log", "w", stdout))
