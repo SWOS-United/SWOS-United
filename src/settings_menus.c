@@ -959,14 +959,37 @@ static void resolution_change(int32_t dir)
 
 /* 320X240 2X: [video] match_view (game_loop.c MatchViewEnter, from the next kick-off; on the Xbox the menus
  * at once, platform_sdl.c ogx_render_present). */
+#ifdef SWOS_OGXBOX_BUILD
+/* (PIXEL PERFECT on the Xbox: the picture this TV mode takes whole times -- 320X240 2X in 480,
+ *  426X240 3X in 720p, 480X270 4X in 1080i, 4:3 with PICTURE SHAPE ORIGINAL) */
+static void matchview_size(char *o, int32_t c)
+{
+    extern int Ogx_View240Width(void), Ogx_View240Height(void), Ogx_VideoHeight(void);
+    const int h = Ogx_View240Height();
+    snprintf(o, (size_t)c, "%dX%d %dX", Ogx_View240Width(), h, Ogx_VideoHeight() / h);
+}
+static void matchview_show(char *o, int32_t c)
+{
+    if (O()->match_view_240)
+        matchview_size(o, c);
+    else
+        snprintf(o, (size_t)c, "OFF");
+}
+#else
 static void matchview_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->match_view_240 ? "ON" : "OFF"); }
+#endif
 static void matchview_change(int32_t dir)
 {
     extern int _gMatchView240;
     (void)dir;
     O()->match_view_240 = !O()->match_view_240;
     _gMatchView240 = O()->match_view_240;
+#ifdef SWOS_OGXBOX_BUILD
+    note(O()->match_view_240 ? "EVERY PIXEL WHOLE TIMES: MENUS AT ONCE, MATCH AT KICK-OFF"
+                             : "THE PICTURE AS THE GAME DRAWS IT, SCALED TO FIT");
+#else
     note(O()->match_view_240 ? "ALL 320X240, 2X: MENUS AT ONCE, MATCH AT KICK-OFF" : "THE PICTURE AS THE GAME DRAWS IT");
+#endif
     save();
 }
 
@@ -981,7 +1004,7 @@ static const Row k_videoRows[] = {
 #endif
     { "WINDOW SCALE",       scale_show,    scale_change },
 #ifdef SWOS_OGXBOX_BUILD
-    { "320X240 2X",         matchview_show, matchview_change },  /* (a TV: no window to centre) */
+    { "PIXEL PERFECT",      matchview_show, matchview_change },  /* (a TV: no window to centre) */
 #else
     { "AUTO CENTERING",     centre_show,   centre_change },
 #endif
