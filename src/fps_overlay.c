@@ -116,7 +116,12 @@ void FpsOverlay_Draw(void)
 #endif
         {
             const SDL_FRect box = { (float)x0, (float)y0, (float)w, (float)h };
+#ifdef SWOS_OGXBOX_BUILD
+            const SDL_Color bg = { 0, 0, 0, 255 };     /* (opaque: pinned, the pitch through it would
+                                                         *  stand still while the picture moves) */
+#else
             const SDL_Color bg = { 0, 0, 0, 160 };
+#endif
             Gfx_FillRect(&box, bg);
         }
         for (int32_t i = 0; i < n; i++) {

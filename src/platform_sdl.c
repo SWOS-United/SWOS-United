@@ -3553,10 +3553,18 @@ static void draw_overlays(void)
         extern int Ogx_ShiftPossible(void);
         const int can = s_subpixel_scroll && Ogx_ShiftPossible() && s_display_hz > 0 &&
                         Platform_ActivePacingFps() < s_display_hz;
-        const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
-        Platform_PinRect(2, 2, 4, 4);
+        /* (in the frame's pixels, in the corner the TV shows -- as the FPS corner -- and pinned there) */
+        extern void Ogx_VisibleRect(int fw, int fh, int *x, int *y, int *w, int *h);
+        const GfxSpace space = Gfx_Space();
+        int ow = 0, oh = 0, vx = 0, vy = 0, vw = 0, vh = 0;
+        Gfx_SetSpace(GFX_SPACE_OUTPUT);
+        Gfx_OutputSize(&ow, &oh);
+        Ogx_VisibleRect(ow, oh, &vx, &vy, &vw, &vh);
+        const SDL_FRect mark = { (float)(vx + 2), (float)(vy + 2), 4.0f, 4.0f };
+        Platform_PinRect(vx + 2, vy + 2, 4, 4);
         Gfx_FillRect(&mark, !can ? (SDL_Color){ 255, 220, 0, 255 } :
                             s_smooth_motion == 2 ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 0, 160, 255, 255 });
+        Gfx_SetSpace(space);
     }
 #endif
     if (!s_cut_on) {
@@ -4144,7 +4152,7 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
     long lastSerial = 0;
     (void)unused;
     Ogx_ThreadHigh();
-    s_lead = ms * 3;
+    s_lead = ms * 4;
     for (;;) {
         Ogx_WaitVbl();
         const Uint64 t = SDL_GetPerformanceCounter();
@@ -4159,11 +4167,11 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         if (shownBuf) {                 /* (the last picture: on the TV at the blank it was for?) */
             if (m == shownBlank) {
                 if (Ogx_Scanout() != shownBuf) {
-                    s_lead = s_lead + ms / 2 < ms * 8 ? s_lead + ms / 2 : ms * 8;
-                    s_sa_gpulate++;
-                    ogx_tr('!');
-                } else if (s_lead > ms * 3 / 2) {
-                    s_lead -= s_lead / 64;
+                    s_lead = s_lead + ms < ms * 8 ? s_lead + ms : ms * 8;   /* (a late picture is a hitch: */
+                    s_sa_gpulate++;                                         /*  a millisecond more, and */
+                    ogx_tr('!');                                            /*  back only very slowly) */
+                } else if (s_lead > ms * 3) {
+                    s_lead -= s_lead / 1024;
                 }
             }
             shownBuf = 0;
