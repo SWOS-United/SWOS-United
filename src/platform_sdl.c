@@ -3525,6 +3525,8 @@ extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int
  * more than 24 pixels from the last frame's is a cut. On with SMOOTH SCROLLING ([video]
  * subpixel_scroll), in a match, where the picture is one quad (not sharp's two passes). */
 static Uint64        s_ogx_frame_perf;       /* when the game's frame on screen was made */
+static Uint64        s_ogx_work;             /* how long a frame takes from its start to its present
+                                              * (the slowest lately, slowly forgotten) */
 static unsigned long s_vbl_last;
 static Uint64        s_vbl_edge, s_vbl_period;
 static struct { uint32_t *at; int x0, y0, x1, y1, px; } s_hudl[4];  /* each HUD layer's last box (to clear) */
@@ -3625,24 +3627,26 @@ static void ogx_hud_layer(uint32_t *hud, int fbpx, int slot)
 }
 
 /* Between two of the game's frames: the frame on the TV again for each refresh that comes before
- * the next one is due (`deadline`), each moved for its own refresh. */
+ * the next one is presented -- its start (`deadline`) and the time a frame takes to its present,
+ * less a margin -- each moved for its own refresh. A refresh may be after the deadline: queued
+ * at the vertical blank before it, the game runs meanwhile. */
 static void ogx_show_again(Uint64 deadline)
 {
     extern unsigned long Ogx_VblCounter(void);
     extern void Ogx_PresentShift(int on, float sx, float sy), Ogx_PresentAgain(void);
-    const Uint64 margin = s_perf_freq / 1000;
+    const Uint64 margin = s_perf_freq * 3 / 1000;
     if (!Ogx_PresentOn() || s_display_hz <= 0 || Platform_ActivePacingFps() >= s_display_hz || !ogx_smooth_on())
         return;
     for (int i = 0; i < 4; i++) {
         const unsigned long c0 = Ogx_VblCounter();
         while (Ogx_VblCounter() == c0) {
-            if (SDL_GetPerformanceCounter() + s_vbl_period / 4 > deadline)
+            if (SDL_GetPerformanceCounter() + s_perf_freq * 2 / 1000 > deadline)   /* (back by the deadline) */
                 return;
             SDL_Delay(1);
         }
         ogx_vbl_poll(1);
         const Uint64 show = s_vbl_edge + s_vbl_period;
-        if (show + margin >= deadline)
+        if (show + margin >= deadline + s_ogx_work)
             return;                     /* (the game's next frame takes that refresh) */
         float sx = 0.0f, sy = 0.0f;
         const int on = ogx_smooth_shift(show, &sx, &sy);
@@ -4087,6 +4091,11 @@ int Platform_Present(void)
 {
 #ifdef SWOS_OGXBOX_BUILD
     s_ogx_frame_perf = SDL_GetPerformanceCounter();     /* (smooth motion: this frame's time) */
+    if (s_next_frame_perf && s_ogx_frame_perf > s_next_frame_perf &&
+        s_ogx_frame_perf - s_next_frame_perf < s_perf_freq / 10) {
+        const Uint64 w = s_ogx_frame_perf - s_next_frame_perf;  /* (from its start: the deadline it waited for) */
+        s_ogx_work = w > s_ogx_work ? w : s_ogx_work - (s_ogx_work - w) / 32;
+    }
 #endif
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
