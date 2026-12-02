@@ -5,7 +5,8 @@
  * account, as in SWOS 2020: a POST of the username and password over HTTPS with the
  * certificate checked. The reply is "<user id>;<stream key>" for a good account.
  *
- * With [netplay] account_site = swosunited the log-in goes to swos.swosunited.com instead:
+ * With [mod.menus2020] account_site = swosunited (the default since 2026-12-02; sensiblesoccer
+ * keeps the old site) the log-in goes to swos.swosunited.com instead:
  * POST api/auth/key (username, password) answers {"status":"ok","user_id","api_key",...}, or
  * 401 invalid_credentials / 429 too_many_attempts (SWOS-API issue 2). The account id is the
  * same as sensiblesoccer.de's, so ranked and league results still go there. The key is kept in
@@ -108,11 +109,11 @@ int32_t United_Banned(const char *name, const char *mode) { (void)name; (void)mo
 
 void Account_Init(void)
 {
-    /* Which site the accounts use: [mod.menus2020] account_site = sensiblesoccer (the default) |
-     * swosunited (was [netplay] account_site). */
+    /* Which site the accounts use: [mod.menus2020] account_site = swosunited (the default since
+     * 2026-12-02) | sensiblesoccer (was [netplay] account_site). */
     {
         extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-        United_SetSite(ModApi_Setting("menus2020", "account_site", "sensiblesoccer"));
+        United_SetSite(ModApi_Setting("menus2020", "account_site", "swosunited"));
     }
     UnitedRankings_Register();
     UnitedLeagues_Register();
