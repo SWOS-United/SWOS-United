@@ -973,6 +973,10 @@ static void menu_overlap_check(void)
  * DrawMenuItem — main menu item renderer
  * ================================================================ */
 __attribute__((used, externally_visible))
+#ifdef SWOS_SDL_BUILD
+static unsigned s_menuRectGen;      /* SWOS_MENU_ENTRY_RECTS: menus unpacked so far */
+#endif
+
 void DrawMenuItem(MenuEntry *entry)
 {
     uint16_t bg, content;
@@ -994,6 +998,41 @@ void DrawMenuItem(MenuEntry *entry)
         if (entry->isInvisible)
             return;
     }
+
+#ifdef SWOS_SDL_BUILD
+    {   /* SWOS_MENU_ENTRY_RECTS=1: each entry's rectangle on the screen, once per change
+         * ("[menu-rect] ordinal x y w h screen_w screen_h gen", gen counting
+         * the menus unpacked) -- the menu editor checks with it which entries leave
+         * a smaller crop of the picture (the original Xbox's 240 lines). */
+        static int on = -1;
+        if (on < 0)
+            on = getenv("SWOS_MENU_ENTRY_RECTS") != NULL;
+        if (on) {
+            static struct { const MenuEntry *e; int16_t x, y, w, h; } seen[512];
+            static int n;
+            static unsigned gen;
+            if (gen != s_menuRectGen) {
+                gen = s_menuRectGen;
+                n = 0;
+            }
+            const int16_t x = (int16_t)(entry->x + _menu_draw_x_offset), y = (int16_t)entry->y;
+            int i;
+            for (i = 0; i < n; i++)
+                if (seen[i].e == entry)
+                    break;
+            if (i == n || seen[i].x != x || seen[i].y != y || seen[i].w != (int16_t)entry->dwWidth
+                || seen[i].h != (int16_t)entry->dwHeight) {
+                if (i == n)
+                    i = n < 512 ? n++ : 511;
+                seen[i].e = entry; seen[i].x = x; seen[i].y = y;
+                seen[i].w = (int16_t)entry->dwWidth; seen[i].h = (int16_t)entry->dwHeight;
+                fprintf(stderr, "[menu-rect] %u %d %d %d %d %d %d %u\n", (unsigned)entry->ordinal,
+                        x, y, seen[i].w, seen[i].h, (int)_screen_width, (int)_screen_height,
+                        s_menuRectGen);                 /* (which showing of a menu) */
+            }
+        }
+    }
+#endif
 
     /* deadVar03 check — if set, skip to afterDraw */
     if (_deadVar03 != 0)
@@ -1356,6 +1395,9 @@ static inline uintptr_t unpackReadPtr(uint8_t **pp)
 __attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
 void UnpackMenu(uint8_t *packed, uint8_t *dest)
 {
+#ifdef SWOS_SDL_BUILD
+    s_menuRectGen++;
+#endif
     uint8_t *a0 = packed;  /* source pointer */
     uint8_t *a1 = dest;    /* destination / current entry write pointer */
     MenuEntry *tmpl = (MenuEntry *)_templateMenuEntry;
