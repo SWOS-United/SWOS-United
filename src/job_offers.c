@@ -1126,22 +1126,42 @@ static int32_t s_testNationalOffered;      /* SWOS_TEST_NATIONAL_JOB: the offer 
 /* ---- World 2026-27's club offers abroad (the owner, 2026-11-30: a manager who won everything with
  * Bayern was offered only Stuttgart and Leipzig -- at least as many offers should come from the top
  * clubs abroad, England, Spain, Italy, France). Every club offer is looked for abroad first half of
- * the time and at home first the other half, each falling back to the other; abroad is the top
- * division of a big league (weighted below; not the manager's own country), its club at the level of
- * the manager's: from 6 under to 3 over the career club's average price with the board fully behind
- * him, from 11 under to 2 under with no confidence. The original's search of the foreign clubs loaded
- * (TMD) stays for 96/97, Europe 1984-85 and a sacked manager. ---- */
+ * the time and at home first the other half, each falling back to the other; abroad is any club of
+ * any other country, any division (2026-12-01: no longer a list of big leagues' top flights), at the
+ * level of the manager's: from 6 under to 3 over the career club's average price with the board fully
+ * behind him, from 11 under to 2 under with no confidence. A sacked manager: any country, any division,
+ * by his reputation (below). The original's search of the foreign clubs loaded (TMD) stays for 96/97
+ * and Europe 1984-85. ---- */
 extern TeamFileEx _careerTeam;
-static const uint8_t kAbroad[][2] = {       /* country, weight (the owner, 2026-11-30: more diversity,
-                                             * other continents too) */
-    { 8, 3 }, { 35, 3 }, { 20, 3 }, { 14, 3 }, { 13, 2 },           /* ENG ESP ITA GER FRA */
-    { 29, 2 }, { 25, 2 }, { 38, 2 }, { 2, 2 }, { 33, 2 }, { 15, 2 }, /* POR NED TUR BEL SCO GRE */
-    { 46, 2 }, { 43, 2 }, { 73, 2 }, { 60, 2 }, { 89, 2 },           /* BRA ARG USA MEX KSA */
-    { 31, 1 }, { 39, 1 }, { 6, 1 }, { 41, 1 }, { 27, 1 }, { 37, 1 }, /* RUS UKR CZE SRB NOR SUI */
-    { 7, 1 }, { 1, 1 }, { 4, 1 }, { 28, 1 }, { 36, 1 },              /* DEN AUT CRO POL SWE */
-    { 96, 1 }, { 98, 1 }, { 71, 1 }, { 49, 1 }, { 55, 1 }, { 87, 1 }, /* QAT UAE URU COL JPN KOR */
-    { 59, 1 }, { 69, 1 }, { 91, 1 }, { 50, 1 }, { 65, 1 },           /* EGY RSA MAR ECU PER */
-};
+static uint8_t s_skipCountry = 0xFF;        /* (world_find_any_club: the manager's own, when abroad) */
+
+/* A national selector's club offers (career_params' job_offer_selector_clubs, in 256: a national
+ * job looked for, else a club): the setting's, else World 2026-27's own 64 -- Career+'s 96 with
+ * more clubs -- so its national coaches get club offers; 96/97's careers keep the original's 0 (the owner,
+ * 2026-12-01). */
+static uint16_t selector_clubs(void)
+{
+    if (_careerParams.job_offer_selector_clubs)
+        return _careerParams.job_offer_selector_clubs;
+#if SWOS_WORLDS
+    if (World_Current() == WORLD_2627)
+        return 64;                      /* (a quarter national jobs, three quarters clubs: more club
+                                         *  offers -- the owner, 2026-12-01) */
+#endif
+    return 0;
+}
+
+/* World 2026-27's national coach looked at by clubs (club offers come as often as a club manager's
+ * there: the season's second half, the try's chance tripled -- the owner, 2026-12-01). */
+static int32_t world_selector_offers(void)
+{
+#if SWOS_WORLDS
+    return World_Current() == WORLD_2627 && _isNationalSelector != 0 && _youreSacked == 0 &&
+           _careerJobOfferMode == 0 && selector_clubs() != 0;
+#else
+    return 0;
+#endif
+}
 
 static int32_t world_offers_abroad(void)
 {
@@ -1153,54 +1173,68 @@ static int32_t world_offers_abroad(void)
 #endif
 }
 
-/* A club abroad at the manager's level: its team id, or 0 (none found in eight countries -- a
- * league with no club at his level is passed over). */
+/* A club abroad at the manager's level: its team id, or 0 (none found in eight countries). */
+static uint16_t world_find_any_club(uint16_t repLow, uint16_t repHigh);
 static uint16_t world_find_abroad(void)
 {
-    const uint8_t own = World_FileCountry((uint8_t)(_selTeamNumber >> 8));
+    /* (the owner, 2026-12-01: any country but his own, any division -- no longer a list of big
+     * leagues' top flights) */
     int32_t conf = GetBoardConfidenceScore();
     conf = conf < 0 ? 0 : conf > 200 ? 200 : conf;
     const int32_t avg = GetAveragePlayerPrice(&_careerTeam);
     const int32_t hi = avg - 2 + 5 * conf / 200, lo = hi - 9;
-    int32_t total = 0;
-    for (uint32_t c = 0; c < sizeof kAbroad / sizeof kAbroad[0]; c++)
-        if (kAbroad[c][0] != own)
-            total += kAbroad[c][1];
-    for (int32_t attempt = 0; attempt < 8 && total > 0; attempt++) {
-        int32_t pick = (int32_t)(((uint32_t)Rand() * (uint32_t)total) >> 8);
-        uint8_t country = 0;
-        for (uint32_t c = 0; c < sizeof kAbroad / sizeof kAbroad[0]; c++) {
-            if (kAbroad[c][0] == own)
-                continue;
-            if (pick < kAbroad[c][1]) {
-                country = kAbroad[c][0];
-                break;
-            }
-            pick -= kAbroad[c][1];
+    s_skipCountry = World_FileCountry((uint8_t)(_selTeamNumber >> 8));
+    const uint16_t id = world_find_any_club((uint16_t)(lo < 0 ? 0 : lo), (uint16_t)(hi < 0 ? 0 : hi));
+    s_skipCountry = 0xFF;
+    return id;
+}
+
+/* World 2026-27: a club of ANY country at a national coach's level (squad value repLow..repHigh,
+ * any division): a country drawn from every club team file of the world, eight tries; 0 none
+ * found (the owner, 2026-12-01 -- Career+'s search saw only the foreign clubs loaded). */
+static uint16_t world_find_any_club(uint16_t repLow, uint16_t repHigh)
+{
+#if SWOS_WORLDS
+    extern int32_t Career_TeamFileExists(uint8_t ext);
+    static uint8_t files[256];
+    static int32_t nFiles = -1;
+    static int32_t forWorld = -1;
+    if (nFiles < 0 || forWorld != (int32_t)World_Current()) {
+        nFiles = 0;
+        forWorld = (int32_t)World_Current();
+        for (int32_t c = 0; c < 256; c++) {
+            if (c == CN_CUSTOM || (c >= CN_EUROPE && c <= CN_OCEANIA) || c == 100)
+                continue;                   /* (the custom teams, the national teams' files) */
+            if (Career_TeamFileExists((uint8_t)c))
+                files[nFiles++] = (uint8_t)c;
         }
-        if (!country)
-            continue;
-        extern int32_t Career_TeamFileExists(uint8_t ext);
-        if (!Career_TeamFileExists(country))        /* (a world without that league's file) */
+    }
+    for (int32_t attempt = 0; attempt < 8 && nFiles > 0; attempt++) {
+        const uint8_t country = files[((uint32_t)Rand() * (uint32_t)nFiles) >> 8];
+        if (s_skipCountry != 0xFF && World_FileCountry(country) == s_skipCountry)
             continue;
         LoadTeamFile(country);
         const uint16_t count = *(uint16_t *)&_teamFileBuffer;
         TeamFileEx *t = (TeamFileEx *)(&_teamFileBuffer + 2);
-        uint16_t cand[40];
+        uint16_t cand[64];
         int32_t n = 0;
-        for (uint16_t i = 0; i < count && n < 40; i++) {
+        for (uint16_t i = 0; i < count && n < 64; i++) {
             const TeamFile *tf = &t[i].team;
-            if (tf->league != 0 || Team_IsOutsideLeague(tf))
+            if (Team_IsOutsideLeague(tf))
                 continue;
-            const int32_t a = GetAveragePlayerPrice(&t[i]);
+            const uint16_t a = GetAveragePlayerPrice(&t[i]);
             const uint16_t id = PACK_BE_U16(tf->countryNumber, tf->teamOrdinal);
-            if (a < lo || a > hi || id == _selTeamNumber || IsNewJobOffer(id) == 0 || IsOldJobOffer(id) == 0)
+            if (a < repLow || a > repHigh || id == _selTeamNumber || IsNewJobOffer(id) == 0 ||
+                IsOldJobOffer(id) == 0)
                 continue;
             cand[n++] = id;
         }
         if (n)
             return cand[((uint32_t)Rand() * (uint32_t)n) >> 8];
     }
+#else
+    (void)repLow; (void)repHigh;
+#endif
     return 0;
 }
 
@@ -1278,7 +1312,7 @@ void Career_MaybeGenerateJobOffer(void)
         int32_t d0l = (int32_t)(d0w << 2);
         uint16_t divided = (uint16_t)((uint32_t)d0l / (uint32_t)_wageScalingDivisor);
         /* (World 2026-27: from the season's second half, not its last quarter only -- more offers) */
-        if (world_offers_abroad() ? divided < 2 || divided > 3 : divided != 3)
+        if (world_offers_abroad() || world_selector_offers() ? divided < 2 || divided > 3 : divided != 3)
             return;
     }
 
@@ -1326,6 +1360,8 @@ noNational:
             conf = conf < 0 ? 0 : conf > 200 ? 200 : conf;
             pass = (uint16_t)(pass * 3 / 2 + pass * 3 * conf / 400);   /* (1.5x .. 3x: more offers) */
         }
+        if (world_selector_offers())
+            pass = (uint16_t)(pass * 3);    /* (126 in 256 from the original's 42) */
         if (rnd >= pass)
             return;
     }
@@ -1377,14 +1413,38 @@ searchDomestic:
     if (_careerJobOfferMode == 1)
         goto searchNational;
 
+#if SWOS_WORLDS
+    /* World 2026-27: a sacked manager is offered a club of any country and division by his
+     * reputation -- from half of it up to it, else any club up to it (the owner, 2026-12-01; the
+     * original's: the home division, then the foreign clubs loaded). A sacked national coach's
+     * national jobs keep a quarter of the tries. */
+    if (_youreSacked != 0 && _careerJobOfferMode == 0 && World_Current() == WORLD_2627 &&
+        !(_isNationalSelector != 0 && (Rand() & 0xFFu) < 64)) {
+        foundTeamId = world_find_any_club((uint16_t)(repHigh >> 1), repHigh);
+        if (!foundTeamId)
+            foundTeamId = world_find_any_club(0, repHigh);
+        if (foundTeamId)
+            goto foundWithBalance;
+        return;
+    }
+#endif
+
     if (_youreSacked != 0 && _isNationalSelector != 0)
         goto searchSacked;
 
     /* career_params (benefactorr's Career+; each 0, the original's, takes no Rand()): a national
      * selector's club offers, a club manager looked at for national jobs, club offers abroad. */
-    if (_careerParams.job_offer_selector_clubs && _isNationalSelector != 0 && _careerJobOfferMode == 0) {
-        if ((Rand() & 0xFFu) < _careerParams.job_offer_selector_clubs)
+    if (selector_clubs() && _isNationalSelector != 0 && _careerJobOfferMode == 0) {
+        if ((Rand() & 0xFFu) < selector_clubs())
             goto searchNational;
+#if SWOS_WORLDS
+        if (World_Current() == WORLD_2627) {    /* (any country's club, not only those loaded) */
+            foundTeamId = world_find_any_club(repLow, repHigh);
+            if (foundTeamId)
+                goto foundWithBalance;
+            return;
+        }
+#endif
         goto searchForeign;
     }
     if (_careerParams.job_offer_national_chance && _careerJobOfferMode == 0 && _isNationalSelector == 0 &&
@@ -1514,7 +1574,8 @@ searchForeign:
         uint8_t *base = &_tmdFileBuffer;
         /* (Career+'s routes here -- a selector's, abroad first -- can find no foreign clubs
          * loaded; the original's never came here then) */
-        if (_careerFileBuffer == 0 && (_careerParams.job_offer_selector_clubs || _careerParams.job_offer_abroad_chance))
+        if (_careerFileBuffer == 0 && ((selector_clubs() && _isNationalSelector != 0) ||
+                                       _careerParams.job_offer_abroad_chance))
             return;
 
         for (int16_t tries = 99; tries >= 0; tries--) {
@@ -1530,7 +1591,7 @@ searchForeign:
              * byte-read pre-fix used the ordinal, so the skip rarely
              * fired and same-country teams accidentally counted as
              * foreign candidates. */
-            if (!(_careerParams.job_offer_selector_clubs && _isNationalSelector != 0) &&   /* (a selector */
+            if (!(selector_clubs() && _isNationalSelector != 0) &&   /* (a selector */
                 World_FileCountry((uint8_t)(_selTeamNumber >> 8)) ==                       /* has no club */
                 World_FileCountry(a0tf->countryNumber))                                     /* country) */
                 continue;

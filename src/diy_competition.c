@@ -12076,7 +12076,19 @@ final_or_groups:
 
     /* The cup's last match: the PC game's WIN CUP / LOSE CUP cutscene here (cseg_295B0: a cup
      * without groups, or with groups and a final) */
-    if ((baseS->hasGroups == 0 || baseS->hasGroups == 2) && !wcThirdPlace)
+    /* World 2026-27's national ties (a play-off's, the Nations League's, a cup qualifying's: each a
+     * one-match cup of its own in the fifth slot) end as a cup does -- the scene only for the one
+     * named FINAL, never a semi-final's or a qualifying round's (the owner, 2026-12-01: Malta's
+     * play-off semi-final won showed the trophy) */
+    int32_t natTieNotFinal = 0;
+    {
+        const uint8_t cid = (uint8_t)baseS->field_2E;
+        int32_t ri = NatQual_RoundStringIndex(cid);
+        if (ri < 0)
+            ri = NatWcq_RoundStringIndex(cid);      /* (and nat_wcrest.c's ties) */
+        natTieNotFinal = ri >= 0 && ri != 8;        /* (8: FINAL) */
+    }
+    if ((baseS->hasGroups == 0 || baseS->hasGroups == 2) && !wcThirdPlace && !natTieNotFinal)
         career_result_event(MODCAREER_CUP_FINAL, mode, team1, team2,
                             _diyCupLastMatchScoreTeam1, _diyCupLastMatchScoreTeam2);
     return 0;

@@ -804,22 +804,14 @@ void SetVariableButtons(void) {
     {
         MenuEntry *nm = &_menuEntries[1];
 
-        if (_trainingGame && !_is_A_team) {
-            /* B team: show team B name */
-            if (_playMatchTeam1Ptr == &_careerTeam)
-                nm->fg = (uintptr_t)_teamBName;
-            else
-                nm->fg = (uintptr_t)_teamAName;
-        } else {
-            TeamFileEx *tm = _playMatchTeam1Ptr;
-            if (_viewingOpponentTeam) tm = _playMatchTeam2Ptr;
-            nm->fg = (uintptr_t)tm->team.teamName;
-            if (_trainingGame) {
-                nm->fg = (uintptr_t)_teamAName;
-                if (_playMatchTeam1Ptr != &_careerTeam)
-                    nm->fg = (uintptr_t)_teamBName;
-            }
-        }
+        /* SWOS2.s loc_148C06: the team shown (a6) names it -- a training game's A name for the
+         * career team, its B name for the other. The A/B toggle swaps the two teams, so it is
+         * not asked again: testing it as well named the A team "<club> B" (Torreense, 2026-12-01). */
+        TeamFileEx *tm = _playMatchTeam1Ptr;
+        if (_viewingOpponentTeam) tm = _playMatchTeam2Ptr;
+        nm->fg = (uintptr_t)tm->team.teamName;
+        if (_trainingGame)
+            nm->fg = (uintptr_t)(tm == &_careerTeam ? _teamAName : _teamBName);
     }
 
     {
