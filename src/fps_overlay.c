@@ -34,6 +34,15 @@ int32_t FpsOverlay_On(void) { return s_on; }
 /* The last whole second's count (-1 none yet): SWOS_FPS_TEST. */
 int32_t FpsOverlay_Value(void) { return s_fps; }
 
+/* A picture shown that is not a frame of the game's: smooth motion's frame again for a refresh
+ * between two (the Xbox's refresh thread) -- the TV's pictures a second are what is counted.
+ * (From that thread: above the game's priority, so the game never sees the count half done.) */
+void FpsOverlay_Extra(void)
+{
+    if (s_on && s_since)
+        s_frames++;
+}
+
 /* 3 x 5: a row a byte, bit 2 the left column. */
 static const uint8_t k_glyph[][5] = {
     { 7, 5, 5, 5, 7 }, { 2, 6, 2, 2, 7 }, { 7, 1, 7, 4, 7 }, { 7, 1, 3, 1, 7 }, { 5, 5, 7, 1, 1 },

@@ -4175,6 +4175,7 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         if ((againBuf = Ogx_PresentAgainAt(snap->serial, on, sx, sy, snap->atlas, nf, figs)) != 0) {
             againBlank = m + 1;
             s_sa_again++;
+            { extern void FpsOverlay_Extra(void); FpsOverlay_Extra(); }  /* (the FPS counts the TV's pictures) */
             ogx_tr('A');
         } else {
             s_sa_raced++;               /* (the game's frame came first after all) */
