@@ -59,8 +59,8 @@ static struct {
 static struct { int32_t colour, x, y, w, h, dx; } s_box[kMaxBoxes];   /* (dx: the entry's "pc_gradient_dx") */
 static int32_t s_boxes;
 
-static uint32_t   *s_layer;     /* ARGB: the shaded pixels, clear elsewhere */
-static uint8_t    *s_rgba;
+static uint32_t   *s_layer;     /* the shaded pixels as RGBA bytes (the texture's), clear elsewhere */
+static SDL_Rect    s_dirty;     /* the part of s_layer the last frame painted (w 0: none) */
 static int32_t     s_lw, s_lh;
 static GfxTexture *s_tex;
 
@@ -198,12 +198,13 @@ static int ensure_layer(int32_t w, int32_t h)
     if (s_layer && s_lw == w && s_lh == h)
         return 1;
     free(s_layer);
-    free(s_rgba);
     s_layer = (uint32_t *)calloc((size_t)w * h, 4);
-    s_rgba = (uint8_t *)malloc((size_t)w * h * 4);
+    s_dirty.w = 0;
     if (s_tex)
         Gfx_DestroyTexture(s_tex);
-    s_tex = s_layer && s_rgba ? Gfx_CreateTexture(w, h, 0) : NULL;
+    s_tex = s_layer ? Gfx_CreateTexture(w, h, 0) : NULL;
+    if (s_tex)                          /* (all clear to start with: later only the painted part) */
+        Gfx_UpdateTexture(s_tex, s_layer, w * 4);
     s_lw = w;
     s_lh = h;
     return s_tex != NULL;
@@ -237,7 +238,11 @@ static void frame_drawn(void)
     }
     if (!ensure_layer(_screen_width, _screen_height))
         return;
-    memset(s_layer, 0, (size_t)s_lw * s_lh * 4);
+    /* Only the boxes' part of the layer is cleared, filled, sent and drawn -- not the whole
+     * screen each frame (the Xbox's CPU blends every pixel of it in software). */
+    for (int32_t y = s_dirty.y; y < s_dirty.y + s_dirty.h; y++)
+        memset(s_layer + (size_t)y * s_lw + s_dirty.x, 0, (size_t)s_dirty.w * 4);
+    int32_t bx0 = s_lw, by0 = s_lh, bx1 = 0, by1 = 0;
     for (int32_t b = 0; b < s_boxes; b++) {
         const int32_t c = s_box[b].colour;
         const int32_t line = s_box[b].w == 1 || s_box[b].h == 1;
@@ -266,28 +271,44 @@ static void frame_drawn(void)
                     g  = (g  * (uint32_t)a + ((under >> 8) & 255)  * (uint32_t)(255 - a) + 127) / 255;
                     bl = (bl * (uint32_t)a + (under & 255)         * (uint32_t)(255 - a) + 127) / 255;
                 }
-                s_layer[(size_t)y * s_lw + x] = 0xFF000000u | (r << 16) | (g << 8) | bl;
+                s_layer[(size_t)y * s_lw + x] = 0xFF000000u | (bl << 16) | (g << 8) | r;   /* (R,G,B,A bytes) */
                 any = 1;
+                if (x < bx0) bx0 = x;
+                if (x >= bx1) bx1 = x + 1;
+                if (y < by0) by0 = y;
+                if (y >= by1) by1 = y + 1;
             }
         }
     }
+    {   /* what the texture must take: this frame's part and the last one's (now cleared) */
+        SDL_Rect cur = { bx0, by0, bx1 - bx0, by1 - by0 }, up;
+        if (!any)
+            cur.w = cur.h = 0;
+        if (!s_dirty.w)
+            up = cur;
+        else if (!cur.w)
+            up = s_dirty;
+        else
+            SDL_UnionRect(&cur, &s_dirty, &up);
+        if (up.w > 0 && up.h > 0)
+            Gfx_UpdateTextureRect(s_tex, &up, s_layer, s_lw * 4);
+        s_dirty = cur;
+    }
     if (!any)
         return;
-    for (int32_t i = 0; i < s_lw * s_lh; i++) {
-        const uint32_t v = s_layer[i];
-        s_rgba[i * 4 + 0] = (uint8_t)(v >> 16);
-        s_rgba[i * 4 + 1] = (uint8_t)(v >> 8);
-        s_rgba[i * 4 + 2] = (uint8_t)v;
-        s_rgba[i * 4 + 3] = (uint8_t)(v >> 24);
-    }
-    Gfx_UpdateTexture(s_tex, s_rgba, s_lw * 4);
     Gfx_SetSpace(GFX_SPACE_PICTURE);
     Gfx_SetBlend(GFX_BLEND_ALPHA);
     /* with the menus' fade, as the frame under it (its text shows through): darkened as the
      * palette is -- or, over the backdrop picture, faded out as the menu is -- else the shading
      * stood full under text still coming up */
     extern SDL_Color Platform_MenuFadeTint(void);
-    Gfx_DrawTextureTint(s_tex, NULL, NULL, Platform_MenuFadeTint());
+    {
+        int32_t pw = 0, ph = 0;
+        Gfx_SpaceSize(&pw, &ph);
+        const float kx = (float)pw / (float)s_lw, ky = (float)ph / (float)s_lh;
+        const SDL_FRect d = { s_dirty.x * kx, s_dirty.y * ky, s_dirty.w * kx, s_dirty.h * ky };
+        Gfx_DrawTextureTint(s_tex, &s_dirty, &d, Platform_MenuFadeTint());
+    }
 }
 
 const ModDef ModDef_dosmenus = {

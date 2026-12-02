@@ -173,6 +173,16 @@ void Gfx_UpdateTexture(GfxTexture *t, const void *rgba, int pitch)
         SDL_UpdateTexture(t->sdl, NULL, rgba, pitch);
 }
 
+void Gfx_UpdateTextureRect(GfxTexture *t, const SDL_Rect *r, const void *rgba, int pitch)
+{
+    if (!t)
+        return;
+    if (t->gpu || !r)
+        Gfx_UpdateTexture(t, rgba, pitch);
+    else if (t->sdl)
+        SDL_UpdateTexture(t->sdl, r, (const uint8_t *)rgba + (size_t)r->y * pitch + (size_t)r->x * 4, pitch);
+}
+
 void Gfx_DestroyTexture(GfxTexture *t)
 {
     if (!t)

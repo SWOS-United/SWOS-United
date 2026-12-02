@@ -40,6 +40,8 @@ void    Gfx_PictureRect(float *x, float *y, float *w, float *h);
 /* A texture of RGBA8 (bytes R, G, B, A in memory), `linear` to filter when scaled, else nearest. */
 GfxTexture *Gfx_CreateTexture(int w, int h, int linear);
 void    Gfx_UpdateTexture(GfxTexture *t, const void *rgba, int pitch);   /* the whole of it */
+/* Only `r` of it changed: `rgba` is the whole image still (pitch its rows); the GPU takes it all */
+void    Gfx_UpdateTextureRect(GfxTexture *t, const SDL_Rect *r, const void *rgba, int pitch);
 void    Gfx_DestroyTexture(GfxTexture *t);
 
 void    Gfx_SetBlend(GfxBlend blend);           /* for the draws that follow (ALPHA at a frame's start) */
