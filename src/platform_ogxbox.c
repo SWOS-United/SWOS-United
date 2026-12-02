@@ -19,6 +19,9 @@
 #include <direct.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+#include <errno.h>
+#include <stdio.h>
 #include "ogxbox/dirent.h"
 #include "ogxbox/sys/stat.h"
 
@@ -111,6 +114,148 @@ static size_t ogx_path_into(char *out, size_t cap, const char *in)
     return n;
 }
 
+/* ---- the directory cache ----------------------------------------------
+ * A lookup of a file that is not there costs ~4.5 ms on the Xbox's disk, and the
+ * game asks for each of its files in every enabled mod's folder first: 1512 of the
+ * 1576 opens while the competitions load came back empty (7 s). Each folder is
+ * listed once instead, and "is it there?" answered from memory. Anything that
+ * writes (a write-mode open, rename, remove, mkdir) forgets every listing. */
+typedef struct {
+    char *dir;                  /* "D:\data\x", lower case */
+    int missing;                /* the folder itself is not there */
+    int n;
+    char **names;               /* lower case, sorted */
+} DirCache;
+
+static DirCache *s_dc;
+static int s_dcN, s_dcCap;
+static CRITICAL_SECTION s_dcLock;
+static volatile LONG s_dcInit;
+
+static void dc_lock(void)
+{
+    if (InterlockedCompareExchange(&s_dcInit, 1, 0) == 0) {
+        InitializeCriticalSection(&s_dcLock);
+        s_dcInit = 2;
+    }
+    while (s_dcInit != 2)
+        Sleep(0);
+    EnterCriticalSection(&s_dcLock);
+}
+
+static void dc_lower(char *p)
+{
+    for (; *p; p++)
+        *p = (char)tolower((unsigned char)*p);
+}
+
+static int dc_cmp(const void *a, const void *b)
+{
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static void dc_clear(void)
+{
+    dc_lock();
+    for (int i = 0; i < s_dcN; i++) {
+        for (int k = 0; k < s_dc[i].n; k++)
+            free(s_dc[i].names[k]);
+        free(s_dc[i].names);
+        free(s_dc[i].dir);
+    }
+    s_dcN = 0;
+    LeaveCriticalSection(&s_dcLock);
+}
+
+
+/* The listing of `dir` (lower case), read on first use. Called under the lock. */
+static DirCache *dc_get(const char *dir)
+{
+    for (int i = 0; i < s_dcN; i++)
+        if (!strcmp(s_dc[i].dir, dir))
+            return &s_dc[i];
+    if (s_dcN == s_dcCap) {
+        const int cap = s_dcCap ? s_dcCap * 2 : 64;
+        DirCache *n = (DirCache *)realloc(s_dc, (size_t)cap * sizeof *n);
+        if (!n)
+            return NULL;
+        s_dc = n;
+        s_dcCap = cap;
+    }
+    DirCache *e = &s_dc[s_dcN];
+    memset(e, 0, sizeof *e);
+    e->dir = strdup(dir);
+    if (!e->dir)
+        return NULL;
+    char pat[MAX_PATH];
+    snprintf(pat, sizeof pat, "%s\\*", dir);
+    WIN32_FIND_DATAA fd;
+    const LONGLONG t0 = io_now();
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) {
+        e->missing = 1;
+    } else {
+        int cap = 0;
+        do {
+            if (e->n == cap) {
+                cap = cap ? cap * 2 : 32;
+                char **nn = (char **)realloc(e->names, (size_t)cap * sizeof *nn);
+                if (!nn)
+                    break;
+                e->names = nn;
+            }
+            char *name = strdup(fd.cFileName);
+            if (!name)
+                break;
+            dc_lower(name);
+            e->names[e->n++] = name;
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+        if (e->n > 1)
+            qsort(e->names, (size_t)e->n, sizeof *e->names, dc_cmp);
+    }
+    io_add(IO_DIR, t0);
+    s_dcN++;
+    return e;
+}
+
+/* 0 when `full` ("D:\a\b", from ogx_path_into) is certainly not there; 1 when it
+ * is, or the cache cannot tell (then the real call decides). */
+static int dc_maybe_exists(const char *full)
+{
+    const char *slash = strrchr(full, '\\');
+    if (!slash || !slash[1] || slash - full < 2)
+        return 1;
+    char dir[MAX_PATH], name[MAX_PATH];
+    const size_t dn = (size_t)(slash - full);
+    if (dn >= sizeof dir || strlen(slash + 1) >= sizeof name)
+        return 1;
+    memcpy(dir, full, dn);
+    dir[dn] = 0;
+    if (dn == 2)                        /* "D:" -> the root "D:\" */
+        strcpy(dir + 2, "\\"), dir[3] = 0;
+    strcpy(name, slash + 1);
+    dc_lower(dir);
+    dc_lower(name);
+    if (strchr(name, '*') || strchr(name, '?'))
+        return 1;
+    dc_lock();
+    int r = 1;
+    DirCache *e = dc_get(dn == 2 ? "d:" : dir);
+    if (e) {
+        const char *key = name;
+        r = !e->missing && e->n && bsearch(&key, e->names, (size_t)e->n, sizeof *e->names, dc_cmp) != NULL;
+    }
+    LeaveCriticalSection(&s_dcLock);
+    return r;
+}
+
+/* A read-only open ("r", "rb"): nothing is written, the cache stays good. */
+static int mode_reads_only(const char *mode)
+{
+    return mode && mode[0] == 'r' && !strchr(mode, '+');
+}
+
 /* For call sites that take a name and return: one of 16 rotating buffers, so
  * two names in one call (rename) and the game's few threads do not collide. */
 const char *ogx_path(const char *path)
@@ -126,9 +271,21 @@ FILE *ogx_fopen(const char *path, const char *mode)
 {
     char p[MAX_PATH];
     ogx_path_into(p, sizeof p, path);
+    if (mode_reads_only(mode)) {
+        if (!dc_maybe_exists(p)) {
+            errno = ENOENT;
+            return NULL;
+        }
+    } else {
+        dc_clear();
+    }
     const LONGLONG t0 = io_now();
     FILE *f = fopen(p, mode);
     io_add(IO_FOPEN, t0);
+    /* PDCLib's own buffer is 1 KB, refilled by one kernel read each: 17 MB of
+     * team JSON was 17,000 of them (15 s). 64 KB for a file that is read. */
+    if (f && mode_reads_only(mode))
+        setvbuf(f, NULL, _IOFBF, 64 * 1024);
     return f;
 }
 
@@ -138,7 +295,25 @@ FILE *ogx_freopen(const char *path, const char *mode, FILE *f)
     if (!path)
         return freopen(NULL, mode, f);
     ogx_path_into(p, sizeof p, path);
+    if (!mode_reads_only(mode))
+        dc_clear();
     return freopen(p, mode, f);
+}
+
+int ogx_remove(const char *path)
+{
+    char p[MAX_PATH];
+    ogx_path_into(p, sizeof p, path);
+    dc_clear();
+    return remove(p);
+}
+
+/* SDL_RWFromFile's name (sdl_compat_ogxbox.h): a write forgets the listings too. */
+const char *ogx_rw_path(const char *path, const char *mode)
+{
+    if (!mode_reads_only(mode))
+        dc_clear();
+    return ogx_path(path);
 }
 
 /* rename() over an existing file fails on FATX as on Windows; the game's
@@ -148,6 +323,7 @@ int ogx_rename(const char *from, const char *to)
     char a[MAX_PATH], b[MAX_PATH];
     ogx_path_into(a, sizeof a, from);
     ogx_path_into(b, sizeof b, to);
+    dc_clear();
     if (rename(a, b) == 0)
         return 0;
     remove(b);
@@ -216,6 +392,8 @@ int ogx_stat(const char *path, struct stat *st)
     WIN32_FILE_ATTRIBUTE_DATA a;
     char p[MAX_PATH];
     ogx_path_into(p, sizeof p, path);
+    if (!dc_maybe_exists(p))
+        return -1;
     const LONGLONG t0 = io_now();
     const BOOL ok = GetFileAttributesExA(p, GetFileExInfoStandard, &a);
     io_add(IO_STAT, t0);
@@ -232,6 +410,7 @@ int ogx_mkdir(const char *path, ...)
 {
     char p[MAX_PATH];
     ogx_path_into(p, sizeof p, path);
+    dc_clear();
     return _mkdir(p);
 }
 

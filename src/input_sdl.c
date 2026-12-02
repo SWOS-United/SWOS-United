@@ -1498,6 +1498,27 @@ int InputSDL_Init(void)
 
     virtual_pads_attach();
 
+#ifdef SWOS_OGXBOX_BUILD
+    /* Original Xbox: nxdk's SDL 2.0.9 has no mapping of its own pad driver's layout
+     * (src/joystick/xbox: buttons A B X Y LB RB Back Start LThumb RThumb, the d-pad
+     * as hat 0, axes LX LY LT RX RY RT) and matched a USB adapter's entry with other
+     * buttons and axes; the menus read a direction nobody pressed. Each pad gets the
+     * driver's own layout under its GUID; the one SDL had chosen goes in the log. */
+    for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+        char guid[33], map[512];
+        SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid, sizeof guid);
+        char *was = SDL_GameControllerMappingForGUID(SDL_JoystickGetDeviceGUID(i));
+        fprintf(stderr, "[ogxbox] pad %d %s: SDL's mapping was %s\n", i, guid, was ? was : "(none)");
+        if (was)
+            SDL_free(was);
+        snprintf(map, sizeof map, "%s,%s,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,"
+                 "back:b6,start:b7,leftstick:b8,rightstick:b9,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,"
+                 "dpright:h0.2,leftx:a0,lefty:a1,lefttrigger:a2,rightx:a3,righty:a4,righttrigger:a5,",
+                 guid, "Original Xbox Controller");
+        fprintf(stderr, "[ogxbox] pad %d: the driver's layout -> %d\n", i, SDL_GameControllerAddMapping(map));
+    }
+#endif
+
     int n = SDL_NumJoysticks();
     fprintf(stderr, "[input] SDL_NumJoysticks=%d\n", n);
     s_assigningAtStart = 1;         /* (AUTO-DETECT JOYPADS is about pads plugged in later) */

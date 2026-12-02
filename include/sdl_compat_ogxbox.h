@@ -29,7 +29,8 @@
 
 /* SDL's own file opening (SDL_LoadBMP, SDL_LoadWAV are macros over it) gets
  * the same path translation as fopen (swos_platform.h). */
-#define SDL_RWFromFile(f, m) SDL_RWFromFile(ogx_path(f), (m))
+const char *ogx_rw_path(const char *path, const char *mode);
+#define SDL_RWFromFile(f, m) SDL_RWFromFile(ogx_rw_path((f), (m)), (m))
 
 #if !SDL_VERSION_ATLEAST(2, 0, 18)
 

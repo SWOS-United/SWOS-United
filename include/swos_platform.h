@@ -136,7 +136,8 @@ FILE *ogx_fopen(const char *path, const char *mode);
 FILE *ogx_freopen(const char *path, const char *mode, FILE *f);
 #define fopen(p, m)      ogx_fopen((p), (m))
 #define freopen(p, m, f) ogx_freopen((p), (m), (f))
-#define remove(p)        remove(ogx_path(p))
+#define remove(p)        ogx_remove(p)
+int ogx_remove(const char *path);
 #define rename(a, b)     ogx_rename((a), (b))
 int ogx_rename(const char *from, const char *to);
 /* nxdk's strtod/strtof are stubs that assert(0) (xboxrt stdlib_ext_.c); they
@@ -152,6 +153,14 @@ float  ogx_strtof(const char *s, char **end);
 size_t ogx_fread(void *buf, size_t size, size_t n, FILE *f);
 #define fread(b, s, n, f) ogx_fread((b), (s), (n), (f))
 void Ogx_IoReport(const char *what);
+/* What src/platform_ogxbox.c adds to nxdk's C library, declared for everyone. */
+int strcasecmp(const char *a, const char *b);
+int strncasecmp(const char *a, const char *b, size_t n);
+size_t strnlen(const char *s, size_t max);
+char *getcwd(char *buf, size_t size);
+int _putenv(const char *s);
+int setenv(const char *name, const char *value, int overwrite);
+int getpid(void);
 /* nxdk's PDCLib types uintptr_t as unsigned long (i386-pc-win32), not
  * __UINTPTR_TYPE__ (unsigned int): take its definition. */
 #include <stdint.h>
