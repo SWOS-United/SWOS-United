@@ -270,8 +270,16 @@ static int handler(void *user, const char *section,
             /* "WxH" (e.g. 2560x1080) drives the render aspect, for testing other
              * resolutions without changing the desktop. "auto"/"desktop"/blank
              * (or unparseable) → 0,0 = use the actual desktop resolution. */
+            /* (by hand: the original Xbox's PDCLib sscanf writes through the next argument's
+             *  place for a suppressed "%*[xX]" -- the game crashed at start on 3840x1080) */
             int w = 0, h = 0;
-            if (value && sscanf(value, "%d%*[xX]%d", &w, &h) == 2 && w > 0 && h > 0) {
+            char *end = NULL;
+            if (value) {
+                w = (int)strtol(value, &end, 10);
+                if (end && (*end == 'x' || *end == 'X'))
+                    h = (int)strtol(end + 1, NULL, 10);
+            }
+            if (w > 0 && h > 0) {
                 opts->res_w = w; opts->res_h = h;
             } else {
                 opts->res_w = 0; opts->res_h = 0;
