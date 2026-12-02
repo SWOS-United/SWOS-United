@@ -54,19 +54,20 @@ static void io_add(int kind, LONGLONG t0)
 
 void Ogx_IoReport(const char *what)
 {
+    /* (whole numbers only: nxdk's printf has no %f) */
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
-    const double ms = 1000.0 / (double)f.QuadPart;
+    const LONGLONG perMs = f.QuadPart / 1000 ? f.QuadPart / 1000 : 1;
     char line[256];
     int n = snprintf(line, sizeof line, "[ogxbox-io] %-16s", what);
     for (int k = 0; k < IO_KINDS; k++) {
         const LONGLONG c = s_ioCalls[k], t = s_ioTicks[k];
-        n += snprintf(line + n, sizeof line - (size_t)n, " %s %lld/%.0fms", kIoName[k],
-                      c - s_ioLastCalls[k], (double)(t - s_ioLast[k]) * ms);
+        n += snprintf(line + n, sizeof line - (size_t)n, " %s %ld/%ldms", kIoName[k],
+                      (long)(c - s_ioLastCalls[k]), (long)((t - s_ioLast[k]) / perMs));
         s_ioLastCalls[k] = c;
         s_ioLast[k] = t;
     }
-    snprintf(line + n, sizeof line - (size_t)n, " read %lldKB\n", (s_ioBytes - s_ioLastBytes) / 1024);
+    snprintf(line + n, sizeof line - (size_t)n, " read %ldKB\n", (long)((s_ioBytes - s_ioLastBytes) / 1024));
     s_ioLastBytes = s_ioBytes;
     fputs(line, stderr);
 }

@@ -43,7 +43,14 @@ DATA_FLAGS := -DCOMPETITION_DATA_C=1 -DTACTICS_DATA_C=1 -DFIXTURE_DATA_C=1 \
               -DSIMULATION_DATA_C=1 -DPLAYER_DATA_C=1 -DRENDER_DATA_C=1 \
               -DPALETTE_DATA_C=1 -DSTRINGS_DATA_C=1 -DGENERAL_DATA_C=1
 
-CFLAGS += -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
+# nxdk's own libraries (PDCLib, SDL, winapi, ...) build through the same
+# pattern rule with $(CFLAGS), and nxdk-cc sets no optimisation level: left
+# alone they come out -O0 -- memcpy, fread, SDL's software renderer and audio
+# all unoptimised. So CFLAGS itself is just -O2 for them, and the game's own
+# flags go to the game's objects only (they must not reach the libraries:
+# the fopen/strtod renames would turn PDCLib's own definitions round).
+CFLAGS = -O2
+GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
           -DSWOS_TEST_RULES=1 -DSWOS_WORLDS=1 -DSWOS_ONLINE_CLIENT=0 \
           -O2 -std=gnu11 -fno-strict-aliasing \
           -Wall -Wno-unused-function -Wno-unused-variable \
@@ -62,6 +69,8 @@ CFLAGS += -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
           $(EXTRA_CFLAGS)
 
 include $(NXDK_DIR)/Makefile
+
+$(SRCS:.c=.obj): CFLAGS += $(GAME_CFLAGS)
 
 # The LZMA SDK treats _WIN32 as desktop Windows (Unicode file API, SSE checks
 # through the OS); built as the portable C it also is. _MSC_VER stays: it
