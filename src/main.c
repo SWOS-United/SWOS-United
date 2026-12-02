@@ -750,6 +750,7 @@ void Startup_Mark(const char *what)
     last = now;
 #ifdef SWOS_OGXBOX_BUILD
     Ogx_IoReport(what);
+    { extern void Ogx_LogMemory(const char *when); char w[48]; snprintf(w, sizeof w, "after %s", what); Ogx_LogMemory(w); }
 #endif
 }
 
@@ -1000,6 +1001,9 @@ int main(int argc, char **argv)
         if (probe) fclose(probe);
     }
     Settings_Load(&opts, ini_path);
+#ifdef SWOS_OGXBOX_BUILD
+    { extern void Ogx_LogMemory(const char *when); Ogx_LogMemory("after SWOS.ini"); }
+#endif
 
     /* Expose the live options + ini path to the arcade service menu so its
      * settings (game rules) can be written straight back to SWOS.ini. */
@@ -2064,6 +2068,7 @@ int main(int argc, char **argv)
      * in the log, so a hang names its part. */
     {
         extern int Ogx_SetVideoMode(int want);
+        { extern void Ogx_LogMemory(const char *when); Ogx_LogMemory("before the video mode"); }
         fprintf(stderr, "[ogxbox] video mode: %s\n", Ogx_SetVideoMode(opts.ogx_resolution) ? "ok" : "FAILED");
         static const struct { Uint32 flag; const char *name; } kSub[] = {
             { SDL_INIT_EVENTS, "events" }, { SDL_INIT_VIDEO, "video" }, { SDL_INIT_AUDIO, "audio" },
