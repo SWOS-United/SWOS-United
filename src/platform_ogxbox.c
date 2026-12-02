@@ -705,8 +705,8 @@ void *memmove(void *dst, const void *src, size_t n)
 
 /* ---- watchdog: the Xbox's hangs leave a log cut short --------------------
  * FATX commits a file's size lazily: switched off after a hang, SWOS.log lost its
- * last lines -- exactly the ones that say where it stopped. A thread flushes the
- * log every 2 s, and when no frame has been presented for 3 s it writes down
+ * last lines -- exactly the ones that say where it stopped. A thread writes the
+ * (buffered) log out and flushes it every second, and when no frame has been presented for 3 s it writes down
  * where the presenter is and whether the GPU is still busy. */
 extern volatile const char *g_ogxPresentStage;
 extern volatile LONG        g_ogxPresents;
@@ -738,6 +738,7 @@ static DWORD WINAPI watchdog(LPVOID arg)
                     (const char *)g_ogxPresentStage, Ogx_GpuBusy());
             told = 1;
         }
+        fflush(stderr);             /* (buffered: main.c) */
         flush_stream(stderr);
     }
     return 0;

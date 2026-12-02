@@ -744,9 +744,13 @@ int main(int argc, char **argv)
 #ifdef SWOS_OGXBOX_BUILD
     /* Original Xbox: nothing shows stdio, and a start that dies early has to
      * leave word of where. Both go to files beside the XBE (D:, swos_platform.h
-     * anchors the names) from the first line, unbuffered; fetched over FTP. */
+     * anchors the names) from the first line; fetched over FTP. SWOS.log is
+     * buffered (32 KB) and written out once a second by the watchdog thread
+     * (platform_ogxbox.c): unbuffered, every line was a write to the hard disk on
+     * the game's thread -- a 50 ms hitch each second in a match from the
+     * presenter's own once-a-second line (a tester's log, 2026-12-02). */
     if (freopen("SWOS.log", "w", stderr))
-        setvbuf(stderr, NULL, _IONBF, 0);
+        setvbuf(stderr, NULL, _IOFBF, 32768);
     if (freopen("SWOS_stdout.log", "w", stdout))
         setvbuf(stdout, NULL, _IONBF, 0);
     fprintf(stderr, "[ogxbox] main reached\n");
