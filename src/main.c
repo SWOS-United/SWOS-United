@@ -738,6 +738,16 @@ int main(int argc, char **argv)
      * exactly what is lost. Three separate diagnoses in this codebase have been
      * slowed down by that. It costs nothing on a run that completes. */
     setvbuf(stdout, NULL, _IOLBF, 0);
+#ifdef SWOS_OGXBOX_BUILD
+    /* Original Xbox: nothing shows stdio, and a start that dies early has to
+     * leave word of where. Both go to files beside the XBE (D:, swos_platform.h
+     * anchors the names) from the first line, unbuffered; fetched over FTP. */
+    if (freopen("SWOS.log", "w", stderr))
+        setvbuf(stderr, NULL, _IONBF, 0);
+    if (freopen("SWOS_stdout.log", "w", stdout))
+        setvbuf(stdout, NULL, _IONBF, 0);
+    fprintf(stderr, "[ogxbox] main reached\n");
+#endif
 
     /* Before anything sleeps: on Windows every SDL_Delay is otherwise rounded up
      * to a 15.6 ms tick (src/platform_timer.c). That includes the self-tests
@@ -1793,7 +1803,8 @@ int main(int argc, char **argv)
      * install dir. Works the same from gdb, Explorer, or a terminal. Disable by
      * setting SWOS_NO_LOG=1 to send stderr back to the console. Unbuffered so
      * lines flush immediately and we don't lose context on a crash. */
-#ifdef SWOS_SWITCH_BUILD
+#if defined(SWOS_SWITCH_BUILD) || defined(SWOS_OGXBOX_BUILD)
+    /* Original Xbox: already at D:\\SWOS.log since main's first lines. */
     /* Switch: don't redirect. stderr on a devkit reaches the target log through
      * the SDK, and a log FILE on the save: mount would burn the user's save
      * quota and need committing to survive anyway. `ControlTarget read-log`

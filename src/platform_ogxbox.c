@@ -7,6 +7,10 @@
 #ifdef SWOS_OGXBOX_BUILD
 
 #undef WriteFile             /* (swos_platform.h renames the game's) */
+#undef fopen
+#undef freopen
+#undef remove
+#undef rename
 #include <windows.h>
 #include <direct.h>
 #include <stdlib.h>
@@ -22,16 +26,74 @@ struct ogx_dir {
     struct dirent ent;
 };
 
-/* "a/b/" -> "a\b": nxdk's object manager paths want backslashes. */
-static size_t ogx_path(char *out, size_t cap, const char *in)
+/* "data/x/" -> "D:\data\x": backslashes, no trailing one (but "D:\"), and
+ * a relative path anchored at D:, the XBE's folder -- nxdk has no working
+ * directory, and a relative name is looked up in \?? and fails. "./" and a
+ * lone "." are dropped. */
+static size_t ogx_path_into(char *out, size_t cap, const char *in)
 {
     size_t n = 0;
-    for (; in[n] && n + 1 < cap; n++)
-        out[n] = in[n] == '/' ? '\\' : in[n];
+    if (!in)
+        in = "";
+    const int absolute = in[0] && in[1] == ':';
+    if (!absolute) {
+        while (in[0] == '.' && (in[1] == '/' || in[1] == '\\'))
+            in += 2;
+        if (in[0] == '.' && !in[1])
+            in++;
+        while (*in == '/' || *in == '\\')
+            in++;
+        if (cap > 3) {
+            memcpy(out, "D:\\", 3);
+            n = 3;
+        }
+    }
+    for (; *in && n + 1 < cap; in++)
+        out[n++] = *in == '/' ? '\\' : *in;
     while (n > 3 && out[n - 1] == '\\')
         n--;
     out[n] = 0;
     return n;
+}
+
+/* For call sites that take a name and return: one of 16 rotating buffers, so
+ * two names in one call (rename) and the game's few threads do not collide. */
+const char *ogx_path(const char *path)
+{
+    static char bufs[16][MAX_PATH];
+    static volatile LONG next;
+    char *b = bufs[(unsigned)InterlockedIncrement(&next) & 15];
+    ogx_path_into(b, MAX_PATH, path);
+    return b;
+}
+
+FILE *ogx_fopen(const char *path, const char *mode)
+{
+    char p[MAX_PATH];
+    ogx_path_into(p, sizeof p, path);
+    return fopen(p, mode);
+}
+
+FILE *ogx_freopen(const char *path, const char *mode, FILE *f)
+{
+    char p[MAX_PATH];
+    if (!path)
+        return freopen(NULL, mode, f);
+    ogx_path_into(p, sizeof p, path);
+    return freopen(p, mode, f);
+}
+
+/* rename() over an existing file fails on FATX as on Windows; the game's
+ * save-by-temp-file pattern expects POSIX replace. */
+int ogx_rename(const char *from, const char *to)
+{
+    char a[MAX_PATH], b[MAX_PATH];
+    ogx_path_into(a, sizeof a, from);
+    ogx_path_into(b, sizeof b, to);
+    if (rename(a, b) == 0)
+        return 0;
+    remove(b);
+    return rename(a, b);
 }
 
 DIR *opendir(const char *path)
@@ -39,7 +101,7 @@ DIR *opendir(const char *path)
     DIR *d = (DIR *)calloc(1, sizeof *d);
     if (!d)
         return NULL;
-    size_t n = ogx_path(d->pat, sizeof d->pat - 3, path);
+    size_t n = ogx_path_into(d->pat, sizeof d->pat - 3, path);
     if (n && d->pat[n - 1] != '\\')
         d->pat[n++] = '\\';
     d->pat[n++] = '*';
@@ -88,7 +150,7 @@ int ogx_stat(const char *path, struct stat *st)
 {
     WIN32_FILE_ATTRIBUTE_DATA a;
     char p[MAX_PATH];
-    ogx_path(p, sizeof p, path);
+    ogx_path_into(p, sizeof p, path);
     if (!GetFileAttributesExA(p, GetFileExInfoStandard, &a))
         return -1;
     const uint64_t t = ((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
@@ -101,7 +163,7 @@ int ogx_stat(const char *path, struct stat *st)
 int ogx_mkdir(const char *path, ...)
 {
     char p[MAX_PATH];
-    ogx_path(p, sizeof p, path);
+    ogx_path_into(p, sizeof p, path);
     return _mkdir(p);
 }
 
@@ -146,7 +208,7 @@ size_t strnlen(const char *s, size_t max)
 /* stb_image's MSVC branch (nxdk's clang poses as MSVC). */
 int fopen_s(FILE **f, const char *name, const char *mode)
 {
-    *f = fopen(name, mode);
+    *f = ogx_fopen(name, mode);
     return *f ? 0 : (errno ? errno : ENOENT);
 }
 

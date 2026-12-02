@@ -27,6 +27,10 @@
 #undef __SSE2__
 #undef __3dNOW__
 
+/* SDL's own file opening (SDL_LoadBMP, SDL_LoadWAV are macros over it) gets
+ * the same path translation as fopen (swos_platform.h). */
+#define SDL_RWFromFile(f, m) SDL_RWFromFile(ogx_path(f), (m))
+
 #if !SDL_VERSION_ATLEAST(2, 0, 18)
 
 typedef struct SDL_Vertex {

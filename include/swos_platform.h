@@ -125,6 +125,20 @@ int SwosSwitchLog(const char *fmt, ...);
  * link time with nxdk's Win32 WriteFile in libwinapi; the game never calls the
  * Win32 one. src/platform_ogxbox.c undoes this before <windows.h>. */
 #define WriteFile SWOS_WriteFile
+/* nxdk has no working directory: a relative path ("data/x", "./SWOS.ini") is
+ * looked up in \?? and fails, and the kernel wants backslashes. Every file
+ * name the game hands the C library goes through ogx_path() first, which makes
+ * it "D:\data\x" (nxdk mounts the XBE's folder as D:). src/platform_ogxbox.c.
+ * stdio.h first, so the macros do not rewrite its own declarations. */
+#include <stdio.h>
+const char *ogx_path(const char *path);
+FILE *ogx_fopen(const char *path, const char *mode);
+FILE *ogx_freopen(const char *path, const char *mode, FILE *f);
+#define fopen(p, m)      ogx_fopen((p), (m))
+#define freopen(p, m, f) ogx_freopen((p), (m), (f))
+#define remove(p)        remove(ogx_path(p))
+#define rename(a, b)     ogx_rename((a), (b))
+int ogx_rename(const char *from, const char *to);
 /* nxdk's PDCLib types uintptr_t as unsigned long (i386-pc-win32), not
  * __UINTPTR_TYPE__ (unsigned int): take its definition. */
 #include <stdint.h>
