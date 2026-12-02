@@ -267,7 +267,10 @@ void Gfx_Geometry(GfxTexture *tex, const GfxVertex *v, int nv, const int *indice
         }
         return;
     }
-#if SDL_VERSION_ATLEAST(2, 0, 18)
+/* (The original Xbox: nxdk's SDL is 2.0.9, and sdl_compat_ogxbox.h's SDL_RenderGeometry draws
+ * the axis-aligned quads that come through here -- the menus' PNG pictures, the logo among them,
+ * which drew nothing there while this was 2.0.18 only.) */
+#if SDL_VERSION_ATLEAST(2, 0, 18) || defined(SWOS_OGXBOX_BUILD)
     if (!s_sdl)
         return;
     if (tex && tex->sdl)
