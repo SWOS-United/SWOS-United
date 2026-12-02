@@ -744,6 +744,49 @@ static DWORD WINAPI watchdog(LPVOID arg)
     return 0;
 }
 
+/* ---- crash log: an exception's where, before the box stops ----------------
+ * A crash left a log that just ends (a tester, 1080i, 2026-12-02). An SEH frame on main()'s
+ * stack (main.c) writes the exception, its address and the registers -- the address against
+ * bin-ogxbox/main.map names the function -- and the memory left, then lets it go on as
+ * before. */
+#include <excpt.h>
+void Ogx_LogMemory(const char *when);
+static EXCEPTION_DISPOSITION __cdecl crash_log(PEXCEPTION_RECORD r, void *frame, PCONTEXT c, void *dispatcher)
+{
+    static int once;
+    (void)frame; (void)dispatcher;
+    if (!once++ && r) {
+        fprintf(stderr, "[ogxbox-crash] exception 0x%08lx at 0x%08lx", (unsigned long)r->ExceptionCode,
+                (unsigned long)r->ExceptionAddress);
+        if (r->NumberParameters >= 2)
+            fprintf(stderr, " (%s 0x%08lx)", r->ExceptionInformation[0] ? "writing" : "reading",
+                    (unsigned long)r->ExceptionInformation[1]);
+        if (c) {
+            fprintf(stderr, "; eip %08lx esp %08lx ebp %08lx eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx",
+                    (unsigned long)c->Eip, (unsigned long)c->Esp, (unsigned long)c->Ebp, (unsigned long)c->Eax,
+                    (unsigned long)c->Ebx, (unsigned long)c->Ecx, (unsigned long)c->Edx, (unsigned long)c->Esi,
+                    (unsigned long)c->Edi);
+            const DWORD *sp = (const DWORD *)c->Esp;     /* (return addresses are in here) */
+            fprintf(stderr, "\n[ogxbox-crash] stack:");
+            for (int i = 0; i < 32; i++)
+                fprintf(stderr, " %08lx", (unsigned long)sp[i]);
+        }
+        fprintf(stderr, "\n[ogxbox-crash] presenter at \"%s\"\n", (const char *)g_ogxPresentStage);
+        Ogx_LogMemory("at the crash");
+        fflush(stderr);
+        flush_stream(stderr);
+    }
+    return ExceptionContinueSearch;
+}
+
+/* `frame`: two pointers on main()'s stack, alive as long as the game. */
+void Ogx_CrashLogInstall(void *frame)
+{
+    void **f = (void **)frame;
+    f[1] = (void *)crash_log;
+    __asm__ volatile("movl %%fs:0, %%eax\n\tmovl %%eax, (%0)\n\tmovl %0, %%fs:0" : : "r"(f) : "eax", "memory");
+}
+
 void Ogx_WatchdogStart(void)
 {
     HANDLE t = CreateThread(NULL, 0, watchdog, NULL, 0, NULL);

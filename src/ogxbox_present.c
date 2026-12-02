@@ -85,6 +85,15 @@ static LONGLONG now_us(void)
  * platform_sdl.c's present times it and says so here. */
 void Ogx_PresentNoteFlush(long us) { s_st.us[ST_FLUSH] += us; }
 
+static unsigned long free_kb(void)
+{
+    MM_STATISTICS ms;
+    ms.Length = sizeof ms;
+    ms.AvailablePages = 0;
+    MmQueryStatistics(&ms);
+    return (unsigned long)ms.AvailablePages * 4;
+}
+
 static void present_stats(void)
 {
     const DWORD now = GetTickCount();
@@ -101,10 +110,10 @@ static void present_stats(void)
         if (s_st.lines++ < 900)
             fprintf(stderr, "[ogxbox-present] %lu ms: %d main + %d timer-thread frames, longest gap %d ms, "
                             "%lu vblanks; ms in SDL drawing %ld, upload %ld, swap wait %ld; "
-                            "%d times the back buffer was on screen (%ld ms waited)\n",
+                            "%d times the back buffer was on screen (%ld ms waited); %lu KB free\n",
                     (unsigned long)(now - s_st.t0), s_st.main, s_st.worker,
                     s_st.maxGap, (unsigned long)(vbl - s_st.vbl0), (long)(s_st.us[ST_FLUSH] / 1000), (long)(s_st.us[ST_UPLOAD] / 1000),
-                    (long)(s_st.us[ST_SWAP] / 1000), s_st.onScreen, (long)(s_st.us[ST_IDLE] / 1000));
+                    (long)(s_st.us[ST_SWAP] / 1000), s_st.onScreen, (long)(s_st.us[ST_IDLE] / 1000), free_kb());
         s_st.t0 = now;
         s_st.vbl0 = vbl;
         s_st.main = s_st.worker = s_st.maxGap = s_st.onScreen = 0;

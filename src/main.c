@@ -755,6 +755,9 @@ int main(int argc, char **argv)
         setvbuf(stdout, NULL, _IONBF, 0);
     fprintf(stderr, "[ogxbox] main reached\n");
     { extern void Ogx_WatchdogStart(void); Ogx_WatchdogStart(); }
+    /* (an exception's where into the log: platform_ogxbox.c; the frame lives on main's stack) */
+    void *ogxCrashFrame[2];
+    { extern void Ogx_CrashLogInstall(void *frame); Ogx_CrashLogInstall(ogxCrashFrame); }
 #endif
 
     /* Before anything sleeps: on Windows every SDL_Delay is otherwise rounded up

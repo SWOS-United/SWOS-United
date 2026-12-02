@@ -77,6 +77,9 @@ GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
           -I$(CURDIR)/third_party/lzma \
           $(EXTRA_CFLAGS)
 
+# (a map, to name the function at an address in SWOS.log's [ogxbox-crash] line)
+LDFLAGS += -map:$(OUTPUT_DIR)/main.map
+
 include $(NXDK_DIR)/Makefile
 
 $(filter-out $(PBKIT_OGX:.c=.obj),$(SRCS:.c=.obj)): CFLAGS += $(GAME_CFLAGS)
