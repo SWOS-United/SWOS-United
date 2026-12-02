@@ -50,6 +50,7 @@ static uint8_t  *s_texRing[TEX_RING];
 static uint8_t  *s_tex;                 /* (this frame's) */
 static int       s_texNext;
 static const int s_texPitch = TEX_W * 4;     /* (2688: whole 64 bytes, as the NV2A wants) */
+static int       s_vertsChanged;        /* (layout rewrote them: Ogx_Present breaks the GPU's vertex cache) */
 static float    *s_verts;               /* 4 x (x, y, z, w, u, v) */
 static int       s_smooth = 1;
 static int       s_haveExtra;           /* pb_extra_buffers(1) was given (Ogx_PresentInit) */
@@ -395,6 +396,7 @@ static void layout(int tx, int ty, int w, int h, int aspect_w, int aspect_h)
         s_lay.n1 = 4;
         s_lay.n2 = 0;
     }
+    s_vertsChanged = 1;
     static const char *const kMode[] = { "smooth (bilinear)", "sharp (whole multiples, nearest)",
                                          "sharp (sharp bilinear, two passes)" };
     fprintf(stderr, "[ogxbox] picture %dx%d -> %dx%d at %d,%d on %dx%d: %s\n", w, h, s_lay.dw, s_lay.dh,
@@ -459,6 +461,17 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     pb_end(p);
     set_attrib(0, 4, 6 * sizeof(float), &s_verts[0]);       /* ... but the position */
     set_attrib(9, 2, 6 * sizeof(float), &s_verts[4]);       /* and the texel (TEX0 = v9) */
+    if (s_vertsChanged) {
+        /* The NV2A caches vertices by their address: rewritten in place (layout), the old
+         * ones are drawn until it is told. The menus' 240-line crop and the match's picture
+         * are the same quad with other texel coordinates -- the match was shown from the
+         * menus' offset, shifted up and left (a tester's photo, 2026-12-02). */
+        s_vertsChanged = 0;
+        __asm__ volatile("sfence" ::: "memory");    /* (out of the write-combining buffers first) */
+        p = pb_begin();
+        p = pb_push1(p, NV097_BREAK_VERTEX_BUFFER_CACHE, 0);
+        pb_end(p);
+    }
 
     if (s_lay.mode == LAY_SHARP_TWO_PASS) {
         /* pass 1: the rows, into the extra buffer */
