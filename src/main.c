@@ -750,6 +750,7 @@ int main(int argc, char **argv)
     if (freopen("SWOS_stdout.log", "w", stdout))
         setvbuf(stdout, NULL, _IONBF, 0);
     fprintf(stderr, "[ogxbox] main reached\n");
+    { extern void Ogx_WatchdogStart(void); Ogx_WatchdogStart(); }
 #endif
 
     /* Before anything sleeps: on Windows every SDL_Delay is otherwise rounded up

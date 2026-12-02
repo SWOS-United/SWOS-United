@@ -663,6 +663,53 @@ DWORD GetModuleFileNameA(HMODULE m, LPSTR out, DWORD cap)
 #include <hal/video.h>
 
 /* The mode every nxdk sample sets before SDL: 640x480, 32 bpp. 1 when set. */
+/* ---- watchdog: the Xbox's hangs leave a log cut short --------------------
+ * FATX commits a file's size lazily: switched off after a hang, SWOS.log lost its
+ * last lines -- exactly the ones that say where it stopped. A thread flushes the
+ * log every 2 s, and when no frame has been presented for 3 s it writes down
+ * where the presenter is and whether the GPU is still busy. */
+extern volatile const char *g_ogxPresentStage;
+extern volatile LONG        g_ogxPresents;
+int Ogx_GpuBusy(void);
+
+static void flush_stream(FILE *f)
+{
+    IO_STATUS_BLOCK io;
+    HANDLE h = *(HANDLE *)f;        /* (PDCLib's FILE: the OS handle comes first) */
+    if (h && h != INVALID_HANDLE_VALUE)
+        NtFlushBuffersFile(h, &io);
+}
+
+static DWORD WINAPI watchdog(LPVOID arg)
+{
+    LONG seen = -1;
+    int still = 0, told = 0;
+    (void)arg;
+    for (;;) {
+        Sleep(1000);
+        const LONG n = g_ogxPresents;
+        if (n != seen) {
+            if (told)
+                fprintf(stderr, "[ogxbox-watchdog] frames again after %d s\n", still);
+            seen = n;
+            still = told = 0;
+        } else if (n > 0 && ++still == 3) {
+            fprintf(stderr, "[ogxbox-watchdog] no frame for 3 s: presenter at \"%s\", GPU busy %d\n",
+                    (const char *)g_ogxPresentStage, Ogx_GpuBusy());
+            told = 1;
+        }
+        flush_stream(stderr);
+    }
+    return 0;
+}
+
+void Ogx_WatchdogStart(void)
+{
+    HANDLE t = CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
+    if (t)
+        CloseHandle(t);
+}
+
 int Ogx_SetVideoMode(void)
 {
     return XVideoSetMode(640, 480, 32, REFRESH_DEFAULT) ? 1 : 0;

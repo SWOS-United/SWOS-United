@@ -42,6 +42,11 @@ static float    *s_verts;               /* 4 x (x, y, z, w, u, v) */
 static int       s_smooth = 1;
 static DWORD     s_mainThread;          /* (Ogx_PresentInit runs on it) */
 
+/* For the watchdog (platform_ogxbox.c): where a present is, and how many have finished. */
+volatile const char *g_ogxPresentStage = "none yet";
+volatile LONG        g_ogxPresents;
+int Ogx_GpuBusy(void) { return s_on ? pb_busy() : -1; }
+
 /* Once a second, what the presents were ([ogxbox-present], at most 900 lines): how many
  * came from the main thread and how many from SDL's timer thread (platform_sdl.c's
  * stand-in render when the main thread has not drawn for 60 ms -- possibly a frame
@@ -184,10 +189,13 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     if (!s_on || w <= 0 || h <= 0)
         return;
     present_stats();
+    g_ogxPresentStage = GetCurrentThreadId() == s_mainThread ? "main: waiting for the GPU to go idle"
+                                                             : "timer thread: waiting for the GPU to go idle";
 
     /* The GPU is done with the last frame (its texture and vertices) once idle. */
     while (pb_busy()) {
     }
+    g_ogxPresentStage = "uploading the picture";
     if (!ensure_texture(w, h))
         return;
     for (int y = 0; y < h; y++)
@@ -210,6 +218,7 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     };
     memcpy(s_verts, v, sizeof v);
 
+    g_ogxPresentStage = "pushing the draw";
     pb_reset();
     pb_target_back_buffer();
     if (dw < sw || dh < sh)
@@ -243,8 +252,11 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     pb_end(p);
 
     /* Queue the swap for the next vertical blank; with all three buffers waiting, wait. */
+    g_ogxPresentStage = "waiting for a free back buffer (pb_finished)";
     while (pb_finished()) {
     }
+    g_ogxPresentStage = "between presents";
+    InterlockedIncrement(&g_ogxPresents);
 }
 
 #endif /* SWOS_OGXBOX_BUILD */
