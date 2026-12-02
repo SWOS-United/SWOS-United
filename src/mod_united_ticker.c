@@ -272,6 +272,21 @@ static void ticker_menu_drawn(void)
         s_off = 0.0f;
         s_step = 0.0f;
     }
+    {   /* The line's picture takes the palette's colours as they are when it is made -- made while
+         * the menu fades in, it kept the faded ones (black text, till the next item). Made again
+         * when the menu's colours change. */
+        static uint32_t palSeen;
+        uint32_t pal = 2166136261u;
+        for (int i = 0; i < 16; i++) {
+            uint8_t r, g, b;
+            ModApi_PaletteColour((uint8_t)i, &r, &g, &b);
+            pal = (pal ^ ((uint32_t)r << 16 | (uint32_t)g << 8 | b)) * 16777619u;
+        }
+        if (pal != palSeen) {
+            palSeen = pal;
+            s_texItem = -1;
+        }
+    }
     if (s_texItem != s_item) {
         int32_t w = 0, h = 0;
         if (ModApi_TextImage(s_text[s_item], 1, 2, rgba, (int32_t)sizeof rgba, &w, &h)) {
