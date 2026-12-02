@@ -331,6 +331,263 @@ static int hud_layer_pending(void)
            s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0;
 }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* (smooth motion's figures, ported from branch vsync-experiment: the atlas the figures of a match
+ *  frame are drawn into, on the original Xbox. The rows of the atlas's texture, ogxbox_present.c.) */
+enum { OGX_ATLAS_H = 256 };
+static int smooth_figures_on(void);
+
+/* ---- The sprite atlas: smooth motion's (an experiment; the notes before Platform_Present) ----
+ * While smooth motion is on, every figure of the match -- players, the ball and its shadow, the
+ * referee, the goals -- is drawn into a cell of this atlas in place of the frame
+ * (sprites.c DrawQueuedSprites, as the HUD is into its layer), in the game's order, with its
+ * place in the world this frame; where it was the frame before is kept by the sprite. The
+ * presenter draws the cells over the frame's picture one by one, each where the figure is at the
+ * refresh the picture is for. A row of the atlas is a row of the frame buffer (_screen_width):
+ * the blit writes to it as it does to the frame. */
+enum { kAtlasSprites = 128 };
+static struct {
+    uint8_t  *buf;
+    int       shelfX, shelfY, shelfH;   /* the next cell: shelves of cells, a pixel apart */
+    int       count, prevCount;
+    uint32_t  serial;
+    Uint64    stamp, prevStamp;         /* when (ms) this frame's figures were drawn, and the last frame's */
+    struct {
+        const void *id;
+        int      cx, cy, w, h;          /* the cell */
+        int      x, y;                  /* where its top left was drawn, on the screen */
+        int32_t  worldX, worldY;        /* its place in the world, 16.16 */
+        int      drawnX, drawnY;        /* ... and that place's whole pixels, which it was drawn at */
+        int32_t  prevX, prevY;          /* its place the frame before */
+        int      moved;                 /* it was there the frame before */
+        int      kind;                  /* a replay's: its image + 1 (Platform_SpriteCellKind), 0 none */
+    } s[kAtlasSprites];
+    struct { const void *id; int32_t x, y; int w, h, kind; } prev[kAtlasSprites];
+    int       paired;                   /* a replay's figures (no id) have been paired with the last frame's */
+    int       undoX, undoY, undoH, undoCount;   /* the atlas before the last cell (Platform_SpriteCellUndo) */
+} s_atlas;
+
+/* A figure about to be drawn: its cell, as the frame buffer's base to draw it with (the figure's
+ * place on the screen, x, y, taken off: the blit then lands in the cell). NULL: no cell -- smooth
+ * motion is not showing figures, the figure is off the screen, or there is no room. */
+uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t worldX, int32_t worldY,
+                             int drawnX, int drawnY)
+{
+    if (!smooth_figures_on() || w <= 0 || h <= 0 || w > _screen_width ||
+        s_atlas.count >= kAtlasSprites)
+        return NULL;        /* (2: with the figures; 1: the camera alone, to compare) */
+    if (x >= _screen_width || y >= _screen_height || x + w <= 0 || y + h <= 0)
+        return NULL;
+    if (!s_atlas.buf) {
+        /* (64 rows to spare past the last: a mod's drawing bigger than its cell lands there, not outside) */
+        s_atlas.buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * (OGX_ATLAS_H + 64));
+        if (!s_atlas.buf)
+            return NULL;
+    }
+    s_atlas.undoX = s_atlas.shelfX;
+    s_atlas.undoY = s_atlas.shelfY;
+    s_atlas.undoH = s_atlas.shelfH;
+    s_atlas.undoCount = s_atlas.count;
+    if (s_atlas.shelfX + w > _screen_width) {
+        s_atlas.shelfY += s_atlas.shelfH + 1;
+        s_atlas.shelfX = 0;
+        s_atlas.shelfH = 0;
+    }
+    if (s_atlas.shelfY + h > OGX_ATLAS_H)
+        return NULL;
+    {
+        const int i = s_atlas.count++;
+        s_atlas.s[i].id = id;
+        s_atlas.s[i].cx = s_atlas.shelfX;
+        s_atlas.s[i].cy = s_atlas.shelfY;
+        s_atlas.s[i].w = w;
+        s_atlas.s[i].h = h;
+        s_atlas.s[i].x = x;
+        s_atlas.s[i].y = y;
+        s_atlas.s[i].worldX = worldX;
+        s_atlas.s[i].worldY = worldY;
+        s_atlas.s[i].drawnX = drawnX;
+        s_atlas.s[i].drawnY = drawnY;
+        s_atlas.s[i].moved = 0;
+        s_atlas.s[i].kind = 0;
+        for (int k = 0; id && k < s_atlas.prevCount; k++)
+            if (s_atlas.prev[k].id == id) {
+                s_atlas.s[i].prevX = s_atlas.prev[k].x;
+                s_atlas.s[i].prevY = s_atlas.prev[k].y;
+                s_atlas.s[i].moved = 1;
+                break;
+            }
+        s_atlas.shelfX += w + 1;
+        if (h > s_atlas.shelfH)
+            s_atlas.shelfH = h;
+        s_atlas.stamp = Platform_NowMs();
+        return s_atlas.buf + ((intptr_t)s_atlas.s[i].cy - y) * (intptr_t)_screen_width + (s_atlas.s[i].cx - x);
+    }
+}
+
+/* The match's (or a replay's) figures are drawn into cells, not the frame. */
+int32_t Platform_SmoothFigures(void)
+{
+    return smooth_figures_on();
+}
+
+/* The cell just given is a replay's figure with this image: the same image is paired first. */
+void Platform_SpriteCellKind(int kind)
+{
+    if (s_atlas.count > 0)
+        s_atlas.s[s_atlas.count - 1].kind = kind;
+}
+
+/* The cell just given was not drawn into: the atlas as it was before it. */
+void Platform_SpriteCellUndo(void)
+{
+    if (s_atlas.count != s_atlas.undoCount + 1)
+        return;
+    s_atlas.count = s_atlas.undoCount;
+    s_atlas.shelfX = s_atlas.undoX;
+    s_atlas.shelfY = s_atlas.undoY;
+    s_atlas.shelfH = s_atlas.undoH;
+}
+
+/* Once a frame, before its figures are drawn (a match's: DrawSprites; a replay's: DrawReplayFrame):
+ * the cells cleared, this frame's figures become the last frame's. */
+void Platform_SpriteAtlasReset(void)
+{
+    if (!s_atlas.buf)
+        return;
+    if (s_atlas.count) {
+        const int rows = s_atlas.shelfY + s_atlas.shelfH;
+        SDL_memset(s_atlas.buf, 0, (size_t)(rows < OGX_ATLAS_H ? rows : OGX_ATLAS_H) * (size_t)_screen_width);
+        for (int i = 0; i < s_atlas.count; i++) {
+            s_atlas.prev[i].id = s_atlas.s[i].id;
+            s_atlas.prev[i].x = s_atlas.s[i].worldX;
+            s_atlas.prev[i].y = s_atlas.s[i].worldY;
+            s_atlas.prev[i].w = s_atlas.s[i].w;
+            s_atlas.prev[i].h = s_atlas.s[i].h;
+            s_atlas.prev[i].kind = s_atlas.s[i].kind;
+        }
+        s_atlas.prevCount = s_atlas.count;
+        s_atlas.prevStamp = s_atlas.stamp;
+    } else {
+        s_atlas.prevCount = 0;
+    }
+    s_atlas.count = 0;
+    s_atlas.paired = 0;
+    s_atlas.shelfX = s_atlas.shelfY = s_atlas.shelfH = 0;
+    s_atlas.serial++;
+}
+
+/* The layer over the figures: what the game draws after them in a frame (the bench, the
+ * statistics, a mod's drawing over the match) -- into the frame it would be under the figures, which
+ * are drawn over the frame's picture. From Platform_OverLayerBegin to Platform_OverLayerEnd the
+ * frame buffer's base is this layer, cleared to kOverKey (an index the game's drawing is not
+ * expected to use: the presenter leaves it clear). Only in a frame whose figures went to the atlas. */
+enum { kOverKey = 255 };
+static uint8_t *s_over;
+static uint32_t s_over_serial;          /* the atlas's serial of the frame it was drawn in */
+extern volatile uintptr_t _frontbufferBasePtr;
+
+uintptr_t Platform_OverLayerBegin(void)
+{
+    uintptr_t frame;
+    if (!smooth_figures_on() || !s_atlas.count)
+        return 0;
+    if (!s_over) {
+        s_over = (uint8_t *)SDL_malloc((size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        if (!s_over)
+            return 0;
+    }
+    SDL_memset(s_over, kOverKey, (size_t)_screen_width * (size_t)_screen_height);
+    s_over_serial = s_atlas.serial;
+    frame = _frontbufferBasePtr;
+    _frontbufferBasePtr = (uintptr_t)s_over;
+    return frame;
+}
+
+void Platform_OverLayerEnd(uintptr_t frame)
+{
+    if (frame)
+        _frontbufferBasePtr = frame;
+}
+
+/* A replay's figures come without a name: a recording says what was drawn where, not which figure
+ * it is. Each is paired with the nearest of the last frame's figures of about its size -- those
+ * with its own image before any other -- the closest pairs first, none further than 24 pixels -- as the swos.eu replayer pairs them. Once a
+ * frame, before its figures are first shown. */
+static void sprite_atlas_pair(void)
+{
+    static struct { int32_t d; int16_t i, k; } pairs[kAtlasSprites * 8];
+    static uint8_t usedPrev[kAtlasSprites];
+    int n = 0;
+    if (s_atlas.paired)
+        return;
+    s_atlas.paired = 1;
+    for (int i = 0; i < s_atlas.count; i++) {
+        if (s_atlas.s[i].id)
+            continue;
+        for (int k = 0; k < s_atlas.prevCount && n < (int)(sizeof pairs / sizeof pairs[0]); k++) {
+            const int32_t dx = (s_atlas.s[i].worldX - s_atlas.prev[k].x) >> 8, dy = (s_atlas.s[i].worldY - s_atlas.prev[k].y) >> 8;
+            const int dw = s_atlas.s[i].w - s_atlas.prev[k].w, dh = s_atlas.s[i].h - s_atlas.prev[k].h;
+            if (s_atlas.prev[k].id || dw > 8 || dw < -8 || dh > 8 || dh < -8 ||
+                dx > 24 * 256 || dx < -24 * 256 || dy > 24 * 256 || dy < -24 * 256)
+                continue;
+            /* (the same image first: the ball's shadow is a pixel from the ball, and nearer to
+             *  where the ball was than the ball is once it has moved -- paired by nearness alone the two
+             *  took each other's way, and the shadow slid about under the ball) */
+            pairs[n].d = (dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4) +
+                         (s_atlas.s[i].kind && s_atlas.s[i].kind == s_atlas.prev[k].kind ? 0 : 1 << 28);
+            pairs[n].i = (int16_t)i;
+            pairs[n].k = (int16_t)k;
+            n++;
+        }
+    }
+    for (int a = 1; a < n; a++) {       /* (the closest first: an insertion sort, a few hundred pairs) */
+        const int32_t d = pairs[a].d;
+        const int16_t i = pairs[a].i, k = pairs[a].k;
+        int b = a - 1;
+        for (; b >= 0 && pairs[b].d > d; b--)
+            pairs[b + 1] = pairs[b];
+        pairs[b + 1].d = d;
+        pairs[b + 1].i = i;
+        pairs[b + 1].k = k;
+    }
+    SDL_memset(usedPrev, 0, sizeof usedPrev);
+    for (int a = 0; a < n; a++) {
+        const int i = pairs[a].i, k = pairs[a].k;
+        if (s_atlas.s[i].moved || usedPrev[k])
+            continue;
+        usedPrev[k] = 1;
+        s_atlas.s[i].prevX = s_atlas.prev[k].x;
+        s_atlas.s[i].prevY = s_atlas.prev[k].y;
+        s_atlas.s[i].moved = 1;
+    }
+}
+
+static void sprite_atlas_keep(void)
+{
+    if (s_atlas.count && s_atlas.stamp)
+        s_atlas.stamp = Platform_NowMs();
+}
+
+/* Figures to show: drawn in this frame (100 ms, as the HUD's). */
+static int sprite_atlas_pending(void)
+{
+    return s_atlas.buf && s_atlas.count && s_atlas.stamp && !s_cut_on && Platform_NowMs() - s_atlas.stamp <= 100;
+}
+
+#else
+int32_t Platform_SmoothFigures(void) { return 0; }
+uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t worldX, int32_t worldY,
+                             int drawnX, int drawnY)
+{ (void)id; (void)x; (void)y; (void)w; (void)h; (void)worldX; (void)worldY; (void)drawnX; (void)drawnY; return NULL; }
+void Platform_SpriteCellKind(int kind) { (void)kind; }
+void Platform_SpriteCellUndo(void) {}
+void Platform_SpriteAtlasReset(void) {}
+uintptr_t Platform_OverLayerBegin(void) { return 0; }
+void Platform_OverLayerEnd(uintptr_t frame) { (void)frame; }
+#endif
+
+
 /* ---- Two-pass scaling -----------------------------------------------------
  * A fullscreen scale is almost never a whole number: 1080/272 = 3.97, so a
  * plain nearest copy gives some source pixels 4 output pixels and their
@@ -3534,6 +3791,8 @@ static struct {
     int32_t       cx, cy, px, py;       /* its camera and the one before (Render_ScrollMotion) */
     int           motion;               /* (the camera known) */
     Uint64        t_frame;              /* when the frame was made */
+    int           atlas, nfig;          /* its figures: the atlas texture (-1: none), how many */
+    struct { int16_t cx, cy, w, h; float bx, by, dx, dy; } fig[128];
 } s_snapb[2];                           /* (written after the present: the game writes the one not
                                          *  current, then makes it current) */
 static volatile int     s_snapi;        /* the current one */
@@ -3639,29 +3898,176 @@ static void ogx_hud_layer_clear(int slot)
 }
 
 /* The HUD into its layer (opaque where it is, see-through elsewhere) instead of into the frame. */
-static void ogx_hud_layer(uint32_t *hud, int fbpx, int slot)
+static void ogx_hud_layer(uint32_t *hud, int fbpx, int slot, int over)
 {
+    int bx0 = 1 << 30, by0 = 1 << 30, bx1 = 0, by1 = 0;
     s_hud_strip_w = s_hud_strip_h = 0;
     ogx_hud_layer_clear(slot);
-    if (!hud_layer_pending())
+    if (over) {                         /* (smooth motion: what the game drew over the figures, under the HUD) */
+        for (int y = 0; y < _screen_height; y++) {
+            const uint8_t *src = s_over + (size_t)y * _screen_width;
+            uint32_t      *dst = hud + (size_t)y * fbpx;
+            for (int x = 0; x < _screen_width; x++) {
+                const uint8_t ci = src[x];
+                if (ci != kOverKey) {
+                    const SDL_Color c = s_palette[ci];
+                    dst[x] = 0xFF000000u | ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | (uint32_t)c.b;
+                    if (x < bx0) bx0 = x;
+                    if (x >= bx1) bx1 = x + 1;
+                    if (y < by0) by0 = y;
+                    by1 = y + 1;
+                }
+            }
+        }
+    }
+    if (hud_layer_pending()) {
+        for (int y = s_hud_y0; y < s_hud_y1; y++) {
+            const uint8_t *src = s_hud_layer + (size_t)y * _screen_width;
+            uint32_t      *dst = hud + (size_t)y * fbpx;
+            for (int x = s_hud_x0; x < s_hud_x1; x++) {
+                const uint8_t ci = src[x];
+                if (ci) {
+                    const SDL_Color c = s_palette[ci];
+                    dst[x] = 0xFF000000u | ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | (uint32_t)c.b;
+                }
+            }
+        }
+        if (s_hud_x0 < bx0) bx0 = s_hud_x0;
+        if (s_hud_y0 < by0) by0 = s_hud_y0;
+        if (s_hud_x1 > bx1) bx1 = s_hud_x1;
+        if (s_hud_y1 > by1) by1 = s_hud_y1;
+    }
+    if (slot >= 0 && slot < 4 && bx1 > bx0 && by1 > by0) {
+        s_hudl[slot].at = hud;
+        s_hudl[slot].px = fbpx;
+        s_hudl[slot].x0 = bx0; s_hudl[slot].y0 = by0;
+        s_hudl[slot].x1 = bx1; s_hudl[slot].y1 = by1;
+    }
+}
+
+/* ---- Smooth motion's figures on the Xbox (the atlas: Platform_SpriteCell) ----
+ * A frame's figures went into the atlas's cells: converted into one of the two atlas textures
+ * (the other is the frame's before, which the thread may still show), and each gets its place at
+ * the frame (base) and its way over it (from the last frame's place: dx, dy) -- where it is at a
+ * refresh is base - (1 - a) * way, a the share of the frame's time gone by then. When the GPU
+ * cannot show them (no memory, sharp's two passes) they go back into the frame. */
+typedef struct { int16_t cx, cy, w, h; float x, y; } OgxFig;   /* (ogxbox_present.c's) */
+typedef struct { int16_t cx, cy, w, h; float bx, by, dx, dy; } OgxFigWay;
+static OgxFigWay s_figway[kAtlasSprites];
+static int       s_figway_n, s_figway_atlas = -1;
+static int       s_atlas_tex_i, s_atlas_tex_rows[2];
+static int       s_ogx_fig_ready;               /* the atlas texture and the HUD's layer are there */
+
+static int smooth_figures_on(void)
+{
+    extern int Ogx_ShiftPossible(void);
+    return s_ogx_fig_ready && s_subpixel_scroll && !s_cut_on && s_display_hz > 0 &&
+           Platform_ActivePacingFps() < s_display_hz && Ogx_PresentOn() && Ogx_ShiftPossible();
+}
+
+static double ogx_alpha(Uint64 t_frame, Uint64 t_show)
+{
+    double a = 1.0;
+    if (s_display_hz <= 0 || Platform_ActivePacingFps() < s_display_hz) {
+        a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) / (double)s_perf_freq *
+            (double)Platform_ActivePacingFps();
+        if (a > 1.0) a = 1.0;
+    }
+    return a;
+}
+
+/* The figures where they are at `a`. */
+static int ogx_figs_at(const OgxFigWay *way, int n, double a, OgxFig *out)
+{
+    for (int i = 0; i < n; i++) {
+        out[i].cx = way[i].cx; out[i].cy = way[i].cy; out[i].w = way[i].w; out[i].h = way[i].h;
+        out[i].x = (float)((double)way[i].bx - (1.0 - a) * (double)way[i].dx);
+        out[i].y = (float)((double)way[i].by - (1.0 - a) * (double)way[i].dy);
+    }
+    return n;
+}
+
+/* The atlas's cells and the layer over them into the frame (8-bit), as the game would have drawn them. */
+static void ogx_figures_into_frame(int over)
+{
+    uint8_t *frame = (uint8_t *)frame_source();
+    if (!frame)
         return;
-    for (int y = s_hud_y0; y < s_hud_y1; y++) {
-        const uint8_t *src = s_hud_layer + (size_t)y * _screen_width;
-        uint32_t      *dst = hud + (size_t)y * fbpx;
-        for (int x = s_hud_x0; x < s_hud_x1; x++) {
+    for (int i = 0; i < s_atlas.count; i++) {
+        const int x = s_atlas.s[i].x, y = s_atlas.s[i].y, w = s_atlas.s[i].w, h = s_atlas.s[i].h;
+        for (int r = 0; r < h; r++) {
+            const int fy = y + r;
+            if (fy < 0 || fy >= _screen_height)
+                continue;
+            const uint8_t *src = s_atlas.buf + (size_t)(s_atlas.s[i].cy + r) * _screen_width + s_atlas.s[i].cx;
+            uint8_t *dst = frame + (size_t)fy * FRONTBUFFER_ROW_STRIDE_BYTES;
+            for (int c = 0; c < w; c++) {
+                const int fx = x + c;
+                if (fx >= 0 && fx < _screen_width && src[c])
+                    dst[fx] = src[c];
+            }
+        }
+    }
+    if (over)
+        for (int y = 0; y < _screen_height; y++) {
+            const uint8_t *src = s_over + (size_t)y * _screen_width;
+            uint8_t *dst = frame + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
+            for (int x = 0; x < _screen_width; x++)
+                if (src[x] != kOverKey)
+                    dst[x] = src[x];
+        }
+}
+
+/* This frame's figures to the GPU: the atlas converted, each figure's place and way (s_figway). */
+static int ogx_figures_prepare(void)
+{
+    extern uint32_t *Ogx_AtlasTarget(int i, int *pitchPx);
+    const int ai = !s_atlas_tex_i;
+    int pitch = 0;
+    uint32_t *tex = Ogx_AtlasTarget(ai, &pitch);
+    if (!tex)
+        return 0;
+    const int rows = s_atlas.shelfY + s_atlas.shelfH <= OGX_ATLAS_H ? s_atlas.shelfY + s_atlas.shelfH : OGX_ATLAS_H;
+    for (int y = 0; y < rows; y++) {
+        const uint8_t *src = s_atlas.buf + (size_t)y * _screen_width;
+        uint32_t *dst = tex + (size_t)y * pitch;
+        for (int x = 0; x < _screen_width; x++) {
             const uint8_t ci = src[x];
             if (ci) {
                 const SDL_Color c = s_palette[ci];
                 dst[x] = 0xFF000000u | ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | (uint32_t)c.b;
+            } else {
+                dst[x] = 0;
             }
         }
     }
-    if (slot >= 0 && slot < 4) {
-        s_hudl[slot].at = hud;
-        s_hudl[slot].px = fbpx;
-        s_hudl[slot].x0 = s_hud_x0; s_hudl[slot].y0 = s_hud_y0;
-        s_hudl[slot].x1 = s_hud_x1; s_hudl[slot].y1 = s_hud_y1;
+    for (int y = rows; y < s_atlas_tex_rows[ai]; y++)
+        memset(tex + (size_t)y * pitch, 0, (size_t)_screen_width * 4);
+    s_atlas_tex_rows[ai] = rows;
+    s_atlas_tex_i = ai;
+    sprite_atlas_pair();
+    {
+        const int moving = s_atlas.prevStamp && s_atlas.stamp - s_atlas.prevStamp <= 100;
+        int n = 0;
+        for (int i = 0; i < s_atlas.count && n < kAtlasSprites; i++) {
+            OgxFigWay *f = &s_figway[n++];
+            const double dx = (double)(s_atlas.s[i].worldX - s_atlas.s[i].prevX) / 65536.0,
+                         dy = (double)(s_atlas.s[i].worldY - s_atlas.s[i].prevY) / 65536.0;
+            f->cx = (int16_t)s_atlas.s[i].cx; f->cy = (int16_t)s_atlas.s[i].cy;
+            f->w = (int16_t)s_atlas.s[i].w;   f->h = (int16_t)s_atlas.s[i].h;
+            f->bx = (float)((double)s_atlas.s[i].x + ((double)s_atlas.s[i].worldX / 65536.0 - s_atlas.s[i].drawnX));
+            f->by = (float)((double)s_atlas.s[i].y + ((double)s_atlas.s[i].worldY / 65536.0 - s_atlas.s[i].drawnY));
+            if (moving && s_atlas.s[i].moved && dx <= 24.0 && dx >= -24.0 && dy <= 24.0 && dy >= -24.0) {
+                f->dx = (float)dx;
+                f->dy = (float)dy;
+            } else {
+                f->dx = f->dy = 0.0f;
+            }
+        }
+        s_figway_n = n;
+        s_figway_atlas = ai;
     }
+    return 1;
 }
 
 /* ---- The picture again, for the refresh without a frame of its own ----
@@ -3685,7 +4091,9 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
 {
     extern unsigned long Ogx_VblCounter(void);
     extern void Ogx_WaitVbl(void), Ogx_ThreadHigh(void), Ogx_SleepMs(int);
-    extern unsigned long Ogx_PresentAgainAt(long serial, int on, float sx, float sy), Ogx_Scanout(void);
+    extern unsigned long Ogx_PresentAgainAt(long serial, int on, float sx, float sy, int atlas, int n,
+                                            const void *figs), Ogx_Scanout(void);
+    static OgxFig figs[kAtlasSprites];
     const Uint64 ms = s_perf_freq / 1000;
     unsigned long againBuf = 0, againBlank = 0;
     (void)unused;
@@ -3736,10 +4144,15 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
             ogx_tr('L');
             continue;
         }
-        const typeof(s_snapb[0]) snap = s_snapb[s_snapi];
+        const typeof(s_snapb[0]) *snapp = &s_snapb[s_snapi];   /* (the game does not write it: the other one) */
+        const typeof(s_snapb[0]) snap0 = { .present_n = snapp->present_n, .serial = snapp->serial,
+                                           .cx = snapp->cx, .cy = snapp->cy, .px = snapp->px, .py = snapp->py,
+                                           .motion = snapp->motion, .t_frame = snapp->t_frame,
+                                           .atlas = snapp->atlas, .nfig = snapp->nfig };
+        const typeof(s_snapb[0]) *snap = &snap0;
         const int rfb = s_rf_busy;
         const uint32_t rf = s_rf_start, rfd = s_rf_dur;
-        if (!s_smooth_live || snap.present_n != m - 1 || Ogx_VblCounter() != m) {
+        if (!s_smooth_live || snap->present_n != m - 1 || Ogx_VblCounter() != m) {
             s_sa_newer++;               /* (a newer frame queued: it has the refresh) */
             ogx_tr(Ogx_VblCounter() != m ? 'C' : 'N');
             continue;
@@ -3750,8 +4163,16 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
             continue;
         }
         float sx = 0.0f, sy = 0.0f;
-        const int on = snap.motion && ogx_shift_of(snap.cx, snap.cy, snap.px, snap.py, snap.t_frame, next, &sx, &sy);
-        if ((againBuf = Ogx_PresentAgainAt(snap.serial, on, sx, sy)) != 0) {
+        const int on = snap->motion && ogx_shift_of(snap->cx, snap->cy, snap->px, snap->py, snap->t_frame, next, &sx, &sy);
+        const int nf = snap->atlas >= 0 ? snap->nfig : 0;
+        for (int i = 0; i < nf; i++) {
+            const double a = ogx_alpha(snap->t_frame, next);
+            figs[i].cx = snapp->fig[i].cx; figs[i].cy = snapp->fig[i].cy;
+            figs[i].w = snapp->fig[i].w;   figs[i].h = snapp->fig[i].h;
+            figs[i].x = (float)((double)snapp->fig[i].bx - (1.0 - a) * (double)snapp->fig[i].dx);
+            figs[i].y = (float)((double)snapp->fig[i].by - (1.0 - a) * (double)snapp->fig[i].dy);
+        }
+        if ((againBuf = Ogx_PresentAgainAt(snap->serial, on, sx, sy, snap->atlas, nf, figs)) != 0) {
             againBlank = m + 1;
             s_sa_again++;
             ogx_tr('A');
@@ -3816,6 +4237,23 @@ static void render_frame_ogx(void)
         SDL_UnlockMutex(s_render_mtx);
         return;
     }
+    /* (smooth motion: this frame's figures in the atlas and what was drawn over them in a layer --
+     *  shown by the GPU, each where it is at the refresh; or, if it cannot, put back in the frame) */
+    extern uint32_t *Ogx_HudTarget(const void *fb);
+    const int figs_drawn = sprite_atlas_pending();
+    const int over_drawn = figs_drawn && s_over && s_over_serial == s_atlas.serial;
+    uint32_t *hud = ogx_smooth_on() ? Ogx_HudTarget(fb) : NULL;
+    int figs_gpu = 0;
+    if (hud) {
+        int unused;
+        extern uint32_t *Ogx_AtlasTarget(int i, int *pitchPx);
+        s_ogx_fig_ready = Ogx_AtlasTarget(0, &unused) != NULL;
+    }
+    if (figs_drawn) {
+        figs_gpu = hud && ogx_figures_prepare();
+        if (!figs_gpu)
+            ogx_figures_into_frame(over_drawn);
+    }
     int arcade_full = 0;
     { extern int _gArcadeMode;
       extern int Arcade_RenderFullScreen(uint32_t *, int, int, int);
@@ -3829,16 +4267,16 @@ static void render_frame_ogx(void)
               Arcade_CompositeOverlay(fb, fbpx, _screen_width, _screen_height); }
     }
     {   /* (smooth motion: the HUD on its layer, the picture's move for the refresh it is shown at) */
-        extern uint32_t *Ogx_HudTarget(const void *fb);
         extern int Ogx_RingIndex(const void *fb);
         const int slot = Ogx_RingIndex(fb);
         extern void Ogx_PresentHud(int on), Ogx_PresentShift(int on, float sx, float sy);
+        extern void Ogx_PresentFigures(int atlas, int n, const void *figs);
         static int told;
-        uint32_t *hud = ogx_smooth_on() ? Ogx_HudTarget(fb) : NULL;
+        static OgxFig figs[kAtlasSprites];
         float sx = 0.0f, sy = 0.0f;
         ogx_smooth_stats(1);
         if (hud) {
-            ogx_hud_layer(hud, fbpx, slot);
+            ogx_hud_layer(hud, fbpx, slot, figs_gpu && over_drawn);
             {   extern void Ogx_PresentHudRect(const void *fb, int x0, int y0, int x1, int y1);
                 if (slot >= 0 && slot < 4 && s_hudl[slot].at)
                     Ogx_PresentHudRect(fb, s_hudl[slot].x0, s_hudl[slot].y0, s_hudl[slot].x1, s_hudl[slot].y1);
@@ -3847,16 +4285,28 @@ static void render_frame_ogx(void)
             }
             Ogx_PresentHud(1);
             cam.motion = Render_ScrollMotion(&cam.cx, &cam.cy, &cam.px, &cam.py);
-            Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py,
-                                                        s_ogx_frame_perf, ogx_next_vbl(), &sx, &sy), sx, sy);
+            {
+                const Uint64 show = ogx_next_vbl();
+                Ogx_PresentShift(cam.motion && ogx_shift_of(cam.cx, cam.cy, cam.px, cam.py,
+                                                            s_ogx_frame_perf, show, &sx, &sy), sx, sy);
+                if (figs_gpu)
+                    Ogx_PresentFigures(s_figway_atlas,
+                                       ogx_figs_at(s_figway, s_figway_n, ogx_alpha(s_ogx_frame_perf, show), figs), figs);
+                else
+                    Ogx_PresentFigures(-1, 0, NULL);
+            }
             s_smooth_live = s_display_hz > 0 && Platform_ActivePacingFps() < s_display_hz;
             if (s_smooth_live && !s_smooth_thread)
                 s_smooth_thread = SDL_CreateThread(ogx_smooth_thread_fn, "smooth", NULL);
-            if (!told++)
-                fprintf(stderr, "[ogxbox] smooth motion: on (SMOOTH SCROLLING; the game at %d, the TV at %d Hz%s)\n",
-                        Platform_ActivePacingFps(), s_display_hz, s_smooth_thread ? "; the refresh thread runs" : "");
+            if (!told && figs_gpu) {
+                told = 1;
+                fprintf(stderr, "[ogxbox] smooth motion: on (SMOOTH SCROLLING; the game at %d, the TV at %d Hz%s; "
+                                "%d figures)\n", Platform_ActivePacingFps(), s_display_hz,
+                        s_smooth_thread ? "; the refresh thread runs" : "", s_figway_n);
+            }
         } else {
             s_smooth_live = 0;
+            Ogx_PresentFigures(-1, 0, NULL);
             ogx_hud_layer_clear(slot);
             Ogx_PresentHud(0);
             Ogx_PresentShift(0, 0.0f, 0.0f);
@@ -3882,6 +4332,14 @@ static void render_frame_ogx(void)
         s_snapb[ni].cx = cam.cx; s_snapb[ni].cy = cam.cy; s_snapb[ni].px = cam.px; s_snapb[ni].py = cam.py;
         s_snapb[ni].motion = cam.motion;
         s_snapb[ni].t_frame = s_ogx_frame_perf;
+        s_snapb[ni].atlas = hud && figs_gpu ? s_figway_atlas : -1;
+        s_snapb[ni].nfig = hud && figs_gpu ? s_figway_n : 0;
+        for (int i = 0; i < s_snapb[ni].nfig; i++) {
+            s_snapb[ni].fig[i].cx = s_figway[i].cx; s_snapb[ni].fig[i].cy = s_figway[i].cy;
+            s_snapb[ni].fig[i].w = s_figway[i].w;   s_snapb[ni].fig[i].h = s_figway[i].h;
+            s_snapb[ni].fig[i].bx = s_figway[i].bx; s_snapb[ni].fig[i].by = s_figway[i].by;
+            s_snapb[ni].fig[i].dx = s_figway[i].dx; s_snapb[ni].fig[i].dy = s_figway[i].dy;
+        }
         __asm__ volatile("" ::: "memory");
         s_snapi = ni;
         if (now - rf_start < s_perf_freq / 20)

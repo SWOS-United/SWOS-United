@@ -316,6 +316,16 @@ void *Ogx_NextTexture(int *pitch)
     return t;
 }
 
+/* ---- Smooth motion's figures: an atlas of cells (platform_sdl.c), two textures -- the frame on the
+ * TV's (shown again by the thread) and the next frame's. A figure a quad, in the game's order,
+ * over the picture and under the HUD; x, y: its top left in the frame's pixels, unshifted. */
+enum { OGX_ATLAS_H = 256, OGX_FIGS = 128 };
+typedef struct { int16_t cx, cy, w, h; float x, y; } OgxFig;
+static uint8_t *s_atlasTex[2];
+static int      s_figAtlas = -1, s_figCount;
+static OgxFig   s_figs[OGX_FIGS];
+enum { DYN_VERTS = 8 + 4 * OGX_FIGS };  /* a slot of s_dyn: the picture, the HUD, the figures */
+
 /* Smooth motion's: where a frame drawn at `fb` (in a ring texture) has its HUD layer -- the same
  * place in the HUD's texture -- or NULL (no memory, or not a ring texture's frame). */
 uint32_t *Ogx_HudTarget(const void *fb)
@@ -326,7 +336,7 @@ uint32_t *Ogx_HudTarget(const void *fb)
     if (!s_hudTex) {
         const size_t one = (size_t)s_texPitch * TEX_H * (size_t)s_texCount;
         s_hudTex = MmAllocateContiguousMemoryEx(one, 0, OGX_MAXRAM, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
-        s_dyn = MmAllocateContiguousMemoryEx(8 * 8 * 6 * sizeof(float), 0, OGX_MAXRAM, 0,
+        s_dyn = MmAllocateContiguousMemoryEx(8 * DYN_VERTS * 6 * sizeof(float), 0, OGX_MAXRAM, 0,
                                              PAGE_READWRITE | PAGE_WRITECOMBINE);
         if (!s_hudTex || !s_dyn) {
             fprintf(stderr, "[ogxbox] smooth motion: no memory for the HUD's layer\n");
@@ -340,6 +350,41 @@ uint32_t *Ogx_HudTarget(const void *fb)
         fprintf(stderr, "[ogxbox] smooth motion: the HUD's layer, %u KB\n", (unsigned)(one / 1024));
     }
     return (uint32_t *)(s_hudTex + (size_t)r * s_texPitch * TEX_H + ((const uint8_t *)fb - s_texRing[r]));
+}
+
+/* Atlas texture `i` (0, 1) to write, `*pitchPx` pixels a row, OGX_ATLAS_H rows; NULL: no memory. */
+uint32_t *Ogx_AtlasTarget(int i, int *pitchPx)
+{
+    if (!s_on || i < 0 || i > 1)
+        return NULL;
+    if (!s_atlasTex[0]) {
+        const size_t one = (size_t)s_texPitch * OGX_ATLAS_H;
+        uint8_t *m = MmAllocateContiguousMemoryEx(one * 2, 0, OGX_MAXRAM, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
+        if (!m) {
+            fprintf(stderr, "[ogxbox] smooth motion: no memory for the figures' atlas\n");
+            return NULL;
+        }
+        memset(m, 0, one * 2);
+        s_atlasTex[0] = m;
+        s_atlasTex[1] = m + one;
+        fprintf(stderr, "[ogxbox] smooth motion: the figures' atlas, %u KB\n", (unsigned)(one * 2 / 1024));
+    }
+    *pitchPx = s_texPitch / 4;
+    return (uint32_t *)s_atlasTex[i];
+}
+
+/* The figures of the game's next present: atlas `atlas` (-1: none), `n` of them. */
+void Ogx_PresentFigures(int atlas, int n, const void *figs)
+{
+    if (!s_on)
+        return;
+    if (n > OGX_FIGS) n = OGX_FIGS;
+    RtlEnterCriticalSection(&s_gpuLock);
+    s_figAtlas = atlas >= 0 && atlas < 2 && s_atlasTex[0] && n > 0 ? atlas : -1;
+    s_figCount = s_figAtlas >= 0 ? n : 0;
+    if (s_figCount)
+        memcpy(s_figs, figs, (size_t)s_figCount * sizeof(OgxFig));
+    RtlLeaveCriticalSection(&s_gpuLock);
 }
 
 /* The HUD's box in the layer of the frame at `fb`, in its pixels (x1 <= x0: none): only it is
@@ -575,20 +620,28 @@ long Ogx_PresentSerial(void) { return s_presentSerial; }
 /* The last frame again with its own shift, unless the game presented another since `serial`
  * (the frame buffer it went into, to see at the next blank whether it made it; 0: not shown).
  * From smooth motion's thread. */
-unsigned long Ogx_PresentAgainAt(long serial, int on, float sx, float sy)
+unsigned long Ogx_PresentAgainAt(long serial, int on, float sx, float sy, int atlas, int n, const void *figs)
 {
+    static OgxFig keep[OGX_FIGS];
     unsigned long shown = 0;
     if (!s_on)
         return 0;
+    if (n > OGX_FIGS) n = OGX_FIGS;
     RtlEnterCriticalSection(&s_gpuLock);
     if (s_presentSerial == serial && s_tex && s_lay.w > 0) {
-        const int on0 = s_shiftOn;
+        const int on0 = s_shiftOn, a0 = s_figAtlas, n0 = s_figCount;
         const float x0 = s_shiftX, y0 = s_shiftY;
         s_shiftOn = on; s_shiftX = sx; s_shiftY = sy;
+        if (n0) memcpy(keep, s_figs, (size_t)n0 * sizeof(OgxFig));
+        s_figAtlas = atlas >= 0 && atlas < 2 && s_atlasTex[0] && n > 0 ? atlas : -1;
+        s_figCount = s_figAtlas >= 0 ? n : 0;
+        if (s_figCount) memcpy(s_figs, figs, (size_t)s_figCount * sizeof(OgxFig));
         shown = (unsigned long)pb_back_buffer() & 0x03FFFFFF;
         present_stats();
         present_draw();
         s_shiftOn = on0; s_shiftX = x0; s_shiftY = y0;
+        s_figAtlas = a0; s_figCount = n0;
+        if (n0) memcpy(s_figs, keep, (size_t)n0 * sizeof(OgxFig));
     }
     RtlLeaveCriticalSection(&s_gpuLock);
     return shown;
@@ -694,9 +747,9 @@ static void present_draw(void)
             pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);
         set_texture(pb_extra_buffer(0), w, s_lay.dh, (int)pb_back_buffer_pitch(), 1);
         draw_quads(s_lay.n1, s_lay.n2);
-    } else if ((s_shiftOn || s_hudOn) && s_dyn) {
+    } else if ((s_shiftOn || s_hudOn || s_figCount) && s_dyn) {
         /* smooth motion: the picture moved (snapped to TV pixels), the HUD's layer where it is */
-        float *v = s_dyn + (s_dynSlot++ & 7) * 8 * 6;
+        float *v = s_dyn + (s_dynSlot++ & 7) * DYN_VERTS * 6;
         const float sx = (float)s_lay.dw / (float)s_lay.w, sy = (float)s_lay.dh / (float)s_lay.h;
         const float ox = s_shiftOn ? floorf(s_shiftX * sx + 0.5f) : 0.0f,
                     oy = s_shiftOn ? floorf(s_shiftY * sy + 0.5f) : 0.0f;
@@ -719,6 +772,14 @@ static void present_draw(void)
         if (hud)
             put_quad(v + 4 * 6, x0 + (hu0 - u0) * sx, y0 + (hv0 - v0) * sy, x0 + (hu1 - u0) * sx,
                      y0 + (hv1 - v0) * sy, hu0, hv0, hu1, hv1);
+        /* the figures: each where it is at this refresh, snapped to TV pixels, moved with the picture */
+        const int nfig = s_figAtlas >= 0 ? s_figCount : 0;
+        for (int i = 0; i < nfig; i++) {
+            const OgxFig *f = &s_figs[i];
+            const float fx = x0 + floorf(f->x * sx + 0.5f) - ox, fy = y0 + floorf(f->y * sy + 0.5f) - oy;
+            put_quad(v + (8 + 4 * i) * 6, fx, fy, fx + (float)f->w * sx, fy + (float)f->h * sy,
+                     (float)f->cx, (float)f->cy, (float)(f->cx + f->w), (float)(f->cy + f->h));
+        }
         __asm__ volatile("sfence" ::: "memory");
         set_attrib(0, 4, 6 * sizeof(float), &v[0]);
         set_attrib(9, 2, 6 * sizeof(float), &v[4]);
@@ -737,15 +798,23 @@ static void present_draw(void)
         }
         set_texture(s_tex, TEX_W, TEX_H, s_texPitch, s_lay.mode == LAY_SINGLE_LINEAR);
         draw_quads(0, 4);
-        if (hud) {
-            set_texture(s_hudTex + (size_t)(r > 0 ? r : 0) * s_texPitch * TEX_H, TEX_W, TEX_H, s_texPitch,
-                        s_lay.mode == LAY_SINGLE_LINEAR);
+        if (nfig || hud) {
             p = pb_begin();
             p = pb_push1(p, NV097_SET_ALPHA_FUNC, NV097_SET_ALPHA_FUNC_V_GREATER);
             p = pb_push1(p, NV097_SET_ALPHA_REF, 0x7F);
             p = pb_push1(p, NV097_SET_ALPHA_TEST_ENABLE, 1);
             pb_end(p);
+        }
+        if (nfig) {
+            set_texture(s_atlasTex[s_figAtlas], TEX_W, OGX_ATLAS_H, s_texPitch, 0);
+            draw_quads(8, 4 * nfig);
+        }
+        if (hud) {
+            set_texture(s_hudTex + (size_t)(r > 0 ? r : 0) * s_texPitch * TEX_H, TEX_W, TEX_H, s_texPitch,
+                        s_lay.mode == LAY_SINGLE_LINEAR);
             draw_quads(4, 4);
+        }
+        if (nfig || hud) {
             p = pb_begin();
             p = pb_push1(p, NV097_SET_ALPHA_TEST_ENABLE, 0);
             pb_end(p);
