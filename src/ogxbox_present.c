@@ -410,8 +410,17 @@ static void layout(int tx, int ty, int w, int h, int aspect_w, int aspect_h)
     s_lay.dh = (int)(dh + 0.5f);
     if (s_lay.dw > rw) s_lay.dw = rw;
     if (s_lay.dh > rh) s_lay.dh = rh;
-    s_lay.x0 = rx + (rw - s_lay.dw) / 2;
-    s_lay.y0 = ry + (rh - s_lay.dh) / 2;
+    {   /* (moved by SCREEN POSITION, a TV pixel a step, and kept in the room) */
+        extern void Ogx_ScreenShift(int *x, int *y);
+        int mx, my;
+        Ogx_ScreenShift(&mx, &my);
+        s_lay.x0 = (sw - s_lay.dw) / 2 + mx;
+        s_lay.y0 = (sh - s_lay.dh) / 2 + my;
+        if (s_lay.x0 > rx + rw - s_lay.dw) s_lay.x0 = rx + rw - s_lay.dw;
+        if (s_lay.x0 < rx) s_lay.x0 = rx;
+        if (s_lay.y0 > ry + rh - s_lay.dh) s_lay.y0 = ry + rh - s_lay.dh;
+        if (s_lay.y0 < ry) s_lay.y0 = ry;
+    }
 
     float *v = s_verts;
     if (s_smooth || (!s_haveExtra && !(s_lay.dw % w == 0 && s_lay.dh % h == 0))) {

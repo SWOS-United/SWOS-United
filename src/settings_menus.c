@@ -347,7 +347,7 @@ static void page_row(int32_t i)
             const int press = (m & 0x3C0) != 0;
             if (!press && !SDL_TICKS_PASSED(SDL_GetTicks(), next))
                 return;
-            next = SDL_GetTicks() + (press ? kHoldFirstMs : kHoldEveryMs);
+            next = SDL_GetTicks() + (press ? kHoldFirstMs : 40);    /* (held: quicker, a pixel a step) */
             screen_move((m & 0x42) ? -1 : (m & 0x84) ? 1 : 0, (m & 0x108) ? -1 : (m & 0x210) ? 1 : 0);
             page_refresh();
             return;
@@ -985,8 +985,7 @@ static void resolution_change(int32_t dir)
 #ifdef SWOS_OGXBOX_BUILD
 /* SCREEN POSITION: where this TV shows the picture, in this mode ([video] xbox_screen_<mode>) -- a
  * TV that shows it too far left loses its left columns and leaves black at the right. Fire starts
- * moving it: the d-pad moves it, a step its multiple (3 TV pixels in 720p, one of its pixels), fire
- * again is done. It moves into what the TV shows and PIXEL PERFECT's picture gets as many columns
+ * moving it: the d-pad moves it a TV pixel a step, fire again is done. It moves into what the TV shows and PIXEL PERFECT's picture gets as many columns
  * (lines) smaller: never stretched. At once in the menus, a match from its kick-off. */
 static int8_t   s_adjUp, s_adjDown;
 static uint16_t s_adjMask;
@@ -1008,7 +1007,7 @@ static void screen_move(int dx, int dy)
     extern void Ogx_SetScreenCuts(const int cut[3][4]);
     int *v = O()->ogx_screen[Ogx_ScreenModeIndex()];
     const int k = Ogx_View240Multiple();
-    int x = v[0] - v[2] + dx * k, y = v[1] - v[3] + dy * k;
+    int x = v[0] - v[2] + dx, y = v[1] - v[3] + dy;    /* (a TV pixel a step) */
     if (x < -40 * k) x = -40 * k;
     if (x > 40 * k) x = 40 * k;
     if (y < -20 * k) y = -20 * k;

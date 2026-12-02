@@ -880,7 +880,7 @@ int Ogx_ScreenModeIndex(void) { return mode_index(); }
 
 static int base240(void) { return XVideoGetMode().height == 1080 ? 270 : 240; }
 
-/* Its multiple: 2 in 480, 3 in 720p, 4 in 1080i (SCREEN POSITION steps by it). */
+/* Its multiple: 2 in 480, 3 in 720p, 4 in 1080i (TV pixels a pixel of the whole-times picture). */
 int Ogx_View240Multiple(void) { return XVideoGetMode().height / base240(); }
 
 /* The room on a sw x sh back buffer. */
@@ -895,11 +895,21 @@ void Ogx_ScreenArea(int sw, int sh, int *x, int *y, int *w, int *h)
     if (*h < sh / 2) { *y = 0; *h = sh; }
 }
 
+/* How far it is moved (SCREEN POSITION): right / down positive, in TV pixels. */
+void Ogx_ScreenShift(int *x, int *y)
+{
+    const int *c = s_cut[mode_index()];
+    *x = c[0] - c[2];
+    *y = c[1] - c[3];
+}
+
+/* Its lines: as many whole ones as the room takes, k TV lines each. */
 int Ogx_View240Height(void)
 {
     const int *c = s_cut[mode_index()];
-    const int k = Ogx_View240Multiple(), lost = (c[1] + c[3] + k - 1) / k;
-    return base240() - (lost < base240() / 2 ? lost : 0);
+    const int k = Ogx_View240Multiple(), room = XVideoGetMode().height - c[1] - c[3];
+    const int lines = room / k;
+    return lines < base240() / 2 ? base240() : lines < base240() ? lines : base240();
 }
 
 /* PICTURE SHAPE ORIGINAL ([video] widescreen=false; main.c): the picture stays 4:3 on a 16:9 TV
@@ -916,8 +926,14 @@ int Ogx_View240Width(void)
     const int *c = s_cut[mode_index()];
     const int room = m.width - c[0] - c[2];
     int w = base240() * s_daW / s_daH;                 /* (the whole screen's, in square pixels) */
-    if (room >= m.width / 2)
-        w = w * room / m.width;                         /* (what the TV shows of it) */
+    const int k = Ogx_View240Multiple();
+    if (room >= m.width / 2) {                          /* (what the TV shows of it) */
+        if (w * k <= m.width) {                         /* (k TV pixels a pixel: as many as fit) */
+            if (room / k < w)
+                w = room / k;
+        } else
+            w = w * room / m.width;                     /* (480 on a 16:9 TV: not whole times anyway) */
+    }
     if (s_originalShape && w > base240() * 4 / 3)
         w = base240() * 4 / 3;
     return w & ~1;
