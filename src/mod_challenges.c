@@ -115,6 +115,9 @@ typedef struct {
     /* progress */
     uint8_t  completed;
     uint32_t attempts;
+    /* each team's first kit for the challenge's page (type, stripes, basic, shorts, socks), read once */
+    uint8_t  kit[2][5];
+    uint8_t  kitKnown;                  /* bit t: team t's is read (kit[t][0] 0xFF: it has none) */
 } Challenge;
 
 static Challenge *s_ch;                 /* (kMax of them, from the heap when the list is first wanted:
@@ -641,6 +644,34 @@ static int32_t database_team(const Challenge *c, int32_t t, uint16_t *id)
 #endif
 }
 
+/* A team's first kit, as SWOS 2020's setUniforms reads it: from the challenge's own team file, else
+ * the database. Read once. 1 when the team has one. */
+static int32_t team_kit(Challenge *c, int32_t t, uint8_t out[5])
+{
+    if (!(c->kitKnown & (1u << t))) {
+        static TeamFileEx file;
+        uint16_t id;
+        c->kitKnown |= (uint8_t)(1u << t);
+        c->kit[t][0] = 0xFF;
+        if (c->teamFile[t][0]) {
+            if (file_team(c, t, &file)) {
+                c->kit[t][0] = file.team.prShirtType;
+                c->kit[t][1] = file.team.prStripesColor;
+                c->kit[t][2] = file.team.prBasicColor;
+                c->kit[t][3] = file.team.prShortsColor;
+                c->kit[t][4] = file.team.prSocksColor;
+            }
+        } else if (database_team(c, t, &id)) {
+            if (!ModApi_TeamKit(id, c->kit[t]))
+                c->kit[t][0] = 0xFF;
+        }
+    }
+    if (c->kit[t][0] == 0xFF)
+        return 0;
+    memcpy(out, c->kit[t], 5);
+    return 1;
+}
+
 static void play(int32_t i)
 {
     Challenge *c = &s_ch[i];
@@ -660,9 +691,10 @@ static void play(int32_t i)
         ModMatchSetup setup;
         ModMatchResult r;
         ModApi_DefaultSetup(&setup);
-        /* CHANGE TACTICS (SWOS 2020's retryExitEx: g_RetryExit 2, g_SkipPlayMatchMenu 0): the
-         * friendly's PLAY MATCH screen first, its EDIT TACTICS and line-up; QUICK RETRY skips it */
-        setup.playMatchScreen = (uint8_t)(s_retry == 2 && !s_test);
+        /* The friendly's PLAY MATCH screen first, its EDIT TACTICS, formation and line-up: SWOS 2020
+         * shows it each time but a QUICK RETRY (runScenario: g_SkipPlayMatchMenu 1 for g_RetryExit 1;
+         * the first play and CHANGE TACTICS, 2, leave it 0) */
+        setup.playMatchScreen = (uint8_t)(s_retry != 1 && !s_test);
         for (int32_t t = 0; t < 2; t++) {
             if (fromFile[t])
                 setup.teamData[t] = &given[t];
@@ -2271,7 +2303,7 @@ static int32_t service(const char *method, const char *args, char *out, uint32_t
     const int32_t i = find_id(key);
     if (i < 0)
         return -1;
-    const Challenge *c = &s_ch[i];
+    Challenge *c = &s_ch[i];
 #ifdef SWOS_SDL_BUILD
     if (!strcmp(method, "export")) {
         /* the challenge whole (export.json, the pack format) and its two teams as an .EDT
@@ -2358,6 +2390,11 @@ static int32_t service(const char *method, const char *args, char *out, uint32_t
             (unsigned)c->teamNumber[1], (int)c->pitchType, (int)c->restartWing, (int)c->restartSpot, (int)c->restartDeep);
         put(&o, "sent_off0\t%d\nsent_off1\t%d\ninjured0\t%d\ninjured1\t%d\n", (int)count_bits(c->sentOff[0]),
             (int)count_bits(c->sentOff[1]), (int)injured[0], (int)injured[1]);
+        for (int32_t t = 0; t < 2; t++) {       /* the first kits, "type,stripes,basic,shorts,socks" */
+            uint8_t k[5];
+            if (team_kit(c, t, k))
+                put(&o, "kit%d\t%d,%d,%d,%d,%d\n", (int)t, k[0], k[1], k[2], k[3], k[4]);
+        }
         return 0;
     }
     if (!strcmp(method, "play")) {

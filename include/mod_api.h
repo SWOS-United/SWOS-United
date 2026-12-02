@@ -749,6 +749,9 @@ typedef struct {
     uint8_t passing, shooting, heading, tackling, control, speed, finishing;   /* 0..7 each */
 } ModTeamPlayer;
 int32_t ModApi_TeamPlayer(uint16_t teamId, int32_t slot, ModTeamPlayer *out);
+/* A team's first kit, from the database by team id: kit[] = shirt type 0..3, then the stripes, basic,
+ * shorts and socks colours (a team file's prShirtType .. prSocksColor). 1 when there is the team. */
+int32_t ModApi_TeamKit(uint16_t teamId, uint8_t kit[5]);
 /* One player (by line-up slot, 0..15) of a team given whole (a setup's teamData): 1 when there. */
 int32_t ModApi_TeamDataPlayer(const struct TeamFileEx *team, int32_t slot, ModTeamPlayer *out);
 int32_t ModApi_ChosenTeamPlayer(int32_t team, int32_t slot, ModTeamPlayer *out);

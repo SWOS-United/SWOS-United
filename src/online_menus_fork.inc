@@ -629,6 +629,13 @@ static void draw_uniform(const KitLook *k, int32_t type, int32_t frame, int32_t 
         }
 }
 
+/* The same little player for another screen (a challenge's page): kit `k`, type 1 the front, 0 the
+ * back, frame 0..2. */
+void OnlineMenus_DrawRunner(const KitLook *k, int32_t type, int32_t frame, int32_t x, int32_t y)
+{
+    draw_uniform(k, type, frame, x, y);
+}
+
 static void lobby_kits(int32_t row, int32_t x, int32_t y)
 {
     static const int8_t cycle[4] = { 0, 1, 2, 1 };

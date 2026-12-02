@@ -405,6 +405,25 @@ int32_t ModApi_TeamPlayer(uint16_t teamId, int32_t slot, ModTeamPlayer *out)
 #endif
 }
 
+int32_t ModApi_TeamKit(uint16_t teamId, uint8_t kit[5])
+{
+#ifdef SWOS_SDL_BUILD
+    const TeamDbEntry *e = TeamDb_Team(teamId >> 8, teamId & 0xFF);
+    const TeamFile *t = e ? &e->team.team : NULL;
+#else
+    const TeamFileEx *f = file_team(teamId);
+    const TeamFile *t = f ? &f->team : NULL;
+#endif
+    if (!t)
+        return 0;
+    kit[0] = t->prShirtType;
+    kit[1] = t->prStripesColor;
+    kit[2] = t->prBasicColor;
+    kit[3] = t->prShortsColor;
+    kit[4] = t->prSocksColor;
+    return 1;
+}
+
 int32_t ModApi_ChosenTeamPlayer(int32_t team, int32_t slot, ModTeamPlayer *out)
 {
     if (team < 0 || team > 1 || _numSelectedTeams < 2)

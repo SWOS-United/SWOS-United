@@ -95,7 +95,8 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   online-records (`challenges.wins / winners / ranking`: one download of SWOS 2020's
   completions, a row a win). `SWOS_CHALLENGES2020_TEST=<category>[/<id>]` with
   `--menu=swos2020/<screen>` opens one straight (the check: there is no scripting of menu keys).
-  Not drawn yet: the uniforms, red cards and injuries on a challenge's page.
+  A challenge's page draws the teams' kits as little players running on the spot (`OnlineMenus_DrawRunner`,
+  the lobby's). Not drawn yet: the red cards and injuries on it.
 - **SWOS 2020's custom challenges** (in `src/united_challenges.c`; SELECT CATEGORY's CUSTOM
   CHALLENGES): CREATE (SWOS 2020's NEW / LOAD and its design screen -- teams, nickname, score,
   minute, second leg, ET / pens / a shoot-out alone, subs, attack direction, pitch, the starting
