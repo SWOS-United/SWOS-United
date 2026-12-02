@@ -3525,12 +3525,19 @@ extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int
  * more than 24 pixels from the last frame's is a cut. On with SMOOTH SCROLLING ([video]
  * subpixel_scroll), in a match, where the picture is one quad (not sharp's two passes). */
 static Uint64        s_ogx_frame_perf;       /* when the game's frame on screen was made */
-static Uint64        s_ogx_work;             /* how long a frame takes from its start to its swap queued
-                                              * (pb_finished: drawn, the wait for a free buffer included)
-                                              * -- the quickest lately, slowly forgotten: the next frame
-                                              * may be queued that early */
-static Uint64        s_vbl_edge, s_vbl_period;
+static Uint64        s_vbl_period;
 static struct { uint32_t *at; int x0, y0, x1, y1, px; } s_hudl[4];  /* each HUD layer's last box (to clear) */
+
+static struct {
+    unsigned long present_n;            /* the blank counter at the game frame's queued swap */
+    int32_t       cx, cy, px, py;       /* its camera and the one before (Render_ScrollMotion) */
+    int           motion;               /* (the camera known) */
+    Uint64        t_frame;              /* when the frame was made */
+} s_snap;
+static SDL_SpinLock     s_vbl_lock;     /* (the blank clock: the thread writes, the game reads) */
+static volatile int     s_smooth_live;  /* the game's say: smooth motion on, frames slower than the TV */
+static volatile int     s_sa_again, s_sa_late, s_sa_busy, s_sa_newer, s_sa_blanks;
+static SDL_Thread      *s_smooth_thread;
 
 /* The TV's vertical blanks by their number (pbkit's VBlank counter): one seen exactly -- the
  * counter changing while a wait polls it -- and the period between two seen a second or more
@@ -3554,7 +3561,6 @@ static void ogx_vbl_exact(unsigned long n, Uint64 t)
     }
     s_vbl_ref_n = n;
     s_vbl_ref_t = t;
-    s_vbl_edge = t;
 }
 
 static Uint64 ogx_vbl_time(unsigned long n)
@@ -3569,9 +3575,9 @@ static Uint64 ogx_next_vbl(void)
     const Uint64 now = SDL_GetPerformanceCounter();
     if (!s_vbl_period)
         s_vbl_period = s_perf_freq * 1001 / 60000;
-    if (!s_vbl_ref_t)
-        return now + s_vbl_period / 2;
-    const Uint64 t = ogx_vbl_time(Ogx_VblCounter() + 1);
+    SDL_AtomicLock(&s_vbl_lock);
+    const Uint64 t = s_vbl_ref_t ? ogx_vbl_time(Ogx_VblCounter() + 1) : now + s_vbl_period / 2;
+    SDL_AtomicUnlock(&s_vbl_lock);
     return t > now ? t : now;
 }
 
@@ -3582,19 +3588,18 @@ static int ogx_smooth_on(void)
     return s_subpixel_scroll && !s_cut_on && Ogx_ShiftPossible() && Render_ScrollMotion(&cx, &cy, &px, &py);
 }
 
-/* The shift of a present on the TV at `t_show`, in the frame's pixels. */
-static int ogx_smooth_shift(Uint64 t_show, float *sx, float *sy)
+/* The shift of a present on the TV at `t_show`, in the frame's pixels: from the frame's camera
+ * (cx, cy), the one before it (px, py) and when it was made (t_frame). */
+static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, Uint64 t_frame, Uint64 t_show,
+                        float *sx, float *sy)
 {
-    int32_t cx, cy, px, py;
     double dx, dy, a = 1.0;
-    if (!Render_ScrollMotion(&cx, &cy, &px, &py))
-        return 0;
     dx = (double)(cx - px) / 65536.0;
     dy = (double)(cy - py) / 65536.0;
     if (dx > 24.0 || dx < -24.0 || dy > 24.0 || dy < -24.0)
         return 0;                       /* (a cut, not a move: the frame where it is) */
     if (s_display_hz <= 0 || Platform_ActivePacingFps() < s_display_hz) {
-        a = (t_show > s_ogx_frame_perf ? (double)(t_show - s_ogx_frame_perf) : 0.0) / (double)s_perf_freq *
+        a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) / (double)s_perf_freq *
             (double)Platform_ActivePacingFps();
         if (a > 1.0) a = 1.0;
     }
@@ -3639,94 +3644,83 @@ static void ogx_hud_layer(uint32_t *hud, int fbpx, int slot)
     }
 }
 
-/* Between two of the game's frames: the frame on the TV again for each refresh that comes before
- * the next one can be presented -- its start (`deadline`) and the quickest a frame has taken to its
- * present, less a millisecond -- each moved for its own refresh. A refresh may be after the deadline: queued
- * at the vertical blank before it, the game runs meanwhile. */
-static struct { int calls, again, taken, noEdge, late; Uint32 t0; } s_sa;   /* (once a second: [ogxbox] smooth) */
-static unsigned long s_ogx_present_n;       /* the blank counter just after the game's frame was presented */
+/* ---- The picture again, for the refresh without a frame of its own ----
+ * A thread above the game's priority wakes at every vertical blank (pbkit's event: its time is
+ * the blank's). When the game's last frame was queued just before this blank -- on the TV from
+ * now -- it sleeps until shortly before the next blank and looks: no newer frame queued (the game
+ * is still making it, at 50 on 60 one time in five), and the presenter not busy, it queues that
+ * frame again, moved for the next refresh. Decided at the last moment, not guessed from how long
+ * frames take: the next frame then comes a refresh later only when it is queued in the last
+ * ~1.5 ms before the blank. The frame's camera and time are a copy taken at its present (the
+ * game makes the next one meanwhile). */
 
-static void ogx_show_again_stats(void)
-{
-    const Uint32 now = SDL_GetTicks();
-    static int lines;
-    if (!s_sa.t0)
-        s_sa.t0 = now;
-    if (now - s_sa.t0 < 1000)
-        return;
-    if (s_sa.calls && lines++ < 300)            /* (whole numbers: nxdk's printf has no %f) */
-        fprintf(stderr, "[ogxbox] smooth: %d frames, %d shown again, %d refreshes the next frame takes, "
-                        "%d blanks not seen in time, %d too late; a frame to its present %d us, the TV's %d us\n",
-                s_sa.calls, s_sa.again, s_sa.taken, s_sa.noEdge, s_sa.late,
-                (int)(s_ogx_work * 1000000 / s_perf_freq), (int)(s_vbl_period * 1000000 / s_perf_freq));
-    memset(&s_sa, 0, sizeof s_sa);
-    s_sa.t0 = now;
-}
-
-/* Waits (yielding) until the blank counter reaches `n` or `until` passes; a change seen on the
- * way is a blank's exact time. The counter at the end. */
-static unsigned long ogx_wait_vbl(unsigned long n, Uint64 until)
+static int SDLCALL ogx_smooth_thread_fn(void *unused)
 {
     extern unsigned long Ogx_VblCounter(void);
-    extern void Ogx_Yield(void);
-    unsigned long c = Ogx_VblCounter();
-    while ((long)(c - n) < 0) {
-        const Uint64 now = SDL_GetPerformanceCounter();
-        if (now >= until)
-            break;
-        Ogx_Yield();
-        const unsigned long c2 = Ogx_VblCounter();
-        if (c2 == c + 1)
-            ogx_vbl_exact(c2, SDL_GetPerformanceCounter());
-        c = c2;
-    }
-    return c;
-}
-
-/* Between two of the game's frames: the frame on the TV again at the refresh after the one that
- * shows it (blank n + 2, the frame presented at n), when that refresh comes before the next frame
- * can be queued -- its start (`deadline`) and the quickest a frame has taken to its queued swap,
- * less half a millisecond -- moved for that refresh. (The refresh with no frame of its own: one
- * in five at 50 on 60, the 3.3 ms a frame is longer than a refresh.) At 50 on 60 it is one frame in five. The refresh
- * may be after the deadline: queued at the blank before it, the game runs meanwhile. */
-static void ogx_show_again(Uint64 deadline)
-{
-    extern unsigned long Ogx_VblCounter(void);
+    extern void Ogx_WaitVbl(void), Ogx_ThreadHigh(void), Ogx_SleepMs(int);
     extern void Ogx_PresentShift(int on, float sx, float sy), Ogx_PresentAgain(void);
-    const Uint64 margin = s_perf_freq / 2000, guard = s_perf_freq * 2 / 1000;
-    if (!Ogx_PresentOn() || s_display_hz <= 0 || Platform_ActivePacingFps() >= s_display_hz || !ogx_smooth_on())
-        return;
-    ogx_show_again_stats();
-    s_sa.calls++;
-    if (!s_vbl_ref_t) {                 /* (no blank seen exactly yet: see one) */
-        ogx_wait_vbl(Ogx_VblCounter() + 1, deadline - guard);
-        if (!s_vbl_ref_t)
-            return;
+    (void)unused;
+    Ogx_ThreadHigh();
+    for (;;) {
+        Ogx_WaitVbl();
+        const Uint64 t = SDL_GetPerformanceCounter();
+        const unsigned long m = Ogx_VblCounter();
+        SDL_AtomicLock(&s_vbl_lock);
+        ogx_vbl_exact(m, t);
+        const Uint64 next = t + s_vbl_period;   /* (blank m + 1) */
+        SDL_AtomicUnlock(&s_vbl_lock);
+        s_sa_blanks++;
+        if (!s_smooth_live || s_snap.present_n != m - 1)
+            continue;                   /* (no frame went on the TV at this blank) */
+        const Uint64 ms = s_perf_freq / 1000;
+        const Uint64 decide = next - ms * 2;    /* (the sleep wakes up to a tick late) */
+        Uint64 now = SDL_GetPerformanceCounter();
+        if (decide > now)
+            Ogx_SleepMs((int)((decide - now) / ms));
+        now = SDL_GetPerformanceCounter();
+        if (now + ms / 2 > next) {
+            s_sa_late++;
+            continue;
+        }
+        if (SDL_TryLockMutex(s_render_mtx) != 0) {
+            s_sa_busy++;                /* (the game presenting just now) */
+            continue;
+        }
+        if (!s_smooth_live || s_snap.present_n != m - 1 || Ogx_VblCounter() != m) {
+            s_sa_newer++;               /* (a newer frame queued: it has the refresh) */
+            SDL_UnlockMutex(s_render_mtx);
+            continue;
+        }
+        float sx = 0.0f, sy = 0.0f;
+        const int on = s_snap.motion &&
+                       ogx_shift_of(s_snap.cx, s_snap.cy, s_snap.px, s_snap.py, s_snap.t_frame, next, &sx, &sy);
+        Ogx_PresentShift(on, sx, sy);
+        Ogx_PresentAgain();
+        s_sa_again++;
+        SDL_UnlockMutex(s_render_mtx);
     }
-    const unsigned long n = s_ogx_present_n + 2;
-    const Uint64 show = ogx_vbl_time(n);
-    if (show + margin >= deadline + s_ogx_work) {
-        s_sa.taken++;                   /* (the game's next frame takes that refresh -- the wait to its
-                                         *  start sees a blank meanwhile: the clock kept true) */
-        ogx_wait_vbl(Ogx_VblCounter() + 1, deadline - guard);
+    return 0;
+}
+
+/* Once a second, from the game's thread (the log is not the thread's to write). */
+static void ogx_smooth_stats(int frames)
+{
+    static Uint32 t0;
+    static int lines, nframes;
+    const Uint32 now = SDL_GetTicks();
+    nframes += frames;
+    if (!t0)
+        t0 = now;
+    if (now - t0 < 1000)
         return;
-    }
-    const unsigned long c = ogx_wait_vbl(n - 1, deadline - guard);  /* (its frame on the TV: the buffer free) */
-    if ((long)(c - (n - 1)) < 0) {
-        s_sa.noEdge++;
-        return;
-    }
-    if ((long)(c - n) >= 0) {
-        s_sa.late++;
-        return;
-    }
-    float sx = 0.0f, sy = 0.0f;
-    const int on = ogx_smooth_shift(show, &sx, &sy);
-    SDL_LockMutex(s_render_mtx);
-    Ogx_PresentShift(on, sx, sy);
-    Ogx_PresentAgain();
-    SDL_UnlockMutex(s_render_mtx);
-    s_sa.again++;
+    if (s_smooth_live && lines++ < 300)         /* (whole numbers: nxdk's printf has no %f) */
+        fprintf(stderr, "[ogxbox] smooth: %d frames, %d shown again, %d blanks; not again: %d a newer frame, "
+                        "%d woken too late, %d the presenter busy; the TV's %d us\n",
+                nframes, s_sa_again, s_sa_blanks, s_sa_newer, s_sa_late, s_sa_busy,
+                (int)(s_vbl_period * 1000000 / s_perf_freq));
+    s_sa_again = s_sa_late = s_sa_busy = s_sa_newer = s_sa_blanks = 0;
+    nframes = 0;
+    t0 = now;
 }
 
 static void render_frame_ogx(void)
@@ -3763,14 +3757,22 @@ static void render_frame_ogx(void)
         static int told;
         uint32_t *hud = ogx_smooth_on() ? Ogx_HudTarget(fb) : NULL;
         float sx = 0.0f, sy = 0.0f;
+        ogx_smooth_stats(1);
         if (hud) {
             ogx_hud_layer(hud, fbpx, slot);
             Ogx_PresentHud(1);
-            Ogx_PresentShift(ogx_smooth_shift(ogx_next_vbl(), &sx, &sy), sx, sy);
+            s_snap.motion = Render_ScrollMotion(&s_snap.cx, &s_snap.cy, &s_snap.px, &s_snap.py);
+            s_snap.t_frame = s_ogx_frame_perf;
+            Ogx_PresentShift(s_snap.motion && ogx_shift_of(s_snap.cx, s_snap.cy, s_snap.px, s_snap.py,
+                                                           s_snap.t_frame, ogx_next_vbl(), &sx, &sy), sx, sy);
+            s_smooth_live = s_display_hz > 0 && Platform_ActivePacingFps() < s_display_hz;
+            if (s_smooth_live && !s_smooth_thread)
+                s_smooth_thread = SDL_CreateThread(ogx_smooth_thread_fn, "smooth", NULL);
             if (!told++)
-                fprintf(stderr, "[ogxbox] smooth motion: on (SMOOTH SCROLLING; the game at %d, the TV at %d Hz)\n",
-                        Platform_ActivePacingFps(), s_display_hz);
+                fprintf(stderr, "[ogxbox] smooth motion: on (SMOOTH SCROLLING; the game at %d, the TV at %d Hz%s)\n",
+                        Platform_ActivePacingFps(), s_display_hz, s_smooth_thread ? "; the refresh thread runs" : "");
         } else {
+            s_smooth_live = 0;
             ogx_hud_layer_clear(slot);
             Ogx_PresentHud(0);
             Ogx_PresentShift(0, 0.0f, 0.0f);
@@ -3786,15 +3788,7 @@ static void render_frame_ogx(void)
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
     SDL_RenderPresent(s_renderer);
-    {   /* (smooth motion: the blank counter and the time from the frame's start, at the queued swap) */
-        extern unsigned long Ogx_VblCounter(void);
-        const Uint64 now = SDL_GetPerformanceCounter();
-        s_ogx_present_n = Ogx_VblCounter();
-        if (s_next_frame_perf && now > s_next_frame_perf && now - s_next_frame_perf < s_perf_freq / 10) {
-            const Uint64 w = now - s_next_frame_perf;   /* (s_next_frame_perf: still this frame's start) */
-            s_ogx_work = !s_ogx_work || w < s_ogx_work ? w : s_ogx_work + (w - s_ogx_work) / 64;
-        }
-    }
+    { extern unsigned long Ogx_VblCounter(void); s_snap.present_n = Ogx_VblCounter(); }  /* (smooth motion) */
     SDL_UnlockMutex(s_render_mtx);
 }
 #endif
@@ -4301,10 +4295,6 @@ int Platform_Present(void)
          * rest, and run what is left back to back. */
         s_next_frame_perf = now - (Uint64)(frame_perf * (s_catchup_frames - 1));
     } else {
-#ifdef SWOS_OGXBOX_BUILD
-        ogx_show_again(s_next_frame_perf);  /* (smooth motion: the frame again for each refresh) */
-        now = SDL_GetPerformanceCounter();
-#endif
         /* Sleep almost-to-deadline, leaving a 2 ms margin for the spin. */
         const Uint64 spin_margin = (Uint64)((double)s_perf_freq * 0.002);
         if (s_next_frame_perf > now + spin_margin) {

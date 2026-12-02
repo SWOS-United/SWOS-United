@@ -354,6 +354,12 @@ unsigned long Ogx_VblCounter(void) { return (unsigned long)pb_get_vbl_counter();
  * wakes too late to time the blank by). */
 void Ogx_Yield(void) { NtYieldExecution(); }
 
+/* For smooth motion's thread: the next vertical blank (pbkit's event, pulsed by its handler),
+ * a priority above the game's, a sleep of whole milliseconds (the kernel's clock tick). */
+void Ogx_WaitVbl(void) { pb_wait_for_vbl(); }
+void Ogx_ThreadHigh(void) { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); }
+void Ogx_SleepMs(int ms) { if (ms > 0) Sleep((DWORD)ms); }
+
 static void set_attrib(unsigned index, unsigned size, unsigned stride, const void *data)
 {
     uint32_t *p = pb_begin();
