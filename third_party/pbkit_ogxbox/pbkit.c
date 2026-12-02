@@ -12,6 +12,7 @@
 //    bytes; 720: 2880) is drawn untiled at its own pitch -- rounded up to the tile pitch,
 //    the drawing and the scan-out disagreed (the "zeta buffer limit error" at 720x480),
 //    and 1080 lines of 10240 bytes are 11 MB a buffer;
+//  - pb_vbl_handler shows the frame it takes as shown (it could take one the ISR had not);
 //  - without a depth buffer the zeta surface is the colour buffer itself, depth and
 //    stencil off (nothing writes it: the limits agree, no memory is spent).
 
@@ -257,6 +258,12 @@ static void pb_vbl_handler(void)
     if (pb_BackBufferbReady[next]==1)
     {
         //screen swapping has been done already, theoretically, in ISR
+        //OpenSWOS: not when the frame got ready after the ISR, or when this runs from one of
+        //the polling loops -- it was counted as shown and never shown. With two frame
+        //buffers the old one then stayed on the screen for good (the game waited for it to
+        //leave). Shown here as well (the same value again if the ISR did).
+        if (pb_debug_screen_active==0)
+            VIDEOREG(PCRTC_START)=pb_FBAddr[pb_BackBufferIndex[next]]&0x03FFFFFF;
         pb_BackBufferbReady[next]=0;
 
         VIDEOREG(NV_PGRAPH_INCREMENT)|=NV_PGRAPH_INCREMENT_READ_3D_TRIGGER;
