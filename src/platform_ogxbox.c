@@ -11,6 +11,9 @@
 #undef freopen
 #undef remove
 #undef rename
+#undef strtod
+#undef strtof
+#undef strtold
 #include <windows.h>
 #include <direct.h>
 #include <stdlib.h>
@@ -172,11 +175,149 @@ int ogx_mkdir(const char *path, ...)
 #include <stdio.h>
 #include <ctype.h>
 #include <errno.h>
+#include <math.h>
+#include <stdint.h>
 
 double atof(const char *s)
 {
-    return strtod(s, NULL);
+    return ogx_strtod(s, NULL);
 }
+
+/* strtod: decimal (and inf/nan), what the game's JSON, ini and shader
+ * parameters hold. Up to 19 significant digits exactly, then scaled by a
+ * power of ten -- within an ulp or two, which nothing here needs closer. */
+double ogx_strtod(const char *s, char **end)
+{
+    const char *p = s;
+    while (isspace((unsigned char)*p))
+        p++;
+    int neg = 0;
+    if (*p == '+' || *p == '-')
+        neg = *p++ == '-';
+    if ((p[0] | 32) == 'i' && (p[1] | 32) == 'n' && (p[2] | 32) == 'f') {
+        p += 3;
+        if (!strncasecmp(p, "inity", 5))
+            p += 5;
+        if (end) *end = (char *)p;
+        return neg ? -HUGE_VAL : HUGE_VAL;
+    }
+    if ((p[0] | 32) == 'n' && (p[1] | 32) == 'a' && (p[2] | 32) == 'n') {
+        if (end) *end = (char *)p + 3;
+        return NAN;
+    }
+    uint64_t m = 0;
+    int digits = 0, exp10 = 0, any = 0;
+    for (; *p >= '0' && *p <= '9'; p++, any = 1) {
+        if (digits < 19) { m = m * 10 + (uint64_t)(*p - '0'); if (m) digits++; }
+        else exp10++;
+    }
+    if (*p == '.') {
+        p++;
+        for (; *p >= '0' && *p <= '9'; p++, any = 1) {
+            if (digits < 19) { m = m * 10 + (uint64_t)(*p - '0'); if (m) digits++; exp10--; }
+        }
+    }
+    if (!any) {
+        if (end) *end = (char *)s;
+        return 0.0;
+    }
+    if ((*p | 32) == 'e') {
+        const char *q = p + 1;
+        int eneg = 0, e = 0, edig = 0;
+        if (*q == '+' || *q == '-')
+            eneg = *q++ == '-';
+        for (; *q >= '0' && *q <= '9'; q++, edig = 1)
+            if (e < 10000) e = e * 10 + (*q - '0');
+        if (edig) {
+            exp10 += eneg ? -e : e;
+            p = q;
+        }
+    }
+    if (end) *end = (char *)p;
+    double v = (double)m;
+    if (exp10 < 0) {
+        /* (two steps below 1e-308: the divisor alone would overflow) */
+        if (exp10 < -300) { v /= 1e300; exp10 += 300; }
+        v /= pow(10.0, -exp10);
+    } else if (exp10 > 0) {
+        v *= pow(10.0, exp10);
+    }
+    if (v == HUGE_VAL || (m && v == 0.0))
+        errno = ERANGE;
+    return neg ? -v : v;
+}
+
+float ogx_strtof(const char *s, char **end)
+{
+    return (float)ogx_strtod(s, end);
+}
+
+/* ---- math functions nxdk's PDCLib has only as assert(0) stubs ----------
+ * (pdclib/platform/xbox/functions/math: cbrt, round, fmin, fmax, hypot,
+ * remainder are the ones this game reaches). Each family whole -- double,
+ * float, long double -- so the stub's object is never pulled in. */
+
+double cbrt(double x)
+{
+    if (x == 0.0 || isnan(x) || isinf(x))
+        return x;
+    const double a = fabs(x);
+    double y = pow(a, 1.0 / 3.0);
+    y = y - (y * y * y - a) / (3.0 * y * y);        /* one Newton step: exact cubes come out exact */
+    return x < 0 ? -y : y;
+}
+float cbrtf(float x) { return (float)cbrt(x); }
+long double cbrtl(long double x) { return cbrt((double)x); }
+
+double round(double x)
+{
+    if (isnan(x) || isinf(x))
+        return x;
+    const double a = fabs(x);
+    double t = floor(a);
+    if (a - t >= 0.5)
+        t += 1.0;
+    return x < 0 ? -t : t;
+}
+float roundf(float x) { return (float)round(x); }
+long double roundl(long double x) { return round((double)x); }
+
+double fmax(double a, double b) { return isnan(a) ? b : isnan(b) ? a : a > b ? a : b; }
+float fmaxf(float a, float b) { return isnan(a) ? b : isnan(b) ? a : a > b ? a : b; }
+long double fmaxl(long double a, long double b) { return fmax((double)a, (double)b); }
+double fmin(double a, double b) { return isnan(a) ? b : isnan(b) ? a : a < b ? a : b; }
+float fminf(float a, float b) { return isnan(a) ? b : isnan(b) ? a : a < b ? a : b; }
+long double fminl(long double a, long double b) { return fmin((double)a, (double)b); }
+
+double hypot(double x, double y)
+{
+    x = fabs(x);
+    y = fabs(y);
+    if (isinf(x) || isinf(y))
+        return HUGE_VAL;
+    const double big = x > y ? x : y, small = x > y ? y : x;
+    if (big == 0.0)
+        return 0.0;
+    const double r = small / big;
+    return big * sqrt(1.0 + r * r);
+}
+float hypotf(float x, float y) { return (float)hypot(x, y); }
+long double hypotl(long double x, long double y) { return hypot((double)x, (double)y); }
+
+/* IEEE remainder: x - n*y, n the nearest integer to x/y, ties to even. */
+double remainder(double x, double y)
+{
+    if (isnan(x) || isnan(y) || isinf(x) || y == 0.0)
+        return NAN;
+    const double q = x / y;
+    double n = floor(q);
+    const double d = q - n;
+    if (d > 0.5 || (d == 0.5 && fmod(n, 2.0) != 0.0))
+        n += 1.0;
+    return x - n * y;
+}
+float remainderf(float x, float y) { return (float)remainder(x, y); }
+long double remainderl(long double x, long double y) { return remainder((double)x, (double)y); }
 
 int strcasecmp(const char *a, const char *b)
 {

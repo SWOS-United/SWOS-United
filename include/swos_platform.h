@@ -139,6 +139,15 @@ FILE *ogx_freopen(const char *path, const char *mode, FILE *f);
 #define remove(p)        remove(ogx_path(p))
 #define rename(a, b)     ogx_rename((a), (b))
 int ogx_rename(const char *from, const char *to);
+/* nxdk's strtod/strtof are stubs that assert(0) (xboxrt stdlib_ext_.c); they
+ * share an object with functions that do work, so they cannot be overridden
+ * at link time -- renamed instead, after <stdlib.h> declared the originals. */
+#include <stdlib.h>
+double ogx_strtod(const char *s, char **end);
+float  ogx_strtof(const char *s, char **end);
+#define strtod ogx_strtod
+#define strtof ogx_strtof
+#define strtold ogx_strtod
 /* nxdk's PDCLib types uintptr_t as unsigned long (i386-pc-win32), not
  * __UINTPTR_TYPE__ (unsigned int): take its definition. */
 #include <stdint.h>

@@ -669,7 +669,13 @@ static void apply_picture_scaling(void)
         SDL_RenderSetLogicalSize(s_renderer, _screen_width, _screen_height);
         /* SCALING SHARP: whole multiples only, so every pixel stays square (the GPU presenter's
          * picture_rect does the same) */
+#ifdef SWOS_OGXBOX_BUILD
+        /* Original Xbox: 640x480 holds 320x256 only once whole (2x is 512 rows),
+         * which left a small picture in the corner: fill the height instead. */
+        SDL_RenderSetIntegerScale(s_renderer, SDL_FALSE);
+#else
         SDL_RenderSetIntegerScale(s_renderer, s_scaling_smooth ? SDL_FALSE : SDL_TRUE);
+#endif
         return;
     }
     SDL_RenderSetIntegerScale(s_renderer, SDL_FALSE);
