@@ -3500,6 +3500,20 @@ static void ogx_hud_over(uint32_t *fb, int fbpx)
     }
 }
 
+/* The frame's own pixels (ARGB) while the overlays are drawn, where the frame is drawn in place
+ * (the original Xbox): a layer under everything (dosmenus' PC shading) is written straight into
+ * it instead of blended through SDL's software renderer -- at the same point of the overlays'
+ * order, so under what is drawn after it, as the layer was. NULL elsewhere. */
+static uint32_t *s_directFrame;
+static int       s_directPitch;
+
+uint32_t *Platform_DirectFrame(int *pitch_px)
+{
+    if (pitch_px)
+        *pitch_px = s_directPitch;
+    return s_directFrame;
+}
+
 static void render_frame_ogx(void)
 {
     SDL_LockMutex(s_render_mtx);
@@ -3529,11 +3543,23 @@ static void render_frame_ogx(void)
     ogx_hud_over(fb, fbpx);
     /* (no SDL_RenderClear and no copy of the frame: it is in place already) */
     Gfx_BeginFrame();
+    s_directFrame = fb;
+    s_directPitch = fbpx;
     draw_overlays();
+    s_directFrame = NULL;
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
     SDL_RenderPresent(s_renderer);
     SDL_UnlockMutex(s_render_mtx);
+}
+#endif
+
+#ifndef SWOS_OGXBOX_BUILD
+uint32_t *Platform_DirectFrame(int *pitch_px)       /* (the frame is never drawn in place here) */
+{
+    if (pitch_px)
+        *pitch_px = 0;
+    return NULL;
 }
 #endif
 

@@ -236,25 +236,41 @@ static void frame_drawn(void)
         stride = FRONTBUFFER_ROW_STRIDE_BYTES;
         xoff = _menu_draw_x_offset;
     }
-    if (!ensure_layer(_screen_width, _screen_height))
+    /* Where the frame is drawn in place (the original Xbox), the shading goes straight into it:
+     * no layer, no texture, no blend by SDL's software renderer -- the whole cost of the PC look
+     * there. Else (and on the HUD layer) through the layer below. */
+    extern uint32_t *Platform_DirectFrame(int *pitch_px);
+    int dpitch = 0;
+    uint32_t *direct = hud ? NULL : Platform_DirectFrame(&dpitch);
+    extern SDL_Color Platform_MenuFadeTint(void);
+    const SDL_Color tint = Platform_MenuFadeTint();
+    if (!direct && !ensure_layer(_screen_width, _screen_height))
         return;
+    if (direct && s_dirty.w) {          /* (the layer's last picture is not drawn any more) */
+        for (int32_t y = s_dirty.y; y < s_dirty.y + s_dirty.h; y++)
+            memset(s_layer + (size_t)y * s_lw + s_dirty.x, 0, (size_t)s_dirty.w * 4);
+        Gfx_UpdateTextureRect(s_tex, &s_dirty, s_layer, s_lw * 4);
+        s_dirty.w = 0;
+    }
+    const int32_t lw = direct ? _screen_width : s_lw, lh = direct ? _screen_height : s_lh;
     /* Only the boxes' part of the layer is cleared, filled, sent and drawn -- not the whole
      * screen each frame (the Xbox's CPU blends every pixel of it in software). */
-    for (int32_t y = s_dirty.y; y < s_dirty.y + s_dirty.h; y++)
-        memset(s_layer + (size_t)y * s_lw + s_dirty.x, 0, (size_t)s_dirty.w * 4);
-    int32_t bx0 = s_lw, by0 = s_lh, bx1 = 0, by1 = 0;
+    if (!direct)
+        for (int32_t y = s_dirty.y; y < s_dirty.y + s_dirty.h; y++)
+            memset(s_layer + (size_t)y * s_lw + s_dirty.x, 0, (size_t)s_dirty.w * 4);
+    int32_t bx0 = lw, by0 = lh, bx1 = 0, by1 = 0;
     for (int32_t b = 0; b < s_boxes; b++) {
         const int32_t c = s_box[b].colour;
         const int32_t line = s_box[b].w == 1 || s_box[b].h == 1;
         if (c == 0 && (hud || line))
             continue;                   /* (the HUD layer's clear; a line that clears) */
         for (int32_t y = s_box[b].y; y < s_box[b].y + s_box[b].h; y++) {
-            if (y < 0 || y >= s_lh)
+            if (y < 0 || y >= lh)
                 continue;
             /* the menu's 256 rows onto the map's 200 */
             const int32_t my = y * kMapH / 256 < kMapH ? y * kMapH / 256 : kMapH - 1;
             for (int32_t x = s_box[b].x; x < s_box[b].x + s_box[b].w; x++) {
-                if (x < 0 || x >= s_lw || fb[(size_t)y * stride + x] != c)
+                if (x < 0 || x >= lw || fb[(size_t)y * stride + x] != c)
                     continue;           /* (text, a picture, or the box is gone) */
                 /* the menu's 336 columns onto the map's 320 */
                 /* as if it stood dx further right; -32768: as if centred across the screen's 336 */
@@ -271,6 +287,20 @@ static void frame_drawn(void)
                     g  = (g  * (uint32_t)a + ((under >> 8) & 255)  * (uint32_t)(255 - a) + 127) / 255;
                     bl = (bl * (uint32_t)a + (under & 255)         * (uint32_t)(255 - a) + 127) / 255;
                 }
+                if (direct) {           /* (as SDL drew the layer: the fade's tint, its alpha over the frame) */
+                    uint32_t *o = direct + (size_t)y * dpitch + x;
+                    r = r * tint.r / 255u;
+                    g = g * tint.g / 255u;
+                    bl = bl * tint.b / 255u;
+                    if (tint.a < 255) {
+                        const uint32_t d = *o, ta = tint.a;
+                        r  = (r  * ta + ((d >> 16) & 255) * (255 - ta)) / 255u;
+                        g  = (g  * ta + ((d >> 8) & 255)  * (255 - ta)) / 255u;
+                        bl = (bl * ta + (d & 255)         * (255 - ta)) / 255u;
+                    }
+                    *o = 0xFF000000u | (r << 16) | (g << 8) | bl;
+                    continue;
+                }
                 s_layer[(size_t)y * s_lw + x] = 0xFF000000u | (bl << 16) | (g << 8) | r;   /* (R,G,B,A bytes) */
                 any = 1;
                 if (x < bx0) bx0 = x;
@@ -280,6 +310,8 @@ static void frame_drawn(void)
             }
         }
     }
+    if (direct)
+        return;
     {   /* what the texture must take: this frame's part and the last one's (now cleared) */
         SDL_Rect cur = { bx0, by0, bx1 - bx0, by1 - by0 }, up;
         if (!any)
@@ -301,13 +333,12 @@ static void frame_drawn(void)
     /* with the menus' fade, as the frame under it (its text shows through): darkened as the
      * palette is -- or, over the backdrop picture, faded out as the menu is -- else the shading
      * stood full under text still coming up */
-    extern SDL_Color Platform_MenuFadeTint(void);
     {
         int32_t pw = 0, ph = 0;
         Gfx_SpaceSize(&pw, &ph);
         const float kx = (float)pw / (float)s_lw, ky = (float)ph / (float)s_lh;
         const SDL_FRect d = { s_dirty.x * kx, s_dirty.y * ky, s_dirty.w * kx, s_dirty.h * ky };
-        Gfx_DrawTextureTint(s_tex, &s_dirty, &d, Platform_MenuFadeTint());
+        Gfx_DrawTextureTint(s_tex, &s_dirty, &d, tint);
     }
 }
 
