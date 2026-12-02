@@ -320,42 +320,24 @@ static void layout(int w, int h, int aspect_w, int aspect_h)
     s_lay.y0 = (sh - s_lay.dh) / 2;
 
     float *v = s_verts;
-    const int fitsTransposed = s_lay.dh <= sw && w <= sh;
-    if (s_smooth || (!fitsTransposed && !(s_lay.dw % w == 0 && s_lay.dh % h == 0))) {
+    if (s_smooth) {
         s_lay.mode = LAY_SINGLE_LINEAR;
     } else if (s_lay.dw % w == 0 && s_lay.dh % h == 0) {
         s_lay.mode = LAY_SINGLE_NEAREST;
     } else {
         s_lay.mode = LAY_SHARP_TWO_PASS;
-        /* Both passes READ along rows: a linear texture read down a column misses the
-         * texture cache on every texel (two passes reading so took the GPU 6.5 ms a frame,
-         * 55 fps: a tester's log, 2026-12-02). So pass 1 writes its result TRANSPOSED --
-         * the extra buffer's column j is the screen's row j -- and pass 2 reads it back
-         * along the extra buffer's rows. */
+        /* pass 1, into the extra buffer: the rows (w wide, as they are; dh of them) */
         const float sy = (float)s_lay.dh / h, sx = (float)s_lay.dw / w;
-        /* pass 1, into the extra buffer (dh wide, w tall): output row j, read along source
-         * row c, goes down column j */
         for (int j = 0; j < s_lay.dh; j++) {
             const float c = sharp_coord((j + 0.5f) * h / s_lay.dh, sy, h);
-            const float q[4][6] = {
-                { (float)j,     0,        1, 1, 0,        c }, { (float)(j + 1), 0,        1, 1, 0,        c },
-                { (float)(j + 1), (float)w, 1, 1, (float)w, c }, { (float)j,     (float)w, 1, 1, (float)w, c },
-            };
-            memcpy(v, q, sizeof q);
-            v += 24;
+            v = put_quad(v, 0, (float)j, (float)w, (float)(j + 1), 0, c, (float)w, c);
         }
         s_lay.n1 = s_lay.dh * 4;
-        /* pass 2, onto the screen: output column k reads the extra buffer's row c (source
-         * column c), its x running down the screen's rows */
+        /* pass 2, onto the screen: the columns, from the rows pass 1 made */
         for (int k = 0; k < s_lay.dw; k++) {
             const float c = sharp_coord((k + 0.5f) * w / s_lay.dw, sx, w);
-            const float x = (float)(s_lay.x0 + k), y0 = (float)s_lay.y0, y1 = (float)(s_lay.y0 + s_lay.dh);
-            const float q[4][6] = {
-                { x,     y0, 1, 1, 0,                 c }, { x + 1, y0, 1, 1, 0,                 c },
-                { x + 1, y1, 1, 1, (float)s_lay.dh,   c }, { x,     y1, 1, 1, (float)s_lay.dh,   c },
-            };
-            memcpy(v, q, sizeof q);
-            v += 24;
+            const float x = (float)(s_lay.x0 + k);
+            v = put_quad(v, x, (float)s_lay.y0, x + 1, (float)(s_lay.y0 + s_lay.dh), c, 0, c, (float)s_lay.dh);
         }
         s_lay.n2 = s_lay.dw * 4;
     }
@@ -417,7 +399,7 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
         pb_target_back_buffer();
         if (s_lay.dw < s_lay.sw || s_lay.dh < s_lay.sh)
             pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);
-        set_texture(pb_extra_buffer(0), s_lay.dh, w, (int)pb_back_buffer_pitch(), 1);  /* (transposed) */
+        set_texture(pb_extra_buffer(0), w, s_lay.dh, (int)pb_back_buffer_pitch(), 1);
         draw_quads(s_lay.n1, s_lay.n2);
     } else {
         pb_target_back_buffer();
