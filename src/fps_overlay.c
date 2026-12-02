@@ -74,20 +74,34 @@ void FpsOverlay_Draw(void)
             fflush(stdout);
         }
     }
+#ifdef SWOS_OGXBOX_BUILD
+    snprintf(text, sizeof text, "%d", (int)s_fps);     /* (the number alone: a TV's corner is small) */
+#else
     snprintf(text, sizeof text, "%d FPS", (int)s_fps);
+#endif
 
     {
         const GfxSpace space = Gfx_Space();
         int32_t px, n = (int32_t)strlen(text), w, h, x0, y0;
         Gfx_SetSpace(GFX_SPACE_OUTPUT);
         Gfx_OutputSize(&ow, &oh);
+        int32_t vx = 0, vy = 0, vw = ow, vh = oh;
+#ifdef SWOS_OGXBOX_BUILD
+        {   /* the output is the game's own frame there, of which the TV may show the middle
+             * 240 lines (PIXEL PERFECT): the corner of what is shown, in the frame's pixels */
+            extern void Ogx_VisibleRect(int fw, int fh, int *x, int *y, int *w, int *h);
+            Ogx_VisibleRect(ow, oh, &vx, &vy, &vw, &vh);
+            px = 1;
+        }
+#else
         px = oh / 270;                          /* (one pixel of a 272-line picture) */
         if (px < 2)
             px = 2;
+#endif
         w = (n * 4 + 1) * px;
         h = 7 * px;
-        x0 = ow - w - px * 2;
-        y0 = px * 2;
+        x0 = vx + vw - w - px * 2;
+        y0 = vy + px * 2;
         {
             const SDL_FRect box = { (float)x0, (float)y0, (float)w, (float)h };
             const SDL_Color bg = { 0, 0, 0, 160 };

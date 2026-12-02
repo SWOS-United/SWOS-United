@@ -138,6 +138,24 @@ extern void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_
  * its right and bottom edges; a tester's photo, 2026-12-02). */
 static struct { void *pixels; int w, h, pitch; } s_ogxFrame;
 
+/* The part of a frame of fw x fh the TV shows (as ogx_render_present below crops it): an
+ * overlay put in a corner of it stays in sight (fps_overlay.c). */
+void Ogx_VisibleRect(int fw, int fh, int *x, int *y, int *w, int *h)
+{
+    extern int _gMatchView240;
+    extern int Ogx_View240Width(void), Ogx_View240Height(void);
+    const int vw = Ogx_View240Width(), vh = Ogx_View240Height();
+    *x = *y = 0;
+    *w = fw;
+    *h = fh;
+    if (Ogx_PresentOn() && !(fw == vw && fh == vh) && _gMatchView240 && fh >= vh) {
+        *w = fw < vw ? fw : vw;
+        *h = vh;
+        *x = (fw - *w) / 2;
+        *y = (fh - vh) / 2;
+    }
+}
+
 static void ogx_render_present(SDL_Renderer *r)
 {
     SDL_Surface *s;
