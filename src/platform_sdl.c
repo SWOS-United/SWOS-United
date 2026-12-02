@@ -4126,7 +4126,8 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
                                             const void *figs), Ogx_Scanout(void);
     static OgxFig figs[kAtlasSprites];
     const Uint64 ms = s_perf_freq / 1000;
-    unsigned long againBuf = 0, againBlank = 0;
+    unsigned long shownBuf = 0, shownBlank = 0;
+    long lastSerial = 0;
     (void)unused;
     Ogx_ThreadHigh();
     s_lead = ms * 3;
@@ -4141,9 +4142,9 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         s_vbl_seq++;
         const Uint64 next = t + s_vbl_period;   /* (blank m + 1) */
         s_sa_blanks++;
-        if (againBuf) {                 /* (the picture again: on the TV at the blank it was for?) */
-            if (m == againBlank) {
-                if (Ogx_Scanout() != againBuf) {
+        if (shownBuf) {                 /* (the last picture: on the TV at the blank it was for?) */
+            if (m == shownBlank) {
+                if (Ogx_Scanout() != shownBuf) {
                     s_lead = s_lead + ms / 2 < ms * 8 ? s_lead + ms / 2 : ms * 8;
                     s_sa_gpulate++;
                     ogx_tr('!');
@@ -4151,19 +4152,11 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
                     s_lead -= s_lead / 64;
                 }
             }
-            againBuf = 0;
+            shownBuf = 0;
         }
-        {   extern long Ogx_PresentSerial(void);
-            static long last;
-            const long sn = Ogx_PresentSerial();
-            const long d = sn - last;
-            last = sn;
-            ogx_tr(d >= 0 && d <= 9 ? (char)('0' + d) : '+');
-        }
-        const unsigned long pn = s_snapb[s_snapi].present_n;
-        if (!s_smooth_live || pn != m - 1) {
-            ogx_tr((long)(m - pn) >= 2 && (long)(m - pn) <= 9 ? (char)('a' + (m - pn) - 2) : '?');
-            continue;                   /* (no frame went on the TV at this blank) */
+        if (!s_smooth_live) {
+            ogx_tr('.');
+            continue;
         }
         const Uint64 decide = next - s_lead - ms;   /* (the sleep wakes up to a tick late) */
         Uint64 now = SDL_GetPerformanceCounter();
@@ -4175,41 +4168,38 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
             ogx_tr('L');
             continue;
         }
-        const typeof(s_snapb[0]) *snapp = &s_snapb[s_snapi];   /* (the game does not write it: the other one) */
-        const typeof(s_snapb[0]) snap0 = { .present_n = snapp->present_n, .serial = snapp->serial,
-                                           .cx = snapp->cx, .cy = snapp->cy, .px = snapp->px, .py = snapp->py,
-                                           .motion = snapp->motion, .t_frame = snapp->t_frame,
-                                           .atlas = snapp->atlas, .nfig = snapp->nfig };
-        const typeof(s_snapb[0]) *snap = &snap0;
-        const int rfb = s_rf_busy;
-        const uint32_t rf = s_rf_start, rfd = s_rf_dur;
-        if (!s_smooth_live || snap->present_n != m - 1 || Ogx_VblCounter() != m) {
-            s_sa_newer++;               /* (a newer frame queued: it has the refresh) */
-            ogx_tr(Ogx_VblCounter() != m ? 'C' : 'N');
-            continue;
-        }
-        if (rfb && (int32_t)(rf + rfd + (uint32_t)(ms / 4) - (uint32_t)(now + s_lead)) < 0) {
-            s_sa_busy++;                /* (the game presenting just now, and done before the blank) */
-            ogx_tr('P');
+        /* The game's latest frame, where everything in it is at the next blank. (The game writes
+         * the copy that is not current; one the game is just presenting is not taken: the
+         * presenter's serial is not the copy's yet.) */
+        const typeof(s_snapb[0]) *snap = &s_snapb[s_snapi];
+        if (!s_smooth_live || snap->serial == 0) {
+            ogx_tr('.');
             continue;
         }
         float sx = 0.0f, sy = 0.0f;
         const int on = snap->motion && ogx_shift_of(snap->cx, snap->cy, snap->px, snap->py, snap->t_frame, next, &sx, &sy);
         const int nf = snap->atlas >= 0 ? snap->nfig : 0;
+        const double a = ogx_alpha(snap->t_frame, next);
         for (int i = 0; i < nf; i++) {
-            const double a = ogx_alpha(snap->t_frame, next);
-            figs[i].cx = snapp->fig[i].cx; figs[i].cy = snapp->fig[i].cy;
-            figs[i].w = snapp->fig[i].w;   figs[i].h = snapp->fig[i].h;
-            figs[i].x = (float)((double)snapp->fig[i].bx - (1.0 - a) * (double)snapp->fig[i].dx);
-            figs[i].y = (float)((double)snapp->fig[i].by - (1.0 - a) * (double)snapp->fig[i].dy);
+            figs[i].cx = snap->fig[i].cx; figs[i].cy = snap->fig[i].cy;
+            figs[i].w = snap->fig[i].w;   figs[i].h = snap->fig[i].h;
+            figs[i].x = (float)((double)snap->fig[i].bx - (1.0 - a) * (double)snap->fig[i].dx);
+            figs[i].y = (float)((double)snap->fig[i].by - (1.0 - a) * (double)snap->fig[i].dy);
         }
-        if ((againBuf = Ogx_PresentAgainAt(snap->serial, on, sx, sy, snap->atlas, nf, figs)) != 0) {
-            againBlank = m + 1;
-            s_sa_again++;
-            { extern void FpsOverlay_Extra(void); FpsOverlay_Extra(); }  /* (the FPS counts the TV's pictures) */
-            ogx_tr('A');
+        const long serial = snap->serial;
+        if ((shownBuf = Ogx_PresentAgainAt(serial, on, sx, sy, snap->atlas, nf, figs)) != 0) {
+            shownBlank = m + 1;
+            if (serial == lastSerial) {
+                s_sa_again++;           /* (a frame shown again: the FPS counts the TV's pictures) */
+                { extern void FpsOverlay_Extra(void); FpsOverlay_Extra(); }
+                ogx_tr('A');
+            } else {
+                s_sa_newer++;
+                ogx_tr('N');
+            }
+            lastSerial = serial;
         } else {
-            s_sa_raced++;               /* (the game's frame came first after all) */
+            s_sa_raced++;               /* (the game between its copy and its frame: the picture stays) */
             ogx_tr('R');
         }
     }
@@ -4228,17 +4218,15 @@ static void ogx_smooth_stats(int frames)
     if (now - t0 < 1000)
         return;
     if (s_smooth_live && lines++ < 300)         /* (whole numbers: nxdk's printf has no %f) */
-        fprintf(stderr, "[ogxbox] smooth: %d frames, %d shown again, %d blanks; not again: %d a newer frame, "
-                        "%d woken too late, %d the game's present done in time, %d the game's first; %d on the TV a blank "
-                        "late; its present takes %d us, queued %d us before the blank, the TV's %d us\n",
-                nframes, s_sa_again, s_sa_blanks, s_sa_newer, s_sa_late, s_sa_busy, s_sa_raced, s_sa_gpulate,
+        fprintf(stderr, "[ogxbox] smooth: %d frames, %d blanks: %d a new frame, %d one again; not drawn: %d woken too late, "
+                        "%d the game mid-frame; %d on the TV a blank late; the game's frame takes %d us, a picture "
+                        "is queued %d us before the blank, the TV's %d us\n",
+                nframes, s_sa_blanks, s_sa_newer, s_sa_again, s_sa_late, s_sa_raced, s_sa_gpulate,
                 (int)((Uint64)s_rf_dur * 1000000 / s_perf_freq), (int)(s_lead * 1000000 / s_perf_freq),
                 (int)(s_vbl_period * 1000000 / s_perf_freq));
-    if (s_smooth_live && lines < 40) {          /* (the trace: per blank the frames queued since the one
-                                                 *  before, then A again, N a newer frame, C the blank
-                                                 *  passed, P the game's present due in time, R the game
-                                                 *  first, L woken late; a/b/c.. the frame on since 2/3/4..
-                                                 *  blanks -- no decision) */
+    if (s_smooth_live && lines < 40) {          /* (the trace, a blank a letter: N a new frame drawn, A the
+                                                 *  frame again, R the game mid-frame, L woken late, ! the
+                                                 *  last picture a blank late, . off) */
         const int w = s_trw, n = s_trn;
         s_trw = !w;
         s_trn = 0;
@@ -4353,14 +4341,13 @@ static void render_frame_ogx(void)
     s_directFrame = NULL;
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
-    SDL_RenderPresent(s_renderer);
-    {   /* (smooth motion: what its thread shows again -- this frame, as presented) */
-        extern unsigned long Ogx_VblCounter(void);
+    {   /* (smooth motion: this frame for its thread -- it draws every refresh from it; published
+         *  before the frame is handed over, with the presenter's serial it will have) */
         extern long Ogx_PresentSerial(void);
-        const Uint64 now = SDL_GetPerformanceCounter();
+        extern void Ogx_PresentDefer(int on);
         const int ni = !s_snapi;
-        s_snapb[ni].present_n = Ogx_VblCounter();
-        s_snapb[ni].serial = Ogx_PresentSerial();
+        const int defer = s_smooth_live && s_smooth_thread && hud;
+        s_snapb[ni].serial = Ogx_PresentSerial() + 1;
         s_snapb[ni].cx = cam.cx; s_snapb[ni].cy = cam.cy; s_snapb[ni].px = cam.px; s_snapb[ni].py = cam.py;
         s_snapb[ni].motion = cam.motion;
         s_snapb[ni].t_frame = s_ogx_frame_perf;
@@ -4374,6 +4361,12 @@ static void render_frame_ogx(void)
         }
         __asm__ volatile("" ::: "memory");
         s_snapi = ni;
+        Ogx_PresentDefer(defer);
+        SDL_RenderPresent(s_renderer);
+        Ogx_PresentDefer(0);
+    }
+    {
+        const Uint64 now = SDL_GetPerformanceCounter();
         if (now - rf_start < s_perf_freq / 20)
             s_rf_dur = s_rf_dur ? (uint32_t)((int32_t)s_rf_dur + ((int32_t)(now - rf_start) - (int32_t)s_rf_dur) / 16)
                                 : (uint32_t)(now - rf_start);
@@ -4755,7 +4748,12 @@ static int frame_is_late(void)
 int Platform_Present(void)
 {
 #ifdef SWOS_OGXBOX_BUILD
-    s_ogx_frame_perf = SDL_GetPerformanceCounter();     /* (smooth motion: this frame's time) */
+    {   /* (smooth motion: this frame's time -- its start, the pacing's deadline it waited for: the
+         *  frames' moments a frame apart, not shifted by how long each took to make) */
+        const Uint64 now = SDL_GetPerformanceCounter();
+        s_ogx_frame_perf = s_next_frame_perf && now >= s_next_frame_perf && now - s_next_frame_perf < s_perf_freq / 20
+                         ? s_next_frame_perf : now;
+    }
 #endif
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from

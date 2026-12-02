@@ -617,6 +617,11 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
 
 long Ogx_PresentSerial(void) { return s_presentSerial; }
 
+/* Smooth motion: the game's frames only taken (the texture, the layout), not drawn -- its thread
+ * draws one for every refresh (Ogx_PresentAgainAt). */
+static int s_defer;
+void Ogx_PresentDefer(int on) { s_defer = on; }
+
 /* The last frame again with its own shift, unless the game presented another since `serial`
  * (the frame buffer it went into, to see at the next blank whether it made it; 0: not shown).
  * From smooth motion's thread. */
@@ -675,7 +680,8 @@ static void present_locked(const void *pixels, int w, int h, int pitch, int aspe
     if ((int)pb_back_buffer_width() + (int)pb_back_buffer_height() > 0)
         layout(tx, ty, w, h, aspect_w, aspect_h);
     t1 = now_us(); s_st.us[ST_UPLOAD] += t1 - t;
-    present_draw();
+    if (!s_defer)
+        present_draw();
 }
 
 /* Smooth motion: the last picture again, as Ogx_PresentShift now says (platform_sdl.c, between
