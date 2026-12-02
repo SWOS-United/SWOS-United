@@ -219,6 +219,14 @@ static void main_refresh(void)
             t->dwWidth = s_tickerW;
         }
     }
+    {   /* (SWOS_MAIN_FAKE=all, the menu editor's: the netplay build's buttons here too) */
+        const char *fake = getenv("SWOS_MAIN_FAKE");
+        if (fake && !strcmp(fake, "all")) {
+            show(Main_multi, 1);
+            show(Main_liveCast, 1);
+            goto laid_out;
+        }
+    }
 #ifdef SWOS_NETPLAY
     nav(Main_multi, -1, Main_practice, Main_liveCast, Main_replays);
 #else
@@ -230,6 +238,7 @@ static void main_refresh(void)
     if (ModApi_MenuCurrentEntry() == Main_multi)
         SetCurrentEntry(Main_replays);
 #endif
+laid_out:
 
     if (!s_loadKnown && contest) {      /* (CommonMenuExit has not moved it) */
         s_loadX = load->x;
