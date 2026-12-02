@@ -791,6 +791,7 @@ void Ogx_CrashLogInstall(void *frame)
  * Main_Relaunch (main.c): this .xbe launched again, as the dashboard does -- the box reboots
  * into it quickly. The launch data says so to the new run, which skips the intro. */
 #include <hal/xbox.h>
+#include <hal/audio.h>
 static const char k_relaunchTag[] = "OpenSWOS: started again";
 #define OGX_LAUNCH_PAGE 0x1000          /* (nxdk's hal/xbox.c LaunchDataPageSize) */
 
@@ -822,6 +823,9 @@ int Ogx_Relaunch(void)
         return 0;
     *slash = ';';
     memcpy(page->LaunchData, k_relaunchTag, sizeof k_relaunchTag);
+    /* (the sound chip stopped first: left running, it played its last buffer over and over
+     *  through the reboot) */
+    XAudioPause();
     fprintf(stderr, "[ogxbox] starting again: %s\n", page->Header.szLaunchPath);
     fflush(stderr);
     flush_stream(stderr);
