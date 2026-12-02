@@ -702,7 +702,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "match_view", "; match_view: style | 320x240. style: the picture the gameplay style draws (Amiga 336x272, DOS 320x200).\n"
-        "; 320x240: a match is a 320x240 picture -- 4:3, exactly twice in 640x480 (the DOS view keeps 320x200)", opts->match_view_240 ? "320x240" : "style" };
+        "; 320x240: a match is a 320x240 picture -- 4:3, exactly twice in 640x480 (the DOS view keeps 320x200);\n"
+        "; on the original Xbox the menus are shown as their middle 320x240 as well", opts->match_view_240 ? "320x240" : "style" };
     SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"
         "; square and as big as the next -- a window or screen it does not fill leaves a border.\n"
         "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft", opts->scaling_smooth ? "smooth" : "sharp" };

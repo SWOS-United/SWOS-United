@@ -919,15 +919,16 @@ static void fps_change(int32_t dir)
     save();
 }
 
-/* MATCH VIEW: [video] match_view (game_loop.c MatchViewEnter); from the next kick-off. */
-static void matchview_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->match_view_240 ? "320X240" : "STYLE"); }
+/* 320X240 2X: [video] match_view (game_loop.c MatchViewEnter, from the next kick-off; on the Xbox the menus
+ * at once, platform_sdl.c ogx_render_present). */
+static void matchview_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->match_view_240 ? "ON" : "OFF"); }
 static void matchview_change(int32_t dir)
 {
     extern int _gMatchView240;
     (void)dir;
     O()->match_view_240 = !O()->match_view_240;
     _gMatchView240 = O()->match_view_240;
-    note(O()->match_view_240 ? "MATCHES 320X240, 2X IN 640X480 (NOT DOS VIEW)" : "MATCHES AS THE GAMEPLAY STYLE DRAWS THEM");
+    note(O()->match_view_240 ? "ALL 320X240, 2X: MENUS AT ONCE, MATCH AT KICK-OFF" : "THE PICTURE AS THE GAME DRAWS IT");
     save();
 }
 
@@ -938,7 +939,7 @@ static const Row k_videoRows[] = {
     { "WINDOW MODE",        winmode_show,  winmode_change },
     { "WINDOW SCALE",       scale_show,    scale_change },
 #ifdef SWOS_OGXBOX_BUILD
-    { "MATCH VIEW",         matchview_show, matchview_change },  /* (a TV: no window to centre) */
+    { "320X240 2X",         matchview_show, matchview_change },  /* (a TV: no window to centre) */
 #else
     { "AUTO CENTERING",     centre_show,   centre_change },
 #endif
