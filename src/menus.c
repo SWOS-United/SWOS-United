@@ -3156,6 +3156,14 @@ void CommonMenuExit(void)
         }
     }
 #endif
+#ifdef SWOS_SDL_BUILD
+    {   /* SWOS_MAIN_FAKE=contest (the menu editor's scene): the main menu as with a season on --
+         * CONTINUE and SAVE shown, LOAD on its own row */
+        const char *fake = getenv("SWOS_MAIN_FAKE");
+        if (fake && !strcmp(fake, "contest") && _gameType == 0)
+            _gameType = GAME_TYPE_SEASON;
+    }
+#endif
 #ifndef SWOS_NETPLAY
     /* OpenSWOS's MULTIPLAYER button (entry 14) plays over the network, so it is only
      * in a build that has the netplay library (make NETPLAY=1, docs/NETPLAY.md): never

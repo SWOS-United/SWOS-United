@@ -265,6 +265,7 @@ static void ticker_menu_drawn(void)
     ModApi_MenuEntryRect(entry, &s_bx, &s_by, &s_bw, &s_bh);
     if (s_bw <= 0 || s_bh <= 0)
         return;
+    MenuSystem_LogEntryRect(CalcMenuEntryAddress((uint16_t)entry));   /* (its box, for the menu editor) */
     if (s_item < 0 || (s_tex && s_off > (float)(s_bw + s_texW))) {
         s_item = (int32_t)(next_random() % (uint32_t)s_count);     /* the first, or the last gone off */
         s_start = now;

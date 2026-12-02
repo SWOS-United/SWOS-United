@@ -202,4 +202,9 @@ void DrawMenuItemsWaitForVSync(const int16_t *list);
 void CallDrawMultipleItems(uint16_t maxItems, MenuEntry *firstEntry);
 void CallDrawMultipleItemsRect(uint16_t maxItems, MenuEntry *firstEntry);
 
+#ifdef SWOS_SDL_BUILD
+/* SWOS_MENU_ENTRY_RECTS=1: log where an entry is drawn (menu_system.c; the menu editor's check) */
+void MenuSystem_LogEntryRect(const MenuEntry *entry);
+#endif
+
 #endif

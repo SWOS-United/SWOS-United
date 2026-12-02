@@ -975,6 +975,41 @@ static void menu_overlap_check(void)
 __attribute__((used, externally_visible))
 #ifdef SWOS_SDL_BUILD
 static unsigned s_menuRectGen;      /* SWOS_MENU_ENTRY_RECTS: menus unpacked so far */
+
+/* SWOS_MENU_ENTRY_RECTS=1: an entry drawn -- by DrawMenuItem, or by a mod into an entry's box
+ * (the news ticker) -- logged as described below. */
+void MenuSystem_LogEntryRect(const MenuEntry *entry)
+{
+    /* "[menu-rect] ordinal x y w h screen_w screen_h gen", once per change, gen counting the
+     * menus unpacked -- the menu editor checks with it which entries leave a smaller crop of
+     * the picture (the original Xbox's 240 lines). */
+    static int on = -1;
+    static struct { const MenuEntry *e; int16_t x, y, w, h; } seen[512];
+    static int n;
+    static unsigned gen;
+    if (on < 0)
+        on = getenv("SWOS_MENU_ENTRY_RECTS") != NULL;
+    if (!on || !entry)
+        return;
+    if (gen != s_menuRectGen) {
+        gen = s_menuRectGen;
+        n = 0;
+    }
+    const int16_t x = (int16_t)(entry->x + _menu_draw_x_offset), y = (int16_t)entry->y;
+    int i;
+    for (i = 0; i < n; i++)
+        if (seen[i].e == entry)
+            break;
+    if (i < n && seen[i].x == x && seen[i].y == y && seen[i].w == (int16_t)entry->dwWidth
+        && seen[i].h == (int16_t)entry->dwHeight)
+        return;
+    if (i == n)
+        i = n < 512 ? n++ : 511;
+    seen[i].e = entry; seen[i].x = x; seen[i].y = y;
+    seen[i].w = (int16_t)entry->dwWidth; seen[i].h = (int16_t)entry->dwHeight;
+    fprintf(stderr, "[menu-rect] %u %d %d %d %d %d %d %u\n", (unsigned)entry->ordinal,
+            x, y, seen[i].w, seen[i].h, (int)_screen_width, (int)_screen_height, s_menuRectGen);
+}
 #endif
 
 void DrawMenuItem(MenuEntry *entry)
@@ -1000,38 +1035,7 @@ void DrawMenuItem(MenuEntry *entry)
     }
 
 #ifdef SWOS_SDL_BUILD
-    {   /* SWOS_MENU_ENTRY_RECTS=1: each entry's rectangle on the screen, once per change
-         * ("[menu-rect] ordinal x y w h screen_w screen_h gen", gen counting
-         * the menus unpacked) -- the menu editor checks with it which entries leave
-         * a smaller crop of the picture (the original Xbox's 240 lines). */
-        static int on = -1;
-        if (on < 0)
-            on = getenv("SWOS_MENU_ENTRY_RECTS") != NULL;
-        if (on) {
-            static struct { const MenuEntry *e; int16_t x, y, w, h; } seen[512];
-            static int n;
-            static unsigned gen;
-            if (gen != s_menuRectGen) {
-                gen = s_menuRectGen;
-                n = 0;
-            }
-            const int16_t x = (int16_t)(entry->x + _menu_draw_x_offset), y = (int16_t)entry->y;
-            int i;
-            for (i = 0; i < n; i++)
-                if (seen[i].e == entry)
-                    break;
-            if (i == n || seen[i].x != x || seen[i].y != y || seen[i].w != (int16_t)entry->dwWidth
-                || seen[i].h != (int16_t)entry->dwHeight) {
-                if (i == n)
-                    i = n < 512 ? n++ : 511;
-                seen[i].e = entry; seen[i].x = x; seen[i].y = y;
-                seen[i].w = (int16_t)entry->dwWidth; seen[i].h = (int16_t)entry->dwHeight;
-                fprintf(stderr, "[menu-rect] %u %d %d %d %d %d %d %u\n", (unsigned)entry->ordinal,
-                        x, y, seen[i].w, seen[i].h, (int)_screen_width, (int)_screen_height,
-                        s_menuRectGen);                 /* (which showing of a menu) */
-            }
-        }
-    }
+    MenuSystem_LogEntryRect(entry);
 #endif
 
     /* deadVar03 check — if set, skip to afterDraw */
