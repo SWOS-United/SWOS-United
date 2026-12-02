@@ -92,6 +92,9 @@ static double s_toMs;
 void Perf_Init(void)
 {
     g_perfOn = getenv("SWOS_PERF") != NULL;
+#ifdef SWOS_OGXBOX_BUILD
+    g_perfOn = 1;                   /* (no environment on the Xbox, and its speed is the question) */
+#endif
     s_toMs = 1000.0 / (double)SDL_GetPerformanceFrequency();
     if (g_perfOn)
         fprintf(stderr, "[perf] on: each step's average and longest, every 250 of it\n");
@@ -113,9 +116,18 @@ void Perf_End(int step)
     if (d > s_step[step].max)
         s_step[step].max = d;
     if (++s_step[step].n >= 250) {
+#ifdef SWOS_OGXBOX_BUILD
+        {   /* (nxdk's printf has no %f) */
+            const long avg = (long)((double)s_step[step].sum * s_toMs * 1000.0 / s_step[step].n);
+            const long mx = (long)((double)s_step[step].max * s_toMs * 1000.0);
+            fprintf(stderr, "[perf] %-13s avg %4ld.%03ld ms  max %4ld.%03ld ms  (%d)\n", k_names[step],
+                    avg / 1000, avg % 1000, mx / 1000, mx % 1000, s_step[step].n);
+        }
+#else
         fprintf(stderr, "[perf] %-13s avg %7.3f ms  max %7.3f ms  (%d)\n", k_names[step],
                 (double)s_step[step].sum * s_toMs / s_step[step].n, (double)s_step[step].max * s_toMs,
                 s_step[step].n);
+#endif
         s_step[step].sum = s_step[step].max = 0;
         s_step[step].n = 0;
     }

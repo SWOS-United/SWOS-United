@@ -139,7 +139,12 @@ static void ogx_render_present(SDL_Renderer *r)
         (SDL_RenderPresent)(r);
         return;
     }
-    SDL_RenderFlush(r);                 /* (SDL batches its drawing until the present) */
+    {   /* (SDL batches its drawing until the present: this IS the software rendering) */
+        extern void Ogx_PresentNoteFlush(long us);
+        const Uint64 t0 = SDL_GetPerformanceCounter();
+        SDL_RenderFlush(r);
+        Ogx_PresentNoteFlush((long)((SDL_GetPerformanceCounter() - t0) * 1000000 / SDL_GetPerformanceFrequency()));
+    }
     /* The Amiga's 336x272 is a 4:3 TV picture; a wider view is wider by as much. */
     Ogx_Present(s->pixels, s->w, s->h, s->pitch, 4 * s->w, 3 * PLATFORM_SCREEN_W);
     if (s->w != _screen_width || s->h != _screen_height)    /* (the view changed: from the next frame) */

@@ -51,7 +51,25 @@ int Ogx_GpuBusy(void) { return s_on ? pb_busy() : -1; }
  * came from the main thread and how many from SDL's timer thread (platform_sdl.c's
  * stand-in render when the main thread has not drawn for 60 ms -- possibly a frame
  * half drawn), the longest gap between two, and the vertical blanks in that second. */
-static struct { DWORD t0, last, vbl0; int main, worker, maxGap, lines; } s_st;
+static struct { DWORD t0, last, vbl0; int main, worker, maxGap, lines; LONGLONG us[4]; } s_st;
+enum { ST_FLUSH, ST_IDLE, ST_UPLOAD, ST_SWAP };       /* (where a present's time goes) */
+static LONGLONG s_qpf;
+
+static LONGLONG now_us(void)
+{
+    LARGE_INTEGER c;
+    if (!s_qpf) {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        s_qpf = f.QuadPart;
+    }
+    QueryPerformanceCounter(&c);
+    return c.QuadPart * 1000000 / s_qpf;
+}
+
+/* SDL's drawing of the frame happens in SDL_RenderFlush (it batches until then):
+ * platform_sdl.c's present times it and says so here. */
+void Ogx_PresentNoteFlush(long us) { s_st.us[ST_FLUSH] += us; }
 
 static void present_stats(void)
 {
@@ -68,11 +86,15 @@ static void present_stats(void)
         const DWORD vbl = pb_get_vbl_counter();
         if (s_st.lines++ < 900)
             fprintf(stderr, "[ogxbox-present] %lu ms: %d main + %d timer-thread frames, longest gap %d ms, "
-                            "%lu vblanks\n", (unsigned long)(now - s_st.t0), s_st.main, s_st.worker,
-                    s_st.maxGap, (unsigned long)(vbl - s_st.vbl0));
+                            "%lu vblanks; ms in SDL drawing %ld, GPU idle wait %ld, upload %ld, swap wait %ld\n",
+                    (unsigned long)(now - s_st.t0), s_st.main, s_st.worker,
+                    s_st.maxGap, (unsigned long)(vbl - s_st.vbl0), (long)(s_st.us[ST_FLUSH] / 1000),
+                    (long)(s_st.us[ST_IDLE] / 1000), (long)(s_st.us[ST_UPLOAD] / 1000),
+                    (long)(s_st.us[ST_SWAP] / 1000));
         s_st.t0 = now;
         s_st.vbl0 = vbl;
         s_st.main = s_st.worker = s_st.maxGap = 0;
+        memset(s_st.us, 0, sizeof s_st.us);
     }
 }
 
@@ -193,14 +215,17 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
                                                              : "timer thread: waiting for the GPU to go idle";
 
     /* The GPU is done with the last frame (its texture and vertices) once idle. */
+    LONGLONG t = now_us(), t1;
     while (pb_busy()) {
     }
+    t1 = now_us(); s_st.us[ST_IDLE] += t1 - t; t = t1;
     g_ogxPresentStage = "uploading the picture";
     if (!ensure_texture(w, h))
         return;
     for (int y = 0; y < h; y++)
         memcpy(s_tex + (size_t)y * s_texPitch, (const uint8_t *)pixels + (size_t)y * pitch, (size_t)w * 4);
 
+    t1 = now_us(); s_st.us[ST_UPLOAD] += t1 - t; t = t1;
     const float sw = (float)pb_back_buffer_width(), sh = (float)pb_back_buffer_height();
     float dw = sw, dh = sh;
     if (aspect_w > 0 && aspect_h > 0) {
@@ -255,6 +280,7 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     g_ogxPresentStage = "waiting for a free back buffer (pb_finished)";
     while (pb_finished()) {
     }
+    s_st.us[ST_SWAP] += now_us() - t;
     g_ogxPresentStage = "between presents";
     InterlockedIncrement(&g_ogxPresents);
 }
