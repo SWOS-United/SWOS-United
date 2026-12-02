@@ -19,7 +19,7 @@
 
 NXDK_DIR ?= $(HOME)/tools/nxdk
 
-XBE_TITLE  = OpenSWOS
+XBE_TITLE  = SWOS\ United
 OUTPUT_DIR = bin-ogxbox
 GEN_XISO   = $(OUTPUT_DIR)/OpenSWOS.iso
 NXDK_SDL   = y

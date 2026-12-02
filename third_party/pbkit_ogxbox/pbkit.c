@@ -2989,7 +2989,7 @@ int pb_init(void)
     int ColorTiled=0;
     for(i=0;i<16;i++)
         if (pb_TilePitches[i]==Pitch) ColorTiled=1;
-    if (pb_OgxOutside && ColorTiled) pb_OgxOutside=0; //(a tile is one block: no outside buffer in it)
+    if (pb_OgxOutside) ColorTiled=0; //(a tile is one block: with an outside buffer, untiled)
 
     Size=Pitch*VSize;
 

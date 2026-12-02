@@ -173,21 +173,23 @@ static void load_shaders(void)
 
 /* The vertices: room for one quad per row and per column of the screen (sharp's two passes). */
 static int s_vertCap;
-static int s_fbForPbkit;                /* (nxdk's framebuffer is pbkit's frame buffer #0: 1080i) */
+static int s_fbForPbkit;                /* (nxdk's framebuffer is pbkit's frame buffer #0: above 640x480) */
 static int s_frameBuffers = 3;
 
 /* (third_party/pbkit_ogxbox) */
 extern void pb_ogx_config(int frame_buffers, int depth, void *outside_front);
 
-/* pbkit's frame buffers for this mode. Up to 720p as nxdk's pbkit has them: three, tiled,
- * with a depth buffer. 1080i: 1920 x 4 bytes is no tile pitch, and three such buffers plus
- * the depth buffer would be 33 MB -- so two, untiled, no depth buffer (the presenter draws
- * one flat quad), the first of them nxdk's own framebuffer (8.3 MB that would sit unused):
- * 16.6 MB. Double buffering is enough: Ogx_Present waits for the buffer on screen anyway. */
+/* pbkit's frame buffers for this mode. 640x480 as nxdk's pbkit has them: three, tiled, with a
+ * depth buffer (and sharp's extra buffer), 6 MB. Above: two, untiled, no depth buffer (the
+ * presenter draws one flat quad), the first of them nxdk's own framebuffer, which would sit
+ * unused -- 1080i: 16.6 MB instead of 44 (1920 x 4 bytes is no tile pitch either); 720p:
+ * 7.4 MB instead of 18.4, which a start with all the mods on did not have (a tester's log,
+ * 2026-12-02: 0 KB free, a black screen). Double buffering is enough: Ogx_Present waits for
+ * the buffer on screen anyway. */
 static void config_frame_buffers(void)
 {
     const VIDEO_MODE vm = XVideoGetMode();
-    s_fbForPbkit   = vm.width >= 1920;
+    s_fbForPbkit   = vm.width > 640;
     s_frameBuffers = s_fbForPbkit ? 2 : 3;
     /* Double-buffered, two textures are enough: a frame's present waits until the frame
      * before it is on the screen -- drawn -- so the texture the CPU fills next (that one's

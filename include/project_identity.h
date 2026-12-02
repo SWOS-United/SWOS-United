@@ -16,14 +16,8 @@
 #define PROJECT_IDENTITY_H
 
 /* The name, as the player reads it (window title, build line, messages). */
-#if defined(SWOS_OGXBOX_BUILD)
-/* (the original Xbox port is OpenSWOS's -- its .xbe's title, Makefile.ogxbox XBE_TITLE) */
-#define PROJECT_NAME            "OpenSWOS"
-#define PROJECT_NAME_UPPER      "OPENSWOS"
-#else
 #define PROJECT_NAME            "SWOS United"
 #define PROJECT_NAME_UPPER      "SWOS UNITED"         /* (the game's menus: capitals) */
-#endif
 /* Where it lives (the setup's About window). */
 #define PROJECT_URL             "github.com/SWOS-United/SWOS-United"
 /* Its data setup (tools/swosdata): the window, and what messages tell the player to run. */
