@@ -2029,7 +2029,7 @@ int main(int argc, char **argv)
      * in the log, so a hang names its part. */
     {
         extern int Ogx_SetVideoMode(void);
-        fprintf(stderr, "[ogxbox] video mode 640x480x32: %s\n", Ogx_SetVideoMode() ? "ok" : "FAILED");
+        fprintf(stderr, "[ogxbox] video mode: %s\n", Ogx_SetVideoMode() ? "ok" : "FAILED");
         static const struct { Uint32 flag; const char *name; } kSub[] = {
             { SDL_INIT_EVENTS, "events" }, { SDL_INIT_VIDEO, "video" }, { SDL_INIT_AUDIO, "audio" },
             { SDL_INIT_JOYSTICK, "joystick" }, { SDL_INIT_GAMECONTROLLER, "gamecontroller" },

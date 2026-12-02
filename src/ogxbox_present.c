@@ -27,6 +27,7 @@
 #include <hal/video.h>
 #include <pbkit/pbkit.h>
 #include <xboxkrnl/xboxkrnl.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -147,15 +148,20 @@ static void load_shaders(void)
     pb_end(p);
 }
 
+/* The vertices: room for one quad per row and per column of the screen (sharp's two passes). */
+static int s_vertCap;
+
 int Ogx_PresentInit(void)
 {
+    pb_extra_buffers(1);                /* (sharp's first pass draws into it) */
     int err = pb_init();
     if (err) {
         fprintf(stderr, "[ogxbox] pb_init failed (%d): the CPU presents\n", err);
         return 0;
     }
     pb_show_front_screen();
-    s_verts = MmAllocateContiguousMemoryEx(4 * 6 * sizeof(float), 0, OGX_MAXRAM, 0,
+    s_vertCap = ((int)pb_back_buffer_width() + (int)pb_back_buffer_height() + 2) * 4;
+    s_verts = MmAllocateContiguousMemoryEx((SIZE_T)s_vertCap * 6 * sizeof(float), 0, OGX_MAXRAM, 0,
                                            PAGE_READWRITE | PAGE_WRITECOMBINE);
     if (!s_verts) {
         fprintf(stderr, "[ogxbox] no memory for the presenter's vertices: the CPU presents\n");
@@ -203,9 +209,137 @@ static void set_attrib(unsigned index, unsigned size, unsigned stride, const voi
     pb_end(p);
 }
 
-/* One frame: `pixels` (ARGB8888, which is the NV2A's A8R8G8B8 in memory) over the
- * whole screen. `aspect_w` / `aspect_h` is the picture's shape on a TV (4:3 for
- * the Amiga's 336x272); wider or narrower pictures are letterboxed. */
+/* Texture stage 0: linear A8R8G8B8 (0x12), 2D, one level, from DMA A; the others off. */
+static void set_texture(const void *addr, int w, int h, int pitch, int linear)
+{
+    uint32_t *p = pb_begin();
+    p = pb_push2(p, NV20_TCL_PRIMITIVE_3D_TX_OFFSET(0), (uint32_t)addr & 0x03ffffff, 0x0001122a);
+    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_NPOT_PITCH(0), (uint32_t)pitch << 16);
+    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_NPOT_SIZE(0), ((uint32_t)w << 16) | (uint32_t)h);
+    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_WRAP(0), 0x00030303);         /* clamp */
+    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_ENABLE(0), 0x4003ffc0);
+    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_FILTER(0), linear ? 0x02022000 : 0x01012000);
+    for (int s = 1; s < 4; s++)
+        p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_ENABLE(s), 0x0003ffc0);
+    pb_end(p);
+}
+
+/* Quads (4 vertices each) from s_verts[first], in batches the draw command takes (256). */
+static void draw_quads(int first, int count)
+{
+    while (count > 0) {
+        const int n = count > 256 ? 256 : count;
+        uint32_t *p = pb_begin();
+        p = pb_push1(p, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_QUADS);
+        p = pb_push1(p, 0x40000000 | NV097_DRAW_ARRAYS,
+                     MASK(NV097_DRAW_ARRAYS_COUNT, n - 1) | MASK(NV097_DRAW_ARRAYS_START_INDEX, first));
+        p = pb_push1(p, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_END);
+        pb_end(p);
+        first += n;
+        count -= n;
+    }
+}
+
+static float *put_quad(float *v, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1)
+{
+    const float q[4][6] = {                     /* top left, top right, bottom right, bottom left */
+        { x0, y0, 1, 1, u0, v0 }, { x1, y0, 1, 1, u1, v0 },
+        { x1, y1, 1, 1, u1, v1 }, { x0, y1, 1, 1, u0, v1 },
+    };
+    memcpy(v, q, sizeof q);
+    return v + 24;
+}
+
+/* SHARP at a scale that is not a whole number (480 rows from 272): each source pixel stays
+ * one solid block, and only the screen pixel a block's edge falls in is a blend of the two
+ * -- "sharp bilinear". Where an output pixel centred at source position c samples, with the
+ * texture filtered linearly: the blend is squeezed into 1/scale of the texel. */
+static float sharp_coord(float c, float scale, int size)
+{
+    const float f = c - 0.5f;
+    const float i = floorf(f);
+    float t = (f - i - 0.5f) * scale + 0.5f;
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    float r = i + 0.5f + t;
+    if (r < 0.5f) r = 0.5f;
+    if (r > size - 0.5f) r = size - 0.5f;
+    return r;
+}
+
+/* The layout, worked out again only when something in it changes. */
+static struct { int w, h, aw, ah, smooth, sw, sh; int x0, y0, dw, dh, mode, n1, n2; } s_lay;
+enum { LAY_SINGLE_LINEAR, LAY_SINGLE_NEAREST, LAY_SHARP_TWO_PASS };
+
+static void layout(int w, int h, int aspect_w, int aspect_h)
+{
+    const int sw = (int)pb_back_buffer_width(), sh = (int)pb_back_buffer_height();
+    if (s_lay.w == w && s_lay.h == h && s_lay.aw == aspect_w && s_lay.ah == aspect_h &&
+        s_lay.smooth == s_smooth && s_lay.sw == sw && s_lay.sh == sh)
+        return;
+    s_lay.w = w; s_lay.h = h; s_lay.aw = aspect_w; s_lay.ah = aspect_h;
+    s_lay.smooth = s_smooth; s_lay.sw = sw; s_lay.sh = sh;
+
+    /* The display's shape (4:3, 16:9) over sw x sh: its pixels are not square in a 720 wide
+     * mode. The picture, aspect_w:aspect_h on the TV, as big as fits. */
+    extern void Ogx_DisplayAspect(int *w, int *h);
+    int daW = 4, daH = 3;
+    Ogx_DisplayAspect(&daW, &daH);
+    float dw = (float)aspect_w / aspect_h * sw * daH / daW, dh = (float)sh;
+    if (dw > sw) {
+        dh = dh * sw / dw;
+        dw = (float)sw;
+    }
+    if (!s_smooth) {                    /* SHARP: a whole number of rows a pixel when it nearly fills */
+        const int k = (int)(dh / h);
+        if (k >= 1 && k * h >= 0.9f * dh) {
+            dw = dw * (k * h) / dh;
+            dh = (float)(k * h);
+        }
+    }
+    s_lay.dw = (int)(dw + 0.5f);
+    s_lay.dh = (int)(dh + 0.5f);
+    if (s_lay.dw > sw) s_lay.dw = sw;
+    if (s_lay.dh > sh) s_lay.dh = sh;
+    s_lay.x0 = (sw - s_lay.dw) / 2;
+    s_lay.y0 = (sh - s_lay.dh) / 2;
+
+    float *v = s_verts;
+    if (s_smooth) {
+        s_lay.mode = LAY_SINGLE_LINEAR;
+    } else if (s_lay.dw % w == 0 && s_lay.dh % h == 0) {
+        s_lay.mode = LAY_SINGLE_NEAREST;
+    } else {
+        s_lay.mode = LAY_SHARP_TWO_PASS;
+        /* pass 1, into the extra buffer: the rows (w wide, as they are; dh of them) */
+        const float sy = (float)s_lay.dh / h, sx = (float)s_lay.dw / w;
+        for (int j = 0; j < s_lay.dh; j++) {
+            const float c = sharp_coord((j + 0.5f) * h / s_lay.dh, sy, h);
+            v = put_quad(v, 0, (float)j, (float)w, (float)(j + 1), 0, c, (float)w, c);
+        }
+        s_lay.n1 = s_lay.dh * 4;
+        /* pass 2, onto the screen: the columns, from the rows pass 1 made */
+        for (int k = 0; k < s_lay.dw; k++) {
+            const float c = sharp_coord((k + 0.5f) * w / s_lay.dw, sx, w);
+            const float x = (float)(s_lay.x0 + k);
+            v = put_quad(v, x, (float)s_lay.y0, x + 1, (float)(s_lay.y0 + s_lay.dh), c, 0, c, (float)s_lay.dh);
+        }
+        s_lay.n2 = s_lay.dw * 4;
+    }
+    if (s_lay.mode != LAY_SHARP_TWO_PASS) {
+        put_quad(v, (float)s_lay.x0, (float)s_lay.y0, (float)(s_lay.x0 + s_lay.dw), (float)(s_lay.y0 + s_lay.dh),
+                 0, 0, (float)w, (float)h);
+        s_lay.n1 = 4;
+        s_lay.n2 = 0;
+    }
+    static const char *const kMode[] = { "smooth (bilinear)", "sharp (whole multiples, nearest)",
+                                         "sharp (sharp bilinear, two passes)" };
+    fprintf(stderr, "[ogxbox] picture %dx%d -> %dx%d at %d,%d on %dx%d: %s\n", w, h, s_lay.dw, s_lay.dh,
+            s_lay.x0, s_lay.y0, sw, sh, kMode[s_lay.mode]);
+}
+
+/* One frame: `pixels` (ARGB8888, which is the NV2A's A8R8G8B8 in memory) on the TV.
+ * `aspect_w` / `aspect_h` is the picture's shape on it (4:3 for the Amiga's 336x272). */
 void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int aspect_h)
 {
     if (!s_on || w <= 0 || h <= 0)
@@ -224,44 +358,14 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
         return;
     for (int y = 0; y < h; y++)
         memcpy(s_tex + (size_t)y * s_texPitch, (const uint8_t *)pixels + (size_t)y * pitch, (size_t)w * 4);
-
+    if ((int)pb_back_buffer_width() + (int)pb_back_buffer_height() > 0)
+        layout(w, h, aspect_w, aspect_h);
     t1 = now_us(); s_st.us[ST_UPLOAD] += t1 - t; t = t1;
-    const float sw = (float)pb_back_buffer_width(), sh = (float)pb_back_buffer_height();
-    float dw = sw, dh = sh;
-    if (aspect_w > 0 && aspect_h > 0) {
-        if (sw * aspect_h > sh * aspect_w)
-            dw = sh * aspect_w / aspect_h;      /* narrower than the screen: bars left and right */
-        else
-            dh = sw * aspect_h / aspect_w;      /* wider: bars above and below */
-    }
-    const float x0 = (sw - dw) * 0.5f, y0 = (sh - dh) * 0.5f, x1 = x0 + dw, y1 = y0 + dh;
-    const float v[4][6] = {                     /* a strip: top left, top right, bottom left, bottom right */
-        { x0, y0, 1, 1, 0,        0        },
-        { x1, y0, 1, 1, (float)w, 0        },
-        { x0, y1, 1, 1, 0,        (float)h },
-        { x1, y1, 1, 1, (float)w, (float)h },
-    };
-    memcpy(s_verts, v, sizeof v);
 
     g_ogxPresentStage = "pushing the draw";
     pb_reset();
-    pb_target_back_buffer();
-    if (dw < sw || dh < sh)
-        pb_fill(0, 0, (int)sw, (int)sh, 0xff000000);
 
     uint32_t *p = pb_begin();
-    /* stage 0: the picture -- linear A8R8G8B8 (0x12), 2D, one level, from DMA A */
-    p = pb_push2(p, NV20_TCL_PRIMITIVE_3D_TX_OFFSET(0), (uint32_t)s_tex & 0x03ffffff, 0x0001122a);
-    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_NPOT_PITCH(0), (uint32_t)s_texPitch << 16);
-    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_NPOT_SIZE(0), ((uint32_t)w << 16) | (uint32_t)h);
-    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_WRAP(0), 0x00030303);         /* clamp */
-    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_ENABLE(0), 0x4003ffc0);
-    p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_FILTER(0), s_smooth ? 0x02022000 : 0x01012000);
-    for (int s = 1; s < 4; s++)
-        p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_TX_ENABLE(s), 0x0003ffc0);
-    pb_end(p);
-
-    p = pb_begin();
     pb_push(p++, NV097_SET_VERTEX_DATA_ARRAY_FORMAT, 16);   /* every attribute off ... */
     for (int i = 0; i < 16; i++)
         *(p++) = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F;
@@ -269,12 +373,28 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
     set_attrib(0, 4, 6 * sizeof(float), &s_verts[0]);       /* ... but the position */
     set_attrib(9, 2, 6 * sizeof(float), &s_verts[4]);       /* and the texel (TEX0 = v9) */
 
-    p = pb_begin();
-    p = pb_push1(p, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_TRIANGLE_STRIP);
-    p = pb_push1(p, 0x40000000 | NV097_DRAW_ARRAYS,
-                 MASK(NV097_DRAW_ARRAYS_COUNT, 3) | MASK(NV097_DRAW_ARRAYS_START_INDEX, 0));
-    p = pb_push1(p, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_END);
-    pb_end(p);
+    if (s_lay.mode == LAY_SHARP_TWO_PASS) {
+        /* pass 1: the rows, into the extra buffer */
+        pb_target_extra_buffer(0);
+        set_texture(s_tex, w, h, s_texPitch, 1);
+        draw_quads(0, s_lay.n1);
+        p = pb_begin();                 /* (all of it written before pass 2 reads it) */
+        p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_ASK_FOR_IDLE, 0);
+        p = pb_push1(p, NV20_TCL_PRIMITIVE_3D_NOP, 0);
+        pb_end(p);
+        /* pass 2: the columns, onto the screen */
+        pb_target_back_buffer();
+        if (s_lay.dw < s_lay.sw || s_lay.dh < s_lay.sh)
+            pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);
+        set_texture(pb_extra_buffer(0), w, s_lay.dh, (int)pb_back_buffer_pitch(), 1);
+        draw_quads(s_lay.n1, s_lay.n2);
+    } else {
+        pb_target_back_buffer();
+        if (s_lay.dw < s_lay.sw || s_lay.dh < s_lay.sh)
+            pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);
+        set_texture(s_tex, w, h, s_texPitch, s_lay.mode == LAY_SINGLE_LINEAR);
+        draw_quads(0, 4);
+    }
 
     /* Queue the swap for the next vertical blank; with all three buffers waiting, wait. */
     g_ogxPresentStage = "waiting for a free back buffer (pb_finished)";
