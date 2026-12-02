@@ -1401,6 +1401,16 @@ void UnpackMenu(uint8_t *packed, uint8_t *dest)
 {
 #ifdef SWOS_SDL_BUILD
     s_menuRectGen++;
+    {   /* (SWOS_MENU_ENTRY_RECTS: which menu this is, for the "[menu-rect]" lines after it) */
+        static int on = -1;
+        if (on < 0)
+            on = getenv("SWOS_MENU_ENTRY_RECTS") != NULL;
+        if (on) {
+            extern const char *MenuJson_NameOf(const uint8_t *packed);
+            const char *name = MenuJson_NameOf(packed);
+            fprintf(stderr, "[menu-shown] %s %u\n", name ? name : "?", s_menuRectGen);
+        }
+    }
 #endif
     uint8_t *a0 = packed;  /* source pointer */
     uint8_t *a1 = dest;    /* destination / current entry write pointer */

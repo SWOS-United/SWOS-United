@@ -1065,6 +1065,19 @@ uint8_t *MenuJson_Load(const char *name)
     fprintf(stderr, "[menu-json] loaded %s (%d B packed)\n", name, len);
     return copy;
 }
+
+/* A packed menu's name: a game menu's (as its JSON is named), or a JSON-only one's as loaded;
+ * NULL when it is neither (SWOS_MENU_ENTRY_RECTS' "[menu-shown]" line, menu_system.c). */
+const char *MenuJson_NameOf(const uint8_t *packed)
+{
+    for (size_t i = 0; i < sizeof s_staticMenus / sizeof s_staticMenus[0]; i++)
+        if (s_staticMenus[i].menu == packed)
+            return s_staticMenus[i].name;
+    for (int i = 0; i < s_numDynamicMenus; i++)
+        if (s_dynamicMenus[i].packed == packed)
+            return s_dynamicMenus[i].name;
+    return NULL;
+}
 #endif /* SWOS_SDL_BUILD */
 #endif /* !MENU_BAKE */
 
