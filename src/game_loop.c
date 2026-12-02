@@ -15,6 +15,7 @@
 #include "game_types.h"
 #include "display.h"
 #include "deterministic.h"
+#include "replay_test.h"
 
 /* ---- Extern globals (data section, exported from asm/Data.c) ---- */
 extern uint16_t _gameCanceled;
@@ -309,6 +310,15 @@ MainKeysCheck(uint16_t key)
             return;
         if (_gameState == ST_RESULT_ON_HALFTIME)
             return;
+        /* The Xbox 360 game's replay on demand (BACK) runs inside the frame it was asked in
+         * and leaves the frame counter one further on the next (0x8216BE04, the replay's
+         * routine, the same as a goal's); the camera and everything else go on. The replay
+         * rig only takes that from it: the replay itself is not part of the match. */
+        if (_gGameplayStyle == GAMEPLAY_XBLA) {
+            _xblaView[5] = 2;
+            if (ReplayTest_Armed())
+                return;
+        }
         _instantReplayFlag = 1;
         if (_replayState != 0)
             return;
@@ -680,10 +690,13 @@ GameFrameResult GameLoop_Frame(void)
          * this whether we show the goal again or not): the frame counter one further --
          * the boards' lines move on it --, the goal's camera mode over, the picture at
          * the kick-off (move_camera.c; all the way when the replay was cut short). */
+        int goal = _xblaView[5] == 1;
         _xblaView[5] = 0;
         _frameCount++;
-        _goalCameraMode = 0;
-        XblaView_Snap(_fireBlocked != 0);
+        if (goal) {         /* (2: a replay asked for -- the counter only) */
+            _goalCameraMode = 0;
+            XblaView_Snap(_fireBlocked != 0);
+        }
     }
 
     /* Frame counters */

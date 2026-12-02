@@ -349,6 +349,12 @@ def emit(folder, out_path, level, last, args, rec=None):
                 y = [bool((rec.pad(j, 0) | rec.pad(j, 1)) & 0x8000) for j in (k + shift, k + shift + 1)
                      if j < rec.count]
                 v = ord("S") if len(y) == 2 and y[0] and not y[1] else 0
+                # BACK is the PC game's 'R', a replay on demand: taken when it goes down,
+                # by the frame that reads the pads of that record.
+                if not v and k + shift >= 1:
+                    j = k + shift
+                    if (rec.pad(j, 0) | rec.pad(j, 1)) & 0x0020 and not (rec.pad(j - 1, 0) | rec.pad(j - 1, 1)) & 0x0020:
+                        v = ord("R")
             elif kind == "bench":
                 # the bench button of the pad that plays this side now (the sides swap)
                 owner = recorded_at(k + shift, v)
