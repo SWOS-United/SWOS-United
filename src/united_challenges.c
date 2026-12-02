@@ -12,7 +12,7 @@
  * ranking): without it, or offline, the screens say so and the rest works. After the log-in the
  * player's wins there are marked done here (the mod's "sync").
  *
- * Not drawn yet: SWOS 2020's uniforms, red cards and injury icons on a challenge's page.
+ * Not drawn yet: SWOS 2020's red cards and injury icons on a challenge's page.
  */
 #include "mod_api.h"
 
@@ -20,6 +20,7 @@
 
 #include "display.h"            /* FRONTBUFFER_ROW_STRIDE_BYTES */
 #include "input_text.h"
+#include "kit_art.h"           /* KitLook: the little players on a challenge's page */
 #include "endian_helpers.h"
 #include "menu_load_json.h"
 #include "menu_system.h"
@@ -755,6 +756,29 @@ static void stars_AfterDraw(MenuEntry *e)
                e->y + e->dwHeight + 3);
 }
 
+/* SWOS 2020's drawUniforms: the teams' first kits as little players running on the spot, front and
+ * back, under each team's name (the left team's by its right end, the right team's by its left),
+ * frames 0 1 2, twenty 50ths of a second each */
+static KitLook s_actKit[2];
+static int32_t s_actHasKit[2], s_actMinute;
+
+static void team_AfterDraw(MenuEntry *e)
+{
+    const MenuEntry *r = entry_at(SelectScenarioActionMenu_rightTeam);
+    int32_t gap = 0;
+    if (s_actMinute == 0)
+        gap = 6;
+    else if (s_actMinute == 90)
+        gap = 3;
+    const int32_t frame = (int32_t)((SDL_GetTicks() / 400) % 3), y = e->y + 16 + 2;
+    const int32_t x[2] = { e->x + (int32_t)e->dwWidth - 30 - gap, r->x + 2 + gap };
+    for (int32_t t = 0; t < 2; t++)
+        if (s_actHasKit[t]) {
+            OnlineMenus_DrawRunner(&s_actKit[t], 1, frame, x[t], y);
+            OnlineMenus_DrawRunner(&s_actKit[t], 0, frame, x[t] + 15, y);
+        }
+}
+
 static void selectScenarioActionMenu_OnInit(void) { test_state(); }
 
 static void selectScenarioActionMenu_OnDraw(void)
@@ -788,6 +812,23 @@ static void selectScenarioActionMenu_OnDraw(void)
     set_back(entry_at(SelectScenarioActionMenu_rightTeam), yours == 1 ? kPurple : kRed);
     snprintf(s_score, sizeof s_score, "%d - %d", info_num(info, "score0"), info_num(info, "score1"));
     set_text(entry_at(SelectScenarioActionMenu_centerScore), s_score);
+
+    for (int32_t k = 0; k < 2; k++) {       /* the kits ("kit0": type,stripes,basic,shorts,socks) */
+        char key[8];
+        int32_t a[5];
+        snprintf(key, sizeof key, "kit%d", (int)k);
+        s_actHasKit[k] = sscanf(info_get(info, key, v, sizeof v), "%d,%d,%d,%d,%d", &a[0], &a[1], &a[2], &a[3],
+                                &a[4]) == 5;
+        if (s_actHasKit[k]) {
+            s_actKit[k].type = (uint8_t)(a[0] & 3);
+            s_actKit[k].stripes = (uint8_t)a[1];
+            s_actKit[k].basic = (uint8_t)a[2];
+            s_actKit[k].shorts = (uint8_t)a[3];
+            s_actKit[k].socks = (uint8_t)a[4];
+        }
+    }
+    s_actMinute = info_num(info, "minute");
+    entry_at(SelectScenarioActionMenu_leftTeam)->afterDrawCb = team_AfterDraw;
 
     const int32_t shootout = info_num(info, "shootout");
     time_text(info_num(info, "minute"), shootout, s_time, sizeof s_time);
@@ -1215,7 +1256,7 @@ static void scn_team_AfterDraw(MenuEntry *e)
 {
     const int32_t i = (int32_t)e->ordinal - CustomChallengesSelectSCNMenu_team1_01, idx = s_scnPage * kScnRows + i;
     if (i >= 0 && i < kScnRows && idx < s_numScn && s_scn[idx].done)
-        draw_map(k_check, e->x - 8 + 1, e->y - 3, 0, 0, 12, 13);
+        draw_map(k_check, e->x - 8 + 1, e->y, 0, 0, 12, 13);      /* (SWOS 2020's drawCheckIcon spot) */
 }
 
 static void scn_arrow_AfterDraw(MenuEntry *e)
@@ -1636,8 +1677,8 @@ static void customChallengesSelectSCNMenu_OnDraw(void)
         d->y = (uint16_t)(l15->y - 6);
         u->afterDrawCb = d->afterDrawCb = scn_arrow_AfterDraw;
         snprintf(s_scnPageText, sizeof s_scnPageText, "(%d / %d)", (int)s_scnPage + 1, (int)pages);
-        pg->x = (uint16_t)(l15->x - 10);
-        pg->y = (uint16_t)(l15->y + l15->dwHeight + 2);
+        pg->x = (uint16_t)(l15->x + l15->dwWidth - 6);          /* (SWOS 2020's: the last row's right end, */
+        pg->y = (uint16_t)(l15->y + l15->dwHeight);             /*  under it -- clear of a long first line) */
         set_text(pg, s_scnPageText);
         for (int32_t k = 0; k < 3; k++) {
             MenuEntry *e = entry_at(CustomChallengesSelectSCNMenu_dataInfo1 + k);

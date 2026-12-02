@@ -763,6 +763,9 @@ typedef struct {
     uint8_t passing, shooting, heading, tackling, control, speed, finishing;   /* 0..7 each */
 } ModTeamPlayer;
 int32_t ModApi_TeamPlayer(uint16_t teamId, int32_t slot, ModTeamPlayer *out);
+/* A team's first kit, from the database by team id: kit[] = shirt type 0..3, then the stripes, basic,
+ * shorts and socks colours (a team file's prShirtType .. prSocksColor). 1 when there is the team. */
+int32_t ModApi_TeamKit(uint16_t teamId, uint8_t kit[5]);
 /* One player (by line-up slot, 0..15) of a team given whole (a setup's teamData): 1 when there. */
 int32_t ModApi_TeamDataPlayer(const struct TeamFileEx *team, int32_t slot, ModTeamPlayer *out);
 int32_t ModApi_ChosenTeamPlayer(int32_t team, int32_t slot, ModTeamPlayer *out);
@@ -821,7 +824,11 @@ void    ModApi_PressFire(int32_t player, int32_t frames);
 /* Where a side's (0, 1) controlled player is (world), in a mod's match: 0 when none. */
 int32_t ModApi_ControlledPlayer(int32_t side, int16_t *x, int16_t *y);
 void    ModApi_StartShootout(void);             /* to penalties now */
-void    ModApi_Score(int16_t goals[2]);         /* the score now */
+void    ModApi_Score(int16_t goals[2]);         /* the score now: a second leg's is the tie's aggregate */
+/* This match's own score (a second leg starts at 0-0, the first leg's goals not in it), and the tie's
+ * aggregate with 1 when this is a second leg (0, and agg[] the same as the score, when it is not). */
+void    ModApi_LegScore(int16_t goals[2]);
+int32_t ModApi_Aggregate(int16_t agg[2]);
 uint32_t ModApi_MatchFrames(void);              /* frames played from kick-off */
 /* A gameplay mod's words of the match state (ModDef matchWords; docs/MODS.md §36): NULL when it
  * has none (off, not a gameplay mod, or the pool full), else *count of them. */
