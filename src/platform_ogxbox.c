@@ -833,6 +833,19 @@ int Ogx_Relaunch(void)
     return 0;
 }
 
+/* QUIT TO DASHBOARD (main.c, once the settings are written): straight to the dashboard, the
+ * way a title leaves -- the launch data says "dashboard". Not through SDL's teardown and a return
+ * from main first: the box reboots anyway, and leaving that way ended on a black screen. */
+void Ogx_QuitToDashboard(void)
+{
+    XAudioPause();                      /* (as for starting again: no last buffer looping) */
+    fprintf(stderr, "[ogxbox] quit to the dashboard\n");
+    fflush(stderr);
+    flush_stream(stderr);
+    XLaunchXBE(NULL);
+    HalReturnToFirmware(HalQuickRebootRoutine);     /* (XLaunchXBE does not come back) */
+}
+
 void Ogx_WatchdogStart(void)
 {
     HANDLE t = CreateThread(NULL, 0, watchdog, NULL, 0, NULL);

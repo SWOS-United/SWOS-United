@@ -2283,6 +2283,10 @@ int main(int argc, char **argv)
      * (hardware init -- now no-ops via stubs) then mainC() which is the
      * actual game loop. The game pumps SDL via Platform_VBlank() callbacks. */
     startShim();
+#ifdef SWOS_OGXBOX_BUILD
+    fprintf(stderr, "[main] the game has ended; writing the settings\n");
+    fflush(stderr);
+#endif
 
     /* Persist settings WITHOUT clobbering a hand-edited SWOS.ini: create the
      * file if it doesn't exist, otherwise only add keys it's missing (e.g. new
@@ -2290,6 +2294,9 @@ int main(int argc, char **argv)
      * user wrote them. Done BEFORE Platform_Shutdown destroys the window, since
      * the getters used for any newly-added scale/fullscreen keys read SDL flags. */
     Settings_AppendMissing(&opts, ini_path);
+#ifdef SWOS_OGXBOX_BUILD
+    { extern void Ogx_QuitToDashboard(void); Ogx_QuitToDashboard(); }
+#endif
 
     MatchReport_Flush(5000);        /* a match report still on its way to the server */
     Platform_Shutdown();
