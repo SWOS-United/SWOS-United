@@ -4260,6 +4260,17 @@ static void ogx_smooth_stats(int frames)
         t0 = now;
     if (now - t0 < 1000)
         return;
+    if (s_smooth_live && lines < 300) {         /* (what the thread draws from: the latest frame) */
+        extern uint16_t _replayState;
+        extern volatile uint16_t _playHighlightFlag;
+        const typeof(s_snapb[0]) *sn = &s_snapb[s_snapi];
+        int moving = 0;
+        for (int i = 0; i < sn->nfig; i++)
+            moving += sn->fig[i].dx != 0.0f || sn->fig[i].dy != 0.0f;
+        fprintf(stderr, "[ogxbox] smooth frame: mode %d, camera %s (%d,%d px), %d figures (%d moving), its way %d us%s\n",
+                sn->mode, sn->motion ? "moving" : "still", (int)((sn->cx - sn->px) / 65536), (int)((sn->cy - sn->py) / 65536),
+                sn->nfig, moving, (int)(sn->dur * 1000000 / s_perf_freq), _playHighlightFlag || _replayState ? "; a replay" : "");
+    }
     if (s_smooth_live && lines++ < 300)         /* (whole numbers: nxdk's printf has no %f) */
         fprintf(stderr, "[ogxbox] smooth: %d frames, %d blanks: %d a new frame, %d one again; not drawn: %d woken too late, "
                         "%d the game mid-frame; %d on the TV a blank late; the game's frame takes %d us, a picture "
@@ -4396,12 +4407,17 @@ static void render_frame_ogx(void)
          * alpha), made opaque where they are (Platform_PinRect) and added to the layer's box. */
         SDL_Surface *ws = hud ? SDL_GetWindowSurface(s_window) : NULL;
         void *keep = ws ? ws->pixels : NULL;
+        /* (SDL's renderer queues its drawing and does it at the present or a flush: what was queued
+         *  for the frame done into the frame, the overlays done into the layer while it is there) */
+        if (ws)
+            SDL_RenderFlush(s_renderer);
         if (ws) {
             ws->pixels = hud;
             s_directFrame = hud;
         }
         draw_overlays();
         if (ws) {
+            SDL_RenderFlush(s_renderer);
             ws->pixels = keep;
             const int slot = Ogx_RingIndex(fb);
             for (int i = 0; i < s_pinN && slot >= 0 && slot < 4; i++) {
@@ -4435,6 +4451,8 @@ static void render_frame_ogx(void)
     s_directFrame = NULL;
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
+    SDL_RenderFlush(s_renderer);        /* (the frame finished before it is published: the thread's
+                                         *  copy and the presenter's serial then a moment apart) */
     {   /* (smooth motion: this frame for its thread -- it draws every refresh from it; published
          *  before the frame is handed over, with the presenter's serial it will have) */
         extern long Ogx_PresentSerial(void);
@@ -4849,7 +4867,9 @@ int Platform_Present(void)
          *  frames' moments a frame apart, not shifted by how long each took to make) */
         const Uint64 now = SDL_GetPerformanceCounter();
         const Uint64 before = s_ogx_frame_perf, one = s_perf_freq / (Uint64)(Platform_ActivePacingFps() > 0 ? Platform_ActivePacingFps() : 50);
-        s_ogx_frame_perf = s_next_frame_perf && now >= s_next_frame_perf && now - s_next_frame_perf < s_perf_freq / 20
+        /* (the pacing's deadline while the game keeps it; behind it by more than a frame -- a
+         *  replay that takes longer to draw -- the frame's own moment, its way as long as it took) */
+        s_ogx_frame_perf = s_next_frame_perf && now >= s_next_frame_perf && now - s_next_frame_perf < one
                          ? s_next_frame_perf : now;
         /* (how long the frame before stood: a frame of the pacing, or up to four -- a replay's slow
          *  motion stands three -- its successor's way spread over as long; more is a pause, a frame) */
