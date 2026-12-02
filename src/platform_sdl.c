@@ -611,8 +611,17 @@ static Uint32 SDLCALL tick_timer_cb(Uint32 interval, void *param)
      * for hardware mode the loader-intro path is the cost — the screen
      * may briefly look frozen during big asset decompresses, but that
      * is purely cosmetic. */
+#ifdef SWOS_OGXBOX_BUILD
+    /* Original Xbox: one 733 MHz core, where a menu frame takes the main thread 40-90 ms
+     * (a tester's log: 10-40 stand-in frames a second in the menus) -- each one a frame
+     * half drawn, which flickered, and each one CPU the main thread then lacked. Stand in
+     * only when the main thread is really away: the loader's waits are 400 ms and more. */
+    const Uint32 stand_in_ms = 300;
+#else
+    const Uint32 stand_in_ms = 60;
+#endif
     if (!s_renderer_is_hw &&
-        (s_last_main_render_ms == 0 || since > 60)) {
+        (s_last_main_render_ms == 0 || since > stand_in_ms)) {
         /* Worker-thread render: pump_full=0 — do NOT call SDL_PollEvent/SDL_PumpEvents here.
          * Those pull from the OS window message queue and are main-thread-only on Windows;
          * doing them from this worker deadlocks the main thread. QUIT/WINDOW are drained via
