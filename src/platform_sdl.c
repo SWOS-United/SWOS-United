@@ -4473,6 +4473,34 @@ static void render_frame_ogx(void)
             s_snapb[ni].fig[i].bx = s_figway[i].bx; s_snapb[ni].fig[i].by = s_figway[i].by;
             s_snapb[ni].fig[i].dx = s_figway[i].dx; s_snapb[ni].fig[i].dy = s_figway[i].dy;
         }
+        {   /* (a replay's first frames, one line each: what its smooth motion is made from) */
+            extern uint16_t _replayState;
+            extern volatile uint16_t _playHighlightFlag;
+            static int lines, inReplay;
+            static Uint64 tBefore;
+            const int rep = _replayState || _playHighlightFlag;
+            if (rep && !inReplay)
+                lines = 0;
+            inReplay = rep;
+            if (rep && lines < 150) {
+                const typeof(s_snapb[0]) *sn = &s_snapb[ni];
+                int k = -1, still = 0;
+                for (int i = 0; i < sn->nfig; i++) {
+                    if (sn->fig[i].dx != 0.0f || sn->fig[i].dy != 0.0f) { if (k < 0) k = i; }
+                    else still++;
+                }
+                fprintf(stderr, "[ogxbox] replay frame %d: +%d us, way %d us, mode %d, camera %d,%d from %d,%d (1/256 px), "
+                                "%d figures (%d still)%s",
+                        lines, (int)((sn->t_frame - tBefore) * 1000000 / s_perf_freq), (int)(sn->dur * 1000000 / s_perf_freq),
+                        sn->mode, (int)(sn->cx / 256), (int)(sn->cy / 256), (int)(sn->px / 256), (int)(sn->py / 256),
+                        sn->nfig, still, k < 0 ? "\n" : "");
+                if (k >= 0)
+                    fprintf(stderr, ", one at %d,%d moved %d,%d (1/16 px)\n", (int)(sn->fig[k].bx * 16), (int)(sn->fig[k].by * 16),
+                            (int)(sn->fig[k].dx * 16), (int)(sn->fig[k].dy * 16));
+                lines++;
+            }
+            tBefore = s_snapb[ni].t_frame;
+        }
         __asm__ volatile("" ::: "memory");
         s_snapi = ni;
         Ogx_PresentDefer(defer);
