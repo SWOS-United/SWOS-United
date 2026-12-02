@@ -2032,8 +2032,8 @@ int main(int argc, char **argv)
      * hung in SDL_Init, black screen). Then the subsystems one at a time, each
      * in the log, so a hang names its part. */
     {
-        extern int Ogx_SetVideoMode(void);
-        fprintf(stderr, "[ogxbox] video mode: %s\n", Ogx_SetVideoMode() ? "ok" : "FAILED");
+        extern int Ogx_SetVideoMode(int want);
+        fprintf(stderr, "[ogxbox] video mode: %s\n", Ogx_SetVideoMode(opts.ogx_resolution) ? "ok" : "FAILED");
         static const struct { Uint32 flag; const char *name; } kSub[] = {
             { SDL_INIT_EVENTS, "events" }, { SDL_INIT_VIDEO, "video" }, { SDL_INIT_AUDIO, "audio" },
             { SDL_INIT_JOYSTICK, "joystick" }, { SDL_INIT_GAMECONTROLLER, "gamecontroller" },

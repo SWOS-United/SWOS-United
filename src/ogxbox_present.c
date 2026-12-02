@@ -163,6 +163,24 @@ static void load_shaders(void)
 
 /* The vertices: room for one quad per row and per column of the screen (sharp's two passes). */
 static int s_vertCap;
+static int s_fbForPbkit;                /* (nxdk's framebuffer is pbkit's frame buffer #0: 1080i) */
+static int s_frameBuffers = 3;
+
+/* (third_party/pbkit_ogxbox) */
+extern void pb_ogx_config(int frame_buffers, int depth, void *outside_front);
+
+/* pbkit's frame buffers for this mode. Up to 720p as nxdk's pbkit has them: three, tiled,
+ * with a depth buffer. 1080i: 1920 x 4 bytes is no tile pitch, and three such buffers plus
+ * the depth buffer would be 33 MB -- so two, untiled, no depth buffer (the presenter draws
+ * one flat quad), the first of them nxdk's own framebuffer (8.3 MB that would sit unused):
+ * 16.6 MB. Double buffering is enough: Ogx_Present waits for the buffer on screen anyway. */
+static void config_frame_buffers(void)
+{
+    const VIDEO_MODE vm = XVideoGetMode();
+    s_fbForPbkit   = vm.width >= 1920;
+    s_frameBuffers = s_fbForPbkit ? 2 : 3;
+    pb_ogx_config(s_frameBuffers, !s_fbForPbkit, s_fbForPbkit ? XVideoGetFB() : NULL);
+}
 
 int Ogx_PresentInit(void)
 {
@@ -172,6 +190,7 @@ int Ogx_PresentInit(void)
     s_haveExtra = XVideoGetMode().width <= 640;
     if (s_haveExtra)
         pb_extra_buffers(1);
+    config_frame_buffers();
     int err = pb_init();
     if (err && XVideoGetMode().width > 640) {
         extern int Ogx_VideoFallback480(void);
@@ -179,6 +198,7 @@ int Ogx_PresentInit(void)
         if (Ogx_VideoFallback480()) {
             s_haveExtra = 1;
             pb_extra_buffers(1);
+            config_frame_buffers();
             err = pb_init();
         }
     }
@@ -209,8 +229,9 @@ int Ogx_PresentInit(void)
         ms.Length = sizeof ms;
         ms.AvailablePages = 0;
         MmQueryStatistics(&ms);
-        fprintf(stderr, "[ogxbox] NV2A presenter on: %lux%lu at %d Hz, triple-buffered, vsync; %lu KB free\n",
+        fprintf(stderr, "[ogxbox] NV2A presenter on: %lux%lu at %d Hz, %s-buffered%s, vsync; %lu KB free\n",
                 (unsigned long)pb_back_buffer_width(), (unsigned long)pb_back_buffer_height(), vm.refresh,
+                s_frameBuffers == 2 ? "double" : "triple", s_fbForPbkit ? " (no depth buffer)" : "",
                 (unsigned long)ms.AvailablePages * 4);
     }
     return 1;
@@ -223,7 +244,7 @@ static int alloc_ring(void)
 {
     const VIDEO_MODE vm = XVideoGetMode();
     const size_t one = (size_t)s_texPitch * TEX_H;
-    uint8_t *fb = XVideoGetFB();
+    uint8_t *fb = s_fbForPbkit ? NULL : XVideoGetFB();
     const int inFb = fb && (size_t)vm.width * vm.height * (vm.bpp / 8) >= TEX_RING * one;
     for (int i = 0; i < TEX_RING; i++) {
         s_texRing[i] = inFb ? fb + i * one

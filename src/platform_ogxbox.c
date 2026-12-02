@@ -760,11 +760,18 @@ static int s_daW = 4, s_daH = 3;
 
 void Ogx_DisplayAspect(int *w, int *h) { *w = s_daW; *h = s_daH; }
 
-/* The 240-line picture's width (game_loop.c, [video] match_view=320x240): square pixels on
- * this display -- 320 on 4:3, 426 on 16:9 (720p: exactly 3x, 1278x720). */
+/* The whole-times picture's lines (game_loop.c, [video] match_view=320x240): 240 -- 2x in
+ * 480, 3x in 720 -- or 270 in 1080i, 4x. */
+int Ogx_View240Height(void)
+{
+    return XVideoGetMode().height == 1080 ? 270 : 240;
+}
+
+/* Its width: square pixels on this display -- 320 on 4:3, 426 on 16:9 (720p: exactly 3x,
+ * 1278x720), 480 in 1080i (4x, 1920x1080). */
 int Ogx_View240Width(void)
 {
-    return (240 * s_daW / s_daH) & ~1;
+    return (Ogx_View240Height() * s_daW / s_daH) & ~1;
 }
 
 void Ogx_LogMemory(const char *when)
@@ -785,16 +792,23 @@ int Ogx_VideoFallback480(void)
     return XVideoSetMode(640, 480, 32, REFRESH_DEFAULT) ? 1 : 0;
 }
 
-/* The TV mode: 720p when the dashboard allows it (component cable, NTSC, 720p ticked) --
- * 240 lines exactly three times, and always 16:9 with square pixels; else 640x480 (480p,
- * 480i, PAL60, PAL 50 letterboxed). 1080i: pbkit cannot yet (its 7680-byte line is no
- * tile pitch, and three buffers plus depth would be 33 MB). */
-int Ogx_SetVideoMode(void)
+/* The TV mode ([video] xbox_resolution, `want`: 0 auto, 480, 720, 1080), if the dashboard
+ * allows it (component cable, NTSC, the mode ticked), else the next lower. Auto: 720p --
+ * 240 lines exactly three times, always 16:9 with square pixels. 1080i: 270 lines four
+ * times, two frame buffers and no depth buffer (third_party/pbkit_ogxbox). Else 640x480
+ * (480p, 480i, PAL60, PAL 50 letterboxed). */
+int Ogx_SetVideoMode(int want)
 {
     const DWORD av = XVideoGetEncoderSettings();
+    const int hdtv = (av & VIDEO_ADAPTER_MASK) == AV_PACK_HDTV;
     int ok = 0;
-    if ((av & VIDEO_MODE_720P) && (av & VIDEO_ADAPTER_MASK) == AV_PACK_HDTV &&
-        XVideoSetMode(1280, 720, 32, REFRESH_DEFAULT)) {
+    if (!want)
+        want = 720;
+    if (want >= 1080 && hdtv && (av & VIDEO_MODE_1080I) && XVideoSetMode(1920, 1080, 32, REFRESH_DEFAULT)) {
+        ok = 1;
+        s_daW = 16; s_daH = 9;
+    }
+    if (!ok && want >= 720 && hdtv && (av & VIDEO_MODE_720P) && XVideoSetMode(1280, 720, 32, REFRESH_DEFAULT)) {
         ok = 1;
         s_daW = 16; s_daH = 9;
     }

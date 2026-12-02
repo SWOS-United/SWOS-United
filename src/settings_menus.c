@@ -919,6 +919,30 @@ static void fps_change(int32_t dir)
     save();
 }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* RESOLUTION: [video] xbox_resolution, the TV mode (platform_ogxbox.c Ogx_SetVideoMode) -- from
+ * the next start: the video mode, pbkit's buffers and the textures are made once. */
+static void resolution_show(char *o, int32_t c)
+{
+    const int r = O()->ogx_resolution;
+    snprintf(o, (size_t)c, "%s", r == 480 ? "480" : r == 720 ? "720P" : r == 1080 ? "1080I" : "AUTO");
+}
+static void resolution_change(int32_t dir)
+{
+    static const int k[] = { 0, 480, 720, 1080 };
+    int i = 0;
+    while (i < 3 && k[i] != O()->ogx_resolution)
+        i++;
+    i = (i + (dir < 0 ? 3 : 1)) % 4;
+    O()->ogx_resolution = k[i];
+    note(k[i] == 1080 ? "1080I, 480X270 4X: AT THE NEXT START, IF THE DASHBOARD ALLOWS IT"
+       : k[i] == 720  ? "720P, 426X240 3X: AT THE NEXT START, IF THE DASHBOARD ALLOWS IT"
+       : k[i] == 480  ? "640X480: AT THE NEXT START"
+                      : "720P IF THE DASHBOARD ALLOWS IT, ELSE 640X480: AT THE NEXT START");
+    save();
+}
+#endif
+
 /* 320X240 2X: [video] match_view (game_loop.c MatchViewEnter, from the next kick-off; on the Xbox the menus
  * at once, platform_sdl.c ogx_render_present). */
 static void matchview_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->match_view_240 ? "ON" : "OFF"); }
@@ -936,7 +960,11 @@ static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' secti
 static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
     { "MONITOR",            monitor_show,  monitor_change },
+#ifdef SWOS_OGXBOX_BUILD
+    { "RESOLUTION",         resolution_show, resolution_change },  /* (a TV: no window) */
+#else
     { "WINDOW MODE",        winmode_show,  winmode_change },
+#endif
     { "WINDOW SCALE",       scale_show,    scale_change },
 #ifdef SWOS_OGXBOX_BUILD
     { "320X240 2X",         matchview_show, matchview_change },  /* (a TV: no window to centre) */

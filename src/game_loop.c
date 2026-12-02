@@ -1175,16 +1175,17 @@ void MatchViewEnter(void)
 #endif
             if (_gMatchView240 && !_gView240On && !online) {
 #ifdef SWOS_OGXBOX_BUILD
-                extern int Ogx_View240Width(void);
+                extern int Ogx_View240Width(void), Ogx_View240Height(void);
                 const int w = Ogx_View240Width();    /* (426 on a 16:9 TV: 720p's 3x) */
+                const int h = Ogx_View240Height();   /* (270 in 1080i: 4x) */
 #else
-                const int w = 320;
+                const int w = 320, h = 240;
 #endif
                 s_view240SavedW    = _screen_width;
                 s_view240SavedH    = _screen_height;
                 s_view240SavedDraw = _sim_draw_width;
                 _screen_width      = w;
-                _screen_height     = 240;
+                _screen_height     = h;
                 /* (offline: the men in a wider picture's margins are animated, as with MORE PITCH) */
                 _sim_draw_width    = w > SCREEN_WIDTH ? w : SCREEN_WIDTH;
                 _gView240On        = 1;

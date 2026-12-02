@@ -169,18 +169,19 @@ static void ogx_render_present(SDL_Renderer *r)
     /* The Amiga's 336x272 is a 4:3 TV picture; a wider view is wider by as much. The
      * 320x240 match picture (game_loop.c) has square pixels: 4:3 as it is, 2x in 640x480. */
     extern int _gMatchView240;
-    extern int Ogx_View240Width(void);
-    const int vw = Ogx_View240Width();  /* (320 on 4:3, 426 on 16:9) */
-    if (s->w == vw && s->h == 240)      /* (by its size: the flag is down for the last frame) */
+    extern int Ogx_View240Width(void), Ogx_View240Height(void);
+    const int vw = Ogx_View240Width();  /* (320 on 4:3, 426 on 16:9, 480 in 1080i) */
+    const int vh = Ogx_View240Height(); /* (240; 270 in 1080i) */
+    if (s->w == vw && s->h == vh)       /* (by its size: the flag is down for the last frame) */
         Ogx_Present(s->pixels, s->w, s->h, s->pitch, s->w, s->h);
-    else if (_gMatchView240 && s->h >= 240) {
+    else if (_gMatchView240 && s->h >= vh) {
         /* Everything in the same mode: the menus (336x272 artwork, centred in the picture)
          * as their middle 240 lines (and no wider than the match's picture), whole times
          * as well. The Amiga's menus keep inside it; a few of United's own pages reach
          * their edges. Square pixels. */
         const int cw = s->w < vw ? s->w : vw;
-        Ogx_Present((uint8_t *)s->pixels + (size_t)((s->h - 240) / 2) * s->pitch + (size_t)((s->w - cw) / 2) * 4,
-                    cw, 240, s->pitch, cw, 240);
+        Ogx_Present((uint8_t *)s->pixels + (size_t)((s->h - vh) / 2) * s->pitch + (size_t)((s->w - cw) / 2) * 4,
+                    cw, vh, s->pitch, cw, vh);
     } else
         Ogx_Present(s->pixels, s->w, s->h, s->pitch, 4 * s->w, 3 * PLATFORM_SCREEN_W);
 }

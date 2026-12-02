@@ -76,6 +76,9 @@ typedef struct {
                                               * remainder so scrolling is continuous instead of stepping
                                               * 1,2,1,2 px (default 1). Quantised to whole output pixels,
                                               * so it never blurs. PC-only; see platform_sdl.c. */
+    int                    ogx_resolution;   /* the original Xbox's TV mode: 0 auto (720p when the
+                                              * dashboard allows it, else 480), 480, 720, 1080
+                                              * (1080i). [video] xbox_resolution; from the next start */
     int                    match_view_240;   /* 1 = matches in a 320x240 picture (the Amiga and XBLA
                                               * styles; the DOS view keeps its 320x200): 4:3 with square
                                               * pixels, exactly twice in 640x480. [video] match_view */
