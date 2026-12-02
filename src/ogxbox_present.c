@@ -59,7 +59,7 @@ int Ogx_GpuBusy(void) { return s_on ? pb_busy() : -1; }
  * came from the main thread and how many from SDL's timer thread (platform_sdl.c's
  * stand-in render when the main thread has not drawn for 60 ms -- possibly a frame
  * half drawn), the longest gap between two, and the vertical blanks in that second. */
-static struct { DWORD t0, last, vbl0; int main, worker, maxGap, lines; LONGLONG us[4]; } s_st;
+static struct { DWORD t0, last, vbl0; int main, worker, maxGap, lines, onScreen; LONGLONG us[4]; } s_st;
 enum { ST_FLUSH, ST_IDLE, ST_UPLOAD, ST_SWAP };       /* (where a present's time goes) */
 static LONGLONG s_qpf;
 
@@ -94,13 +94,14 @@ static void present_stats(void)
         const DWORD vbl = pb_get_vbl_counter();
         if (s_st.lines++ < 900)
             fprintf(stderr, "[ogxbox-present] %lu ms: %d main + %d timer-thread frames, longest gap %d ms, "
-                            "%lu vblanks; ms in SDL drawing %ld, upload %ld, swap wait %ld\n",
+                            "%lu vblanks; ms in SDL drawing %ld, upload %ld, swap wait %ld; "
+                            "%d times the back buffer was on screen (%ld ms waited)\n",
                     (unsigned long)(now - s_st.t0), s_st.main, s_st.worker,
                     s_st.maxGap, (unsigned long)(vbl - s_st.vbl0), (long)(s_st.us[ST_FLUSH] / 1000), (long)(s_st.us[ST_UPLOAD] / 1000),
-                    (long)(s_st.us[ST_SWAP] / 1000));
+                    (long)(s_st.us[ST_SWAP] / 1000), s_st.onScreen, (long)(s_st.us[ST_IDLE] / 1000));
         s_st.t0 = now;
         s_st.vbl0 = vbl;
-        s_st.main = s_st.worker = s_st.maxGap = 0;
+        s_st.main = s_st.worker = s_st.maxGap = s_st.onScreen = 0;
         memset(s_st.us, 0, sizeof s_st.us);
     }
 }
@@ -375,6 +376,23 @@ void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int 
         layout(w, h, aspect_w, aspect_h);
     t1 = now_us(); s_st.us[ST_UPLOAD] += t1 - t; t = t1;
 
+    /* Never draw into the buffer on the TV. pbkit lets up to two finished frames wait
+     * for their VBlank while the third buffer is drawn -- and with two waiting, the third
+     * IS the one being shown (pb_finished's STALL_PIPELINE, which would hold the GPU, is
+     * commented out in pbkit). The game paces a hair faster than the TV (60 against 59.94),
+     * so the queue does fill: the GPU drew over the picture being scanned out, which tore
+     * at 60 fps (a tester, 2026-12-02). So wait until the TV has moved off it: the scanout
+     * address is the one pbkit's VBlank interrupt writes. */
+    g_ogxPresentStage = "waiting until the back buffer is off the screen";
+    {
+        const DWORD back = (DWORD)pb_back_buffer() & 0x03FFFFFF;
+        if ((*(volatile DWORD *)(0xFD000000 + 0x00600800) & 0x03FFFFFF) == back) {
+            s_st.onScreen++;
+            while ((*(volatile DWORD *)(0xFD000000 + 0x00600800) & 0x03FFFFFF) == back)
+                NtYieldExecution();
+        }
+    }
+    t1 = now_us(); s_st.us[ST_IDLE] += t1 - t; t = t1;
     g_ogxPresentStage = "pushing the draw";
     pb_reset();
 
