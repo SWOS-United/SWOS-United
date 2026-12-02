@@ -183,11 +183,11 @@ static void upper_in_place(char *s)
 /* This player's own game: what OPEN made it for, in which style (getMatchMakingModeStr). */
 static const char *own_mode(void)
 {
-    extern int _gDosGameplay;
     static char text[24];
     /* The style, then what the game is for: AMIGA FRIENDLY. "FRIENDLY (AMIGA)" filled the 80 wide
-     * MODE box from its left edge. */
-    snprintf(text, sizeof text, "%s %s", _gDosGameplay ? "DOS" : "AMIGA",
+     * MODE box from its left edge. (The 60 fps style was shown as AMIGA: only DOS was asked for.) */
+    snprintf(text, sizeof text, "%s %s",
+             _gGameplayStyle == GAMEPLAY_DOS ? "DOS" : _gGameplayStyle == GAMEPLAY_XBLA ? "XBLA" : "AMIGA",
              s_openMode == LOBBY_MODE_RANKED ? "RANKED" : s_openMode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY");
     return text;
 }
@@ -344,6 +344,7 @@ static void mm2_draw(void)
         const int32_t idx = r + *page * MM_ROWS;
         const char *name = NULL;
         uint16_t actionColor = s_mmActionIdle;
+        const char *actionState = "empty";     /* ("state_colors" / "state_flat" of the ACTION cell) */
         snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "-");
         snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "-");
         snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "-");
@@ -352,17 +353,21 @@ static void mm2_draw(void)
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "%s", name);
             snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ACCEPT");
             actionColor = kGreen;
+            actionState = "accept";
         } else if (!accept && idx < numGames) {
             const int32_t mine = is_me(games[idx].owner);
             name = games[idx].owner;
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
             if (mine)
                 snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", own_mode());
+            actionState = "game";               /* (a game, not one to join: this player's own, or busy) */
             if (mode == MMM_0_DEFAULT && !mine) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
                 actionColor = kGreen;
+                actionState = "join";
             } else if (mode == MMM_2_REQUESTED && gi && SDL_strcasecmp(gi->owner, name) == 0) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ASKED");   /* (REQUESTED is wider than the box) */
+                actionState = "asked";
             }
         }
         upper_in_place(s_mm2Host[r]);
@@ -371,6 +376,17 @@ static void mm2_draw(void)
         set_text(MatchMakingMenu_mode_00 + 1 + r, s_mm2Mode[r]);
         entry_at(MatchMakingMenu_host_00 + 1 + r)->bgColor = s_mmHostColor[name ? 0 : 1];
         entry_at(MatchMakingMenu_mode_00 + 1 + r)->bgColor = s_mmModeColor[name ? 0 : 1];
+        /* ACTION: its colour and whether it is a button or flat by what it is -- empty, a game,
+         * JOIN, ASKED, ACCEPT -- the menu's JSON ("state_colors", "state_flat"), else as before */
+        {
+            extern int32_t MenuExtras_StateFlat(int32_t ordinal, const char *state, int32_t fallback);
+            extern void MenuExtras_SetFlat(int32_t ordinal, int32_t on);
+            const int32_t rule = MatchMakingMenu_action_00 + 1;     /* (the first row's rules: every row's) */
+            const int32_t flat = MenuExtras_StateFlat(rule, actionState, -1);
+            actionColor = lobby_state_colour(rule, actionState, actionColor);
+            if (flat >= 0)
+                MenuExtras_SetFlat(MatchMakingMenu_action_00 + 1 + r, flat);
+        }
         set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], 1, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);
@@ -704,35 +720,20 @@ static void lobby2020_layout(void)
         set_visible(MpGameSetupMenu_location_00 + i, 1);
         entry_at(MpGameSetupMenu_location_00 + i)->isDisabled = 1;
     }
-    set_entry(MpGameSetupMenu_location_00, "LOC.", 0, kGray);       /* (SWOS 2020 since its flags) */
-    /* LOC. 4 wider (room between the flag and the country), GO 4 narrower; the columns between
-     * them move along. From LOC.'s own x, so every draw puts them in the same place. */
-    for (i = 0; i < 3; i++) {
-        const int32_t L = entry_at(MpGameSetupMenu_location_00 + i)->x;
-        entry_at(MpGameSetupMenu_location_00 + i)->dwWidth = 30 + 4;
-        entry_at(MpGameSetupMenu_cPlayers_00 + i)->x = (uint16_t)(L + 32 + 4);
-        entry_at(MpGameSetupMenu_teams_00 + i)->x    = (uint16_t)(L + 140 + 4);
-        entry_at(MpGameSetupMenu_tactics_00 + i)->x  = (uint16_t)(L + 238 + 4);
-        entry_at(MpGameSetupMenu_go_00 + i)->x       = (uint16_t)(L + 284 + 4);
-        entry_at(MpGameSetupMenu_go_00 + i)->dwWidth = 36 - 4;
-    }
+    set_entry(MpGameSetupMenu_location_00, "LOC.", 0, s_lobbyCol.head[0]);   /* (SWOS 2020 since its flags) */
+    /* (Where the columns stand -- LOC. 34 wide, GO 32, the ones between moved along -- is the
+     * menu's JSON, swos2020/mpGameSetupMenu.json, not code: the menu editor draws what the game does.) */
     snprintf(s_teamDb1, sizeof s_teamDb1, "%.2s/%.2s", tag, strlen(tag) >= 4 ? tag + 2 : "");
     snprintf(s_teamDb, sizeof s_teamDb, "TEAM DB: %s", s_teamDb1);
     set_visible(MpGameSetupMenu_teamDB, 1);
     set_text(MpGameSetupMenu_teamDB, s_teamDb);
     set_visible(MpGameSetupMenu_teamDB1Label, 1);
     set_visible(MpGameSetupMenu_teamDB1, 1);
-    set_entry(MpGameSetupMenu_teamDB1, s_teamDb1, 0, kGray);      /* (the world each game plays: not the lobby's) */
+    set_entry(MpGameSetupMenu_teamDB1, s_teamDb1, 0, s_lobbyBase[MpGameSetupMenu_teamDB1]);   /* (the world each game plays: not the lobby's) */
     /* LATENCY: right-aligned under CONNECTED, as SWOS 2020 places it (its prediction figure,
-     * latencyPercent, is not drawn here) */
-    {
-        const MenuEntry *cs = entry_at(MpGameSetupMenu_connectionStatus);
-        MenuEntry *ping = entry_at(MpGameSetupMenu_latencyPing), *label = entry_at(MpGameSetupMenu_latencyLabel);
-        ping->x = (uint16_t)(cs->x + cs->dwWidth - ping->dwWidth);
-        label->x = (uint16_t)(ping->x - label->dwWidth - 2);
-        text_flags(MpGameSetupMenu_latencyPing, kWhiteText2, 1u << 14);
-        text_flags(MpGameSetupMenu_latencyLabel, kWhiteText2, 1u << 14);
-    }
+     * latencyPercent, is not drawn here). Where both stand is the menu's JSON. */
+    text_flags(MpGameSetupMenu_latencyPing, kWhiteText2, 1u << 14);
+    text_flags(MpGameSetupMenu_latencyLabel, kWhiteText2, 1u << 14);
     /* the chat's arrows: SWOS 2020's red ones, nothing behind them */
     entry_at(MpGameSetupMenu_scrollUp)->background = entry_at(MpGameSetupMenu_scrollDown)->background = 0;
     set_text(MpGameSetupMenu_scrollUp, " ");
@@ -785,8 +786,14 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
 
     s_locFlag[row] = known ? (iso ? flag_of(iso) : 0) : -1;
     snprintf(s_locText[row], sizeof s_locText[row], known ? "     %.2s" : "-", iso ? iso : "XX");
-    set_entry(MpGameSetupMenu_location_01 + row, s_locText[row], 0, kPurple);
+    set_entry(MpGameSetupMenu_location_01 + row, s_locText[row], 0,
+              !known ? lobby_state_colour(MpGameSetupMenu_location_01, "empty", s_lobbyCol.loc[0])
+              : row + 1 == NetplayLobby_LocalPlayer()
+                  ? lobby_state_colour(MpGameSetupMenu_location_01, "own", s_lobbyCol.loc[0])
+                  : s_lobbyCol.loc[0]);
     s_stars[row] = info ? star_level(srn) : -1;
+    if (known && NetplayLobby_Fake())   /* (SWOS_LOBBY_FAKE: the widest, five full stars; or ..._STARS) */
+        s_stars[row] = (int8_t)(getenv("SWOS_LOBBY_FAKE_STARS") ? atoi(getenv("SWOS_LOBBY_FAKE_STARS")) : 9);
 
     /* the name from the left, shortened with a dot clear of the stars (SWOS 2020's shortenName) */
     snprintf(s_rowName2[row], sizeof s_rowName2[row], gone ? "-" : " %s", known ? p->name : "WAITING...");
@@ -799,7 +806,11 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
             break;
         }
     }
-    set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName2[row], known, kPurple);
+    set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName2[row], known,
+              !known ? lobby_state_colour(MpGameSetupMenu_cPlayers_01, "empty", s_lobbyCol.player[0])
+              : row + 1 == NetplayLobby_LocalPlayer()
+                  ? lobby_state_colour(MpGameSetupMenu_cPlayers_01, "own", s_lobbyCol.player[0])
+                  : s_lobbyCol.player[0]);
     pe->onSelect = known ? lobby_player_onSelect : NULL;
     text_flags(MpGameSetupMenu_cPlayers_01 + row, kWhiteText2, gone ? 0 : kLeftAligned);
 
@@ -811,14 +822,26 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
         snprintf(s_rowTeam2[row], sizeof s_rowTeam2[row], " %.17s", (char *)p->team.team.teamName);
         set_text(MpGameSetupMenu_teams_01 + row, s_rowTeam2[row]);
     }
-    entry_at(MpGameSetupMenu_teams_01 + row)->bgColor = known ? kLightBrownWithYellowFrame : kGray;
+    /* (the other player's TEAMS, TACTICS and GO cannot be used: "other" / "otherready", grey,
+     * so the colour shows where to click) */
+    const int32_t mineRow = row + 1 == NetplayLobby_LocalPlayer();
+    entry_at(MpGameSetupMenu_teams_01 + row)->bgColor =
+        !known ? lobby_state_colour(MpGameSetupMenu_teams_01, "empty", kGray)
+        : !mineRow ? lobby_state_colour(MpGameSetupMenu_teams_01, "other", kGray)
+        : p->hasTeam ? s_lobbyCol.team[0] : lobby_state_colour(MpGameSetupMenu_teams_01, "noteam", s_lobbyCol.team[0]);
     text_flags(MpGameSetupMenu_teams_01 + row, kWhiteText2, gone ? 0 : kLeftAligned);
-    entry_at(MpGameSetupMenu_tactics_01 + row)->bgColor = known ? kLightBrownWithYellowFrame : kGray;
+    entry_at(MpGameSetupMenu_tactics_01 + row)->bgColor =
+        !known ? lobby_state_colour(MpGameSetupMenu_tactics_01, "empty", kGray)
+        : !mineRow ? lobby_state_colour(MpGameSetupMenu_tactics_01, "other", kGray)
+        : p->hasTeam ? s_lobbyCol.tactic[0] : lobby_state_colour(MpGameSetupMenu_tactics_01, "noteam", s_lobbyCol.tactic[0]);
     if (!gone && p->hasTeam && p->tactic >= TACTIC_USER_A)
         set_text(MpGameSetupMenu_tactics_01 + row, "CUSTOM");     /* (SWOS 2020's get_tactics_name) */
-    s_goState[row] = known ? (int8_t)(p->ready ? 1 : 0) : -1;
+    s_goState[row] = known ? (int8_t)(p->ready ? 1 : 0) : -1;     /* (SWOS 2020's tick and cross) */
     set_text(MpGameSetupMenu_go_01 + row, known ? " " : "-");
-    entry_at(MpGameSetupMenu_go_01 + row)->bgColor = !known ? kGray : p->ready ? kGreen : kRed;   /* (SWOS 2020's) */
+    entry_at(MpGameSetupMenu_go_01 + row)->bgColor =                     /* (SWOS 2020's: grey, green, red) */
+        !known ? lobby_state_colour(MpGameSetupMenu_go_01, "empty", kGray)
+        : !mineRow ? lobby_state_colour(MpGameSetupMenu_go_01, p->ready ? "otherready" : "other", kGray)
+        : p->ready ? lobby_state_colour(MpGameSetupMenu_go_01, "ready", kGreen) : s_lobbyCol.go[0];
     (void)canEdit;
 }
 #endif /* PROJECT_SWOS2020_MATCHMAKING */
@@ -916,11 +939,11 @@ static int32_t fork_host_style_layout(void)
         panel->dwHeight = (uint16_t)(panel->dwHeight / 2);
         line->y = (uint16_t)(panel->y + ((int32_t)panel->dwHeight - (int32_t)line->dwHeight) / 2);
         below = panel->y + panel->dwHeight;
-        const int32_t xbox = Gameplay_Offered(GAMEPLAY_XBOX);   /* (not offered: dos_mode.h -- two buttons) */
+        const int32_t xbox = Gameplay_Offered(Gameplay_Hosted60());   /* (the 60 fps style: a third button) */
         top = below + (exitTop - below - (xbox ? 20 + 16 + 20 + 16 + 20 : 20 + 16 + 20)) / 2;
         set_entry(HostGameMessageMenu_button1, "AMIGA", 1, kGreen);          /* (rankingsMenu's) */
         set_entry(HostGameMessageMenu_button2, "PC DOS", 1, kGreen);
-        set_entry(HostGameMessageMenu_button3, "XBOX", 1, kGreen);           /* (SWOS 2020's third style) */
+        set_entry(HostGameMessageMenu_button3, "XBLA", 1, kGreen);           /* (SWOS 2020's third style's place) */
         set_visible(HostGameMessageMenu_button3, xbox);
         b1->dwWidth = b2->dwWidth = b3->dwWidth = 125;
         b1->dwHeight = b2->dwHeight = b3->dwHeight = 20;
@@ -976,7 +999,7 @@ static void fork_lobby_layout(void)
 
 static const char *fork_style_name(int32_t style)
 {
-    return style == GAMEPLAY_DOS ? "PC DOS" : style == GAMEPLAY_XBOX ? "XBOX" : "AMIGA";   /* (SWOS 2020's) */
+    return style == GAMEPLAY_DOS ? "PC DOS" : style == GAMEPLAY_XBLA ? "XBLA" : "AMIGA";   /* (SWOS 2020's, its XBOX now XBLA) */
 }
 
 static void fork_lobby_status(int32_t st)

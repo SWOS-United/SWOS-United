@@ -656,7 +656,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",
@@ -682,7 +696,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",
@@ -708,7 +736,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",
@@ -734,7 +776,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",
@@ -760,7 +816,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",
@@ -786,7 +856,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",
@@ -812,7 +896,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",
@@ -838,7 +936,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",
@@ -864,7 +976,21 @@
           "func": "matchMaking_action_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 13,
+        "game": 13,
+        "asked": 13,
+        "join": 14,
+        "accept": 14
+      },
+      "state_flat": {
+        "empty": true,
+        "game": true,
+        "asked": true,
+        "join": true,
+        "accept": true
+      }
     },
     {
       "kind": "entry",

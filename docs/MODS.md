@@ -844,7 +844,7 @@ SWOS 2020's challengeGame0Extras / checkSpeedrunWinningCondition): MODES -> SPEE
 targets with their best times -- 1 GOAL, HEADER, 3 GOALS, TACKLE, 10 GOALS, YELLOW CARD, MATCH,
 RED CARD. A target, the team screen (yours is the one you play), a 3-minute match on a normal pitch,
 your team kicking off; the clock is the match's FRAMES from kick-off (SWOS 2020 kept wall-clock
-seconds), shown in seconds at the style's rate (`ModApi_FrameRate`: Amiga 50, DOS 70, XBOX 60). The
+seconds), shown in seconds at the style's rate (`ModApi_FrameRate`: Amiga 50, DOS 70, XBLA 60). The
 target met ends the match (`ModApi_EndMatch`); the final whistle without it fails (MATCH: win it).
 Then YOUR TIME, YOUR BEST, PLAYED and TRY AGAIN (`ModApi_ChosenAgain`: the same two teams) or EXIT.
 The records are JSON of named fields (the owner: JSON is our format for data),

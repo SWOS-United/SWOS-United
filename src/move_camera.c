@@ -73,6 +73,221 @@ static const int32_t nextCameraDirections[16] = {
  * SetCameraCoordinates handles the integer position update.
  * ================================================================ */
 __attribute__((used, externally_visible))
+/* ------------------------------------------------------------------
+ * The Xbox 360 game's picture (GAMEPLAY_XBLA).
+ *
+ * That game draws through a camera of its renderer (class at vtable 0x82015B90), and
+ * a sprite is `onScreen` when it falls in THAT camera's picture: 1024 x 512 screen
+ * pixels at 2.25 x 2, so 455.1 x 256 of the pitch. MoveCamera hands it the point to
+ * look at -- the target plus the lead, before any clamp of the classic camera
+ * (0x821986F8 -> 0x82190D20 -> SetTarget 0x82158970) -- and the camera closes three
+ * times the frame's time of the remaining distance each frame (0x82158B38, the time
+ * capped at 0.02 s). The original takes the real time of the frame; here it is a
+ * sixtieth, always, so that both ends of a match and a replay see the same picture.
+ *
+ * 16.16, the top left corner of the picture in pitch pixels: [0], [1] where it is,
+ * [2], [3] where it is going. [4]: 1, the next target is taken at once (the camera's
+ * state when it is made); 2 then 3, all but, a frame on (after the replay of a goal);
+ * 4 then 5, the whole way (that replay cut short). [5]: the frame replayed a goal,
+ * for the next frame to take up (game_loop.c).
+ * ------------------------------------------------------------------ */
+int32_t _xblaView[6] = { 0, 0, 0, 0, 1, 0 };
+
+#define XBLA_VIEW_W   ((int32_t)(((int64_t)1024 << 16) * 4 / 9))    /* 1024 / 2.25 */
+#define XBLA_VIEW_H   ((int32_t)256 << 16)
+
+static void xblaViewSetTarget(int16_t x, int16_t y);
+void XblaPictureCam_Reset(void);
+
+/* A match begins: the picture stands where the classic camera does, at the top of the
+ * pitch's middle (336, 16), and moves from there once the teams are out. */
+void XblaView_Reset(void)
+{
+    XblaPictureCam_Reset();
+    _xblaView[5] = 0;
+    _xblaView[4] = 1;
+    xblaViewSetTarget(336, 16);
+}
+
+/* After the replay of a goal the picture has all but arrived at the next target when
+ * the match goes on: 96 % of the way, measured (the camera keeps moving through the
+ * fade, about fifty steps of its largest, 6 %). A replay cut short with the fire
+ * button leaves it there altogether. */
+void XblaView_Snap(int whole)
+{
+    _xblaView[4] = whole ? 4 : 2;
+}
+
+static void xblaViewSetTarget(int16_t x, int16_t y)
+{
+    int32_t tx = (int32_t)x * 65536 - XBLA_VIEW_W / 2;
+    int32_t ty = (int32_t)y * 65536 - XBLA_VIEW_H / 2;
+    if (tx < 0) tx = 0;
+    if (tx + XBLA_VIEW_W > ((int32_t)672 << 16)) tx = ((int32_t)672 << 16) - XBLA_VIEW_W;
+    if (ty < 0) ty = 0;
+    if (ty + XBLA_VIEW_H > ((int32_t)880 << 16)) ty = ((int32_t)880 << 16) - XBLA_VIEW_H;
+    if (_xblaView[4] == 1) {
+        _xblaView[0] = tx;
+        _xblaView[1] = ty;
+        _xblaView[4] = 0;
+    } else if (_xblaView[4] == 2 || _xblaView[4] == 4) {
+        _xblaView[4]++;         /* the frame itself is still tested against the old picture */
+    }
+    _xblaView[2] = tx;
+    _xblaView[3] = ty;
+}
+
+/* One frame of the camera: a twentieth (3 x 1/60) of the way to the target. It moves
+ * after the frame is drawn, so the sprites of a frame are tested against the picture
+ * the frame before left: the step comes first in a frame, the new target after it. */
+void XblaView_Step(void)
+{
+    int32_t dx = _xblaView[2] - _xblaView[0], dy = _xblaView[3] - _xblaView[1];
+    if (_xblaView[4] == 3 || _xblaView[4] == 5) {
+        int32_t rest = _xblaView[4] == 3 ? 25 : 0;
+        _xblaView[0] += dx - (rest ? dx / rest : 0);
+        _xblaView[1] += dy - (rest ? dy / rest : 0);
+        _xblaView[4] = 0;
+        return;
+    }
+    _xblaView[0] += dx / 20;
+    _xblaView[1] += dy / 20;
+}
+
+/* Is a sprite at (x, y - z), w wide and h high, in that picture? (0x821561B8: the
+ * sprite's own x and y, no hot spot taken off.) */
+int XblaView_OnScreen(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    int32_t dx = (int32_t)x * 65536 - _xblaView[0];
+    int32_t dy = (int32_t)y * 65536 - _xblaView[1];
+    return dx < XBLA_VIEW_W && dx > -((int32_t)w * 65536) &&
+           dy < XBLA_VIEW_H && dy > -((int32_t)h * 65536);
+}
+
+/* ------------------------------------------------------------------
+ * The picture's own camera in the Xbox 360 style.
+ *
+ * That style's match runs on a 320x256 camera with that game's margins, and its
+ * `onScreen` on the renderer's soft camera above; neither is pleasant to look through
+ * on our screen. So the PICTURE is given a camera of its own: this routine's tail once
+ * more with the Amiga style's numbers -- a 336x272 view, margins 63 and 37 -- on the
+ * same target and lead, with a position of its own. Nothing in the match's play reads it
+ * (camera.c draws from it).
+ * ------------------------------------------------------------------ */
+/* [0], [1]: 16.16, the picture's corner as the Amiga style's camera. [2]: it has one (0
+ * before its first step and through a replay: then it stands where the match's does).
+ * [3], [4]: where the match's camera stood at the last step. Match state all the same
+ * (sim_state.c): the clock's and the names' sprites are placed by the picture and the
+ * replay ring records it, and both are state -- a frame played again from a loaded
+ * state has to find this camera where it was. */
+int32_t _xblaPicture[5];
+#define g_xblaPictureCam   _xblaPicture
+#define s_pictureCamValid  _xblaPicture[2]
+#define s_pictureSimX      _xblaPicture[3]
+#define s_pictureSimY      _xblaPicture[4]
+
+/* The match's camera was put somewhere (a kick-off, a replay's end): the picture's goes
+ * with it, the two views' middles together. */
+static void xblaPictureCamSnap(void)
+{
+    int32_t x = (int32_t)_cameraX.s.i + 160 - 168, y = (int32_t)_cameraY.s.i + 128 - 136;
+    /* (the Amiga style's camera never leaves 16..592: the pitch's first and last rows of
+     *  tiles are not for showing) */
+    if (x < 0) x = 0; else if (x > 336) x = 336;
+    if (y < 16) y = 16; else if (y > 592) y = 592;
+    g_xblaPictureCam[0] = x * 65536;
+    g_xblaPictureCam[1] = y * 65536;
+    s_pictureCamValid = 1;
+}
+
+/* For the picture (camera.c): the camera's corner, 16.16. Before its first step -- the
+ * teams coming out, when MoveCamera does nothing -- and through a replay, which places
+ * the match's camera itself, it stands where that one does. */
+int32_t XblaPictureCam_Corner(int axis, int placed)
+{
+    if (!s_pictureCamValid || placed) {
+        xblaPictureCamSnap();
+        s_pictureCamValid = 0;      /* (and takes up from the match's again at its next step) */
+    }
+    return g_xblaPictureCam[axis];
+}
+
+void XblaPictureCam_Reset(void)
+{
+    s_pictureCamValid = 0;
+}
+
+static void xblaPictureCamStep(int16_t targetX, int16_t targetY, int16_t margin, int pictureCase)
+{
+    int16_t camX, camY, dx, dy, simDx, simDy;
+    int32_t fx = 0, fy = 0, nx, ny;
+
+    /* (the match's camera moves five pixels a frame, some twenty when it parks at the final
+     *  whistle: more than that is a placement) */
+    simDx = (int16_t)(_cameraX.s.i - (int16_t)s_pictureSimX);
+    simDy = (int16_t)(_cameraY.s.i - (int16_t)s_pictureSimY);
+    s_pictureSimX = _cameraX.s.i;
+    s_pictureSimY = _cameraY.s.i;
+    if (!s_pictureCamValid ||
+        ((simDx > 40 || simDx < -40 || simDy > 40 || simDy < -40) &&
+         /* (not for the result: that game puts its camera there at a stroke, the Amiga
+          *  style's walks, and the picture is the Amiga's) */
+         _gameState != ST_RESULT_ON_HALFTIME && _gameState != ST_RESULT_AFTER_THE_GAME)) {
+        xblaPictureCamSnap();
+        return;
+    }
+
+    /* The margin: the Amiga style's own, as its routine has it. In open play, at set pieces
+     * and cards that is the Xbox 360 game's translated (48 -> 63, 24 -> 37, none stays). At
+     * the bench the two games' rules part, and the picture has the Amiga's: 51 while a man
+     * walks on; with the substitutes' menu up 37, and once this camera stands at the
+     * bench's height (303..323 for 272 lines) 51 while a substitute is on his way and none
+     * otherwise. (The Amiga asks first whether a goal is in view there, which at that
+     * height none can be: they lie above 303 and below 595.) */
+    if (pictureCase == 1)
+        margin = 51;
+    else if (pictureCase == 2) {
+        const int16_t y = (int16_t)(g_xblaPictureCam[1] >> 16);
+        margin = y >= 303 && y <= 323 ? (_substituteInProgress != 0 ? 51 : 0) : 37;
+    } else
+        margin = margin == 48 ? 63 : margin == 24 ? 37 : margin;
+    targetX = (int16_t)(targetX - 168 + (int16_t)_cameraXVelocity);
+    targetY = (int16_t)(targetY - 136 + (int16_t)_cameraYVelocity);
+    if (336 - margin <= margin) targetX = 168;
+    else {
+        if (targetX < margin) targetX = margin;
+        if (targetX >= 336 - margin) targetX = (int16_t)(336 - margin);
+    }
+    if (_trainingGame != 0) {
+        if (targetY <= 0x50) targetY = 0x50;
+        if (targetY >= 544) targetY = 544;
+    } else {
+        if (targetY <= 0x10) targetY = 0x10;
+        if (targetY >= 592) targetY = 592;
+    }
+
+    camX = (int16_t)(g_xblaPictureCam[0] >> 16);
+    camY = (int16_t)(g_xblaPictureCam[1] >> 16);
+    dx = (int16_t)(targetX - camX);
+    dy = (int16_t)(targetY - camY);
+    if (dx == 0 && dy == 0)
+        return;
+    if (dx != 0) fx = (int32_t)0x4000 * (int32_t)(int16_t)(dx >> 2);
+    if (dy != 0) fy = (int32_t)0x4000 * (int32_t)(int16_t)(dy >> 2);
+    if (fx >= MAX_CAMERA_MOVEMENT) fx = MAX_CAMERA_MOVEMENT;
+    if (fx <= -MAX_CAMERA_MOVEMENT) fx = -MAX_CAMERA_MOVEMENT;
+    if (fy >= MAX_CAMERA_MOVEMENT) fy = MAX_CAMERA_MOVEMENT;
+    if (fy <= -MAX_CAMERA_MOVEMENT) fy = -MAX_CAMERA_MOVEMENT;
+    nx = g_xblaPictureCam[0] + fx;
+    ny = g_xblaPictureCam[1] + fy;
+    if (nx < 0) nx = (int32_t)(uint16_t)nx;                                    /* whole part 0 */
+    if ((nx >> 16) >= 336) nx = ((int32_t)336 << 16) | (nx & 0xFFFF);
+    if ((ny >> 16) < 0x10) ny = ((int32_t)0x10 << 16) | (ny & 0xFFFF);
+    if ((ny >> 16) >= 608) ny = ((int32_t)608 << 16) | (ny & 0xFFFF);
+    g_xblaPictureCam[0] = nx;
+    g_xblaPictureCam[1] = ny;
+}
+
 void MoveCamera(void)
 {
     int16_t boundsMargin;    /* d1 — controls how tight the camera clamp is */
@@ -80,6 +295,14 @@ void MoveCamera(void)
     int16_t targetY;         /* d4 — camera target Y */
     int32_t ballDeltaX;      /* d3 in velocity path — 32-bit */
     int32_t ballDeltaY;      /* d4 in velocity path — 32-bit */
+    /* The Xbox 360 game's routine (0x821982D0) is this one with the margins of its
+     * 320-wide view: 48 in open play, 24 at set pieces, cards and the bench. */
+    const int xbla = _gGameplayStyle == GAMEPLAY_XBLA;
+    const int16_t marginWide = xbla ? 48 : 63, marginNarrow = xbla ? 24 : 37;
+    /* For the picture's camera in the Xbox 360 style (xblaPictureCamStep): which of the
+     * Amiga style's own margin rules the frame falls under where that game's differ --
+     * 0 none (its margin, translated), 1 the bench (51), 2 the substitutes' menu. */
+    int pictureCase = 0;
 
     if (_showFansCounter != 0)
         return;
@@ -95,7 +318,7 @@ void MoveCamera(void)
         targetY = bookedSpr->y.s.i;
         _cameraXVelocity = 0;
         _cameraYVelocity = 0;
-        boundsMargin = 37;
+        boundsMargin = marginNarrow;
         goto offset_and_clamp_to_view;
     }
 
@@ -114,7 +337,7 @@ void MoveCamera(void)
         goto bench_camera_mode;
 
     if (_leavingSubsMenu != 0) {
-        boundsMargin = 37;
+        boundsMargin = marginNarrow;
         targetX = 211;
         targetY = 449;
         _cameraXVelocity = 0;
@@ -124,7 +347,18 @@ void MoveCamera(void)
 
     /* ---- Priority 4: Substitutes menu open ---- */
     if (_inSubstitutesMenu != 0) {
-        boundsMargin = 37;
+        boundsMargin = marginNarrow;
+        if (xbla) {
+            /* No test of where the camera stands: a goal in view keeps the margin,
+             * else it is 48 while a substitute walks and none otherwise. */
+            pictureCase = 2;
+            if ((_goal1TopSprite.imageIndex != (int16_t)0xFFFF && _goal1TopSprite.onScreen != 0) ||
+                (_goal2BottomSprite.imageIndex != (int16_t)0xFFFF && _goal2BottomSprite.onScreen != 0))
+                goto bench_camera_target_and_zero_vel;
+            boundsMargin = _substituteInProgress != 0 ? 48 : 0;
+            pictureCase = 2;
+            goto bench_camera_target_and_zero_vel;
+        }
         {
             int16_t camY = (int16_t)(_cameraY.raw >> 16);
             if (camY >= SIM_CAMERA_BENCH_Y_LO && camY <= SIM_CAMERA_BENCH_Y_HI) {
@@ -214,12 +448,12 @@ apply_accel_limits_setup:
         }
 
         /* ---- Bounds margin selection ---- */
-        boundsMargin = 63;   /* d1 = $3F, default */
+        boundsMargin = marginWide;   /* d1 = $3F, default */
 
         if (_gameStatePl == ST_GAME_IN_PROGRESS)
             goto state_based_camera_target;
 
-        boundsMargin = 63;   /* redundant but matches asm */
+        boundsMargin = marginWide;   /* redundant but matches asm */
 
         /* Narrow bounds for set pieces (corners and throw-ins) */
         if (_gameState == ST_CORNER_LEFT || _gameState == ST_CORNER_RIGHT)
@@ -231,7 +465,7 @@ apply_accel_limits_setup:
     }
 
 narrow_bounds_for_set_pieces:
-    boundsMargin = 37;   /* d1 = $25 */
+    boundsMargin = marginNarrow;   /* d1 = $25 */
 
 state_based_camera_target:
     /* Check for special game states that use fixed camera targets */
@@ -284,7 +518,8 @@ tunnel_halftime_camera_target:
     goto offset_and_clamp_to_view;
 
 bench_camera_mode:
-    boundsMargin = 0x33;    /* 51 */
+    boundsMargin = xbla ? 48 : 0x33;    /* 51 */
+    pictureCase = 1;
     goto bench_camera_target_and_zero_vel;
 
 bench_camera_target_and_zero_vel:
@@ -313,6 +548,11 @@ offset_and_clamp_to_view:
      * actually draw: a 272-line render driven by the DOS Y clamp (664) would scroll 56
      * lines past the bottom of the 880-tall pitch. So the camera moves like DOS and stops
      * where this port can still draw -- position differs at the edges, by design. */
+    if (xbla) {
+        xblaViewSetTarget((int16_t)(targetX + (int16_t)_cameraXVelocity),
+                          (int16_t)(targetY + (int16_t)_cameraYVelocity));
+        xblaPictureCamStep(targetX, targetY, boundsMargin, pictureCase);
+    }
     targetX -= (SIM_CAM_AIM_WIDTH / 2);
     targetY -= (int16_t)(SIM_CAM_AIM_HEIGHT / 2);
 
@@ -387,6 +627,12 @@ offset_and_clamp_to_view:
         /* Add to current fixed-point camera position */
         int32_t newXFixed = fixedDx + _cameraX.raw;
         int32_t newYFixed = fixedDy + _cameraY.raw;
+        if (xbla) {
+            /* That game keeps the fraction in a word of its own and adds it signed:
+             * a fraction of a half or more counts as below the whole pixel. */
+            newXFixed = fixedDx + (int32_t)((uint32_t)(uint16_t)cameraIntX << 16) + (int16_t)_cameraX.s.frac;
+            newYFixed = fixedDy + (int32_t)((uint32_t)(uint16_t)cameraIntY << 16) + (int16_t)_cameraY.s.frac;
+        }
 
         /* Write fractional part only (low 16 bits of fixed-point result).
          * On big-endian 68k, cameraX.raw high word = integer, low word = fraction.

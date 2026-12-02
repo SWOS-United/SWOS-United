@@ -21,6 +21,7 @@
  * BenchCheckControls is called from GameLoop each frame.
  */
 
+#include "dos_mode.h"
 #include "tweaks.h"
 #include "world_rules.h"   /* a world's bench info strip and the opponent's squad */
 #ifdef SWOS_SDL_BUILD
@@ -897,7 +898,9 @@ static void leaveSubsMenu(void)
     InitCurrentGoalHighlight();
     _benchOff = 1;
     _cameraLeavingSubsTimer = (uint16_t)_gsCameraLeavingSubs;  /* Amiga 50 / DOS 55 */
-    _leavingSubsMenu = 1;
+    /* (The Xbox 360 game, 0x82196E..: the flag is cleared here, so the camera does not
+     * go by the bench's leaving point but straight back to the play.) */
+    _leavingSubsMenu = _gGameplayStyle == GAMEPLAY_XBLA ? 0 : 1;
     CheckIfGoalkeeperClaimedTheBall();
     _bench1Called = 0;
     _bench2Called = 0;
@@ -1539,9 +1542,46 @@ static void handleFormationMenuControls(void)
 /* ================================================================
  * updateSubstitutePlayerIndices (SWOS2.s line 12916)
  * ================================================================ */
+uint16_t _xblaBenchRepeat[XBLA_BENCH_WORDS];
+
+void XblaBenchRepeatReset(void)
+{
+    int list;
+    for (list = 0; list < 2; list++) {
+        uint16_t *st = _xblaBenchRepeat + list * XBLA_BENCH_LIST_WORDS;
+        st[XBLA_BENCH_PREV]  = 0xFFFF;
+        st[XBLA_BENCH_DELAY] = 25;
+        st[XBLA_BENCH_COUNT] = 0;
+    }
+}
+
+/* The Xbox 360 game's key repeat at the head of a bench list's handler: a direction
+ * (or none) seen again acts only once its wait is over, the first after 25 calls, the
+ * following after 4; a change acts at once. The count is not started anew by a change. */
+static int xblaBenchRepeat(int list)
+{
+    uint16_t *st = _xblaBenchRepeat + list * XBLA_BENCH_LIST_WORDS;
+    if (_gGameplayStyle != GAMEPLAY_XBLA)
+        return 1;
+    if (_subsDirection == st[XBLA_BENCH_PREV]) {
+        st[XBLA_BENCH_COUNT]++;
+        if ((int16_t)st[XBLA_BENCH_COUNT] < (int16_t)st[XBLA_BENCH_DELAY])
+            return 0;
+        st[XBLA_BENCH_COUNT] = 0;
+        st[XBLA_BENCH_DELAY] = 4;
+    } else {
+        st[XBLA_BENCH_DELAY] = 25;
+    }
+    st[XBLA_BENCH_PREV] = _subsDirection;
+    return 1;
+}
+
 static void updateSubstitutePlayerIndices(void)
 {
     uint16_t d7 = _subsDirection;
+
+    if (!xblaBenchRepeat(0))
+        return;
 
     if (d7 == 2) { subsBenchOff(); return; }
     if (d7 == 6) { subsBenchOff(); return; }
@@ -1675,6 +1715,9 @@ static uint16_t isPlayerOkToSubstitute(void)
 static void handleFormationMenuMovement(void)
 {
     uint16_t d7 = _subsDirection;
+
+    if (!xblaBenchRepeat(1))
+        return;
 
     if (d7 == 0) goto formation_left;
     if (d7 == 4) goto formation_right;

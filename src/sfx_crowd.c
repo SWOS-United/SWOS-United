@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "dos_mode.h"
 #include "sfx_crowd.h"
 #include "dos_sound.h"
 #include "audio.h"
@@ -88,6 +89,26 @@ void TurnCrowdChantsOff(void)
     _crowdChantVolume = 0;
 }
 
+/* The chants' random numbers. The Xbox 360 game's chants take none from the
+ * match's generator (not one such draw in a recorded match), so in that style
+ * they have a generator of their own and the match's stays in step. */
+/* The XBLA style's sound state that the match depends on (dos_mode.h). */
+uint16_t _xblaSoundState[XBLA_SOUND_WORDS];
+
+static uint16_t ChantRand(void)
+{
+    uint32_t state;
+
+    if (_gGameplayStyle != GAMEPLAY_XBLA)
+        return Rand();
+    /* (in the match's state, so that a frame played again draws the same) */
+    state = ((uint32_t)_xblaSoundState[XBLA_SOUND_CHANT_HI] << 16) | _xblaSoundState[XBLA_SOUND_CHANT_LO];
+    state = state * 1664525u + 1013904223u;
+    _xblaSoundState[XBLA_SOUND_CHANT_HI] = (uint16_t)(state >> 16);
+    _xblaSoundState[XBLA_SOUND_CHANT_LO] = (uint16_t)state;
+    return (uint16_t)((state >> 16) & 0xFFu);
+}
+
 /* ================================================================
  * PlayCrowdChants  (SWOS2.s line 9122)
  *
@@ -116,7 +137,7 @@ void PlayCrowdChants(void)
         goto crowd_fadeout_tick;
 
     /* Idle state: random chance to start a chant */
-    rnd = Rand();
+    rnd = ChantRand();
     if (rnd < 128)
     {
         /* Start new chant event */
@@ -126,7 +147,7 @@ void PlayCrowdChants(void)
         /* Pick a crowd sample */
         if (_currentCrowdSample != 0xFFFF)
         {
-            rnd = Rand();
+            rnd = ChantRand();
             if (rnd >= 0x80)
                 goto pick_new_sample;
             /* else keep current sample */
@@ -134,7 +155,7 @@ void PlayCrowdChants(void)
         else
         {
 pick_new_sample:
-            rnd = Rand();
+            rnd = ChantRand();
             rnd &= 6;  /* 0, 2, 4, or 6 */
             _currentCrowdSample = _crowdSamples[rnd >> 1];
         }
@@ -142,7 +163,7 @@ pick_new_sample:
         AudioChannelQueueNextWaveIfEnabled(2, _currentCrowdSample);
 
         _fadeInChantTimer = 128;
-        rnd = Rand();
+        rnd = ChantRand();
         _nextChantTimer = (uint16_t)((rnd << 1) + 500);
         _fadeOutChantTimer = 128;
         return;
@@ -150,7 +171,7 @@ pick_new_sample:
     else
     {
         /* No chant this time, set cooldown */
-        rnd = Rand();
+        rnd = ChantRand();
         _nextChantTimer = (uint16_t)((rnd << 2) + 0x1F4);
         return;
     }

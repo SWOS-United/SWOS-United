@@ -521,8 +521,18 @@ static void write_head(void)
     /* The camera in full 16.16. A wide display's draw origin scales the fraction too
      * (Render_CameraX16), so the integer part alone put playback a pixel out at 484 wide
      * on some frames. */
-    BE_WRITE_U32(h + 2, (uint32_t)_cameraX.raw);
-    BE_WRITE_U32(h + 6, (uint32_t)_cameraY.raw);
+    if (_gGameplayStyle == GAMEPLAY_XBLA) {
+        /* The Xbox 360 style: the match's own 320 x 256 camera, in whole pixels, as that
+         * game's highlights keep it. Its fraction is signed and stands half a pixel to and
+         * fro (as the original's does): with it, a recording flickered. The whole pixels
+         * stand still. What the match is seen through live is another camera, an Amiga
+         * style's (move_camera.c, the picture's) -- a display's choice, not the match's. */
+        BE_WRITE_U32(h + 2, (uint32_t)_cameraX.raw & 0xFFFF0000u);
+        BE_WRITE_U32(h + 6, (uint32_t)_cameraY.raw & 0xFFFF0000u);
+    } else {
+        BE_WRITE_U32(h + 2, (uint32_t)_cameraX.raw);
+        BE_WRITE_U32(h + 6, (uint32_t)_cameraY.raw);
+    }
     BE_WRITE_U16(h + 10, _team1TotalGoals);
     BE_WRITE_U16(h + 12, _team2TotalGoals);
     BE_WRITE_U16(h + 14, _animPatternsState);
@@ -729,10 +739,12 @@ static uint8_t *build_meta(void)
     BE_WRITE_U16(q, (uint16_t)_screen_width);                     q += 2;
     /* 8 the DOS view (320x200), 16 "the view is recorded" -- a recording made before the
      * view was kept says neither, and the player works it out (recorded_view); 32 the
-     * XBOX gameplay style, 64 AMIGA60, 128 MOON (1 is DOS's; none, the Amiga's). */
+     * Xbox style (value 2), 64 AMIGA60, 128 MOON (1 is DOS's; none, the Amiga's); 256 with 32:
+     * the style is XBLA, the Xbox 360 game's own rules -- 32 alone is a recording of the XBOX
+     * style it replaced (2026-11-02 to 2026-11-30). */
     BE_WRITE_U16(q, (uint16_t)((_gDosGameplay ? 1 : 0) | (_gDosGraphics ? 2 : 0) |
                                (_gArcadeMode ? 4 : 0) | (_gDosView ? 8 : 0) | 16 |
-                               (_gGameplayStyle == GAMEPLAY_XBOX ? 32 : 0) |
+                               (_gGameplayStyle == GAMEPLAY_XBLA ? 32 | 256 : 0) |
                                (_gGameplayStyle == GAMEPLAY_AMIGA60 ? 64 : 0) |
                                (_gGameplayStyle == GAMEPLAY_MOON ? 128 : 0)));   q += 2;
     /* The height the match was SIMULATED in (display.h _sim_view_height): 200 in the DOS
@@ -2360,8 +2372,14 @@ static void viewer_overlay(void)
     }
     box_clamp();                        /* (the screen may have changed its shape) */
     const int32_t frameNo = s_view.pos / 4, total = (int32_t)s_play.frameCount;
+    /* The mouse first, on the box where it was drawn; then everything from where it is now.
+     * The bar was once placed before the box moved: dragged fast, it was drawn outside the box,
+     * where box_hud_clear never reached, and its pieces stayed on the screen. */
+    {
+        const int32_t hx1 = s_box.x + kBarX, hy = s_box.y + 3 + 2 * kRow + 9;
+        box_mouse(hx1 + (total ? (int32_t)((int64_t)kBarW * frameNo / total) : 0) - 3, hy, total);
+    }
     const int32_t bx1 = s_box.x + kBarX, bx2 = bx1 + kBarW, by = s_box.y + 3 + 2 * kRow + 9;
-    box_mouse(bx1 + (total ? (int32_t)((int64_t)(bx2 - bx1) * frameNo / total) : 0) - 3, by, total);
     const int32_t bx = s_box.x, top = s_box.y, y2 = top + 3, y1 = y2 + kRow, y0 = y1 + kRow;
     const int32_t xp = s_box.x + kBarX + (total ? (int32_t)((int64_t)kBarW * frameNo / total) : 0) - 3;
     const int32_t bottom = top + kBoxH;

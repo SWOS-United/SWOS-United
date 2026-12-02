@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "dos_mode.h"
 #include "mod_hooks.h"    /* the mods' hooks */
 #include "audio.h"
 #include "audio_sfx_filter.h"
@@ -101,8 +102,109 @@ static int32_t training_ground_crowd(uint8_t kind, uint16_t id)
 
 /* dos_sound.h: something the PC game has a sound for. Kept by a recording and held
  * back on a frame played again, like the Amiga's effects, whatever the sound style. */
+/* The Xbox 360 game picks its commentary lines with the match's own generator, as
+ * the PC game does, so in that style the match draws what the game draws whether a
+ * line is heard or not: one number a line (its 0x82165428), and one more for the
+ * woodwork's choice of post or bar (in its UpdateBall, 0x821CF9E8). Its good tackle
+ * and good pass lines never draw (they ask whether a line is playing, 0x8244EB40,
+ * and the answer skips them every time). */
+static int xblaLineDue(int which)
+{
+    int16_t t = (int16_t)_xblaSoundState[which];
+
+    if (t < 0)
+        return 0;
+    _xblaSoundState[which] = (uint16_t)--t;
+    if (t != 0)
+        return 0;
+    _xblaSoundState[which] = (uint16_t)-1;
+    return 1;
+}
+
+/* The waiting lines (its PlayEnqueuedSamples, 0x8216AF48): the PC game's timers in
+ * the PC game's order, at most one a frame. Only the throw-in, the substitution and
+ * the tactics lines are spoken and draw (0x82168538, 0x82168268, 0x82167F98); the
+ * cards' and the corner's timers run out on nothing, and the good pass line never
+ * draws. */
+static void xblaCommentaryDraws(uint8_t event, uint16_t arg)
+{
+    extern uint16_t Rand(void);
+    extern int16_t _trainingGame;
+    int i;
+
+    if (_gGameplayStyle != GAMEPLAY_XBLA)
+        return;
+    switch (event) {
+    case DOS_EV_MATCH_START:
+        for (i = XBLA_SOUND_YELLOW; i <= XBLA_SOUND_TACTICS; i++)
+            _xblaSoundState[i] = (uint16_t)-1;
+        _xblaSoundState[XBLA_SOUND_PASS_COUNT] = 0;
+        return;
+    case DOS_EV_TICK:
+        if (xblaLineDue(XBLA_SOUND_YELLOW) || xblaLineDue(XBLA_SOUND_RED) ||
+            xblaLineDue(XBLA_SOUND_GOOD_PASS) || xblaLineDue(XBLA_SOUND_DELETED))
+            return;
+        if (xblaLineDue(XBLA_SOUND_THROW_IN)) {
+            if (!_trainingGame)
+                (void)Rand();
+            return;
+        }
+        if (xblaLineDue(XBLA_SOUND_CORNER))
+            return;
+        if (xblaLineDue(XBLA_SOUND_SUBSTITUTE) || xblaLineDue(XBLA_SOUND_TACTICS)) {
+            if (!_trainingGame)
+                (void)Rand();
+        }
+        return;
+    case DOS_EV_PASS:
+        _xblaSoundState[XBLA_SOUND_GOOD_PASS] = (uint16_t)-1;
+        if (++_xblaSoundState[XBLA_SOUND_PASS_COUNT] == 5) {
+            _xblaSoundState[XBLA_SOUND_PASS_COUNT] = 0;
+            _xblaSoundState[XBLA_SOUND_GOOD_PASS] = 10;
+        }
+        return;
+    case DOS_EV_CORNER:         _xblaSoundState[XBLA_SOUND_CORNER] = 100; return;
+    case DOS_EV_THROW_IN:       _xblaSoundState[XBLA_SOUND_THROW_IN] = 70; return;
+    case DOS_EV_YELLOW_CARD:    _xblaSoundState[XBLA_SOUND_YELLOW] = 100; return;
+    case DOS_EV_RED_CARD:       _xblaSoundState[XBLA_SOUND_RED] = 100; return;
+    case DOS_EV_SUBSTITUTION:   _xblaSoundState[XBLA_SOUND_SUBSTITUTE] = 70; return;
+    case DOS_EV_TACTICS:        _xblaSoundState[XBLA_SOUND_TACTICS] = 70; return;
+    default:
+        break;
+    }
+    if (_trainingGame)
+        return;
+    switch (event) {
+    case DOS_EV_WOODWORK:
+        (void)Rand();
+        (void)Rand();
+        break;
+    case DOS_EV_GAME_OVER: {
+        /* 0x82168A68: a line on a clear win (three goals apart, 0x82168808), else on a
+         * match of four goals or more (0x82168938); one number either way. */
+        int a = arg >> 8, b = arg & 0xFF;
+        if (abs(a - b) >= 3 || a + b >= 4)
+            (void)Rand();
+        break;
+    }
+    case DOS_EV_GOAL:
+    case DOS_EV_OWN_GOAL:
+    case DOS_EV_NEAR_MISS:
+    case DOS_EV_KEEPER_SAVED:
+    case DOS_EV_KEEPER_CLAIMED:
+    case DOS_EV_PENALTY:
+    case DOS_EV_FOUL:
+    case DOS_EV_DANGEROUS_PLAY:
+        (void)Rand();
+        break;
+    default:
+        break;
+    }
+}
+
 void Audio_DosEvent(uint8_t event, uint16_t arg)
 {
+    xblaCommentaryDraws(event, arg);
     ModHooks_SoundEvent(event, arg);        /* (the mods: every run, a re-simulated frame's too) */
     if (s_sfxObserver && event != DOS_EV_TICK)
         s_sfxObserver(AUDIO_SFX_DOS, event, arg);

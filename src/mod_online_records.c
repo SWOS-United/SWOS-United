@@ -153,11 +153,12 @@ static int32_t web_page(const unsigned char *data, uint32_t size)
 }
 
 /* The board of a gameplay style, SWOS 2020's number (SWOS-API's UnitedRecords_Style put AMIGA's
- * 60 FPS on the 50 FPS board). MOON SOCCER has none (-1): SWOS 2020 had no speedrun in it. */
+ * 60 FPS on the 50 FPS board). MOON SOCCER has none (-1): SWOS 2020 had no speedrun in it.
+ * XBLA is SWOS 2020's XBOX style's successor and has its board (4, the site's "XBOX"). */
 static int32_t record_style(const char *name)
 {
-    return !strcmp(name, "DOS") ? 0 : !strcmp(name, "AMIGA60") ? 3 : !strcmp(name, "XBOX") ? 4
-         : !strcmp(name, "MOON") ? -1 : 1;
+    return !strcmp(name, "DOS") ? 0 : !strcmp(name, "AMIGA60") ? 3
+         : !strcmp(name, "XBLA") || !strcmp(name, "XBOX") ? 4 : !strcmp(name, "MOON") ? -1 : 1;
 }
 
 /* The run's replay, for the upload: the match's recording (LATEST.SRP, written when the match

@@ -140,6 +140,13 @@ static struct {
     int topTeamCoachNo, topTeamPlayerNo, bottomTeamCoachNo, bottomTeamPlayerNo;
     struct { int blobOff, blobLen, globalTeamNumber, teamControls; char name[20]; } team[2];
     struct { int blobOff, blobLen; } tactics[6];
+    /* A recording of the Xbox 360 game (scripts/xgd_convert.py): the style it is replayed
+     * in, and Rand's state as its match begins -- its own random numbers are played, not a
+     * pinned one. -1: none. No user tactics in it: ours are kept. */
+    char gameplay[8];
+    int randFrame, randSeed, randXorIndex, randXorKey;
+    int tick;                       /* _currentGameTick in our frame 0 */
+    int noTactics;
 } s_setup;
 
 /* ===================================================================
@@ -440,6 +447,21 @@ static void buildRegistry(void)
     regAdd("game_state",    RT_S16, &_gameState);
     regAdd("game_state_pl", RT_S16, &_gameStatePl);
     regAdd("fire_blocked",  RT_S16, &_fireBlocked);
+    {   /* (a recording of the Xbox 360 game has these too: scripts/xgd_convert.py) */
+        extern uint8_t _seed, _randXorIndex;
+        extern uint16_t _stoppageTimerTotal, _stoppageTimerActive;
+        regAdd("rand_seed",             RT_U8,  &_seed);
+        regAdd("rand_xor_index",        RT_U8,  &_randXorIndex);
+        regAdd("stoppage_timer_total",  RT_U16, &_stoppageTimerTotal);
+        regAdd("stoppage_timer_active", RT_U16, &_stoppageTimerActive);
+        {
+            extern uint16_t _frameCount, _advertIndex, _advertSlideTimer, _currentAnimatedAdLine;
+            regAdd("frame_count",       RT_U16, &_frameCount);
+            regAdd("advert_index",      RT_U16, &_advertIndex);
+            regAdd("advert_slide_timer", RT_U16, &_advertSlideTimer);
+            regAdd("advert_line",       RT_U16, &_currentAnimatedAdLine);
+        }
+    }
     regAdd("stats_timer",   RT_S16, &_statsTimer);
     regAdd("result_timer",  RT_S16, &_resultTimer);
 
@@ -654,6 +676,119 @@ static int64_t recordField(const uint8_t *rec, const char *name)
         if (strcmp(s_field[i].name, name) == 0)
             return readTyped(rec + s_field[i].off, s_field[i].type);
     return 0;
+}
+
+/* What the recorded match drew before its kick-off, or -1: 0 the number its players'
+ * form is rolled with ("game_rand_value"), 1 the team playing up ("team_playing_up"),
+ * 2 the team kicking off ("team_starting"). Ours come from Rand as it stands then,
+ * which is the Xbox 360 game's only in the first match after its start (0x8266B714,
+ * 0x824F212C, 0x824F2128). The three draws are still made. */
+static int s_kickOffDraw[3] = { -1, -1, -1 };
+int ReplayTest_KickOffDraw(int which)
+{
+    return s_kickOffDraw[which];
+}
+
+/* "rand_before" of the setup: Rand as the recorded match had it when it drew the first
+ * of its numbers before the kick-off (the cards' chance, the players' form, the sides,
+ * who kicks off; then
+ * where the players stand to walk in). Worked out by the converter from that first
+ * number. Without it Rand stands where our start left it -- which is where the Xbox 360
+ * game's stands in the first match after its own start. */
+static int s_randBefore[3] = { -1, -1, -1 };
+/* "fire_counter_start" of the setup: the two pads' fire counters as the recorded game's
+ * menus left them. Negative is a button that went down and was not seen released yet; the
+ * first poll of the match then reads the release and the team's first turn a short press. */
+static int s_fireCounterStart[2] = { 0, 0 };
+int ReplayTest_RandBefore(uint8_t *seed, uint8_t *index, uint8_t *key)
+{
+    if (s_randBefore[0] < 0) return 0;
+    *seed = (uint8_t)s_randBefore[0];
+    *index = (uint8_t)s_randBefore[1];
+    *key = (uint8_t)s_randBefore[2];
+    return 1;
+}
+
+/* A recording of a competition's match ("friendly": 0 in the setup): the rig still
+ * starts it like a friendly, but the match is told it is none -- the computer's team
+ * is rolled with the competition's terms -- and gets the pitch flag of that roll
+ * ("pitch_flag") and the team's price rank offset ("price_rank_offset": the
+ * competition itself is not in the recording). */
+static int s_friendly = 1, s_pitchFlag = 1, s_priceRankOffset = 0, s_competitionCards = 0;
+int ReplayTest_Competition(int *pitchFlag, int *cards)
+{
+    if (s_friendly) return 0;
+    *pitchFlag = s_pitchFlag;
+    *cards = s_competitionCards;    /* ("competition_cards": the computer's players are booked too) */
+    return 1;
+}
+int ReplayTest_PriceRankOffset(int *offset)
+{
+    if (s_friendly) return 0;
+    *offset = s_priceRankOffset;
+    return 1;
+}
+
+/* A recording of the Xbox 360 game: what it had for a sprite's onScreen once this frame
+ * was drawn, or -1 (another recording, or a sprite the recording does not hold). The
+ * game tests a sprite against the view of its own camera, which is not ours; until
+ * that view is rebuilt the flag is taken from the recording, so that what hangs on it
+ * (which player the computer picks) can be compared at all. */
+/* How often our own `onScreen` (the picture rebuilt in move_camera.c) and the recorded
+ * one disagree: a count for the end of the run, not a divergence -- the recorded game
+ * moves its picture by the real time of each frame, so it is not ours to the pixel.
+ * Returns the one the match is to use: the recorded one, or ours when the environment
+ * says SWOS_REPLAY_OWN_ONSCREEN. SWOS_XBLA_VIEW_DUMP names a file for our picture's
+ * corner, a line a frame. */
+static uint32_t s_onScreenSeen, s_onScreenOff;
+static int s_onScreenIdx = -1;                      /* the sprite ReplayTest_RecordedOnScreen was asked for */
+static uint32_t s_onScreenOffBy[33];
+int ReplayTest_OnScreenSeen(int ours, int recorded)
+{
+    extern int32_t _xblaView[6];
+    static FILE *dump;
+    static int own = -1;
+    static uint32_t last = (uint32_t)-1;
+    if (own < 0) {
+        const char *name = getenv("SWOS_XBLA_VIEW_DUMP");
+        own = getenv("SWOS_REPLAY_OWN_ONSCREEN") != NULL;
+        if (name) dump = fopen(name, "w");
+    }
+    s_onScreenSeen++;
+    if (!ours != !recorded) {
+        s_onScreenOff++;
+        if (s_onScreenIdx >= 0 && s_onScreenIdx < 33) s_onScreenOffBy[s_onScreenIdx]++;
+    }
+    if (dump && last != s_frame) {
+        fprintf(dump, "%u %.4f %.4f %d %d\n", s_frame, _xblaView[0] / 65536.0, _xblaView[1] / 65536.0,
+                (int)Render_CameraX(), (int)Render_CameraY());      /* (and the picture's corner) */
+        last = s_frame;
+    }
+    return own ? ours : recorded;
+}
+
+int ReplayTest_RecordedOnScreen(const Sprite *sprite)
+{
+    static int16_t off[33];
+    static int resolved;
+    int i;
+    if (!s_rec || strcmp(s_setup.gameplay, "xbla") != 0) return -1;
+    if (!resolved) {
+        resolved = 1;
+        for (i = 0; i < 33; i++) {
+            char name[40];
+            uint32_t f;
+            off[i] = -1;
+            snprintf(name, sizeof name, "sprite[%d].on_screen", i);
+            for (f = 0; f < s_fieldCount; f++)
+                if (strcmp(s_field[f].name, name) == 0) { off[i] = (int16_t)f; break; }
+        }
+    }
+    for (i = 0; i < 33; i++)
+        if (sprite == k_recordedSprites[i])
+            return s_onScreenIdx = i, off[i] < 0 ? -1
+                 : readTyped(s_rec + s_field[off[i]].off, s_field[off[i]].type) != 0;
+    return -1;
 }
 
 static int64_t recField(const char *name)
@@ -915,6 +1050,18 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
     s_setup.firstFrame = jnum("$.first_frame", 0);
     s_setup.lastFrame  = jnum("$.last_frame", 0);
     s_setup.fixedRandomValue     = jnum("$.fixed_random_value", 0);
+    s_friendly                   = jnum("$.friendly", 1);
+    s_pitchFlag                  = jnum("$.pitch_flag", 1);
+    s_competitionCards           = jnum("$.competition_cards", 0);
+    s_priceRankOffset            = jnum("$.price_rank_offset", 0);
+    s_randBefore[0]              = jnum("$.rand_before.seed", -1);
+    s_randBefore[1]              = jnum("$.rand_before.xor_index", -1);
+    s_randBefore[2]              = jnum("$.rand_before.xor_key", -1);
+    s_fireCounterStart[0]        = jnum("$.fire_counter_start[0]", 0);
+    s_fireCounterStart[1]        = jnum("$.fire_counter_start[1]", 0);
+    s_kickOffDraw[0]             = jnum("$.game_rand_value", -1);
+    s_kickOffDraw[1]             = jnum("$.team_playing_up", -1);
+    s_kickOffDraw[2]             = jnum("$.team_starting", -1);
     s_setup.pitchTypeOrSeason    = jnum("$.pitch_type_or_season", 0);
     s_setup.pitchType            = jnum("$.pitch_type", 0);
     s_setup.gameLength           = jnum("$.game_length", 0);
@@ -954,7 +1101,14 @@ int ReplayTest_Load(const char *path, const char *level, int maxErrors,
             return 1;
         }
     }
-    for (i = 0; i < 6; i++) {
+    jstr("$.gameplay", s_setup.gameplay, (int)sizeof s_setup.gameplay);
+    s_setup.tick         = jnum("$.tick", 0);
+    s_setup.randFrame    = jnum("$.rand.frame", 0);
+    s_setup.randSeed     = jnum("$.rand.seed", -1);
+    s_setup.randXorIndex = jnum("$.rand.xor_index", -1);
+    s_setup.randXorKey   = jnum("$.rand.xor_key", -1);
+    s_setup.noTactics    = jnum("$.tactics[0].blob_len", -1) < 0;
+    for (i = 0; i < 6 && !s_setup.noTactics; i++) {
         snprintf(buf, sizeof buf, "$.tactics[%d].blob_off", i);
         s_setup.tactics[i].blobOff = jnum(buf, -1);
         snprintf(buf, sizeof buf, "$.tactics[%d].blob_len", i);
@@ -1170,7 +1324,14 @@ static void applySetup(void)
      * the game with itself: it plays whichever gameplay the command line chose, and it
      * must NOT pin the RNG -- a Rand() that returns a constant would hide every RNG
      * variable the rollback registry is missing. */
-    if (!Rollback_Enabled()) {
+    if (!Rollback_Enabled() && strcmp(s_setup.gameplay, "xbla") == 0) {
+        /* The Xbox 360 game's: its style, and its own random numbers (seeded as the
+         * first frame starts, ReplayTest_FrameStart). */
+        if (_gGameplayStyle != GAMEPLAY_XBLA) {
+            fprintf(stderr, "[replay] forcing --gameplay=xbla (a recording of the Xbox 360 game)\n");
+            Gameplay_SetStyle(GAMEPLAY_XBLA);
+        }
+    } else if (!Rollback_Enabled()) {
         if (_gGameplayStyle != GAMEPLAY_DOS) {
             fprintf(stderr, "[replay] forcing --gameplay=dos (the corpus is DOS)\n");
             Gameplay_SetStyle(GAMEPLAY_DOS);
@@ -1182,6 +1343,18 @@ static void applySetup(void)
     _pitchTypeOrSeason   = (uint16_t)s_setup.pitchTypeOrSeason;
     _friendlyPitchType   = (uint16_t)s_setup.pitchType;
     _pitchType           = (uint16_t)s_setup.pitchType;
+    {
+        /* "pitch_pin": the pitch type the recorded match was played on, where the
+         * recording knows the result of the draw and not the option that led to it
+         * (an Xbox 360 recording). SetPitchTypeAndNumber's pin: it draws the same
+         * random numbers and takes this type. */
+        int pin = jnum("$.pitch_pin", -1);
+        if (pin >= 0 && pin <= 6) {
+            char v[4];
+            snprintf(v, sizeof v, "%d", pin);
+            setenv("SWOS_PITCH_TYPE", v, 1);
+        }
+    }
     _gameLength          = (uint16_t)s_setup.gameLength;
     /* An instant replay leaves the loop body the rollback rig hooks (GameLoop's
      * PlayInstantReplayLoop branch), so the rig plays with them off. */
@@ -1213,7 +1386,7 @@ static void applySetup(void)
      * same order the game loads a .TAC in. */
     InitUserTactics();
 
-    for (i = 0; i < 6; i++)
+    for (i = 0; i < 6 && !s_setup.noTactics; i++)
         memcpy(tac[i], s_blob + s_setup.tactics[i].blobOff, 370);
 
     installTeam(0, &_selectedTeams[0]);
@@ -1283,6 +1456,17 @@ static void finish(int code)
     /* A run that kept going past a divergence (--replay-max-errors) still
      * failed, whatever reason it finally stopped for. */
     if (s_errors && code == 0) code = 2;
+    if (s_onScreenSeen) {
+        int i;
+        fprintf(stderr, "[replay] on_screen: ours differs from the recorded in %u of %u sprite tests\n",
+                s_onScreenOff, s_onScreenSeen);
+        if (s_onScreenOff) {
+            fprintf(stderr, "[replay] on_screen: by sprite");
+            for (i = 0; i < 33; i++)
+                if (s_onScreenOffBy[i]) fprintf(stderr, " [%d] %u", i, s_onScreenOffBy[i]);
+            fprintf(stderr, "\n");
+        }
+    }
     if (code == 0)
         fprintf(stderr, "[replay] PASS — %u/%u frames matched (%u fields each)\n",
                 s_frame, s_frameCount, s_compareCount);
@@ -1311,6 +1495,14 @@ void ReplayTest_Run(void)
         Rollback_MatchStart();
     if (NetplayMatch_Enabled() && NetplayMatch_Start() != 0)
         finish(1);
+    {
+        extern uint16_t _pl1FireCounter[1], _pl2FireCounter[1];
+        extern uint8_t  _pl1LastFired, _pl2LastFired;
+        _pl1FireCounter[0] = (uint16_t)s_fireCounterStart[0];
+        _pl2FireCounter[0] = (uint16_t)s_fireCounterStart[1];
+        _pl1LastFired = s_fireCounterStart[0] < 0;
+        _pl2LastFired = s_fireCounterStart[1] < 0;
+    }
     fprintf(stderr, "[replay] kick-off\n");
     InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
     /* The match ended before the recording did — every remaining frame is a
@@ -1426,9 +1618,9 @@ static void applyFirstFrameSetup(void)
      * delta but shifts that phase, which costs two recordings a few
      * hundred frames (zkz-10190651 1796 -> 1028) — the two effects look
      * alike and are not. */
-    _currentGameTick = 0;
+    _currentGameTick = (uint16_t)s_setup.tick;     /* (a recording may say where its tick stood) */
     _currentTick = 0;
-    _lastGameTick = 0xFFFF;
+    _lastGameTick = (uint16_t)(s_setup.tick - 1);
     /* No button held and no bench call pending from before kick-off. */
     MatchStep_Reset();
 }
@@ -1474,6 +1666,41 @@ void ReplayTest_FrameStart(void)
     }
     s_rec = s_frames + (size_t)s_frame * s_frameSize;
     g_rtFrameNo = (int32_t)s_setup.firstFrame + (int32_t)s_frame;  /* see above */
+    {
+        /* "frame_count_extra": frames on which the recorded game's frame counter went up
+         * by two (an Xbox 360 recording: after its replay of a goal, which the recording
+         * does not carry). The boards' lines move on that counter.
+         * The style does that itself (game_loop.c, at the end of the frame before): nothing
+         * to do here, the compared frame counter says whether it did. */
+        int i;
+        /* "fire_blocked": those of them on which the replay was cut short with the fire
+         * button, which blocks the teams for that frame. */
+        {
+            static int blocked[64], blockedCount = -1;
+            if (blockedCount < 0) {
+                for (blockedCount = 0; blockedCount < 64; blockedCount++) {
+                    char path[40];
+                    snprintf(path, sizeof path, "$.fire_blocked[%d]", blockedCount);
+                    if ((blocked[blockedCount] = jnum(path, -1)) < 0)
+                        break;
+                }
+            }
+            for (i = 0; i < blockedCount; i++)
+                if (blocked[i] == (int)s_frame) {
+                    extern uint16_t _fireBlocked;
+                    _fireBlocked = 1;
+                    XblaView_Snap(1);
+                }
+        }
+    }
+    if ((int)s_frame == s_setup.randFrame && s_setup.randSeed >= 0 && !Rollback_Enabled()) {
+        /* Rand as the recorded match begins (the frame the recording says): what ran
+         * before it drew its own numbers here and there. */
+        extern uint8_t _seed, _randXorIndex, _randXorKey;
+        _seed = (uint8_t)s_setup.randSeed;
+        _randXorIndex = (uint8_t)s_setup.randXorIndex;
+        _randXorKey = (uint8_t)s_setup.randXorKey;
+    }
 
     /* A netplay match applies the input inside its own frame step, which GGPO
      * repeats (src/netplay_match.c). */

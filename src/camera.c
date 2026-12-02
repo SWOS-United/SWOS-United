@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "dos_mode.h"      /* GAMEPLAY_XBLA: its camera's own range */
 #include "camera.h"
 #include "game_types.h"
 #include "scroll_blit.h"
@@ -50,15 +51,48 @@ extern void SetCameraCoordinates(int16_t targetX, int16_t targetY);
  * 16.16 because the presenter's sub-pixel shift needs the fraction: scaling
  * makes the render camera move by well under a pixel per frame, so the
  * remainder is now most of the motion rather than a rounding detail. */
+/* The Xbox 360 style's picture has a camera of its own, the Amiga style's
+ * (move_camera.c: XblaPictureCam_Corner), and not the 320x256 one its match is computed
+ * with or the renderer's soft one its `onScreen` is measured against: the first keeps its
+ * fraction signed and flickered under our sub-pixel shift, the second answers a turn a
+ * third of a second late. The callers map this camera onto the picture exactly as the
+ * Amiga style's is. Returns 0 -- the caller's own camera, `_cameraX` -- in every other
+ * style and whenever something recorded is shown (below). */
+extern uint16_t _replayState;
+static int xblaPictureCamera16(int axis, int32_t *camera)
+{
+    extern int32_t XblaPictureCam_Corner(int axis, int placed);
+    extern uint16_t _playHighlightFlag;
+    /* (a recording played back has its camera in the file, shown by the other styles'
+     *  map: an XBLA match's .SRP holds its 320x256 camera, replay_v2.c write_head) */
+    if (_gGameplayStyle != GAMEPLAY_XBLA || _playHighlightFlag != 0)
+        return 0;
+    if (_replayState != 0) {
+        /* The match's own replay of a scene: the ring holds the origin each frame was DRAWN
+         * from, and highlight.c hands `_cameraX` the camera that maps back onto exactly that
+         * (ReplaySimCameraX, Render_SimCameraYFromRender) -- by the other styles' map, which
+         * is then the one to take. The picture's camera is let go of meanwhile, to take up
+         * from the match's when play goes on. (It stood eight pixels off the recorded
+         * picture here, placed by the two views' middles.) */
+        (void)XblaPictureCam_Corner(axis, 1);
+        return 0;
+    }
+    *camera = XblaPictureCam_Corner(axis, 0);
+    return 1;
+}
+
 static int32_t viewOriginX16(int32_t width)
 {
-    const int32_t pan = 0x2A0 - SCREEN_WIDTH;          /* 336 — the sim range */
+    int32_t pan = 0x2A0 - SCREEN_WIDTH;                /* 336 — the sim range */
     int32_t max = (int32_t)(0x2A0 - width);            /* how far we may pan */
 
-    if (max <= 0)   return 0;                          /* whole pitch visible */
-    if (max >= pan) return _cameraX.raw;               /* 336 wide: identity */
+    int32_t cam = _cameraX.raw;
+    (void)xblaPictureCamera16(0, &cam);                /* (its own camera, 336 wide as the Amiga's) */
 
-    int32_t x = (int32_t)(((int64_t)_cameraX.raw * max) / pan);
+    if (max <= 0)   return 0;                          /* whole pitch visible */
+    if (max >= pan) return cam;                        /* 336 wide: identity */
+
+    int32_t x = (int32_t)(((int64_t)cam * max) / pan);
     if (x < 0) x = 0;
     else if (x > (max << 16)) x = max << 16;
     return x;
@@ -85,13 +119,16 @@ int16_t Render_CameraX(void)
  * unchanged to the pixel. Render-only: `_cameraY`, what the game reads, is untouched. */
 static int32_t viewOriginY16(int32_t height)
 {
-    const int32_t pan = 880 - _sim_view_height;        /* the simulation's range */
+    int32_t pan = 880 - _sim_view_height;              /* the simulation's range */
     int32_t max = 880 - height;                         /* how far the picture may pan */
+    int32_t cam = _cameraY.raw;
 
+    if (xblaPictureCamera16(1, &cam))
+        pan = 880 - 272;                                /* its own camera, 272 high as the Amiga's */
     if (max <= 0)   return 0;
-    if (max >= pan) return _cameraY.raw;                /* not taller: identity */
+    if (max >= pan) return cam;                         /* not taller: identity */
 
-    int32_t y = (int32_t)(((int64_t)_cameraY.raw * max) / pan);
+    int32_t y = (int32_t)(((int64_t)cam * max) / pan);
     if (y < 0) y = 0;
     else if (y > (max << 16)) y = max << 16;
     return y;

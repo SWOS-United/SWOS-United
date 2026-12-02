@@ -68,6 +68,8 @@ void     ReplayTest_RecordedInput(uint32_t frame, MatchPlayerInput in[MATCH_PLAY
  * the recording by frame number rather than through the per-frame hooks. */
 void     ReplayTest_PrepareFirstFrame(void);   /* the recording's kick-off state, once */
 uint32_t ReplayTest_FrameCount(void);
+int      ReplayTest_RecordedOnScreen(const Sprite *sprite);   /* 0/1, or -1: ours counts */
+int      ReplayTest_OnScreenSeen(int ours, int recorded);     /* counts; which of the two to use */
 void     ReplayTest_Finish(int32_t code);       /* report, and exit the process */
 
 /* The recordings pin the RNG to one value — random.c returns it for both

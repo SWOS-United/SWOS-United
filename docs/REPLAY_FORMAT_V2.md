@@ -122,8 +122,9 @@ or CRC is refused with a reason rather than played.
 Version, screen width the recording was made on, gameplay flags (1 DOS
 gameplay, 2 DOS graphics, 4 arcade, 8 the DOS view, 16 the view is recorded -- a file
 without 16 predates it, and the viewer works the view out: docs/PLAYBACK.md, "A recording
-is shown in the view it was played in"; 32 the XBOX gameplay style, since 2026-11-02), then (since 2026-09-30, in what was a reserved word)
-the view HEIGHT the match was simulated in -- 200 DOS, 272 Amiga; 0 in older files --
+is shown in the view it was played in"; 32 the XBOX gameplay style, since 2026-11-02; 32 + 256 the XBLA style that replaced it, since
+2026-11-30 -- 32 alone is the old XBOX style's), then (since 2026-09-30, in what was a reserved word)
+the view HEIGHT the match was simulated in -- 200 DOS, 272 Amiga, 256 XBLA; 0 in older files --
 which playback maps the camera from onto its own picture (docs/WIDESCREEN.md "The DOS
 view"), the UTC time, the 32-character build
 stamp, the final score, `pitchNumberAndType`, `gameMaxSubstitutes`, the
@@ -177,6 +178,11 @@ Two things this head gets right that the legacy stream does not:
   fractions are restored **before** `MoveView` pans, so its last
   `ScrollToCurrent` draws the pitch at, and publishes the shift from, exactly
   the camera the match drew with.
+  The XBLA style (META flags 32 + 256) is the exception: it keeps its 320x256 match
+  camera in **whole pixels**, as the Xbox 360 game's highlights do. Its fraction is
+  signed and stands half a pixel to and fro (as the original's does), which flickered
+  in a recording; the whole pixels stand still. The Amiga-style camera the match is
+  seen through live is the picture's, not the match's, and is not recorded.
 - **The head is taken with the sprites, not at the start of the frame.** The
   camera can move inside a frame — the end-of-match cut does — and
   `DrawAnimatedPatterns` sets the crowd state for the frame it is about to

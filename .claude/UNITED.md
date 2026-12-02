@@ -27,7 +27,7 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   `SWOS_HTTPS_TEST=<url> [SWOS_HTTPS_TEST_FORM=a=1&b=2]` fetches one and exits (run from bin/).
 - `src/united_api.c` / `include/united_api.h`: the API's addresses, who is logged in.
 - **RANKINGS** (`src/united_rankings.c`): SWOS 2020's rankings / ranking screens, AMIGA
-  (`view=ranking&id=5`) and PC DOS (13); no XBOX.
+  (`view=ranking&id=5`) and PC DOS (13); no XBOX / XBLA (ranking 8).
 - **LEAGUES** (`src/united_leagues.c`): SWOS 2020's ONLINE LEAGUES screens -- the 13
   associations, a tournament's tables (a round, a group: NEXT ROUND / NEXT GROUP, < > its other
   tournaments, APPLY its page), a group's MATCHES and a cup round's ties. The season's
@@ -166,7 +166,7 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   LATEST RUNS (the log-in group's newsMenu, now drawn, with its NEWS ON DISCORD). Runs through OpenSWOS's `speedrun`
   service; the boards through online-records (`speedrun.board / mine / news`: SWOS 2020's
   swosapi_v3; a board is asked again each time it is opened). Boards by SWOS 2020's game style
-  (0 PC DOS, 1 AMIGA, 3 AMIGA 60 FPS, 4 XBOX -- `record_style`; SWOS-API's `UnitedRecords_Style`
+  (0 PC DOS, 1 AMIGA, 3 AMIGA 60 FPS, 4 XBOX, read for XBLA, whose own runs are not sent yet -- `record_style`; SWOS-API's `UnitedRecords_Style`
   has no 60 FPS); no speedrun in MOON SOCCER, as there. An opponent's own goal counts toward
   1 / 3 / 10 GOALS, as the score did in SWOS 2020. A run sent whose record ranks in its board's
   first fifty is posted on Discord (SWOS 2020's PHPManager post, sent through the relay as type

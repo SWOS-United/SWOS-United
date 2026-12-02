@@ -2571,6 +2571,13 @@ static void pump_events_any_thread(void)
         if ((ev.type == SDL_KEYDOWN && !ev.key.repeat) || ev.type == SDL_MOUSEBUTTONDOWN ||
             ev.type == SDL_CONTROLLERBUTTONDOWN || ev.type == SDL_JOYBUTTONDOWN || ev.type == SDL_FINGERDOWN)
             s_press_count++;            /* (Platform_PressCount: what skips a cutscene) */
+        if ((ev.type == SDL_KEYDOWN && !ev.key.repeat) || ev.type == SDL_KEYUP ||
+            ev.type == SDL_CONTROLLERBUTTONDOWN || ev.type == SDL_CONTROLLERBUTTONUP ||
+            ev.type == SDL_CONTROLLERAXISMOTION || ev.type == SDL_JOYBUTTONDOWN ||
+            ev.type == SDL_JOYBUTTONUP || ev.type == SDL_JOYAXISMOTION || ev.type == SDL_JOYHATMOTION) {
+            extern void InputLatency_Event(Uint32 stampMs);     /* perf_stats.c: SWOS_INPUT_LATENCY */
+            InputLatency_Event(ev.common.timestamp);
+        }
         /* An online match's chat: TAB, F3, the quick keys, and everything typed into an open
          * line -- the game never sees those (src/match_chat.c); with the match's line open its
          * arrows, Ctrl and the player's own keys still play, and every release gets through. */

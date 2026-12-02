@@ -56,7 +56,7 @@ static struct {
     uint8_t  rgb[256][3];       /* the PC menus' palette, 8 bits */
 } s_pc;
 
-static struct { int32_t colour, x, y, w, h; } s_box[kMaxBoxes];
+static struct { int32_t colour, x, y, w, h, dx; } s_box[kMaxBoxes];   /* (dx: the entry's "pc_gradient_dx") */
 static int32_t s_boxes;
 
 static uint32_t   *s_layer;     /* ARGB: the shaded pixels, clear elsewhere */
@@ -183,6 +183,10 @@ static void fill(int32_t colour, int32_t x, int32_t y, int32_t w, int32_t h)
         s_boxes++;
     }
     s_box[i].colour = colour;
+    {
+        extern int32_t MenuSystem_FillGradientDx(void);
+        s_box[i].dx = MenuSystem_FillGradientDx();
+    }
     s_box[i].x = x;
     s_box[i].y = y;
     s_box[i].w = w;
@@ -248,7 +252,10 @@ static void frame_drawn(void)
                 if (x < 0 || x >= s_lw || fb[(size_t)y * stride + x] != c)
                     continue;           /* (text, a picture, or the box is gone) */
                 /* the menu's 336 columns onto the map's 320 */
-                int32_t mx = (x - xoff) * kMapW / 336;
+                /* as if it stood dx further right; -32768: as if centred across the screen's 336 */
+                const int32_t dx = s_box[b].dx != -32768 ? s_box[b].dx
+                                 : 168 - (s_box[b].x - xoff + s_box[b].w / 2);
+                int32_t mx = (x - xoff + dx) * kMapW / 336;
                 mx = mx < 0 ? 0 : mx >= kMapW ? kMapW - 1 : mx;
                 const uint8_t *rgb = line ? s_pc.rgb[c]
                                           : s_pc.rgb[(k_ramp[c] + s_pc.shade[my * kMapW + mx]) & 255];

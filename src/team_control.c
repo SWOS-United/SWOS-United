@@ -146,8 +146,11 @@ void UpdateControlledPlayer(TeamGeneralInfo *team) {
         int32_t dist = (int32_t)dx * dx + (int32_t)dy * dy;
         pl->ballDistance = dist;
 
-        /* Skip filtering when game not in progress */
-        if (_gameStatePl == ST_GAME_IN_PROGRESS) {
+        /* Skip filtering when game not in progress.
+         * The Xbox 360 game has no such test here at all: its function
+         * (0x8218C578) takes the nearest man whether he is in the picture or
+         * not. It kept the test in UpdatePlayerBeingPassedTo. */
+        if (_gameStatePl == ST_GAME_IN_PROGRESS && _gGameplayStyle != GAMEPLAY_XBLA) {
             if (!pl->onScreen)
                 continue;
         }
@@ -341,7 +344,9 @@ void UpdatePlayerBeingPassedTo(TeamGeneralInfo *team) {
         for (i = 0; i <= 10; i++) {
             Sprite *pl = sprTable[i];
 
-            if (!pl->onScreen)
+            /* The Xbox 360 game (0x8218D4E8) does not ask whether he is in the
+             * picture here either; the rest of the path is the same. */
+            if (!pl->onScreen && _gGameplayStyle != GAMEPLAY_XBLA)
                 continue;
             if (pl->sentAway)
                 continue;
@@ -492,6 +497,14 @@ void UpdateAndApplyTeamControls(void) {
 
     /* Fire blocking: wait until both fire buttons released */
     if (_fireBlocked) {
+        if (_gGameplayStyle == GAMEPLAY_XBLA) {
+            /* The Xbox 360 game (0x8218D720) does not wait for the buttons: the block
+             * costs this one frame, whatever is held. */
+            _fireBlocked = 0;
+            _pl1FireCounter = 0;
+            _pl2FireCounter = 0;
+            return;
+        }
         Player1StatusProc();
         if (_pl1Fire)
             return;
@@ -527,7 +540,9 @@ void UpdateAndApplyTeamControls(void) {
      * uses it elsewhere. The Amiga path is unchanged. */
     {
         uint16_t pick;
-        if (_gDosGameplay) {
+        /* The Xbox 360 game counts the PC game's way: its frame counter goes up by
+         * one more after the replay of a goal, and the teams' turns do not shift. */
+        if (_gDosGameplay || _gGameplayStyle == GAMEPLAY_XBLA) {
             _teamSwitchCounter++;
             pick = _teamSwitchCounter;
         } else {

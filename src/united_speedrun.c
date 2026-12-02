@@ -81,7 +81,7 @@ static int32_t current_style(void)
     if (ModApi_CallService("speedrun", "style", "{}", out, sizeof out) != 0)
         return 1;
     return !strncmp(out, "DOS", 3) ? 0 : !strncmp(out, "MOON", 4) ? 2 : !strncmp(out, "AMIGA60", 7) ? 3
-         : !strncmp(out, "XBOX", 4) ? 4 : 1;
+         : !strncmp(out, "XBOX", 4) || !strncmp(out, "XBLA", 4) ? 4 : 1;   /* (XBLA: XBOX's boards to read) */
 }
 
 static void frame_time(char *out, uint32_t cap, int32_t frames, int32_t style)

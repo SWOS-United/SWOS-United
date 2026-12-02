@@ -298,7 +298,7 @@ limit a level score goes to `ModApi_StartShootout`. The match asks the setup for
 clock (GAME LENGTH 10 minutes: half time is five minutes away) and the replays as `goal_replay`
 says (`ModFriendlyRules`); the player's own GAME LENGTH and AUTO REPLAYS are back after the match.
 An arcade second is a real second: the limit is `game_seconds` times the match's frame rate by
-its gameplay style (`ModApi_FrameRate`: Amiga 50, XBOX 60, DOS 70), and the cabinet's TIME is the
+its gameplay style (`ModApi_FrameRate`: Amiga 50, XBLA 60, DOS 70), and the cabinet's TIME is the
 mod's `seconds`. (Until 2026-11-12 it was 50 frames whatever the style: a "45 s" match under DOS
 gameplay lasted 32 s.)
 

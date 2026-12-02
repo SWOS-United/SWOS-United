@@ -29,5 +29,8 @@ gcc -O2 -o "$OUT/make_loader_logos" scripts/make_loader_logos.c -Ithird_party/sw
 "$OUT/make_loader_logos" packaging/intro/swos-united-logo.png bin/grafs_aga/SWOSUNTD.RAW "$OUT/swosuntd.png" \
     168 136 127 155 0 "PRESS () TO START" bin/grafs_aga/CHARSET.RAW 0 1 packaging/intro/fire-button.png 11 31 128
 # (LOGO_OWN_BLACK: the logo's clear ground alone is the background -- its black edge and lines stay black)
+# (the logo's globe on the screen's middle, 168,136 -- the middle of the ball in the menus' picture
+#  behind it: the globe is the whole of the logo, 135x114 here, so the logo's middle is its; the
+#  caption's 10 rows above it put the two's middle 5 rows higher, at 131)
 LOGO_OWN_BLACK=1 "$OUT/make_loader_logos" packaging/intro/openswos-logo.png bin/grafs_aga/POWERED.RAW "$OUT/powered.png" \
-    168 150 200 124 1 "POWERED BY" bin/grafs_aga/CHARSET.RAW
+    168 131 200 124 1 "POWERED BY" bin/grafs_aga/CHARSET.RAW

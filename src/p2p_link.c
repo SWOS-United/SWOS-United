@@ -2120,7 +2120,7 @@ int32_t P2PLink_SelfTest(void)
         Setup theirs;
         int before = _gGameplayStyle;
         setup_local(&theirs);
-        theirs.style = before == GAMEPLAY_XBOX ? GAMEPLAY_AMIGA : GAMEPLAY_XBOX;
+        theirs.style = before == GAMEPLAY_XBLA ? GAMEPLAY_AMIGA : GAMEPLAY_XBLA;
         theirs.gameplay &= (uint8_t)~(P2P_RULE_DOS | P2P_RULE_DOS_VIEW);
         memset(&mismatched, 0, sizeof mismatched); mismatched.sock = -1; mismatched.pingMs = -1;
         mismatched.joinTimeoutMs = 1000;

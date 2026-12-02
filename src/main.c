@@ -214,11 +214,12 @@ static void print_usage(const char *argv0)
         "  --dos-graphics=<on|off>   Render the DOS-version graphics (bin/grafs_dos)\n"
         "                            instead of the Amiga graphics. Default: off.\n"
         "                            PC-only extra; the Amiga look is the default.\n"
-        "  --gameplay=<amiga|dos|xbox|amiga60|moon>  The gameplay style ([gameplay]\n"
+        "  --gameplay=<amiga|dos|xbla|amiga60|moon>  The gameplay style ([gameplay]\n"
         "                            style): the Amiga's (50 Hz), the DOS version's (70 Hz),\n"
         "                            or one of SWOS 2020's: XBOX (60 Hz, the Amiga's ball\n"
         "                            physics, the DOS goalkeepers), AMIGA60 (the Amiga's\n"
         "                            game at 60 Hz) or MOON (the Amiga's, a moon's gravity).\n"
+        "                            XBLA: the Xbox 360 game's own values (in the making).\n"
         "  --dos-gameplay=<on|off>   Use the DOS version's gameplay tuning: a 70 Hz\n"
         "                            game tick (movement scaled 41/64 so it doesn't\n"
         "                            play faster), plus the DOS goalkeeper reach and\n"
@@ -1045,11 +1046,12 @@ int main(int argc, char **argv)
         } else if ((v = match_kv(a, "gameplay")) != NULL) {
             if      (strcmp(v, "amiga") == 0) opts.dos_gameplay = GAMEPLAY_AMIGA;
             else if (strcmp(v, "dos") == 0)   opts.dos_gameplay = GAMEPLAY_DOS;
-            else if (strcmp(v, "xbox") == 0)  opts.dos_gameplay = GAMEPLAY_XBOX;
+            else if (strcmp(v, "xbla") == 0 || strcmp(v, "xbox") == 0)   /* (xbox: its old name) */
+                opts.dos_gameplay = GAMEPLAY_XBLA;
             else if (strcmp(v, "amiga60") == 0) opts.dos_gameplay = GAMEPLAY_AMIGA60;
             else if (strcmp(v, "moon") == 0)  opts.dos_gameplay = GAMEPLAY_MOON;
             else {
-                fprintf(stderr, "Invalid --gameplay value '%s' (expected amiga|dos|xbox|amiga60|moon)\n", v);
+                fprintf(stderr, "Invalid --gameplay value '%s' (expected amiga|dos|xbla|amiga60|moon)\n", v);
                 return 1;
             }
         } else if ((v = match_kv(a, "dos-gameplay")) != NULL) {
@@ -1756,10 +1758,10 @@ int main(int argc, char **argv)
      * something a tester can read off rather than infer from feel. */
     fprintf(stderr, "[gameplay] %s\n", _gGameplayStyle == GAMEPLAY_DOS
             ? "DOS (70fps physics and timers, DOS formations)"
-            : _gGameplayStyle == GAMEPLAY_XBOX
-            ? "XBOX (SWOS 2020's: 60fps, Amiga ball physics, DOS goalkeepers)"
             : _gGameplayStyle == GAMEPLAY_AMIGA60
             ? "AMIGA60 (SWOS 2020's: the Amiga's game at 60fps)"
+            : _gGameplayStyle == GAMEPLAY_XBLA
+            ? "XBLA (the Xbox 360 game's own, frame for frame: 60fps; XBOX's place since 2026-11-30)"
             : _gGameplayStyle == GAMEPLAY_MOON
             ? "MOON (SWOS 2020's Moon Soccer: the Amiga's game, gravity 2560)"
             : "AMIGA (the shipped default)");
@@ -1812,7 +1814,7 @@ int main(int argc, char **argv)
      * answer "which build is this?" on its own. */
     fprintf(stderr, "[build] %s\n", Build_Version());
     {   /* (what SWOS.ini gave, in the log: the lines that say so come before it is open) */
-        static const char *const kStyle[] = { "amiga", "dos", "xbox", "amiga60", "moon" };
+        static const char *const kStyle[] = { "amiga", "dos", "xbla", "amiga60", "moon" };
         fprintf(stderr, "[settings] read: [gameplay] style %s, [graphics] kit_colours %s, [video] screen %d, "
                 "renderer %d (game %d)\n", opts.dos_gameplay >= 0 && opts.dos_gameplay <= 4 ? kStyle[opts.dos_gameplay] : "?",
                 opts.kit_colours ? "extended" : "original", opts.screen, (int)opts.renderer, (int)getpid());

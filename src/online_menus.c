@@ -1083,14 +1083,15 @@ static void hostGameMessageMenu_OnInit(void)
         set_text(HostGameMessageMenu_message3, "");
         set_entry(HostGameMessageMenu_button1, "AMIGA (50FPS)", 1, kLightBrownWithRedFrame);
         set_entry(HostGameMessageMenu_button2, "PC (70FPS)", 1, kLightBrownWithRedFrame);
-        if (Gameplay_Offered(GAMEPLAY_XBOX)) {
-            /* The third, OpenSWOS's own (scripts/import_swos2020_menus.py EXTRA_ENTRIES). */
-            set_entry(HostGameMessageMenu_button3, "XBOX (60FPS)", 1, kLightBrownWithRedFrame);
+        if (Gameplay_Offered(Gameplay_Hosted60())) {
+            /* The third, OpenSWOS's own (scripts/import_swos2020_menus.py EXTRA_ENTRIES): the
+             * 60 fps style a host can ask for. */
+            set_entry(HostGameMessageMenu_button3, "XBLA (60FPS)", 1, kLightBrownWithRedFrame);
             set_visible(HostGameMessageMenu_button3, 1);
             lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1, HostGameMessageMenu_button3);
             lobby_nav(HostGameMessageMenu_button3, -1, -1, HostGameMessageMenu_button2, HostGameMessageMenu_exit);
             lobby_nav(HostGameMessageMenu_exit, -1, -1, HostGameMessageMenu_button3, -1);
-        } else {                        /* (XBOX is not offered: dos_mode.h) */
+        } else {                        /* (no 60 fps style is offered: dos_mode.h) */
             set_visible(HostGameMessageMenu_button3, 0);
             lobby_nav(HostGameMessageMenu_button2, -1, -1, HostGameMessageMenu_button1, HostGameMessageMenu_exit);
             lobby_nav(HostGameMessageMenu_exit, -1, -1, HostGameMessageMenu_button2, -1);
@@ -1122,11 +1123,20 @@ static void hostGameMessageMenu_OnDraw(void)
 }
 
 /* OPEN's question answered: the style, as OPTIONS would set it (saved), then the game. */
+static int32_t s_openMode;          /* (defined with OPEN's game below: what it counts for) */
+
 static void host_in_style(int style)
 {
     extern void GameplayStyle_Set(int style, int persist);
     s_askStyle = 0;
     GameplayStyle_Set(style, 1);
+    /* XBLA's ranking is 8 (SWOS 2020's XBOX ranking, united_matches.c asks and reports it), but
+     * ranked XBLA matches are not open yet: until they are, XBLA hosts a friendly here. A league
+     * or cup leg the site has in ranking 8 does not come through here (Account_ChosenStyle). */
+    if (style == GAMEPLAY_XBLA && s_openMode != LOBBY_MODE_FRIENDLY) {
+        fprintf(stderr, "[mm] XBLA: a friendly -- its ranking is not played for yet\n");
+        s_openMode = LOBBY_MODE_FRIENDLY;
+    }
     fprintf(stderr, "[mm] hosting a %s game\n", Gameplay_StyleName(style));
     MmClient_CreateGame();
     SetExitMenuFlag();
@@ -1158,8 +1168,8 @@ static void hostGameMessageMenu_button2_OnSelect(void)   /* REFUSE */
 
 static void hostGameMessageMenu_button3_OnSelect(void)   /* only for the style question */
 {
-    if (s_askStyle && Gameplay_Offered(GAMEPLAY_XBOX))
-        host_in_style(GAMEPLAY_XBOX);
+    if (s_askStyle && Gameplay_Offered(Gameplay_Hosted60()))
+        host_in_style(Gameplay_Hosted60());
 }
 
 /* ======================================================================
@@ -1615,7 +1625,7 @@ static const struct { int32_t entry; uint16_t sw; } s_switchRows[LOBBY_SWITCH_RO
  * where SWOS 2020 has LIVE CAST URL (no live cast here) -- the host's switches; the same
  * button says CHAT then and brings the chat back. */
 enum { LOBBY_PANE_CHAT, LOBBY_PANE_SWITCHES };
-enum { CHAT_ROWS = 10 };                /* chatMsg00..09: a line is two rows, its name and its text */
+enum { CHAT_ROWS = 12 };                /* chatMsg00..11: a line is two rows, its name and its text */
 static int32_t  s_lobbyPane;
 static int32_t  s_chatScroll;           /* lines back from the newest */
 static uint32_t s_chatSeen;             /* NetplayLobby_ChatSerial when last drawn */
@@ -1643,6 +1653,64 @@ static void lobby_nav(int32_t ordinal, int32_t left, int32_t right, int32_t up, 
 /* What this screen hides, labels and links. Applied on EVERY draw, not once in onInit:
  * coming back from the team list restores the menu from its template -- every entry
  * visible again, the column headers blank -- and there is no onReturn to redo it in. */
+/* The table's colours are the menu's JSON (swos2020/mpGameSetupMenu.json): each cell's own colour,
+ * read once from the menu as loaded -- LOC. and a name, TEAMS and TACTICS with a team, GO not ready;
+ * the header row's five -- and the cell's "state_colors" for the rest (MenuExtras_StateColor):
+ *   LOC. / PLAYERS  "empty" nobody in the row yet, or gone; "own" this player's row
+ *   TEAMS / TACTICS "noteam" no team yet; "other" the other player's row (grey); "empty" as above (grey)
+ *   GO              "ready"; "other" / "otherready" the other player's (grey); "empty" as above (grey)
+ *   START           its own colour when it can be pressed; "inactive" when not (grey)
+ * A state the JSON does not give: as before (the cell's own colour; grey, green). The first player row's
+ * cells (_01) are the rules for both rows. */
+static struct {
+    uint16_t head[5];                   /* LOC., PLAYERS, TEAMS, TACTICS, GO */
+    uint16_t loc[2], player[2], team[2], tactic[2], go[2];
+    uint16_t start;                     /* START when it can be pressed ("inactive": grey) */
+} s_lobbyCol = { { kGray, kGray, kGray, kGray, kGray }, { kPurple, kPurple }, { kPurple, kPurple },
+                 { kLightBrownWithYellowFrame, kLightBrownWithYellowFrame },
+                 { kLightBrownWithYellowFrame, kLightBrownWithYellowFrame }, { kRed, kRed }, kRed };
+
+/* Every other entry the code colours: its colour is the JSON's too (read once with the table's),
+ * and one that cannot be used now -- a rule only the host may change, FRAME DELAY at its limit --
+ * its "inactive" state (grey). */
+static uint16_t s_lobbyBase[MpGameSetupMenu_numEntries];
+
+static void lobby_read_colours(void)
+{
+    static int32_t s_read;
+    static const int32_t head[5] = { MpGameSetupMenu_location_00, MpGameSetupMenu_cPlayers_00,
+        MpGameSetupMenu_teams_00, MpGameSetupMenu_tactics_00, MpGameSetupMenu_go_00 };
+    int32_t i;
+    if (s_read)
+        return;
+    s_read = 1;
+    for (i = 0; i < 5; i++)
+        s_lobbyCol.head[i] = entry_at(head[i])->bgColor;
+    for (i = 0; i < 2; i++) {
+        s_lobbyCol.loc[i]    = entry_at(MpGameSetupMenu_location_01 + i)->bgColor;
+        s_lobbyCol.player[i] = entry_at(MpGameSetupMenu_cPlayers_01 + i)->bgColor;
+        s_lobbyCol.team[i]   = entry_at(MpGameSetupMenu_teams_01 + i)->bgColor;
+        s_lobbyCol.tactic[i] = entry_at(MpGameSetupMenu_tactics_01 + i)->bgColor;
+        s_lobbyCol.go[i]     = entry_at(MpGameSetupMenu_go_01 + i)->bgColor;
+    }
+    s_lobbyCol.start = entry_at(MpGameSetupMenu_start)->bgColor;
+    for (i = 0; i < MpGameSetupMenu_numEntries; i++)
+        s_lobbyBase[i] = entry_at(i)->bgColor;
+}
+
+/* A cell's colour in a state: its "state_colors" entry, else `fallback`. */
+static uint16_t lobby_state_colour(int32_t ordinal, const char *state, uint16_t fallback)
+{
+    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+    return (uint16_t)MenuExtras_StateColor(ordinal, state, fallback);
+}
+
+/* An entry's colour: the JSON's when it can be used, else its "inactive" one. */
+static uint16_t lobby_colour(int32_t ordinal, int32_t active)
+{
+    return active ? s_lobbyBase[ordinal] : lobby_state_colour(ordinal, "inactive", kGray);
+}
+
 static void lobby_layout(void)
 {
     int32_t i;
@@ -1696,7 +1764,7 @@ static void lobby_layout(void)
             set_visible(s_switchRows[i].entry, 1);
             set_visible(s_switchRows[i].entry - 1, 1);
         }
-        for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg09; i++)
+        for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg11; i++)
             lobby_hide(i);
         lobby_hide(MpGameSetupMenu_scrollUp);
         lobby_hide(MpGameSetupMenu_scrollDown);
@@ -1723,7 +1791,7 @@ static void lobby_layout(void)
             lobby_hide(s_switchRows[i].entry);
             lobby_hide(s_switchRows[i].entry - 1);      /* (its label, just before it) */
         }
-        for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg09; i++)
+        for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg11; i++)
             set_visible(i, 1);
         set_visible(MpGameSetupMenu_scrollUp, 1);
         set_visible(MpGameSetupMenu_scrollDown, 1);
@@ -1740,27 +1808,28 @@ static void lobby_layout(void)
     lobby_hide(MpGameSetupMenu_teamDB1Label);
     lobby_hide(MpGameSetupMenu_teamDB1);
     lobby_hide(MpGameSetupMenu_matchInfo);
-    set_entry(MpGameSetupMenu_chatLabel, s_lobbyPane == LOBBY_PANE_CHAT ? "CHAT" : "SWITCHES", 0, kGreen);
-    entry_at(MpGameSetupMenu_chatLabel)->dwWidth = 69;      /* (the .mnu's runs under the button) */
+    set_entry(MpGameSetupMenu_chatLabel, s_lobbyPane == LOBBY_PANE_CHAT ? "CHAT" : "SWITCHES", 0,
+              s_lobbyBase[MpGameSetupMenu_chatLabel]);
+    /* (CHAT's width, 69 so it does not run under the button beside it, is the menu's JSON) */
     /* The arrows: SWOS 2020 draws its own; here, small boxes with the direction in them. */
     entry_at(MpGameSetupMenu_scrollUp)->background = ENTRY_FRAME_AND_BACK_COLOR;
     entry_at(MpGameSetupMenu_scrollDown)->background = ENTRY_FRAME_AND_BACK_COLOR;
     set_entry(MpGameSetupMenu_scrollUp, "+", 1, kRed);
     set_entry(MpGameSetupMenu_scrollDown, "-", 1, kRed);
     set_entry(MpGameSetupMenu_liveCastUrlBtn, s_lobbyPane == LOBBY_PANE_CHAT ? "SWITCHES" : "CHAT", 1,
-              kLightBlue);
+              s_lobbyBase[MpGameSetupMenu_liveCastUrlBtn]);
 #if SWOS_LOBBY_CHAT_DYNAMIC_FONT
     set_text(MpGameSetupMenu_inputChatMsg, "");     /* (drawn in the chat font: OnlineMenus_DrawOverlay) */
 #else
     set_text(MpGameSetupMenu_inputChatMsg, s_chatInput);
 #endif
 
-    set_entry(MpGameSetupMenu_cPlayers_00, "PLAYERS", 0, kGray);
-    set_entry(MpGameSetupMenu_teams_00,    "TEAMS",   0, kGray);
-    set_entry(MpGameSetupMenu_tactics_00,  "TACTICS", 0, kGray);
-    set_entry(MpGameSetupMenu_go_00,       "GO",      0, kGray);
+    set_entry(MpGameSetupMenu_cPlayers_00, "PLAYERS", 0, s_lobbyCol.head[1]);
+    set_entry(MpGameSetupMenu_teams_00,    "TEAMS",   0, s_lobbyCol.head[2]);
+    set_entry(MpGameSetupMenu_tactics_00,  "TACTICS", 0, s_lobbyCol.head[3]);
+    set_entry(MpGameSetupMenu_go_00,       "GO",      0, s_lobbyCol.head[4]);
     set_text(MpGameSetupMenu_latencyLabel, "LATENCY:");
-    set_entry(MpGameSetupMenu_gameStyle1, "", 0, kGray);        /* the link already made both agree */
+    set_entry(MpGameSetupMenu_gameStyle1, "", 0, s_lobbyBase[MpGameSetupMenu_gameStyle1]);   /* the link already made both agree */
 }
 
 /* ---- the chat ---- */
@@ -1768,7 +1837,7 @@ static void lobby_layout(void)
 enum { kWhiteText2 = 2, kGreenText = 14, kYellowText = 15, kLeftAligned = 1 << 15 };
 
 #if SWOS_LOBBY_CHAT_DYNAMIC_FONT
-/* The chat's rows (chatMsg00..09) and its field (inputChatMsg) keep their boxes but draw no
+/* The chat's rows (chatMsg00..11) and its field (inputChatMsg) keep their boxes but draw no
  * text of the game's font: lobby_chat_overlay draws the lines over them in the chat font --
  * small letters, accents, sharp at the window's size (chat_font.h). */
 static void chat_draw(void)
@@ -1782,7 +1851,7 @@ static void chat_draw(void)
     }
     if (s_chatScroll > NetplayLobby_ChatCount() - 1)
         s_chatScroll = NetplayLobby_ChatCount() > 1 ? NetplayLobby_ChatCount() - 1 : 0;
-    for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg09; i++)
+    for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg11; i++)
         entry_at(i)->fg = (uintptr_t)"";
 }
 
@@ -1807,7 +1876,7 @@ void OnlineMenus_DrawOverlay(void)
 {
     if (!Gfx_InFrame() || !lobby_on_screen() || s_lobbyPane != LOBBY_PANE_CHAT)
         return;
-    const MenuEntry *top = entry_at(MpGameSetupMenu_chatMsg00), *bot = entry_at(MpGameSetupMenu_chatMsg09);
+    const MenuEntry *top = entry_at(MpGameSetupMenu_chatMsg00), *bot = entry_at(MpGameSetupMenu_chatMsg11);
     const MenuEntry *field = entry_at(MpGameSetupMenu_inputChatMsg);
     float px, py, pw, ph;
     Gfx_PictureRect(&px, &py, &pw, &ph);
@@ -2066,9 +2135,11 @@ static __attribute__((unused)) int32_t lobby_on_screen(void)
 
 static void mpGameSetupMenu_OnInit(void)
 {
+    const int32_t fake = NetplayLobby_Fake();   /* (SWOS_LOBBY_FAKE: a made-up lobby, the menu editor's) */
+    lobby_read_colours();               /* (before lobby_layout paints over them) */
     Platform_SetFrameHook(lobby_frame_hook);
     NetplayLobby_SetKitsHook(my_kits);
-    s_lobbyPane  = LOBBY_PANE_CHAT;
+    s_lobbyPane  = fake && strstr(getenv("SWOS_LOBBY_FAKE"), "switches") ? LOBBY_PANE_SWITCHES : LOBBY_PANE_CHAT;
     s_chatScroll = 0;
     lobby_layout();
 
@@ -2136,9 +2207,9 @@ static void mpGameSetupMenu_OnDraw(void)
         set_visible(MpGameSetupMenu_rankedMode1Label, matchText != NULL);
         set_visible(MpGameSetupMenu_rankedModeOption1, matchText != NULL && rules->mode == LOBBY_MODE_LEAGUE);
         if (matchText) {
-            set_entry(MpGameSetupMenu_matchInfo, matchText, 0, 0);
-            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT MATCH", host && open,
-                      host && open ? kLightBlue : kGray);
+            set_entry(MpGameSetupMenu_matchInfo, matchText, 0, s_lobbyBase[MpGameSetupMenu_matchInfo]);
+            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT", host && open,
+                      lobby_colour(MpGameSetupMenu_rankedModeOption1, host && open));
         }
     }
     set_text(MpGameSetupMenu_header, s_lobbyHeader);
@@ -2146,7 +2217,7 @@ static void mpGameSetupMenu_OnDraw(void)
              FORK_HOOK(styleName) && online_menus_fork()->styleName(_gGameplayStyle)
                  ? online_menus_fork()->styleName(_gGameplayStyle)
              : _gGameplayStyle == GAMEPLAY_DOS ? "PC (70FPS)"
-             : _gGameplayStyle == GAMEPLAY_XBOX ? "XBOX (60FPS)"
+             : _gGameplayStyle == GAMEPLAY_XBLA ? "XBLA (60FPS)"
              : _gGameplayStyle == GAMEPLAY_AMIGA60 ? "AMIGA (60FPS)"     /* (SWOS 2020's names) */
              : _gGameplayStyle == GAMEPLAY_MOON ? "MOON SOCCER" : "AMIGA (50FPS)");
     set_text(MpGameSetupMenu_gameStyle, s_lobbyStyle);
@@ -2156,7 +2227,9 @@ static void mpGameSetupMenu_OnDraw(void)
     set_text(MpGameSetupMenu_connectionStatus, s_lobbyConn);
     if (FORK_HOOK(lobbyStatus))
         online_menus_fork()->lobbyStatus((int32_t)st);
-    if (P2PLink_PingMs() >= 0)
+    if (NetplayLobby_FakePingMs() >= 0)         /* (SWOS_LOBBY_FAKE: the made-up lobby's) */
+        snprintf(s_lobbyPing, sizeof s_lobbyPing, "%dMS", NetplayLobby_FakePingMs());
+    else if (P2PLink_PingMs() >= 0)
         snprintf(s_lobbyPing, sizeof s_lobbyPing, "%dMS", P2PLink_PingMs());
     else
         snprintf(s_lobbyPing, sizeof s_lobbyPing, "...");
@@ -2171,41 +2244,41 @@ static void mpGameSetupMenu_OnDraw(void)
             snprintf(s_rowName[row], sizeof s_rowName[row], "%s", p->name);
         else
             snprintf(s_rowName[row], sizeof s_rowName[row], "WAITING...");
-        set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName[row], 0, kPurple);
+        set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName[row], 0, s_lobbyCol.player[0]);
 
         if (p->hasTeam)
             snprintf(s_rowTeam[row], sizeof s_rowTeam[row], "%.17s", (char *)p->team.team.teamName);
         else
             snprintf(s_rowTeam[row], sizeof s_rowTeam[row], "%s", mine ? "SELECT TEAM" : "-");
         set_entry(MpGameSetupMenu_teams_01 + row, s_rowTeam[row], canEdit,
-                  canEdit ? kLightBrownWithYellowFrame : kGray);
+                  canEdit ? s_lobbyCol.team[0] : kGray);
 
         set_entry(MpGameSetupMenu_tactics_01 + row,
                   tactic_name(p, s_rowTactic[row], sizeof s_rowTactic[row]),
-                  canEdit && p->hasTeam, canEdit && p->hasTeam ? kLightBrownWithYellowFrame : kGray);
+                  canEdit && p->hasTeam, canEdit && p->hasTeam ? s_lobbyCol.tactic[0] : kGray);
 
         set_entry(MpGameSetupMenu_go_01 + row, p->ready ? "READY" : "-",
-                  canEdit && p->hasTeam, p->ready ? kGreen : (canEdit && p->hasTeam ? kRed : kGray));
+                  canEdit && p->hasTeam, p->ready ? kGreen : (canEdit && p->hasTeam ? s_lobbyCol.go[0] : kGray));
         if (FORK_HOOK(lobbyRow))
             online_menus_fork()->lobbyRow(row, p, canEdit);
     }
 
     /* The rules: the host's to change, everyone's to read. */
     if (Account_CupLocked())                    /* (a group match: no cup, and no choosing one) */
-        set_entry(MpGameSetupMenu_legOpt1, "OFF", 0, kGray);
+        set_entry(MpGameSetupMenu_legOpt1, "OFF", 0, lobby_colour(MpGameSetupMenu_legOpt1, 0));
     else
-        set_entry(MpGameSetupMenu_legOpt1, legs_name(rules), host && open, host && open ? kLightBlue : kGray);
+        set_entry(MpGameSetupMenu_legOpt1, legs_name(rules), host && open, lobby_colour(MpGameSetupMenu_legOpt1, host && open));
     set_entry(MpGameSetupMenu_etPen1, tie_name(rules), host && open && rules->legs > 0,
-              host && open && rules->legs > 0 ? kLightBlue : kGray);
+              lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0));
     set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), host && open,
-              host && open ? kLightBlue : kGray);
+              lobby_colour(MpGameSetupMenu_gameLength1, host && open));
     set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), host && open,
-              host && open ? kLightBlue : kGray);
+              lobby_colour(MpGameSetupMenu_pitchType1, host && open));
     snprintf(s_ruleMin, sizeof s_ruleMin, "%u", (unsigned)rules->minSubs);
     snprintf(s_ruleMax, sizeof s_ruleMax, "%u", (unsigned)rules->maxSubs);
     set_entry(MpGameSetupMenu_minSubs1, s_ruleMin, host && open && rules->maxSubs > 0,
-              host && open && rules->maxSubs > 0 ? kLightBlue : kGray);
-    set_entry(MpGameSetupMenu_maxSubs1, s_ruleMax, host && open, host && open ? kLightBlue : kGray);
+              lobby_colour(MpGameSetupMenu_minSubs1, host && open && rules->maxSubs > 0));
+    set_entry(MpGameSetupMenu_maxSubs1, s_ruleMax, host && open, lobby_colour(MpGameSetupMenu_maxSubs1, host && open));
     {
         int32_t delay;
         NetplayLobby_Peer(NULL, 0, NULL, NULL, &delay, NULL);
@@ -2215,23 +2288,24 @@ static void mpGameSetupMenu_OnDraw(void)
         else
             snprintf(s_ruleDelay, sizeof s_ruleDelay, "AUTO (%d)", delay);
         set_entry(MpGameSetupMenu_ggpoFrameDelay_, s_ruleDelay, open && players[me - 1]->extraDelay > 0,
-                  kLightBlue);
+                  s_lobbyBase[MpGameSetupMenu_ggpoFrameDelay_]);
         set_entry(MpGameSetupMenu_ggpoFrameDelayDec, "-", open && players[me - 1]->extraDelay > 0,
-                  open && players[me - 1]->extraDelay > 0 ? kLightBlue : kGray);
+                  lobby_colour(MpGameSetupMenu_ggpoFrameDelayDec, open && players[me - 1]->extraDelay > 0));
         set_entry(MpGameSetupMenu_ggpoFrameDelayInc, "+",
                   open && players[me - 1]->extraDelay < LOBBY_EXTRA_DELAY_MAX,
-                  open && players[me - 1]->extraDelay < LOBBY_EXTRA_DELAY_MAX ? kLightBlue : kGray);
+                  lobby_colour(MpGameSetupMenu_ggpoFrameDelayInc, open && players[me - 1]->extraDelay < LOBBY_EXTRA_DELAY_MAX));
     }
 
     /* The host's switches: the host's to change, the joiner's to see -- both play by
      * the host's. */
     for (row = 0; row < LOBBY_SWITCH_ROWS; row++)
         set_entry(s_switchRows[row].entry, (rules->switches & s_switchRows[row].sw) ? "ON" : "OFF",
-                  host && open, host && open ? kLightBlue : kGray);
+                  host && open, lobby_colour(s_switchRows[row].entry, host && open));
 
     if (host) {
         int32_t can = lobby_can_start();
-        set_entry(MpGameSetupMenu_start, "START", can, can ? kRed : kGray);
+        set_entry(MpGameSetupMenu_start, "START", can,
+                  can ? s_lobbyCol.start : lobby_state_colour(MpGameSetupMenu_start, "inactive", kGray));
     } else {
         set_visible(MpGameSetupMenu_start, 0);
     }
@@ -2542,8 +2616,8 @@ static void lineup_screen(int32_t uniformFirst)
  * agree ... otherwise, cancel and leave lobby". Only a warning: nothing is refused. */
 static void customTacticsWarningMenu_OnInit(void)
 {
-    set_text(CustomTacticsWarningMenu_header, _gGameplayStyle == GAMEPLAY_XBOX
-             ? "WARNING FOR RANKED MATCH XBOX" : "WARNING FOR RANKED MATCH AMIGA");
+    set_text(CustomTacticsWarningMenu_header, _gGameplayStyle == GAMEPLAY_XBLA
+             ? "WARNING FOR RANKED MATCH XBLA" : "WARNING FOR RANKED MATCH AMIGA");
 }
 
 /* The lobby is not drawn while this is up and its OnDraw is what keeps the link going. */
@@ -2945,7 +3019,6 @@ static void tell_service(int32_t completed)
 {
     extern uint16_t _statsTeam1Goals, _statsTeam2Goals, _team1PenaltyGoals, _team2PenaltyGoals;
     extern ScorerInfo _team1Scorers[], _team2Scorers[];
-    extern int _gDosGameplay;
     const LobbyRules *rules = NetplayLobby_Rules();
     const int32_t me = NetplayLobby_LocalPlayer();
     const LobbyPlayer *other = NetplayLobby_Player(3 - me);
@@ -2964,7 +3037,7 @@ static void tell_service(int32_t completed)
     r.legId     = rules->legId;
     r.host      = me == 1;
     r.completed = completed;
-    r.dosStyle  = _gDosGameplay != 0;
+    r.style     = _gGameplayStyle;
     memcpy(r.mine, goals[me - 1], sizeof r.mine);       /* (player 1 is the top team, team 1) */
     memcpy(r.theirs, goals[2 - me], sizeof r.theirs);
     snprintf(r.opponent, sizeof r.opponent, "%s", other ? other->name : "");
@@ -3066,7 +3139,7 @@ static void matchMaking_openGame_onSelect(void)
     if (Account_Has(ACCOUNT_HAS_RANKED) && Account_ChosenStyle() >= 0) {
         extern void GameplayStyle_Set(int dos, int persist);
         GameplayStyle_Set(Account_ChosenStyle(), 1);
-        fprintf(stderr, "[mm] hosting a %s game (the match's)\n", Account_ChosenStyle() ? "DOS" : "AMIGA");
+        fprintf(stderr, "[mm] hosting a %s game (the match's)\n", Gameplay_StyleName(Account_ChosenStyle()));
         MmClient_CreateGame();
         return;
     }

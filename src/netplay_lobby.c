@@ -1021,6 +1021,110 @@ void NetplayLobby_End(void)
     s_lobby.state = LOBBY_CLOSED;
 }
 
+/* SWOS_LOBBY_FAKE=<scene>: the lobby as it looks in that scene, with no link -- for a picture of
+ * the menu (the menu editor's, as SWOS_MM_FAKE is MATCH MAKING's). Nothing is sent or read: Poll
+ * leaves it as it is. The scenes, the host's view unless the name says otherwise:
+ *   alone      no other player yet              arrived    both here, no teams
+ *   choosing   the other is choosing a team     arranging  ... arranging their team
+ *   teams      both teams, nobody ready         oneready   this player ready
+ *   bothready  both ready: START                client     the joiner's view, the host ready
+ *   starting   the start being agreed           left       the other player left
+ *   lost       the connection lost              reconnect  after a match, finding them again
+ *   refused    the other's team not a database team
+ *   unknown    the server does not know this player's team
+ *   ranked     a ranked match, both teams       league     a league / cup match, both teams
+ *   highping   both teams, a round trip of 999 ms (the widest LATENCY)
+ *   switches   both teams, the SWITCHES pane    switchesclient  ... the joiner's (greyed)
+ * LATENCY shows SWOS_LOBBY_FAKE_PING ms, else 16 (999 in highping). */
+static int32_t s_fake, s_fakePing = -1;
+
+int32_t NetplayLobby_FakePingMs(void)
+{
+    return s_fake && s_lobby.state != LOBBY_FAILED ? s_fakePing : -1;
+}
+
+static void fake_team(LobbyPlayer *p, const char *name)
+{
+    p->hasTeam = 1;
+    snprintf((char *)p->team.team.teamName, sizeof p->team.team.teamName, "%s", name);
+}
+
+int32_t NetplayLobby_Fake(void)
+{
+    static const char *const kScenes[] = { "alone", "arrived", "choosing", "arranging", "teams",
+        "oneready", "bothready", "client", "starting", "left", "lost", "reconnect", "refused",
+        "unknown", "ranked", "league", "highping", "switches", "switchesclient" };
+    const char *v = getenv("SWOS_LOBBY_FAKE");
+    LobbyPlayer *host, *guest;
+    uint32_t i;
+    char line[64];
+
+    if (!v || s_lobby.state != LOBBY_CLOSED)
+        return s_fake && s_lobby.state != LOBBY_CLOSED;
+    for (i = 0; i < sizeof kScenes / sizeof kScenes[0] && strcmp(v, kScenes[i]); i++)
+        ;
+    if (i == sizeof kScenes / sizeof kScenes[0])
+        return 0;
+    NetplayLobby_Begin(1, "REDHAIR");
+    s_fake = 1;
+    s_lobby.delay = 1;
+    s_fakePing = getenv("SWOS_LOBBY_FAKE_PING") ? atoi(getenv("SWOS_LOBBY_FAKE_PING"))
+               : !strcmp(v, "highping") ? 999 : 16;
+    host = &s_lobby.players[0];
+    guest = &s_lobby.players[1];
+    fprintf(stderr, "[lobby] SWOS_LOBBY_FAKE=%s: a made-up lobby, nothing is sent\n", v);
+    if (!strcmp(v, "alone"))
+        return 1;
+
+    guest->known = 1;
+    snprintf(guest->name, sizeof guest->name, "%s", "ONLYAMIGA");
+    snprintf(line, sizeof line, "%s CONNECTED", guest->name);
+    chat_add(LOBBY_CHAT_BOT, line);
+    chat_add(LOBBY_CHAT_BOT, "SRN OF REDHAIR : 1002");
+    chat_add(LOBBY_CHAT_BOT, "SRN OF ONLYAMIGA : 1000");
+    chat_add(LOBBY_CHAT_THEM, "HI, GOOD LUCK");
+    chat_add(LOBBY_CHAT_ME, "YOU TOO");
+    if (!strcmp(v, "arrived"))
+        return 1;
+
+    fake_team(host, "BAYERN MUNCHEN");
+    if (!strcmp(v, "choosing") || !strcmp(v, "arranging")) {
+        guest->activity = !strcmp(v, "choosing") ? LOBBY_ACTIVITY_CHOOSING_TEAM : LOBBY_ACTIVITY_ARRANGING_TEAM;
+        return 1;
+    }
+    fake_team(guest, "BORUSSIA DORTMUND");
+    if (!strcmp(v, "refused")) {
+        guest->refused = 1;
+        guest->hasTeam = 0;
+    } else if (!strcmp(v, "unknown")) {
+        host->verified = LOBBY_TEAM_REFUSED_UNKNOWN;
+    } else if (!strcmp(v, "oneready")) {
+        host->ready = 1;
+    } else if (!strcmp(v, "bothready") || !strcmp(v, "starting")) {
+        host->ready = guest->ready = 1;
+        if (!strcmp(v, "starting")) {
+            s_lobby.state = LOBBY_STARTING;
+            set_notice("STARTING");
+        }
+    } else if (!strcmp(v, "client") || !strcmp(v, "switchesclient")) {
+        /* The joiner's lobby: player 2's, with the host's rules as the host made them. */
+        LobbyRules r = s_lobby.rules;
+        s_lobby.me = 2;
+        guest->known = 1;
+        host->ready = 1;
+        snprintf(host->name, sizeof host->name, "%s", "ONLYAMIGA");
+        snprintf(guest->name, sizeof guest->name, "%s", "REDHAIR");
+        s_lobby.rules = r;
+    } else if (!strcmp(v, "left") || !strcmp(v, "lost")) {
+        fail_with(!strcmp(v, "left") ? "THE OTHER PLAYER LEFT" : "LOST THE CONNECTION");
+    } else if (!strcmp(v, "reconnect")) {
+        s_lobby.state = LOBBY_RECONNECTING;
+    } else if (!strcmp(v, "ranked") || !strcmp(v, "league")) {
+        s_lobby.rules.mode = !strcmp(v, "ranked") ? LOBBY_MODE_RANKED : LOBBY_MODE_LEAGUE;
+    }
+    return 1;
+}
+
 /* An online session is open: from here until NetplayLobby_End everything that goes
  * into a match -- the squads, who may be picked -- is the online match's
  * (test_rules.c: the testers' rule is off for all of it, not only the frames). */
@@ -1078,6 +1182,8 @@ void NetplayLobby_Poll(void)
 {
     LobbyState st = s_lobby.state;
 
+    if (s_fake)                         /* (SWOS_LOBBY_FAKE: a picture, no link) */
+        return;
     if (st == LOBBY_CLOSED || st == LOBBY_FAILED || st == LOBBY_KICKOFF)
         return;
     P2PLink_Poll();
@@ -1620,6 +1726,9 @@ static void team_check(void)
 int32_t NetplayLobby_CanStart(void)
 {
     const LobbyPlayer *host = &s_lobby.players[0], *joiner = &s_lobby.players[1];
+    if (s_fake)                         /* (SWOS_LOBBY_FAKE: no link to wait for -- both ready is enough) */
+        return s_lobby.me == 1 && s_lobby.state == LOBBY_OPEN && host->hasTeam && host->ready &&
+               joiner->known && joiner->hasTeam && joiner->ready;
     return s_lobby.me == 1 && s_lobby.state == LOBBY_OPEN &&
            !team_blocks(host) && !team_blocks(joiner) &&     /* the server has vouched for both, or is not there */
            !NetplayLobby_LegBlocked(&host->team) && !NetplayLobby_LegBlocked(&joiner->team) &&
@@ -1768,6 +1877,8 @@ int32_t            NetplayLobby_LegBlocked(const TeamFileEx *team) { (void)team;
 void               NetplayLobby_Begin(int32_t localPlayer, const char *localName) { (void)localPlayer; (void)localName; }
 void               NetplayLobby_Poll(void) {}
 void               NetplayLobby_End(void) {}
+int32_t            NetplayLobby_Fake(void) { return 0; }
+int32_t            NetplayLobby_FakePingMs(void) { return -1; }
 int32_t            NetplayLobby_Rematch(const char *notice) { (void)notice; return 1; }
 LobbyState         NetplayLobby_State(void) { return LOBBY_CLOSED; }
 int32_t            NetplayLobby_LocalPlayer(void) { return 0; }

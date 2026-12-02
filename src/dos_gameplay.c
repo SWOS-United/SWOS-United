@@ -2,8 +2,10 @@
  * dos_gameplay.c — apply the gameplay style's tuning: the Amiga (50 FPS), the DOS
  * (70 FPS), or one of SWOS 2020's: XBOX (60 FPS: the Amiga's ball, the DOS keepers),
  * AMIGA60 (the Amiga's game at 60 FPS) and MOON (the Amiga's with a moon's gravity).
+ * XBLA (in the making) is the Xbox 360 game's own values: XBOX with what that game has
+ * differently.
  * See dos_gameplay.h / docs/DOS_GAMEPLAY.md (section 9: XBOX; 10: AMIGA60, MOON and the
- * stronger keepers). With the AMIGA style the Amiga values (== the globals' defaults)
+ * stronger keepers; 11: XBLA). With the AMIGA style the Amiga values (== the globals' defaults)
  * are written.
  */
 #include "dos_gameplay.h"
@@ -26,6 +28,8 @@ extern uint16_t _kBallGroundConstant[1];      /* Amiga 16 / DOS 13 — ground fr
 extern uint16_t _kBallAirConstant[1];         /* Amiga 10 / DOS 4  — air friction (z>0) */
 extern uint32_t _kGravityConstant[1];         /* Amiga 4608 / DOS 3291 — z-velocity decr */
 extern uint16_t _kPitchBallSpeedInfluence[7]; /* first 3 entries differ DOS vs Amiga */
+extern uint16_t _kPlayerGroundConstant[1];    /* 96; XBLA 80 -- a slide's speed loss a frame */
+extern uint16_t _kPlayerAirConstant[1];       /* 72; XBLA 60 -- a header's or dive's */
 
 /* ---- Match clock — GS_54_49. WIRED: game_state.c:UpdateTime reads this for the
  * per-in-game-second accumulator reload, which sets the whole match-clock cadence. */
@@ -172,37 +176,41 @@ int _gDosKeepers = 0;
 
 const char *Gameplay_StyleName(int style)
 {
-    return style == GAMEPLAY_DOS ? "DOS" : style == GAMEPLAY_XBOX ? "XBOX"
+    return style == GAMEPLAY_DOS ? "DOS" : style == GAMEPLAY_XBLA ? "XBLA"
          : style == GAMEPLAY_AMIGA60 ? "AMIGA60" : style == GAMEPLAY_MOON ? "MOON" : "AMIGA";
 }
 
 /* The one place the style changes: the three flags together, and the OPTIONS row's
  * mirror. The constants follow with ApplyGameStyle (the callers' business: at kick-off
- * it runs anyway). The Amiga build has no 60 Hz tick, so XBOX and AMIGA60 are SDL's. */
+ * it runs anyway). The Amiga build has no 60 Hz tick, so XBOX, AMIGA60 and XBLA are SDL's. */
 void Gameplay_SetStyle(int style)
 {
 #ifndef SWOS_SDL_BUILD
-    if (style == GAMEPLAY_XBOX || style == GAMEPLAY_AMIGA60)
+    if (Gameplay_At60(style))
         style = GAMEPLAY_AMIGA;
 #endif
     if (style < 0 || style >= GAMEPLAY_STYLES)
         style = GAMEPLAY_AMIGA;
     _gGameplayStyle = style;
     _gDosGameplay = style == GAMEPLAY_DOS;
-    _gDosKeepers = style == GAMEPLAY_DOS || style == GAMEPLAY_XBOX;
+    _gDosKeepers = style == GAMEPLAY_DOS || style == GAMEPLAY_XBLA;
     _gameplayStyleOption = (uint16_t)style;
 }
 
 int DosGameplay_TargetFps(void)
 {
     return _gGameplayStyle == GAMEPLAY_DOS ? 70
-         : _gGameplayStyle == GAMEPLAY_XBOX || _gGameplayStyle == GAMEPLAY_AMIGA60 ? 60 : 50;
+         : Gameplay_At60(_gGameplayStyle) ? 60 : 50;
 }
 
 void ApplyGameStyle(void)
 {
     const int style = _gGameplayStyle;
     const int dos = style == GAMEPLAY_DOS;
+    /* XBLA is the Xbox 360 game's own tuning (SWOS2007.exe, docs/DOS_GAMEPLAY.md section
+     * 11): the DOS release's code and data at 60 frames a second, with the Amiga's physics
+     * scaled by 50/60 a frame. It takes XBOX's value wherever it is not named. */
+    const int xbla = style == GAMEPLAY_XBLA;
     int i;
     /* A constant's value in each style: the Amiga's, the DOS release's, XBOX's. XBOX is
      * SWOS 2020's style 4 (src/options.cpp setGameStyleVariables): its timers are the
@@ -210,8 +218,10 @@ void ApplyGameStyle(void)
      * -- the reloads the replay rig found after it, below -- the same x1.2 is ours.
      * AMIGA60 (its style 3) is XBOX with the Amiga's keepers, so it takes XBOX's 60 fps
      * values; MOON (its style 2) is the Amiga's but for its gravity and its keepers' save
-     * distance -- every other value of either is written as XBOX's or the Amiga's. */
-    const int at60 = style == GAMEPLAY_XBOX || style == GAMEPLAY_AMIGA60;
+     * distance -- every other value of either is written as XBOX's or the Amiga's.
+     * XBLA starts as XBOX: every value the Xbox 360 game has differently is written out
+     * below, by `xbla`. */
+    const int at60 = Gameplay_At60(style);
 #define BY_STYLE(amiga, dosv, xbox) (style == GAMEPLAY_DOS ? (dosv) : at60 ? (xbox) : (amiga))
 
     /* --- Formations ---
@@ -219,8 +229,10 @@ void ApplyGameStyle(void)
      * 3-4-3 is the pristine Amiga one), and the replay corpus says those rows
      * are part of what --dos-gameplay means: three recordings roughly quadruple
      * their `sprites` depth with the DOS set in. docs/TESTS.md has the
-     * measurement and docs/TACTICS_POSITION_VALUE.md the byte-level diff. */
-    TacticsData_SelectRelease(dos);
+     * measurement and docs/TACTICS_POSITION_VALUE.md the byte-level diff.
+     * XBLA: the DOS set too -- 4-4-2, 4-3-3 and Sweep in the Xbox 360 binary are the
+     * DOS rows byte for byte. */
+    TacticsData_SelectRelease(dos || xbla);
 
     /* --- Goalkeeper --- */
     /* (AMIGA60: the Amiga's 24; MOON: 16, as SWOS 2020's style 2.) */
@@ -228,7 +240,9 @@ void ApplyGameStyle(void)
                             : BY_STYLE(24, 16, 16);
     /* DOS reacts at shorter range: the whole reach table shifts down by 0x8000. XBOX's
      * starts two steps above the DOS one, 0x40000..0x78000 ("XBOX GK Values"); AMIGA60's
-     * one step above the Amiga's, 0x38000..0x70000.
+     * one step above the Amiga's, 0x38000..0x70000. XBLA's is the DOS table, 0x28000..
+     * 0x60000 (the Xbox 360 binary's, read back in a match; SWOS 2020's "XBOX GK Values"
+     * are not in it).
      *
      * The stronger_goalkeeper_ai tweak (SWOS 2020's --stronger-goalkeeper-ai, include/
      * tweaks.h): in the styles with the Amiga's keepers -- AMIGA, MOON, AMIGA60 -- the
@@ -242,6 +256,7 @@ void ApplyGameStyle(void)
         for (i = 0; i < 8; i++) {
             const uint32_t amiga = (uint32_t)(0x30000 + i * 0x8000);
             _kGoalkeeperDiveDeltas[i] = (style == GAMEPLAY_AMIGA60 ? amiga + 0x8000u
+                                         : xbla ? amiga - 0x8000u
                                          : BY_STYLE(amiga, amiga - 0x8000u, amiga + 0x10000u)) - stronger;
         }
 #ifdef SWOS_SDL_BUILD
@@ -254,17 +269,30 @@ void ApplyGameStyle(void)
     _gsKeeperLooseBallMinDeltaZ = style == GAMEPLAY_AMIGA60 ? -0x8000 : BY_STYLE(-0x8000, -0x8000, 0x8000);
 
     /* --- Ball physics (existing k-globals) --- */
-    _kBallGroundConstant[0] = dos ? 13u : 16u;
-    _kBallAirConstant[0]    = dos ? 4u  : 10u;
+    /* XBLA: the Amiga's 16 and 10 x50/60 a frame, whole (13, 8) -- the Xbox 360 game
+     * scales its friction with its frame rate, SWOS 2020's style 4 (XBOX) does not. */
+    _kBallGroundConstant[0] = dos || xbla ? 13u : 16u;
+    _kBallAirConstant[0]    = dos ? 4u : xbla ? 8u : 10u;
     /* XBOX and AMIGA60: the Amiga's ball at 60 frames a second -- its gravity per frame
      * x50/60. MOON: 2560, SWOS 2020's moon (the ball stays up ~1.8 times as long). */
     _kGravityConstant[0]    = style == GAMEPLAY_MOON ? 2560u : BY_STYLE(4608u, 3291u, 3840u);
-    /* Only the first 3 entries of kPitchBallSpeedInfluence differ between styles
-     * (stored as uint16 holding signed values, read back as int16). */
-    _kPitchBallSpeedInfluence[0] = (uint16_t)(int16_t)(dos ? -3 : -2);
-    _kPitchBallSpeedInfluence[1] = dos ? 4u : 2u;
-    _kPitchBallSpeedInfluence[2] = dos ? 1u : 3u;
-    /* [3..6] = 0,0,-1,-1 in both styles (left at their defaults). */
+    /* kPitchBallSpeedInfluence (stored as uint16 holding signed values, read back as
+     * int16): the two releases differ in the first 3 entries only, [3..6] = 0,0,-1,-1.
+     * XBLA: the Amiga's seven x50/60, whole -- -1,1,2 and 0,0,0,0. Every entry is written
+     * in every style, so nothing of one style is left standing in the next. */
+    _kPitchBallSpeedInfluence[0] = (uint16_t)(int16_t)(dos ? -3 : xbla ? -1 : -2);
+    _kPitchBallSpeedInfluence[1] = dos ? 4u : xbla ? 1u : 2u;
+    _kPitchBallSpeedInfluence[2] = dos ? 1u : xbla ? 2u : 3u;
+    _kPitchBallSpeedInfluence[3] = 0u;
+    _kPitchBallSpeedInfluence[4] = 0u;
+    _kPitchBallSpeedInfluence[5] = (uint16_t)(int16_t)(xbla ? 0 : -1);
+    _kPitchBallSpeedInfluence[6] = (uint16_t)(int16_t)(xbla ? 0 : -1);
+
+    /* --- Player physics ---
+     * What a sliding tackle and a header or dive lose of their speed a frame: 96 and 72
+     * in both releases. XBLA: x50/60, 80 and 60. */
+    _kPlayerGroundConstant[0] = xbla ? 80u : 96u;
+    _kPlayerAirConstant[0]    = xbla ? 60u : 72u;
 
     /* --- Match clock + GS_* stoppage timers --- */
     _gsFramesPerGameSecond = BY_STYLE(GS_FRAMES_PER_GAME_SECOND_AMIGA, GS_FRAMES_PER_GAME_SECOND_DOS, 59);

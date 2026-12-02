@@ -911,8 +911,10 @@ prep_aftertouch_and_fire_decision:
     /* non_setpiece_random_branch */
     if ((_aiRand & 0x18) != 0)
         goto aftertouch_by_distance;
-    /* Fall through to set_aftertouch_strong */
-    team->AI_afterTouchStrength = 2;
+    /* Fall through to set_aftertouch_strong. The Xbox 360 game (0x821ED730)
+     * stores nothing on this arm: the strength stays what the last kick left. */
+    if (_gGameplayStyle != GAMEPLAY_XBLA)
+        team->AI_afterTouchStrength = 2;
     goto apply_dir_and_normal_fire;
 
 aftertouch_by_distance:
@@ -1039,7 +1041,9 @@ noone_near:
          *
          * Reached only when BOTH teams are computer-controlled, which in the
          * corpus means that one coach-mode recording. */
-        if (!_gDosGameplay &&
+        /* Nor does the Xbox 360 game (0x821ED730: the tick gate follows the two
+         * playerNumber tests directly). */
+        if (!_gDosGameplay && _gGameplayStyle != GAMEPLAY_XBLA &&
             a5->x.s.i >= 273 && a5->x.s.i <= 398 &&
             (a5->y.s.i <= 158 || a5->y.s.i >= 740)) {
             /* loc_118040: leave the direction unforced */

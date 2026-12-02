@@ -356,6 +356,7 @@ extern char _aBank[];                         extern char _aH[];                
 extern char _aSemiFinal[];                    extern char _aFinal_4[];                      extern char _aMenuMusic[];
 extern char _aGameplay[];                     extern char _aAmigaStyle[];                   extern char _aDosStyle[];
 extern char _aXboxStyle[];                    extern char _aAmiga60Style[];                 extern char _aMoonStyle[];
+extern char _aXblaStyle[];
 extern char _aControls[];                     extern char _aRedefineKeys[];                 extern char _aPitches[];
 extern char _aWorldOption[];                  extern char _aWorld9697[];                    extern char _aWorld2627[];
 extern char _aWorld8485[];                    extern char _a2020Style[];                    extern char _aModsOption[];
@@ -1443,6 +1444,7 @@ const StringSymbol _stringSymbols[] = {
     { "_aXboxStyle", (void *)_aXboxStyle },
     { "_aAmiga60Style", (void *)_aAmiga60Style },
     { "_aMoonStyle", (void *)_aMoonStyle },
+    { "_aXblaStyle", (void *)_aXblaStyle },
     { "_aControls", (void *)_aControls },
     { "_aRedefineKeys", (void *)_aRedefineKeys },
     { "_aPitches", (void *)_aPitches },

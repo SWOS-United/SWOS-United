@@ -4,6 +4,7 @@
  */
 #ifdef SWOS_SDL_BUILD
 
+#include "dos_mode.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -177,8 +178,9 @@ void MatchStep_ApplyInput(const MatchPlayerInput in[MATCH_PLAYERS], int32_t fram
             latch->benchPending[i] = 0;
         }
         if (held && !latch->benchHeld[i]) {
-            if (_gameStatePl != 0) {
-                /* defer to the next frame */
+            if (_gameStatePl != 0 && _gGameplayStyle != GAMEPLAY_XBLA) {
+                /* defer to the next frame (not the Xbox 360 game: its recordings carry the
+                 * pad itself, and the bench is called on the frame of the press) */
                 latch->benchPending[i] = 1;
             } else {
                 callBench(i);
@@ -224,7 +226,7 @@ void MatchStep_AdvanceClock(void)
     /* One tick per frame — the Amiga guarantee the SDL timer thread cannot
      * make. Same gates as the interrupt it stands in for (interrupts.c). */
     _currentTick++;
-    if (_paused == 0 && (_gDosGameplay || _showingUserStats == 0))
+    if (_paused == 0 && (_gDosGameplay || _gGameplayStyle == GAMEPLAY_XBLA || _showingUserStats == 0))
         _currentGameTick++;
 }
 

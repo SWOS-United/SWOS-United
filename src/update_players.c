@@ -2643,6 +2643,22 @@ not_in_penalty:
 
             lookup_positions:
                 positions = posTable[gs];
+                /* The Xbox 360 game's players walk off further, past its wider
+                 * picture, and all at the halfway line's height: its tables' four
+                 * entries for the walk off (23..26) are tables of its own, eleven
+                 * times (600, 320) in what is our bottom table and (-100, 320) in our top one. */
+                if (_gGameplayStyle == GAMEPLAY_XBLA &&
+                    gs >= ST_GOING_TO_HALFTIME && gs <= ST_RESULT_AFTER_THE_GAME) {
+                    static int16_t xblaBottom[22], xblaTop[22];
+                    if (xblaTop[0] == 0) {
+                        int16_t k;
+                        for (k = 0; k < 11; k++) {
+                            xblaBottom[k * 2] = -100; xblaBottom[k * 2 + 1] = 320;
+                            xblaTop[k * 2]    = 600;  xblaTop[k * 2 + 1]    = 320;
+                        }
+                    }
+                    positions = posTable == _topBallOutOfPlayPositions ? xblaBottom : xblaTop;
+                }
                 if (positions == (int16_t *)0) {
                     SetPlayerWithNoBallDestination(player, team, ballX, ballY);
                     goto enforce_free_kick_distance;

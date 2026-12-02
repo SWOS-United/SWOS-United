@@ -8,6 +8,7 @@
  * Chunk 41: 10 functions (7 exported + 2 static + 1 helper)
  */
 
+#include "dos_mode.h"
 #include "raster_bars.h"     /* -DRASTER_BARS: the frame's phases as colour bands */
 #include "game_loop.h"
 #include "dos_sound.h"
@@ -673,6 +674,18 @@ GameFrameResult GameLoop_Frame(void)
             return GAME_FRAME_HELD;
     }
 
+    if (_xblaView[5]) {
+        /* What the Xbox 360 game's replay of a goal leaves behind, on the frame after it
+         * (the replay is not part of the match's frames there either, and the style has
+         * this whether we show the goal again or not): the frame counter one further --
+         * the boards' lines move on it --, the goal's camera mode over, the picture at
+         * the kick-off (move_camera.c; all the way when the replay was cut short). */
+        _xblaView[5] = 0;
+        _frameCount++;
+        _goalCameraMode = 0;
+        XblaView_Snap(_fireBlocked != 0);
+    }
+
     /* Frame counters */
     _frameCount += 1;
     if (_spaceReplayTimer != 0)
@@ -735,6 +748,8 @@ GameFrameResult GameLoop_Frame(void)
 
     /* Run gameplay update */
     RASTER(RASTER_SCROLL);
+    if (_gGameplayStyle == GAMEPLAY_XBLA)
+        XblaView_Step();
     MoveCamera();
 #if MATCH_BACKGROUND_UNDRAW
     /* The scroll draws into the frame being undrawn, so it waits for the undraw, after
@@ -931,8 +946,18 @@ static GameFrameResult runFrame(void)
         extern void ReplayTest_FrameEnd(void);
         ReplayTest_FrameEnd();
     }
+    {   /* SWOS_INPUT_LATENCY (perf_stats.c) */
+        extern void InputLatency_Logic(int human0, int dir0, int fire0, int human1, int dir1, int fire1);
+        InputLatency_Logic(_topTeamData.playerNumber != 0, _topTeamData.currentAllowedDirection,
+                           _topTeamData.firePressed,
+                           _bottomTeamData.playerNumber != 0, _bottomTeamData.currentAllowedDirection,
+                           _bottomTeamData.firePressed);
+    }
 #endif
     GameLoop_EndFrame(1);
+#ifdef SWOS_SDL_BUILD
+    { extern void InputLatency_Presented(void); InputLatency_Presented(); }
+#endif
     return r;
 }
 
@@ -1116,10 +1141,22 @@ extern void Platform_ViewChanged(void);
 
 static int s_viewSavedW, s_viewSavedH;
 
+/* The Xbox 360 game simulates a 320x256 view (0x821982D0) whatever is drawn, and so
+ * does its style in the Amiga view: only the simulation's view is pinned, the picture
+ * stays the one the menus have and is mapped onto that camera (camera.c). */
+static int s_viewXblaPinned;
+
 void MatchViewEnter(void)
 {
     extern int _gDosView;
-    if (!_gDosView) return;
+    if (!_gDosView) {
+        if (_gGameplayStyle == GAMEPLAY_XBLA) {
+            _sim_view_width  = 320;
+            _sim_view_height = 256;
+            s_viewXblaPinned = 1;
+        }
+        return;
+    }
     s_viewSavedW = _screen_width;      /* whatever the menus are using, including
                                         * an adaptive widescreen width */
     s_viewSavedH = _screen_height;
@@ -1127,12 +1164,27 @@ void MatchViewEnter(void)
     { extern int _dos_view_height; _screen_height = _dos_view_height; }
     _sim_view_width  = DOS_VIEW_WIDTH;   /* pinned: the game is DOS at any width */
     _sim_view_height = DOS_VIEW_HEIGHT;
+    if (_gGameplayStyle == GAMEPLAY_XBLA)
+        _sim_view_height = 256;          /* the Xbox 360 game's view is 320x256 (0x821982D0) */
     Platform_ViewChanged();
 }
 
 void MatchViewLeave(void)
 {
     extern int _gDosView;
+    {   /* SWOS_INPUT_LATENCY (perf_stats.c): this match's figures */
+        extern void InputLatency_Report(const char *style, int fps);
+        extern int DosGameplay_TargetFps(void);
+        static const char *const k_style[] = { "amiga", "dos", "xbla", "amiga60", "moon" };
+        InputLatency_Report(_gGameplayStyle >= 0 && _gGameplayStyle < 5 ? k_style[_gGameplayStyle] : "?",
+                            DosGameplay_TargetFps());
+    }
+    if (s_viewXblaPinned) {
+        s_viewXblaPinned = 0;
+        _sim_view_width  = SCREEN_WIDTH;
+        _sim_view_height = SCREEN_HEIGHT;
+        return;
+    }
     if (!_gDosView) return;
     if (!s_viewSavedW) return;         /* never entered */
     _screen_width    = s_viewSavedW;
