@@ -132,12 +132,33 @@ extern int  Ogx_PresentInit(void);
 extern int  Ogx_PresentOn(void);
 extern void Ogx_PresentSmooth(int on);
 extern void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_w, int aspect_h);
+/* The frame render_frame_ogx drew in place this time: its texture and size, which is what is
+ * shown -- not whatever the window's surface says by the present (it said the menus' 484x272
+ * in a 426x240 match: the menus' crop was shown, the match shifted and old menu pixels along
+ * its right and bottom edges; a tester's photo, 2026-12-02). */
+static struct { void *pixels; int w, h, pitch; } s_ogxFrame;
+
 static void ogx_render_present(SDL_Renderer *r)
 {
     SDL_Surface *s;
     if (!Ogx_PresentOn() || !(s = SDL_GetWindowSurface(s_window))) {
         (SDL_RenderPresent)(r);
         return;
+    }
+    SDL_Surface drawn;
+    if (s_ogxFrame.pixels) {
+        static int told;
+        if ((s->w != s_ogxFrame.w || s->h != s_ogxFrame.h || s->pixels != s_ogxFrame.pixels) && told++ < 20)
+            fprintf(stderr, "[ogxbox] present: the window's surface is %dx%d (%s), the frame drawn %dx%d\n",
+                    s->w, s->h, s->pixels == s_ogxFrame.pixels ? "the frame's texture" : "other pixels",
+                    s_ogxFrame.w, s_ogxFrame.h);
+        SDL_memset(&drawn, 0, sizeof drawn);
+        drawn.pixels = s_ogxFrame.pixels;
+        drawn.w      = s_ogxFrame.w;
+        drawn.h      = s_ogxFrame.h;
+        drawn.pitch  = s_ogxFrame.pitch;
+        s = &drawn;
+        s_ogxFrame.pixels = NULL;
     }
     {   /* (SDL batches its drawing until the present: this IS the software rendering) */
         extern void Ogx_PresentNoteFlush(long us);
@@ -3432,6 +3453,10 @@ static uint32_t *ogx_frame_target(int *pitchPx)
     s->pixels = t;
     s->pitch  = pitch;
     *pitchPx  = pitch / 4;
+    s_ogxFrame.pixels = t;
+    s_ogxFrame.w      = s->w;
+    s_ogxFrame.h      = s->h;
+    s_ogxFrame.pitch  = pitch;
     return (uint32_t *)t;
 }
 
