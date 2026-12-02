@@ -863,6 +863,12 @@ int main(int argc, char **argv)
     opts.shade_step = 2;
     opts.dos_gameplay = 0;        /* default Amiga gameplay */
     opts.stick_deadzone = 25;     /* percent: about what the old per-axis threshold was */
+#ifdef SWOS_OGXBOX_BUILD
+    /* Original Xbox: a worn pad's stick rests well off centre -- a tester's stayed at
+     * (7062, -8989), 35%, and the menus read up-right for good. Its own games use wide
+     * dead zones too. */
+    opts.stick_deadzone = 40;
+#endif
     opts.latch_presses = 1;       /* a short fire press is never lost between two reads */
     /* SWOS 2020's CONTROLS MENU, menu look and MULTIPLAYER SETTINGS (agent A): as before them */
     opts.auto_detect_pads = 1;
