@@ -3552,7 +3552,7 @@ static void draw_overlays(void)
          *  camera alone, yellow it cannot here) -- as in vsync-experiment */
         extern int Ogx_ShiftPossible(void);
         const int can = s_subpixel_scroll && Ogx_ShiftPossible() && s_display_hz > 0 &&
-                        Platform_ActivePacingFps() < s_display_hz;
+                        Platform_ActivePacingFps() != s_display_hz;
         /* (in the frame's pixels, in the corner the TV shows -- as the FPS corner -- and pinned there) */
         extern void Ogx_VisibleRect(int fw, int fh, int *x, int *y, int *w, int *h);
         const GfxSpace space = Gfx_Space();
@@ -3845,6 +3845,7 @@ static struct {
     int           motion;               /* (the camera known) */
     Uint64        t_frame;              /* when the frame was made */
     int           atlas, nfig;          /* its figures: the atlas texture (-1: none), how many */
+    int           mode;                 /* the picture: 0 as it is, 1 the camera's remainder, 2 smooth motion */
     struct { int16_t cx, cy, w, h; float bx, by, dx, dy; } fig[128];
 } s_snapb[2];                           /* (written after the present: the game writes the one not
                                          *  current, then makes it current) */
@@ -3930,10 +3931,13 @@ static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, Uint64 t
     dy = (double)(cy - py) / 65536.0;
     if (dx > 24.0 || dx < -24.0 || dy > 24.0 || dy < -24.0)
         return 0;                       /* (a cut, not a move: the frame where it is) */
-    if (s_display_hz <= 0 || Platform_ActivePacingFps() < s_display_hz) {
+    if (s_display_hz <= 0 || Platform_ActivePacingFps() != s_display_hz) {
+        /* (as vsync-experiment's smooth_motion_alpha: a little past the frame -- a refresh just
+         *  after the next frame is due, 70 on 60 as well -- and a frame that stands, the match
+         *  paused, where the game has it) */
         a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) / (double)s_perf_freq *
             (double)Platform_ActivePacingFps();
-        if (a > 1.0) a = 1.0;
+        a = a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     }
     *sx = (float)((double)((uint32_t)cx & 0xFFFFu) / 65536.0 - (1.0 - a) * dx);
     *sy = (float)((double)((uint32_t)cy & 0xFFFFu) / 65536.0 - (1.0 - a) * dy);
@@ -4015,16 +4019,19 @@ static int smooth_figures_on(void)
 {
     extern int Ogx_ShiftPossible(void);
     return s_smooth_motion == 2 && s_ogx_fig_ready && s_subpixel_scroll && !s_cut_on && s_display_hz > 0 &&
-           Platform_ActivePacingFps() < s_display_hz && Ogx_PresentOn() && Ogx_ShiftPossible();
+           Platform_ActivePacingFps() != s_display_hz && Ogx_PresentOn() && Ogx_ShiftPossible();
 }
 
 static double ogx_alpha(Uint64 t_frame, Uint64 t_show)
 {
     double a = 1.0;
-    if (s_display_hz <= 0 || Platform_ActivePacingFps() < s_display_hz) {
+    if (s_display_hz <= 0 || Platform_ActivePacingFps() != s_display_hz) {
+        /* (as vsync-experiment's smooth_motion_alpha: a little past the frame -- a refresh just
+         *  after the next frame is due, 70 on 60 as well -- and a frame that stands, the match
+         *  paused, where the game has it) */
         a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) / (double)s_perf_freq *
             (double)Platform_ActivePacingFps();
-        if (a > 1.0) a = 1.0;
+        a = a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     }
     return a;
 }
@@ -4199,7 +4206,14 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
             continue;
         }
         float sx = 0.0f, sy = 0.0f;
-        const int on = snap->motion && ogx_shift_of(snap->cx, snap->cy, snap->px, snap->py, snap->t_frame, next, &sx, &sy);
+        int on = 0;
+        if (snap->mode == 2)
+            on = ogx_shift_of(snap->cx, snap->cy, snap->px, snap->py, snap->t_frame, next, &sx, &sy);
+        else if (snap->mode == 1) {     /* (SMOOTH SCROLLING without smooth motion: the remainder alone) */
+            sx = (float)((uint32_t)snap->cx & 0xFFFFu) / 65536.0f;
+            sy = (float)((uint32_t)snap->cy & 0xFFFFu) / 65536.0f;
+            on = 1;
+        }
         const int nf = snap->atlas >= 0 ? snap->nfig : 0;
         const double a = ogx_alpha(snap->t_frame, next);
         for (int i = 0; i < nf; i++) {
@@ -4211,9 +4225,9 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         const long serial = snap->serial;
         if ((shownBuf = Ogx_PresentAgainAt(serial, on, sx, sy, snap->atlas, nf, figs)) != 0) {
             shownBlank = m + 1;
+            { extern void FpsOverlay_Extra(void); FpsOverlay_Extra(); }  /* (the FPS: the TV's pictures) */
             if (serial == lastSerial) {
-                s_sa_again++;           /* (a frame shown again: the FPS counts the TV's pictures) */
-                { extern void FpsOverlay_Extra(void); FpsOverlay_Extra(); }
+                s_sa_again++;           /* (a frame shown again) */
                 ogx_tr('A');
             } else {
                 s_sa_newer++;
@@ -4343,9 +4357,6 @@ static void render_frame_ogx(void)
                 else
                     Ogx_PresentFigures(-1, 0, NULL);
             }
-            s_smooth_live = s_smooth_motion && s_display_hz > 0 && Platform_ActivePacingFps() < s_display_hz;
-            if (s_smooth_live && !s_smooth_thread)
-                s_smooth_thread = SDL_CreateThread(ogx_smooth_thread_fn, "smooth", NULL);
             if (!told && figs_gpu) {
                 told = 1;
                 fprintf(stderr, "[ogxbox] smooth motion: on (SMOOTH SCROLLING; the game at %d, the TV at %d Hz%s; "
@@ -4353,7 +4364,6 @@ static void render_frame_ogx(void)
                         s_smooth_thread ? "; the refresh thread runs" : "", s_figway_n);
             }
         } else {
-            s_smooth_live = 0;
             Ogx_PresentFigures(-1, 0, NULL);
             ogx_hud_layer_clear(slot);
             Ogx_PresentHud(0);
@@ -4361,6 +4371,13 @@ static void render_frame_ogx(void)
             ogx_hud_over(fb, fbpx);
         }
     }
+    /* The game's rate not the TV's (the Amiga's 50, DOS's 70 on 60 Hz): the refresh thread draws
+     * every refresh from the latest frame, the game only hands its frames over -- it runs at its
+     * own rate, not held to the TV's by the presents (DOS ran at 60, too slow), as the swos.eu
+     * replayer does. Moved for each refresh with smooth motion; as it is without. */
+    s_smooth_live = s_display_hz > 0 && Platform_ActivePacingFps() != s_display_hz;
+    if (s_smooth_live && !s_smooth_thread)
+        s_smooth_thread = SDL_CreateThread(ogx_smooth_thread_fn, "smooth", NULL);
     /* (no SDL_RenderClear and no copy of the frame: it is in place already) */
     Gfx_BeginFrame();
     s_directFrame = fb;
@@ -4376,7 +4393,8 @@ static void render_frame_ogx(void)
         extern long Ogx_PresentSerial(void);
         extern void Ogx_PresentDefer(int on);
         const int ni = !s_snapi;
-        const int defer = s_smooth_live && s_smooth_thread && hud;
+        const int defer = s_smooth_live && s_smooth_thread;
+        s_snapb[ni].mode = !hud || !cam.motion ? 0 : s_smooth_motion ? 2 : 1;
         s_snapb[ni].serial = Ogx_PresentSerial() + 1;
         s_snapb[ni].cx = cam.cx; s_snapb[ni].cy = cam.cy; s_snapb[ni].px = cam.px; s_snapb[ni].py = cam.py;
         s_snapb[ni].motion = cam.motion;
@@ -4392,6 +4410,7 @@ static void render_frame_ogx(void)
         __asm__ volatile("" ::: "memory");
         s_snapi = ni;
         Ogx_PresentDefer(defer);
+        { extern void FpsOverlay_External(int on); FpsOverlay_External(defer); }  /* (its thread counts) */
         SDL_RenderPresent(s_renderer);
         Ogx_PresentDefer(0);
     }

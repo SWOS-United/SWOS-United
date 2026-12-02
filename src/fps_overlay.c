@@ -37,11 +37,16 @@ int32_t FpsOverlay_Value(void) { return s_fps; }
 /* A picture shown that is not a frame of the game's: smooth motion's frame again for a refresh
  * between two (the Xbox's refresh thread) -- the TV's pictures a second are what is counted.
  * (From that thread: above the game's priority, so the game never sees the count half done.) */
+static int32_t s_external;
 void FpsOverlay_Extra(void)
 {
     if (s_on && s_since)
         s_frames++;
 }
+
+/* The pictures are counted by whoever draws them (FpsOverlay_Extra: the Xbox's smooth motion
+ * thread draws every refresh, from 50 or 70 frames a second), not as the frames are made. */
+void FpsOverlay_External(int on) { s_external = on != 0; }
 
 /* 3 x 5: a row a byte, bit 2 the left column. */
 static const uint8_t k_glyph[][5] = {
@@ -67,7 +72,8 @@ void FpsOverlay_Draw(void)
         return;
     if (!s_since)
         s_since = now;
-    s_frames++;
+    if (!s_external)
+        s_frames++;
     if (now - s_since >= 1000) {
         s_fps = (int32_t)((s_frames * 1000u + (now - s_since) / 2) / (now - s_since));
         s_frames = 0;
