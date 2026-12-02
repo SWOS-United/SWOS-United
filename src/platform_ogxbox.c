@@ -866,9 +866,40 @@ void Ogx_DisplayAspect(int *w, int *h) { *w = s_daW; *h = s_daH; }
  * 480, 3x in 720 -- or 270 in 1080i, 4x. */
 int Ogx_VideoHeight(void) { return XVideoGetMode().height; }
 
+/* The TV pixels the TV hides at each edge, this mode's ([video] xbox_screen_<mode>): what is left is
+ * the picture's room. It moves there and, as many whole times as before, gets narrower (or shorter)
+ * by what it loses -- never stretched, every pixel still k TV pixels. */
+static int s_cut[3][4];
+static int mode_index(void)
+{
+    const int h = XVideoGetMode().height;
+    return h >= 1080 ? 2 : h >= 720 ? 1 : 0;
+}
+void Ogx_SetScreenCuts(const int cut[3][4]) { memcpy(s_cut, cut, sizeof s_cut); }
+int Ogx_ScreenModeIndex(void) { return mode_index(); }
+
+static int base240(void) { return XVideoGetMode().height == 1080 ? 270 : 240; }
+
+/* Its multiple: 2 in 480, 3 in 720p, 4 in 1080i (the SCREEN rows step by it). */
+int Ogx_View240Multiple(void) { return XVideoGetMode().height / base240(); }
+
+/* The room on a sw x sh back buffer. */
+void Ogx_ScreenArea(int sw, int sh, int *x, int *y, int *w, int *h)
+{
+    const int *c = s_cut[mode_index()];
+    *x = c[0];
+    *y = c[1];
+    *w = sw - c[0] - c[2];
+    *h = sh - c[1] - c[3];
+    if (*w < sw / 2) { *x = 0; *w = sw; }
+    if (*h < sh / 2) { *y = 0; *h = sh; }
+}
+
 int Ogx_View240Height(void)
 {
-    return XVideoGetMode().height == 1080 ? 270 : 240;
+    const int *c = s_cut[mode_index()];
+    const int k = Ogx_View240Multiple(), lost = (c[1] + c[3] + k - 1) / k;
+    return base240() - (lost < base240() / 2 ? lost : 0);
 }
 
 /* PICTURE SHAPE ORIGINAL ([video] widescreen=false; main.c): the picture stays 4:3 on a 16:9 TV
@@ -881,9 +912,15 @@ void Ogx_SetOriginalShape(int on) { s_originalShape = on; }
  * 1080i). */
 int Ogx_View240Width(void)
 {
-    if (s_originalShape)
-        return (Ogx_View240Height() * 4 / 3) & ~1;
-    return (Ogx_View240Height() * s_daW / s_daH) & ~1;
+    const VIDEO_MODE m = XVideoGetMode();
+    const int *c = s_cut[mode_index()];
+    const int room = m.width - c[0] - c[2];
+    int w = base240() * s_daW / s_daH;                 /* (the whole screen's, in square pixels) */
+    if (room >= m.width / 2)
+        w = w * room / m.width;                         /* (what the TV shows of it) */
+    if (s_originalShape && w > base240() * 4 / 3)
+        w = base240() * 4 / 3;
+    return w & ~1;
 }
 
 void Ogx_LogMemory(const char *when)

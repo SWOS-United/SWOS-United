@@ -240,6 +240,12 @@ static int handler(void *user, const char *section,
             int n = atoi(value); if (n >= 0 && n <= 100) opts->crt_corners = n;
         } else if (eqi(name, "xbox_resolution")) {
             opts->ogx_resolution = eqi(value, "480p") ? 480 : eqi(value, "720p") ? 720 : eqi(value, "1080i") ? 1080 : 0;
+        } else if (eqi(name, "xbox_screen_480p") || eqi(name, "xbox_screen_720p") || eqi(name, "xbox_screen_1080i")) {
+            const int m = eqi(name, "xbox_screen_480p") ? 0 : eqi(name, "xbox_screen_720p") ? 1 : 2;
+            int c[4] = { 0, 0, 0, 0 };
+            if (sscanf(value, "%d,%d,%d,%d", &c[0], &c[1], &c[2], &c[3]) == 4)
+                for (int k = 0; k < 4; k++)
+                    opts->ogx_screen[m][k] = c[k] < 0 ? 0 : c[k] > 200 ? 200 : c[k];
         } else if (eqi(name, "match_view")) {
             opts->match_view_240 = eqi(value, "320x240");
         } else if (eqi(name, "scaling")) {
@@ -715,6 +721,17 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "xbox_resolution", "; xbox_resolution: auto | 480p | 720p | 1080i. The TV mode, if the dashboard allows it (else the next lower);\n"
         "; auto: 720p where allowed, else 480. From the next start",
         opts->ogx_resolution == 480 ? "480p" : opts->ogx_resolution == 720 ? "720p" : opts->ogx_resolution == 1080 ? "1080i" : "auto" };
+    {
+        static const char *const key[3] = { "xbox_screen_480p", "xbox_screen_720p", "xbox_screen_1080i" };
+        static char val[3][32];
+        for (int m = 0; m < 3; m++) {
+            snprintf(val[m], sizeof val[m], "%d,%d,%d,%d", opts->ogx_screen[m][0], opts->ogx_screen[m][1],
+                     opts->ogx_screen[m][2], opts->ogx_screen[m][3]);
+            SETTING(n) = (IniEntry){ "video", key[m], m ? NULL :
+                "; xbox_screen_<mode>: left,top,right,bottom -- TV pixels the TV hides at each edge in that mode\n"
+                "; (VIDEO OPTIONS' SCREEN LEFT / SCREEN RIGHT). The picture moves into the rest, never stretched", val[m] };
+        }
+    }
 #endif
     SETTING(n) = (IniEntry){ "video",  "match_view", "; match_view: style | 320x240. style: the picture the gameplay style draws (Amiga 336x272, DOS 320x200).\n"
         "; 320x240: a match is a 320x240 picture -- 4:3, exactly twice in 640x480 (the DOS view keeps 320x200);\n"

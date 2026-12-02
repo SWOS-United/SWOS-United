@@ -2178,6 +2178,7 @@ int main(int argc, char **argv)
         if (opts.widescreen != 1)      w = SCREEN_WIDTH;   /* the Amiga's own width (stretched or not) */
 #ifdef SWOS_OGXBOX_BUILD
         { extern void Ogx_SetOriginalShape(int on); Ogx_SetOriginalShape(opts.widescreen != 1); }
+        { extern void Ogx_SetScreenCuts(const int cut[3][4]); Ogx_SetScreenCuts((const int (*)[4])opts.ogx_screen); }
 #endif
         s_videoFollows = opts.widescreen == 1 && !(opts.res_w > 0 && opts.res_h > 0);
         _screen_width = w;

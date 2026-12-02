@@ -957,6 +957,44 @@ static void resolution_change(int32_t dir)
 }
 #endif
 
+#ifdef SWOS_OGXBOX_BUILD
+/* SCREEN LEFT / SCREEN RIGHT: the TV pixels this TV hides at that edge in this mode ([video]
+ * xbox_screen_<mode>) -- a TV whose picture sits too far left shows black at the right and loses the
+ * left. The picture moves into the rest, in steps of its multiple (3 in 720p), and PIXEL PERFECT's
+ * gets narrower by as many columns: never stretched. At once in the menus, a match from its kick-off. */
+static void screen_show(char *o, int32_t c, int side)
+{
+    extern int Ogx_ScreenModeIndex(void);
+    const int v = O()->ogx_screen[Ogx_ScreenModeIndex()][side];
+    if (v)
+        snprintf(o, (size_t)c, "%d PIXELS IN", v);
+    else
+        snprintf(o, (size_t)c, "AT THE EDGE");
+}
+static void screen_change(int32_t dir, int side)
+{
+    extern int Ogx_ScreenModeIndex(void), Ogx_View240Multiple(void), Ogx_View240Width(void);
+    extern void Ogx_SetScreenCuts(const int cut[3][4]);
+    int *v = &O()->ogx_screen[Ogx_ScreenModeIndex()][side];
+    const int k = Ogx_View240Multiple();
+    *v += dir < 0 ? -k : k;
+    if (*v < 0) *v = 0;
+    if (*v > 40 * k) *v = 40 * k;
+    *v -= *v % k;
+    Ogx_SetScreenCuts((const int (*)[4])O()->ogx_screen);
+    {
+        static char msg[48];
+        snprintf(msg, sizeof msg, "PIXEL PERFECT NOW %d WIDE, %dX", Ogx_View240Width(), k);
+        note(msg);
+    }
+    save();
+}
+static void screenl_show(char *o, int32_t c) { screen_show(o, c, 0); }
+static void screenr_show(char *o, int32_t c) { screen_show(o, c, 2); }
+static void screenl_change(int32_t dir) { screen_change(dir, 0); }
+static void screenr_change(int32_t dir) { screen_change(dir, 2); }
+#endif
+
 /* 320X240 2X: [video] match_view (game_loop.c MatchViewEnter, from the next kick-off; on the Xbox the menus
  * at once, platform_sdl.c ogx_render_present). */
 #ifdef SWOS_OGXBOX_BUILD
@@ -996,13 +1034,16 @@ static void matchview_change(int32_t dir)
 static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' section, below) */
 static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
-    { "MONITOR",            monitor_show,  monitor_change },
 #ifdef SWOS_OGXBOX_BUILD
-    { "RESOLUTION",         resolution_show, resolution_change },  /* (a TV: no window) */
+    /* (one TV and no window: MONITOR and WINDOW SCALE's places are the screen's edges) */
+    { "RESOLUTION",         resolution_show, resolution_change },
+    { "SCREEN LEFT",        screenl_show,  screenl_change },
+    { "SCREEN RIGHT",       screenr_show,  screenr_change },
 #else
+    { "MONITOR",            monitor_show,  monitor_change },
     { "WINDOW MODE",        winmode_show,  winmode_change },
-#endif
     { "WINDOW SCALE",       scale_show,    scale_change },
+#endif
 #ifdef SWOS_OGXBOX_BUILD
     { "PIXEL PERFECT",      matchview_show, matchview_change },  /* (a TV: no window to centre) */
 #else

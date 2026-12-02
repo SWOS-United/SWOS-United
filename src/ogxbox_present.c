@@ -367,19 +367,25 @@ static float sharp_coord(float c, float scale, int size)
 }
 
 /* The layout, worked out again only when something in it changes. */
-static struct { int tx, ty, w, h, aw, ah, smooth, sw, sh; int x0, y0, dw, dh, mode, n1, n2; } s_lay;
+static struct { int tx, ty, w, h, aw, ah, smooth, sw, sh, rx, ry, rw, rh; int x0, y0, dw, dh, mode, n1, n2; } s_lay;
 enum { LAY_SINGLE_LINEAR, LAY_SINGLE_NEAREST, LAY_SHARP_TWO_PASS };
 
 /* The picture is the w x h at (tx, ty) of its texture. */
 static void layout(int tx, int ty, int w, int h, int aspect_w, int aspect_h)
 {
     const int sw = (int)pb_back_buffer_width(), sh = (int)pb_back_buffer_height();
+    /* (the room: what the TV shows of the back buffer, [video] xbox_screen_<mode>) */
+    extern void Ogx_ScreenArea(int sw, int sh, int *x, int *y, int *w, int *h);
+    int rx, ry, rw, rh;
+    Ogx_ScreenArea(sw, sh, &rx, &ry, &rw, &rh);
     if (s_lay.tx == tx && s_lay.ty == ty && s_lay.w == w && s_lay.h == h && s_lay.aw == aspect_w &&
-        s_lay.ah == aspect_h && s_lay.smooth == s_smooth && s_lay.sw == sw && s_lay.sh == sh)
+        s_lay.ah == aspect_h && s_lay.smooth == s_smooth && s_lay.sw == sw && s_lay.sh == sh &&
+        s_lay.rx == rx && s_lay.ry == ry && s_lay.rw == rw && s_lay.rh == rh)
         return;
     s_lay.tx = tx; s_lay.ty = ty;
     s_lay.w = w; s_lay.h = h; s_lay.aw = aspect_w; s_lay.ah = aspect_h;
     s_lay.smooth = s_smooth; s_lay.sw = sw; s_lay.sh = sh;
+    s_lay.rx = rx; s_lay.ry = ry; s_lay.rw = rw; s_lay.rh = rh;
     while (pb_busy()) {                 /* (the vertices below may still be read) */
     }
 
@@ -388,10 +394,10 @@ static void layout(int tx, int ty, int w, int h, int aspect_w, int aspect_h)
     extern void Ogx_DisplayAspect(int *w, int *h);
     int daW = 4, daH = 3;
     Ogx_DisplayAspect(&daW, &daH);
-    float dw = (float)aspect_w / aspect_h * sw * daH / daW, dh = (float)sh;
-    if (dw > sw) {
-        dh = dh * sw / dw;
-        dw = (float)sw;
+    float dw = (float)aspect_w / aspect_h * sw * daH / daW * rh / sh, dh = (float)rh;
+    if (dw > rw) {
+        dh = dh * rw / dw;
+        dw = (float)rw;
     }
     if (!s_smooth) {                    /* SHARP: a whole number of rows a pixel when it nearly fills */
         const int k = (int)(dh / h);
@@ -402,10 +408,10 @@ static void layout(int tx, int ty, int w, int h, int aspect_w, int aspect_h)
     }
     s_lay.dw = (int)(dw + 0.5f);
     s_lay.dh = (int)(dh + 0.5f);
-    if (s_lay.dw > sw) s_lay.dw = sw;
-    if (s_lay.dh > sh) s_lay.dh = sh;
-    s_lay.x0 = (sw - s_lay.dw) / 2;
-    s_lay.y0 = (sh - s_lay.dh) / 2;
+    if (s_lay.dw > rw) s_lay.dw = rw;
+    if (s_lay.dh > rh) s_lay.dh = rh;
+    s_lay.x0 = rx + (rw - s_lay.dw) / 2;
+    s_lay.y0 = ry + (rh - s_lay.dh) / 2;
 
     float *v = s_verts;
     if (s_smooth || (!s_haveExtra && !(s_lay.dw % w == 0 && s_lay.dh % h == 0))) {

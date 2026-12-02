@@ -79,6 +79,11 @@ typedef struct {
     int                    ogx_resolution;   /* the original Xbox's TV mode: 0 auto (720p when the
                                               * dashboard allows it, else 480), 480, 720, 1080
                                               * (1080i). [video] xbox_resolution; from the next start */
+    int                    ogx_screen[3][4]; /* the original Xbox: TV pixels the TV hides at the left,
+                                              * top, right, bottom -- per mode (480, 720p, 1080i).
+                                              * The picture moves into what is left and, whole times
+                                              * as ever, gets as much narrower: never stretched.
+                                              * [video] xbox_screen_<mode>; VIDEO OPTIONS' SCREEN rows */
     int                    match_view_240;   /* 1 = matches in a 320x240 picture (the Amiga and XBLA
                                               * styles; the DOS view keeps its 320x200): 4:3 with square
                                               * pixels, exactly twice in 640x480. [video] match_view */
