@@ -706,11 +706,20 @@ void *memmove(void *dst, const void *src, size_t n)
 /* ---- watchdog: the Xbox's hangs leave a log cut short --------------------
  * FATX commits a file's size lazily: switched off after a hang, SWOS.log lost its
  * last lines -- exactly the ones that say where it stopped. A thread writes the
- * (buffered) log out and flushes it every second, and when no frame has been presented for 3 s it writes down
- * where the presenter is and whether the GPU is still busy. */
+ * (buffered) log out and flushes it every second, and when something stops it writes down
+ * where: no picture for 3 s (the presenter's stage, the GPU and pbkit's flip queue), smooth
+ * motion's thread not past a blank for 3 s, or the game not making a frame for 5 s (a load
+ * does that too). It runs above everything else: smooth motion's thread runs high, and stuck
+ * in one of its waits it let nothing else run -- the log just stopped (2026-12-03). The report
+ * goes to SWOS_hang.log first, written straight to the disk: the game may hold the log's lock
+ * where it stopped. */
 extern volatile const char *g_ogxPresentStage;
 extern volatile LONG        g_ogxPresents;
+extern volatile const char *g_ogxSmoothStage;
+extern volatile long        g_ogxSmoothBeat;
 int Ogx_GpuBusy(void);
+int Ogx_HangState(char *buf, int size);
+uint32_t Platform_FrameSerial(void);
 
 static void flush_stream(FILE *f)
 {
@@ -720,23 +729,68 @@ static void flush_stream(FILE *f)
         NtFlushBuffersFile(h, &io);
 }
 
+static void hang_report(const char *what, int secs)
+{
+    static HANDLE file = INVALID_HANDLE_VALUE;
+    char buf[640], st[320];
+    Ogx_HangState(st, sizeof st);
+    int n = snprintf(buf, sizeof buf,
+                     "[ogxbox-watchdog] %s for %d s: presenter at \"%s\", %ld presents; smooth thread at \"%s\", "
+                     "%ld blanks; the game's frame %lu; %s\n",
+                     what, secs, (const char *)g_ogxPresentStage, (long)g_ogxPresents, (const char *)g_ogxSmoothStage,
+                     (long)g_ogxSmoothBeat, (unsigned long)Platform_FrameSerial(), st);
+    if (n < 0)
+        return;
+    if (n >= (int)sizeof buf)
+        n = (int)sizeof buf - 1;
+    if (file == INVALID_HANDLE_VALUE)
+        file = CreateFileA("SWOS_hang.log", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file != INVALID_HANDLE_VALUE) {
+        IO_STATUS_BLOCK io;
+        DWORD wrote = 0;
+        WriteFile(file, buf, (DWORD)n, &wrote, NULL);
+        NtFlushBuffersFile(file, &io);
+    }
+    fputs(buf, stderr);             /* (the log as well, if the game does not hold it) */
+}
+
 static DWORD WINAPI watchdog(LPVOID arg)
 {
     LONG seen = -1;
-    int still = 0, told = 0;
+    long beatSeen = -1;
+    uint32_t frameSeen = 0;
+    int still = 0, beatStill = 0, frameStill = 0;
     (void)arg;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     for (;;) {
         Sleep(1000);
         const LONG n = g_ogxPresents;
         if (n != seen) {
-            if (told)
-                fprintf(stderr, "[ogxbox-watchdog] frames again after %d s\n", still);
+            if (still >= 3)
+                fprintf(stderr, "[ogxbox-watchdog] pictures again after %d s\n", still);
             seen = n;
-            still = told = 0;
-        } else if (n > 0 && ++still == 3) {
-            fprintf(stderr, "[ogxbox-watchdog] no frame for 3 s: presenter at \"%s\", GPU busy %d\n",
-                    (const char *)g_ogxPresentStage, Ogx_GpuBusy());
-            told = 1;
+            still = 0;
+        } else if (n > 0 && (++still == 3 || still == 10)) {
+            hang_report("no picture", still);
+        }
+        const long b = g_ogxSmoothBeat;
+        if (b != beatSeen) {
+            if (beatStill >= 3)
+                fprintf(stderr, "[ogxbox-watchdog] smooth thread going again after %d s\n", beatStill);
+            beatSeen = b;
+            beatStill = 0;
+        } else if (b > 0 && (++beatStill == 3 || beatStill == 10)) {
+            hang_report("smooth thread past no blank", beatStill);
+        }
+        const uint32_t f = Platform_FrameSerial();
+        if (f != frameSeen) {
+            if (frameStill >= 5)
+                fprintf(stderr, "[ogxbox-watchdog] the game's frames again after %d s\n", frameStill);
+            frameSeen = f;
+            frameStill = 0;
+        } else if (f > 0 && (++frameStill == 5 || frameStill == 15)) {
+            hang_report("no frame from the game", frameStill);
         }
         fflush(stderr);             /* (buffered: main.c) */
         flush_stream(stderr);
@@ -771,7 +825,8 @@ static EXCEPTION_DISPOSITION __cdecl crash_log(PEXCEPTION_RECORD r, void *frame,
             for (int i = 0; i < 32; i++)
                 fprintf(stderr, " %08lx", (unsigned long)sp[i]);
         }
-        fprintf(stderr, "\n[ogxbox-crash] presenter at \"%s\"\n", (const char *)g_ogxPresentStage);
+        fprintf(stderr, "\n[ogxbox-crash] presenter at \"%s\", smooth thread at \"%s\" (thread %lu crashed)\n",
+                (const char *)g_ogxPresentStage, (const char *)g_ogxSmoothStage, (unsigned long)GetCurrentThreadId());
         Ogx_LogMemory("at the crash");
         fflush(stderr);
         flush_stream(stderr);

@@ -75,6 +75,24 @@ volatile const char *g_ogxPresentStage = "none yet";
 volatile LONG        g_ogxPresents;
 int Ogx_GpuBusy(void) { return s_on ? pb_busy() : -1; }
 
+/* A hang's report (the watchdog, from its own thread, without a lock: a snapshot only): the GPU's
+ * push buffer, pbkit's flip queue and which frame buffer the TV and the next draw are on. */
+int Ogx_HangState(char *buf, int size)
+{
+    extern void pb_ogx_queue_state(int *nxt, int *nxt_vbl, int ready[3], DWORD *scanout, DWORD *get, DWORD *put);
+    int nxt = 0, nvbl = 0, rdy[3] = {0, 0, 0};
+    DWORD scan = 0, get = 0, put = 0;
+    if (!s_on)
+        return snprintf(buf, (size_t)size, "presenter off");
+    pb_ogx_queue_state(&nxt, &nvbl, rdy, &scan, &get, &put);
+    return snprintf(buf, (size_t)size,
+                    "GPU busy %d (get %08lx put %08lx); flip queue: next %d, next at a blank %d, ready %d%d%d; "
+                    "the TV on %08lx, the draw into %08lx; blank %lu",
+                    pb_busy(), (unsigned long)get, (unsigned long)(put & 0x0FFFFFFF), nxt, nvbl, rdy[0], rdy[1], rdy[2],
+                    (unsigned long)scan, (unsigned long)((DWORD)pb_back_buffer() & 0x03FFFFFF),
+                    (unsigned long)pb_get_vbl_counter());
+}
+
 /* Once a second, what the presents were ([ogxbox-present], at most 900 lines): how many
  * came from the main thread and how many from SDL's timer thread (platform_sdl.c's
  * stand-in render when the main thread has not drawn for 60 ms -- possibly a frame

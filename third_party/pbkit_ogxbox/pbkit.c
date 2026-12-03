@@ -13,6 +13,7 @@
 //    the drawing and the scan-out disagreed (the "zeta buffer limit error" at 720x480),
 //    and 1080 lines of 10240 bytes are 11 MB a buffer;
 //  - pb_vbl_handler shows the frame it takes as shown (it could take one the ISR had not);
+//  - pb_ogx_queue_state(): the flip queue, for a hang's report;
 //  - without a depth buffer the zeta surface is the colour buffer itself, depth and
 //    stencil off (nothing writes it: the limits agree, no memory is spent).
 
@@ -3326,4 +3327,15 @@ int pb_init(void)
 static NTAPI VOID pb_shutdown_notification_routine (PHAL_SHUTDOWN_REGISTRATION ShutdownRegistration)
 {
 	pb_kill();
+}
+
+//OpenSWOS: the flip queue as it stands, for a hang's report (the watchdog)
+void pb_ogx_queue_state(int *nxt, int *nxt_vbl, int ready[3], DWORD *scanout, DWORD *get, DWORD *put)
+{
+    *nxt=pb_BackBufferNxt;
+    *nxt_vbl=pb_BackBufferNxtVBL;
+    ready[0]=pb_BackBufferbReady[0]; ready[1]=pb_BackBufferbReady[1]; ready[2]=pb_BackBufferbReady[2];
+    *scanout=VIDEOREG(PCRTC_START)&0x03FFFFFF;
+    *get=pb_DmaUserAddr ? *(pb_DmaUserAddr+0x44/4) : 0;
+    *put=(DWORD)pb_Put;
 }

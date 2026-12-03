@@ -4254,6 +4254,11 @@ static void ogx_tr(char c)
         t[s_trn++] = c;
 }
 
+/* For the watchdog (platform_ogxbox.c): where the thread is, and a count of its blanks. It runs
+ * above the game: stuck in a wait, nothing else ran -- the log too just stopped. */
+volatile const char *g_ogxSmoothStage = "not started";
+volatile long        g_ogxSmoothBeat;
+
 static int SDLCALL ogx_smooth_thread_fn(void *unused)
 {
     extern unsigned long Ogx_VblCounter(void);
@@ -4265,10 +4270,16 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
     unsigned long shownBuf = 0, shownBlank = 0;
     long lastSerial = 0;
     (void)unused;
+    /* (an exception in here into the log as well: the frame lives on this thread's stack) */
+    void *crashFrame[2];
+    { extern void Ogx_CrashLogInstall(void *frame); Ogx_CrashLogInstall(crashFrame); }
     Ogx_ThreadHigh();
     s_lead = ms * 4;
     for (;;) {
+        g_ogxSmoothStage = "waiting for the blank";
         Ogx_WaitVbl();
+        g_ogxSmoothBeat++;
+        g_ogxSmoothStage = "after the blank";
         const Uint64 t = SDL_GetPerformanceCounter();
         const unsigned long m = Ogx_VblCounter();
         s_vbl_seq++;
@@ -4296,8 +4307,10 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         }
         const Uint64 decide = next - s_lead - ms;   /* (the sleep wakes up to a tick late) */
         Uint64 now = SDL_GetPerformanceCounter();
+        g_ogxSmoothStage = "sleeping to its moment";
         if (decide > now)
             Ogx_SleepMs((int)((decide - now) / ms));
+        g_ogxSmoothStage = "making the picture";
         now = SDL_GetPerformanceCounter();
         if (now + s_lead * 3 / 4 > next) {
             s_sa_late++;
@@ -4337,6 +4350,7 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
             }
         }
         const long serial = snap->serial;
+        g_ogxSmoothStage = "presenting (the presenter's stage says where)";
         if ((shownBuf = Ogx_PresentAgainAt(serial, on, sx, sy, snap->atlas, nf, figs)) != 0) {
             shownBlank = m + 1;
             { extern void FpsOverlay_Extra(void); FpsOverlay_Extra(); }  /* (the FPS: the TV's pictures) */
