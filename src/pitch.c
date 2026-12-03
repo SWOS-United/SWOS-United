@@ -446,7 +446,7 @@ void LoadPitchMap(uint16_t mapIndex)
     }
 }
 
-/* [graphics] crowd_colours (main.c; APPEARANCE OPTIONS' CROWD COLOURS): 0 ORIGINAL, 1 KIT WORN,
+/* [graphics] crowd_colours (main.c; APPEARANCE OPTIONS' CROWD COLOURS): 0 HOME KITS (ORIGINAL), 1 KIT WORN,
  * 2 KIT WORN, SHIRTS ONLY.
  * Only how the stands look, coloured on each machine: a net game's two need not agree. */
 int32_t g_crowdKitWorn;
