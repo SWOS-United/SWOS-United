@@ -65,8 +65,8 @@ def lab(c):
     return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
 
 
-def ciede2000(c1, c2):
-    """CIEDE2000 colour difference of two sRGB colours (kL = kC = kH = 1)."""
+def ciede2000(c1, c2, kL=1.0):
+    """CIEDE2000 colour difference of two sRGB colours (kC = kH = 1; kL as given)."""
     L1, a1, b1 = lab(c1)
     L2, a2, b2 = lab(c2)
     C1, C2 = math.hypot(a1, b1), math.hypot(a2, b2)
@@ -101,7 +101,7 @@ def ciede2000(c1, c2):
     SC = 1 + 0.045 * Cbp
     SH = 1 + 0.015 * Cbp * T
     RT = -math.sin(math.radians(2 * dth)) * RC
-    return math.sqrt((dLp / SL) ** 2 + (dCp / SC) ** 2 + (dHp / SH) ** 2 + RT * (dCp / SC) * (dHp / SH))
+    return math.sqrt(max(0.0, (dLp / (kL * SL)) ** 2 + (dCp / SC) ** 2 + (dHp / SH) ** 2 + RT * (dCp / SC) * (dHp / SH)))
 
 
 def load():
@@ -244,9 +244,10 @@ def make_inc(d, colours, pats):
             "static const uint8_t kKitRefereeChoices[KIT_REFEREE_CHOICES] = { %s };"
             % ", ".join(str(i) for i in d["_officials"]["referee"]),
             "/* Per pitch condition (pitchType 0-6: frozen, muddy, wet, soft, normal, dry, hard): the colours",
-            " * too near its grass for the keepers -- CIEDE2000 below keeper_grass_apart (%g) to any of its three"
+            " * too near its grass for the keepers -- CIEDE2000 with the lightness weighed double (kL 0.5) below",
+            " * keeper_grass_apart (%g) to either of its two stripes (tone 0 / tone 2, each with tone 1's speckles)"
             % d["_officials"]["keeper_grass_apart"],
-            " * grass colours in the Amiga or the PC palette (palette_data.c, dos_graphics.c). */",
+            " * in the Amiga or the PC palette (palette_data.c, dos_graphics.c), as kit_palette.c measures. */",
             "#define KIT_PITCH_TYPES      7",
             "static const uint64_t kKitGrassNear[KIT_PITCH_TYPES] = {",
             *["    0x%016XULL,   /* %s */" % (m, t) for t, m in zip(PITCH_TYPES, grass_near(colours, d["_officials"]["keeper_grass_apart"]))],
@@ -284,7 +285,9 @@ def make_inc(d, colours, pats):
 
 
 PITCH_TYPES = ("frozen", "muddy", "wet", "soft", "normal", "dry", "hard")   # pitchType 0-6
-GRASS_APART = 10.0     # = kit_palette.c's
+GRASS_APART = 18.0     # = kit_palette.c's
+GRASS_SPECK = 0.35     # = kit_palette.c's: the speckle tone's share of a stripe
+GRASS_KL = 0.5         # = kit_palette.c's: the lightness term weighed double
 
 
 def pitch_grass():
@@ -299,11 +302,22 @@ def pitch_grass():
     return out
 
 
+def grass_stripes(tones):
+    """kit_palette.c's grass_stripes: the light and the dark stripe (8-bit), tone 0 and tone 2 each
+    with tone 1's speckles."""
+    mix = lambda a, b: tuple(math.floor(x * (1 - GRASS_SPECK) + y * GRASS_SPECK + 0.5) for x, y in zip(a, b))
+    return [mix(tones[0], tones[1]), mix(tones[2], tones[1])]
+
+
+def grass_apart(rgb12, stripes):
+    return min(ciede2000(rgb12_to_8(rgb12), s, GRASS_KL) for s in stripes)
+
+
 def against_grass(rgb12, grass):
-    """kit_palette.c's against_grass: a variant too like the grass, just lighter or darker enough
-    (2 % steps on the 16 levels, the nearer of the two directions); itself otherwise."""
-    def apart(c):
-        return min(ciede2000(rgb12_to_8(c), rgb12_to_8(g)) for g in grass)
+    """kit_palette.c's against_grass (grass: the three tones, 0x0RGB): a variant too like the grass,
+    away from its lightness in 2 % steps on the 16 levels, the first step apart (failing that, the
+    other way); itself otherwise."""
+    stripes = grass_stripes([rgb12_to_8(g) for g in grass])
 
     def scaled(c, f):
         out = 0
@@ -312,24 +326,22 @@ def against_grass(rgb12, grass):
             out |= int(v / 17 + 0.5) << (8 - 4 * i)
         return out
 
-    if apart(rgb12) >= GRASS_APART:
+    if grass_apart(rgb12, stripes) >= GRASS_APART:
         return rgb12
-    best, cost = rgb12, 1e9
-    for direction in (-1, 1):
+    grass_l = sum(lab(s)[0] for s in stripes) / 2
+    first = -1 if lab(rgb12_to_8(rgb12))[0] < grass_l else 1
+    for direction in (first, -first):
         for k in range(1, 26):
             c = scaled(rgb12, 1 + 0.02 * k * direction)
-            if c == rgb12 or apart(c) < GRASS_APART:
-                continue
-            dc = ciede2000(rgb12_to_8(rgb12), rgb12_to_8(c))
-            if dc < cost:
-                best, cost = c, dc
-            break
-    return best
+            if c != rgb12 and grass_apart(c, stripes) >= GRASS_APART:
+                return c
+    return rgb12
 
 
 def pitch_grass_both():
     """Each pitch condition's three grass colours (8-bit RGB), in the Amiga palette (palette_data.c)
-    and the PC one (dos_graphics.c kPitchPalettes, 6-bit x 4 as the PC graphics draw them)."""
+    and the PC one (dos_graphics.c kPitchPalettes, 6-bit x 4 as the PC graphics draw them):
+    [[amiga tones], [pc tones]] per condition."""
     amiga = [[rgb12_to_8(w) for w in tones] for tones in pitch_grass()]
     src = open(os.path.join(REPO, "src", "dos_graphics.c")).read()
     m = re.search(r"kPitchPalettes\[7\]\[27\] = \{(.*?)\};", src, re.S)
@@ -337,14 +349,16 @@ def pitch_grass_both():
         sys.exit("dos_graphics.c: no kPitchPalettes")
     rows = [[int(x) for x in r.split(",")] for r in re.findall(r"\{([^}]*)\}", m.group(1))]
     pc = [[tuple(v * 4 for v in row[k * 3:k * 3 + 3]) for k in range(3)] for row in rows]
-    return [a + p for a, p in zip(amiga, pc)]
+    return [[a, p] for a, p in zip(amiga, pc)]
 
 
 def grass_near(colours, apart):
+    """Per condition, the colours closer than apart to its grass's stripes in either palette (the
+    keepers' choice must be the same on both sides of an online match, whatever each one draws)."""
     out = []
-    for tones in pitch_grass_both():
-        out.append(sum(1 << j for j, c in enumerate(colours)
-                       if min(ciede2000(rgb12_to_8(c["rgb"]), t) for t in tones) < apart))
+    for palettes in pitch_grass_both():
+        stripes = [s for tones in palettes for s in grass_stripes(tones)]
+        out.append(sum(1 << j for j, c in enumerate(colours) if grass_apart(c["rgb"], stripes) < apart))
     return out
 
 
