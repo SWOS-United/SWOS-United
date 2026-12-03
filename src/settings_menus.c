@@ -748,6 +748,13 @@ static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()-
  * a change moves the window there at once (Platform_MoveToDisplay). One monitor: nothing to pick. */
 static void monitor_show(char *o, int32_t c)
 {
+#ifdef SWOS_OGXBOX_BUILD
+    {   /* (the Xbox: one TV -- its standard and mode instead, NTSC-M 720P 16:9) */
+        extern void Ogx_TvDesc(char *out, int size);
+        Ogx_TvDesc(o, (int)c);
+        return;
+    }
+#endif
     const int n = Platform_DisplayCount();
     const int d = O()->screen >= 0 && O()->screen < n ? O()->screen : 0;
     char size[24];

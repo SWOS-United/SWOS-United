@@ -1012,6 +1012,21 @@ int Ogx_VideoFallback480(void)
     return XVideoSetMode(640, 480, 32, REFRESH_DEFAULT) ? 1 : 0;
 }
 
+/* The box's video standard (the dashboard's AV settings, bits 8-15: 1 NTSC-M, 2 NTSC-J, 3 PAL) and
+ * the TV mode it is in, for VIDEO OPTIONS' MONITOR: "NTSC-M 720P 16:9". */
+void Ogx_TvDesc(char *out, int size)
+{
+    const DWORD av = XVideoGetEncoderSettings();
+    const unsigned standard = (unsigned)(av & 0xFF00) >> 8;
+    const VIDEO_MODE m = XVideoGetMode();
+    const char *std = standard == 1 ? "NTSC-M" : standard == 2 ? "NTSC-J" : standard == 3 ? "PAL" : "?";
+    char mode[16];
+    if (m.height >= 1080)     snprintf(mode, sizeof mode, "1080I");
+    else if (m.height >= 720) snprintf(mode, sizeof mode, "720P");
+    else snprintf(mode, sizeof mode, "%d%s", m.height, m.refresh == 50 ? " 50HZ" : (av & VIDEO_MODE_480P) ? "P" : "I");
+    snprintf(out, (size_t)size, "%s %s %d:%d", std, mode, s_daW, s_daH);
+}
+
 /* The TV mode ([video] xbox_resolution, `want`: 0 auto, 480, 720, 1080), if the dashboard
  * allows it (component cable, NTSC, the mode ticked), else the next lower. Auto: 720p --
  * 240 lines exactly three times, always 16:9 with square pixels. 1080i: 270 lines four
@@ -1037,11 +1052,15 @@ int Ogx_SetVideoMode(int want)
         ok = XVideoSetMode(640, 480, 32, REFRESH_DEFAULT);
     }
     const VIDEO_MODE vm = XVideoGetMode();
-    fprintf(stderr, "[ogxbox] dashboard AV settings 0x%08lx:%s%s%s%s%s%s; video mode %dx%d at %d Hz, display %d:%d\n",
-            (unsigned long)av, av & VIDEO_MODE_480P ? " 480p" : "", av & VIDEO_MODE_720P ? " 720p" : "",
-            av & VIDEO_MODE_1080I ? " 1080i" : "", av & VIDEO_WIDESCREEN ? " widescreen" : "",
-            av & VIDEO_LETTERBOX ? " letterbox" : "", av & VIDEO_60Hz ? " PAL60" : "",
-            vm.width, vm.height, vm.refresh, s_daW, s_daH);
+    {   /* (bits 8-15 the standard: the 60 Hz bit alone is no PAL60 -- an NTSC box has it too) */
+        const unsigned standard = (unsigned)(av & 0xFF00) >> 8;
+        fprintf(stderr, "[ogxbox] dashboard AV settings 0x%08lx: %s%s%s%s%s%s%s; video mode %dx%d at %d Hz, display %d:%d\n",
+                (unsigned long)av, standard == 1 ? "NTSC-M" : standard == 2 ? "NTSC-J" : standard == 3 ? "PAL" : "standard ?",
+                av & VIDEO_MODE_480P ? " 480p" : "", av & VIDEO_MODE_720P ? " 720p" : "",
+                av & VIDEO_MODE_1080I ? " 1080i" : "", av & VIDEO_WIDESCREEN ? " widescreen" : "",
+                av & VIDEO_LETTERBOX ? " letterbox" : "", standard == 3 && (av & VIDEO_60Hz) ? " PAL60" : "",
+                vm.width, vm.height, vm.refresh, s_daW, s_daH);
+    }
     {
         MM_STATISTICS ms;
         ms.Length = sizeof ms;
