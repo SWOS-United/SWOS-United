@@ -160,6 +160,7 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
         for (int32_t t = 0; t < 2; t++) {
             const uint8_t controls = setup->side[t] == MODSIDE_CPU ? TEAM_COMPUTER : TEAM_PLAYER_COACH;
             if (setup->teamData[t]) {       /* (a team given whole: a scenario's, from its own file) */
+    s_frames = 0;                           /* (a match left before kick-off, on its team screen, has played none) */
                 memcpy(&_selectedTeams[t], setup->teamData[t], sizeof(TeamFileEx));
                 _selectedTeams[t].team.teamControls = controls;
             } else if (load_team(setup->team[t], t, controls) != 0) {

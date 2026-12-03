@@ -782,6 +782,17 @@ static void play(int32_t i)
             if (s_won)
                 c->completed = 1;
             save_progress();
+        if (r.frames == 0 && !r.endedByMod) {
+            /* Left on the PLAY MATCH screen (EXIT): no match was played, so no attempt and no new
+             * result. From CHANGE TACTICS back to the result it left; from PLAY back out. */
+            if (s_retry != 2 || s_test)
+                return;
+            s_retry = 0;
+            ModApi_ShowMenu("challenges/challengeResult");
+            if (!s_retry)
+                return;
+            continue;
+        }
         }
         if (s_won && !s_trying && !s_test) { /* (online: queued, sent in the background) */
             char args[384];

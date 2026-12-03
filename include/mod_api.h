@@ -783,7 +783,7 @@ struct ModMatchResult {
     uint8_t  endedByMod;    /* ModApi_EndMatch ended it */
     uint8_t  modMatch;      /* it was ModApi_PlayMatch's */
     int16_t  minute;        /* the clock at the end */
-    uint32_t frames;        /* frames played from kick-off */
+    uint32_t frames;        /* frames played from kick-off: 0 when it was left before (the PLAY MATCH screen's EXIT) */
 };
 
 /* Plays it now, and returns when it is over: 0 and the result, -1 when it could not start (a
