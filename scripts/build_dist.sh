@@ -601,9 +601,15 @@ if wanted setup; then
     make -C tools/swosdata -j"$JOBS" >/dev/null || SETUP_RC=1
     # (the Linux window: a NOTE, not a failure, without cmake or Slint's libraries -- the zip then
     #  carries the command line alone, as before)
+    # SETUP_LINUX_OK: the window was built NOW -- an older build's binary left in $SETUP_LINUX_BUILD
+    # is never packed (it would be another commit's setup).
+    SETUP_LINUX_OK=0
     if [ "$SETUP_RC" = 0 ] && command -v cmake >/dev/null 2>&1; then
-        BUILD_DIR="$SETUP_LINUX_BUILD" tools/swosdata/build.sh >/dev/null 2>&1 ||
-            echo "-- NOTE: the Linux setup window did not build (tools/swosdata/build.sh in $SETUP_LINUX_BUILD)"
+        if BUILD_DIR="$SETUP_LINUX_BUILD" tools/swosdata/build.sh >/dev/null 2>&1; then
+            SETUP_LINUX_OK=1
+        else
+            echo "-- NOTE: the Linux setup window did not build (tools/swosdata/build.sh in $SETUP_LINUX_BUILD): not packed"
+        fi
     fi
     WINSD="$(wslpath -w "$ROOT/tools/swosdata" 2>/dev/null || echo "")"
     if [ "$SETUP_RC" = 0 ] && [ -n "$WINSD" ] && command -v cmd.exe >/dev/null 2>&1; then
@@ -768,7 +774,7 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
         # The Linux window, installed (its rpath $ORIGIN:$ORIGIN/lib/x86_64), with its Slint in
         # lib/x86_64 -- the DLC Manager's, the same 1.17.1, staged over it below when built.
         SETUP_LINUX_BIN="$SETUP_LINUX_BUILD/bin/${SETUP_PROGRAM:-openswos-setup}"
-        if [ -f "$SETUP_LINUX_BIN" ]; then
+        if [ "${SETUP_LINUX_OK:-0}" = 1 ] && [ -f "$SETUP_LINUX_BIN" ]; then
             SL_TMP="$(mktemp -d)"
             SL_SO=$(ldd "$SETUP_LINUX_BIN" | awk '/libslint_cpp/ { print $3 }')
             if cmake --install "$SETUP_LINUX_BUILD" --prefix "$SL_TMP/i" --component app >/dev/null &&

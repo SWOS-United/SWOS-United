@@ -259,7 +259,7 @@ static int slug_listed(const char *list, const char *slug)
 #define PROJECT_HIDDEN_MODS ""          /* (a fork's: include/project_identity.h) */
 #endif
 /* A canonical mod PROJECT_HIDDEN_MODS names: not in this game -- never listed, never on. */
-static __attribute__((unused)) int slug_hidden(const char *slug) { return slug_listed(PROJECT_HIDDEN_MODS, slug); }
+static int32_t slug_hidden(const char *slug) { return slug_listed(PROJECT_HIDDEN_MODS, slug); }
 
 /* A canonical mod's default in this game: off when PROJECT_OFF_MODS names it, on when
  * PROJECT_DEFAULT_MODS does, else its manifest's "default". */
@@ -574,8 +574,9 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             int star;
             if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
                 continue;
-            if (pass == 0 && (Mods_SlugIsStatic(e->d_name) || slug_hidden(e->d_name)))
-                continue;                           /* (part of the game, or not in it: never listed) */
+            if ((pass == 0 && Mods_SlugIsStatic(e->d_name)) || slug_hidden(e->d_name))
+                continue;                           /* (part of the game, or not in it -- from either
+                                                       folder, as Mods_Init loads neither: never listed) */
             snprintf(dir, sizeof dir, "%s/%s", pass == 0 ? MODS_CANONICAL_DIR : s_root, e->d_name);
             memset(&out[n], 0, sizeof out[n]);
             snprintf(out[n].slug, sizeof out[n].slug, "%s", e->d_name);

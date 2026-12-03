@@ -2584,10 +2584,12 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
             if (_gGameplayStyle == GAMEPLAY_XBLA)
                 onScreen = XblaView_OnScreen(a1->x.s.i, (int16_t)(a1->y.s.i - a1->z.s.i),
                                              a0->pixWidth, a0->nlines);
+#ifdef SWOS_SDL_BUILD   /* (the replay rig is the SDL build's: include/replay_test.h) */
             if (ReplayTest_Running()) {
                 int rec = ReplayTest_RecordedOnScreen(a1);
                 if (rec >= 0) onScreen = ReplayTest_OnScreenSeen(onScreen, rec);
             }
+#endif
             a1->onScreen = (int16_t)onScreen;
             /* Only ever ADD to what `onScreen` already allows, and only when
              * the simulation draw width really is wider than the simulation

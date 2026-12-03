@@ -25,6 +25,7 @@
 #include "league_phase.h"
 #include "competition_data.h"
 #include "comp_identity.h"
+#include "swos_settings.h"
 #include "menu_symbols.h"
 #include "menu_system.h"
 
@@ -42,6 +43,7 @@ extern const char *CareerSeasons_Label(int32_t i);
 extern const char *CareerSeasons_Slug(int32_t i);
 extern const char *CareerSeasons_Sort(int32_t i);
 extern int32_t     CareerSeasons_Running(void);
+extern const char *CareerSeasons_RunningSlug(void);
 extern int32_t     CareerSeasons_World2627Installed(void);
 extern int32_t     WorldSwitch_To(const char *world, const char *season);
 extern const char *ModComps_RowLabel(void);     /* (src/mod_comps.c) */
@@ -81,6 +83,46 @@ static void switch_to(const char *world, const char *season)
     InputSDL_ClearKeyState();
     _fireResetFlag = 1;
     flush_keys();
+}
+
+/* ---- the world and season PRESET COMPETITION was entered in ----
+ *
+ * A choice switches the world (and season) at once, and WorldSwitch_To saves it in SWOS.ini. Left
+ * without a preset started -- ABORT here, or HISTORIC TOURNAMENTS, whose competitions ran in the
+ * player's own world before this screen -- the game goes back to the world and season it was entered
+ * in, SWOS.ini too (Playa, 2026-12-03: a look at CLASSIC 1990/91 had made FRIENDLY, CLASSIC CAREER
+ * and the next start 1990/91's). A preset started keeps its world: its CONTINUE needs it. */
+extern PlatformInitOptions *g_arcadeOpts;
+extern const char *g_arcadeIniPath;
+static char    s_entryWorld[sizeof ((PlatformInitOptions *)0)->world];
+static char    s_entrySeason[sizeof ((PlatformInitOptions *)0)->season];  /* (SWOS.ini's) */
+static char    s_entryRunning[sizeof ((PlatformInitOptions *)0)->season]; /* (the one played) */
+static int32_t s_entryKept;
+
+void PresetWorlds_RememberWorld(void)
+{
+    s_entryKept = 0;
+    if (!g_arcadeOpts)
+        return;
+    snprintf(s_entryWorld, sizeof s_entryWorld, "%s", World_Tag());
+    snprintf(s_entrySeason, sizeof s_entrySeason, "%s", g_arcadeOpts->season);
+    snprintf(s_entryRunning, sizeof s_entryRunning, "%s", CareerSeasons_RunningSlug());
+    s_entryKept = 1;
+}
+
+static void switch_to(const char *world, const char *season);
+
+void PresetWorlds_RestoreWorld(void)
+{
+    if (!s_entryKept || !g_arcadeOpts)
+        return;
+    const int32_t classic = World_FromTag(s_entryWorld) == (int32_t)WORLD_9697;
+    switch_to(s_entryWorld, classic ? s_entryRunning : NULL);
+    if (strcmp(g_arcadeOpts->season, s_entrySeason) != 0) {    /* (the season SEASON START offers) */
+        snprintf(g_arcadeOpts->season, sizeof g_arcadeOpts->season, "%s", s_entrySeason);
+        if (g_arcadeIniPath)
+            Settings_Save(g_arcadeOpts, g_arcadeIniPath);
+    }
 }
 
 /* ---- the first screen: CLASSIC, WORLD 26/27, HISTORIC TOURNAMENTS ---------------------------- */
@@ -337,6 +379,7 @@ int32_t PresetWorlds_Choose(void)
             s_worldList = s_inList = 1;
             return 0;
         case kHistoric:
+            PresetWorlds_RestoreWorld();    /* (in the world PRESET was entered in, as before this screen) */
             ModComps_Choose();
             return 1;
         default:
@@ -578,5 +621,7 @@ void    PresetWorlds_SelfTest(void)  {}
 int32_t PresetWorlds_NoWorldCup(void) { return 0; }
 void  **PresetWorlds_Entries(uint8_t list, void **compList) { (void)list; return compList; }
 int32_t PresetWorlds_Own(const void *comp) { (void)comp; return 0; }
+void    PresetWorlds_RememberWorld(void) {}
+void    PresetWorlds_RestoreWorld(void)  {}
 
 #endif

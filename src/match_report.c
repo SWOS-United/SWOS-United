@@ -16,7 +16,17 @@
 
 static int32_t s_enabled;
 
-void MatchReport_SetEnabled(int32_t on) { s_enabled = on != 0; }
+/* A public release (no SWOS_TEST_RULES) has no SEND MATCH REPORTS row and sends none, whatever an
+ * older tester build left in SWOS.ini (Playa, 2026-12-03); a test's SWOS_REPORTS still can. */
+void MatchReport_SetEnabled(int32_t on)
+{
+#ifdef SWOS_TEST_RULES
+    s_enabled = on != 0;
+#else
+    (void)on;
+    s_enabled = 0;
+#endif
+}
 int32_t MatchReport_Enabled(void)       { return s_enabled; }
 
 /* Whether this match's report leaves the machine: the setting, unless a test says

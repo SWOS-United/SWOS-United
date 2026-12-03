@@ -19,6 +19,9 @@
 
 #include "online_account.h"
 #include "project_identity.h"
+#ifndef PROJECT_ACCOUNT_SITE
+#define PROJECT_ACCOUNT_SITE "sensiblesoccer"   /* (a fork's: include/project_identity.h) */
+#endif
 #include "united_api.h"
 #include "united_ui.h"            /* the screens Account_Init registers */
 
@@ -109,11 +112,11 @@ int32_t United_Banned(const char *name, const char *mode) { (void)name; (void)mo
 
 void Account_Init(void)
 {
-    /* Which site the accounts use: [mod.menus2020] account_site = swosunited (the default since
-     * 2026-12-02) | sensiblesoccer (was [netplay] account_site). */
+    /* Which site the accounts use: [mod.menus2020] account_site = swosunited | sensiblesoccer,
+     * PROJECT_ACCOUNT_SITE when it names none (swosunited since 2026-12-02) (was [netplay] account_site). */
     {
         extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-        United_SetSite(ModApi_Setting("menus2020", "account_site", "swosunited"));
+        United_SetSite(ModApi_Setting("menus2020", "account_site", PROJECT_ACCOUNT_SITE));
     }
     UnitedRankings_Register();
     UnitedLeagues_Register();

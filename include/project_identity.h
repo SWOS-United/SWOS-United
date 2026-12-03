@@ -73,6 +73,9 @@
  * old site.
  * Ranked and league results still go to sensiblesoccer.de (the account ids are the same). */
 #define PROJECT_ACCOUNT_API     "https://swos.swosunited.com/api/"
+/* The account site a log-in uses when SWOS.ini names none ([mod.menus2020] account_site):
+ * "swosunited" (PROJECT_ACCOUNT_API) or "sensiblesoccer" (the old site). */
+#define PROJECT_ACCOUNT_SITE    "swosunited"
 
 /* SWOS 2020's live matches (src/live_cast_fork.inc, LIVE CAST): its livestream server on swos.eu --
  * the list of the matches live now over HTTPS, and a match's stream (/watch/<id>, a WebSocket) on

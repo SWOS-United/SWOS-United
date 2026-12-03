@@ -60,6 +60,7 @@ extern uint8_t    _currentMatchPlayers[32];
 extern uint16_t   _careerNumPlayers;
 extern uint16_t   _trainingGame;
 extern uint16_t   _gameType;
+extern uint16_t   _selTeamNumber;        /* (the career club's id: s_cpuVsCpu) */
 extern int32_t    CareerTeam_Is(const TeamFileEx *team);   /* (teams.c) */
 extern uint16_t   _currentSeasonShowing;
 extern uint8_t    _newRandomSeedCopy;
@@ -417,6 +418,7 @@ static void ApplyRandomPlayerStatusAfterSimBody(TeamFileEx *team, uint8_t *remap
 
 /* A computer club's records written only for the kinds a world keeps (CPU RED CARDS / CPU
  * INJURIES, world_rules.c): the call opens for either, then the other kind's bits go back. */
+static int32_t s_cpuVsCpu;             /* (a career's result between two computer clubs: below) */
 static void cpu_kept(TeamFileEx *team, uint8_t *remapTable,
                      void (*body)(TeamFileEx *, uint8_t *))
 {
@@ -430,14 +432,35 @@ static void cpu_kept(TeamFileEx *team, uint8_t *remapTable,
             was[i] = team->players[i].cardsInjuries;
     }
     body(team, remapTable);
+#ifdef SWOS_SDL_BUILD
+    if (team->team.teamControls == 1 && getenv("SWOS_TEST_SUSPENSIONS"))
+        for (int32_t i = 0; i < 16; i++)
+            if (team->players[i].cardsInjuries != was[i])
+                fprintf(stderr, "[test] result writes %.16s: %.22s %02x -> %02x (%.16s v %.16s)\n",
+                        (const char *)team->team.teamName, (const char *)team->players[i].playerName,
+                        (unsigned)was[i], (unsigned)team->players[i].cardsInjuries,
+                        viewResultTeam1Ptr ? (const char *)viewResultTeam1Ptr->team.teamName : "?",
+                        viewResultTeam2Ptr ? (const char *)viewResultTeam2Ptr->team.teamName : "?");
+#endif
     if (keep)
         for (int32_t i = 0; i < 16; i++)
             team->players[i].cardsInjuries =
                 (uint8_t)((team->players[i].cardsInjuries & ~keep) | (was[i] & keep));
 }
 
+/* A career's result between two computer clubs (neither the career club): a world writes them no
+ * cards, injuries or keeper injuries -- CPU RED CARDS / CPU INJURIES are for the clubs that play
+ * the player (Playa, 2026-12-03). Nothing counted those down between the career's own match days,
+ * so a computer club's injured and banned men stayed out the season. 96/97 writes none anyway. */
+
+static int32_t is_career_club(const TeamFileEx *t)
+{
+    return t == &_careerTeam || PACK_BE_U16(t->team.countryNumber, t->team.teamOrdinal) == _selTeamNumber;
+}
+
 static void ApplyRandomPlayerStatusAfterSim(TeamFileEx *team, uint8_t *remapTable) {
     if (_trainingGame) return;
+    if (s_cpuVsCpu && team->team.teamControls == 1) return;
     cpu_kept(team, remapTable, ApplyRandomPlayerStatusAfterSimBody);
 }
 
@@ -613,6 +636,8 @@ __attribute__((used, externally_visible))
 static void InitPlayerRemapTableForTeamBody(TeamFileEx *team, uint8_t *remapTable);
 
 void InitPlayerRemapTableForTeam(TeamFileEx *team, uint8_t *remapTable) {
+    if (s_cpuVsCpu && team->team.teamControls == 1)
+        return;     /* (a career's result between two computer clubs: as 96/97, no status) */
     cpu_kept(team, remapTable, InitPlayerRemapTableForTeamBody);
 }
 
@@ -967,6 +992,10 @@ void CalculateViewResult(DIYCompetition *ctx, uint16_t modeFlag,
     BuildAvailablePlayersRemapAndMask(team2, team2PlayerRemapTable,
                                       &team2AvailableCount, &team2AvailableMask);
 
+    /* Not between two computer clubs in a world's career: neither the status buckets here nor the
+     * random cards and injuries below (s_cpuVsCpu, ApplyRandomPlayerStatusAfterSim) */
+    s_cpuVsCpu = _gameType == 4 /* GAME_TYPE_CAREER */ && WorldRules_World() &&
+                 !is_career_club(team1) && !is_career_club(team2);
     /* Init player remap tables */
     InitPlayerRemapTableForTeam(team1, team1PlayerRemapTable);
     InitPlayerRemapTableForTeam(team2, team2PlayerRemapTable);
@@ -975,11 +1004,14 @@ void CalculateViewResult(DIYCompetition *ctx, uint16_t modeFlag,
     Career_ApplyPostMatchPlayerStatModsIfCareerTeam(team1, team1PlayerRemapTable);
     Career_ApplyPostMatchPlayerStatModsIfCareerTeam(team2, team2PlayerRemapTable);
 
-    /* Apply random player status */
+    /* Apply random player status (not between two computer clubs in a world's career: above) */
     ApplyRandomPlayerStatusAfterSim(team1, team1PlayerRemapTable);
     ApplyRandomPlayerStatusAfterSim(team2, team2PlayerRemapTable);
-    WorldRules_GkAfterSim(team1, team1PlayerRemapTable);     /* (a world's keeper injuries) */
-    WorldRules_GkAfterSim(team2, team2PlayerRemapTable);
+    if (!s_cpuVsCpu || team1->team.teamControls != 1)
+        WorldRules_GkAfterSim(team1, team1PlayerRemapTable);     /* (a world's keeper injuries) */
+    if (!s_cpuVsCpu || team2->team.teamControls != 1)
+        WorldRules_GkAfterSim(team2, team2PlayerRemapTable);
+    s_cpuVsCpu = 0;
 
     /* Compute old player skill (view base index) */
     /* Note: for team1, the goals-in parameter is team2's goals (opponent's goals) */
@@ -1903,12 +1935,14 @@ uint8_t *BuildMatchResultString(uint16_t control, uint16_t leg2, uint16_t leg1,
 __attribute__((used, externally_visible))
 int16_t CalcTeamPriceRankPercentOffset(DIYCompetition *comp, TeamFile *team)
 {
+#ifdef SWOS_SDL_BUILD   /* (the replay rig is the SDL build's) */
     {   /* a recording of a competition's match brings the offset, not the competition */
         extern int ReplayTest_PriceRankOffset(int *offset);
         int offset;
         if (ReplayTest_PriceRankOffset(&offset))
             return (int16_t)offset;
     }
+#endif
     /* competitionType must be 0 */
     if (comp->competitionType != 0)
         return 0;
