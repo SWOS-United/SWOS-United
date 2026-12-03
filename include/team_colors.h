@@ -60,6 +60,8 @@ void TeamColors_SetWorn(const TeamGame *team, const uint8_t kit[5]);
 /* The entry a part of a side's kit (0 shirt, 1 second colour, 2 shorts, 3 socks) is drawn in: `base`,
  * or a variant's own -- in the match palette, or with `menu` in the menu palette. */
 uint16_t TeamColors_PartEntry(const TeamGame *team, int32_t part, uint16_t base, int32_t menu);
+/* The same for a side's FIRST kit, the one its fans wear (the sec* fields, from the team file). */
+uint16_t TeamColors_HomeEntry(const TeamGame *team, int32_t part);
 /* A kit colour byte's entry in the menu palette (a variant's own with the EXTENDED rule). */
 uint16_t TeamColors_MenuEntry(uint8_t colour);
 

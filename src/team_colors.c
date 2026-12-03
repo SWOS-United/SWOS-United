@@ -277,6 +277,49 @@ uint16_t TeamColors_PartEntry(const TeamGame *team, int32_t part, uint16_t base,
 #endif
 }
 
+/* The kit a side's fans wear: its FIRST kit, from the team file, whatever it plays in -- the
+ * originals' sec* fields (SetTeamSecondaryColors; SWOS2.s and swos.asm FixupAndColorPitchFile
+ * read nothing else). Their bytes, for a variant's own entry; only while the sec* fields are
+ * still made from them (a replay puts another match's in-game team in place). */
+static uint8_t s_kitHome[2][5];
+static int32_t s_kitHomeSet[2];
+
+#ifdef SWOS_SDL_BUILD
+static const uint8_t *home_kit(const TeamGame *team)
+{
+    const int32_t k = team == &_topTeamInGame ? 0 : team == &_bottomTeamInGame ? 1 : -1;
+    const uint8_t *w = k >= 0 && s_kitHomeSet[k] ? s_kitHome[k] : 0;
+    if (!w || team->secShirtType != KitPattern_Base(w[0]) || team->secShirtCol != ConvertTeamColor(w[1]) ||
+        team->secStripesCol != ConvertTeamColor(KitPattern_Base(w[0]) != SHIRT_ORDINARY ? w[2] : w[1]) ||
+        team->secShortsCol != ConvertTeamColor(w[3]) || team->secSocksCol != ConvertTeamColor(w[4]))
+        return 0;
+    return w;
+}
+#endif
+
+/* The entry a part of a side's FIRST kit (0 shirt, 1 second colour, 2 shorts, 3 socks) is drawn in
+ * over the pitch: the sec* field's, or a variant's own. */
+uint16_t TeamColors_HomeEntry(const TeamGame *team, int32_t part)
+{
+    const uint16_t base = part == 0 ? team->secShirtCol : part == 1 ? team->secStripesCol
+                        : part == 2 ? team->secShortsCol : team->secSocksCol;
+#ifdef SWOS_SDL_BUILD
+    const uint8_t *w = home_kit(team);
+    int32_t colour;
+    if (!w || part < 0 || part > 3)
+        return base;
+    colour = part == 0 ? w[1] : part == 1 ? (KitPattern_Base(w[0]) != SHIRT_ORDINARY ? w[2] : w[1]) : w[part + 1];
+    if (KitVariants_ColourIndex((uint8_t)colour) < 10 || !KitPalette_Active())
+        return base;
+    {
+        const uint16_t own = KitPalette_Entry((uint8_t)colour);
+        return own ? own : base;
+    }
+#else
+    return base;
+#endif
+}
+
 /* A recording's kits as they were worn (replay_v2.c, its "KVAR"): the in-game team is in place. */
 void TeamColors_SetWorn(const TeamGame *team, const uint8_t kit[5])
 {
@@ -650,6 +693,14 @@ SetTeamSecondaryColors(
 
     team->secShortsCol = ConvertTeamColor(shortsColor);
     team->secSocksCol  = ConvertTeamColor(socksColor);
+    {
+        const int32_t k = team == &_topTeamInGame ? 0 : team == &_bottomTeamInGame ? 1 : -1;
+        if (k >= 0) {
+            s_kitHome[k][0] = (uint8_t)shirtType; s_kitHome[k][1] = stripesColor; s_kitHome[k][2] = basicColor;
+            s_kitHome[k][3] = shortsColor;        s_kitHome[k][4] = socksColor;
+            s_kitHomeSet[k] = 1;
+        }
+    }
 }
 
 

@@ -1282,10 +1282,12 @@ void InitializeInGameTeamsAndStartGame(int16_t randomizePitch, int16_t minSubs,
         if (NetplayMatch_Enabled())
             Uniform_Clear();
         chosen = Uniform_Kits(team1, team2, &kit1, &kit2);
-        SetTeamSecondaryColors((uint16_t)kit1.prShirtType, kit1.prStripesColor,
-            kit1.prBasicColor, kit1.prShortsColor, kit1.prSocksColor, &_topTeamInGame);
-        SetTeamSecondaryColors((uint16_t)kit2.prShirtType, kit2.prStripesColor,
-            kit2.prBasicColor, kit2.prShortsColor, kit2.prSocksColor, &_bottomTeamInGame);
+        /* The originals' sec* kit is the team file's FIRST kit -- the fans wear it, whatever the
+         * side plays in (FixupAndColorPitchFile) -- not one chosen on the UNIFORM screen. */
+        SetTeamSecondaryColors((uint16_t)team1->prShirtType, team1->prStripesColor,
+            team1->prBasicColor, team1->prShortsColor, team1->prSocksColor, &_topTeamInGame);
+        SetTeamSecondaryColors((uint16_t)team2->prShirtType, team2->prStripesColor,
+            team2->prBasicColor, team2->prShortsColor, team2->prSocksColor, &_bottomTeamInGame);
         /* Chosen kits are worn as chosen, as in SWOS 2020 (ReportBot 0028): offline the
          * game's rule for kits that are too alike is asked only when nobody chose. Online
          * the setup says who chose (a choice is both of that team's kits by now): nobody,
