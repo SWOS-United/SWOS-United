@@ -446,11 +446,26 @@ void LoadPitchMap(uint16_t mapIndex)
     }
 }
 
+/* [graphics] crowd_colours (main.c; APPEARANCE OPTIONS' CROWD COLOURS): 0 ORIGINAL, 1 KIT WORN,
+ * 2 KIT WORN, SHIRTS ONLY.
+ * Only how the stands look, coloured on each machine: a net game's two need not agree. */
+int32_t g_crowdKitWorn;
+
 /* The fans' two colours for a side (FixupAndColorPitchFile): its first kit's shirt (slot 11)
  * and its second colour -- the shorts' when the shirt is one colour (slot 10), as SWOS2.s
- * and swos.asm compare the converted colours. A kit variant's own entry where it has one. */
+ * and swos.asm compare the converted colours. A kit variant's own entry where it has one.
+ * KIT WORN: the same with the kit the side plays in. KIT WORN, SHIRTS ONLY (United's way until
+ * 2026-12-04, kept as a choice): the kit worn, its shirt's two colours and never the shorts -- a
+ * plain shirt's fans all in it. */
 static void fan_colours(const TeamGame *team, uint16_t *slot11, uint16_t *slot10)
 {
+    if (g_crowdKitWorn) {
+        *slot11 = TeamColors_PartEntry(team, 0, (uint16_t)team->prShirtCol, 0);
+        *slot10 = g_crowdKitWorn == 1 && team->prStripesCol == team->prShirtCol
+                ? TeamColors_PartEntry(team, 2, (uint16_t)team->prShortsCol, 0)
+                : TeamColors_PartEntry(team, 1, (uint16_t)team->prStripesCol, 0);
+        return;
+    }
     *slot11 = TeamColors_HomeEntry(team, 0);
     *slot10 = team->secStripesCol != team->secShirtCol ? TeamColors_HomeEntry(team, 1)
                                                         : TeamColors_HomeEntry(team, 2);
