@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #endif
 #include "menu_system.h"
+#include "season_loop.h"
 #include "display.h"
 #include "game_utils.h"
 #include "fade.h"
@@ -1839,6 +1840,7 @@ void DrawMenu(void)
     { extern void MenuExtras_Drawn(void); MenuExtras_Drawn(); }       /* (a JSON menu's images) */
 #endif
     { extern void ModHooks_MenuDrawn(void); ModHooks_MenuDrawn(); }   /* (a mod's menu overlay) */
+    SeasonLoop_Draw();          /* (the season loop's caption, over the screen just drawn: season_loop.c) */
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_End(int); Perf_End(2 /* PERF_MENU */); }
 #endif
@@ -2049,6 +2051,7 @@ void MenuCheckControls(void)
 void MenuSystem_LatchSeasonSkip(void)
 {
     s_seasonSkipLatched = 1;
+    SeasonLoop_SetFast();       /* (the loop's speed is season_loop.c's now: fast until it ends) */
 }
 
 __attribute__((used, externally_visible, noinline))
@@ -2129,10 +2132,12 @@ void MenuProc(void)
 
     UpdateBlinkingMenuText();
     MenuCheckControls();
+    SeasonLoop_Frame();       /* (the season loop: FIRE speeds up / slows down / pauses, its caption) */
     MenuInputInjectPoint();   /* stable harness input-injection anchor — break here by SYMBOL */
 #ifdef SWOS_SDL_BUILD
     { extern void MenuMouse_Frame(void); MenuMouse_Frame(); }            /* the mouse (menu_mouse.c) */
     { extern void CareerAutopilot_Tick(void); CareerAutopilot_Tick(); }  /* --career-golden */
+    { extern void KitArt_DumpTick(void); KitArt_DumpTick(); }            /* SWOS_DUMP_KITS (kit_art.c) */
     { extern void ModMatch_TestFriendlyTick(void); ModMatch_TestFriendlyTick(); }  /* SWOS_TEST_FRIENDLY */
     { extern void SettingsMenus_MenuFrame(void); SettingsMenus_MenuFrame(); }  /* F6 quick save (settings_menus.c) */
 #endif
@@ -2202,16 +2207,10 @@ void MenuProc(void)
          * in the chain. The latch clears the next time seasonUpdateInProgress
          * drops to 0 (see top of MenuProc), so a single press skips the whole
          * sequence without the user having to hold the button. */
-#ifdef SWOS_SDL_BUILD
-        if (_pauseSkipRequested)
-            s_seasonSkipLatched = 1;
-#else
-        /* Amiga: SPACE is post-LUT 0x20 in currentKey (NOT the raw 0x40 in
-         * keyIn). MenuCheckControls already called GetKey() this frame, so
-         * currentKey reflects the latest key. */
-        if (_currentKey == 0x20)
-            s_seasonSkipLatched = 1;
-#endif
+        /* (FIRE / SPACE: season_loop.c -- a tap toggles the speed, FIRE held pauses) */
+        s_seasonSkipLatched = (uint16_t)SeasonLoop_Fast();
+        if (SeasonLoop_Paused())
+            goto no_event_or_done;
         if (s_seasonSkipLatched) {
             s_seasonUpdateHoldCounter = SEASON_UPDATE_MENU_HOLD_FRAMES;
         } else if (s_seasonUpdateHoldCounter < SEASON_UPDATE_MENU_HOLD_FRAMES) {
@@ -2332,6 +2331,7 @@ void ActivateMenu(uint8_t *packedMenu)
 
     _currentMenuPtr = (uintptr_t)packedMenu;
     s_seasonUpdateHoldCounter = 0;
+    SeasonLoop_NewScreen();
 
     UnpackMenu(packedMenu, _currentMenu);
 

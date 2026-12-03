@@ -904,6 +904,23 @@ typedef struct Menu_DesignDiyTournament
   MenuCmd_Colors entry92_colors;
   MenuCmd_TextNoPtr entry92_text;
   MenuCommand entry92_end;
+  /* SWOS United: the red scroll arrows of World 2026-27's 48-team World Cup's 7 rounds (its last
+   * stage shown as two: THIRD PLACE, FINAL), placed and shown by DesignDIYTournamentReinit only
+   * there (nat_comps.c). Appended last so no entry's number moves (entries 93, 94). */
+  MenuCoords8 entry93_rc;
+  MenuCmd_Invisible entry93_invisible;
+  MenuCmd_Nav entry93_nav;
+  MenuCmd_Colors entry93_colors;
+  MenuCmd_SpriteFg entry93_sprite;
+  MenuCmd_OnSelect entry93_onSelect;
+  MenuCommand entry93_end;
+  MenuCoords8 entry94_rc;
+  MenuCmd_Invisible entry94_invisible;
+  MenuCmd_Nav entry94_nav;
+  MenuCmd_Colors entry94_colors;
+  MenuCmd_SpriteFg entry94_sprite;
+  MenuCmd_OnSelect entry94_onSelect;
+  MenuCommand entry94_end;
   MenuMark markEndMenu;
 } Menu_DesignDiyTournament;
 #pragma pack(pop)
@@ -1336,6 +1353,8 @@ typedef struct Menu_ViewCompetitions
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry8;    /* OpenSWOS: CONTINENTAL CUPS (a world career's, SDL: */
                                                         /*  conti_view.c, the Mod 4.1's ctview.py) */
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry9;    /* OpenSWOS: slot 4's Super Cup (world_supercup.c) */
+  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry10;   /* SWOS United: FIFA RANKING (World 2026-27, SDL: */
+                                                        /*  nat_rank_view.c) */
   MenuMark markEndMenu;
 } Menu_ViewCompetitions;
 #pragma pack(pop)
@@ -1725,7 +1744,20 @@ typedef struct Menu_JobOffers
   MenuMark markWideCoords4;
   MenuEntry_Wide_TextNoPtrOnly entry16;
   MenuMark markByteCoords5;
-  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry17;   /* NEXT PAGE (OpenSWOS: job_offers_capacity > 5) */
+  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry17;   /* NEXT PAGE (OpenSWOS: job_offers_capacity > 5; hidden
+                                                         * since the arrows, 2026-11-30) */
+  MenuCoords8 entry18_rc;                               /* SWOS United: the red up arrow, the offers scrolled */
+  MenuCmd_Nav entry18_nav;                              /*  one up (more than 5 of them: job_offers.c) */
+  MenuCmd_Colors entry18_colors;
+  MenuCmd_SpriteFg entry18_sprite;
+  MenuCmd_OnSelect entry18_onSelect;
+  MenuCommand entry18_end;
+  MenuCoords8 entry19_rc;                               /* SWOS United: the red down arrow, one down */
+  MenuCmd_Nav entry19_nav;
+  MenuCmd_Colors entry19_colors;
+  MenuCmd_SpriteFg entry19_sprite;
+  MenuCmd_OnSelect entry19_onSelect;
+  MenuCommand entry19_end;
   MenuMark markEndMenu;
 } Menu_JobOffers;
 #pragma pack(pop)
@@ -1884,6 +1916,10 @@ typedef struct Menu_ManagementRecord
   MenuEntry_Byte_TextPtrOnly entry15;
   MenuEntry_Byte_TextNoPtrOnly entry16;
   MenuEntry_Byte_SpriteFgOnly entries17_22[6];   /* the trophies: one a competition won (was 4, 2026-11-27) */
+  MenuMark markWideCoords3;
+  MenuEntry_Wide_TextNoPtrOnly entries23_28[6];  /* SWOS United: FIFA RANKING, a World 2026-27 national season's
+                                                  * (statistics.c; appended 2026-11-29, three rows 2026-11-30):
+                                                  * 23-25 the labels, 26-28 their values */
   MenuMark markEndMenu;
 } Menu_ManagementRecord;
 #pragma pack(pop)

@@ -1,0 +1,683 @@
+# World 2026-27's national competitions (branch NATIONAL-TEAM-COMPS)
+
+National-team careers in **World 2026-27 only** get today's competitions: a 48-team World Cup, the
+real 2026 qualifying in every confederation, a 24-team Euro, the UEFA Nations League and the
+continental cups with qualifying rounds. Classic careers (96/97) and Europe 1984-85 keep their own
+national competitions unchanged: every hook checks `World_Current() == WORLD_2627`.
+
+**The spec** (every format, the calendar, the holders, the decisions): the owner's doc
+"World 2026-27 National Competitions — Spec", https://claude.ai/artifact/HGRx6Tno5ZqgATorn4Cxsw.
+Target: the release of 2026-12-08.
+
+## Decisions (the owner, 2026-11-26)
+
+- Real calendar by the season's year: 2026/27 Nations League (+ AFCON 2027, Gold Cup 2027);
+  2027/28 Euro qualifying + Euro 2028 (+ Asian Cup Dec 2027-Jan 2028, Copa América 2028, OFC
+  Nations Cup); 2028/29 Nations League + non-UEFA World Cup qualifying, first half; 2029/30 UEFA
+  qualifying + the rest + the inter-confederation play-off (March) + World Cup 2030; then every
+  4 seasons. In Europe qualifying and finals share one season. A coach joins wherever the season is.
+- No host qualifies automatically anywhere (the game does not model where a tournament is held);
+  the holder does not either. Holders are a record only.
+- UEFA World Cup qualifying: 12 groups, winners direct; 12 runners-up + the 4 best thirds in
+  4 play-off paths. No Nations League play-off places.
+- Euro: 10 groups, top 2 (20) + a play-off of the 8 best thirds (4 single ties).
+- Nations League: UEFA only, every European team, in the seasons after a tournament; leagues A-D
+  by ranking, direct promotion/relegation; replaces the Invitation tournament.
+- Continental cups with qualifying rounds, so a low-ranked team can still qualify.
+- Russia stays banned (UEFA 54). Confederations from the owner's CSV (Australia AFC, Papua New
+  Guinea OFC, Mauritius CAF, whatever their team file).
+- FIFA ranking (2026-11-25) moving with every result, saved with the career.
+- Old World 2026-27 national saves switch to the new system at their next season.
+- **Amiga: gets the 211 too** (the owner, 2026-11-26). It reads no JSON, so the world's national
+  data must be baked or written as its binaries: (1) TEAM.080-085 written from the world's
+  EUROPE.json ... OCEANIA.json into the world's `data/` (seal.py's club writer, extended to the
+  national files); (2) the six national files' sizes baked into `src/world_data.c` (world_import.py;
+  docs/WORLD_DATAGEN.md §15 names it); (3) the 211 national records baked, NATIONAL_TEAMS_MAX on the
+  Amiga 144 -> 256; (4) the ranking base baked, so the Amiga starts from FIFA's points. Tested on the
+  Windows/WSL machine (m68k toolchain, FS-UAE harness, `bin/SWOS2.map`).
+
+Holders at 2026-11-26: World Cup Spain (2026), Euro Spain (2024), Nations League Portugal
+(2024-25), Copa América Argentina (2024), AFCON Senegal (2025, restored by CAS 2026-11-24), Asian
+Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
+
+## Phases
+
+1. **Ranking** -- DONE on this branch (below).
+2. Real-year calendar, the 24-team Euro, the five continental cups with their qualifying --
+   DONE: the calendar and the Euro; the five cups' finals in today's formats (step A, 2026-12-01)
+   and their qualifying rounds (step B, 2026-12-01).
+3. The 48-team World Cup (7 stages: custom, like the 36-team league phase).
+4. Qualifying, UEFA and CONMEBOL (simulated for everyone, only the coach's stage played -- the
+   pattern of `src/uefa_access.c` / `src/uefa_coef.c`); Euro qualifying DONE, UEFA's World Cup
+   qualifying DONE, CONMEBOL's DONE (below).
+5. Qualifying, CAF / AFC / CONCACAF / OFC and the inter-confederation play-off -- DONE on this
+   branch (below, 2026-11-30).
+6. Nations League -- DONE on this branch (below, 2026-12-01).
+
+## Phase 1: the ranking
+
+- `scripts/worldgen/nat_ranking.py --csv <teams.csv> --ranking <FIFA page.html> [--world DIR]`
+  writes `competitions/national_ranking.json` in the world folder (gitignored world data: copy it
+  to another machine's world folder, or rerun the script there). The owner's two inputs:
+  `mens_soccer_national_teams.csv` and FIFA's men's ranking page saved from the browser.
+  A copy of the generated file is in git: `scripts/worldgen/data/national_ranking_2627.json`.
+  On another machine, copy it to the world folder's `competitions/national_ranking.json`
+  (Windows: `Documents\SWOSUnited\mods\world2627\data_json\worlds\2627\competitions\`, or
+  `bin/data_json/worlds/2627/competitions/` for the golden test).
+- `src/nat_rank.c` / `include/nat_rank.h`: the base from that file (`DataJson_LoadNationalRanking`,
+  `src/save_format_json.c`, called beside `DataJson_LoadNationalTeams` in `frontend.c` and
+  `world_switch.c`); without it, the same ranking **baked into the game** (2026-11-29:
+  `src/nat_rank_base.c`, generated by `scripts/worldgen/nat_ranking_bake.py` from the copy in git --
+  rerun it with every new ranking), the teams the game has records of; only without those, the
+  records' skill. The baked base is what the Amiga plays (part (4) above) and what a tester plays
+  whose world package predates the file: the hosted package (fingerprint 35f5b886fcd855bb) has no
+  `national_ranking.json`, and adding it would change the fingerprint (it covers `competitions/`). A career copies it at first use, moves it after
+  every match between two national teams (hooks in `src/diy_competition.c`, league and cup paths)
+  by FIFA's formula, weights 10 friendly / 25 qualifier / 35-40 continental finals / 50-60 World
+  Cup, shoot-outs 0.75/0.5, no loss for a knockout defeat in a final tournament. W_e from a table
+  (no libm on the Amiga). Logged as `[nat-rank]` in SWOS.log.
+- Saved as `"national_ranking"` (team words + points in hundredths); reset for a new career.
+- Friendlies and invitation tournaments pick opponents within 150 ranking points
+  (`NatRank_PickOpponent`, `src/career_season.c`), widening until there are enough; banned never.
+- Golden career `ENG2627-NATIONAL` added (needs the world's data in `bin/data_json/worlds/2627`;
+  record it with `--update` on the Linux machine). First run (macOS, 3 seasons): 310 national
+  matches moved the ranking, no panic; Euro knockout losers +0.00 as meant.
+
+- **FIFA RANKING** (2026-11-29, the owner's): VIEW COMPETITIONS' entry 10, a button right over
+  MANAGEMENT RECORD in every World 2026-27 career (SDL; hidden elsewhere and on the Amiga). It opens
+  `openswos/natRankingMenu` (`src/nat_rank_view.c`): the ranking as it stands, drawn as SWOS's own
+  league tables (the cells of `conti_view.c`'s classic group tables: orange head row, the name on
+  red, the career's national team blue, a banned team grey, CONF. and POINTS on grey), 21 a page,
+  the red arrows (sprites 183/184) turn the page; it opens on the coached team's page. A fourth
+  column "+/-" (2026-11-29, the owner): each team's points now minus the ranking the career started
+  from (`NatRank_BasePoints`: FIFA's of 2026-11-25); the name column narrowed to 100 for it. Viewing
+  changes nothing saved (`NatRank_Snapshot`: before the first match, the base). A new entry of a
+  compiled menu needs its block in `src/menu_data.c` and `include/menu_data.h` by hand as well as
+  the JSON (`scripts/emit_menus.py` fills an existing template), and `_symbols.json` +
+  `scripts/gen_menu_symbols.py` for its handler. Test: `SWOS_GOLDEN_HUB_PATH='VIEW
+  COMPETITIONS/FIFA RANKING/#3'` (screenshots of the button, page 1 and page 2).
+
+Not yet checked: a save reloaded mid-career continuing the ranking exactly. (The Amiga build and
+`ENG-NATIONAL` unchanged: checked 2026-11-28.)
+
+## Phase 4: qualifying -- Euro qualifying (2026-11-29)
+
+`src/nat_qual.c` / `include/nat_qual.h`: a European national coach's Euro season (step 1) plays its
+qualifying group first and the Euro in the SAME season (the owner's decision).
+
+- **The draw** (`NatQual_DrawEuro`, from `NatComps_SeasonStart`): the UEFA teams (Russia banned:
+  54) best-ranked first in pots of 10, one of each pot a group, the last pot's into as many groups,
+  which then have 6 -- 4 groups of 6 and 6 of 5. The coach's group is always one of 6: the game's
+  league engine plays even groups only (the original drew none odd either). Its record is an
+  E.C. QUALIFYING GROUP of the 8 the game names (groups 9-10 swap labels with one of them); the
+  season's list is that group, then friendlies (`NatQual_PickList`, `setCupPickList_Europe`).
+- **The group's end** (`NatQual_CareerGroupEnded`, beside `WorldPlayoff_CareerLeagueEnded` in
+  `career_teams.c`): the other nine groups are played unseen, each match by FIFA's expected result
+  (the home side 100 points up; goals from 6 tries of lambda/6, lambda 0.4-2.6), and the ranking
+  moves for every one (a qualifier's weight). Places by points, goal difference, goals, ranking.
+  The 10 winners and 10 runners-up qualify; the thirds are compared by points, goal difference and
+  goals A GAME (UEFA instead drops the matches against the sixth); the 8 best play 4 single ties,
+  1-8, 2-7, 3-6, 4-5 at the better's home, a draw decided on penalties by the expected result.
+  **The coach's own play-off tie is PLAYED** (2026-11-30, the owner): a single match with extra
+  time and penalties, E.C. QUALIFYING PLAY-OFF / FINAL, in slot 4 the week after the group's last
+  match (`build_tie`, made as ic2026.c's tie: `COMPID_natQualPlayoff` 251). Its result
+  (`NatQual_TieDecided`, beside `Ic2026_TieDecided`) completes the 24; the Euro is put in the
+  season at the next calendar step (`NatQual_Step`, in `Career_AdvanceToNextTeamSelectionKeyCacheEntry`),
+  never inside the cup's own processing. The ranking counts it as a qualifier (weight 25). Saved:
+  `national_qualifying.tie` / `tie_week` (only when there is one), the tie back in slot 4 on load
+  (`NatQual_RestoreSlot`). The slot-4 rebuild after a league's end skips it (`NatQual_InSlot4`).
+- **The Euro**: the 24 drawn by pots (`NatComps_FillEuroWith`) and, when the coach's team is in
+  it, put in the season's third slot (`Career_SetCurrentCompetitionSlot(..., 2, ...)`; the pick list
+  gets it too, so a save keeps it). Not qualified: the season goes on with its friendlies.
+- **Shown at once** (2026-11-30, the owner: the Euro's fixtures came up only after NEXT MATCH had
+  thrown the coach into it): back at the hub after the last qualifier, its list runs on into the
+  Euro's matches -- the list's length (`_teamSelectionKeyCache_ListCount`) was set only when the
+  screen opened, so a contest that joined the season during the match was cut off; PlayMatch and
+  NextMatch now take the calendar's length as they come back (menus.c). And a memo from the
+  president says how it went, once (`NatQual_ShowMemo`: the chairman memos menu alone, not
+  `ShowChairmanMessage`, which plays a mod's PC chairman scene first -- the owner, 2026-11-30): "CONGRATULATIONS! <TEAM> HAVE QUALIFIED / FOR THE EUROPEAN
+  CHAMPIONSHIPS.", "<TEAM> FINISHED AMONG THE BEST THIRDS: / ONE PLAY-OFF MATCH FOR A PLACE AT THE
+  EURO.", or "YOU DID NOT QUALIFY FOR THE EUROS. / YOUR SEASON IS OVER." (ONLY FRIENDLIES ARE LEFT
+  THIS SEASON when some are).
+- **Flags**: `_qualifyingStage1PendingFlag1` the team in the Euro, `...Stage2...Flag1` it reached
+  the play-off (`NatQual_SeasonEndFlags`): MANAGEMENT RECORD's (QUALIFIED) / (NOT QUALIFIED).
+- Saved: `national_qualifying` (the season, the draw, the places, the play-off, the 24).
+- `SWOS_TEST_EURO_QUALIFY=1` (SDL, the rigs): the coach's team in the 24 whatever its group gave.
+  `SWOS_TEST_EURO_PLAYOFF=1`: the coach's team third in its group and among the 8 best thirds (its
+  tie played); `=2` fourth (out). `SWOS_GOLDEN_SHOT_MEMO=1` (the autopilot): a screenshot of each memo.
+- Checked 2026-11-30 from a Germany career saved before its last qualifier (GERJOB.CAR's, 2031/32):
+  qualified -- the memo, then the hub with BELGIUM V GERMANY, TURKEY V GERMANY, GERMANY V GEORGIA and
+  PLAY MATCH; the play-off -- its memo, the hub's E.C. PLAY-OFF row GERMANY V ROMANIA, the tie played,
+  then the Euro and the qualified memo; a save made with the tie to play, loaded: the tie back in
+  slot 4, played, the Euro joined; out -- the memo, the season over. (The autopilot simulates its own
+  team's matches as the computer's, so its hub rows only get their teams when the team is the
+  player's, as in a game.)
+- Checked from `ENGJOB.CAR` (England's coach from 2027/28): 54 teams drawn, England's group of 6
+  played (10 matches), the rest simulated, the play-off; England 4th, not qualified, friendlies on;
+  with the test switch the Euro joined the season and played its 51 matches, and the record reads
+  E.C. QUALIFYING GROUP 6, POSITION 4 (QUALIFIED), EUROPEAN CHAMPIONSHIPS. Not yet checked: a save
+  made between the group's end and the Euro, loaded.
+
+## Phase 4: qualifying -- World Cup qualifying, UEFA (2026-11-30)
+
+`src/nat_wcq.c` / `include/nat_wcq.h`: UEFA's World Cup qualifying is played in the World Cup's own
+season (step 3), as the Euro's is in the Euro's. Europe's step 2 (2028/29) is no longer a qualifying
+season: its flags are 0, a Nations League season (an invitation tournament and friendlies until
+phase 6).
+
+- **The draw** (`NatWcq_DrawUefa`, from `NatComps_SeasonStart`): the 54 UEFA teams best-ranked first
+  in pots of 12, one of each pot a group; the last pot's 6 into 6 random groups -- six groups of 5,
+  six of 4 (UEFA's 2026 qualifying). The coach's group can be either size (World 2026-27's odd
+  leagues play in real rounds: `fixture_rounds.c`). Its record is a WORLD CUP QUALIFYING GROUP of
+  the 8 the game names (groups 9-12 swap labels with one of them), home and away. The season's list
+  is that group, then friendlies (`NatWcq_PickList`, `setCupPickList_Europe`).
+- **The group's end** (`NatWcq_CareerGroupEnded`): the other 11 groups simulated (nat_qual.c's
+  match), the 12 winners in. The 12 runners-up and the 4 best thirds -- compared a game on their
+  matches against places 1-4 (a simulated group of 5 drops both legs against its fifth; the coach's
+  group of 5 is read as a whole) -- are ranked into 4 pots of 4 and drawn into 4 paths, one of each:
+  semi-finals pot 1 v pot 4 and pot 2 v pot 3 at the better-ranked's, the final at the
+  better-ranked's. Every other path is simulated at once.
+- **The coach's path is played**: its semi-final in slot 4 the week after the group's last match
+  (W.C. QUALIFYING PLAY-OFF / SEMI-FINAL, `COMPID_natWcqPlayoff` 252, the Euro play-off's tie record
+  -- `NatQual_MakeTie` / `NatQual_PutTie`), then, won, the final the week after it
+  (`NatWcq_Step`, at the calendar's step); lost, the path's final is simulated. Saved as
+  `national_wc_qualifying.tie` / `tie_week` (1 the semi-final to play, 3 the final), back in slot 4
+  on load (`NatWcq_RestoreSlot`). The ranking counts both as qualifiers.
+- **The World Cup**: UEFA's 16 from qualifying (`NatComps_FillWorldCupWith`; the other
+  confederations by ranking until phase 5), put in the season's third slot when the coach's team
+  is one of them. A coach from another confederation: UEFA's whole qualifying simulated at the
+  season's start, the 48 at once.
+- **Memos** (the president's, alone): "<TEAM> GO INTO THE WORLD CUP PLAY-OFFS: / A SEMI-FINAL AND A
+  FINAL FOR A PLACE.", "<TEAM> WON THE PLAY-OFF SEMI-FINAL: / ONE MORE MATCH FOR A PLACE AT THE
+  WORLD CUP.", "CONGRATULATIONS! <TEAM> HAVE QUALIFIED / FOR THE WORLD CUP.", "YOU DID NOT QUALIFY
+  FOR THE WORLD CUP. / YOUR SEASON IS OVER." (or ONLY FRIENDLIES ARE LEFT THIS SEASON).
+- **Flags**: `_qualifyingStage1PendingFlag0` the team qualified, `...Stage2...Flag0` it reached the
+  play-off (`NatWcq_SeasonEndFlags`).
+- Test switches: `SWOS_TEST_WCQ_PLAYOFF=1` the coach's team second (its path played), `=2` third and
+  among the 4 best, `=3` fourth (out); `SWOS_TEST_WCQ_QUALIFY=1` in whatever it gave.
+- Checked 2026-11-30 from GERJOB.CAR's Germany played on to 2033/34 (group 7, five teams): won the
+  group, the World Cup joined; second -- the semi-final v 5027 and the final v 5032 played and won,
+  the World Cup joined, the three memos as above; fourth -- out, the season over; saves made with the
+  semi-final and with the final to play, loaded: played on, qualified. The hub (the team the
+  player's): W.C. PLAY-OFF / S-FINAL, GERMANY V SCOTLAND, PLAY MATCH. 96/97's golden careers pass.
+
+## Phase 4: qualifying -- World Cup qualifying, CONMEBOL (2026-11-30)
+
+`src/nat_wcq.c` (`NatCm_*`, `g_natCm`): one league of the 10, home and away, over two seasons (the
+owner's spec): each pair once in the qualifying season (step 2), the return matches in the World
+Cup's (step 3). Places 1-6 qualify, the 7th goes to the inter-confederation play-off (decided by
+ranking among the six until phase 5).
+
+- **A South American coach plays it**: the game's SOUTH AMERICA qualification record (its copy,
+  `_southAmericaWorldCupQualificationCopy`, the pick list's slot 0) rewritten as a league of the 10
+  in a WORLD CUP QUALIFYING GROUP's layout -- type 0, byte 10 (the league's `rounds`) 1, byte 13
+  the 10, byte 14 the 6 marked as through (`cm_make_record`). Its copy comes back as the game's
+  tournament on load, so it is rewritten there (`NatCm_RestoreRecord`, `Rebuild_CompetitionSlotPointers`).
+  The second season's table starts from the first's: right after slot 0 is set
+  (`NatCm_SlotZeroSet`, `InitializeNewSeason`) every row's played / won / drawn / lost / goals /
+  points are written in and the table sorted. A coach who starts in the World Cup's season plays
+  all 18 (rounds 2). At the end (`NatCm_CareerLeagueEnded`, from `NatWcq_CareerGroupEnded`) the
+  first half's table is kept, or the 6 and the 7th decided and the World Cup filled -- joining the
+  season when the coach's team is in it.
+- **For every other coach it is simulated** at each season's start (`NatCm_SeasonStart`): each pair
+  once, at i's or j's home by parity (kept in `hosted`), the second half the other way round.
+- **The World Cup** takes UEFA's 16 and CONMEBOL's 6 from qualifying once decided that season
+  (`fill_world_cup`, nat_comps.c), CONMEBOL's 7th as its play-off team; the rest by ranking.
+- Career_UpdateWorldCupCompetitions (the game's own World Cup list from every qualifying record,
+  at a qualifying season's end) does nothing in World 2026-27: its World Cup is drawn by nat_comps.c.
+- Memos: "HALF OF THE WORLD CUP QUALIFYING IS PLAYED: / THE RETURN MATCHES COME NEXT SEASON.",
+  qualified, out, and for the 7th "SEVENTH PLACE: <TEAM> QUALIFIED THROUGH / THE
+  INTER-CONFEDERATION PLAY-OFF." or "... LOST OUT IN THE / INTER-CONFEDERATION PLAY-OFF."
+- Saved: `national_conmebol` (both seasons, the teams, the table, who hosted, the 6, the 7th).
+- Test switches: `SWOS_TEST_CM_PLACE=<n>` the coach's team placed n-th; and for the career rigs
+  `SWOS_TEST_NATIONALITY=<national team, hex>` (menus.c) -- the manager's nationality that team's,
+  so `SWOS_TEST_NATIONAL_JOB` offers it (5202 Brazil).
+- Checked 2026-11-30: a Flamengo career (`SWOS_TEST_NATIONAL_JOB=1 SWOS_TEST_NATIONALITY=5202`),
+  Brazil's coach from 2027/28: 2028/29 the first half played (9 matches), 2029/30 the table from it,
+  18 played, Brazil 8th, out; from a save at 2029/30's first hub: placed 1st -- qualified, the World
+  Cup played; 7th -- through the play-off, the memo as above. A European coach's career meanwhile
+  had CONMEBOL simulated over both seasons, and the World Cup both confederations' qualifiers.
+
+## National job offers and the manager's nationality (2026-11-30, the owner)
+
+In World 2026-27 every national team offers career jobs whose nation has a squad among the clubs a
+manager can choose: **at least 4 goalkeepers and 30 outfield players** of its nationality in the
+clubs of a division of their country's league (not the continental cups' guest clubs, the reserve
+pools, a club past its league's divisions -- `Team_IsOutsideLeague`'s rule). The list is fixed:
+`src/nat_job_nations.c`, written by `scripts/worldgen/national_jobs.py --write` -- **rerun it when the
+world's teams change**. Today: 94 nations among 2,003 selectable clubs.
+
+- Those nations are the career intro's nationalities (`career_nationalities`, menus.c), by their
+  three letters, OTHER last (the picker's counter is no longer a byte: the list can pass 127).
+- Offers from the first season: the original's gates -- nothing before the 4th season, then only
+  in the seasons its masks name (`IsTeamCodeOkForNationalSelector` / `IsPlayerOkForNationalSelector`)
+  -- are skipped in World 2026-27; a national offer is drawn from every national record, not the
+  first `job_offer_pick` only (job_offers.c); the reputation window stays (a national team's skill
+  against the manager's reputation, as the original). How often a national team is tried is the
+  original's (about 1 offer roll in 12). 96/97 and Europe 1984-85 keep the original's rules.
+
+## FIFA's three-letter codes (2026-11-30, the owner)
+
+World 2026-27 shows FIFA's code for each of its 211 nations wherever a nationality is shown (squads,
+transfers, the career intro, ...): `src/nat_fifa_codes.c`, written by `scripts/worldgen/fifa_codes.py
+--write` from the national records and the FIFA ranking, puts them into `_shortCountryNames` when the
+world is installed (`World_InstallBaked`, before the world's tables are kept for MULTIPLAYER). 47
+change (HOL -> NED, JAP -> JPN, ROM -> ROU, SAF -> RSA, ...; three pairs swap: China/Chile CHN/CHI,
+Nigeria/Niger NGA/NIG, Iraq IRQ). 96/97 and Europe 1984-85 keep the game's. Nationality 59 keeps BAH
+(96/97's), the same as Bahamas' now: no nation or player of World 2026-27 has it. The online player
+rankings (united_rankings.c, the site's users) keep their own codes.
+
+## Phase 5: qualifying -- CAF and the inter-confederation play-off (2026-11-30)
+
+`src/nat_wcrest.c` / `include/nat_wcrest.h` (`NatCaf_*`, `NatIc_*`, `NatRest_*`).
+
+- **CAF**: the 54 drawn at the qualifying season's start into 9 groups of 6 by ranking pots (6 pots
+  of 9); home and away over two seasons as CONMEBOL's league -- each pair once a season, the
+  simulated first half at i's or j's home by parity and the return the other way round. The 9
+  winners qualify. The 4 best runners-up -- compared a game, their two matches against the sixth
+  left out (a simulated group keeps each pair's goals and points; the coach's group is read whole)
+  -- play single-match semi-finals (1 v 4, 2 v 3) and a final at one venue; the winner goes to the
+  inter-confederation play-off. An African coach's group is the game's AFRICA qualification copy
+  rewritten as a league of the 6 (as CONMEBOL's; again on load), the second season's table from
+  the first's (`NatCaf_SlotZeroSet`); its play-off ties are played.
+- **The inter-confederation play-off** (the World Cup's season): CAF's, CONMEBOL's 7th, CONCACAF's
+  2, AFC's and OFC's -- from qualifying where it is built (CAF, CONMEBOL), else the best-ranked
+  after the direct places (`NatComps_IcField`, nat_comps.c `wc_field`). Two brackets of 3 at a
+  neutral venue: the 2 best-ranked wait in the finals; the other 4 play semi-finals, 1 v 4 and 2 v 3
+  of them (the two CONCACAF teams apart), the stronger pair's winner against the 2nd seed. A coach
+  whose team is in it (CONMEBOL's 7th, CAF's play-off winner) plays its ties (`NatIc_Enter`);
+  otherwise it is simulated when the World Cup is drawn (`NatIc_Winners`). Its 2 winners take the
+  World Cup's last places.
+- **The coach's ties**: single matches in slot 4, one at a time, the week after the match before
+  (`COMPID_natRestPlayoff` 253; CAF WORLD CUP PLAY-OFF / INTER-CONFEDERATION PLAY-OFF, SEMI-FINAL or
+  FINAL), saved as `national_rest_tie` and back in slot 4 on load. A simulated neutral match has no
+  home edge (`NatQual_SimMatchEdge`).
+- Memos: the half played; "<TEAM> ARE AMONG THE 4 BEST RUNNERS-UP: / THE CAF PLAY-OFF, A SEMI-FINAL
+  AND A FINAL."; the semi-final won; "<TEAM> GO INTO THE INTER-CONFEDERATION / PLAY-OFF FOR A PLACE
+  AT THE WORLD CUP."; its semi-final won; qualified; out.
+- Saved: `national_caf`, `national_ic`, `national_rest_tie`. Test switch: `SWOS_TEST_CAF_PLACE=<n>`
+  (2: second and among the 4 best runners-up).
+- Checked 2026-11-30: an African coach (`SWOS_TEST_NATIONALITY=5113`, `SWOS_TEST_CAF_PLACE=2`): both
+  halves of its group played, second, the CAF semi-final played (lost), the rest simulated, the World
+  Cup drawn; Brazil 7th in CONMEBOL: a seed of the inter-confederation play-off, its final played
+  and won, the World Cup joined; a save with that final to play, loaded: played, qualified.
+- **CONCACAF** (`NatCc_*`): round 1 the 4 lowest-ranked, two legs (32 v 35, 33 v 34) in slot 4 at
+  weeks 62/64; round 2 the other 31 and the 2 winners in 6 groups, played once, the top 2 on (the
+  qualifying season); round 3 (the World Cup's season) 3 groups of 4, home and away: winners and
+  runners-up qualify, the 2 best thirds to the inter-confederation play-off. A coach whose round 1 is
+  won plays the group in slot 1 beside the friendlies. Saved: `national_concacaf`. Test switches:
+  `SWOS_TEST_CC_R1=1` (the coach's team into round 1), `SWOS_TEST_CC_PLACE=<n>`.
+- **AFC** (`NatAfc_*`, 2026-11-30): round 1 ranks 27-46, two legs (27 v 46 ...), in slot 4 at weeks
+  62/64; round 2 the 26 others and the 10 winners in 9 groups of 4 (4 pots of 9), home and away, the
+  top 2 on -- both in the qualifying season. The World Cup's season: round 3 the 18 in 3 groups of 6
+  (6 pots of 3), home and away, the top 2 qualify; the 3rd and 4th drawn into round 4 (pots of 2),
+  2 groups of 3 at one venue, played once: the winners qualify, the runners-up play round 5, two
+  legs, its winner to the inter-confederation play-off. A coach's group is a league in slot 0 (or
+  slot 1 after round 1); round 4's group of 3 goes into **slot 2** beside the friendlies, from the
+  week after round 3 (its record in the OCEANIA qualification copy, which an AFC coach never uses);
+  rounds 1 and 5 are slot 4 ties. A league of 3 is allowed now (`FixtureRounds_Real`: the original's
+  3-team table is already one match a day). Saved: `national_afc`. Test switches: `SWOS_TEST_AFC_R1=1`,
+  `SWOS_TEST_AFC_R2=<n>`, `SWOS_TEST_AFC_PLACE=<n>` (round 3), `SWOS_TEST_AFC_R4=<n>`.
+- **OFC** (`NatOfc_*`, 2026-11-30), all in the World Cup's season: round 1 the 4 lowest-ranked,
+  semi-finals and a final at one venue (slot 4, single matches); round 2 the 7 others and the winner,
+  2 groups of 4 at one venue, played once, the top 2 on; round 3 semi-finals (1A v 2B, 1B v 2A) and a
+  final at one venue: the winner qualifies, the runner-up to the inter-confederation play-off.
+  Saved: `national_ofc`. Test switches: `SWOS_TEST_OFC_R1=1`, `SWOS_TEST_OFC_PLACE=<n>`.
+- **A slot changed only at a calendar step.** A tie or a league decided when a group ends in slot 1
+  or 2 is put in at the next calendar step (`NatRest_Step`: a pending tie, `TS_PENDING`; AFC's
+  round 4, `stage2` 4), never inside the competition's own processing: `NatQual_IntoSlot` from there
+  brought the ended league's last match back ("duplicate team fixture") and lost the new one.
+- **The OCEANIA CUP** (2027/28) is still 96/97's record until phase 2 gives the OFC Nations Cup its
+  format: a league of the whole Oceania file, sized for 96/97's 4. With the world's 11 it panicked
+  (0x8885) as an OFC coach's 2027/28 began; it is now sized to the file (`fit_oceania_cup`,
+  world_cups.c, after the competitions' JSON; `NatRank_BakedFileTeams`).
+- Checked 2026-11-30 (autopilot careers, `SWOS_TEST_NATIONAL_JOB=1`): Japan
+  (`SWOS_TEST_NATIONALITY=5409`, a Kashiwa Reysol career) -- round 2 played; round 3 played, third;
+  round 4's group of 3 played in slot 2, second; round 5 played and won; the inter-confederation
+  semi-final and final played and won; the World Cup joined. Saves inside round 4 and between round
+  5's legs, loaded: played on. New Zealand (5502, Auckland City) -- round 1's semi-final played and
+  lost, the rest simulated; and, from round 2 (first), round 3's semi-final and final played and
+  won, the World Cup joined. Every confederation's qualifiers in each World Cup (UEFA 16, CAF 9, AFC
+  8, CONCACAF 6, CONMEBOL 6, OFC 1, the play-off's 2).
+
+## Phase 2, step A: the continental cups' finals (2026-12-01)
+
+The spec's "Continental cups" table, outside Europe (`src/nat_comps.c`, "the continental cups"):
+
+| cup | record (the career's copy) | teams | format |
+|---|---|---|---|
+| Africa Cup of Nations | `_africanNationsCupCopy` | 24 | 6 groups of 4, top 2 + 4 best thirds, last 16, QF, SF, final |
+| Gold Cup | `_northAmericanCupCopy` | 16 | 4 groups of 4, QF, SF, final |
+| Asian Cup | `_asianCupCopy` | 24 | as AFCON |
+| Copa America | `_copaAmericaCopy` | 16 | 10 CONMEBOL + 6 CONCACAF; as the Gold Cup |
+| OFC Nations Cup | `_oceaniaCupCopy` | 8 | 2 groups of 4, SF, final |
+
+- No third-place match (the spec has none). One match a tie, extra time and penalties.
+- **By the confederation, not the team file**: the ranking's (FIFA's) -- Australia (Oceania's file)
+  plays the Asian Cup. `NatComps_SeasonFlags` gives the cup's season by it (`coach_cup`): CAF and
+  CONCACAF 2026/27 (+4), AFC, CONMEBOL and OFC 2027/28 (+4); a CONCACAF team also 2027/28 when it is
+  in the Copa's field.
+- **The field until qualifying (step B)**: the confederation's best-ranked; the Copa's 6 CONCACAF
+  teams the best-ranked until the Gold Cup decides them. A coach whose team is outside it gets the
+  season's invitation tournament and friendlies, as a Euro non-qualifier.
+- Filled at the season's start for the coach's cup only (`NatComps_CupSeasonStart`): the format,
+  the names (AFRICA CUP OF NATIONS / AFCON, GOLD CUP, ASIAN CUP, COPA AMERICA, OFC NATIONS CUP /
+  OFC CUP), the list read from the record (byte 7 = 41: `Career_InitCompetitionTeamSelectionFrom-
+  AltTableHeaderSpec`), best-ranked first, drawn from pots and taken in group order
+  (`isDrawnEuro`, `NatComps_CupDrawn`). The pick list puts it in the first slot
+  (`setCupPickListCommon`). A load puts the copy's format and names back (`NatComps_CupRestore`,
+  `Rebuild_CompetitionSlotPointers`); the running tournament is the slot's state, as the Euro's.
+- The OFC Nations Cup: the game's Oceania cup is a 4-team league record, so the copy is rebuilt as a
+  tournament (the Asian Cup's header, renumbered 35 / file 85); `_oceaniaCupCopy` is 112 bytes
+  (+8 on 64-bit) under `SWOS_WORLDS` (`career_comp_copies.c`; the copies are rebuilt from their
+  templates on load, so saves are unchanged).
+- Checked (Linux, `SWOS_TEST_NATIONAL_JOB` + `SWOS_TEST_NATIONALITY`): Japan's Asian Cup 2028 (24, Australia
+  in it), New Zealand's OFC Nations Cup 2028 (8), Mexico's and Brazil's Copa America 2028 (16, 10 + 6),
+  Morocco's AFCON 2031 (24): each played to its champion, the stages 24-16-8-4-2 / 16-8-4-2 / 8-4-2.
+  A save in the middle of the OFC and Copa groups, loaded with `SWOS_GOLDEN_KEEP_RANDOM=1`, ends the
+  season byte for byte as the run that was not stopped. Each cup's copy goes back to its template at
+  every season's start (and when the coach's team is out of its field), and a load rebuilds the
+  coach's from the running tournament's teams (`NatComps_CupRestore`) -- so the copies' saved lists
+  (`comp_copy_teamlists`) are the same either way.
+- **VIEW WORLD** (2026-12-01, the owner: as Australia's coach every continent's WORLD CUP
+  QUALIFICATION showed VLLAZNIA SHKODER in every row): the region tables' 96/97 national records --
+  each continent's World Cup qualification and its cup -- are never filled in World 2026-27 (its own
+  modules play them), so their teams read 0000. Listed only when the career plays that record (its
+  copy in one of the season's slots: `natRecordPlayed`, teams.c) -- Australia's Asian Cup under ASIA
+  in 2027/28, nothing under SOUTH AMERICA in 2028/29. Europe's row of the 8 World Cup qualifying groups (the
+  entry 252) the same: only when one of the groups is in a slot (`natWcqGroupPlayed`).
+- **AFC round 4's group of 3** (2026-12-01, the owner: Australia's round could not be finished): a
+  league of 3 plays one match a day, the third team resting. With the career team resting on the
+  LAST day its own matches were over before the day of the two computer teams, whose hub row then
+  opened the career team's screen with nothing to play -- never simulated, the group never ended and
+  the qualifying never decided (the autopilot, its team the computer's, simulated through it). The
+  career team now never rests on a league of 3's last day (`DIY_ShuffleLeagueTeamOrder`, a
+  `[league3]` log line): it rests on the first, simulated before its own first match.
+- **The World Cup after AFC round 4** (2026-12-01, the owner: round 4 won, the memo, then a panic):
+  the World Cup was put in slot 2 at once (`NatQual_IntoSeason`), where round 4's group of 3 still
+  had its rows -- read as the World Cup's, a row of garbage teams, `VerifyTeamLoaded`'s panic drawing
+  the hub. Now, round 4 played this season (`afc_r4_here`), the decision marks it (`stage2` 5) and the
+  next calendar step puts the World Cup in with `NatQual_IntoSlot` (round 4's rows retired, kept by
+  name); round 4's record stays slot 2's to the season's end otherwise (round 5, or out).
+- **The career screen's rows** (2026-12-01, the owner):
+  - A league row of the career team's rest day (a match of the other teams: AFC round 4's group of 3)
+    is left out -- only its own fixtures (`restDayRow`, menus.c `BuildGameListArrayFromTeamSelection-
+    KeyCache`; World 2026-27 only; a retired row by its own contest's type).
+  - A qualifying round in the third slot (AFC round 4, before the World Cup takes it, and its rows
+    after) is ORANGE, as the second slot's; the World Cup itself yellow.
+  - A retired league's rows are drawn as a league's (one line, no "ROUND 1" of the cup that took the
+    slot): retired rows keep their contest's type when it is a league (`RetiredRows_AddKind`, saved
+    as a sixth element of `retired_rows` -- only then, so other saves are as before).
+  - A national coach's FRIENDLY rows are green (colour 14, the clubs' Super Cups': slot 4's) -- every
+    world's national career.
+  - The World Cup's last stage reads "3RD/FINAL" on the rows ("3RD PLACE AND FINAL" ran under the
+    match's bar); the tournament screen keeps the long name.
+- **Trophies** (2026-12-01, the owner: Australia's World Cup showed the small silver cup): the World
+  Cup and the Euro join a World 2026-27 season in the third slot, whose winner the game rewarded as
+  the slot's cup (bit 8). Won there they are the World Cup / continental cup now (`_wonWorldCup` /
+  `_wonContinentalCup`, career_status.c); MANAGEMENT RECORD shows a season finished before with its
+  own trophy too (statistics.c, from the won line).
+- **Two save fixes found on the way (2026-12-01)**:
+  - A drawn tournament's group table in the first slot (the continental cups, the 48-team World
+    Cup) has its rows out of team order; the save wrote them without their team, and a load took row
+    i as team i -- a group's results against other teams after a mid-group load. A row out of order
+    now carries `"id"` in `stage_standings` (written only then: other saves are unchanged), read by
+    both loaders (careers, and `.PRE`/`.DIY`).
+  - A play-off tie played or decided earlier in the season (the Euro's, the World Cup's UEFA paths,
+    CAF/AFC/CONCACAF/OFC rounds and the inter-confederation play-off) keeps its row in slot 4, but a
+    load rebuilt its record only while it was still to play: the career screen crashed drawing the
+    row (`comp_name_table` on a null record; England saved after the Euro play-off). Now rebuilt
+    whenever the saved slot 4 is that play-off (`NatQual_RestoreSlot`, `NatWcq_RestoreSlot`,
+    `NatRest_RestoreSlot`); a decided rest-of-world tie keeps its kind and stage (`TS_DONE`).
+- The test rig: `SWOS_TEST_NATIONAL_JOB` scrolls the season-end JOB OFFERS with the red arrow to
+  the CONSIDERed national offer (the club offers since stood above it, past the first five rows, and
+  the first row -- a club's -- was taken).
+
+## Phase 2, step B: the continental cups' qualifying (2026-12-01)
+
+The spec's "Qualifying" table (`nat_wcrest.c`, "the continental cups' qualifying"; `NatCupqState`,
+saved as `national_cup_qualifying`), in the cup's own season, before its finals:
+
+| cup | preliminary | group stage | through |
+|---|---|---|---|
+| AFCON | CAF's 12 lowest, 6 ties over two legs | 48: 12 groups of 4, home and away | winners, runners-up (24) |
+| Asian Cup | AFC's 12 lowest, 6 ties | 40: 10 groups | winners, runners-up, 4 best thirds (24) |
+| Gold Cup | CONCACAF's 6 lowest, 3 ties | 32: 8 groups | winners, runners-up (16) |
+| OFC Nations Cup | -- | the 4 lowest, one group played once | its winner and the 7 others (8) |
+| Copa America | -- | -- | CONMEBOL's 10 + the Gold Cup's 6 best CONCACAF teams |
+
+- Drawn best-ranked first (`conf_teams`, `draw_into`: pots); every match the coach's team does not
+  play simulated, a qualifier's weight in the ranking. Thirds compared by points, goal difference,
+  goals, then ranking.
+- The coach's preliminary tie: two legs in slot 4 before the groups (`KIND_CUPQ`, weeks 62/64, as
+  AFC's first round); won, its group into slot 1 beside the friendlies; lost, out (friendlies). Its
+  group: a league (the confederation's World Cup qualifying copy, unused in a cup's season, named
+  "AFCON QUALIFYING" ...), in slot 0 with the friendlies. At its end the others are simulated, the
+  field decided (`cq_decide`), the finals filled from it (`NatComps_CupQualified`, pots by ranking)
+  and, the coach's team in it, the cup into slot 2 (`NatQual_IntoSeason`, as the Euro's). Notices:
+  "CONGRATULATIONS! ... HAVE QUALIFIED / FOR THE ASIAN CUP." or "YOU DID NOT QUALIFY FOR THE ...".
+  A coach's team with a direct place (the OFC's best 7) or not in it: the field at the season's
+  start, the cup in slot 0 as in step A.
+- The Copa's 6 (`NatCupq_CopaField`, once a season, kept in the save): the Gold Cup's 16 -- the
+  career's last season if its coach played that qualifying, else simulated -- through simulated
+  finals (4 groups once, quarter-finals 1A-2B..., semi-finals, final); the career team's own
+  stage from its record (WINNERS, RUNNER-UP, SEMI-FINAL, QUARTER-FINAL); by stage, then ranking.
+- A load: the group's record again (`NatCupq_RestoreRecord`), the finals' copy from slot 0 or 2
+  (`NatComps_CupRestore`).
+- `NatRest_SeasonReady` builds a first-round tie when the last one is only `TS_DONE` (decided, its
+  row kept: the World Cup's cycle left it so -- no tie could be built after it).
+- A save in the middle of the coach's qualifying group, loaded (`SWOS_GOLDEN_KEEP_RANDOM=1`), ends
+  the season with every result, table, ranking and record of the run that was not stopped; the save
+  differs only in the third slot's bytes past the cup's 24 teams (leftovers of the working
+  tournament buffer's earlier contests, copied in when the cup joins -- the Euro's way in has them
+  too), which nothing reads.
+- Test switches: `SWOS_TEST_CUPQ_R1=1` (the coach's team the lowest: the preliminary round),
+  `SWOS_TEST_CUPQ_PLACE=<n>` (its place in its group).
+- Checked (Linux): Japan's Asian Cup 2028 qualifying -- third in its group, among the 4 best thirds,
+  the 24-team finals in slot 2 (semi-final); Japan forced into the preliminary round -- the tie won,
+  the group won, the finals; New Zealand's OFC Cup (a direct place); Mexico's Copa (the Gold Cup's 6,
+  simulated); Morocco's AFCON 2031 qualifying -- third, out, friendlies.
+
+## Phase 6: the UEFA Nations League (2026-12-01)
+
+The spec's "UEFA Nations League" (`nat_wcrest.c`, "the UEFA Nations League"; `NatNlState`, saved as
+`national_nations_league`), in Europe's seasons after a tournament -- 2026/27, 2028/29, then every 2
+seasons (cycle steps 0 and 2) -- in the Invitation tournament's place:
+
+| league | teams | groups | promotion and relegation |
+|---|---|---|---|
+| A | 16 | 4 of 4 | 4th places down to B; winners and runners-up to the quarter-finals |
+| B | 16 | 4 of 4 | winners up to A, 4th places down to C |
+| C | 16 | 4 of 4 | winners up to B, the 2 worst 4th places down to D |
+| D | 6 | 2 of 3 | winners up to C |
+
+- UEFA's 54 (Russia left out). The career's first edition by the ranking (1-16 A, 17-32 B, 33-48 C,
+  the rest D); then each edition's promotion and relegation, kept in the save. Each league drawn
+  from pots by ranking.
+- Groups home and away (6 matches, 4 in League D). The coach's group is a league (the first E.C.
+  qualifying group's copy, unused in these seasons, named NATIONS LEAGUE A..D) in slot 0 with the
+  friendlies (`NatNl_PickList`); League D's group of 3 plays as AFC round 4's (the career team never
+  rests on the last day). At its end every other group is simulated and the next edition's leagues
+  decided (`nl_decide`; the worst 4th places by points, goal difference, goals, then ranking).
+- League A's knockouts: quarter-finals 1A-2B, 1B-2A, 1C-2D, 1D-2C over two legs, semi-finals and a
+  final, single matches. The coach's ties are played in slot 4 (`KIND_NL_QF`, `KIND_NL_FIN`), the
+  rest simulated.
+- Notices: the quarter-finals, the finals, the final, the title; promoted / relegated to League X.
+- VIEW WORLD / EUROPE: a green row UEFA NATIONS LEAGUE (`ContiView_ShowNationsLeague`, conti_view.c;
+  the career has an edition) -- a page a league (its groups: TO BE PLAYED, or their final tables,
+  kept in the save: played, goals, points -- League A's quarter-finalists and the promoted light
+  blue, the relegated red), then League A's finals (each tie's winner yellow), PREV / NEXT ROUND.
+- Test switch: `SWOS_TEST_NL_PLACE=<n>` (the coach's team n-th in its group).
+- Save and load (2026-12-01, England, `SWOS_GOLDEN_SAVE_MID` then `SWOS_GOLDEN_KEEP_RANDOM=1`): a save
+  in the middle of its 2028/29 Nations League group, and two in the 48-team World Cup 2029/30 (its
+  group stage; its knockouts), each loaded ends the season byte for byte as the run that was not
+  stopped -- the FIFA ranking included (0 differing values).
+- Golden careers: a national coach of every confederation (ENG2627-NATIONAL, MAR-, BRA-, MEX-, JPN-,
+  NZL2627-NATIONAL: five seasons each, played twice).
+
+## Phase 3: the 48-team World Cup (plan, 2026-11-29)
+
+The owner's choices (2026-11-29): the full format WITH the third-place match, and no change to the
+save layout. So:
+
+- **6 engine stages, 7 rounds for the player.** Groups (48: 12 x 4), round of 32 (the 24 group
+  qualifiers + the 8 best thirds), round of 16, quarter-finals, semi-finals, then ONE last stage
+  that plays both the third-place match (the semi-final losers) and the final (the winners). A
+  real 7th stage slot would grow `DIYTournamentState.slots[6]`, which every career save carries
+  as a raw block (`CompetitionSlotBuffer`, `primary_competition_context` and the four context
+  blobs) and which the engine reaches by fixed offsets (0x15A, 0x41E): every save would need a
+  migration. Declined.
+- **COMPETITION INFO / VIEW ROUNDS** gets the red up/down arrows (sprites 183/184), so the 7th
+  round line (THIRD PLACE, FINAL as separate rows) can be scrolled to (the owner, 2026-11-29).
+- **The list of 48**: `_worldCup2Copy` grows to a 48-team record under `SWOS_WORLDS` (as the
+  European cups' copies grew to 36: `career_comp_copies.c`). Save-neutral: the copies are rebuilt
+  from their templates on load; a running tournament's 64-entry `teamIds` holds the 48.
+- **The field until qualifying (phases 4-5)**: each confederation's best-ranked teams up to its
+  direct places (UEFA 16, CAF 9, AFC 8, CONCACAF 6, CONMEBOL 6, OFC 1 = 46) + the 2 best-ranked of
+  the six play-off teams (CAF 1, AFC 1, CONCACAF 2, CONMEBOL 1, OFC 1). No host, no holder.
+- **Best thirds**: points, goal difference, goals scored, then ranking; the best 8 go through.
+- **The round of 32**: each qualifying third meets a group winner from another group, in a fixed
+  order; no team meets one from its own group before the quarter-finals.
+- The draw: pots by ranking (4 pots of 12), one of each a group.
+
+Progress:
+- Step 1 (2026-11-29, 1139568e): the record (`CompetitionWorldCup48`), the field and the draw
+  (`NatComps_FillWorldCup`); `_groupStringTable` 8 -> 12 (GROUP I..L: the 10th group's name crashed
+  the tournament screen). The engine's own merit order already gives the round of 32 its 8 best
+  thirds (points, goal difference, goals).
+- Step 3 (2026-11-29): the round of 32 drawn by the rule (`NatComps_WcGroupsEnd`, after the engine's
+  merit order: winners A..L, runners-up A..L, the 8 best thirds): each third v a winner of another
+  group (thirds best first, winners A..L), the other 4 winners v runners-up, the other 8 runners-up
+  each other; the 16 ties paired into blocks of 4 groups, and the knockouts keep the order to the
+  semi-finals (`NatComps_WcKnockoutDraw`), so no team meets its own group before the quarter-finals.
+  A search in a fixed order (28 steps in the test), no random number. Checked: the round of 32 and
+  the round of 16 as played follow the bracket, no same-group tie in either.
+- Step 4 (2026-11-29): the last stage is an ordinary knockout round of the 4 semi-finalists
+  (`{4, 0, 4}`, not the engine's doubled third-place stage `{2, -1, 2}`): at the semi-finals' end
+  their losers are put before their winners (`NatComps_WcKnockoutEnd`, once, after the engine's grid
+  copy), and the bracket's order is kept, so tie 0 is the third-place match and tie 1 the final --
+  listed and played in that order (the owner, 2026-11-29). The champion is taken from tie 1 in this
+  World Cup (`DIY_PlayCupMatchAndAdvance`, `NatComps_WcLastStage`; the engine's own rule is tie 0).
+  The cup-final scene (`MODCAREER_CUP_FINAL`) only for the final's two teams; `[nat-comps] World Cup
+  won by ...` in SWOS.log. Checked: 104 matches, the third-place match then the final, the champion
+  the final's winner.
+- Step 5 (2026-11-29): COMPETITION INFO (STATS -> COMPETITION INFO, the view-only
+  `_designDiyTournamentMenu`) shows the World Cup's 7 rounds in its 6 rows: the last stage as two,
+  THIRD PLACE ("THE SEMI-FINAL LOSERS") and FINAL ("MATCH WINNER WINS TOURNAMENT"), rounds 1-6 or
+  2-7 under the red arrows (sprites 183/184, entries 93 and 94 appended to the menu -- JSON,
+  `menu_data.c` template and `menu_data.h` struct by hand -- placed beside the first and sixth rows
+  and shown only for this World Cup when looking, `DesignDIYTournamentReinit`). The rows are drawn
+  from copies of the stage slots (`wcBuildRows`), never edited; their numbers follow the scroll; the
+  round being played stays highlighted (`wcHighlightCurrent`); the group stage reads "TOP 2 IN EACH
+  GROUP AND THE 8 BEST THIRDS QUALIFY" (the game's own text says runners-up). Checked by screenshots
+  (`SWOS_GOLDEN_HUB_PATH='VIEW COMPETITIONS/WORLD CUP/STATS/COMPETITION INFO/#94/#93'`).
+- The last stage's name (2026-11-29, the owner): "3RD PLACE AND FINAL" -- round index 27 in both
+  `_cupRoundStringTable` and `_roundStringTable` (28 long), returned by `GetCupRoundStringIndex` for a
+  last stage that is a knockout of 4 in World 2026-27 (no other tournament ends so). The tournament
+  screen reads "WORLD CUP - 3RD PLACE AND FINAL", the hub's fixture list "WORLD CUP / 3RD PLACE AND
+  FINAL"; the match's own round (stadium screen) is THIRD PLACE PLAY-OFF or FINAL by its tie.
+- MANAGEMENT RECORD (2026-11-29, the owner: a lost final said REACHED SEMI-FINAL): the game's place
+  for a last stage of 4 cannot tell its teams apart; `NatComps_WcFinalPlace` reads the last stage's
+  two ties -- WINNERS / RUNNER-UP for the final, THIRD PLACE / FOURTH PLACE for the other
+  (`EncodeCompetitionPositionForSeasonInfo_impl`, statistics.c). The end's log line gives all four.
+- The round of 32 and of 16 are named LAST 32 and LAST 16 in that screen -- this World Cup only (the
+  owner, 2026-11-29); every other tournament keeps the game's KNOCKOUT.
+
+## Phase 2 so far: the calendar and the 24-team Euro (2026-11-28)
+
+- `src/nat_comps.c` / `include/nat_comps.h`: a national coach's season flags (`_someTeamFlags`) come
+  from the season's YEAR (`World_SeasonYear`), not the game's 20-season table, in a 4-season cycle
+  from 2026/27 (hook in `InitializeNewSeason`, `src/career_init.c`):
+
+  | step | season | Europe | Africa, North America | Asia, South America, Oceania |
+  |---|---|---|---|---|
+  | 0 | 2026/27 | invitation + friendlies (the Nations League: phase 6) | AFCON / Gold Cup | invitation + friendlies |
+  | 1 | 2027/28 | Euro 2028 | invitation + friendlies | Asian Cup / Copa America / OFC Nations Cup |
+  | 2 | 2028/29 | Nations League season (invitation + friendlies until phase 6) | World Cup qualifying (the game's groups, until phases 4-5) | the same |
+  | 3 | 2029/30 | UEFA World Cup qualifying (nat_wcq.c), then the World Cup | the World Cup | the same |
+
+  The continental cups are still the game's own records (their formats and qualifying: next). The
+  confederation is still the team FILE's (Australia, in the Oceania file, plays Oceania's cup).
+  Outside Europe a qualifying season no longer also holds the continental cup (its own season
+  now: `setCupPickListCommon`); Europe's step 0 is an invitation tournament
+  (`setCupPickList_Europe`). No host anywhere (`_euroChampionshipQualTeam` none).
+- The Euro: 24 teams, 6 groups of 4, the winners, runners-up and 4 best thirds into a round of 16,
+  QF, SF, final (51 matches). Its teams are the 24 best-ranked UEFA teams (Russia banned) until Euro
+  qualifying is built (phase 4) -- `NatComps_FillEuro`, into the career's
+  `_europeanChampionships2Copy` with the format, at the Euro season's start; a team outside them gets
+  the Euro season's invitation tournament and friendlies, as one that failed to qualify.
+- The tournament engine's paths for the ORIGINAL 16-team Euro (its group fixtures, team grid and
+  knockout shuffles, by compId 21/22: `diy_competition.c` `isClassicEuro`) are skipped in World
+  2026-27: they copy exactly 16 teams, so places 17-24 all became the list's first team (Spain
+  played itself). 96/97 and 1984-85 keep them.
+- `SWOS_TEST_NATIONAL_JOB` (`src/career_autopilot.c`): at the season's end the autopilot ACCEPTs
+  the CONSIDERed national offer's row, not the first row. A club's offer arriving after CONSIDER is
+  a new offer, listed above it, and was taken, so `ENG2627-NATIONAL` never became a national coach
+  on the Windows/WSL machine. (Blocking the club's offer instead changed `ENG-NATIONAL`'s saves; this
+  does not: 96/97's record still passes.) `ENG2627-NATIONAL` recorded on Linux, 2026-11-28.
+- Checked (Linux, `ENG2627-NATIONAL` 5 seasons): England's coach from 2027/28 plays Euro 2028, World Cup
+  qualifying 2028/29, the World Cup 2029/30, an invitation season 2030/31 and Euro 2032; both Euros
+  51 matches, every team 3 group games, the round of 16 two a group + 4 thirds, no team twice.
+
+### Testers' fixes from the first national career played (2026-11-28)
+
+- **The Euro's draw**: four pots by ranking (1-6, 7-12, 13-18, 19-24), one of each a group,
+  drawn once in `NatComps_FillEuro` and written group by group; the first stage takes that order
+  (`isDrawnEuro`, `diy_competition.c`). Shuffled there instead, each pass over the stage drew the
+  groups again: the career screen's rows named Group D's teams for England's Group E matches.
+- **STATS of a national competition crashed**: `world_winners.c` read `_competitionsTable[80..85]`
+  (a continent's national teams: a table, not a list of leagues) as a country's leagues.
+- **Shirt numbers**: in a squad-number world a call-up kept the number left in its slot (two 2s,
+  two 1s). A national coach's squad is numbered 1..20 by the call-up screen's rows, the numbers
+  belonging to the places as in 96/97 (`NatSquad_Number`, `NatSquad_Numbered`, `teams.c`).
+- **Rows 1 and 12 are the keepers'** (every world, 96/97 too): a call-up rotated in from the
+  reserves took the first free row of either kind, so outfielders sat in the keepers' rows (the
+  96/97 record had four of them in rows 1-4). Now only a keeper's row for a keeper, an outfield
+  row for the rest; a save's squad (keepers' rows, numbers) is put right whenever the season's
+  screen or the squad screen opens (`NatSquad_KeeperRows`, `NatSquad_Number`: `ContestMenuInit`).
+  `ENG-NATIONAL` re-recorded for it.
+- **Clean squads** (World 2026-27): the call-up screen shows a club's squad without its cards and
+  injuries (given back after: they are the club's), and a called-up player joins clean
+  (`NatCall_Status`); only the game's injured-on-international-duty mark stays.
+- **The bigger squads**: the call-up screen's row 17 shows a club's players 17.. (its 26/27 squad,
+  `squad_extras.c`), the box beside it steps to the next -- the managed club's row-17 control.
+- **No club finances for a national coach**: `WorldFinance_On` is off (the fair-play fine memo).
+- The team screen's picked row colours the name, not the face's cell (its orange is the menus'
+  skin colour: a picked blond looked like face 3).
+- `SWOS_GOLDEN_VIEW_STATS=1`: the autopilot opens STATS once on a competition over 16 teams.
+- **The national team in its competitions is a copy** (`_selectedTeams[0]`, 96/97 too) holding its
+  file's 16 records; the squad is `_careerTeam` with its 20 in `currentMatchPlayers`' order, which
+  everything that finds a team by number already used. `CareerTeam_Is` (`teams.c`) makes the two
+  pointer tests agree: the team screen's row-17 box (`RotatePlayersLeft`) rotated nothing, and a
+  player's value in his place (`UpdatePlayerPositionAndReturnRole`, the team screen's ticks and the
+  match's team strength) was the file's player's at that number, not the line-up's. Checked on the
+  tester's save: 4-4-2 then FORMA, all ten outfield players ticked (were 4); the box steps 18..20.
+- `[keycache] MISMATCH` in SWOS.log: a career-screen row naming other teams than the match played.
+- **Friendlies are standalone** (World 2026-27 national careers; `isNatFriendly`, `diy_competition.c`):
+  the game's FRIENDLY is a league of the coach's team and five opponents. Its screen now shows the
+  fixture alone (no table, no STATS), and only the coach's own friendlies move the ranking. The
+  league still runs underneath: passing its other fixtures over broke its rounds (England played
+  more than five, once itself). Matched by name, not by `namePtr` (a loaded career's is a copy in
+  the save's string pool, so the pointer test never held after a load).
+- **MANAGEMENT RECORD of a national season** (2026-11-29, the owner): no FRIENDLY line
+  (`RenderCompLine_Internal`, statistics.c), and three yellow rows, labels in one column and
+  their values aligned in the next (the owner, 2026-11-30): "FIFA RANKING: 2nd", "CURRENT POINTS:
+  1368.10", "SEASONAL PROGRESS: +4.91" (entries 23-25 the labels, 26-28 the values, appended to
+  `_managementRecordMenu`: JSON, template, struct), the block centred across the record and between
+  the last top-scorer line and CAREER TOTAL (`FifaRankingLines_Place`). The place and points are the ranking as it stands
+  now, from a copy (`NatRank_Snapshot`); the difference is the coached team's points won or lost that
+  season, summed in `NatRank_Result` into `g_natRank.seasonDiff[season]` and saved as
+  `national_ranking.season_diff` (signed hundredths; an older save: none, so 0). A team not in the
+  ranking shows the SEASONAL PROGRESS row alone. World
+  2026-27 national seasons only.
+- **The friendlies league's own fixtures are never shown** (2026-11-29, the owner: MEXICO v SPAIN came
+  up on NEXT MATCH after England's friendly): `natFriendlyCpuFixtures` (`diy_competition.c`) plays
+  every fixture of two computer teams at once, as VIEW RESULT does -- after the coach's match (his
+  result stays on the screen), on NEXT MATCH and when the screen opens on one -- until his own
+  fixture or the round's end. `[nat-comps] friendly: N ... played unseen` in SWOS.log.
+- **No trophy for friendlies or a tour** (`statistics.c`, every world): the "one trophy a competition
+  won" count took the friendlies' line coded won (top of its table) as a competition won.
+- Test switch `SWOS_TEST_FRIENDLY_SHOT`: a friendly's screen, whether its table is hidden, photographed.
+- Test switches: `SWOS_TEST_ROW17` (the team screen's row-17 box pressed once, the order logged),
+  with `SWOS_TEST_TICKS` (4-4-2 then USER A, each starter's tick logged); `SWOS_TEST_TEAMPTR`.
+

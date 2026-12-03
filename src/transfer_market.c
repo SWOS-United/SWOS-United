@@ -18,6 +18,8 @@
 #include "teams.h"
 #include "auto_skip_debug.h"
 #include "world.h"
+#include "nat_qual.h"
+#include "transfer_window.h"  /* (World 2026-27's transfer windows) */         /* (NatQual_Memo: the squad minimum's memo) */
 #include "career_params.h"   /* the list capacities (include/career_capacity.h), trialist_count_mode */
 #include "mod_hooks.h"       /* playerMoved / playerCreated (docs/MODS.md §27): SDL builds */
 #include "mod_api.h"         /* (ModPlayerKind: SDL builds) */
@@ -133,6 +135,66 @@ extern uint8_t *GetPlayerAtIndex(uint16_t teamNumber, uint16_t ordinal);
 /* File index output from _CGetPlayerAtIndex — written by asm bridge, read by C */
 uint16_t _cGetPlayerAtIndexFileIdx __attribute__((used, externally_visible));
 
+/* ---- World 2026-27's transfers (the owner, 2026-11-30): no season quota for selling or buying;
+ * a sale leaves at least 16 players, one a goalkeeper; buying stops only at a full squad (30, the
+ * original's "too large a squad"). What is still asked is room in the career's player pool (a club
+ * that sells gets a replacement there). 96/97 and Europe 1984-85 keep the original's quota. ---- */
+#define WORLD_SQUAD_MIN 16
+extern uint16_t _isNationalSelector;
+
+static int32_t world_free_transfers(void)
+{
+#if SWOS_WORLDS
+    return World_Current() == WORLD_2627 && !_isNationalSelector;
+#else
+    return 0;
+#endif
+}
+
+static uint16_t pool_room(void)
+{
+    const uint32_t used = _numForeignMarketPlayers2, cap = _careerParams.foreign_pool_capacity;
+    const uint32_t room = used >= cap ? 0 : cap - used;
+    return (uint16_t)(room > 32767u ? 32767u : room);
+}
+
+static int32_t is_keeper(const uint8_t *player)
+{
+    const PlayerFile *pf = (const PlayerFile *)(player + PF_OFF);
+    return ((pf->positionAndFace & PF_POSITION_MASK) >> PF_POSITION_SHIFT) == 0;
+}
+
+/* A deal for the career club: its players leaveA / leaveB go (-1 none: the squad's ordinals), the
+ * players gainA / gainB of fromTeam come (-1 none). 1 when it leaves the squad at 16 or more with a
+ * goalkeeper -- or the rule is not World 2026-27's. */
+static int32_t squad_minimum_kept(int32_t leaveA, int32_t leaveB, uint16_t fromTeam, int32_t gainA, int32_t gainB)
+{
+    if (!world_free_transfers())
+        return 1;
+    const int32_t n = (int32_t)_careerNumPlayers - (leaveA >= 0) - (leaveB >= 0) + (gainA >= 0) + (gainB >= 0);
+    if (n < WORLD_SQUAD_MIN)
+        return 0;
+    int32_t keepers = 0;
+    for (uint16_t i = 0; i < _careerNumPlayers; i++) {
+        uint8_t *pl = GetPlayerAtIndex(_selTeamNumber, i);
+        const int32_t f = (int32_t)_cGetPlayerAtIndexFileIdx;
+        if (f != leaveA && f != leaveB && is_keeper(pl))
+            keepers++;
+    }
+    if (gainA >= 0 && is_keeper(GetPlayer(fromTeam, (uint16_t)gainA)))
+        keepers++;
+    if (gainB >= 0 && is_keeper(GetPlayer(fromTeam, (uint16_t)gainB)))
+        keepers++;
+    return keepers > 0;
+}
+
+static void squad_minimum_memo(void)
+{
+    static char l1[] = "%b NEED AT LEAST 16 PLAYERS,";
+    static char l2[] = "ONE OF THEM A GOALKEEPER.";
+    NatQual_Memo(l1, l2);
+}
+
 /* ================================================================
  * GetRemainingTransferPoolSlots  (SWOS2.s line 72720)
  *
@@ -144,11 +206,9 @@ uint16_t _cGetPlayerAtIndexFileIdx __attribute__((used, externally_visible));
 __attribute__((used, externally_visible))
 uint16_t GetRemainingTransferPoolSlots(void)
 {
-    if (_careerParams.transfer_quota_mode == 1) {   /* (career_params: buys limited by the pool's room) */
-        const uint32_t used = _numForeignMarketPlayers2, cap = _careerParams.foreign_pool_capacity;
-        const uint32_t room = used >= cap ? 0 : cap - used;
-        return (uint16_t)(room > 32767u ? 32767u : room);
-    }
+    if (_careerParams.transfer_quota_mode == 1 || world_free_transfers())  /* (buys limited by the pool's
+                                                                            *  room alone) */
+        return pool_room();
     /* The original's subtraction, which its own tests never let go below 0. The
      * unlimited_transfers tweak (BuyPlayerMenu) buys past the season's quota: then none are
      * left, not 65535 -- and so whether the tweak is still on or not, as a career saved with
@@ -169,6 +229,8 @@ uint16_t GetRemainingTransferPoolSlots(void)
 __attribute__((used, externally_visible))
 uint16_t GetRemainingOfferSwapSlots(void)
 {
+    if (world_free_transfers())             /* (no quota for sales: the pool's room alone) */
+        return pool_room();
     /* The original's subtraction (SWOS2.s `sub.w`), which its quota never lets underflow. A
      * bigger list (a capacity param above the original's) can use more slots than the season's
      * limit: then none are left, not 65535. */
@@ -273,6 +335,17 @@ restart_phase1:
 
     /* Phase 2: If career roster full (>= 32 players), remove buy-only offers */
 phase2:
+    if (world_free_transfers()) {           /* (and World 2026-27's: no offer that leaves the squad
+                                             *  under 16 or with no goalkeeper) */
+    restart_min:
+        offer = (TransferOfferEntry *)_transferOfferTable;
+        for (idx = 0; idx < _numOffers; idx++, offer++)
+            if (!squad_minimum_kept(offer->primaryPlayerOrdinal, offer->secondPlayerOrdinal, offer->teamOffering,
+                                    offer->swapPlayerOrdinal, offer->extraPlayerOrdinal)) {
+                RemoveTransferOfferAtIndex(idx);
+                goto restart_min;
+            }
+    }
     if (_careerNumPlayers < 0x20)
         return;
 
@@ -2160,6 +2233,8 @@ void GenerateRandomTransferOffers(void)
                 /* _cGetPlayerAtIndexFileIdx holds the file index from last GetPlayerAtIndex call */
                 if (FindPlayerOnTransferMarket(fileIdx) == 0) {
                     threshold = _careerParams.listed_bid_chance;   /* (11, the original's) */
+                    if (TransferWindow_On())    /* (World 2026-27: twice that -- selling only in a */
+                        threshold = (uint16_t)(threshold * 2);   /*  transfer window, the owner) */
                     onMarket = 1;
                     boostedFound++;
                 }
@@ -2205,6 +2280,11 @@ void GenerateRandomTransferOffers(void)
 __attribute__((used, externally_visible))
 void UpdateAndExpireTransferOffers(void)
 {
+    if (!TransferWindow_Open()) {           /* (World 2026-27: no bids for your players out of a window;
+                                             *  the standing ones lapse when it closes) */
+        _numOffers = 0;
+        return;
+    }
     if (GetRemainingOfferSwapSlots() == 0)
         return;
 
@@ -2506,12 +2586,23 @@ void BuyPlayerMenu(void)
      * club that sells gets a replacement there, and AddCareerPoolPlayer has no bound of
      * its own). SWOS 2020 skips the test altogether. */
     uint16_t slots;
+    if (!TransferWindow_Open()) {           /* (World 2026-27: buying only in a transfer window) */
+        TransferWindow_ClosedMemo();
+        return;
+    }
     if (Tweaks_On(TWEAK_UNLIMITED_TRANSFERS)) {
         const uint32_t used = _numForeignMarketPlayers2, cap = _careerParams.foreign_pool_capacity;
         const uint32_t room = used >= cap ? 0 : cap - used;
         slots = (uint16_t)(room > 32767u ? 32767u : room);
     } else
         slots = GetRemainingTransferPoolSlots();
+    if (world_free_transfers() && _careerNumPlayers >= 30) {   /* (World 2026-27: buying stops at a full
+                                                                 *  squad alone -- "too large a squad") */
+        extern uint8_t _chairmanMemosMenu[];
+        _currentMessage = 2;
+        ShowMenu(_chairmanMemosMenu);       /* (the memo alone: no chairman's scene for ours) */
+        return;
+    }
     if (slots < 2 || Ffp_PurchasesBlocked()) {     /* (a world's financial fair play: world_finance.c) */
         _currentMessage = CLUB_UNWILLING_TO_PURCHASE_PLAYERS;
         ShowChairmanMessage();
@@ -2535,6 +2626,11 @@ void GiveFreeTransfer(void)
 {
     uint16_t idx = _playerSelected;
     uint16_t playerOrd = _playersOnTransferMarket[idx];
+    if (!squad_minimum_kept(playerOrd, -1, 0, -1, -1)) {    /* (World 2026-27: 16 and a goalkeeper) */
+        squad_minimum_memo();
+        DrawMenu();
+        return;
+    }
     RemovePlayerFromTeam(playerOrd);
     _playerSelected = 0xFFFF;
     checkNumPlayersOnTransferMarket();
@@ -5900,6 +5996,10 @@ void CreateRandomTransferOfferForPlayer(uint16_t playerOrdinal)
             rosterDelta++;  /* gaining extra swap player */
     }
     int16_t newTotal = rosterDelta + (int16_t)_careerNumPlayers;
+    if (!squad_minimum_kept(_offerOrdinals.offerPrimaryPlayerOrdinal, _offerOrdinals.numExtraPlayersWanted,
+                            _offerOrdinals.teamOffering, _offerOrdinals.offerSwapPlayerOrdinal,
+                            _offerOrdinals.offerExtraPlayerOrdinal))
+        return;                             /* (World 2026-27: no bid that leaves under 16 or no keeper) */
     if (newTotal > 30) {
         SWOS_AUTOSKIP_LOG("[bug2]   CreateOffer playerOrd=%u: BAILED — roster overflow "
                           "(newTotal=%d careerNumPlayers=%u)",
@@ -5948,6 +6048,11 @@ extern uint8_t  _playerTransferMenu[];
 __attribute__((used, externally_visible))
 int16_t EvaluateTransferOfferNegotiation(void)
 {
+    if (!TransferWindow_Open()) {           /* (World 2026-27: buying only in a transfer window -- the
+                                             *  market's own BUY buttons come here too) */
+        TransferWindow_ClosedMemo();
+        return 0;
+    }
     /* Check roster size constraint */
     int16_t rosterDelta = 1;  /* gaining the primary player */
     if (_offerOrdinals.numExtraPlayersWanted >= 0)
@@ -5961,6 +6066,12 @@ int16_t EvaluateTransferOfferNegotiation(void)
     if ((uint16_t)newTotal > 30) {
         _currentMessage = 2;
         ShowChairmanMessage();
+        return 0;
+    }
+    if (!squad_minimum_kept(_offerOrdinals.offerSwapPlayerOrdinal, _offerOrdinals.offerExtraPlayerOrdinal,
+                            _offerOrdinals.teamOffering, _offerOrdinals.offerPrimaryPlayerOrdinal,
+                            _offerOrdinals.numExtraPlayersWanted)) {
+        squad_minimum_memo();               /* (World 2026-27: your players given leave 16 and a keeper) */
         return 0;
     }
 

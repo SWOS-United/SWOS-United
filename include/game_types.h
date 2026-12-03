@@ -1969,6 +1969,19 @@ typedef struct __attribute__((packed)) {
 _Static_assert(offsetof(CompetitionLeaguePhase, teamSeedList) == offsetof(CompetitionTournament, teamSeedList),
                "a league-phase cup is a tournament record with a longer list");
 
+/* World 2026-27's 48-team World Cup (src/nat_comps.c, docs/NATIONAL_COMPETITIONS_2627.md phase 3):
+ * CompetitionTournament's layout, its list 48 long -- type 2, six stages (48 in 12 groups of 4, the
+ * round of 32, 16, 8, 4, then the third-place match and the final). */
+typedef struct __attribute__((packed)) {
+    CompTournamentHeader header;
+    int8_t   roundRuleFlags[6];
+    char    *name[2];
+    TeamId   teamSeedList[48];
+} CompetitionWorldCup48;
+
+_Static_assert(offsetof(CompetitionWorldCup48, teamSeedList) == offsetof(CompetitionTournament, teamSeedList),
+               "the 48-team World Cup is a tournament record with a longer list");
+
 /* Self-offset bytes for the merged layout (Competition byte 5 / byte 7). Both are
  * layout-derived constants; the *_TEAMLIST one subtracts the 64-bit name[2]
  * pointer-growth delta so the STORED byte is identical on 32/64-bit (consumers

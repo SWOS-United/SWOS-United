@@ -405,6 +405,25 @@ int32_t ModApi_TeamPlayer(uint16_t teamId, int32_t slot, ModTeamPlayer *out)
 #endif
 }
 
+int32_t ModApi_TeamKit(uint16_t teamId, uint8_t kit[5])
+{
+#ifdef SWOS_SDL_BUILD
+    const TeamDbEntry *e = TeamDb_Team(teamId >> 8, teamId & 0xFF);
+    const TeamFile *t = e ? &e->team.team : NULL;
+#else
+    const TeamFileEx *f = file_team(teamId);
+    const TeamFile *t = f ? &f->team : NULL;
+#endif
+    if (!t)
+        return 0;
+    kit[0] = t->prShirtType;
+    kit[1] = t->prStripesColor;
+    kit[2] = t->prBasicColor;
+    kit[3] = t->prShortsColor;
+    kit[4] = t->prSocksColor;
+    return 1;
+}
+
 int32_t ModApi_ChosenTeamPlayer(int32_t team, int32_t slot, ModTeamPlayer *out)
 {
     if (team < 0 || team > 1 || _numSelectedTeams < 2)
@@ -589,6 +608,23 @@ void ModApi_Score(int16_t goals[2])
 {
     goals[0] = (int16_t)_team1TotalGoals;
     goals[1] = (int16_t)_team2TotalGoals;
+}
+
+void ModApi_LegScore(int16_t goals[2])
+{
+    extern uint16_t _secondLeg, _team1GoalsFirstLeg, _team2GoalsFirstLeg;
+    /* (the totals count the first leg in a second one: SWOS's tie-break decides by them) */
+    const int32_t a = _team1TotalGoals - (_secondLeg ? _team1GoalsFirstLeg : 0);
+    const int32_t b = _team2TotalGoals - (_secondLeg ? _team2GoalsFirstLeg : 0);
+    goals[0] = (int16_t)(a < 0 ? 0 : a);
+    goals[1] = (int16_t)(b < 0 ? 0 : b);
+}
+
+int32_t ModApi_Aggregate(int16_t agg[2])
+{
+    extern uint16_t _secondLeg;
+    ModApi_Score(agg);
+    return _secondLeg != 0;
 }
 
 uint32_t ModApi_MatchFrames(void) { return s_frames; }

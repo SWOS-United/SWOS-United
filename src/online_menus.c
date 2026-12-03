@@ -23,6 +23,7 @@
 #include "world.h"            /* World_OnlineEnter / _Leave: online is 96/97 */
 #include "online_menus.h"
 #include "conti_view.h"
+#include "nat_rank_view.h"
 #include "dos_mode.h"           /* the gameplay style: OPEN asks it, the lobby shows it */
 #include "project_identity.h"  /* PROJECT_HIDE_SWOS2020_EXTRAS */
 #include "mm_client.h"         /* the matchmaking server (docs/NETPLAY.md section 7) */
@@ -2356,6 +2357,10 @@ static int32_t on_my_row(int32_t column00)
     return current_ordinal() == my_row(column00) && NetplayLobby_State() == LOBBY_OPEN;
 }
 
+/* A fork's own screen of teams to choose from (include/online_menus.h). */
+static int32_t (*s_teamChooser)(TeamFileEx *out);
+void OnlineMenus_SetTeamChooser(int32_t (*choose)(TeamFileEx *out)) { s_teamChooser = choose; }
+
 /* TEAMS: the game's own team list -- clubs, national sides and custom teams -- the
  * way IMPORT TEAM uses it (edit_tactics.c). */
 static void mpGameSetup_teams_onSelect(void)
@@ -2379,6 +2384,17 @@ static void mpGameSetup_teams_onSelect(void)
     NetplayLobby_SetReady(0);
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_CHOOSING_TEAM);
     NetplayLobby_Poll();
+
+    if (s_teamChooser) {
+        static TeamFileEx chosen;
+        const int32_t r = s_teamChooser(&chosen);
+        if (r >= 0) {
+            if (r && lobby_pick_team(&chosen))
+                lineup_screen(0);
+            NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
+            return;
+        }
+    }
 
     /* A player with custom teams is offered those first (MY CUSTOM TEAM, src/
      * custom_team.c), with OTHER TEAMS for the game's own list; one without goes
@@ -3660,6 +3676,7 @@ int32_t OnlineMenus_ShowStartMenu(void)
     CreditsMenu_Init();              /* (--menu=openswos/creditsMenu, openswos/fullCreditsMenu) */
     ModsMenu_Init();            /* (--menu=openswos/modsMenu) */
     ContiView_Init();           /* (--menu=openswos/contiConfsMenu, ...) */
+    NatRankView_Init();         /* (--menu=openswos/natRankingMenu) */
     { extern void ModEntries_Init(void); ModEntries_Init(); }   /* (--menu=openswos/modEntriesMenu) */
     { extern void TeamPacksMenu_Init(void); TeamPacksMenu_Init(); }   /* (--menu=openswos/teamPacksMenu) */
     if (!strcmp(name, CREDITS_MENU_NAME))
@@ -3784,8 +3801,10 @@ int32_t OnlineMenus_SelfTest(void)
         static const struct { const char *name; int entries; } k_conti[] = {
             { CONTI_CONFS_MENU_NAME, CONTI_CONFS_MENU_ENTRIES }, { CONTI_ROUNDS_MENU_NAME, CONTI_ROUNDS_MENU_ENTRIES },
             { CONTI_ROUND_MENU_NAME, CONTI_ROUND_MENU_ENTRIES },
+            { NAT_RANKING_MENU_NAME, NAT_RANKING_MENU_ENTRIES },   /* (FIFA RANKING: nat_rank_view.c) */
         };
         ContiView_Init();
+        NatRankView_Init();
         for (size_t ci = 0; ci < sizeof k_conti / sizeof k_conti[0]; ci++) {
             int bad = MenuJson_VerifyDynamic(k_conti[ci].name, k_conti[ci].entries);
             menus++;

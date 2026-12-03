@@ -27,4 +27,9 @@ int32_t UnitedScn_Export(const ChallengeDef *c, const TeamFileEx teams[2], const
 int32_t United7z_FirstFile(const unsigned char *data, uint32_t size, const char *ext, unsigned char **out,
                            uint32_t *outSize);
 
+/* A 7z archive (its bytes): each of its files given to `file` (its name, its bytes: the caller's
+ * only for the call). The number of files, -1 not an archive or one could not be read. */
+int32_t United7z_Each(const unsigned char *data, uint32_t size,
+                      void (*file)(void *ctx, const char *name, const unsigned char *bytes, uint32_t n), void *ctx);
+
 #endif /* UNITED_SCN_H */

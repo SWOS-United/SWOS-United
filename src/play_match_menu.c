@@ -690,7 +690,13 @@ void SetVariableButtons(void) {
              * so this would name the country of the team it was made from -- BORUSSIA
              * FULDA, made from BRAZIL, "(SOUTH AMERICA)". It says what the team is. */
             static uint8_t custom[] = "CUSTOM";
-            if (CustomTeam_IsCustom(tm))
+            /* A career's own club is not one: its coach is the player (the career's name),
+             * which alone made every career club "(CUSTOM)". Matched by club, not pointer --
+             * the screen shows a copy of it (_currentTeam). */
+            int32_t careerClub = _gameType == GAME_TYPE_CAREER &&
+                tm->team.countryNumber == _careerTeam.team.countryNumber &&
+                tm->team.teamOrdinal == _careerTeam.team.teamOrdinal;
+            if (!careerClub && CustomTeam_IsCustom(tm))
                 cname = custom;
 #endif
             *nameOut++ = '(';
@@ -798,22 +804,14 @@ void SetVariableButtons(void) {
     {
         MenuEntry *nm = &_menuEntries[1];
 
-        if (_trainingGame && !_is_A_team) {
-            /* B team: show team B name */
-            if (_playMatchTeam1Ptr == &_careerTeam)
-                nm->fg = (uintptr_t)_teamBName;
-            else
-                nm->fg = (uintptr_t)_teamAName;
-        } else {
-            TeamFileEx *tm = _playMatchTeam1Ptr;
-            if (_viewingOpponentTeam) tm = _playMatchTeam2Ptr;
-            nm->fg = (uintptr_t)tm->team.teamName;
-            if (_trainingGame) {
-                nm->fg = (uintptr_t)_teamAName;
-                if (_playMatchTeam1Ptr != &_careerTeam)
-                    nm->fg = (uintptr_t)_teamBName;
-            }
-        }
+        /* SWOS2.s loc_148C06: the team shown (a6) names it -- a training game's A name for the
+         * career team, its B name for the other. The A/B toggle swaps the two teams, so it is
+         * not asked again: testing it as well named the A team "<club> B" (Torreense, 2026-12-01). */
+        TeamFileEx *tm = _playMatchTeam1Ptr;
+        if (_viewingOpponentTeam) tm = _playMatchTeam2Ptr;
+        nm->fg = (uintptr_t)tm->team.teamName;
+        if (_trainingGame)
+            nm->fg = (uintptr_t)(tm == &_careerTeam ? _teamAName : _teamBName);
     }
 
     {
@@ -1367,9 +1365,10 @@ void DrawPlayerEntries(MenuEntry *a5) {
         }
     }
 
-    /* Selected player highlight */
+    /* Selected player highlight: the name orange. Not the face's cell: the menus' skin is that same
+     * orange, so on it a face showed only its outline and hair -- a blond player picked to move
+     * looked like face 3, black with blond hair (the owner, 2026-11-28: E. Anderson). */
     if (!_viewingOpponentTeam && d1 == _selectedPlayerPosition) {
-        bgE->bgColor = (bgE->bgColor & 0xFFF0) | ORANGE_TO_BROWN_6;
         numE->bgColor = (numE->bgColor & 0xFFF0) | ORANGE_TO_BROWN_6;
     }
 

@@ -8,6 +8,7 @@
  * Chunk 60: 16 functions ported from SWOS2.s.
  */
 
+#include "ic2026.h"            /* the 2026 Intercontinental Cup (World 2026-27) */
 #include "long_bench.h"
 #include "world.h"
 #include "world_europe.h"
@@ -15,6 +16,11 @@
 #include "cup_record.h"
 #include "world_finance.h"      /* UefaPrize_CupWon */
 #include "comp_identity.h"
+#include "nat_rank.h"          /* World 2026-27's national ranking: every national match */
+#include "nat_qual.h"
+#include "season_loop.h"
+#include "nat_wcq.h"          /* World 2026-27's Euro qualifying play-off tie */
+#include "nat_comps.h"         /* World 2026-27's 24-team Euro: not the 16-team one's paths */
 #include "league_zones.h"      /* a world career's table zones */
 #include "translations.h"
 #include "auto_skip_debug.h"
@@ -126,6 +132,7 @@ extern void FlashColor0Delay(uint32_t loopCount, uint16_t color);
 
 /* ASM data tables */
 extern void *_cupRoundStringTable[];
+extern const char _aThirdPlacePlay[], _aFinal_2[];   /* (the World Cup's last stage: its two matches) */
 extern uint8_t _diyLeagueSeasonStateTable[];
 extern volatile uint8_t _diyLeagueScratchBuffer[];
 extern CompetitionSlotBuffer _primaryCompetitionBuf;          /* slot-0 untangle (S6): typed buffer */
@@ -153,6 +160,49 @@ extern void RestoreSelectedTeams(void);
 extern void Career_LoadCompetitionSlotStateFromBuffer(uint8_t *buf);
 extern void Career_StoreCompetitionSlotStateToBuffer(uint8_t *buf);
 extern void AppendTeamsToSelectionFromTmdOrTeamFile(uint16_t *out, uint16_t *teamIds, uint16_t count);
+
+/* The original 16-team European Championship's own paths (its group fixtures, its team grid and
+ * knockout shuffles): 96/97's and Europe 1984-85's Euro. World 2026-27's has 24 teams in 6 groups
+ * (nat_comps.c), which the standard paths draw and play as any 24-team tournament. */
+/* World 2026-27's Euro (nat_comps.c): its groups drawn once at the season's start, into its seed
+ * list in group order -- its first stage takes that order as it is. Shuffled here, every pass over
+ * the stage drew the groups again: the career screen's rows (one pass) named Group D's teams for
+ * England's matches while the matches (another) were Group E's (the owner, 2026-11-28). */
+static int32_t isDrawnEuro(uint8_t compId)
+{
+    /* (and its 48-team World Cup, drawn the same way: NatComps_FillWorldCup) */
+    return ((compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2 ||
+             compId == COMPID_worldCup2) && NatComps_On()) ||
+           NatComps_CupDrawn(compId);       /* (and the continental cups: NatComps_CupSeasonStart) */
+}
+
+/* World 2026-27's national friendlies are standalone matches (the owner, 2026-11-28): the game's
+ * FRIENDLY is a league of the coach's team and its five opponents, so the five play each other too
+ * -- a table on PLAY MATCH, results nobody asked for moving the ranking. Its screen shows the
+ * fixture alone (DIYLeagueTournamentOnRestore) and only the coach's own friendlies move the ranking
+ * (DIY_PlayOrSimulateLeagueFixture). The league itself still runs underneath: passing its other
+ * fixtures over broke its rounds (the coach played more than five, once himself). 96/97 keeps it. */
+static int32_t isNatFriendly(void)
+{
+    extern uint16_t _isNationalSelector, _gameType;
+    extern uint8_t _aFriendly[];
+    if (!NatComps_On() || _gameType != 4 /* GAME_TYPE_CAREER */ || !_isNationalSelector ||
+        _diyCompetitionStart.base.competitionType != 0)
+        return 0;
+    /* (by its name: a loaded career's namePtr points at a copy in the save's string pool) */
+    const uint8_t *n = _diyCompetitionStart.base.namePtr;
+    const int8_t *t = _diyCompetitionStart.base.competitionName;
+    return n == _aFriendly || (n && strcmp((const char *)n, (const char *)_aFriendly) == 0) ||
+           strcmp((const char *)t, (const char *)_aFriendly) == 0;
+}
+
+static void natFriendlyCpuFixtures(void);   /* (below: a national friendly's other fixtures) */
+
+static int32_t isClassicEuro(uint8_t compId)
+{
+    return (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2) &&
+           !NatComps_On();
+}
 
 /* ---- ASM globals for new functions ---- */
 extern uint16_t _gameType;
@@ -411,6 +461,37 @@ void DIY_ShuffleLeagueTeamOrder(void)
         }
     }
 #endif
+    /* A league of 3 (World 2026-27's AFC round 4: nat_wcrest.c) plays one match a day, the third
+     * club resting: the career team never rests on the last day. There its own matches were over
+     * and the last day's (two computer teams) never came: the hub's row for it opened the career
+     * team's screen with nothing to play, the group was never finished and the qualifying never
+     * decided (the owner, 2026-12-01, Australia's round 4). Resting on the first day, that match is
+     * simulated before its own first, as every league's are. */
+    if (count == 3) {
+        const uint8_t *sched = _fixtureSchedulePtrTable[count - 2];
+        uint8_t plays[3] = { 0 };
+        int16_t restLast = -1, restFirst = -1, mine = -1;
+        plays[sched[4]] = plays[sched[5]] = 1;          /* (day 3: pair 2) */
+        for (uint16_t p = 0; p < 3; p++) {
+            const DIYTeamStats *st = (const DIYTeamStats *)((uint8_t *)&comp->base +
+                                     shuffleIdx[p] * 18u + DIY_STANDINGS_OFFSET);
+            if (!plays[p])
+                restLast = (int16_t)p;
+            if (p != sched[0] && p != sched[1])         /* (day 1: pair 0) */
+                restFirst = (int16_t)p;
+            if (st->teamSelOffset == -1)
+                mine = (int16_t)p;
+        }
+        if (mine >= 0 && mine == restLast && restFirst >= 0 && restFirst != mine) {
+            const uint8_t x = shuffleIdx[restFirst];
+            shuffleIdx[restFirst] = shuffleIdx[mine];
+            shuffleIdx[mine] = x;
+#ifdef SWOS_SDL_BUILD
+            fprintf(stderr, "[league3] the career team rests on the first day, not the last (place %d -> %d)\n",
+                    (int)mine, (int)restFirst);
+#endif
+        }
+    }
 }
 
 /* ================================================================
@@ -1019,6 +1100,12 @@ __attribute__((used, externally_visible))
 uint16_t GetCupRoundStringIndex(uint16_t cur, uint16_t flag, uint16_t idx,
                                   uint16_t stage, uint16_t opt)
 {
+    /* World 2026-27's 48-team World Cup (nat_comps.c): its last stage, a knockout of 4 -- the
+     * third-place match and the final -- is "3RD PLACE AND FINAL" (27). No other tournament ends
+     * on a knockout of 4 (a final of 2, or a final group: flag). */
+    if (flag == 0 && idx != 0 && cur + 1 == idx && stage == 4 && NatComps_On())
+        return 27;
+
     idx--;
 
     if (flag != 0) {
@@ -1921,7 +2008,7 @@ static void getCurrentFixtureTeamPtrs(uint8_t **team1Out, uint8_t **team2Out)
     /* Select fixture schedule: EC fixture data or general table */
     uint8_t *schedule;
     uint8_t compId = a0s->field_2E;
-    if (compId == COMPID_europeanChampionships || compId == COMPID_europeanChampionships2) {
+    if (isClassicEuro(compId)) {
         schedule = _euroChampFixtureData;
     } else {
         uint16_t groups = (uint16_t)a0s->totalMatchesInRound;
@@ -2233,10 +2320,12 @@ void DIY_SyncCompetitionTeamGridOrBuildBracket(void)
         DIY_BuildSeededBracketAndUpdateScores(a2, a3, a4, a5);
         LeaguePhase_GroupsEnd(a2, 1);
         Conti_GroupsEnd(a2, 1);
+        NatComps_WcGroupsEnd(a2, 1);        /* (World 2026-27's 48-team World Cup: its round of 32) */
         States_GroupsEnd(a2, 1);            /* (a world's state championship: its merit order, states.c) */
     } else {
         States_KnockoutEnd();               /* (its ties' winners: a later stage's pairs, states.c) */
         DIY_CopyTeamGridFromCompToDIY(a2, a3, a4, a5);
+        NatComps_WcKnockoutEnd(a2);         /* (the 48-team World Cup: third place before the final) */
     }
 }
 
@@ -4188,8 +4277,7 @@ void DIY_BuildTeamGridAndIndexMaps(uint8_t *diy, uint8_t *slot,
     }
 
     /* Check for European championships — use comp-specific shuffle */
-    if (compNum == COMPID_europeanChampionships ||
-        compNum == COMPID_europeanChampionships2) {
+    if (isClassicEuro(compNum)) {
         buildCompSpecificTeamShuffle(diy);
         goto copy_and_index;
     }
@@ -4201,6 +4289,8 @@ void DIY_BuildTeamGridAndIndexMaps(uint8_t *diy, uint8_t *slot,
 
         if (field54 == 0 && field50 != 0)
             goto build_index_maps;
+        if (field54 == 0 && isDrawnEuro(compNum))
+            goto build_index_maps;      /* (its groups as drawn) */
 
         if (s->seedingType == 0) {
             DIY_ShuffleTeams(diy, slot);
@@ -4332,14 +4422,16 @@ void DIY_ShuffleTeamsAndBuildCompTeamList(uint8_t *diy, uint8_t *slot,
     }
 
     /* Check for European championships — use comp-specific shuffle */
-    if (compNum == COMPID_europeanChampionships ||
-        compNum == COMPID_europeanChampionships2) {
+    if (isClassicEuro(compNum)) {
         buildCompSpecificTeamShuffle(diy);
         goto copy_to_comp;
     }
 
     /* A world's league phase: its knockouts keep their order (include/league_phase.h) */
     if (LeaguePhase_KnockoutDraw(diy, s->numTeams))
+        goto build_comp_list;
+    /* World 2026-27's 48-team World Cup: its bracket kept to the semi-finals (nat_comps.c) */
+    if (NatComps_WcKnockoutDraw(diy, s->numTeams, s->doubleCount))
         goto build_comp_list;
 
     /* Standard shuffle path */
@@ -4348,6 +4440,8 @@ void DIY_ShuffleTeamsAndBuildCompTeamList(uint8_t *diy, uint8_t *slot,
         uint16_t field50 = (uint16_t)diyS->matchPairsPerRound;
 
         if (field54 != 0 || field50 == 0) {
+            if (field54 == 0 && isDrawnEuro(compNum))
+                goto build_comp_list;   /* (its groups as drawn) */
             if (s->seedingType == 0) {
                 DIY_ShuffleTeams(diy, slot);
                 goto build_comp_list;
@@ -5549,11 +5643,34 @@ void DesignDIYTournament_UpdatePitchTypeSeasonalUI(void)
     }
 }
 
+/* (the 48-team World Cup's 7 rounds in COMPETITION INFO: DesignDIYTournamentOnDraw, below) */
+static int16_t s_wcTop;
+static int32_t wcRoundsView(void);
+static void wcHighlightCurrent(void);
+extern uint8_t _currentMenu[];
+
 /* DesignDIYTournamentReinit — reinitialize tournament design menu state (SWOS2.s line 49522) */
 __attribute__((used, externally_visible))
 void DesignDIYTournamentReinit(void)
 {
     DIYCompetition *buf = &_diyFileBufferCopy.header;
+    {   /* the 48-team World Cup's red arrows (entries 93, 94: appended, hidden elsewhere) */
+        const Menu *m = (const Menu *)_currentMenu;
+        if (m->numEntries > 94) {
+            const int32_t on = wcRoundsView();
+            MenuEntry *up = &_menuEntries[93], *down = &_menuEntries[94];
+            up->isInvisible = down->isInvisible = !on;
+            if (on) {                       /* (beside the first and the sixth round's rows, right of
+                                             *  their description lines: where the menu put them) */
+                const MenuEntry *desc = &_menuEntries[22];
+                up->x = down->x = (int16_t)(desc->x + desc->dwWidth + 2);
+                up->y = _menuEntries[17].y;
+                down->y = (int16_t)(_menuEntries[17 + 5 * 12].y + 2);
+                _menuEntries[91].upEntry = 94;
+                _menuEntries[91].directionUp = -1;
+            }
+        }
+    }
     if (_pitchType != 0xFFFE) {  /* SEASONAL */
         buf->pitchTypeOrSeason = 0;
         buf->pitchType         = (int16_t)_pitchType;
@@ -5578,6 +5695,12 @@ void DesignDIYTournamentReinit(void)
         _menuEntries[92].isInvisible = 1;
 
         /* Color entries for current stage block */
+        if (wcRoundsView()) {               /* (the World Cup's 7 rounds: the current one's rows) */
+            s_wcTop = (int16_t)(_diyFileBufferCopy.header.roundComplete >= 5);
+            wcHighlightCurrent();
+            SetCurrentEntry(0x5B);
+            goto reinit_done;
+        }
         uint16_t val = (uint16_t)_diyFileBufferCopy.header.roundComplete;
         uint16_t startIdx = val * 0xC + 0x11;
         MenuEntry *e = CalcMenuEntryAddress(startIdx);
@@ -5603,6 +5726,7 @@ void DesignDIYTournamentReinit(void)
         _menuEntries[92].isInvisible = 1;
         _menuEntries[91].x += 0x20;
     }
+reinit_done: ;
 }
 
 /* DesignDIYTournamentInit — init tournament design menu (SWOS2.s line 49513)
@@ -6030,11 +6154,83 @@ void DesignDIYTournament_RedrawStageItemsFromBlock(uint8_t *blk, uint16_t count)
  * Main draw callback for the tournament design menu.
  * Iterates 6 stages, configures visibility/content of menu entries.
  * IDA bug: ($2A26).w is menuEntries[9] (hardcoded absolute address). */
+/* World 2026-27's 48-team World Cup (nat_comps.c): its COMPETITION INFO shows 7 rounds in the six
+ * rows -- its last stage (the 4 semi-finalists) as two, THIRD PLACE and FINAL -- the red arrows
+ * (entries 93, 94) showing rounds 1-6 or 2-7. Only when looking (the career's VIEW ROUNDS): the
+ * rows are drawn from copies, never edited. s_wcTop: the first round shown. */
+static int16_t s_wcTop;
+static DIYTournamentSlot s_wcRows[7];
+
+static int32_t wcRoundsView(void)
+{
+    return _diyTournamentLookOnly != 0 && NatComps_WcTournament((const uint8_t *)&_diyFileBufferCopy);
+}
+
+/* the 7 rounds: stages 1-5 as they are, the last stage as the third-place match (2 teams: the
+ * semi-finals' losers) and the final (2 teams, its winner the champion) */
+static void wcBuildRows(void)
+{
+    for (int32_t i = 0; i < 5; i++)
+        s_wcRows[i] = _diyFileBufferCopy.slots[i];
+    s_wcRows[5] = _diyFileBufferCopy.slots[5];
+    s_wcRows[5].numTeams = 2;
+    s_wcRows[5].doubleCount = 1;            /* (the engine's third-place look: an arrow to the final) */
+    s_wcRows[5].divisionFactor = 2;
+    s_wcRows[6] = _diyFileBufferCopy.slots[5];
+    s_wcRows[6].numTeams = 2;
+    s_wcRows[6].doubleCount = 0;
+    s_wcRows[6].divisionFactor = 1;
+}
+
+/* the round being played highlighted where it is shown (DesignDIYTournamentReinit's look) */
+static void wcHighlightCurrent(void)
+{
+    extern void DesignDIYTournament_ApplyInactiveMenuColors(void);
+    const int16_t stage = (int16_t)_diyFileBufferCopy.header.roundComplete;
+    DesignDIYTournament_ApplyInactiveMenuColors();
+    for (int16_t v = stage; v <= (stage == 5 ? 6 : stage); v++) {
+        const int16_t row = (int16_t)(v - s_wcTop);
+        if (row < 0 || row > 5)
+            continue;
+        MenuEntry *e = CalcMenuEntryAddress((uint16_t)(row * 0xC + 0x11));
+        for (int16_t i = 0xB; i >= 0; i--, e++)
+            if (e->background == 2 && (e->bgColor & 0xF) != 0)
+                e->bgColor = (e->bgColor & 0xFFF0) | 0xB;
+    }
+}
+
+__attribute__((used, externally_visible))
+void DesignDIYTournamentRoundsUp(void)
+{
+    if (s_wcTop > 0) {
+        s_wcTop--;
+        wcHighlightCurrent();
+        DrawMenu();
+    }
+}
+
+__attribute__((used, externally_visible))
+void DesignDIYTournamentRoundsDown(void)
+{
+    if (s_wcTop < 1) {
+        s_wcTop++;
+        wcHighlightCurrent();
+        DrawMenu();
+    }
+}
+
 __attribute__((used, externally_visible))
 void DesignDIYTournamentOnDraw(void)
 {
-    DIYTournamentSlot *slot = _diyFileBufferCopy.slots;
+    DIYTournamentSlot *slotBase = _diyFileBufferCopy.slots;
     uint16_t numStages = (uint16_t)_diyFileBufferCopy.header.totalMatchesInRound;
+    const int32_t wcView = wcRoundsView();
+    if (wcView) {                           /* (the 48-team World Cup: 7 rounds, from s_wcTop) */
+        wcBuildRows();
+        slotBase = &s_wcRows[s_wcTop];
+        numStages = (uint16_t)(7 - s_wcTop);
+    }
+    DIYTournamentSlot *slot = slotBase;
     int16_t scanCount = (int16_t)numStages - 1;
     int16_t found3rdPlayoff = 0;
 
@@ -6061,7 +6257,7 @@ void DesignDIYTournamentOnDraw(void)
 
     /* Main loop: configure entries for each of 6 stage slots */
     MenuEntry *a4 = &_menuEntries[17]; /* menuEntries+$3B8 */
-    slot = _diyFileBufferCopy.slots;
+    slot = slotBase;
     int16_t d7 = 0;
 
     /* A world's league phase (include/league_phase.h): its first stage is one table of 36
@@ -6083,6 +6279,8 @@ void DesignDIYTournamentOnDraw(void)
 
         /* Entry pair: show both */
         a4->isInvisible = 0;
+        if (wcView)
+            a4->fgWord = (uint16_t)(d7 + 1 + s_wcTop);  /* (the World Cup's: the round's number) */
         a4++;
         a4->isInvisible = 0;
 
@@ -6113,7 +6311,13 @@ void DesignDIYTournamentOnDraw(void)
             if (slot->isLeagueFormat == 0) {
                 /* Knockout stage: determine round name */
                 const uint8_t *name;
-                if (slot->doubleCount != 0) {
+                if (wcView && d7 + s_wcTop == 5) {
+                    name = (const uint8_t *)"THIRD PLACE";  /* (the World Cup's: tie 0 of its last stage) */
+                } else if (wcView && slot->numTeams == 32) {
+                    name = (const uint8_t *)"LAST 32";      /* (the World Cup's only: the game says KNOCKOUT) */
+                } else if (wcView && slot->numTeams == 16) {
+                    name = (const uint8_t *)"LAST 16";
+                } else if (slot->doubleCount != 0) {
                     name = _a3rdPlayOff; /* "3RD PLAY-OFF" */
                 } else if (slot->numTeams == 2) {
                     name = _aFinal_4; /* "FINAL" */
@@ -6159,7 +6363,9 @@ void DesignDIYTournamentOnDraw(void)
             uint8_t *dst = (uint8_t *)a4->fg;
             if (slot->isLeagueFormat == 0) {
                 /* Knockout qualification text */
-                if (slot->formatFlag16E != 2) {
+                if (wcView && d7 + s_wcTop == 5) {
+                    StringCopy((const uint8_t *)"(THE SEMI-FINAL LOSERS)", dst);
+                } else if (slot->formatFlag16E != 2) {
                     if (slot->divisionFactor == 1) {
                         StringCopy(_aMatchWinnerWin, dst); /* "(MATCH WINNER WINS TOURNAMENT)" */
                     } else {
@@ -6180,6 +6386,10 @@ void DesignDIYTournamentOnDraw(void)
 
                 if (d7 == 0 && lpDays) {
                     StringCopy((const uint8_t *)"(TOP 8 TO THE LAST 16, 9-24 PLAY-OFFS)", dst);
+                    goto after_qual_text;
+                }
+                if (wcView && d7 + s_wcTop == 0) {  /* (the World Cup's: thirds, not runners-up) */
+                    StringCopy((const uint8_t *)"(TOP 2 IN EACH GROUP AND THE 8 BEST THIRDS QUALIFY)", dst);
                     goto after_qual_text;
                 }
                 if (d0 == 1) {
@@ -6999,6 +7209,8 @@ void DesignDIYCup_BuildMenuTitleString(void)
         /* +0x15A = first slot record's _pad_00 word */
         uint16_t d4 = *(uint16_t *)_diyFileBufferCopy.slots->_pad_00;
         const char *roundStr = GetCupRoundString(d0, d1, d2, d3, d4);
+        if (GetCupRoundStringIndex(d0, d1, d2, d3, d4) == 27)
+            dst = StringCopy((const uint8_t *)"- ", dst);  /* (WORLD CUP - 3RD PLACE AND FINAL) */
         dst = StringCopy((const uint8_t *)roundStr, dst);
         /* Fall through to replay/leg check */
     } else {
@@ -7624,6 +7836,27 @@ void DIYLeagueTournamentOnRestore(void)
     DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus();
     /* nullsub_15 — does nothing */
     DIYLeagueTournament_EnsureCurrentFixtureVisible();
+
+    if (isNatFriendly()) {             /* (a national friendly: the fixture alone -- isNatFriendly) */
+        if ((int16_t)_diyFixtureViewMode > 0) {     /* (opened on a fixture of two others: played) */
+            natFriendlyCpuFixtures();
+            DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus();
+        }
+        for (int32_t e = 16; e <= 41; e++)
+            _menuEntries[e].isInvisible = 1;        /* (the table, its headings, its arrows) */
+        _menuEntries[9].isInvisible = 1;            /* (STATS) */
+        extern uint8_t _currentMenu[];
+        Menu *m = (Menu *)_currentMenu;
+        MenuEntry *sel = (MenuEntry *)m->selectedEntry;
+        if (!sel || sel->isInvisible) {
+            static const int8_t pick[] = { 3, 1, 5, 6, 8, 10 };
+            for (uint32_t k = 0; k < sizeof pick; k++)
+                if (!_menuEntries[pick[k]].isInvisible) {
+                    SetCurrentEntry((uint16_t)pick[k]);
+                    break;
+                }
+        }
+    }
 }
 
 /* DIYLeagueTournament16BeforeDraw — beforeDraw callback for fixture display entries 16-23 */
@@ -8137,6 +8370,7 @@ void ShowDIYCupMenuWithParams(uint16_t arg0, uint16_t arg1, uint16_t arg2)
                                   debounce_iters, (unsigned)_fire, (unsigned)_shortFire);
             }
 #endif
+            SeasonLoop_Frame();     /* (held: the loop paused, its caption glowing: season_loop.c) */
         } while (_fire != 0);
         SWOS_AUTOSKIP_LOG("ShowDIYCupMenuWithParams: debounce exited fire=%u", (unsigned)_fire);
     }
@@ -9098,6 +9332,13 @@ void DIYLeagueTournamentNextMatch(void)
     if (_diyFixtureViewMode == 1) return;
 
     _diyFixtureViewMode = 1;
+    natFriendlyCpuFixtures();       /* (a national friendly: to the coach's own fixture) */
+    if (_diyAllMatchesPlayed || (int16_t)compEx->minSubstitutes == 0) {
+        _diyFixtureViewMode = 0xFFFF;   /* (none of his left in the round: its end, as the game's) */
+        DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus();
+        DrawMenu();
+        return;
+    }
     DIYLeagueTournament_ScrollFixtureListToCurrentFixture();
     DIYLeagueTournament_DrawPlayMatchAndFixtureHeader();
 
@@ -9238,6 +9479,11 @@ static int32_t continental_record(const uint8_t *record)
         return 1;
     case COMPID_worldSuperCup:
         return SuperCup_UefaTie();
+    case COMPID_ic2026:                 /* (the 2026 Intercontinental Cup: ic2026.c) */
+    case COMPID_natQualPlayoff:         /* (the Euro qualifying play-off: nat_qual.c) */
+    case COMPID_natWcqPlayoff:          /* (the World Cup qualifying play-off: nat_wcq.c) */
+    case COMPID_natRestPlayoff:         /* (the CAF / inter-confederation play-offs: nat_wcrest.c) */
+        return 1;
     default:
         return 0;
     }
@@ -9818,6 +10064,44 @@ void DIYLeagueTournamentViewResult(MenuEntry *entry)
     DIYLeagueTournamentMatchCommon(0);
 }
 
+/* World 2026-27's national friendlies (isNatFriendly): the friendlies league's own fixtures -- two
+ * computer teams -- are played at once, as VIEW RESULT plays them, never shown: after the coach's
+ * match (its result stays on the screen) and before NEXT MATCH would show one (the owner,
+ * 2026-11-29: MEXICO v SPAIN came up after England's friendly). The league needs them played (its
+ * rounds); the ranking leaves them out (DIY_PlayOrSimulateLeagueFixture). Until the coach's own
+ * fixture or the round's end. */
+static void natFriendlyCpuFixtures(void)
+{
+    if (!isNatFriendly())
+        return;
+    TeamFileEx *const left = _diyLeftTeamPtr, *const right = _diyRightTeamPtr;
+    const uint16_t leftRes = _diyLeftTeamResult, rightRes = _diyRightTeamResult;
+    int32_t n = 0;
+    for (int32_t guard = 0; guard < 32; guard++) {
+        DIYCompetitionEx *c = &_diyCompetitionStart;
+        if (_diyAllMatchesPlayed || (int16_t)c->minSubstitutes == 0)
+            break;
+        const uint16_t cls = DIY_GetCurrentFixtureTeamClass();
+        if (cls != 0 && cls != 1)           /* (the coach's own fixture: his to play) */
+            break;
+        if (DIY_PlayOrSimulateLeagueFixture(_diyTournamentType, 0) != 0)
+            break;
+        n++;
+        if ((_diyTournamentType != 0 && (int16_t)c->leagueCurrentSlot != 0) ||
+            ((int16_t)c->minSubstitutes == 0 && c->base.hasGroups != 1))
+            _diyAllMatchesPlayed = 1;       /* (as DIYLeagueTournamentMatchCommon decides it) */
+    }
+    if (n) {
+        _diyLeftTeamPtr = left;             /* (the screen keeps what it showed: the coach's match) */
+        _diyRightTeamPtr = right;
+        _diyLeftTeamResult = leftRes;
+        _diyRightTeamResult = rightRes;
+#ifdef SWOS_SDL_BUILD
+        fprintf(stderr, "[nat-comps] friendly: %d of the friendlies league's own fixtures played unseen\n", (int)n);
+#endif
+    }
+}
+
 /* ================================================================
  * DIYLeagueTournamentMatchCommon  (SWOS2.s line 42422)
  *
@@ -9864,6 +10148,7 @@ void DIYLeagueTournamentMatchCommon(uint16_t action)
 
     if (setAllPlayed)
         _diyAllMatchesPlayed = 1;
+    natFriendlyCpuFixtures();       /* (a national friendly: the rest of its round, unseen) */
 
     DIY_SortLeagueTableByStandings();
     DIYSetTeamNamesAndResults();
@@ -10046,6 +10331,7 @@ void ShowDiyLeaguesTournamentMenu(uint16_t type, uint16_t viewOnly, uint16_t foc
                                   debounce_iters, (unsigned)_fire, (unsigned)_shortFire);
             }
 #endif
+            SeasonLoop_Frame();     /* (held: the loop paused, its caption glowing: season_loop.c) */
         } while (_fire != 0);
         SWOS_AUTOSKIP_LOG("ShowDiyLeaguesTournamentMenu: debounce exited fire=%u", (unsigned)_fire);
     }
@@ -10934,6 +11220,15 @@ setDecisive:
         SuperCup_TieDecided(PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
                             PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
                             d7 & 1);
+        Ic2026_TieDecided(PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
+                          PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
+                          d7 & 1);
+        NatQual_TieDecided(PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
+                           PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
+                           d7 & 1);
+        NatWcq_TieDecided(PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
+                          PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
+                          d7 & 1);
         UefaQual_TieDecided(PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
                             PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
                             d7 & 1);
@@ -11202,6 +11497,10 @@ uint16_t PlayDIYCupFixtureAndCacheResult(TeamFileEx *team1, TeamFileEx *team2,
         /* +0x15A = first slot record's _pad_00 (read as uint16). */
         uint16_t d4 = *(uint16_t *)_diyFileBufferCopy.slots->_pad_00;
         const char *roundStr = GetCupRoundString(d0, d1, (uint16_t)d2, d3, d4);
+        if (GetCupRoundStringIndex(d0, d1, (uint16_t)d2, d3, d4) == 27)  /* (the World Cup's last
+                                                 * stage: the match itself -- tie 0 the third place) */
+            roundStr = ((DIYCompetitionEx *)a6)->matchData.cup.currentMatchIndex == 0
+                           ? (const char *)_aThirdPlacePlay : (const char *)_aFinal_2;
         strDst = StringCopy((const uint8_t *)roundStr, strDst);
     } else {
         /* Non-groups path */
@@ -11580,6 +11879,16 @@ uint16_t DIY_PlayCupMatchAndAdvance(int16_t allowSquadChanges, int16_t mode) {
      * buffer (this region is repurposed depending on competition mode). */
     *(uint16_t *)&a3Ex->leagueSectionState.phaseStartMonths[mIdx2] = packedPenalty;
 
+    /* World 2026-27's national ranking (nat_rank.c): this match, a shoot-out's winner by its score. */
+    {
+        const uint16_t pen1 = packedPenalty >> 8, pen2 = packedPenalty & 0xFF;
+        NatRank_Result((uint8_t)baseS->field_2E,
+                       PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal),
+                       PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal),
+                       packedGoals >> 8, packedGoals & 0xFF,
+                       pen1 == pen2 ? 0 : (pen1 > pen2 ? 1 : 2), 1, (int32_t)baseS->numTeams);
+    }
+
     /* Increment match counter */
     a3Ex->bracketScratch.matchCount += 1;
 
@@ -11729,10 +12038,11 @@ final_or_groups:
     }
 
     /* Determine competition winner from grid bracket */
+    const int32_t wcLast = NatComps_WcLastStage();  /* (the 48-team World Cup: the final is tie 1) */
     {
-        int8_t slotIdx = (int8_t)a3Ex->teamGridPairings[0];  /* first grid slot */
-        if (a3Ex->matchData.cup.cupRoundResults[0] & 0x01)
-            slotIdx = (int8_t)a3Ex->teamGridPairings[1]; /* second grid slot */
+        int8_t slotIdx = (int8_t)a3Ex->teamGridPairings[wcLast ? 2 : 0];  /* first grid slot */
+        if (a3Ex->matchData.cup.cupRoundResults[wcLast ? 1 : 0] & 0x01)
+            slotIdx = (int8_t)a3Ex->teamGridPairings[wcLast ? 3 : 1]; /* second grid slot */
         int16_t slotWord = (int16_t)slotIdx;
         /* cupTeamIds is BE-packed (295c9f3) — read the winner's id
          * with BE_READ_U16 so resultCode holds the packed value
@@ -11741,9 +12051,44 @@ final_or_groups:
         UefaPrize_CupWon((uint8_t)baseS->field_2E, (uint16_t)baseS->resultCode);   /* (a world's UEFA prize) */
     }
 
+    /* World 2026-27's 48-team World Cup: its last stage is the third-place match (tie 0) and the
+     * final (tie 1, the champion above) -- the cup-final scene only for the final's two teams */
+    int32_t wcThirdPlace = 0;
+    if (wcLast) {
+        const uint8_t *g = a3Ex->teamGridPairings;
+        const uint16_t f1 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[2]]);
+        const uint16_t f2 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[3]]);
+        wcThirdPlace = _selTeamNumber != f1 && _selTeamNumber != f2;
+#ifdef SWOS_SDL_BUILD
+        {
+            const uint16_t t3 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[0]]);
+            const uint16_t t4 = BE_READ_U16(&a3Ex->cupTeamIds[(int8_t)g[1]]);
+            fprintf(stderr, "[nat-comps] World Cup won by %04X (final %04X v %04X); third place: %04X v %04X;"
+                    " places %04X:%d %04X:%d %04X:%d %04X:%d\n",
+                    (unsigned)(uint16_t)baseS->resultCode, (unsigned)f1, (unsigned)f2, (unsigned)t3, (unsigned)t4,
+                    (unsigned)f1, (int)NatComps_WcStagePlace((const uint8_t *)a3Ex, f1),
+                    (unsigned)f2, (int)NatComps_WcStagePlace((const uint8_t *)a3Ex, f2),
+                    (unsigned)t3, (int)NatComps_WcStagePlace((const uint8_t *)a3Ex, t3),
+                    (unsigned)t4, (int)NatComps_WcStagePlace((const uint8_t *)a3Ex, t4));
+        }
+#endif
+    }
+
     /* The cup's last match: the PC game's WIN CUP / LOSE CUP cutscene here (cseg_295B0: a cup
      * without groups, or with groups and a final) */
-    if (baseS->hasGroups == 0 || baseS->hasGroups == 2)
+    /* World 2026-27's national ties (a play-off's, the Nations League's, a cup qualifying's: each a
+     * one-match cup of its own in the fifth slot) end as a cup does -- the scene only for the one
+     * named FINAL, never a semi-final's or a qualifying round's (the owner, 2026-12-01: Malta's
+     * play-off semi-final won showed the trophy) */
+    int32_t natTieNotFinal = 0;
+    {
+        const uint8_t cid = (uint8_t)baseS->field_2E;
+        int32_t ri = NatQual_RoundStringIndex(cid);
+        if (ri < 0)
+            ri = NatWcq_RoundStringIndex(cid);      /* (and nat_wcrest.c's ties) */
+        natTieNotFinal = ri >= 0 && ri != 8;        /* (8: FINAL) */
+    }
+    if ((baseS->hasGroups == 0 || baseS->hasGroups == 2) && !wcThirdPlace && !natTieNotFinal)
         career_result_event(MODCAREER_CUP_FINAL, mode, team1, team2,
                             _diyCupLastMatchScoreTeam1, _diyCupLastMatchScoreTeam2);
     return 0;
@@ -11978,6 +12323,15 @@ uint16_t DIY_PlayOrSimulateLeagueFixture(int16_t allowSquadChanges, int16_t sele
     r2->goalsAgainst += d1;
     LeagueSplit_AfterResult(compPtr1, compPtr2, d1, d2);   /* (a world league's split) */
     LeaguePhase_Result(compPtr1, compPtr2, d1, d2);       /* (a world's league phase) */
+    {   /* (World 2026-27's ranking; a national friendly of two other teams is the friendlies league's
+         * own business, no match of the world's: not counted -- isNatFriendly) */
+        const uint16_t me = PACK_BE_U16(_careerTeam.team.countryNumber, _careerTeam.team.teamOrdinal);
+        const uint16_t n1 = PACK_BE_U16(team1->team.countryNumber, team1->team.teamOrdinal);
+        const uint16_t n2 = PACK_BE_U16(team2->team.countryNumber, team2->team.teamOrdinal);
+        if (!isNatFriendly() || n1 == me || n2 == me)
+            NatRank_Result((uint8_t)_diyCompetitionStart.base.field_2E, n1, n2, d1, d2, 0, 0,
+                           (int32_t)_diyCompetitionStart.base.numTeams);
+    }
 
     /* Sort standings and process promotions/relegations if diyCompetitionStart.minSubstitutes == 0 */
     if (_diyCompetitionStart.minSubstitutes == 0)

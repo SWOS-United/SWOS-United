@@ -8,12 +8,18 @@
  * Chunk 61: 3 functions ported from SWOS2.s.
  */
 
+#include "ic2026.h"
 #include "season_extra.h"
 #include "career_teams.h"   /* RetiredRows_Reset */
 #include "swos_fixed_team_name.h"   /* SWOS_TeamNameCopy: a 17-byte name may have no NUL */
 #include "game_types.h"
 #include "league_playoffs.h"
 #include "uefa_coef.h"
+#include "nat_rank.h"
+#include "nat_comps.h"         /* World 2026-27: the national cycle by the season's year */
+#include "nat_qual.h"
+#include "nat_wcq.h"
+#include "nat_wcrest.h"          /* and its Euro qualifying */
 #include "world_finance.h"
 #include "cpu_repl.h"
 #include "squad_extras.h"
@@ -327,8 +333,14 @@ void ChooseTeamAndStartCareer(void)
     WorldCups_Reset();
     CupD_Reset();
     SuperCup_Reset();
+    Ic2026_Reset();             /* (the 2026 Intercontinental Cup: ic2026.c) */
     CupRecord_Reset();
     UefaCoef_Reset();
+    NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
+    NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
+    NatWcq_Reset();             /* (its World Cup qualifying too) */
+    NatCm_Reset();              /* (and CONMEBOL's two-season league) */
+    NatRest_Reset();            /* (CAF's groups, the inter-confederation play-off) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -735,8 +747,14 @@ void InitCareer(uint16_t teamNo)
     WorldCups_Reset();
     CupD_Reset();
     SuperCup_Reset();
+    Ic2026_Reset();             /* (the 2026 Intercontinental Cup: ic2026.c) */
     CupRecord_Reset();
     UefaCoef_Reset();
+    NatRank_Reset();            /* (World 2026-27's national ranking: from the world's base) */
+    NatQual_Reset();            /* (and its Euro qualifying: none drawn) */
+    NatWcq_Reset();             /* (its World Cup qualifying too) */
+    NatCm_Reset();              /* (and CONMEBOL's two-season league) */
+    NatRest_Reset();            /* (CAF's groups, the inter-confederation play-off) */
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     UefaPrize_NewCareer();
@@ -1359,6 +1377,10 @@ void InitializeNewSeason(void)
         _worldCupQualifyingTeam = _seasonCycleNationalFlagsA[cycle];
         _euroChampionshipQualTeam = _seasonCycleNationalFlagsB[cycle];
         WorldNationals_Hosts();             /* (a classic world's cycle: its hosts) */
+        if (NatComps_On()) {                /* (World 2026-27: the real calendar, by the season's year) */
+            _someTeamFlags = NatComps_SeasonFlags();
+            NatComps_SeasonStart();
+        }
 
         /* Set cup pick list for selected region (param unused, function writes to global) */
         Career_SetCupPickList_ForSelectedRegion(0);
@@ -1383,6 +1405,8 @@ void InitializeNewSeason(void)
         uint8_t *comp = (uint8_t *)*compTablePtr;
         compTablePtr++;
         Career_SetCurrentCompetitionSlot(comp, 0, _currentDivisionIndex, 0);
+        NatCm_SlotZeroSet(comp);    /* (CONMEBOL's second half: the first's table, nat_wcq.c) */
+        NatCaf_SlotZeroSet(comp);   /* (CAF's, nat_wcrest.c) */
 
         /* SWOS2.s reads (primaryCompStringOffset), which on Amiga IS
          * competitionFileBuffer+0x28 = the comp namePtr that
@@ -1482,6 +1506,7 @@ void InitializeNewSeason(void)
 
     /* Set up DIY competition for slot 4 */
     DIY_SelectCompetitionSlot4FromCurrentDivision();
+    NatRest_SeasonReady();          /* (a national coach's first-round tie, before the groups: nat_wcrest.c) */
 
     InitializeNewSeason_BuildTeamBudgetRankTable();
 
@@ -1798,8 +1823,16 @@ static void Rebuild_CompetitionSlotPointers(void)
          * them again put a team in two groups (career_season.c s_cupPickNoDraw) */
         extern int32_t SaveJson_RestoreCupPickList(void);
         extern void Career_RestoreCupPickListWithoutDraw(void);
+        NatComps_CupRestore();      /* (the continental cup's record: format and names, nat_comps.c) */
         if (!SaveJson_RestoreCupPickList())
             Career_RestoreCupPickListWithoutDraw();
+        NatCm_RestoreRecord();      /* (CONMEBOL's league, the coach's: its record again, nat_wcq.c) */
+        NatCaf_RestoreRecord();     /* (CAF's group, nat_wcrest.c) */
+        NatCc_RestoreRecord();      /* (CONCACAF's) */
+        NatAfc_RestoreRecord();     /* (AFC's) */
+        NatOfc_RestoreRecord();     /* (OFC's) */
+        NatCupq_RestoreRecord();    /* (a continental cup's qualifying group) */
+        NatNl_RestoreRecord();      /* (the Nations League's group) */
         compTablePtr = (void **)&_careerCupPickList;
     } else {
         uint16_t tableIdx = (_selTeamNumber == 0xFFFF)
@@ -1855,6 +1888,9 @@ static void Rebuild_CompetitionSlotPointers(void)
     WorldPlayoff_RestoreSlot();     /* a world's play-off under way (world_playoff.c) */
     CupD_RestoreSlot();             /* a Coppa Italia Serie D tie under way (world_cupd.c) */
     SuperCup_RestoreSlot();         /* a Super Cup tie under way (world_supercup.c) */
+    Ic2026_RestoreSlot();           /* the 2026 Intercontinental Cup's tie under way (ic2026.c) */
+    NatQual_RestoreSlot();          /* the Euro qualifying play-off tie under way (nat_qual.c) */
+    NatWcq_RestoreSlot();           /* the World Cup qualifying play-off's (nat_wcq.c) */
 
     /* Slot 3 (quaternary, euro cups) — re-derive from the SAVED euro-cup
      * slot CONTEXT, not from quaternaryCompetitionPtr.

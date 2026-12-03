@@ -10,6 +10,7 @@ extern const ModDef ModDef_galore2020;      /* SWOS 2020's SWOS GALORE, its char
 extern const ModDef ModDef_discord2020;     /* SWOS 2020's Discord posts of an online match (src/mod_discord2020.c) */
 extern const ModDef ModDef_teamimport2020;  /* MY CUSTOM TEAMS' IMPORT FROM SWOS 2020 (src/mod_teamimport2020.c) */
 extern const ModDef ModDef_pitchdecals;     /* a data mod's pictures on the game's own pitches (src/mod_pitchdecals.c) */
+extern const ModDef ModDef_onlineteams2020; /* SWOS 2020's downloaded teams, the lobby's (src/united_onlineteams.c) */
 
 /* (MOD_SDL: both are the SDL build's -- the mods list is built on the Amiga too since OpenSWOS
  *  ab481ba9; mods_builtin.c defines MOD_SDL / MOD_AMIGA before the list expands this) */
@@ -17,4 +18,4 @@ extern const ModDef ModDef_pitchdecals;     /* a data mod's pictures on the game
                       MOD_SDL(ModDef_challenges2020) MOD_SDL(ModDef_speedrun2020) \
                       MOD_SDL(ModDef_galore2020) \
                       MOD_SDL(ModDef_discord2020) MOD_SDL(ModDef_teamimport2020) \
-                      MOD_SDL(ModDef_pitchdecals)
+                      MOD_SDL(ModDef_pitchdecals) MOD_SDL(ModDef_onlineteams2020)

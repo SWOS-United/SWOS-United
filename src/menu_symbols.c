@@ -172,6 +172,8 @@ extern void DesignDIYTournamentOnSelect89(void);
 extern void DesignDIYTournamentOnSelect9(void);
 extern void DesignDIYTournamentOnSelect91(void);
 extern void DesignDIYTournamentReinit(void);
+extern void DesignDIYTournamentRoundsDown(void);
+extern void DesignDIYTournamentRoundsUp(void);
 extern void DesignDIYTournament_AdjustStageQualifiers(void);
 extern void DrawPlayerEntries(void);
 extern void EditCustomTeamMenu(void);
@@ -235,6 +237,8 @@ extern void ImportTacticsSelectTactics(void);
 extern void ImportTeamsMenu(void);
 extern void JmpShowHighlights(void);
 extern void JobOffersAfterDrawCommon(void);
+extern void JobOffersArrowDown(void);
+extern void JobOffersArrowUp(void);
 extern void JobOffersCommon(void);
 extern void JobOffersExit(void);
 extern void JobOffersFinish(void);
@@ -402,6 +406,7 @@ extern void ViewDomesticPlayerMarket(void);
 extern void ViewForeignPlayerMarket(void);
 extern void ViewFutureTeam(void);
 extern void ViewFutureTeamLeague(void);
+extern void ViewNationalRanking(void);
 extern void ViewOffersMenu(void);
 extern void ViewOpponentsSelect(void);
 extern void ViewSelected(void);
@@ -893,6 +898,8 @@ const MenuSymbol _menuSymbols[] = {
     { "DesignDIYTournamentOnSelect9", (void*)DesignDIYTournamentOnSelect9, SYM_FUNC },
     { "DesignDIYTournamentOnSelect91", (void*)DesignDIYTournamentOnSelect91, SYM_FUNC },
     { "DesignDIYTournamentReinit", (void*)DesignDIYTournamentReinit, SYM_FUNC },
+    { "DesignDIYTournamentRoundsDown", (void*)DesignDIYTournamentRoundsDown, SYM_FUNC },
+    { "DesignDIYTournamentRoundsUp", (void*)DesignDIYTournamentRoundsUp, SYM_FUNC },
     { "DesignDIYTournament_AdjustStageQualifiers", (void*)DesignDIYTournament_AdjustStageQualifiers, SYM_FUNC },
     { "DrawPlayerEntries", (void*)DrawPlayerEntries, SYM_FUNC },
     { "EditCustomTeamMenu", (void*)EditCustomTeamMenu, SYM_FUNC },
@@ -956,6 +963,8 @@ const MenuSymbol _menuSymbols[] = {
     { "ImportTeamsMenu", (void*)ImportTeamsMenu, SYM_FUNC },
     { "JmpShowHighlights", (void*)JmpShowHighlights, SYM_FUNC },
     { "JobOffersAfterDrawCommon", (void*)JobOffersAfterDrawCommon, SYM_FUNC },
+    { "JobOffersArrowDown", (void*)JobOffersArrowDown, SYM_FUNC },
+    { "JobOffersArrowUp", (void*)JobOffersArrowUp, SYM_FUNC },
     { "JobOffersCommon", (void*)JobOffersCommon, SYM_FUNC },
     { "JobOffersExit", (void*)JobOffersExit, SYM_FUNC },
     { "JobOffersFinish", (void*)JobOffersFinish, SYM_FUNC },
@@ -1123,6 +1132,7 @@ const MenuSymbol _menuSymbols[] = {
     { "ViewForeignPlayerMarket", (void*)ViewForeignPlayerMarket, SYM_FUNC },
     { "ViewFutureTeam", (void*)ViewFutureTeam, SYM_FUNC },
     { "ViewFutureTeamLeague", (void*)ViewFutureTeamLeague, SYM_FUNC },
+    { "ViewNationalRanking", (void*)ViewNationalRanking, SYM_FUNC },
     { "ViewOffersMenu", (void*)ViewOffersMenu, SYM_FUNC },
     { "ViewOpponentsSelect", (void*)ViewOpponentsSelect, SYM_FUNC },
     { "ViewSelected", (void*)ViewSelected, SYM_FUNC },

@@ -11,6 +11,8 @@
 #include "translations.h"
 #include "comp_identity.h"
 #include "game_types.h"
+#include "nat_comps.h"
+#include "nat_rank.h"
 #include "world.h"
 #include "league_split.h"   /* LeagueSplit_ZoneRecord: a league in zones */
 #include "menu_system.h"
@@ -1326,6 +1328,7 @@ void TopGoalScorersBeforeDrawCommon(MenuEntry *entry)
 
 /* Externs for Chunk 137 */
 extern uint16_t _currentSeasonNumber;
+extern uint8_t  _currentMenu[];
 extern uint16_t _currentSeasonShowing;
 extern uint8_t  _seasonInformationsArray[];
 extern uint16_t _youreSacked;
@@ -1633,6 +1636,15 @@ static int16_t EncodeCompetitionPositionForSeasonInfo_impl(
 
     if (d1 == 1) return d1;   /* winner */
 
+    {   /* World 2026-27's 48-team World Cup: its last stage plays the final and the third-place
+         * match, four teams the game's place cannot tell apart (nat_comps.c) */
+        const int32_t wc = NatComps_WcFinalPlace(compBuf, _selTeamNumber);
+        if (wc == 1) return 1;      /* WINNERS */
+        if (wc == 2) return 2;      /* RUNNER-UP */
+        if (wc == 3) return -103;   /* THIRD PLACE */
+        if (wc == 4) return -105;   /* FOURTH PLACE */
+    }
+
     /* Check playoff groups special cases — read the first DIYTournamentSlot
      * record at parent +0x15A; its _pad_00[2] bytes are interpreted as a
      * uint16 group-presence flag. */
@@ -1924,6 +1936,13 @@ int32_t Career_IsTourName(const uint8_t *name)
             return 1;
     return 0;
 }
+/* The friendlies' line, by its name (a loaded career's are copies in the save's string pool). */
+int32_t Career_IsFriendlyName(const uint8_t *name)
+{
+    return name && (name == _aFriendly || name == _aFriendlies ||
+                    strcmp((const char *)name, (const char *)_aFriendly) == 0 ||
+                    strcmp((const char *)name, (const char *)_aFriendlies) == 0);
+}
 extern uint8_t _aWinners[];           /* "WINNERS" */
 extern uint8_t _aRunnerUp[];          /* "RUNNER-UP" */
 extern uint8_t _aFinalist[];          /* "FINALIST" */
@@ -2023,9 +2042,23 @@ static void SetTrophySprites_Internal(SeasonInformations *si)
             const int8_t cd = i < 4 ? code[i] : (ex ? ex->code : 0);
             if (!ln || cd != 1)
                 continue;
+            /* (friendlies and a tour are no competition won, whatever their table says: a national
+             * coach on top of his friendlies' table got a trophy -- the owner, 2026-11-28) */
+            if (Career_IsFriendlyName(ln) || Career_IsTourName(ln))
+                continue;
             wonLines++;
             if (i == 0)
                 continue;               /* (the league's own: its trophy is the flags') */
+            if (i == 2 && (si->trophyFlags & (1 << 8)) && World_Current() == WORLD_2627) {
+                /* (a World Cup / Euro won in the third slot before 2026-12-01: the slot's cup's trophy
+                 *  was given -- its own, as UpdateBoardConfidenceModifiers gives now) */
+                const int32_t wc = strcmp((const char *)ln, "WORLD CUP") == 0;
+                const int32_t ec = strcmp((const char *)ln, "EUROPEAN CHAMPIONSHIPS") == 0;
+                if (wc || ec) {
+                    flags = (uint16_t)((flags & ~(1 << 8)) | (wc ? 1 << 0 : 1 << 1));
+                    continue;
+                }
+            }
             const int32_t sc = SuperCup_RecordKind((const char *)ln);
             if (!sc && WorldPlayoff_IsTitleLine(country, (const char *)ln))
                 titleLines++;
@@ -2067,6 +2100,13 @@ static void SetTrophySprites_Internal(SeasonInformations *si)
  * Render one competition result block (2-3 lines) in the
  * management record menu. Modifies the running Y position.
  * ================================================================ */
+static int32_t sameText(const uint8_t *a, const uint8_t *b)   /* (no strcmp on the Amiga) */
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+
 static void RenderCompLine_Internal(const uint8_t *compName, int8_t resultCodeByte,
                                     uint8_t qualFlag, SeasonInformations *si, uint16_t *pY)
 {
@@ -2080,6 +2120,11 @@ static void RenderCompLine_Internal(const uint8_t *compName, int8_t resultCodeBy
     uint16_t colorBits;
 
     if (compName == (const uint8_t *)0)
+        return;
+    /* World 2026-27's national seasons: no FRIENDLY line (the owner, 2026-11-29). (By its text too: a
+     * loaded career's name is a copy in the save's string pool.) */
+    if (NatComps_On() && (si->clubNo >> 8) >= 80 && (si->clubNo >> 8) <= 85 &&
+        (compName == _aFriendly || sameText(compName, _aFriendly)))
         return;
 
     /* Entry 7 = competition name line */
@@ -2248,6 +2293,91 @@ do_print:
  * Called as a menu beforeDraw callback.
  * ================================================================ */
 __attribute__((used, externally_visible))
+/* The MANAGEMENT RECORD's FIFA RANKING lines' text, by hand (the Amiga has no snprintf). */
+static int32_t fifa_append(char *s, int32_t k, const char *t)
+{
+    while (*t)
+        s[k++] = *t++;
+    return k;
+}
+
+static int32_t fifa_append_num(char *s, int32_t k, uint32_t v)
+{
+    char digits[12];
+    int32_t nd = 0;
+    do {
+        digits[nd++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v);
+    while (nd)
+        s[k++] = digits[--nd];
+    return k;
+}
+
+/* <whole>.<hh> of a value in hundredths; signed: a + or - always in front */
+static int32_t fifa_append_hundredths(char *s, int32_t k, int32_t v, int32_t sign)
+{
+    const uint32_t a = (uint32_t)(v < 0 ? -v : v);
+    if (sign)
+        s[k++] = v < 0 ? '-' : '+';
+    k = fifa_append_num(s, k, a / 100);
+    s[k++] = '.';
+    s[k++] = (char)('0' + (a % 100) / 10);
+    s[k++] = (char)('0' + a % 10);
+    return k;
+}
+
+/* "1st", "2nd", "3rd", "4th" ... "11th", "12th", "13th", "21st" */
+static int32_t fifa_append_ordinal(char *s, int32_t k, uint32_t v)
+{
+    static const char kSuffix[4][3] = { "th", "st", "nd", "rd" };
+    const uint32_t t = v % 10;
+    k = fifa_append_num(s, k, v);
+    return fifa_append(s, k, kSuffix[(v % 100) / 10 == 1 || t > 3 ? 0 : t]);
+}
+
+/* The FIFA RANKING rows (labels 23-25, values 26-28; a hidden label's row is left out): one block,
+ * the labels left-aligned in a column, the values left-aligned in the next, centred across the
+ * record and between the last top-scorer line and CAREER TOTAL (entry 15). */
+enum { FIFA_LABEL = 23, FIFA_VALUE = 26, FIFA_ROWS = 3, FIFA_ROW_H = 9, FIFA_GAP = 6 };
+
+static void FifaRankingLines_Place(void)
+{
+    extern uint16_t GetTextWidth(uint8_t *text, uint8_t *charsTable);
+    extern void *_charTables[];
+    const Menu *m = (const Menu *)_currentMenu;
+    int32_t r, n = 0, labelW = 0, valueW = 0, x, y, top, bottom;
+    if (m->numEntries <= FIFA_VALUE + FIFA_ROWS - 1)
+        return;
+    for (r = 0; r < FIFA_ROWS; r++) {
+        const MenuEntry *l = &_menuEntries[FIFA_LABEL + r], *v = &_menuEntries[FIFA_VALUE + r];
+        if (l->isInvisible)
+            continue;
+        const int32_t lw = GetTextWidth((uint8_t *)l->fg, (uint8_t *)_charTables[0]);
+        const int32_t vw = GetTextWidth((uint8_t *)v->fg, (uint8_t *)_charTables[0]);
+        if (lw > labelW) labelW = lw;
+        if (vw > valueW) valueW = vw;
+        n++;
+    }
+    if (!n)
+        return;
+    x = _menuEntries[12].x + (_menuEntries[12].dwWidth - (labelW + FIFA_GAP + valueW)) / 2;
+    top = _menuEntries[_menuEntries[14].isInvisible ? 13 : 14].y;
+    bottom = _menuEntries[15].y;
+    y = (top + bottom) / 2 - (FIFA_ROW_H * (n - 1)) / 2;
+    for (r = 0; r < FIFA_ROWS; r++) {
+        MenuEntry *l = &_menuEntries[FIFA_LABEL + r], *v = &_menuEntries[FIFA_VALUE + r];
+        if (l->isInvisible)
+            continue;
+        l->x = (int16_t)x;
+        l->dwWidth = (uint16_t)labelW;
+        v->x = (int16_t)(x + labelW + FIFA_GAP);
+        v->dwWidth = (uint16_t)valueW;
+        l->y = v->y = (int16_t)y;
+        y += FIFA_ROW_H;
+    }
+}
+
 void FillManagementRecordInfo(void)
 {
     SeasonInformations *si;
@@ -2441,6 +2571,49 @@ void FillManagementRecordInfo(void)
 
     d5 += 13 - sq[5];
 
+    /* --- FIFA RANKING (entries 23-28, appended): a World 2026-27 national season's, yellow, three
+     *     rows (the owner, 2026-11-30):
+     *         FIFA RANKING:       <place, 1st 2nd ...>
+     *         CURRENT POINTS:     <points>
+     *         SEASONAL PROGRESS:  <+/-the season's change>
+     *     the values aligned under each other; the ranking as it stands now (from a copy: looking
+     *     changes nothing a save holds, NatRank_Snapshot). A team not in the ranking has only the
+     *     last row. Placed at the end (FifaRankingLines_Place). --- */
+    {
+        const Menu *m = (const Menu *)_currentMenu;
+        if (m->numEntries > FIFA_VALUE + FIFA_ROWS - 1) {
+            static char s_place[16], s_points[16], s_diff[16];
+            static char kLabel[FIFA_ROWS][20] = { "FIFA RANKING:", "CURRENT POINTS:", "SEASONAL PROGRESS:" };
+            char *values[FIFA_ROWS] = { s_place, s_points, s_diff };
+            int32_t r, shown = 0;
+            if (NatComps_On() && (si->clubNo >> 8) >= 80 && (si->clubNo >> 8) <= 85) {
+                static NatRankEntry s_snap[NATRANK_MAX];
+                const int32_t n = NatRank_Snapshot(s_snap);
+                int32_t i;
+                for (i = 0; i < n && s_snap[i].team != si->clubNo; i++)
+                    ;
+                if (i < n) {
+                    s_place[fifa_append_ordinal(s_place, 0, (uint32_t)(i + 1))] = 0;
+                    s_points[fifa_append_hundredths(s_points, 0,
+                                                    s_snap[i].points < 0 ? 0 : s_snap[i].points, 0)] = 0;
+                    shown = 7;
+                } else {
+                    shown = 4;
+                }
+                s_diff[fifa_append_hundredths(s_diff, 0,
+                                              NatRank_SeasonDiff((int32_t)_currentSeasonNumber), 1)] = 0;
+            }
+            for (r = 0; r < FIFA_ROWS; r++) {
+                MenuEntry *l = &_menuEntries[FIFA_LABEL + r], *v = &_menuEntries[FIFA_VALUE + r];
+                l->isInvisible = v->isInvisible = (uint16_t)!(shown >> r & 1);
+                l->fg = (uintptr_t)kLabel[r];
+                v->fg = (uintptr_t)values[r];
+                l->stringFlags = (uint16_t)((l->stringFlags & 0x0FF0) | 0x8000 | 15);  /* (yellow) */
+                v->stringFlags = (uint16_t)((v->stringFlags & 0x0FF0) | 0x8000 | 15);
+            }
+        }
+    }
+
     /* --- Top scorer header (entry 12) --- */
     entry = &_menuEntries[12]; /* $2A0/56 = 12 */
     entry->fg = (uintptr_t)_aSeasonSTopScor; /* "SEASON'S TOP SCORER" */
@@ -2517,4 +2690,6 @@ void FillManagementRecordInfo(void)
      * flags -- a title won after the league -- shows trophies too) */
     for (int32_t i = 0; i < TROPHY_SLOTS; i++)
         _menuEntries[17 + i].y = d5;
+
+    FifaRankingLines_Place();
 }

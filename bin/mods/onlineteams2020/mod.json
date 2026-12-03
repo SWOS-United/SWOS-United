@@ -1,0 +1,13 @@
+{
+ "uuid": "5dbf81cf-28ef-5021-b2b3-34a8f7b62ad1",
+ "id": "onlineteams2020",
+ "name": "SWOS 2020 online teams",
+ "version": "1.0",
+ "author": "SWOS United (the teams and the screen: SWOS 2020's, github.com/starwindz/swos-2020)",
+ "about": "SWOS 2020's FUN CUP TEAMS, and the lobby's ONLINE CUSTOM TEAMS and MY CUSTOM TEAM: team files read from sensiblesoccer.de.",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": true
+}

@@ -95,6 +95,8 @@ void Career_UpdateRemovePlayersMenuEntry(void);
 /* --- Career_CopyUnavailablePlayerToCareerTeamSlot (Chunk 170) --- */
 void Career_CopyUnavailablePlayerToCareerTeamSlot(uint8_t *srcPlayer, uint8_t *dstTeam,
     uint8_t *srcName, uint16_t srcTeamNumber, uint16_t srcPlayerIndex, uint16_t dstSlotIndex);
+/* A national call-up's status in a world: clean, but for the game's injured-on-duty mark (0x08). */
+uint8_t NatCall_Status(uint8_t cardsInjuries);
 
 /* --- GetPlayerPositionFromCurrent / Career_RemoveInternationalPlayersByMask (Chunk 171) --- */
 uint16_t GetPlayerPositionFromCurrent(uint16_t playerIndex);
@@ -112,6 +114,10 @@ void TeamSelectionKeyCache_BuildFromCompetitionBlock(uint8_t *blk);
 void RetiredRows_Reset(void);
 void RetiredRows_Add(uint8_t slot, uint8_t season, uint8_t key, const char *longName, const char *shortName);
 const char *RetiredRows_Name(uint8_t slot, uint8_t key, int32_t shortName);      /* key: the row's sortKey */
+void RetiredRows_AddKind(uint8_t slot, uint8_t season, uint8_t key, const char *longName, const char *shortName,
+                         uint8_t kind);                                          /* (its contest's type too) */
+int32_t RetiredRows_Kind(uint8_t slot, uint8_t key);    /* the contest's type, 0 league; -1 not known */
+int32_t RetiredRows_KindAt(int32_t i);                  /* (0xFF not known: for the save) */
 int32_t RetiredRows_Count(void);
 int32_t RetiredRows_At(int32_t i, uint8_t *slot, uint8_t *season, uint8_t *key,
                        const char **longName, const char **shortName);

@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "transfer_window.h"
 #include "career_teams.h"   /* RetiredRows_Name */
 #include "team_colors.h"
 #include "squad_extras.h"
@@ -38,6 +39,7 @@
 #include "game_types.h"
 #include "world.h"
 #include "conti_view.h"        /* VIEW COMPETITIONS' CONTINENTAL CUPS */
+#include "nat_rank_view.h"     /* VIEW COMPETITIONS' FIFA RANKING */
 #include "world_supercup.h"   /* ... and slot 4's Super Cup */
 #ifdef SWOS_SDL_BUILD
 #include <SDL.h>              /* OPTIONS -> WORLD: its messages */
@@ -54,6 +56,9 @@
 #include "deterministic.h"
 #include "string_utils.h"
 #include "text_render.h"
+#include "nat_qual.h"    /* NatQual_ShowMemo: the Euro qualifying's notice at the hub */
+#include "nat_comps.h"   /* NatComps_NationalityEligible: World 2026-27's career nationalities */
+#include "nat_wcq.h"     /* NatWcq_ShowMemo: the World Cup qualifying's */
 #include "cal_label.h"   /* CareerGameListCommon: a long competition name fitted */
 #include "edit_tactics.h"
 #include "teams.h"
@@ -526,6 +531,20 @@ void InitMainMenuStuff(void)
     SetDefaultNameAndSurname();
 
     _plNationality = CN_ENGLAND;
+#ifdef SWOS_SDL_BUILD
+    {   /* SWOS_TEST_NATIONALITY=<national team, hex> (the career rigs): the manager's nationality
+         * that team's (its record's code: a world's are its own), so SWOS_TEST_NATIONAL_JOB's offer
+         * is that team's (World 2026-27: 5202 Brazil, 5200 Argentina) */
+        extern uint8_t _nationalTeams[];
+        extern uint16_t _numNationalTeams;
+        const char *e = getenv("SWOS_TEST_NATIONALITY");
+        const uint16_t want = e && *e ? (uint16_t)strtoul(e, (char **)0, 16) : 0;
+        const NationalTeamRecord *rec = (const NationalTeamRecord *)_nationalTeams;
+        for (uint16_t i = 0; want && i < _numNationalTeams; i++, rec++)
+            if (PACK_BE_U16(rec->countryNumber, rec->teamOrdinal) == want)
+                _plNationality = rec->nationalityCode;
+    }
+#endif
 
     /* Original asm clears competitionOver 3 times (likely a bug or
      * intended to clear 3 consecutive words, but label is the same) */
@@ -2828,10 +2847,29 @@ void CareerOverInit(void)
     CareerOverFinish();
 }
 
+static uint16_t s_vsTeam;               /* (the squad view's club: defined with its page, below) */
+/* A national call-up of a world club (Career_AddInternationalPlayerCommon): its players 17.. on
+ * row 17 (entry 20), the box beside it (entry 21) steps to the next. */
+static uint16_t s_callUpTeam;
+static int32_t  s_callUpCount;          /* 0: not a call-up, or the club has none */
+static int32_t  s_callUpAt;
+
+static int32_t callup_row(uint16_t *index)
+{
+    if (s_callUpCount <= 0 || s_vsTeam != s_callUpTeam)
+        return 0;
+    return SquadExtras_BenchPlayer(s_callUpTeam, s_callUpAt, index) != NULL;
+}
+
 /* ViewSquadOnSelect21 (line 73995): rotate players and redraw entry 20 */
 __attribute__((used, externally_visible))
 void ViewSquadOnSelect21(void)
 {
+    if (s_callUpCount > 0 && s_vsTeam == s_callUpTeam) {   /* (a call-up: the club's next player 17..) */
+        s_callUpAt = (s_callUpAt + 1) % s_callUpCount;
+        CallDrawMenuItem(&_menuEntries[20]);
+        return;
+    }
     RotatePlayersLeft((TeamFileEx *)_squadTeamPtr, 5);
     CallDrawMenuItem(&_menuEntries[20]);
 }
@@ -3725,6 +3763,32 @@ disableEntry:
     }
 }
 
+/* A calendar entry of a league with no match of the career team's: its rest day (a league of an
+ * odd number -- World 2026-27's AFC round 4, a group of 3 -- whose day it sits out). Its match is
+ * the other teams', played without it, so the career screen leaves it out: only the team's own
+ * fixtures (the owner, 2026-12-01). A cup round not drawn yet has no match either -- a cup's row,
+ * kept. World 2026-27 only; 96/97's list is as it was. */
+/* A row of a contest no longer in its slot (career_teams.c's retired rows). Its round byte is 0xFF
+ * -- but so is a row whose match is played (a league's or a friendly's day gone by), which is still
+ * its slot's own: only the list of retired rows tells them apart (Moldova save, 2026-12-01). */
+static int32_t retiredRow(uint8_t slot, const uint8_t *row)
+{
+    return row[7] == 0xFF && RetiredRows_Name(slot, row[1], 0) != 0;
+}
+
+static int32_t restDayRow(const uint8_t *listEntry)
+{
+    extern uint8_t *_careerCompetitionSlotPtrTable[];
+    if (World_Current() != WORLD_2627 || listEntry[5] != 0)
+        return 0;
+    const int8_t slot = (int8_t)listEntry[0];
+    if (slot < 0 || slot > 4 || !_careerCompetitionSlotPtrTable[slot])
+        return 0;
+    if (retiredRow((uint8_t)slot, listEntry))   /* (retired: its own contest's type -- the slot's is another's) */
+        return RetiredRows_Kind((uint8_t)slot, listEntry[1]) == 0;
+    return *(const uint16_t *)_careerCompetitionSlotPtrTable[slot] == 0;   /* (type 0: a league) */
+}
+
 /* BuildGameListArrayFromTeamSelectionKeyCache (SWOS2.s line 60406) */
 __attribute__((used, externally_visible))
 void BuildGameListArrayFromTeamSelectionKeyCache(void)
@@ -3750,6 +3814,16 @@ void BuildGameListArrayFromTeamSelectionKeyCache(void)
                 remaining--;
             }
             return;
+        }
+        if (restDayRow(listEntry) &&        /* (World 2026-27: the career team's rest day, not a row; */
+            ((TeamSelectionKeyCacheEntry *)listEntry)->entryStride >= KEYCACHE_STRIDE_MIN &&   /* a bad */
+            ((TeamSelectionKeyCacheEntry *)listEntry)->entryStride <= KEYCACHE_STRIDE_MAX) {   /* stride: */
+            const uint16_t stride = ((TeamSelectionKeyCacheEntry *)listEntry)->entryStride;  /* below) */
+            listIdx++;
+            gameIdx = 0;
+            listEntry += stride;
+            gameEntry = listEntry;
+            continue;
         }
         for (;;) {
             *out++ = listEntry;
@@ -3992,6 +4066,13 @@ void ContestMenuInit(void)
         return;
     }
 
+    if (_gameType == GAME_TYPE_CAREER && _isNationalSelector) {
+        /* (a national squad as it should be whenever the season's screen opens: its keepers in rows
+         * 1 and 12, in a squad-number world numbered by its rows -- an older save's too; teams.c) */
+        NatSquad_KeeperRows();
+        NatSquad_Number();
+    }
+
     ContestSetButtons();
     ContestMenuOnReturn();
 
@@ -4117,10 +4198,16 @@ void PlayMatchMenu(MenuEntry *callerEntry)
     TeamSelectionKeyCache_GetCurrentListPtr();
     SelectActiveContestAndRound();
     ContestMenuOnReturn_SetButtonsAndDefaultSelection(callerEntry);
+    /* (the list as long as the calendar now is: a contest that joined the season during the match
+     * -- World 2026-27's Euro after its qualifying, a world's tie -- was cut off at the old length
+     * until the screen was opened again, Playa 2026-11-30) */
+    _teamSelectionKeyCache_ListCount = _teamSelectionKeyCacheCount;
     RestoreContestScrollPosition();
     BuildGameListArrayFromTeamSelectionKeyCache();
     CheckTransfers();
     /* ContestMenuOnReturn_NoOp() — no-op, skip */
+    NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
+    NatWcq_ShowMemo();      /* (and the World Cup qualifying's: nat_wcq.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
@@ -4148,10 +4235,16 @@ void NextMatch(MenuEntry *callerEntry)
     TeamSelectionKeyCache_GetCurrentListPtr();
     ContestMenuOnReturn_SetButtonsAndDefaultSelection(callerEntry);
     SelectActiveContestAndRound();
+    /* (the list as long as the calendar now is: a contest that joined the season during the match
+     * -- World 2026-27's Euro after its qualifying, a world's tie -- was cut off at the old length
+     * until the screen was opened again, Playa 2026-11-30) */
+    _teamSelectionKeyCache_ListCount = _teamSelectionKeyCacheCount;
     RestoreContestScrollPosition();
     BuildGameListArrayFromTeamSelectionKeyCache();
     CheckTransfers();
     /* ContestMenuOnReturn_NoOp() — no-op, skip */
+    NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
+    NatWcq_ShowMemo();      /* (and the World Cup qualifying's: nat_wcq.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
@@ -5418,15 +5511,48 @@ extern uint8_t  _nationalityOrdinalsArray[];
  * (include/national_teams.h), OTHER still last; a world's own adds the SWOS 96/97 Mod's four
  * before OTHER (careerworld.py MENU_NATS: East Germany 153, the USSR 154, West Germany 155,
  * Yugoslavia 37 -- a coach can be one), each once. */
+extern uint8_t  _shortCountryNames[];
 static const uint8_t *career_nationalities(int32_t *count)
 {
-    static uint8_t world[NATIONALITIES_MAX + 4];
+    static uint8_t world[256];
     int32_t n = 0;
     while (n < (int32_t)NATIONALITIES_MAX - 1 && _nationalityOrdinalsArray[n] != 0xFF)
         n++;                                    /* (the nationalities before OTHER: 63 the original's) */
     if (World_Current() == WORLD_9697) {
         *count = n + 1;
         return _nationalityOrdinalsArray;
+    }
+    if (NatComps_On()) {
+        /* World 2026-27 (the owner, 2026-11-30): every nation with a squad in the clubs' database --
+         * the ones whose national team offers jobs (nat_comps.c) -- by their three letters, OTHER
+         * last */
+        extern uint8_t _nationalTeams[];
+        extern uint16_t _numNationalTeams;
+        const NationalTeamRecord *r = (const NationalTeamRecord *)_nationalTeams;
+        int32_t w = 0;
+        for (uint16_t i = 0; i < _numNationalTeams && w < (int32_t)sizeof world - 1; i++, r++) {
+            const uint8_t nat = r->nationalityCode;
+            int32_t dup = 0;
+            if (nat == 0xFF || !NatComps_NationalityEligible(nat))
+                continue;
+            for (int32_t k = 0; k < w; k++)
+                dup |= world[k] == nat;
+            if (!dup)
+                world[w++] = nat;
+        }
+        for (int32_t i = 1; i < w; i++)         /* (by name: the three letters as one number) */
+            for (int32_t j = i; j > 0; j--) {
+                const uint8_t *x0 = _shortCountryNames + world[j] * 3, *y0 = _shortCountryNames + world[j - 1] * 3;
+                if (((uint32_t)x0[0] << 16 | (uint32_t)x0[1] << 8 | x0[2]) >=
+                    ((uint32_t)y0[0] << 16 | (uint32_t)y0[1] << 8 | y0[2]))
+                    break;
+                const uint8_t x = world[j];
+                world[j] = world[j - 1];
+                world[j - 1] = x;
+            }
+        world[w++] = 0xFF;
+        *count = w;
+        return world;
     }
     static const uint8_t modNats[4] = { 153, 154, 155, 37 };
     int32_t w = 0;
@@ -5561,15 +5687,16 @@ void ViewCompetitionsOnReturn(void)
 }
 
 /* OpenSWOS (a world career's): CONTINENTAL CUPS (entry 8; the SWOS 96/97 Mod 4.1's, SDL:
- * conti_view.c) and the Super Cup in slot 4 (entry 9; world_supercup.c), both hidden otherwise.
- * When one shows, the rows are laid out again in the order 1-4, the Super Cup, TOP GOAL SCORERS,
- * CONTINENTAL CUPS, MANAGEMENT RECORD (closer together when they would reach EXIT), linked in that
- * order; else the screen is the original's. */
+ * conti_view.c), the Super Cup in slot 4 (entry 9; world_supercup.c) and SWOS United's FIFA RANKING
+ * (entry 10; World 2026-27, SDL: nat_rank_view.c), all hidden otherwise. When one shows, the rows
+ * are laid out again in the order 1-4, the Super Cup, TOP GOAL SCORERS, CONTINENTAL CUPS, FIFA
+ * RANKING, MANAGEMENT RECORD (closer together when they would reach EXIT; FIFA RANKING right over
+ * MANAGEMENT RECORD when there is room), linked in that order; else the screen is the original's. */
 static void ViewCompetitionsWorldEntries(void)
 {
     extern uint8_t _currentMenu[];
     extern CompetitionSlotBuffer _diyCompetitionContextBuf;
-    static const uint8_t order[] = { 1, 2, 3, 4, 9, 5, 8, 6 };
+    static const uint8_t order[] = { 1, 2, 3, 4, 9, 5, 8, 10, 6 };
     const Menu *menu = (const Menu *)_currentMenu;
     uint8_t shown[sizeof order];
     int32_t n = 0;
@@ -5577,10 +5704,17 @@ static void ViewCompetitionsWorldEntries(void)
         return;
     _menuEntries[8].isInvisible = 1;
     _menuEntries[9].isInvisible = 1;
+    if (menu->numEntries > 10)
+        _menuEntries[10].isInvisible = 1;
     const int32_t cc = _gameType == 4 && ContiView_Available();
     const int32_t sc = _gameType == 4 && SuperCup_InSlot4();
-    if (!cc && !sc)
+    const int32_t fr = _gameType == 4 && menu->numEntries > 10 && NatRankView_Available();
+    if (!cc && !sc && !fr)
         return;
+    if (fr) {
+        _menuEntries[10].isInvisible = 0;
+        _menuEntries[10].fg = (uintptr_t)"FIFA RANKING";
+    }
     if (cc) {
         _menuEntries[8].isInvisible = 0;
         _menuEntries[8].fg = (uintptr_t)"CONTINENTAL CUPS";
@@ -5602,12 +5736,21 @@ static void ViewCompetitionsWorldEntries(void)
         e->y = (uint16_t)(top + step * i);
         if (shown[i] == 6 && step == 25)
             e->y = (uint16_t)bottom;                /* (MANAGEMENT RECORD where the original has it) */
+        if (shown[i] == 10 && step == 25 && i + 1 < n && shown[i + 1] == 6)
+            e->y = (uint16_t)(bottom - 25);         /* (FIFA RANKING right over MANAGEMENT RECORD) */
         e->upEntry = (int8_t)(i ? shown[i - 1] : -1);
         e->downEntry = (int8_t)(i + 1 < n ? shown[i + 1] : 7);
         e->directionUp = e->directionDown = -1;
     }
     _menuEntries[7].upEntry = (int8_t)(n ? shown[n - 1] : -1);
     _menuEntries[7].directionUp = -1;
+}
+
+/* VIEW COMPETITIONS' FIFA RANKING (entry 10): World 2026-27's national ranking (nat_rank_view.c). */
+__attribute__((used, externally_visible))
+void ViewNationalRanking(void)
+{
+    NatRankView_Show();
 }
 
 /* VIEW COMPETITIONS' CONTINENTAL CUPS (entry 8): the confederations' cups (conti_view.c). */
@@ -5723,14 +5866,14 @@ __attribute__((used, externally_visible))
 void ChangeNationality(MenuEntry *entry)
 {
     uint16_t ctrl = _controlMask;
-    int8_t ord;
+    int16_t ord;                    /* (World 2026-27's list is longer than 127: not a byte) */
     int32_t count;
     const uint8_t *table = career_nationalities(&count);
 
     /* Right or Down → increment */
     if (ctrl == 0x81 || ctrl == 0x101)
     {
-        ord = (int8_t)_nationalityOrdinal;
+        ord = (int16_t)_nationalityOrdinal;
         ord++;
         if (ord >= count)
             ord = 0;
@@ -5738,10 +5881,10 @@ void ChangeNationality(MenuEntry *entry)
     /* Left or Up → decrement */
     else if (ctrl == 0x41 || ctrl == 0x201)
     {
-        ord = (int8_t)_nationalityOrdinal;
+        ord = (int16_t)_nationalityOrdinal;
         ord--;
         if (ord < 0)
-            ord = (int8_t)(count - 1);
+            ord = (int16_t)(count - 1);
     }
     else
     {
@@ -5750,7 +5893,7 @@ void ChangeNationality(MenuEntry *entry)
 
     _nationalityOrdinal = (uint8_t)ord;
     {
-        int16_t idx = (int16_t)(int8_t)ord;  /* ext.w d0 */
+        int16_t idx = ord;
         _plNationality = table[idx];
     }
     SetNationalityField();
@@ -6642,6 +6785,14 @@ void ViewSquadInit(void)
     }
 #endif
     vs_page_layout();
+    {
+        uint16_t idx;
+        if (callup_row(&idx)) {         /* (a call-up: row 17 the club's players 17.., the box to step) */
+            _menuEntries[20].isInvisible = 0;
+            if (s_callUpCount > 1)
+                _menuEntries[21].isInvisible = 0;
+        }
+    }
     uint16_t teamNum = _selTeamNumber;
     if (teamNum != 0xFFFF) {
         if (teamNum == PACK_BE_U16(_squadTeamPtr->countryNumber, _squadTeamPtr->teamOrdinal)) {
@@ -6687,7 +6838,9 @@ void ViewSquadCommon(void *entryPtr)
     _viewSquadSelectedTeam = relIdx;
 
     uint16_t outSlot, outPlayerIndex;
-    if (s_vsPage) {                     /* (page 2: the club's players 17.. still there) */
+    if (relIdx == 16 && callup_row(&outPlayerIndex)) {
+        /* (a call-up's row 17: the club's player 17.. shown there) */
+    } else if (s_vsPage) {              /* (page 2: the club's players 17.. still there) */
         const int32_t x = SquadExtras_Nth(s_vsTeam, relIdx);
         if (x < 0)
             return;
@@ -6717,7 +6870,10 @@ void ViewSquadAfterDrawCommon(void *entryPtr)
 
     uint16_t outSlot, outPlayerIndex;
     uint8_t *player;
-    if (s_vsPage) {                     /* (page 2: the club's players 17.., numbered from 17) */
+    if (d1 == 16 && callup_row(&outPlayerIndex)) {   /* (a call-up's row 17: numbered 17..) */
+        player = (uint8_t *)SquadExtras_BenchRecord(s_callUpTeam, outPlayerIndex) - sizeof(TeamFile);
+        d6 = (uint16_t)(outPlayerIndex + 1);
+    } else if (s_vsPage) {              /* (page 2: the club's players 17.., numbered from 17) */
         const int32_t x = SquadExtras_Nth(s_vsTeam, d1);
         if (x < 0)
             return;
@@ -6867,13 +7023,8 @@ extern uint16_t _selectedTeamCountryNumber;
 extern TeamFileEx *_selectedTeamPtr;
 extern uint8_t  _aStatistics[];
 
-/* ChooseTeamsDialog — set up team selection globals and show choose-teams menu.
- * If teamsType >= 0 after menu, calls SelectTeamsFinalMenu(255).
- * Assembly: d2=showClub, d3=showNational, d4=showOrigCustom, a0=title, a1=onSelect.
- * Returns via globals: selectedTeamCountryNumber, selectedTeamPtr. */
-__attribute__((used, externally_visible))
-void ChooseTeamsDialog(uint16_t showClub, uint16_t showNational, uint16_t showOrigCustom,
-                        uint8_t *title, void *onSelect)
+static void choose_teams_dialog(uint8_t *menu, uint16_t showClub, uint16_t showNational,
+                                uint16_t showOrigCustom, uint8_t *title, void *onSelect)
 {
     _showClubTeams = showClub;
     _showNationalTeams = showNational;
@@ -6891,13 +7042,31 @@ void ChooseTeamsDialog(uint16_t showClub, uint16_t showNational, uint16_t showOr
     _selectTeamsNoLimit = 1;
     _selectedTeamCountryNumber = 0xFFFF;
     _selectedTeamPtr = (TeamFileEx *)0;
-    ShowMenu(_chooseTeamsMenu);
+    ShowMenu(menu);
     if ((int16_t)_teamsType >= 0) {
         _loadTeam = 1;
         _showCupsAndOther = 0;
         _playSeason = 0;
         SelectTeamsFinalMenu(255);
     }
+}
+
+/* ChooseTeamsDialog — set up team selection globals and show choose-teams menu.
+ * If teamsType >= 0 after menu, calls SelectTeamsFinalMenu(255).
+ * Assembly: d2=showClub, d3=showNational, d4=showOrigCustom, a0=title, a1=onSelect.
+ * Returns via globals: selectedTeamCountryNumber, selectedTeamPtr. */
+__attribute__((used, externally_visible))
+void ChooseTeamsDialog(uint16_t showClub, uint16_t showNational, uint16_t showOrigCustom,
+                        uint8_t *title, void *onSelect)
+{
+    choose_teams_dialog(_chooseTeamsMenu, showClub, showNational, showOrigCustom, title, onSelect);
+}
+
+/* The same with a mod's own screen in CHOOSE TEAMS' place (SWOS United's lobby,
+ * src/united_onlineteams.c): its entries set _teamsType as CHOOSE TEAMS' do. One team. */
+void ChooseTeamsDialogOn(uint8_t *menu, uint8_t *title)
+{
+    choose_teams_dialog(menu, 1, 1, 1, title, (void *)0);
 }
 
 /* ChooseTeamsDialogWithNationality — same as ChooseTeamsDialog but passes
@@ -7035,6 +7204,18 @@ void Career_AddInternationalPlayerCommon(uint8_t *selectedTeam, uint8_t *title)
     uint8_t nat = _nationalTeamNationality;
     uint16_t teamNum = teamEx->team.globalTeamNumber;
 
+    /* A world's call-up shows the club's squad clean (the owner, 2026-11-28: Aston Villa's
+     * players with their club's injury and yellow card): the cards and injuries are set aside
+     * while the screen is up, given back after -- they are the club's -- and the game's own
+     * injured-on-duty mark (below) is the only one shown. */
+    const int32_t clean = World_Current() != WORLD_9697;
+    uint8_t clubStatus[16];
+    for (uint16_t d2 = 0; d2 < 16; d2++) {
+        clubStatus[d2] = teamEx->players[d2].cardsInjuries;
+        if (clean)
+            teamEx->players[d2].cardsInjuries = 0;
+    }
+
     /* Loop 1: Mark unavailable players with injury flag in cardsInjuries.
      * For each player matching the national team nationality, check if
      * they appear in careerUnavailablePlayerList (4 entries). If found,
@@ -7062,6 +7243,22 @@ void Career_AddInternationalPlayerCommon(uint8_t *selectedTeam, uint8_t *title)
             natMask |= (1UL << d2);
         }
     }
+    /* A world club's players 17.. (its 26/27 squad, squad_extras.c): the row under 16 steps
+     * through them (ViewSquad's entry 20 and its box, as the managed club's 17..; the owner,
+     * 2026-11-28), the ones of another nation greyed like the 16. */
+    s_callUpTeam = teamNumber;
+    s_callUpCount = 0;
+    s_callUpAt = 0;
+    {
+        uint16_t idx;
+        const PlayerFile *x;
+        while (s_callUpCount < SQX_MAX &&
+               (x = SquadExtras_BenchPlayer(teamNumber, s_callUpCount, &idx)) != NULL) {
+            if (x->nationality != (int8_t)nat && idx < 32)
+                natMask |= (1UL << idx);
+            s_callUpCount++;
+        }
+    }
 
     /* Loop 3: Build unavailable mask from careerUnavailablePlayerLookupTable
      * (20 entries). If the entry's team number matches, mark that player
@@ -7082,11 +7279,14 @@ void Career_AddInternationalPlayerCommon(uint8_t *selectedTeam, uint8_t *title)
     _careerSquadScreenDidSelectPlayerFlag = 0;
     _viewSquadFlags = unavailMask;
     int16_t selected = ShowSquad((TeamFile *)teamEx, title, natMask, 0, 0, 0xFFFF);
+    s_callUpCount = 0;
 
-    if (selected < 0)
-        return;
+    if (selected >= 0)
+        addInternationalPlayerChosen(teamEx, (uint16_t)selected);
 
-    addInternationalPlayerChosen(teamEx, (uint16_t)selected);
+    if (clean)                          /* (the club's own again) */
+        for (uint16_t d2 = 0; d2 < 16; d2++)
+            teamEx->players[d2].cardsInjuries = clubStatus[d2];
 }
 
 /* The squad pick made (the screen above, or a mod's: Career_AddInternationalPlayerPicked): the
@@ -7101,11 +7301,19 @@ static void addInternationalPlayerChosen(TeamFileEx *teamEx, uint16_t selected)
      * block_ptr = teamBase + ordinal * sizeof(PlayerFile)
      * PlayerFile fields at block_ptr + sizeof(TeamFile) */
     uint8_t *srcBlock = (uint8_t *)teamEx + (uint16_t)((uint16_t)selected * sizeof(PlayerFile));
+    const PlayerFile *srcPf = &teamEx->players[selected < 16 ? selected : 0];
+    if (selected >= 16) {               /* (a world club's player 17..: his record, squad_extras.c) */
+        PlayerFile *x = SquadExtras_BenchRecord(_careerAddIntlPlayerSelectedTeamNumber, selected);
+        if (!x)
+            return;
+        srcPf = x;
+        srcBlock = (uint8_t *)x - sizeof(TeamFile);
+    }
     _careerAddIntlPlayerSelectedSrcPlayerPtr = (uintptr_t)srcBlock;
     _careerAddIntlPlayerSelectedSrcPlayerNamePtr = (uintptr_t)teamEx->team.teamName;
 
     /* Get position type of selected source player */
-    uint16_t srcPos = (teamEx->players[selected].positionAndFace & PF_POSITION_MASK) >> 5;
+    uint16_t srcPos = (srcPf->positionAndFace & PF_POSITION_MASK) >> 5;
 
     /* Check if career team is full (max 20 players) */
     if (_careerNumPlayers >= 20) {
@@ -7158,6 +7366,11 @@ static void addInternationalPlayerChosen(TeamFileEx *teamEx, uint16_t selected)
             volatile uint8_t *cmp = _currentMatchPlayers;
             uint16_t home = dstSlot;
             for (uint16_t k = 0; k < dstSlot; k++) {
+                /* (rows 1 and 12 are the keepers' and only theirs: an outfielder rotated into the
+                 * first free row took them -- every outfield row below 16 is full when a call-up
+                 * gets here, so that free row could only be a keeper's; the owner, 2026-11-28) */
+                if ((k == 0 || k == 11) != (srcPos == 0))
+                    continue;
                 uint8_t *occ = GetPlayerAtIndex(_selTeamNumber, k);
                 PlayerFile *opf = (PlayerFile *)(occ + sizeof(TeamFile));
                 if ((uint8_t)opf->playerName[0] == 0xFF) { home = k; break; }
@@ -7182,6 +7395,7 @@ static void addInternationalPlayerChosen(TeamFileEx *teamEx, uint16_t selected)
             dstFileIdx);
 
         _careerNumPlayers++;
+        NatSquad_Number();              /* (a squad-number world: his row's number, teams.c) */
         _careerAddIntlPlayerResult = 0;
         /* He is IN the squad, so there is nothing to come back to the squad
          * screen for: keep the club list open and let the manager walk to the
@@ -7268,6 +7482,8 @@ extern void Career_RemoveInternationalPlayersByMask(uint32_t removeMask);
 __attribute__((used, externally_visible))
 void SelectNationalTeamInit(void)
 {
+    NatSquad_KeeperRows();              /* (a squad whose keepers' rows an outfielder took: teams.c) */
+    NatSquad_Number();                  /* (a save's squad numbered by its rows: teams.c) */
     _careerIntlPlayersRemoveMask = 0;
     _careerNationalTeamHasPendingAddPlayer = 0;
     if (_careerNumPlayers != 20) {
@@ -7442,6 +7658,10 @@ void NationalTeamAddPlayer(void)
             volatile uint8_t *dst = (volatile uint8_t *)_careerIntlPlayerSelectedPlayerDataCopy;
             for (int16_t i = 37; i >= 0; i--) {
                 *dst++ = *src++;
+            }
+            {   /* (a world: clean, career_teams.c) */
+                PlayerFile *pp = (PlayerFile *)_careerIntlPlayerSelectedPlayerDataCopy;
+                pp->cardsInjuries = NatCall_Status(pp->cardsInjuries);
             }
 
             _careerNationalTeamHasPendingAddPlayer = 1;
@@ -7873,6 +8093,51 @@ __attribute__((used, externally_visible))
  * _gameListArray. */
 static uint8_t s_calLabel[14][32];
 
+/* World 2026-27's transfer windows on the fixture list (transfer_window.c): the previous row's
+ * calendar key, the line this row has above it (1 TRANSFER WINDOW OPEN, green; 2 TRANSFER
+ * DEADLINE DAY, red) -- drawn in entry 33, which every row hides and draws anyway. */
+static int32_t s_twPrevKey;
+static uint8_t s_twMark;
+static uint16_t s_twY;
+
+/* The line itself, centred across the fixture list's box (entry 18), in the rows' font, after the
+ * row's own entries: entry 33 is not free -- it is the template's 15th row, drawn with this
+ * callback. */
+static void tw_draw_line(void)
+{
+    static char kOpens[] = "TRANSFER WINDOW OPEN", kDeadline[] = "TRANSFER DEADLINE DAY";
+    extern void *_charTables[];
+    extern uint16_t DrawMenuTextCentered(uint16_t x, uint16_t y, uint16_t color, uint8_t *text,
+                                         uint8_t *charsTable);
+    if (!s_twMark)
+        return;
+    const uint16_t flags = _menuEntries[35].stringFlags;
+    uint8_t *font = (uint8_t *)_charTables[((flags & STR_FLAGS_MASK) >> 2) / 4];
+    if (!font)
+        return;
+    DrawMenuTextCentered((uint16_t)(_menuEntries[18].x + (_menuEntries[18].dwWidth >> 1)), s_twY,
+                         s_twMark == 1 ? 14 : 10,               /* (green as the Super Cups', red) */
+                         (uint8_t *)(s_twMark == 1 ? kOpens : kDeadline), font);
+}
+
+static int32_t tw_prev_key(const uint8_t *entry)
+{
+    extern uint8_t _teamSelectionKeyCache[];
+    extern uint16_t _teamSelectionKeyCacheCount;
+    const uint8_t *p = _teamSelectionKeyCache;
+    int32_t prev = -1;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++) {
+        const uint16_t stride = ((const TeamSelectionKeyCacheEntry *)p)->entryStride;
+        if (p == entry)
+            return prev;
+        prev = p[1];
+        if (stride < 10 || stride > KEYCACHE_STRIDE_MAX)
+            break;
+        p += stride;
+    }
+    return -1;
+}
+
 void CareerGameListCommon(MenuEntry *item)
 {
     MenuEntry *a5 = item;
@@ -7907,6 +8172,18 @@ void CareerGameListCommon(MenuEntry *item)
 
     /* Hide entry 33 (first slot) */
     a5->isInvisible = 1;
+    {   /* (World 2026-27: a transfer window opening or its deadline before this row, in entry 33) */
+        const int32_t key = a6[1], prev = d0 == 0 ? tw_prev_key(a6) : s_twPrevKey;
+        s_twMark = key != prev ? (uint8_t)TransferWindow_Between(prev, key) : 0;
+        s_twPrevKey = key;
+        if (s_twMark) {
+            if ((uint16_t)(d2 + 12 - _gameListY) >= _contestEntryHeight)
+                goto hideAll;
+            s_twY = d2;                     /* (drawn at the row's end: tw_draw_line) */
+            d2 += 12;                       /* (a fixture row's pitch: the owner, the same gap */
+            d4 += 12;                       /*  below the line as between the fixtures) */
+        }
+    }
     a5++; /* entry 34 */
 
     /* Initialize team name pointers to "ERROR" */
@@ -8092,11 +8369,32 @@ pastTeamLoad:
         goto afterHeader;
     }
 
+    /* World 2026-27: a qualifying round in the third slot (AFC's round 4, played before the World
+     * Cup takes the slot) orange, as the second slot's -- the World Cup itself yellow (the owner,
+     * 2026-12-01) */
+    {   /* a national coach's calendar: green is the friendlies' alone, as the clubs' Super Cups -- any
+         * other row the slot would draw green (slot 4's ties: the W.C. play-off, the Nations League's
+         * and the cups' qualifying ties) orange instead (the owner, 2026-12-01) */
+        extern uint16_t _isNationalSelector;
+        if (_isNationalSelector) {
+            if (compInfo && !retiredRow((uint8_t)slotType, a6) && comp_id(compInfo) == COMPID_friendly)
+                d5 = 14;
+            else if (d5 == 14)
+                d5 = 6;
+        }
+    }
+    if (slotType == 2 && NatComps_On() &&
+        (retiredRow(2, a6) ? RetiredRows_Kind(2, a6[1]) == 0
+                       : compInfo && comp_is_wc_qualifier(comp_id(compInfo))))
+        d5 = 6;
+
     {
         /* Get competition slot ptr table entry
          * careerCompetitionSlotPtrTable is really an array of 5 pointers (20 bytes) */
         uint8_t *a3slot = _careerCompetitionSlotPtrTable[slotType];
         uint16_t slotVal = *(uint16_t *)a3slot;
+        if (a6[7] == 0xFF && RetiredRows_Kind((uint8_t)slotType, a6[1]) == 0)
+            slotVal = 0;                    /* (a retired league's row: drawn as it was, one line) */
 
         if (slotVal == 0) {
             /* --- League-style header --- */
@@ -8474,6 +8772,7 @@ skipExtraPad:
         /* No game — draw all 11 entries at once */
         MenuEntry *drawStart = &_menuEntries[33];
         DrawMultipleItems(11, drawStart);
+        tw_draw_line();
         return;
     }
 
@@ -8483,6 +8782,7 @@ skipExtraPad:
         DrawMenuItem(first);
         MenuEntry *rest = &_menuEntries[36]; /* entry 36 = menuEntries + 0x7E0/0x38 */
         DrawMultipleItems(8, rest);
+        tw_draw_line();
         return;
     }
 
