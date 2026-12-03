@@ -1623,7 +1623,10 @@ int32_t ReplayV2_Load(const uint8_t *name)
         fprintf(stderr, "[replay] cannot read %s\n", (const char *)name);
         return 1;
     }
-    if (memcmp(file, "SWRP", 4) != 0)
+    /* SWXR: a recording of the Xbox 360 game's PC port (.XRP, its docs/XRP_FORMAT.md): the
+     * same container and the same META/FRMS/SEEK/CHAP, played the same way. Only read, never
+     * written: our own recordings stay .SRP. */
+    if (memcmp(file, "SWRP", 4) != 0 && memcmp(file, "SWXR", 4) != 0)
         why = "not a SWRP replay";
     else if (BE_READ_U16(file + 4) > SWRP_VERSION)
         why = "made by a newer version";
