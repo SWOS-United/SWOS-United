@@ -1903,12 +1903,14 @@ uint8_t *BuildMatchResultString(uint16_t control, uint16_t leg2, uint16_t leg1,
 __attribute__((used, externally_visible))
 int16_t CalcTeamPriceRankPercentOffset(DIYCompetition *comp, TeamFile *team)
 {
+#ifdef SWOS_SDL_BUILD   /* the replay rig (replay_test.c) is the SDL build's */
     {   /* a recording of a competition's match brings the offset, not the competition */
         extern int ReplayTest_PriceRankOffset(int *offset);
         int offset;
         if (ReplayTest_PriceRankOffset(&offset))
             return (int16_t)offset;
     }
+#endif
     /* competitionType must be 0 */
     if (comp->competitionType != 0)
         return 0;
