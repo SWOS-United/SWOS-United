@@ -151,11 +151,14 @@ void InitTeamsData(void)
     _gameNotInProgressCounterWriteOnly = 0;
     _fireBlocked = 0;
     /* The Xbox 360 game's InitTeamsData (0x8218C028) starts the teams' turns over:
-     * the second half's first turn is the top team's again. */
+     * the second half's first turn is the top team's again. (SDL only: the Amiga
+     * plays the Amiga style alone, and dos_mode.h is the SDL build's.) */
+#ifdef SWOS_SDL_BUILD
     if (_gGameplayStyle == GAMEPLAY_XBLA) {
         extern uint16_t _teamSwitchCounter;
         _teamSwitchCounter = 0;
     }
+#endif
     _lastTeamPlayedBeforeBreak = (TeamGeneralInfo *)0;
     _stoppageTimerTotal = 0;
     _stoppageTimerActive = 0;
@@ -1104,6 +1107,7 @@ void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
     }
 #endif
     { extern void ModMatch_TieRules(void); ModMatch_TieRules(); }   /* a mod's match's (mod_match.c) */
+#ifdef SWOS_SDL_BUILD   /* the replay rig (replay_test.c) is the SDL build's */
     {
         /* A recording of a competition's match (replay_test.c): not a friendly, and the
          * pitch flag its skill roll was made with. */
@@ -1116,6 +1120,7 @@ void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
             goto done;
         }
     }
+#endif
 
     /* d0=1, d1=minSubs, d2=maxSubs, d3=0, d7=-1, a1=team1, a2=team2 */
     InitializeInGameTeamsAndStartGame(1, (int16_t)_minSubstitutes,
