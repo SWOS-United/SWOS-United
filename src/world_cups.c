@@ -432,6 +432,15 @@ void WorldCups_EntryReport(void)
 }
 #endif
 
+/* How many clubs a cup's team selection needs: a world cup with byes its real clubs (the UAE
+ * President's Cup: 14 in a bracket of 16), not its bracket -- PRESET COMPETITION asked for 2 more
+ * teams (Playa, 2026-12-02). Anything else: `teams`, the record's. */
+uint16_t WorldCups_Clubs(const uint8_t *record, uint16_t teams)
+{
+    const WorldCup *c = cup_of(record);
+    return c && c->n >= 2 && c->n < teams ? (uint16_t)c->n : teams;
+}
+
 void WorldCups_Padded(const uint8_t *record)
 {
     const WorldCup *c = cup_of(record);
