@@ -317,8 +317,9 @@ if(SD_WITH_APP)
       message(STATUS "Slint is static -- the binary carries it, no runtime to ship")
     elseif(UNIX AND NOT APPLE AND TARGET slint_cpp-shared)
       # A shared Slint on Linux: find libslint_cpp.so beside the binary once
-      # installed, and in the SDK while it is a build.
-      set_target_properties(openswos-setup PROPERTIES INSTALL_RPATH "$ORIGIN")
+      # installed (OpenSWOS-Setup.zip), else in lib/x86_64 -- SWOS-portable.zip's,
+      # shared with the game's DLC Manager -- and in the SDK while it is a build.
+      set_target_properties(openswos-setup PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/lib/x86_64")
     endif()
 
     install(TARGETS openswos-setup swosdata

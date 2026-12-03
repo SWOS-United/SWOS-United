@@ -76,7 +76,7 @@ SLINT_SO=$(ldd "$LINUX_BUILD/bin/$PROG" | awk '/libslint_cpp/ { print $3 }')
 cp "$SLINT_SO" "$STAGE/Linux/" &&
     strip --strip-unneeded "$STAGE/Linux/libslint_cpp.so" "$STAGE/Linux/$PROG" \
                            "$STAGE/Linux/swosdata" || fail "strip failed"
-readelf -d "$STAGE/Linux/$PROG" | grep -q 'path: \[\$ORIGIN\]' ||
+readelf -d "$STAGE/Linux/$PROG" | grep -q 'path: \[\$ORIGIN[]:]' ||
     fail "the Linux $PROG does not look for its Slint beside itself (\$ORIGIN)"
 
 echo "== the setup's own files, and the game's own mods"
