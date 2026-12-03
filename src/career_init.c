@@ -441,7 +441,8 @@ uint16_t InitCompetitionTeamSelectionFromTableHeader(uint8_t *base)
     _numSelectedTeams = 0;
     Career_InitCompetitionTeamSelectionFromTableHeaderSpec(base);
 
-    _numNeededTeams = (int8_t)base[0xA];
+    /* (a world cup with byes: its real clubs, WorldCups_Padded fills the rest at PLAY) */
+    _numNeededTeams = WorldCups_Clubs(base, (uint16_t)(int8_t)base[0xA]);
     return 0;
 }
 

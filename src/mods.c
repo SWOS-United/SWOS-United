@@ -255,6 +255,12 @@ static int slug_listed(const char *list, const char *slug)
     return 0;
 }
 
+#ifndef PROJECT_HIDDEN_MODS
+#define PROJECT_HIDDEN_MODS ""          /* (a fork's: include/project_identity.h) */
+#endif
+/* A canonical mod PROJECT_HIDDEN_MODS names: not in this game -- never listed, never on. */
+static int32_t slug_hidden(const char *slug) { return slug_listed(PROJECT_HIDDEN_MODS, slug); }
+
 /* A canonical mod's default in this game: off when PROJECT_OFF_MODS names it, on when
  * PROJECT_DEFAULT_MODS does, else its manifest's "default". */
 static int fork_default(const char *slug, int manifest)
@@ -568,8 +574,9 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             int star;
             if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
                 continue;
-            if (pass == 0 && Mods_SlugIsStatic(e->d_name))
-                continue;                           /* (part of the game: never listed) */
+            if ((pass == 0 && Mods_SlugIsStatic(e->d_name)) || slug_hidden(e->d_name))
+                continue;                           /* (part of the game, or not in it -- from either
+                                                       folder, as Mods_Init loads neither: never listed) */
             snprintf(dir, sizeof dir, "%s/%s", pass == 0 ? MODS_CANONICAL_DIR : s_root, e->d_name);
             memset(&out[n], 0, sizeof out[n]);
             snprintf(out[n].slug, sizeof out[n].slug, "%s", e->d_name);
@@ -652,6 +659,10 @@ void Mods_Init(const char *enabled, const char *disabled)
         struct stat st;
         if (known(id))
             continue;
+        if (slug_hidden(id)) {
+            fprintf(stderr, "[mods] %s: left out -- not in this game (PROJECT_HIDDEN_MODS)\n", id);
+            continue;
+        }
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);
         if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
             load_one(id, dir, 0);
@@ -670,7 +681,7 @@ void Mods_Init(const char *enabled, const char *disabled)
     /* (a static one -- PROJECT_STATIC_MODS -- whatever its "default" and [mods] disabled say: it is
      * part of this game; a rig still takes only what changes the picture, as for the defaults) */
     for (int32_t c = 0; c < s_canonCount; c++)
-        if (!known(s_canon[c].id) && (!s_rig || s_canon[c].cosmetic) &&
+        if (!known(s_canon[c].id) && (!s_rig || s_canon[c].cosmetic) && !slug_hidden(s_canon[c].id) &&
             (Mods_SlugIsStatic(s_canon[c].id) ||
              (s_canon[c].byDefault && !in_list(disabled, s_canon[c].id)))) {
             snprintf(dir, sizeof dir, "%s/%s", MODS_CANONICAL_DIR, s_canon[c].id);

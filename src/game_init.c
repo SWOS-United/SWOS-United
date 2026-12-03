@@ -830,7 +830,9 @@ void SetupPlayers(TeamFileEx *team1, TeamFileEx *team2, int16_t maxSubs,
 
     {   /* (the ai_injury_subs tweak: decided below, when the sides are) */
         extern uint8_t _aiInjurySubsTeam1Allowed, _aiInjurySubsTeam2Allowed;
+        extern uint8_t _aiRedCardCover1, _aiRedCardCover2;
         _aiInjurySubsTeam1Allowed = _aiInjurySubsTeam2Allowed = 0;
+        _aiRedCardCover1 = _aiRedCardCover2 = 0;   /* (World 2026-27's RED CARD COVER: none yet) */
     }
     _careerTeamCoachOnly = 0;
 

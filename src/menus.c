@@ -6,6 +6,7 @@
 #include "transfer_window.h"
 #include "career_teams.h"   /* RetiredRows_Name */
 #include "team_colors.h"
+#include "world_cups.h"       /* WorldCups_Padded: a preset world cup's byes */
 #include "squad_extras.h"
 #include "long_bench.h"
 #include "player_looks.h"
@@ -4470,20 +4471,46 @@ void PresetCompetitionMenu(void)
         return;
     }
 
-    SelectTeamsForPresetCompetition();
-    /* A mod's competition, loaded from the row above WORLD CUP (src/mod_comps.c): started as
-     * a loaded one is (LoadOldCompetitionMenu). */
+    /* SWOS United: first CLASSIC (a season of 96/97's presets), WORLD 26/27 or HISTORIC TOURNAMENTS
+     * (src/preset_worlds.c; the Amiga: the list at once); ABORT on the list comes back to it. */
     {
+        extern void PresetWorlds_RememberWorld(void);
+        PresetWorlds_RememberWorld();   /* (left without a preset: back to it, src/preset_worlds.c) */
+    }
+    for (;;) {
+        extern int32_t PresetWorlds_Choose(void), PresetWorlds_On(void);
+        extern void    PresetWorlds_RestoreWorld(void);
+        extern void    PresetWorlds_ListDone(void);
         extern int32_t ModComps_TakeReady(void);
+        const int32_t which = PresetWorlds_Choose();
+        /* No career club and no current team while the clubs are picked (InitCareerVariables sets
+         * the same at PLAY): left at 0 from boot they are team 0x0000, a club of file 0, and the
+         * selection takes that club for one it already has -- World 2026-27's Albania lost
+         * Vllaznia, 9 of 10 (findTeamInCache). */
+        _selTeamNumber = 0xFFFF;
+        _currentTeamNumber = 0xFFFF;
+        if (which < 0) {
+            PresetWorlds_RestoreWorld();
+            CommonMenuExit();
+            return;
+        }
+        _chooseTeamsResult = 0;
+        if (which == 0)
+            SelectTeamsForPresetCompetition();
+        PresetWorlds_ListDone();
+        /* A mod's competition, loaded from HISTORIC TOURNAMENTS (src/mod_comps.c): started as
+         * a loaded one is (LoadOldCompetitionMenu). */
         if (ModComps_TakeReady()) {
             CommonMenuExit();
             StartContest();
             return;
         }
-    }
-    if (_chooseTeamsResult == 0) {
-        CommonMenuExit();
-        return;
+        if (_chooseTeamsResult != 0)
+            break;
+        if (!PresetWorlds_On()) {
+            CommonMenuExit();
+            return;
+        }
     }
 
     InitCareerVariables(2);
@@ -4501,6 +4528,7 @@ void PresetCompetitionMenu(void)
     } else if (compType == 1) {
         /* Cup */
         CopySelectedTeamNumbers(_numSelectedTeams, (uint8_t *)_diyCompetitionStart.cupTeamIds);
+        WorldCups_Padded((uint8_t *)_selectedContest);   /* (a world cup's byes, as a career's) */
         InitDIYCupFromRecord((uint8_t *)_selectedContest);
         InitTeams();
         ShowDIYCupMenuWithParams(0, 0, 0);

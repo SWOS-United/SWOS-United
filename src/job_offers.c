@@ -1189,6 +1189,21 @@ static uint16_t world_find_abroad(void)
     return id;
 }
 
+/* The country is on one of the world's continents (World_ContinentCountries): it has a league.
+ * A world without the lists (96/97): every country. */
+#if SWOS_WORLDS
+static int32_t world_country_has_clubs(uint8_t country)
+{
+    if (!World_ContinentCountries(CN_EUROPE))
+        return 1;
+    for (int32_t r = CN_EUROPE; r <= CN_OCEANIA; r++)
+        for (const uint8_t *l = World_ContinentCountries((uint8_t)r); l && *l != 0xFF; l++)
+            if (*l == country)
+                return 1;
+    return 0;
+}
+#endif
+
 /* World 2026-27: a club of ANY country at a national coach's level (squad value repLow..repHigh,
  * any division): a country drawn from every club team file of the world, eight tries; 0 none
  * found (the owner, 2026-12-01 -- Career+'s search saw only the foreign clubs loaded). */
@@ -1205,9 +1220,16 @@ static uint16_t world_find_any_club(uint16_t repLow, uint16_t repHigh)
         for (int32_t c = 0; c < 256; c++) {
             if (c == CN_CUSTOM || (c >= CN_EUROPE && c <= CN_OCEANIA) || c == 100)
                 continue;                   /* (the custom teams, the national teams' files) */
+            /* Only a country's clubs: a file of a country on a continent (its second file too,
+             * World_FileCountry). Not the guests' files (World 2026-27's GUESTS_AFC/CAF/OFC/CONCACAF,
+             * 186-189: clubs of the continental cups, no league) -- an offer from one (PKR SVAY
+             * RIENG, BB2C) crashed a tester's career in season 14 (2026-12-03). */
+            if (!world_country_has_clubs(World_FileCountry((uint8_t)c)))
+                continue;
             if (Career_TeamFileExists((uint8_t)c))
                 files[nFiles++] = (uint8_t)c;
         }
+        SWOS_DBG("[job-offer] any-country offers from %d club files (world %s)\n", (int)nFiles, World_Tag());
     }
     for (int32_t attempt = 0; attempt < 8 && nFiles > 0; attempt++) {
         const uint8_t country = files[((uint32_t)Rand() * (uint32_t)nFiles) >> 8];

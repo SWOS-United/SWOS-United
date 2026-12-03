@@ -3428,6 +3428,13 @@ void SelectTeamsFinalMenu(uint16_t mode)
     uint16_t d6;            /* country/team-file number, preserved across calls */
     uint16_t d7;            /* current country index byte */
     int32_t  noPresets = 0; /* PRESET COMPETITION in a world: none of 96/97's (k_noticeMarker) */
+    extern int32_t PresetWorlds_WorldList(void), PresetWorlds_InList(void), PresetWorlds_NoWorldCup(void);
+    extern void  **PresetWorlds_Entries(uint8_t list, void **compList);
+    extern int32_t PresetWorlds_Own(const void *comp);
+    /* PRESET COMPETITION's WORLD 26/27 (src/preset_worlds.c): the world's continents and countries,
+     * each country's leagues and cups -- not 96/97's world and continental competitions, whose clubs
+     * are 96/97's team numbers (and not the national teams' competitions: for later) */
+    const int32_t worldPresets = _choosingPreset != 0 && PresetWorlds_WorldList();
     uint16_t d1;            /* counter for enumeration */
     /* The competition list is a `Competition *[N]` terminated by
      * (Competition *)-1 / -2 sentinels — entries are native pointers
@@ -3542,12 +3549,14 @@ loc_E012:
     leagueNumsOut = _leagueNumbersTable;
     d1 = 0;
     a5 = compList;
+    if (worldPresets)       /* (WORLD 26/27: its continental cups' rows, src/preset_worlds.c) */
+        a5 = PresetWorlds_Entries((uint8_t)d7, compList);
     /* Competitions from mods (src/mod_comps.c, MODPOINT_COMPETITIONS): one row above WORLD CUP
      * in PRESET COMPETITION's world list. It is no competition: its slot in leaguesPtrTable
      * holds a marker, which the selection below catches before anything reads it as one. */
     noPresets = 0;
 #if SWOS_WORLDS
-    if ((uint8_t)d7 == 254 && _choosingPreset != 0 && World_Current() != WORLD_9697) {
+    if ((uint8_t)d7 == 254 && _choosingPreset != 0 && World_Current() != WORLD_9697 && !worldPresets) {
         noPresets = 1;
         for (int32_t k = 0; k < 2; k++) {
             *teamNamesPtr++ = (void *)k_noPresets[k];
@@ -3557,7 +3566,8 @@ loc_E012:
         }
     }
 #endif
-    if ((uint8_t)d7 == 254 && _choosingPreset != 0 && ModComps_RowLabel() != NULL) {
+    if ((uint8_t)d7 == 254 && _choosingPreset != 0 && ModComps_RowLabel() != NULL &&
+        !PresetWorlds_InList()) {      /* (PRESET COMPETITION's first screen has HISTORIC TOURNAMENTS) */
         *teamNamesPtr++ = (void *)ModComps_RowLabel();
         *leaguesPtrOut++ = (void *)&k_modCompsMarker;
         *leagueNumsOut++ = 0xFFFF;
@@ -3580,6 +3590,14 @@ loc_E086:
             goto loc_E2D0;
         goto loc_E086;
     }
+
+    /* WORLD 26/27's presets: on the world's and the continents' screens only their countries */
+    if (worldPresets && (uintptr_t)compEntry >= 256 && !PresetWorlds_Own(compEntry) &&
+        ((uint8_t)d7 == 254 || ((uint8_t)d7 >= CN_EUROPE && (uint8_t)d7 <= CN_OCEANIA)))
+        goto loc_E086;
+    /* CLASSIC in a year without the World Cup preset (src/preset_worlds.c) */
+    if (_choosingPreset != 0 && compEntry == _worldCup && PresetWorlds_NoWorldCup())
+        goto loc_E086;
 
 #ifdef SWOS_SDL_BUILD
     /* A world's own cups replace the 96/97 Copa Libertadores (conti_season.c): its row is theirs */
@@ -3842,7 +3860,8 @@ loc_E2D0:
          * World_ContinentCountries an empty list): they are left out of the club pickers (FRIENDLY,
          * DIY, CAREER) -- not of the national teams' or the preset competitions', which every world
          * has. (a5 is the list the choice is looked up in below: the world's, filtered.) */
-        if (d7 == 254 && _choosingPreset == 0 && _teamsType != 0 && World_ContinentCountries(CN_EUROPE)) {
+        if (d7 == 254 && (_choosingPreset == 0 || worldPresets) && _teamsType != 0 &&
+            World_ContinentCountries(CN_EUROPE)) {
             static uint8_t s_regions[16];
             const uint8_t *r = (const uint8_t *)a5;
             int32_t k = 0;

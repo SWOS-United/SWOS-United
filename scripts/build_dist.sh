@@ -196,6 +196,10 @@ SETUP_CLI="tools/swosdata/build/swosdata"
 # (built under PROJECT_SETUP_PROGRAM's name: tools/swosdata/CMakeLists.txt)
 SETUP_PROGRAM="$(sed -n 's/^#define PROJECT_SETUP_PROGRAM *"\([^"]*\)".*/\1/p' include/project_identity.h)"
 SETUP_EXE="tools/swosdata/build_win_static/bin/Release/${SETUP_PROGRAM:-openswos-setup}.exe"
+# The Linux window (tools/swosdata/build.sh, a shared Slint 1.17.1: libslint_cpp.so beside it or in
+# lib/x86_64, which SWOS-portable.zip shares with the DLC Manager). Built in a Linux tree -- faster
+# under WSL than on the Windows drive -- the same one build_setup_zip.sh uses.
+SETUP_LINUX_BUILD="${SETUP_LINUX_BUILD:-$HOME/build/openswos-setup}"
 # Cygwin runtime for SWOS.exe. FIVE files, and only some of them are visible to
 # cygcheck on the exe:
 #
@@ -595,6 +599,18 @@ if wanted setup; then
     banner "setup -> $SETUP_CLI + $SETUP_EXE"
     SETUP_RC=0
     make -C tools/swosdata -j"$JOBS" >/dev/null || SETUP_RC=1
+    # (the Linux window: a NOTE, not a failure, without cmake or Slint's libraries -- the zip then
+    #  carries the command line alone, as before)
+    # SETUP_LINUX_OK: the window was built NOW -- an older build's binary left in $SETUP_LINUX_BUILD
+    # is never packed (it would be another commit's setup).
+    SETUP_LINUX_OK=0
+    if [ "$SETUP_RC" = 0 ] && command -v cmake >/dev/null 2>&1; then
+        if BUILD_DIR="$SETUP_LINUX_BUILD" tools/swosdata/build.sh >/dev/null 2>&1; then
+            SETUP_LINUX_OK=1
+        else
+            echo "-- NOTE: the Linux setup window did not build (tools/swosdata/build.sh in $SETUP_LINUX_BUILD): not packed"
+        fi
+    fi
     WINSD="$(wslpath -w "$ROOT/tools/swosdata" 2>/dev/null || echo "")"
     if [ "$SETUP_RC" = 0 ] && [ -n "$WINSD" ] && command -v cmd.exe >/dev/null 2>&1; then
         ( cd /mnt/c && cmd.exe /c "cd /d $WINSD && build.bat static" ) >/dev/null 2>&1 || SETUP_RC=2
@@ -754,6 +770,26 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
             zip -j -q "$FULL_ZIP_PATH" $SETUP_IN && echo "-- setup:   $(echo $SETUP_IN | tr ' ' '\n' | sed 's|.*/||' | tr '\n' ' ')"
         else
             echo "-- NOTE: no data setup built (the setup target): the drop needs it to be played"
+        fi
+        # The Linux window, installed (its rpath $ORIGIN:$ORIGIN/lib/x86_64), with its Slint in
+        # lib/x86_64 -- the DLC Manager's, the same 1.17.1, staged over it below when built.
+        SETUP_LINUX_BIN="$SETUP_LINUX_BUILD/bin/${SETUP_PROGRAM:-openswos-setup}"
+        if [ "${SETUP_LINUX_OK:-0}" = 1 ] && [ -f "$SETUP_LINUX_BIN" ]; then
+            SL_TMP="$(mktemp -d)"
+            SL_SO=$(ldd "$SETUP_LINUX_BIN" | awk '/libslint_cpp/ { print $3 }')
+            if cmake --install "$SETUP_LINUX_BUILD" --prefix "$SL_TMP/i" --component app >/dev/null &&
+               [ -f "$SL_TMP/i/$(basename "$SETUP_LINUX_BIN")" ] && [ -f "$SL_SO" ] &&
+               readelf -d "$SL_TMP/i/$(basename "$SETUP_LINUX_BIN")" | grep -q 'ORIGIN/lib/x86_64'; then
+                mkdir -p "$SL_TMP/z/lib/x86_64" &&
+                    cp "$SL_TMP/i/$(basename "$SETUP_LINUX_BIN")" "$SL_TMP/z/" &&
+                    cp "$SL_SO" "$SL_TMP/z/lib/x86_64/" &&
+                    strip --strip-unneeded "$SL_TMP/z/$(basename "$SETUP_LINUX_BIN")" "$SL_TMP/z/lib/x86_64/libslint_cpp.so" &&
+                    ( cd "$SL_TMP/z" && zip -r -q "$ROOT/$FULL_ZIP_PATH" . ) &&
+                    echo "-- setup (linux): $(basename "$SETUP_LINUX_BIN") + lib/x86_64/libslint_cpp.so"
+            else
+                echo "-- NOTE: the Linux setup window was not packed (not installed, or no lib/x86_64 in its rpath)"
+            fi
+            rm -rf "$SL_TMP"
         fi
         # The PortMaster port, for the setup's Handheld screen to put on a card.
         if [ -f dist/portmaster/swos.zip ]; then

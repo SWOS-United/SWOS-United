@@ -1500,13 +1500,59 @@ static void test_friendly(const char *ids)
     const uint16_t a = (uint16_t)strtoul(ids, NULL, 16);
     const char *comma = strchr(ids, ',');
     const uint16_t b = comma ? (uint16_t)strtoul(comma + 1, NULL, 16) : 0;
-    if (load_team(a, 0, TEAM_PLAYER_COACH) != 0 || load_team(b, 1, TEAM_COMPUTER) != 0)
+    /* (SWOS_TEST_FRIENDLY_CPU=1: both sides the computer's -- its benches the AI's, World 2026-27's
+     *  AI INJURY SUBS and RED CARD COVER) */
+    if (load_team(a, 0, getenv("SWOS_TEST_FRIENDLY_CPU") ? TEAM_COMPUTER : TEAM_PLAYER_COACH) != 0 ||
+        load_team(b, 1, TEAM_COMPUTER) != 0)
         exit(1);
     _numSelectedTeams = 2;
     _gameType = 0;
     fprintf(stderr, "[test] a friendly: %.16s v %.16s\n", (const char *)_selectedTeams[0].team.teamName,
             (const char *)_selectedTeams[1].team.teamName);
     InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
+    {   /* what the match did to each side: its cards, injuries and places (World 2026-27's CPU rules) */
+        extern TeamGeneralInfo _topTeamData, _bottomTeamData;
+        extern TeamGame *_topTeamPtr, *_bottomTeamPtr;
+        for (int32_t t = 0; t < 2; t++) {
+            const TeamGeneralInfo *g = t ? &_bottomTeamData : &_topTeamData;
+            const TeamGame *tg = t ? _bottomTeamPtr : _topTeamPtr;
+            if (!tg)
+                continue;
+            fprintf(stderr, "[test] full time, %s: fouls %d, bookings %d, sendings off %d\n", t ? "bottom" : "top",
+                    g->teamStatsPtr ? (int)g->teamStatsPtr->foulsConceded : -1,
+                    g->teamStatsPtr ? (int)g->teamStatsPtr->bookings : -1,
+                    g->teamStatsPtr ? (int)g->teamStatsPtr->sendingsOff : -1);
+        }
+    }
+    if (getenv("SWOS_TEST_FRIENDLY_CPU")) {
+        /* (a career match's own after-match step, on both computer clubs: who is suspended -- a
+         *  friendly skips it. Career mode, its _plgD3Param != 0: bits 03h of cardsInjuries.) */
+        extern TeamGame _topTeamInGame, _bottomTeamInGame;
+        extern uint16_t _plgD3Param;
+        extern void ApplyPlayerStatusAfterSim(TeamGame *tg, TeamFileEx *teamFileBase);
+        const uint16_t mode = _plgD3Param;
+        for (int32_t t = 0; t < 2; t++) {
+            TeamFileEx *f = &_selectedTeams[t];
+            uint8_t before[64];
+            const int32_t n = 16;           /* (the record's 16 players) */
+            for (int32_t i = 0; i < n; i++)
+                before[i] = f->players[i].cardsInjuries;
+            _plgD3Param = 1;
+            ApplyPlayerStatusAfterSim(t ? &_bottomTeamInGame : &_topTeamInGame, f);
+            _plgD3Param = mode;
+            int32_t changed = 0;
+            for (int32_t i = 0; i < n; i++)
+                if (f->players[i].cardsInjuries != before[i]) {
+                    changed++;
+                    fprintf(stderr, "[test] after the match, %.16s: %.22s cardsInjuries %02x -> %02x (suspended %d)\n",
+                            (const char *)f->team.teamName, (const char *)f->players[i].playerName,
+                            (unsigned)before[i], (unsigned)f->players[i].cardsInjuries,
+                            (int)(f->players[i].cardsInjuries & 0x03));
+                }
+            fprintf(stderr, "[test] after the match, %.16s (computer): %d records changed\n",
+                    (const char *)f->team.teamName, (int)changed);
+        }
+    }
     fprintf(stdout, "TEST FRIENDLY DONE\n");
     fflush(stdout);
     exit(0);
@@ -1535,6 +1581,18 @@ void ModMatch_TestFriendlyTick(void)
             fprintf(stderr, "[test] pre-match screen: turn %d of the box\n", (int)(pm / 40 - 1));
         }
         if (pm / 40 > n) {              /* (then PLAY MATCH, the screen's own entry) */
+            extern volatile uint16_t _shortFire;
+            extern uint8_t _pl1Fire;
+            _shortFire = 1;
+            _pl1Fire = 1;
+        }
+        return;
+    }
+    if (done && !getenv("SWOS_TEST_PREMATCH_ROTATE") && getenv("SWOS_TEST_FRIENDLY_CPU") &&
+        ((const Menu *)_currentMenu)->onInit == (MenuVoidFn)PlayMatchMenuInit) {
+        /* (a computer v computer test friendly: nobody at the keyboard presses VIEW MATCH, so the
+         *  test does, after 40 frames on the screen) */
+        if (++pm >= 40) {
             extern volatile uint16_t _shortFire;
             extern uint8_t _pl1Fire;
             _shortFire = 1;

@@ -2973,9 +2973,9 @@ static void rate_match(const char *opponent, int32_t outcome, const char *why)
     s_rating = 3;
     s_rateSent = 0;
     s_rateIssues[0] = '\0';
-    if (getenv("SWOS_NO_RATING") ||
-        (!getenv("SWOS_RATE_MATCH") &&
-         (getenv("SWOS_LOBBY_READY") || getenv("SWOS_LIVE_FRAMES") || getenv("SWOS_MM_AUTO")))) {
+    /* SWOS United: the screen is OFF -- the test phase is over (Playa, 2026-12-03); the match
+     * report still goes, without a rating. SWOS_RATE_MATCH=1 shows it, to test the screen. */
+    if (getenv("SWOS_NO_RATING") || !getenv("SWOS_RATE_MATCH")) {
         MatchReport_Submit(0, "", s_rateResult);
         return;
     }
@@ -3370,6 +3370,10 @@ static void mmsOnDraw(void)
      * (include/match_report.h). */
     set_text(MmSettingsMenu_soundFxLabel, "SEND MATCH REPORTS");
     set_text(MmSettingsMenu_soundFx, MatchReport_Enabled() ? "ON" : "OFF");
+#ifndef SWOS_TEST_RULES
+    set_visible(MmSettingsMenu_soundFxLabel, 0);   /* (a public release sends none: match_report.c) */
+    set_visible(MmSettingsMenu_soundFx, 0);
+#endif
     mms_chat_rows_draw();
     if (FORK_HOOK(settingsDraw))
         online_menus_fork()->settingsDraw();

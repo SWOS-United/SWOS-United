@@ -56,7 +56,8 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   issues 1-4; `PROJECT_ACCOUNT_API`): `[mod.menus2020] account_site = swosunited` in SWOS.ini (or
   `SWOS_UNITED_SITE=swosunited`) moves the log-in (`api/auth/key`, its `api_key` kept for the
   session), RANKINGS (`api/rankings/users`, active players), LEAGUES (`api/seasons/current`,
-  `api/tournament`) and RANKED matches there; `sensiblesoccer`, the default, keeps the old site.
+  `api/tournament`) and RANKED matches there -- the default since 2026-12-02; `sensiblesoccer`
+  keeps the old site.
   A ranked match there: the SRNs from both rankings, `swos-matches/create` by the host after the
   first match and `add-leg` after each later one, each player's own `report` (scores from their
   side: `waiting`, then `applied`), and `close` on leaving the lobby by the player whose report

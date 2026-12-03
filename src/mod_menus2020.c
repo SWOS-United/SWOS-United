@@ -1367,13 +1367,13 @@ static void liveInit(void)
     for (int32_t i = 0; i < kLiveRows; i++) {
         if (i < s_liveCount) {
             const ModLiveMatch *m = &s_live[i];
-            if (m->minute >= 0)         /* (the score and the minute, when the server says them) */
-                snprintf(s_liveRow[i], sizeof s_liveRow[i], "%s V %s (%s %d-%d %s) %d'",
-                         m->players[0], m->players[1], m->teams[0], (int)m->goals[0], (int)m->goals[1],
-                         m->teams[1], (int)m->minute);
+            /* The players, the score and the minute, as the scoreboard shows them -- no team names
+             * (Playa, 2026-12-03); the score and minute when the server says them. */
+            if (m->minute >= 0)
+                snprintf(s_liveRow[i], sizeof s_liveRow[i], "%s V %s %d-%d %d'",
+                         m->players[0], m->players[1], (int)m->goals[0], (int)m->goals[1], (int)m->minute);
             else
-                snprintf(s_liveRow[i], sizeof s_liveRow[i], "%s V %s (%s V %s)",
-                         m->players[0], m->players[1], m->teams[0], m->teams[1]);
+                snprintf(s_liveRow[i], sizeof s_liveRow[i], "%s V %s", m->players[0], m->players[1]);
             ModApi_MenuText(Live_first + i, s_liveRow[i]);
         }
         ModApi_MenuVisible(Live_first + i, i < s_liveCount);

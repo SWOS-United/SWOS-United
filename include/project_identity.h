@@ -68,10 +68,14 @@
 #define PROJECT_SITE            "openswos.net"
 
 /* SWOS United's own site, taking over from sensiblesoccer.de: its JSON API (the SWOS-API repo's
- * issues 1-3). [mod.menus2020] account_site = swosunited (or SWOS_UNITED_SITE=swosunited) uses it for
- * the log-in, the rankings and the leagues; sensiblesoccer, the default, keeps the old site.
+ * issues 1-3). [mod.menus2020] account_site = swosunited (or SWOS_UNITED_SITE=swosunited), the default
+ * since 2026-12-02, uses it for the log-in, the rankings and the leagues; sensiblesoccer keeps the
+ * old site.
  * Ranked and league results still go to sensiblesoccer.de (the account ids are the same). */
 #define PROJECT_ACCOUNT_API     "https://swos.swosunited.com/api/"
+/* The account site a log-in uses when SWOS.ini names none ([mod.menus2020] account_site):
+ * "swosunited" (PROJECT_ACCOUNT_API) or "sensiblesoccer" (the old site). */
+#define PROJECT_ACCOUNT_SITE    "swosunited"
 
 /* SWOS 2020's live matches (src/live_cast_fork.inc, LIVE CAST): its livestream server on swos.eu --
  * the list of the matches live now over HTTPS, and a match's stream (/watch/<id>, a WebSocket) on
@@ -174,6 +178,13 @@
 /* SWOS United: SWOS 2020's challenges alone, as its SELECT CATEGORY had them (Playaveli, 2026-11-12):
  * OpenSWOS's CLASSICS and petarku's COLLECTION are there for a player who turns them on. */
 #define PROJECT_OFF_MODS        "challenge-classics, challenge-collection"
+
+/* HIDDEN MODS: canonical mods this game leaves out altogether -- never listed on the MODS screen
+ * and never turned on, even by an older SWOS.ini's [mods] enabled. Slugs, separated by commas or
+ * spaces. OpenSWOS: none. */
+/* SWOS United: the challenge packs that are not SWOS 2020's -- its CHALLENGES alone (Playaveli,
+ * 2026-12-02). */
+#define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection"
 
 /* The menu shading mod's (dosmenus) look at start-up: 0 the PC's shading, 1 the Amiga's flat
  * menus (F5 switches it while the game runs). Both OpenSWOS and SWOS United: 1 (the owner, 2026-11-09). */
