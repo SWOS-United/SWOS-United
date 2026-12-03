@@ -65,9 +65,8 @@ extern void PanicHaltLoop(void) __attribute__((noreturn));
 uint8_t *_s_pitchFullPtrs[PITCH_POINTER_COUNT];
 
 /* pitchFansConvertTable: colour remap for the fan/crowd tiles. Indices 10,11 get
- * replaced with the kit each team is PLAYING IN at load (pr*, matching the
- * player sprites — see the deviation note in FixupAndColorPitchFile, and note
- * the original asm used the sec* kit); everything else is identity.
+ * replaced with each team's FIRST kit at load (sec*, as the originals: see
+ * FixupAndColorPitchFile); everything else is identity.
  *
  * AGA (8 planes) and SDL (8bpp chunky) fan tiles use 8-BIT colour indices, so
  * AdjustFanColor does convTable[0..255] — the table MUST be 256 entries. The old
@@ -447,6 +446,16 @@ void LoadPitchMap(uint16_t mapIndex)
     }
 }
 
+/* The fans' two colours for a side (FixupAndColorPitchFile): its first kit's shirt (slot 11)
+ * and its second colour -- the shorts' when the shirt is one colour (slot 10), as SWOS2.s
+ * and swos.asm compare the converted colours. A kit variant's own entry where it has one. */
+static void fan_colours(const TeamGame *team, uint16_t *slot11, uint16_t *slot10)
+{
+    *slot11 = TeamColors_HomeEntry(team, 0);
+    *slot10 = team->secStripesCol != team->secShirtCol ? TeamColors_HomeEntry(team, 1)
+                                                        : TeamColors_HomeEntry(team, 2);
+}
+
 /* ================================================================
  * FixupAndColorPitchFile  (SWOS2.s line 5572)
  *
@@ -704,46 +713,17 @@ void FixupAndColorPitchFile(void)
 
     /* Step 4: Recolor top team fans (21 sprites).
      *
-     * DELIBERATE DEVIATION FROM SWOS2.s — the fans wear the kit the team is
-     * actually PLAYING IN, not its second-choice kit.
+     * As both originals (SWOS2.s:6470-6478, swos.asm FixupAndColorPitchFile): the fans wear
+     * the side's FIRST kit -- the sec* fields, the team file's first kit
+     * (SetTeamSecondaryColors) -- whatever it plays in, a second kit or one chosen. Slot 11
+     * is its shirt, slot 10 its second colour, or for a plain shirt its shorts: the
+     * artwork paints most fans in 11 and a scattered few in 10.
      *
-     * The original reads topTeamInGame+$C/$E/$10 (SWOS2.s:6389-6396), i.e. the
-     * sec* fields at TeamGame offsets 12/14/16. But the PLAYER sprites in this
-     * port are coloured from the pr* fields (color_sprites.c:325/335/357/414,
-     * which hold the converted in-game palette index), so reading sec* here put
-     * the crowd in a kit nobody on the pitch was wearing.
-     *
-     * Measured on a real match: the fan tiles use palette indices 10 and 11
-     * (140 px / 349 px across the 21 tiles), and the team's sec* values were
-     * shirt=11, stripes=15, shorts=11 — so slot 11 was remapped to itself and
-     * the crowd simply kept the artwork's own colour. Reported by a tester as
-     * "crowd with wrong shirt colors, none of the teams has blue shirts".
-     *
-     * Owner's call, and the AGA tier already departs from the Amiga asm here:
-     * the crowd must match the shirts on the pitch.
-     *
-     * SECOND HALF OF THE SAME DEVIATION (2026-09-11). The fan artwork paints
-     * most shirts with palette index 11 and a scattered few with index 10, so
-     * the crowd is deliberately two-tone. The asm sets slot 10 from stripes and,
-     * when a shirt has no stripes, FALLS BACK TO THE SHORTS COLOUR
-     * (SWOS2.s:6390-6396: `cmp.w $C(a0),d0 / bne / move.w $10(a0),d0`). Reading
-     * pr* instead of sec* fixed slot 11 but left that fallback pointing at the
-     * shorts of the kit actually being worn — so a red-shirted team in blue
-     * shorts put a handful of BLUE fans in a red crowd, and a tester reported
-     * "a small group of crowd graphics not getting colored correctly". Measured
-     * from his screenshot: the odd fans are one pure colour (rgb 11,36,251),
-     * individual figures interleaved in the front row, and no team on the pitch
-     * wore blue.
-     *
-     * So take slot 10 from the STRIPES colour with no shorts fallback.
-     * ConvertTeamKitColors sets prStripesCol == prShirtCol for an ORDINARY
-     * shirt (team_colors.c, matching SWOS2.s:54090), so this is self-folding:
-     *   plain shirt   -> slot 10 == slot 11, the crowd is uniformly the shirt
-     *   striped shirt -> slot 10 is the other stripe colour, still two-tone
-     * The crowd now only ever wears colours that are on the shirts. */
+     * Until 2026-12-04 this read the pr* fields, the kit worn, on the reading that sec* was
+     * the second kit -- it is the first: a side in its second kit put its fans in it, and
+     * the fans of a side in its first kit left them in its shirt alone (fan_colours). */
     teamData = &_topTeamInGame;
-    kitPrimary = TeamColors_PartEntry(teamData, 0, (uint16_t)teamData->prShirtCol, 0);     /* (a kit variant's own entry) */
-    kitSecondary = TeamColors_PartEntry(teamData, 1, (uint16_t)teamData->prStripesCol, 0);
+    fan_colours(teamData, &kitPrimary, &kitSecondary);
 
     pitchFansConvertTable[11] = kitPrimary;     /* offset 0x16 */
     pitchFansConvertTable[10] = kitSecondary;   /* offset 0x14 */
@@ -753,10 +733,9 @@ void FixupAndColorPitchFile(void)
         AdjustFanColor(fanGroupB[i], pitchFansConvertTable);
     }
 
-    /* Step 5: Recolor bottom team fans (21 sprites). Same deviation as Step 4. */
+    /* Step 5: Recolor bottom team fans (21 sprites), as Step 4. */
     teamData = &_bottomTeamInGame;
-    kitPrimary = TeamColors_PartEntry(teamData, 0, (uint16_t)teamData->prShirtCol, 0);     /* (a kit variant's own entry) */
-    kitSecondary = TeamColors_PartEntry(teamData, 1, (uint16_t)teamData->prStripesCol, 0);
+    fan_colours(teamData, &kitPrimary, &kitSecondary);
 
     pitchFansConvertTable[11] = kitPrimary;
     pitchFansConvertTable[10] = kitSecondary;
@@ -815,10 +794,8 @@ void FixupAndColorPitchFile(void)
         int8_t   rowGroup[PITCH_GRID_ROWS]; /* -1 = not a crowd row, else 1=A 0=B */
         int32_t  r, c, k;
 
-        topTbl[0] = TeamColors_PartEntry(&_topTeamInGame, 1, (uint16_t)_topTeamInGame.prStripesCol, 0);
-        topTbl[1] = TeamColors_PartEntry(&_topTeamInGame, 0, (uint16_t)_topTeamInGame.prShirtCol, 0);
-        botTbl[0] = TeamColors_PartEntry(&_bottomTeamInGame, 1, (uint16_t)_bottomTeamInGame.prStripesCol, 0);
-        botTbl[1] = TeamColors_PartEntry(&_bottomTeamInGame, 0, (uint16_t)_bottomTeamInGame.prShirtCol, 0);
+        fan_colours(&_topTeamInGame, &topTbl[1], &topTbl[0]);
+        fan_colours(&_bottomTeamInGame, &botTbl[1], &botTbl[0]);
 
         /* Which group (if any) does each row's crowd wear? A row with no
          * recoloured cell at all is not a stand and is left untouched. */
