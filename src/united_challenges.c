@@ -149,11 +149,22 @@ static const char *const k_stars[100] = {
 #undef S36
 };
 
-/* check_symbols_and_etc_12x13_4x1_map's third picture (drawCheckIcon(.., 0)) */
+/* check_symbols_and_etc_12x13_4x1_map's third picture (drawCheckIcon(.., 0)): the small tick, eight
+ * rows high (the first is the big one) */
 static const char *const k_check[13] = {
-    "000000000000", "00000000E000", "0000000E2E00", "0000000E2E00", "000000E2E800", "000000E2E000",
-    "00000E2E8000", "0E000E2E0000", "E2E0E2E80000", "8E2EE2E00000", "08E22E800000", "008E2E000000",
-    "0008E8000000",
+    "000002000000",
+    "00002E300000",
+    "000023800000",
+    "2002E3000000",
+    "E20238000000",
+    "0E2E30000000",
+    "00E380000000",
+    "003800000000",
+    "000000000000",
+    "000000000000",
+    "000000000000",
+    "000000000000",
+    "000000000000",
 };
 /* showLockSprite's (game.cpp): 0 on a coloured button, 1 on a grey one */
 static const char *const k_lock[2][8] = {
@@ -342,14 +353,17 @@ static void test_state(void)
  * button. As SWOS 2020 does ("   %s"), the name keeps room for the icon with spaces in front of it;
  * a name too long for what is left is cut and ended with "...". */
 enum { kNoIcon, kCheckIcon, kLockIcon };
-enum { kIconSlot = 10, kIconGap = 3, kButtonMargin = 3 };
+enum { kButtonMargin = 3 };
 
-static void icon_label(char *out, uint32_t cap, const char *name, int32_t icon, const MenuEntry *e)
+static void icon_label(char *out, uint32_t cap, const char *name, int32_t icon, const MenuEntry *e,
+                       int32_t challenge)
 {
+    /* SWOS 2020's "   %s": spaces before the name for the icon -- enough of them here, whose space is
+     * narrower, to take it (its right end 11 in for a category's, 14 for a challenge's, and a gap) */
     char pad[24] = "";
     uint32_t p = 0;
     if (icon != kNoIcon)
-        while (p + 1 < sizeof pad && text_width(pad, e) < kIconSlot + kIconGap) {
+        while (p + 1 < sizeof pad && text_width(pad, e) < (challenge ? 14 : 11)) {
             pad[p++] = ' ';
             pad[p] = 0;
         }
@@ -362,21 +376,20 @@ static void icon_label(char *out, uint32_t cap, const char *name, int32_t icon, 
     }
 }
 
-/* the icon left of an entry's icon_label, from its afterDraw */
-static void draw_icon(const MenuEntry *e, int32_t icon)
+/* The icon left of an entry's icon_label, from its afterDraw, where SWOS 2020 puts it
+ * (selectCategoryMenu_OnBackground, scenarioModeMainMenu_OnBackground): in the room the label's
+ * spaces leave at its left end, from the label's own left -- a category's button 2 in and 4 down,
+ * a challenge's 5 in and 3 down; the tick one more across than the lock. */
+static void draw_icon(const MenuEntry *e, int32_t icon, int32_t challenge)
 {
     if (icon == kNoIcon)
         return;
-    /* where the menu has put the name: the label centred, then its spaces */
-    const char *label = (const char *)e->fg;
-    const char *name = label + strspn(label, " ");
-    const int32_t tw = text_width(label, e);
-    const int32_t nameX = e->x + (int32_t)e->dwWidth / 2 - (tw + 1) / 2 + tw - text_width(name, e);
-    const int32_t x = nameX - kIconGap - kIconSlot, h = e->dwHeight;
-    if (icon == kCheckIcon)             /* (its picture 10 x 12, under one empty row) */
-        draw_map(k_check, x, e->y + (h - 12) / 2 - 1, 0, 0, 12, 13);
-    else                                /* (7 x 8, after one empty column) */
-        draw_map(k_lock[1], x + 1, e->y + (h - 8) / 2, 0, 0, 8, 8);
+    const int32_t left = e->x + (int32_t)e->dwWidth / 2 - (text_width((const char *)e->fg, e) + 1) / 2;
+    const int32_t x = left + (challenge ? 5 : 2), y = e->y + (challenge ? 3 : 4);
+    if (icon == kCheckIcon)
+        draw_map(k_check, x + 1, y, 0, 0, 12, 13);
+    else
+        draw_map(k_lock[1], x, y, 0, 0, 8, 8);
 }
 
 /* ---- SELECT CATEGORY ---- */
@@ -409,7 +422,7 @@ static void category_AfterDraw(MenuEntry *e)
         if (e == entry_at(k_catSlots[s])) {
             const int32_t k = s_catPage * kPerCatPage + s;
             if (k < s_numCats)
-                draw_icon(e, category_icon(&s_cats[k]));
+                draw_icon(e, category_icon(&s_cats[k]), 0);
         }
 }
 
@@ -470,7 +483,7 @@ static void selectCategoryMenu_OnDraw(void)
             continue;
         const Cat *c = &s_cats[k];
         const int32_t done = category_complete(c);
-        icon_label(s_catText[s], sizeof s_catText[s], c->name, category_icon(c), e);
+        icon_label(s_catText[s], sizeof s_catText[s], c->name, category_icon(c), e, 0);
         set_text(e, s_catText[s]);
         set_back(e, done ? kLightBlue : c->closed ? kGray : kGreen);
     }
@@ -583,7 +596,7 @@ static void slot_AfterDraw(MenuEntry *e)
             if (idx >= s_numItems)
                 return;
             const Item *it = &s_items[idx];
-            draw_icon(e, item_icon(it));
+            draw_icon(e, item_icon(it), 1);
             draw_stars(it->difficulty, e->x + ((int32_t)e->dwWidth - stars_width(it->difficulty)) / 2,
                        e->y + e->dwHeight + 1);
         }
@@ -648,7 +661,7 @@ static void scenarioModeMainMenu_OnDraw(void)
         e->afterDrawCb = slot_AfterDraw;
         if (idx < s_numItems) {
             const Item *it = &s_items[idx];
-            icon_label(s_slotText[i], sizeof s_slotText[i], it->label, item_icon(it), e);
+            icon_label(s_slotText[i], sizeof s_slotText[i], it->label, item_icon(it), e, 1);
             set_back(e, it->state == 2 ? kGray : it->state == 1 ? kLightBlue : kGreen);
         } else {
             s_slotText[i][0] = 0;
