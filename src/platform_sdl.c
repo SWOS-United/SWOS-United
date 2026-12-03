@@ -2528,10 +2528,28 @@ static const uint32_t *backdrop_small(int w, int h)
         /* rule 0 covers the picture; rule 1 (ours): 1:1 to the screen at 3X, below 3X scaled with
          * the picture, scaled up only where it no longer fills -- in the frame's pixels: a frame
          * pixel is `ps` screen pixels */
+#ifdef SWOS_OGXBOX_BUILD
+        /* Original Xbox: a frame pixel is always a picture pixel, and the TV shows the part of the
+         * frame Ogx_VisibleRect says (the menus' 484x272 as their middle 426x240). The backdrop
+         * covers that part, the same size whatever the frame's: by the frame's own size it came
+         * out smaller in the first menu frames after a match (still the match's 426x240), then
+         * grew (a tester, 2026-12-03). */
+        int vx, vy, vw, vh;
+        (void)ps;
+        Ogx_VisibleRect(w, h, &vx, &vy, &vw, &vh);
+        {
+            extern int Ogx_View240Width(void), Ogx_View240Height(void);
+            if (vw > Ogx_View240Width())  vw = Ogx_View240Width();
+            if (vh > Ogx_View240Height()) vh = Ogx_View240Height();
+        }
+        const float cover = SDL_max((float)vw / (float)s_bdW, (float)vh / (float)s_bdH);
+        const float scale = s_bdRule == 1 ? SDL_max(1.0f, cover) : cover;   /* (ours pixel for pixel) */
+#else
         const float cover = SDL_max((float)w * ps / (float)s_bdW, (float)h * ps / (float)s_bdH);
         const float base = ps / 3.0f < 1.0f ? ps / 3.0f : 1.0f;
         const float scale = s_bdRule == 1 ? SDL_max(base, cover) / ps
                                           : SDL_max((float)w / (float)s_bdW, (float)h / (float)s_bdH);
+#endif
         const float cw = (float)w / scale, ch = (float)h / scale;
         const float x0 = ((float)s_bdW - cw) / 2.0f, y0 = ((float)s_bdH - ch) / 2.0f;
         for (int y = 0; y < h; y++)

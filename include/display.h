@@ -582,8 +582,12 @@ extern int32_t _sim_draw_width;
  * the DOS view with widescreen on (320x200 simulated, 272 lines shown), where it is 72.
  * A HUD element anchored to the BOTTOM of the screen adds it (the result panel, the
  * name bar's bottom corners); one anchored to the top does not. Drawing only. */
+/* In the 240-line match picture (the original Xbox's; game_loop.c _gView240On) it is
+ * negative: 240 lines shown of a 272-line view, the bottom 32 higher -- the result panel sat
+ * that much too low, half of what it shows off the picture (a tester, 2026-12-03). */
 #ifdef SWOS_SDL_BUILD
-#define RENDER_EXTRA_Y        ((int16_t)(_screen_height > _sim_view_height ? \
+extern int _gView240On;
+#define RENDER_EXTRA_Y        ((int16_t)(_screen_height > _sim_view_height || _gView240On ? \
                                          _screen_height - _sim_view_height : 0))
 #else
 #define RENDER_EXTRA_Y        0

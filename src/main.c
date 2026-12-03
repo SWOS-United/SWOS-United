@@ -2140,7 +2140,13 @@ int main(int argc, char **argv)
     }
 
         int dw, dh;
+#ifdef SWOS_OGXBOX_BUILD
+        /* (the Xbox: [video] resolution is PICTURE SHAPE's 4:3 or 16:9, the match picture's width
+         *  only -- Ogx_SetOriginalShape below; the menus' render is the TV mode's shape) */
+        if (0) {
+#else
         if (opts.res_w > 0 && opts.res_h > 0) {
+#endif
             /* SWOS.ini [video] resolution=WxH — any aspect, monitor-independent. */
             dw = opts.res_w; dh = opts.res_h;
         } else {
@@ -2179,7 +2185,8 @@ int main(int argc, char **argv)
         int w = Video_WideWidth(dw, dh, &aspectW);
         if (opts.widescreen != 1)      w = SCREEN_WIDTH;   /* the Amiga's own width (stretched or not) */
 #ifdef SWOS_OGXBOX_BUILD
-        { extern void Ogx_SetOriginalShape(int on); Ogx_SetOriginalShape(opts.widescreen != 1); }
+        { extern void Ogx_SetOriginalShape(int on); Ogx_SetOriginalShape(opts.widescreen != 1 ||
+                                                        (opts.res_w > 0 && opts.res_h > 0 && opts.res_w * 3 <= opts.res_h * 4)); }
         { extern void Ogx_SetScreenCuts(const int cut[3][4]); Ogx_SetScreenCuts((const int (*)[4])opts.ogx_screen); }
 #endif
         s_videoFollows = opts.widescreen == 1 && !(opts.res_w > 0 && opts.res_h > 0);

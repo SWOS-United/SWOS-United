@@ -853,6 +853,48 @@ static void shape_start(void)
         s_fill = O()->widescreen == 2 ? 2 : 1;
 }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* Original Xbox: a TV is 4:3 or 16:9 (the dashboard says which) and the match's picture is 240
+ * lines of square pixels, as wide as the shape: 320 or 426 (Ogx_View240Width). So two shapes,
+ * 4:3 and 16:9 -- [video] resolution 1440x1080 or 1920x1080, AUTO the TV's own; ORIGINAL
+ * (widescreen=false) shows as 4:3, which it is here. 4:3 is the picture's width only (the
+ * menus at once, a match from its kick-off), the menus' render as it was. */
+static int32_t ogx_shape_43(void)
+{
+    if (O()->widescreen == 0)
+        return 1;
+    if (O()->res_w > 0 && O()->res_h > 0)
+        return O()->res_w * 3 <= O()->res_h * 4;
+    {
+        extern void Ogx_DisplayAspect(int *w, int *h);
+        int aw = 16, ah = 9;
+        Ogx_DisplayAspect(&aw, &ah);
+        return aw * 3 <= ah * 4;
+    }
+}
+static void shape_show(char *o, int32_t c)
+{
+    shape_start();
+    snprintf(o, (size_t)c, "%s", ogx_shape_43() ? "4:3" : "16:9");
+}
+static void shape_change(int32_t dir)
+{
+    extern void Ogx_SetOriginalShape(int on);
+    const int32_t to43 = !ogx_shape_43();
+    (void)dir;
+    shape_start();
+    if (O()->widescreen == 0)
+        O()->widescreen = 1;
+    O()->res_w = to43 ? 1440 : 1920;
+    O()->res_h = 1080;
+    Ogx_SetOriginalShape(to43);
+    if (O()->widescreen != s_runWide)       /* (from ORIGINAL: the menus' width is the start's) */
+        later();
+    else
+        note(to43 ? "4:3, 320X240 IN A MATCH" : "16:9, THE WHOLE TV");
+    save();
+}
+#else
 static void shape_show(char *o, int32_t c)
 {
     shape_start();
@@ -900,6 +942,7 @@ static void shape_change(int32_t dir)
         note(pos > 1 ? "THE WINDOW'S SHAPE, THE PICTURE STRETCHED OVER IT" : "THE DISPLAY'S OWN SHAPE");
     save();
 }
+#endif
 
 static void fill_show(char *o, int32_t c)
 {

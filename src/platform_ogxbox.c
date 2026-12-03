@@ -967,8 +967,8 @@ int Ogx_View240Height(void)
     return lines < base240() / 2 ? base240() : lines < base240() ? lines : base240();
 }
 
-/* PICTURE SHAPE ORIGINAL ([video] widescreen=false; main.c): the picture stays 4:3 on a 16:9 TV
- * too, with a border either side. */
+/* PICTURE SHAPE 4:3 ([video] resolution 4:3, or widescreen=false; main.c, settings_menus.c): the
+ * picture stays 4:3 on a 16:9 TV too, with a border either side. */
 static int s_originalShape;
 void Ogx_SetOriginalShape(int on) { s_originalShape = on; }
 
