@@ -117,6 +117,7 @@ typedef struct {
     int                    shadow_shading;   /* 1 = shade the drop shadow, 0 = SWOS's colour 8 */
     int                    hair_shading;     /* 1 = shade hair the game leaves flat (black), 0 = as the game has it */
     int                    shade_step;       /* sixteenths between kit shades: 16, 16-N, 16-2N, 16-3N; hair too */
+    int                    crowd_kit_worn;   /* [graphics] crowd_colours: 0 original (the fans in their first kit), 1 kit_worn, 2 kit_worn_shirts (pitch.c) */
     int                    clash_kits;       /* [graphics] clash_kits: SWOS 2020's GK/REF CLASH KITS (clash_kits.c), 0 = off */
     int                    menu_background;  /* [graphics] menu_background: 0 amiga (default), 1 pc (menu_backgrounds.c) */
     int                    kit_colours;      /* [graphics] kit_colours: KIT_RULE_EXTENDED (default) or KIT_RULE_ORIGINAL (kit_variants.h) */

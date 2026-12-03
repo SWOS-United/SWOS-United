@@ -1392,6 +1392,25 @@ static void clashkits_change(int32_t dir)
     save();
 }
 
+/* CROWD COLOURS ([graphics] crowd_colours, pitch.c): ORIGINAL, each side's fans in its first kit
+ * as in both originals; KIT WORN, the same rule with the kit it plays in; KIT WORN, SHIRTS ONLY, that
+ * kit's shirt colours alone. Taken at the next match's pitch. */
+static void crowd_show(char *o, int32_t c)
+{
+    static const char *const k[] = { "ORIGINAL", "KIT WORN", "KIT WORN, SHIRTS ONLY" };
+    snprintf(o, (size_t)c, "%s", k[O()->crowd_kit_worn >= 0 && O()->crowd_kit_worn <= 2 ? O()->crowd_kit_worn : 0]);
+}
+static void crowd_change(int32_t dir)
+{
+    extern int32_t g_crowdKitWorn;
+    O()->crowd_kit_worn = step(O()->crowd_kit_worn, dir, 3);
+    g_crowdKitWorn = O()->crowd_kit_worn;
+    note(O()->crowd_kit_worn == 0 ? "THE FANS IN THEIR FIRST KIT, FROM THE NEXT MATCH"
+       : O()->crowd_kit_worn == 1 ? "THE FANS IN THE KIT WORN, FROM THE NEXT MATCH"
+                                  : "THE KIT WORN'S SHIRT COLOURS, FROM THE NEXT MATCH");
+    save();
+}
+
 static void pitchpal_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->improved_pitch_palette ? "IMPROVED" : "ORIGINAL"); }
 static void pitchpal_change(int32_t dir)
 {
@@ -1528,7 +1547,7 @@ _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a set
 static const Row k_displayRows[] = {
     { "MATCH GRAPHICS",     art_show,      art_change },
     { "PITCH PALETTE",      pitchpal_show, pitchpal_change },
-    { "KIT COLOURS",        kitcols_show,  kitcols_change },    /* (RULES' too: which kits clash) */
+    { "CROWD COLOURS",      crowd_show,    crowd_change },      /* (KIT COLOURS is RULES': which kits clash) */
     { "GK/REF CLASH KITS",  clashkits_show, clashkits_change },
     { "SCOREBOARD",         board_show,    board_change },
     { "RESULT BAND",        resband_show,  resband_change },
@@ -1549,7 +1568,7 @@ static const Row k_rulesRows[] = {
     { "POINTS FOR A WIN",        points_show,   points_change },
     { "SUBSTITUTES",             subs_show,     subs_change },
 #endif
-    { "KIT COLOURS",             kitcols_show,  kitcols_change },   /* (which kits clash: online, both players'; DISPLAY's too) */
+    { "KIT COLOURS",             kitcols_show,  kitcols_change },   /* (which kits clash: online, both players') */
 #if SWOS_TWEAK_FIXES
     { "LEAGUE CRASH FIXES",      lfix_show,     lfix_change },
 #endif
