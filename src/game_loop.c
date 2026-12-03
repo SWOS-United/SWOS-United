@@ -316,8 +316,10 @@ MainKeysCheck(uint16_t key)
          * rig only takes that from it: the replay itself is not part of the match. */
         if (_gGameplayStyle == GAMEPLAY_XBLA) {
             _xblaView[5] = 2;
+#ifdef SWOS_SDL_BUILD
             if (ReplayTest_Armed())
                 return;
+#endif
         }
         _instantReplayFlag = 1;
         if (_replayState != 0)
