@@ -17,6 +17,9 @@
  * which every mod that is on is told of every match.
  */
 #include "team_colors.h"
+#ifdef SWOS_SDL_BUILD
+#include "uniform.h"        /* Uniform_Choose: a challenge's kits */
+#endif
 #include "mod_api.h"
 
 #include "game_types.h"
@@ -130,11 +133,34 @@ static int16_t clock_minute(void)
     return (int16_t)(t[1] * 100 + t[2] * 10 + t[3]);
 }
 
+/* The players' statuses a setup gives, on the match's copies of the teams, as SWOS 2020's
+ * scenarios do (updateCardsInjuriesAndEtc, after InitTeams): a sent-off man's cardsInjuries 1 -- his
+ * red card on the squad screens -- and an injured man's his level << 5. */
+static void give_statuses(const ModMatchSetup *setup)
+{
+    for (int32_t t = 0; t < 2; t++) {
+        for (int32_t p = 0; p < 16; p++) {
+            const int32_t shirt = _selectedTeams[t].players[p].shirtNumber;
+            if (shirt > 0 && shirt < 32 && (setup->sentOff[t] >> shirt & 1))
+                _selectedTeams[t].players[p].cardsInjuries = 1;
+        }
+        for (int32_t k = 0; k < 8; k++) {
+            const uint8_t shirt = setup->injured[t][k].shirt, level = setup->injured[t][k].level;
+            if (!shirt || !level)
+                continue;
+            for (int32_t p = 0; p < 16; p++)
+                if (_selectedTeams[t].players[p].shirtNumber == shirt)
+                    _selectedTeams[t].players[p].cardsInjuries = (uint8_t)((level > 7 ? 7 : level) << 5);
+        }
+    }
+}
+
 int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchResult *result)
 {
     if (s_mm.active || !setup)
         return -1;
     memset(&s_mm, 0, sizeof s_mm);
+    s_frames = 0;                           /* (a match left before kick-off, on its team screen, has played none) */
     snprintf(s_mm.slug, sizeof s_mm.slug, "%s", slug ? slug : "");
     s_mm.setup = *setup;
     if (setup->name) {
@@ -160,7 +186,6 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
         for (int32_t t = 0; t < 2; t++) {
             const uint8_t controls = setup->side[t] == MODSIDE_CPU ? TEAM_COMPUTER : TEAM_PLAYER_COACH;
             if (setup->teamData[t]) {       /* (a team given whole: a scenario's, from its own file) */
-    s_frames = 0;                           /* (a match left before kick-off, on its team screen, has played none) */
                 memcpy(&_selectedTeams[t], setup->teamData[t], sizeof(TeamFileEx));
                 _selectedTeams[t].team.teamControls = controls;
             } else if (load_team(setup->team[t], t, controls) != 0) {
@@ -168,16 +193,6 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
             }
         }
         _numSelectedTeams = 2;
-        for (int32_t t = 0; t < 2; t++)     /* (the injured, on the match's copies: SWOS 2020's
-                                             *  scenarios, cardsInjuries = level << 5) */
-            for (int32_t k = 0; k < 8; k++) {
-                const uint8_t shirt = setup->injured[t][k].shirt, level = setup->injured[t][k].level;
-                if (!shirt || !level)
-                    continue;
-                for (int32_t p = 0; p < 16; p++)
-                    if (_selectedTeams[t].players[p].shirtNumber == shirt)
-                        _selectedTeams[t].players[p].cardsInjuries = (uint8_t)((level > 7 ? 7 : level) << 5);
-            }
 #ifdef SWOS_SDL_BUILD
         if (getenv("SWOS_MOD_MATCH_TEAMS")) {   /* (the test: would the online rule take them?) */
             extern int32_t CustomTeam_Allowed(const TeamFileEx *team);
@@ -207,6 +222,7 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
     if (setup->noCards)
         _cardsDisallowed[0] = 1;
     InitTeams();
+    give_statuses(setup);                   /* (a setup with no cards or injuries changes nothing; after it: InitTeams clears every player's status) */
     s_mm.active = 1;
     InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
     s_mm.active = 0;
@@ -422,6 +438,22 @@ int32_t ModApi_TeamKit(uint16_t teamId, uint8_t kit[5])
     kit[2] = t->prBasicColor;
     kit[3] = t->prShortsColor;
     kit[4] = t->prSocksColor;
+    return 1;
+}
+
+int32_t ModApi_TeamRecord(uint16_t teamId, TeamFileEx *out)
+{
+#ifdef SWOS_SDL_BUILD
+    const TeamDbEntry *e = TeamDb_Team(teamId >> 8, teamId & 0xFF);
+    if (!e)
+        return 0;
+    *out = e->team;
+#else
+    const TeamFileEx *f = file_team(teamId);
+    if (!f)
+        return 0;
+    *out = *f;
+#endif
     return 1;
 }
 
@@ -677,6 +709,21 @@ void ModMatch_TieRules(void)
 {
     if (!s_mm.active)
         return;
+#ifdef SWOS_SDL_BUILD
+    /* The kits a setup names (SWOS 2020's challenge UNIFORMS), as the UNIFORM screen's choice: a side
+     * that chose on the PLAY MATCH screen keeps its own. This runs just before the sides are dressed. */
+    for (int32_t t = 0; t < 2; t++)
+        if (s_mm.setup.kitSet >> t & 1) {
+            KitLook look;
+            look.type = s_mm.setup.kit[t][0] & 3;
+            look.stripes = s_mm.setup.kit[t][1];
+            look.basic = s_mm.setup.kit[t][2];
+            look.shorts = s_mm.setup.kit[t][3];
+            look.socks = s_mm.setup.kit[t][4];
+            if (!Uniform_Chosen(&_selectedTeams[t].team, NULL))
+                Uniform_Choose(&_selectedTeams[t].team, &look);
+        }
+#endif
     _extraTimeState = s_mm.setup.extraTime ? 1 : 0;
     _penaltiesState = (s_mm.setup.penalties || s_mm.setup.shootoutOnly) ? 1 : 0;
     if (s_mm.setup.secondLeg) {             /* (UpdateTime's aggregate and away goals) */

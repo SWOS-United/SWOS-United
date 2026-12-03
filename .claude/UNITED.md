@@ -102,7 +102,7 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   CHALLENGES): CREATE (SWOS 2020's NEW / LOAD and its design screen -- teams, nickname, score,
   minute, second leg, ET / pens / a shoot-out alone, subs, attack direction, pitch, the starting
   team and event, win condition, difficulty; TEST plays it once, SAVE keeps it as one of the
-  player's own through the challenges service's save, DELETE; no uniforms, cards / injuries or
+  player's own through the challenges service's save, DELETE; UNIFORMS and SET CARDS AND INJURIES (SWOS 2020's screens; the sent off, injured and kits are saved with the challenge); no
   pitch set yet; `SWOS_EDIT_TEST=show|save` checks it), SHARE (SWOS 2020's, since 2026-11-27: the player's own scenarios, each ON or OFF the site -- a
   click on SHARED uploads it as a `.SCN` (`UnitedScn_Export`: challenge.ini and the two teams'
   records, a stored 7z) to `challenges/custom/upload_scn.php` with its texts
