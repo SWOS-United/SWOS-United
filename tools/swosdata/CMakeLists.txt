@@ -174,7 +174,7 @@ if(SD_WITH_APP)
       set(SD_RES_FILES
           setup/glyphs.txt setup/LOADER1_AGA.bmp setup/MENUS2_AGA.bmp
           setup/CJCTEAM1_CELEB.bmp setup/CJCTEAM2_CELEB.bmp setup/CJCTEAM3_CELEB.bmp
-          setup/whdload/OpenSWOS.info setup/whdload/OpenSWOSAGA-NE.info
+          setup/whdload/SWOSUnited.info setup/whdload/SWOSUnitedAGA-NE.info
           data/credits_icons.bmp)
       foreach(f ${SD_RES_FILES})
         get_filename_component(d "${f}" DIRECTORY)

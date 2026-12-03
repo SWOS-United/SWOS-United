@@ -311,7 +311,7 @@ beside it.
 | `dist/portmaster/swos.zip` | 5 MB | the PortMaster port (its own folder: on a Windows drive `dist/swos.zip` is `dist/SWOS.zip`, which overwrote it until 2026-11-04 -- every packer now checks it holds the launcher) (target `portmaster`: `scripts/build_portmaster.sh --no-build` on the drop's `bin/SWOS.aarch64`); also `portmaster/swos.zip` in SWOS-portable.zip, OpenSWOS-Setup.zip, SWOS-Setup.exe and SWOS-macOS-app.zip (sent to the Mac by `build_macos.sh`, so build the port first), where the setup's Handheld screen finds it to put on the card; itch.io channel `portmaster` |
 | `dist/OpenSWOS-macOS.dmg`, `dist/SWOS-macOS*.zip` | 50 / 48 / 8 MB | from `scripts/build_macos.sh` — see below |
 | (in the above) | | **SWOS United's DLC Manager** (`tools/dlc-manager`, a submodule; target `dlc-manager`, `scripts/build_dlc_manager.sh`): `swos-dlc-manager.x86_64` + `lib/x86_64/libslint_cpp.so` (DT_RPATH like the game, sharing its libSDL2/libdecor; no SDL2_mixer) and `swos-dlc-manager.exe` (one static MSVC .exe: vcpkg x64-windows-static + the setup's static Slint; `VCPKG_ROOT`) in SWOS-portable.zip, the .exe and a Start-menu shortcut in SWOS-Setup.exe, `SWOS United DLC Manager.app` (arm64, Homebrew dylibs bundled) in SWOS-macOS-app.zip, `SWOS-DLC` + `.info` in SWOS-Amiga.zip's drawer (Roadshow SDK, `ROADSHOW_SDK`; NOT in the WHDLoad package: it needs the OS, and its PROGDIR: paths are the drawer's). A missing toolchain SKIPs that platform |
-| `dist/OpenSWOS-Setup.zip` | ~30 MB | the data setup ALONE for Windows, macOS and Linux (`scripts/build_setup_zip.sh`, after `build_macos.sh`, which brings back the Mac's part): how an Amiga player gets it -- the setup cannot run on the Amiga, it fills the drawer on a PC or Mac. Its programs find `setup/` and `data/` in the folder ABOVE them. The Mac window is UNIVERSAL like the game: a static Slint built for both slices by `tools/swosdata/build_slint_macos.sh` (once per Mac; the published Slint SDK is arm64-only) |
+| `dist/SWOS-United-Setup.zip` (`<project>-Setup.zip`) | ~30 MB | the data setup ALONE for Windows, macOS and Linux (`scripts/build_setup_zip.sh`, after `build_macos.sh`, which brings back the Mac's part): how an Amiga player gets it -- the setup cannot run on the Amiga, it fills the drawer on a PC or Mac. Its programs find `setup/` and `data/` in the folder ABOVE them. The Mac window is UNIVERSAL like the game: a static Slint built for both slices by `tools/swosdata/build_slint_macos.sh` (once per Mac; the published Slint SDK is arm64-only) |
 
 The full dist keeps everything at the zip root because the SDL binary chdir's to
 its own directory. Its data list mirrors what `make macos-app` bundles (the
@@ -411,8 +411,8 @@ the top, where a dropped-in `s/` would replace the drive's own startup-sequence.
 different: it mounts `bin/` as **DH1:** and `cd`s in, so the same relative paths resolve without
 booting from it.)
 
-**WHDLoad: our own Slave, no Kickstart** (`asm/whdload/OpenSWOS.slave.s`, built by
-`Makefile.amiga` beside SWOS2 as `bin/OpenSWOS.slave`, shipped inside SWOS-Amiga.zip's drawer).
+**WHDLoad: our own Slave, no Kickstart** (`asm/whdload/SWOSUnited.slave.s`, built by
+`Makefile.amiga` beside SWOS2 as `bin/SWOSUnited.slave`, shipped inside SWOS-Amiga.zip's drawer).
 It does what dos.LoadSeg does from Workbench -- `resload_Relocate` SWOS2 into ExpMem, its chip
 hunk into BaseMem at $1000 (8-aligned) -- turns the caches on for ExpMem (WHDLoad's default leaves
 them off on a 68020 without an MMU), fills in `whd_hook` ("OSWSWHDL", in SWOS2's data: resload
@@ -423,10 +423,10 @@ changes. Its BaseMem/ExpMem come from SWOS2's hunk header at build time
 (`scripts/amiga/whdload_sizes.py`), so a slave only goes with the SWOS2 it was built with.
 `asm/whdload/whdload_api.i` is our own: WHDLoad's include files are All Rights Reserved, so only
 the interface numbers are written there, never copied. The setup's WHDLoad package
-(`SwosData_MakeWhdload`) is `OpenSWOSAGA-NE/` with the Slave, its icon and `data/` (SWOS2 + the
+(`SwosData_MakeWhdload`) is `SWOSUnitedAGA-NE/` with the Slave, its icon and `data/` (SWOS2 + the
 trees); the icons are ours (`scripts/amiga/make_whdload_icons.py` -> `bin/setup/whdload/`).
 Test it in the harness with `TRIGGER=":WHDLoad"` and a boot volume whose startup-sequence runs
-`WHDLoad SLAVE=OpenSWOS.slave` -- the harness starts PAUSED at the trigger: send `print 1`,
+`WHDLoad SLAVE=SWOSUnited.slave` -- the harness starts PAUSED at the trigger: send `print 1`,
 then `continue`.
 
 The **Windows installer** is the fourth artifact, built last because it is the

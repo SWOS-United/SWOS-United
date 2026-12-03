@@ -1304,7 +1304,7 @@ struct App {
       if (!dir.empty()) drawerTo = dir;
     } else {
       const std::string file =
-          PickSaveFile("LhA archive", "lha", sd::ParentDir(whdloadTo), "OpenSWOSAGA-WHDL.lha");
+          PickSaveFile("LhA archive", "lha", sd::ParentDir(whdloadTo), "SWOSUnitedAGA-WHDL.lha");
       if (!file.empty()) whdloadTo = file;
     }
     AmigaKindChanged();
@@ -1396,7 +1396,7 @@ struct App {
         if (rc == 0)
           w().set_amiga_status(Str(kindDrawer
               ? Tf("Done: the SWOS drawer is in {0}. Copy it, with SWOS.info, to your Amiga and double-click SWOS.", Shown(dest))
-              : Tf("Done: {0}. Unpack it on your Amiga (lha x OpenSWOSAGA-WHDL.lha), open the OpenSWOSAGA-NE drawer and double-click OpenSWOS.", Shown(dest))));
+              : Tf("Done: {0}. Unpack it on your Amiga (lha x SWOSUnitedAGA-WHDL.lha), open the SWOSUnitedAGA-NE drawer and double-click SWOSUnited.", Shown(dest))));
         else {
           w().set_amiga_status(Str(Tf("Failed: {0}", msg)));
           FileLog("amiga failed: " + msg);
@@ -3334,8 +3334,8 @@ int main(int argc, char** argv) {
   // copies them to the Amiga from there.
   const std::string dl = !app.watchDir.empty() ? app.watchDir : sd::DownloadsDir();
   const std::string base = !dl.empty() ? dl : app.exeDir;
-  app.drawerTo = !drawerArg.empty() ? drawerArg : Join(base, "OpenSWOS-Amiga");
-  app.whdloadTo = !whdloadArg.empty() ? whdloadArg : Join(base, "OpenSWOSAGA-WHDL.lha");
+  app.drawerTo = !drawerArg.empty() ? drawerArg : Join(base, "SWOS-United-Amiga");
+  app.whdloadTo = !whdloadArg.empty() ? whdloadArg : Join(base, "SWOSUnitedAGA-WHDL.lha");
 
   // setup.log, beside the assets folder the game reads, before anything touches Slint:
   // if the window cannot open, what Slint says about it lands here (sd::OpenLog).

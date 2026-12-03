@@ -370,8 +370,8 @@ msgid "A drawer to copy to your Amiga's hard drive, or to use as a folder in Win
 msgstr "Un cajón para copiar al disco duro de tu Amiga, o para usar como carpeta en WinUAE o FS-UAE. Haz doble clic en SWOS para jugar."
 
 #: app/ui/app.slint:1122 app/ui/app.slint:1514
-msgid "OpenSWOSAGA-WHDL.lha, to unpack on an Amiga with WHDLoad installed. No Kickstart image needed."
-msgstr "OpenSWOSAGA-WHDL.lha, para descomprimir en un Amiga con WHDLoad instalado. No hace falta ninguna imagen de Kickstart."
+msgid "SWOSUnitedAGA-WHDL.lha, to unpack on an Amiga with WHDLoad installed. No Kickstart image needed."
+msgstr "SWOSUnitedAGA-WHDL.lha, para descomprimir en un Amiga con WHDLoad instalado. No hace falta ninguna imagen de Kickstart."
 
 #: app/ui/app.slint:1137 app/ui/app.slint:1441 app/ui/app.slint:1522
 msgid "Into"
@@ -837,8 +837,8 @@ msgid "Done: the SWOS drawer is in {0}. Copy it, with SWOS.info, to your Amiga a
 msgstr "Hecho: el cajón de SWOS está en {0}. Cópialo, con SWOS.info, a tu Amiga y haz doble clic en SWOS."
 
 #: app/main.cpp:1108
-msgid "Done: {0}. Unpack it on your Amiga (lha x OpenSWOSAGA-WHDL.lha), open the OpenSWOSAGA-NE drawer and double-click OpenSWOS."
-msgstr "Hecho: {0}. Descomprímelo en tu Amiga (lha x OpenSWOSAGA-WHDL.lha), abre el cajón OpenSWOSAGA-NE y haz doble clic en OpenSWOS."
+msgid "Done: {0}. Unpack it on your Amiga (lha x SWOSUnitedAGA-WHDL.lha), open the SWOSUnitedAGA-NE drawer and double-click SWOSUnited."
+msgstr "Hecho: {0}. Descomprímelo en tu Amiga (lha x SWOSUnitedAGA-WHDL.lha), abre el cajón SWOSUnitedAGA-NE y haz doble clic en SWOSUnited."
 
 #: app/main.cpp:1285
 msgid "this computer"

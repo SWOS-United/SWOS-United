@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build_setup_zip.sh — dist/OpenSWOS-Setup.zip: OpenSWOS Setup for every desktop.
+# build_setup_zip.sh — dist/<project>-Setup.zip (SWOS-United-Setup.zip): the project's Setup for every desktop.
 #
 #   scripts/build_setup_zip.sh
 #
@@ -8,7 +8,7 @@
 # the computer they run the setup on -- the Amiga above all: the setup cannot run
 # there, so it fills the SWOS drawer on a PC or Mac. One download for any of them:
 #
-#   OpenSWOS-Setup/
+#   <project>-Setup/
 #     ReadMe.txt              packaging/setup/ReadMe.txt
 #     mods/                   the game's own mods (bin/mods): listed by the setup's Mods screen,
 #                             and the Amiga's copied into a drawer or WHDLoad package
@@ -24,7 +24,7 @@
 #
 # A PACKAGING step like build_installer.sh, run after build_dist.sh and
 # build_macos.sh: the Mac's part comes from build_macos.sh
-# (dist/OpenSWOS-Setup-macOS.zip) and must be the same commit as this tree. The
+# (dist/<project>-Setup-macOS.zip) and must be the same commit as this tree. The
 # Windows setup is (re)built here through build.bat, the Linux one with build.sh
 # (in a Linux build tree, $SETUP_LINUX_BUILD, default ~/build/openswos-setup).
 #
@@ -32,9 +32,13 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-OUT=dist/OpenSWOS-Setup.zip
-MAC_PART=dist/OpenSWOS-Setup-macOS.zip
-MAC_COMMIT=dist/OpenSWOS-Setup-macOS.commit
+# Named after the project (include/project_identity.h): SWOS United's is SWOS-United-Setup.zip.
+PNAME="$(sed -n 's/^#define PROJECT_NAME  *"\([^"]*\)".*/\1/p' include/project_identity.h | head -1)"
+[ -n "$PNAME" ] || { echo "!! cannot read PROJECT_NAME from include/project_identity.h"; exit 1; }
+PFILE="${PNAME// /-}"
+OUT="dist/$PFILE-Setup.zip"
+MAC_PART="dist/$PFILE-Setup-macOS.zip"
+MAC_COMMIT="dist/$PFILE-Setup-macOS.commit"
 SD=tools/swosdata
 WIN_BIN="$SD/build_win_static/bin/Release"
 LINUX_BUILD="${SETUP_LINUX_BUILD:-$HOME/build/openswos-setup}"
@@ -107,11 +111,10 @@ cp bin/data/credits_icons.bmp "$STAGE/data/" &&
 echo "== packing $OUT"
 mkdir -p dist
 rm -f "$OUT"
-python3 - "$STAGE" "$MAC_PART" "$OUT.tmp" "$PROG" <<'PY' || { rm -f "$OUT.tmp"; fail "packing failed"; }
+python3 - "$STAGE" "$MAC_PART" "$OUT.tmp" "$PROG" "$PFILE-Setup" <<'PY' || { rm -f "$OUT.tmp"; fail "packing failed"; }
 import os, stat, sys, zipfile
 
-stage, mac_part, out, prog = sys.argv[1:]
-TOP = "OpenSWOS-Setup"
+stage, mac_part, out, prog, TOP = sys.argv[1:]
 EXEC = {prog, "swosdata", "libslint_cpp.so"}
 
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
