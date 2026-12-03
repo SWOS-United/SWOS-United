@@ -100,7 +100,8 @@ length a **setting** (default 20; allow e.g. 35).
 > after 96/97 and a season, a season after another and after Europe 1984-85. Both open the career screen; CLASSIC CAREER's has **SEASON START**
 > under CAREER YEARS (entries 14 / 15 of `careerMenu`, appended; hidden on the Amiga and in another
 > world): 1996/97 (96/97's own data), then every season of SWOS 2020's team database DLC but the
-> special editions -- 1990/91 to 2024/25, `YYYY/YY`, the Amiga's releases `YYYY/YY vX.Y`, a season's
+> special editions -- 1990/91 to 2024/25, and 2025/26 (SWOS 2020's DATA.7z, not on its server: converted with
+> `dlc2020_to_mods.py --local-teamdb`, its DATA.txt as readme.txt, 2026-12-02) -- `YYYY/YY`, the Amiga's releases `YYYY/YY vX.Y`, a season's
 > other databases by a word (1996/97 REVISED, 2019/20 WINTER, 1995/96 EURO 96 ...). **INFO** right of
 > it (entry 16, wide coordinates) shows the chosen season's `readme.txt` -- its authors' notes from the
 > DLC; 96/97's own is `seasons/ORIGINAL-9697.TXT`; a season without one (SWOS 2020's own) its
