@@ -599,16 +599,21 @@ if wanted setup; then
     banner "setup -> $SETUP_CLI + $SETUP_EXE"
     SETUP_RC=0
     make -C tools/swosdata -j"$JOBS" >/dev/null || SETUP_RC=1
-    # (the Linux window: a NOTE, not a failure, without cmake or Slint's libraries -- the zip then
-    #  carries the command line alone, as before)
+    # The Linux window: a FAILURE when it does not build (SWOS United, 2026-12-03). It was a NOTE,
+    # and a drop went out whose SWOS-portable.zip had no swosunited-setup: on a fresh Linux install
+    # the game, finding no data, had no setup to start (tester report). Without cmake it is a SKIP.
     # SETUP_LINUX_OK: the window was built NOW -- an older build's binary left in $SETUP_LINUX_BUILD
     # is never packed (it would be another commit's setup).
-    SETUP_LINUX_OK=0
+    SETUP_LINUX_OK=0; SETUP_LINUX_FAIL=0
+    SETUP_LINUX_LOG="dist/.setup-linux-build.log"
     if [ "$SETUP_RC" = 0 ] && command -v cmake >/dev/null 2>&1; then
-        if BUILD_DIR="$SETUP_LINUX_BUILD" tools/swosdata/build.sh >/dev/null 2>&1; then
+        mkdir -p dist
+        if BUILD_DIR="$SETUP_LINUX_BUILD" tools/swosdata/build.sh >"$SETUP_LINUX_LOG" 2>&1; then
             SETUP_LINUX_OK=1
         else
-            echo "-- NOTE: the Linux setup window did not build (tools/swosdata/build.sh in $SETUP_LINUX_BUILD): not packed"
+            echo "-- FAIL: the Linux setup window did not build (tools/swosdata/build.sh in $SETUP_LINUX_BUILD; log $SETUP_LINUX_LOG):"
+            tail -15 "$SETUP_LINUX_LOG" | sed 's/^/   /'
+            SETUP_LINUX_FAIL=1
         fi
     fi
     WINSD="$(wslpath -w "$ROOT/tools/swosdata" 2>/dev/null || echo "")"
@@ -617,11 +622,14 @@ if wanted setup; then
     else
         [ "$SETUP_RC" = 0 ] && SETUP_RC=3
     fi
+    # (the Windows window is still built when the Linux one failed; the target FAILs either way)
+    if [ "$SETUP_LINUX_FAIL" = 1 ] && { [ "$SETUP_RC" = 0 ] || [ "$SETUP_RC" = 3 ]; }; then SETUP_RC=4; fi
     case $SETUP_RC in
         0) record setup "OK"; echo "-- OK: setup" ;;
         1) record setup "FAIL"; echo "-- FAIL: setup (the command line)" ;;
         2) record setup "FAIL"; echo "-- FAIL: setup ($(basename "$SETUP_EXE"); run tools/swosdata/build.bat static)" ;;
         3) record setup "SKIP (no Windows side for $(basename "$SETUP_EXE"))" ;;
+        4) record setup "FAIL"; echo "-- FAIL: setup (the Linux window; see $SETUP_LINUX_LOG)" ;;
     esac
 fi
 
