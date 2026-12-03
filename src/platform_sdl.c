@@ -3974,8 +3974,8 @@ static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, int32_t 
         a = a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     }
     /* (ex, ey: how far a replay's smoothed camera is from the one the frame is drawn at) */
-    *sx = (float)((double)(((uint32_t)(cx - ex) & 0xFFFFu) + ex) / 65536.0 - (1.0 - a) * dx);
-    *sy = (float)((double)(((uint32_t)(cy - ey) & 0xFFFFu) + ey) / 65536.0 - (1.0 - a) * dy);
+    *sx = (float)(((double)((uint32_t)(cx - ex) & 0xFFFFu) + (double)ex) / 65536.0 - (1.0 - a) * dx);
+    *sy = (float)(((double)((uint32_t)(cy - ey) & 0xFFFFu) + (double)ey) / 65536.0 - (1.0 - a) * dy);  /* (signed: ex can be < 0) */
     return 1;
 }
 
