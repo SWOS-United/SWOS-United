@@ -1392,12 +1392,12 @@ static void clashkits_change(int32_t dir)
     save();
 }
 
-/* CROWD COLOURS ([graphics] crowd_colours, pitch.c): ORIGINAL, each side's fans in its first kit
+/* CROWD COLOURS ([graphics] crowd_colours, pitch.c): HOME KITS (ORIGINAL), each side's fans in its first kit
  * as in both originals; KIT WORN, the same rule with the kit it plays in; KIT WORN, SHIRTS ONLY, that
  * kit's shirt colours alone. Taken at the next match's pitch. */
 static void crowd_show(char *o, int32_t c)
 {
-    static const char *const k[] = { "ORIGINAL", "KIT WORN", "KIT WORN, SHIRTS ONLY" };
+    static const char *const k[] = { "HOME KITS (ORIGINAL)", "KIT WORN", "KIT WORN, SHIRTS ONLY" };
     snprintf(o, (size_t)c, "%s", k[O()->crowd_kit_worn >= 0 && O()->crowd_kit_worn <= 2 ? O()->crowd_kit_worn : 0]);
 }
 static void crowd_change(int32_t dir)

@@ -1016,7 +1016,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; original (the default): as the Amiga and PC games, each side's fans in its first kit whatever\n"
         "; it plays in, a plain shirt's fans partly in its shorts' colour; kit_worn: the same rule with the\n"
         "; kit the side wears; kit_worn_shirts: the kit worn, its shirt's colours only. Only how it looks\n"
-        "; (APPEARANCE OPTIONS: CROWD COLOURS).",
+        "; (APPEARANCE OPTIONS: CROWD COLOURS, original there HOME KITS (ORIGINAL)).",
         opts->crowd_kit_worn == 2 ? "kit_worn_shirts" : opts->crowd_kit_worn ? "kit_worn" : "original" };
     SETTING(n) = (IniEntry){ "graphics", "menu_background",
         "; menu_background: amiga | pc -- SWOS United's own picture behind the menus: amiga black and\n"
