@@ -4294,6 +4294,13 @@ static void ogx_tr(char c)
  * above the game: stuck in a wait, nothing else ran -- the log too just stopped. */
 volatile const char *g_ogxSmoothStage = "not started";
 volatile long        g_ogxSmoothBeat;
+volatile long        g_ogxSmoothSleepMs;  /* (the sleep it is in, for the watchdog) */
+/* The clock (rdtsc) seen going back between two blanks, or a sleep that would have run past the
+ * next blank: neither can happen with a clock that only goes forward -- counted, the last one's
+ * values kept, logged by the game's thread (ogx_smooth_stats). A freeze (2026-12-04): the thread
+ * and the game both stopped in their sleeps, the blanks going on. */
+static volatile long   s_clkBack, s_clkLong;
+static volatile Uint64 s_clkWas, s_clkNow, s_clkDecide;
 
 static int SDLCALL ogx_smooth_thread_fn(void *unused)
 {
@@ -4317,6 +4324,14 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         g_ogxSmoothBeat++;
         g_ogxSmoothStage = "after the blank";
         const Uint64 t = SDL_GetPerformanceCounter();
+        {
+            static Uint64 tLast;
+            if (tLast && t < tLast) {
+                s_clkWas = tLast; s_clkNow = t;
+                s_clkBack++;
+            }
+            tLast = t;
+        }
         const unsigned long m = Ogx_VblCounter();
         s_vbl_seq++;
         __asm__ volatile("" ::: "memory");
@@ -4344,8 +4359,14 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         const Uint64 decide = next - s_lead - ms;   /* (the sleep wakes up to a tick late) */
         Uint64 now = SDL_GetPerformanceCounter();
         g_ogxSmoothStage = "sleeping to its moment";
-        if (decide > now)
+        if (decide > now && decide - now > s_vbl_period) {     /* (never past the next blank) */
+            s_clkNow = now; s_clkDecide = decide; s_clkWas = t;
+            s_clkLong++;
+        } else if (decide > now) {
+            g_ogxSmoothSleepMs = (long)((decide - now) / ms);
             Ogx_SleepMs((int)((decide - now) / ms));
+            g_ogxSmoothSleepMs = 0;
+        }
         g_ogxSmoothStage = "making the picture";
         now = SDL_GetPerformanceCounter();
         if (now + s_lead * 3 / 4 > next) {
@@ -4427,6 +4448,14 @@ static void ogx_smooth_stats(int frames)
         fprintf(stderr, "[ogxbox] smooth frame: mode %d, camera %s (%d,%d px), %d figures (%d moving), its way %d us%s\n",
                 sn->mode, sn->motion ? "moving" : "still", (int)((sn->cx - sn->px) / 65536), (int)((sn->cy - sn->py) / 65536),
                 sn->nfig, moving, (int)(sn->dur * 1000000 / s_perf_freq), _playHighlightFlag || _replayState ? "; a replay" : "");
+    }
+    if (s_clkBack || s_clkLong) {
+        fprintf(stderr, "[ogxbox] clock: %ld times back between two blanks, %ld sleeps past the next blank not slept "
+                        "(the last: t %08lx%08lx, now %08lx%08lx, until %08lx%08lx; a blank %lu ticks)\n",
+                (long)s_clkBack, (long)s_clkLong, (unsigned long)(s_clkWas >> 32), (unsigned long)s_clkWas,
+                (unsigned long)(s_clkNow >> 32), (unsigned long)s_clkNow, (unsigned long)(s_clkDecide >> 32),
+                (unsigned long)s_clkDecide, (unsigned long)s_vbl_period);
+        s_clkBack = s_clkLong = 0;
     }
     if (s_bigShift) {
         fprintf(stderr, "[ogxbox] smooth: %d pictures moved further than 6 px (the last by %d,%d, 1/16 px)\n",
@@ -5274,6 +5303,16 @@ int Platform_Present(void)
          * rest, and run what is left back to back. */
         s_next_frame_perf = now - (Uint64)(frame_perf * (s_catchup_frames - 1));
     } else {
+        /* A deadline further ahead than two frames: the clock went back (it is never set so far
+         * ahead) -- the sleep and the spin below would have waited for as long as it jumped
+         * (the original Xbox, 2026-12-04: the game stopped in them). Taken from now, and said. */
+        if ((Sint64)(s_next_frame_perf - now) > 2 * frame_perf) {
+            static int told;
+            if (told++ < 20)
+                fprintf(stderr, "[timing] the frame's deadline %lld ms ahead (the clock went back?): taken from now\n",
+                        (long long)((Sint64)(s_next_frame_perf - now) * 1000 / (Sint64)s_perf_freq));
+            s_next_frame_perf = now + (Uint64)frame_perf;
+        }
         /* Sleep almost-to-deadline, leaving a 2 ms margin for the spin. */
         const Uint64 spin_margin = (Uint64)((double)s_perf_freq * 0.002);
         if (s_next_frame_perf > now + spin_margin) {

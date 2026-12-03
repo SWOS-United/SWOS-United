@@ -717,6 +717,7 @@ extern volatile const char *g_ogxPresentStage;
 extern volatile LONG        g_ogxPresents;
 extern volatile const char *g_ogxSmoothStage;
 extern volatile long        g_ogxSmoothBeat;
+extern volatile long        g_ogxSmoothSleepMs;
 int Ogx_GpuBusy(void);
 int Ogx_HangState(char *buf, int size);
 uint32_t Platform_FrameSerial(void);
@@ -735,16 +736,16 @@ static void hang_report(const char *what, int secs)
     char buf[640], st[320];
     Ogx_HangState(st, sizeof st);
     int n = snprintf(buf, sizeof buf,
-                     "[ogxbox-watchdog] %s for %d s: presenter at \"%s\", %ld presents; smooth thread at \"%s\", "
-                     "%ld blanks; the game's frame %lu; %s\n",
+                     "[ogxbox-watchdog] %s for %d s: presenter at \"%s\", %ld presents; smooth thread at \"%s\" "
+                     "(a sleep of %ld ms), %ld blanks; the game's frame %lu; %s\n",
                      what, secs, (const char *)g_ogxPresentStage, (long)g_ogxPresents, (const char *)g_ogxSmoothStage,
-                     (long)g_ogxSmoothBeat, (unsigned long)Platform_FrameSerial(), st);
+                     (long)g_ogxSmoothSleepMs, (long)g_ogxSmoothBeat, (unsigned long)Platform_FrameSerial(), st);
     if (n < 0)
         return;
     if (n >= (int)sizeof buf)
         n = (int)sizeof buf - 1;
     if (file == INVALID_HANDLE_VALUE)
-        file = CreateFileA("SWOS_hang.log", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS,
+        file = CreateFileA("D:\\SWOS_hang.log",       /* (D: the XBE's folder; a bare name opened nothing) */ GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, NULL);
     if (file != INVALID_HANDLE_VALUE) {
         IO_STATUS_BLOCK io;
