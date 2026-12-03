@@ -166,6 +166,8 @@ void FrontEndPreLoopSetup(void)
     DataJson_LoadCareerParams();
     extern void DataJson_LoadNationalTeams(void);
     DataJson_LoadNationalTeams();       /* (a mod's national teams: include/national_teams.h) */
+    extern void DataJson_LoadNationalRanking(void);
+    DataJson_LoadNationalRanking();     /* (World 2026-27's national ranking: nat_rank.c) */
     extern void WorldNationals_Install(void);
     WorldNationals_Install();           /* (a classic world's national competitions, over the JSON's) */
     extern void TeamDb_Apply(void);
@@ -206,6 +208,11 @@ void FrontEndPreLoopSetup(void)
 #endif
     World_SnapshotWorld();              /* (the world's, as every install of the start left them) */
 #ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_TEST_PRESETS")) {      /* (every country's preset: its clubs; preset_worlds.c) */
+        extern void PresetWorlds_SelfTest(void);
+        PresetWorlds_SelfTest();
+        exit(0);
+    }
     if (getenv("SWOS_TEST_CUP_ENTRY")) {    /* (each world cup's divisions: world_cups.c) */
         extern void WorldCups_EntryReport(void);
         WorldCups_EntryReport();

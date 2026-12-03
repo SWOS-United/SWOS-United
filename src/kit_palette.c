@@ -127,19 +127,30 @@ int32_t KitPalette_RemapPitch(uint8_t *pixels, uint32_t count)
     return moved;
 }
 
-/* ---- against the grass: a variant too like this match's pitch is drawn a little lighter or darker ----
- * The three grass entries as the pitch condition set them (ApplyPitchPaletteAndFactors). A variant
- * closer to any than GRASS_APART (CIEDE2000) is drawn a little lighter or darker than its
- * own lightness -- just enough: the smallest step lighter or darker (on the Amiga's 16 levels)
- * that takes it apart, whichever changes it less. Drawing only, and only the variants' own
- * entries: smaragd on a wet pitch, olive on a soft or hard one. */
-#define GRASS_APART 10.0
+/* ---- against the grass: a variant too like this match's pitch is drawn lighter or darker ----
+ * The grass as it is drawn: the PC graphics' pitch palette when they are on, else the game's
+ * (ApplyPitchPaletteAndFactors), its three entries seen as the two stripes they make -- the light
+ * tone and the dark one, each with its share of the speckle tone. A small figure's shirt shows
+ * its lightness better than its hue, so the difference is CIEDE2000 with the lightness term
+ * weighed double (kL = 0.5). A variant closer to either stripe than GRASS_APART is drawn away
+ * from the grass's lightness -- darker when it is darker than the grass, else lighter -- in steps
+ * of 2 % (on the Amiga's 16 levels), the first step that takes it apart; failing that, the other
+ * way. Drawing only, and only the variants' own entries. */
+#define GRASS_APART  18.0
+#define GRASS_SPECK  0.35                /* the speckle tone's share of a stripe */
+#define GRASS_KL     0.5
 
-static void lab_of(uint16_t rgb12, double out[3])
+static void rgb8_of(uint16_t rgb12, double out[3])
+{
+    for (int32_t i = 0; i < 3; i++)
+        out[i] = ((rgb12 >> (8 - 4 * i)) & 15) * 17;
+}
+
+static void lab_of(const double rgb8[3], double out[3])
 {
     double c[3];
     for (int32_t i = 0; i < 3; i++) {
-        const double u = ((rgb12 >> (8 - 4 * i)) & 15) * 17 / 255.0;
+        const double u = rgb8[i] / 255.0;
         c[i] = u > 0.04045 ? pow((u + 0.055) / 1.055, 2.4) : u / 12.92;
     }
     const double x = (0.4124 * c[0] + 0.3576 * c[1] + 0.1805 * c[2]) / 0.95047;
@@ -152,11 +163,11 @@ static void lab_of(uint16_t rgb12, double out[3])
 #undef F
 }
 
-static double ciede2000(uint16_t a12, uint16_t b12)
+static double ciede2000(const double a8[3], const double b8[3], double kL)
 {
     const double pi = 3.14159265358979323846, R = pi / 180;
     double a[3], b[3];
-    lab_of(a12, a); lab_of(b12, b);
+    lab_of(a8, a); lab_of(b8, b);
     const double C1 = hypot(a[1], a[2]), C2 = hypot(b[1], b[2]), Cb = (C1 + C2) / 2;
     const double G = 0.5 * (1 - sqrt(pow(Cb, 7) / (pow(Cb, 7) + pow(25, 7))));
     const double a1p = (1 + G) * a[1], a2p = (1 + G) * b[1];
@@ -175,21 +186,38 @@ static double ciede2000(uint16_t a12, uint16_t b12)
     const double dth = 30 * exp(-pow((hbp - 275) / 25, 2)), RC = 2 * sqrt(pow(Cbp, 7) / (pow(Cbp, 7) + pow(25, 7)));
     const double SL = 1 + 0.015 * pow(Lbp - 50, 2) / sqrt(20 + pow(Lbp - 50, 2)), SC = 1 + 0.045 * Cbp, SH = 1 + 0.015 * Cbp * T;
     const double RT = -sin(2 * dth * R) * RC;
-    return sqrt(pow(dLp / SL, 2) + pow(dCp / SC, 2) + pow(dHp / SH, 2) + RT * (dCp / SC) * (dHp / SH));
+    const double v = pow(dLp / (kL * SL), 2) + pow(dCp / SC, 2) + pow(dHp / SH, 2) + RT * (dCp / SC) * (dHp / SH);
+    return sqrt(v > 0 ? v : 0);
 }
 
-static double grass_apart(uint16_t rgb12, double *grassL)
+/* The two stripes as drawn (8-bit): light = tone 0, dark = tone 2, each with tone 1's speckles. */
+static void grass_stripes(double out[2][3])
 {
-    double least = 1e9, sumL = 0, lab[3];
-    for (int32_t i = 0; i < 3; i++) {
-        const uint16_t g = _gamePalette[_paletteIndices[i]] & 0x0FFF;
-        const double d = ciede2000(rgb12, g);
-        if (d < least) least = d;
-        lab_of(g, lab);
-        sumL += lab[0];
+    extern int _gDosGraphics;
+    extern uint16_t _pitchNumberAndType;
+    double tone[3][3];
+    if (_gDosGraphics) {
+        static uint8_t rgb[768];
+        DosGfx_BuildPalette((int)(_pitchNumberAndType & 0xFF), rgb);
+        for (int32_t i = 0; i < 3; i++)
+            for (int32_t c = 0; c < 3; c++)
+                tone[i][c] = rgb[_paletteIndices[i] * 3 + c];
+    } else {
+        for (int32_t i = 0; i < 3; i++)
+            rgb8_of(_gamePalette[_paletteIndices[i]] & 0x0FFF, tone[i]);
     }
-    if (grassL) *grassL = sumL / 3;
-    return least;
+    for (int32_t c = 0; c < 3; c++) {
+        out[0][c] = floor(tone[0][c] * (1 - GRASS_SPECK) + tone[1][c] * GRASS_SPECK + 0.5);
+        out[1][c] = floor(tone[2][c] * (1 - GRASS_SPECK) + tone[1][c] * GRASS_SPECK + 0.5);
+    }
+}
+
+static double grass_apart(uint16_t rgb12, const double stripe[2][3])
+{
+    double c[3];
+    rgb8_of(rgb12, c);
+    const double a = ciede2000(c, stripe[0], GRASS_KL), b = ciede2000(c, stripe[1], GRASS_KL);
+    return a < b ? a : b;
 }
 
 static uint16_t scaled(uint16_t rgb12, double f)
@@ -205,27 +233,29 @@ static uint16_t scaled(uint16_t rgb12, double f)
 
 static uint16_t against_grass(uint16_t rgb12)
 {
-    uint16_t best = rgb12;
-    double bestCost = 1e9;
+    double stripe[2][3], c[3], lab[3], grassL = 0;
 
-    if (grass_apart(rgb12, NULL) >= GRASS_APART)
+    grass_stripes(stripe);
+    if (grass_apart(rgb12, stripe) >= GRASS_APART)
         return rgb12;
-    /* Just enough: lighter and darker in steps of 2 % (on the Amiga's 16 levels), the first of
-     * each that is apart from the grass; of the two, the one nearer the colour itself. */
-    for (int32_t dir = -1; dir <= 1; dir += 2)
+    for (int32_t i = 0; i < 2; i++) {
+        lab_of(stripe[i], lab);
+        grassL += lab[0] / 2;
+    }
+    rgb8_of(rgb12, c);
+    lab_of(c, lab);
+    /* Away from the grass's lightness first, the other way failing that. */
+    const int32_t first = lab[0] < grassL ? -1 : 1;
+    for (int32_t dir = first, n = 0; n < 2; n++, dir = -dir)
         for (int32_t k = 1; k <= 25; k++) {
-            const uint16_t c = scaled(rgb12, 1 + 0.02 * k * dir);
-            if (c == rgb12 || grass_apart(c, NULL) < GRASS_APART)
+            const uint16_t s = scaled(rgb12, 1 + 0.02 * k * dir);
+            if (s == rgb12 || grass_apart(s, stripe) < GRASS_APART)
                 continue;
-            if (ciede2000(rgb12, c) < bestCost) {
-                bestCost = ciede2000(rgb12, c);
-                best = c;
-            }
-            break;
+            if (getenv("SWOS_KIT_PALETTE_DUMP"))
+                fprintf(stderr, "[kit-palette] %03X too like the grass: drawn %03X\n", rgb12, s);
+            return s;
         }
-    if (getenv("SWOS_KIT_PALETTE_DUMP"))
-        fprintf(stderr, "[kit-palette] %03X too like the grass: drawn %03X\n", rgb12, best);
-    return best;
+    return rgb12;
 }
 
 static void put_colour(int32_t e, uint16_t rgb12)
@@ -325,16 +355,22 @@ int32_t KitPalette_SelfTest(void)
             { { 0x370, 0x770, 0x370 }, 0x69, 1 },     /* soft, olive (yellow's variant 6) */
             { { 0x790, 0x690, 0x990 }, 0x38, 0 },     /* normal, mint (green's variant 3) */
         };
+        extern int _gDosGraphics;
+        const int keptDos = _gDosGraphics;
         uint16_t kept[3];
+        _gDosGraphics = 0;                    /* (the cases' grass is the game's palette) */
         for (int32_t i = 0; i < 3; i++) kept[i] = _gamePalette[_paletteIndices[i]];
         for (size_t k = 0; k < sizeof k_case / sizeof k_case[0]; k++) {
+            double stripe[2][3];
             for (int32_t i = 0; i < 3; i++) _gamePalette[_paletteIndices[i]] = k_case[k].grass[i];
+            grass_stripes(stripe);
             const uint16_t own = KitVariants_Rgb12(k_case[k].colour), drawn = against_grass(own);
-            if ((drawn != own) != k_case[k].moves || (k_case[k].moves && grass_apart(drawn, NULL) <= grass_apart(own, NULL))) {
+            if ((drawn != own) != k_case[k].moves || (k_case[k].moves && grass_apart(drawn, stripe) < GRASS_APART)) {
                 fails++; fprintf(stderr, "[kit-palette] FAIL: against the grass, case %d (%03X -> %03X)\n", (int)k, own, drawn);
             }
         }
         for (int32_t i = 0; i < 3; i++) _gamePalette[_paletteIndices[i]] = kept[i];
+        _gDosGraphics = keptDos;
     }
     printf("[kit-palette] self-test %s (%d entries to give)\n", fails ? "FAILED" : "passed", (int)s_given);
     return fails != 0;

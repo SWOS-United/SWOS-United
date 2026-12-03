@@ -315,3 +315,62 @@ void KitArt_Draw(int32_t part, const KitLook *look, int32_t x, int32_t y, int32_
     }
     }
 }
+
+#ifdef SWOS_SDL_BUILD
+#include <stdlib.h>
+/* SWOS_DUMP_KITS=<file.json> (a tool): the menus' kit art as data -- the shirt, shorts and socks
+ * sprites' pixels, the tables that colour the shirt's regions by shirt type, the menu palette (12-bit,
+ * 0x0RGB), and every kit colour byte's colour (the base colours and their variants) -- written once
+ * from the first menu frame, then the game ends. scripts/kit_sheet.py draws teams' kits from it. */
+void KitArt_DumpTick(void)
+{
+    static int32_t done;
+    const char *path = getenv("SWOS_DUMP_KITS");
+    if (done || !path || !path[0] || !_spriteGraphicsPtr)
+        return;
+    done = 1;
+    FILE *f = fopen(path, "w");
+    if (!f)
+        exit(2);
+    fprintf(f, "{\n \"sprites\": {");
+    static const int32_t kIdx[3] = { kSprShirt, kSprShorts, kSprSocks };
+    static const char *const kName[3] = { "shirt", "shorts", "socks" };
+    for (int32_t s = 0; s < 3; s++) {
+        const SpriteGraphics *spr = sprite(kIdx[s]);
+        const int32_t pitch = spr->wquads * 16;
+        fprintf(f, "%s\n  \"%s\": {\"w\": %d, \"h\": %d, \"px\": [", s ? "," : "", kName[s], (int)spr->pixWidth,
+                (int)spr->nlines);
+        for (int32_t r = 0; r < spr->nlines; r++)
+            for (int32_t c = 0; c < spr->pixWidth; c++)
+                fprintf(f, "%s%u", r || c ? "," : "", (unsigned)spr->sprData[r * pitch + c]);
+        fprintf(f, "]}");
+    }
+    fprintf(f, "},\n \"shirts_index\": [");
+    for (int32_t i = 0; i < 8; i++)
+        fprintf(f, "%s%u", i ? "," : "", (unsigned)_shirtsIndexTable[i]);
+    fprintf(f, "],\n \"shirt_types\": [");
+    for (int32_t i = 0; i < 32; i++)
+        fprintf(f, "%s%u", i ? "," : "", (unsigned)_shirtTypesTable[i]);
+    fprintf(f, "],\n \"palette\": [");
+    for (int32_t i = 0; i < 256; i++)
+        fprintf(f, "%s%u", i ? "," : "", (unsigned)_menuPalette[i]);
+    fprintf(f, "],\n \"kit_colours\": {");
+    {
+        int32_t first = 1;
+        for (int32_t b = 0; b < 256; b++) {
+            const int32_t idx = KitVariants_ColourIndex((uint8_t)b);
+            if (idx < 0)
+                continue;
+            uint16_t rgb = KitVariants_Rgb12((uint8_t)b);
+            if (idx < 10)                   /* (a base colour: its menu entry's) */
+                rgb = _menuPalette[_kTeamColorsTable[KitColour_Legacy((uint8_t)b)]];
+            fprintf(f, "%s\"%d\": [%d, %u]", first ? "" : ", ", (int)b, (int)idx, (unsigned)rgb);
+            first = 0;
+        }
+    }
+    fprintf(f, "}\n}\n");
+    fclose(f);
+    fprintf(stderr, "[kit-art] the kit art written to %s\n", path);
+    exit(0);
+}
+#endif

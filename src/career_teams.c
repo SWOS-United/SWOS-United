@@ -10,6 +10,7 @@
  * Chunk 90: Career competition team selection (12 functions).
  */
 
+#include "ic2026.h"
 #include "bteam.h"
 #include "career_teams.h"
 #include <stdio.h>    /* (Career_PeekTeam) */
@@ -20,6 +21,10 @@
 #include "states.h"
 #include "league_split.h"
 #include "league_phase.h"
+#include "nat_comps.h"
+#include "nat_qual.h"
+#include "nat_wcq.h"
+#include "nat_wcrest.h"
 #include "world_playoff.h"
 #include "world_cups.h"
 #include "world_cupd.h"
@@ -243,6 +248,12 @@ static int32_t teamFileExists(uint8_t ext)
     snprintf(name, sizeof name, "data/team.%03d", ext);
     return Resload_FileSize(name) != 0;
 #endif
+}
+
+/* (the same, for job_offers.c's World 2026-27 offers abroad: a league's file before LoadTeamFile) */
+int32_t Career_TeamFileExists(uint8_t ext)
+{
+    return teamFileExists(ext);
 }
 
 /* ================================================================
@@ -1872,6 +1883,10 @@ void Career_AdvanceToNextTeamSelectionKeyCacheEntry(void)
     if (_teamSelectionKeyCacheCount) {
         CupD_Step(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
         SuperCup_Step(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
+        Ic2026_Step(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
+        NatQual_Step();         /* (World 2026-27: the coach's Euro play-off decided -- the Euro joins) */
+        NatWcq_Step(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
+                                /* (and its World Cup play-off: the final, or the World Cup) */
         UefaQual_Daily();       /* (a world's: the career club's qualifying tie decided) */
         Conti_Daily();          /* (or its tie in another confederation's cup) */
         WorldPlayoff_Advance(((TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache + _teamSelectionKeyCacheOffset))->sortKey);
@@ -1940,6 +1955,7 @@ void Career_AdvanceToNextTeamSelectionKeyCacheEntry(void)
  * ("retired_rows"); the list asks for it (menus.c). */
 typedef struct RetiredRow {
     uint8_t slot, season, key;
+    uint8_t kind;                       /* its contest's type (0 league, 1 cup, 2 tournament); 0xFF unknown */
     char    name[2][RETIRED_ROW_NAME];
 } RetiredRow;
 static RetiredRow s_retired[RETIRED_ROWS_MAX];
@@ -1956,6 +1972,12 @@ static void copy_name(char *d, const char *src)
 }
 
 void RetiredRows_Add(uint8_t slot, uint8_t season, uint8_t key, const char *longName, const char *shortName)
+{
+    RetiredRows_AddKind(slot, season, key, longName, shortName, 0xFF);
+}
+
+void RetiredRows_AddKind(uint8_t slot, uint8_t season, uint8_t key, const char *longName, const char *shortName,
+                         uint8_t kind)
 {
     for (uint16_t i = 0; i < s_retiredN; i++) {
         RetiredRow *r = &s_retired[i];
@@ -1975,6 +1997,7 @@ void RetiredRows_Add(uint8_t slot, uint8_t season, uint8_t key, const char *long
     r->slot = slot;
     r->season = season;
     r->key = key;
+    r->kind = kind;
     copy_name(r->name[0], longName);
     copy_name(r->name[1], shortName ? shortName : longName);
 }
@@ -1989,6 +2012,21 @@ const char *RetiredRows_Name(uint8_t slot, uint8_t key, int32_t shortName)
     }
     return 0;
 }
+
+/* A retired row's contest type (0 league, 1 cup, 2 tournament); -1 not known (a save before
+ * 2026-12-01, or none). */
+int32_t RetiredRows_Kind(uint8_t slot, uint8_t key)
+{
+    extern uint16_t _currentSeasonShowing;
+    for (uint16_t i = 0; i < s_retiredN; i++) {
+        const RetiredRow *r = &s_retired[i];
+        if (r->slot == slot && r->key == key && r->season == (uint8_t)_currentSeasonShowing)
+            return r->kind == 0xFF ? -1 : (int32_t)r->kind;
+    }
+    return -1;
+}
+
+int32_t RetiredRows_KindAt(int32_t i) { return i >= 0 && i < s_retiredN ? (int32_t)s_retired[i].kind : 0xFF; }
 
 int32_t RetiredRows_Count(void) { return s_retiredN; }
 
@@ -2016,7 +2054,11 @@ void Career_RetireSlotCalendarEntries(uint8_t slot)
         TeamSelectionKeyCacheEntry *x = (TeamSelectionKeyCacheEntry *)e;
         if (x->compSlot == slot) {
             if (x->roundIdx != 0xFF && names && names[0])      /* (its contest's names, kept) */
-                RetiredRows_Add(slot, (uint8_t)_currentSeasonShowing, x->sortKey, names[0], names[1]);
+                RetiredRows_AddKind(slot, (uint8_t)_currentSeasonShowing, x->sortKey, names[0], names[1],
+                                    /* (a league's kept -- its rows are drawn as a league's, its rest
+                                     *  days left out: menus.c; the others' unknown, their saves as
+                                     *  before) */
+                                    (uint8_t)(((Competition *)held[slot])->type == 0 ? 0 : 0xFF));
             x->roundIdx = 0xFF;
         }
         e += x->entryStride;
@@ -2139,15 +2181,23 @@ void Career_ProcessCurrentCompetitionSlotAfterMatch(void)
         Career_AutoPlayOrSimulateLeagueFixtureLoop();
         Career_StoreCompetitionSlotStateToBuffer(slotPtr);
         /* slotPtr+0x2C = compSlot/slotId word (DIYCompetition.compSlot field) */
-        if (*(uint16_t *)&((DIYCompetition *)slotPtr)->compSlot != 0)
+        if (*(uint16_t *)&((DIYCompetition *)slotPtr)->compSlot != 0) {
+            if (((DIYCompetitionEx *)slotPtr)->minSubstitutes == 0)   /* (a league over in slot 1/2: a */
+                NatRest_SideLeagueEnded();                           /*  qualifying group, nat_wcrest.c) */
             return;
+        }
         /* slotPtr+0x60 = first byte of competition's extended (DIYCompetitionEx)
          * region = minSubstitutes */
         if (((DIYCompetitionEx *)slotPtr)->minSubstitutes != 0)
             return;
+        NatQual_CareerGroupEnded();               /* (World 2026-27's Euro qualifying group: nat_qual.c) */
+        NatWcq_CareerGroupEnded();                /* (its UEFA World Cup qualifying group: nat_wcq.c) */
         if (!WorldPlayoff_CareerLeagueEnded() &&   /* a world's play-off the club plays (world_playoff.c), */
             !CupD_InSlot4() &&                     /* a Coppa Italia Serie D tie's slot (world_cupd.c), */
-            !SuperCup_InSlot4())                   /* a Super Cup tie's (world_supercup.c) */
+            !SuperCup_InSlot4() &&                 /* a Super Cup tie's (world_supercup.c), */
+            !Ic2026_InSlot4() &&                   /* the 2026 Intercontinental Cup's (ic2026.c), */
+            !NatQual_InSlot4() &&                  /* the Euro qualifying play-off's (nat_qual.c), */
+            !NatWcq_InSlot4())                     /* the World Cup qualifying play-off's (nat_wcq.c) */
             DIY_RebuildCompetitionAndTeamSelectionCaches();
     }
 }
@@ -2263,15 +2313,23 @@ void Career_OpenCompetitionSlotMenuAndApplyChanges(uint16_t d2)
     }
 
     /* Rebuild caches if competition is done (type==0, no round/phase left) */
-    if (*(uint16_t *)&((DIYCompetition *)slotPtr)->compSlot != 0)
+    if (*(uint16_t *)&((DIYCompetition *)slotPtr)->compSlot != 0) {
+        if (*(uint16_t *)slotPtr == 0 && ((DIYCompetitionEx *)slotPtr)->minSubstitutes == 0)
+            NatRest_SideLeagueEnded();      /* (a qualifying group over in slot 1/2: nat_wcrest.c) */
         return;
+    }
     if (*(uint16_t *)slotPtr != 0)
         return;
     if (((DIYCompetitionEx *)slotPtr)->minSubstitutes != 0)
         return;
+    NatQual_CareerGroupEnded();                 /* (World 2026-27's Euro qualifying group: nat_qual.c) */
+    NatWcq_CareerGroupEnded();                  /* (its UEFA World Cup qualifying group: nat_wcq.c) */
     if (!WorldPlayoff_CareerLeagueEnded() &&    /* a world's play-off the club plays (world_playoff.c), */
         !CupD_InSlot4() &&                      /* a Coppa Italia Serie D tie's slot (world_cupd.c), */
-        !SuperCup_InSlot4())                    /* a Super Cup tie's (world_supercup.c) */
+        !SuperCup_InSlot4() &&                  /* a Super Cup tie's (world_supercup.c), */
+        !Ic2026_InSlot4() &&                    /* the 2026 Intercontinental Cup's (ic2026.c), */
+        !NatQual_InSlot4() &&                   /* the Euro qualifying play-off's (nat_qual.c), */
+        !NatWcq_InSlot4())                      /* the World Cup qualifying play-off's (nat_wcq.c) */
         DIY_RebuildCompetitionAndTeamSelectionCaches();
 }
 
@@ -2740,11 +2798,13 @@ void DIY_AdvanceToNextCompetitionSlot(void)
         DIY_BuildSeededBracketAndUpdateScores(buf, slot, comp, comp);
         LeaguePhase_GroupsEnd(buf, 1);
         Conti_GroupsEnd(buf, 1);
+        NatComps_WcGroupsEnd(buf, 1);         /* (World 2026-27's 48-team World Cup: its round of 32) */
         States_GroupsEnd(buf, 1);             /* (a world's state championship: states.c) */
     } else {
         /* Cup type: copy team grid */
         States_KnockoutEnd();
         DIY_CopyTeamGridFromCompToDIY(buf, slot, comp, comp);
+        NatComps_WcKnockoutEnd(buf);          /* (the 48-team World Cup: third place before the final) */
     }
 
     /* Increment current slot index */
@@ -2999,6 +3059,18 @@ extern uint8_t _careerUnavailablePlayerLookupTable[];
 extern uint8_t *StringCopy(const uint8_t *src, uint8_t *dst);
 extern void SetBenchPlayersNumbers(TeamFileEx *team);
 
+/* A national call-up in a world (not 96/97, which plays as the original): he joins clean -- his
+ * club's cards and injuries stay with his club (the owner, 2026-11-28: a called-up Shaw came with
+ * his club's yellow card; "squads have to be clean"). Only the game's own mark stays: injured on
+ * international duty (careerUnavailablePlayerList, the 0x08 Career_AddInternationalPlayerCommon
+ * gives him on the call-up screen). */
+uint8_t NatCall_Status(uint8_t cardsInjuries)
+{
+    if (World_Current() == WORLD_9697)
+        return cardsInjuries;
+    return (cardsInjuries & 0xFF) == 0x08 ? 0x08 : 0;
+}
+
 __attribute__((used, externally_visible))
 void Career_CopyUnavailablePlayerToCareerTeamSlot(uint8_t *srcPlayer, uint8_t *dstTeam,
     uint8_t *srcName, uint16_t srcTeamNumber, uint16_t srcPlayerIndex, uint16_t dstSlotIndex)
@@ -3029,6 +3101,7 @@ void Career_CopyUnavailablePlayerToCareerTeamSlot(uint8_t *srcPlayer, uint8_t *d
 
     /* Restore shirtNumber (control byte preserved across copy) */
     dstPf->shirtNumber = savedShirtNumber;
+    dstPf->cardsInjuries = NatCall_Status(dstPf->cardsInjuries);   /* (a world: clean, below) */
 
     /* Clear goal stats */
     dstPf->goalStats[0] = 0;
@@ -3117,6 +3190,7 @@ void Career_RemoveInternationalPlayersByMask(uint32_t removeMask)
         }
         slot += PLAYERFILE_SIZE;  /* advance to next 38-byte player slot */
     }
+    NatSquad_Number();                  /* (the reserves moved up a row: their numbers, teams.c) */
 }
 
 /* ================================================================
@@ -3180,6 +3254,7 @@ void Career_InitInternationalSquadAndLookupTablesForNewSeason(TeamFileEx *teamPt
     }
 
     _careerNumPlayers = 0;
+    NatSquad_Number();                  /* (a squad-number world: 1..20 by the rows, teams.c) */
 }
 
 

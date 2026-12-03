@@ -56,7 +56,8 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   issues 1-4; `PROJECT_ACCOUNT_API`): `[mod.menus2020] account_site = swosunited` in SWOS.ini (or
   `SWOS_UNITED_SITE=swosunited`) moves the log-in (`api/auth/key`, its `api_key` kept for the
   session), RANKINGS (`api/rankings/users`, active players), LEAGUES (`api/seasons/current`,
-  `api/tournament`) and RANKED matches there; `sensiblesoccer`, the default, keeps the old site.
+  `api/tournament`) and RANKED matches there -- the default since 2026-12-02; `sensiblesoccer`
+  keeps the old site.
   A ranked match there: the SRNs from both rankings, `swos-matches/create` by the host after the
   first match and `add-leg` after each later one, each player's own `report` (scores from their
   side: `waiting`, then `applied`), and `close` on leaving the lobby by the player whose report
@@ -95,12 +96,14 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   online-records (`challenges.wins / winners / ranking`: one download of SWOS 2020's
   completions, a row a win). `SWOS_CHALLENGES2020_TEST=<category>[/<id>]` with
   `--menu=swos2020/<screen>` opens one straight (the check: there is no scripting of menu keys).
-  Not drawn yet: the uniforms, red cards and injuries on a challenge's page.
+  A challenge's page draws the teams' kits as little players running on the spot (`OnlineMenus_DrawRunner`,
+  the lobby's). Not drawn yet: the red cards and injuries on it.
+  A match left on its PLAY MATCH screen has played no frame (`ModMatchResult.frames` 0): no attempt.
 - **SWOS 2020's custom challenges** (in `src/united_challenges.c`; SELECT CATEGORY's CUSTOM
   CHALLENGES): CREATE (SWOS 2020's NEW / LOAD and its design screen -- teams, nickname, score,
   minute, second leg, ET / pens / a shoot-out alone, subs, attack direction, pitch, the starting
   team and event, win condition, difficulty; TEST plays it once, SAVE keeps it as one of the
-  player's own through the challenges service's save, DELETE; no uniforms, cards / injuries or
+  player's own through the challenges service's save, DELETE; UNIFORMS and SET CARDS AND INJURIES (SWOS 2020's screens; the sent off, injured and kits are saved with the challenge); no
   pitch set yet; `SWOS_EDIT_TEST=show|save` checks it), SHARE (SWOS 2020's, since 2026-11-27: the player's own scenarios, each ON or OFF the site -- a
   click on SHARED uploads it as a `.SCN` (`UnitedScn_Export`: challenge.ini and the two teams'
   records, a stored 7z) to `challenges/custom/upload_scn.php` with its texts
@@ -133,6 +136,30 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   as it draws (SWOS 2020 did). A file the site does not have comes back as a web page: refused.
   `SWOS_GALORE_SCREEN_TEST=rate|share` opens one (it writes for real).
   `SWOS_GALORE_TEST=<rank>` (with `--menu=swos2020/swosGaloreMenu`) fetches, downloads and plays one.
+- **SWOS 2020's downloaded teams** (`src/united_onlineteams.c`, mod `onlineteams2020`, static):
+  FUN CUP TEAMS and the lobby's CHOOSE YOUR TEAM. Two files SWOS 2020 downloads
+  (`PROJECT_FUNCUP_ARCHIVE`, a 7z of `customs-<NAME>.edt` + `.txt`; `PROJECT_ONLINE_CUSTOMS`,
+  `CUSTOMS.EDT`) are asked for once the menus are up and after each log-in (not applied under an open
+  lobby), kept in the save folder's `mods/onlineteams2020/` and read from there offline. Their teams
+  are **memory team packs** (`TeamPacks_SetMemory`, include/team_packs.h).
+  - **FUN CUP**: a pack a file, numbers 240.. in the files' name order, so CHOOSE TEAMS' FUN CUP
+    TEAMS row (the TEAM PACKS row) shows SWOS 2020's `selectFunCupTeams` screen (four files; "OTHER
+    TEAMS" in a free slot when mods or worlds bring more) and the teams list and play like any
+    other. **Online** the matchmaking server's list cannot name them (it answers UNKNOWN): for a
+    memory pack's team the lobby takes that as unverified, but only when `CustomTeam_Allowed` finds
+    the team in this game's own file -- a doctored or older file is refused. Both players need this
+    build and the same file; an older build refuses such a team (`NETPLAY_COMPAT` not raised:
+    nothing a match plays by changed). A saved competition names these teams by number: a file added
+    to the archive ahead of another moves it.
+  - **The lobby's CHOOSE YOUR TEAM** (`OnlineMenus_SetTeamChooser`; menu `united/lobbyTeams` in the
+    mod): SWOS 2020's layout -- CLUB, NATIONAL and ORIGINAL CUSTOM TEAMS, ONLINE CUSTOM TEAMS (in
+    EDITED CUSTOM TEAMS' place) beside FUN CUP TEAMS, and MY CUSTOM TEAM (the three slots; grey
+    with none filled), which replaces the slots screen the lobby used to open first.
+  - **ONLINE CUSTOM TEAMS**: pack 239, listed nowhere else (`hidden`). Each team there is a database
+    team with names, kits and the like changed, so the one picked is made that
+    (`CustomTeam_FromTeam` by its players, then `CustomTeam_Resolve`): the server and the other game
+    check it as any custom team, and the other player needs no file. A team that is no database
+    team's is refused.
 - **SWOS 2020's speedrun screens** (`src/united_speedrun.c`, mod `speedrun2020`, on by default):
   MODES / COMPETE -> SPEEDRUNS opens SWOS 2020's SPEEDRUN (eight targets), a target's difficulty
   (SELECT TEAMS or the five preconfigured pairs -- OpenSWOS's, from 96/97's database, one per

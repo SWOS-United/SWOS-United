@@ -370,8 +370,8 @@ msgid "A drawer to copy to your Amiga's hard drive, or to use as a folder in Win
 msgstr "Un cassetto da copiare sull'hard disk del tuo Amiga, o da usare come cartella in WinUAE o FS-UAE. Fai doppio clic su SWOS per giocare."
 
 #: app/ui/app.slint:1122 app/ui/app.slint:1514
-msgid "OpenSWOSAGA-WHDL.lha, to unpack on an Amiga with WHDLoad installed. No Kickstart image needed."
-msgstr "OpenSWOSAGA-WHDL.lha, da estrarre su un Amiga con WHDLoad installato. Non serve un'immagine Kickstart."
+msgid "SWOSUnitedAGA-WHDL.lha, to unpack on an Amiga with WHDLoad installed. No Kickstart image needed."
+msgstr "SWOSUnitedAGA-WHDL.lha, da estrarre su un Amiga con WHDLoad installato. Non serve un'immagine Kickstart."
 
 #: app/ui/app.slint:1137 app/ui/app.slint:1441 app/ui/app.slint:1522
 msgid "Into"
@@ -837,8 +837,8 @@ msgid "Done: the SWOS drawer is in {0}. Copy it, with SWOS.info, to your Amiga a
 msgstr "Fatto: il cassetto SWOS è in {0}. Copialo, insieme a SWOS.info, sul tuo Amiga e fai doppio clic su SWOS."
 
 #: app/main.cpp:1108
-msgid "Done: {0}. Unpack it on your Amiga (lha x OpenSWOSAGA-WHDL.lha), open the OpenSWOSAGA-NE drawer and double-click OpenSWOS."
-msgstr "Fatto: {0}. Estrailo sul tuo Amiga (lha x OpenSWOSAGA-WHDL.lha), apri il cassetto OpenSWOSAGA-NE e fai doppio clic su OpenSWOS."
+msgid "Done: {0}. Unpack it on your Amiga (lha x SWOSUnitedAGA-WHDL.lha), open the SWOSUnitedAGA-NE drawer and double-click SWOSUnited."
+msgstr "Fatto: {0}. Estrailo sul tuo Amiga (lha x SWOSUnitedAGA-WHDL.lha), apri il cassetto SWOSUnitedAGA-NE e fai doppio clic su SWOSUnited."
 
 #: app/main.cpp:1285
 msgid "this computer"
@@ -1447,5 +1447,3 @@ msgstr "Moon Soccer"
 msgid "It needs an AGA Amiga (A1200 or A4000, 68020 or better) with at least 8 MB of fast RAM: with less, the game does not start. In WinUAE or FS-UAE, add 8 MB of fast RAM -- the standard A1200 has none."
 msgstr "Serve un Amiga AGA (A1200 o A4000, 68020 o superiore) con almeno 8 MB di Fast RAM: con meno, il gioco non parte. In WinUAE o FS-UAE, aggiungi 8 MB di Fast RAM -- l'A1200 standard non ne ha."
 
-msgid "On the Amiga the world brings its clubs and players, but the national teams are still 96/97's (some under today's names). Today's 211 national teams play on the PC, Mac and phones."
-msgstr "Sull'Amiga il mondo porta i suoi club e i suoi giocatori, ma le nazionali sono ancora quelle del 96/97 (alcune con il nome di oggi). Le 211 nazionali di oggi si giocano su PC, Mac e telefono."

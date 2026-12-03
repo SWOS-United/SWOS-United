@@ -79,6 +79,7 @@ int32_t WorldCups_Plays(const uint8_t *record);
  * listed `count` (a world cup's: its real ones), then the bracket's spare places. */
 uint16_t WorldCups_Entrants(const uint8_t *record, uint16_t count);
 void     WorldCups_Padded(const uint8_t *record);
+uint16_t WorldCups_Clubs(const uint8_t *record, uint16_t teams);   /* a cup with byes: its real clubs */
 
 /* InitDIYCupFromRecord's end: round 1 -- the byes laid out, a later season's draw. */
 void WorldCups_CupMade(const uint8_t *record);

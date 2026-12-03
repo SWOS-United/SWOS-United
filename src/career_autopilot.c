@@ -65,6 +65,15 @@ extern void DIYLeagueTournamentResult(MenuEntry *);
 extern void DIYLeagueTournamentMatch(MenuEntry *);
 extern void MenuSystem_LatchSeasonSkip(void);
 
+/* SWOS_TEST_NATIONAL_JOB: the national offer taken (CONSIDER, then ACCEPT) -- except =offer, which
+ * only CONSIDERs it (kept to the season's end, not withdrawn): the season-end save then holds it,
+ * for a player to ACCEPT (a job-offer save, as GERJOB.CAR). */
+static int32_t national_take(void)
+{
+    const char *e = getenv("SWOS_TEST_NATIONAL_JOB");
+    return e && strcmp(e, "offer") != 0;
+}
+
 static const char *s_save;          /* --career-golden */
 static const char *s_outDir = ".";  /* --golden-out */
 static int32_t     s_seasons = 3;   /* --golden-seasons */
@@ -82,6 +91,11 @@ extern void Platform_RequestScreenshot(void);
 /* Test (SWOS_GOLDEN_VIEW_WINNERS=<n>): the SEASON WINNERS page (world_winners.c) from every n-th
  * match-day screen of a contest with titles (SWOS_GOLDEN_SHOT_FROM: from that season-end hub on),
  * its pages each a screenshot; at most 48 times. */
+static int32_t s_statsShown;            /* (SWOS_GOLDEN_VIEW_STATS: once) */
+static int32_t s_row17Done;             /* (SWOS_TEST_ROW17: once) */
+static int32_t s_teamPtrSeen;           /* (SWOS_TEST_TEAMPTR) */
+static int32_t s_friendlyShot;          /* (SWOS_TEST_FRIENDLY_SHOT) */
+extern void CompetitionStatsInit(void);
 static int32_t view_winners(void)
 {
     static const char *env = (const char *)1;
@@ -157,7 +171,7 @@ static int32_t view_world(const Menu *menu)
         return 1;
     }
     if (stage == 3) {
-        if (++waited == 2) {
+        if (++waited == 20) {               /* (the row's screen opened and drawn) */
             extern void Platform_RequestScreenshot(void);
             Platform_RequestScreenshot();
         } else if (waited == 80) {
@@ -576,7 +590,7 @@ static void at_hub(void)
          * that has it -- JOB OFFERS, the first offer, ACCEPT -- the next season a national coach's */
         extern uint16_t _isNationalSelector, _numNewJobOffers, _numJobOffers;
         static const MenuEntryFn jobs[] = { (MenuEntryFn)JobOffersMenuRetired, (MenuEntryFn)JobOffersMenu };
-        if (getenv("SWOS_TEST_NATIONAL_JOB") && _isNationalSelector == 0 && !s_nationalTaken &&
+        if (national_take() && _isNationalSelector == 0 && !s_nationalTaken &&
             _numNewJobOffers + _numJobOffers > 0 && select_first(jobs, 2)) {
             s_nationalTaken = 1;    /* (ACCEPT: GotJobOfferInit below, at the season's end) */
             say("[golden] the national team's job offer: accepted\n");
@@ -809,6 +823,35 @@ static int32_t national_callups(void)
     return added > 0;
 }
 
+/* Test (SWOS_GOLDEN_SHOT_MEMO=1): a screenshot of every memo from the chairman or the president (the
+ * Euro qualifying's notices: nat_qual.c), drawn first. 1: this tick was the test's. */
+static int32_t memo_shot(const Menu *menu)
+{
+    extern void ChairmanMemosInit(void);
+    static int32_t on = -1, wait;
+    static const void *shot;
+    if (on < 0)
+        on = getenv("SWOS_GOLDEN_SHOT_MEMO") != NULL;
+    if (!on)
+        return 0;
+    if (menu->onInit != ChairmanMemosInit) {
+        shot = 0;                   /* (the next memo: its own) */
+        return 0;
+    }
+    if (!shot) {
+        shot = menu;
+        wait = 3;
+        return 1;
+    }
+    if (wait == 0)
+        return 0;                   /* (taken: CONTINUE) */
+    if (--wait == 0) {
+        Platform_RequestScreenshot();
+        say("[golden] memo screenshot\n");
+    }
+    return 1;
+}
+
 void CareerAutopilot_Tick(void)
 {
     const Menu *menu;
@@ -886,7 +929,9 @@ void CareerAutopilot_Tick(void)
         return;
     if (numbers_test(menu))             /* (test: SWOS_GOLDEN_SHOT_NUMBERS) */
         return;
-    _careerTeam.team.teamControls = 1;  /* the career club's matches are simulated */
+    /* (SWOS_GOLDEN_PLAYER=1: the career club the player's, as in a game -- a national coach's VIEW
+     *  RESULT then decides its matches; the screens a player meets come up, 2026-12-01) */
+    _careerTeam.team.teamControls = getenv("SWOS_GOLDEN_PLAYER") ? 2 : 1;
     MenuSystem_LatchSeasonSkip();
     if (menu->onInit == ContestMenuInit) {
         extern void BTeam_TestRequests(void), SquadExtras_TestRequests(void);
@@ -941,6 +986,8 @@ void CareerAutopilot_Tick(void)
                 static int32_t midPasses, midDone;
                 if (mid == (const char *)1)
                     mid = getenv("SWOS_GOLDEN_SAVE_MID");
+                if (mid && !midDone && strchr(mid, ':') && (int32_t)_currentSeasonShowing == atoi(mid))
+                    SWOS_DBG("[golden] season %u hub pass %d\n", (unsigned)_currentSeasonShowing, (int)midPasses + 1);
                 if (mid && !midDone && strchr(mid, ':') && (int32_t)_currentSeasonShowing == atoi(mid) &&
                     ++midPasses == atoi(strchr(mid, ':') + 1)) {
                     midDone = 1;
@@ -972,6 +1019,32 @@ void CareerAutopilot_Tick(void)
         say("[golden] viewing the season winners (contest %d)\n", (int)(uint8_t)_diyCompetitionStart.base.field_2E);
         CompetitionStatsWinners();
     }
+    else if (menu->onInit == CompetitionStatsInit && s_statsShown == 1) {
+        s_statsShown = 2;               /* (SWOS_GOLDEN_VIEW_STATS: drawn, left) */
+        say("[golden] STATS drawn\n");
+        SetExitMenuFlag();
+    }
+    else if (menu->onInit == DIYLeagueTournamentInit && getenv("SWOS_TEST_FRIENDLY_SHOT") && s_friendlyShot < 2 &&
+             strcmp((const char *)_diyCompetitionStart.base.competitionName, "FRIENDLY") == 0) {
+        /* (test: a national friendly's screen -- its table hidden? -- photographed, then on) */
+        extern void Platform_RequestScreenshot(void);
+        extern MenuEntry _menuEntries[];
+        if (s_friendlyShot == 0) {
+            say("[golden] friendly screen: table %s, STATS %s, row 16 %s\n",
+                _menuEntries[24].isInvisible ? "hidden" : "SHOWN", _menuEntries[9].isInvisible ? "hidden" : "SHOWN",
+                _menuEntries[16].isInvisible ? "hidden" : "SHOWN");
+            Platform_RequestScreenshot();
+        }
+        s_friendlyShot++;
+    }
+    else if (menu->onInit == DIYLeagueTournamentInit && getenv("SWOS_GOLDEN_VIEW_STATS") && !s_statsShown &&
+             (uint16_t)_diyCompetitionStart.base.numTeamsInStage > 16) {
+        extern void DIYLeagueTournamentStats(void);   /* (test: STATS of a competition over 16, once) */
+        s_statsShown = 1;
+        say("[golden] STATS of a %u-team competition\n", (unsigned)_diyCompetitionStart.base.numTeamsInStage);
+        DIYLeagueTournamentStats();
+        say("[golden] STATS left\n");
+    }
     else if (menu->onInit == DIYLeagueTournamentInit && s_viewShot && !s_infoShown) {
         extern void ShowTournamentInfo(void);       /* (SWOS_GOLDEN_VIEW_SLOT3: its info screen once) */
         s_infoShown = 1;
@@ -991,9 +1064,23 @@ void CareerAutopilot_Tick(void)
         /* The first offer; with none showing, back out (the hub then says it is over). */
         /* (one considered before -- an old offer's row -- only where it can be accepted: the
          * season end's JOB OFFERS; in the season the screen is left as it was) */
-        extern uint16_t _jobOffersFromRetired;
+        extern uint16_t _jobOffersFromRetired, _isNationalSelector, _lastNationalityCall;
+        extern int16_t IsOldJobOffer(uint16_t teamNumber);
         static const MenuEntryFn offer[] = { JobOffersCommon, (MenuEntryFn)OldJobOffersCommon };
-        select_first(offer, _jobOffersFromRetired ? 2 : 1);
+        /* SWOS_TEST_NATIONAL_JOB: the national team's offer, CONSIDERed in the season (an old
+         * offer's row), at the season's end even when a club's has come since -- a new offer's row
+         * is above it, and the first row took the club's (World 2026-27, 2026-11-28) */
+        static const MenuEntryFn national[] = { (MenuEntryFn)OldJobOffersCommon };
+        extern void JobOffersArrowDown(void);
+        int32_t natRow = 0;
+        if (national_take() && _jobOffersFromRetired && _isNationalSelector == 0 &&
+            _lastNationalityCall != 0xFFFF && IsOldJobOffer(_lastNationalityCall) == 0)
+            /* (its row may be past the first five, below the club offers that came since: the
+             * red arrow down until it shows -- the old offers follow the new, 2026-12-01) */
+            for (int32_t k = 0; k < 16 && !(natRow = select_first(national, 1)); k++)
+                JobOffersArrowDown();
+        if (!natRow)
+            select_first(offer, _jobOffersFromRetired ? 2 : 1);
         _shortFire = 1;
     }
     else if (menu->onInit == GotJobOfferInit) {
@@ -1001,6 +1088,63 @@ void CareerAutopilot_Tick(void)
         if (select_first(accept, 1))
             say("[golden] sacked: took job offer %d\n", (int)++s_jobs);
         _shortFire = 1;
+    }
+    else if (menu->onInit == PlayMatchMenuInit && getenv("SWOS_TEST_TEAMPTR") && s_teamPtrSeen < 400) {
+        extern TeamFileEx *_playMatchTeam1Ptr;      /* (test: which team record each team screen gets) */
+        extern TeamFileEx _careerTeam;
+        s_teamPtrSeen++;
+        say("[golden] team screen: %s, %s, comp %u\n", _playMatchTeam1Ptr == &_careerTeam ? "careerTeam" : "a copy",
+            (const char *)_diyCompetitionStart.base.competitionName, (unsigned)(uint8_t)_diyCompetitionStart.base.field_2E);
+        _pl1Fire = 1;
+        {
+            extern uint16_t _isNationalSelector;
+            extern void PlayMatchSelected(void);
+            int32_t i;
+            if (_isNationalSelector != 0 && (i = entry_with((MenuEntryFn)PlayMatchSelected)) >= 0) {
+                SetCurrentEntry((uint16_t)i);
+                _shortFire = 1;
+            }
+        }
+    }
+    else if (menu->onInit == PlayMatchMenuInit && getenv("SWOS_TEST_ROW17") && !s_row17Done) {
+        /* (test: the team screen's row-17 box pressed once, the hidden players' order before and after) */
+        extern void PlayMatchOnSelect30(void);
+        extern uint8_t _currentMatchPlayers[];
+        extern TeamFileEx *_playMatchTeam1Ptr;
+        extern TeamFileEx _careerTeam;
+        extern MenuEntry _menuEntries[];
+        s_row17Done = 1;
+        say("[golden] row 17: box %s, team %s, order before %d %d %d %d\n",
+            _menuEntries[30].isInvisible ? "hidden" : "shown",
+            _playMatchTeam1Ptr == &_careerTeam ? "careerTeam" : "a copy",
+            _currentMatchPlayers[16], _currentMatchPlayers[17], _currentMatchPlayers[18], _currentMatchPlayers[19]);
+        {
+            extern TeamFileEx *GetTeamPointer(uint16_t);
+            extern TeamFileEx _selectedTeams[];
+            extern uint16_t _selTeamNumber;
+            say("[golden] row 17: ptr %p career %p selectedTeams %p..%p getTeamPointer %p team %04X\n",
+                (void *)_playMatchTeam1Ptr, (void *)&_careerTeam, (void *)_selectedTeams, (void *)(_selectedTeams + 64),
+                (void *)GetTeamPointer(_selTeamNumber),
+                (unsigned)((uint8_t)_playMatchTeam1Ptr->team.countryNumber << 8 | (uint8_t)_playMatchTeam1Ptr->team.teamOrdinal));
+        }
+        if (getenv("SWOS_TEST_TICKS")) {    /* (test: 4-4-2, then FORMA (USER A), each starter's tick) */
+            extern void PlayMatchChangeTactics(MenuEntry *a5);
+            extern uint8_t _playerPositionsArray[], _oldPlayerPositionsArray[];
+            extern uint8_t *GetPlayerAtIndex(uint16_t teamNumber, uint16_t ordinal);
+            extern uint16_t _cGetPlayerAtIndexFileIdx, _selTeamNumber;
+            PlayMatchChangeTactics(&_menuEntries[38 + 0]);
+            PlayMatchChangeTactics(&_menuEntries[38 + 12]);
+            for (uint16_t r = 0; r < 11; r++) {
+                const PlayerFile *pf = (const PlayerFile *)(GetPlayerAtIndex(_selTeamNumber, r) + 76);
+                const uint16_t f = _cGetPlayerAtIndexFileIdx;
+                const uint8_t o = _oldPlayerPositionsArray[f], c = _playerPositionsArray[f];
+                say("[golden] ticks: row %2u %-22.22s %3u -> %3u %s\n", (unsigned)r + 1,
+                    (const char *)pf->playerName, (unsigned)o, (unsigned)c, c > o ? "TICK" : c < o ? "cross" : "-");
+            }
+        }
+        PlayMatchOnSelect30();
+        say("[golden] row 17: order after %d %d %d %d\n",
+            _currentMatchPlayers[16], _currentMatchPlayers[17], _currentMatchPlayers[18], _currentMatchPlayers[19]);
     }
     else if (menu->onInit == PlayMatchMenuInit) {
         /* A national coach's screen is laid out differently: its VIEW RESULT (the entry
@@ -1018,6 +1162,8 @@ void CareerAutopilot_Tick(void)
         }
         _pl1Fire = 1;
     }
+    else if (memo_shot(menu))           /* (test: SWOS_GOLDEN_SHOT_MEMO) */
+        return;
     else
         _shortFire = 1;
 }

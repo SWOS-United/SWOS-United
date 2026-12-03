@@ -379,6 +379,8 @@ static void drawFormationMenuEntry(uint8_t *charsTable, uint16_t y, uint16_t ent
  * zero, so those numbers alone must NOT be used to identify an AI club. */
 uint8_t _aiInjurySubsTeam1Allowed = 0;
 uint8_t _aiInjurySubsTeam2Allowed = 0;
+uint8_t _aiRedCardCover1 = 0;       /* (a match's computer defenders sent off and covered, per side: */
+uint8_t _aiRedCardCover2 = 0;       /*  game_init.c SetupPlayers clears them) */
 
 /* AI injury substitutions (benefactorr's Career+; the ai_injury_subs tweak), at a match
  * stoppage only.  No bench menu is
@@ -477,18 +479,143 @@ static void aiReplaceInjuredPlayer(TeamGeneralInfo *team, TeamGame *tg,
 #endif
 }
 
+/* RED CARD COVER (World 2026-27, Playa 2026-12-03): a computer defender sent off -- his natural
+ * position a back or a defender -- and the next stoppage moves a man from further up into his
+ * place: a midfielder first, then a winger, then an attacker, the best tackler of them. The two
+ * places swap as a player's bench swap does them (markPlayersMenuHandler): the man moving back
+ * takes the defender's place in the tactics, the gap goes where he played. Once per sending-off. */
+static int32_t aiIsDefender(int32_t pos)
+{
+    return pos == POS_RIGHT_BACK || pos == POS_LEFT_BACK || pos == POS_DEFENDER;
+}
+
+static void aiCoverSentOffDefender(TeamGeneralInfo *team, TeamGame *tg, int isTopTeam, int isAllowed)
+{
+    uint8_t *done = isTopTeam ? &_aiRedCardCover1 : &_aiRedCardCover2;
+    int32_t sentOffDefenders = 0, hole = -1, cover = -1, best = -1;
+    if (!isAllowed || team->playerNumber != 0 || team->playerCoachNumber != 0)
+        return;
+    for (int32_t i = 1; i < 11; i++) {
+        const Sprite *spr = team->spritesTable[i];
+        if (spr && spr->sentAway && aiIsDefender((uint8_t)tg->players[i].position)) {
+            sentOffDefenders++;
+            if (hole < 0)
+                hole = i;
+        }
+    }
+    if (sentOffDefenders <= *done || hole < 0)
+        return;
+    /* (the first sent-off defender still in a back's place: after a cover he is in the
+     *  covering man's place, a midfielder's or forward's) */
+    hole = -1;
+    for (int32_t i = 1; i < 11; i++) {
+        const Sprite *spr = team->spritesTable[i];
+        if (spr && spr->sentAway && aiIsDefender((uint8_t)tg->players[i].position) && i <= 4) {
+            hole = i;
+            break;
+        }
+    }
+    if (hole < 0) {
+        for (int32_t i = 1; i < 11; i++) {
+            const Sprite *spr = team->spritesTable[i];
+            if (spr && spr->sentAway && aiIsDefender((uint8_t)tg->players[i].position)) {
+                hole = i;
+                break;
+            }
+        }
+    }
+    for (int32_t i = 1; i < 11; i++) {
+        const Sprite *spr = team->spritesTable[i];
+        const PlayerInfo *pi = &tg->players[i];
+        const int32_t pos = (uint8_t)pi->position;
+        int32_t score;
+        if (!spr || spr->sentAway || pi->skip || pi->position < 0)
+            continue;
+        if (pos == POS_MIDFIELDER)
+            score = 300;
+        else if (pos == POS_RIGHT_WING || pos == POS_LEFT_WING)
+            score = 200;
+        else if (pos == POS_ATTACKER)
+            score = 100;
+        else
+            continue;                   /* (a keeper, a defender already back there) */
+        score += pi->tackling * 4 - (pi->isInjured ? 50 : 0);
+        if (score > best) {
+            best = score;
+            cover = i;
+        }
+    }
+    ++*done;                            /* (none to move: it stays a gap, asked once) */
+    if (cover < 0)
+        return;
+    {
+        const uintptr_t oldBenchTeam = _benchTeam, oldBenchGame = _benchTeamGame;
+        const uint16_t offH = _ingameTeamPlayerOffsets[hole], offC = _ingameTeamPlayerOffsets[cover];
+        uint8_t *tgBytes = (uint8_t *)tg;
+        _benchTeam = (uintptr_t)team;
+        _benchTeamGame = (uintptr_t)tg;
+        if (tg->markedPlayer == hole)
+            tg->markedPlayer = (int16_t)cover;
+        else if (tg->markedPlayer == cover)
+            tg->markedPlayer = (int16_t)hole;
+        swapPlayerNameData((int16_t)hole, (int16_t)cover);
+#ifdef SWOS_SDL_BUILD
+        {   /* the recording: these two places swapped players, as a player's bench swap says */
+            extern void ReplayRec_Swap(int32_t team, int32_t a, int32_t b);
+            ReplayRec_Swap(team->teamNumber, hole, cover);
+        }
+#endif
+        for (int32_t k = 60; k >= 0; k--) {     /* (the 61 bytes of each PlayerInfo) */
+            const uint8_t t = tgBytes[offH + 42 + k];
+            tgBytes[offH + 42 + k] = tgBytes[offC + 42 + k];
+            tgBytes[offC + 42 + k] = t;
+        }
+        {   /* the sprites whole, their places' ordinals kept (markPlayersMenuHandler) */
+            Sprite *a = team->spritesTable[hole], *b = team->spritesTable[cover];
+            uint8_t *s1 = (uint8_t *)a, *s2 = (uint8_t *)b;
+            for (int32_t k = (int32_t)sizeof(Sprite) - 1; k >= 0; k--) {
+                const uint8_t t = s1[k];
+                s1[k] = s2[k];
+                s2[k] = t;
+            }
+            const int16_t ord = a->playerOrdinal;
+            a->playerOrdinal = b->playerOrdinal;
+            b->playerOrdinal = ord;
+        }
+        InitializePlayerSpriteFrameIndices();
+        ApplyTeamTactics(tg);
+        _benchTeam = oldBenchTeam;
+        _benchTeamGame = oldBenchGame;
+    }
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[world] red_card_cover: the %s team's place %d (a defender sent off) taken by place %d's man\n",
+            isTopTeam ? "top" : "bottom", (int)hole, (int)cover);
+#endif
+}
+
 static void aiCheckInjuredSubs(void)
 {
     /* This is called from the existing stoppage-only bench check -- only with the
-     * ai_injury_subs tweak on (include/tweaks.h): the original's computer never
-     * substitutes (BenchCheckControls answers only a player calling the bench). */
-    if (!Tweaks_On(TWEAK_AI_INJURY_SUBS))
+     * ai_injury_subs tweak on (include/tweaks.h), or World 2026-27's AI INJURY SUBS / RED CARD
+     * COVER (include/world_rules.h): the original's computer never substitutes
+     * (BenchCheckControls answers only a player calling the bench). */
+    const int32_t subs = Tweaks_On(TWEAK_AI_INJURY_SUBS) || WorldRules_On2627(WRULE_AI_INJURY_SUBS);
+    const int32_t cover = WorldRules_On2627(WRULE_RED_CARD_COVER);
+    if (!subs && !cover)
         return;
     if (_trainingGame || _inSubstitutesMenu || _substituteInProgress ||
         _waitForPlayerToGoInTimer || _cameraLeavingSubsTimer ||
         _refState || _injuriesForever || _statsTimer ||
         _gameStatePl == ST_GAME_IN_PROGRESS || _whichCard || _playingPenalties ||
         (_gameState >= ST_STARTING_GAME && _gameState <= ST_GAME_ENDED)) return;
+    if (cover) {    /* (first: a defender's place filled, then the bench) */
+        if (_topTeamPtr)
+            aiCoverSentOffDefender(&_topTeamData, _topTeamPtr, 1, _aiInjurySubsTeam1Allowed);
+        if (_bottomTeamPtr)
+            aiCoverSentOffDefender(&_bottomTeamData, _bottomTeamPtr, 0, _aiInjurySubsTeam2Allowed);
+    }
+    if (!subs)
+        return;
     if (_topTeamPtr)
         aiReplaceInjuredPlayer(&_topTeamData, _topTeamPtr, 1,
                                _aiInjurySubsTeam1Allowed);

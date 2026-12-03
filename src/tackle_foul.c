@@ -3,6 +3,10 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#ifdef SWOS_SDL_BUILD
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 #include "tweaks.h"   /* [tweaks] cpu_cards */
 #include "world_rules.h"   /* a world's CPU RED CARDS */
 #include "tackle_foul.h"
@@ -514,6 +518,10 @@ PlayerTacklingTestFoul(Sprite *player, TeamGeneralInfo *team)
     /* Get opponent's controlled player (victim) */
     oppTeam = team->opponentsTeam;
     victim = oppTeam->controlledPlayer;
+#ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_TEST_RED_EVERY_FOUL") || getenv("SWOS_TEST_INJURE_EVERY_FOUL"))
+        fprintf(stderr, "[test] tackle test: team %d, victim %s\n", (int)team->teamNumber, victim ? "near" : "none");
+#endif
 
     /* Null check */
     if (victim == (Sprite *)0)
@@ -548,6 +556,13 @@ PlayerTacklingTestFoul(Sprite *player, TeamGeneralInfo *team)
 
     /* Tackle the victim (injury resolution) */
     PlayerTackled(victim, oppTeam);
+#ifdef SWOS_SDL_BUILD
+    /* (test: SWOS_TEST_RED_EVERY_FOUL / SWOS_TEST_INJURE_EVERY_FOUL -- every tackle that brings a man
+     *  down a foul: the computer slides only at a man facing another way (ai.c AI_Kick), which the
+     *  check below never calls a foul, so a computer team all but never fouls) */
+    if (getenv("SWOS_TEST_RED_EVERY_FOUL") || getenv("SWOS_TEST_INJURE_EVERY_FOUL"))
+        goto its_a_foul;
+#endif
 
     /* If ball is far from victim, no foul */
     if (victim->ballDistance > 800)
@@ -570,10 +585,36 @@ PlayerTacklingTestFoul(Sprite *player, TeamGeneralInfo *team)
         }
     }
 
+#ifdef SWOS_SDL_BUILD
+its_a_foul:
+#endif
     /* It's a foul! Increment fouls counter */
     stats = team->teamStatsPtr;
     stats->foulsConceded++;
     MOD_EVENT(4 /* MODEVENT_FOUL */, team, player);
+#ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_TEST_RED_EVERY_FOUL") || getenv("SWOS_TEST_INJURE_EVERY_FOUL"))
+        fprintf(stderr, "[test] foul: team %d (cards disallowed %d, training %d)\n", (int)team->teamNumber,
+                (int)_cardsDisallowed, (int)_trainingGame);
+    if (getenv("SWOS_TEST_INJURE_EVERY_FOUL") && victim->injuryLevel == 0) {
+        /* (test: SWOS_TEST_INJURE_EVERY_FOUL=1 -- the fouled player injured, the lightest injury,
+         *  as PlayerTackled's apply_injury does it and within the team's allowance: World 2026-27's
+         *  CPU injuries and AI INJURY SUBS, Playa 2026-12-03) */
+        int16_t *left = oppTeam->teamNumber == 1 ? &_team1NumAllowedInjuries : &_team2NumAllowedInjuries;
+        if (*left != 0) {
+            PlayerInfo *vpi = (PlayerInfo *)((uint8_t *)oppTeam->inGameTeamPtr +
+                _ingameTeamPlayerOffsets[victim->playerOrdinal - 1] + 42);
+            vpi->isInjured = 1;
+            MOD_EVENT_ARG(8 /* MODEVENT_INJURY */, oppTeam, victim, 1);
+            if ((uint8_t)0x20 > (uint8_t)vpi->injuriesBitfield)
+                vpi->injuriesBitfield = 0x20;
+            victim->injuryLevel = (int16_t)_kInjuryRecoveryTime[1];
+            --*left;
+            fprintf(stderr, "[test] injure_every_foul: team %d, place %d injured\n", (int)oppTeam->teamNumber,
+                    (int)victim->playerOrdinal - 1);
+        }
+    }
+#endif
 
     /* Check if cards are allowed */
     if (_cardsDisallowed != 0 || _trainingGame != 0)
@@ -583,6 +624,21 @@ PlayerTacklingTestFoul(Sprite *player, TeamGeneralInfo *team)
         if (ModMatch_StraightReds())
             goto try_red;
     }
+#ifdef SWOS_SDL_BUILD
+    {   /* (test: SWOS_TEST_RED_EVERY_FOUL=1 -- every foul a straight red, by the game's own send-off:
+         *  World 2026-27's CPU red cards, suspensions and RED CARD COVER, Playa 2026-12-03) */
+        static int8_t on = -1;
+        if (on < 0)
+            on = getenv("SWOS_TEST_RED_EVERY_FOUL") != NULL;
+        if (on) {
+            fprintf(stderr, "[test] red_every_foul: team %d, place %d (position %d)\n", (int)team->teamNumber,
+                    (int)player->playerOrdinal - 1,
+                    (int)(uint8_t)((const PlayerInfo *)((uint8_t *)team->inGameTeamPtr +
+                        _ingameTeamPlayerOffsets[player->playerOrdinal - 1] + 42))->position);
+            goto try_red;
+        }
+    }
+#endif
 
     /* Discipline zone check: victim inside main playing area? */
     {
@@ -921,6 +977,10 @@ PlayerBeginTackling(int16_t pressedDir, Sprite *player, TeamGeneralInfo *team)
         if (ModMatch_NoTackles())
             return;
     }
+#ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_TEST_RED_EVERY_FOUL") || getenv("SWOS_TEST_INJURE_EVERY_FOUL"))
+        fprintf(stderr, "[test] slide: team %d, place %d\n", (int)team->teamNumber, (int)player->playerOrdinal - 1);
+#endif
     player->tackleState = 0;
     team->controlledPlDirection = pressedDir;
     player->direction = pressedDir;

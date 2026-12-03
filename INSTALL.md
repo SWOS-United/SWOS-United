@@ -92,7 +92,7 @@ Later, you can open the setup again from the Start menu: **OpenSWOS → OpenSWOS
 
 ### macOS
 
-1. Double-click **`OpenSWOS-macOS.dmg`**. A window opens with **SWOS.app** and your
+1. Double-click **`SWOS-United-macOS.dmg`**. A window opens with **SWOS.app** and your
    **Applications** folder.
 2. Drag **SWOS.app** onto **Applications**.
 3. Open **SWOS.app** from Applications. It is signed and checked by Apple, so it opens like
@@ -233,9 +233,9 @@ one), with a hard drive, Workbench and 8 MB of fast memory.
 - **SWOS drawer:** click **Make the drawer**. Copy the drawer to your Amiga's hard drive (or
   use it as a folder WinUAE or FS-UAE treats as a hard drive). Double-click **SWOS** in it to
   play.
-- **WHDLoad package:** click **Make the package**. You get `OpenSWOSAGA-WHDL.lha`, for an
+- **WHDLoad package:** click **Make the package**. You get `SWOSUnitedAGA-WHDL.lha`, for an
   Amiga with [WHDLoad](https://whdload.de/) installed. Unpack it on the Amiga, open the
-  **OpenSWOSAGA-NE** drawer and double-click **OpenSWOS**. No Kickstart image is needed.
+  **SWOSUnitedAGA-NE** drawer and double-click **SWOSUnited**. No Kickstart image is needed.
 
 ![Make the WHDLoad package](docs/images/setup/wizard-amiga-whdload.png)
 
@@ -291,8 +291,8 @@ Lorigliola. It's a download of its own, and the game plays 96/97 unless you ask 
 - **Android, iPhone and iPad:** tap **OpenSWOS**. The stick (left) and FIRE (right) are on
   the screen, with PAUSE and ESC above FIRE; a Bluetooth controller works too.
 - **Handheld:** start **Sensible World of Soccer** from **Ports**.
-- **Amiga:** double-click **SWOS** in its drawer, or with WHDLoad, **OpenSWOS** in the
-  **OpenSWOSAGA-NE** drawer. Under WHDLoad, **Del** quits back to Workbench.
+- **Amiga:** double-click **SWOS** in its drawer, or with WHDLoad, **SWOSUnited** in the
+  **SWOSUnitedAGA-NE** drawer. Under WHDLoad, **Del** quits back to Workbench.
 
 Menus use the **arrow keys** and **Enter** (or a gamepad), or the **mouse** on a computer:
 point at a button and click it, right-click to go back (the screen's EXIT), and the wheel steps
@@ -353,7 +353,7 @@ See [docs/PLAYING.md](docs/PLAYING.md#gamepad-not-detected).
 | Windows | `Documents\SWOS` |
 | Mac | `~/Library/Application Support/SWOS` (in Finder: **Go → Go to Folder…**) |
 | Linux | `~/.swos` |
-| Amiga | the `save` folder inside the SWOS drawer (with WHDLoad: `OpenSWOSAGA-NE/data/save`) |
+| Amiga | the `save` folder inside the SWOS drawer (with WHDLoad: `SWOSUnitedAGA-NE/data/save`) |
 
 Saves are in `save`, the settings in `SWOS.ini` ([docs/SETTINGS.md](docs/SETTINGS.md)),
 the game data from the setup in `assets`. Reinstalling or updating OpenSWOS never touches

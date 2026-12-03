@@ -63,6 +63,7 @@
 #include "state_wire.h"
 #include "replay_v2.h"     /* ReplayRec_SetSetup: the resumable recording */
 #include "custom_team.h"   /* CustomTeam_Allowed: what a team from the other player may be */
+#include "team_packs.h"    /* TeamPacks_Memory: the fun cup's teams */
 #include "team_proto.h"    /* the server's word on both teams */
 #include "test_rules.h"     /* the host's CARDS/INJURIES switch */
 #include "chat_style.h"     /* SWOS_LOBBY_CHAT_DYNAMIC_FONT */
@@ -1687,6 +1688,16 @@ static void team_check(void)
                 pl->verified = c.team[i].status == TEAMCHECK_OK      ? LOBBY_TEAM_CANONICAL :
                                c.team[i].status == TEAMCHECK_UNKNOWN ? LOBBY_TEAM_REFUSED_UNKNOWN :
                                                                        LOBBY_TEAM_REFUSED_CHANGED;
+                /* A team of a pack held in memory (SWOS United's fun cup) is on no server's list:
+                 * this game's own copy of it is what it is checked against. */
+                if (pl->verified == LOBBY_TEAM_REFUSED_UNKNOWN &&
+                    TeamPacks_Memory(pl->team.team.countryNumber, NULL) && CustomTeam_Allowed(&pl->team)) {
+                    pl->verified = LOBBY_TEAM_NO_ANSWER;
+                    fprintf(stderr, "[lobby] team check: player %d's %.16s is a fun cup team: as this game's "
+                                    "own file has it, unverified by the server\n", (int)p + 1,
+                            (const char *)pl->team.team.teamName);
+                    continue;
+                }
                 fprintf(stderr, "[lobby] team check: player %d's %.16s is %s\n", (int)p + 1,
                         (const char *)pl->team.team.teamName,
                         pl->verified == LOBBY_TEAM_CANONICAL ? "canonical" :

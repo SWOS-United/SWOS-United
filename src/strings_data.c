@@ -379,6 +379,11 @@ const char _aGroupE[] = "GROUP E";
 const char _aGroupF[] = "GROUP F";
 const char _aGroupG[] = "GROUP G";
 const char _aGroupH[] = "GROUP H";
+/* (World 2026-27's 48-team World Cup has 12 groups: nat_comps.c) */
+const char _aGroupI[] = "GROUP I";
+const char _aGroupJ[] = "GROUP J";
+const char _aGroupK[] = "GROUP K";
+const char _aGroupL[] = "GROUP L";
 const char _aHigh[] = "HIGH";
 const char _aQF[] = "Q/F";
 const char _aQFinal[] = "Q-FINAL";
@@ -398,6 +403,11 @@ const char _aRoundOneGame3[] = "ROUND ONE GAME 3";
 const char _aConfSemiFinals[] = "CONFERENCE SEMIFINALS";
 const char _aConfFinal[] = "CONFERENCE FINAL";
 const char _aMlsCup[] = "MLS CUP";
+/* The FIFA Intercontinental Cup's rounds (a world's, conti_season.c Conti_RoundStringIndex) */
+const char _aIcAapPlayoff[] = "AFR.-ASIA-PAC. PLAY-OFF";
+const char _aIcAapCup[] = "AFR.-ASIA-PAC. CUP";
+const char _aIcDerby[] = "DERBY OF THE AMERICAS";
+const char _aIcChallenger[] = "CHALLENGER CUP";
 const char _aR1Game1[] = "R1 GAME 1";
 const char _aR1Game2[] = "R1 GAME 2";
 const char _aR1Game3[] = "R1 GAME 3";
@@ -420,6 +430,9 @@ const char _aSFinal[] = "S-FINAL";
 const char _aSecondRound[] = "SECOND ROUND";
 const char _aSixthRound[] = "SIXTH ROUND";
 const char _aThirdPlacePlay[] = "THIRD PLACE PLAY-OFF";
+/* (World 2026-27's 48-team World Cup: its last stage, the third-place match and the final -- nat_comps.c) */
+const char _aThirdPlaceAndFinal[] = "3RD PLACE AND FINAL";
+const char _aThirdPlaceFinalShort[] = "3RD/FINAL";   /* (the career screen's rows: the long one ran under the match's bar) */
 const char _aThirdRound[] = "THIRD ROUND";
 
 /* --- Career Letters/Messages --- */

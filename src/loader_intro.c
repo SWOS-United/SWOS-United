@@ -466,26 +466,18 @@ static int32_t intro_clicked(void)
 static int32_t s_titleGlow;
 enum { kGlowInk = 31, kGlowRed = 128, kGlowPeriod = 80, kGlowMin = 90 };   /* (1.6 s; 35% .. full) */
 
-static void title_glow(uint32_t frame)
+/* `n` palette entries at `level` (0..256) of the 12-bit colours `rgb12`, in the copper (and, SDL, in
+ * 8 bits a channel: smooth). */
+static void glow_write(const int16_t *entries, const uint16_t *rgb12, int32_t n, int32_t level)
 {
     extern uint8_t _copperListBuffer[];
-    extern void *_paletteTable[];
     static const uint16_t bankValOffsets[8] = {
         COP_PAL_B0_C0_VAL_OFF, COP_PAL_B1_C0_VAL_OFF, COP_PAL_B2_C0_VAL_OFF, COP_PAL_B3_C0_VAL_OFF,
         COP_PAL_B4_C0_VAL_OFF, COP_PAL_B5_C0_VAL_OFF, COP_PAL_B6_C0_VAL_OFF, COP_PAL_B7_C0_VAL_OFF
     };
-    static const int16_t kCos16[16] = {   /* 0.5 + 0.5 cos, x 256, a sixteenth of a turn each */
-        256, 246, 219, 177, 128, 79, 37, 10, 0, 10, 37, 79, 128, 177, 219, 246
-    };
-    const uint16_t *palette = (const uint16_t *)_paletteTable[_paletteIndex];
-    const uint32_t ph = (frame % kGlowPeriod) * 16u * 16u / kGlowPeriod;    /* 0..255 */
-    const int32_t c0 = kCos16[ph >> 4], c1 = kCos16[((ph >> 4) + 1) & 15];
-    const int32_t level = kGlowMin + ((256 - kGlowMin) * (c0 + (c1 - c0) * (int32_t)(ph & 15) / 16)) / 256;
-    static const int16_t kGlowing[] = { kGlowInk, kGlowRed, 138, 150, 158, 160 };  /* (the button's all:
-                                                 *  make_loader_logos.c k_buttonGlow, the logo's never) */
-    for (int32_t k = 0; k < (int32_t)(sizeof kGlowing / sizeof kGlowing[0]); k++) {
-        const int32_t idx = kGlowing[k];
-        const uint16_t c = palette[idx];
+    for (int32_t k = 0; k < n; k++) {
+        const int32_t idx = entries[k];
+        const uint16_t c = rgb12[k];
         const uint16_t r = (uint16_t)((((c >> 8) & 15) * level + 128) >> 8);
         const uint16_t g = (uint16_t)((((c >> 4) & 15) * level + 128) >> 8);
         const uint16_t b = (uint16_t)(((c & 15) * level + 128) >> 8);
@@ -505,6 +497,40 @@ static void title_glow(uint32_t frame)
         }
 #endif
     }
+}
+
+/* The pulse's level at `frame` (0..256): 35% .. full, every 1.6 s. */
+static int32_t glow_level(uint32_t frame)
+{
+    static const int16_t kCos16[16] = {   /* 0.5 + 0.5 cos, x 256, a sixteenth of a turn each */
+        256, 246, 219, 177, 128, 79, 37, 10, 0, 10, 37, 79, 128, 177, 219, 246
+    };
+    const uint32_t ph = (frame % kGlowPeriod) * 16u * 16u / kGlowPeriod;    /* 0..255 */
+    const int32_t c0 = kCos16[ph >> 4], c1 = kCos16[((ph >> 4) + 1) & 15];
+    return kGlowMin + ((256 - kGlowMin) * (c0 + (c1 - c0) * (int32_t)(ph & 15) / 16)) / 256;
+}
+
+void LoaderIntro_Glow(const int16_t *entries, const uint16_t *rgb12, int32_t n, uint32_t frame)
+{
+    glow_write(entries, rgb12, n, glow_level(frame));
+}
+
+void LoaderIntro_GlowSet(const int16_t *entries, const uint16_t *rgb12, int32_t n)
+{
+    glow_write(entries, rgb12, n, 256);
+}
+
+static void title_glow(uint32_t frame)
+{
+    extern void *_paletteTable[];
+    static const int16_t kGlowing[] = { kGlowInk, kGlowRed, 138, 150, 158, 160 };  /* (the button's all:
+                                                 *  make_loader_logos.c k_buttonGlow, the logo's never) */
+    enum { kN = (int32_t)(sizeof kGlowing / sizeof kGlowing[0]) };
+    const uint16_t *palette = (const uint16_t *)_paletteTable[_paletteIndex];
+    uint16_t rgb[kN];
+    for (int32_t k = 0; k < kN; k++)
+        rgb[k] = palette[kGlowing[k]];
+    LoaderIntro_Glow(kGlowing, rgb, kN, frame);
 }
 #endif
 

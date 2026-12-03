@@ -18,10 +18,10 @@
 #   dist/SWOS-macOS.zip      the universal binary alone — needs SDL2 installed
 #                            system-wide, since the framework ships in the .app
 #
-# and the Mac's part of OpenSWOS-Setup.zip, which scripts/build_setup_zip.sh packs
+# and the Mac's part of <project>-Setup.zip, which scripts/build_setup_zip.sh packs
 # with the Windows and Linux setups (not handed out on its own):
-#   dist/OpenSWOS-Setup-macOS.zip     macOS/ with OpenSWOS Setup.app and swosdata
-#   dist/OpenSWOS-Setup-macOS.commit  the commit it was built from
+#   dist/<project>-Setup-macOS.zip   macOS/ with <project> Setup.app and swosdata
+#   dist/<project>-Setup-macOS.commit the commit it was built from
 #
 # They land in dist/ beside build_dist.sh's archives, and are packed into the
 # MAC'S dist/ too — the Mac is a checkout of this same repo, so it follows the
@@ -231,6 +231,16 @@ KC="$HOME/Library/Keychains/openswos-signing.keychain-db"
 NOTARY=0
 if [ -f "$SIGNDIR/keychain.pass" ] && [ -f "$SIGNDIR/identity" ] && [ -f "$KC" ]; then
     security unlock-keychain -p "$(cat "$SIGNDIR/keychain.pass")" "$KC" || { echo "!! cannot unlock $KC"; exit 1; }
+    # The signing keychain FIRST in the search list while we sign, the old order back on exit.
+    # When the same Developer ID key is also in the login keychain (imported from Xcode, say),
+    # codesign takes the login copy, and over ssh the login keychain is locked: every signature
+    # fails with errSecInternalComponent, though it works in Terminal on the Mac itself.
+    OLD_KCS=()
+    while IFS= read -r k; do k="${k//\"/}"; k="${k#"${k%%[![:space:]]*}"}"; [ -n "$k" ] && OLD_KCS+=("$k"); done \
+        < <(security list-keychains -d user)
+    REST=(); for k in "${OLD_KCS[@]}"; do [ "$k" = "$KC" ] || REST+=("$k"); done
+    security list-keychains -d user -s "$KC" "${REST[@]}"
+    trap 'security list-keychains -d user -s "${OLD_KCS[@]}"' EXIT
     ID="$(cat "$SIGNDIR/identity")"
     SIGN=(codesign --force --options runtime --timestamp --keychain "$KC" --sign "$ID")
     NOTARY=1
@@ -299,10 +309,10 @@ rm -f "dist/$ZIPBIN"
 ( cd bin && ditto -c -k --sequesterRsrc SWOS.macos "../dist/$ZIPBIN" ) \
     || { echo "!! ditto (binary) failed"; exit 1; }
 
-# The Mac's part of OpenSWOS-Setup.zip (scripts/build_setup_zip.sh): a macOS/
+# The Mac's part of <project>-Setup.zip (scripts/build_setup_zip.sh): a macOS/
 # folder with the setup window and its command line. ditto, for the Slint dylib.
-SETUP_PART=OpenSWOS-Setup-macOS.zip
-echo "== packing dist/$SETUP_PART (the setup, for OpenSWOS-Setup.zip)"
+SETUP_PART="${PNAME// /-}-Setup-macOS.zip"
+echo "== packing dist/$SETUP_PART (the setup, for ${PNAME// /-}-Setup.zip)"
 rm -f "dist/$SETUP_PART"
 # The setup's app is the one signed (and stapled) inside the game's; the command line is signed
 # here and, signed, notarized with the folder (a bare program cannot be stapled: Gatekeeper asks
@@ -342,9 +352,12 @@ DMG_NAME="$(sed -n 's/.*DMG_NAME=//p' "$LOG" | head -1)"
 scp -q "$MAC_HOST:$MAC_PATH/dist/$DMG_NAME" "dist/$DMG_NAME" || { echo "-- FAIL: scp (.dmg)"; exit 1; }
 scp -q "$MAC_HOST:$MAC_PATH/dist/$MAC_ZIP"     "dist/$MAC_ZIP"     || { echo "-- FAIL: scp (.app)"; exit 1; }
 scp -q "$MAC_HOST:$MAC_PATH/dist/$MAC_ZIP_BIN" "dist/$MAC_ZIP_BIN" || { echo "-- FAIL: scp (binary)"; exit 1; }
-scp -q "$MAC_HOST:$MAC_PATH/dist/OpenSWOS-Setup-macOS.zip" dist/OpenSWOS-Setup-macOS.zip ||
+# (named after the project, as the remote side named it: SWOS-United-Setup-macOS.zip)
+LPFILE="$(sed -n 's/^#define PROJECT_NAME  *"\([^"]*\)".*/\1/p' include/project_identity.h | head -1)"
+LPFILE="${LPFILE// /-}"
+scp -q "$MAC_HOST:$MAC_PATH/dist/$LPFILE-Setup-macOS.zip" "dist/$LPFILE-Setup-macOS.zip" ||
     { echo "-- FAIL: scp (setup)"; exit 1; }
-sed -n 's/.*BUILT_COMMIT=//p' "$LOG" | head -1 > dist/OpenSWOS-Setup-macOS.commit
+sed -n 's/.*BUILT_COMMIT=//p' "$LOG" | head -1 > "dist/$LPFILE-Setup-macOS.commit"
 
 banner "SUMMARY"
 printf '  built from commit  : %s\n' "$(sed -n 's/.*BUILT_COMMIT=//p' "$LOG" | head -1)"
@@ -360,4 +373,4 @@ printf '  symlinks preserved : %s (0 would mean SDL2.framework is broken)\n' \
 printf '  signed as          : %s\n' "$(sed -n 's/.*SIGNED_AS=//p' "$LOG" | head -1)"
 printf '  notarized          : %s\n' "$(sed -n 's/.*NOTARIZED=//p' "$LOG" | head -1)"
 echo ""
-ls -l "dist/$DMG_NAME" "dist/$MAC_ZIP" "dist/$MAC_ZIP_BIN" dist/OpenSWOS-Setup-macOS.zip
+ls -l "dist/$DMG_NAME" "dist/$MAC_ZIP" "dist/$MAC_ZIP_BIN" "dist/$LPFILE-Setup-macOS.zip"

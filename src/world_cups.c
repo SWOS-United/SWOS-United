@@ -2,6 +2,9 @@
  * world_cups.c -- a world's national cups as the SWOS 96/97 Mod's packs have them
  * (include/world_cups.h; docs/WORLD_2026_27.md, phase 4).
  */
+#include "ic2026.h"
+#include "nat_qual.h"
+#include "nat_wcq.h"
 #include "game_types.h"
 #include "uefa_coef.h"
 #include "conti_season.h"
@@ -330,9 +333,26 @@ static Competition **own_table(uint8_t country)
     return t;
 }
 
+/* The OCEANIA CUP is still 96/97's record in World 2026-27 (the OFC Nations Cup's own format is
+ * phase 2, docs/NATIONAL_COMPETITIONS_2627.md): a league of the whole Oceania file, sized for
+ * 96/97's 4 -- the world's file holds 11, which panicked (0x8885) as an OFC coach's 2027/28 began.
+ * Sized to the file here, after the competitions' JSON (which writes the record again); the region's
+ * records are kept and put back for 96/97 by world_switch.c. */
+static void fit_oceania_cup(void)
+{
+#if SWOS_WORLDS
+    extern CompetitionCup _oceaniaCup;
+    extern int32_t NatRank_BakedFileTeams(uint8_t file);
+    const int32_t n = NatRank_BakedFileTeams(85);
+    if (World_Current() == WORLD_2627 && n >= 2 && n <= 32)
+        _oceaniaCup.header.roundStringBase = (int8_t)n;
+#endif
+}
+
 void WorldCups_Install(void)
 {
     int32_t count = 0;
+    fit_oceania_cup();
     const WorldCup *cups = World_Cups(&count);
     for (int32_t i = 0; i < count; i++) {
         Competition **tbl = own_table(cups[i].country);
@@ -411,6 +431,15 @@ void WorldCups_EntryReport(void)
     fflush(stdout);
 }
 #endif
+
+/* How many clubs a cup's team selection needs: a world cup with byes its real clubs (the UAE
+ * President's Cup: 14 in a bracket of 16), not its bracket -- PRESET COMPETITION asked for 2 more
+ * teams (Playa, 2026-12-02). Anything else: `teams`, the record's. */
+uint16_t WorldCups_Clubs(const uint8_t *record, uint16_t teams)
+{
+    const WorldCup *c = cup_of(record);
+    return c && c->n >= 2 && c->n < teams ? (uint16_t)c->n : teams;
+}
 
 void WorldCups_Padded(const uint8_t *record)
 {
@@ -546,6 +575,15 @@ int32_t WorldCups_RoundStringIndex(uint8_t compId, uint16_t round, uint16_t roun
     const int32_t sc = SuperCup_RoundStringIndex(compId);       /* (a Super Cup tie: world_supercup.c) */
     if (sc >= 0)
         return sc;
+    const int32_t ic = Ic2026_RoundStringIndex(compId);         /* (the 2026 Intercontinental: ic2026.c) */
+    if (ic >= 0)
+        return ic;
+    const int32_t nq = NatQual_RoundStringIndex(compId);        /* (the Euro qualifying play-off: nat_qual.c) */
+    if (nq >= 0)
+        return nq;
+    const int32_t nw = NatWcq_RoundStringIndex(compId);         /* (the World Cup qualifying play-off: nat_wcq.c) */
+    if (nw >= 0)
+        return nw;
     const int32_t uq = UefaQual_RoundStringIndex(compId);       /* (a UEFA qualifying tie: uefa_coef.c) */
     if (uq >= 0)
         return uq;

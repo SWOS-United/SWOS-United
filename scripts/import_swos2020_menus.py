@@ -72,7 +72,7 @@ MULTIPLAYER_MENUS = [
     "viewMyRecords",
     # custom challenges: CREATE / SHARE / PLAY, the shared list, its sorting -- src/united_challenges.c
     "customChallengesMain", "customChallengesSelectSCN", "customChallengesSortBy",
-    "customChallengesNewOrLoad", "customChallengesEdit",
+    "customChallengesNewOrLoad", "customChallengesEdit", "customChallengesSentOffInjuryNew",
     # SWOS Galore: its menu and the highlights charts -- src/united_galore.c   (replays/replaysMenu.cpp)
     "swosGalore", "chartHighlights", "rateHighlights", "shareHighlights", "viewHighlight",
     # REPLAYS from the main menu: SWOS GALORE, HIGHLIGHTS, MATCH REPLAYS, REPLAY CONTROLS, and the

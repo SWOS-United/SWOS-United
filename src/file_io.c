@@ -1062,6 +1062,7 @@ int16_t SelectFileToSaveDialog(uint32_t filterExt, uint8_t *defaultFilename,
                 ext == 0x2E544143u || /* .TAC */
 #ifdef SWOS_SDL_BUILD
                 ext == 0x2E535250u || /* .SRP: a whole-match replay kept by SAVE HIGHLIGHTS */
+                ext == 0x2E585250u || /* .XRP: the Xbox 360 game's port's (played as .SRP) */
 #endif
                 ext == 0x2E48494Cu)   /* .HIL */
             {
@@ -1170,8 +1171,10 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
                  ext == 0x2E52504Cu    /* .RPL (PC whole-match replay) */
 #ifdef SWOS_SDL_BUILD
                  || ext == 0x2E535250u /* .SRP (OpenSWOS whole-match replay) */
+                 || ext == 0x2E585250u /* .XRP (the Xbox 360 game's port, played as .SRP) */
 #endif
-                 ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1]))
+                 ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1] ||
+                       (ext == 0x2E585250u && (s_listOnly[0] == 0x2E535250u || s_listOnly[1] == 0x2E535250u))))
             {
                 _totalNumberOfFiles++;
                 _numMatchedFiles++;
@@ -1330,7 +1333,7 @@ void SelFilesDrawItemDescription(MenuEntry *entry) {
         descStr = (const uint8_t *)"CAREER";
     else if (ext == 0x2E544143)  /* '.TAC' */
         descStr = (const uint8_t *)"TACT";
-    else if (ext == 0x2E52504C || ext == 0x2E535250)  /* '.RPL', '.SRP' — whole-match replays */
+    else if (ext == 0x2E52504C || ext == 0x2E535250 || ext == 0x2E585250)  /* '.RPL', '.SRP', '.XRP' */
         descStr = (const uint8_t *)"REPLAY";
     else
         descStr = (const uint8_t *)"HIGH";

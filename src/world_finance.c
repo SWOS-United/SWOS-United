@@ -58,7 +58,10 @@ static uint8_t s_tvPeriodKnown;                 /* (0: the period began before a
 
 int32_t WorldFinance_On(void)
 {
-    return world() && _gameType == GAME_TYPE_CAREER;
+    /* (a club's money: a national team has no wages, income or budget -- the owner, 2026-11-28: a
+     * national coach was fined by financial fair play, "MEMO FROM THE PRESIDENT") */
+    extern uint16_t _isNationalSelector;
+    return world() && _gameType == GAME_TYPE_CAREER && !_isNationalSelector;
 }
 
 /* The career club's division as a level of its league: a level of parallel groups is one level
@@ -419,7 +422,6 @@ static void ffp_memo(int32_t fine)
     extern void *_clubMessagesTable[];
     extern volatile uint16_t _currentMessage;
     extern uintptr_t _plNameForMessage[];
-    extern void ShowChairmanMessage(void);
     static char l1[] = "SORRY %a, OUR WAGES ARE OVER 40 PER CENT OF";
     static char l2[] = "INCOME: WE ARE FINED %b AND CANNOT BUY PLAYERS";
     static uint8_t amount[24];
@@ -431,7 +433,11 @@ static void ffp_memo(int32_t fine)
     _clubMessagesTable[1] = l2;
     _plNameForMessage[0] = (uintptr_t)amount;
     _currentMessage = 1;
-    ShowChairmanMessage();
+    {   /* the memo alone: no chairman's scene for a memo of ours (the owner, 2026-11-30) */
+        extern void ShowMenu(uint8_t *packedMenu);
+        extern uint8_t _chairmanMemosMenu[];
+        ShowMenu(_chairmanMemosMenu);
+    }
     _clubMessagesTable[0] = t0;
     _clubMessagesTable[1] = t1;
     _plNameForMessage[0] = name;

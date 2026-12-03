@@ -32,7 +32,7 @@ What went wrong before this existed (the first multiplayer weekend, 2026-09-26):
 
 ## What happens after a match
 
-1. **HOW WAS THE MATCH?** (`p2p/rateMatchMenu`, src/online_menus.c): five stars and an
+1. **HOW WAS THE MATCH?** -- OFF in SWOS United since 2026-12-03 (the test phase is over; `SWOS_RATE_MATCH=1` shows it): the report goes without a rating. (`p2p/rateMatchMenu`, src/online_menus.c): five stars and an
    optional line about any problems, or SKIP.
 2. Once answered, each game takes its `SWOS.log` — the last 2 MB at most, with the game
    folder's path (which names the player's account) replaced by `<SWOS folder>` —
@@ -80,6 +80,9 @@ recording of the same match.
 
 **MULTIPLAYER SETTINGS → SEND MATCH REPORTS** (`[netplay] reports` in `SWOS.ini`). ON by
 default in tester builds (`SWOS_TEST_RULES`), OFF in a public release.
+
+In a public release the row is HIDDEN and no report is sent, whatever SWOS.ini says (an older
+tester build's `reports = true` included; SWOS United, 2026-12-03): `MatchReport_SetEnabled`.
 
 OFF means nothing about that player leaves their machine: their half tells the other
 player only that they have it off (`REPORT_HALF_OFF`), they upload nothing, and their own

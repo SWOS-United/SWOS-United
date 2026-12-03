@@ -18,10 +18,12 @@
  * and password and toggles its options; LOGIN goes to matchmaking in SWOS 2020's
  * own "server not connected" state, from where SETTINGS and RANKINGS open.
  */
+#include "string_utils.h"
 #include "test_rules.h"
 #include "world.h"            /* World_OnlineEnter / _Leave: online is 96/97 */
 #include "online_menus.h"
 #include "conti_view.h"
+#include "nat_rank_view.h"
 #include "dos_mode.h"           /* the gameplay style: OPEN asks it, the lobby shows it */
 #include "project_identity.h"  /* PROJECT_HIDE_SWOS2020_EXTRAS */
 #include "mm_client.h"         /* the matchmaking server (docs/NETPLAY.md section 7) */
@@ -2245,9 +2247,11 @@ static void mpGameSetupMenu_OnDraw(void)
             snprintf(s_rowName[row], sizeof s_rowName[row], "WAITING...");
         set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName[row], 0, s_lobbyCol.player[0]);
 
-        if (p->hasTeam)
+        if (p->hasTeam) {
+            /* (the name trimmed for the row only: the team record is sent and checked as it is) */
             snprintf(s_rowTeam[row], sizeof s_rowTeam[row], "%.17s", (char *)p->team.team.teamName);
-        else
+            StringTrimSpaces((uint8_t *)s_rowTeam[row]);
+        } else
             snprintf(s_rowTeam[row], sizeof s_rowTeam[row], "%s", mine ? "SELECT TEAM" : "-");
         set_entry(MpGameSetupMenu_teams_01 + row, s_rowTeam[row], canEdit,
                   canEdit ? s_lobbyCol.team[0] : kGray);
@@ -2353,6 +2357,10 @@ static int32_t on_my_row(int32_t column00)
     return current_ordinal() == my_row(column00) && NetplayLobby_State() == LOBBY_OPEN;
 }
 
+/* A fork's own screen of teams to choose from (include/online_menus.h). */
+static int32_t (*s_teamChooser)(TeamFileEx *out);
+void OnlineMenus_SetTeamChooser(int32_t (*choose)(TeamFileEx *out)) { s_teamChooser = choose; }
+
 /* TEAMS: the game's own team list -- clubs, national sides and custom teams -- the
  * way IMPORT TEAM uses it (edit_tactics.c). */
 static void mpGameSetup_teams_onSelect(void)
@@ -2376,6 +2384,17 @@ static void mpGameSetup_teams_onSelect(void)
     NetplayLobby_SetReady(0);
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_CHOOSING_TEAM);
     NetplayLobby_Poll();
+
+    if (s_teamChooser) {
+        static TeamFileEx chosen;
+        const int32_t r = s_teamChooser(&chosen);
+        if (r >= 0) {
+            if (r && lobby_pick_team(&chosen))
+                lineup_screen(0);
+            NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
+            return;
+        }
+    }
 
     /* A player with custom teams is offered those first (MY CUSTOM TEAM, src/
      * custom_team.c), with OTHER TEAMS for the game's own list; one without goes
@@ -2957,9 +2976,9 @@ static void rate_match(const char *opponent, int32_t outcome, const char *why)
     s_rating = 3;
     s_rateSent = 0;
     s_rateIssues[0] = '\0';
-    if (getenv("SWOS_NO_RATING") ||
-        (!getenv("SWOS_RATE_MATCH") &&
-         (getenv("SWOS_LOBBY_READY") || getenv("SWOS_LIVE_FRAMES") || getenv("SWOS_MM_AUTO")))) {
+    /* SWOS United: the screen is OFF -- the test phase is over (Playa, 2026-12-03); the match
+     * report still goes, without a rating. SWOS_RATE_MATCH=1 shows it, to test the screen. */
+    if (getenv("SWOS_NO_RATING") || !getenv("SWOS_RATE_MATCH")) {
         MatchReport_Submit(0, "", s_rateResult);
         return;
     }
@@ -3354,6 +3373,10 @@ static void mmsOnDraw(void)
      * (include/match_report.h). */
     set_text(MmSettingsMenu_soundFxLabel, "SEND MATCH REPORTS");
     set_text(MmSettingsMenu_soundFx, MatchReport_Enabled() ? "ON" : "OFF");
+#ifndef SWOS_TEST_RULES
+    set_visible(MmSettingsMenu_soundFxLabel, 0);   /* (a public release sends none: match_report.c) */
+    set_visible(MmSettingsMenu_soundFx, 0);
+#endif
     mms_chat_rows_draw();
     if (FORK_HOOK(settingsDraw))
         online_menus_fork()->settingsDraw();
@@ -3657,6 +3680,7 @@ int32_t OnlineMenus_ShowStartMenu(void)
     CreditsMenu_Init();              /* (--menu=openswos/creditsMenu, openswos/fullCreditsMenu) */
     ModsMenu_Init();            /* (--menu=openswos/modsMenu) */
     ContiView_Init();           /* (--menu=openswos/contiConfsMenu, ...) */
+    NatRankView_Init();         /* (--menu=openswos/natRankingMenu) */
     { extern void ModEntries_Init(void); ModEntries_Init(); }   /* (--menu=openswos/modEntriesMenu) */
     { extern void TeamPacksMenu_Init(void); TeamPacksMenu_Init(); }   /* (--menu=openswos/teamPacksMenu) */
     if (!strcmp(name, CREDITS_MENU_NAME))
@@ -3781,8 +3805,10 @@ int32_t OnlineMenus_SelfTest(void)
         static const struct { const char *name; int entries; } k_conti[] = {
             { CONTI_CONFS_MENU_NAME, CONTI_CONFS_MENU_ENTRIES }, { CONTI_ROUNDS_MENU_NAME, CONTI_ROUNDS_MENU_ENTRIES },
             { CONTI_ROUND_MENU_NAME, CONTI_ROUND_MENU_ENTRIES },
+            { NAT_RANKING_MENU_NAME, NAT_RANKING_MENU_ENTRIES },   /* (FIFA RANKING: nat_rank_view.c) */
         };
         ContiView_Init();
+        NatRankView_Init();
         for (size_t ci = 0; ci < sizeof k_conti / sizeof k_conti[0]; ci++) {
             int bad = MenuJson_VerifyDynamic(k_conti[ci].name, k_conti[ci].entries);
             menus++;

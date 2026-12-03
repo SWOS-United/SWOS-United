@@ -65,4 +65,10 @@ const char *OnlineMenus_MatchStatus(void);
  * font, when the lobby is the menu on screen. */
 void OnlineMenus_DrawOverlay(void);
 
+/* A fork's own choice of the lobby's team, in place of the game's (SWOS United's CHOOSE YOUR
+ * TEAM, src/united_onlineteams.c): 1 with the team in *out, 0 the player left, -1 it has no
+ * screen to show -- the game's own flow then. */
+struct TeamFileEx;
+void    OnlineMenus_SetTeamChooser(int32_t (*choose)(struct TeamFileEx *out));
+
 #endif /* ONLINE_MENUS_H */

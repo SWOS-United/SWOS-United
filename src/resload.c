@@ -50,6 +50,7 @@ static const char *known_save_exts[] = {
     ".DIY", ".PRE", ".SEA", ".CAR", ".TAC", ".HIL", ".EDT",
     ".RPL", /* PC whole-match replay (not native to the Amiga) */
     ".SRP", /* OpenSWOS whole-match replay (src/replay_v2.c) */
+    ".XRP", /* the Xbox 360 game's port's whole-match replay, read as .SRP */
     ".TEAM", /* a custom team for online play (src/custom_team.c) */
     NULL
 };
@@ -930,7 +931,7 @@ static inline void os_GfxWaitTOF(void *gfxBase)
 /* ================================================================
  * WHDLoad
  *
- * Started by OpenSWOS's own Slave (asm/whdload/OpenSWOS.slave.s) there is no
+ * Started by OpenSWOS's own Slave (asm/whdload/SWOSUnited.slave.s) there is no
  * Kickstart: no exec, dos or graphics. The Slave relocates this program into the
  * memory WHDLoad gives it and fills in whd_hook -- found by its two magic words --
  * with WHDLoad's resload base and the memory left over. Then the file calls below go

@@ -4,7 +4,7 @@ whdload_sizes.py -- the memory OpenSWOS's WHDLoad slave asks for, from SWOS2 its
 
     whdload_sizes.py bin/SWOS2 obj/whdload_sizes.i
 
-Reads the executable's hunk header and writes, for asm/whdload/OpenSWOS.slave.s:
+Reads the executable's hunk header and writes, for asm/whdload/SWOSUnited.slave.s:
 
     SWOS2_CHIP  the MEMF_CHIP hunks, each rounded to 8 as resload_Relocate's
                 WHDLTAG_ALIGN will round them: what goes in BaseMem

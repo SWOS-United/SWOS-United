@@ -134,6 +134,61 @@ static int32_t unpack(const unsigned char *data, uint32_t size, Scn *out)
     return ok && out->ini;
 }
 
+int32_t United7z_Each(const unsigned char *data, uint32_t size,
+                      void (*file)(void *ctx, const char *name, const unsigned char *bytes, uint32_t n), void *ctx)
+{
+    static int crcReady;
+    ISzAlloc alloc = { SzAlloc, SzFree };
+    MemStream ms;
+    CLookToRead2 look;
+    CSzArEx db;
+    UInt32 blockIndex = 0xFFFFFFFF;
+    Byte *outBuf = NULL;
+    size_t outBufSize = 0;
+    Byte *lookBuf = (Byte *)malloc(1 << 14);
+    int32_t n = 0;
+    if (!lookBuf)
+        return -1;
+    if (!crcReady) {
+        CrcGenerateTable();
+        crcReady = 1;
+    }
+    ms.vt.Read = mem_read;
+    ms.vt.Seek = mem_seek;
+    ms.data = data;
+    ms.size = size;
+    ms.pos = 0;
+    LookToRead2_CreateVTable(&look, False);
+    look.buf = lookBuf;
+    look.bufSize = 1 << 14;
+    look.realStream = &ms.vt;
+    LookToRead2_INIT(&look)
+    SzArEx_Init(&db);
+    if (SzArEx_Open(&db, &look.vt, &alloc, &alloc) != SZ_OK)
+        n = -1;
+    for (UInt32 i = 0; n >= 0 && i < db.NumFiles; i++) {
+        size_t offset = 0, got = 0;
+        UInt16 wname[256];
+        char name[256];
+        if (SzArEx_IsDir(&db, i) || SzArEx_GetFileNameUtf16(&db, i, NULL) > 256)
+            continue;
+        const size_t len = SzArEx_GetFileNameUtf16(&db, i, wname);
+        for (size_t k = 0; k < len; k++)
+            name[k] = (char)(wname[k] < 128 ? wname[k] : '_');
+        name[len ? len - 1 : 0] = 0;
+        if (SzArEx_Extract(&db, &look.vt, i, &blockIndex, &outBuf, &outBufSize, &offset, &got, &alloc, &alloc) != SZ_OK) {
+            n = -1;
+            break;
+        }
+        file(ctx, name, outBuf + offset, (uint32_t)got);
+        n++;
+    }
+    ISzAlloc_Free(&alloc, outBuf);
+    SzArEx_Free(&db, &alloc);
+    free(lookBuf);
+    return n;
+}
+
 int32_t United7z_FirstFile(const unsigned char *data, uint32_t size, const char *ext, unsigned char **out,
                            uint32_t *outSize)
 {

@@ -196,6 +196,10 @@ SETUP_CLI="tools/swosdata/build/swosdata"
 # (built under PROJECT_SETUP_PROGRAM's name: tools/swosdata/CMakeLists.txt)
 SETUP_PROGRAM="$(sed -n 's/^#define PROJECT_SETUP_PROGRAM *"\([^"]*\)".*/\1/p' include/project_identity.h)"
 SETUP_EXE="tools/swosdata/build_win_static/bin/Release/${SETUP_PROGRAM:-openswos-setup}.exe"
+# The Linux window (tools/swosdata/build.sh, a shared Slint 1.17.1: libslint_cpp.so beside it or in
+# lib/x86_64, which SWOS-portable.zip shares with the DLC Manager). Built in a Linux tree -- faster
+# under WSL than on the Windows drive -- the same one build_setup_zip.sh uses.
+SETUP_LINUX_BUILD="${SETUP_LINUX_BUILD:-$HOME/build/openswos-setup}"
 # Cygwin runtime for SWOS.exe. FIVE files, and only some of them are visible to
 # cygcheck on the exe:
 #
@@ -288,7 +292,7 @@ LINUX_LIBDIR="${LINUX_LIBDIR:-/usr/lib}"
 #
 #   SWOS.info                  the drawer's icon
 #   SWOS/SWOS2                 the binary
-#   SWOS/OpenSWOS.slave        OpenSWOS's own WHDLoad Slave, built with SWOS2 (the setup
+#   SWOS/SWOSUnited.slave        OpenSWOS's own WHDLoad Slave, built with SWOS2 (the setup
 #                              makes the WHDLoad package from the drawer)
 #   SWOS/SWOS + SWOS.info      what Workbench starts: double-click the icon
 #   SWOS/data grafs grafs_aga sound save
@@ -595,17 +599,37 @@ if wanted setup; then
     banner "setup -> $SETUP_CLI + $SETUP_EXE"
     SETUP_RC=0
     make -C tools/swosdata -j"$JOBS" >/dev/null || SETUP_RC=1
+    # The Linux window: a FAILURE when it does not build (SWOS United, 2026-12-03). It was a NOTE,
+    # and a drop went out whose SWOS-portable.zip had no swosunited-setup: on a fresh Linux install
+    # the game, finding no data, had no setup to start (tester report). Without cmake it is a SKIP.
+    # SETUP_LINUX_OK: the window was built NOW -- an older build's binary left in $SETUP_LINUX_BUILD
+    # is never packed (it would be another commit's setup).
+    SETUP_LINUX_OK=0; SETUP_LINUX_FAIL=0
+    SETUP_LINUX_LOG="dist/.setup-linux-build.log"
+    if [ "$SETUP_RC" = 0 ] && command -v cmake >/dev/null 2>&1; then
+        mkdir -p dist
+        if BUILD_DIR="$SETUP_LINUX_BUILD" tools/swosdata/build.sh >"$SETUP_LINUX_LOG" 2>&1; then
+            SETUP_LINUX_OK=1
+        else
+            echo "-- FAIL: the Linux setup window did not build (tools/swosdata/build.sh in $SETUP_LINUX_BUILD; log $SETUP_LINUX_LOG):"
+            tail -15 "$SETUP_LINUX_LOG" | sed 's/^/   /'
+            SETUP_LINUX_FAIL=1
+        fi
+    fi
     WINSD="$(wslpath -w "$ROOT/tools/swosdata" 2>/dev/null || echo "")"
     if [ "$SETUP_RC" = 0 ] && [ -n "$WINSD" ] && command -v cmd.exe >/dev/null 2>&1; then
         ( cd /mnt/c && cmd.exe /c "cd /d $WINSD && build.bat static" ) >/dev/null 2>&1 || SETUP_RC=2
     else
         [ "$SETUP_RC" = 0 ] && SETUP_RC=3
     fi
+    # (the Windows window is still built when the Linux one failed; the target FAILs either way)
+    if [ "$SETUP_LINUX_FAIL" = 1 ] && { [ "$SETUP_RC" = 0 ] || [ "$SETUP_RC" = 3 ]; }; then SETUP_RC=4; fi
     case $SETUP_RC in
         0) record setup "OK"; echo "-- OK: setup" ;;
         1) record setup "FAIL"; echo "-- FAIL: setup (the command line)" ;;
         2) record setup "FAIL"; echo "-- FAIL: setup ($(basename "$SETUP_EXE"); run tools/swosdata/build.bat static)" ;;
         3) record setup "SKIP (no Windows side for $(basename "$SETUP_EXE"))" ;;
+        4) record setup "FAIL"; echo "-- FAIL: setup (the Linux window; see $SETUP_LINUX_LOG)" ;;
     esac
 fi
 
@@ -755,6 +779,26 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
         else
             echo "-- NOTE: no data setup built (the setup target): the drop needs it to be played"
         fi
+        # The Linux window, installed (its rpath $ORIGIN:$ORIGIN/lib/x86_64), with its Slint in
+        # lib/x86_64 -- the DLC Manager's, the same 1.17.1, staged over it below when built.
+        SETUP_LINUX_BIN="$SETUP_LINUX_BUILD/bin/${SETUP_PROGRAM:-openswos-setup}"
+        if [ "${SETUP_LINUX_OK:-0}" = 1 ] && [ -f "$SETUP_LINUX_BIN" ]; then
+            SL_TMP="$(mktemp -d)"
+            SL_SO=$(ldd "$SETUP_LINUX_BIN" | awk '/libslint_cpp/ { print $3 }')
+            if cmake --install "$SETUP_LINUX_BUILD" --prefix "$SL_TMP/i" --component app >/dev/null &&
+               [ -f "$SL_TMP/i/$(basename "$SETUP_LINUX_BIN")" ] && [ -f "$SL_SO" ] &&
+               readelf -d "$SL_TMP/i/$(basename "$SETUP_LINUX_BIN")" | grep -q 'ORIGIN/lib/x86_64'; then
+                mkdir -p "$SL_TMP/z/lib/x86_64" &&
+                    cp "$SL_TMP/i/$(basename "$SETUP_LINUX_BIN")" "$SL_TMP/z/" &&
+                    cp "$SL_SO" "$SL_TMP/z/lib/x86_64/" &&
+                    strip --strip-unneeded "$SL_TMP/z/$(basename "$SETUP_LINUX_BIN")" "$SL_TMP/z/lib/x86_64/libslint_cpp.so" &&
+                    ( cd "$SL_TMP/z" && zip -r -q "$ROOT/$FULL_ZIP_PATH" . ) &&
+                    echo "-- setup (linux): $(basename "$SETUP_LINUX_BIN") + lib/x86_64/libslint_cpp.so"
+            else
+                echo "-- NOTE: the Linux setup window was not packed (not installed, or no lib/x86_64 in its rpath)"
+            fi
+            rm -rf "$SL_TMP"
+        fi
         # The PortMaster port, for the setup's Handheld screen to put on a card.
         if [ -f dist/portmaster/swos.zip ]; then
             unzip -Z1 dist/portmaster/swos.zip | grep -xc "Sensible World of Soccer.sh" >/dev/null ||
@@ -838,12 +882,12 @@ if [ "$DO_FULL" = 1 ] && [ -f bin/SWOS2 ] && command -v zip >/dev/null 2>&1; the
     AMIGA_TMP="$(mktemp -d)"
     if cp -R "$AMIGA_PKG_DIR/." "$AMIGA_TMP/" &&
        cp bin/SWOS2 "$AMIGA_TMP/SWOS/" &&
-       cp bin/OpenSWOS.slave "$AMIGA_TMP/SWOS/" &&
+       cp bin/SWOSUnited.slave "$AMIGA_TMP/SWOS/" &&
        scripts/build_dlc_manager.sh stage-amiga "$AMIGA_TMP/SWOS" &&
        AMIGA_DIRS="$(scripts/stage_runtime.sh "$AMIGA_TMP/SWOS" $AMIGA_DATA_DIRS $AMIGA_BOOT_DIRS)" &&
        mkdir -p "$AMIGA_TMP/SWOS/save" &&
        ( cd "$AMIGA_TMP" && zip -r -q "$ROOT/$AMIGA_ZIP_PATH" . -x '*/.DS_Store' ); then
-        echo "-- drawer:  SWOS/ + SWOS.info; inside it SWOS2, OpenSWOS.slave, the Workbench script and icon, $AMIGA_DIRS, empty save/"
+        echo "-- drawer:  SWOS/ + SWOS.info; inside it SWOS2, SWOSUnited.slave, the Workbench script and icon, $AMIGA_DIRS, empty save/"
         echo "-- (no game data: the player adds it with the data setup)"
         echo "-- OK: $AMIGA_ZIP_PATH"
     else

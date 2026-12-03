@@ -17,6 +17,8 @@ uint16_t GetStringLength(const uint8_t *str);
 int16_t StringEquals(const uint8_t *s1, const uint8_t *s2);
 uint8_t *StringCopy(const uint8_t *src, uint8_t *dst);
 uint8_t *StringCopyUntilChar(const uint8_t *src, uint8_t *dst, uint8_t stopChar);
+/* The spaces at the start and the end of str taken off, in place; returns str. */
+uint8_t *StringTrimSpaces(uint8_t *str);
 
 /* ---- Number formatting (Chunk 100) ---- */
 void Int2Pounds(uint32_t pounds, uint8_t *dst);

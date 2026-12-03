@@ -1,0 +1,1075 @@
+{
+  "name": "presetYearsMenu",
+  "comment": "SWOS United: PRESET COMPETITION -> CLASSIC's seasons (CLASSIC CAREER's SEASON START's, seven left out: src/preset_worlds.c kLeftOut), columns of 7, 8, 8, 8: fire on one plays 96/97's presets in it. JSON-only (docs/MENUS.md section 10); handlers in src/preset_worlds.c.",
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": "presetYearsMenu_OnInit",
+  "onReturn": "presetYearsMenu_OnInit",
+  "onDraw": null,
+  "defaultEntry": 2,
+  "items": [
+    {
+      "kind": "entry",
+      "name": "header",
+      "coords": {
+        "x": 20,
+        "y": 0,
+        "w": 280,
+        "h": 16
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x10"
+        },
+        {
+          "op": "colors",
+          "frame_color": 1,
+          "background_color": 7
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "subTitle",
+      "coords": {
+        "x": 12,
+        "y": 20,
+        "w": 296,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row0",
+      "coords": {
+        "x": 4,
+        "y": 44,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row0_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row1",
+      "coords": {
+        "x": 4,
+        "y": 60,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row1_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row2",
+      "coords": {
+        "x": 4,
+        "y": 76,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row2_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row3",
+      "coords": {
+        "x": 4,
+        "y": 92,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row3_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row4",
+      "coords": {
+        "x": 4,
+        "y": 108,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row4_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row5",
+      "coords": {
+        "x": 4,
+        "y": 124,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row5_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row6",
+      "coords": {
+        "x": 4,
+        "y": 140,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row6_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row7",
+      "coords": {
+        "x": 83,
+        "y": 36,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row7_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row8",
+      "coords": {
+        "x": 83,
+        "y": 52,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row8_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row9",
+      "coords": {
+        "x": 83,
+        "y": 68,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row9_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row10",
+      "coords": {
+        "x": 83,
+        "y": 84,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row10_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row11",
+      "coords": {
+        "x": 83,
+        "y": 100,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row11_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row12",
+      "coords": {
+        "x": 83,
+        "y": 116,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row12_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row13",
+      "coords": {
+        "x": 83,
+        "y": 132,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row13_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row14",
+      "coords": {
+        "x": 83,
+        "y": 148,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row14_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row15",
+      "coords": {
+        "x": 162,
+        "y": 36,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row15_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row16",
+      "coords": {
+        "x": 162,
+        "y": 52,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row16_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row17",
+      "coords": {
+        "x": 162,
+        "y": 68,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row17_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row18",
+      "coords": {
+        "x": 162,
+        "y": 84,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row18_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row19",
+      "coords": {
+        "x": 162,
+        "y": 100,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row19_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row20",
+      "coords": {
+        "x": 162,
+        "y": 116,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row20_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row21",
+      "coords": {
+        "x": 162,
+        "y": 132,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row21_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row22",
+      "coords": {
+        "x": 162,
+        "y": 148,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row22_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row23",
+      "coords": {
+        "x": 241,
+        "y": 36,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row23_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row24",
+      "coords": {
+        "x": 241,
+        "y": 52,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row24_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row25",
+      "coords": {
+        "x": 241,
+        "y": 68,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row25_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row26",
+      "coords": {
+        "x": 241,
+        "y": 84,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row26_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row27",
+      "coords": {
+        "x": 241,
+        "y": 100,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row27_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row28",
+      "coords": {
+        "x": 241,
+        "y": 116,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row28_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row29",
+      "coords": {
+        "x": 241,
+        "y": 132,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row29_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row30",
+      "coords": {
+        "x": 241,
+        "y": 148,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row30_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "exit",
+      "coords": {
+        "x": 110,
+        "y": 172,
+        "w": 100,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "EXIT"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_abort_OnSelect"
+        }
+      ]
+    }
+  ]
+}

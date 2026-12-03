@@ -653,6 +653,9 @@ typedef struct {
     /* petarku's game modes (PR #3, H1-H3) */
     uint8_t  kickOffAlways; /* kickOff's team takes EVERY kick-off: after a goal and each period too */
     uint8_t  hideClock;     /* no clock on the screen (with clockStopped: a practice that never ends) */
+    uint8_t  kitSet;        /* bit t: team t wears kit[t] (a chosen kit, as the UNIFORM screen's: it replaces both
+                             * of the side's kits; a side that chooses on the PLAY MATCH screen keeps its own) */
+    uint8_t  kit[2][5];     /* shirt type 0..3, stripes, basic, shorts, socks colours 0..9 */
     uint8_t  playMatchScreen; /* the friendly's PLAY MATCH screen before kick-off (EDIT TACTICS, VIEW
                              * OPPONENT, the line-up), for the player's sides; 0 straight to the pitch */
     uint8_t  shootoutOrder[2][10]; /* per team, its penalty takers in turn by line-up slot (1..10, the
@@ -763,6 +766,13 @@ typedef struct {
     uint8_t passing, shooting, heading, tackling, control, speed, finishing;   /* 0..7 each */
 } ModTeamPlayer;
 int32_t ModApi_TeamPlayer(uint16_t teamId, int32_t slot, ModTeamPlayer *out);
+/* A team's first kit, from the database by team id: kit[] = shirt type 0..3, then the stripes, basic,
+ * shorts and socks colours (a team file's prShirtType .. prSocksColor). 1 when there is the team. */
+int32_t ModApi_TeamKit(uint16_t teamId, uint8_t kit[5]);
+/* A database team's whole record by team id (a copy: its numbers, names, kits and players), for a
+ * mod's screen that shows a team (the editor's UNIFORMS and cards). 1 when there is the team. */
+struct TeamFileEx;
+int32_t ModApi_TeamRecord(uint16_t teamId, struct TeamFileEx *out);
 /* One player (by line-up slot, 0..15) of a team given whole (a setup's teamData): 1 when there. */
 int32_t ModApi_TeamDataPlayer(const struct TeamFileEx *team, int32_t slot, ModTeamPlayer *out);
 int32_t ModApi_ChosenTeamPlayer(int32_t team, int32_t slot, ModTeamPlayer *out);
@@ -794,7 +804,7 @@ struct ModMatchResult {
     uint8_t  endedByMod;    /* ModApi_EndMatch ended it */
     uint8_t  modMatch;      /* it was ModApi_PlayMatch's */
     int16_t  minute;        /* the clock at the end */
-    uint32_t frames;        /* frames played from kick-off */
+    uint32_t frames;        /* frames played from kick-off: 0 when it was left before (the PLAY MATCH screen's EXIT) */
 };
 
 /* Plays it now, and returns when it is over: 0 and the result, -1 when it could not start (a
@@ -821,7 +831,11 @@ void    ModApi_PressFire(int32_t player, int32_t frames);
 /* Where a side's (0, 1) controlled player is (world), in a mod's match: 0 when none. */
 int32_t ModApi_ControlledPlayer(int32_t side, int16_t *x, int16_t *y);
 void    ModApi_StartShootout(void);             /* to penalties now */
-void    ModApi_Score(int16_t goals[2]);         /* the score now */
+void    ModApi_Score(int16_t goals[2]);         /* the score now: a second leg's is the tie's aggregate */
+/* This match's own score (a second leg starts at 0-0, the first leg's goals not in it), and the tie's
+ * aggregate with 1 when this is a second leg (0, and agg[] the same as the score, when it is not). */
+void    ModApi_LegScore(int16_t goals[2]);
+int32_t ModApi_Aggregate(int16_t agg[2]);
 uint32_t ModApi_MatchFrames(void);              /* frames played from kick-off */
 /* A gameplay mod's words of the match state (ModDef matchWords; docs/MODS.md §36): NULL when it
  * has none (off, not a gameplay mod, or the pool full), else *count of them. */

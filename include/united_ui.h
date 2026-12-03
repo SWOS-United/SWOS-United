@@ -36,6 +36,10 @@ int32_t     United_Banned(const char *name, const char *mode);
 /* The star rating an SRN earns, 36x10 at (x, y) on the menu's screen (the lobby's, SWOS 2020's):
  * src/online_menus_fork.inc. */
 void        OnlineMenus_DrawStars(int32_t srn, int32_t x, int32_t y);
+/* The lobby's little player running on the spot, in a kit (kit_art.h KitLook; type 1 front, 0 back;
+ * frame 0..2), drawn into the menu frame. */
+struct KitLook;
+void        OnlineMenus_DrawRunner(const struct KitLook *k, int32_t type, int32_t frame, int32_t x, int32_t y);
 
 /* SWOS United's screens (registered by Account_Init). */
 void        UnitedRankings_Register(void);

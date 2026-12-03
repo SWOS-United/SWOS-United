@@ -201,9 +201,16 @@ def source(field):
     raise SystemExit("no source for %s (offset %d)" % (name, o))
 
 
-def emit(folder, out_path, level, last, args):
-    rec = Recording(folder)
+def emit(folder, out_path, level, last, args, rec=None):
+    rec = rec or Recording(folder)
     schema = S.build_schema(1, 2, level)
+    # Every field by name, whatever the level: the setup reads the teams' info from them.
+    named = {f["name"]: dict(f, src=source(f)) for f in S.build_schema(1, 2, "sprites")}
+    if level != "sprites":
+        # The sprites' onScreen is taken from the recording (ReplayTest_RecordedOnScreen):
+        # carried, not compared, when the sprites themselves are not.
+        schema += [dict(named["sprite[%d].on_screen" % i], level=0, cmp="na")
+                   for i in range(S.NUM_SPRITES) if SPRITES[i]]
     for f in schema:
         f["src"] = source(f)
         if f["name"] in ("camera_x_vel", "camera_y_vel") or f["cmp"] == "ptr:shotchance":
@@ -221,7 +228,7 @@ def emit(folder, out_path, level, last, args):
     count = min(total, last) if last else total
 
     def recorded_at(j, name):
-        f = next(f for f in schema if f["name"] == name)
+        f = named[name]
         return rec.read(j, f["src"][1], f["type"])
 
     def recorded(name):
@@ -342,6 +349,12 @@ def emit(folder, out_path, level, last, args):
                 y = [bool((rec.pad(j, 0) | rec.pad(j, 1)) & 0x8000) for j in (k + shift, k + shift + 1)
                      if j < rec.count]
                 v = ord("S") if len(y) == 2 and y[0] and not y[1] else 0
+                # BACK is the PC game's 'R', a replay on demand: taken when it goes down,
+                # by the frame that reads the pads of that record.
+                if not v and k + shift >= 1:
+                    j = k + shift
+                    if (rec.pad(j, 0) | rec.pad(j, 1)) & 0x0020 and not (rec.pad(j - 1, 0) | rec.pad(j - 1, 1)) & 0x0020:
+                        v = ord("R")
             elif kind == "bench":
                 # the bench button of the pad that plays this side now (the sides swap)
                 owner = recorded_at(k + shift, v)

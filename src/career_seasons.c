@@ -257,8 +257,9 @@ void CareerSeasons_Classic(void)
         CareerMenu();
 }
 
-/* WORLD 26/27 CAREER: World 2026-27 -- installed (its mod, by OpenSWOS Setup), else said. */
-void CareerSeasons_World(void)
+/* World 2026-27 installed (its mod, by OpenSWOS Setup): 1; else said -- with a way to the setup --
+ * and 0. (WORLD 26/27 CAREER, PRESET COMPETITION's WORLD 26/27: src/preset_worlds.c.) */
+int32_t CareerSeasons_World2627Installed(void)
 {
     char path[1024];
     FILE *f = World_Current() == WORLD_2627 ? NULL
@@ -269,13 +270,28 @@ void CareerSeasons_World(void)
                             "Its data is not installed. Download the World 2026-27 package, then add it in "
                             PROJECT_SETUP_NAME " and click Install.", buttons, 2, 1) == 0)
             AssetsCheck_LaunchSetup();
-        return;
+        return 0;
     }
     if (f)
         fclose(f);
-    if (switch_to("2627", NULL) == 0)
+    return 1;
+}
+
+/* WORLD 26/27 CAREER: World 2026-27 -- installed, else said. */
+void CareerSeasons_World(void)
+{
+    if (CareerSeasons_World2627Installed() && switch_to("2627", NULL) == 0)
         CareerMenu();
 }
+
+/* The seasons, for PRESET COMPETITION's CLASSIC (src/preset_worlds.c): how many (96/97's own the
+ * first), each one's label and folder ("" for 96/97's own), and the one played (its index; 0 in
+ * another world than 96/97). */
+int32_t     CareerSeasons_Count(void)        { scan(); return s_count; }
+const char *CareerSeasons_Label(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].label : ""; }
+const char *CareerSeasons_Slug(int32_t i)    { scan(); return i > 0 && i < s_count ? s_seasons[i].slug : ""; }
+const char *CareerSeasons_Sort(int32_t i)    { scan(); return i >= 0 && i < s_count ? s_seasons[i].sort : ""; }
+int32_t     CareerSeasons_Running(void)      { return World_Current() == WORLD_9697 ? running() : 0; }
 
 /* The season a career save is made in (save_format_json.c "season"): its label, "" for 96/97's own
  * (or another world). */

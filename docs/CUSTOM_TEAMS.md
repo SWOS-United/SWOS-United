@@ -155,6 +155,11 @@ The lobby's TEAMS button: a player who has custom teams is shown the three slots
 OTHER TEAMS for the game's own list; a player with none goes straight to the list, as before
 (`CustomTeam_Pick`).
 
+SWOS United puts its own screen there instead (`OnlineMenus_SetTeamChooser`,
+`src/united_onlineteams.c`): SWOS 2020's CHOOSE YOUR TEAM, where MY CUSTOM TEAM is a button (the
+three slots; grey with none filled) and ONLINE CUSTOM TEAMS lists SWOS 2020's `CUSTOMS.EDT`, the
+team picked made a custom team (.claude/UNITED.md).
+
 ## Checking it
 
 `bin/SWOS.x86_64 --custom-team-selftest` first checks the ids (docs/TEAM_IDS.md §4), then

@@ -173,6 +173,28 @@ uint8_t *StringCopyUntilChar(const uint8_t *src, uint8_t *dst, uint8_t stopChar)
     }
 }
 
+/* The spaces at the start and the end of str taken off, in place (a name typed with a space
+ * before or after it). Returns str. */
+uint8_t *StringTrimSpaces(uint8_t *str)
+{
+    uint8_t *from = str, *end;
+    while (*from == ' ')
+        from++;
+    end = from;
+    while (*end)
+        end++;
+    while (end > from && end[-1] == ' ')
+        end--;
+    if (from != str) {
+        uint8_t *to = str;
+        while (from < end)
+            *to++ = *from++;
+        *to = 0;
+    } else
+        *end = 0;
+    return str;
+}
+
 /* ================================================================
  * Chunk 100: Number formatting & menu utility functions
  * ================================================================ */

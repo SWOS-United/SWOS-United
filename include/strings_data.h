@@ -371,6 +371,10 @@ extern const char _aGroupE[];
 extern const char _aGroupF[];
 extern const char _aGroupG[];
 extern const char _aGroupH[];
+extern const char _aGroupI[];
+extern const char _aGroupJ[];
+extern const char _aGroupK[];
+extern const char _aGroupL[];
 extern const char _aHigh[];
 extern const char _aQF[];
 extern const char _aQFinal[];
@@ -411,6 +415,7 @@ extern const char _aSFinal[];
 extern const char _aSecondRound[];
 extern const char _aSixthRound[];
 extern const char _aThirdPlacePlay[];
+extern const char _aThirdPlaceAndFinal[];
 extern const char _aThirdRound[];
 
 /* --- Career Letters/Messages --- */

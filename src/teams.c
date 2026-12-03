@@ -11,6 +11,7 @@
 #include "world.h"
 #include "career_teams.h"
 #include "comp_identity.h"
+#include "nat_comps.h"         /* NatComps_On: World 2026-27's national records in VIEW WORLD */
 #include "swos_platform.h"   /* HLOG — force-included by the SDL Makefile, not the
                                Amiga one, so include it explicitly */
 #include "endian_helpers.h"  /* BE_READ_U16 / PACK_BE_U16 */
@@ -755,10 +756,16 @@ uint16_t GetDisplayedPlayerValue(uint8_t *ptr)
 
 normal_path:
     /* --- Normal path (ptr within currentTeam or careerTeam) --- */
+    return GetDisplayedPlayerValueAtPrice(ptr, (uint8_t)((PlayerFile *)(ptr + 76))->price);
+}
+
+/* GetDisplayedPlayerValue's normal path (a player of currentTeam / careerTeam: his age and form
+ * counted) at another price than his: a world club's own squad player is paid by the price he had
+ * before squad_prices.py raised it (squad_extras.c SquadExtras_OwnExtraWagePrice). */
+uint16_t GetDisplayedPlayerValueAtPrice(uint8_t *ptr, uint8_t priceByte)
+{
     {
         int16_t formFactor = GetAgeAdjustedPlayerFormFactor(ptr);
-        PlayerFile *pf = (PlayerFile *)(ptr + 76);
-        uint8_t priceByte = (uint8_t)pf->price;
         int16_t priceIndex = (int16_t)(int8_t)priceByte;  /* ext.w d0 */
         uint8_t tableVal = _avgTeamValues[priceIndex];      /* move.b (avgTeamValues + d0.w),d0 */
         /* After move.b, d0.b = tableVal, d0 high byte preserved from ext.w.
@@ -885,6 +892,22 @@ uint16_t SnapUpToAvgTeamValueBase(uint16_t value)
 extern uint8_t _currentMatchPlayers[];
 extern uint16_t _numPlayers;
 
+/* The career team, or the copy of it a competition plays with: a national team is _selectedTeams[0]
+ * in its competitions (96/97 too), whose 16 records are its file's, not the squad's 20 in their
+ * order. Its players and their order are _careerTeam's and currentMatchPlayers either way -- as
+ * GetPlayerAtIndex finds them, by the team's number. Code that tested the pointer alone read the
+ * copy: the team screen's row-17 box rotated nothing and a tactic change's ticks were the values of
+ * the file's players, not the line-up's (the owner, 2026-11-28). */
+int32_t CareerTeam_Is(const TeamFileEx *team)
+{
+    if (team == &_careerTeam)
+        return 1;
+    if (_gameType != GAME_TYPE_CAREER || _selTeamNumber == 0xFFFF || (const uint8_t *)team == _currentTeam)
+        return 0;
+    const uint16_t n = PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal);
+    return n == _selTeamNumber && n != _currentTeamNumber;
+}
+
 __attribute__((used, externally_visible, optimize("no-tree-loop-distribute-patterns")))
 void RotatePlayersLeft(TeamFileEx *team, uint16_t maxSubs)
 {
@@ -894,7 +917,9 @@ void RotatePlayersLeft(TeamFileEx *team, uint16_t maxSubs)
     if ((uint8_t *)team == _currentTeam) {
         arr = _playerPositions;
         count = (int16_t)_numPlayers;
-    } else if (team == &_careerTeam) {
+    } else if (CareerTeam_Is(team)) {
+        /* (the career team or its copy: currentMatchPlayers -- with the pointer test alone the team
+         * screen's row-17 box rotated nothing; CareerTeam_Is) */
         arr = _currentMatchPlayers;
         count = (int16_t)*(uint16_t *)_careerNumPlayers;
     } else {
@@ -1343,7 +1368,70 @@ int32_t SquadNumbers_On(void)
  * numbers were edited (EDIT CUSTOM TEAMS: SHIRT_NUMBERS_KEPT, shirt_edit.c). */
 int32_t SquadNumbers_Kept(const TeamFileEx *team)
 {
+    if (team && NatSquad_Numbered(team))
+        return 0;                       /* (a national coach's squad: 96/97's numbers, NatSquad_Number) */
     return SquadNumbers_On() || (team && (team->team.andWith0xFE & SHIRT_NUMBERS_KEPT));
+}
+
+/* A national coach's squad in a squad-number world: until national squads have numbers of their
+ * own, 96/97's way -- numbers belong to the places, 1..20 as the call-up screen lists them (the
+ * owner, 2026-11-28: a call-up kept the number left in its slot, so Shaw and Saka both wore 2 and
+ * both keepers 1). The squad numbered here, swaps then swap numbers and the bench is 12..16 as in
+ * 96/97 (SquadNumbers_Kept is 0 for it). */
+int32_t NatSquad_Numbered(const TeamFileEx *team)
+{
+    return _isNationalSelector && SquadNumbers_On() &&
+           BE_READ_U16(team) == BE_READ_U16(&_careerTeam);
+}
+
+/* A national squad's rows 1 and 12 hold its two keepers' places (green on the squad screen). A
+ * call-up rotated in from the reserves used to take the first free row of either kind, so a save can
+ * have outfielders there and a keeper's place further down: each keeper row that holds an outfield
+ * place swaps with the first keeper place below it (the numbers too where they belong to the
+ * places, as a swap on the team screen does). */
+void NatSquad_KeeperRows(void)
+{
+    if (!_isNationalSelector)
+        return;
+    const uint16_t team = BE_READ_U16(&_careerTeam);
+    static const uint8_t keeperRow[2] = { 0, 11 };
+    int32_t moved = 0;
+    for (int32_t k = 0; k < 2; k++) {
+        const uint16_t t = keeperRow[k];
+        PlayerFile *tp = (PlayerFile *)(GetPlayer(team, _currentMatchPlayers[t]) + 76);
+        if ((tp->positionAndFace & PF_POSITION_MASK) == 0)
+            continue;
+        for (uint16_t r = 1; r < 20; r++) {
+            if (r == 11)
+                continue;
+            PlayerFile *rp = (PlayerFile *)(GetPlayer(team, _currentMatchPlayers[r]) + 76);
+            if ((rp->positionAndFace & PF_POSITION_MASK) != 0)
+                continue;
+            const uint8_t f = _currentMatchPlayers[t];
+            _currentMatchPlayers[t] = _currentMatchPlayers[r];
+            _currentMatchPlayers[r] = f;
+            if (!SquadNumbers_Kept(&_careerTeam)) {
+                const int8_t n = tp->shirtNumber;
+                tp->shirtNumber = rp->shirtNumber;
+                rp->shirtNumber = n;
+            }
+            moved = 1;
+            break;
+        }
+    }
+    if (moved)
+        NatSquad_Number();
+}
+
+void NatSquad_Number(void)
+{
+    if (!NatSquad_Numbered(&_careerTeam))
+        return;
+    const uint16_t team = BE_READ_U16(&_careerTeam);
+    for (uint16_t row = 0; row < 20; row++) {
+        PlayerFile *pf = (PlayerFile *)(GetPlayer(team, _currentMatchPlayers[row]) + 76);
+        pf->shirtNumber = (int8_t)(row + 1);
+    }
 }
 
 void SquadNumbers_Free(uint16_t slot)
@@ -3242,6 +3330,37 @@ static int16_t s_groupLevel = -1;
 #define COUNTRY_DEPTH (2 + (s_groupLevel >= 0))
 
 /* The rows of a league with groups, written on through names, comps and nums; how many. */
+/* A region table's national record (a template) is one the career plays: its copy is in one of
+ * the season's five slots (World 2026-27's VIEW WORLD, below). */
+static int32_t natRecordPlayed(const uint8_t *tmpl)
+{
+    extern CompetitionCareer _careerContests[];
+    extern uint8_t *_currentCompetitionPtr, *_secondaryCompetitionPtr, *_tertiaryCompetitionPtr,
+                   *_quaternaryCompetitionPtr, *_diyCompetitionPtr;
+    for (const CompetitionCareer *e = _careerContests; (uintptr_t)e->competition != 0xFFFFFFFFu; e++)
+        if ((const uint8_t *)e->competition == tmpl) {
+            const uint8_t *c = (const uint8_t *)e->competitionCopy;
+            return c == _currentCompetitionPtr || c == _secondaryCompetitionPtr ||
+                   c == _tertiaryCompetitionPtr || c == _quaternaryCompetitionPtr || c == _diyCompetitionPtr;
+        }
+    return 0;
+}
+
+/* One of the 8 (96/97) World Cup qualifying groups is in the season's slots. */
+static int32_t natWcqGroupPlayed(void)
+{
+    extern uint8_t *_currentCompetitionPtr, *_secondaryCompetitionPtr, *_tertiaryCompetitionPtr,
+                   *_quaternaryCompetitionPtr, *_diyCompetitionPtr;
+    uint8_t *const slots[5] = { _currentCompetitionPtr, _secondaryCompetitionPtr, _tertiaryCompetitionPtr,
+                                _quaternaryCompetitionPtr, _diyCompetitionPtr };
+    for (int32_t i = 0; i < 5; i++) {
+        const uint8_t id = slots[i] ? comp_id(slots[i]) : 0xFFu;
+        if (id >= COMPID_worldCupQualifyingGroup1 && id <= COMPID_worldCupQualifyingGroup8)
+            return 1;
+    }
+    return 0;
+}
+
 static uint16_t groupedLeagueRows(const LeagueGroups *lg, uint8_t *compEntry,
                                   void ***names, void ***comps, uint16_t **nums)
 {
@@ -3272,6 +3391,7 @@ extern const char *ModComps_RowLabel(void);     /* (src/mod_comps.c) */
 extern int32_t     ModComps_Choose(void);
 static uint8_t     k_modCompsMarker;
 #ifdef SWOS_SDL_BUILD
+static uint8_t     k_nlMarker;          /* VIEW WORLD / EUROPE's UEFA NATIONS LEAGUE row (conti_view.c) */
 static uint8_t     k_contiMarker[16];  /* VIEW WORLD's rows of a world's other confederations' cups
                                          * (conti_view.c): each cup's marker, caught as the mods' is */
 #endif
@@ -3308,6 +3428,13 @@ void SelectTeamsFinalMenu(uint16_t mode)
     uint16_t d6;            /* country/team-file number, preserved across calls */
     uint16_t d7;            /* current country index byte */
     int32_t  noPresets = 0; /* PRESET COMPETITION in a world: none of 96/97's (k_noticeMarker) */
+    extern int32_t PresetWorlds_WorldList(void), PresetWorlds_InList(void), PresetWorlds_NoWorldCup(void);
+    extern void  **PresetWorlds_Entries(uint8_t list, void **compList);
+    extern int32_t PresetWorlds_Own(const void *comp);
+    /* PRESET COMPETITION's WORLD 26/27 (src/preset_worlds.c): the world's continents and countries,
+     * each country's leagues and cups -- not 96/97's world and continental competitions, whose clubs
+     * are 96/97's team numbers (and not the national teams' competitions: for later) */
+    const int32_t worldPresets = _choosingPreset != 0 && PresetWorlds_WorldList();
     uint16_t d1;            /* counter for enumeration */
     /* The competition list is a `Competition *[N]` terminated by
      * (Competition *)-1 / -2 sentinels — entries are native pointers
@@ -3422,12 +3549,14 @@ loc_E012:
     leagueNumsOut = _leagueNumbersTable;
     d1 = 0;
     a5 = compList;
+    if (worldPresets)       /* (WORLD 26/27: its continental cups' rows, src/preset_worlds.c) */
+        a5 = PresetWorlds_Entries((uint8_t)d7, compList);
     /* Competitions from mods (src/mod_comps.c, MODPOINT_COMPETITIONS): one row above WORLD CUP
      * in PRESET COMPETITION's world list. It is no competition: its slot in leaguesPtrTable
      * holds a marker, which the selection below catches before anything reads it as one. */
     noPresets = 0;
 #if SWOS_WORLDS
-    if ((uint8_t)d7 == 254 && _choosingPreset != 0 && World_Current() != WORLD_9697) {
+    if ((uint8_t)d7 == 254 && _choosingPreset != 0 && World_Current() != WORLD_9697 && !worldPresets) {
         noPresets = 1;
         for (int32_t k = 0; k < 2; k++) {
             *teamNamesPtr++ = (void *)k_noPresets[k];
@@ -3437,7 +3566,8 @@ loc_E012:
         }
     }
 #endif
-    if ((uint8_t)d7 == 254 && _choosingPreset != 0 && ModComps_RowLabel() != NULL) {
+    if ((uint8_t)d7 == 254 && _choosingPreset != 0 && ModComps_RowLabel() != NULL &&
+        !PresetWorlds_InList()) {      /* (PRESET COMPETITION's first screen has HISTORIC TOURNAMENTS) */
         *teamNamesPtr++ = (void *)ModComps_RowLabel();
         *leaguesPtrOut++ = (void *)&k_modCompsMarker;
         *leagueNumsOut++ = 0xFFFF;
@@ -3461,12 +3591,41 @@ loc_E086:
         goto loc_E086;
     }
 
+    /* WORLD 26/27's presets: on the world's and the continents' screens only their countries */
+    if (worldPresets && (uintptr_t)compEntry >= 256 && !PresetWorlds_Own(compEntry) &&
+        ((uint8_t)d7 == 254 || ((uint8_t)d7 >= CN_EUROPE && (uint8_t)d7 <= CN_OCEANIA)))
+        goto loc_E086;
+    /* CLASSIC in a year without the World Cup preset (src/preset_worlds.c) */
+    if (_choosingPreset != 0 && compEntry == _worldCup && PresetWorlds_NoWorldCup())
+        goto loc_E086;
+
 #ifdef SWOS_SDL_BUILD
     /* A world's own cups replace the 96/97 Copa Libertadores (conti_season.c): its row is theirs */
     if (_gameType == GAME_TYPE_CAREER && compEntry == (uint8_t *)Comp_ById(COMPID_copaLibertadores) &&
         Conti_ReplacesCopa() && ContiView_Available())
         goto loc_E086;
 #endif
+
+    /* World 2026-27's national careers (nat_comps.c, nat_qual.c, nat_wcq.c, nat_wcrest.c): its
+     * qualifying and continental cups are their own, so the region tables' 96/97 national records --
+     * each continent's World Cup qualification and its cup -- are never filled: they showed one club
+     * (team 0000, the first file's first) in every row (the owner, 2026-12-01, VIEW WORLD as
+     * Australia's coach). Such a row only for the record the career is playing (its copy in a slot). */
+    if (_gameType == GAME_TYPE_CAREER && NatComps_On() &&
+        (compEntry == _northAmericaWorldCupQualification || compEntry == _southAmericaWorldCupQualification ||
+         compEntry == _africaWorldCupQualification || compEntry == _asiaWorldCupQualification ||
+         compEntry == _oceaniaWorldCupQualification || compEntry == _africanNationsCup ||
+         compEntry == _copaAmerica || compEntry == _northAmericanCup || compEntry == _asianCup ||
+         compEntry == _oceaniaCup)) {
+        if (!natRecordPlayed(compEntry))
+            goto loc_E086;
+        goto skip_continental_check_nat;
+    }
+    /* (and Europe's row of the 8 World Cup qualifying groups, the entry 252: the same, its groups
+     * shown only when the career plays one of them -- VLLAZNIA SHKODER in every row of GROUP 5,
+     * the owner, 2026-12-01) */
+    if (_gameType == GAME_TYPE_CAREER && NatComps_On() && (uintptr_t)compEntry == 252 && !natWcqGroupPlayed())
+        goto loc_E086;
 
     /* Career mode continental cup filtering (loc_13E0A6) */
     if (_gameType == GAME_TYPE_CAREER) {
@@ -3555,6 +3714,7 @@ skip_continental_check:
         }
     }
 
+skip_continental_check_nat:
     /* loc_13E1CE: depth level filtering */
     if (_showCupsAndOther == 0 &&
         _teamsType != ORIGINAL_CUSTOM_TEAMS &&
@@ -3665,6 +3825,13 @@ loc_E2D0:
             *leagueNumsOut++ = 0xFFFF;
             d1++;
         }
+        if (d7 == CN_EUROPE && ContiView_NationsLeagueAvailable() && d1 < 10) {
+            static char kNl[] = "UEFA NATIONS LEAGUE";  /* (World 2026-27: conti_view.c) */
+            *teamNamesPtr++ = (void *)kNl;
+            *leaguesPtrOut++ = (void *)&k_nlMarker;
+            *leagueNumsOut++ = 0xFFFF;
+            d1++;
+        }
     }
 #endif
     _numLeaguesInCountry = d1;
@@ -3693,7 +3860,8 @@ loc_E2D0:
          * World_ContinentCountries an empty list): they are left out of the club pickers (FRIENDLY,
          * DIY, CAREER) -- not of the national teams' or the preset competitions', which every world
          * has. (a5 is the list the choice is looked up in below: the world's, filtered.) */
-        if (d7 == 254 && _choosingPreset == 0 && _teamsType != 0 && World_ContinentCountries(CN_EUROPE)) {
+        if (d7 == 254 && (_choosingPreset == 0 || worldPresets) && _teamsType != 0 &&
+            World_ContinentCountries(CN_EUROPE)) {
             static uint8_t s_regions[16];
             const uint8_t *r = (const uint8_t *)a5;
             int32_t k = 0;
@@ -3764,6 +3932,11 @@ loc_E2D0:
         (uint8_t *)_leaguesPtrTable[_selectedLeagueIndex] >= k_contiMarker &&
         (uint8_t *)_leaguesPtrTable[_selectedLeagueIndex] < k_contiMarker + sizeof k_contiMarker) {
         ContiView_ShowCup((int32_t)((uint8_t *)_leaguesPtrTable[_selectedLeagueIndex] - k_contiMarker));
+        goto loc_E012;
+    }
+    if (_selectedTeamIndex < 0 && _selectedLeagueIndex >= 0 &&
+        (uint8_t *)_leaguesPtrTable[_selectedLeagueIndex] == &k_nlMarker) {
+        ContiView_ShowNationsLeague();
         goto loc_E012;
     }
 #endif

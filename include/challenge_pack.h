@@ -66,7 +66,10 @@ enum { CHALLENGE_ET_NORMAL, CHALLENGE_ET_GOLDEN_GOAL, CHALLENGE_ET_SILVER_GOAL }
     char     unlockAfter[CHALLENGE_UNLOCK_MAX][32];  /* "unlock_after": categories that must all   \
                                          * be completed first -- its whole category is closed      \
                                          * until they are (SWOS 2020's SWOS MASTERS: FIFA, UEFA,   \
-                                         * ISS DELUXE and ISS 64); "" unused */
+                                         * ISS DELUXE and ISS 64); "" unused */                    \
+    /* the editor's UNIFORMS (JSON only, not in the binary pack) */                                \
+    uint8_t  kitSet;                    /* "kits": bit t: team t wears kit[t] (SWOS 2020's UNIFORMS */ \
+    uint8_t  kit[2][5];                 /* SETTING): shirt type, stripes, basic, shorts, socks */
 
 typedef struct { CHALLENGE_DEF_FIELDS } ChallengeDef;
 

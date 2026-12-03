@@ -18,6 +18,10 @@
  * 96/97, whose matches stay the original game's.
  */
 #include "world_rules.h"
+#ifdef SWOS_SDL_BUILD
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 #include "world.h"
 #include "mod_api.h"
 #include "game_types.h"
@@ -33,7 +37,7 @@ extern uint8_t *GetPlayer(uint16_t teamNumber, uint16_t playerFileIndex);
 
 static const char *const kKeys[WRULE_COUNT] = {
     "stoppage_time", "cpu_red_cards", "cpu_injuries", "goalkeeper_injuries", "bench_info",
-    "opponent_squad",
+    "opponent_squad", "ai_injury_subs", "red_card_cover",
 };
 
 int32_t WorldRules_World(void)
@@ -64,6 +68,11 @@ int32_t WorldRules_On(int32_t r)
     if (!WorldRules_World() || (uint32_t)r >= WRULE_COUNT)
         return 0;
     return ModApi_SettingInt(slug(), kKeys[r], 1) != 0;     /* (every one ON by default, as the Mod) */
+}
+
+int32_t WorldRules_On2627(int32_t r)
+{
+    return World_Current() == WORLD_2627 && WorldRules_On(r);
 }
 
 /* ---- the career's copies ---- */
@@ -98,7 +107,6 @@ extern uint16_t   _numSelectedTeams, _plgD3Param;
 extern TeamFileEx _selectedTeams[];
 extern void CareerStatus_CountdownTeam(TeamFileEx *team, uint16_t mode);
 
-static uint8_t s_inDay;                 /* (WorldRules_CpuDay running: its countdowns open) */
 
 int32_t WorldRules_CpuOpen(int32_t r)
 {
@@ -112,22 +120,19 @@ int32_t WorldRules_CpuAny(void)
 
 int32_t WorldRules_CpuCountdown(int32_t r)
 {
-    if (s_inDay)
-        return 1;
     if (!WorldRules_On(r))
         return 0;
-    return _gameType == 1 || _gameType == 2;    /* (a DIY / preset competition: after each match) */
+    /* After each of its own matches, with that match's mode -- a DIY / preset competition's, and a
+     * career's since 2026-12-03 (Playa): a red ban is written with the match's mode, and only a
+     * countdown in the same mode moves it; the old once-a-day countdown ran in the day's mode (0)
+     * and never did, so a computer player sent off against the player's club missed the season. */
+    return _gameType == 1 || _gameType == 2 || _gameType == 4;
 }
 
 void WorldRules_CpuDay(void)
 {
-    if (!WorldRules_CpuAny())
-        return;
-    s_inDay = 1;
-    for (uint32_t i = 0; i < _numSelectedTeams && i < SELECTED_TEAMS_MAX; i++)
-        if (_selectedTeams[i].team.teamControls == TEAM_COMPUTER)
-            CareerStatus_CountdownTeam(&_selectedTeams[i], _plgD3Param);
-    s_inDay = 0;
+    /* (nothing since 2026-12-03: a computer club counts down after each of its own matches, as the
+     *  career club does -- WorldRules_CpuCountdown; counting here too would count twice) */
 }
 
 /* Player byte `ci` (cardsInjuries) cannot play under card mode `mode` (IsPlayerInjured's test). */
@@ -156,6 +161,34 @@ static void swap_unavailable(LineupSlot *slot, TeamFileEx *t, int16_t mode)
     slot->team = t;
     for (int32_t i = 0; i < 16; i++)
         slot->order[i] = t->team.playerNumbers[i];
+#ifdef SWOS_SDL_BUILD
+    {   /* (test: SWOS_TEST_SUSPENSIONS -- each computer club's order as first seen, the database's in
+         *  a new career, and every match that starts from another) */
+        static uint8_t *first;          /* 16 bytes a team id, byte 0 = 0xFF: not seen yet */
+        if (getenv("SWOS_TEST_SUSPENSIONS")) {
+            if (!first) {
+                first = (uint8_t *)malloc(65536u * 17u);
+                if (first)
+                    for (uint32_t k = 0; k < 65536u; k++)
+                        first[k * 17u] = 0;
+            }
+            const uint16_t id = PACK_BE_U16(t->team.countryNumber, t->team.teamOrdinal);
+            uint8_t *f = first ? first + (uint32_t)id * 17u : NULL;
+            if (f && !f[0]) {
+                f[0] = 1;
+                for (int32_t i = 0; i < 16; i++)
+                    f[1 + i] = t->team.playerNumbers[i];
+            } else if (f) {
+                for (int32_t i = 0; i < 11; i++)
+                    if (f[1 + i] != t->team.playerNumbers[i]) {
+                        fprintf(stderr, "[test] line-up order, %.16s: place %d holds player %d, first seen %d\n",
+                                (const char *)t->team.teamName, (int)i, (int)t->team.playerNumbers[i], (int)f[1 + i]);
+                        break;
+                    }
+            }
+        }
+    }
+#endif
     uint8_t *order = t->team.playerNumbers;
     for (int32_t s = 0; s < 11; s++) {
         const PlayerFile *p = &t->players[order[s] & 15];
@@ -173,6 +206,13 @@ static void swap_unavailable(LineupSlot *slot, TeamFileEx *t, int16_t mode)
                 break;
             }
             if (j < 16) {
+#ifdef SWOS_SDL_BUILD
+                if (getenv("SWOS_TEST_SUSPENSIONS"))
+                    fprintf(stderr, "[test] line-up, %.16s: %.22s (cards %02x, injury %02x) left out, %.22s plays "
+                            "(mode %d)\n", (const char *)t->team.teamName, (const char *)p->playerName,
+                            (unsigned)(p->cardsInjuries & 0x1F), (unsigned)(p->cardsInjuries & 0xE0),
+                            (const char *)t->players[order[j] & 15].playerName, (int)mode);
+#endif
                 const uint8_t x = order[s];
                 order[s] = order[j];
                 order[j] = x;
@@ -180,6 +220,15 @@ static void swap_unavailable(LineupSlot *slot, TeamFileEx *t, int16_t mode)
             }
         }
     }
+#ifdef SWOS_SDL_BUILD
+    for (int32_t s = 0; getenv("SWOS_TEST_SUSPENSIONS") && s < 11; s++) {
+        const PlayerFile *p = &t->players[order[s] & 15];
+        if (unavailable(p->cardsInjuries, mode))
+            fprintf(stderr, "[test] line-up, %.16s: %.22s STILL PLAYS (cards %02x, injury %02x; no one to take "
+                    "his place)\n", (const char *)t->team.teamName, (const char *)p->playerName,
+                    (unsigned)(p->cardsInjuries & 0x1F), (unsigned)(p->cardsInjuries & 0xE0));
+    }
+#endif
 }
 
 void WorldRules_CpuLineupsBegin(int32_t which, TeamFileEx *a, TeamFileEx *b, int16_t mode)

@@ -29,7 +29,13 @@
  */
 
 #include <stdlib.h>
+#ifdef SWOS_SDL_BUILD
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 #include "long_bench.h"
+#include "nat_qual.h"
+#include "nat_wcq.h"          /* World 2026-27: Euro qualifying's season-end flags */
 #include "squad_extras.h"
 #include "bteam.h"
 #include "career_status.h"
@@ -365,6 +371,10 @@ static void cyclePlayerStatusFlagsForTeam(TeamFileEx *team, uint16_t mode) {
 
     uint8_t *playerList;
     int16_t count;
+#ifdef SWOS_SDL_BUILD
+    if (team->team.teamControls == 1 && getenv("SWOS_TEST_SUSPENSIONS"))
+        fprintf(stderr, "[test] countdown runs, %.16s (mode %d)\n", (const char *)team->team.teamName, (int)mode);
+#endif
 
     if (team == &_careerTeam) {
         playerList = _currentMatchPlayers;
@@ -378,6 +388,9 @@ static void cyclePlayerStatusFlagsForTeam(TeamFileEx *team, uint16_t mode) {
         int16_t idx = (int8_t)playerList[i];
         PlayerFile *pf = &team->players[idx];
         uint8_t ci = pf->cardsInjuries;
+#ifdef SWOS_SDL_BUILD
+        const uint8_t was = ci;         /* (test: SWOS_TEST_SUSPENSIONS -- a computer club's countdowns) */
+#endif
 
         if (mode == 0) {
             /* Decay injury bits (2-4) */
@@ -412,6 +425,12 @@ static void cyclePlayerStatusFlagsForTeam(TeamFileEx *team, uint16_t mode) {
             ci = (ci & 0xFC) | (uint8_t)newCard;
             pf->cardsInjuries = ci;
         }
+#ifdef SWOS_SDL_BUILD
+        if (team->team.teamControls == 1 && pf->cardsInjuries != was && getenv("SWOS_TEST_SUSPENSIONS"))
+            fprintf(stderr, "[test] countdown, %.16s: %.22s %02x -> %02x (mode %d)\n",
+                    (const char *)team->team.teamName, (const char *)pf->playerName, (unsigned)was,
+                    (unsigned)pf->cardsInjuries, (int)mode);
+#endif
     }
 }
 
@@ -616,6 +635,11 @@ static int32_t fr_list(TeamFileEx *team, uint8_t **list, uint16_t *count)
 
 static PlayerFile *fr_player(TeamFileEx *team, int16_t idx)
 {
+    /* The career club's own players 17.. are ITS reserves, after its team in memory, as GetPlayer
+     * reads them -- never the world's squad extras of the club it was (a reserve goalkeeper in goal
+     * read as that club's extra outfielder: no PLAY MATCH, Torreense save 2026-12-01). */
+    if (team == &_careerTeam || team == &_currentTeam)
+        return &team->players[idx];
     if (idx >= 16) {
         PlayerFile *x = SquadExtras_BenchRecord(PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal),
                                                 (uint16_t)idx);
@@ -1958,6 +1982,8 @@ void UpdateBoardConfidenceModifiers(void) {
     _qualifyingStage1PendingFlag1 = 0;
     _qualifyingStage2PendingFlag0 = 0;
     _qualifyingStage2PendingFlag1 = 0;
+    NatQual_SeasonEndFlags();           /* (World 2026-27's Euro qualifying, decided in the season: nat_qual.c) */
+    NatWcq_SeasonEndFlags();            /* (its UEFA World Cup qualifying: nat_wcq.c) */
 
     if (_isNationalSelector == 0)
         goto check_winners;
@@ -2113,7 +2139,16 @@ check_tertiary_winner:
     if (_tertiaryCompetitionPtr != 0 &&
         _selTeamNumber == _tertiaryCompetitionContextBuf.tourn.header.winnerTeam &&
         comp_id((void *)_tertiaryCompetitionPtr) != COMPID_friendly) {  /* non-NULL: guarded by && above */
-        _leagueTitleBonusActive = 1;
+        /* World 2026-27 puts the World Cup and the Euro a coach qualified for in the third slot
+         * (nat_qual.c / nat_wcq.c / nat_wcrest.c NatQual_IntoSeason): their own trophies, not the
+         * slot's cup's (the owner, 2026-12-01: Australia's World Cup showed the small silver cup) */
+        const uint8_t terId = comp_id((void *)_tertiaryCompetitionPtr);
+        if (terId == COMPID_worldCup2)
+            _wonWorldCup = 1;
+        else if (comp_is_continental_cup(terId))
+            _wonContinentalCup = 1;
+        else
+            _leagueTitleBonusActive = 1;
     }
 
     /* Check quaternary (Euro cups) */
@@ -2404,10 +2439,17 @@ void Career_UpdatePlayerWeeklyWageCache(uint16_t playerIndex)
     PlayerFile *pf = (PlayerFile *)(player + 76);
     uint8_t someFlag = (uint8_t)pf->form;
 
+    /* A world club's own squad player is paid by the price he had before squad_prices.py raised it
+     * ("wage_price"): the club's wage bill -- and the team value, running costs and gate receipts
+     * made from it -- stay the import's (the owner, 2026-11-30: no bank balance may suffer). */
+    const int32_t wagePrice = SquadExtras_OwnExtraWagePrice(pf);
+    if (wagePrice >= 0 && wagePrice != (uint8_t)pf->price)
+        avgBase = _avgTeamValueBases[GetDisplayedPlayerValueAtPrice(player, (uint8_t)wagePrice) & 0xFF];
+
     if (someFlag == PLAYER_FORM_TRIALIST) {
         /* Trialist: reduce wage (default 33%) */
         avgBase = (uint16_t)((uint32_t)avgBase * _careerParams.wage_trialist_pct / 100);
-    } else if (someFlag == PLAYER_FORM_RESERVE || SquadExtras_IsOwnExtra(pf)) {
+    } else if (someFlag == PLAYER_FORM_RESERVE || wagePrice >= 0) {
         /* Youth: reduce wage (default 66%) -- and a world club's own players 17.. while they are
          * its (squad_extras.c: the Mod's xtra_wage) */
         avgBase = (uint16_t)((uint32_t)avgBase * _careerParams.wage_reserve_pct / 100);
@@ -4219,6 +4261,12 @@ skipStats: ;
          * fixture's order: each packed pair turned round, and the winner bit with it. */
         uint16_t fixTop = BE_READ_U16((const uint8_t *)&slot->teamId1);
         uint16_t fixBot = BE_READ_U16((const uint8_t *)&slot->teamId2);
+        /* The career screen's row for this match names the teams that played it, or the screen and
+         * the competition disagree (World 2026-27's Euro, 2026-11-28: the row's group drawn by
+         * another pass than the matches'). */
+        if (!((fixTop == t1num && fixBot == t2num) || (fixTop == t2num && fixBot == t1num)))
+            SWOS_DBG("[keycache] MISMATCH: the row says %04X v %04X, the match was %04X v %04X\n",
+                     (unsigned)fixTop, (unsigned)fixBot, (unsigned)t1num, (unsigned)t2num);
         if (fixTop == t2num && fixBot == t1num && t1num != t2num) {
             packedGoals = (uint16_t)((packedGoals << 8) | (packedGoals >> 8));
             aggregate   = (uint16_t)((aggregate << 8) | (aggregate >> 8));

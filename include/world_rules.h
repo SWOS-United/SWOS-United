@@ -12,6 +12,10 @@
  *   goalkeeper_injuries  on   after each match a keeper is injured 1 time in 25
  *   bench_info           on   the bench menus show a substitute's value and three best skills
  *   opponent_squad       on   the bench menu's OPPONENT row: the other team's squad
+ *   ai_injury_subs       on   World 2026-27 only: the computer substitutes an injured player at a
+ *                             stoppage (bench_subs.c; elsewhere the [tweaks] ai_injury_subs)
+ *   red_card_cover       on   World 2026-27 only: a computer defender sent off, a midfielder,
+ *                             winger or attacker moves back into his place at the next stoppage
  *
  * CPU RED CARDS, CPU INJURIES and GOALKEEPER INJURIES are kept with a career, as the Mod keeps
  * them (its OPTIONS rows, the career items 'CC' and 'GI'): a career's own values are put back in
@@ -30,6 +34,8 @@ enum {
     WRULE_GK_INJURIES,
     WRULE_BENCH_INFO,
     WRULE_OPPONENT_SQUAD,
+    WRULE_AI_INJURY_SUBS,       /* (World 2026-27 only: WorldRules_On2627) */
+    WRULE_RED_CARD_COVER,       /* (World 2026-27 only) */
     WRULE_COUNT
 };
 
@@ -82,5 +88,8 @@ void        WorldRules_GkAfterMatch(struct TeamGame *tg, struct TeamFileEx *team
 void        WorldRules_GkAfterSim(struct TeamFileEx *team, const uint8_t *remap);
 extern uint32_t g_gkInjurySeed;                 /* (the career's, "world_rules" "gk_seed") */
 void        WorldRules_NewCareer(void);         /* (the generator anew) */
+
+/* A rule played in World 2026-27 alone (Playa, 2026-12-03): AI INJURY SUBS, RED CARD COVER. */
+int32_t WorldRules_On2627(int32_t r);
 
 #endif /* WORLD_RULES_H */

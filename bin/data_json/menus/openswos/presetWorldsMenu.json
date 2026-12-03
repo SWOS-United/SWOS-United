@@ -1,0 +1,182 @@
+{
+  "name": "presetWorldsMenu",
+  "comment": "SWOS United: PRESET COMPETITION's first screen -- CLASSIC (96/97's presets in a season chosen next: presetYearsMenu), WORLD 26/27 (World 2026-27's leagues and cups), HISTORIC TOURNAMENTS (the mods' competitions, shown while one is on). JSON-only (docs/MENUS.md section 10); handlers in src/preset_worlds.c.",
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": "presetWorldsMenu_OnInit",
+  "onReturn": "presetWorldsMenu_OnInit",
+  "onDraw": "presetWorldsMenu_OnDraw",
+  "defaultEntry": 1,
+  "items": [
+    {
+      "kind": "entry",
+      "name": "header",
+      "coords": {
+        "x": 40,
+        "y": 0,
+        "w": 240,
+        "h": 16
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "CHOOSE PRESET COMPETITION"
+        },
+        {
+          "op": "colors",
+          "frame_color": 1,
+          "background_color": 7
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "classic",
+      "coords": {
+        "x": 70,
+        "y": 62,
+        "w": 180,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "CLASSIC"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetWorldsMenu_classic_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "world",
+      "coords": {
+        "x": 70,
+        "y": 82,
+        "w": 180,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "WORLD 26/27"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetWorldsMenu_world_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "historic",
+      "coords": {
+        "x": 70,
+        "y": 108,
+        "w": 180,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 11
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetWorldsMenu_historic_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "note",
+      "coords": {
+        "x": 12,
+        "y": 140,
+        "w": 296,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "abort",
+      "coords": {
+        "x": 110,
+        "y": 172,
+        "w": 100,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "EXIT"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetWorldsMenu_abort_OnSelect"
+        }
+      ]
+    }
+  ]
+}

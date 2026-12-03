@@ -487,12 +487,12 @@ int32_t KitVariants_SelfTest(void)
                 fails++; fprintf(stderr, "[kit-variants] FAIL: the keepers in dark green beside azure\n");
             }
         }
-        {   /* black against red: emerald -- not on a wet pitch (2), where it vanishes into the grass */
+        {   /* black against red: emerald on a hard pitch (6) -- not on a wet one (2), where it vanishes into the grass */
             const uint8_t br[2] = { 2, 4 };
-            const int32_t dry = KitVariants_KeeperColour(br, 2, 4), wet = KitVariants_KeeperColour(br, 2, 2);
-            if (KitVariants_ColourIndex((uint8_t)dry) != kKitKeeperChoices[1] || wet == dry ||
+            const int32_t hard = KitVariants_KeeperColour(br, 2, 6), wet = KitVariants_KeeperColour(br, 2, 2);
+            if (KitVariants_ColourIndex((uint8_t)hard) != kKitKeeperChoices[1] || wet == hard ||
                 ((kKitGrassNear[2] >> KitVariants_ColourIndex((uint8_t)wet)) & 1u)) {
-                fails++; fprintf(stderr, "[kit-variants] FAIL: the keepers against the grass (%d, %d)\n", (int)dry, (int)wet);
+                fails++; fprintf(stderr, "[kit-variants] FAIL: the keepers against the grass (%d, %d)\n", (int)hard, (int)wet);
             }
         }
         {   /* a keeper in black (his last resort): the referee must not stay black beside him */

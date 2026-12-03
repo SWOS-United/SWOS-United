@@ -64,8 +64,10 @@ static int32_t row_info(int32_t i, const char **name, const char **desc)
 static void refresh(void)
 {
     const int32_t n = rows();
-    at(P_header)->fg = (uintptr_t)(TeamPacks_Count() ? "TEAM PACKS" : "OTHER WORLDS");
-    at(P_subTitle)->fg = (uintptr_t)(!worlds() ? "TEAMS THE MODS THAT ARE ON BRING"
+    extern char _aTeamPacks[];      /* (the row's own label: a fork renames it) */
+    at(P_header)->fg = (uintptr_t)(TeamPacks_Count() ? _aTeamPacks : "OTHER WORLDS");
+    at(P_subTitle)->fg = (uintptr_t)(TeamPacks_MemoryCount() ? "THE FUN CUP AND THE OTHER TEAMS"
+                                     : !worlds() ? "TEAMS THE MODS THAT ARE ON BRING"
                                      : TeamPacks_Count() ? "THE MODS' TEAMS AND THE OTHER WORLDS' CLUBS"
                                      : "THE CLUBS OF THE OTHER WORLDS INSTALLED");
     for (int32_t i = 0; i < kRows; i++) {
@@ -162,7 +164,10 @@ static int32_t WorldCountriesMenu_Choose(int32_t world);
  * one, no list. */
 int32_t TeamPacksMenu_Choose(void)
 {
-    int32_t number = 0;
+    int32_t number = TeamPacks_Chooser();   /* (a mod's own screen first) */
+    if (number >= 0)
+        return number;
+    number = 0;
     if (TeamPacks_Count() == 1 && !worlds() && TeamPacks_Info(0, &number, NULL, NULL, NULL) == 0)
         return number;
     TeamPacksMenu_Init();

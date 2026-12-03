@@ -173,6 +173,28 @@ static int32_t number(const char *json, int len, const char *path, int32_t fallb
     return mjson_get_long(json, len, path, &v) ? (int32_t)v : fallback;
 }
 
+/* The `index`th element of the array in buf[0..len), by walking it. mjson's path "$.x[0][0]" skips an
+ * empty inner array -- [[], [4]] read as [[4], [4]] -- so the sent-off and injured lists, a pair of
+ * them with the first often empty, are read by this: each team's own. 1 when there is one. */
+static int nth(const char *buf, int len, int index, const char **tok, int *tokLen)
+{
+    int koff, klen, voff, vlen, vtype, off = 0, i = 0;
+    while ((off = mjson_next(buf, len, off, &koff, &klen, &voff, &vlen, &vtype)) != 0)
+        if (i++ == index) {
+            *tok = buf + voff;
+            *tokLen = vlen;
+            return 1;
+        }
+    return 0;
+}
+
+static int32_t nth_number(const char *buf, int len, int index, int32_t fallback)
+{
+    const char *t;
+    int n;
+    return nth(buf, len, index, &t, &n) ? (int32_t)strtol(t, NULL, 10) : fallback;
+}
+
 /* A string too long for its field cut short, ended (mjson leaves it unended, and says -1). */
 static int get_string(const char *json, int len, const char *path, char *to, int cap)
 {
@@ -228,13 +250,18 @@ int32_t ChallengePack_FromJson(const char *json, int len, ChallengeDef *defs, in
             snprintf(q, sizeof q, "$.teams[%d].name", (int)t);
             get_string(one, vlen, q, c->teamName[t], (int)sizeof c->teamName[t]);
             upper(c->teamName[t]);
-            for (int32_t k = 0; k < 11; k++) {
-                snprintf(q, sizeof q, "$.sent_off[%d][%d]", (int)t, (int)k);
-                const int32_t shirt = number(one, vlen, q, 0);
-                if (shirt <= 0)
-                    break;
-                if (shirt < 32)
-                    c->sentOff[t] |= 1u << shirt;
+            {
+                const char *all, *list;
+                int allLen, listLen;
+                if (mjson_find(one, vlen, "$.sent_off", &all, &allLen) == MJSON_TOK_ARRAY &&
+                    nth(all, allLen, t, &list, &listLen))
+                    for (int32_t k = 0; k < 16; k++) {
+                        const int32_t shirt = nth_number(list, listLen, k, 0);
+                        if (shirt <= 0)
+                            break;
+                        if (shirt < 32)
+                            c->sentOff[t] |= 1u << shirt;
+                    }
             }
         }
         int b = 0;
@@ -324,15 +351,33 @@ int32_t ChallengePack_FromJson(const char *json, int len, ChallengeDef *defs, in
         for (int32_t t = 0; t < 2; t++) {
             snprintf(q, sizeof q, "$.teams[%d].file", (int)t);
             get_string(one, vlen, q, c->teamFile[t], (int)sizeof c->teamFile[t]);
-            for (int32_t k = 0; k < 8; k++) {
-                snprintf(q, sizeof q, "$.injured[%d][%d][0]", (int)t, (int)k);
-                const int32_t shirt = number(one, vlen, q, 0);
-                if (shirt <= 0)
-                    break;
-                snprintf(q, sizeof q, "$.injured[%d][%d][1]", (int)t, (int)k);
-                const int32_t level = number(one, vlen, q, 1);
-                c->injured[t][k].shirt = (uint8_t)shirt;
-                c->injured[t][k].level = (uint8_t)(level < 1 ? 1 : level > 7 ? 7 : level);
+            {
+                const char *all, *list;
+                int allLen, listLen;
+                if (mjson_find(one, vlen, "$.injured", &all, &allLen) == MJSON_TOK_ARRAY &&
+                    nth(all, allLen, t, &list, &listLen))
+                    for (int32_t k = 0; k < 8; k++) {
+                        const char *pair;
+                        int pairLen;
+                        if (!nth(list, listLen, k, &pair, &pairLen))
+                            break;
+                        const int32_t shirt = nth_number(pair, pairLen, 0, 0);
+                        if (shirt <= 0)
+                            break;
+                        const int32_t level = nth_number(pair, pairLen, 1, 1);
+                        c->injured[t][k].shirt = (uint8_t)shirt;
+                        c->injured[t][k].level = (uint8_t)(level < 1 ? 1 : level > 7 ? 7 : level);
+                    }
+            }
+            {   /* "kits": [[type, stripes, basic, shorts, socks] or [] a team] (the editor's UNIFORMS) */
+                const char *all, *list;
+                int allLen, listLen;
+                if (mjson_find(one, vlen, "$.kits", &all, &allLen) == MJSON_TOK_ARRAY &&
+                    nth(all, allLen, t, &list, &listLen) && nth_number(list, listLen, 4, -1) >= 0) {
+                    for (int32_t k = 0; k < 5; k++)
+                        c->kit[t][k] = (uint8_t)nth_number(list, listLen, k, 0);
+                    c->kitSet |= (uint8_t)(1u << t);
+                }
             }
         }
         for (int32_t k = 0; k < 8; k++) {
@@ -486,6 +531,17 @@ int32_t ChallengePack_ToJson(const ChallengeDef *c, char *out, uint32_t cap)
         js(&o, "]");
     }
     js(&o, "],");
+    if (c->kitSet) {
+        js(&o, "\n    \"kits\": [");
+        for (int32_t t = 0; t < 2; t++) {
+            js(&o, "%s[", t ? ", " : "");
+            if (c->kitSet >> t & 1)
+                for (int32_t k = 0; k < 5; k++)
+                    js(&o, "%s%d", k ? ", " : "", (int)c->kit[t][k]);
+            js(&o, "]");
+        }
+        js(&o, "],");
+    }
     if (c->restartKind != CHALLENGE_RESTART_KICK_OFF || c->restartTeam || c->restartWing || c->restartSpot ||
         c->restartDeep) {
         js(&o, "\n    \"restart\": { \"kind\": \"%s\", \"team\": %d, \"wing\": %d", kinds[c->restartKind < 7 ? c->restartKind : 0],

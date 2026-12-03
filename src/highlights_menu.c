@@ -17,6 +17,9 @@
 #include "menus.h"
 #include "highlights_menu.h"
 #include "endian_helpers.h"
+#ifdef SWOS_SDL_BUILD
+#include "mods.h"          /* Mods_IsOn */
+#endif
 
 /* ---- Menu entries (defined in asm) ---- */
 extern MenuEntry _menuEntries[];
@@ -131,8 +134,22 @@ void LoadHighlightsMenu(void)
     if (Asset_PromptInsertSaveDiskDf0(_aLoadHighlights) != 0)
         return;
 
+#ifdef SWOS_SDL_BUILD
+    /* Only highlights: SWOS 2020's REPLAYS menu has MATCH REPLAYS for the whole-match replays (.SRP,
+     * .RPL), and the list is no place for saves of careers, competitions and tactics. Without that
+     * screen (menus2020 off) this is the way to a replay, so every kind is listed, as it always was. */
+    if (Mods_IsOn("menus2020"))
+        FileIo_ListOnly(0x2E48494Cu, 0x2E48494Cu);
+    {
+        const int16_t r = GetFilenameAndExtension(0, _aLoadHighlights, _aLoadHighlights);
+        FileIo_ListOnly(0, 0);
+        if (r != 0)
+            goto cleanup;
+    }
+#else
     if (GetFilenameAndExtension(0, _aLoadHighlights, _aLoadHighlights) != 0)
         goto cleanup;
+#endif
 
 #ifdef SWOS_SDL_BUILD
     /* PC: also accept .RPL — a whole-match replay in the same DOS HIL format.
@@ -145,7 +162,8 @@ void LoadHighlightsMenu(void)
         extern int32_t ReplayV2_Load(const uint8_t *name);
         DosReplay_ClearRpl();
         ReplayV2_Unload();
-        if (_extension == 0x2E535250u) {   /* '.SRP' -- OpenSWOS's own whole-match replay */
+        if (_extension == 0x2E535250u ||   /* '.SRP' -- OpenSWOS's own whole-match replay */
+            _extension == 0x2E585250u) {   /* '.XRP' -- the Xbox 360 game's port's, the same player */
             if (ReplayV2_Load(_selectedFilename) != 0) {
                 ShowErrorMenu(_aNotAHighlights);
                 goto cleanup;
@@ -167,6 +185,21 @@ void LoadHighlightsMenu(void)
         ShowErrorMenu(_aNotAHighlights);
         goto cleanup;
     }
+#ifdef SWOS_SDL_BUILD
+    {   /* The Xbox 360 game's .HIL: its 60 Hz scenes do not fit ours, the replay viewer plays
+         * them (xbla_hil.c); the file stays as it is. */
+        extern int32_t ReplayV2_LoadXblaHil(const uint8_t *name);
+        int32_t rc = ReplayV2_LoadXblaHil(_selectedFilename);
+        if (rc == 0) {
+            StringCopy(_selectedFilename, _hilFilename);
+            goto cleanup;
+        }
+        if (rc == 1) {
+            ShowErrorMenu(_aNotAHighlights);
+            goto cleanup;
+        }
+    }
+#endif
 
     if (LoadHilFile(_selectedFilename) != 0)
         goto cleanup;

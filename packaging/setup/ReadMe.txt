@@ -61,8 +61,8 @@
 
  - SWOS drawer: copy it, with SWOS.info, to your Amiga's hard drive, or
    to the drive of FS-UAE / WinUAE. Double-click SWOS in it.
- - WHDLoad package, OpenSWOSAGA-WHDL.lha: unpack it on an Amiga with
-   WHDLoad, open the OpenSWOSAGA-NE drawer and double-click OpenSWOS. It
+ - WHDLoad package, SWOSUnitedAGA-WHDL.lha: unpack it on an Amiga with
+   WHDLoad, open the SWOSUnitedAGA-NE drawer and double-click SWOSUnited. It
    starts the game without a Kickstart image; Del quits.
 
  Both are made from the Amiga program in amiga/ here (or SWOS-Amiga.zip,
@@ -75,9 +75,8 @@
 
  To play World 2026-27 on the Amiga, tick "Play World 2026-27" before
  making the drawer or the package: the Amiga plays the one world it was
- made with. A world brings its clubs and players; on the Amiga the
- national teams are still 96/97's (some under today's names), while the
- PC, Mac and phones play today's 211.
+ made with. World 2026-27 brings today's clubs, players and all 211
+ national teams, on the Amiga too.
 
 
  FROM THE COMMAND LINE

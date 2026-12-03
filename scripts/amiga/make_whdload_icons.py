@@ -6,11 +6,11 @@ make_whdload_icons.py -- the WHDLoad package's two icons, from OpenSWOS's own.
 
 Writes bin/setup/whdload/ (committed; the setup's SwosData_MakeWhdload reads it):
 
-    OpenSWOSAGA-NE.info  the package's drawer: packaging/amiga/SWOS.info, the SWOS
+    SWOSUnitedAGA-NE.info  the package's drawer: packaging/amiga/SWOS.info, the SWOS
                          drawer's icon, as it is
-    OpenSWOS.info        the Slave's: packaging/amiga/SWOS/SWOS.info, the picture you
+    SWOSUnited.info        the Slave's: packaging/amiga/SWOS/SWOS.info, the picture you
                          double-click in the SWOS drawer, as a project whose default
-                         tool is WHDLoad and whose tooltypes name OpenSWOS.slave
+                         tool is WHDLoad and whose tooltypes name SWOSUnited.slave
 
 Rerun it after changing either source icon.
 
@@ -24,7 +24,7 @@ import struct
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SLAVE_TOOLTYPES = ["SLAVE=OpenSWOS.slave", "PRELOAD"]
+SLAVE_TOOLTYPES = ["SLAVE=SWOSUnited.slave", "PRELOAD"]
 
 
 def image_size(data, pos):
@@ -90,11 +90,11 @@ def main():
     os.makedirs(out, exist_ok=True)
     drawer = os.path.join(ROOT, "packaging", "amiga", "SWOS.info")
     project = os.path.join(ROOT, "packaging", "amiga", "SWOS", "SWOS.info")
-    with open(os.path.join(out, "OpenSWOSAGA-NE.info"), "wb") as f:
+    with open(os.path.join(out, "SWOSUnitedAGA-NE.info"), "wb") as f:
         f.write(open(drawer, "rb").read())
-    with open(os.path.join(out, "OpenSWOS.info"), "wb") as f:
+    with open(os.path.join(out, "SWOSUnited.info"), "wb") as f:
         f.write(as_whdload_project(project))
-    print(f"wrote {out}/OpenSWOSAGA-NE.info, OpenSWOS.info")
+    print(f"wrote {out}/SWOSUnitedAGA-NE.info, SWOSUnited.info")
 
 
 if __name__ == "__main__":
