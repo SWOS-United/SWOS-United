@@ -4190,6 +4190,46 @@ static int ogx_figures_prepare(void)
             f->bx = (float)((double)s_atlas.s[i].x + (s_atlas.s[i].fx - s_atlas.s[i].drawnX));
             f->by = (float)((double)s_atlas.s[i].y + (s_atlas.s[i].fy - s_atlas.s[i].drawnY));
         }
+        /* A replay's ball shadow is the ball's, a pixel right and down on the ground: smoothed each
+         * by itself, the two parted by up to a pixel. The shadow takes the ball's smoothing -- its
+         * horizontal always, its vertical with the ball on the ground (a ball in the air leaves it). */
+        for (int i = 0; i < s_atlas.count && i < n; i++) {
+            if (s_atlas.s[i].id || s_atlas.s[i].kind != 1069 + 1)
+                continue;
+            const float sx = (float)((double)s_atlas.s[i].worldX / 65536.0), sy = (float)((double)s_atlas.s[i].worldY / 65536.0);
+            int b = -1;
+            float best = 4.0f;
+            for (int k = 0; k < s_atlas.count && k < n; k++) {
+                if (k == i || s_atlas.s[k].id || s_atlas.s[k].w > 8 || s_atlas.s[k].h > 8)
+                    continue;
+                const float bx = (float)((double)s_atlas.s[k].worldX / 65536.0);
+                const float d = bx - sx > 0 ? bx - sx : sx - bx;
+                if (d < best && (float)((double)s_atlas.s[k].worldY / 65536.0) <= sy + 2.0f) {
+                    best = d;
+                    b = k;
+                }
+            }
+            if (b < 0)
+                continue;
+            const float bwx = (float)((double)s_atlas.s[b].worldX / 65536.0), bwy = (float)((double)s_atlas.s[b].worldY / 65536.0);
+            const int pk = s_atlas.s[i].pk;
+            const float pfx = pk >= 0 ? s_atlas.prev[pk].fx : sx, pfy = pk >= 0 ? s_atlas.prev[pk].fy : sy;
+            s_atlas.s[i].fx = sx + (s_atlas.s[b].fx - bwx);
+            s_atlas.s[i].vx = s_atlas.s[b].vx;
+            if (sy - bwy <= 3.0f) {
+                s_atlas.s[i].fy = sy + (s_atlas.s[b].fy - bwy);
+                s_atlas.s[i].vy = s_atlas.s[b].vy;
+            }
+            OgxFigWay *f = &s_figway[i];
+            if (f->dx != 0.0f || f->dy != 0.0f) {
+                f->dx = s_atlas.s[i].fx - pfx;
+                f->dy = s_atlas.s[i].fy - pfy;
+                if (f->dx > 24.0f || f->dx < -24.0f || f->dy > 24.0f || f->dy < -24.0f)
+                    f->dx = f->dy = 0.0f;
+            }
+            f->bx = (float)((double)s_atlas.s[i].x + (s_atlas.s[i].fx - s_atlas.s[i].drawnX));
+            f->by = (float)((double)s_atlas.s[i].y + (s_atlas.s[i].fy - s_atlas.s[i].drawnY));
+        }
         s_figway_n = n;
         s_figway_atlas = ai;
     }
