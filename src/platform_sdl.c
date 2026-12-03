@@ -4206,6 +4206,7 @@ static int ogx_figures_prepare(void)
  * ~1.5 ms before the blank. The frame's camera and time are a copy taken at its present (the
  * game makes the next one meanwhile). */
 
+static volatile int s_bigShift, s_bigShiftX, s_bigShiftY;
 static void ogx_tr(char c)
 {
     char *t = s_tr[s_trw];
@@ -4288,6 +4289,13 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
             figs[i].x = (float)((double)snap->fig[i].bx - (1.0 - a) * (double)snap->fig[i].dx);
             figs[i].y = (float)((double)snap->fig[i].by - (1.0 - a) * (double)snap->fig[i].dy);
         }
+        {   /* (a picture moved further than a camera's frame could: logged by the game's thread) */
+            const float m = sx > 0 ? sx : -sx, n = sy > 0 ? sy : -sy;
+            if (on && (m > 6.0f || n > 6.0f || sx != sx || sy != sy)) {
+                s_bigShift++;
+                s_bigShiftX = (int)(sx * 16.0f); s_bigShiftY = (int)(sy * 16.0f);
+            }
+        }
         const long serial = snap->serial;
         if ((shownBuf = Ogx_PresentAgainAt(serial, on, sx, sy, snap->atlas, nf, figs)) != 0) {
             shownBlank = m + 1;
@@ -4329,6 +4337,11 @@ static void ogx_smooth_stats(int frames)
         fprintf(stderr, "[ogxbox] smooth frame: mode %d, camera %s (%d,%d px), %d figures (%d moving), its way %d us%s\n",
                 sn->mode, sn->motion ? "moving" : "still", (int)((sn->cx - sn->px) / 65536), (int)((sn->cy - sn->py) / 65536),
                 sn->nfig, moving, (int)(sn->dur * 1000000 / s_perf_freq), _playHighlightFlag || _replayState ? "; a replay" : "");
+    }
+    if (s_bigShift) {
+        fprintf(stderr, "[ogxbox] smooth: %d pictures moved further than 6 px (the last by %d,%d, 1/16 px)\n",
+                s_bigShift, s_bigShiftX, s_bigShiftY);
+        s_bigShift = 0;
     }
     if (s_smooth_live && lines++ < 300)         /* (whole numbers: nxdk's printf has no %f) */
         fprintf(stderr, "[ogxbox] smooth: %d frames, %d blanks: %d a new frame, %d one again; not drawn: %d woken too late, "
@@ -4611,6 +4624,30 @@ static void render_frame_ogx(void)
                 lines++;
             }
             tBefore = s_snapb[ni].t_frame;
+        }
+        {   /* (a replay's black pictures: the frame black, or the HUD's layer opaque all over? --
+             *  a grid of 8 x 8 points of each, the first 60 such frames) */
+            extern uint16_t _replayState;
+            extern volatile uint16_t _playHighlightFlag;
+            static int told;
+            if ((_replayState || _playHighlightFlag) && told < 60) {
+                int black = 0, opaque = 0;
+                for (int gy = 0; gy < 8; gy++)
+                    for (int gx = 0; gx < 8; gx++) {
+                        const size_t at = (size_t)((gy * 2 + 1) * _screen_height / 16) * fbpx + (gx * 2 + 1) * _screen_width / 16;
+                        black += (fb[at] & 0xFFFFFFu) == 0;
+                        opaque += hud && (hud[at] >> 24) != 0;
+                    }
+                if (black >= 56 || opaque >= 32) {
+                    told++;
+                    fprintf(stderr, "[ogxbox] replay black? frame %d of 64 points black, the HUD's layer %d opaque; "
+                                    "again %d, mode %d, figures %d, shift from camera %d,%d (1/256 px), smoothed by %d,%d, "
+                                    "replay state %d\n",
+                            black, opaque, again, s_snapb[ni].mode, s_snapb[ni].nfig,
+                            (int)((s_snapb[ni].cx - s_snapb[ni].px) / 256), (int)((s_snapb[ni].cy - s_snapb[ni].py) / 256),
+                            (int)(s_snapb[ni].ex / 256), (int)(s_snapb[ni].ey / 256), (int)_replayState);
+                }
+            }
         }
         __asm__ volatile("" ::: "memory");
         s_snapi = ni;
