@@ -4170,14 +4170,16 @@ static int ogx_figures_prepare(void)
                 if (ex > 3.0f || ex < -3.0f || ey > 3.0f || ey < -3.0f) {
                     s_atlas.s[i].fx = wx; s_atlas.s[i].fy = wy;
                     s_atlas.s[i].vx = (float)dx; s_atlas.s[i].vy = (float)dy;
+                    f->dx = (float)dx;  /* (started again: its own way, from where it was drawn) */
+                    f->dy = (float)dy;
                 } else {
                     s_atlas.s[i].fx = pfx + s_atlas.prev[pk].vx + 0.4f * ex;
                     s_atlas.s[i].fy = pfy + s_atlas.prev[pk].vy + 0.4f * ey;
                     s_atlas.s[i].vx = s_atlas.prev[pk].vx + 0.12f * ex;
                     s_atlas.s[i].vy = s_atlas.prev[pk].vy + 0.12f * ey;
+                    f->dx = s_atlas.s[i].fx - pfx;
+                    f->dy = s_atlas.s[i].fy - pfy;
                 }
-                f->dx = s_atlas.s[i].fx - pfx;
-                f->dy = s_atlas.s[i].fy - pfy;
             } else {
                 s_atlas.s[i].fx = wx; s_atlas.s[i].fy = wy;
                 s_atlas.s[i].vx = way ? (float)dx : 0.0f;
@@ -4598,11 +4600,11 @@ static void render_frame_ogx(void)
                     if (sn->fig[i].dx != 0.0f || sn->fig[i].dy != 0.0f) { if (k < 0) k = i; }
                     else still++;
                 }
-                fprintf(stderr, "[ogxbox] replay frame %d: +%d us, way %d us, mode %d, camera %d,%d from %d,%d (1/256 px), "
-                                "%d figures (%d still)%s",
-                        lines, (int)((sn->t_frame - tBefore) * 1000000 / s_perf_freq), (int)(sn->dur * 1000000 / s_perf_freq),
+                fprintf(stderr, "[ogxbox] replay frame %d%s: +%d us, way %d us, mode %d, camera %d,%d from %d,%d, smoothed by %d,%d "
+                                "(1/256 px), %d figures (%d still)%s",
+                        lines, again ? " (again)" : "", (int)((sn->t_frame - tBefore) * 1000000 / s_perf_freq), (int)(sn->dur * 1000000 / s_perf_freq),
                         sn->mode, (int)(sn->cx / 256), (int)(sn->cy / 256), (int)(sn->px / 256), (int)(sn->py / 256),
-                        sn->nfig, still, k < 0 ? "\n" : "");
+                        (int)(sn->ex / 256), (int)(sn->ey / 256), sn->nfig, still, k < 0 ? "\n" : "");
                 if (k >= 0)
                     fprintf(stderr, ", one at %d,%d moved %d,%d (1/16 px)\n", (int)(sn->fig[k].bx * 16), (int)(sn->fig[k].by * 16),
                             (int)(sn->fig[k].dx * 16), (int)(sn->fig[k].dy * 16));
