@@ -176,6 +176,13 @@
  * OpenSWOS's CLASSICS and petarku's COLLECTION are there for a player who turns them on. */
 #define PROJECT_OFF_MODS        "challenge-classics, challenge-collection"
 
+/* HIDDEN MODS: canonical mods this game leaves out altogether -- never listed on the MODS screen
+ * and never turned on, even by an older SWOS.ini's [mods] enabled. Slugs, separated by commas or
+ * spaces. OpenSWOS: none. */
+/* SWOS United: the challenge packs that are not SWOS 2020's -- its CHALLENGES alone (Playaveli,
+ * 2026-12-02). */
+#define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection"
+
 /* The menu shading mod's (dosmenus) look at start-up: 0 the PC's shading, 1 the Amiga's flat
  * menus (F5 switches it while the game runs). Both OpenSWOS and SWOS United: 1 (the owner, 2026-11-09). */
 #define PROJECT_MENU_LOOK_AMIGA 1
