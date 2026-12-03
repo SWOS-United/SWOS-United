@@ -98,11 +98,12 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   `--menu=swos2020/<screen>` opens one straight (the check: there is no scripting of menu keys).
   A challenge's page draws the teams' kits as little players running on the spot (`OnlineMenus_DrawRunner`,
   the lobby's). Not drawn yet: the red cards and injuries on it.
+  A match left on its PLAY MATCH screen has played no frame (`ModMatchResult.frames` 0): no attempt.
 - **SWOS 2020's custom challenges** (in `src/united_challenges.c`; SELECT CATEGORY's CUSTOM
   CHALLENGES): CREATE (SWOS 2020's NEW / LOAD and its design screen -- teams, nickname, score,
   minute, second leg, ET / pens / a shoot-out alone, subs, attack direction, pitch, the starting
   team and event, win condition, difficulty; TEST plays it once, SAVE keeps it as one of the
-  player's own through the challenges service's save, DELETE; no uniforms, cards / injuries or
+  player's own through the challenges service's save, DELETE; UNIFORMS and SET CARDS AND INJURIES (SWOS 2020's screens; the sent off, injured and kits are saved with the challenge); no
   pitch set yet; `SWOS_EDIT_TEST=show|save` checks it), SHARE (SWOS 2020's, since 2026-11-27: the player's own scenarios, each ON or OFF the site -- a
   click on SHARED uploads it as a `.SCN` (`UnitedScn_Export`: challenge.ini and the two teams'
   records, a stored 7z) to `challenges/custom/upload_scn.php` with its texts
