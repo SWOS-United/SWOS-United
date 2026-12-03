@@ -50,6 +50,7 @@ static const char *known_save_exts[] = {
     ".DIY", ".PRE", ".SEA", ".CAR", ".TAC", ".HIL", ".EDT",
     ".RPL", /* PC whole-match replay (not native to the Amiga) */
     ".SRP", /* OpenSWOS whole-match replay (src/replay_v2.c) */
+    ".XRP", /* the Xbox 360 game's port's whole-match replay, read as .SRP */
     ".TEAM", /* a custom team for online play (src/custom_team.c) */
     NULL
 };

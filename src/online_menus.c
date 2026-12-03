@@ -18,6 +18,7 @@
  * and password and toggles its options; LOGIN goes to matchmaking in SWOS 2020's
  * own "server not connected" state, from where SETTINGS and RANKINGS open.
  */
+#include "string_utils.h"
 #include "test_rules.h"
 #include "world.h"            /* World_OnlineEnter / _Leave: online is 96/97 */
 #include "online_menus.h"
@@ -2246,9 +2247,11 @@ static void mpGameSetupMenu_OnDraw(void)
             snprintf(s_rowName[row], sizeof s_rowName[row], "WAITING...");
         set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName[row], 0, s_lobbyCol.player[0]);
 
-        if (p->hasTeam)
+        if (p->hasTeam) {
+            /* (the name trimmed for the row only: the team record is sent and checked as it is) */
             snprintf(s_rowTeam[row], sizeof s_rowTeam[row], "%.17s", (char *)p->team.team.teamName);
-        else
+            StringTrimSpaces((uint8_t *)s_rowTeam[row]);
+        } else
             snprintf(s_rowTeam[row], sizeof s_rowTeam[row], "%s", mine ? "SELECT TEAM" : "-");
         set_entry(MpGameSetupMenu_teams_01 + row, s_rowTeam[row], canEdit,
                   canEdit ? s_lobbyCol.team[0] : kGray);

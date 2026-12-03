@@ -125,7 +125,8 @@ SDL_ONLY_SRCS := \
     state_wire.c          \
     stb_image_write_impl.c \
     swos_settings.c       \
-    tactics_load_json.c
+    tactics_load_json.c   \
+    xbla_hil.c
 
 # Switch-only C++ is filtered the same way SDL_ONLY_SRCS filters C:
 # platform_switch.cpp is the NN_LOG sink and includes <nn/nn_Log.h>, which the

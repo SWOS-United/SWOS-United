@@ -114,6 +114,8 @@ int32_t ReplayV2_LoadPrediction(const char *name, uint32_t frames, uint8_t **pre
 /* Load a .SRP for the highlights viewer. 0 on success; the teams, score and pitch are
  * then in the HIL header the viewer reads, as a .RPL load leaves them. */
 int32_t ReplayV2_Load(const uint8_t *name);
+/* The Xbox 360 game's .HIL as a replay (xbla_hil.c): 0, 1 cannot be played, 2 not one. */
+int32_t ReplayV2_LoadXblaHil(const uint8_t *name);
 void    ReplayV2_Unload(void);
 int32_t ReplayV2_Loaded(void);
 /* LIVE CAST (src/live_cast.c): frames to play after those loaded; 0 when appended. */

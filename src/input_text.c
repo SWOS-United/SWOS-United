@@ -498,6 +498,7 @@ commit:
         return 0;
     }
 #endif
+    StringTrimSpaces(_inMenuKeyboardBuffer);   /* (no name kept with a space before or after it) */
     StringCopy(_inMenuKeyboardBuffer, origStr);
     entry->fg = (uintptr_t)origStr;
     inputTextRedraw(entry);

@@ -162,7 +162,8 @@ void LoadHighlightsMenu(void)
         extern int32_t ReplayV2_Load(const uint8_t *name);
         DosReplay_ClearRpl();
         ReplayV2_Unload();
-        if (_extension == 0x2E535250u) {   /* '.SRP' -- OpenSWOS's own whole-match replay */
+        if (_extension == 0x2E535250u ||   /* '.SRP' -- OpenSWOS's own whole-match replay */
+            _extension == 0x2E585250u) {   /* '.XRP' -- the Xbox 360 game's port's, the same player */
             if (ReplayV2_Load(_selectedFilename) != 0) {
                 ShowErrorMenu(_aNotAHighlights);
                 goto cleanup;
@@ -184,6 +185,21 @@ void LoadHighlightsMenu(void)
         ShowErrorMenu(_aNotAHighlights);
         goto cleanup;
     }
+#ifdef SWOS_SDL_BUILD
+    {   /* The Xbox 360 game's .HIL: its 60 Hz scenes do not fit ours, the replay viewer plays
+         * them (xbla_hil.c); the file stays as it is. */
+        extern int32_t ReplayV2_LoadXblaHil(const uint8_t *name);
+        int32_t rc = ReplayV2_LoadXblaHil(_selectedFilename);
+        if (rc == 0) {
+            StringCopy(_selectedFilename, _hilFilename);
+            goto cleanup;
+        }
+        if (rc == 1) {
+            ShowErrorMenu(_aNotAHighlights);
+            goto cleanup;
+        }
+    }
+#endif
 
     if (LoadHilFile(_selectedFilename) != 0)
         goto cleanup;

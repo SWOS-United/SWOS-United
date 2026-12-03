@@ -34,6 +34,7 @@ extern uint16_t _pitchNumberAndType;   /* low byte: the pitch condition 0-6 */
 #include "game_types.h"
 #include "sprites.h"            /* Sprite_WalkedOff */
 #include "miniz_swos.h"
+#include "xbla_hil.h"
 #include "srp_writer.h"     /* the file's layout, shared with the recorder */
 #include "swos_io.h"
 #include "image_cmd.h"      /* ProcessImageCommandStream */
@@ -1213,6 +1214,7 @@ static struct {
     char        names[2][64];   /* PLYR: who played, "" when the file does not say */
     uint16_t    simHeight;      /* META: the view height it was simulated in, 0 not known */
     char        file[256];      /* the file it was loaded from (ReplayV2_SaveCopy) */
+    int32_t     foreign;        /* an .XRP or the Xbox 360 game's .HIL: not copied as .SRP */
 } s_play;
 
 /* Worked out on load, never in a file: this frame was DRAWN wrong for that player -- one
@@ -1293,7 +1295,9 @@ int32_t ReplayV2_SaveCopy(const uint8_t *name)
     uint32_t len = 0;
     uint8_t *file;
     int32_t rc;
-    if (!s_play.loaded || !s_play.file[0] || !(file = read_file(s_play.file, &len)))
+    /* (an .XRP or the Xbox 360 game's .HIL is not ours: we write .SRP only, and a copy of its
+     * bytes under that name would not be one) */
+    if (!s_play.loaded || s_play.foreign || !s_play.file[0] || !(file = read_file(s_play.file, &len)))
         return 1;
     rc = strcmp(s_play.file, (const char *)name) == 0 ? 0 : write_file((const char *)name, file, len);
     free(file);
@@ -1611,19 +1615,51 @@ static void load_prediction(const uint8_t *file, uint32_t fileLen)
     free(in);
 }
 
+static int32_t load_replay(const uint8_t *name, uint8_t *file, uint32_t fileLen, int32_t foreign);
+
 int32_t ReplayV2_Load(const uint8_t *name)
 {
-    uint32_t fileLen = 0, metaLen = 0, audioLen = 0, i, off;
+    uint32_t fileLen = 0;
     uint8_t *file = read_file((const char *)name, &fileLen);
-    uint8_t *meta = NULL, *audio = NULL;
-    const char *why = NULL;
-
     ReplayV2_Unload();
     if (!file) {
         fprintf(stderr, "[replay] cannot read %s\n", (const char *)name);
         return 1;
     }
-    if (memcmp(file, "SWRP", 4) != 0)
+    return load_replay(name, file, fileLen, memcmp(file, "SWXR", 4) == 0);
+}
+
+/* The Xbox 360 game's .HIL (xbla_hil.c): its scenes as a replay in memory. 2 when the file
+ * is some other .HIL (the highlights player's), 1 when it cannot be played. */
+int32_t ReplayV2_LoadXblaHil(const uint8_t *name)
+{
+    uint32_t len = 0, outLen = 0;
+    uint8_t *hil = read_file((const char *)name, &len), *file;
+    if (!hil || !XblaHil_Is(hil, len)) {
+        free(hil);
+        return 2;
+    }
+    ReplayV2_Unload();
+    file = XblaHil_ToReplay(hil, len, &outLen);
+    free(hil);
+    if (!file) {
+        fprintf(stderr, "[replay] %s: the Xbox 360 game's highlights, but damaged\n", (const char *)name);
+        return 1;
+    }
+    return load_replay(name, file, outLen, 1);
+}
+
+/* (takes `file`) */
+static int32_t load_replay(const uint8_t *name, uint8_t *file, uint32_t fileLen, int32_t foreign)
+{
+    uint32_t metaLen = 0, audioLen = 0, i, off;
+    uint8_t *meta = NULL, *audio = NULL;
+    const char *why = NULL;
+
+    /* SWXR: a recording of the Xbox 360 game's PC port (.XRP, its docs/XRP_FORMAT.md): the
+     * same container and the same META/FRMS/SEEK/CHAP, played the same way. Only read, never
+     * written: our own recordings stay .SRP. */
+    if (memcmp(file, "SWRP", 4) != 0 && memcmp(file, "SWXR", 4) != 0)
         why = "not a SWRP replay";
     else if (BE_READ_U16(file + 4) > SWRP_VERSION)
         why = "made by a newer version";
@@ -1700,6 +1736,7 @@ int32_t ReplayV2_Load(const uint8_t *name)
 
     DosReplay_ClearRpl();
     snprintf(s_play.file, sizeof s_play.file, "%s", (const char *)name);   /* (ReplayV2_SaveCopy) */
+    s_play.foreign = foreign;
     apply_meta(meta);
     kits_read(meta, metaLen);       /* (the kits as worn, if it says: their variants) */
     /* (a long bench: its places 17.., for their names; none: the game's 16) */
@@ -2608,7 +2645,13 @@ void ReplayV2_ViewTestRun(void)
         uint32_t n = (uint32_t)strlen(s_viewPath);
         const char *ext = n >= 4 ? s_viewPath + n - 4 : "";
         const int rpl = ext[0] == '.' && (ext[1] | 0x20) == 'r' && (ext[2] | 0x20) == 'p' && (ext[3] | 0x20) == 'l';
-        if (rpl || (ext[0] == '.' && (ext[1] | 0x20) == 'h' && (ext[2] | 0x20) == 'i' && (ext[3] | 0x20) == 'l')) {
+        const int hil = ext[0] == '.' && (ext[1] | 0x20) == 'h' && (ext[2] | 0x20) == 'i' && (ext[3] | 0x20) == 'l';
+        int32_t xbla = hil ? ReplayV2_LoadXblaHil((const uint8_t *)s_viewPath) : 2;
+        if (xbla == 1)
+            exit(1);
+        if (xbla == 0)
+            goto loaded;    /* (the Xbox 360 game's .HIL: played as a replay, below) */
+        if (rpl || hil) {
             extern int16_t LoadHilFile(uint8_t *filename);
             extern void    CopyTeamsAndHeader(void);
             extern void    DosReplay_ClearRpl(void);
@@ -2657,6 +2700,7 @@ void ReplayV2_ViewTestRun(void)
     }
     if (ReplayV2_Load((const uint8_t *)s_viewPath) != 0)
         exit(1);
+loaded:
     {   /* SWOS_TEST_SRP_SAVECOPY=NAME: kept under NAME as SAVE HIGHLIGHTS keeps a loaded .SRP */
         const char *cp = getenv("SWOS_TEST_SRP_SAVECOPY");
         if (cp && *cp) {

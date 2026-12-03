@@ -894,7 +894,8 @@ static void matchReplays_OnSelect(void)
         return;
     DosReplay_ClearRpl();
     ReplayV2_Unload();
-    if ((_extension == 0x2E535250u ? ReplayV2_Load(_selectedFilename) : DosReplay_LoadRpl(_selectedFilename)) != 0) {
+    if ((_extension == 0x2E535250u || _extension == 0x2E585250u ? ReplayV2_Load(_selectedFilename)
+                                                               : DosReplay_LoadRpl(_selectedFilename)) != 0) {
         ModApi_ShowError("NOT A MATCH REPLAY");
         return;
     }
