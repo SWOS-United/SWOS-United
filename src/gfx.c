@@ -252,6 +252,14 @@ void Gfx_DrawTextureTint(GfxTexture *t, const SDL_Rect *src, const SDL_FRect *ds
     }
 }
 
+void Gfx_FlushSdl(void)
+{
+#if SDL_VERSION_ATLEAST(2, 0, 10) || defined(SWOS_OGXBOX_BUILD)
+    if (s_sdl && !Gfx_IsGpu())
+        SDL_RenderFlush(s_sdl);
+#endif
+}
+
 void Gfx_Geometry(GfxTexture *tex, const GfxVertex *v, int nv, const int *indices, int ni)
 {
     if (!v || nv <= 0)

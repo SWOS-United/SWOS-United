@@ -61,6 +61,7 @@ void    Gfx_DrawLine(float x1, float y1, float x2, float y2, SDL_Color c);
 void    Gfx_BindSdl(SDL_Renderer *r, SDL_Window *w);   /* SDL's renderer when it presents (else NULL) */
 void    Gfx_BeginFrame(void);                   /* PICTURE space, ALPHA blend */
 void    Gfx_EndFrame(void);
+void    Gfx_FlushSdl(void);                     /* SDL's renderer: do what it has queued now (to time it) */
 int32_t Gfx_InFrame(void);
 
 #endif

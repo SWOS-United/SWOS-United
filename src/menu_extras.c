@@ -812,6 +812,13 @@ void MenuExtras_Present(void)
         Extra *e = s_shown[i].e;
         if (!e)
             continue;
+#ifdef SWOS_OGXBOX_BUILD
+        {   /* (where the frame's time goes: each picture, SDL's queue done with it) */
+            extern void Perf_Mark2(const char *label, const char *part);
+            Gfx_FlushSdl();
+            Perf_Mark2(s_shown[i].well ? "picture (well)" : "picture", e->imagePath ? e->imagePath : "?");
+        }
+#endif
         if (s_shown[i].well) {          /* (an icon well: its own picture, pixel for pixel) */
             if (!e->wellRgba)
                 continue;
@@ -900,6 +907,13 @@ void MenuExtras_Present(void)
         }
         Gfx_Geometry(tex, v, 6, NULL, 0);
     }
+#ifdef SWOS_OGXBOX_BUILD
+    {
+        extern void Perf_Mark(const char *label);
+        Gfx_FlushSdl();
+        Perf_Mark("frame: after the pictures");
+    }
+#endif
     Gfx_SetBlend(blend);
     Gfx_SetSpace(space);
 }
