@@ -644,6 +644,9 @@ long Ogx_PresentSerial(void) { return s_presentSerial; }
  * draws one for every refresh (Ogx_PresentAgainAt). */
 static int s_defer;
 void Ogx_PresentDefer(int on) { s_defer = on; }
+/* The calibration frame over the picture (VIDEO OPTIONS' SCREEN POSITION / SIZE while set). */
+static volatile int s_calib;
+void Ogx_PresentCalib(int on) { s_calib = on ? 1 : 0; }
 
 /* The last frame again with its own shift, unless the game presented another since `serial`
  * (the frame buffer it went into, to see at the next blank whether it made it; 0: not shown).
@@ -868,6 +871,23 @@ static void present_draw(void)
             pb_fill(0, 0, s_lay.sw, s_lay.sh, 0xff000000);
         set_texture(s_tex, TEX_W, TEX_H, s_texPitch, s_lay.mode == LAY_SINGLE_LINEAR);
         draw_quads(0, 4);
+    }
+
+    if (s_calib) {      /* SCREEN POSITION / SIZE being set: where the picture ends, and its middle */
+        const int t = s_lay.sh >= 240 ? s_lay.sh / 240 : 1;        /* (a game pixel: 3 TV pixels in 720p) */
+        const int x0 = s_lay.x0, y0 = s_lay.y0, w = s_lay.dw, h = s_lay.dh;
+        const int cx = x0 + w / 2, cy = y0 + h / 2;
+        const DWORD c = 0xffffffff, m = 0xffff4040;
+        pb_fill(x0, y0, w, t, c);                   /* the picture's edge, inside it */
+        pb_fill(x0, y0 + h - t, w, t, c);
+        pb_fill(x0, y0, t, h, c);
+        pb_fill(x0 + w - t, y0, t, h, c);
+        pb_fill(cx - t / 2, y0, t, 12 * t, m);      /* each edge's middle, pointing in */
+        pb_fill(cx - t / 2, y0 + h - 12 * t, t, 12 * t, m);
+        pb_fill(x0, cy - t / 2, 12 * t, t, m);
+        pb_fill(x0 + w - 12 * t, cy - t / 2, 12 * t, t, m);
+        pb_fill(cx - 8 * t, cy - t / 2, 16 * t, t, m);      /* the middle */
+        pb_fill(cx - t / 2, cy - 8 * t, t, 16 * t, m);
     }
 
     /* Queue the swap for the next vertical blank; with all three buffers waiting, wait. */

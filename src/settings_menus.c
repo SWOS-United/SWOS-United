@@ -279,8 +279,10 @@ static void page_layout(void)
 }
 
 #ifdef SWOS_OGXBOX_BUILD
-static int32_t s_screenAdjust = -1;     /* SCREEN POSITION's row while it is moved (page_row), -1: none */
-static void screen_move(int dx, int dy);
+static int32_t s_screenAdjust = -1;     /* SCREEN POSITION's / SIZE's row while it is set (page_row), -1: none */
+static void (*s_screenAdjustFn)(int dx, int dy);
+static void screen_move(int dx, int dy), screen_size(int dx, int dy);    /* what the d-pad does meanwhile: screen_move, screen_size */
+extern void Ogx_PresentCalib(int on);   /* (the calibration frame meanwhile: ogxbox_present.c) */
 #endif
 
 static void settingsPage_OnInit(void)
@@ -288,6 +290,7 @@ static void settingsPage_OnInit(void)
     int32_t i, n = s_page ? s_page->count : 0;
 #ifdef SWOS_OGXBOX_BUILD
     s_screenAdjust = -1;                /* (its entries are new) */
+    Ogx_PresentCalib(0);
 #endif
     page_layout();
     for (i = 0; i < n; i++) {
@@ -348,7 +351,7 @@ static void page_row(int32_t i)
             if (!press && !SDL_TICKS_PASSED(SDL_GetTicks(), next))
                 return;
             next = SDL_GetTicks() + (press ? kHoldFirstMs : 40);    /* (held: quicker, a pixel a step) */
-            screen_move((m & 0x42) ? -1 : (m & 0x84) ? 1 : 0, (m & 0x108) ? -1 : (m & 0x210) ? 1 : 0);
+            s_screenAdjustFn((m & 0x42) ? -1 : (m & 0x84) ? 1 : 0, (m & 0x108) ? -1 : (m & 0x210) ? 1 : 0);
             page_refresh();
             return;
         }
@@ -1044,35 +1047,68 @@ static void screen_show(char *o, int32_t c)
     extern int Ogx_ScreenModeIndex(void);
     const int *v = O()->ogx_screen[Ogx_ScreenModeIndex()];
     const int x = v[0] - v[2], y = v[1] - v[3];
-    if (s_screenAdjust >= 0)
+    if (s_screenAdjust >= 0 && s_screenAdjustFn == screen_move)
         snprintf(o, (size_t)c, "X %d Y %d: D-PAD", x, y);   /* (no '+': the menu font has none) */
     else if (x || y)
         snprintf(o, (size_t)c, "X %d Y %d", x, y);
     else
         snprintf(o, (size_t)c, "AS SENT");
 }
+/* The mode's cuts ([video] xbox_screen_<mode>: TV pixels the TV hides left, top, right, bottom) as
+ * a move (left / top less right / bottom) and a margin all round (what both sides have at least):
+ * SCREEN POSITION sets the one, SCREEN SIZE the other. */
+static void screen_set(int *v, int x, int y, int mx, int my)
+{
+    extern void Ogx_SetScreenCuts(const int cut[3][4]);
+    v[0] = mx + (x > 0 ? x : 0);        /* (moved right: the TV hides the left columns) */
+    v[2] = mx + (x < 0 ? -x : 0);
+    v[1] = my + (y > 0 ? y : 0);
+    v[3] = my + (y < 0 ? -y : 0);
+    Ogx_SetScreenCuts((const int (*)[4])O()->ogx_screen);
+}
 static void screen_move(int dx, int dy)
 {
     extern int Ogx_ScreenModeIndex(void), Ogx_View240Multiple(void);
-    extern void Ogx_SetScreenCuts(const int cut[3][4]);
     int *v = O()->ogx_screen[Ogx_ScreenModeIndex()];
     const int k = Ogx_View240Multiple();
+    const int mx = v[0] < v[2] ? v[0] : v[2], my = v[1] < v[3] ? v[1] : v[3];
     int x = v[0] - v[2] + dx, y = v[1] - v[3] + dy;    /* (a TV pixel a step) */
     if (x < -40 * k) x = -40 * k;
     if (x > 40 * k) x = 40 * k;
     if (y < -20 * k) y = -20 * k;
     if (y > 20 * k) y = 20 * k;
-    v[0] = x > 0 ? x : 0;               /* (moved right: the TV hides the left columns) */
-    v[2] = x < 0 ? -x : 0;
-    v[1] = y > 0 ? y : 0;
-    v[3] = y < 0 ? -y : 0;
-    Ogx_SetScreenCuts((const int (*)[4])O()->ogx_screen);
+    screen_set(v, x, y, mx, my);
 }
-static void screen_change(int32_t dir)
+/* SCREEN SIZE: the margin -- right / down bigger (less margin), left / up smaller, a TV pixel each
+ * side a step; for a screen that shows less than the picture (overscan). */
+static void screen_size(int dx, int dy)
+{
+    extern int Ogx_ScreenModeIndex(void), Ogx_View240Multiple(void);
+    int *v = O()->ogx_screen[Ogx_ScreenModeIndex()];
+    const int k = Ogx_View240Multiple();
+    int mx = (v[0] < v[2] ? v[0] : v[2]) - dx, my = (v[1] < v[3] ? v[1] : v[3]) - dy;
+    if (mx < 0) mx = 0;
+    if (mx > 40 * k) mx = 40 * k;
+    if (my < 0) my = 0;
+    if (my > 20 * k) my = 20 * k;
+    screen_set(v, v[0] - v[2], v[1] - v[3], mx, my);
+}
+static void size_show(char *o, int32_t c)
+{
+    extern int Ogx_ScreenModeIndex(void);
+    const int *v = O()->ogx_screen[Ogx_ScreenModeIndex()];
+    const int mx = v[0] < v[2] ? v[0] : v[2], my = v[1] < v[3] ? v[1] : v[3];
+    if (s_screenAdjust >= 0 && s_screenAdjustFn == screen_size)
+        snprintf(o, (size_t)c, "X -%d Y -%d: D-PAD", mx, my);
+    else if (mx || my)
+        snprintf(o, (size_t)c, "X -%d Y -%d", mx, my);
+    else
+        snprintf(o, (size_t)c, "FULL");
+}
+static void screen_adjust(void (*fn)(int dx, int dy), const char *how)
 {
     extern int Ogx_View240Width(void), Ogx_View240Height(void), Ogx_View240Multiple(void);
     MenuEntry *e = entry_at(Page_label0 + 2 * s_activeRow + 1);
-    (void)dir;
     if (s_screenAdjust < 0) {           /* (the d-pad is the picture's: no row above or below) */
         s_adjMask = e->controlMask;
         s_adjUp = e->upEntry;
@@ -1080,18 +1116,31 @@ static void screen_change(int32_t dir)
         e->controlMask = 0x21 | 0x1E | 0x3C0;
         e->upEntry = e->downEntry = -1;
         s_screenAdjust = s_activeRow;
-        note("D-PAD MOVES THE PICTURE, FIRE WHEN DONE");
+        s_screenAdjustFn = fn;
+        Ogx_PresentCalib(1);
+        note(how);
     } else {
         static char msg[48];
         e->controlMask = s_adjMask;
         e->upEntry = s_adjUp;
         e->downEntry = s_adjDown;
         s_screenAdjust = -1;
+        Ogx_PresentCalib(0);
         snprintf(msg, sizeof msg, "PIXEL PERFECT NOW %dX%d %dX", Ogx_View240Width(), Ogx_View240Height(),
                  Ogx_View240Multiple());
         note(msg);
         save();
     }
+}
+static void size_change(int32_t dir)
+{
+    (void)dir;
+    screen_adjust(screen_size, "D-PAD SIZES THE PICTURE, FIRE WHEN DONE");
+}
+static void screen_change(int32_t dir)
+{
+    (void)dir;
+    screen_adjust(screen_move, "D-PAD MOVES THE PICTURE, FIRE WHEN DONE");
 }
 #endif
 
@@ -1139,6 +1188,7 @@ static const Row k_videoRows[] = {
     { "MONITOR",            monitor_show,  monitor_change },
     { "RESOLUTION",         resolution_show, resolution_change },
     { "SCREEN POSITION",    screen_show,   screen_change },
+    { "SCREEN SIZE",        size_show,     size_change },       /* (the picture inside a screen's overscan) */
 #else
     { "MONITOR",            monitor_show,  monitor_change },
     { "WINDOW MODE",        winmode_show,  winmode_change },
@@ -1166,7 +1216,7 @@ static const Row k_videoRows[] = {
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
 #ifdef SWOS_OGXBOX_BUILD
-                                  (1u << 4) | (1u << 7) };   /* (no PIXEL FILTER, RENDERER, VSYNC: SMOOTH SCROLLING one up) */
+                                  (1u << 5) | (1u << 8) };   /* (SCREEN SIZE; no PIXEL FILTER, RENDERER, VSYNC) */
 #else
                                   (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */
 #endif
