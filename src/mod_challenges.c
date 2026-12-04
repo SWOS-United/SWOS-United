@@ -2409,6 +2409,15 @@ static int32_t service(const char *method, const char *args, char *out, uint32_t
             (int)count_bits(c->sentOff[1]), (int)injured[0], (int)injured[1]);
         for (int32_t t = 0; t < 2; t++) {       /* the first kits, "type,stripes,basic,shorts,socks" */
             uint8_t k[5];
+        for (int32_t t = 0; t < 2; t++) {       /* the injured's levels, in the challenge's order */
+            put(&o, "injury_levels%d\t", (int)t);
+            for (int32_t k = 0, first = 1; k < 8; k++)
+                if (c->injured[t][k].shirt) {
+                    put(&o, "%s%d", first ? "" : ",", (int)c->injured[t][k].level);
+                    first = 0;
+                }
+            put(&o, "\n");
+        }
             if (team_kit(c, t, k))
                 put(&o, "kit%d\t%d,%d,%d,%d,%d\n", (int)t, k[0], k[1], k[2], k[3], k[4]);
         }

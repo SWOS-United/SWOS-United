@@ -155,6 +155,8 @@ static void give_statuses(const ModMatchSetup *setup)
     }
 }
 
+static int32_t s_lateSubs;              /* a challenge's subs: put in force at kick-off (ModMatch_TieRules) */
+
 int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchResult *result)
 {
     if (s_mm.active || !setup)
@@ -210,8 +212,12 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
     _gameType = 0;
     _pitchTypeOrSeason = 0;
     _friendlyPitchType = setup->pitchType < 0 ? 0xFFFF : (uint16_t)setup->pitchType;
-    _minSubstitutes = setup->subsMin;
-    _maxSubstitutes = setup->subsMax;
+    /* A challenge's subs are its match's, as SWOS 2020's scenarios (setScenarioSubsNotAllowed, at the
+     * start): the PLAY MATCH screen before it shows the whole bench -- NO SUBS (0 / 0) took the bench
+     * off the screen. ModMatch_TieRules puts the challenge's in force at kick-off. */
+    s_lateSubs = !strcmp(s_mm.slug, "challenges") && setup->playMatchScreen;
+    _minSubstitutes = s_lateSubs ? 2 : setup->subsMin;
+    _maxSubstitutes = s_lateSubs ? 5 : setup->subsMax;
     _gameLength = setup->length > 3 ? 3 : setup->length;
     _autoReplays = setup->autoReplays;
     fprintf(stderr, "[mods] %s plays a match: %04x v %04x\n", s_mm.slug, (unsigned)setup->team[0],
@@ -713,6 +719,10 @@ void ModMatch_TieRules(void)
     /* The kits a setup names (SWOS 2020's challenge UNIFORMS), as the UNIFORM screen's choice: a side
      * that chose on the PLAY MATCH screen keeps its own. This runs just before the sides are dressed. */
     for (int32_t t = 0; t < 2; t++)
+    if (s_lateSubs) {                       /* (a challenge's, after its PLAY MATCH screen) */
+        _minSubstitutes = s_mm.setup.subsMin;
+        _maxSubstitutes = s_mm.setup.subsMax;
+    }
         if (s_mm.setup.kitSet >> t & 1) {
             KitLook look;
             look.type = s_mm.setup.kit[t][0] & 3;
@@ -850,6 +860,24 @@ int32_t ModMatch_NoInjuries(void) { return s_mm.active && s_mm.setup.noInjuries;
 
 /* kickOffAlways (H1): the team number (1, 2) that takes every kick-off, 0 the game's own. Asked by
  * PrepareForInitialKick (each period) and the restart after a goal (game_timers.c). */
+/* SWOS 2020's OnSwapPlayerEx: a challenge whose player's team starts with men sent off or injured
+ * allows no swaps on the PLAY MATCH screen. */
+int32_t ModMatch_NoSwaps(void)
+{
+    if (!s_mm.active || strcmp(s_mm.slug, "challenges") != 0)
+        return 0;
+    for (int32_t t = 0; t < 2; t++) {
+        if (_selectedTeams[t].team.teamControls == TEAM_COMPUTER)
+            continue;
+        if (s_mm.setup.sentOff[t])
+            return 1;
+        for (int32_t k = 0; k < 8; k++)
+            if (s_mm.setup.injured[t][k].shirt && s_mm.setup.injured[t][k].level)
+                return 1;
+    }
+    return 0;
+}
+
 int16_t ModMatch_KickOffTeam(void)
 {
     if (!s_mm.active || !s_mm.setup.kickOffAlways || (s_mm.setup.kickOff != 0 && s_mm.setup.kickOff != 1))

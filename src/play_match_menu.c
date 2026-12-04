@@ -18,6 +18,7 @@
 
 #include "long_bench.h"
 #include "mod_hooks.h"        /* playerRowDrawn (SDL) */
+#include "mod_api.h"          /* ModApi_ShowDialog: a challenge's swap rule */
 #include "play_match_menu.h"
 #include "endian_helpers.h"
 #include "menu_system.h"
@@ -911,6 +912,15 @@ void PlayMatchMenuInit(void) {
 __attribute__((used, externally_visible))
 void OnSwapPlayer(MenuEntry *a5) {
     TeamFileEx *t1 = _playMatchTeam1Ptr;
+    {
+        extern int32_t ModMatch_NoSwaps(void);
+        if (ModMatch_NoSwaps()) {               /* (a challenge's: mod_match.c) */
+            static const char *const ok[1] = { "OK" };
+            ModApi_ShowDialog("WARNING", "YOU ARE NOT ALLOWED TO SWAP PLAYERS|IF YOUR TEAM HAS|RED CARDS OR INJURIES.",
+                              ok, 1, 0);
+            return;
+        }
+    }
 
     if (_viewingOpponentTeam) {
         t1 = _playMatchTeam2Ptr;
