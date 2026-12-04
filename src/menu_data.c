@@ -9116,12 +9116,12 @@ Menu_PlayMatch _playMatchMenu = {
     { PlayMatchMenuInit, PlayMatchMenuReinit, 0, 9 },
     { MENU_MARK_START_MENU, 0, -20 },
     MENU_MARK_BYTE_COORDS,
-    { 3, 6, 16, 16 },
+    { 3, 20, 16, 13 },
     { MENU_CMD_COLORS, 0x0 },
     { MENU_CMD_SPRITE_FG, 0 },
     MENU_CMD_END,
     {
-        { 82, 0, -116, 12 },
+        { 82, 20, -128, 10 },
         { MENU_CMD_COLORS, 0x0 },
         { MENU_CMD_TEXT_PTR, 0x10, 0 },
         MENU_CMD_END
@@ -9133,25 +9133,25 @@ Menu_PlayMatch _playMatchMenu = {
     },
     {
         {
-            { 0, -44, 55, 8 },
+            { 0, -35, 55, 8 },
             { MENU_CMD_TEXT_PTR, 0x8000, _aCoach_4 },
             MENU_CMD_END
         },
         {
-            { 44, -44, -114, 8 },
+            { 44, -35, -114, 8 },
             { MENU_CMD_TEXT_PTR, 0x8000, 0 },
             MENU_CMD_END
         }
     },
     {
-        { 0, -99, 105, 10 },
+        { 0, -91, 105, 10 },
         { MENU_CMD_NAV, -1, 8, 29, 6 },
         { MENU_CMD_COLORS, 0x8 },
         { MENU_CMD_TEXT_PTR, 0x0, _aUseMatchTeam },
         { MENU_CMD_ONSELECT_FIRE, UseMatchTeamSelect },
         MENU_CMD_END
     },
-    { 0, -73, 42, 18 },
+    { 0, -67, 42, 15 },
     { MENU_CMD_NAV, -1, 50, 5, 9 },
     { MENU_CMD_UP_SKIP, 6, 2 },
     { MENU_CMD_RIGHT_SKIP, 9, 3 },
@@ -9160,21 +9160,21 @@ Menu_PlayMatch _playMatchMenu = {
     { MENU_CMD_ONSELECT_FIRE, TogglePlayerCoach },
     MENU_CMD_END,
     {
-        { -84, -34, 62, 15 },
+        { -84, -49, 62, 12 },
         { MENU_CMD_NAV, 8, 10, 54, -1 },
         { MENU_CMD_COLORS, 0xE },
         { MENU_CMD_TEXT_PTR, 0x0, _aViewOppo },
         { MENU_CMD_ONSELECT_FIRE, ViewOpponentsSelect },
         MENU_CMD_END
     },
-    { 113, -34, 52, 15 },
+    { 113, -49, 52, 12 },
     { MENU_CMD_NAV, 9, 7, 6, -1 },
     { MENU_CMD_RIGHT_SKIP, 9, 0 },
     { MENU_CMD_COLORS, 0xC },
     { MENU_CMD_TEXT_PTR, 0x0, _aExit },
     { MENU_CMD_ONSELECT_FIRE, ExitPlayMatch },
     MENU_CMD_END,
-    { 0, -38, 106, 23 },
+    { 0, -50, 106, 14 },
     { MENU_CMD_NAV, -1, 8, 6, -1 },
     { MENU_CMD_UP_SKIP, 9, 2 },
     { MENU_CMD_RIGHT_SKIP, 9, 1 },
@@ -9183,7 +9183,7 @@ Menu_PlayMatch _playMatchMenu = {
     { MENU_CMD_ONSELECT_FIRE, PlayMatchSelected },
     MENU_CMD_END,
     {
-        { -21, -34, 68, 15 },
+        { -21, -49, 68, 12 },
         { MENU_CMD_NAV, 7, -1, 55, -1 },
         { MENU_CMD_COLORS, 0xE },
         { MENU_CMD_TEXT_PTR, 0x0, _aEditTactics },
@@ -9194,7 +9194,7 @@ Menu_PlayMatch _playMatchMenu = {
     { MENU_CMD_ONSELECT_FIRE, ReturnFromViewOpponent },
     MENU_CMD_END,
     {
-        { 0, -84, -84, 9 },
+        { 0, -77, -84, 9 },
         { MENU_CMD_COLORS, 0x0 },
         MENU_CMD_END
     },
@@ -9206,88 +9206,88 @@ Menu_PlayMatch _playMatchMenu = {
     MENU_CMD_END,
     {
         {
-            { 25, 24, 80, 8 },
+            { 23, 33, 82, 8 },
             { MENU_CMD_NAV, -1, 38, -1, 14 },
             MENU_CMD_END
         },
         {
-            { 25, 33, 80, 8 },
+            { 23, 42, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 13, 15 },
             MENU_CMD_END
         },
         {
-            { 25, 42, 80, 8 },
+            { 23, 51, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 14, 16 },
             MENU_CMD_END
         },
         {
-            { 25, 51, 80, 8 },
+            { 23, 60, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 15, 17 },
             MENU_CMD_END
         },
         {
-            { 25, 60, 80, 8 },
+            { 23, 69, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 16, 18 },
             MENU_CMD_END
         },
         {
-            { 25, 69, 80, 8 },
+            { 23, 78, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 17, 19 },
             MENU_CMD_END
         },
         {
-            { 25, 78, 80, 8 },
+            { 23, 87, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 18, 20 },
             MENU_CMD_END
         },
         {
-            { 25, 87, 80, 8 },
+            { 23, 96, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 19, 21 },
             MENU_CMD_END
         },
         {
-            { 25, 96, 80, 8 },
+            { 23, 105, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 20, 22 },
             MENU_CMD_END
         },
         {
-            { 25, 105, 80, 8 },
+            { 23, 114, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 21, 23 },
             MENU_CMD_END
         },
         {
-            { 25, 114, 80, 8 },
+            { 23, 123, 82, 8 },
             { MENU_CMD_NAV, -1, 38, 22, 24 },
             MENU_CMD_END
         }
     },
-    { 25, 125, 80, 8 },
+    { 23, -123, 82, 8 },
     { MENU_CMD_NAV, -1, 38, 23, 25 },
     { MENU_CMD_UP_SKIP, 29, 2 },
     MENU_CMD_END,
-    { 25, -122, 80, 8 },
+    { 23, -114, 82, 8 },
     { MENU_CMD_NAV, -1, 38, 24, 26 },
     { MENU_CMD_UP_SKIP, 29, 2 },
     MENU_CMD_END,
-    { 25, -113, 80, 8 },
+    { 23, -105, 82, 8 },
     { MENU_CMD_NAV, -1, 38, 25, 27 },
     { MENU_CMD_UP_SKIP, 29, 2 },
     MENU_CMD_END,
-    { 25, -104, 80, 8 },
+    { 23, -96, 82, 8 },
     { MENU_CMD_NAV, -1, 38, 26, 28 },
     { MENU_CMD_UP_SKIP, 29, 2 },
     MENU_CMD_END,
-    { 25, -95, 80, 8 },
+    { 23, -87, 82, 8 },
     { MENU_CMD_NAV, -1, 41, 27, 29 },
     { MENU_CMD_UP_SKIP, 29, 2 },
     MENU_CMD_END,
-    { 25, -84, 80, 8 },
+    { 23, -77, 82, 8 },
     { MENU_CMD_NAV, 30, 44, 28, 5 },
     { MENU_CMD_UP_SKIP, 29, 2 },
     { MENU_CMD_INVISIBLE },
     MENU_CMD_END,
     MENU_MARK_INIT_ENTRY,
-    { 0, -84, 12, 8 },
+    { 0, -77, 12, 8 },
     { MENU_CMD_INVISIBLE },
     { MENU_CMD_NAV, -1, 29, 28, 5 },
     { MENU_CMD_COLORS, 0x0 },
@@ -9299,12 +9299,12 @@ Menu_PlayMatch _playMatchMenu = {
     { MENU_CMD_SPRITE_FG, 0 },
     MENU_CMD_END,
     {
-        { 13, 0, 12, 8 },
+        { 13, 0, 10, 8 },
         { MENU_CMD_NUMBER, 0x0, 0 },
         MENU_CMD_END
     },
     {
-        { 25, 0, 80, 8 },
+        { 23, 0, 82, 8 },
         { MENU_CMD_COLORS, 0xA },
         { MENU_CMD_TEXT_PTR, 0x8000, 0 },
         MENU_CMD_END
@@ -9328,94 +9328,94 @@ Menu_PlayMatch _playMatchMenu = {
     { MENU_CMD_COLORS, 0xA },
     { MENU_CMD_SPRITE_FG, 0 },
     MENU_CMD_END,
-    { MENU_MARK_START_MENU, 172, 131 },
+    { MENU_MARK_START_MENU, 172, 129 },
     MENU_MARK_START_TEMPLATE,
     { 0, 0, 0, 0 },
     { MENU_CMD_COLORS, 0xE },
     { MENU_CMD_ONSELECT_FIRE, PlayMatchChangeTactics },
     MENU_CMD_END,
-    { 0, 0, 43, 9 },
+    { 0, 0, 43, 7 },
     { MENU_CMD_NAV, 27, 39, -1, 41 },
     { MENU_CMD_TEXT_PTR, 0x0, _a442 },
     MENU_CMD_END,
-    { 44, 0, 43, 9 },
+    { 44, 0, 43, 7 },
     { MENU_CMD_NAV, 38, 40, -1, 42 },
     { MENU_CMD_TEXT_PTR, 0x0, _a541 },
     MENU_CMD_END,
-    { 88, 0, 43, 9 },
+    { 88, 0, 43, 7 },
     { MENU_CMD_NAV, 39, -1, -1, 43 },
     { MENU_CMD_TEXT_PTR, 0x0, _a451 },
     MENU_CMD_END,
-    { 0, 10, 43, 9 },
+    { 0, 8, 43, 7 },
     { MENU_CMD_NAV, 27, 42, 38, 44 },
     { MENU_CMD_TEXT_PTR, 0x0, _a532 },
     MENU_CMD_END,
-    { 44, 10, 43, 9 },
+    { 44, 8, 43, 7 },
     { MENU_CMD_NAV, 41, 43, 39, 45 },
     { MENU_CMD_TEXT_PTR, 0x0, _a352 },
     MENU_CMD_END,
-    { 88, 10, 43, 9 },
+    { 88, 8, 43, 7 },
     { MENU_CMD_NAV, 42, -1, 40, 46 },
     { MENU_CMD_TEXT_PTR, 0x0, _a433 },
     MENU_CMD_END,
-    { 0, 20, 43, 9 },
+    { 0, 16, 43, 7 },
     { MENU_CMD_NAV, 28, 45, 41, 47 },
     { MENU_CMD_TEXT_PTR, 0x0, _a424 },
     MENU_CMD_END,
-    { 44, 20, 43, 9 },
+    { 44, 16, 43, 7 },
     { MENU_CMD_NAV, 44, 46, 42, 48 },
     { MENU_CMD_TEXT_PTR, 0x0, _a343 },
     MENU_CMD_END,
-    { 88, 20, 43, 9 },
+    { 88, 16, 43, 7 },
     { MENU_CMD_NAV, 45, -1, 43, 49 },
     { MENU_CMD_TEXT_PTR, 0x0, _aSweep },
     MENU_CMD_END,
-    { 0, 30, 43, 9 },
+    { 0, 24, 43, 7 },
     { MENU_CMD_NAV, 29, 48, 44, 50 },
     { MENU_CMD_TEXT_PTR, 0x0, _a523 },
     MENU_CMD_END,
-    { 44, 30, 43, 9 },
+    { 44, 24, 43, 7 },
     { MENU_CMD_NAV, 47, 49, 45, 50 },
     { MENU_CMD_TEXT_PTR, 0x0, _aAttack },
     MENU_CMD_END,
-    { 88, 30, 43, 9 },
+    { 88, 24, 43, 7 },
     { MENU_CMD_NAV, 48, -1, 46, 51 },
     { MENU_CMD_TEXT_PTR, 0x0, _aDefend },
     MENU_CMD_END,
-    { 0, 40, 65, 9 },
+    { 0, 32, 65, 7 },
     { MENU_CMD_NAV, 6, 51, 47, 52 },
     { MENU_CMD_TEXT_PTR, 0x0, _teamTacticsUSERA },
     MENU_CMD_END,
-    { 66, 40, 65, 9 },
+    { 66, 32, 65, 7 },
     { MENU_CMD_NAV, 50, -1, 49, 53 },
     { MENU_CMD_TEXT_PTR, 0x0, _teamTacticsUSERB },
     MENU_CMD_END,
-    { 0, 50, 65, 9 },
+    { 0, 40, 65, 7 },
     { MENU_CMD_NAV, 6, 53, 50, 54 },
     { MENU_CMD_TEXT_PTR, 0x0, _teamTacticsUSERC },
     MENU_CMD_END,
-    { 66, 50, 65, 9 },
+    { 66, 40, 65, 7 },
     { MENU_CMD_NAV, 52, -1, 51, 55 },
     { MENU_CMD_TEXT_PTR, 0x0, _teamTacticsUSERD },
     MENU_CMD_END,
-    { 0, 60, 65, 9 },
+    { 0, 48, 65, 7 },
     { MENU_CMD_NAV, 6, 55, 52, 7 },
     { MENU_CMD_TEXT_PTR, 0x0, _teamTacticsUSERE },
     MENU_CMD_END,
-    { 66, 60, 65, 9 },
+    { 66, 48, 65, 7 },
     { MENU_CMD_NAV, 54, -1, 53, 10 },
     { MENU_CMD_TEXT_PTR, 0x0, _teamTacticsUSERF },
     MENU_CMD_END,
     MENU_MARK_INIT_ENTRY,
     { MENU_MARK_START_MENU, 172, 4 },
     {
-        { 0, 0, -124, 125 },
+        { 0, 9, -124, 115 },
         { MENU_CMD_SPRITE_FG, 225 },
         MENU_CMD_END
     },
     {
         {
-            { 66, 12, 0, 6 },
+            { 66, 16, 0, 6 },
             { MENU_CMD_TEXT_NO_PTR, 0x0 },
             MENU_CMD_END
         },
@@ -10380,7 +10380,7 @@ Menu_ImportTactics _importTacticsMenu = {
 };
 Menu_Stadium _stadiumMenu = {
     { ShowStadiumInit, 0, 0, 59 },
-    { MENU_MARK_START_MENU, 0, -15 },
+    { MENU_MARK_START_MENU, 0, -20 },
     MENU_MARK_BYTE_COORDS,
     {
         {
@@ -10407,7 +10407,7 @@ Menu_Stadium _stadiumMenu = {
     { MENU_CMD_COLORS, 0x5 },
     { MENU_CMD_TEXT_NO_PTR, 0x8010 },
     MENU_CMD_END,
-    { MENU_MARK_START_MENU, -1, 35 },
+    { MENU_MARK_START_MENU, -1, 30 },
     MENU_MARK_START_TEMPLATE,
     { 0, 0, 0, 0 },
     { MENU_CMD_BEFORE_DRAW, StadiumBeforeDrawLeftTeam },
@@ -10446,7 +10446,7 @@ Menu_Stadium _stadiumMenu = {
     { MENU_CMD_SPRITE_COPY, &_stadiumMenuLittlePlayerSpriteCopy },
     MENU_CMD_END,
     MENU_MARK_INIT_ENTRY,
-    { MENU_MARK_START_MENU, 0, 30 },
+    { MENU_MARK_START_MENU, 0, 25 },
     {
         {
             { -124, 0, 0, 10 },
@@ -10504,32 +10504,32 @@ Menu_Stadium _stadiumMenu = {
             MENU_CMD_END
         },
         {
-            { -124, -111, 0, 10 },
+            { -124, -117, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x4001, 0 },
             MENU_CMD_END
         },
         {
-            { -124, -102, 0, 10 },
+            { -124, -108, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x4001, 0 },
             MENU_CMD_END
         },
         {
-            { -124, -93, 0, 10 },
+            { -124, -99, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x4001, 0 },
             MENU_CMD_END
         },
         {
-            { -124, -84, 0, 10 },
+            { -124, -90, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x4001, 0 },
             MENU_CMD_END
         },
         {
-            { -124, -75, 0, 10 },
+            { -124, -81, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x4001, 0 },
             MENU_CMD_END
         }
     },
-    { MENU_MARK_START_MENU, 0, 35 },
+    { MENU_MARK_START_MENU, 0, 30 },
     MENU_MARK_START_TEMPLATE,
     { 0, 0, 0, 0 },
     { MENU_CMD_BEFORE_DRAW, StadiumBeforeDrawRightTeam },
@@ -10568,7 +10568,7 @@ Menu_Stadium _stadiumMenu = {
     { MENU_CMD_SPRITE_COPY, &_stadiumMenuLittlePlayerSpriteCopy },
     MENU_CMD_END,
     MENU_MARK_INIT_ENTRY,
-    { MENU_MARK_START_MENU, 0, 30 },
+    { MENU_MARK_START_MENU, 0, 25 },
     {
         {
             { -84, 0, 0, 10 },
@@ -10626,27 +10626,27 @@ Menu_Stadium _stadiumMenu = {
             MENU_CMD_END
         },
         {
-            { -84, -111, 0, 10 },
+            { -84, -117, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x8001, 0 },
             MENU_CMD_END
         },
         {
-            { -84, -102, 0, 10 },
+            { -84, -108, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x8001, 0 },
             MENU_CMD_END
         },
         {
-            { -84, -93, 0, 10 },
+            { -84, -99, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x8001, 0 },
             MENU_CMD_END
         },
         {
-            { -84, -84, 0, 10 },
+            { -84, -90, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x8001, 0 },
             MENU_CMD_END
         },
         {
-            { -84, -75, 0, 10 },
+            { -84, -81, 0, 10 },
             { MENU_CMD_TEXT_PTR, 0x8001, 0 },
             MENU_CMD_END
         }
@@ -10655,7 +10655,7 @@ Menu_Stadium _stadiumMenu = {
         { 0, 0, 0, 0 },
         MENU_CMD_END
     },
-    { MENU_MARK_START_MENU, 0, -15 },
+    { MENU_MARK_START_MENU, 0, -20 },
     { -104, 41, 0, 8 },
     { MENU_CMD_INVISIBLE },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },
