@@ -73,6 +73,8 @@ typedef struct {
     GfxTexture *hdTex;          /* (filtered: drawn smaller than it is) */
     GfxTexture *fitTex;         /* the original Xbox: the HD copy made the size it is drawn at, once */
     int32_t  fitW, fitH;
+    uint32_t *direct;           /* the original Xbox: the picture at its size in the frame, 0xAARRGGBB
+                                 * (from the HD copy where there is one), blended in by the CPU */
 } Extra;
 
 /* The .png pictures the last menu frame drew: shown over the picture by MenuExtras_Present. */
@@ -99,6 +101,8 @@ static void free_picture(Extra *e)
     e->hdTex = NULL;
     e->fitTex = NULL;
     e->fitW = e->fitH = 0;
+    free(e->direct);
+    e->direct = NULL;
     e->hdFailed = 0;
     free(e->iconIdx);
     e->iconIdx = NULL;
@@ -468,6 +472,8 @@ void ModApi_SetMenuImageHD(int32_t entry, const char *path)
     e->hdTex = NULL;
     e->fitTex = NULL;
     e->fitW = e->fitH = 0;
+    free(e->direct);
+    e->direct = NULL;
     e->hdFailed = 0;
 }
 
@@ -794,6 +800,79 @@ static GfxTexture *fit_texture(Extra *e, int w, int h)
 }
 #endif
 
+#ifdef SWOS_OGXBOX_BUILD
+/* The picture blended straight into the frame drawn in place (Platform_DirectFrame), as dosmenus
+ * shades it: SDL's software renderer took 4.4 ms of the main menu's frame for the logo alone --
+ * 52 fps there, 60 in the other menus (2026-12-04). Made once at the size it is drawn at (the HD
+ * copy averaged down, each pixel by alpha), then a blend per pixel that shows. What SDL has queued
+ * is done first, so the order of the drawing stays as it was. 0: not here (then SDL draws it). */
+static int direct_picture(Extra *e, int32_t px, int32_t py, uint8_t lit, uint8_t alpha)
+{
+    extern uint32_t *Platform_DirectFrame(int *pitch_px);
+    int pitch = 0;
+    uint32_t *fb = Platform_DirectFrame(&pitch);
+    const int32_t w = e->w, h = e->h;
+    if (!fb || Gfx_IsGpu() || w <= 0 || h <= 0)
+        return 0;
+    if (!e->direct) {
+        const int hd = e->hdRgba && e->hdW >= w && e->hdH >= h;
+        const uint8_t *src = hd ? e->hdRgba : e->rgba;
+        const int32_t sw = hd ? e->hdW : w, sh = hd ? e->hdH : h;
+        if (!src || !(e->direct = (uint32_t *)malloc((size_t)w * h * 4)))
+            return 0;
+        for (int32_t y = 0; y < h; y++) {
+            const int32_t sy0 = (int32_t)((int64_t)y * sh / h), sy1e = (int32_t)((int64_t)(y + 1) * sh / h);
+            const int32_t sy1 = sy1e > sy0 ? sy1e : sy0 + 1;
+            for (int32_t x = 0; x < w; x++) {
+                const int32_t sx0 = (int32_t)((int64_t)x * sw / w), sx1e = (int32_t)((int64_t)(x + 1) * sw / w);
+                const int32_t sx1 = sx1e > sx0 ? sx1e : sx0 + 1;
+                uint32_t r = 0, g = 0, b = 0, a = 0, n = 0;
+                for (int32_t sy = sy0; sy < sy1; sy++)
+                    for (int32_t sx = sx0; sx < sx1; sx++) {
+                        const uint8_t *p = src + ((size_t)sy * sw + sx) * 4;
+                        r += (uint32_t)p[0] * p[3];
+                        g += (uint32_t)p[1] * p[3];
+                        b += (uint32_t)p[2] * p[3];
+                        a += p[3];
+                        n++;
+                    }
+                e->direct[(size_t)y * w + x] = a ? (a / n) << 24 | (r / a) << 16 | (g / a) << 8 | (b / a) : 0;
+            }
+        }
+    }
+    Gfx_FlushSdl();                     /* (what is under it first) */
+    for (int32_t y = 0; y < h; y++) {
+        const int32_t fy = py + y;
+        if (fy < 0 || fy >= _screen_height)
+            continue;
+        const uint32_t *s = e->direct + (size_t)y * w;
+        uint32_t *o = fb + (size_t)fy * pitch;
+        for (int32_t x = 0; x < w; x++) {
+            const int32_t fx = px + x;
+            uint32_t c = s[x], a = c >> 24;
+            if (!a || fx < 0 || fx >= _screen_width)
+                continue;
+            uint32_t r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            if (lit != 255) {
+                r = r * lit / 255u;
+                g = g * lit / 255u;
+                b = b * lit / 255u;
+            }
+            if (alpha != 255)
+                a = a * alpha / 255u;
+            if (a < 255) {
+                const uint32_t d = o[fx];
+                r = (r * a + ((d >> 16) & 255) * (255 - a) + 127) / 255u;
+                g = (g * a + ((d >> 8) & 255) * (255 - a) + 127) / 255u;
+                b = (b * a + (d & 255) * (255 - a) + 127) / 255u;
+            }
+            o[fx] = 0xFF000000u | r << 16 | g << 8 | b;
+        }
+    }
+    return 1;
+}
+#endif
+
 void MenuExtras_Present(void)
 {
     extern int g_fadeLevel;
@@ -853,6 +932,10 @@ void MenuExtras_Present(void)
         }
         if (!e->rgba)
             continue;
+#ifdef SWOS_OGXBOX_BUILD
+        if (direct_picture(e, s_shown[i].x, s_shown[i].y, lit, alpha))
+            continue;
+#endif
         GfxTexture *tex;
         if (e->hdPath && e->hdRgba) {   /* (its HD copy, in its place: filtered) */
             if (!e->hdTex) {
