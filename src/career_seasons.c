@@ -23,6 +23,7 @@
 #include "career_params.h"
 #include "menu_data.h"
 #include "menu_system.h"
+#include "menus.h"          /* CommonMenuExit */
 
 char _aSeasonStart[] = "SEASON START";
 char _aSeasonInfo[] = "INFO";
@@ -255,6 +256,8 @@ void CareerSeasons_Classic(void)
 {
     if (switch_to("9697", g_arcadeOpts ? g_arcadeOpts->season : "") == 0)
         CareerMenu();
+    else
+        CommonMenuExit();   /* (as CareerMenu ends: CareerSeasons_World) */
 }
 
 /* World 2026-27 installed (its mod, by OpenSWOS Setup): 1; else said -- with a way to the setup --
@@ -282,6 +285,11 @@ void CareerSeasons_World(void)
 {
     if (CareerSeasons_World2627Installed() && switch_to("2627", NULL) == 0)
         CareerMenu();
+    else
+        /* (a dialog was shown -- not installed, or the competition on kept -- and the main menu came
+         *  back unpacked from its bytes, entries 11..16 as there: CONTINUE shown, empty, leading into
+         *  no career. Set as every main-menu handler ends: src/menus.c) */
+        CommonMenuExit();
 }
 
 /* The seasons, for PRESET COMPETITION's CLASSIC (src/preset_worlds.c): how many (96/97's own the
