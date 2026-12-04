@@ -286,6 +286,24 @@ static char s_dirs[MODS_MAX][1100];
 const char *Mods_Dir(int32_t i) { return i >= 0 && i < s_count ? s_dirs[i] : ""; }
 const char *Mods_Root(void) { return s_root; }
 
+/* The player's folder is the canonical mods' own: the user folder is the game's (the original
+ * Xbox: "."), so "./mods" is "mods". A mod there is one mod, canonical -- read once, not a second
+ * time as a DLC whose uuid is then "a canonical mod's" (its own) and left out. */
+static int root_is_canonical(void)
+{
+    const char *a = s_root, *b = MODS_CANONICAL_DIR;
+    while (a[0] == '.' && a[1] == '/')
+        a += 2;
+    while (b[0] == '.' && b[1] == '/')
+        b += 2;
+    size_t na = strlen(a), nb = strlen(b);
+    while (na && a[na - 1] == '/')
+        na--;
+    while (nb && b[nb - 1] == '/')
+        nb--;
+    return na == nb && strncmp(a, b, na) == 0;
+}
+
 static char *slurp(const char *path, int *len)
 {
     FILE *f = fopen(path, "rb");
@@ -558,7 +576,7 @@ int32_t Mods_NeedsRestart(const ModInfo *m, char *why, uint32_t cap)
 int32_t Mods_Scan(ModInfo *out, int32_t max)
 {
     int32_t n = 0;
-    for (int pass = 0; pass < 2; pass++) {          /* the canonical ones, then the DLC */
+    for (int pass = 0; pass < (root_is_canonical() ? 1 : 2); pass++) {   /* the canonical ones, then the DLC */
         DIR *d = opendir(pass == 0 ? MODS_CANONICAL_DIR : s_root);
         if (!d)
             continue;
@@ -653,7 +671,7 @@ void Mods_Init(const char *enabled, const char *disabled)
         if (known(id))
             continue;
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);
-        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
+        if (!root_is_canonical() && stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
             load_one(id, dir, 0);
             continue;
         }
