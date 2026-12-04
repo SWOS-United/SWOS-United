@@ -592,6 +592,18 @@ static const char *dev_name(int d)
 {
     const char *nm = s_dev_gc[d] ? SDL_GameControllerName(s_dev_gc[d])
                    : s_dev_raw[d] ? SDL_JoystickName(s_dev_raw[d]) : NULL;
+#ifdef SWOS_OGXBOX_BUILD
+    /* (nxdk's SDL names every pad "Original Xbox Controller #<port>": too long for a menu's
+     *  button -- "Xbox Controller <port>", the port kept, it tells the pads apart) */
+    if (nm && strncmp(nm, "Original Xbox Controller", 24) == 0) {
+        static char s_short[INPUTSDL_MAX_DEVICES][24];
+        const char *num = nm + 24;
+        while (*num == ' ' || *num == '#')
+            num++;
+        snprintf(s_short[d], sizeof s_short[d], *num ? "Xbox Controller %s" : "Xbox Controller", num);
+        return s_short[d];
+    }
+#endif
     return nm ? nm : "controller";
 }
 
