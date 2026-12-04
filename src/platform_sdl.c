@@ -3599,9 +3599,6 @@ static void screenshot_frame_release(uint32_t *shot, uint32_t *fb)
 }
 
 /* What goes over the picture, on either presenter (gfx.h). */
-#ifdef SWOS_OGXBOX_BUILD
-static void ogx_draw_pad_pointer(void);
-#endif
 static void draw_overlays(void)
 {
     cutscene_hd_draw();             /* (an upscaled cutscene's frame: in place of the picture) */
@@ -3615,7 +3612,6 @@ static void draw_overlays(void)
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
 #ifdef SWOS_OGXBOX_BUILD
-    ogx_draw_pad_pointer();          /* (the pad's pointer in the menus: menu_mouse.c) */
     if (s_smooth_motion && Render_ScrollMotion(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, &(int32_t){0})) {
         /* (smooth motion's mark, top left, in a match: green the camera and the figures, blue the
          *  camera alone, yellow it cannot here) -- as in vsync-experiment */
@@ -3896,17 +3892,15 @@ void Platform_LayerRect(int x, int y, int w, int h) { pin_rect(x, y, w, h, 0); }
 
 #ifdef SWOS_OGXBOX_BUILD
 /* The pad's pointer in the menus (menu_mouse.c): there is no system pointer, it is drawn by hand
- * into the frame -- or the HUD's layer, while the overlays go there. */
-static void ogx_draw_pad_pointer(void)
+ * into the frame -- last, after SDL's renderer has put what it queued there (the menu's logo):
+ * drawn before it, the logo covered it. */
+static void ogx_draw_pad_pointer(uint32_t *fb, int pitch)
 {
     extern int  MenuMouse_PadPointer(int *x, int *y);
     extern void MouseCursors_DrawInto(uint32_t *fb, int pitch, int fw, int fh, int x, int y);
     int px, py;
-    if (!s_directFrame || !MenuMouse_PadPointer(&px, &py))
-        return;
-    MouseCursors_DrawInto(s_directFrame, s_directPitch, _screen_width, _screen_height, px, py);
-    if (s_directIsLayer)
-        Platform_LayerRect(px, py, 11, 11);
+    if (fb && MenuMouse_PadPointer(&px, &py))
+        MouseCursors_DrawInto(fb, pitch, _screen_width, _screen_height, px, py);
 }
 #endif
 
@@ -4716,6 +4710,7 @@ static void render_frame_ogx(void)
     Perf_End(PERF_PRESENT);
     SDL_RenderFlush(s_renderer);        /* (the frame finished before it is published: the thread's
                                          *  copy and the presenter's serial then a moment apart) */
+    ogx_draw_pad_pointer(fb, fbpx);     /* (over everything: the menus' pad pointer) */
     {   /* (smooth motion: this frame for its thread -- it draws every refresh from it; published
          *  before the frame is handed over, with the presenter's serial it will have) */
         extern long Ogx_PresentSerial(void);
