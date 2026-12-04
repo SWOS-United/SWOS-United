@@ -1100,6 +1100,9 @@ int Platform_Init(const PlatformInitOptions *opts)
     renderer_mode = PLATFORM_RENDERER_ACCEL;    /* (no RENDERER on the Xbox: it always has its GPU) */
 #endif
     int vsync = opts ? opts->vsync : 0;
+#ifdef SWOS_OGXBOX_BUILD
+    vsync = 0;                          /* (no VSYNC on the Xbox: the presenter flips at the blank itself) */
+#endif
 
     s_win_scale_auto = win_scale <= 0;
     if (win_scale < 1) win_scale = kWinScaleMax;       /* (AUTO: the most that fits, below) */
