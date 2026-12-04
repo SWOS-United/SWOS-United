@@ -316,12 +316,19 @@ void Platform_HudLayerMark(int x, int y, int w, int h)
  * score) and its sub-pixel scroll away a moment after P (report 0043). The pause loop
  * (pauseSpinWaitOneTick) calls this before each present to keep them, as drawn. Menus
  * never pause, so they still decay out there. */
+#ifdef SWOS_OGXBOX_BUILD
+static void sprite_atlas_keep(void);
+#endif
 void Platform_KeepFrameFresh(void)
 {
     extern void Render_KeepScrollSubpixel(void);
     if (s_hud_stamp)
         s_hud_stamp = Platform_NowMs();
     Render_KeepScrollSubpixel();
+#ifdef SWOS_OGXBOX_BUILD
+    sprite_atlas_keep();                /* (smooth motion: its figures and what is over them, the
+                                         *  statistics -- without, gone 100 ms into a pause or BACK) */
+#endif
     ModHooks_FrameKept();               /* (a mod's drawing that keeps the frame's age) */
 }
 
@@ -533,6 +540,19 @@ void Platform_OverLayerEnd(uintptr_t frame)
         _frontbufferBasePtr = frame;
 }
 
+/* The layer over the figures, 8 bits, _screen_width a row, kOverKey where nothing is: its address
+ * (what the game drew into while it was the frame buffer's base), and whether this present shows it. */
+static int sprite_atlas_pending(void);
+uintptr_t Platform_OverLayerBuffer(void)
+{
+    return (uintptr_t)s_over;
+}
+
+const uint8_t *Platform_OverLayerShown(void)
+{
+    return s_over && sprite_atlas_pending() && s_over_serial == s_atlas.serial ? s_over : NULL;
+}
+
 /* A replay's figures come without a name: a recording says what was drawn where, not which figure
  * it is. Each is paired with the nearest of the last frame's figures of about its size -- those
  * with its own image before any other -- the closest pairs first, none further than 24 pixels -- as the swos.eu replayer pairs them. Once a
@@ -609,6 +629,8 @@ void Platform_SpriteCellUndo(void) {}
 void Platform_SpriteAtlasReset(void) {}
 uintptr_t Platform_OverLayerBegin(void) { return 0; }
 void Platform_OverLayerEnd(uintptr_t frame) { (void)frame; }
+uintptr_t Platform_OverLayerBuffer(void) { return 0; }
+const uint8_t *Platform_OverLayerShown(void) { return NULL; }
 #endif
 
 
