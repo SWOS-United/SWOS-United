@@ -25,5 +25,11 @@ int32_t  LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup);
 uint16_t LeagueZones_RowColour(int32_t place);
 /* The legend: up to 6 boxes, each its colour and label (after LeagueZones_Begin gave 1). */
 int32_t  LeagueZones_Legend(uint16_t *colour, const char **label, int32_t max);
+/* A world career's league table marks the human club by an arrow, not a colour (Playa, 2026-12-03):
+ * 1 when the table being drawn does -- its name cell then coloured as any club's. */
+int32_t  LeagueZones_MarkOwn(void);
+/* The arrow (SWOS 2020's yellow rightArrow, the menus2020 mod's pixmaps) left of the human club's
+ * place number, menu entry `numberEntry`; nothing without the pictures. */
+void     LeagueZones_OwnArrow(int32_t numberEntry);
 
 #endif

@@ -1594,6 +1594,34 @@ int32_t ContiView_StatSummaryAvailable(void)
     return stat_cup(id) >= 0 && cups(&n) && stat_cup(id) < n;
 }
 
+int32_t ContiView_StatWinners(char *name, int32_t nameSize, char *winner, int32_t winnerSize, int32_t *state,
+                              char *holder, int32_t holderSize)
+{
+    extern DIYCompetitionEx _diyCompetitionStart;
+    int32_t n = 0;
+    const WorldContiCup *t = cups(&n);
+    const int32_t c = stat_cup((uint8_t)_diyCompetitionStart.base.field_2E);
+    if (!t || c < 0 || c >= n)
+        return 0;
+    snapshot();
+    snprintf(name, (size_t)nameSize, "%s", t[c].name);
+    winner[0] = holder[0] = 0;
+    *state = 0;
+    if (CT_ST.mark == 0x5443 && CT_ST.hold[c].id)
+        snprintf(holder, (size_t)holderSize, "%s", word_name(CT_ST.hold[c].id));
+    if (!s_live)
+        return 1;
+    const int32_t nr = rounds_of(c);
+    for (int32_t r = 0; r < nr; r++)
+        if (rstate(c, r))
+            *state = 1;
+    if (nr && s_out.winner[c] && rstate(c, nr - 1) == 2) {
+        snprintf(winner, (size_t)winnerSize, "%s", club(s_out.winner[c]));
+        *state = 2;
+    }
+    return 1;
+}
+
 void ContiView_ShowStatSummary(void)
 {
     extern DIYCompetitionEx _diyCompetitionStart;
@@ -1666,6 +1694,12 @@ void ContiView_ShowCup(int32_t c) { (void)c; }
 void ContiView_Init(void) {}
 int32_t ContiView_SelfTest(void) { return 0; }
 int32_t ContiView_StatSummaryAvailable(void) { return 0; }
+int32_t ContiView_StatWinners(char *name, int32_t nameSize, char *winner, int32_t winnerSize, int32_t *state,
+                              char *holder, int32_t holderSize)
+{
+    (void)name; (void)nameSize; (void)winner; (void)winnerSize; (void)state; (void)holder; (void)holderSize;
+    return 0;
+}
 void ContiView_ShowStatSummary(void) {}
 
 #endif

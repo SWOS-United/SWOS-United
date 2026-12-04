@@ -58,7 +58,7 @@ extern int  AudioSDL_PcmPlaying(int voice);
 enum { FX_CROWD, FX_BOUNCE, FX_HOMEGOAL, FX_KICK, FX_WHISTLE, FX_MISSGOAL, FX_ENDGAME, FX_FOUL,
        FX_CHANT4L, FX_CHANT10L, FX_CHANT8L };
 
-static int32_t s_style;                 /* 1: the PC's sound */
+static int32_t s_style;                 /* the setting: DOS_SOUND_AMIGA, _PC or _AUTO */
 static int32_t s_commentary = 2;        /* 0 off, 1 on, 2 with the PC's sound only */
 static int32_t s_live;                  /* a match is on with something of the PC's to play */
 static int32_t s_full;                  /* ... its effects, crowd and chants: the Amiga's are not started */
@@ -551,9 +551,19 @@ static void play_long_whistle(int32_t fx)
 
 /* ---- commentary ---- */
 
+/* The PC's sound for this match: PC, or AUTO with the PC DOS or XBLA gameplay style in force
+ * (online the host's, borrowed by the joiner: GameplayStyle_Borrow). */
+static int32_t pc_sound(void)
+{
+    extern int _gGameplayStyle;
+    if (s_style == DOS_SOUND_AUTO)
+        return _gGameplayStyle == 1 || _gGameplayStyle == 2;   /* GAMEPLAY_DOS, GAMEPLAY_XBLA (dos_mode.h) */
+    return s_style == DOS_SOUND_PC;
+}
+
 static int32_t commentary_wanted(void)
 {
-    return s_commentary == 1 || (s_commentary == 2 && s_style);
+    return s_commentary == 1 || (s_commentary == 2 && pc_sound());
 }
 
 static int32_t commentary_on(void)
@@ -750,7 +760,7 @@ static void match_start(uint16_t arg)
     int32_t i, colour = arg & 0x0F;
 
     DosSound_Stop();
-    if (!s_style && !commentary_wanted())
+    if (!pc_sound() && !commentary_wanted())
         return;
     preload();
     if (s_loadDone && s_loadGot != DOS_SOUND_FILES) {
@@ -777,7 +787,7 @@ static void match_start(uint16_t arg)
     }
     s_muteCommentary = 0;
     s_live = 1;
-    s_full = s_style;
+    s_full = pc_sound();
     if (s_full) {
         /* The Amiga's own crowd is already running: the match starts it (presets 1 and
          * 6, PlaySample1IfNotTraining and its neighbours) before this event, while the
@@ -960,13 +970,13 @@ int32_t DosSound_Live(void)
     return s_full;
 }
 
-void DosSound_SetStyle(int32_t pc)
+void DosSound_SetStyle(int32_t style)
 {
-    s_style = pc != 0;
-    if (!s_style)
+    s_style = style == DOS_SOUND_PC || style == DOS_SOUND_AUTO ? style : DOS_SOUND_AMIGA;
+    if (s_style == DOS_SOUND_AMIGA)
         DosSound_Stop();
-    if (s_style || commentary_wanted())
-        preload();
+    if (s_style != DOS_SOUND_AMIGA || commentary_wanted())
+        preload();                      /* (AUTO too: a PC DOS match may come, and the load takes a moment) */
 }
 
 int32_t DosSound_Style(void)

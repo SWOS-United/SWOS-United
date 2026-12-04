@@ -39,16 +39,19 @@ static char      s_tag[8];              /* the world whose file is read ("": non
 /* The Mod's colours are the PC menu palette's (zones.py: 0Dh light blue, 0Eh green, 08h dark blue,
  * 0Ch orange, 02h gray); the menus here draw with the Amiga's (swos_globals.c _menuPalette), where
  * 2 is white, 8 dark purple and 12 maroon: each to the Amiga's own of that colour. SWOS United's own
- * (Playa, 2026-11-16): relegation brown, a play-off's places gray -- the file's green (0Eh) is a
- * play-off's; the Europa League's green comes from the access list (`european`) and stays green. */
+ * (Playa, 2026-12-03): the European places from the access list (`european`) -- the Champions League
+ * green, the Europa League light blue, the Conference League blue (PC: purple); P.OUT (0Ch) light brown, DOWN
+ * (02h) red; a play-off's places gray (the file's green, 0Eh); a place in no zone the row's own gray
+ * (diy_competition.c). */
 static uint16_t amiga_colour(uint8_t c, int32_t european)
 {
     switch (c) {
-    case 0x0D: return 13;               /* light blue (0x88F) */
-    case 0x0E: return european ? 14 : 1;    /* green (0x380) / a play-off: gray (0xAAB) */
-    case 0x08: return 11;               /* blue (0x00F) */
-    case 0x0C: return 6;                /* orange (0xF71) */
-    case 0x02: return 4;                /* relegation: brown (0x621) */
+    case 0x0D: return european ? 14 : 13;   /* CL: green (0x380) / UP etc.: light blue (0x88F) */
+    case 0x0E: return european ? 13 : 1;    /* EL: light blue / a play-off: gray (0xAAB) */
+    case 0x08: return 11;               /* CONF: blue (0x00F; the PC look's purple ramp -- 15, yellow,
+                                         *  was too bright on the Amiga and the PC drew it CL's green) */
+    case 0x0C: return 5;                /* P.OUT: light brown (0xA40) */
+    case 0x02: return 10;               /* DOWN: red (0xF00) */
     default:   return c;
     }
 }
@@ -230,7 +233,26 @@ int32_t LeagueZones_Legend(uint16_t *colour, const char **label, int32_t max)
     return n;
 }
 
+int32_t LeagueZones_MarkOwn(void)
+{
+    extern uint16_t _isNationalSelector;
+    return _gameType == 4 && World_Current() != WORLD_9697 && !_isNationalSelector;
+}
+
+void LeagueZones_OwnArrow(int32_t numberEntry)
+{
+    extern int32_t ModApi_DrawMapAtEntry(const char *slug, const char *name, int32_t entry, int32_t dx,
+                                         int32_t dy, int32_t ox, int32_t oy, int32_t w, int32_t h, int32_t half);
+    extern void ModApi_MenuEntryRect(int32_t entry, int32_t *x, int32_t *y, int32_t *w, int32_t *h);
+    int32_t x = 0, y = 0, w = 0, h = 0;
+    ModApi_MenuEntryRect(numberEntry, &x, &y, &w, &h);
+    /* (10x7, centred on the row, its point a pixel off the number cell's left edge) */
+    ModApi_DrawMapAtEntry("menus2020", "rightArrow", numberEntry, -11, h > 7 ? (h - 7) / 2 : 0, 0, 0, 10, 7, 0);
+}
+
 #else
+int32_t  LeagueZones_MarkOwn(void) { return 0; }
+void     LeagueZones_OwnArrow(int32_t numberEntry) { (void)numberEntry; }
 int32_t  LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup) { (void)mostPlayed; (void)perGroup; return 0; }
 uint16_t LeagueZones_RowColour(int32_t place) { (void)place; return 0; }
 int32_t  LeagueZones_Legend(uint16_t *colour, const char **label, int32_t max)

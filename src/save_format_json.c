@@ -7873,6 +7873,41 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         json_out_emit("}", 1, &out);
     }
 
+    /* Every country's last season on the WINNERS page (world_winners.c): its season, then per
+     * competition its country, kind, division and winner's team word. */
+    if (g_worldFinals.season && g_worldFinals.n) {
+        static uint16_t e[4 * WORLD_FINALS_MAX];
+        int ne = 0;
+        for (int i = 0; i < g_worldFinals.n && i < WORLD_FINALS_MAX; i++) {
+            e[ne++] = g_worldFinals.e[i].country;
+            e[ne++] = g_worldFinals.e[i].kind;
+            e[ne++] = g_worldFinals.e[i].division;
+            e[ne++] = g_worldFinals.e[i].team;
+        }
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:0,%Q:%d", "season_finals", "version", "season",
+                     (int)g_worldFinals.season);
+        wp_emit_u16(&out, "finals", e, ne);
+        json_out_emit("}", 1, &out);
+    }
+
+    /* A national coach's competitions won, this season's and last season's (world_winners.c): per
+     * competition its id, winner's team word and name. */
+    if (g_natWinners.season && (g_natWinners.nNow || g_natWinners.nLast)) {
+        const NatWinners *w = &g_natWinners;
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:0,%Q:%d", "national_winners", "version", "season",
+                     (int)w->season);
+        for (int part = 0; part < 2; part++) {
+            const NatWinner *e = part ? w->last : w->now;
+            const int n = part ? w->nLast : w->nNow;
+            mjson_printf(json_out_emit, &out, ",%Q:[", part ? "last" : "now");
+            for (int i = 0; i < n && i < NAT_WINNERS_MAX; i++)
+                mjson_printf(json_out_emit, &out, "%s{%Q:%d,%Q:%d,%Q:%Q}", i ? "," : "", "comp", (int)e[i].compId,
+                             "team", (int)e[i].team, "name", e[i].name);
+            json_out_emit("]", 1, &out);
+        }
+        json_out_emit("}", 1, &out);
+    }
+
     /* World 2026-27's first season: the real 2026 Intercontinental Cup (ic2026.c). */
     if (g_ic2026.season) {
         const Ic2026State *ic = &g_ic2026;
@@ -9151,6 +9186,46 @@ static void apply_semantic_load(const char *src, int src_size)
                 g_leagueWinners.e[i].idx = (uint8_t)e[3 * i + 1];
                 g_leagueWinners.e[i].team = e[3 * i + 2];
                 g_leagueWinners.n = (uint8_t)(i + 1);
+            }
+        }
+        if (mjson_find(src, src_size, "$.national_winners", &wn, &wnlen) == MJSON_TOK_OBJECT &&
+            mjson_get_long(wn, wnlen, "$.season", &v) > 0) {
+            NatWinners *w = &g_natWinners;
+            w->season = (uint8_t)v;
+            for (int part = 0; part < 2; part++) {
+                NatWinner *e = part ? w->last : w->now;
+                uint8_t n = 0;
+                for (int i = 0; i < NAT_WINNERS_MAX; i++) {
+                    char path[40];
+                    long c = 0, t = 0;
+                    snprintf(path, sizeof path, "$.%s[%d].comp", part ? "last" : "now", i);
+                    if (mjson_get_long(wn, wnlen, path, &c) <= 0)
+                        break;
+                    snprintf(path, sizeof path, "$.%s[%d].team", part ? "last" : "now", i);
+                    mjson_get_long(wn, wnlen, path, &t);
+                    snprintf(path, sizeof path, "$.%s[%d].name", part ? "last" : "now", i);
+                    e[n].compId = (uint8_t)c;
+                    e[n].team = (uint16_t)t;
+                    e[n].name[0] = 0;
+                    mjson_get_string(wn, wnlen, path, e[n].name, (int)sizeof e[n].name);
+                    n++;
+                }
+                if (part) w->nLast = n; else w->nNow = n;
+            }
+        }
+        if (mjson_find(src, src_size, "$.season_finals", &wn, &wnlen) == MJSON_TOK_OBJECT &&
+            mjson_get_long(wn, wnlen, "$.season", &v) > 0) {
+            static uint16_t e[4 * WORLD_FINALS_MAX];
+            const int ne = wp_load_u16(wn, wnlen, "$.finals", e, 4 * WORLD_FINALS_MAX);
+            g_worldFinals.season = (uint8_t)v;
+            g_worldFinals.n = 0;
+            for (int i = 0; 4 * i + 3 < ne && i < WORLD_FINALS_MAX; i++) {
+                WorldFinal *f = &g_worldFinals.e[i];
+                f->country = (uint8_t)e[4 * i];
+                f->kind = (uint8_t)e[4 * i + 1];
+                f->division = (uint8_t)e[4 * i + 2];
+                f->team = e[4 * i + 3];
+                g_worldFinals.n = (uint16_t)(i + 1);
             }
         }
     }

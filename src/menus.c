@@ -8467,8 +8467,10 @@ pastTeamLoad:
             /* --- Cup-style header (single line comp name + round info) --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
             char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **const recNames = nameTbl;
+            char *const *sc = 0;
             if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */
-                char *const *sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
+                sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
                 if (sc)
                     nameTbl = (char **)sc;
             }
@@ -8477,6 +8479,15 @@ pastTeamLoad:
 
             if (a6[7] == 0xFF) {                 /* (a retired row: its own contest's name, career_teams.c) */
                 const char *rn = RetiredRows_Name((uint8_t)slotType, a6[1], 1);
+                /* (a UEFA Super Cup row retired under the national one's name, as a build before
+                 *  2026-12-03 kept it -- the record's names written before its rows were retired:
+                 *  the Super Cup the row's clubs say) */
+                if (rn && sc && recNames && recNames[1]) {
+                    const char *x = rn, *y = recNames[1];
+                    while (*x && *x == *y) { x++; y++; }
+                    if (*x == *y)
+                        rn = 0;
+                }
                 if (rn)
                     namePtr = (uint8_t *)rn;
             }
@@ -8551,8 +8562,10 @@ pastTeamLoad:
             /* --- Default (slotVal >= 2) header: same as cup but different path --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
             char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **const recNames = nameTbl;
+            char *const *sc = 0;
             if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */
-                char *const *sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
+                sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
                 if (sc)
                     nameTbl = (char **)sc;
             }
@@ -8561,6 +8574,15 @@ pastTeamLoad:
 
             if (a6[7] == 0xFF) {                 /* (a retired row: its own contest's name, career_teams.c) */
                 const char *rn = RetiredRows_Name((uint8_t)slotType, a6[1], 1);
+                /* (a UEFA Super Cup row retired under the national one's name, as a build before
+                 *  2026-12-03 kept it -- the record's names written before its rows were retired:
+                 *  the Super Cup the row's clubs say) */
+                if (rn && sc && recNames && recNames[1]) {
+                    const char *x = rn, *y = recNames[1];
+                    while (*x && *x == *y) { x++; y++; }
+                    if (*x == *y)
+                        rn = 0;
+                }
                 if (rn)
                     namePtr = (uint8_t *)rn;
             }
