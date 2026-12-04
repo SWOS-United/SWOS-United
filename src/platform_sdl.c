@@ -832,6 +832,7 @@ extern void _Int3TimerHandler(void);   /* the real Amiga VBlank ISR body */
 
 static void pump_quit_only(void);      /* defined below; used by tick_timer_cb */
 static void render_frame_impl(int pump_full);   /* below; pump_full=0 on the SDL timer thread */
+static void render_frame_body(int pump_full);
 
 static SDL_TimerID s_tick_timer;
 static SDL_mutex  *s_isr_mtx;          /* serialises _Int3TimerHandler */
@@ -923,6 +924,14 @@ void Platform_ResumeTimerThread(void)
     s_timer_quiesced = 0;
 }
 
+#ifdef SWOS_OGXBOX_BUILD
+extern volatile const char *g_ogxGameStage, *g_ogxTimerStage;   /* (the watchdog's report: platform_ogxbox.c) */
+#define OGX_TSTAGE(s) (g_ogxTimerStage = (s))
+#define OGX_GSTAGE(s) (g_ogxGameStage = (s))
+#else
+#define OGX_TSTAGE(s) ((void)0)
+#define OGX_GSTAGE(s) ((void)0)
+#endif
 static Uint32 SDLCALL tick_timer_cb(Uint32 interval, void *param)
 {
     (void)param;
@@ -934,7 +943,9 @@ static Uint32 SDLCALL tick_timer_cb(Uint32 interval, void *param)
      * On the SDL host we run it from the SDL_Timer thread at 50 Hz, with
      * Platform_VBlank on the main thread also driving it as a fallback
      * for when the timer thread gets starved (common on WSL2). */
+    OGX_TSTAGE("timer: the Int3 handler");
     RunInt3HandlerThrottled();
+    OGX_TSTAGE("timer: the sound");
 
     /* Pump audio production from the worker thread regardless of
      * renderer mode. With --vsync=on the main thread can occasionally
@@ -982,10 +993,13 @@ static Uint32 SDLCALL tick_timer_cb(Uint32 interval, void *param)
          * Those pull from the OS window message queue and are main-thread-only on Windows;
          * doing them from this worker deadlocks the main thread. QUIT/WINDOW are drained via
          * pump_quit_only (SDL_PeepEvents, thread-safe) inside render_frame_impl. */
+        OGX_TSTAGE("timer: a stand-in frame");
         render_frame_impl(0);
     } else {
+        OGX_TSTAGE("timer: the quit events");
         pump_quit_only();
     }
+    OGX_TSTAGE("timer: done");
 
     /* Turbo: fire as fast as SDL allows (1 ms) so the loader-intro path — a
      * pure spin on currentGameTick that never calls Platform_VBlank, advanced
@@ -4830,10 +4844,31 @@ static void render_frame_impl(int pump_full)
      * QUIT/WINDOW events (pump_quit_only / SDL_PeepEvents, thread-safe). Doing the full pump
      * from the worker deadlocks the main thread; an F12 screenshot (which holds s_render_mtx
      * across the blocking PNG file write, stalling main past 60ms) was the reliable trigger. */
+    const char *was = NULL;
+#ifdef SWOS_OGXBOX_BUILD
+    if (pump_full) {
+        was = (const char *)g_ogxGameStage;
+        OGX_GSTAGE("render: the events");
+    }
+#endif
     if (pump_full)
         pump_events_any_thread();
     else
         pump_quit_only();
+#ifdef SWOS_OGXBOX_BUILD
+    if (pump_full)
+        OGX_GSTAGE("render: the frame");
+#endif
+    render_frame_body(pump_full);
+#ifdef SWOS_OGXBOX_BUILD
+    if (pump_full)
+        OGX_GSTAGE(was);
+#endif
+    (void)was;
+}
+
+static void render_frame_body(int pump_full)
+{
 #ifdef SWOS_WASM_BUILD
     /* The ONLY audio pump on WASM (no timer/worker thread), once per jittery
      * emscripten_sleep frame. AudioSDL_Tick mixes one 20 ms tick and early-

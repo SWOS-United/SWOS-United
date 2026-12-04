@@ -715,6 +715,7 @@ void *memmove(void *dst, const void *src, size_t n)
  * where it stopped. */
 extern volatile const char *g_ogxPresentStage;
 volatile const char        *g_ogxGameStage = "none yet";   /* (set where the game's frame goes: menu_system.c) */
+volatile const char        *g_ogxTimerStage = "none yet";  /* (the 50/60 Hz timer thread's: platform_sdl.c) */
 extern volatile LONG        g_ogxPresents;
 extern volatile const char *g_ogxSmoothStage;
 extern volatile long        g_ogxSmoothBeat;
@@ -734,12 +735,12 @@ static void flush_stream(FILE *f)
 static void hang_report(const char *what, int secs)
 {
     static HANDLE file = INVALID_HANDLE_VALUE;
-    char buf[640], st[320];
+    char buf[800], st[320];
     Ogx_HangState(st, sizeof st);
     int n = snprintf(buf, sizeof buf,
-                     "[ogxbox-watchdog] %s for %d s: the game at \"%s\"; presenter at \"%s\", %ld presents; smooth thread at \"%s\" "
+                     "[ogxbox-watchdog] %s for %d s: the game at \"%s\", the timer at \"%s\"; presenter at \"%s\", %ld presents; smooth thread at \"%s\" "
                      "(a sleep of %ld ms), %ld blanks; the game's frame %lu; %s\n",
-                     what, secs, (const char *)g_ogxGameStage, (const char *)g_ogxPresentStage, (long)g_ogxPresents, (const char *)g_ogxSmoothStage,
+                     what, secs, (const char *)g_ogxGameStage, (const char *)g_ogxTimerStage, (const char *)g_ogxPresentStage, (long)g_ogxPresents, (const char *)g_ogxSmoothStage,
                      (long)g_ogxSmoothSleepMs, (long)g_ogxSmoothBeat, (unsigned long)Platform_FrameSerial(), st);
     if (n < 0)
         return;
