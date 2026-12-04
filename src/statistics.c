@@ -247,13 +247,15 @@ void DrawStatistics(void)
     /* With a mod's band in the grid's place (display2020's smooth band) the text goes onto the
      * screen-pinned HUD layer, where the band is: drawn into the frame, it moved with the pitch's
      * sub-pixel scroll and slid under the band's edges, which do not move. The game's own grid is
-     * in the frame and moves with its text, so that stays as it was. */
+     * in the frame and moves with its text, so that stays as it was; so does the layer over the
+     * figures (smooth motion: Platform_OverLayerBegin), which is pinned already. */
+    extern uintptr_t Platform_OverLayerBuffer(void);
     extern uint8_t *Platform_HudLayerBuffer(void);
     extern void     Platform_HudLayerMark(int x, int y, int w, int h);
     extern volatile uintptr_t _frontbufferBasePtr;
     uint8_t *const statsHud = Platform_HudLayerBuffer();
     const uintptr_t statsFrame = _frontbufferBasePtr;
-    if (s_gridByMod && statsHud) {
+    if (s_gridByMod && statsHud && statsFrame != Platform_OverLayerBuffer()) {
         _frontbufferBasePtr = (uintptr_t)statsHud;
         Platform_HudLayerMark(_menu_draw_x_offset + 16, kTitleGridY, kRowW, kRowY0 + 8 * 18 + 16 - kTitleGridY);
     }
