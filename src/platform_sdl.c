@@ -142,16 +142,6 @@ extern void Ogx_Present(const void *pixels, int w, int h, int pitch, int aspect_
  * its right and bottom edges; a tester's photo, 2026-12-02). */
 static struct { void *pixels; int w, h, pitch; } s_ogxFrame;
 
-/* In 240 lines (720p, 480) the menus a line lower on the TV than their frame's middle
- * (ogx_render_present's crop starts a line higher), laid out so in the menu editor; not in
- * 1080i's 270. The backdrop stays where it was (backdrop_small takes it back). The match's
- * picture is its own size: not cropped, not moved. */
-static int ogx_menu_crop_y(int fh, int vh)
-{
-    const int y = (fh - vh) / 2 - (vh <= 240 ? 1 : 0);
-    return y < 0 ? 0 : y;
-}
-
 /* The part of a frame of fw x fh the TV shows (as ogx_render_present below crops it): an
  * overlay put in a corner of it stays in sight (fps_overlay.c). */
 void Ogx_VisibleRect(int fw, int fh, int *x, int *y, int *w, int *h)
@@ -166,7 +156,7 @@ void Ogx_VisibleRect(int fw, int fh, int *x, int *y, int *w, int *h)
         *w = fw < vw ? fw : vw;
         *h = vh;
         *x = (fw - *w) / 2;
-        *y = ogx_menu_crop_y(fh, vh);
+        *y = (fh - vh) / 2;
     }
 }
 
@@ -212,7 +202,7 @@ static void ogx_render_present(SDL_Renderer *r)
          * as well. The Amiga's menus keep inside it; a few of United's own pages reach
          * their edges. Square pixels. */
         const int cw = s->w < vw ? s->w : vw;
-        Ogx_Present((uint8_t *)s->pixels + (size_t)ogx_menu_crop_y(s->h, vh) * s->pitch + (size_t)((s->w - cw) / 2) * 4,
+        Ogx_Present((uint8_t *)s->pixels + (size_t)((s->h - vh) / 2) * s->pitch + (size_t)((s->w - cw) / 2) * 4,
                     cw, vh, s->pitch, cw, vh);
     } else
         Ogx_Present(s->pixels, s->w, s->h, s->pitch, 4 * s->w, 3 * PLATFORM_SCREEN_W);
@@ -2553,9 +2543,6 @@ static const uint32_t *backdrop_small(int w, int h)
         int vx, vy, vw, vh;
         (void)ps;
         Ogx_VisibleRect(w, h, &vx, &vy, &vw, &vh);
-        /* (the crop a line off the middle, ogx_menu_crop_y: the backdrop moved back by it, so the
-         *  menus alone sit a line lower) */
-        const int yShift = (h - vh) / 2 - vy;
         {
             extern int Ogx_View240Width(void), Ogx_View240Height(void);
             if (vw > Ogx_View240Width())  vw = Ogx_View240Width();
@@ -2563,7 +2550,6 @@ static const uint32_t *backdrop_small(int w, int h)
         }
         const float cover = SDL_max((float)vw / (float)s_bdW, (float)vh / (float)s_bdH);
         const float scale = s_bdRule == 1 ? SDL_max(1.0f, cover) : cover;   /* (ours pixel for pixel) */
-
 #else
         const float cover = SDL_max((float)w * ps / (float)s_bdW, (float)h * ps / (float)s_bdH);
         const float base = ps / 3.0f < 1.0f ? ps / 3.0f : 1.0f;
@@ -2575,11 +2561,7 @@ static const uint32_t *backdrop_small(int w, int h)
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
                 int sx = (int)(x0 + ((float)x + 0.5f) * cw / (float)w);
-#ifdef SWOS_OGXBOX_BUILD
-                int sy = (int)(y0 + ((float)(y + yShift) + 0.5f) * ch / (float)h);
-#else
                 int sy = (int)(y0 + ((float)y + 0.5f) * ch / (float)h);
-#endif
                 sx = sx < 0 ? 0 : sx >= s_bdW ? s_bdW - 1 : sx;
                 sy = sy < 0 ? 0 : sy >= s_bdH ? s_bdH - 1 : sy;
                 const uint8_t *p = s_bd + ((size_t)sy * s_bdW + sx) * 4;
