@@ -858,7 +858,12 @@ static int Platform_ActivePacingFps(void)
     {
         extern int32_t GameLoop_MatchRunning(void);
         if (!GameLoop_MatchRunning())
+#ifdef SWOS_OGXBOX_BUILD
+            return 60;  /* (the Xbox, an experiment: the TV's own rate -- every refresh a new menu
+                         *  frame, no refresh thread showing frames again) */
+#else
             return 50;
+#endif
     }
     return DosGameplay_TargetFps();
 }
