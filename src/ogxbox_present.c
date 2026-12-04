@@ -859,6 +859,19 @@ static void present_draw(void)
         const float cx = crop_hold ? ceilf(sx) : 0.0f, cy = crop_hold ? ceilf(sy) : 0.0f;
         const float wx0 = x0, wy0 = y0, wx1 = x1 - cx, wy1 = y1 - cy;
         put_quad_in(v, x0 - ox, y0 - oy, x1 - ox, y1 - oy, u0, v0, u1, v1, wx0, wy0, wx1, wy1);
+        if (s_lay.mode == LAY_SINGLE_LINEAR && crop_hold) {
+            /* (bilinear: the last row and column shown take in the texels past the picture -- old
+             *  pixels of the texture, more or less of them as the picture moves: they flickered.
+             *  The picture's own edge there, as the texture's clamp gives at its own edge.) */
+            uint32_t *t = (uint32_t *)s_tex;
+            const int pp = s_texPitch / 4, tx = s_lay.tx, ty = s_lay.ty, w = s_lay.w, h = s_lay.h;
+            if (tx + w < TEX_W)
+                for (int j = 0; j < h; j++)
+                    t[(size_t)(ty + j) * pp + tx + w] = t[(size_t)(ty + j) * pp + tx + w - 1];
+            if (ty + h < TEX_H)
+                memcpy(t + (size_t)(ty + h) * pp + tx, t + (size_t)(ty + h - 1) * pp + tx,
+                       (size_t)(w + (tx + w < TEX_W)) * 4);
+        }
         if (hud)
             put_quad(v + 4 * 6, x0 + (hu0 - u0) * sx, y0 + (hv0 - v0) * sy, x0 + (hu1 - u0) * sx,
                      y0 + (hv1 - v0) * sy, hu0, hv0, hu1, hv1);
