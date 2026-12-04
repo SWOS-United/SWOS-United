@@ -746,19 +746,19 @@ static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()-
 
 #ifdef SWOS_OGXBOX_BUILD
 /* SMOOTH MOTION: at every TV refresh the camera and the figures where they are between the game's
- * frames (ON), the camera alone, or neither; it needs SMOOTH SCROLLING. */
+ * frames (ON) or not; it needs SMOOTH SCROLLING, and does something only with the game slower
+ * than the TV (the Amiga's 50 on a 60 Hz TV). */
 extern void Platform_SetSmoothMotion(int mode);
 extern int Platform_SmoothMotion(void);
 static void motion_show(char *o, int32_t c)
 {
     const int m = Platform_SmoothMotion();
-    snprintf(o, (size_t)c, "%s", m == 2 ? "ON" : m == 1 ? "CAMERA ONLY" : "OFF");
+    snprintf(o, (size_t)c, "%s", on_off(m != 0));
 }
 static void motion_change(int32_t dir)
 {
-    /* (ON -> CAMERA ONLY -> OFF forwards, the other way back) */
-    const int m = Platform_SmoothMotion();
-    const int next = dir < 0 ? (m + 1) % 3 : (m + 2) % 3;
+    const int next = Platform_SmoothMotion() ? 0 : 2;
+    (void)dir;
     O()->ogx_smooth_motion = next;
     Platform_SetSmoothMotion(next);
     if (next && !O()->subpixel_scroll)

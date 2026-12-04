@@ -76,8 +76,8 @@ typedef struct {
                                               * remainder so scrolling is continuous instead of stepping
                                               * 1,2,1,2 px (default 1). Quantised to whole output pixels,
                                               * so it never blurs. PC-only; see platform_sdl.c. */
-    int                    ogx_smooth_motion; /* the original Xbox's smooth motion: 2 the camera and the
-                                              * figures (default), 1 the camera alone, 0 off.
+    int                    ogx_smooth_motion; /* the original Xbox's smooth motion: 2 on, the camera and
+                                              * the figures (default), 0 off.
                                               * [video] xbox_smooth_motion */
     int                    ogx_resolution;   /* the original Xbox's TV mode: 0 auto (720p when the
                                               * dashboard allows it, else 480), 480, 720, 1080
