@@ -318,6 +318,7 @@ void Platform_HudLayerMark(int x, int y, int w, int h)
  * never pause, so they still decay out there. */
 #ifdef SWOS_OGXBOX_BUILD
 static void sprite_atlas_keep(void);
+static int s_ogx_frame_kept;            /* the next present shows the frame before again (Platform_Present) */
 #endif
 void Platform_KeepFrameFresh(void)
 {
@@ -328,6 +329,7 @@ void Platform_KeepFrameFresh(void)
 #ifdef SWOS_OGXBOX_BUILD
     sprite_atlas_keep();                /* (smooth motion: its figures and what is over them, the
                                          *  statistics -- without, gone 100 ms into a pause or BACK) */
+    s_ogx_frame_kept = 1;
 #endif
     ModHooks_FrameKept();               /* (a mod's drawing that keeps the frame's age) */
 }
@@ -5294,7 +5296,12 @@ int Platform_Present(void)
 {
 #ifdef SWOS_OGXBOX_BUILD
     Perf_Mark("present: Platform_Present");
-    {   /* (smooth motion: this frame's time -- its start, the pacing's deadline it waited for: the
+    if (s_ogx_frame_kept) {
+        /* (the frame before shown again -- paused, the statistics, the ESC panel: it keeps its own
+         *  time, so it stands where the game has it. Given the present's time as a new frame's it
+         *  went its last move over again at every tick, the pitch and the figures shaking.) */
+        s_ogx_frame_kept = 0;
+    } else {   /* (smooth motion: this frame's time -- its start, the pacing's deadline it waited for: the
          *  frames' moments a frame apart, not shifted by how long each took to make) */
         const Uint64 now = SDL_GetPerformanceCounter();
         const Uint64 before = s_ogx_frame_perf, one = s_perf_freq / (Uint64)(Platform_ActivePacingFps() > 0 ? Platform_ActivePacingFps() : 50);
