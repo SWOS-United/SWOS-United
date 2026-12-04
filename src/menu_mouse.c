@@ -234,8 +234,7 @@ static void test_step(void)
  * The right stick (and the left one where it is analog: input_sdl.c) moves a pointer of our own,
  * drawn over the picture (MenuMouse_PadPointer); hovering selects as the mouse does, A fires.
  * The triggers step up (left) and down (right) as the dashboard's do, faster the further they
- * are pressed; on a list's last row (first, going up) they press its scroll arrow instead -- the
- * list moves under the selection -- and go on past the list once it no longer moves. */
+ * are pressed -- as the d-pad, which scrolls a list at its edge (menu_system.c). */
 extern int  InputSDL_MenuPadAxes(int slot, int *lx, int *ly, int *rx, int *ry, int *lt, int *rt);
 extern int  InputSDL_MenuPadBack(int slot);
 extern void InputSDL_MenuPointerFrame(void);
@@ -326,63 +325,11 @@ int MenuMouse_PadPointer(int *x, int *y)
     return 1;
 }
 
-/* What the screen shows, as a number: whether pressing a scroll arrow moved its list. */
-static uint32_t menu_shown_hash(void)
-{
-    const Menu *menu = (const Menu *)_currentMenu;
-    uint32_t h = 2166136261u;
-#define MIX(v) (h = (h ^ (uint32_t)(v)) * 16777619u)
-    for (uint16_t i = 0; i < menu->numEntries; i++) {
-        const MenuEntry *e = CalcMenuEntryAddress(i);
-        MIX(e->isInvisible);
-        MIX(e->isDisabled);
-        MIX(e->content);
-        if ((e->content == ENTRY_STRING || e->content == ENTRY_MULTI_LINE_TEXT) && e->fg) {
-            for (const char *t = (const char *)e->fg; *t; t++)
-                MIX((uint8_t)*t);
-        } else {
-            MIX(e->fg);
-        }
-    }
-#undef MIX
-    return h;
-}
-
-/* The screen's visible scroll arrow, up (sprite 183) or down (184): NULL for none. */
-static MenuEntry *scroll_arrow(int down)
-{
-    for (uint16_t i = 0; i < ((const Menu *)_currentMenu)->numEntries; i++) {
-        MenuEntry *e = CalcMenuEntryAddress(i);
-        if (!e->isInvisible && !e->isDisabled && e->onSelect && e->content == ENTRY_SPRITE2 &&
-            e->fgSpriteIdx == (down ? 184 : 183))
-            return e;
-    }
-    return NULL;
-}
-
-/* A trigger's step: up or down, as the d-pad -- or, on the row beside the scroll arrow (the
- * list's last or first), the arrow pressed, while it still moves the list. */
 extern volatile const char *g_ogxGameStage;
+/* A trigger's step: up or down, as the d-pad -- which on a list's edge row presses its scroll arrow
+ * while that still moves the list (MenuSystem_ScrollAtEdge, menu_system.c). */
 static void trigger_step(int down)
 {
-    g_ogxGameStage = "menu: a trigger's step";
-    const Menu *menu = (const Menu *)_currentMenu;
-    const MenuEntry *cur = menu->selectedEntry;
-    MenuEntry *a = scroll_arrow(down);
-    if (a && cur && (cur == a || ((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
-                                  (int)a->y < (int)cur->y + (int)cur->dwHeight))) {
-        const uint32_t before = menu_shown_hash();
-        const uint16_t mask = _controlMask;
-        _controlMask = (1u << 5) | 1u;          /* (a fire on it, as a press) */
-        g_ogxGameStage = "menu: a trigger pressing a scroll arrow";
-        CallMenuOnSelect((void *)a->onSelect, (void *)a);
-        g_ogxGameStage = "menu: a trigger's step, after the arrow";
-        _controlMask = mask;
-        if (menu_shown_hash() != before) {
-            DrawMenu();
-            return;
-        }
-    }
     _menuControlsDirection = down ? 4 : 0;
     _menuControlsDirection2 = _menuControlsDirection;
 }
