@@ -229,6 +229,169 @@ static void test_step(void)
     }
 }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* ---- The original Xbox: no mouse, the pad does its work ----
+ * The right stick (and the left one where it is analog: input_sdl.c) moves a pointer of our own,
+ * drawn over the picture (MenuMouse_PadPointer); hovering selects as the mouse does, A fires.
+ * The triggers step up (left) and down (right) as the dashboard's do, faster the further they
+ * are pressed; on a list's last row (first, going up) they press its scroll arrow instead -- the
+ * list moves under the selection -- and go on past the list once it no longer moves. */
+extern int  InputSDL_MenuPadAxes(int slot, int *lx, int *ly, int *rx, int *ry, int *lt, int *rt);
+extern void InputSDL_MenuPointerFrame(void);
+extern void InputSDL_MenuPointerOff(void);
+extern uint16_t _controlMask;
+extern int _screen_width, _screen_height;
+
+enum { kStickDead = 7000, kTriggerDead = 3000 };
+#define POINTER_SPEED   220.0f          /* picture pixels a second, the stick at its end */
+
+static float  s_padX = -1.0f, s_padY = -1.0f;     /* the pointer, in the picture's pixels */
+static Uint32 s_padMovedAt, s_padFrameAt;
+static int    s_trigDir;                          /* -1 up, 1 down, 0 none */
+static Uint32 s_trigNext;                         /* when the held trigger steps again */
+
+/* One axis past its dead zone, -1..1, curved for slow aiming near the middle. */
+static float stick_axis(int v)
+{
+    const float a = (float)(v < 0 ? -v : v);
+    if (a <= kStickDead)
+        return 0.0f;
+    float m = (a - kStickDead) / (32767.0f - kStickDead);
+    if (m > 1.0f)
+        m = 1.0f;
+    m *= m;
+    return v < 0 ? -m : m;
+}
+
+/* Whether the pointer moved this frame; *x, *y where it is. */
+static int pad_pointer(int *x, int *y, int *lt, int *rt)
+{
+    const Uint32 now = SDL_GetTicks();
+    float dt = s_padFrameAt ? (float)(now - s_padFrameAt) / 1000.0f : 0.0f;
+    float vx = 0.0f, vy = 0.0f;
+    s_padFrameAt = now;
+    if (dt > 0.1f)
+        dt = 0.1f;
+    *lt = *rt = 0;
+    for (int slot = 0; slot < 2; slot++) {
+        int lx, ly, rx, ry, l, r;
+        if (!InputSDL_MenuPadAxes(slot, &lx, &ly, &rx, &ry, &l, &r))
+            continue;
+        vx += stick_axis(rx) + stick_axis(lx);
+        vy += stick_axis(ry) + stick_axis(ly);
+        if (l > *lt) *lt = l;
+        if (r > *rt) *rt = r;
+    }
+    if (s_padX < 0.0f) {
+        s_padX = _screen_width / 2.0f;
+        s_padY = _screen_height / 2.0f;
+    }
+    const int ox = (int)s_padX, oy = (int)s_padY;
+    s_padX += vx * POINTER_SPEED * dt;
+    s_padY += vy * POINTER_SPEED * dt;
+    if (s_padX < 0.0f) s_padX = 0.0f;
+    if (s_padY < 0.0f) s_padY = 0.0f;
+    if (s_padX > _screen_width - 1) s_padX = (float)(_screen_width - 1);
+    if (s_padY > _screen_height - 1) s_padY = (float)(_screen_height - 1);
+    *x = (int)s_padX;
+    *y = (int)s_padY;
+    if (*x != ox || *y != oy) {
+        s_padMovedAt = now ? now : 1;
+        return 1;
+    }
+    return 0;
+}
+
+/* The pointer to draw (platform_sdl.c's overlays): 1 while the pad moved it lately, in a menu. */
+int MenuMouse_PadPointer(int *x, int *y)
+{
+    const Uint32 now = SDL_GetTicks();
+    if (!s_padMovedAt || now - s_padMovedAt >= MOUSE_IDLE_MS || now - s_padFrameAt > 200u)
+        return 0;
+    *x = (int)s_padX;
+    *y = (int)s_padY;
+    return 1;
+}
+
+/* What the screen shows, as a number: whether pressing a scroll arrow moved its list. */
+static uint32_t menu_shown_hash(void)
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    uint32_t h = 2166136261u;
+#define MIX(v) (h = (h ^ (uint32_t)(v)) * 16777619u)
+    for (uint16_t i = 0; i < menu->numEntries; i++) {
+        const MenuEntry *e = CalcMenuEntryAddress(i);
+        MIX(e->isInvisible);
+        MIX(e->isDisabled);
+        MIX(e->content);
+        if ((e->content == ENTRY_STRING || e->content == ENTRY_MULTI_LINE_TEXT) && e->fg) {
+            for (const char *t = (const char *)e->fg; *t; t++)
+                MIX((uint8_t)*t);
+        } else {
+            MIX(e->fg);
+        }
+    }
+#undef MIX
+    return h;
+}
+
+/* The screen's visible scroll arrow, up (sprite 183) or down (184): NULL for none. */
+static MenuEntry *scroll_arrow(int down)
+{
+    for (uint16_t i = 0; i < ((const Menu *)_currentMenu)->numEntries; i++) {
+        MenuEntry *e = CalcMenuEntryAddress(i);
+        if (!e->isInvisible && !e->isDisabled && e->onSelect && e->content == ENTRY_SPRITE2 &&
+            e->fgSpriteIdx == (down ? 184 : 183))
+            return e;
+    }
+    return NULL;
+}
+
+/* A trigger's step: up or down, as the d-pad -- or, on the row beside the scroll arrow (the
+ * list's last or first), the arrow pressed, while it still moves the list. */
+static void trigger_step(int down)
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *cur = menu->selectedEntry;
+    MenuEntry *a = scroll_arrow(down);
+    if (a && cur && (cur == a || ((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
+                                  (int)a->y < (int)cur->y + (int)cur->dwHeight))) {
+        const uint32_t before = menu_shown_hash();
+        const uint16_t mask = _controlMask;
+        _controlMask = (1u << 5) | 1u;          /* (a fire on it, as a press) */
+        CallMenuOnSelect((void *)a->onSelect, (void *)a);
+        _controlMask = mask;
+        if (menu_shown_hash() != before) {
+            DrawMenu();
+            return;
+        }
+    }
+    _menuControlsDirection = down ? 4 : 0;
+    _menuControlsDirection2 = _menuControlsDirection;
+}
+
+/* The triggers, each menu frame: the first step at once, then again the sooner the further the
+ * trigger is pressed (350 ms barely past its dead zone, 45 ms right in). */
+static void triggers(int lt, int rt)
+{
+    const Uint32 now = SDL_GetTicks();
+    const int v = rt > lt ? rt : lt;
+    const int dir = v <= kTriggerDead ? 0 : rt > lt ? 1 : -1;
+    if (!dir) {
+        s_trigDir = 0;
+        return;
+    }
+    if (dir == s_trigDir && (int32_t)(now - s_trigNext) < 0)
+        return;
+    float m = (float)(v - kTriggerDead) / (32767.0f - kTriggerDead);
+    if (m > 1.0f)
+        m = 1.0f;
+    s_trigNext = now + (Uint32)(350.0f - 305.0f * m);
+    s_trigDir = dir;
+    trigger_step(dir > 0);
+}
+#endif
+
 /* A menu frame, after its controls were read. */
 void MenuMouse_Frame(void)
 {
@@ -252,8 +415,19 @@ void MenuMouse_Frame(void)
         left = s_testLeft; right = s_testRight;
         s_testLeft = s_testRight = 0;
     } else {
+#ifdef SWOS_OGXBOX_BUILD
+        int lt, rt;
+        (void)wx; (void)wy;
+        InputSDL_MenuPointerFrame();
+        const int padMoved = pad_pointer(&x, &y, &lt, &rt);
+        onPicture = 1;
+        if (!padMoved)                  /* (only a move selects: the d-pad's selection stays) */
+            s_lastX = x, s_lastY = y;
+        triggers(lt, rt);
+#else
         SDL_GetMouseState(&wx, &wy);
         onPicture = Platform_MouseToPicture(wx, wy, &x, &y) == 0;
+#endif
     }
     const int moved = onPicture && (x != s_lastX || y != s_lastY) && (s_lastX >= 0 || s_test);
     if (onPicture) {
@@ -370,6 +544,10 @@ void MenuMouse_InMatch(void)
     extern int ReplayV2_MouseShown(void);
     s_left = s_right = s_wheel = 0;
     s_movedAt = 0;
+#ifdef SWOS_OGXBOX_BUILD
+    InputSDL_MenuPointerOff();          /* (the left stick plays again; no pointer over the pitch) */
+    s_padMovedAt = 0;
+#endif
     /* (a recording being viewed: its frame box takes the mouse, and shows the cursor: replay_v2.c) */
     Platform_ShowMouseCursor(ReplayV2_MouseShown());
 }

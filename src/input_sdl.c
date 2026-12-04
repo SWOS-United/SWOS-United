@@ -491,6 +491,61 @@ static int                 s_frames;                          /* PostFrame calls
 
 static int dev_open(int d) { return s_dev_gc[d] || s_dev_raw[d]; }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* The menus' pointer on the original Xbox (menu_mouse.c): the right stick moves it, and the left
+ * one too where it is a real analog stick -- seen between its middle and its end, not only at
+ * them, as a joystick adapter that reports its switches as an axis is. Such a left stick then
+ * moves the pointer in the menus and not the selection (the d-pad still does). */
+enum { kAnalogMin = 5000, kAnalogMax = 27000, kAnalogReads = 4 };
+static uint8_t s_dev_analog[INPUTSDL_MAX_DEVICES];      /* reads between middle and end, up to kAnalogReads */
+static Uint32  s_menu_pointer_at;                       /* the last menu frame that reads the pointer */
+
+static int axis_between(Sint16 v)
+{
+    const int a = v < 0 ? -(int)v : v;
+    return a >= kAnalogMin && a <= kAnalogMax;
+}
+
+static void note_analog(int d, Sint16 ax, Sint16 ay)
+{
+    if (s_dev_analog[d] < kAnalogReads && (axis_between(ax) || axis_between(ay)) &&
+        ++s_dev_analog[d] == kAnalogReads)
+        fprintf(stderr, "[input] device %d: the left stick is analog -- the menus' pointer\n", d);
+}
+
+static int dev_left_analog(int d) { return s_dev_analog[d] >= kAnalogReads; }
+
+void InputSDL_MenuPointerFrame(void) { s_menu_pointer_at = SDL_GetTicks(); }
+void InputSDL_MenuPointerOff(void)   { s_menu_pointer_at = 0; }
+
+static int menu_pointer_live(void)
+{
+    return s_menu_pointer_at && SDL_GetTicks() - s_menu_pointer_at < 200u;
+}
+
+/* Player `slot`'s pad for the menus: the sticks that move the pointer (the left one 0, 0 unless it
+ * is analog), the triggers 0..32767. 0 when the player has no mapped pad. */
+int InputSDL_MenuPadAxes(int slot, int *lx, int *ly, int *rx, int *ry, int *lt, int *rt)
+{
+    const int d = slot >= 0 && slot < INPUTSDL_NUM_PADS ? s_player_dev[slot] : -1;
+    SDL_GameController *pad = d >= 0 && d < INPUTSDL_MAX_DEVICES ? s_dev_gc[d] : NULL;
+    *lx = *ly = *rx = *ry = *lt = *rt = 0;
+    if (!pad)
+        return 0;
+    if (dev_left_analog(d)) {
+        *lx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+        *ly = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+    }
+    *rx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX);
+    *ry = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY);
+    *lt = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+    *rt = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+    if (*lt < 0) *lt = 0;
+    if (*rt < 0) *rt = 0;
+    return 1;
+}
+#endif
+
 static const char *dev_name(int d)
 {
     const char *nm = s_dev_gc[d] ? SDL_GameControllerName(s_dev_gc[d])
@@ -2043,11 +2098,14 @@ static void read_device_state(int d,
         Sint16 ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
 #ifdef SWOS_OGXBOX_BUILD
         /* Original Xbox: a d-pad press is what the player means -- a worn stick resting
-         * off centre must not add its direction to it. */
+         * off centre must not add its direction to it. An analog left stick in a menu moves
+         * the pointer instead (InputSDL_MenuPadAxes). */
+        note_analog(d, ax, ay);
         if (!(SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP) ||
               SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN) ||
               SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT) ||
-              SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)))
+              SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) &&
+            !(dev_left_analog(d) && menu_pointer_live()))
 #endif
         stick_directions_cut(cfg, ax, ay, _up, _down, left, right);
         dirs_turn_or(cfg, SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP),

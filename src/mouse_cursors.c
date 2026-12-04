@@ -126,4 +126,28 @@ void MouseCursors_Apply(int32_t style)
 
 int32_t MouseCursors_Style(void) { return s_style < 0 ? 0 : s_style; }
 
+/* The pointer drawn into a frame of ARGB pixels (the original Xbox has no system pointer: the
+ * pad's, menu_mouse.c), its hot spot at x, y -- in the picture's pixels, each Amiga pixel one, so
+ * half the window pointer's size. Workbench 1.x's when that is chosen, else Workbench 2.04's.
+ * Opaque, so the same in the frame and in the HUD's premultiplied layer. */
+void MouseCursors_DrawInto(uint32_t *fb, int pitch, int fw, int fh, int x, int y)
+{
+    const int wb1 = s_style == 2;
+    const char *const *rows = wb1 ? k_workbench1 : k_workbench2;
+    const uint8_t (*colours)[3] = wb1 ? k_workbench1Colours : k_workbench2Colours;
+    for (int j = 0; j < 11; j++) {
+        const int py = y + j;
+        if (py < 0 || py >= fh)
+            continue;
+        for (int i = 0; i < 11; i++) {
+            const int px = x + i;
+            const char k = rows[2 * j][2 * i];
+            if (px < 0 || px >= fw || k < 'a' || k > 'c')
+                continue;
+            fb[(size_t)py * pitch + px] = 0xFF000000u | (uint32_t)colours[k - 'a'][0] << 16 |
+                                          (uint32_t)colours[k - 'a'][1] << 8 | colours[k - 'a'][2];
+        }
+    }
+}
+
 #endif /* SWOS_SDL_BUILD */
