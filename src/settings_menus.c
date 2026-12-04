@@ -1785,7 +1785,9 @@ static const Row k_displayRows[] = {
     { "MENU BUTTON ICONS",  icons_show,    icons_change },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
     { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off },
     { "MENU OPACITY",       opacity_show,  opacity_change },
+#ifndef SWOS_OGXBOX_BUILD          /* (the Xbox: always the logo's pixels, mod_menus2020.c) */
     { "MENU LOGO",          logo_show,     logo_change },
+#endif
 };
 static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]),
                                     1u << 7 };   /* the match's, then the menus' (from MENU BUTTON LOOK) */

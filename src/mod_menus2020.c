@@ -753,6 +753,11 @@ static void shirt_dump(const char *path)
  * as it is come back to (from OPTIONS -> MODS, where it is chosen). */
 static void logo_as_chosen(void)
 {
+#ifdef SWOS_OGXBOX_BUILD
+    ModApi_SetMenuImageHD(Main_logo, NULL);     /* (the Xbox: its picture is the game's, the HD copy
+                                                 *  came out no sharper -- always its pixels) */
+    return;
+#endif
     ModApi_SetMenuImageHD(Main_logo, strcmp(ModApi_Setting(SLUG, "logo", "pixel"), "hd") == 0
                                      ? "grafs_united/logo_hd.png" : NULL);
 }
