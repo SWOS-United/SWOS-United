@@ -1096,6 +1096,9 @@ int Platform_Init(const PlatformInitOptions *opts)
         opts ? opts->fullscreen : PLATFORM_FULLSCREEN_NONE;
     PlatformRendererMode renderer_mode =
         opts ? opts->renderer : PLATFORM_RENDERER_ACCEL;
+#ifdef SWOS_OGXBOX_BUILD
+    renderer_mode = PLATFORM_RENDERER_ACCEL;    /* (no RENDERER on the Xbox: it always has its GPU) */
+#endif
     int vsync = opts ? opts->vsync : 0;
 
     s_win_scale_auto = win_scale <= 0;

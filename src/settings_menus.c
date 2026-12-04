@@ -1155,14 +1155,16 @@ static const Row k_videoRows[] = {
 #ifndef SWOS_OGXBOX_BUILD          /* (the Xbox: the frame goes to the GPU as it is, no filter) */
     { "PIXEL FILTER",       filter_show,   filter_change },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
 #endif
+#ifndef SWOS_OGXBOX_BUILD          /* (the Xbox: always its GPU, platform_sdl.c) */
     { "RENDERER",           renderer_show, renderer_change },
+#endif
     { "VSYNC",              vsync_show,    vsync_change },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change },
     { "SHOW FPS",           fps_show,      fps_change },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
 #ifdef SWOS_OGXBOX_BUILD
-                                  (1u << 4) | (1u << 7) };   /* (no PIXEL FILTER: RENDERER one up) */
+                                  (1u << 4) | (1u << 7) };   /* (no PIXEL FILTER, no RENDERER: VSYNC one up) */
 #else
                                   (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */
 #endif
