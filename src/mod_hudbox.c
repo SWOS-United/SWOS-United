@@ -150,6 +150,36 @@ void HudBox_Present(HudBox *b)
                 p[3] = 0;
             }
         }
+    {   /* The Xbox with smooth motion: the overlays go into the HUD's layer, which is blended with
+         * its alpha (premultiplied) over the moving picture. SDL's renderer writes its pixels there
+         * without alpha -- the box was added to the picture, bright where it should be dark -- so
+         * the box goes in by hand, its alpha with it (as mod_display2020's band). */
+        extern uint32_t *Platform_OverlayLayer(int *pitch_px);
+        extern void Platform_LayerRect(int x, int y, int w, int h);
+        int lp = 0;
+        uint32_t *L = Platform_OverlayLayer(&lp);
+        if (L) {
+            const int32_t k = b->scale > 1 ? b->scale : 1;
+            for (int32_t j = 0; j < h * k; j++) {
+                const int32_t fy = b->y + j;
+                if (fy < 0 || fy >= _screen_height)
+                    continue;
+                for (int32_t i = 0; i < w * k; i++) {
+                    const int32_t fx = b->x + i;
+                    if (fx < 0 || fx >= _screen_width)
+                        continue;
+                    const uint8_t *q = b->rgba + ((size_t)(j / k) * w + (size_t)(i / k)) * 4;
+                    const uint32_t a = q[3];
+                    if (!a)
+                        continue;
+                    L[(size_t)fy * lp + fx] = a << 24 | (uint32_t)(q[0] * a / 255) << 16 |
+                                              (uint32_t)(q[1] * a / 255) << 8 | (uint32_t)(q[2] * a / 255);
+                }
+            }
+            Platform_LayerRect(b->x, b->y, w * k, h * k);
+            return;
+        }
+    }
     Gfx_UpdateTexture(b->tex, b->rgba, w * 4);
     const GfxSpace space = Gfx_Space();
     const GfxBlend blend = Gfx_Blend();
