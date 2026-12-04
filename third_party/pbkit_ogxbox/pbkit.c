@@ -79,6 +79,10 @@ static unsigned int pb_DepthFmt = NV097_SET_SURFACE_FORMAT_ZETA_Z24S8;
 static  int         pb_running=0;
 
 static  DWORD           pb_vbl_counter=0;
+//OpenSWOS: frames handed to the GPU (pb_finished) and frames it has finished drawing (its
+//PB_FINISHED interrupt, after the frame's wait for idle): a frame's textures may be written
+//again once done has reached the count it was queued as (ogxbox_present.c's ring)
+static  volatile DWORD  pb_ogx_queued, pb_ogx_done;
 
 #ifdef DBG
 static int          pb_trace_mode=1;
@@ -332,6 +336,7 @@ static void pb_subprog(DWORD subprogID, DWORD paramA, DWORD paramB)
             break;
 
         case PB_FINISHED: //warns that all drawing has been finished for the frame
+            pb_ogx_done++;  //OpenSWOS
             next=pb_BackBufferNxt;
             pb_BackBufferIndex[next]=paramA;
             pb_BackBufferbReady[next]=1;
@@ -2056,6 +2061,7 @@ int pb_finished(void)
     p=pb_push1(p,NV20_TCL_PRIMITIVE_3D_FIRE_INTERRUPT,PB_FINISHED); //subprogID PB_FINISHED: gets frame ready to show up soon
 //  p=pb_push1(p,NV20_TCL_PRIMITIVE_3D_STALL_PIPELINE,0); //stall gpu pipeline (not sure it's needed in triple buffering technic)
     pb_end(p);
+    pb_ogx_queued++;    //OpenSWOS
 
     //insert in push buffer the commands to trigger selection of next back buffer
     //(because previous ones may not have finished yet, so need to use 0x0100 call)
@@ -3339,3 +3345,7 @@ void pb_ogx_queue_state(int *nxt, int *nxt_vbl, int ready[3], DWORD *scanout, DW
     *get=pb_DmaUserAddr ? *(pb_DmaUserAddr+0x44/4) : 0;
     *put=(DWORD)pb_Put;
 }
+
+//OpenSWOS: the frames queued and finished (see pb_ogx_queued)
+DWORD pb_ogx_frames_queued(void) { return pb_ogx_queued; }
+DWORD pb_ogx_frames_done(void) { return pb_ogx_done; }

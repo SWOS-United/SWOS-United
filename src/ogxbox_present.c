@@ -48,6 +48,14 @@ static int       s_texCount = TEX_RING;    /* (two when double-buffered: config_
 #define TEX_W    672                    /* (PITCH_VIEW_MAX_WIDTH) */
 #define TEX_H    272                    /* (PLATFORM_SCREEN_H) */
 static uint8_t  *s_texRing[TEX_RING];
+/* The GPU frame (pbkit's count, pb_ogx_frames_queued) that last read each ring texture and its HUD
+ * layer: written again only once the GPU has finished that frame (Ogx_NextTexture). With the
+ * refresh thread the game's frames are not one a present -- at 70 a second against the TV's 60
+ * the texture four frames back could still be read: the HUD layer cleared and rewritten under the
+ * GPU showed its two triangles from different contents, a diagonal flicker (a tester, DOS style,
+ * the QUIT THE MATCH panel and the scoreboard, 2026-12-04). */
+static volatile DWORD s_ringUse[TEX_RING];
+extern DWORD pb_ogx_frames_queued(void), pb_ogx_frames_done(void);
 static uint8_t  *s_tex;                 /* (this frame's) */
 static int       s_texNext;
 static const int s_texPitch = TEX_W * 4;     /* (2688: whole 64 bytes, as the NV2A wants) */
@@ -97,7 +105,7 @@ int Ogx_HangState(char *buf, int size)
  * came from the main thread and how many from SDL's timer thread (platform_sdl.c's
  * stand-in render when the main thread has not drawn for 60 ms -- possibly a frame
  * half drawn), the longest gap between two, and the vertical blanks in that second. */
-static struct { DWORD t0, last, vbl0; int main, worker, maxGap, lines, onScreen; LONGLONG us[4]; } s_st;
+static struct { DWORD t0, last, vbl0; int main, worker, maxGap, lines, onScreen, ringWaits; LONGLONG us[4]; } s_st;
 enum { ST_FLUSH, ST_IDLE, ST_UPLOAD, ST_SWAP };       /* (where a present's time goes) */
 static LONGLONG s_qpf;
 
@@ -142,13 +150,13 @@ static void present_stats(void)
         if (s_st.lines++ < 900)
             fprintf(stderr, "[ogxbox-present] %lu ms: %d main + %d timer-thread frames, longest gap %d ms, "
                             "%lu vblanks; ms in SDL drawing %ld, upload %ld, swap wait %ld; "
-                            "%d times the back buffer was on screen (%ld ms waited); %lu KB free\n",
+                            "%d times the back buffer was on screen (%ld ms waited); %d waits for a ring texture; %lu KB free\n",
                     (unsigned long)(now - s_st.t0), s_st.main, s_st.worker,
                     s_st.maxGap, (unsigned long)(vbl - s_st.vbl0), (long)(s_st.us[ST_FLUSH] / 1000), (long)(s_st.us[ST_UPLOAD] / 1000),
-                    (long)(s_st.us[ST_SWAP] / 1000), s_st.onScreen, (long)(s_st.us[ST_IDLE] / 1000), free_kb());
+                    (long)(s_st.us[ST_SWAP] / 1000), s_st.onScreen, (long)(s_st.us[ST_IDLE] / 1000), s_st.ringWaits, free_kb());
         s_st.t0 = now;
         s_st.vbl0 = vbl;
-        s_st.main = s_st.worker = s_st.maxGap = s_st.onScreen = 0;
+        s_st.main = s_st.worker = s_st.maxGap = s_st.onScreen = s_st.ringWaits = 0;
         memset(s_st.us, 0, sizeof s_st.us);
     }
 }
@@ -329,6 +337,24 @@ void *Ogx_NextTexture(int *pitch)
     if (!s_on)
         return NULL;
     uint8_t *t = s_texRing[s_texNext];
+    {   /* (not while the GPU may still read it: see s_ringUse) */
+        const DWORD use = s_ringUse[s_texNext];
+        if ((LONG)(pb_ogx_frames_done() - use) < 0) {
+            const LONGLONG t0 = now_us();
+            while ((LONG)(pb_ogx_frames_done() - use) < 0) {
+                if (now_us() - t0 > 200000) {           /* (never for good: said, and on) */
+                    static int told;
+                    if (told++ < 5)
+                        fprintf(stderr, "[ogxbox] ring texture %d: the GPU's frame %lu not finished after 200 ms "
+                                        "(done %lu)\n", s_texNext, (unsigned long)use,
+                                (unsigned long)pb_ogx_frames_done());
+                    break;
+                }
+                NtYieldExecution();
+            }
+            s_st.ringWaits++;
+        }
+    }
     s_texNext = (s_texNext + 1) % s_texCount;
     *pitch = s_texPitch;
     return t;
@@ -743,6 +769,11 @@ static void present_draw(void)
     }
     t1 = now_us(); s_st.us[ST_IDLE] += t1 - t; t = t1;
     g_ogxPresentStage = "pushing the draw";
+    {   /* (this frame -- the next pb_finished queues -- reads s_tex and its HUD layer) */
+        const int r = ring_of(s_tex);
+        if (r >= 0)
+            s_ringUse[r] = pb_ogx_frames_queued() + 1;
+    }
     pb_reset();
 
     uint32_t *p = pb_begin();
