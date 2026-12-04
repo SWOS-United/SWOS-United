@@ -2023,8 +2023,8 @@ void MenuCheckControls(void)
 
 #ifdef SWOS_OGXBOX_BUILD
     /* The Xbox: every pad works the menus, not only player 2's in a two-player game (a console's
-     * pads are all alike). Player 2's own fire is cleared after (below): in a one-player game
-     * nothing takes it for player 2's. */
+     * pads are all alike). Player 2's own fire stays: PLAY MATCH pressed with it makes player 2
+     * the one who started (PlayMatchSelected), and SetupPlayers gives the team to that pad. */
     const int pl2Menus = !_player2ClearFlag;
 #else
     const int pl2Menus = !_player2ClearFlag && _twoPlayers;
@@ -2053,10 +2053,6 @@ void MenuCheckControls(void)
             _menuControlsDirection = _pl2Direction;
             _menuControlsDirection2 = _pl2Direction;
         }
-#ifdef SWOS_OGXBOX_BUILD
-        if (!_twoPlayers)
-            _pl2Fire = 0;
-#endif
     }
 
     if (_fireResetFlag) {
