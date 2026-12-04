@@ -526,6 +526,22 @@ static void draw_quads(int first, int count)
     }
 }
 
+static float *put_quad(float *v, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1);
+
+/* A quad cut to the window (wx0, wy0)-(wx1, wy1), its texels with it; nothing left: an empty one. */
+static float *put_quad_in(float *v, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1,
+                          float wx0, float wy0, float wx1, float wy1)
+{
+    const float du = x1 > x0 ? (u1 - u0) / (x1 - x0) : 0.0f, dv = y1 > y0 ? (v1 - v0) / (y1 - y0) : 0.0f;
+    if (x0 < wx0) { u0 += (wx0 - x0) * du; x0 = wx0; }
+    if (x1 > wx1) { u1 -= (x1 - wx1) * du; x1 = wx1; }
+    if (y0 < wy0) { v0 += (wy0 - y0) * dv; y0 = wy0; }
+    if (y1 > wy1) { v1 -= (y1 - wy1) * dv; y1 = wy1; }
+    if (x1 <= x0 || y1 <= y0)
+        x1 = x0, y1 = y0;
+    return put_quad(v, x0, y0, x1, y1, u0, v0, u1, v1);
+}
+
 static float *put_quad(float *v, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1)
 {
     const float q[4][6] = {                     /* top left, top right, bottom right, bottom left */
@@ -833,7 +849,16 @@ static void present_draw(void)
             if (hv1 > v1) hv1 = v1;
             hud = hu1 > hu0 && hv1 > hv0;
         }
-        put_quad(v, x0 - ox, y0 - oy, x1 - ox, y1 - oy, u0, v0, u1, v1);
+        /* The window the picture is shown in: a moved picture's edges went with it -- over the
+         * border on one side, a black strip as wide as the move on the other, which changed with
+         * the camera: the picture's edge flickered (SMOOTH SCROLLING, 2026-12-04). Fixed now, a
+         * pixel of the picture less on the right and at the bottom (what a move up to a pixel
+         * uncovers) for as long as the picture moves, and a second after (a cut). */
+        static int crop_hold;
+        crop_hold = s_shiftOn ? 60 : crop_hold > 0 ? crop_hold - 1 : 0;
+        const float cx = crop_hold ? ceilf(sx) : 0.0f, cy = crop_hold ? ceilf(sy) : 0.0f;
+        const float wx0 = x0, wy0 = y0, wx1 = x1 - cx, wy1 = y1 - cy;
+        put_quad_in(v, x0 - ox, y0 - oy, x1 - ox, y1 - oy, u0, v0, u1, v1, wx0, wy0, wx1, wy1);
         if (hud)
             put_quad(v + 4 * 6, x0 + (hu0 - u0) * sx, y0 + (hv0 - v0) * sy, x0 + (hu1 - u0) * sx,
                      y0 + (hv1 - v0) * sy, hu0, hv0, hu1, hv1);
@@ -844,8 +869,8 @@ static void present_draw(void)
         for (int i = 0; i < nfig; i++) {
             const OgxFig *f = &s_figs[i];
             const float fx = x0 + floorf((f->x + fu) * sx + 0.5f) - ox, fy = y0 + floorf((f->y + fv) * sy + 0.5f) - oy;
-            put_quad(v + (8 + 4 * i) * 6, fx, fy, fx + (float)f->w * sx, fy + (float)f->h * sy,
-                     (float)f->cx, (float)f->cy, (float)(f->cx + f->w), (float)(f->cy + f->h));
+            put_quad_in(v + (8 + 4 * i) * 6, fx, fy, fx + (float)f->w * sx, fy + (float)f->h * sy,
+                        (float)f->cx, (float)f->cy, (float)(f->cx + f->w), (float)(f->cy + f->h), wx0, wy0, wx1, wy1);
         }
         __asm__ volatile("sfence" ::: "memory");
         set_attrib(0, 4, 6 * sizeof(float), &v[0]);
@@ -855,7 +880,9 @@ static void present_draw(void)
         pb_end(p);
         pb_target_back_buffer();
         {   /* black where the moved picture is not: four strips, not the screen */
-            const int px0 = (int)(x0 - ox), py0 = (int)(y0 - oy), px1 = (int)(x1 - ox), py1 = (int)(y1 - oy);
+            const float qx0 = fmaxf(x0 - ox, wx0), qy0 = fmaxf(y0 - oy, wy0),
+                        qx1 = fminf(x1 - ox, wx1), qy1 = fminf(y1 - oy, wy1);
+            const int px0 = (int)qx0, py0 = (int)qy0, px1 = (int)qx1, py1 = (int)qy1;
             const int sw = s_lay.sw, sh = s_lay.sh;
             const int cy0 = py0 < 0 ? 0 : py0 > sh ? sh : py0, cy1 = py1 < 0 ? 0 : py1 > sh ? sh : py1;
             if (cy0 > 0) pb_fill(0, 0, sw, cy0, 0xff000000);
