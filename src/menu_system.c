@@ -2144,6 +2144,12 @@ void MenuInputInjectPoint(void)
  * MenuProc
  * ================================================================ */
 __attribute__((used, externally_visible, noinline))
+#ifdef SWOS_OGXBOX_BUILD
+extern volatile const char *g_ogxGameStage;     /* (where the game is: the watchdog's hang report) */
+#define OGX_STAGE(s) (g_ogxGameStage = (s))
+#else
+#define OGX_STAGE(s) ((void)0)
+#endif
 void MenuProc(void)
 {
     Menu *menu;
@@ -2182,6 +2188,7 @@ void MenuProc(void)
     if ((_irqCookieObfuscated ^ 0xCFD1F8B3) != 0x1754)
         return;
 
+    OGX_STAGE("menu: drawing");
     if (s_menuFlags & MENU_FLAG_DOS_REDRAW) {
         /* DOS MenuProc, which SWOS 2020's menus are written against: redraw the
          * whole menu every frame -- onDraw, every entry, the selection frame --
@@ -2210,12 +2217,15 @@ void MenuProc(void)
         _menuFade = 0;
     }
 
+    OGX_STAGE("menu: controls");
     UpdateBlinkingMenuText();
     MenuCheckControls();
     SeasonLoop_Frame();       /* (the season loop: FIRE speeds up / slows down / pauses, its caption) */
     MenuInputInjectPoint();   /* stable harness input-injection anchor — break here by SYMBOL */
 #ifdef SWOS_SDL_BUILD
+    OGX_STAGE("menu: mouse / pad");
     { extern void MenuMouse_Frame(void); MenuMouse_Frame(); }            /* the mouse (menu_mouse.c) */
+    OGX_STAGE("menu: after the mouse");
     { extern void CareerAutopilot_Tick(void); CareerAutopilot_Tick(); }  /* --career-golden */
     { extern void KitArt_DumpTick(void); KitArt_DumpTick(); }            /* SWOS_DUMP_KITS (kit_art.c) */
     { extern void ModMatch_TestFriendlyTick(void); ModMatch_TestFriendlyTick(); }  /* SWOS_TEST_FRIENDLY */
@@ -2307,7 +2317,9 @@ void MenuProc(void)
     /* Original asm MenuProc kept a5 = selectedEntry when calling onSelect.
        Many callbacks (SelectTeamsCommon, SelectLeaguesCommon etc.) read a5
        to get the entry's ordinal and string pointer. */
+    OGX_STAGE("menu: the entry's onSelect");
     CallMenuOnSelect((void *)onSelectPtr, (void *)selectedEntry);
+    OGX_STAGE("menu: after onSelect");
     SWOS_AUTOSKIP_LOG("MenuProc: <- CallMenuOnSelect (exitMenu after=%u)", (unsigned)_exitMenu);
 
 no_event_or_done:
@@ -2358,6 +2370,7 @@ no_event_or_done:
         if (navOrd == -1)
             return;
 
+        OGX_STAGE("menu: walking to the next entry");
         for (;;) {
             MenuEntry *cand = CalcMenuEntryAddress((uint16_t)(uint8_t)navOrd);
 

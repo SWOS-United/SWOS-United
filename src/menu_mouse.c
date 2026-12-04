@@ -362,8 +362,10 @@ static MenuEntry *scroll_arrow(int down)
 
 /* A trigger's step: up or down, as the d-pad -- or, on the row beside the scroll arrow (the
  * list's last or first), the arrow pressed, while it still moves the list. */
+extern volatile const char *g_ogxGameStage;
 static void trigger_step(int down)
 {
+    g_ogxGameStage = "menu: a trigger's step";
     const Menu *menu = (const Menu *)_currentMenu;
     const MenuEntry *cur = menu->selectedEntry;
     MenuEntry *a = scroll_arrow(down);
@@ -372,7 +374,9 @@ static void trigger_step(int down)
         const uint32_t before = menu_shown_hash();
         const uint16_t mask = _controlMask;
         _controlMask = (1u << 5) | 1u;          /* (a fire on it, as a press) */
+        g_ogxGameStage = "menu: a trigger pressing a scroll arrow";
         CallMenuOnSelect((void *)a->onSelect, (void *)a);
+        g_ogxGameStage = "menu: a trigger's step, after the arrow";
         _controlMask = mask;
         if (menu_shown_hash() != before) {
             DrawMenu();
@@ -433,13 +437,17 @@ void MenuMouse_Frame(void)
         (void)wx; (void)wy;
         const int fresh = !s_padFrameAt || now - s_padFrameAt > 200u;   /* (the first menu frame in a while) */
         InputSDL_MenuPointerFrame();
+        g_ogxGameStage = "menu: the pad's B";
         if (pad_back_pressed(fresh))
             right++;
+        g_ogxGameStage = "menu: the pad's pointer";
         const int padMoved = pad_pointer(&x, &y, &lt, &rt);
         onPicture = 1;
         if (!padMoved)                  /* (only a move selects: the d-pad's selection stays) */
             s_lastX = x, s_lastY = y;
+        g_ogxGameStage = "menu: the triggers";
         triggers(lt, rt);
+        g_ogxGameStage = "menu: the mouse's hover and clicks";
 #else
         SDL_GetMouseState(&wx, &wy);
         onPicture = Platform_MouseToPicture(wx, wy, &x, &y) == 0;
@@ -562,6 +570,7 @@ void MenuMouse_InMatch(void)
     s_movedAt = 0;
 #ifdef SWOS_OGXBOX_BUILD
     InputSDL_MenuPointerOff();          /* (the left stick plays again; no pointer over the pitch) */
+    g_ogxGameStage = "a match frame";
     s_padMovedAt = 0;
 #endif
     /* (a recording being viewed: its frame box takes the mouse, and shows the cursor: replay_v2.c) */
