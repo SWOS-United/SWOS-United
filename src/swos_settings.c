@@ -238,6 +238,8 @@ static int handler(void *user, const char *section,
             int n = atoi(value); if (n >= 0 && n <= 100) opts->crt_vignette = n;
         } else if (eqi(name, "crt_corners")) {
             int n = atoi(value); if (n >= 0 && n <= 100) opts->crt_corners = n;
+        } else if (eqi(name, "xbox_smooth_motion")) {
+            opts->ogx_smooth_motion = eqi(value, "off") ? 0 : eqi(value, "camera") ? 1 : 2;
         } else if (eqi(name, "xbox_resolution")) {
             opts->ogx_resolution = eqi(value, "480p") ? 480 : eqi(value, "720p") ? 720 : eqi(value, "1080i") ? 1080 : 0;
         } else if (eqi(name, "xbox_screen_480p") || eqi(name, "xbox_screen_720p") || eqi(name, "xbox_screen_1080i")) {
@@ -723,6 +725,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
 #ifdef SWOS_OGXBOX_BUILD
+    SETTING(n) = (IniEntry){ "video",  "xbox_smooth_motion", "; xbox_smooth_motion: on | camera | off. With subpixel_scroll: the camera and the figures moved\n"
+        "; between the game's frames at every TV refresh (on), the camera alone, or neither",
+        opts->ogx_smooth_motion == 0 ? "off" : opts->ogx_smooth_motion == 1 ? "camera" : "on" };
     SETTING(n) = (IniEntry){ "video",  "xbox_resolution", "; xbox_resolution: auto | 480p | 720p | 1080i. The TV mode, if the dashboard allows it (else the next lower);\n"
         "; auto: 720p where allowed, else 480. From the next start",
         opts->ogx_resolution == 480 ? "480p" : opts->ogx_resolution == 720 ? "720p" : opts->ogx_resolution == 1080 ? "1080i" : "auto" };

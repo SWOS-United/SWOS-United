@@ -744,6 +744,29 @@ static void vsync_change(int32_t dir) { (void)dir; O()->vsync = !O()->vsync; lat
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
 static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); save(); }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* SMOOTH MOTION: at every TV refresh the camera and the figures where they are between the game's
+ * frames (ON), the camera alone, or neither; it needs SMOOTH SCROLLING. */
+extern void Platform_SetSmoothMotion(int mode);
+extern int Platform_SmoothMotion(void);
+static void motion_show(char *o, int32_t c)
+{
+    const int m = Platform_SmoothMotion();
+    snprintf(o, (size_t)c, "%s", m == 2 ? "ON" : m == 1 ? "CAMERA ONLY" : "OFF");
+}
+static void motion_change(int32_t dir)
+{
+    /* (ON -> CAMERA ONLY -> OFF forwards, the other way back) */
+    const int m = Platform_SmoothMotion();
+    const int next = dir < 0 ? (m + 1) % 3 : (m + 2) % 3;
+    O()->ogx_smooth_motion = next;
+    Platform_SetSmoothMotion(next);
+    if (next && !O()->subpixel_scroll)
+        note("SMOOTH MOTION NEEDS SMOOTH SCROLLING ON");
+    save();
+}
+#endif
+
 static void scaling_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->scaling_smooth ? "SMOOTH" : "SHARP"); }
 static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()->scaling_smooth; Platform_SetScalingSmooth(O()->scaling_smooth); save(); }
 
@@ -1212,6 +1235,9 @@ static const Row k_videoRows[] = {
     { "VSYNC",              vsync_show,    vsync_change },
 #endif
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change },
+#ifdef SWOS_OGXBOX_BUILD
+    { "SMOOTH MOTION",      motion_show,   motion_change },
+#endif
     { "SHOW FPS",           fps_show,      fps_change },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),

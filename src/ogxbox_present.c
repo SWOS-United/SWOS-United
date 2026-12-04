@@ -162,6 +162,8 @@ static void present_stats(void)
 }
 
 int Ogx_PresentOn(void) { return s_on; }
+/* The TV's refreshes since the start (pbkit's VBlank interrupt counts them). */
+unsigned long Ogx_VblankCount(void) { return s_on ? (unsigned long)pb_get_vbl_counter() : 0; }
 
 void Ogx_PresentSmooth(int on) { s_smooth = on ? 1 : 0; }
 

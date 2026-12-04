@@ -344,7 +344,9 @@ static int smooth_figures_on(void);
  * too): off -> the camera and the figures (2) -> the camera alone (1, to compare) -> off. A mark
  * top left while it is on: green the camera and the figures, blue the camera alone, yellow it
  * cannot here (SMOOTH SCROLLING off, sharp's two passes, the game as fast as the TV). */
-static int s_smooth_motion = 2;
+static int s_smooth_motion = 2;   /* ([video] xbox_smooth_motion, VIDEO OPTIONS' SMOOTH MOTION) */
+void Platform_SetSmoothMotion(int mode) { s_smooth_motion = mode < 0 ? 0 : mode > 2 ? 2 : mode; }
+int Platform_SmoothMotion(void) { return s_smooth_motion; }
 void Platform_ToggleSmoothMotion(void)
 {
     s_smooth_motion = s_smooth_motion == 0 ? 2 : s_smooth_motion == 2 ? 1 : 0;
@@ -1441,6 +1443,10 @@ int Platform_Init(const PlatformInitOptions *opts)
     Gfx_BindSdl(s_renderer, s_window);
 
     s_subpixel_scroll = opts ? opts->subpixel_scroll : 1;
+#ifdef SWOS_OGXBOX_BUILD
+    if (opts)
+        Platform_SetSmoothMotion(opts->ogx_smooth_motion);
+#endif
     s_scaling_smooth  = opts ? opts->scaling_smooth  : 1;
     if (opts)
         Platform_SetDisplayOptions(opts);   /* (launcher options, agent B: DISPLAY OPTIONS) */
@@ -5148,6 +5154,9 @@ int Platform_VBlank(void)
 static double s_wasm_extra_ms;
 #endif
 
+#ifdef SWOS_OGXBOX_BUILD
+static int ogx_vblank_paced(void);
+#endif
 void Platform_DelayNextFrame(uint32_t us)
 {
 #ifdef SWOS_WASM_BUILD
@@ -5158,7 +5167,11 @@ void Platform_DelayNextFrame(uint32_t us)
     s_wasm_extra_ms += us / 1000.0;
     return;
 #endif
-    if (s_vsync_enabled && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps()) {
+    if ((s_vsync_enabled && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps())
+#ifdef SWOS_OGXBOX_BUILD
+        || ogx_vblank_paced()
+#endif
+       ) {
         if (us >= 1000)
             SDL_Delay(us / 1000);
         return;
@@ -5202,6 +5215,33 @@ static void present_interval_stats(void)
     }
     s_last = now;
 }
+
+#ifdef SWOS_OGXBOX_BUILD
+/* The original Xbox with the game at the TV's rate (the menus, XBLA's 60): the TV's refreshes
+ * are the clock -- one frame each, as a console game -- not the timer as well. Both at once
+ * fought: the timer's 60.000 against the TV's 59.94 filled the presenter's queue, the present
+ * then waited up to a refresh for the buffer on screen, the frame was late on the timer and
+ * the timer dropped it (the menus showed 52 frames a second, 2026-12-04). */
+#include <xboxkrnl/xboxkrnl.h>   /* (NtYieldExecution) */
+static int ogx_vblank_paced(void)
+{
+    return Ogx_PresentOn() && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps();
+}
+
+/* After the present: until the refresh after the one the last frame waited for (a frame that
+ * took longer than a refresh goes on at once, nothing caught up). */
+static void ogx_wait_vblank(void)
+{
+    extern unsigned long Ogx_VblankCount(void);
+    static unsigned long s_last;
+    unsigned long v = Ogx_VblankCount();
+    while (v == s_last) {
+        NtYieldExecution();
+        v = Ogx_VblankCount();
+    }
+    s_last = v;
+}
+#endif
 
 /* Has this frame already missed its deadline? s_next_frame_perf is still the last
  * frame's, so the frame's own is one period on. */
@@ -5342,6 +5382,14 @@ int Platform_Present(void)
         pump_events_any_thread();       /* (after the present's own wait: see below) */
         return _quitToDos ? 1 : 0;
     }
+#ifdef SWOS_OGXBOX_BUILD
+    if (ogx_vblank_paced()) {
+        ogx_wait_vblank();
+        s_next_frame_perf = SDL_GetPerformanceCounter();
+        pump_events_any_thread();
+        return _quitToDos ? 1 : 0;
+    }
+#endif
 
     /* Read the frame rate live so an in-game DOS-gameplay toggle — or a loaded
      * replay's own recorded framerate — re-paces each frame. */

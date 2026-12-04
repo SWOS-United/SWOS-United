@@ -869,6 +869,7 @@ int main(int argc, char **argv)
     opts.renderer   = PLATFORM_RENDERER_ACCEL;
     opts.vsync      = 0;          /* default off — opt-in only */
     opts.subpixel_scroll = 1;     /* default on — smooth sub-pixel scrolling */
+    opts.ogx_smooth_motion = 2;   /* (the original Xbox: the camera and the figures) */
     opts.scaling_smooth  = 1;     /* default on — even pixels at a non-integer scale */
     opts.clash_kits      = 1;     /* default on, as SWOS 2020's GK/REF CLASH KITS */
     opts.kit_colours     = 1;     /* default extended (kit_variants.h) */
