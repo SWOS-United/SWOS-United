@@ -544,6 +544,14 @@ int InputSDL_MenuPadAxes(int slot, int *lx, int *ly, int *rx, int *ry, int *lt, 
     if (*rt < 0) *rt = 0;
     return 1;
 }
+
+/* Player `slot`'s B held (a mapped pad): the menus' way back. */
+int InputSDL_MenuPadBack(int slot)
+{
+    const int d = slot >= 0 && slot < INPUTSDL_NUM_PADS ? s_player_dev[slot] : -1;
+    SDL_GameController *pad = d >= 0 && d < INPUTSDL_MAX_DEVICES ? s_dev_gc[d] : NULL;
+    return pad && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B);
+}
 #endif
 
 static const char *dev_name(int d)
@@ -2113,9 +2121,15 @@ static void read_device_state(int d,
                      SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT),
                      SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
                      _up, _down, left, right);
+#ifdef SWOS_OGXBOX_BUILD
+        /* (in a menu B is the way back -- the screen's EXIT, menu_mouse.c -- not fire) */
+        const int bFires = !menu_pointer_live();
+#else
+        const int bFires = 1;
+#endif
         if (cfgFire >= 0 ? dev_button(d, cfgFire)
                          : SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A) ||
-                           SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B))
+                           (bFires && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B)))
             *_fire = 1;
         if (skip && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B))
             *skip = 1;

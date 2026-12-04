@@ -237,6 +237,7 @@ static void test_step(void)
  * are pressed; on a list's last row (first, going up) they press its scroll arrow instead -- the
  * list moves under the selection -- and go on past the list once it no longer moves. */
 extern int  InputSDL_MenuPadAxes(int slot, int *lx, int *ly, int *rx, int *ry, int *lt, int *rt);
+extern int  InputSDL_MenuPadBack(int slot);
 extern void InputSDL_MenuPointerFrame(void);
 extern void InputSDL_MenuPointerOff(void);
 extern uint16_t _controlMask;
@@ -300,6 +301,18 @@ static int pad_pointer(int *x, int *y, int *lt, int *rt)
         return 1;
     }
     return 0;
+}
+
+/* B pressed on either pad since the last menu frame (a press, not a hold): the screen's EXIT,
+ * as the mouse's right button. One already held when the menus came (from a match, a screen
+ * that is not a menu) waits to be let go. */
+static int pad_back_pressed(int fresh)
+{
+    static int s_held = 1;
+    const int now = InputSDL_MenuPadBack(0) || InputSDL_MenuPadBack(1);
+    const int press = now && !s_held && !fresh;
+    s_held = now;
+    return press;
 }
 
 /* The pointer to draw (platform_sdl.c's overlays): 1 while the pad moved it lately, in a menu. */
@@ -418,7 +431,10 @@ void MenuMouse_Frame(void)
 #ifdef SWOS_OGXBOX_BUILD
         int lt, rt;
         (void)wx; (void)wy;
+        const int fresh = !s_padFrameAt || now - s_padFrameAt > 200u;   /* (the first menu frame in a while) */
         InputSDL_MenuPointerFrame();
+        if (pad_back_pressed(fresh))
+            right++;
         const int padMoved = pad_pointer(&x, &y, &lt, &rt);
         onPicture = 1;
         if (!padMoved)                  /* (only a move selects: the d-pad's selection stays) */
