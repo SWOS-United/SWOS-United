@@ -1152,14 +1152,20 @@ static const Row k_videoRows[] = {
     { "PICTURE SHAPE",      shape_show,    shape_change },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change },
+#ifndef SWOS_OGXBOX_BUILD          /* (the Xbox: the frame goes to the GPU as it is, no filter) */
     { "PIXEL FILTER",       filter_show,   filter_change },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+#endif
     { "RENDERER",           renderer_show, renderer_change },
     { "VSYNC",              vsync_show,    vsync_change },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change },
     { "SHOW FPS",           fps_show,      fps_change },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
+#ifdef SWOS_OGXBOX_BUILD
+                                  (1u << 4) | (1u << 7) };   /* (no PIXEL FILTER: RENDERER one up) */
+#else
                                   (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */
+#endif
 _Static_assert(sizeof k_videoRows / sizeof k_videoRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 /* ===================================================================== AUDIO */

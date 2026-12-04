@@ -2611,6 +2611,9 @@ void Platform_SetDisplayOptions(const PlatformInitOptions *o)
     a = a < 0 ? 0 : a > 100 ? 100 : a;
     s_menu_alpha = (a * 255 + 50) / 100;
     s_pixel_filter = o->pixel_filter > 0 && o->pixel_filter < PIXEL_FILTER_COUNT ? o->pixel_filter : 0;
+#ifdef SWOS_OGXBOX_BUILD
+    s_pixel_filter = 0;                 /* (no PIXEL FILTER on the Xbox: an ini's left over is not used) */
+#endif
     _gImprovedPitchPalette = o->improved_pitch_palette ? 1 : 0;
 }
 
