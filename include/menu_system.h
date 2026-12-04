@@ -201,6 +201,8 @@ void DrawMultipleItems(uint16_t maxItems, MenuEntry *firstEntry);
 void DrawMenuItemsWaitForVSync(const int16_t *list);
 void CallDrawMultipleItems(uint16_t maxItems, MenuEntry *firstEntry);
 void CallDrawMultipleItemsRect(uint16_t maxItems, MenuEntry *firstEntry);
+/* On the row beside a list's scroll arrow, down (1) or up (0): the arrow pressed; 1 when the list moved. */
+int MenuSystem_ScrollAtEdge(int down);
 
 #ifdef SWOS_SDL_BUILD
 /* SWOS_MENU_ENTRY_RECTS=1: log where an entry is drawn (menu_system.c; the menu editor's check) */
