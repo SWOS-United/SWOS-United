@@ -94,6 +94,14 @@ void DrawGrid(uint16_t x, uint16_t y, uint16_t width, uint16_t height)
     uint16_t origX = x;
     int16_t r, c;
     uint16_t cx, cy;
+#ifdef SWOS_SDL_BUILD
+    {   /* a mod's darkening in its place (mod_api.h gridDraw: the display2020 mod's smooth band) */
+        extern int32_t ModHooks_GridDraw(int16_t x, int16_t y, int16_t w, int16_t h);
+        extern int _menu_draw_x_offset;
+        if (ModHooks_GridDraw((int16_t)(x + _menu_draw_x_offset), (int16_t)y, (int16_t)width, (int16_t)height))
+            return;
+    }
+#endif
 
     cy = y;
     for (r = (int16_t)rows; r >= 0; r--)

@@ -93,6 +93,10 @@ typedef struct ModDef {
     void (*spritesEnd)(void);
     int32_t (*spriteDraw)(const struct Sprite *sprite, const struct SpriteGraphics *gfx,
                           int16_t *x, int16_t *y);
+    /* The game's darkened grid about to be drawn (src/statistics.c DrawGrid: the match statistics'
+     * rows, their checker of one dark colour) at screen x, y, w x h, before the text over it: 1
+     * leaves it out of the picture -- a mod darkens there itself. Drawing only. */
+    int32_t (*gridDraw)(int16_t x, int16_t y, int16_t w, int16_t h);
     void (*frameKept)(void);            /* the match is paused: the frame shown again, as drawn */
     /* A DOS-tier pitch's PICTURE (SDL; the pitchmaps mod's Tile Map Editor maps). Drawing only: the
      * match plays on the game's own PITCHn.DAT/.BLK whatever these say. pitchLoaded after the

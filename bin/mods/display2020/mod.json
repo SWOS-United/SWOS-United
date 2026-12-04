@@ -1,10 +1,10 @@
 {
  "uuid": "77d4ef2a-528e-5918-93da-c331e300dacc",
  "id": "display2020",
- "name": "SWOS 2020 result display",
- "version": "1.1",
- "author": "Playaveli, SWOS United (SWOS 2020's --new-show-result and --remove-darken-banner)",
- "about": "On the result: each side's kit under its name, and the band behind it darkened smoothly across the width, left as the game draws it, or taken away.",
+ "name": "SWOS 2020 HUD display",
+ "version": "2.0",
+ "author": "SWOS United (SWOS 2020's --new-scoreboard, --new-show-result and --remove-darken-banner)",
+ "about": "The scoreboard in a corner, the result's and the statistics' bands darkened smoothly, left as the game draws them, or taken away; on the result each side's kit and the game style.",
  "targets": [
   "sdl"
  ],
@@ -12,19 +12,36 @@
  "default": false,
  "settings": [
   {
-   "key": "kits",
-   "label": "Kits on the result",
-   "default": "on"
+   "key": "scoreboard",
+   "label": "Scoreboard",
+   "choices": [
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+    "off"
+   ],
+   "default": "top-left"
   },
   {
    "key": "band",
-   "label": "Result band",
+   "label": "Bands",
    "choices": [
     "smooth",
     "game",
     "off"
    ],
    "default": "smooth"
+  },
+  {
+   "key": "kits",
+   "label": "Kits on the result",
+   "default": "on"
+  },
+  {
+   "key": "style",
+   "label": "Game style on the result",
+   "default": "on"
   }
  ]
 }

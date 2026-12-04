@@ -1,10 +1,13 @@
 /*
- * mod_scoreboard.c -- the new scoreboard mod (canonical, bin/mods/scoreboard; docs/MODS.md §35):
+ * mod_scoreboard.c -- the display2020 mod's scoreboard (SWOS 2020 HUD display, src/mod_display2020.c;
+ * until 2026-12-04 a mod of its own, "scoreboard", docs/MODS.md §35):
  * SWOS 2020's --new-scoreboard=1..4 (game.cpp's clock and score at g_scoresMode's corner,
  * render.cpp showTeamIcons' darkened box and the two kits; UpdateTime_395 / positionTimeSprite
  * taking the game's own clock away, SetCurrentPlayerName_163 the name under the box). SDL builds.
  *
- * Always up in a match, at the corner its setting names (OPTIONS -> MODS -> NEW SCOREBOARD):
+ * Always up in a match, at the corner [mod.display2020] scoreboard names (off: none; OPTIONS ->
+ * SETTINGS -> DISPLAY -> SCOREBOARD), its box as the mod's band setting says (smooth: shaded; game:
+ * the game's grid; off: none):
  * [ CLOCK' | team 1's kit  SCORE  team 2's kit ] on a darkened box. The game's own clock is not
  * drawn; at the top left the name of the player on the ball goes under the box. The
  * bottom corners give way to the result banner. Not in a replay. "changes": "cosmetic".
@@ -25,17 +28,18 @@ enum { TOP_LEFT = 4, BOTTOM_LEFT = 1, BOTTOM_RIGHT = 2, TOP_RIGHT = 3 };
 
 static int32_t s_test, s_testDrawn;     /* SWOS_SCOREBOARD_TEST (below) */
 
+/* The corner, 0 for none. */
 static int32_t corner(void)
 {
-    const char *c = ModApi_Setting("scoreboard", "corner", "top-left");
-    return strcmp(c, "bottom-left") == 0 ? BOTTOM_LEFT : strcmp(c, "bottom-right") == 0 ? BOTTOM_RIGHT
-         : strcmp(c, "top-right") == 0 ? TOP_RIGHT : TOP_LEFT;
+    const char *c = ModApi_Setting("display2020", "scoreboard", "top-left");
+    return strcmp(c, "off") == 0 ? 0 : strcmp(c, "bottom-left") == 0 ? BOTTOM_LEFT
+         : strcmp(c, "bottom-right") == 0 ? BOTTOM_RIGHT : strcmp(c, "top-right") == 0 ? TOP_RIGHT : TOP_LEFT;
 }
 
-static int32_t board_sprite(const struct Sprite *sprite, const struct SpriteGraphics *gfx, int16_t *x, int16_t *y)
+int32_t Scoreboard2020_Sprite(const struct Sprite *sprite, const struct SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
     (void)gfx; (void)x;
-    if (!ModApi_InMatch() || ModApi_InReplay())
+    if (!ModApi_InMatch() || ModApi_InReplay() || !corner())
         return 0;
     const int32_t kind = ModApi_SpriteKind(sprite);
     if (kind == MODSPRITE_CLOCK)
@@ -92,11 +96,12 @@ static void board_contents(void *ctx)
     }
 }
 
-static void board_drawn(void)
+/* band: 0 smooth, 1 game (checker: the grid's palette index and parity), 2 off */
+void Scoreboard2020_Drawn(int32_t band, int32_t checker, int32_t parity)
 {
     ModResultBanner banner;
     int32_t sw, sh;
-    if (!ModApi_InMatch() || ModApi_InReplay() || ModApi_HudHidden(MODHUD_SCOREBOARD)) {
+    if (!ModApi_InMatch() || ModApi_InReplay() || ModApi_HudHidden(MODHUD_SCOREBOARD) || !corner()) {
         HudBox_Off(&s_box);             /* (MODHUD_SCOREBOARD: TEAM TRAINING has none, as SWOS 2020's) */
         return;
     }
@@ -134,14 +139,18 @@ static void board_drawn(void)
         if (mode == TOP_RIGHT || mode == BOTTOM_RIGHT)
             s_shift = s_extra;
     }
+    /* (the shoot-out's solid box whatever the band, but the game's grid: readable over the crowd) */
     HudBox_Draw(&s_box, ox - 2 - s_shift, oy, kBoxW + s_extra, kBoxH,
-                shootout ? HUDBOX_SOLID : HUDBOX_SHADE, 16, 16, 24, board_contents, NULL);
+                band == 1 ? HUDBOX_CHECKER : shootout ? HUDBOX_SOLID : band == 2 ? HUDBOX_CLEAR : HUDBOX_SHADE,
+                16, 16, 24, board_contents, NULL);
+    s_box.checker = checker;
+    s_box.parity = parity;
     s_testDrawn++;
 }
 
-static void board_kept(void) { HudBox_Kept(&s_box); }
+void Scoreboard2020_Kept(void) { HudBox_Kept(&s_box); }
 
-static void board_present(void)
+void Scoreboard2020_Present(void)
 {
     if (ModApi_InMatch() && !ModApi_InReplay())
         HudBox_Present(&s_box);
@@ -149,7 +158,7 @@ static void board_present(void)
 
 /* SWOS_SCOREBOARD_TEST=1: in the first match (SWOS_MOD_MATCH_TEST's is one), PASS when the board
  * was drawn on the frames played. */
-static void board_frame(void)
+void Scoreboard2020_Frame(void)
 {
     if (s_test && ModApi_MatchFrames() == 600) {
         fprintf(stdout, "SCOREBOARD TEST %s: drawn %d times, corner %d\n", s_testDrawn > 0 ? "PASS" : "FAIL",
@@ -158,15 +167,5 @@ static void board_frame(void)
     }
 }
 
-static void board_init(void) { s_test = getenv("SWOS_SCOREBOARD_TEST") != NULL; }
-
-const ModDef ModDef_scoreboard = {
-    .slug = "scoreboard",
-    .init = board_init,
-    .spriteDraw = board_sprite,
-    .matchFrame = board_frame,
-    .matchDrawn = board_drawn,
-    .frameKept  = board_kept,
-    .frameUnder = board_present,
-};
+void Scoreboard2020_Init(void) { s_test = getenv("SWOS_SCOREBOARD_TEST") != NULL; }
 #endif

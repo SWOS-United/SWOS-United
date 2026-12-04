@@ -24,7 +24,9 @@
 #ifdef SWOS_SDL_BUILD
 #include <stdint.h>
 
-enum { HUDBOX_SOLID, HUDBOX_SHADE, HUDBOX_CLEAR };   /* (CLEAR: only what the contents drew) */
+enum { HUDBOX_SOLID, HUDBOX_SHADE, HUDBOX_CLEAR,    /* (CLEAR: only what the contents drew) */
+       HUDBOX_CHECKER };                            /* (the game's grid: every other pixel `checker`'s
+                                                     *  colour, the picture between them as it is) */
 
 struct GfxTexture;
 
@@ -42,6 +44,8 @@ typedef struct {
                                      * drawn there shows through; NULL none */
     int32_t   cutStride;
     int32_t   radius;               /* set after HudBox_Draw: the corners rounded off; 0 square */
+    int32_t   checker, parity;      /* set after HudBox_Draw: HUDBOX_CHECKER's palette index, and the
+                                     * picture pixels' (x + y) & 1 it is drawn on */
     uint16_t *px;                   /* w * h: a palette index, 0xFFFF the background */
     int32_t   cap;
     uint64_t  ms;                   /* the last match frame that drew it; 0 off */
