@@ -101,8 +101,14 @@ typedef struct {
     uint8_t  replace;
     uint16_t sprite;            /* 0, or IMG_GOAL_TOP / IMG_GOAL_BOTTOM */
     int32_t  w, h;
-    uint8_t *idx;               /* the image as palette indices */
+    uint8_t *idx;               /* the image as palette indices (a sprite's; a pitch's until made sparse) */
     uint8_t *mask;              /* 1 where it shows */
+    /* A pitch's, sparse (make_sparse): only the cells it shows in, each a tile's indices and mask.
+     * The whole pitch twice was 1.2 MB a decal -- five of them and the PNG being read ran the
+     * original Xbox out of memory, and the decals were left out. */
+    int16_t *slot;              /* per cell: its tile in cidx / cmask, -1 none */
+    uint8_t *cidx, *cmask;      /* ncells tiles of TILE_BYTES */
+    int32_t  ncells;
 } Decal;
 enum { MAX_AT = 8 };
 
@@ -175,6 +181,9 @@ static void free_decals(void)
     for (int32_t i = 0; i < s_decals; i++) {
         free(s_decal[i].idx);
         free(s_decal[i].mask);
+        free(s_decal[i].slot);
+        free(s_decal[i].cidx);
+        free(s_decal[i].cmask);
     }
     memset(s_decal, 0, sizeof s_decal);
     s_decals = 0;
@@ -239,6 +248,68 @@ static void load_image(Decal *d, const char *dir, const char *rel, const uint8_t
                     path, far);
     }
     stbi_image_free(rgba);
+}
+
+/* A pitch decal's pixel at the pitch's (x, y): 1 where it shows, *e its index. */
+static int32_t decal_px(const Decal *d, int32_t x, int32_t y, uint8_t *e)
+{
+    if (d->slot) {
+        const int16_t k = d->slot[(y / TILE) * COLS + x / TILE];
+        if (k < 0)
+            return 0;
+        const size_t at = (size_t)k * TILE_BYTES + (size_t)(y % TILE) * TILE + (size_t)(x % TILE);
+        if (!d->cmask[at])
+            return 0;
+        *e = d->cidx[at];
+        return 1;
+    }
+    const size_t at = (size_t)y * PITCH_W + x;
+    if (!d->mask[at])
+        return 0;
+    *e = d->idx[at];
+    return 1;
+}
+
+/* A pitch decal kept as the cells it shows in (the whole pitch's twice given back). Left whole
+ * when there is no memory for it. */
+static void make_sparse(Decal *d)
+{
+    int32_t n = 0;
+    int16_t *slot = (int16_t *)malloc(sizeof(int16_t) * CELLS);
+    if (!slot)
+        return;
+    for (int32_t c = 0; c < CELLS; c++) {
+        const int32_t x0 = (c % COLS) * TILE, y0 = (c / COLS) * TILE;
+        int32_t any = 0;
+        for (int32_t y = 0; y < TILE && !any; y++)
+            for (int32_t x = 0; x < TILE && !any; x++)
+                any = d->mask[(size_t)(y0 + y) * PITCH_W + x0 + x];
+        slot[c] = any ? (int16_t)n++ : (int16_t)-1;
+    }
+    uint8_t *ci = (uint8_t *)malloc((size_t)(n ? n : 1) * TILE_BYTES);
+    uint8_t *cm = (uint8_t *)malloc((size_t)(n ? n : 1) * TILE_BYTES);
+    if (!ci || !cm) {
+        free(slot);
+        free(ci);
+        free(cm);
+        return;
+    }
+    for (int32_t c = 0; c < CELLS; c++) {
+        if (slot[c] < 0)
+            continue;
+        const int32_t x0 = (c % COLS) * TILE, y0 = (c / COLS) * TILE;
+        for (int32_t y = 0; y < TILE; y++) {
+            memcpy(ci + (size_t)slot[c] * TILE_BYTES + (size_t)y * TILE, d->idx + (size_t)(y0 + y) * PITCH_W + x0, TILE);
+            memcpy(cm + (size_t)slot[c] * TILE_BYTES + (size_t)y * TILE, d->mask + (size_t)(y0 + y) * PITCH_W + x0, TILE);
+        }
+    }
+    free(d->idx);
+    free(d->mask);
+    d->idx = d->mask = NULL;
+    d->slot = slot;
+    d->cidx = ci;
+    d->cmask = cm;
+    d->ncells = n;
 }
 
 static void read_mod(const char *slug, const char *dir, const uint8_t *pal)
@@ -358,6 +429,8 @@ static void read_mod(const char *slug, const char *dir, const uint8_t *pal)
                 free(d->mask);
                 continue;
             }
+            if (!d->sprite)
+                make_sparse(d);
             if (test_on())
                 fprintf(stderr, "[pitchdecals] %s: %s (%s%s, pitches 0x%02x, modes %d, setting %s, default %s)\n", slug, image,
                         d->sprite ? "sprite" : d->replace ? "the whole pitch" : "on the pitch",
@@ -588,8 +661,11 @@ static int32_t decal_at_bench(void)
             return 0;               /* (a whole pitch: its own grass where the bench was) */
         for (int32_t y = BENCH_OLD_Y; y < BENCH_OLD_Y + BENCH_H; y++)
             for (int32_t x = BENCH_X; x < BENCH_X + BENCH_W; x++)
-                if (d->mask[(size_t)y * PITCH_W + x])
+            {
+                uint8_t e;
+                if (decal_px(d, x, y, &e))
                     return 1;
+            }
     }
     return 0;
 }
@@ -678,7 +754,10 @@ static void work_out(void)
             int32_t any = d->replace;
             for (int32_t y = 0; y < TILE && !any; y++)
                 for (int32_t x = 0; x < TILE && !any; x++)
-                    any = d->mask[(size_t)(y0 + y) * PITCH_W + x0 + x];
+                {
+                    uint8_t e;
+                    any = decal_px(d, x0 + x, y0 + y, &e);
+                }
             s_cover[c] = (uint8_t)(any != 0);
         }
         s_on = 1;
@@ -713,9 +792,9 @@ static const uint8_t *cell_tile(int32_t cell, const uint8_t *engineTile)
                 continue;
             for (int32_t y = 0; y < TILE; y++)
                 for (int32_t x = 0; x < TILE; x++) {
-                    const size_t at = (size_t)(y0 + y) * PITCH_W + x0 + x;
-                    if (d->mask[at])
-                        t[y * TILE + x] = d->idx[at];
+                    uint8_t e;
+                    if (decal_px(d, x0 + x, y0 + y, &e))
+                        t[y * TILE + x] = e;
                 }
         }
         /* as the engine does with its own tiles (pitch.c dos_load_pitch): off the entries the
