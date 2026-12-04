@@ -1224,6 +1224,16 @@ void MatchViewEnter(void)
     s_viewSavedH = _screen_height;
     { extern int _dos_view_width; _screen_width = _dos_view_width; }
     { extern int _dos_view_height; _screen_height = _dos_view_height; }
+#ifdef SWOS_OGXBOX_BUILD
+    if (_gMatchView240) {   /* PIXEL PERFECT: the DOS view in the TV mode's own picture too (426x240 in
+                             * 720p), not the 272 lines of which the TV shows the middle 240 -- the
+                             * scoreboard at the top and the result's kits at the bottom were cut off.
+                             * The taller picture shows more pitch, as the widescreen DOS view does. */
+        extern int Ogx_View240Width(void), Ogx_View240Height(void);
+        _screen_width  = Ogx_View240Width();
+        _screen_height = Ogx_View240Height();
+    }
+#endif
     _sim_view_width  = DOS_VIEW_WIDTH;   /* pinned: the game is DOS at any width */
     _sim_view_height = DOS_VIEW_HEIGHT;
     if (_gGameplayStyle == GAMEPLAY_XBLA)
