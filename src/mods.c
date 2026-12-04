@@ -603,6 +603,12 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
     return n;
 }
 
+/* A SWOS.ini from before the scoreboard mod became display2020's names it in [mods]: 4, with 1 the
+ * scoreboard was on and 2 display2020 was; the display2020 mod's first start after that sets its
+ * SCOREBOARD (and, with only the scoreboard on before, the rest off) from it (mod_display2020.c). */
+static int32_t s_legacyBoard;
+int32_t Mods_LegacyScoreboard(void) { return s_legacyBoard; }
+
 static char s_season[MODS_ID_MAX];       /* Mods_SetSeason's: a folder in MODS_SEASONS_DIR */
 void Mods_SetSeason(const char *slug) { snprintf(s_season, sizeof s_season, "%s", slug ? slug : ""); }
 
@@ -666,8 +672,29 @@ void Mods_Init(const char *enabled, const char *disabled)
             fprintf(stderr, "[mods] season %s: left out -- no folder %s (the seasons come with the game)\n",
                     s_season, dir);
     }
+    {   /* The scoreboard mod is the display2020 mod's since 2026-12-04: a SWOS.ini from before that
+         * names it in [mods] says what was on (Mods_LegacyScoreboard). On before -- the old mod
+         * defaulted on where display2020 did (SWOS United) -- it keeps display2020 on. */
+        const int boardDef = slug_listed(PROJECT_DEFAULT_MODS, "display2020");
+        s_legacyBoard = 0;
+        if (in_list(enabled, "scoreboard") || in_list(disabled, "scoreboard")) {
+            int32_t dispDef = 0;
+            for (int32_t c = 0; c < s_canonCount; c++)
+                if (strcmp(s_canon[c].id, "display2020") == 0)
+                    dispDef = s_canon[c].byDefault;
+            const int board = in_list(enabled, "scoreboard") || (boardDef && !in_list(disabled, "scoreboard"));
+            const int disp = in_list(enabled, "display2020") || (dispDef && !in_list(disabled, "display2020"));
+            s_legacyBoard = 4 | (board ? 1 : 0) | (disp ? 2 : 0);
+            if (board && !disp && !known("display2020")) {
+                snprintf(dir, sizeof dir, "%s/%s", MODS_CANONICAL_DIR, "display2020");
+                load_one("display2020", dir, 1);
+            }
+        }
+    }
     for (const char *p = enabled; p && (p = next_id(p, id, sizeof id, &star)) != NULL;) {
         struct stat st;
+        if (strcmp(id, "scoreboard") == 0)
+            continue;                       /* (above) */
         if (known(id))
             continue;
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);

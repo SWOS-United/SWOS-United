@@ -26,10 +26,9 @@ extern const ModDef ModDef_retrotv;     /* src/mod_retrotv.c (SDL: the picture t
 extern const ModDef ModDef_paletteq;    /* src/mod_paletteq.c (SDL: the picture in an old machine's colours) */
 extern const ModDef ModDef_autoplay;    /* src/mod_autoplay.c (SDL: SWOS 2020's F1 AUTOPLAY) */
 extern const ModDef ModDef_balltrails;  /* src/mod_balltrails.c (SDL: SWOS 2020's ball trails) */
-extern const ModDef ModDef_scoreboard;  /* src/mod_scoreboard.c (SDL: SWOS 2020's new scoreboard) */
 extern const ModDef ModDef_netstats;    /* src/mod_netstats.c (SDL: SWOS 2020's network quality strip, F7) */
 extern const ModDef ModDef_pitchselect; /* src/mod_pitchselect.c (SDL: SWOS 2020's SELECT PITCH) */
-extern const ModDef ModDef_display2020; /* src/mod_display2020.c (SDL: SWOS 2020's result display; launcher options, agent B) */
+extern const ModDef ModDef_display2020; /* src/mod_display2020.c (SDL: SWOS 2020's HUD display -- the scoreboard too, src/mod_scoreboard.c; launcher options, agent B) */
 extern const ModDef ModDef_arcade;      /* src/mod_arcade.c (SDL: the arcade's game modes and their rules) */
 extern const ModDef ModDef_dosvideos;   /* src/mod_dosvideos.c (SDL: the PC game's career cutscenes) */
 
@@ -68,7 +67,6 @@ const ModDef *const g_builtinMods[] = {
     MOD_SDL(ModDef_paletteq)
     MOD_SDL(ModDef_autoplay)
     MOD_SDL(ModDef_balltrails)
-    MOD_SDL(ModDef_scoreboard)
     MOD_SDL(ModDef_netstats)
     MOD_SDL(ModDef_pitchselect)
     MOD_SDL(ModDef_display2020)

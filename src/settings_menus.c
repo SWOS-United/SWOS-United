@@ -1282,8 +1282,8 @@ static void loadpause_change(int32_t dir)
  * (launcher options, agent B; docs/RENDERING.md "DISPLAY OPTIONS") The SWOS United Launcher's look
  * options -- SWOS 2020's command-line flags -- in the game: the menus' opacity, the pixel filter,
  * the improved pitch palette ([video] in SWOS.ini, Platform_SetDisplayOptions:
- * at once), and the result display's and the scoreboard's settings, which are their mods'
- * ([mod.display2020], [mod.scoreboard]: OPTIONS -> MODS turns the mods on). All drawing only. */
+ * at once), and the HUD display's settings, which are its mod's ([mod.display2020]: OPTIONS ->
+ * MODS turns the mod on). All drawing only. */
 
 static void display_apply(void)
 {
@@ -1447,13 +1447,15 @@ static void mod_setting_change(const char *slug, const char *key, const char *fa
 }
 
 static const char *const k_bands[3] = { "smooth", "game", "off" };
-static const char *const k_corners[4] = { "top-left", "top-right", "bottom-left", "bottom-right" };
+static const char *const k_corners[5] = { "top-left", "top-right", "bottom-left", "bottom-right", "off" };
 static void reskits_show(char *o, int32_t c)  { mod_setting_show("display2020", "kits", "on", o, c); }
 static void reskits_change(int32_t d)         { mod_setting_change("display2020", "kits", "on", NULL, 0, d); }
 static void resband_show(char *o, int32_t c)  { mod_setting_show("display2020", "band", "smooth", o, c); }
 static void resband_change(int32_t d)         { mod_setting_change("display2020", "band", "smooth", k_bands, 3, d); }
-static void board_show(char *o, int32_t c)    { mod_setting_show("scoreboard", "corner", "top-left", o, c); }
-static void board_change(int32_t d)           { mod_setting_change("scoreboard", "corner", "top-left", k_corners, 4, d); }
+static void board_show(char *o, int32_t c)    { mod_setting_show("display2020", "scoreboard", "top-left", o, c); }
+static void board_change(int32_t d)           { mod_setting_change("display2020", "scoreboard", "top-left", k_corners, 5, d); }
+static void resstyle_show(char *o, int32_t c) { mod_setting_show("display2020", "style", "on", o, c); }
+static void resstyle_change(int32_t d)        { mod_setting_change("display2020", "style", "on", NULL, 0, d); }
 
 
 /* ===================================================================== RULES
@@ -1548,10 +1550,10 @@ static const Row k_displayRows[] = {
     { "MATCH GRAPHICS",     art_show,      art_change },
     { "PITCH PALETTE",      pitchpal_show, pitchpal_change },
     { "CROWD COLOURS",      crowd_show,    crowd_change },      /* (KIT COLOURS is RULES': which kits clash) */
-    { "GK/REF CLASH KITS",  clashkits_show, clashkits_change },
     { "SCOREBOARD",         board_show,    board_change },
-    { "RESULT BAND",        resband_show,  resband_change },
+    { "HUD BANDS",          resband_show,  resband_change },   /* (the scoreboard's, the result's, the statistics') */
     { "KITS ON THE RESULT", reskits_show,  reskits_change },
+    { "STYLE ON THE RESULT", resstyle_show, resstyle_change },
     { "MENU BUTTON LOOK",   look_show,     look_change },     /* (the buttons' shading; MENU BACKGROUND below) */
     { "MENU BUTTON ICONS",  icons_show,    icons_change },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
     { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off },
@@ -1569,6 +1571,7 @@ static const Row k_rulesRows[] = {
     { "SUBSTITUTES",             subs_show,     subs_change },
 #endif
     { "KIT COLOURS",             kitcols_show,  kitcols_change },   /* (which kits clash: online, both players') */
+    { "GK/REF CLASH KITS",       clashkits_show, clashkits_change }, /* (DISPLAY's till 2026-12-04: the HUD display's rows) */
 #if SWOS_TWEAK_FIXES
     { "LEAGUE CRASH FIXES",      lfix_show,     lfix_change },
 #endif

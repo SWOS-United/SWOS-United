@@ -202,6 +202,13 @@ static int32_t advert_on_training_ground(uint16_t image)
     return image >= 113 && image <= 136 && (_pitchNumberAndType >> 8) == 5;
 }
 
+int32_t ModHooks_GridDraw(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    int32_t out = 0;
+    EACH(gridDraw) out |= (*m_)->gridDraw(x, y, w, h);
+    return out;
+}
+
 int32_t ModHooks_SpriteDraw(const Sprite *sprite, const SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
     int32_t out = 0;
