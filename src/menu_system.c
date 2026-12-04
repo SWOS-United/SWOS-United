@@ -1813,6 +1813,9 @@ void DrawMenu(void)
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_Begin(int); Perf_Begin(2 /* PERF_MENU */); }
 #endif
+#ifdef SWOS_OGXBOX_BUILD
+    { extern void Perf_Mark(const char *label); Perf_Mark("menu: DrawMenu"); }
+#endif
     Menu *menu = (Menu *)_currentMenu;
     MenuEntry *entry;
     int16_t i, count;
@@ -2142,7 +2145,8 @@ void MenuInputInjectPoint(void)
 __attribute__((used, externally_visible, noinline))
 #ifdef SWOS_OGXBOX_BUILD
 extern volatile const char *g_ogxGameStage;     /* (where the game is: the watchdog's hang report) */
-#define OGX_STAGE(s) (g_ogxGameStage = (s))
+extern void Perf_Mark(const char *label);
+#define OGX_STAGE(s) (g_ogxGameStage = (s), Perf_Mark(s))   /* (and where the frame's time goes) */
 #else
 #define OGX_STAGE(s) ((void)0)
 #endif

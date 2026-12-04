@@ -24,10 +24,20 @@ extern int g_perfOn;
 void Perf_Init(void);
 void Perf_Begin(int step);
 void Perf_End(int step);
+/* Where a frame's time goes, all of it (the original Xbox: always on): each mark closes the span
+ * since the one before, booked to that one's label (a string that lives for good, with an optional
+ * second part: a mod's slug and its hook). Perf_MarkFrame once a frame: every 250 the labels that
+ * took 0.1 ms or more a frame, the most first, "[perf] frame ...". Main thread only. */
+void Perf_Mark(const char *label);
+void Perf_Mark2(const char *label, const char *part);
+void Perf_MarkFrame(void);
 #else
 #define Perf_Init()      ((void)0)
 #define Perf_Begin(s)    ((void)0)
 #define Perf_End(s)      ((void)0)
+#define Perf_Mark(l)     ((void)0)
+#define Perf_Mark2(l, p) ((void)0)
+#define Perf_MarkFrame() ((void)0)
 #endif
 
 #endif

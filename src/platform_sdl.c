@@ -929,7 +929,7 @@ void Platform_ResumeTimerThread(void)
 #ifdef SWOS_OGXBOX_BUILD
 extern volatile const char *g_ogxGameStage, *g_ogxTimerStage;   /* (the watchdog's report: platform_ogxbox.c) */
 #define OGX_TSTAGE(s) (g_ogxTimerStage = (s))
-#define OGX_GSTAGE(s) (g_ogxGameStage = (s))
+#define OGX_GSTAGE(s) (g_ogxGameStage = (s), Perf_Mark(s))
 #else
 #define OGX_TSTAGE(s) ((void)0)
 #define OGX_GSTAGE(s) ((void)0)
@@ -3612,6 +3612,9 @@ static void draw_overlays(void)
      * CRT effects so the grille and the glass sit on top of it too. */
     if (!s_cut_on)
         ModHooks_FrameDrawn();
+#ifdef SWOS_OGXBOX_BUILD
+    Perf_Mark("present: CRT, chat, FPS, the lobby's and CREDITS' overlays");
+#endif
     /* CRT effects go on LAST, over the finished frame and its HUD, so the
      * grille and the glass edge sit on the picture rather than under it. */
     CrtEffects_Apply();
@@ -4529,11 +4532,14 @@ static void render_frame_ogx(void)
     s_rf_start = (uint32_t)rf_start;    /* (smooth motion's thread: the game presenting) */
     s_rf_busy = 1;
     Perf_Begin(PERF_PRESENT);
+    Perf_Mark("present: palette, fade");
     refresh_palette_from_copper();
     menu_fade_over_backdrop();
 
     int fbpx = 0;
+    Perf_Mark("present: the frame to 32 bits (ogx_frame_target)");
     uint32_t *fb = ogx_frame_target(&fbpx);
+    Perf_Mark("present: the HUD layer, smooth motion's setup");
     if (!fb) {
         Perf_End(PERF_PRESENT);
         s_rf_busy = 0;
@@ -4658,6 +4664,7 @@ static void render_frame_ogx(void)
     if (s_smooth_live && !s_smooth_thread)
         s_smooth_thread = SDL_CreateThread(ogx_smooth_thread_fn, "smooth", NULL);
     /* (no SDL_RenderClear and no copy of the frame: it is in place already) */
+    Perf_Mark("present: the overlays (draw_overlays)");
     Gfx_BeginFrame();
     s_directFrame = fb;
     s_directPitch = fbpx;
@@ -4714,6 +4721,7 @@ static void render_frame_ogx(void)
     s_directFrame = NULL;
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
+    Perf_Mark("present: SDL's flush, the pad pointer");
     SDL_RenderFlush(s_renderer);        /* (the frame finished before it is published: the thread's
                                          *  copy and the presenter's serial then a moment apart) */
     ogx_draw_pad_pointer(fb, fbpx);     /* (over everything: the menus' pad pointer) */
@@ -4811,7 +4819,9 @@ static void render_frame_ogx(void)
         s_snapi = ni;
         Ogx_PresentDefer(defer);
         { extern void FpsOverlay_External(int on); FpsOverlay_External(defer); }  /* (its thread counts) */
+        Perf_Mark("present: to the GPU (SDL_RenderPresent)");
         SDL_RenderPresent(s_renderer);
+        Perf_Mark("present: after the GPU's present");
         Ogx_PresentDefer(0);
     }
     {
@@ -5254,6 +5264,7 @@ static int frame_is_late(void)
 int Platform_Present(void)
 {
 #ifdef SWOS_OGXBOX_BUILD
+    Perf_Mark("present: Platform_Present");
     {   /* (smooth motion: this frame's time -- its start, the pacing's deadline it waited for: the
          *  frames' moments a frame apart, not shifted by how long each took to make) */
         const Uint64 now = SDL_GetPerformanceCounter();
@@ -5384,7 +5395,10 @@ int Platform_Present(void)
     }
 #ifdef SWOS_OGXBOX_BUILD
     if (ogx_vblank_paced()) {
+        Perf_Mark("present: waiting for the TV's refresh");
         ogx_wait_vblank();
+        Perf_Mark("game: after the present");
+        Perf_MarkFrame();
         s_next_frame_perf = SDL_GetPerformanceCounter();
         pump_events_any_thread();
         return _quitToDos ? 1 : 0;
@@ -5393,6 +5407,9 @@ int Platform_Present(void)
 
     /* Read the frame rate live so an in-game DOS-gameplay toggle — or a loaded
      * replay's own recorded framerate — re-paces each frame. */
+#ifdef SWOS_OGXBOX_BUILD
+    Perf_Mark("present: the timer's wait");
+#endif
     k_frame_secs = 1.0 / (double)Platform_ActivePacingFps();
     s_next_frame_perf += (Uint64)((double)s_perf_freq * k_frame_secs);
     Uint64 now = SDL_GetPerformanceCounter();
@@ -5438,6 +5455,10 @@ int Platform_Present(void)
      * after its VBlank wait, so a frame sees the stick as it is then (ReportBot 0051:
      * ~40 ms more than a plain SDL game, by a 240 fps camera). Pumped again here, the
      * frame about to run reads what was pressed up to now. */
+#ifdef SWOS_OGXBOX_BUILD
+    Perf_Mark("game: after the present");
+    Perf_MarkFrame();
+#endif
     pump_events_any_thread();
     return _quitToDos ? 1 : 0;
 }

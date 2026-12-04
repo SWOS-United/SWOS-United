@@ -85,6 +85,7 @@ void InputLatency_Report(const char *style, int fps)
     memset(&s_lat, 0, sizeof s_lat);
 }
 
+static SDL_threadID s_markThread;
 static const char *const k_names[PERF_STEPS] = { "game frame", "netplay frame", "menu draw", "present" };
 static struct { Uint64 t0, sum, max; int n; } s_step[PERF_STEPS];
 static double s_toMs;
@@ -96,6 +97,7 @@ void Perf_Init(void)
     g_perfOn = 1;                   /* (no environment on the Xbox, and its speed is the question) */
 #endif
     s_toMs = 1000.0 / (double)SDL_GetPerformanceFrequency();
+    s_markThread = SDL_ThreadID();
     if (g_perfOn)
         fprintf(stderr, "[perf] on: each step's average and longest, every 250 of it\n");
 }
@@ -132,5 +134,95 @@ void Perf_End(int step)
         s_step[step].n = 0;
     }
 }
+
+
+/* ---- the frame's marks ---- */
+enum { MARKS = 96 };
+static struct { const char *label, *part; Uint64 sum, max; } s_mark[MARKS];
+static int s_marks, s_markFrames;
+static const char *s_curLabel = "(before the first mark)", *s_curPart;
+static Uint64 s_markT;
+
+static void mark_close(Uint64 now)
+{
+    int i;
+    if (!s_markT) {
+        s_markT = now;
+        return;
+    }
+    for (i = 0; i < s_marks; i++)
+        if (s_mark[i].label == s_curLabel && s_mark[i].part == s_curPart)
+            break;
+    if (i == s_marks) {
+        if (s_marks >= MARKS)
+            return;
+        s_mark[i].label = s_curLabel;
+        s_mark[i].part = s_curPart;
+        s_mark[i].sum = s_mark[i].max = 0;
+        s_marks++;
+    }
+    {
+        const Uint64 d = now - s_markT;
+        s_mark[i].sum += d;
+        if (d > s_mark[i].max)
+            s_mark[i].max = d;
+    }
+}
+
+void Perf_Mark2(const char *label, const char *part)
+{
+    if (!g_perfOn || SDL_ThreadID() != s_markThread)
+        return;
+    {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        mark_close(now);
+        s_markT = now;
+        s_curLabel = label;
+        s_curPart = part;
+    }
+}
+
+void Perf_Mark(const char *label) { Perf_Mark2(label, NULL); }
+
+void Perf_MarkFrame(void)
+{
+    if (!g_perfOn || SDL_ThreadID() != s_markThread || ++s_markFrames < 250)
+        return;
+    {
+        Uint64 total = 0;
+        char line[1024];
+        int len, used[MARKS] = { 0 };
+        for (int i = 0; i < s_marks; i++)
+            total += s_mark[i].sum;
+        len = snprintf(line, sizeof line, "[perf] frame %ld us (%d frames):",
+                       (long)((double)total * s_toMs * 1000.0 / s_markFrames), s_markFrames);
+        for (;;) {      /* the most first */
+            int best = -1;
+            for (int i = 0; i < s_marks; i++)
+                if (!used[i] && (best < 0 || s_mark[i].sum > s_mark[best].sum))
+                    best = i;
+            if (best < 0)
+                break;
+            used[best] = 1;
+            {
+                const long us = (long)((double)s_mark[best].sum * s_toMs * 1000.0 / s_markFrames);
+                const long mx = (long)((double)s_mark[best].max * s_toMs * 1000.0);
+                if (us < 100)
+                    break;
+                if (len > (int)sizeof line - 160) {
+                    fprintf(stderr, "%s\n", line);
+                    len = snprintf(line, sizeof line, "[perf]   ...");
+                }
+                len += snprintf(line + len, sizeof line - (size_t)len, " %s%s%s %ld (max %ld);",
+                                s_mark[best].label, s_mark[best].part ? " " : "",
+                                s_mark[best].part ? s_mark[best].part : "", us, mx);
+            }
+        }
+        fprintf(stderr, "%s\n", line);
+        s_marks = 0;
+        s_markFrames = 0;
+    }
+}
+
 
 #endif /* SWOS_SDL_BUILD */
