@@ -1363,18 +1363,8 @@ KeepStatisticsOnScreen(void)
         /* nullsub_10 — no-op */
         PlayEnqueuedSamples();
         /* nullsub_5, nullsub_4 — no-ops */
-#ifdef SWOS_SDL_BUILD
-        {   /* (smooth motion: where the frame drew them, over its figures -- into the frame they
-             *  were under the figures, and the band, kept for that layer, missed them) */
-            extern uintptr_t Platform_OverLayerBegin(void);
-            extern void Platform_OverLayerEnd(uintptr_t frame);
-            const uintptr_t over = Platform_OverLayerBegin();
-            UpdateAndDrawStatistics();
-            Platform_OverLayerEnd(over);
-        }
-#else
-        UpdateAndDrawStatistics();
-#endif
+        UpdateAndDrawStatistics();      /* (with the statistics up only their keys: drawn once,
+                                         *  by the frame that opened them) */
         /* With input a frame at a time (_gFrameStepInput) nothing can close the overlay
          * before the next frame: one pass, and GameLoop_Frame ends the frame. Every
          * recording that opens it closes it on the first pass or before the loop (zkz-12065730

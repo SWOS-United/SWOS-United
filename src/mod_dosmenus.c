@@ -242,18 +242,28 @@ static void frame_drawn(void)
     extern uint32_t *Platform_DirectFrame(int *pitch_px);
     int dpitch = 0;
     uint32_t *direct = hud ? NULL : Platform_DirectFrame(&dpitch);
+    /* (the HUD layer shown with its alpha -- the Xbox's, smooth motion: SDL's drawing goes there
+     *  see-through, the figures under it showed through the buttons -- written opaque, itself) */
+    extern uint32_t *Platform_OverlayLayer(int *pitch_px);
+    extern void Platform_LayerRect(int x, int y, int w, int h);
+    int lpitch = 0;
+    uint32_t *onLayer = hud ? Platform_OverlayLayer(&lpitch) : NULL;
+    if (onLayer) {
+        direct = onLayer;
+        dpitch = lpitch;
+    }
     extern SDL_Color Platform_MenuFadeTint(void);
     const SDL_Color tint = Platform_MenuFadeTint();
     if (!direct && !ensure_layer(_screen_width, _screen_height))
         return;
-    if (direct && s_dirty.w) {          /* (the layer's last picture is not drawn any more) */
+    if (direct && !onLayer && s_dirty.w) {          /* (the layer's last picture is not drawn any more) */
         for (int32_t y = s_dirty.y; y < s_dirty.y + s_dirty.h; y++)
             memset(s_layer + (size_t)y * s_lw + s_dirty.x, 0, (size_t)s_dirty.w * 4);
         Gfx_UpdateTextureRect(s_tex, &s_dirty, s_layer, s_lw * 4);
         s_dirty.w = 0;
     }
     const int32_t lw = direct ? _screen_width : s_lw, lh = direct ? _screen_height : s_lh;
-    if (direct) {
+    if (direct && !onLayer) {
         /* The original Xbox, into the frame itself: the same colours as the loop below, with what
          * is the same across a box or a frame worked out once -- the map's column for each x, the
          * shade's row for each y, whether the menu is see-through or faded at all. Per pixel that
@@ -351,6 +361,14 @@ static void frame_drawn(void)
                     g  = (g  * (uint32_t)a + ((under >> 8) & 255)  * (uint32_t)(255 - a) + 127) / 255;
                     bl = (bl * (uint32_t)a + (under & 255)         * (uint32_t)(255 - a) + 127) / 255;
                 }
+                if (onLayer) {
+                    direct[(size_t)y * dpitch + x] = 0xFF000000u | (r << 16) | (g << 8) | bl;
+                    if (x < bx0) bx0 = x;
+                    if (x >= bx1) bx1 = x + 1;
+                    if (y < by0) by0 = y;
+                    if (y >= by1) by1 = y + 1;
+                    continue;
+                }
                 if (direct) {           /* (as SDL drew the layer: the fade's tint, its alpha over the frame) */
                     uint32_t *o = direct + (size_t)y * dpitch + x;
                     r = r * tint.r / 255u;
@@ -374,6 +392,8 @@ static void frame_drawn(void)
             }
         }
     }
+    if (onLayer && bx1 > bx0)
+        Platform_LayerRect(bx0, by0, bx1 - bx0, by1 - by0);
     if (direct)
         return;
     {   /* what the texture must take: this frame's part and the last one's (now cleared) */
