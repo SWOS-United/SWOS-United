@@ -587,8 +587,12 @@ extern int32_t _sim_draw_width;
  * that much too low, half of what it shows off the picture (a tester, 2026-12-03). */
 #ifdef SWOS_SDL_BUILD
 extern int _gView240On;
+#ifdef SWOS_OGXBOX_BUILD     /* (the Xbox: the XBLA style's 256 simulated lines in the DOS view's 240 too) */
+#define RENDER_EXTRA_Y        ((int16_t)(_screen_height != _sim_view_height ? _screen_height - _sim_view_height : 0))
+#else
 #define RENDER_EXTRA_Y        ((int16_t)(_screen_height > _sim_view_height || _gView240On ? \
                                          _screen_height - _sim_view_height : 0))
+#endif
 #else
 #define RENDER_EXTRA_Y        0
 #endif
