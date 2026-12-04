@@ -4568,6 +4568,7 @@ static void render_frame_ogx(void)
       extern int Arcade_RenderFullScreen(uint32_t *, int, int, int);
       if (_gArcadeMode)
           arcade_full = Arcade_RenderFullScreen(fb, fbpx, _screen_width, _screen_height); }
+    Perf_Mark("present: the frame's 8 bits to 32 (chunky_to_rgba)");
     if (!arcade_full) {
         chunky_to_rgba(fb, fbpx);
         { extern int _gArcadeMode;
@@ -4583,6 +4584,7 @@ static void render_frame_ogx(void)
         static int told;
         static OgxFig figs[kAtlasSprites];
         float sx = 0.0f, sy = 0.0f;
+        Perf_Mark("present: the HUD layer / ogx_hud_over");
         ogx_smooth_stats(1);
         if (hud) {
             ogx_hud_layer(hud, fbpx, slot, figs_gpu && over_drawn);
@@ -4721,9 +4723,10 @@ static void render_frame_ogx(void)
     s_directFrame = NULL;
     Gfx_EndFrame();
     Perf_End(PERF_PRESENT);
-    Perf_Mark("present: SDL's flush, the pad pointer");
+    Perf_Mark("present: SDL's flush (its queued drawing)");
     SDL_RenderFlush(s_renderer);        /* (the frame finished before it is published: the thread's
                                          *  copy and the presenter's serial then a moment apart) */
+    Perf_Mark("present: the pad pointer, the frame for smooth motion's thread");
     ogx_draw_pad_pointer(fb, fbpx);     /* (over everything: the menus' pad pointer) */
     {   /* (smooth motion: this frame for its thread -- it draws every refresh from it; published
          *  before the frame is handed over, with the presenter's serial it will have) */
