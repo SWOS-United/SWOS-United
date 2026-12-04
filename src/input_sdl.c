@@ -498,17 +498,48 @@ static int dev_open(int d) { return s_dev_gc[d] || s_dev_raw[d]; }
  * moves the pointer in the menus and not the selection (the d-pad still does). */
 enum { kAnalogMin = 5000, kAnalogMax = 27000, kAnalogReads = 4 };
 static uint8_t s_dev_analog[INPUTSDL_MAX_DEVICES];      /* reads between middle and end, up to kAnalogReads */
+/* Each stick's rest (left x, y, right x, y), taken at its first report: a worn stick rests off its
+ * middle (one at 4760, -8347) -- that is its middle here, so resting it neither moves the pointer nor
+ * makes it "analog". Until the pad has reported (all four at 0, as before its first report) 0. */
+static Sint16  s_dev_rest[INPUTSDL_MAX_DEVICES][4];
+static uint8_t s_dev_rest_set[INPUTSDL_MAX_DEVICES];
+
+static void stick_rest(int d, SDL_GameController *pad)
+{
+    if (s_dev_rest_set[d])
+        return;
+    const Sint16 v[4] = { SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX),
+                          SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY),
+                          SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX),
+                          SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY) };
+    if (!v[0] && !v[1] && !v[2] && !v[3])
+        return;
+    memcpy(s_dev_rest[d], v, sizeof v);
+    s_dev_rest_set[d] = 1;
+    fprintf(stderr, "[input] device %d: the sticks rest at %d %d / %d %d\n", d, v[0], v[1], v[2], v[3]);
+}
+
+/* An axis less its rest, kept in range. */
+static int from_rest(Sint16 v, Sint16 rest)
+{
+    const int r = (int)v - rest;
+    return r < -32768 ? -32768 : r > 32767 ? 32767 : r;
+}
 static Uint32  s_menu_pointer_at;                       /* the last menu frame that reads the pointer */
 
-static int axis_between(Sint16 v)
+static int axis_between(int v)
 {
-    const int a = v < 0 ? -(int)v : v;
+    const int a = v < 0 ? -v : v;
     return a >= kAnalogMin && a <= kAnalogMax;
 }
 
-static void note_analog(int d, Sint16 ax, Sint16 ay)
+static void note_analog(int d, SDL_GameController *pad, Sint16 ax, Sint16 ay)
 {
-    if (s_dev_analog[d] < kAnalogReads && (axis_between(ax) || axis_between(ay)) &&
+    stick_rest(d, pad);
+    if (!s_dev_rest_set[d])
+        return;                         /* (not reported yet: nothing to measure from) */
+    if (s_dev_analog[d] < kAnalogReads &&
+        (axis_between(from_rest(ax, s_dev_rest[d][0])) || axis_between(from_rest(ay, s_dev_rest[d][1]))) &&
         ++s_dev_analog[d] == kAnalogReads)
         fprintf(stderr, "[input] device %d: the left stick is analog -- the menus' pointer\n", d);
 }
@@ -532,12 +563,15 @@ int InputSDL_MenuPadAxes(int slot, int *lx, int *ly, int *rx, int *ry, int *lt, 
     *lx = *ly = *rx = *ry = *lt = *rt = 0;
     if (!pad)
         return 0;
+    stick_rest(d, pad);
+    if (!s_dev_rest_set[d])
+        return 1;                       /* (the sticks not reported yet: still) */
     if (dev_left_analog(d)) {
-        *lx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
-        *ly = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+        *lx = from_rest(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), s_dev_rest[d][0]);
+        *ly = from_rest(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY), s_dev_rest[d][1]);
     }
-    *rx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX);
-    *ry = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY);
+    *rx = from_rest(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX), s_dev_rest[d][2]);
+    *ry = from_rest(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY), s_dev_rest[d][3]);
     *lt = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
     *rt = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
     if (*lt < 0) *lt = 0;
@@ -1450,6 +1484,9 @@ static int pad_open_into_first_empty(int joystick_index)
                     static int announced;
                     s_dev_gc[i] = p;
                     s_dev_id[i] = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(p));
+#ifdef SWOS_OGXBOX_BUILD
+                    s_dev_rest_set[i] = s_dev_analog[i] = 0;    /* (a pad plugged in: its rest and its stick anew) */
+#endif
                     /* Print the in-match button map once. On a console there
                      * is no manual to check and no keyboard to fall back on,
                      * so the log is where you find out what the pad does. */
@@ -2108,7 +2145,7 @@ static void read_device_state(int d,
         /* Original Xbox: a d-pad press is what the player means -- a worn stick resting
          * off centre must not add its direction to it. An analog left stick in a menu moves
          * the pointer instead (InputSDL_MenuPadAxes). */
-        note_analog(d, ax, ay);
+        note_analog(d, pad, ax, ay);
         if (!(SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP) ||
               SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN) ||
               SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT) ||

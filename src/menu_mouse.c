@@ -296,7 +296,7 @@ static int pad_pointer(int *x, int *y, int *lt, int *rt)
     if (s_padY > _screen_height - 1) s_padY = (float)(_screen_height - 1);
     *x = (int)s_padX;
     *y = (int)s_padY;
-    if (*x != ox || *y != oy) {
+    if ((vx != 0.0f || vy != 0.0f) && (*x != ox || *y != oy)) {    /* (a stick moved it: not the edge, a new size) */
         s_padMovedAt = now ? now : 1;
         return 1;
     }
