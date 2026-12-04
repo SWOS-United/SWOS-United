@@ -698,7 +698,9 @@ static void play(int32_t i)
         /* The friendly's PLAY MATCH screen first, its EDIT TACTICS, formation and line-up: SWOS 2020
          * shows it each time but a QUICK RETRY (runScenario: g_SkipPlayMatchMenu 1 for g_RetryExit 1;
          * the first play and CHANGE TACTICS, 2, leave it 0) */
-        setup.playMatchScreen = (uint8_t)(s_retry != 1 && !s_test);
+        /* PLAY, TEST and RETRY go straight to the pitch, as SWOS 2020's scenarios do; only CHANGE
+         * TACTICS (the result's) opens the PLAY MATCH screen, which the player asked for. */
+        setup.playMatchScreen = (uint8_t)(s_retry == 2 && !s_test);
         setup.kitSet = c->kitSet;           /* (the editor's UNIFORMS) */
         memcpy(setup.kit, c->kit, sizeof setup.kit);
         for (int32_t t = 0; t < 2; t++) {
