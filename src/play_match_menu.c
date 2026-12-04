@@ -404,6 +404,13 @@ static void showOrHidePlayMatchButton(void) {
             {
                 uint32_t apR2 = GetNumberOfAvailablePlayers((uint8_t *)team, _playMatchExcludeFlags, 11);
                 uint16_t disabled3 = (uint16_t)(apR2 >> 16);
+                {
+                    /* SWOS 2020's ShowOrHidePlayMatchButton_200: a challenge plays with men sent
+                     * off or injured in the eleven -- PLAY MATCH stays (mod_match.c) */
+                    extern int32_t ModMatch_IsChallenge(void);
+                    if (ModMatch_IsChallenge())
+                        disabled3 = 0;
+                }
                 if (disabled3 != 0) goto showPlayBtnPath;
                 goto canPlay;
             }

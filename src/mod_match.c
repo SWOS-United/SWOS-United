@@ -71,6 +71,8 @@ static struct {
     ModMatchSetup setup;
     char          name[32];
     uint8_t       ended;                /* ModApi_EndMatch / FinalWhistle */
+    uint8_t       escaped;              /* ESC ended it (game_loop.c: ModMatch_Escaped) */
+    uint8_t       escChoice;            /* a challenge's ESC box (esc_confirm.c: ModMatch_SetEscChoice) */
     uint8_t       whistled;             /* ModApi_FinalWhistle (once) */
     uint8_t       shootoutDone;
     uint8_t       extraTime;            /* extra time has started (MODEVENT_EXTRA_TIME) */
@@ -250,6 +252,8 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
         result->winner = (int8_t)(d > 0 ? 0 : d < 0 ? 1 : -1);
         result->quit = (uint8_t)(_quitToDos || _gameCanceled);
         result->endedByMod = s_mm.ended;
+        result->escaped = s_mm.escaped;
+        result->escChoice = s_mm.escChoice;
         result->modMatch = 1;
         result->minute = clock_minute();
         result->frames = s_frames;
@@ -715,14 +719,14 @@ void ModMatch_TieRules(void)
 {
     if (!s_mm.active)
         return;
-#ifdef SWOS_SDL_BUILD
-    /* The kits a setup names (SWOS 2020's challenge UNIFORMS), as the UNIFORM screen's choice: a side
-     * that chose on the PLAY MATCH screen keeps its own. This runs just before the sides are dressed. */
-    for (int32_t t = 0; t < 2; t++)
     if (s_lateSubs) {                       /* (a challenge's, after its PLAY MATCH screen) */
         _minSubstitutes = s_mm.setup.subsMin;
         _maxSubstitutes = s_mm.setup.subsMax;
     }
+#ifdef SWOS_SDL_BUILD
+    /* The kits a setup names (SWOS 2020's challenge UNIFORMS), as the UNIFORM screen's choice: a side
+     * that chose on the PLAY MATCH screen keeps its own. This runs just before the sides are dressed. */
+    for (int32_t t = 0; t < 2; t++)
         if (s_mm.setup.kitSet >> t & 1) {
             KitLook look;
             look.type = s_mm.setup.kit[t][0] & 3;
@@ -856,10 +860,13 @@ void ModMatch_PlayersEntered(void)
     }
 }
 
-int32_t ModMatch_NoInjuries(void) { return s_mm.active && s_mm.setup.noInjuries; }
+/* ESC ends the match being played (game_loop.c): a mod's match says so in its result. */
+void ModMatch_Escaped(void) { if (s_mm.active) s_mm.escaped = 1; }
+void ModMatch_SetEscChoice(int32_t choice) { if (s_mm.active) s_mm.escChoice = (uint8_t)choice; }
 
-/* kickOffAlways (H1): the team number (1, 2) that takes every kick-off, 0 the game's own. Asked by
- * PrepareForInitialKick (each period) and the restart after a goal (game_timers.c). */
+/* A challenge's match (the challenges mod's) is being set up or played. */
+int32_t ModMatch_IsChallenge(void) { return s_mm.active && !strcmp(s_mm.slug, "challenges"); }
+
 /* SWOS 2020's OnSwapPlayerEx: a challenge whose player's team starts with men sent off or injured
  * allows no swaps on the PLAY MATCH screen. */
 int32_t ModMatch_NoSwaps(void)
@@ -878,6 +885,10 @@ int32_t ModMatch_NoSwaps(void)
     return 0;
 }
 
+int32_t ModMatch_NoInjuries(void) { return s_mm.active && s_mm.setup.noInjuries; }
+
+/* kickOffAlways (H1): the team number (1, 2) that takes every kick-off, 0 the game's own. Asked by
+ * PrepareForInitialKick (each period) and the restart after a goal (game_timers.c). */
 int16_t ModMatch_KickOffTeam(void)
 {
     if (!s_mm.active || !s_mm.setup.kickOffAlways || (s_mm.setup.kickOff != 0 && s_mm.setup.kickOff != 1))
@@ -1544,6 +1555,8 @@ void ModMatch_Ended(void)
     r.winner = (int8_t)(d > 0 ? 0 : d < 0 ? 1 : -1);
     r.quit = (uint8_t)(_quitToDos || _gameCanceled);
     r.endedByMod = s_mm.ended;
+    r.escaped = s_mm.escaped;
+    r.escChoice = s_mm.escChoice;
     r.modMatch = (uint8_t)s_mm.active;
     r.minute = clock_minute();
     r.frames = s_frames;

@@ -1,0 +1,109 @@
+{
+ "name": "challengeRetry",
+ "comment": "After a challenge's match left by ESC: QUICK RETRY, CHANGE TACTICS or EXIT (SWOS 2020's retryExitEx.mnu). Handlers challenges.<name> (src/mod_challenges.c).",
+ "menu_flags": {
+  "dos_redraw": true
+ },
+ "defaultEntry": 0,
+ "items": [
+  {
+   "kind": "entry",
+   "name": "retry",
+   "coords": {
+    "x": 85,
+    "y": 40,
+    "w": 150,
+    "h": 20
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x10",
+     "literal": "QUICK RETRY"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": 1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "challenges.retryAgain"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tactics",
+   "coords": {
+    "x": 85,
+    "y": 82,
+    "w": 150,
+    "h": 20
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x10",
+     "literal": "CHANGE TACTICS"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": 0,
+     "down": 2
+    },
+    {
+     "op": "onselect_fire",
+     "func": "challenges.retryTactics"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "exit",
+   "coords": {
+    "x": 85,
+    "y": 126,
+    "w": 150,
+    "h": 20
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x10",
+     "literal": "EXIT"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 4
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": 1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "challenges.retryExit"
+    }
+   ]
+  }
+ ]
+}
