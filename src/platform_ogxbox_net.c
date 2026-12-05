@@ -125,3 +125,40 @@ int64_t mbedtls_ms_time(void)
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 #endif
+
+#ifdef SWOS_OGXBOX_BUILD
+/* sendto/sendmsg (include/ogx_net.h): the pieces copied into one buffer of a ring, then sent
+ * from it as one. One buffer, as nxdk's network driver takes at most four pieces a frame (lwIP's
+ * headers being one); a ring, as lwIP lends the card the memory instead of copying it, and the
+ * card reads it after the call has returned -- a buffer is used again only 64 datagrams later,
+ * long after it has gone out. A stream socket (TCP) copies of its own: straight through. */
+enum { kTxSlots = 64, kTxSlot = 2048 };
+static uint8_t s_tx[kTxSlots][kTxSlot];
+static volatile LONG s_txNext;
+
+ssize_t OgxNet_SendTo(int s, const struct iovec *iov, int iovcnt, int f, const struct sockaddr *a, socklen_t l)
+{
+    int type = 0;
+    socklen_t tl = sizeof type;
+    size_t total = 0;
+    for (int i = 0; i < iovcnt; i++)
+        total += iov[i].iov_len;
+    if (lwip_getsockopt(s, SOL_SOCKET, SO_TYPE, &type, &tl) != 0 || type != SOCK_DGRAM ||
+        total > kTxSlot) {
+        struct msghdr m;
+        memset(&m, 0, sizeof m);
+        m.msg_name = (void *)a;
+        m.msg_namelen = l;
+        m.msg_iov = (struct iovec *)iov;
+        m.msg_iovlen = iovcnt;
+        return lwip_sendmsg(s, &m, f);
+    }
+    uint8_t *buf = s_tx[(InterlockedIncrement(&s_txNext) - 1) % kTxSlots];
+    size_t at = 0;
+    for (int i = 0; i < iovcnt; i++) {
+        memcpy(buf + at, iov[i].iov_base, iov[i].iov_len);
+        at += iov[i].iov_len;
+    }
+    return lwip_sendto(s, buf, total, f, a, l);
+}
+#endif

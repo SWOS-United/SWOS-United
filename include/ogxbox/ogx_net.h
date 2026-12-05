@@ -56,8 +56,23 @@ static inline ssize_t recv(int s, void *m, size_t n, int f)                     
 static inline ssize_t recvfrom(int s, void *m, size_t n, int f, struct sockaddr *a, socklen_t *l) { return lwip_recvfrom(s, m, n, f & ~MSG_NOSIGNAL, a, l); }
 static inline ssize_t recvmsg(int s, struct msghdr *m, int f)                      { return lwip_recvmsg(s, m, f & ~MSG_NOSIGNAL); }
 static inline ssize_t send(int s, const void *d, size_t n, int f)                  { return lwip_send(s, d, n, f & ~MSG_NOSIGNAL); }
-static inline ssize_t sendto(int s, const void *d, size_t n, int f, const struct sockaddr *a, socklen_t l) { return lwip_sendto(s, d, n, f & ~MSG_NOSIGNAL, a, l); }
-static inline ssize_t sendmsg(int s, const struct msghdr *m, int f)                { return lwip_sendmsg(s, m, f & ~MSG_NOSIGNAL); }
+/* A datagram goes out from one buffer of our own (src/platform_ogxbox_net.c OgxNet_SendTo): lwIP
+ * hands the network card the caller's memory without a copy, piece by piece -- and nxdk's
+ * driver takes at most four pieces a frame, dropping the rest without a word. ENet's datagrams
+ * (a header, then a command and its data per message) have more: the log-in never left. */
+ssize_t OgxNet_SendTo(int s, const struct iovec *iov, int iovcnt, int f, const struct sockaddr *a, socklen_t l);
+static inline ssize_t sendto(int s, const void *d, size_t n, int f, const struct sockaddr *a, socklen_t l)
+{
+    struct iovec v;
+    v.iov_base = (void *)d;
+    v.iov_len = n;
+    return OgxNet_SendTo(s, &v, 1, f & ~MSG_NOSIGNAL, a, l);
+}
+static inline ssize_t sendmsg(int s, const struct msghdr *m, int f)
+{
+    return OgxNet_SendTo(s, m->msg_iov, (int)m->msg_iovlen, f & ~MSG_NOSIGNAL,
+                         (const struct sockaddr *)m->msg_name, m->msg_namelen);
+}
 static inline int socket(int d, int t, int p)                                      { return lwip_socket(d, t, p); }
 static inline int select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *t) { return lwip_select(n, r, w, e, t); }
 static inline int poll(struct pollfd *f, nfds_t n, int t)                          { return lwip_poll(f, n, t); }

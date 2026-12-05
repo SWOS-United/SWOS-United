@@ -835,6 +835,12 @@ static void handle_packet(const char *data, size_t len)
         s_mm.removed = 1;
         return;
     }
+    /* What the server says before it lets us in (or why it does not: a name in use) goes
+     * to the log. */
+    if (s_mm.state != MM_CONNECTED && (body = match_header(data, len, H_INFO, &blen)) != NULL) {
+        fprintf(stderr, "[mm] the server: %.*s\n", (int)(blen < 300 ? blen : 300), body);
+        return;
+    }
     /* INFO:, USERMESSAGE:, READY:, VERSION: and anything we do not know are
      * ignored rather than treated as an error -- the server is allowed to be
      * newer than us. */
