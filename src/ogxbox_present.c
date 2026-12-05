@@ -372,6 +372,24 @@ static int      s_figAtlas = -1, s_figCount;
 static OgxFig   s_figs[OGX_FIGS];
 enum { DYN_VERTS = 8 + 4 * OGX_FIGS };  /* a slot of s_dyn: the picture, the HUD, the figures */
 
+/* Smooth motion's layers are an extra: taken only while what they leave is enough for the
+ * rest of the game -- an online match had 3.6 MB at the kick-off, these took 2.8 and GGPO's
+ * next datagram found 40 KB (2026-12-05). Without them the picture just steps. */
+enum { SMOOTH_RESERVE_KB = 2048 };
+static int smooth_fits(size_t bytes, const char *what)
+{
+    const unsigned long freeKb = free_kb(), needKb = (unsigned long)(bytes / 1024);
+    static const char *s_said;          /* (asked every frame: said once a kind) */
+    if (freeKb >= needKb + SMOOTH_RESERVE_KB)
+        return 1;
+    if (s_said == what)
+        return 0;
+    s_said = what;
+    fprintf(stderr, "[ogxbox] smooth motion: no room for %s (%lu KB of %lu free; %d kept for the game)\n",
+            what, needKb, freeKb, SMOOTH_RESERVE_KB);
+    return 0;
+}
+
 /* Smooth motion's: where a frame drawn at `fb` (in a ring texture) has its HUD layer -- the same
  * place in the HUD's texture -- or NULL (no memory, or not a ring texture's frame). */
 uint32_t *Ogx_HudTarget(const void *fb)
@@ -381,6 +399,8 @@ uint32_t *Ogx_HudTarget(const void *fb)
         return NULL;
     if (!s_hudTex) {
         const size_t one = (size_t)s_texPitch * TEX_H * (size_t)s_texCount;
+        if (!smooth_fits(one, "the HUD's layer"))
+            return NULL;
         s_hudTex = MmAllocateContiguousMemoryEx(one, 0, OGX_MAXRAM, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
         s_dyn = MmAllocateContiguousMemoryEx(8 * DYN_VERTS * 6 * sizeof(float), 0, OGX_MAXRAM, 0,
                                              PAGE_READWRITE | PAGE_WRITECOMBINE);
@@ -405,6 +425,8 @@ uint32_t *Ogx_AtlasTarget(int i, int *pitchPx)
         return NULL;
     if (!s_atlasTex[0]) {
         const size_t one = (size_t)s_texPitch * OGX_ATLAS_H;
+        if (!smooth_fits(one * 2, "the figures' atlas"))
+            return NULL;
         uint8_t *m = MmAllocateContiguousMemoryEx(one * 2, 0, OGX_MAXRAM, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
         if (!m) {
             fprintf(stderr, "[ogxbox] smooth motion: no memory for the figures' atlas\n");

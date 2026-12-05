@@ -772,6 +772,14 @@ int AudioSDL_LoadOverlaySample(const char *path)
     SDL_FreeWAV(wbuf);
     int conv_bytes = cvt.len;              /* rc==0: already device format */
     if (rc == 1) { SDL_ConvertAudio(&cvt); conv_bytes = cvt.len_cvt; }
+    /* The conversion's buffer is sized for its worst case (len_mult: some eight times the
+     * file); what the sample needs is conv_bytes -- kept, the rest went for as long as the
+     * sample stayed loaded (4.7 MB of an Xbox's 64 for SWOS 2020's join sound). */
+    {
+        Uint8 *fit = (Uint8 *)SDL_realloc(cvt.buf, conv_bytes > 0 ? (size_t)conv_bytes : 1);
+        if (fit)
+            cvt.buf = fit;
+    }
 
     SDL_LockMutex(s_mtx);
     if (s_ovl_pcm) SDL_free(s_ovl_pcm);
