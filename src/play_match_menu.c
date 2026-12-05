@@ -922,9 +922,11 @@ void OnSwapPlayer(MenuEntry *a5) {
     {
         extern int32_t ModMatch_NoSwaps(void);
         if (ModMatch_NoSwaps()) {               /* (a challenge's: mod_match.c) */
+#ifdef SWOS_SDL_BUILD                           /* (the dialog is the SDL builds'; the Amiga only refuses) */
             static const char *const ok[1] = { "OK" };
             ModApi_ShowDialog("WARNING", "YOU ARE NOT ALLOWED TO SWAP PLAYERS|IF YOUR TEAM HAS|RED CARDS OR INJURIES.",
                               ok, 1, 0);
+#endif
             return;
         }
     }
