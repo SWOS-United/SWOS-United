@@ -7,6 +7,8 @@
  * (the Switch, a Linux without a machine-id), one is made once from the clock and kept beside
  * SWOS.ini as login.key -- the fallback only, never where the hardware has one.
  */
+#ifdef SWOS_SDL_BUILD           /* (no log-in on the Amiga) */
+
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -112,3 +114,5 @@ int MachineId_Secret(uint8_t secret[16])
     return 1;
 #endif
 }
+
+#endif /* SWOS_SDL_BUILD */
