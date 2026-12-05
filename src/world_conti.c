@@ -37,6 +37,7 @@
 /* (the Mod's names; the header's are prefixed) */
 #define NA CT_NA
 #define NL CT_NL
+#define HOLD_UP 0x10                    /* (a holder entry: a place won in the cup below, ours -- access) */
 #define NC CT_NC
 #define NCUP CT_NCUP
 #define NRD CT_NRD
@@ -242,8 +243,24 @@ static int next_club(int a) {          /* the best league club of association a 
     }
     return 0;
 }
+/* A holder entry's club in CT_ST.hold: a cup's holder at its index; 0x80 | c a cup's RUNNER-UP (ours, 2026-12-04:
+   the AFC Challenge League's to the ACL Two's preliminary round, as the AFC) in a spare slot after the cups, one a
+   runner-up entry in their order; -1 the UEFA holder (0xFF) or no room. */
+static int hslot(int h) {
+    const int s = hol[4 * h];
+    if (s == 0xFF) return -1;
+    if (!(s & 0x80)) return s;
+    int j = 0;
+    for (int i = 0; i < h; i++) { const int t = hol[4 * i]; if (t != 0xFF && (t & 0x80)) j++; }
+    return ncup + j < CT_NCUP ? ncup + j : -1;
+}
+static int is_guest(int k) {            /* a guest club (its index + 1): no league of the world */
+    for (int g = 0; g < ngu && g < 256; g++) if (GI[g] == k) return 1;
+    return 0;
+}
+static u8 leave[NC + 1];                /* (a club up a cup by its place there -- HOLD_UP: the cup it leaves, + 1) */
 static void access(void) {
-    for (int c = 0; c <= NC; c++) taken[c] = own[c] = 0;
+    for (int c = 0; c <= NC; c++) taken[c] = own[c] = leave[c] = 0;
     for (int g = 0; g < ngu && g < 256; g++) {       /* the guests: clubs of their own every season (no table) */
         const u8 *e = gu + 8 * g;
         GI[g] = 0;
@@ -259,10 +276,12 @@ static void access(void) {
         int s = e[0], odd = (2028 + CT_ST.season) & 1;   /* (the edition's year: built at the season end) */
         if ((e[2] & 0x40) && odd) continue;
         if ((e[2] & 0x20) && !odd) continue;
-        u16 hid = s == 0xFF ? g_uefa : CT_ST.hold[s].id;
+        const int hs = hslot(h);
+        if (s != 0xFF && hs < 0) continue;
+        u16 hid = s == 0xFF ? g_uefa : CT_ST.hold[hs].id;
         if (s == 0xFF && hid && hid != 0xFFFF && !(wfile[(hid & 0xFF) >> 3] & 1 << (hid & 7)))
             hid = 0;                    /* (a UEFA holder of no world file: the game's own, not a club of this world) */
-        if (!hid || hid == 0xFFFF) { if (s != 0xFF && nvac < NCUP * 2) vac[nvac++] = h; continue; }
+        if (!hid || hid == 0xFFFF) { if (s != 0xFF && !(e[2] & HOLD_UP) && nvac < NCUP * 2) vac[nvac++] = h; continue; }
         int k = 0;                      /* the holder's club index (seen this season, else appended) */
         for (int i = 0; i < CT_IN.nclub; i++) if (CT_IN.club[i].id == hid) { k = i + 1; break; }
         if (!k && CT_IN.nclub < NC) {
@@ -273,11 +292,15 @@ static void access(void) {
                 for (int i = 0; i + 1 < k; i++) if (CT_IN.club[i].str > m) m = CT_IN.club[i].str;
                 CT_IN.club[k - 1].assoc = 0xFD; CT_IN.club[k - 1].str = m; CT_IN.club[k - 1].pts = 0;
             } else {
-                CT_IN.club[k - 1].assoc = CT_ST.hold[s].assoc;
-                CT_IN.club[k - 1].str = CT_ST.hold[s].str; CT_IN.club[k - 1].pts = CT_ST.hold[s].pts;
+                CT_IN.club[k - 1].assoc = CT_ST.hold[hs].assoc;
+                CT_IN.club[k - 1].str = CT_ST.hold[hs].str; CT_IN.club[k - 1].pts = CT_ST.hold[hs].pts;
             }
         }
-        if (k) { enter(e[1], e[2] & 0x1F, k, 0, e[3]); taken[k] = 1; if (e[2] & 0x80) own[k] = e[1] + 1; }
+        if (k) { enter(e[1], e[2] & 0x0F, k, 0, e[3]); taken[k] = 1; if (e[2] & 0x80) own[k] = e[1] + 1;
+                 if (e[2] & HOLD_UP) leave[k] = (u8)((s & 0x7F) + 1); }
+        /* (HOLD_UP: a place won in the cup below -- the AFC Challenge League's winner to the ACL Two's group stage,
+           its runner-up to the preliminary round: its place in the cup below passes down its league's table, as an
+           association club's taken place does, a guest's stays empty) */
         /* (a holder may hold places in two cups: the Recopa; own[]: CAF, its league place in the cup is its own) */
     }
     if (fcup < ncup && CT_IN.manager && !taken[CT_IN.manager]) {   /* (test builds: the forced place) */
@@ -306,6 +329,7 @@ static void access(void) {
         int a = e[0], c = e[1], r = e[2], k = e[3], club = 0;
         if (a == 0xFE) {                /* a guest's place (its real access, data's list): k = the guest */
             club = k < ngu ? GI[k] : 0;
+            if (club && leave[club] == c + 1) continue;   /* (up a cup by its place there: HOLD_UP) */
             if (club) { enter(c, r, club, 0, 0); taken[club] = 1; }   /* (a listed club may hold two places:
                                                                             season 1's stand-in holders, the Recopa) */
             continue;
@@ -323,12 +347,12 @@ static void access(void) {
     for (int v = 0; v < nvac; v++) {    /* a vacant holder place: the best ranked club not yet in (declared) */
         const u8 *e = hol + 4 * vac[v];
         if (e[0] == 0xFF || (e[2] & 0x60)) continue;   /* (the Intercontinental: no stand-ins) */
-        if (e[1] != e[0] && RND(e[1], e[2] & 0x1F)[0] == K_KO && nrd[e[1]] == 1) continue;   /* (a holders' match: none) */
+        if (e[1] != e[0] && RND(e[1], e[2] & 0x0F)[0] == K_KO && nrd[e[1]] == 1) continue;   /* (a holders' match: none) */
         if (e[2] & 0x80) continue;      /* (CAF: no extra place for a holder) */
         int best = 0;
         for (int i = 1; i <= CT_IN.nclub; i++)
             if (!taken[i] && in_cup(e[1], assoc(i)) && (!best || pts(i) > pts(best))) best = i;
-        if (best) { enter(e[1], e[2] & 0x1F, best, 0, 0); taken[best] = 1; }
+        if (best) { enter(e[1], e[2] & 0x0F, best, 0, 0); taken[best] = 1; }
     }
 }
 
@@ -497,10 +521,13 @@ static void draw_groups(int c, int r, const u8 *R) {
                 x[m] = E[c][r][i]; v[m] = EV[c][r][i]; k[m] = EK[c][r][i]; m++;
             }
     int size = ng * gs;
-    while (m > size) {                  /* more clubs than places (a forced test place): the weakest out */
+    while (m > size) {                  /* more clubs than places (a forced test place; a holder's place won in
+                                           the cup below, HOLD_UP): the weakest out -- a guest first, so the world's
+                                           associations keep their places, as the AFC's allocation does */
         int w = -1;
-        for (int i = 0; i < m; i++)
-            if (x[i] != CT_IN.manager && (w < 0 || pts(x[i]) < pts(x[w]))) w = i;
+        for (int pass = 0; pass < 2 && w < 0; pass++)
+            for (int i = 0; i < m; i++)
+                if (x[i] != CT_IN.manager && (pass || is_guest(x[i])) && (w < 0 || pts(x[i]) < pts(x[w]))) w = i;
         if (w < 0) break;
         for (int i = w; i + 1 < m; i++) { x[i] = x[i + 1]; v[i] = v[i + 1]; k[i] = k[i + 1]; }
         m--;
@@ -653,8 +680,10 @@ static int ct_round(int c, int r) {
     while (!fix && R[0] == K_KO && R[18] && n > R[18]) {   /* more clubs than places (a forced test place in a holders' final):
                                                        the weakest out, never the career club */
         int w = -1;
-        for (int i = 0; i < n; i++)
-            if (E[c][r][i] != CT_IN.manager && (w < 0 || pts(E[c][r][i]) < pts(E[c][r][w]))) w = i;
+        for (int pass = 0; pass < 2 && w < 0; pass++)     /* (a guest first: draw_groups) */
+            for (int i = 0; i < n; i++)
+                if (E[c][r][i] != CT_IN.manager && (pass || is_guest(E[c][r][i])) &&
+                    (w < 0 || pts(E[c][r][i]) < pts(E[c][r][w]))) w = i;
         if (w < 0) break;
         for (int i = w; i + 1 < n; i++) { E[c][r][i] = E[c][r][i + 1]; EV[c][r][i] = EV[c][r][i + 1]; EK[c][r][i] = EK[c][r][i + 1]; }
         EN[c][r] = --n;
@@ -727,7 +756,11 @@ static int ct_round(int c, int r) {
                 ord[j] = t; }
             for (int i = 0; i < ng; i++) {
                 int club = byplace[q][ord[i]];
-                if (R[21] == q + 1 && i >= R[22]) continue;   /* (only the best of this place: ACGL's 2nds) */
+                if (R[21] == q + 1 && i >= R[22] &&           /* (only the best of this place: ACGL's 2nds) */
+                    !(club == CT_IN.manager && g_fv == q + 1))    /* (the career club's place as played: the game
+                                                         took it as one of its best, Conti_GroupsEnd -- one more
+                                                         here, the next round's weakest out, never the club) */
+                    continue;
                 route(c, to, club, R[19] ? q + 1 : q * ng + i + 1);   /* (a league stage: the key = the place) */
                 if (EN[to >> 4][to & 15] && to < CHAMP)   /* (the group in the via byte: fixed ties) */
                     EV[to >> 4][to & 15][EN[to >> 4][to & 15] - 1] = 1 | (ord[i] + 1) << 1;
@@ -945,7 +978,8 @@ static int live_cup(void) {
         int v = forced(c, mr);
         if (v < 0) continue;
         const u8 *R = RND(c, mr);
-        u8 t = R[0] == K_GROUPS ? (v >= 1 && v <= 4 ? R[12 + v - 1] : OUT) : (v == 1 ? R[10] : OUT);
+        u8 t = R[0] == K_GROUPS ? (R[19] ? (v >= 1 && v <= R[19] ? R[20] : OUT)   /* (a league stage: its top n) */
+                                         : v >= 1 && v <= 4 ? R[12 + v - 1] : OUT) : (v == 1 ? R[10] : OUT);
         int on = t != OUT && t != CHAMP && t >> 4 == c;
         for (int r = mr + 1; on && r < nrd[c]; r++) {
             int w = forced(c, r);
@@ -1023,6 +1057,15 @@ void ct_finish(void) {                  /* this season's edition finished, as pl
         if (!w) continue;
         CT_ST.hold[c].id = CT_IN.club[w - 1].id; CT_ST.hold[c].assoc = CT_IN.club[w - 1].assoc;
         CT_ST.hold[c].str = CT_IN.club[w - 1].str; CT_ST.hold[c].pts = CT_IN.club[w - 1].pts;
+    }
+    for (int h = 0; h < nhol; h++) {    /* (the runner-ups a holder entry names: hslot's spare slots) */
+        const int s = hol[4 * h], hs = hslot(h);
+        if (s == 0xFF || !(s & 0x80) || hs < 0) continue;
+        const int w = (s & 0x7F) < ncup ? CT_OUT.second[s & 0x7F] : 0;
+        CT_ST.hold[hs].id = 0;
+        if (!w) continue;
+        CT_ST.hold[hs].id = CT_IN.club[w - 1].id; CT_ST.hold[hs].assoc = CT_IN.club[w - 1].assoc;
+        CT_ST.hold[hs].str = CT_IN.club[w - 1].str; CT_ST.hold[hs].pts = CT_IN.club[w - 1].pts;
     }
     CT_ED.mark = 0;
 }
@@ -1122,6 +1165,28 @@ void ct_resume(void) {                  /* after a load: CT_SEG again from the s
 static int reported(int c, int r) {     /* the club's result of cup c's round r already given (CT_ED.f) */
     for (int i = 0; i < CT_ED.nf && i < 16; i++) if (CT_ED.f[i].c == c && CT_ED.f[i].r == r) return 1;
     return 0;
+}
+u32 ct_league_places(u32 file, u32 cupmask, u8 *mark, int max) {
+    /* (ours: the league places of the association whose league is team file `file` that go to the cups in
+       cupmask -- its access list: place 1 (code 0), place k (2..), then a 'next' place each, down the table; the
+       cup winner's place is the cup's -- marked in mark[place - 1]; -> how many. The league tables' zones,
+       league_zones.c) */
+    if (!CT_SPEC || !mark) return 0;
+    parse();
+    int last = 0, next = 0, n = 0;
+    for (int i = 0; i < nacc; i++) {
+        const u8 *e = acc + 4 * i;
+        if (e[0] >= na || e[1] >= 32 || !(cupmask >> e[1] & 1) || afile[e[0]] != file) continue;
+        const int k = e[3], p = k == 0 ? 1 : k >= 2 && k <= NL ? k : 0;
+        if (k == 0x40) next++;
+        int q = p;                      /* (a place given twice -- Australia's 1st to the ACL Elite's league stage
+                                           and its preliminary round -- passes down the table, as in the draw) */
+        while (q > 0 && q <= max && mark[q - 1]) q++;
+        if (q > 0 && q <= max) { mark[q - 1] = 1; n++; if (q > last) last = q; }
+    }
+    for (int p = last + 1; next > 0 && p <= max; p++)
+        if (!mark[p - 1]) { mark[p - 1] = 1; n++; next--; }
+    return (u32)n;
 }
 u32 ct_gplace(int c, int ng, int gs, const u16 *word, const u16 *played) {
     /* the career club's group complete -> its place (once; 0: not yet / not ours / a place that stays in

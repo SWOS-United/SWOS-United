@@ -9080,7 +9080,7 @@ static void apply_semantic_load(const char *src, int src_size)
                     g[n].t1 = (uint16_t)f[6]; g[n].t2 = (uint16_t)f[7];
                     n++;
                 }
-                if (k) r->nConti = (uint8_t)n; else r->nGames = (uint8_t)n;
+                if (k) r->nConti = (uint16_t)n; else r->nGames = (uint8_t)n;
             }
         }
     }

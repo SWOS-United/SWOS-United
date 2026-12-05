@@ -634,6 +634,35 @@ restart:
 }
 
 /* ================================================================
+ * The foreign market shows only whole players (Playa, 2026-12-04: rows whose name and club were
+ * garbage, LOAN in the value column). A pool record is usable when its club and its player's
+ * names are text -- printable, terminated inside their fields, as every record of every
+ * POOLPLYR.DAT is -- and the player is no loanee: the pool's files never set PF_LOAN, so a record
+ * with it is one the career wrote over (FillForeignMarketPlayersData) or memory that is not a
+ * record any more. pool_text_ok is the same test for one field.
+ * ================================================================ */
+static int32_t pool_text_ok(const int8_t *text, int32_t cap)
+{
+    if (text[0] == 0)
+        return 0;
+    for (int32_t i = 0; i < cap; i++) {
+        const uint8_t c = (uint8_t)text[i];
+        if (c == 0)
+            return 1;
+        if (c < 0x20 || c > 0x7E)
+            return 0;
+    }
+    return 0;                           /* (no terminator inside the field) */
+}
+
+static int32_t pool_record_usable(const PoolPlayer *pp)
+{
+    return pp && pool_text_ok(pp->teamName, (int32_t)sizeof pp->teamName)
+              && pool_text_ok(pp->player.playerName, (int32_t)sizeof pp->player.playerName)
+              && !(pp->player.positionAndFace & PF_LOAN);
+}
+
+/* ================================================================
  * FillForeignMarketPlayersData  (SWOS2.s line 71546)
  *
  * For each foreign market player in careerForeignMarketPlayers,
@@ -671,6 +700,11 @@ void FillForeignMarketPlayersData(void)
             for (j = POOLPLAYER_COUNT - 1; ; j--) {
                 if (poolEntry->teamId == teamId &&
                     poolEntry->playerOrdinal == playerOrd) {
+                    /* (a career record whose name is not text is not a player: the pool keeps
+                     *  its own. Garbage never reaches the list -- see pool_record_usable.) */
+                    if (!pool_text_ok(marketEntry->player.playerName,
+                                      (int32_t)sizeof marketEntry->player.playerName))
+                        break;
                     /* Found match: copy PlayerFile (19 words) from market to pool entry */
                     volatile uint16_t *src = (volatile uint16_t *)&marketEntry->player;
                     volatile uint16_t *dst = (volatile uint16_t *)&poolEntry->player;
@@ -721,6 +755,21 @@ void LoadPoolplyrDat(void)
         }
 #endif
         LoadFileEx(name, (uint8_t *)_poolplyrDatBuffer, &fileSize);
+    }
+    /* The clubs' names are the file's alone (Fill writes only players): one that is not text
+     * means the pool's memory was written over since it was read -- read it again, and say so
+     * in SWOS.log, so a tester's log shows it happened (Playa, 2026-12-04). */
+    static int32_t s_rereading;         /* (once: a file that is itself bad is not read forever) */
+    for (int32_t i = 0; i < POOLPLAYER_COUNT && !s_rereading; i++) {
+        if (!pool_text_ok(_poolplyrDatBuffer[i].teamName, (int32_t)sizeof _poolplyrDatBuffer[i].teamName)) {
+            SWOS_DBG("[market] the foreign players' pool was written over in memory (record %d): "
+                            "read again\n", (int)i);
+            _poolplyrLoaded = 0;
+            s_rereading = 1;
+            LoadPoolplyrDat();
+            s_rereading = 0;
+            return;
+        }
     }
     FillForeignMarketPlayersData();
 }
@@ -951,6 +1000,9 @@ retry:
      * and the next PlayerMarketBuildVisiblePlayerList →
      * FindPoolplyrDatPlayer would walk the pool buffer forever and
      * SIGSEGV (which is exactly what the user hit). */
+    if (!pool_record_usable(poolEntry))                     /* (no loanee, no garbage) */
+        goto retry;
+
     teamId = BE16_TO_HOST(poolEntry->teamId);
     playerOrd = (uint8_t)poolEntry->playerOrdinal;
 
@@ -2072,6 +2124,17 @@ __attribute__((used, externally_visible))
 void ShowForeignPlayerMarket(void)
 {
     LoadPoolplyrDat();
+    /* (a listed player who is not a whole pool player -- a saved entry of a pool that changed, a
+     *  loanee, garbage -- leaves the list: pool_record_usable) */
+    for (int32_t i = (int32_t)_numForeignMarketPlayers - 1; i >= 0; i--) {
+        const uint8_t *e = _foreignMarketPlayers + (uint32_t)i * MARKET_ENTRY_SIZE;
+        const uint16_t teamId = PACK_BE_U16(e[0], e[1]);
+        if (!pool_record_usable(FindPoolplyrDatPlayer(teamId, e[2]))) {
+            SWOS_DBG("[market] foreign list: %02x%02x player %u is not a whole pool player: removed\n",
+                    e[0], e[1], (unsigned)e[2]);
+            RemoveForeignMarketPlayer(teamId, e[2]);
+        }
+    }
     if (_removedOfferPlayersFromOtherTeamsCount != 0) {
         _removedOfferPlayersFromOtherTeamsCount--;
         AddRandomForeignMarketPlayer();
@@ -3200,7 +3263,7 @@ void PlayerMarketItemBeforeDraw(MenuEntry *entry)
             uint16_t teamNum = PACK_BE_U16(item[0], item[1]);
             uint8_t playerOrd = item[2];
             PoolPlayer *pp = FindPoolplyrDatPlayer(teamNum, playerOrd);
-            if (pp) {
+            if (pool_record_usable(pp)) {
                 extra = (uint8_t *)pp + 3; /* name area */
                 player = (uint8_t *)pp - 0x38;
             } else {
@@ -3366,6 +3429,15 @@ void OffersInit(void)
 
 extern uint16_t _offerStatus;
 extern uint16_t _timeToNegotiate;
+
+/* The time to negotiate between two matches (the original's: 2 a match, 6 a season's start; each new
+ * offer or a club's bid accepted spends one, then the chairman's NO MORE TIME TO NEGOTIATE). A world
+ * past 96/97 has no such limit -- only the full squad's (Playa, 2026-12-04). */
+static void spend_negotiation_time(void)
+{
+    if (World_Current() == WORLD_9697)  /* (as the original: no floor) */
+        _timeToNegotiate--;
+}
 extern uint16_t _lastOfferPrimaryPlayerOrdinal;
 extern uint16_t _lastOfferExtraPlayersWanted;
 extern uint16_t _lastOfferSwapPlayerOrdinal;
@@ -3505,7 +3577,7 @@ restart:;
     if (result == 1) {
         /* Accept */
         Career_AcceptOffer_SellPlayer();
-        _timeToNegotiate--;
+        spend_negotiation_time();
         _transferCompleted = 1;
         SetExitMenuFlag();
         return;
@@ -3700,7 +3772,7 @@ void PlayerOffersOnSelect12(void)
         (uint16_t)_offerOrdinals.offerExtraPlayerOrdinal != _lastOfferExtraPlayerOrdinal) {
 
         _offerNegotiationAttemptCount = 0;
-        _timeToNegotiate--;
+        spend_negotiation_time();
         _lastOfferPrimaryPlayerOrdinal = _offerOrdinals.offerPrimaryPlayerOrdinal;
         _lastOfferExtraPlayersWanted = (uint16_t)_offerOrdinals.numExtraPlayersWanted;
         _lastOfferSwapPlayerOrdinal = (uint16_t)_offerOrdinals.offerSwapPlayerOrdinal;
@@ -5647,7 +5719,7 @@ void PlayerMarketBuildVisiblePlayerList(void)
             uint16_t teamId = PACK_BE_U16(a1[0], a1[1]);
             uint8_t ordinal = a1[2];
             PoolPlayer *pool = FindPoolplyrDatPlayer(teamId, (uint16_t)ordinal);
-            if (!pool) {
+            if (!pool_record_usable(pool)) {    /* (none, or not a whole player: pool_record_usable) */
                 /* Stale foreignMarketPlayers entry whose team isn't
                  * in the loaded pool (legacy bad-saved data — see
                  * FindPoolplyrDatPlayer). Skip it instead of

@@ -87,10 +87,12 @@ static const LeaguePlayoffs *country_rules(uint8_t country)
 
 /* A team file whose _competitionsTable entry is a country's list of leagues: not the custom teams'
  * (72) nor a continent's national teams (80..85: &_europeTable and the like, a table, not a list --
- * read as one, STATS of Euro 2028's groups crashed; the owner, 2026-11-28). */
+ * read as one, STATS of Euro 2028's groups crashed; the owner, 2026-11-28). A world's new countries
+ * come after those (World 2026-27's 86..98: Liechtenstein, Moldova ...) and have leagues like any
+ * other: `< CN_EUROPE` alone left their leagues without WINNERS (Playa, 2026-12-04). */
 static int32_t league_file(uint8_t file)
 {
-    return file != CN_CUSTOM && file < CN_EUROPE;
+    return file != CN_CUSTOM && (file < CN_EUROPE || file > CN_OCEANIA);
 }
 
 static const TeamFile *row_team(const DIYCompetitionEx *c, int32_t k)
@@ -401,6 +403,13 @@ static void season_title(char *d, uint8_t season)
     d[n] = 0;
 }
 
+/* Last season's _seasonPlaying: a year's last two digits, 0 after 99 (career_init.c) -- not
+ * _seasonPlaying - 1, which made 255 of World 2026-27's 2030-31 (0): "WINNERS 2185-86". */
+static uint8_t previous_season(void)
+{
+    return (uint8_t)(_seasonPlaying ? _seasonPlaying - 1 : 99);
+}
+
 /* A block: its title and winner, on this page or (five blocks on it) the next. */
 static int32_t s_blocks;
 static void block(const char *title, const char *winner)
@@ -459,7 +468,7 @@ static int32_t conti_page(void)
         while (s_nlines % WN_LINES) put(0, 0, 0);
         s_blocks = 0;
         char head[24];
-        season_title(head, (uint8_t)(_seasonPlaying - 1));
+        season_title(head, previous_season());
         block(head, "");
         block(name, last);
     }
@@ -503,7 +512,7 @@ static int32_t nat_page(void)
         while (s_nlines % WN_LINES) put(0, 0, 0);
         s_blocks = 0;
         char head[24];
-        season_title(head, (uint8_t)(_seasonPlaying - 1));
+        season_title(head, previous_season());
         block(head, "");
         for (uint8_t i = 0; i < w->nLast; i++)
             block(w->last[i].name, team_name(w->last[i].team));
@@ -560,7 +569,7 @@ static void build(void)
     }
     s_blocks = 0;
     char head[24];
-    season_title(head, (uint8_t)(_seasonPlaying - 1));
+    season_title(head, previous_season());
     block(head, "");
     int32_t any = 0;
     const char *divName = md == division ? (const char *)c->base.competitionName

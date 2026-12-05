@@ -9,6 +9,8 @@
 #include <string.h>
 
 #include "comp_identity.h"
+#include "conti_season.h"
+#include "competition_data.h"
 #include "game_types.h"
 #include "mjson.h"
 #include "swos_io.h"
@@ -60,6 +62,10 @@ static uint16_t amiga_colour(uint8_t c, int32_t european)
 static const ZoneTable *s_cur;
 static uint8_t          s_eu[EU_PLACES];
 static int32_t          s_euOn;
+#define AFC_PLACES  20
+static uint8_t          s_afc[AFC_PLACES];      /* an AFC league's places in the AFC's cups (Conti_LeaguePlaces) */
+static int32_t          s_afcOn;
+static ZoneTable        s_none;                 /* (an AFC league the zones file has no table for) */
 
 static void load(void)
 {
@@ -157,37 +163,63 @@ int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
 {
     s_cur = NULL;
     s_euOn = 0;
+    s_afcOn = 0;
     if (_gameType != 4 || World_Current() == WORLD_9697 || !_currentCompetitionPtr)
         return 0;
     load();
     const uint8_t compId = (uint8_t)_diyCompetitionStart.base.field_2E;
-    if (!s_n || comp_id(_currentCompetitionPtr) != compId)
+    if (!s_n)
         return 0;
-    /* from mid-season: the leaders half way through the season's matches */
-    const int32_t rounds = _diyCompetitionStart.base.playEachTeam > 0 ? _diyCompetitionStart.base.playEachTeam : 1;
-    const int32_t season = (int32_t)(perGroup > 1 ? perGroup - 1 : 1) * rounds;
-    if (2 * (int32_t)mostPlayed < season)
+    /* The league on screen: the career's own, or -- the season loop runs through every league of
+     * the world (Playa, 2026-12-04) -- any other, found by its id. */
+    const uint8_t *league = comp_id(_currentCompetitionPtr) == compId ? _currentCompetitionPtr : NULL;
+    if (!league) {                      /* (the loop's country: Career_ProcessCompetitionForNextSeason) */
+        extern void *_competitionsTable[];
+        extern uint8_t _currentCompetitionIndex;
+        void **entry = (void **)_competitionsTable[_currentCompetitionIndex];
+        if (entry && entry[0] && comp_id(entry[0]) == compId)
+            league = (const uint8_t *)entry[0];
+    }
+    if (!league)                        /* (a competition loaded at run time) */
+        league = (const uint8_t *)Comp_ById(compId);
+    if (!league || ((const Competition *)league)->type != 0)
         return 0;
-    const int32_t d = division_shown(_currentCompetitionPtr);
+    /* (the whole season, from its first match day to its last: Playa, 2026-12-04 -- it was from
+     *  mid-season) */
+    (void)mostPlayed;
+    (void)perGroup;
+    const int32_t d = division_shown(league);
     for (int32_t i = 0; i < s_n && d >= 0; i++)
         if (s_tab[i].compId == compId && s_tab[i].division == d) {
             s_cur = &s_tab[i];
             break;
         }
+    if (d == 0) {                       /* (a top flight in Asia: its places in the AFC's cups, green -- the
+                                           ACL Elite, ACL Two and Challenge League, one AFC box: Playa,
+                                           2026-12-04) */
+        memset(s_afc, 0, sizeof s_afc);
+        s_afcOn = Conti_LeaguePlaces((uint8_t)((const Competition *)league)->teamNumber, WORLD_CONF_AFC, s_afc,
+                                     AFC_PLACES) > 0;
+        if (s_afcOn && !s_cur) {
+            memset(&s_none, 0, sizeof s_none);
+            s_none.compId = compId;
+            s_cur = &s_none;
+        }
+    }
     if (!s_cur)
         return 0;
     int32_t rank = 0;
     if (s_cur->europe) {                /* (a league-phase top flight: its European places by its rank) */
-        rank = UefaCoef_AssociationRank((uint8_t)((const Competition *)_currentCompetitionPtr)->teamNumber);
+        rank = UefaCoef_AssociationRank((uint8_t)((const Competition *)league)->teamNumber);
         s_euOn = rank > 0 && UefaAccess_PlaceColours(rank, s_eu, EU_PLACES);
     }
     {   /* (once a table: what it shows; SWOS_TEST_ZONES=1 a screenshot of it) */
         static const ZoneTable *told;
         if (told != s_cur) {
             told = s_cur;
-            fprintf(stderr, "[zones] comp %u division %u: %u ranges, %u legend boxes, UEFA rank %d%s\n",
+            fprintf(stderr, "[zones] comp %u division %u: %u ranges, %u legend boxes, UEFA rank %d%s%s\n",
                     (unsigned)compId, (unsigned)d, (unsigned)s_cur->nRanges, (unsigned)s_cur->nLegend, (int)rank,
-                    s_euOn ? " (its European places)" : "");
+                    s_euOn ? " (its European places)" : "", s_afcOn ? " (its AFC places)" : "");
             if (getenv("SWOS_TEST_ZONES")) {
                 extern void Platform_RequestScreenshot(void);
                 Platform_RequestScreenshot();
@@ -203,6 +235,8 @@ uint16_t LeagueZones_RowColour(int32_t place)
         return 0;
     if (s_euOn && place <= EU_PLACES && s_eu[place - 1])
         return amiga_colour(s_eu[place - 1], 1);
+    if (s_afcOn && place <= AFC_PLACES && s_afc[place - 1])
+        return 14;                      /* (green, as the Champions League's) */
     for (int32_t r = 0; r < s_cur->nRanges; r++)
         if (place >= s_cur->range[r][0] && place <= s_cur->range[r][1])
             return amiga_colour(s_cur->range[r][2], 0);
@@ -226,7 +260,13 @@ int32_t LeagueZones_Legend(uint16_t *colour, const char **label, int32_t max)
             label[n++] = kEu[k];
         }
     }
+    if (s_afcOn && n < max) {
+        colour[n] = 14;
+        label[n++] = "AFC";
+    }
     for (int32_t k = 0; k < s_cur->nLegend && n < max; k++) {
+        if (s_afcOn && (!strcmp(s_cur->legLab[k], "ACLE") || !strcmp(s_cur->legLab[k], "ACL2")))
+            continue;                   /* (the AFC's box instead) */
         colour[n] = amiga_colour(s_cur->legCol[k], 0);
         label[n++] = s_cur->legLab[k];
     }
@@ -244,6 +284,9 @@ void LeagueZones_OwnArrow(int32_t numberEntry)
     extern int32_t ModApi_DrawMapAtEntry(const char *slug, const char *name, int32_t entry, int32_t dx,
                                          int32_t dy, int32_t ox, int32_t oy, int32_t w, int32_t h, int32_t half);
     extern void ModApi_MenuEntryRect(int32_t entry, int32_t *x, int32_t *y, int32_t *w, int32_t *h);
+    extern volatile uint16_t _seasonUpdateInProgress;
+    if (_seasonUpdateInProgress)        /* (no arrow in the season loop: Playa, 2026-12-04) */
+        return;
     int32_t x = 0, y = 0, w = 0, h = 0;
     ModApi_MenuEntryRect(numberEntry, &x, &y, &w, &h);
     /* (10x7, centred on the row, its point a pixel off the number cell's left edge) */

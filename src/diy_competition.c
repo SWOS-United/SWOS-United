@@ -1041,6 +1041,7 @@ void DIYTournament_RecalculateMatchesPerTeam(void)
 
     /* Rebuild matches-per-team progression table */
     DIYTournament_BuildMatchesPerTeamProgressionTable();
+    Conti_FitDates(&_diyFileBufferCopy);   /* (another confederation's main round: the calendar's free weeks) */
 
     /* Compute average team strength tier */
     uint16_t numTeams = (uint16_t)_diyFileBufferCopy.header.numTeams;
@@ -7907,7 +7908,7 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
     MenuEntry *a5 = &_menuEntries[31];
     uint16_t d5 = 1; /* team number, 1-based */
 
-    /* A world career's league table in its zones' colours, from mid-season (league_zones.c; the Mod's
+    /* A world career's league table in its zones' colours, all season (league_zones.c; the Mod's
      * zones.py): the most matches a club of this group has played decides. */
     int32_t zones = 0;
     if (!lpTable) {
@@ -7995,8 +7996,9 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
         /* Set color based on team controls */
         uint8_t teamControls = teamPtr->team.teamControls;
         /* (a world career's table: the human club marked by an arrow left of its place, its name coloured
-         *  as any club's -- not 11, the Conference League's colour: league_zones.c) */
-        const int32_t markOwn = !lpTable && (teamControls == 2 || teamControls == 3) && LeagueZones_MarkOwn();
+         *  as any club's -- not 11, the Conference League's colour: league_zones.c; a league phase's 36
+         *  too, the Champions League's and the others': Playa, 2026-12-04) */
+        const int32_t markOwn = (teamControls == 2 || teamControls == 3) && LeagueZones_MarkOwn();
         if (markOwn) {
             teamControls = 1;
             LeagueZones_OwnArrow((a5 - 1)->ordinal);
