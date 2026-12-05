@@ -8897,7 +8897,8 @@ const char *WorldData2627_DataVersion(void)
 {
     switch (World_Current()) {
 #if SWOS_WORLDS
-
+    case WORLD_2627:
+        return "4.1.2-20261204";
 #endif
     default:
         return "";
