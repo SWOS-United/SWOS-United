@@ -1028,15 +1028,25 @@ static void music_restart(void)
     TryPlayMusic();
 }
 
-static void sound_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", DosSound_Style() ? "PC" : "AMIGA"); }
+/* MATCH SOUNDS: AUTO (the PC's for a PC DOS or XBLA match, offline or the lobby's online; the Amiga's for
+ * every other style), AMIGA or PC. */
+static void sound_show(char *o, int32_t c)
+{
+    const int32_t s = DosSound_Style();
+    snprintf(o, (size_t)c, "%s", s == DOS_SOUND_AUTO ? "AUTO" : s == DOS_SOUND_PC ? "PC" : "AMIGA");
+}
 static void sound_change(int32_t dir)
 {
-    (void)dir;
+    static const int32_t k_order[3] = { DOS_SOUND_AUTO, DOS_SOUND_AMIGA, DOS_SOUND_PC };
+    int32_t i, now = 0;
     if (_gNoAmigaSound) {
         note("NO AMIGA SOUND: THE SETUP MADE NONE");
         return;
     }
-    DosSound_SetStyle(!DosSound_Style());
+    for (i = 0; i < 3; i++)
+        if (k_order[i] == DosSound_Style())
+            now = i;
+    DosSound_SetStyle(k_order[(now + (dir < 0 ? 2 : 1)) % 3]);
     O()->sound_style = DosSound_Style();
     save();
 }

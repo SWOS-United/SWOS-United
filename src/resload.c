@@ -931,7 +931,7 @@ static inline void os_GfxWaitTOF(void *gfxBase)
 /* ================================================================
  * WHDLoad
  *
- * Started by OpenSWOS's own Slave (asm/whdload/OpenSWOS.slave.s) there is no
+ * Started by OpenSWOS's own Slave (asm/whdload/SWOSUnited.slave.s) there is no
  * Kickstart: no exec, dos or graphics. The Slave relocates this program into the
  * memory WHDLoad gives it and fills in whd_hook -- found by its two magic words --
  * with WHDLoad's resload base and the memory left over. Then the file calls below go

@@ -17,6 +17,9 @@
  * which every mod that is on is told of every match.
  */
 #include "team_colors.h"
+#ifdef SWOS_SDL_BUILD
+#include "uniform.h"        /* Uniform_Choose: a challenge's kits */
+#endif
 #include "mod_api.h"
 
 #include "game_types.h"
@@ -130,11 +133,34 @@ static int16_t clock_minute(void)
     return (int16_t)(t[1] * 100 + t[2] * 10 + t[3]);
 }
 
+/* The players' statuses a setup gives, on the match's copies of the teams, as SWOS 2020's
+ * scenarios do (updateCardsInjuriesAndEtc, after InitTeams): a sent-off man's cardsInjuries 1 -- his
+ * red card on the squad screens -- and an injured man's his level << 5. */
+static void give_statuses(const ModMatchSetup *setup)
+{
+    for (int32_t t = 0; t < 2; t++) {
+        for (int32_t p = 0; p < 16; p++) {
+            const int32_t shirt = _selectedTeams[t].players[p].shirtNumber;
+            if (shirt > 0 && shirt < 32 && (setup->sentOff[t] >> shirt & 1))
+                _selectedTeams[t].players[p].cardsInjuries = 1;
+        }
+        for (int32_t k = 0; k < 8; k++) {
+            const uint8_t shirt = setup->injured[t][k].shirt, level = setup->injured[t][k].level;
+            if (!shirt || !level)
+                continue;
+            for (int32_t p = 0; p < 16; p++)
+                if (_selectedTeams[t].players[p].shirtNumber == shirt)
+                    _selectedTeams[t].players[p].cardsInjuries = (uint8_t)((level > 7 ? 7 : level) << 5);
+        }
+    }
+}
+
 int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchResult *result)
 {
     if (s_mm.active || !setup)
         return -1;
     memset(&s_mm, 0, sizeof s_mm);
+    s_frames = 0;                           /* (a match left before kick-off, on its team screen, has played none) */
     snprintf(s_mm.slug, sizeof s_mm.slug, "%s", slug ? slug : "");
     s_mm.setup = *setup;
     if (setup->name) {
@@ -167,16 +193,6 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
             }
         }
         _numSelectedTeams = 2;
-        for (int32_t t = 0; t < 2; t++)     /* (the injured, on the match's copies: SWOS 2020's
-                                             *  scenarios, cardsInjuries = level << 5) */
-            for (int32_t k = 0; k < 8; k++) {
-                const uint8_t shirt = setup->injured[t][k].shirt, level = setup->injured[t][k].level;
-                if (!shirt || !level)
-                    continue;
-                for (int32_t p = 0; p < 16; p++)
-                    if (_selectedTeams[t].players[p].shirtNumber == shirt)
-                        _selectedTeams[t].players[p].cardsInjuries = (uint8_t)((level > 7 ? 7 : level) << 5);
-            }
 #ifdef SWOS_SDL_BUILD
         if (getenv("SWOS_MOD_MATCH_TEAMS")) {   /* (the test: would the online rule take them?) */
             extern int32_t CustomTeam_Allowed(const TeamFileEx *team);
@@ -206,6 +222,7 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
     if (setup->noCards)
         _cardsDisallowed[0] = 1;
     InitTeams();
+    give_statuses(setup);                   /* (a setup with no cards or injuries changes nothing; after it: InitTeams clears every player's status) */
     s_mm.active = 1;
     InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
     s_mm.active = 0;
@@ -421,6 +438,22 @@ int32_t ModApi_TeamKit(uint16_t teamId, uint8_t kit[5])
     kit[2] = t->prBasicColor;
     kit[3] = t->prShortsColor;
     kit[4] = t->prSocksColor;
+    return 1;
+}
+
+int32_t ModApi_TeamRecord(uint16_t teamId, TeamFileEx *out)
+{
+#ifdef SWOS_SDL_BUILD
+    const TeamDbEntry *e = TeamDb_Team(teamId >> 8, teamId & 0xFF);
+    if (!e)
+        return 0;
+    *out = e->team;
+#else
+    const TeamFileEx *f = file_team(teamId);
+    if (!f)
+        return 0;
+    *out = *f;
+#endif
     return 1;
 }
 
@@ -676,6 +709,21 @@ void ModMatch_TieRules(void)
 {
     if (!s_mm.active)
         return;
+#ifdef SWOS_SDL_BUILD
+    /* The kits a setup names (SWOS 2020's challenge UNIFORMS), as the UNIFORM screen's choice: a side
+     * that chose on the PLAY MATCH screen keeps its own. This runs just before the sides are dressed. */
+    for (int32_t t = 0; t < 2; t++)
+        if (s_mm.setup.kitSet >> t & 1) {
+            KitLook look;
+            look.type = s_mm.setup.kit[t][0] & 3;
+            look.stripes = s_mm.setup.kit[t][1];
+            look.basic = s_mm.setup.kit[t][2];
+            look.shorts = s_mm.setup.kit[t][3];
+            look.socks = s_mm.setup.kit[t][4];
+            if (!Uniform_Chosen(&_selectedTeams[t].team, NULL))
+                Uniform_Choose(&_selectedTeams[t].team, &look);
+        }
+#endif
     _extraTimeState = s_mm.setup.extraTime ? 1 : 0;
     _penaltiesState = (s_mm.setup.penalties || s_mm.setup.shootoutOnly) ? 1 : 0;
     if (s_mm.setup.secondLeg) {             /* (UpdateTime's aggregate and away goals) */
@@ -1500,13 +1548,59 @@ static void test_friendly(const char *ids)
     const uint16_t a = (uint16_t)strtoul(ids, NULL, 16);
     const char *comma = strchr(ids, ',');
     const uint16_t b = comma ? (uint16_t)strtoul(comma + 1, NULL, 16) : 0;
-    if (load_team(a, 0, TEAM_PLAYER_COACH) != 0 || load_team(b, 1, TEAM_COMPUTER) != 0)
+    /* (SWOS_TEST_FRIENDLY_CPU=1: both sides the computer's -- its benches the AI's, World 2026-27's
+     *  AI INJURY SUBS and RED CARD COVER) */
+    if (load_team(a, 0, getenv("SWOS_TEST_FRIENDLY_CPU") ? TEAM_COMPUTER : TEAM_PLAYER_COACH) != 0 ||
+        load_team(b, 1, TEAM_COMPUTER) != 0)
         exit(1);
     _numSelectedTeams = 2;
     _gameType = 0;
     fprintf(stderr, "[test] a friendly: %.16s v %.16s\n", (const char *)_selectedTeams[0].team.teamName,
             (const char *)_selectedTeams[1].team.teamName);
     InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
+    {   /* what the match did to each side: its cards, injuries and places (World 2026-27's CPU rules) */
+        extern TeamGeneralInfo _topTeamData, _bottomTeamData;
+        extern TeamGame *_topTeamPtr, *_bottomTeamPtr;
+        for (int32_t t = 0; t < 2; t++) {
+            const TeamGeneralInfo *g = t ? &_bottomTeamData : &_topTeamData;
+            const TeamGame *tg = t ? _bottomTeamPtr : _topTeamPtr;
+            if (!tg)
+                continue;
+            fprintf(stderr, "[test] full time, %s: fouls %d, bookings %d, sendings off %d\n", t ? "bottom" : "top",
+                    g->teamStatsPtr ? (int)g->teamStatsPtr->foulsConceded : -1,
+                    g->teamStatsPtr ? (int)g->teamStatsPtr->bookings : -1,
+                    g->teamStatsPtr ? (int)g->teamStatsPtr->sendingsOff : -1);
+        }
+    }
+    if (getenv("SWOS_TEST_FRIENDLY_CPU")) {
+        /* (a career match's own after-match step, on both computer clubs: who is suspended -- a
+         *  friendly skips it. Career mode, its _plgD3Param != 0: bits 03h of cardsInjuries.) */
+        extern TeamGame _topTeamInGame, _bottomTeamInGame;
+        extern uint16_t _plgD3Param;
+        extern void ApplyPlayerStatusAfterSim(TeamGame *tg, TeamFileEx *teamFileBase);
+        const uint16_t mode = _plgD3Param;
+        for (int32_t t = 0; t < 2; t++) {
+            TeamFileEx *f = &_selectedTeams[t];
+            uint8_t before[64];
+            const int32_t n = 16;           /* (the record's 16 players) */
+            for (int32_t i = 0; i < n; i++)
+                before[i] = f->players[i].cardsInjuries;
+            _plgD3Param = 1;
+            ApplyPlayerStatusAfterSim(t ? &_bottomTeamInGame : &_topTeamInGame, f);
+            _plgD3Param = mode;
+            int32_t changed = 0;
+            for (int32_t i = 0; i < n; i++)
+                if (f->players[i].cardsInjuries != before[i]) {
+                    changed++;
+                    fprintf(stderr, "[test] after the match, %.16s: %.22s cardsInjuries %02x -> %02x (suspended %d)\n",
+                            (const char *)f->team.teamName, (const char *)f->players[i].playerName,
+                            (unsigned)before[i], (unsigned)f->players[i].cardsInjuries,
+                            (int)(f->players[i].cardsInjuries & 0x03));
+                }
+            fprintf(stderr, "[test] after the match, %.16s (computer): %d records changed\n",
+                    (const char *)f->team.teamName, (int)changed);
+        }
+    }
     fprintf(stdout, "TEST FRIENDLY DONE\n");
     fflush(stdout);
     exit(0);
@@ -1535,6 +1629,18 @@ void ModMatch_TestFriendlyTick(void)
             fprintf(stderr, "[test] pre-match screen: turn %d of the box\n", (int)(pm / 40 - 1));
         }
         if (pm / 40 > n) {              /* (then PLAY MATCH, the screen's own entry) */
+            extern volatile uint16_t _shortFire;
+            extern uint8_t _pl1Fire;
+            _shortFire = 1;
+            _pl1Fire = 1;
+        }
+        return;
+    }
+    if (done && !getenv("SWOS_TEST_PREMATCH_ROTATE") && getenv("SWOS_TEST_FRIENDLY_CPU") &&
+        ((const Menu *)_currentMenu)->onInit == (MenuVoidFn)PlayMatchMenuInit) {
+        /* (a computer v computer test friendly: nobody at the keyboard presses VIEW MATCH, so the
+         *  test does, after 40 frames on the screen) */
+        if (++pm >= 40) {
             extern volatile uint16_t _shortFire;
             extern uint8_t _pl1Fire;
             _shortFire = 1;

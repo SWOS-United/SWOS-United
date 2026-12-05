@@ -441,7 +441,8 @@ uint16_t InitCompetitionTeamSelectionFromTableHeader(uint8_t *base)
     _numSelectedTeams = 0;
     Career_InitCompetitionTeamSelectionFromTableHeaderSpec(base);
 
-    _numNeededTeams = (int8_t)base[0xA];
+    /* (a world cup with byes: its real clubs, WorldCups_Padded fills the rest at PLAY) */
+    _numNeededTeams = WorldCups_Clubs(base, (uint16_t)(int8_t)base[0xA]);
     return 0;
 }
 
@@ -1224,6 +1225,7 @@ void InitializeNewSeason(void)
     _seasonPlaying++;
     if (_seasonPlaying == 100)
         _seasonPlaying = 0;
+    WorldWinners_NewSeason();   /* (the WINNERS page's last season: world_winners.c) */
 
     /* A league with groups side by side: the season's one-division moves
      * become one-level moves (src/league_groups.c). None in 96/97. */

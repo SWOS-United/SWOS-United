@@ -287,6 +287,7 @@ static int handler(void *user, const char *section,
         else if (eqi(name, "style")) {
             if      (eqi(value, "amiga")) opts->sound_style = 0;
             else if (eqi(value, "pc") || eqi(value, "dos")) opts->sound_style = 1;
+            else if (eqi(value, "auto")) opts->sound_style = 2;
         }
         else if (eqi(name, "music_volume") || eqi(name, "chants_volume") || eqi(name, "commentary_volume") ||
                  eqi(name, "effects_volume")) {
@@ -729,10 +730,11 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "audio",  "mode",       "; mode: mono | mixed | stereo (the Amiga sound)",
                                    opts->audio_mono == 1 ? "mono" : opts->audio_mono == 2 ? "mixed" : "stereo" };
     SETTING(n) = (IniEntry){ "audio",  "style",
-        "; style: amiga | pc. A match's sounds: the Amiga's, or the PC game's sampled\n"
-        "; effects, crowd and chants (sound_dos/). The menus' music is the Amiga's either\n"
-        "; way. It changes nothing in a match: online, each player hears their own.\n",
-        opts->sound_style ? "pc" : "amiga" };
+        "; style: auto | amiga | pc. A match's sounds: the Amiga's, or the PC game's sampled\n"
+        "; effects, crowd and chants (sound_dos/). auto: the PC's when the match plays the\n"
+        "; PC DOS or XBLA gameplay style (online: the lobby's), the Amiga's for any other. The menus'\n"
+        "; music is [audio] music. It changes nothing in a match: online, each hears their own.\n",
+        opts->sound_style == 2 ? "auto" : opts->sound_style ? "pc" : "amiga" };
     SETTING(n) = (IniEntry){ "audio",  "music",
         "; music: amiga | pc. The music: the Amiga's, or the PC game's -- the CD\n"
         "; release's title song in the intro, and menu.xmi on an emulated AdLib card with\n"

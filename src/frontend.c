@@ -208,6 +208,11 @@ void FrontEndPreLoopSetup(void)
 #endif
     World_SnapshotWorld();              /* (the world's, as every install of the start left them) */
 #ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_TEST_PRESETS")) {      /* (every country's preset: its clubs; preset_worlds.c) */
+        extern void PresetWorlds_SelfTest(void);
+        PresetWorlds_SelfTest();
+        exit(0);
+    }
     if (getenv("SWOS_TEST_CUP_ENTRY")) {    /* (each world cup's divisions: world_cups.c) */
         extern void WorldCups_EntryReport(void);
         WorldCups_EntryReport();

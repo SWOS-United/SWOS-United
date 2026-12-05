@@ -223,7 +223,7 @@ VASMFLAGS = -m68020 -Felf -opt-fconst -nowarn=62 -dwarf=3 -quiet -x -I. -I$(SDKD
 
 # OpenSWOS's own WHDLoad Slave (asm/whdload/): it asks WHDLoad for the memory THIS
 # SWOS2 needs, read from its hunk header, so it is rebuilt with it.
-SLAVE = $(dir $(OUT))OpenSWOS.slave
+SLAVE = $(dir $(OUT))SWOSUnited.slave
 ifdef WINDOWS
 	PYTHON ?= python
 else
@@ -232,7 +232,7 @@ endif
 
 all: $(OUT) $(SLAVE)
 
-$(SLAVE): asm/whdload/OpenSWOS.slave.s asm/whdload/whdload_api.i scripts/amiga/whdload_sizes.py $(OUT)
+$(SLAVE): asm/whdload/SWOSUnited.slave.s asm/whdload/whdload_api.i scripts/amiga/whdload_sizes.py $(OUT)
 	$(info Assembling $(notdir $@))
 	@$(PYTHON) scripts/amiga/whdload_sizes.py $(OUT) obj/whdload_sizes.i
 	@$(VASM) -m68020 -Fhunkexe -kick1hunks -nosym -quiet -Iasm/whdload -Iobj -o $@ $<

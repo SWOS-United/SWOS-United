@@ -29,6 +29,10 @@
  */
 
 #include <stdlib.h>
+#ifdef SWOS_SDL_BUILD
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 #include "long_bench.h"
 #include "nat_qual.h"
 #include "nat_wcq.h"          /* World 2026-27: Euro qualifying's season-end flags */
@@ -367,6 +371,10 @@ static void cyclePlayerStatusFlagsForTeam(TeamFileEx *team, uint16_t mode) {
 
     uint8_t *playerList;
     int16_t count;
+#ifdef SWOS_SDL_BUILD
+    if (team->team.teamControls == 1 && getenv("SWOS_TEST_SUSPENSIONS"))
+        fprintf(stderr, "[test] countdown runs, %.16s (mode %d)\n", (const char *)team->team.teamName, (int)mode);
+#endif
 
     if (team == &_careerTeam) {
         playerList = _currentMatchPlayers;
@@ -380,6 +388,9 @@ static void cyclePlayerStatusFlagsForTeam(TeamFileEx *team, uint16_t mode) {
         int16_t idx = (int8_t)playerList[i];
         PlayerFile *pf = &team->players[idx];
         uint8_t ci = pf->cardsInjuries;
+#ifdef SWOS_SDL_BUILD
+        const uint8_t was = ci;         /* (test: SWOS_TEST_SUSPENSIONS -- a computer club's countdowns) */
+#endif
 
         if (mode == 0) {
             /* Decay injury bits (2-4) */
@@ -414,6 +425,12 @@ static void cyclePlayerStatusFlagsForTeam(TeamFileEx *team, uint16_t mode) {
             ci = (ci & 0xFC) | (uint8_t)newCard;
             pf->cardsInjuries = ci;
         }
+#ifdef SWOS_SDL_BUILD
+        if (team->team.teamControls == 1 && pf->cardsInjuries != was && getenv("SWOS_TEST_SUSPENSIONS"))
+            fprintf(stderr, "[test] countdown, %.16s: %.22s %02x -> %02x (mode %d)\n",
+                    (const char *)team->team.teamName, (const char *)pf->playerName, (unsigned)was,
+                    (unsigned)pf->cardsInjuries, (int)mode);
+#endif
     }
 }
 

@@ -116,8 +116,8 @@ typedef struct {
     uint8_t  completed;
     uint32_t attempts;
     /* each team's first kit for the challenge's page (type, stripes, basic, shorts, socks), read once */
-    uint8_t  kit[2][5];
-    uint8_t  kitKnown;                  /* bit t: team t's is read (kit[t][0] 0xFF: it has none) */
+    uint8_t  shownKit[2][5];
+    uint8_t  shownKnown;                /* bit t: team t's is read (shownKit[t][0] 0xFF: it has none) */
 } Challenge;
 
 static Challenge *s_ch;                 /* (kMax of them, from the heap when the list is first wanted:
@@ -648,27 +648,31 @@ static int32_t database_team(const Challenge *c, int32_t t, uint16_t *id)
  * the database. Read once. 1 when the team has one. */
 static int32_t team_kit(Challenge *c, int32_t t, uint8_t out[5])
 {
-    if (!(c->kitKnown & (1u << t))) {
+    if (c->kitSet >> t & 1) {               /* (the editor's UNIFORMS: that kit) */
+        memcpy(out, c->kit[t], 5);
+        return 1;
+    }
+    if (!(c->shownKnown & (1u << t))) {
         static TeamFileEx file;
         uint16_t id;
-        c->kitKnown |= (uint8_t)(1u << t);
-        c->kit[t][0] = 0xFF;
+        c->shownKnown |= (uint8_t)(1u << t);
+        c->shownKit[t][0] = 0xFF;
         if (c->teamFile[t][0]) {
             if (file_team(c, t, &file)) {
-                c->kit[t][0] = file.team.prShirtType;
-                c->kit[t][1] = file.team.prStripesColor;
-                c->kit[t][2] = file.team.prBasicColor;
-                c->kit[t][3] = file.team.prShortsColor;
-                c->kit[t][4] = file.team.prSocksColor;
+                c->shownKit[t][0] = file.team.prShirtType;
+                c->shownKit[t][1] = file.team.prStripesColor;
+                c->shownKit[t][2] = file.team.prBasicColor;
+                c->shownKit[t][3] = file.team.prShortsColor;
+                c->shownKit[t][4] = file.team.prSocksColor;
             }
         } else if (database_team(c, t, &id)) {
-            if (!ModApi_TeamKit(id, c->kit[t]))
-                c->kit[t][0] = 0xFF;
+            if (!ModApi_TeamKit(id, c->shownKit[t]))
+                c->shownKit[t][0] = 0xFF;
         }
     }
-    if (c->kit[t][0] == 0xFF)
+    if (c->shownKit[t][0] == 0xFF)
         return 0;
-    memcpy(out, c->kit[t], 5);
+    memcpy(out, c->shownKit[t], 5);
     return 1;
 }
 
@@ -695,6 +699,8 @@ static void play(int32_t i)
          * shows it each time but a QUICK RETRY (runScenario: g_SkipPlayMatchMenu 1 for g_RetryExit 1;
          * the first play and CHANGE TACTICS, 2, leave it 0) */
         setup.playMatchScreen = (uint8_t)(s_retry != 1 && !s_test);
+        setup.kitSet = c->kitSet;           /* (the editor's UNIFORMS) */
+        memcpy(setup.kit, c->kit, sizeof setup.kit);
         for (int32_t t = 0; t < 2; t++) {
             if (fromFile[t])
                 setup.teamData[t] = &given[t];
@@ -776,6 +782,17 @@ static void play(int32_t i)
         }
         if (ModApi_PlayMatch("challenges", &setup, &r) != 0)
             return;
+        if (r.frames == 0 && !r.endedByMod) {
+            /* Left on the PLAY MATCH screen (EXIT): no match was played, so no attempt and no new
+             * result. From CHANGE TACTICS back to the result it left; from PLAY back out. */
+            if (s_retry != 2 || s_test)
+                return;
+            s_retry = 0;
+            ModApi_ShowMenu("challenges/challengeResult");
+            if (!s_retry)
+                return;
+            continue;
+        }
         s_won = won(c, &r);
         if (!s_trying) {
             c->attempts++;

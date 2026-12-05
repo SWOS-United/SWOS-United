@@ -1,27 +1,31 @@
 # The PC game's sounds: effects, crowd, commentary and music
 
-SDL builds only. A match can be heard with the Amiga's sounds (the default) or with the
+SDL builds only. A match can be heard with the Amiga's sounds or with the
 PC game's: its sampled kick, bounce and whistles, its crowd, its chants, and its
 commentary. The commentary can also be played over the Amiga's sounds.
 
 ```
 [audio]
-style = amiga         ; amiga | pc
+style = auto          ; auto | amiga | pc
 commentary = auto     ; auto | true | false
 ```
 
 | `style` | `commentary` | what a match sounds like |
 |---|---|---|
-| `amiga` | `auto` or `false` | the Amiga's sounds, as the Amiga game (the default) |
+| `auto` | | `pc` for a match played in the PC DOS or XBLA gameplay style, `amiga` for any other (the default) |
+| `amiga` | `auto` or `false` | the Amiga's sounds, as the Amiga game |
 | `amiga` | `true` | the Amiga's sounds with the PC game's commentary over them |
 | `pc` | `auto` or `true` | the PC game's effects, crowd, chants and commentary |
 | `pc` | `false` | the PC game's effects, crowd and chants |
 
-`--sound-style=amiga|pc` and `--commentary=auto|on|off` do the same for one run. The menus'
-music is the Amiga's either way. There is no row for it in the OPTIONS menu yet, and no
-key for the PC game's F8 (commentary off during a match).
+`auto` decides at kick-off from the gameplay style in force: offline GAMEPLAY OPTIONS' STYLE,
+online the lobby's (the host's, which the joiner borrows) -- a PC DOS or XBLA lobby sounds like the PC
+game, an Amiga one like the Amiga. AUDIO OPTIONS' MATCH SOUNDS row cycles AUTO, AMIGA, PC.
 
-It changes nothing in a match. Online, each player hears their own style.
+`--sound-style=auto|amiga|pc` and `--commentary=auto|on|off` do the same for one run. The menus'
+music is `[audio] music`. There is no key for the PC game's F8 (commentary off during a match).
+
+It changes nothing in a match. Online, each player hears their own setting.
 
 ## The files
 

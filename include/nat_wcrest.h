@@ -203,6 +203,8 @@ typedef struct NatNlState {
     uint8_t  tabPl[NL_GROUPS][4], tabGf[NL_GROUPS][4], tabGa[NL_GROUPS][4], tabPts[NL_GROUPS][4];
 } NatNlState;
 extern NatNlState g_natNl;
+/* This season's Nations League winner (its final decided), 0 none (the WINNERS page: world_winners.c). */
+uint16_t NatNl_WinnerThisSeason(void);
 void    NatNl_SeasonStart(void);            /* a European coach's season (nat_comps.c) */
 int32_t NatNl_Season(void);                 /* this season the coach plays its group */
 void    NatNl_PickList(void);

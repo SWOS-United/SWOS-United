@@ -293,8 +293,10 @@ static void print_usage(const char *argv0)
         "  --convert-teams=<in>,<out> Convert every .TEAM team record in <in> (SWOS\n"
         "                            2020, editors) to a custom team under the same name in <out>,\n"
         "                            and say why any could not be. Exits.\n"
-        "  --sound-style=amiga|pc    A match's sounds: the Amiga's (default) or the PC\n"
-        "                            game's samples, crowd and chants ([audio] style).\n"
+        "  --sound-style=auto|amiga|pc A match's sounds: auto (default) the PC game's\n"
+        "                            samples, crowd and chants for a PC DOS or XBLA match\n"
+        "                            (online: the lobby's), the Amiga's for any other;\n"
+        "                            or always one of them ([audio] style).\n"
         "  --commentary=auto|on|off  The PC game's commentary: auto (default) with\n"
         "                            --sound-style=pc only; on also over the Amiga's\n"
         "                            sounds ([audio] commentary).\n"
@@ -828,7 +830,7 @@ int main(int argc, char **argv)
     opts.res_w = 0; opts.res_h = 0;  /* 0,0 = auto (fill the desktop aspect) */
     opts.screen = 0;                 /* target display index (0 = primary) */
     opts.audio_mono = 1;
-    opts.sound_style = 0;         /* the Amiga's sounds */
+    opts.sound_style = 2;         /* auto: the PC's for a PC DOS or XBLA match, else the Amiga's */
     opts.music_style = 0;         /* the Amiga's menu music */
     opts.title_music = DOSMUSIC_TITLE_UNITED;   /* the intro: united_title.mp3 */
     opts.menu_recording = 0;      /* with the PC's music: menu.xmi on the emulated chip */
@@ -1208,7 +1210,8 @@ int main(int argc, char **argv)
         } else if ((v = match_kv(a, "sound-style")) != NULL) {
             if      (strcmp(v, "amiga") == 0) opts.sound_style = 0;
             else if (strcmp(v, "pc") == 0 || strcmp(v, "dos") == 0) opts.sound_style = 1;
-            else { fprintf(stderr, "--sound-style must be amiga or pc (got %s)\n", v); return 1; }
+            else if (strcmp(v, "auto") == 0) opts.sound_style = 2;
+            else { fprintf(stderr, "--sound-style must be auto, amiga or pc (got %s)\n", v); return 1; }
         } else if ((v = match_kv(a, "commentary-dir")) != NULL) {
             snprintf(opts.commentary_dir, sizeof opts.commentary_dir, "%s", v);
         } else if ((v = match_kv(a, "title-music")) != NULL) {
@@ -1717,7 +1720,7 @@ int main(int argc, char **argv)
     }
     /* SWOS_SOUND_STYLE=pc, SWOS_COMMENTARY=on: for the test scripts, which pass no options. */
     { const char *e = getenv("SWOS_SOUND_STYLE");
-      if (e) opts.sound_style = strcmp(e, "pc") == 0;
+      if (e) opts.sound_style = strcmp(e, "pc") == 0 ? 1 : strcmp(e, "auto") == 0 ? 2 : 0;
       e = getenv("SWOS_COMMENTARY_DIR");
       if (e) snprintf(opts.commentary_dir, sizeof opts.commentary_dir, "%s", e);
       e = getenv("SWOS_MUSIC");

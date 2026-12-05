@@ -56,7 +56,8 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   issues 1-4; `PROJECT_ACCOUNT_API`): `[mod.menus2020] account_site = swosunited` in SWOS.ini (or
   `SWOS_UNITED_SITE=swosunited`) moves the log-in (`api/auth/key`, its `api_key` kept for the
   session), RANKINGS (`api/rankings/users`, active players), LEAGUES (`api/seasons/current`,
-  `api/tournament`) and RANKED matches there; `sensiblesoccer`, the default, keeps the old site.
+  `api/tournament`) and RANKED matches there -- the default since 2026-12-02; `sensiblesoccer`
+  keeps the old site.
   A ranked match there: the SRNs from both rankings, `swos-matches/create` by the host after the
   first match and `add-leg` after each later one, each player's own `report` (scores from their
   side: `waiting`, then `applied`), and `close` on leaving the lobby by the player whose report
@@ -97,11 +98,12 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   `--menu=swos2020/<screen>` opens one straight (the check: there is no scripting of menu keys).
   A challenge's page draws the teams' kits as little players running on the spot (`OnlineMenus_DrawRunner`,
   the lobby's). Not drawn yet: the red cards and injuries on it.
+  A match left on its PLAY MATCH screen has played no frame (`ModMatchResult.frames` 0): no attempt.
 - **SWOS 2020's custom challenges** (in `src/united_challenges.c`; SELECT CATEGORY's CUSTOM
   CHALLENGES): CREATE (SWOS 2020's NEW / LOAD and its design screen -- teams, nickname, score,
   minute, second leg, ET / pens / a shoot-out alone, subs, attack direction, pitch, the starting
   team and event, win condition, difficulty; TEST plays it once, SAVE keeps it as one of the
-  player's own through the challenges service's save, DELETE; no uniforms, cards / injuries or
+  player's own through the challenges service's save, DELETE; UNIFORMS and SET CARDS AND INJURIES (SWOS 2020's screens; the sent off, injured and kits are saved with the challenge); no
   pitch set yet; `SWOS_EDIT_TEST=show|save` checks it), SHARE (SWOS 2020's, since 2026-11-27: the player's own scenarios, each ON or OFF the site -- a
   click on SHARED uploads it as a `.SCN` (`UnitedScn_Export`: challenge.ini and the two teams'
   records, a stored 7z) to `challenges/custom/upload_scn.php` with its texts

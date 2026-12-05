@@ -61,8 +61,8 @@
 
  - SWOS drawer: copy it, with SWOS.info, to your Amiga's hard drive, or
    to the drive of FS-UAE / WinUAE. Double-click SWOS in it.
- - WHDLoad package, OpenSWOSAGA-WHDL.lha: unpack it on an Amiga with
-   WHDLoad, open the OpenSWOSAGA-NE drawer and double-click OpenSWOS. It
+ - WHDLoad package, SWOSUnitedAGA-WHDL.lha: unpack it on an Amiga with
+   WHDLoad, open the SWOSUnitedAGA-NE drawer and double-click SWOSUnited. It
    starts the game without a Kickstart image; Del quits.
 
  Both are made from the Amiga program in amiga/ here (or SWOS-Amiga.zip,

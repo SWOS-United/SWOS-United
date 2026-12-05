@@ -6,6 +6,7 @@
 #include "transfer_window.h"
 #include "career_teams.h"   /* RetiredRows_Name */
 #include "team_colors.h"
+#include "world_cups.h"       /* WorldCups_Padded: a preset world cup's byes */
 #include "squad_extras.h"
 #include "long_bench.h"
 #include "player_looks.h"
@@ -4474,20 +4475,46 @@ void PresetCompetitionMenu(void)
         return;
     }
 
-    SelectTeamsForPresetCompetition();
-    /* A mod's competition, loaded from the row above WORLD CUP (src/mod_comps.c): started as
-     * a loaded one is (LoadOldCompetitionMenu). */
+    /* SWOS United: first CLASSIC (a season of 96/97's presets), WORLD 26/27 or HISTORIC TOURNAMENTS
+     * (src/preset_worlds.c; the Amiga: the list at once); ABORT on the list comes back to it. */
     {
+        extern void PresetWorlds_RememberWorld(void);
+        PresetWorlds_RememberWorld();   /* (left without a preset: back to it, src/preset_worlds.c) */
+    }
+    for (;;) {
+        extern int32_t PresetWorlds_Choose(void), PresetWorlds_On(void);
+        extern void    PresetWorlds_RestoreWorld(void);
+        extern void    PresetWorlds_ListDone(void);
         extern int32_t ModComps_TakeReady(void);
+        const int32_t which = PresetWorlds_Choose();
+        /* No career club and no current team while the clubs are picked (InitCareerVariables sets
+         * the same at PLAY): left at 0 from boot they are team 0x0000, a club of file 0, and the
+         * selection takes that club for one it already has -- World 2026-27's Albania lost
+         * Vllaznia, 9 of 10 (findTeamInCache). */
+        _selTeamNumber = 0xFFFF;
+        _currentTeamNumber = 0xFFFF;
+        if (which < 0) {
+            PresetWorlds_RestoreWorld();
+            CommonMenuExit();
+            return;
+        }
+        _chooseTeamsResult = 0;
+        if (which == 0)
+            SelectTeamsForPresetCompetition();
+        PresetWorlds_ListDone();
+        /* A mod's competition, loaded from HISTORIC TOURNAMENTS (src/mod_comps.c): started as
+         * a loaded one is (LoadOldCompetitionMenu). */
         if (ModComps_TakeReady()) {
             CommonMenuExit();
             StartContest();
             return;
         }
-    }
-    if (_chooseTeamsResult == 0) {
-        CommonMenuExit();
-        return;
+        if (_chooseTeamsResult != 0)
+            break;
+        if (!PresetWorlds_On()) {
+            CommonMenuExit();
+            return;
+        }
     }
 
     InitCareerVariables(2);
@@ -4505,6 +4532,7 @@ void PresetCompetitionMenu(void)
     } else if (compType == 1) {
         /* Cup */
         CopySelectedTeamNumbers(_numSelectedTeams, (uint8_t *)_diyCompetitionStart.cupTeamIds);
+        WorldCups_Padded((uint8_t *)_selectedContest);   /* (a world cup's byes, as a career's) */
         InitDIYCupFromRecord((uint8_t *)_selectedContest);
         InitTeams();
         ShowDIYCupMenuWithParams(0, 0, 0);
@@ -8443,8 +8471,10 @@ pastTeamLoad:
             /* --- Cup-style header (single line comp name + round info) --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
             char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **const recNames = nameTbl;
+            char *const *sc = 0;
             if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */
-                char *const *sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
+                sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
                 if (sc)
                     nameTbl = (char **)sc;
             }
@@ -8453,6 +8483,15 @@ pastTeamLoad:
 
             if (a6[7] == 0xFF) {                 /* (a retired row: its own contest's name, career_teams.c) */
                 const char *rn = RetiredRows_Name((uint8_t)slotType, a6[1], 1);
+                /* (a UEFA Super Cup row retired under the national one's name, as a build before
+                 *  2026-12-03 kept it -- the record's names written before its rows were retired:
+                 *  the Super Cup the row's clubs say) */
+                if (rn && sc && recNames && recNames[1]) {
+                    const char *x = rn, *y = recNames[1];
+                    while (*x && *x == *y) { x++; y++; }
+                    if (*x == *y)
+                        rn = 0;
+                }
                 if (rn)
                     namePtr = (uint8_t *)rn;
             }
@@ -8527,8 +8566,10 @@ pastTeamLoad:
             /* --- Default (slotVal >= 2) header: same as cup but different path --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
             char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **const recNames = nameTbl;
+            char *const *sc = 0;
             if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */
-                char *const *sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
+                sc = SuperCup_RowNames(BE_READ_U16(a4 + 0x0C), BE_READ_U16(a4 + 0x0E));
                 if (sc)
                     nameTbl = (char **)sc;
             }
@@ -8537,6 +8578,15 @@ pastTeamLoad:
 
             if (a6[7] == 0xFF) {                 /* (a retired row: its own contest's name, career_teams.c) */
                 const char *rn = RetiredRows_Name((uint8_t)slotType, a6[1], 1);
+                /* (a UEFA Super Cup row retired under the national one's name, as a build before
+                 *  2026-12-03 kept it -- the record's names written before its rows were retired:
+                 *  the Super Cup the row's clubs say) */
+                if (rn && sc && recNames && recNames[1]) {
+                    const char *x = rn, *y = recNames[1];
+                    while (*x && *x == *y) { x++; y++; }
+                    if (*x == *y)
+                        rn = 0;
+                }
                 if (rn)
                     namePtr = (uint8_t *)rn;
             }

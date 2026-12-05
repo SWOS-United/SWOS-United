@@ -174,7 +174,7 @@ if(SD_WITH_APP)
       set(SD_RES_FILES
           setup/glyphs.txt setup/LOADER1_AGA.bmp setup/MENUS2_AGA.bmp
           setup/CJCTEAM1_CELEB.bmp setup/CJCTEAM2_CELEB.bmp setup/CJCTEAM3_CELEB.bmp
-          setup/whdload/OpenSWOS.info setup/whdload/OpenSWOSAGA-NE.info
+          setup/whdload/SWOSUnited.info setup/whdload/SWOSUnitedAGA-NE.info
           data/credits_icons.bmp)
       foreach(f ${SD_RES_FILES})
         get_filename_component(d "${f}" DIRECTORY)
@@ -317,8 +317,9 @@ if(SD_WITH_APP)
       message(STATUS "Slint is static -- the binary carries it, no runtime to ship")
     elseif(UNIX AND NOT APPLE AND TARGET slint_cpp-shared)
       # A shared Slint on Linux: find libslint_cpp.so beside the binary once
-      # installed, and in the SDK while it is a build.
-      set_target_properties(openswos-setup PROPERTIES INSTALL_RPATH "$ORIGIN")
+      # installed (OpenSWOS-Setup.zip), else in lib/x86_64 -- SWOS-portable.zip's,
+      # shared with the game's DLC Manager -- and in the SDK while it is a build.
+      set_target_properties(openswos-setup PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/lib/x86_64")
     endif()
 
     install(TARGETS openswos-setup swosdata

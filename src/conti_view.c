@@ -24,6 +24,7 @@
  * Without an edition (CT_ED, a career before its cups were built) nothing is in progress.
  */
 #include "conti_view.h"
+#include "league_zones.h"
 
 #if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
 
@@ -526,6 +527,7 @@ static void contiRoundsMenu_exit(void) { SetExitMenuFlag(); }
 enum { L_TEXT, L_HEAD, L_TIE, L_TABLE, L_TABHEAD };
 typedef struct {
     uint8_t kind, win;                  /* L_TIE: 1 the first club through, 2 the second; L_TABLE: a qualifier */
+    uint8_t own;                        /* (L_TABLE: the career club -- the yellow arrow) */
     char a[64], b[20], c[24];
     char k[7][5];
 } Line;
@@ -539,7 +541,7 @@ static int32_t s_nlines, s_top;
  * career club blue), its figures on grey -- each group's results right under its table, then the
  * next group (a page as many as fit; results that do not, on the next page). */
 enum { GT_MAX = 16, GT_ROWS = 16, GT_CHUNKS = 64 };
-typedef struct { char place[4], club[20], k[7][5]; uint8_t colour; } GtRow;
+typedef struct { char place[4], club[20], k[7][5]; uint8_t colour, own; } GtRow;   /* (own: the yellow arrow) */
 typedef struct {
     char name[48];
     uint8_t nrows;
@@ -547,6 +549,7 @@ typedef struct {
     GtRow row[GT_ROWS];
 } GroupTab;
 static GroupTab s_gt[GT_MAX];
+static int32_t s_ownRow = -1;           /* (the line view's entry of the career club's table row: its arrow) */
 static int32_t s_ngt;
 static struct { uint8_t g, first, n, page; int16_t y; } s_chunk[GT_CHUNKS];
 static int32_t s_nchunk, s_tpages, s_tpage;     /* a group stage's pages (0: not one), the one shown */
@@ -657,6 +660,22 @@ static void ko_lines(int32_t c, int32_t r, int32_t played)
             snprintf(l->b, sizeof l->b, "-");
             continue;
         }
+        {   /* a tie the game played (its contest's knockouts after the main round: every tie of it, not only the
+               career club's -- Playa, 2026-12-04): the game's matches and winner, not the engine's simulation */
+            const CupRecGame *two[2];
+            const int32_t k = own_games(c, r, s_out.ent[c][r][i], s_out.ent[c][r][i + 1], two, 2);
+            if (k) {
+                const uint16_t a = our_team(s_out.ent[c][r][i]);
+                own_tie_score_t(l, a, two, k);
+                const CupRecGame *last = two[k - 1];
+                if (last->flags & CUPREC_DECIDED) {
+                    const uint16_t w = (last->flags & CUPREC_T2WON) ? last->t2 : last->t1;
+                    l->win = w == a ? 1 : 2;
+                } else
+                    l->win = 0;
+                continue;
+            }
+        }
         l->win = s_out.res[c][r][i] ? 1 : 2;
         const u8 *g = off ? s_grec.g.b + off - 1 + 3 * (i / 2) : 0;
         if (!g || g[0] == CT_GR_OWN || !g[0]) {
@@ -710,14 +729,15 @@ static void group_lines(int32_t c, int32_t r, int32_t played)
             place[k] = played && i < n ? s_out.res[c][r][i] : k + 1;
         }
         const u8 *gb = off ? s_grec.g.b + off - 1 + g * gm : 0;
-        const CupRecGame *mine[160];        /* (the career club's group: the game's matches) */
+        static const CupRecGame *mine[CUP_RECORD_CONTI];   /* (a group the game played: its matches; static, the Amiga stack) */
         int32_t nmine = 0;
-        if (played && gb && gb[0] == CT_GR_OWN) {
+        if (played) {   /* (any group the game played -- its contest's main round: every group, not only the
+                           career club's -- from the game's matches, where the record has them) */
             for (int32_t i = 0; i < gs; i++)
                 for (int32_t j = i + 1; j < gs; j++) {
                     const CupRecGame *two[4];
                     const int32_t k = own_games(c, r, clubs[i], clubs[j], two, 4);
-                    for (int32_t q = 0; q < k && nmine < 160; q++)
+                    for (int32_t q = 0; q < k && nmine < CUP_RECORD_CONTI; q++)
                         mine[nmine++] = two[q];
                 }
             for (int32_t q = 0; q < nmine; q++) {
@@ -746,6 +766,20 @@ static void group_lines(int32_t c, int32_t r, int32_t played)
                         else if (x < y) { w[a]++; lo[h]++; pts[a] += 3; }
                         else { d[h]++; d[a]++; pts[h]++; pts[a]++; }
                     }
+        if (nmine)  /* (the career club's group: its places from the game's results the table shows -- points,
+                       goal difference, goals scored -- not the engine's, which ordered a table its figures
+                       contradicted: Playa, 2026-12-04) */
+            for (int32_t k = 0; k < gs && k < 16; k++) {
+                int32_t q = 1;
+                for (int32_t j = 0; j < gs && j < 16; j++) {
+                    if (j == k || !clubs[j]) continue;
+                    const int32_t dj = gf[j] - gag[j], dk = gf[k] - gag[k];
+                    if (pts[j] > pts[k] || (pts[j] == pts[k] && (dj > dk || (dj == dk &&
+                        (gf[j] > gf[k] || (gf[j] == gf[k] && j < k))))))
+                        q++;
+                }
+                place[k] = q;
+            }
         char t[48];
         if (ng > 1)
             snprintf(t, sizeof t, "GROUP %c", (char)('A' + g));
@@ -754,7 +788,7 @@ static void group_lines(int32_t c, int32_t r, int32_t played)
         /* the table, the classic way (GroupTab); before a ball is kicked its clubs on nought, as the
          * game's own tournaments show them; the career club's group without the game's matches: the
          * places alone */
-        const int32_t figures = !played || (gb && (!own || nmine));
+        const int32_t figures = !played || nmine || (gb && !own);
         const int32_t up = rs[19] ? rs[19] : 2;             /* (the places going on: a league stage's top n, else 2) */
         const uint16_t me = our_mgr();
         GroupTab *tab = s_ngt < GT_MAX ? &s_gt[s_ngt++] : &s_gt[GT_MAX - 1];
@@ -775,6 +809,11 @@ static void group_lines(int32_t c, int32_t r, int32_t played)
                 snprintf(o->club, sizeof o->club, "%s", club(clubs[k]));
                 memcpy(o->k, row.k, sizeof o->k);
                 o->colour = me != 0xFFFF && our_team(clubs[k]) == me ? 11 : played && q <= up ? 7 : 10;
+                if (o->colour == 11 && gs >= 8) {   /* (a table of 8 or more: the career club by the yellow
+                                                       arrow, as the league tables -- Playa, 2026-12-04) */
+                    o->own = 1;
+                    o->colour = played && q <= up ? 7 : 10;
+                }
             }
         /* its results, right under its table */
         tab->line0 = (int16_t)s_nlines;
@@ -864,6 +903,13 @@ static void layout_classic(void)
 static void contiRoundMenu_classic(MenuEntry *self)
 {
     (void)self;
+    if (s_tpages == 0 && s_ownRow >= 0) {   /* (a table of lines, the Europe's league phase: the career club's
+                                               arrow left of its row, as the league tables) */
+        extern int32_t ModApi_DrawMapAtEntry(const char *slug, const char *name, int32_t entry, int32_t dx,
+                                             int32_t dy, int32_t ox, int32_t oy, int32_t w, int32_t h, int32_t half);
+        ModApi_DrawMapAtEntry("menus2020", "rightArrow", s_ownRow, -11, 1, 0, 0, 10, 7, 0);
+        return;
+    }
     if (s_tpage >= s_tpages)
         return;
     static const int16_t kX[7] = { 126, 151, 176, 201, 226, 251, 276 };
@@ -894,6 +940,12 @@ static void contiRoundMenu_classic(MenuEntry *self)
             for (int32_t j = 0; j < 7; j++)
                 CELL(2 + j, th, kX[j], y, 24, CG_ROW, g->row[i].k[j], 7, 0);
             DrawMultipleItems(9, cell);
+            if (g->row[i].own) {
+                extern int32_t ModApi_DrawMap(const char *slug, const char *name, int32_t x, int32_t y, int32_t ox,
+                                              int32_t oy, int32_t w, int32_t h, int32_t half);
+                extern int32_t ModApi_MenuMargin(void);
+                ModApi_DrawMap("menus2020", "rightArrow", ModApi_MenuMargin() + tt->x + 6 - 11, tt->y + y, 0, 0, 10, 7, 0);
+            }
         }
     }
 #undef CELL
@@ -1038,7 +1090,7 @@ static void refresh_view(void)
         (GetTextWidth((uint8_t *)s_viewHeader, (uint8_t *)_charTables[1]) + 8 <= head->dwWidth ? 0x10 : 0));
     sub->fg = (uintptr_t)s_viewSub;
     sub->isInvisible = classic;
-    entry_at(RV_classic)->isInvisible = !classic;
+    s_ownRow = -1;
     int32_t next = 0;                   /* (a group stage: the next of its lines to look at) */
     for (int32_t i = 0; i < kRows; i++) {
         const int32_t base = RV_rows + kCells * i;
@@ -1068,6 +1120,8 @@ static void refresh_view(void)
         }
         left->isInvisible = 0;
         left->fg = (uintptr_t)l->a;
+        if (l->kind == L_TABLE && l->own && !classic)
+            s_ownRow = base + 1;
         if (l->kind == L_TIE) {
             mid->isInvisible = right->isInvisible = 0;
             mid->fg = (uintptr_t)l->b;
@@ -1084,6 +1138,7 @@ static void refresh_view(void)
             }
         }
     }
+    entry_at(RV_classic)->isInvisible = !classic && s_ownRow < 0;   /* (its draw: the tables, or the arrow) */
     const int32_t pages = view_pages() > 1;
     entry_at(RV_scrollUp)->isInvisible = entry_at(RV_scrollDown)->isInvisible = !pages;
 }
@@ -1203,6 +1258,10 @@ static void euro_table_lines(void)
         snprintf(l->a, sizeof l->a, "%d %s", (int)i + 1, team_name(rec->table[i]));
         put_num(l, 6, rec->points[i]);
         l->win = i < 8 ? 1 : i < 24 ? 2 : 0;   /* (1-8 the round of 16, 9-24 the play-offs) */
+        {
+            extern uint16_t _selTeamNumber;
+            l->own = rec->nTable >= 8 && rec->table[i] == _selTeamNumber && LeagueZones_MarkOwn();
+        }
     }
 }
 
@@ -1594,6 +1653,34 @@ int32_t ContiView_StatSummaryAvailable(void)
     return stat_cup(id) >= 0 && cups(&n) && stat_cup(id) < n;
 }
 
+int32_t ContiView_StatWinners(char *name, int32_t nameSize, char *winner, int32_t winnerSize, int32_t *state,
+                              char *holder, int32_t holderSize)
+{
+    extern DIYCompetitionEx _diyCompetitionStart;
+    int32_t n = 0;
+    const WorldContiCup *t = cups(&n);
+    const int32_t c = stat_cup((uint8_t)_diyCompetitionStart.base.field_2E);
+    if (!t || c < 0 || c >= n)
+        return 0;
+    snapshot();
+    snprintf(name, (size_t)nameSize, "%s", t[c].name);
+    winner[0] = holder[0] = 0;
+    *state = 0;
+    if (CT_ST.mark == 0x5443 && CT_ST.hold[c].id)
+        snprintf(holder, (size_t)holderSize, "%s", word_name(CT_ST.hold[c].id));
+    if (!s_live)
+        return 1;
+    const int32_t nr = rounds_of(c);
+    for (int32_t r = 0; r < nr; r++)
+        if (rstate(c, r))
+            *state = 1;
+    if (nr && s_out.winner[c] && rstate(c, nr - 1) == 2) {
+        snprintf(winner, (size_t)winnerSize, "%s", club(s_out.winner[c]));
+        *state = 2;
+    }
+    return 1;
+}
+
 void ContiView_ShowStatSummary(void)
 {
     extern DIYCompetitionEx _diyCompetitionStart;
@@ -1666,6 +1753,12 @@ void ContiView_ShowCup(int32_t c) { (void)c; }
 void ContiView_Init(void) {}
 int32_t ContiView_SelfTest(void) { return 0; }
 int32_t ContiView_StatSummaryAvailable(void) { return 0; }
+int32_t ContiView_StatWinners(char *name, int32_t nameSize, char *winner, int32_t winnerSize, int32_t *state,
+                              char *holder, int32_t holderSize)
+{
+    (void)name; (void)nameSize; (void)winner; (void)winnerSize; (void)state; (void)holder; (void)holderSize;
+    return 0;
+}
 void ContiView_ShowStatSummary(void) {}
 
 #endif

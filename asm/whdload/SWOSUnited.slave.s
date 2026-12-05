@@ -1,5 +1,5 @@
 ;
-; OpenSWOS.slave.s -- OpenSWOS's own WHDLoad Slave.
+; SWOSUnited.slave.s -- SWOS United's WHDLoad Slave (from OpenSWOS's).
 ;
 ; Starts the AGA program, SWOS2, without a Kickstart: no ROM image, no boot, no
 ; startup-sequence. WHDLoad gives it BaseMem (chip, from address 0) and ExpMem; the
@@ -62,9 +62,9 @@ expmem:	dc.l	EXPMEM			; ws_ExpMem (WHDLoad writes its address here)
 	dc.w	0			; ws_config
 
 dir:	dc.b	"data",0
-name:	dc.b	"OpenSWOS (AGA)",0
-copy:	dc.b	"2026 OpenSWOS, from Sensible World of Soccer (1994-97 Sensible Software)",0
-info:	dc.b	"github.com/benbaker76/OpenSWOS",0
+name:	dc.b	"SWOS United (AGA)",0
+copy:	dc.b	"2026 SWOS United, from Sensible World of Soccer (1994-97 Sensible Software)",0
+info:	dc.b	"github.com/SWOS-United/SWOS-United",0
 prog:	dc.b	"SWOS2",0
 nofile:	dc.b	"SWOS2 is not in the data folder",0
 nochip:	dc.b	"SWOS2's chip hunks do not fit in the chip memory asked for",0

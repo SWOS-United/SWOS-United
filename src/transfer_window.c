@@ -40,6 +40,39 @@ static TransferWindowRow row(int32_t begin)
     }
 }
 
+/* The rule exemption (Playa, 2026-12-03): in a league of 10 clubs or more, a window holding
+ * fewer than TW_MIN_MATCHES of the career club's matches (any competition: its fixture list,
+ * the team selection key cache -- one entry a match date, in date order) stays open through
+ * its TW_EXTENDED-th match from the window's start: its deadline falls after that match. */
+#define TW_MIN_MATCHES  5
+#define TW_EXTENDED     6
+#define TW_MIN_CLUBS    10
+extern CompetitionSlotBuffer _primaryCompetitionBuf;
+extern uint8_t  _teamSelectionKeyCache[];
+extern uint16_t _teamSelectionKeyCacheCount;
+
+static void extend_short(int32_t *open, int32_t *close)
+{
+    if ((int16_t)_primaryCompetitionBuf.tourn.header.numTeams < TW_MIN_CLUBS)
+        return;
+    const uint8_t *p = _teamSelectionKeyCache;
+    int32_t inside = 0, nth = -1, seen = 0;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++) {
+        const uint16_t stride = ((const TeamSelectionKeyCacheEntry *)p)->entryStride;
+        const int32_t key = p[1];
+        if (key >= *open) {
+            inside += key <= *close;
+            if (++seen == TW_EXTENDED)
+                nth = key;
+        }
+        if (stride < 10 || stride > KEYCACHE_STRIDE_MAX)
+            break;
+        p += stride;
+    }
+    if (inside < TW_MIN_MATCHES && nth > *close)
+        *close = nth;
+}
+
 static int32_t season_begin(void)
 {
     const Competition *c = (const Competition *)_currentCompetitionPtr;
@@ -64,6 +97,8 @@ static void windows(int32_t k[4], uint8_t md[8])
         k[1] += 96;
     if (k[3] < k[2])
         k[3] += 96;
+    extend_short(&k[0], &k[1]);
+    extend_short(&k[2], &k[3]);
     for (int32_t i = 0; i < 8; i++)
         md[i] = d[i];
 }

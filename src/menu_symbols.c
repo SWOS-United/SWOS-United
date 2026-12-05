@@ -330,6 +330,8 @@ extern void SelectFilesInit(void);
 extern void SelectFilesInputSaveFilenameOnSelect(void);
 extern void SelectFilesOnReturn(void);
 extern void SelectFilesSortOnSelect(void);
+extern void SelectFilesScrollUp(void);
+extern void SelectFilesScrollDown(void);
 extern void SelectGoals(void);
 extern void SelectLeaguesCommon(void);
 extern void SelectNationalTeam25AfterDraw(void);
@@ -1055,6 +1057,8 @@ const MenuSymbol _menuSymbols[] = {
     { "SelectFilesInit", (void*)SelectFilesInit, SYM_FUNC },
     { "SelectFilesInputSaveFilenameOnSelect", (void*)SelectFilesInputSaveFilenameOnSelect, SYM_FUNC },
     { "SelectFilesOnReturn", (void*)SelectFilesOnReturn, SYM_FUNC },
+    { "SelectFilesScrollDown", (void*)SelectFilesScrollDown, SYM_FUNC },
+    { "SelectFilesScrollUp", (void*)SelectFilesScrollUp, SYM_FUNC },
     { "SelectFilesSortOnSelect", (void*)SelectFilesSortOnSelect, SYM_FUNC },
     { "SelectGoals", (void*)SelectGoals, SYM_FUNC },
     { "SelectLeaguesCommon", (void*)SelectLeaguesCommon, SYM_FUNC },

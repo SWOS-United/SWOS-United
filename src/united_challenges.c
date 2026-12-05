@@ -27,6 +27,7 @@
 #include "online_menus.h"       /* OnlineMenus_ServerLogIn: SWOS 2020's log-in in front */
 #include "swos2020_menus.h"
 #include "text_render.h"
+#include "uniform.h"            /* the editor's UNIFORMS: the UNIFORM screen */
 #include "united_scn.h"
 #include "united_ui.h"
 
@@ -149,11 +150,22 @@ static const char *const k_stars[100] = {
 #undef S36
 };
 
-/* check_symbols_and_etc_12x13_4x1_map's third picture (drawCheckIcon(.., 0)) */
+/* check_symbols_and_etc_12x13_4x1_map's third picture (drawCheckIcon(.., 0)): the small tick, eight
+ * rows high (the first is the big one) */
 static const char *const k_check[13] = {
-    "000000000000", "00000000E000", "0000000E2E00", "0000000E2E00", "000000E2E800", "000000E2E000",
-    "00000E2E8000", "0E000E2E0000", "E2E0E2E80000", "8E2EE2E00000", "08E22E800000", "008E2E000000",
-    "0008E8000000",
+    "000002000000",
+    "00002E300000",
+    "000023800000",
+    "2002E3000000",
+    "E20238000000",
+    "0E2E30000000",
+    "00E380000000",
+    "003800000000",
+    "000000000000",
+    "000000000000",
+    "000000000000",
+    "000000000000",
+    "000000000000",
 };
 /* showLockSprite's (game.cpp): 0 on a coloured button, 1 on a grey one */
 static const char *const k_lock[2][8] = {
@@ -342,14 +354,17 @@ static void test_state(void)
  * button. As SWOS 2020 does ("   %s"), the name keeps room for the icon with spaces in front of it;
  * a name too long for what is left is cut and ended with "...". */
 enum { kNoIcon, kCheckIcon, kLockIcon };
-enum { kIconSlot = 10, kIconGap = 3, kButtonMargin = 3 };
+enum { kButtonMargin = 3 };
 
-static void icon_label(char *out, uint32_t cap, const char *name, int32_t icon, const MenuEntry *e)
+static void icon_label(char *out, uint32_t cap, const char *name, int32_t icon, const MenuEntry *e,
+                       int32_t challenge)
 {
+    /* SWOS 2020's "   %s": spaces before the name for the icon -- enough of them here, whose space is
+     * narrower, to take it (its right end 11 in for a category's, 14 for a challenge's, and a gap) */
     char pad[24] = "";
     uint32_t p = 0;
     if (icon != kNoIcon)
-        while (p + 1 < sizeof pad && text_width(pad, e) < kIconSlot + kIconGap) {
+        while (p + 1 < sizeof pad && text_width(pad, e) < (challenge ? 14 : 11)) {
             pad[p++] = ' ';
             pad[p] = 0;
         }
@@ -362,21 +377,20 @@ static void icon_label(char *out, uint32_t cap, const char *name, int32_t icon, 
     }
 }
 
-/* the icon left of an entry's icon_label, from its afterDraw */
-static void draw_icon(const MenuEntry *e, int32_t icon)
+/* The icon left of an entry's icon_label, from its afterDraw, where SWOS 2020 puts it
+ * (selectCategoryMenu_OnBackground, scenarioModeMainMenu_OnBackground): in the room the label's
+ * spaces leave at its left end, from the label's own left -- a category's button 2 in and 4 down,
+ * a challenge's 5 in and 3 down; the tick one more across than the lock. */
+static void draw_icon(const MenuEntry *e, int32_t icon, int32_t challenge)
 {
     if (icon == kNoIcon)
         return;
-    /* where the menu has put the name: the label centred, then its spaces */
-    const char *label = (const char *)e->fg;
-    const char *name = label + strspn(label, " ");
-    const int32_t tw = text_width(label, e);
-    const int32_t nameX = e->x + (int32_t)e->dwWidth / 2 - (tw + 1) / 2 + tw - text_width(name, e);
-    const int32_t x = nameX - kIconGap - kIconSlot, h = e->dwHeight;
-    if (icon == kCheckIcon)             /* (its picture 10 x 12, under one empty row) */
-        draw_map(k_check, x, e->y + (h - 12) / 2 - 1, 0, 0, 12, 13);
-    else                                /* (7 x 8, after one empty column) */
-        draw_map(k_lock[1], x + 1, e->y + (h - 8) / 2, 0, 0, 8, 8);
+    const int32_t left = e->x + (int32_t)e->dwWidth / 2 - (text_width((const char *)e->fg, e) + 1) / 2;
+    const int32_t x = left + (challenge ? 5 : 2), y = e->y + (challenge ? 3 : 4);
+    if (icon == kCheckIcon)
+        draw_map(k_check, x + 1, y, 0, 0, 12, 13);
+    else
+        draw_map(k_lock[1], x, y, 0, 0, 8, 8);
 }
 
 /* ---- SELECT CATEGORY ---- */
@@ -409,7 +423,7 @@ static void category_AfterDraw(MenuEntry *e)
         if (e == entry_at(k_catSlots[s])) {
             const int32_t k = s_catPage * kPerCatPage + s;
             if (k < s_numCats)
-                draw_icon(e, category_icon(&s_cats[k]));
+                draw_icon(e, category_icon(&s_cats[k]), 0);
         }
 }
 
@@ -470,7 +484,7 @@ static void selectCategoryMenu_OnDraw(void)
             continue;
         const Cat *c = &s_cats[k];
         const int32_t done = category_complete(c);
-        icon_label(s_catText[s], sizeof s_catText[s], c->name, category_icon(c), e);
+        icon_label(s_catText[s], sizeof s_catText[s], c->name, category_icon(c), e, 0);
         set_text(e, s_catText[s]);
         set_back(e, done ? kLightBlue : c->closed ? kGray : kGreen);
     }
@@ -583,7 +597,7 @@ static void slot_AfterDraw(MenuEntry *e)
             if (idx >= s_numItems)
                 return;
             const Item *it = &s_items[idx];
-            draw_icon(e, item_icon(it));
+            draw_icon(e, item_icon(it), 1);
             draw_stars(it->difficulty, e->x + ((int32_t)e->dwWidth - stars_width(it->difficulty)) / 2,
                        e->y + e->dwHeight + 1);
         }
@@ -648,7 +662,7 @@ static void scenarioModeMainMenu_OnDraw(void)
         e->afterDrawCb = slot_AfterDraw;
         if (idx < s_numItems) {
             const Item *it = &s_items[idx];
-            icon_label(s_slotText[i], sizeof s_slotText[i], it->label, item_icon(it), e);
+            icon_label(s_slotText[i], sizeof s_slotText[i], it->label, item_icon(it), e, 1);
             set_back(e, it->state == 2 ? kGray : it->state == 1 ? kLightBlue : kGreen);
         } else {
             s_slotText[i][0] = 0;
@@ -1548,6 +1562,32 @@ static void share_refresh(void)
     s_shareState = s_shareAsk = 1;
 }
 
+/* A scenario that is on the site, brought to this PC as SWOS 2020 does for PLAY (its hourglass, a second
+ * or two): downloaded, imported as one of the challenges and the list read again. 0: its id in `id`;
+ * else the notice to show. */
+static const char *scn_fetch(const char *file, char *id, size_t cap)
+{
+    char args[160], e[140], out[32];
+    snprintf(args, sizeof args, "{\"file\":\"%s\"}", ModApi_JsonEscape(file, e, sizeof e));
+    int32_t rc = 1;
+    for (int32_t waited = 0; rc == 1 && waited < 15000; waited += 20) {
+        rc = ModApi_CallService("online-records", "custom.download", args, out, sizeof out);
+        if (rc == 1)
+            SDL_Delay(20);
+    }
+    if (rc != 0)
+        return "THE SCENARIO COULD NOT BE DOWNLOADED";
+    uint32_t size = 0;
+    unsigned char *data = (unsigned char *)ModApi_LoadFile("challenges", "download.scn", &size);
+    id[0] = 0;
+    const int32_t ok = data && UnitedScn_Import(data, size, id, cap);
+    free(data);
+    if (!ok)
+        return "THE SCENARIO COULD NOT BE READ";
+    call("reload", "{}", out, sizeof out);
+    return NULL;
+}
+
 /* the SHARE list's row picked: its SHARED column turns it on or off; the rest of it plays it as a
  * test (no record), as SWOS 2020 does */
 static void share_select(int32_t idx, int32_t onShared)
@@ -1556,11 +1596,21 @@ static void share_select(int32_t idx, int32_t onShared)
         return;
     ScnRow *r = &s_scn[idx];
     if (!onShared) {
-        if (r->share == 2) {
-            snprintf(s_scnStatus, sizeof s_scnStatus, "THAT SCENARIO IS NOT ON THIS PC");
+        char args[160], e[96], out[32], fetched[48];
+        if (r->share == 2) {                /* (on the site only: fetched first, then played) */
+            const char *bad = scn_fetch(r->remote, fetched, sizeof fetched);
+            if (bad) {
+                snprintf(s_scnStatus, sizeof s_scnStatus, "%s", bad);
+                return;
+            }
+            snprintf(args, sizeof args, "{\"id\":\"%s\"}", ModApi_JsonEscape(fetched, e, sizeof e));
+            _fireResetFlag = 1;
+            if (call("test", args, out, sizeof out) != 0)
+                ModApi_ShowError("THIS SCENARIO CANNOT BE PLAYED");
+            s_scnStatus[0] = 0;
+            share_refresh();
             return;
         }
-        char args[160], e[96], out[32];
         snprintf(args, sizeof args, "{\"id\":\"%s\"}", ModApi_JsonEscape(r->file, e, sizeof e));
         if (call("test", args, out, sizeof out) != 0)
             ModApi_ShowError("THIS SCENARIO CANNOT BE PLAYED");
@@ -1764,29 +1814,13 @@ static void customChallengesSelectSCNMenu_select_onSelect(void)
         return;
     }
     /* the download: SWOS 2020 waited for it too (its hourglass) -- a second or two */
-    char args[160], e[140], out[32];
-    snprintf(args, sizeof args, "{\"file\":\"%s\"}", ModApi_JsonEscape(s_scn[idx].file, e, sizeof e));
-    int32_t rc = 1;
-    for (int32_t waited = 0; rc == 1 && waited < 15000; waited += 20) {
-        rc = ModApi_CallService("online-records", "custom.download", args, out, sizeof out);
-        if (rc == 1)
-            SDL_Delay(20);
-    }
-    if (rc != 0) {
-        snprintf(s_scnStatus, sizeof s_scnStatus, "THE SCENARIO COULD NOT BE DOWNLOADED");
-        return;
-    }
-    uint32_t size = 0;
-    unsigned char *data = (unsigned char *)ModApi_LoadFile("challenges", "download.scn", &size);
     char id[48] = "";
-    const int32_t ok = data && UnitedScn_Import(data, size, id, sizeof id);
-    free(data);
-    if (!ok) {
-        snprintf(s_scnStatus, sizeof s_scnStatus, "THE SCENARIO COULD NOT BE READ");
+    const char *bad = scn_fetch(s_scn[idx].file, id, sizeof id);
+    if (bad) {
+        snprintf(s_scnStatus, sizeof s_scnStatus, "%s", bad);
         return;
     }
     s_scnStatus[0] = 0;
-    call("reload", "{}", out, sizeof out);
     snprintf(s_sel, sizeof s_sel, "%s", id);
     snprintf(s_cat, sizeof s_cat, "CUSTOM");
     s_actHeader[0] = 0;
@@ -1856,6 +1890,8 @@ typedef struct {
     int32_t  pitch;             /* -1 RANDOM, 0..6 */
     int32_t  starter;           /* 0 team 1, 1 team 2, -1 RANDOM */
     int32_t  event, win, difficulty;
+    uint8_t  off[2][16], inj[2][16];    /* by line-up slot: sent off (0/1), injury level (0..7) */
+    uint8_t  kitSet, kit[2][5];         /* UNIFORMS: bit t: team t wears kit[t] */
 } Edit;
 
 static Edit s_ed;
@@ -1881,6 +1917,12 @@ static int32_t edit_teams(void)        /* the friendly's team screen: both teams
         if (!ModApi_ChosenTeamUuid(t, s_ed.uuid[t], (int32_t)sizeof s_ed.uuid[t])) {
             ModApi_ShowError("THAT TEAM HAS NO ID: CHOOSE ANOTHER");
             return 0;
+        }
+        if (s_ed.number[t] != ModApi_ChosenTeamNumber(t)) {     /* (cards, injuries and kit are a team's) */
+            memset(s_ed.off[t], 0, sizeof s_ed.off[t]);
+            memset(s_ed.inj[t], 0, sizeof s_ed.inj[t]);
+            memset(s_ed.kit[t], 0, sizeof s_ed.kit[t]);
+            s_ed.kitSet &= (uint8_t)~(1u << t);
         }
         s_ed.number[t] = ModApi_ChosenTeamNumber(t);
         snprintf(s_ed.name[t], sizeof s_ed.name[t], "%s", ModApi_ChosenName(t));
@@ -1971,6 +2013,23 @@ static void edit_load(const char *id)
     s_ed.difficulty = info_num(in, "difficulty");
     if (s_ed.difficulty < 1)
         s_ed.difficulty = 1;
+    if (s_loaded.id[0]) {                   /* the sent off, injured and kits, by line-up slot */
+        for (int32_t t = 0; t < 2; t++) {
+            for (int32_t slot = 0; slot < 16; slot++) {
+                ModTeamPlayer pl;
+                if (!ModApi_TeamPlayer(s_ed.number[t], slot, &pl) || !pl.shirt)
+                    continue;
+                if (pl.shirt < 32 && (s_loaded.sentOff[t] >> pl.shirt & 1))
+                    s_ed.off[t][slot] = 1;
+                for (int32_t k = 0; k < 8; k++)
+                    if (s_loaded.injured[t][k].shirt == pl.shirt)
+                        s_ed.inj[t][slot] = s_loaded.injured[t][k].level;
+            }
+            if (s_loaded.kitSet >> t & 1)
+                memcpy(s_ed.kit[t], s_loaded.kit[t], sizeof s_ed.kit[t]);
+        }
+        s_ed.kitSet = s_loaded.kitSet;
+    }
     show("swos2020/customChallengesEditMenu");
 }
 
@@ -2039,6 +2098,11 @@ static void edit_test_fill(void)
     s_ed.et = 1;
     s_ed.event = EV_CORNER;
     s_ed.difficulty = 3;
+    s_ed.off[0][4] = 1;                     /* (cards and injuries, for the screen's check) */
+    s_ed.inj[0][7] = 1;
+    s_ed.inj[0][9] = 5;
+    s_ed.off[1][2] = 1;
+    s_ed.inj[1][12] = 7;
 }
 
 static void customChallengesEditMenu_onInit(void)
@@ -2086,8 +2150,6 @@ static void customChallengesEditMenu_onDraw(void)
     ed_set(CustomChallengesEditMenu_team1Score, 5, "%s", v);
     snprintf(v, sizeof v, "%d", (int)s_ed.score[1]);
     ed_set(CustomChallengesEditMenu_team2Score, 6, "%s", v);
-    entry_at(CustomChallengesEditMenu_customUniforms)->isInvisible = 1;
-    entry_at(CustomChallengesEditMenu_customUniformsLabel)->isInvisible = 1;
     minute_text(s_ed.shootout ? 120 : s_ed.minute, v, sizeof v);
     ed_set(CustomChallengesEditMenu_initialTime, 7, "%s", v);
     ed_set(CustomChallengesEditMenu_secondLeg, 8, "%s", s_ed.secondLeg ? "YES" : "NO");
@@ -2102,7 +2164,6 @@ static void customChallengesEditMenu_onDraw(void)
     ed_set(CustomChallengesEditMenu_subsMin, 14, "%s", v);
     snprintf(v, sizeof v, "%d", (int)s_ed.subsMax);
     ed_set(CustomChallengesEditMenu_subsMax, 15, "%s", v);
-    entry_at(CustomChallengesEditMenu_sentOffInjurySetting)->isInvisible = 1;
     ed_set(CustomChallengesEditMenu_attackGoal, 16, "%s", s_ed.attack == 0 ? "DOWN" : s_ed.attack == 1 ? "UP" : "RANDOM");
     ed_set(CustomChallengesEditMenu_changePitchType, 17, "%s", pitches[s_ed.pitch + 1 >= 0 && s_ed.pitch + 1 < 8 ? s_ed.pitch + 1 : 0]);
     ed_set(CustomChallengesEditMenu_startingTeam, 18, "%s", s_ed.starter == 0 ? s_ed.name[0] : s_ed.starter == 1 ? s_ed.name[1] : "RANDOM");
@@ -2223,8 +2284,251 @@ static void customChallengesEditMenu_subsMax_onSelect(void)
     if (++s_ed.subsMax > 5)
         s_ed.subsMin = s_ed.subsMax = 0;
 }
-static void customChallengesEditMenu_sentOffInjurySetting_onSelect(void) {}
-static void customChallengesEditMenu_customUniforms_onSelect(void) {}
+static void customChallengesEditMenu_sentOffInjurySetting_onSelect(void)
+{
+    show("swos2020/customChallengesSentOffInjuryNewMenu");
+}
+
+/* SWOS 2020's customChallengesEditMenu_customUniforms_onSelect: the UNIFORM screen for the scenario's
+ * two teams; what is chosen there is the scenario's kit for that team. */
+static void customChallengesEditMenu_customUniforms_onSelect(void)
+{
+    static TeamFileEx team[2];
+    for (int32_t t = 0; t < 2; t++)
+        if (!ModApi_TeamRecord(s_ed.number[t], &team[t])) {
+            ModApi_ShowError("THIS TEAM'S KITS CANNOT BE CHANGED");
+            return;
+        }
+    Uniform_Clear();
+    for (int32_t t = 0; t < 2; t++)
+        if (s_ed.kitSet >> t & 1) {
+            KitLook look = { s_ed.kit[t][0], s_ed.kit[t][1], s_ed.kit[t][2], s_ed.kit[t][3], s_ed.kit[t][4] };
+            Uniform_Choose(&team[t].team, &look);
+        }
+    UniformMenu_Open(&team[0], &team[1], s_ed.yours == 1);
+    for (int32_t t = 0; t < 2; t++) {
+        KitLook look;
+        if (Uniform_Take(&team[t].team, &look)) {
+            const TeamFile *f = &team[t].team;
+            if (look.type == f->prShirtType && look.stripes == f->prStripesColor && look.basic == f->prBasicColor &&
+                look.shorts == f->prShortsColor && look.socks == f->prSocksColor) {
+                s_ed.kitSet &= (uint8_t)~(1u << t);     /* (its own: nothing to keep) */
+                continue;
+            }
+            s_ed.kit[t][0] = look.type;
+            s_ed.kit[t][1] = look.stripes;
+            s_ed.kit[t][2] = look.basic;
+            s_ed.kit[t][3] = look.shorts;
+            s_ed.kit[t][4] = look.socks;
+            s_ed.kitSet |= (uint8_t)(1u << t);
+        }
+    }
+    Uniform_Clear();
+}
+
+/* ---- SWOS 2020's CARDS AND INJURIES screen (customChallengesSentOffInjuryNewMenu) ---- */
+/* SWOS 2020's pictures for the cards and injuries screen (game.cpp drawRedCard, drawInjuries, the arrows) */
+static const char *const k_redCard[15] = {
+    "6AAAAAAAA000000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAACC800000000000000",
+    "088888888800000000000000",
+    "088888888800000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+};
+static const char *const k_arrow[12] = {
+    "00A000000000",
+    "00A300000000",
+    "0AAA00000000",
+    "0AAA30000000",
+    "AAAAA0000000",
+    "A0A3A3000000",
+    "00A303000000",
+    "00A300000000",
+    "00A300000000",
+    "00A300000000",
+    "00A300000000",
+    "000300000000",
+};
+/* the ten 16x10 injury pictures side by side: 1 the plaster, then 4..9 the levels 2..7 */
+static const char *const k_injury[10] = {
+    "0006AAAA000000000033300000000000006650000000000000333000000000000006AAAA000000000006AAAA000000000006AAAA000000000006AAAA000000000006AAAA000000000002222200000000",
+    "000AAAAA80000000033717000000000006651700000000000339170000000000000AA2AA80000000000A222A80000000000A222A80000000000A2A2A80000000000A222A800000000002333280000000",
+    "6AAAAAAAAAA000003922173800000000562217480000000039221738000000006AAAA2CAAAA000006AAAAC2CAAA000006AAAAC2CAAA000006AAA2C2CAAA000006AAAACC2AAA000002222333222200000",
+    "AAAAAAAAAAA80000312484380000000051248448000000003124443800000000AAAAA2CAAAA80000AAAA222CAAA80000AAAA222CAAA80000AAAA222CAAA80000AAAAA22CCAA800002333333333280000",
+    "AAAAAAAAAAC80000074655880000000007465588000000000745548800000000AAAAA2CAAAC80000AAAA2CCCAAC80000AAAAAC2CAAC80000AAAAAA2CAAC80000AAAAA2CCAAC800002222333222180000",
+    "008AAAAA88880000046354880000000004635488000000000453438800000000008AA2CA88880000008A222A88880000008A222C88880000008AAA2C88880000008AAACA888800000082333288880000",
+    "000AAAAA80000000004548800000000000454880000000000044388000000000000AAACC80000000000AACCC80000000000AACCC80000000000AAAAC80000000000AA2CC800000000002222180000000",
+    "0000888880000000000888000000000000088800000000000008880000000000000088888000000000008888800000000000888880000000000088888000000000008888800000000000888880000000",
+    "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+};
+
+static uint8_t s_cardOff[2][16], s_cardInj[2][16];     /* the screen's working copy, kept at OK */
+static char s_cardName[2][16][24], s_cardPos[2][16][4], s_cardNo[2][16][4], s_cardTeam[2][28];
+
+enum {
+    kCiSentOff = CustomChallengesSentOffInjuryNewMenu_team1_sentoff_00,
+    kCiInjury = CustomChallengesSentOffInjuryNewMenu_team1_injury_00,
+    kCiNo = CustomChallengesSentOffInjuryNewMenu_team1_no_00,
+    kCiName = CustomChallengesSentOffInjuryNewMenu_team1_playername_00,
+    kCiPos = CustomChallengesSentOffInjuryNewMenu_team1_fieldpos_00,
+    kCiTeamStep = CustomChallengesSentOffInjuryNewMenu_team2_sentoff_00 - CustomChallengesSentOffInjuryNewMenu_team1_sentoff_00,
+};
+
+static void draw_half(const char *const *map, int32_t ox, int32_t oy, int32_t w, int32_t h)
+{
+    uint8_t *fb = (uint8_t *)_frontbufferBasePtr + _menu_draw_x_offset;
+    for (int32_t y = 0; y < h; y += 2)
+        for (int32_t x = 0; x < w; x += 2) {
+            const char c = map[y][x];
+            if (c != '0')
+                fb[(uint32_t)(oy + y / 2) * FRONTBUFFER_ROW_STRIDE_BYTES + ox + x / 2] =
+                    (uint8_t)(c <= '9' ? c - '0' : c - 'A' + 10);
+        }
+}
+
+static void card_cell_AfterDraw(MenuEntry *e)
+{
+    const int32_t o = (int32_t)e->ordinal;
+    for (int32_t t = 0; t < 2; t++) {
+        const int32_t i = o - (kCiSentOff + t * kCiTeamStep) - 2, j = o - (kCiInjury + t * kCiTeamStep) - 2;
+        if (i >= 0 && i < 16 && s_cardOff[t][i])
+            draw_half(k_redCard, e->x + 2, e->y, 24, 14);
+        if (j >= 0 && j < 16 && s_cardInj[t][j]) {
+            const int32_t v = s_cardInj[t][j], idx = v == 1 ? 1 : v + 2;
+            draw_map(k_injury, e->x + (v == 1 ? 1 : 0), e->y, 16 * idx, 0, 16, 10);
+        }
+    }
+}
+
+static void card_arrow_AfterDraw(MenuEntry *e)
+{
+    static const int32_t frame[6] = { 0, 1, 2, 3, 2, 1 };
+    const int32_t f = frame[(SDL_GetTicks() / 330) % 6];
+    draw_map(k_arrow, e->x + 8, e->y + (int32_t)e->dwHeight + 1 + f, 0, 0, 12, 12);
+}
+
+static void customChallengesSentOffInjuryNewMenu_onInit(void)
+{
+    {
+        const char *t = getenv("SWOS_EDIT_TEST");
+        if (t && !strcmp(t, "show") && !s_ed.name[0][0])
+            edit_test_fill();
+    }
+    memcpy(s_cardOff, s_ed.off, sizeof s_cardOff);
+    memcpy(s_cardInj, s_ed.inj, sizeof s_cardInj);
+    for (int32_t t = 0; t < 2; t++)
+        for (int32_t k = 0; k < 16; k++) {
+            ModTeamPlayer pl;
+            static const char *const pos[8] = { "GK", "RB", "LB", "CD", "RW", "LW", "MF", "ST" };
+            const int32_t ok = ModApi_TeamPlayer(s_ed.number[t], k, &pl);
+            const char *sp = ok ? strrchr(pl.name, ' ') : NULL;
+            snprintf(s_cardName[t][k], sizeof s_cardName[t][k], "%s", ok ? (sp ? sp + 1 : pl.name) : "");
+            snprintf(s_cardPos[t][k], sizeof s_cardPos[t][k], "%s", ok ? pos[pl.position & 7] : "");
+            snprintf(s_cardNo[t][k], sizeof s_cardNo[t][k], "%d", (int)k + 1);
+            if (ok) {
+                for (char *c = s_cardName[t][k]; *c; c++)
+                    if (*c >= 'a' && *c <= 'z')
+                        *c = (char)(*c - 32);
+            }
+        }
+    SetCurrentEntry(CustomChallengesSentOffInjuryNewMenu_exit);
+}
+
+static void customChallengesSentOffInjuryNewMenu_onDraw(void)
+{
+    const int32_t sel = selected_ordinal();
+    for (int32_t t = 0; t < 2; t++) {
+        const int32_t mine = s_ed.yours == t;
+        MenuEntry *e = entry_at(kCiSentOff + t * kCiTeamStep);
+        snprintf(s_cardTeam[t], sizeof s_cardTeam[t], "%s", s_ed.name[t]);
+        set_text(e, s_cardTeam[t]);
+        e->dwWidth = 132;
+        e->dwHeight = 10;
+        set_back(e, mine ? kPurple : kRed);
+        set_color(e, kWhiteText2);
+        for (int32_t k = 0; k < 16; k++) {
+            const int32_t row = k + 2, first = k < 11;
+            e = entry_at(kCiNo + t * kCiTeamStep + row);
+            set_text(e, s_cardNo[t][k]);
+            e = entry_at(kCiName + t * kCiTeamStep + row);
+            set_text(e, s_cardName[t][k]);
+            set_color(e, kWhiteText2 | kLeftAligned);
+            set_back(e, mine ? (first ? kLightBlue : kPurple) : (first ? kRed : 6));
+            e = entry_at(kCiPos + t * kCiTeamStep + row);
+            set_text(e, s_cardPos[t][k]);
+            entry_at(kCiSentOff + t * kCiTeamStep + row)->afterDrawCb = card_cell_AfterDraw;
+            entry_at(kCiInjury + t * kCiTeamStep + row)->afterDrawCb = card_cell_AfterDraw;
+        }
+    }
+    entry_at(CustomChallengesSentOffInjuryNewMenu_team1_sentoff_17)->afterDrawCb = card_arrow_AfterDraw;
+    entry_at(CustomChallengesSentOffInjuryNewMenu_team2_sentoff_17)->afterDrawCb = card_arrow_AfterDraw;
+    MenuEntry *d = entry_at(CustomChallengesSentOffInjuryNewMenu_desc);
+    d->dwWidth = 320;
+    const char *text = "";
+    for (int32_t t = 0; t < 2; t++) {
+        const int32_t a = sel - (kCiSentOff + t * kCiTeamStep) - 2, b = sel - (kCiInjury + t * kCiTeamStep) - 2;
+        if ((a >= 0 && a < 16) || (b >= 0 && b < 16)) {
+            const MenuEntry *ex = entry_at(kCiNo + t * kCiTeamStep + 17);
+            d->x = ex->x;
+            d->y = (uint16_t)(ex->y + ex->dwHeight + 5);
+            text = a >= 0 && a < 16 ? "SET CARDS" : "SET INJURY LEVELS";
+        }
+    }
+    set_text(d, text);
+    set_color(d, kWhiteText2 | kLeftAligned);
+}
+
+static void customChallengesSentOffInjuryNewMenu_col_OnSelect(void)
+{
+    const int32_t m = selected_ordinal();
+    for (int32_t t = 0; t < 2; t++)
+        for (int32_t i = 1; i < 16; i++) {
+            if (m == kCiSentOff + t * kCiTeamStep + 2 + i && !s_cardInj[t][i])
+                s_cardOff[t][i] ^= 1;
+            if (m == kCiInjury + t * kCiTeamStep + 2 + i && !s_cardOff[t][i])
+                s_cardInj[t][i] = (uint8_t)((s_cardInj[t][i] + 1) % 8);
+        }
+}
+
+static void customChallengesSentOffInjuryNewMenu_reset_OnSelect(void)
+{
+    memset(s_cardOff, 0, sizeof s_cardOff);
+    memset(s_cardInj, 0, sizeof s_cardInj);
+}
+
+static void customChallengesSentOffInjuryNewMenu_ok_OnSelect(void)
+{
+    for (int32_t t = 0; t < 2; t++) {
+        int32_t n = 0;
+        for (int32_t k = 0; k < 16; k++)
+            n += s_cardOff[t][k];
+        if (n > 4) {
+            ModApi_ShowError("SENT OFF PLAYERS SHOULD NOT EXCEED 4.");
+            return;
+        }
+    }
+    memcpy(s_ed.off, s_cardOff, sizeof s_ed.off);
+    memcpy(s_ed.inj, s_cardInj, sizeof s_ed.inj);
+    int32_t mine = 0;                       /* (SWOS 2020: no subs to make is 0, else the usual 2) */
+    for (int32_t k = 0; k < 16; k++)
+        mine |= s_ed.off[s_ed.yours][k] || s_ed.inj[s_ed.yours][k];
+    s_ed.subsMin = mine ? 0 : 2;
+    s_ed.subsMax = 5;
+    SetExitMenuFlag();
+}
+
+static void customChallengesSentOffInjuryNewMenu_exit_OnSelect(void) { SetExitMenuFlag(); }
 static void customChallengesEditMenu_changePitchSet_onSelect(void) {}
 static void customChallengesEditMenu_attackGoal_onSelect(void)
 {
@@ -2257,6 +2561,56 @@ static void customChallengesEditMenu_difficulty_onSelect(void)
 }
 
 /* the challenge as the pack format's object */
+/* The sent off, injured and kits as the challenge's JSON keys (shirts, not slots: a team's own). */
+static int cards_json(char *out, uint32_t cap)
+{
+    int n = 0;
+    int32_t any = s_ed.kitSet != 0;
+    for (int32_t t = 0; t < 2; t++)
+        for (int32_t k = 0; k < 16; k++)
+            any |= s_ed.off[t][k] || s_ed.inj[t][k];
+    if (!any)
+        return 0;
+    n += snprintf(out + n, cap - (size_t)n, ",\"sent_off\":[");
+    for (int32_t t = 0; t < 2; t++) {
+        n += snprintf(out + n, cap - (size_t)n, "%s[", t ? "," : "");
+        for (int32_t k = 0, first = 1; k < 16; k++) {
+            ModTeamPlayer pl;
+            if (s_ed.off[t][k] && ModApi_TeamPlayer(s_ed.number[t], k, &pl) && pl.shirt) {
+                n += snprintf(out + n, cap - (size_t)n, "%s%d", first ? "" : ",", (int)pl.shirt);
+                first = 0;
+            }
+        }
+        n += snprintf(out + n, cap - (size_t)n, "]");
+    }
+    n += snprintf(out + n, cap - (size_t)n, "],\"injured\":[");
+    for (int32_t t = 0; t < 2; t++) {
+        n += snprintf(out + n, cap - (size_t)n, "%s[", t ? "," : "");
+        for (int32_t k = 0, first = 1, count = 0; k < 16 && count < 8; k++) {
+            ModTeamPlayer pl;
+            if (s_ed.inj[t][k] && ModApi_TeamPlayer(s_ed.number[t], k, &pl) && pl.shirt) {
+                n += snprintf(out + n, cap - (size_t)n, "%s[%d,%d]", first ? "" : ",", (int)pl.shirt, (int)s_ed.inj[t][k]);
+                first = 0;
+                count++;
+            }
+        }
+        n += snprintf(out + n, cap - (size_t)n, "]");
+    }
+    n += snprintf(out + n, cap - (size_t)n, "]");
+    if (s_ed.kitSet) {
+        n += snprintf(out + n, cap - (size_t)n, ",\"kits\":[");
+        for (int32_t t = 0; t < 2; t++) {
+            n += snprintf(out + n, cap - (size_t)n, "%s[", t ? "," : "");
+            if (s_ed.kitSet >> t & 1)
+                for (int32_t k = 0; k < 5; k++)
+                    n += snprintf(out + n, cap - (size_t)n, "%s%d", k ? "," : "", (int)s_ed.kit[t][k]);
+            n += snprintf(out + n, cap - (size_t)n, "]");
+        }
+        n += snprintf(out + n, cap - (size_t)n, "]");
+    }
+    return n;
+}
+
 static void edit_json(char *out, uint32_t cap)
 {
     char user[40], full[96], shortName[32], winMsg[48], e[6][160];
@@ -2296,6 +2650,7 @@ static void edit_json(char *out, uint32_t cap)
                       (int)s_ed.starter, s_ed.event == EV_FREE_KICK || s_ed.event == EV_FREE_KICK_HOME ? ",\"spot\":-1" : "",
                       s_ed.event == EV_FREE_KICK_HOME ? ",\"deep\":true" : "");
     }
+    n += cards_json(out + n, cap - (size_t)n);
     snprintf(out + n, cap - (size_t)n, "}");
 }
 
@@ -2322,8 +2677,6 @@ static void edit_object(char *out, uint32_t cap)
     for (int32_t t = 0; t < 2; t++) {       /* (shirts are a team's: another team chosen, none) */
         if (strcmp(d.teamName[t], o->teamName[t]) != 0)
             continue;
-        d.sentOff[t] = o->sentOff[t];
-        memcpy(d.injured[t], o->injured[t], sizeof d.injured[t]);
         for (int32_t k = 0; k < 8; k++)
             if (o->scorers[k].team == t)
                 d.scorers[k] = o->scorers[k];
@@ -2464,7 +2817,7 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(customChallengesSortByMenu_sortByTeam_onSelect), HANDLER(customChallengesSortByMenu_sortByCreatorAndTeam_onSelect),
     HANDLER(customChallengesSortByMenu_sortByCreatorAndLevel_onSelect), HANDLER(customChallengesSortByMenu_sortByLevel_onSelect),
     HANDLER(customChallengesSortByMenu_exit_onSelect),
-    HANDLER(customChallengesNewOrLoadMenu_OnInit), HANDLER(customChallengesNewOrLoadMenu_OnDraw), HANDLER(customChallengesNewOrLoadMenu_onBackground), HANDLER(customChallengesNewOrLoadMenu_exit_onSelect), HANDLER(customChallengesNewOrLoadMenu_new_onSelect), HANDLER(customChallengesNewOrLoadMenu_load_onSelect), HANDLER(customChallengesEditMenu_onInit), HANDLER(customChallengesEditMenu_onDraw), HANDLER(customChallengesEditMenu_onBackground), HANDLER(customChallengesEditMenu_team1_onSelect), HANDLER(customChallengesEditMenu_team2_onSelect), HANDLER(customChallengesEditMenu_scenarioNickname_onSelect), HANDLER(customChallengesEditMenu_team1Score_onSelect), HANDLER(customChallengesEditMenu_team2Score_onSelect), HANDLER(customChallengesEditMenu_teamScoreReset_onSelect), HANDLER(customChallengesEditMenu_minus10_onSelect), HANDLER(customChallengesEditMenu_minus1_onSelect), HANDLER(customChallengesEditMenu_reset0_onSelect), HANDLER(customChallengesEditMenu_plus1_onSelect), HANDLER(customChallengesEditMenu_plus10_onSelect), HANDLER(customChallengesEditMenu_secondLeg_onSelect), HANDLER(customChallengesEditMenu_legTeam1Score_onSelect), HANDLER(customChallengesEditMenu_legTeam2Score_onSelect), HANDLER(customChallengesEditMenu_legTeamScoreReset_onSelect), HANDLER(customChallengesEditMenu_et_onSelect), HANDLER(customChallengesEditMenu_pen_onSelect), HANDLER(customChallengesEditMenu_directPen_onSelect), HANDLER(customChallengesEditMenu_subsMin_onSelect), HANDLER(customChallengesEditMenu_subsMax_onSelect), HANDLER(customChallengesEditMenu_sentOffInjurySetting_onSelect), HANDLER(customChallengesEditMenu_customUniforms_onSelect), HANDLER(customChallengesEditMenu_changePitchSet_onSelect), HANDLER(customChallengesEditMenu_attackGoal_onSelect), HANDLER(customChallengesEditMenu_changePitchType_onSelect), HANDLER(customChallengesEditMenu_startingTeam_onSelect), HANDLER(customChallengesEditMenu_startingEvent_onSelect), HANDLER(customChallengesEditMenu_winCondition_onSelect), HANDLER(customChallengesEditMenu_difficulty_onSelect), HANDLER(customChallengesEditMenu_test_onSelect), HANDLER(customChallengesEditMenu_save_onSelect), HANDLER(customChallengesEditMenu_delete_onSelect), HANDLER(customChallengesEditMenu_exit_onSelect),
+    HANDLER(customChallengesNewOrLoadMenu_OnInit), HANDLER(customChallengesNewOrLoadMenu_OnDraw), HANDLER(customChallengesNewOrLoadMenu_onBackground), HANDLER(customChallengesNewOrLoadMenu_exit_onSelect), HANDLER(customChallengesNewOrLoadMenu_new_onSelect), HANDLER(customChallengesNewOrLoadMenu_load_onSelect), HANDLER(customChallengesEditMenu_onInit), HANDLER(customChallengesEditMenu_onDraw), HANDLER(customChallengesEditMenu_onBackground), HANDLER(customChallengesEditMenu_team1_onSelect), HANDLER(customChallengesEditMenu_team2_onSelect), HANDLER(customChallengesEditMenu_scenarioNickname_onSelect), HANDLER(customChallengesEditMenu_team1Score_onSelect), HANDLER(customChallengesEditMenu_team2Score_onSelect), HANDLER(customChallengesEditMenu_teamScoreReset_onSelect), HANDLER(customChallengesEditMenu_minus10_onSelect), HANDLER(customChallengesEditMenu_minus1_onSelect), HANDLER(customChallengesEditMenu_reset0_onSelect), HANDLER(customChallengesEditMenu_plus1_onSelect), HANDLER(customChallengesEditMenu_plus10_onSelect), HANDLER(customChallengesEditMenu_secondLeg_onSelect), HANDLER(customChallengesEditMenu_legTeam1Score_onSelect), HANDLER(customChallengesEditMenu_legTeam2Score_onSelect), HANDLER(customChallengesEditMenu_legTeamScoreReset_onSelect), HANDLER(customChallengesEditMenu_et_onSelect), HANDLER(customChallengesEditMenu_pen_onSelect), HANDLER(customChallengesEditMenu_directPen_onSelect), HANDLER(customChallengesEditMenu_subsMin_onSelect), HANDLER(customChallengesEditMenu_subsMax_onSelect), HANDLER(customChallengesEditMenu_sentOffInjurySetting_onSelect), HANDLER(customChallengesEditMenu_customUniforms_onSelect), HANDLER(customChallengesEditMenu_changePitchSet_onSelect), HANDLER(customChallengesEditMenu_attackGoal_onSelect), HANDLER(customChallengesEditMenu_changePitchType_onSelect), HANDLER(customChallengesEditMenu_startingTeam_onSelect), HANDLER(customChallengesEditMenu_startingEvent_onSelect), HANDLER(customChallengesEditMenu_winCondition_onSelect), HANDLER(customChallengesEditMenu_difficulty_onSelect), HANDLER(customChallengesEditMenu_test_onSelect), HANDLER(customChallengesEditMenu_save_onSelect), HANDLER(customChallengesEditMenu_delete_onSelect), HANDLER(customChallengesEditMenu_exit_onSelect), HANDLER(customChallengesSentOffInjuryNewMenu_onInit), HANDLER(customChallengesSentOffInjuryNewMenu_onDraw), HANDLER(customChallengesSentOffInjuryNewMenu_col_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_reset_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_ok_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_exit_OnSelect),
 };
 #undef HANDLER
 

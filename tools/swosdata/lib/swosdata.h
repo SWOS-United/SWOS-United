@@ -114,8 +114,8 @@ int32_t SwosData_MakeAmigaDrawer(const char *assetsDir, const char *programDir, 
                                  int32_t withWorld, void (*log)(void *user, const char *line), void *user,
                                  char *err);
 
-/* The WHDLoad package, OpenSWOSAGA-WHDL.lha at `outPath`: OpenSWOS's own Slave
- * (OpenSWOS.slave, from the SWOS drawer `drawerDir` -- unpacked SWOS-Amiga.zip, built
+/* The WHDLoad package, SWOSUnitedAGA-WHDL.lha at `outPath`: OpenSWOS's own Slave
+ * (SWOSUnited.slave, from the SWOS drawer `drawerDir` -- unpacked SWOS-Amiga.zip, built
  * with its SWOS2) and the icons in resDir/setup/whdload, the program in the package's
  * data/ (the Slave's folder) with the Amiga game data from the assets folder, as
  * SwosData_FillAmigaDrawer puts it in a drawer. No Kickstart image, no AmigaOS files:

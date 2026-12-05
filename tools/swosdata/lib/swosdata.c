@@ -1240,7 +1240,7 @@ static int32_t pkg_tree(Pkg *p, const char *src, const char *rel, const char *pr
 
 /* The folder name WHDLoad users already have it under, so a new package unpacks over
  * an old one. */
-#define WHD_TOP   "OpenSWOSAGA-NE"
+#define WHD_TOP   "SWOSUnitedAGA-NE"
 
 int32_t SwosData_MakeWhdload(const char *assetsDir, const char *drawerDir, const char *resDir,
                              const char *outPath, int32_t withWorld, const char *modsDir,
@@ -1252,12 +1252,12 @@ int32_t SwosData_MakeWhdload(const char *assetsDir, const char *drawerDir, const
      * Slave's, whose default tool is WHDLoad. */
     static const char *const kTemplate[][2] = {
         { WHD_TOP ".info",               "setup/whdload/" WHD_TOP ".info" },
-        { WHD_TOP "/OpenSWOS.info",      "setup/whdload/OpenSWOS.info" },
+        { WHD_TOP "/SWOSUnited.info",      "setup/whdload/SWOSUnited.info" },
     };
     /* From the drawer: the Slave beside its icon, the ReadMe; the program in data/,
      * the Slave's ws_CurrentDir, with the trees it opens. */
     static const char *const kProgram[][2] = {
-        { "OpenSWOS.slave", WHD_TOP "/OpenSWOS.slave" },
+        { "SWOSUnited.slave", WHD_TOP "/SWOSUnited.slave" },
         { "SWOS2",          WHD_TOP "/data/SWOS2" },
         { "ReadMe",         WHD_TOP "/ReadMe" },
         { "ReadMe.info",    WHD_TOP "/ReadMe.info" },
@@ -1272,8 +1272,8 @@ int32_t SwosData_MakeWhdload(const char *assetsDir, const char *drawerDir, const
         snprintf(err, 256, "%.200s is not a SWOS drawer (no SWOS2 in it)", drawerDir);
         return -1;
     }
-    if (Sg_FindNoCase(drawerDir, "OpenSWOS.slave", probe, sizeof probe) != 0) {
-        snprintf(err, 256, "%.180s has no OpenSWOS.slave: it is from an older SWOS-Amiga.zip",
+    if (Sg_FindNoCase(drawerDir, "SWOSUnited.slave", probe, sizeof probe) != 0) {
+        snprintf(err, 256, "%.180s has no SWOSUnited.slave: it is from an older SWOS-Amiga.zip",
                  drawerDir);
         return -1;
     }

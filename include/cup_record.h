@@ -20,7 +20,7 @@
 
 #define CUP_RECORD_TABLE 36
 #define CUP_RECORD_GAMES 96             /* (the European knockouts: 45 at most) */
-#define CUP_RECORD_CONTI 160            /* (a conti main round's groups: 96, its knockouts) */
+#define CUP_RECORD_CONTI 320            /* (a conti main round: the ACL Elite league stage 240, its knockouts 29) */
 
 enum {                                  /* a match's flags */
     CUPREC_LEG2 = 1,                    /* a tie's second leg */
@@ -46,7 +46,7 @@ typedef struct {
     uint8_t    points[CUP_RECORD_TABLE];
     CupRecGame games[CUP_RECORD_GAMES];
     uint8_t    contiEdition;            /* the conti edition (CT_ST.season + 1) it is of, 0: none */
-    uint8_t    nConti;
+    uint16_t   nConti;                  /* (past 255: CUP_RECORD_CONTI) */
     CupRecGame conti[CUP_RECORD_CONTI];
 } CupRecordState;
 
