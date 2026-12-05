@@ -579,6 +579,78 @@ int32_t Mods_NeedsRestart(const ModInfo *m, char *why, uint32_t cap)
     return restart;
 }
 
+/* Mods the game no longer has, their folders left beside it by an install over an older one (a
+ * setup copies the new files, it removes none): each by its slug and its manifest's uuid -- the uuid,
+ * as a slug comes back (the ticker's is SWOS 2020's news ticker now). Their settings went with them
+ * to the mod that took their place (the scoreboard's: Mods_LegacyScoreboard). */
+static const struct { const char *slug, *uuid, *now; } k_retired[] = {
+    { "scoreboard",       "5ad3974a-73e9-572c-ab93-93690f5f2e4b", "the SWOS 2020 HUD display (display2020)" },
+    { "ticker",           "2b64e1bb-b4b4-510f-835f-9f0e8761ffdb", "the news ticker of SWOS 2020's menus" },
+    { "petarku-practice", "dc0bac4c-0fb8-5bed-8458-7b8f16918cf6", "SWOS 2020's practice (practice)" },
+};
+
+/* 1 when mods/<slug> beside the game is a retired mod's folder (its manifest's uuid). */
+static int32_t retired_folder(const char *slug, int32_t *which)
+{
+    for (int32_t i = 0; i < (int32_t)(sizeof k_retired / sizeof k_retired[0]); i++) {
+        char path[1200], uuid[48] = "";
+        int len = 0;
+        if (strcmp(slug, k_retired[i].slug) != 0)
+            continue;
+        snprintf(path, sizeof path, "%s/%s/mod.json", MODS_CANONICAL_DIR, slug);
+        char *json = slurp(path, &len);
+        if (!json)
+            return 0;
+        mjson_get_string(json, len, "$.uuid", uuid, (int)sizeof uuid);
+        free(json);
+        if (strcmp(uuid, k_retired[i].uuid) != 0)
+            return 0;
+        if (which)
+            *which = i;
+        return 1;
+    }
+    return 0;
+}
+
+static void remove_tree(const char *path)
+{
+    struct stat st;
+    if (stat(path, &st) != 0)
+        return;
+    if (S_ISDIR(st.st_mode)) {
+        DIR *d = opendir(path);
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d)) != NULL) {
+                char sub[1280];
+                if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+                    continue;
+                snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
+                remove_tree(sub);
+            }
+            closedir(d);
+        }
+        rmdir(path);
+    } else
+        remove(path);
+}
+
+/* The retired mods' folders beside the game, deleted (once: then they are gone). One that cannot be
+ * deleted (a read-only install) is left out all the same: retired_folder, in the scans. */
+static void remove_retired(void)
+{
+    for (int32_t i = 0; i < (int32_t)(sizeof k_retired / sizeof k_retired[0]); i++) {
+        char dir[1100];
+        struct stat st;
+        if (!retired_folder(k_retired[i].slug, NULL))
+            continue;
+        snprintf(dir, sizeof dir, "%s/%s", MODS_CANONICAL_DIR, k_retired[i].slug);
+        remove_tree(dir);
+        fprintf(stderr, "[mods] %s: an older version's mod, now %s -- its folder %s\n", k_retired[i].slug,
+                k_retired[i].now, stat(dir, &st) == 0 ? "could not be deleted (left out)" : "deleted");
+    }
+}
+
 int32_t Mods_Scan(ModInfo *out, int32_t max)
 {
     int32_t n = 0;
@@ -592,7 +664,8 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             int star;
             if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
                 continue;
-            if ((pass == 0 && Mods_SlugIsStatic(e->d_name)) || slug_hidden(e->d_name))
+            if ((pass == 0 && (Mods_SlugIsStatic(e->d_name) || retired_folder(e->d_name, NULL))) ||
+                slug_hidden(e->d_name))
                 continue;                           /* (part of the game, or not in it -- from either
                                                        folder, as Mods_Init loads neither: never listed) */
             snprintf(dir, sizeof dir, "%s/%s", pass == 0 ? MODS_CANONICAL_DIR : s_root, e->d_name);
@@ -630,6 +703,8 @@ void Mods_Init(const char *enabled, const char *disabled)
     else
         snprintf(s_root, sizeof s_root, "mods");
 
+    remove_retired();
+
     /* The canonical mods, beside the game: their slugs, uuids and "default". */
     DIR *d = opendir(MODS_CANONICAL_DIR);
     if (d) {
@@ -642,7 +717,8 @@ void Mods_Init(const char *enabled, const char *disabled)
             }
             char path[1200], x[MODS_ID_MAX];
             int len = 0, star, b = 0;
-            if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
+            if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0 ||
+                retired_folder(e->d_name, NULL))
                 continue;
             snprintf(path, sizeof path, "%s/%s/mod.json", MODS_CANONICAL_DIR, e->d_name);
             char *json = slurp(path, &len);
