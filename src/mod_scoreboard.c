@@ -32,6 +32,8 @@ static int32_t corner(void)
          : strcmp(c, "top-right") == 0 ? TOP_RIGHT : TOP_LEFT;
 }
 
+enum { kBoxW = 73, kBoxH = 9, kBoxTop = 6 };   /* (the board's box; kBoxTop its top on a top corner) */
+
 static int32_t board_sprite(const struct Sprite *sprite, const struct SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
     (void)gfx; (void)x;
@@ -40,8 +42,13 @@ static int32_t board_sprite(const struct Sprite *sprite, const struct SpriteGrap
     const int32_t kind = ModApi_SpriteKind(sprite);
     if (kind == MODSPRITE_CLOCK)
         return 1;                       /* (positionTimeSprite: 1000 off the screen) */
-    if (kind == MODSPRITE_PLAYER_NAME && corner() == TOP_LEFT && !ModApi_HudHidden(MODHUD_SCOREBOARD))
-        *y = (int16_t)(*y + 7);
+    if (kind == MODSPRITE_PLAYER_NAME && corner() == TOP_LEFT && !ModApi_HudHidden(MODHUD_SCOREBOARD)) {
+        /* 7 lower, as SWOS 2020 -- and never above the box's bottom: the DOS view puts the name at the
+           top (y 0, the Amiga's 14), where 7 lower was still behind the box, only a long name's end
+           showing past its right (Playa, 2026-12-04) */
+        const int16_t under = (int16_t)(kBoxTop + kBoxH + 2);
+        *y = (int16_t)(*y + 7 < under ? under : *y + 7);
+    }
     return 0;
 }
 
@@ -49,8 +56,6 @@ static int32_t board_sprite(const struct Sprite *sprite, const struct SpriteGrap
  * over its output, after the scroll -- in the frame buffer it went with the pitch and flickered as
  * the camera moved), the picture under it shaded as SWOS 2020's index + 128 shades it, the kits
  * and the text over that (Playa, 2026-11-11/12). */
-enum { kBoxW = 73, kBoxH = 9 };
-
 static HudBox s_box;
 /* A second leg's board is wider: its aggregate follows the score, "2-1 AGG" (SWOS 2020's, after the
  * box). On a right corner the box grows leftwards, the board keeping its place at the box's right. */
@@ -113,7 +118,7 @@ static void board_drawn(void)
     case BOTTOM_LEFT:  ox = left + 10;   oy = sh - 13; break;
     case BOTTOM_RIGHT: ox = right - 80;  oy = sh - 13; break;
     case TOP_RIGHT:    ox = right - 80;  oy = 5;        break;
-    default:           ox = left + 10;   oy = 5 + 1;    break;
+    default:           ox = left + 10;   oy = kBoxTop;  break;
     }
     /* A penalty shoot-out keeps the camera on the top goal, the box over the crowd, where SWOS
      * 2020's shading (each channel less 61) leaves the clock and the score unreadable (Playa's
