@@ -64,7 +64,7 @@ static const GameOptionValue kGoGraphics[] = { { "ocs", "OCS/ECS (Amiga 500)", G
                                                { "amiga", "PC/AGA", 0 },
                                                { "2020", "SWOS 2020 / DLC", GAME_OPTION_VALUE_2020 } };
 static const GameOptionValue kGoSprites[]  = { { "amiga", "Amiga", 0 }, { "jaguar", "Atari Jaguar", GAME_OPTION_VALUE_JAGUAR } };
-static const GameOptionValue kGoSound[]    = { { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
+static const GameOptionValue kGoSound[]    = { { "auto", "Auto", 0 }, { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
 static const GameOptionValue kGoMusic[]    = { { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
 static const GameOptionValue kGoFull[]     = { { "off", "In a window", 0 }, { "desktop", "Full screen", 0 } };
 static const GameOptionValue kGoWide[]     = { { "true", "Widescreen", 0 }, { "false", "4:3, as the original", 0 } };
@@ -85,8 +85,8 @@ static const GameOption kGameOptions[] = {
       GAME_OPTION_ALL, 0, "amiga", kGoGraphics, GAME_OPTION_COUNT(kGoGraphics) },
     { "graphics", "sprites",        "Players",     "The players' look",
       GAME_OPTION_ALL, 0, "amiga", kGoSprites, GAME_OPTION_COUNT(kGoSprites) },
-    { "audio",    "style",          "Sound",       "The sounds of a match: the Amiga's, or the PC game's crowd and chants",
-      GAME_OPTION_ALL, 0, "amiga", kGoSound, GAME_OPTION_COUNT(kGoSound) },
+    { "audio",    "style",          "Sound",       "The sounds of a match: Auto: the PC's for PC DOS and XBLA gameplay, or always the Amiga's or the PC game's",
+      GAME_OPTION_ALL, 0, "auto", kGoSound, GAME_OPTION_COUNT(kGoSound) },
     { "audio",    "music",          "Music",       "The Amiga's music, or the PC game's",
       GAME_OPTION_ALL, 0, "amiga", kGoMusic, GAME_OPTION_COUNT(kGoMusic) },
     { "video",    "fullscreen",     "Screen",      "Full screen, or in a window",

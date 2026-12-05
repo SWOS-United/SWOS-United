@@ -30,6 +30,8 @@ extern void AbortChooseTeamsFriendly(void);
 extern void AbortEditTactics(void);
 extern void AbortSaveFile(void);
 extern void SelectFilesSortOnSelect(void);
+extern void SelectFilesScrollUp(void);
+extern void SelectFilesScrollDown(void);
 extern void AbortSelected(void);
 extern void AcceptJobOffer(void);
 extern void AcceptOffer(void);
@@ -7096,6 +7098,20 @@ Menu_SelectFiles _selectFilesMenu = {
     { MENU_CMD_COLORS, 0xD },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },
     { MENU_CMD_ONSELECT_FIRE, SelectFilesSortOnSelect },
+    MENU_CMD_END,
+    { 0, 0, 8, 14 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, -1, -1 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 183 },
+    { MENU_CMD_ONSELECT_FIRE, SelectFilesScrollUp },
+    MENU_CMD_END,
+    { 0, 0, 8, 14 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, -1, -1 },
+    { MENU_CMD_COLORS, 0x0 },
+    { MENU_CMD_SPRITE_FG, 184 },
+    { MENU_CMD_ONSELECT_FIRE, SelectFilesScrollDown },
     MENU_CMD_END,
     MENU_MARK_END_MENU
 };

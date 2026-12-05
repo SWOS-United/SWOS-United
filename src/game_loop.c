@@ -441,6 +441,10 @@ MainKeysCheck(uint16_t key)
             if (_gameState == ST_RESULT_AFTER_THE_GAME)
                 return;
         }
+        {
+            extern void ModMatch_Escaped(void);     /* (a mod's match: its result says ESC ended it) */
+            ModMatch_Escaped();
+        }
 
         /* Choose primary team: prefer team with teamNumber == 1 */
         a1 = &_topTeamData;

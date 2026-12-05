@@ -1067,7 +1067,7 @@ int16_t SelectFileToSaveDialog(uint32_t filterExt, uint8_t *defaultFilename,
                 ext == 0x2E48494Cu)   /* .HIL */
             {
                 _totalNumberOfFiles++;
-                if (ext == _extension && _numMatchedFiles < 45) {   /* the menu's 45 slots */
+                if (ext == _extension && _numMatchedFiles < FILE_LIST_SLOTS) {   /* (save_filename.h) */
                     _numMatchedFiles++;
                     *ptrTableCursor++ = fileEntry;
                     *extTableCursor++ = ext;
@@ -1157,10 +1157,10 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
                   (uint32_t)scan[3];
 
             /* Check against known extensions */
-            /* The menu has 45 slots (_foundFilesPtrTable, _extensionsBuffer) and
-             * nothing else stops at them: a save folder with more saves wrote past both.
-             * Automatically saved replays ([replays] auto_save) make that likely. */
-            if (_totalNumberOfFiles >= 45)
+            /* _foundFilesPtrTable and _extensionsBuffer hold FILE_LIST_SLOTS (the menu shows 45 of
+             * them at a time; SDL scrolls) and nothing else stops at them: a save folder with more
+             * saves wrote past both. Automatically saved replays ([replays] auto_save) make that likely. */
+            if (_numMatchedFiles >= FILE_LIST_SLOTS)
                 break;
             if ((ext == 0x2E444959u || /* .DIY */
                  ext == 0x2E505245u || /* .PRE */
@@ -1243,21 +1243,62 @@ void AddExtension(uint8_t *filename) {
     SetExitMenuFlag();
 }
 
+/* The rows the list is scrolled by (SDL, more than 15 files a column: the red arrows,
+ * SelectFilesScrollUp/Down; always 0 on the Amiga). A column holds all its files, its 15 buttons
+ * show rows s_scroll.. of them (SWOS 2020's m_scrollOffset). */
+static uint16_t s_scroll;
+
+static uint16_t column_items(int32_t c)
+{
+    return c == 0 ? _selFilesColumn1NumItems : c == 1 ? _selFilesColumn2NumItems : _selFilesColumn3NumItems;
+}
+
+/* the file a button shows: its column's first file, the rows scrolled, its row */
+static uint16_t entry_file_index(const MenuEntry *entry)
+{
+    const uint16_t idx = (uint16_t)(entry->ordinal - 1), col = idx / 15, row = idx % 15;
+    uint16_t first = 0;
+    for (int32_t c = 0; c < col; c++)
+        first = (uint16_t)(first + column_items(c));
+    return (uint16_t)(first + s_scroll + row);
+}
+
+enum { SELFILES_ARROW_UP = 52, SELFILES_ARROW_DOWN = 53 };   /* (selectFilesMenu.json's last two) */
+
+/* The arrows: shown while a column has more than 15 files, right of the last column's types, at
+ * the top and bottom of its 15 rows; the last column's top rows go right to the up arrow, its
+ * bottom rows to the down one (SWOS 2020's setScrollArrowsNextEntries). Not in the Amiga's menu. */
+static void scroll_arrows(void)
+{
+    MenuEntry *up = &_menuEntries[SELFILES_ARROW_UP], *down = &_menuEntries[SELFILES_ARROW_DOWN];
+    uint16_t most = 0;
+    for (int32_t c = 0; c < 3; c++)
+        if (column_items(c) > most)
+            most = column_items(c);
+    const int32_t show = most > 15;
+    up->isInvisible = down->isInvisible = (uint8_t)!show;
+    for (int32_t r = 0; r < 15; r++)
+        _menuEntries[1 + 30 + r].rightEntry = (int8_t)(show ? (r < 8 ? SELFILES_ARROW_UP : SELFILES_ARROW_DOWN) : -1);
+    if (!show)
+        return;
+    const MenuEntry *top = &_menuEntries[1 + 30], *bottom = &_menuEntries[1 + 30 + 14];
+    up->x = down->x = (uint16_t)(top->x + top->dwWidth + 1 + 39 + 3);
+    up->y = top->y;
+    down->y = (uint16_t)(bottom->y + bottom->dwHeight - down->dwHeight);
+    up->leftEntry = (int8_t)(1 + 30);
+    down->leftEntry = (int8_t)(1 + 30 + 14);
+    up->upEntry = -1;
+    up->downEntry = (int8_t)SELFILES_ARROW_DOWN;
+    down->upEntry = (int8_t)SELFILES_ARROW_UP;
+    down->downEntry = 50;               /* (ABORT) */
+    up->directionUp = up->directionDown = down->directionUp = down->directionDown = -1;
+}
+
 /* Menu onSelect callback: compute file index from entry ordinal (3-column layout)
    and select that file. */
 __attribute__((used, externally_visible))
 void SelFilesOnSelectCommon(MenuEntry *entry) {
-    uint16_t idx = entry->ordinal;
-    idx -= 1;
-    if (idx >= 30) {
-        idx -= 15;
-        idx += _selFilesColumn2NumItems;
-    }
-    if (idx >= 15) {
-        idx -= 15;
-        idx += _selFilesColumn1NumItems;
-    }
-    uint8_t *filename = (uint8_t *)_foundFilesPtrTable[idx];
+    uint8_t *filename = (uint8_t *)_foundFilesPtrTable[entry_file_index(entry)];
     CopyFilenameExtensionAndSetExitMenuFlag(filename);
 }
 
@@ -1271,6 +1312,8 @@ void RepositionSelectFileEntries(void) {
         maxItems = _selFilesColumn2NumItems;
     if (_selFilesColumn3NumItems > maxItems)
         maxItems = _selFilesColumn3NumItems;
+    if (maxItems > 15)                  /* (more: scrolled, 15 rows shown) */
+        maxItems = 15;
 
     /* Column start Y: entry[0].y, plus height if entry[0] is visible */
     uint16_t startY = _menuEntries[0].y;
@@ -1308,17 +1351,7 @@ void RepositionSelectFileEntries(void) {
 
 __attribute__((used, externally_visible))
 void SelFilesDrawItemDescription(MenuEntry *entry) {
-    uint16_t idx = entry->ordinal;
-    idx -= 1;
-    if (idx >= 30) {
-        idx -= 15;
-        idx += _selFilesColumn2NumItems;
-    }
-    if (idx >= 15) {
-        idx -= 15;
-        idx += _selFilesColumn1NumItems;
-    }
-
+    const uint16_t idx = entry_file_index(entry);
     uint32_t ext = _extensionsBuffer[idx];
     MenuEntry *descEntry = &_menuEntries[46];
 
@@ -1353,10 +1386,12 @@ extern uint16_t _allowExtraCharsFlag;
 __attribute__((used, externally_visible))
 void SelectFilesInputSaveFilenameOnSelect(MenuEntry *entry)
 {
-    if (_totalNumberOfFiles == 45) {
+#ifndef SWOS_SDL_BUILD
+    if (_totalNumberOfFiles == 45) {    /* (SDL: no limit -- the list scrolls, SelectFilesScrollUp) */
         ShowErrorMenu((uint8_t *)"CAN ONLY SAVE MAXIMUM 45 FILES ON DISK");
         return;
     }
+#endif
 
     uint8_t *filename = (uint8_t *)entry->fg;
     _allowExtraCharsFlag = 1;
@@ -1558,70 +1593,54 @@ void SelectFilesOnReturn(void)
         _menuEntries[48].dwWidth = (uint16_t)boxW;
     }
 #endif
+    {   /* (the rows scrolled: no further than the longest column's last 15) */
+        uint16_t most = 0;
+        for (int32_t c = 0; c < 3; c++)
+            if (column_items(c) > most)
+                most = column_items(c);
+        const uint16_t maxScroll = most > 15 ? (uint16_t)(most - 15) : 0;
+        if (s_scroll > maxScroll)
+            s_scroll = maxScroll;
+    }
     RepositionSelectFileEntries();
-    /* Assign filenames to menu entries */
-    void **filePtr = _foundFilesPtrTable;
-    MenuEntry *entry = &_menuEntries[1]; /* entry at offset 0x38 = index 1 */
-    uint16_t d6 = 0;
-
-    for (;;) {
-        entry->isInvisible = 1;
-
-        if (d6 >= _numberOfFiles)
-            goto nextEntry;
-
-        /* Find the right column slot for this file */
-        for (;;) {
-            uint16_t ordinal = entry->ordinal;
-            int16_t idx = (int16_t)(ordinal - 1);
-            uint16_t col = (uint16_t)((int32_t)idx / 15);  /* divu.w #$F */
-            uint16_t row = (uint16_t)((int32_t)idx % 15);
-
-            uint16_t colMax;
-            if (col == 0) {
-                colMax = _selFilesColumn1NumItems;
-            } else if (col == 1) {
-                colMax = _selFilesColumn2NumItems;
-            } else {
-                colMax = _selFilesColumn3NumItems;
-            }
-
-            if (row >= colMax) {
-                /* Entry not in visible range — skip to next entry */
-                entry++;
-                if (entry->ordinal == 0x2E)
-                    return;
+    /* Assign filenames to menu entries: each column's files from the rows scrolled, 15 shown */
+    uint16_t first = 0;
+    for (int32_t c = 0; c < 3; c++) {
+        const uint16_t n = column_items(c);
+        for (int32_t r = 0; r < 15; r++) {
+            MenuEntry *entry = &_menuEntries[1 + 15 * c + r];
+            const uint16_t f = (uint16_t)(s_scroll + r);
+            if (f >= n) {
                 entry->isInvisible = 1;
                 continue;
             }
-
-            /* Entry is in range — assign filename */
             entry->isInvisible = 0;
-            uint8_t *filename = (uint8_t *)*filePtr++;
+            const uint8_t *filename = (const uint8_t *)_foundFilesPtrTable[first + f];
             uint8_t *dst = (uint8_t *)entry->fg;
-
             /* Copy filename until '.' */
-            while (*filename != 0) {
+            while (*filename != 0 && *filename != '.')
                 *dst++ = *filename++;
-                if (*(filename - 1) == '.') {
-                    dst--;
-                    break;
-                }
-            }
             *dst = 0;
 #ifdef SWOS_SDL_BUILD
             elide((uint8_t *)entry->fg, entry->dwWidth);
 #endif
-            break;
         }
-
-    nextEntry:
-        entry++;
-        if (entry->ordinal == 0x2E)
-            return;
-        d6++;
+        first = (uint16_t)(first + n);
     }
+    scroll_arrows();
 }
+
+/* The red arrows (SWOS's sprites 183/184, as SWOS 2020's arrowUp/arrowDown): one row up or down */
+static void scroll_by(int32_t by)
+{
+    if (by < 0 && s_scroll == 0)
+        return;
+    s_scroll = (uint16_t)(s_scroll + by);   /* (SelectFilesOnReturn keeps it in the list) */
+    SelectFilesOnReturn();
+    DrawMenu();
+}
+void SelectFilesScrollUp(void)   { scroll_by(-1); }
+void SelectFilesScrollDown(void) { scroll_by(1); }
 
 /* ================================================================
  * SelectFilesInit  (SWOS2.s line 57279)
@@ -1635,6 +1654,11 @@ void SelectFilesInit(void)
 {
 #ifdef SWOS_SDL_BUILD
     keep_columns();                     /* (the menu's own places: the long names' layout moves them) */
+#endif
+    s_scroll = 0;
+#ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_FILES_TEST_SCROLL"))   /* (the test's: the list opened scrolled) */
+        s_scroll = (uint16_t)atoi(getenv("SWOS_FILES_TEST_SCROLL"));
 #endif
     /* Set initial menu entry based on mode */
     if (_savingFile != 0) {
@@ -1708,7 +1732,7 @@ void SelectFilesSort(void)
     }
 #ifdef SWOS_SDL_BUILD
     if (files_by_date() && _numMatchedFiles > 1) {
-        enum { kMaxFiles = 64 };
+        enum { kMaxFiles = FILE_LIST_SLOTS };
         int64_t when[kMaxFiles];
         const int32_t n = _numMatchedFiles < kMaxFiles ? (int32_t)_numMatchedFiles : kMaxFiles;
         for (int32_t i = 0; i < n; i++) {

@@ -188,14 +188,13 @@ def _draw(rd):
 
 
 def main_round(c, size=None):
-    """The round a career club plays as the game's own contest (slot 3): the biggest group stage (OFC: the groups, not
-    the qualifying group), else the first knockout round whose clubs are a power of two of the rounds left (CONCACAF:
+    """The round a career club plays as the game's own contest (slot 3): the biggest group stage or league stage (OFC:
+    the groups, not the qualifying group; the ACL Elite's league stage by region, the AFC Challenge League's groups
+    whose best runners-up go on -- played since 2026-12-04, Playa: until then simulated, the club's first game the
+    round after them), else the first knockout round whose clubs are a power of two of the rounds left (CONCACAF:
     the round of 16, its first round of 22 a tie before it; size: load()'s round sizes, else FIELDS)."""
     _norm(c)
-    lg = ('groups', 'league_stage') if os.environ.get('CONTI_LEAGUE_PLAYED') else ('groups',)   # (the played league
-    g = [(r['groups'] * r['size'], -j, j) for j, r in enumerate(c['rounds']) if r['kind'] in lg   # stage: WIP)
-         and not r.get('best') and not any(str(t).endswith('_best') for t in (r.get('out') or {}).values())]
-    # (a group stage whose best runners-up go on: not the game's contest, simulated - the ACGL from its quarters)
+    g = [(r['groups'] * r['size'], -j, j) for j, r in enumerate(c['rounds']) if r['kind'] in ('groups', 'league_stage')]
     if g:
         return max(g)[2]
     size = size or next((v[0] for (cf, ck), v in FIELDS.items() if ck == c['key']), None)
@@ -527,6 +526,18 @@ def load(confs, files=None, words=None, s1=None):
         if fc is not None:                              # (season1_native loads one confederation at a time)
             force = (fc, rkey[fc][fr] | (0x80 if rep else 0))
             print(f'exe: CONTI_FORCE={fk}:{fr} (test build)')
+    # The AFC Challenge League's winner to the next ACL Two's group stage, its runner-up to the preliminary round, as
+    # the AFC (Playa, 2026-12-04; not in the Mod's data): HOLD_UP (0x10) -- a place won in the cup below, the club
+    # leaves it (its league place there passes down the table); 0x80 | cup = that cup's runner-up (world_conti.c hslot).
+    def _cup_named(name):
+        hits = [i for i, (cf, c, _) in enumerate(cups) if cf == 'afc' and (c.get('name') or '').upper() == name]
+        assert len(hits) == 1, ('REAL_HOLDERS: no single cup named', name)
+        return hits[0]
+    if any(cf == 'afc' for cf, _, _ in cups):
+        acgl, acl2 = _cup_named('AFC CHALLENGE LEAGUE'), _cup_named('AFC CHAMPIONS LEAGUE TWO')
+        grp = next(j for j, r in enumerate(cups[acl2][1]['rounds']) if r['kind'] in ('groups', 'league_stage'))
+        holders.append((acgl, acl2, grp | 0x10, 0))
+        holders.append((0x80 | acgl, acl2, 0 | 0x10, 0))
     spec = bytes((len(cups), len(assocs)) + force) + body
     spec += struct.pack('<H', len(access)) + b''.join(bytes(x) for x in access)
     spec += bytes((len(holders),)) + b''.join(bytes(x) for x in holders)     # (src, dst, round | flags, slot)

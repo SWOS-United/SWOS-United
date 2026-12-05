@@ -121,6 +121,11 @@ static uint8_t cur(void)
     return (uint8_t)_currentSeasonShowing;
 }
 
+uint16_t NatNl_WinnerThisSeason(void)
+{
+    return g_natNl.season == cur() && g_natNl.season != 0xFF ? g_natNl.winner : 0;
+}
+
 static int32_t team_conf(uint16_t team)
 {
     if (!NatRank_Ensure())

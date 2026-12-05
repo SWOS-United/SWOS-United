@@ -245,11 +245,13 @@ static void build(const WorldSuperCup *sc, int32_t kind, uint16_t home, uint16_t
     s->last = (uint8_t)kind;
     s->final = (uint8_t)final;
     s->week = (uint8_t)(w >= floor ? w : floor);
+    /* (the slot's earlier contest's entries, under ITS names: before the record is rewritten -- the
+     *  UEFA Super Cup's rows were kept as the national one's, PSG's "T. CHAMPIONS", Playa 2026-12-03) */
+    Career_RetireSlotCalendarEntries(4);
     s->teamA = home;
     s->teamB = away;
     make_record(sc);
     _diyCompetitionTablePtr = (uint32_t *)0;
-    Career_RetireSlotCalendarEntries(4);  /* (the slot's earlier contest's entries) */
     Career_SetCurrentCompetitionSlot((uint8_t *)&s_rec, 4, 0, 0);
     {
         uint8_t *ctx = (uint8_t *)&_diyCompetitionContextBuf;

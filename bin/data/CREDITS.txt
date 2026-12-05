@@ -35,6 +35,9 @@ Multiplayer (GGPO-X)           thd79
 Webmaster                      ElMichaJ
 Additional Programming         Redhair
 Graphics                       Redhair
+Beta Testers                   Brummie, crom1, Elsheimy, EMPI, gatifun,
+                               Insane, Mladen, Mózg, petarku, Predicador,
+                               Rebel, thd79, umtytm, Yashalkok
 
 SWOS 2020
 

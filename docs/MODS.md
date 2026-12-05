@@ -874,13 +874,14 @@ frames and 1 GOAL in 1219, PASS, records.json written; header goals found across
 **`challenges`** (`src/mod_challenges.c`, `bin/mods/challenges`: canonical, `"modes"`, on by default;
 SWOS 2020's scenario mode): MODES -> CHALLENGES, each OPEN, DONE or LOCKED (locked while an easier
 one is not done, as SWOS 2020's `setScenariosLocked`); one shows its teams (YOU / CPU), the score,
-the minute and what wins it, PLAY; then YOU BEAT THE CHALLENGE / NOT THIS TIME, QUICK RETRY or EXIT.
+the minute and what wins it, PLAY; then, as SWOS 2020: a win is YOU BEAT THE CHALLENGE; a loss or ESC
+(before the kick-off too) is QUICK RETRY / CHANGE TACTICS / EXIT (`challengeRetry`).
 **Its format is OpenSWOS's own** (the owner: JSON is our format for data -- not `challenges.ini`,
 not `.SCN`): `data_json/challenges/*.json` in any mod that is on, `"format": "openswos-challenges"`
 (the file's header comment has every field): database teams BY UUID, which is yours, the score, the
 minute (0-89), shirt numbers already sent off, extra time / penalties, `"win"`: `win`, `draw` (at
 least) or `exact` (`win_score`, yours first). A challenge pack is a mod of such files. Progress:
-`save/mods/challenges/progress.json` (`openswos-challenges-progress`: completed, attempts). The
+`save/mods/challenges/progress.json` (`openswos-challenges-progress`: completed; no attempts, as SWOS 2020). The
 mod's own six, from 96/97's teams: HOLD ON, LAST MINUTES, DERBY DAY, TEN MEN, TWO ALL, THE COMEBACK.
 New in the engine for it: a start in the SECOND half (the map's G2: minute 46-89 sets
 `_halfNumber` 2; 45 plays as 46, half time's own minute), players sent off before kick-off

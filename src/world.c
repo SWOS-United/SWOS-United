@@ -128,5 +128,16 @@ void World_SyncSecondFiles(void)
             _countriesTable[second] = _countriesTable[c];
         }
     }
+    /* (the other confederations' guest clubs -- their cups' clubs from outside the world's leagues, team
+       files 186-189 (scripts/world_import.py GUEST_FILES) -- had no country: VIEW OPPO against one, played
+       since their group stages are (Playa, 2026-12-04), named _countriesTable's NULL and crashed. Their
+       region's name, as SWOS names a team "(SOUTH AMERICA)") */
+    static const char kAfrica[] = "\000AFRICA\000AFRICAN", kAsia[] = "\000ASIA\000ASIAN",
+                      kOceania[] = "\000OCEANIA\000OCEANIAN", kNorth[] = "\000NORTH AMERICA\000NORTH AMERICAN";
+    static const char *const kGuests[4] = { kAfrica, kAsia, kOceania, kNorth };
+    if (World_ContiSpec())
+        for (int32_t g = 0; g < 4; g++)
+            if (!_countriesTable[186 + g])
+                _countriesTable[186 + g] = (void *)kGuests[g];
 }
 #endif

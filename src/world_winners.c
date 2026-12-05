@@ -17,6 +17,9 @@
  *   'T' pi tt   tie tt's winner of play-off pi (the MLS's conference finals);
  *   'P' k       the Italian rules' contest of the career club (1, 2: the club relegated, 3);
  *   'C'         the state championship's winner.
+ * A division whose baked titles have no table line ('L' / 'S': world_import.py makes one only for a
+ * division with play-offs -- the Premier League, Ghana's, Liechtenstein's had none, so no WINNERS
+ * row at all) gets one here: its table's 1st once every match day is played (division_line).
  */
 #include "world_winners.h"
 #include "world.h"
@@ -31,6 +34,9 @@
 #include "conti_view.h"         /* STAT > SUMMARY */
 #include "menu_system.h"
 #include "menus.h"           /* ModRow_Show */
+#include "mod_api.h"         /* MODCOMP_* */
+#include "conti_view.h"      /* ContiView_StatWinners */
+#include "nat_wcrest.h"      /* NatNl_WinnerThisSeason */
 #undef STR_COLOR_MASK                   /* (menu_data.h's enum names them too) */
 #undef STR_FLAGS_MASK
 #undef YELLOW_GREEN_BLACK_15
@@ -58,6 +64,10 @@ static const char kTitle[] = "WINNERS ", kTbp[] = "TO BE PLAYED", kInc[] = "IN P
 static char    s_text[WN_ALL][WN_TEXT];
 static uint8_t s_colour[WN_ALL];
 static int32_t s_nlines, s_page;
+static int32_t finals_known(void);
+static WorldFinals s_ending;                    /* (the season ending: g_worldFinals at the next one) */
+static const WorldFinal *final_of(uint8_t country, uint8_t kind, uint8_t division);
+static const char *record_name(Competition *rec, int32_t division);
 static char    s_header[24];
 static char    s_lineBuf[WN_LINES][WN_TEXT];
 
@@ -77,10 +87,12 @@ static const LeaguePlayoffs *country_rules(uint8_t country)
 
 /* A team file whose _competitionsTable entry is a country's list of leagues: not the custom teams'
  * (72) nor a continent's national teams (80..85: &_europeTable and the like, a table, not a list --
- * read as one, STATS of Euro 2028's groups crashed; the owner, 2026-11-28). */
+ * read as one, STATS of Euro 2028's groups crashed; the owner, 2026-11-28). A world's new countries
+ * come after those (World 2026-27's 86..98: Liechtenstein, Moldova ...) and have leagues like any
+ * other: `< CN_EUROPE` alone left their leagues without WINNERS (Playa, 2026-12-04). */
 static int32_t league_file(uint8_t file)
 {
-    return file != CN_CUSTOM && file < CN_EUROPE;
+    return file != CN_CUSTOM && (file < CN_EUROPE || file > CN_OCEANIA);
 }
 
 static const TeamFile *row_team(const DIYCompetitionEx *c, int32_t k)
@@ -98,15 +110,18 @@ static uint16_t row_played(const DIYCompetitionEx *c, int32_t k)
 }
 
 
-/* The viewed contest's titles: its country's rules, the division (0xFE a state championship). */
-static const LeaguePlayoffs *viewed_titles(uint8_t *division)
+/* The viewed contest as a world's league: its country (World_FileCountry), its division (0xFE a
+ * state championship), its league's record (0 for a state championship). 0: not a league's. */
+static int32_t viewed_league(uint8_t *country, uint8_t *division, Competition **primaryOut)
 {
     const DIYCompetitionEx *c = viewed();
+    *primaryOut = 0;
     if (!World_Current() || _gameType != 4)
         return 0;
     if ((uint8_t)c->base.field_2E == COMPID_stateContest) {
         *division = 0xFE;
-        return country_rules(World_FileCountry((uint8_t)_careerTeam.team.countryNumber));
+        *country = World_FileCountry((uint8_t)_careerTeam.team.countryNumber);
+        return 1;
     }
     if (c->base.competitionType != 0 || c->base.numTeams < 2)
         return 0;
@@ -116,12 +131,62 @@ static const LeaguePlayoffs *viewed_titles(uint8_t *division)
     {   /* (its country's league, not a contest of its clubs: a continental cup's group) */
         extern void *_competitionsTable[];
         void **entry = (void **)_competitionsTable[t->countryNumber];
-        const Competition *primary = entry ? (const Competition *)entry[0] : 0;
+        Competition *primary = entry ? (Competition *)entry[0] : 0;
         if (!primary || (intptr_t)primary == -1 || (uint8_t)primary->compId != (uint8_t)c->base.field_2E)
             return 0;
+        *primaryOut = primary;
     }
     *division = t->league;
-    return country_rules(World_FileCountry(t->countryNumber));
+    *country = World_FileCountry(t->countryNumber);
+    return 1;
+}
+
+/* The viewed contest's titles: its country's rules, the division (0xFE a state championship). */
+static const LeaguePlayoffs *viewed_titles(uint8_t *division)
+{
+    uint8_t country = 0;
+    Competition *primary;
+    return viewed_league(&country, division, &primary) ? country_rules(country) : 0;
+}
+
+/* The division's table among the baked titles ('L' / 'S'). */
+static int32_t table_listed(const LeaguePlayoffs *lp, uint8_t division)
+{
+    for (int32_t i = 0; lp && i < lp->nwinners; i++)
+        if (lp->winners[i].division == division && (lp->winners[i].src[0] == 'L' || lp->winners[i].src[0] == 'S'))
+            return 1;
+    return 0;
+}
+
+/* The viewed league division's own table line when its titles have none: 1 (its name the
+ * contest's), 0 none -- a state championship, not a league's, or one already baked. */
+static int32_t division_line(void)
+{
+    uint8_t country = 0, division = 0;
+    Competition *primary;
+    if (!viewed_league(&country, &division, &primary) || division == 0xFE)
+        return 0;
+    return !table_listed(country_rules(country), division);
+}
+
+/* Its winner this season: the table's 1st once the league is over, else IN PROGRESS / TO BE
+ * PLAYED. Over: a split league (league_split.c) when its day count -- leagueMatchProgress, a day
+ * each there -- reaches its days; any other when the 1st has played everyone playEachTeam times,
+ * as the baked 'L' (in an ordinary league leagueMatchProgress counts halves, not days). */
+static const char *division_winner(void)
+{
+    const DIYCompetitionEx *c = viewed();
+    const uint16_t played = row_played(c, 0);
+    int32_t over;
+    if (c->leagueSplit.magic == LEAGUE_SPLIT_MAGIC && c->leagueSplit.compId == (uint8_t)c->base.field_2E)
+        over = c->leagueTotalMatches && c->leagueMatchProgress >= c->leagueTotalMatches;
+    else {
+        const int32_t rounds = c->base.playEachTeam > 0 ? c->base.playEachTeam : 1;
+        over = played && played >= (c->base.numTeams - 1) * rounds;
+    }
+    if (over)
+        return (const char *)row_team(c, 0)->teamName;
+    return played ? kInc : kTbp;
 }
 
 int32_t WorldWinners_Viewed(uint8_t *competitionId, int32_t *league, uint8_t *division)
@@ -338,6 +403,13 @@ static void season_title(char *d, uint8_t season)
     d[n] = 0;
 }
 
+/* Last season's _seasonPlaying: a year's last two digits, 0 after 99 (career_init.c) -- not
+ * _seasonPlaying - 1, which made 255 of World 2026-27's 2030-31 (0): "WINNERS 2185-86". */
+static uint8_t previous_season(void)
+{
+    return (uint8_t)(_seasonPlaying ? _seasonPlaying - 1 : 99);
+}
+
 /* A block: its title and winner, on this page or (five blocks on it) the next. */
 static int32_t s_blocks;
 static void block(const char *title, const char *winner)
@@ -352,16 +424,119 @@ static void block(const char *title, const char *winner)
     s_blocks++;
 }
 
+/* A continental club cup viewed (its STATS): Europe's three (the game's contests: this season's
+ * winner when it is over, last season's from g_worldFinals) or a confederation's (conti_view.c).
+ * 1: the page built. */
+#define WORLD_FINALS_CONTI 0xFF     /* (g_worldFinals' country of a European cup: division its id) */
+static int32_t conti_page(void)
+{
+    static char name[40], now[24], last[24];
+    const DIYCompetitionEx *c = viewed();
+    const uint8_t id = (uint8_t)c->base.field_2E;
+    int32_t state = 0;
+    if (!World_Current() || _gameType != 4)
+        return 0;
+    if (id <= COMPID_uefaCup) {
+        uint32_t k = 0;
+        for (const uint8_t *p = c->base.competitionName; *p && *p != '*' && k + 1 < sizeof name; p++)
+            name[k++] = (char)*p;
+        name[k] = 0;
+        now[0] = last[0] = 0;
+        if ((uint16_t)c->base.resultCode != 0xFFFF) {
+            const uint16_t w = (uint16_t)c->base.resultCode;
+            const char *t = team_name(w);
+            k = 0;
+            while (t && t[k] && k + 1 < sizeof now) { now[k] = t[k]; k++; }
+            now[k] = 0;
+            state = 2;
+        } else
+            state = 1;
+        const WorldFinal *f = finals_known() ? final_of(WORLD_FINALS_CONTI, MODCOMP_CONTINENTAL, id) : 0;
+        if (f) {
+            const char *t = team_name(f->team);
+            k = 0;
+            while (t && t[k] && k + 1 < sizeof last) { last[k] = t[k]; k++; }
+            last[k] = 0;
+        }
+    } else if (!ContiView_StatWinners(name, sizeof name, now, sizeof now, &state, last, sizeof last))
+        return 0;
+    if (!name[0])
+        return 0;
+    s_nlines = s_blocks = 0;
+    block(name, state == 2 ? now : state ? kInc : kTbp);
+    if (last[0]) {
+        while (s_nlines % WN_LINES) put(0, 0, 0);
+        s_blocks = 0;
+        char head[24];
+        season_title(head, previous_season());
+        block(head, "");
+        block(name, last);
+    }
+    return 1;
+}
+
+/* A national coach's contest viewed: this season's decided competitions (the viewed one first while
+ * it is not), the Nations League's winner; then last season's. 1: the page built. */
+static int32_t nat_page(void)
+{
+    extern uint16_t _isNationalSelector;
+    if (!World_Current() || _gameType != 4 || !_isNationalSelector)
+        return 0;
+    const DIYCompetitionEx *c = viewed();
+    const NatWinners *w = &g_natWinners;
+    const uint8_t id = (uint8_t)c->base.field_2E;
+    const int32_t nowKnown = w->season == (uint8_t)(_seasonPlaying + 1);
+    s_nlines = s_blocks = 0;
+    int32_t listed = 0;
+    for (uint8_t i = 0; nowKnown && i < w->nNow; i++)
+        listed |= w->now[i].compId == id;
+    if (!listed && id < 240 && id != COMPID_tour && id != COMPID_friendly) {
+        static char name[36];
+        uint32_t k = 0;
+        for (; c->base.competitionName[k] && c->base.competitionName[k] != '*' && k + 1 < sizeof name; k++)
+            name[k] = (char)c->base.competitionName[k];
+        name[k] = 0;
+        const char *st = c->base.competitionType == 0 ? division_winner()
+                       : (uint16_t)c->base.resultCode != 0xFFFF ? team_name((uint16_t)c->base.resultCode) : kInc;
+        if (name[0])
+            block(name, st);
+    }
+    for (uint8_t i = 0; nowKnown && i < w->nNow; i++)
+        block(w->now[i].name, team_name(w->now[i].team));
+    {   /* (the Nations League: this season's edition, once its final is decided) */
+        const uint16_t nl = NatNl_WinnerThisSeason();
+        if (nl)
+            block("UEFA NATIONS LEAGUE", team_name(nl));
+    }
+    if (w->nLast) {
+        while (s_nlines % WN_LINES) put(0, 0, 0);
+        s_blocks = 0;
+        char head[24];
+        season_title(head, previous_season());
+        block(head, "");
+        for (uint8_t i = 0; i < w->nLast; i++)
+            block(w->last[i].name, team_name(w->last[i].team));
+    }
+    return s_nlines > 0;
+}
+
 static void build(void)
 {
+    if (nat_page())
+        return;
+    if (conti_page())
+        return;
     uint8_t division = 0;
     const LeaguePlayoffs *lp = viewed_titles(&division);
     const DIYCompetitionEx *c = viewed();
     uint16_t scWinner = 0;
     const char *sc = supercup_line(&scWinner);
+    const int32_t own = division_line();
     s_nlines = s_blocks = 0;
-    if (!lp && !sc)
+    if (!lp && !sc && !own)
         return;
+    if (own)                                    /* (the division's table first, as the baked ones) */
+        block((const char *)c->base.competitionName, division_winner());
     for (int32_t i = 0; lp && i < lp->nwinners; i++) {
         const LeagueWinLine *l = &lp->winners[i];
         if (l->division != division)
@@ -372,13 +547,18 @@ static void build(void)
     }
     if (sc)                                     /* (this season's national Super Cup: the Mod's 'U' line) */
         block(sc, scWinner ? team_name(scWinner) : kTbp);
-    if (!lp)
-        return;
-    /* the last season, a page of its own: the division the career club played in ('M') */
-    if (!last_known() || lp->country != World_FileCountry((uint8_t)_careerTeam.team.countryNumber))
+    /* the last season, a page of its own: the career country's division the career club played in
+     * ('M', its play-offs' titles from the rules), any other league's viewed division (its table's
+     * 1st, g_worldFinals); then the country's cups (g_worldFinals) */
+    uint8_t vc = 0, vd = 0;
+    Competition *primary = 0;
+    const int32_t league = viewed_league(&vc, &vd, &primary) && vd != 0xFE;
+    const int32_t career = lp && last_known() && lp->country == World_FileCountry((uint8_t)_careerTeam.team.countryNumber);
+    const int32_t finals = league && finals_known();
+    if (!career && !finals)
         return;
     int32_t md = -1;
-    for (int32_t i = 0; i < g_leagueWinners.n; i++)
+    for (int32_t i = 0; career && i < g_leagueWinners.n; i++)
         if (g_leagueWinners.e[i].type == 'M')
             md = g_leagueWinners.e[i].idx;
     if (md < 0)
@@ -389,10 +569,31 @@ static void build(void)
     }
     s_blocks = 0;
     char head[24];
-    season_title(head, (uint8_t)(_seasonPlaying - 1));
+    season_title(head, previous_season());
     block(head, "");
     int32_t any = 0;
-    for (int32_t i = 0; i < lp->nwinners; i++) {
+    const char *divName = md == division ? (const char *)c->base.competitionName
+                        : primary ? record_name(primary, md) : 0;
+    if (!career && md != 0xFE) {                /* (another country's: its final table's 1st) */
+        const WorldFinal *f = final_of(vc, MODCOMP_LEAGUE, (uint8_t)md);
+        if (f && divName) {
+            block(divName, team_name(f->team));
+            any = 1;
+        }
+    }
+    if (career && md != 0xFE && !table_listed(lp, (uint8_t)md)) {  /* (its table, as division_line: the
+                                                             *  rules keep every division's 1st, 'L') */
+        const char *name = divName;
+        char src[8] = { 'L', 'F', 'F', 0, 0, 0 };
+        src[3] = "0123456789ABCDEF"[(md >> 4) & 15];
+        src[4] = "0123456789ABCDEF"[md & 15];
+        const char *w = name ? last_season(src) : 0;
+        if (w) {
+            block(name, w);
+            any = 1;
+        }
+    }
+    for (int32_t i = 0; career && i < lp->nwinners; i++) {
         const LeagueWinLine *l = &lp->winners[i];
         if (l->division != md || !l->title)
             continue;
@@ -400,6 +601,19 @@ static void build(void)
         if (w) {
             block(l->title, w);
             any = 1;
+        }
+    }
+    if (finals) {                               /* (the country's domestic cups) */
+        extern void *_competitionsTable[];
+        void **entry = (void **)_competitionsTable[vc];
+        const uint8_t kinds[2] = { MODCOMP_SECOND_CUP, MODCOMP_THIRD_CUP };
+        for (int32_t k = 0; entry && k < 2 && (intptr_t)entry[2] != -1; k++) {
+            const WorldFinal *f = final_of(vc, kinds[k], 0);
+            const char *name = record_name((Competition *)entry[2 + k], 0);
+            if (f && name) {
+                block(name, team_name(f->team));
+                any = 1;
+            }
         }
     }
     if (!any) {                                 /* (no title of the last season known: no such page) */
@@ -550,7 +764,21 @@ int32_t WorldWinners_Available(void)
     uint8_t division = 0;
     uint16_t w = 0;
     const LeaguePlayoffs *lp = viewed_titles(&division);
-    return (lp && count_titles(lp, division) > 0) || supercup_line(&w);
+    if ((lp && count_titles(lp, division) > 0) || division_line() || supercup_line(&w))
+        return 1;
+    if (!World_Current() || _gameType != 4)
+        return 0;
+    {
+        extern uint16_t _isNationalSelector;
+        if (_isNationalSelector)            /* (a national coach's: any contest, nat_page) */
+            return 1;
+    }
+    const uint8_t id = (uint8_t)viewed()->base.field_2E;
+    if (id <= COMPID_uefaCup)
+        return 1;
+    static char a[40], b[24], d[24];
+    int32_t st = 0;
+    return ContiView_StatWinners(a, sizeof a, b, sizeof b, &st, d, sizeof d);
 }
 
 void CompetitionStatsInit(void)
@@ -606,4 +834,129 @@ void WorldWinners_Reset(void)
     uint8_t *p = (uint8_t *)&g_leagueWinners;
     for (uint32_t i = 0; i < sizeof g_leagueWinners; i++)
         p[i] = 0;
+    g_worldFinals.season = 0;
+    g_worldFinals.n = 0;
+    s_ending.season = 0;
+    s_ending.n = 0;
+    g_natWinners.season = g_natWinners.nNow = g_natWinners.nLast = 0;
+}
+
+/* ---- Every country's last season (g_worldFinals) ---- */
+
+WorldFinals g_worldFinals;
+
+NatWinners g_natWinners;
+
+void WorldWinners_NationalWon(uint8_t compId, const int8_t *name, uint16_t team)
+{
+    extern uint16_t _isNationalSelector;
+    if (!World_Current() || _gameType != 4 || !_isNationalSelector || team == 0xFFFF)
+        return;
+    if (compId == COMPID_tour || compId == COMPID_friendly || compId >= 240)   /* (friendlies; one ties) */
+        return;
+    if ((team >> 8) < 0x50 || (team >> 8) > 0x55)   /* (a national team's: the region files; not a club
+                                                     *  league the season end plays out beside) */
+        return;
+    NatWinners *w = &g_natWinners;
+    const uint8_t season = (uint8_t)(_seasonPlaying + 1);
+    if (w->season != season) {
+        w->season = season;
+        w->nNow = 0;
+    }
+    NatWinner *e = 0;
+    for (uint8_t i = 0; i < w->nNow; i++)
+        if (w->now[i].compId == compId)
+            e = &w->now[i];
+    if (!e) {
+        if (w->nNow >= NAT_WINNERS_MAX)
+            return;
+        e = &w->now[w->nNow++];
+    }
+    e->compId = compId;
+    e->team = team;
+    uint32_t k = 0;
+    for (; name && name[k] && name[k] != '*' && k + 1 < sizeof e->name; k++)
+        e->name[k] = (char)name[k];
+    e->name[k] = 0;
+}
+
+void WorldWinners_NewSeason(void)
+{
+    {   /* (a national career's: this season's become the last) */
+        NatWinners *w = &g_natWinners;
+        if (w->season && w->season != (uint8_t)(_seasonPlaying + 1)) {
+            for (uint8_t i = 0; i < w->nNow; i++)
+                w->last[i] = w->now[i];
+            w->nLast = w->nNow;
+            w->nNow = 0;
+            w->season = (uint8_t)(_seasonPlaying + 1);
+        }
+    }
+    if (!s_ending.season)
+        return;
+    g_worldFinals = s_ending;
+    s_ending.season = 0;
+    s_ending.n = 0;
+}
+
+void WorldWinners_KeepFinished(uint8_t country, uint8_t kind, uint8_t division, uint16_t cupWinner)
+{
+    if (!World_Current() || _gameType != 4)
+        return;
+    const uint8_t season = (uint8_t)(_seasonPlaying + 1);
+    if (s_ending.season != season) {           /* (the first of this season's end) */
+        s_ending.season = season;
+        s_ending.n = 0;
+    }
+    uint16_t team = cupWinner;
+    if (kind == MODCOMP_LEAGUE) {               /* (its final table, in the DIY league now) */
+        const DIYCompetitionEx *c = viewed();
+        if (c->base.competitionType != 0 || c->base.numTeams < 1 || !row_played(c, 0))
+            return;
+        const TeamFile *t = row_team(c, 0);
+        team = PACK_BE_U16(t->countryNumber, t->teamOrdinal);
+    }
+    if (team == 0xFFFF)
+        return;
+    for (uint16_t i = 0; i < s_ending.n; i++) {
+        WorldFinal *f = &s_ending.e[i];
+        if (f->country == country && f->kind == kind && f->division == division) {
+            f->team = team;                     /* (a competition finished twice: its last) */
+            return;
+        }
+    }
+    if (s_ending.n >= WORLD_FINALS_MAX)
+        return;
+    WorldFinal *f = &s_ending.e[s_ending.n++];
+    f->country = country;
+    f->kind = kind;
+    f->division = division;
+    f->team = team;
+}
+
+/* The last season's records known: the season before this one. */
+static int32_t finals_known(void)
+{
+    return g_worldFinals.season && g_worldFinals.season == (uint8_t)((_seasonPlaying + 99) % 100 + 1);
+}
+
+static const WorldFinal *final_of(uint8_t country, uint8_t kind, uint8_t division)
+{
+    for (uint16_t i = 0; i < g_worldFinals.n; i++) {
+        const WorldFinal *f = &g_worldFinals.e[i];
+        if (f->country == country && f->kind == kind && f->division == division)
+            return f;
+    }
+    return 0;
+}
+
+/* A competition record's name (a league's: its division's), 0 none. */
+static const char *record_name(Competition *rec, int32_t division)
+{
+    if (!rec || (intptr_t)rec == -1)
+        return 0;
+    char **names = comp_name_table(rec);
+    if (!names)
+        return 0;
+    return rec->type == 0 ? names[division * 2] : names[0];
 }

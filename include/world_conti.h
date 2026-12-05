@@ -116,6 +116,7 @@ const u8 *ct_round_spec(int c, int r);       /* (ours: cup c's round r in the sp
 /* A group stage's end in the game's contest (the Mod's ct_gpre / ct_gend over our contest as arrays: its
    groups in the game's order -- row index, team word, matches played, points -- and the next stage's list). */
 u32 ct_gplace(int c, int ng, int gs, const u16 *word, const u16 *played);
+u32 ct_league_places(u32 file, u32 cupmask, u8 *mark, int max);   /* (ours: an association's places in cups) */
 u32 ct_gend(int c, int ng, int gs, u8 *row, const u16 *word, const u16 *pts, u8 *list);
 void ct_begin(void);
 void ct_country(const u8 *stand, const u8 *cuprec);

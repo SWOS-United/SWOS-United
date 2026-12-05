@@ -51,8 +51,12 @@ on SDL, 256 of them (32 and 59 the original's) -- it used to write past its 59 w
 held more files. On the SAVE / LOAD screens, while any listed name is longer than 8, the list is
 two columns of 108-pixel names instead of three of 56, as SWOS 2020's; a name too wide is shown
 shortened with "..."; past 30 files the three columns again, shortened. The SAVE screen's name
-box is wide enough for 38. `SWOS_FILES_TEST=load|save` opens the screen from the main menu (with
-`SWOS_PRESENT_CAPTURE`, a picture of it).
+box is wide enough for 38. More files than the 45 buttons (SDL, up to the listing's 256; the owner,
+2026-12-04): every file is in its column and the red arrows right of the list (SWOS's sprites
+183/184, SWOS 2020's arrowUp/arrowDown) scroll all three columns a row at a time -- there is no
+"CAN ONLY SAVE MAXIMUM 45 FILES ON DISK" any more (the Amiga keeps its 45). `SWOS_FILES_TEST=load|save`
+opens the screen from the main menu (with `SWOS_PRESENT_CAPTURE` or `SWOS_SCREENSHOT_INTERVAL`, a
+picture of it; `SWOS_FILES_TEST_SCROLL=N` opens it N rows down).
 
 ## Format migration / read-support policy
 

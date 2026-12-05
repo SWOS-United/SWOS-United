@@ -807,6 +807,9 @@ struct ModMatchResult {
     uint8_t  quit;          /* left the match (the game quitting, or a team's ESC) */
     uint8_t  endedByMod;    /* ModApi_EndMatch ended it */
     uint8_t  modMatch;      /* it was ModApi_PlayMatch's */
+    uint8_t  escaped;       /* ESC ended it (a forfeit, or cancelled) */
+    uint8_t  escChoice;     /* a challenge's: what its ESC box chose -- 1 QUICK RETRY, 2 CHANGE TACTICS,
+                             * 3 EXIT; 0 none (ESC with no box: no HUD layer) (esc_confirm.c) */
     int16_t  minute;        /* the clock at the end */
     uint32_t frames;        /* frames played from kick-off: 0 when it was left before (the PLAY MATCH screen's EXIT) */
 };

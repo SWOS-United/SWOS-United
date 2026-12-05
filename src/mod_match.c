@@ -71,6 +71,8 @@ static struct {
     ModMatchSetup setup;
     char          name[32];
     uint8_t       ended;                /* ModApi_EndMatch / FinalWhistle */
+    uint8_t       escaped;              /* ESC ended it (game_loop.c: ModMatch_Escaped) */
+    uint8_t       escChoice;            /* a challenge's ESC box (esc_confirm.c: ModMatch_SetEscChoice) */
     uint8_t       whistled;             /* ModApi_FinalWhistle (once) */
     uint8_t       shootoutDone;
     uint8_t       extraTime;            /* extra time has started (MODEVENT_EXTRA_TIME) */
@@ -155,6 +157,8 @@ static void give_statuses(const ModMatchSetup *setup)
     }
 }
 
+static int32_t s_lateSubs;              /* a challenge's subs: put in force at kick-off (ModMatch_TieRules) */
+
 int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchResult *result)
 {
     if (s_mm.active || !setup)
@@ -210,8 +214,12 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
     _gameType = 0;
     _pitchTypeOrSeason = 0;
     _friendlyPitchType = setup->pitchType < 0 ? 0xFFFF : (uint16_t)setup->pitchType;
-    _minSubstitutes = setup->subsMin;
-    _maxSubstitutes = setup->subsMax;
+    /* A challenge's subs are its match's, as SWOS 2020's scenarios (setScenarioSubsNotAllowed, at the
+     * start): the PLAY MATCH screen before it shows the whole bench -- NO SUBS (0 / 0) took the bench
+     * off the screen. ModMatch_TieRules puts the challenge's in force at kick-off. */
+    s_lateSubs = !strcmp(s_mm.slug, "challenges") && setup->playMatchScreen;
+    _minSubstitutes = s_lateSubs ? 2 : setup->subsMin;
+    _maxSubstitutes = s_lateSubs ? 5 : setup->subsMax;
     _gameLength = setup->length > 3 ? 3 : setup->length;
     _autoReplays = setup->autoReplays;
     fprintf(stderr, "[mods] %s plays a match: %04x v %04x\n", s_mm.slug, (unsigned)setup->team[0],
@@ -244,6 +252,8 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
         result->winner = (int8_t)(d > 0 ? 0 : d < 0 ? 1 : -1);
         result->quit = (uint8_t)(_quitToDos || _gameCanceled);
         result->endedByMod = s_mm.ended;
+        result->escaped = s_mm.escaped;
+        result->escChoice = s_mm.escChoice;
         result->modMatch = 1;
         result->minute = clock_minute();
         result->frames = s_frames;
@@ -709,6 +719,10 @@ void ModMatch_TieRules(void)
 {
     if (!s_mm.active)
         return;
+    if (s_lateSubs) {                       /* (a challenge's, after its PLAY MATCH screen) */
+        _minSubstitutes = s_mm.setup.subsMin;
+        _maxSubstitutes = s_mm.setup.subsMax;
+    }
 #ifdef SWOS_SDL_BUILD
     /* The kits a setup names (SWOS 2020's challenge UNIFORMS), as the UNIFORM screen's choice: a side
      * that chose on the PLAY MATCH screen keeps its own. This runs just before the sides are dressed. */
@@ -844,6 +858,31 @@ void ModMatch_PlayersEntered(void)
             sp->y.s.i = sp->destY = 449;
         }
     }
+}
+
+/* ESC ends the match being played (game_loop.c): a mod's match says so in its result. */
+void ModMatch_Escaped(void) { if (s_mm.active) s_mm.escaped = 1; }
+void ModMatch_SetEscChoice(int32_t choice) { if (s_mm.active) s_mm.escChoice = (uint8_t)choice; }
+
+/* A challenge's match (the challenges mod's) is being set up or played. */
+int32_t ModMatch_IsChallenge(void) { return s_mm.active && !strcmp(s_mm.slug, "challenges"); }
+
+/* SWOS 2020's OnSwapPlayerEx: a challenge whose player's team starts with men sent off or injured
+ * allows no swaps on the PLAY MATCH screen. */
+int32_t ModMatch_NoSwaps(void)
+{
+    if (!s_mm.active || strcmp(s_mm.slug, "challenges") != 0)
+        return 0;
+    for (int32_t t = 0; t < 2; t++) {
+        if (_selectedTeams[t].team.teamControls == TEAM_COMPUTER)
+            continue;
+        if (s_mm.setup.sentOff[t])
+            return 1;
+        for (int32_t k = 0; k < 8; k++)
+            if (s_mm.setup.injured[t][k].shirt && s_mm.setup.injured[t][k].level)
+                return 1;
+    }
+    return 0;
 }
 
 int32_t ModMatch_NoInjuries(void) { return s_mm.active && s_mm.setup.noInjuries; }
@@ -1516,6 +1555,8 @@ void ModMatch_Ended(void)
     r.winner = (int8_t)(d > 0 ? 0 : d < 0 ? 1 : -1);
     r.quit = (uint8_t)(_quitToDos || _gameCanceled);
     r.endedByMod = s_mm.ended;
+    r.escaped = s_mm.escaped;
+    r.escChoice = s_mm.escChoice;
     r.modMatch = (uint8_t)s_mm.active;
     r.minute = clock_minute();
     r.frames = s_frames;

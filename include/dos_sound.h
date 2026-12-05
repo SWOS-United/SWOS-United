@@ -65,11 +65,16 @@ enum {
 void Audio_DosEvent(uint8_t event, uint16_t arg);
 #define DOS_SOUND(event, arg)   Audio_DosEvent((uint8_t)(event), (uint16_t)(arg))
 
-/* [audio] style / --sound-style: 0 the Amiga's sound, 1 the PC's.
+/* [audio] style / --sound-style: 0 the Amiga's sound, 1 the PC's, 2 auto: the PC's when the
+ * match plays the PC DOS or XBLA gameplay style (offline the GAMEPLAY OPTIONS one, online the lobby
+ * host's, which the joiner borrows), the Amiga's for every other style. Decided at kick-off.
  * [audio] commentary: the PC game's commentary -- 0 off, 1 on (over the Amiga's sound
  * too), 2 auto: with the PC's sound only. */
-void    DosSound_SetStyle(int32_t pc);
-int32_t DosSound_Style(void);
+#define DOS_SOUND_AMIGA 0
+#define DOS_SOUND_PC    1
+#define DOS_SOUND_AUTO  2
+void    DosSound_SetStyle(int32_t style);
+int32_t DosSound_Style(void);           /* the setting: DOS_SOUND_AMIGA, _PC or _AUTO */
 void    DosSound_SetCommentary(int32_t on);
 /* [audio] commentary_dir: the folder of commentary categories, relative to the game's
  * data or absolute. NULL or "" is sound_dos/commentary. Before DosSound_SetStyle. */

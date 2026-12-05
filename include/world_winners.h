@@ -37,4 +37,44 @@ void WorldWinners_SeasonDecided(void);
 /* A new career: none. */
 void WorldWinners_Reset(void);
 
+/* Every league division's and domestic cup's winner of the season just ended, in any country of a
+ * world (its final tables and cups, as the season loop shows them): recorded at the season end
+ * (career_season.c careerCompetitionFinished: kind a MODCOMP_*, the cup's winner -- a league's is
+ * its final table's 1st), shown on any league's page as the last season (WINNERS 2026-27), saved
+ * ("season_finals"). */
+#define WORLD_FINALS_MAX 512
+typedef struct {
+    uint8_t  country;           /* World_FileCountry, the index of _competitionsTable */
+    uint8_t  kind;              /* MODCOMP_LEAGUE, _SECOND_CUP, _THIRD_CUP */
+    uint8_t  division;
+    uint16_t team;
+} WorldFinal;
+typedef struct {
+    uint8_t    season;          /* _seasonPlaying of the season they ended (0: none) + 1 */
+    uint16_t   n;
+    WorldFinal e[WORLD_FINALS_MAX];
+} WorldFinals;
+extern WorldFinals g_worldFinals;
+void WorldWinners_KeepFinished(uint8_t country, uint8_t kind, uint8_t division, uint16_t cupWinner);
+/* The next season begun (InitializeNewSeason): the season just ended becomes the last one. */
+void WorldWinners_NewSeason(void);
+
+/* A national coach's competitions (a world's career, _isNationalSelector): each one the career plays
+ * -- a tournament, a continental cup, a qualifying group -- its winner when it is decided
+ * (diy_competition.c: a cup's final, a league's last match), this season's and last season's, on any
+ * of its contests' WINNERS page with the Nations League's winner (g_natNl). Saved ("national_winners"). */
+#define NAT_WINNERS_MAX 24
+typedef struct {
+    uint8_t  compId;
+    uint16_t team;
+    char     name[32];
+} NatWinner;
+typedef struct {
+    uint8_t   season;           /* _seasonPlaying + 1 of `now` (0: none) */
+    uint8_t   nNow, nLast;
+    NatWinner now[NAT_WINNERS_MAX], last[NAT_WINNERS_MAX];
+} NatWinners;
+extern NatWinners g_natWinners;
+void WorldWinners_NationalWon(uint8_t compId, const int8_t *name, uint16_t team);
+
 #endif

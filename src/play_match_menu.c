@@ -18,6 +18,7 @@
 
 #include "long_bench.h"
 #include "mod_hooks.h"        /* playerRowDrawn (SDL) */
+#include "mod_api.h"          /* ModApi_ShowDialog: a challenge's swap rule */
 #include "play_match_menu.h"
 #include "endian_helpers.h"
 #include "menu_system.h"
@@ -403,6 +404,13 @@ static void showOrHidePlayMatchButton(void) {
             {
                 uint32_t apR2 = GetNumberOfAvailablePlayers((uint8_t *)team, _playMatchExcludeFlags, 11);
                 uint16_t disabled3 = (uint16_t)(apR2 >> 16);
+                {
+                    /* SWOS 2020's ShowOrHidePlayMatchButton_200: a challenge plays with men sent
+                     * off or injured in the eleven -- PLAY MATCH stays (mod_match.c) */
+                    extern int32_t ModMatch_IsChallenge(void);
+                    if (ModMatch_IsChallenge())
+                        disabled3 = 0;
+                }
                 if (disabled3 != 0) goto showPlayBtnPath;
                 goto canPlay;
             }
@@ -911,6 +919,17 @@ void PlayMatchMenuInit(void) {
 __attribute__((used, externally_visible))
 void OnSwapPlayer(MenuEntry *a5) {
     TeamFileEx *t1 = _playMatchTeam1Ptr;
+    {
+        extern int32_t ModMatch_NoSwaps(void);
+        if (ModMatch_NoSwaps()) {               /* (a challenge's: mod_match.c) */
+#ifdef SWOS_SDL_BUILD                           /* (the dialog is the SDL builds'; the Amiga only refuses) */
+            static const char *const ok[1] = { "OK" };
+            ModApi_ShowDialog("WARNING", "YOU ARE NOT ALLOWED TO SWAP PLAYERS|IF YOUR TEAM HAS|RED CARDS OR INJURIES.",
+                              ok, 1, 0);
+#endif
+            return;
+        }
+    }
 
     if (_viewingOpponentTeam) {
         t1 = _playMatchTeam2Ptr;

@@ -186,6 +186,64 @@ static void draw_map(const char *const *map, int32_t ox, int32_t oy, int32_t off
         }
 }
 
+/* SWOS 2020's pictures for the cards and injuries screen (game.cpp drawRedCard, drawInjuries, the arrows) */
+static const char *const k_redCard[15] = {
+    "6AAAAAAAA000000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAAAA800000000000000",
+    "AAAAAAACC800000000000000",
+    "088888888800000000000000",
+    "088888888800000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+};
+static const char *const k_arrow[12] = {
+    "00A000000000",
+    "00A300000000",
+    "0AAA00000000",
+    "0AAA30000000",
+    "AAAAA0000000",
+    "A0A3A3000000",
+    "00A303000000",
+    "00A300000000",
+    "00A300000000",
+    "00A300000000",
+    "00A300000000",
+    "000300000000",
+};
+/* the ten 16x10 injury pictures side by side: 1 the plaster, then 4..9 the levels 2..7 */
+static const char *const k_injury[10] = {
+    "0006AAAA000000000033300000000000006650000000000000333000000000000006AAAA000000000006AAAA000000000006AAAA000000000006AAAA000000000006AAAA000000000002222200000000",
+    "000AAAAA80000000033717000000000006651700000000000339170000000000000AA2AA80000000000A222A80000000000A222A80000000000A2A2A80000000000A222A800000000002333280000000",
+    "6AAAAAAAAAA000003922173800000000562217480000000039221738000000006AAAA2CAAAA000006AAAAC2CAAA000006AAAAC2CAAA000006AAA2C2CAAA000006AAAACC2AAA000002222333222200000",
+    "AAAAAAAAAAA80000312484380000000051248448000000003124443800000000AAAAA2CAAAA80000AAAA222CAAA80000AAAA222CAAA80000AAAA222CAAA80000AAAAA22CCAA800002333333333280000",
+    "AAAAAAAAAAC80000074655880000000007465588000000000745548800000000AAAAA2CAAAC80000AAAA2CCCAAC80000AAAAAC2CAAC80000AAAAAA2CAAC80000AAAAA2CCAAC800002222333222180000",
+    "008AAAAA88880000046354880000000004635488000000000453438800000000008AA2CA88880000008A222A88880000008A222C88880000008AAA2C88880000008AAACA888800000082333288880000",
+    "000AAAAA80000000004548800000000000454880000000000044388000000000000AAACC80000000000AACCC80000000000AACCC80000000000AAAAC80000000000AA2CC800000000002222180000000",
+    "0000888880000000000888000000000000088800000000000008880000000000000088888000000000008888800000000000888880000000000088888000000000008888800000000000888880000000",
+    "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+};
+
+static void draw_half(const char *const *map, int32_t ox, int32_t oy, int32_t w, int32_t h)
+{
+    uint8_t *fb = (uint8_t *)_frontbufferBasePtr + _menu_draw_x_offset;
+    for (int32_t y = 0; y < h; y += 2)
+        for (int32_t x = 0; x < w; x += 2) {
+            const char c = map[y][x];
+            if (c != '0')
+                fb[(uint32_t)(oy + y / 2) * FRONTBUFFER_ROW_STRIDE_BYTES + ox + x / 2] =
+                    (uint8_t)(c <= '9' ? c - '0' : c - 'A' + 10);
+        }
+}
+
 static int32_t stars_width(int32_t n) { return n * 8 - 2 * (n - 1); }
 static void draw_stars(int32_t n, int32_t ox, int32_t oy)
 {
@@ -775,6 +833,7 @@ static void stars_AfterDraw(MenuEntry *e)
  * frames 0 1 2, twenty 50ths of a second each */
 static KitLook s_actKit[2];
 static int32_t s_actHasKit[2], s_actMinute;
+static int32_t s_actOff[2], s_actInj[2], s_actLevel[2][8];   /* the sent off, injured and their levels */
 
 static void team_AfterDraw(MenuEntry *e)
 {
@@ -791,6 +850,21 @@ static void team_AfterDraw(MenuEntry *e)
             OnlineMenus_DrawRunner(&s_actKit[t], 1, frame, x[t], y);
             OnlineMenus_DrawRunner(&s_actKit[t], 0, frame, x[t] + 15, y);
         }
+    /* SWOS 2020's selectScenarioActionMenu_OnDraw: a red card for each man sent off and the injured's
+     * pictures, outside the little players -- the cards on top, the injuries under them */
+    const int32_t ry = e->y + 16 + 5, x1 = e->x + (int32_t)e->dwWidth - 34 - 5, x2 = r->x + 2 + 24;
+    for (int32_t t = 0; t < 2; t++) {
+        const int32_t off = s_actOff[t] > 11 ? 11 : s_actOff[t], inj = s_actInj[t] > 11 ? 11 : s_actInj[t];
+        const int32_t yCard = off && inj ? ry - 2 : ry, yInj = off ? (inj ? ry + 8 - 2 : ry + 8) : ry;
+        for (int32_t i = 0; i < off; i++)
+            draw_half(k_redCard, t ? x2 + 8 * (i + 1) : x1 - 8 * (i + 1) + 4, yCard, 24, 14);
+        const int32_t gapX = !t && inj && s_actLevel[0][0] >= 2 ? 4 : 0;
+        for (int32_t i = 0; i < inj; i++) {
+            const int32_t v = s_actLevel[t][i], idx = v == 1 ? 1 : v + 2;
+            if (v >= 1 && v <= 7)
+                draw_map(k_injury, t ? x2 + 8 * (i + 1) - 1 : x1 - 8 * (i + 1) + 1 - gapX, yInj, 16 * idx, 0, 16, 10);
+        }
+    }
 }
 
 static void selectScenarioActionMenu_OnInit(void) { test_state(); }
@@ -843,6 +917,21 @@ static void selectScenarioActionMenu_OnDraw(void)
     }
     s_actMinute = info_num(info, "minute");
     entry_at(SelectScenarioActionMenu_leftTeam)->afterDrawCb = team_AfterDraw;
+    for (int32_t t = 0; t < 2; t++) {       /* (the sent off and injured, for team_AfterDraw) */
+        char key[24], lv[64];
+        snprintf(key, sizeof key, "sent_off%d", (int)t);
+        s_actOff[t] = info_num(info, key);
+        snprintf(key, sizeof key, "injury_levels%d", (int)t);
+        info_get(info, key, lv, sizeof lv);
+        s_actInj[t] = 0;
+        for (const char *p = lv; *p && s_actInj[t] < 8;) {
+            s_actLevel[t][s_actInj[t]++] = (int32_t)strtol(p, NULL, 10);
+            p = strchr(p, ',');
+            if (!p)
+                break;
+            p++;
+        }
+    }
 
     const int32_t shootout = info_num(info, "shootout");
     time_text(info_num(info, "minute"), shootout, s_time, sizeof s_time);
@@ -2327,52 +2416,6 @@ static void customChallengesEditMenu_customUniforms_onSelect(void)
 }
 
 /* ---- SWOS 2020's CARDS AND INJURIES screen (customChallengesSentOffInjuryNewMenu) ---- */
-/* SWOS 2020's pictures for the cards and injuries screen (game.cpp drawRedCard, drawInjuries, the arrows) */
-static const char *const k_redCard[15] = {
-    "6AAAAAAAA000000000000000",
-    "AAAAAAAAA800000000000000",
-    "AAAAAAAAA800000000000000",
-    "AAAAAAAAA800000000000000",
-    "AAAAAAAAA800000000000000",
-    "AAAAAAAAA800000000000000",
-    "AAAAAAAAA800000000000000",
-    "AAAAAAAAA800000000000000",
-    "AAAAAAAAA800000000000000",
-    "AAAAAAACC800000000000000",
-    "088888888800000000000000",
-    "088888888800000000000000",
-    "000000000000000000000000",
-    "000000000000000000000000",
-    "000000000000000000000000",
-};
-static const char *const k_arrow[12] = {
-    "00A000000000",
-    "00A300000000",
-    "0AAA00000000",
-    "0AAA30000000",
-    "AAAAA0000000",
-    "A0A3A3000000",
-    "00A303000000",
-    "00A300000000",
-    "00A300000000",
-    "00A300000000",
-    "00A300000000",
-    "000300000000",
-};
-/* the ten 16x10 injury pictures side by side: 1 the plaster, then 4..9 the levels 2..7 */
-static const char *const k_injury[10] = {
-    "0006AAAA000000000033300000000000006650000000000000333000000000000006AAAA000000000006AAAA000000000006AAAA000000000006AAAA000000000006AAAA000000000002222200000000",
-    "000AAAAA80000000033717000000000006651700000000000339170000000000000AA2AA80000000000A222A80000000000A222A80000000000A2A2A80000000000A222A800000000002333280000000",
-    "6AAAAAAAAAA000003922173800000000562217480000000039221738000000006AAAA2CAAAA000006AAAAC2CAAA000006AAAAC2CAAA000006AAA2C2CAAA000006AAAACC2AAA000002222333222200000",
-    "AAAAAAAAAAA80000312484380000000051248448000000003124443800000000AAAAA2CAAAA80000AAAA222CAAA80000AAAA222CAAA80000AAAA222CAAA80000AAAAA22CCAA800002333333333280000",
-    "AAAAAAAAAAC80000074655880000000007465588000000000745548800000000AAAAA2CAAAC80000AAAA2CCCAAC80000AAAAAC2CAAC80000AAAAAA2CAAC80000AAAAA2CCAAC800002222333222180000",
-    "008AAAAA88880000046354880000000004635488000000000453438800000000008AA2CA88880000008A222A88880000008A222C88880000008AAA2C88880000008AAACA888800000082333288880000",
-    "000AAAAA80000000004548800000000000454880000000000044388000000000000AAACC80000000000AACCC80000000000AACCC80000000000AAAAC80000000000AA2CC800000000002222180000000",
-    "0000888880000000000888000000000000088800000000000008880000000000000088888000000000008888800000000000888880000000000088888000000000008888800000000000888880000000",
-    "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
-    "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
-};
-
 static uint8_t s_cardOff[2][16], s_cardInj[2][16];     /* the screen's working copy, kept at OK */
 static char s_cardName[2][16][24], s_cardPos[2][16][4], s_cardNo[2][16][4], s_cardTeam[2][28];
 
@@ -2384,18 +2427,6 @@ enum {
     kCiPos = CustomChallengesSentOffInjuryNewMenu_team1_fieldpos_00,
     kCiTeamStep = CustomChallengesSentOffInjuryNewMenu_team2_sentoff_00 - CustomChallengesSentOffInjuryNewMenu_team1_sentoff_00,
 };
-
-static void draw_half(const char *const *map, int32_t ox, int32_t oy, int32_t w, int32_t h)
-{
-    uint8_t *fb = (uint8_t *)_frontbufferBasePtr + _menu_draw_x_offset;
-    for (int32_t y = 0; y < h; y += 2)
-        for (int32_t x = 0; x < w; x += 2) {
-            const char c = map[y][x];
-            if (c != '0')
-                fb[(uint32_t)(oy + y / 2) * FRONTBUFFER_ROW_STRIDE_BYTES + ox + x / 2] =
-                    (uint8_t)(c <= '9' ? c - '0' : c - 'A' + 10);
-        }
-}
 
 static void card_cell_AfterDraw(MenuEntry *e)
 {

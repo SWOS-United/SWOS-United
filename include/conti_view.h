@@ -31,6 +31,11 @@ void ContiView_ShowNationsLeague(void);
 int32_t ContiView_SelfTest(void);
 /* STAT > SUMMARY: the career club's European cup's record, a conti cup's rounds (0: none for the contest viewed) */
 int32_t ContiView_StatSummaryAvailable(void);
+/* STAT > WINNERS (world_winners.c) of a confederation cup's contest viewed: its name, this season's
+ * winner (*state 2; 1 in progress, 0 to be played: winner empty) and its holder (last season's
+ * winner, empty unknown). 0: the contest is not one. */
+int32_t ContiView_StatWinners(char *name, int32_t nameSize, char *winner, int32_t winnerSize, int32_t *state,
+                              char *holder, int32_t holderSize);
 void ContiView_ShowStatSummary(void);       /* --conti-view-selftest */
 
 #endif

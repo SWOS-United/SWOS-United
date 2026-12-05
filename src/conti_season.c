@@ -61,6 +61,7 @@ static uint8_t s_mainTie;               /* (its tie in its cup's game contest de
 static uint8_t s_final;                 /* (the tie in slot 3 is its cup's final: a trophy) */
 static uint8_t s_tieRank, s_tieFifa;    /* (that tie's cup: its rank, FIFA's -- the trophy shown) */
 static uint8_t s_gplace;                /* (a group stage just ended: the career club's place) */
+static uint8_t s_ownRow = 0xFF;         /* (its row in the game's group tables, Conti_GroupsEnd) */
 static uint8_t s_list[64], s_listOk;    /* (and its next stage's list, as the real draw) */
 
 #define CONTI_MAIN_ID COMPID_contiMain  /* (its main round's contest, whichever the cup: g_contiMainCup) */
@@ -131,6 +132,14 @@ void Conti_SeasonEnd(void)
     if (getenv("SWOS_TEST_CONTI_UEFA_HOLDER") && !_isNationalSelector)   /* (a test: the career club as the UEFA
                                                                          holder, the Intercontinental's European) */
         hold = modWord(_selTeamNumber);
+#endif
+#ifdef SWOS_SDL_BUILD
+    if (getenv("SWOS_TEST_CONTI_HOLDER") && !_isNationalSelector) {   /* (a test: the career club as cup N's holder --
+                                                                         the AFC Challenge League's 6 to the ACL Two) */
+        const int32_t c = atoi(getenv("SWOS_TEST_CONTI_HOLDER"));
+        if (c >= 0 && c < CT_NCUP)
+            CT_ST.hold[c].id = modWord(_selTeamNumber);
+    }
 #endif
     ct_go(_isNationalSelector ? 0 : modWord(_selTeamNumber), seed, hold);
     {   /* World 2026-27's first season played the real 2026 Intercontinental Cup (ic2026.c): its winner is
@@ -318,6 +327,11 @@ static uint8_t *make_main(int32_t c, u8 now)
         t->header.comp.endMonth = (int8_t)end;
         t->header.seedingType = 0;
         t->header.menuState = (int8_t)away;     /* (byte 0Ah: away goals after 90', the Mod's) */
+        t->header.playEachTeam = (int8_t)(R[8] ? R[8] : 2);   /* (the AFC's groups and the ACL Elite's league
+                                                   stage: each other once) */
+        if (R[19])                              /* (a league stage by region, the ACL Elite's West / East: its
+                                                   groups as conti drew them, not the game's draw) */
+            t->header.comp.seedReorderFlag = 1;
         t->header.roundStringBase = (int8_t)(1 + kn);   /* (the stages) */
         uint8_t *z = (uint8_t *)t->header.rounds;
         for (uint32_t i = 0; i < sizeof t->header.rounds; i++)
@@ -336,8 +350,39 @@ static uint8_t *make_main(int32_t c, u8 now)
             t->roundRuleFlags[s] = (int8_t)(s >= 1 && s <= kn ? ko[k0 + s - 1] : 0);
         t->name[0] = (char *)cups[c].name;
         t->name[1] = (char *)cups[c].shortName;
+        /* (a short group stage, the AFC Challenge League's 19 clubs in 5 groups of 4: the game's contest has
+           no empty place -- an empty one became the career club, twice in the draw, its two games on one
+           day and the season stuck: Playa, 2026-12-04. Each empty place: a club out of an earlier round of
+           the cup, the latest first -- a lucky loser, in the game's groups alone) */
+        u16 words[32];
+        for (int32_t i = 0; i < 32; i++)
+            words[i] = i < n ? CT_LP[c][i] : 0xFFFF;
+        for (int32_t i = 0; i < n; i++) {
+            if (words[i] != 0xFFFF && words[i] != 0)
+                continue;
+            u16 fill = 0xFFFF;
+            for (int32_t r = mr - 1; r >= 0 && fill == 0xFFFF; r--)
+                for (int32_t k = 0; k < CT_OUT.nent[c][r] && k < CT_NE && fill == 0xFFFF; k++) {
+                    const u16 e = CT_OUT.ent[c][r][k];
+                    if (!e || e > CT_IN.nclub)
+                        continue;
+                    const u16 w = CT_IN.club[e - 1].id;
+                    int32_t dup = 0;
+                    for (int32_t q = 0; q < n && !dup; q++)
+                        dup = words[q] == w;
+                    if (!dup)
+                        fill = w;
+                }
+            if (fill == 0xFFFF) {
+                SWOS_DBG("[conti] cup %d's group stage: an empty place and no club to fill it -- not built\n", (int)c);
+                return 0;
+            }
+            SWOS_DBG("[conti] cup %d's group stage: its empty place %d filled by %04X (out of an earlier round)\n",
+                     (int)c, (int)i, (unsigned)ourId(fill));
+            words[i] = fill;
+        }
         for (int32_t i = 0; i < 32; i++) {
-            const uint16_t w = i < n ? ourId(CT_LP[c][i]) : 0;
+            const uint16_t w = i < n ? ourId(words[i]) : 0;
             t->teamSeedList[i].countryNumber = (uint8_t)(w >> 8);
             t->teamSeedList[i].teamOrdinal = (uint8_t)w;
         }
@@ -363,6 +408,54 @@ static uint8_t *make_main(int32_t c, u8 now)
         k->teamSeedList[i].teamOrdinal = (uint8_t)w;
     }
     return (uint8_t *)k;
+}
+
+/* A main round's matchdays into the career calendar's free weeks (diy_competition.c, after the game
+ * spread them evenly from its first week to its last; Playa, 2026-12-04: the AFC's group stages, played
+ * since, fell on league weeks): each the nearest week, at most three either side, that no other slot
+ * plays in -- the league, the domestic cups -- and after the one before it; none free, as spread. The
+ * weeks are the contest's own (its progression tables, saved with it), so a load keeps them. */
+void Conti_FitDates(DIYTournamentState *t)
+{
+    if ((uint8_t)t->header.field_2E != CONTI_MAIN_ID || !spec())
+        return;
+    uint8_t busy[256];
+    for (int32_t i = 0; i < 256; i++)
+        busy[i] = 0;
+    const uint8_t *e = _teamSelectionKeyCache;
+    for (int32_t left = (int16_t)_teamSelectionKeyCacheCount; left > 0; left--) {
+        const TeamSelectionKeyCacheEntry *h = (const TeamSelectionKeyCacheEntry *)e;
+        if (h->compSlot != 3)
+            busy[h->sortKey] = 1;
+        if (!h->entryStride)
+            break;
+        e += h->entryStride;
+    }
+    static const int8_t kTry[7] = { 0, 1, -1, 2, -2, 3, -3 };
+    int32_t prev = -1, moved = 0;
+    const int32_t ns = (uint16_t)t->header.totalMatchesInRound;
+    for (int32_t s = 0; s < ns && s < 6; s++) {
+        DIYTournamentSlot *sl = &t->slots[s];
+        for (int32_t m = 0; m < sl->matchesPerSlot && m < (int32_t)sizeof sl->progressionTable; m++) {
+            const int32_t d = sl->progressionTable[m];
+            int32_t w = d > prev ? d : prev + 1;
+            for (int32_t k = 0; k < 7; k++) {
+                const int32_t c = d + kTry[k];
+                if (c > prev && c >= 0 && c < 255 && !busy[c]) {
+                    w = c;
+                    break;
+                }
+            }
+            if (w > 254)
+                w = 254;
+            moved += w != d;
+            sl->progressionTable[m] = (uint8_t)w;
+            prev = w;
+        }
+    }
+    if (moved)
+        SWOS_DBG("[conti] its main round's matchdays: %d moved to weeks the league and the cups leave free\n",
+                 (int)moved);
 }
 
 /* CT_SEG's contest: a tie (index 7) or a main round (8); 0 none. now: make_tie's. late: built
@@ -464,11 +557,19 @@ void Conti_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
     extern DIYTournamentState _diyFileBufferCopy;
     if (team1 != _selTeamNumber && team2 != _selTeamNumber)
         return;
-    if ((uint8_t)_diyCompetitionStart.base.field_2E == CONTI_TIE_ID)
+    if ((uint8_t)_diyCompetitionStart.base.field_2E == CONTI_TIE_ID) {
         s_tieWinner = team2Won ? team2 : team1;
-    else if ((uint8_t)_diyCompetitionStart.base.field_2E == CONTI_MAIN_ID ||
-             (uint8_t)_diyFileBufferCopy.header.field_2E == CONTI_MAIN_ID)
-        s_mainTie = (team2Won ? team2 : team1) == _selTeamNumber ? 1 : 2;    /* (its game contest's knockouts) */
+#ifdef SWOS_SDL_BUILD
+        if (getenv("SWOS_TEST_CONTI_WIN"))  /* (test: the career club wins its ties, as SWOS_TEST_CUPD_WIN) */
+            s_tieWinner = _selTeamNumber;
+#endif
+    }
+    else if ((uint8_t)_diyCompetitionStart.base.field_2E == CONTI_MAIN_ID)
+        s_mainTie = (team2Won ? team2 : team1) == _selTeamNumber ? 1 : 2;    /* (its game contest's knockouts --
+                                           the match just played's contest: the contest in slot 3's copy
+                                           (_diyFileBufferCopy) is the main round's whatever is played, and a
+                                           domestic cup's tie read as its knockout's put the club out of the
+                                           AFC Challenge League it then won: Playa, 2026-12-04) */
 }
 
 /* A group stage's end in the game's contest (beside LeaguePhase_GroupsEnd; the Mod's ct_gpre /
@@ -483,6 +584,21 @@ void Conti_GroupsEnd(uint8_t *diy, int32_t after)
     if (id != CONTI_MAIN_ID || !spec())
         return;
     if (after) {
+        /* (a place only its best go on from, the AFC Challenge League's 2nds: the game picked its best
+           runners-up from the tables as played -- the club 2nd but not one of them: out, as the game has it) */
+        const u8 *R = s_ownRow != 0xFF && s_gplace ? ct_round_spec(g_contiMainCup, main_round(g_contiMainCup)) : 0;
+        const u8 *N = R ? ct_round_spec(g_contiMainCup, main_round(g_contiMainCup) + 1) : 0;
+        if (R && N && R[21] && s_gplace == R[21] && N[18]) {
+            const uint8_t *list = ((DIYTournamentState *)diy)->teamIndexOrder;
+            int32_t in = 0;
+            for (int32_t i = 0; i < N[18] && i < 64; i++)
+                in |= list[i] == s_ownRow;
+            if (!in) {
+                SWOS_DBG("[conti] the career club %d. in its group, not one of the best: out\n", (int)s_gplace);
+                s_gplace = (uint8_t)(R[21] + 1);
+            }
+        }
+        s_ownRow = 0xFF;
         if (s_listOk) {
             uint8_t *list = ((DIYTournamentState *)diy)->teamIndexOrder;
             for (int32_t i = 0; i < 64; i++)
@@ -503,6 +619,8 @@ void Conti_GroupsEnd(uint8_t *diy, int32_t after)
         const DIYTeamStats *s = (const DIYTeamStats *)((uint8_t *)d + (uint32_t)row[i] * 18 + DIY_STANDINGS_OFFSET);
         const TeamFileEx *t = (const TeamFileEx *)diy_resolve_team(s->teamSelOffset);
         word[i] = modWord(PACK_BE_U16(t->team.countryNumber, t->team.teamOrdinal));
+        if (PACK_BE_U16(t->team.countryNumber, t->team.teamOrdinal) == _selTeamNumber)
+            s_ownRow = row[i];
         played[i] = s->gamesPlayed;
         pts[i] = s->points;
     }
@@ -546,7 +664,9 @@ void Conti_Daily(void)
         s_gplace = 0;
         if (!spec() || !ours() || CT_SEG.kind == 0xFF)
             return;
-        s_outCode = place > 2 ? (int8_t)-(110 + CT_SEG.round + 1) : 0;   /* (out in its group stage) */
+        const u8 *G = ct_round_spec(CT_SEG.cup, CT_SEG.round);
+        const int32_t up = G && G[19] ? G[19] : 2;      /* (a league stage, the ACL Elite's: its top n go on) */
+        s_outCode = place > up ? (int8_t)-(110 + CT_SEG.round + 1) : 0;   /* (out in its group stage) */
         ct_result(place);
         SWOS_DBG("[conti] the career club's group: place %d; next: kind %02X (cup %d round %d)\n", (int)place,
                  (unsigned)CT_SEG.kind, (int)CT_SEG.cup, (int)CT_SEG.round);
@@ -645,6 +765,21 @@ int32_t Conti_TrophyBit(void)
     } else
         return -1;
     return fifa ? 0 : rank == 0 ? 2 : rank == 1 ? 4 : 3;
+}
+
+/* The places of the league of team file `file` that go to a confederation's cups (league_zones.c: an
+ * AFC league's places in green, Playa 2026-12-04): mark[place - 1] set; -> how many. */
+int32_t Conti_LeaguePlaces(uint8_t file, int32_t conf, uint8_t *mark, int32_t max)
+{
+    int32_t ncups = 0;
+    const WorldContiCup *cups = World_ContiCups(&ncups);
+    if (!cups || !spec())
+        return 0;
+    u32 mask = 0;
+    for (int32_t c = 0; c < ncups && c < 32; c++)
+        if (cups[c].conf == conf)
+            mask |= 1u << c;
+    return mask ? (int32_t)ct_league_places(file, mask, mark, max) : 0;
 }
 
 /* The 96/97 Copa Libertadores gives way to a world's own cups. */

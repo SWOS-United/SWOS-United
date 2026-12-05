@@ -3042,7 +3042,7 @@ typedef struct Menu_SelectTeams
 } Menu_SelectTeams;
 #pragma pack(pop)
 
-/* 232 - Menu 22: selectFilesMenu (0x35E = 862 bytes) */
+/* 232 - Menu 22: selectFilesMenu (0x35E = 862 bytes the original's; + the two scroll arrows) */
 #pragma pack(push, 1)
 typedef struct Menu_SelectFiles
 {
@@ -3207,6 +3207,22 @@ typedef struct Menu_SelectFiles
   MenuCmd_TextNoPtr entry51_text;
   MenuCmd_OnSelect entry51_onSelect;
   MenuCommand entry51_end;
+  /* the red scroll arrows, up and down (SWOS 2020's arrowUp/arrowDown; src/file_io.c
+   * SelectFilesScrollUp/Down): shown while the list has more files than its 45 buttons */
+  MenuCoords8 entry52_rc;
+  MenuCmd_Invisible entry52_invisible;
+  MenuCmd_Nav entry52_nav;
+  MenuCmd_Colors entry52_colors;
+  MenuCmd_SpriteFg entry52_sprite;
+  MenuCmd_OnSelect entry52_onSelect;
+  MenuCommand entry52_end;
+  MenuCoords8 entry53_rc;
+  MenuCmd_Invisible entry53_invisible;
+  MenuCmd_Nav entry53_nav;
+  MenuCmd_Colors entry53_colors;
+  MenuCmd_SpriteFg entry53_sprite;
+  MenuCmd_OnSelect entry53_onSelect;
+  MenuCommand entry53_end;
   MenuMark markEndMenu;
 } Menu_SelectFiles;
 #pragma pack(pop)
