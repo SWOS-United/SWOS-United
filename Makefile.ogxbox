@@ -111,6 +111,7 @@ include $(NXDK_DIR)/Makefile
 
 $(filter-out $(PBKIT_OGX:.c=.obj) $(ENET_SRCS:.c=.obj) $(MBEDTLS_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)
 $(MBEDTLS_SRCS:.c=.obj): CFLAGS += -U_WIN32 -D__unix__=1 -O2 -w $(MBEDTLS_DEFS) -I$(CURDIR)/include/ogxbox \
+        -include ogx_mbedtls_files.h \
         -I$(MBEDTLS_DIR)/include -I$(MBEDTLS_DIR)/library
 
 # GGPO-X and our one C++ file: GGPO-X's POSIX layer (platform_linux.h -- types.h picks it on
