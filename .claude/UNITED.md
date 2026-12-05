@@ -291,7 +291,7 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
 
 `include/project_identity.h`: SWOS United, tag `SWOS_UNITED` / GGPO session `swos_united` (not
 `SWOSUNITED`, which OpenSWOS sent before its 2026-10-18 rename -- old tester builds still do),
-player folder `SWOSUnited` / `~/.swosunited`, matchmaking server **online.swos.eu** (Redhair's
+player folder `SWOSU` (before 2026-12-05 `SWOSUnited`, moved over once) / `~/.swosunited`, matchmaking server **online.swos.eu** (Redhair's
 new machine, 2026-10-31; its checkout pulls this repo with a READ-ONLY deploy key,
 "online.swos.eu deploy: SWOS-United (read-only)", through an ssh `Host github-swos-united`
 alias). us.swos.eu, his older machine, ran OpenSWOS's matchmaker until online.openswos.net

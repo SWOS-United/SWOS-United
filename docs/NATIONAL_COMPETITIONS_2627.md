@@ -62,7 +62,7 @@ Cup Qatar (2023), Gold Cup Mexico (2025), OFC Nations Cup New Zealand (2024).
   `mens_soccer_national_teams.csv` and FIFA's men's ranking page saved from the browser.
   A copy of the generated file is in git: `scripts/worldgen/data/national_ranking_2627.json`.
   On another machine, copy it to the world folder's `competitions/national_ranking.json`
-  (Windows: `Documents\SWOSUnited\mods\world2627\data_json\worlds\2627\competitions\`, or
+  (Windows: `Documents\SWOSU\mods\world2627\data_json\worlds\2627\competitions\`, or
   `bin/data_json/worlds/2627/competitions/` for the golden test).
 - `src/nat_rank.c` / `include/nat_rank.h`: the base from that file (`DataJson_LoadNationalRanking`,
   `src/save_format_json.c`, called beside `DataJson_LoadNationalTeams` in `frontend.c` and

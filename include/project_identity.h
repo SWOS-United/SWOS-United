@@ -44,8 +44,13 @@
 /* The player's folder: saves, SWOS.ini, SWOS.log, the assets the setup makes (swos_io.c,
  * tools/swosdata SwosData_DefaultAssetsDir) -- Documents/<it> on Windows, the app-data
  * folder <it> on macOS and the Switch, ~/<dot dir> elsewhere. */
-#define PROJECT_USER_DIR        "SWOSUnited"
+#define PROJECT_USER_DIR        "SWOSU"
 #define PROJECT_USER_DOT_DIR    ".swosunited"
+/* The player's folder's name until 2026-12-05 (Windows and macOS): one found there and none
+ * by the new name is moved over, once, by the game, the setup and DLC-Manager alike
+ * (swos_io.c user_dir_moved) -- saves, SWOS.ini, mods and assets go with it. The Switch's
+ * save mount keeps it (its saves are tied to it). A fork without one leaves it undefined. */
+#define PROJECT_USER_DIR_OLD    "SWOSUnited"
 
 /* Accounts (include/online_account.h): a SWOS United player logs in to sensiblesoccer.de --
  * src/online_account_united.c; OpenSWOS's src/online_account.c compiles to nothing. */

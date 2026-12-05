@@ -47,8 +47,8 @@
 
  The data goes where the game looks for it (the "Into" line shows it):
 
-   Windows   Documents\SWOSUnited\assets
-   macOS     ~/Library/Application Support/SWOSUnited/assets
+   Windows   Documents\SWOSU\assets
+   macOS     ~/Library/Application Support/SWOSU/assets
    Linux     ~/.swosunited/assets
 
 
