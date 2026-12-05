@@ -3408,6 +3408,19 @@ const char *WorldData8485_DataFingerprint(void)
     }
 }
 
+/* Its version, for people (WORLD.ini's "version", the package's: world_import.py world_version), ""
+ * for none: what the update notice names -- the fingerprint above is what is checked. */
+const char *WorldData8485_DataVersion(void)
+{
+    switch (World_Current()) {
+#if SWOS_WORLDS
+
+#endif
+    default:
+        return "";
+    }
+}
+
 /* Real squad numbers (a pack's 'squad_numbers', the Mod's benchnum.py): a career keeps every
  * player's own shirt number (teams.c, transfer_market.c). */
 int32_t WorldData8485_SquadNumbers(void)

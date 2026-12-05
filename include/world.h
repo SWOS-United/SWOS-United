@@ -59,6 +59,7 @@ void        WorldSwitch_OnlineEnd(void);
  * world's data is the player's: OpenSWOS Setup installs its package, whose WORLD.ini says which
  * data it is. */
 const char *World_DataFingerprint(void);
+const char *World_DataVersion(void);   /* its version, for people ("": none known) */
 
 /* The world's baked competition records over 96/97's (src/world_data.c, made by
  * scripts/world_import.py): on both targets, at start-up, before anything reads the

@@ -36,6 +36,7 @@
     const WorldCup *WorldData##T##_Cups(int32_t *count);                                            \
     CompetitionLeaguePhase *WorldData##T##_LeaguePhaseCups(const uint8_t (**places)[4], int32_t *count); \
     const char *WorldData##T##_DataFingerprint(void);                                               \
+    const char *WorldData##T##_DataVersion(void);                                                   \
     int32_t WorldData##T##_SquadNumbers(void);                                                      \
     const uint8_t *WorldData##T##_ContiSpec(void);                                                  \
     const WorldStates *WorldData##T##_States(uint8_t country);                                      \
@@ -163,6 +164,11 @@ CompetitionLeaguePhase *World_LeaguePhaseCups(const uint8_t (**places)[4], int32
 const char *World_DataFingerprint(void)
 {
     WORLD_CALL(DataFingerprint(), return "")
+}
+
+const char *World_DataVersion(void)
+{
+    WORLD_CALL(DataVersion(), return "")
 }
 
 int32_t World_SquadNumbers(void)
