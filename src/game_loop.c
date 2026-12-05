@@ -1198,8 +1198,10 @@ void MatchViewEnter(void)
 #ifndef SWOS_NETPLAY
             const int online = 0;                       /* (no netplay in this build) */
 #else
-            extern int32_t NetplayLobby_IsOpen(void);
-            const int online = NetplayLobby_IsOpen();
+            /* (the lobby is closed while its match plays: the match's own netplay mode
+             * says it is one -- and a recording played again keeps its width too) */
+            extern int32_t NetplayLobby_IsOpen(void), NetplayMatch_Enabled(void);
+            const int online = NetplayLobby_IsOpen() || NetplayMatch_Enabled();
 #endif
             if (_gMatchView240 && !_gView240On && !online) {
 #ifdef SWOS_OGXBOX_BUILD
