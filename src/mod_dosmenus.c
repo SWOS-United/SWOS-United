@@ -238,35 +238,54 @@ static void frame_drawn(void)
     if (!ensure_layer(_screen_width, _screen_height))
         return;
     memset(s_layer, 0, (size_t)s_lw * s_lh * 4);
+    /* What is the same across a box or a frame worked out once -- the map's column for each x, the
+     * shade's row for each y, whether the menu is see-through at all -- not per pixel (as the
+     * original Xbox's direct path, b023e931 there). */
+    extern int Platform_MenuSeeThrough(void);
+    const int seeThrough = !hud && Platform_MenuSeeThrough();
+    static int16_t mxOf[PITCH_VIEW_MAX_WIDTH + 64];
     for (int32_t b = 0; b < s_boxes; b++) {
         const int32_t c = s_box[b].colour;
         const int32_t line = s_box[b].w == 1 || s_box[b].h == 1;
         if (c == 0 && (hud || line))
             continue;                   /* (the HUD layer's clear; a line that clears) */
+        int32_t x0 = s_box[b].x < 0 ? 0 : s_box[b].x;
+        int32_t x1 = s_box[b].x + s_box[b].w > s_lw ? s_lw : s_box[b].x + s_box[b].w;
+        if (x1 - x0 > (int32_t)(sizeof mxOf / sizeof mxOf[0]))
+            x1 = x0 + (int32_t)(sizeof mxOf / sizeof mxOf[0]);
+        if (x1 <= x0)
+            continue;
+        if (!line) {
+            /* the menu's 336 columns onto the map's 320 */
+            /* as if it stood dx further right; -32768: as if centred across the screen's 336 */
+            const int32_t dx = s_box[b].dx != -32768 ? s_box[b].dx
+                             : 168 - (s_box[b].x - xoff + s_box[b].w / 2);
+            for (int32_t x = x0; x < x1; x++) {
+                const int32_t mx = (x - xoff + dx) * kMapW / 336;
+                mxOf[x - x0] = (int16_t)(mx < 0 ? 0 : mx >= kMapW ? kMapW - 1 : mx);
+            }
+        }
+        const int32_t ramp = k_ramp[c];
         for (int32_t y = s_box[b].y; y < s_box[b].y + s_box[b].h; y++) {
             if (y < 0 || y >= s_lh)
                 continue;
             /* the menu's 256 rows onto the map's 200 */
             const int32_t my = y * kMapH / 256 < kMapH ? y * kMapH / 256 : kMapH - 1;
-            for (int32_t x = s_box[b].x; x < s_box[b].x + s_box[b].w; x++) {
-                if (x < 0 || x >= s_lw || fb[(size_t)y * stride + x] != c)
+            const uint8_t *shadeRow = s_pc.shade + (size_t)my * kMapW;
+            const uint8_t *src = fb + (size_t)y * stride;
+            uint32_t *o = s_layer + (size_t)y * s_lw;
+            for (int32_t x = x0; x < x1; x++) {
+                if (src[x] != c)
                     continue;           /* (text, a picture, or the box is gone) */
-                /* the menu's 336 columns onto the map's 320 */
-                /* as if it stood dx further right; -32768: as if centred across the screen's 336 */
-                const int32_t dx = s_box[b].dx != -32768 ? s_box[b].dx
-                                 : 168 - (s_box[b].x - xoff + s_box[b].w / 2);
-                int32_t mx = (x - xoff + dx) * kMapW / 336;
-                mx = mx < 0 ? 0 : mx >= kMapW ? kMapW - 1 : mx;
-                const uint8_t *rgb = line ? s_pc.rgb[c]
-                                          : s_pc.rgb[(k_ramp[c] + s_pc.shade[my * kMapW + mx]) & 255];
+                const uint8_t *rgb = line ? s_pc.rgb[c] : s_pc.rgb[(ramp + shadeRow[mxOf[x - x0]]) & 255];
                 uint32_t r = rgb[0], g = rgb[1], bl = rgb[2], under;
                 int a;
-                if (!hud && Platform_MenuUnder(x, y, &under, &a)) {    /* (MENU OPACITY: what shows through) */
+                if (seeThrough && Platform_MenuUnder(x, y, &under, &a)) {    /* (MENU OPACITY: what shows through) */
                     r  = (r  * (uint32_t)a + ((under >> 16) & 255) * (uint32_t)(255 - a) + 127) / 255;
                     g  = (g  * (uint32_t)a + ((under >> 8) & 255)  * (uint32_t)(255 - a) + 127) / 255;
                     bl = (bl * (uint32_t)a + (under & 255)         * (uint32_t)(255 - a) + 127) / 255;
                 }
-                s_layer[(size_t)y * s_lw + x] = 0xFF000000u | (r << 16) | (g << 8) | bl;
+                o[x] = 0xFF000000u | (r << 16) | (g << 8) | bl;
                 any = 1;
             }
         }

@@ -2359,6 +2359,9 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
  * GPU's palette alpha) blends that pixel: under 100 %, in the menus, a coloured part over
  * something else. 0 where it is solid. The mod mixes its own colour so: painted solid over the
  * picture, its boxes were solid at any opacity (Playa, 2026-11-26). */
+/* Whether the menu shows anything through it now (MENU OPACITY under 100%): else
+ * Platform_MenuUnder is 0 for every pixel, and a caller can leave it out. */
+int Platform_MenuSeeThrough(void) { return menu_alpha_now() < 255; }
 int Platform_MenuUnder(int x, int y, uint32_t *rgb, int *alpha)
 {
     const int a = menu_alpha_now();
