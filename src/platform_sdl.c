@@ -291,6 +291,7 @@ static Uint64        s_next_frame_perf;  /* high-res counter for 50 Hz pacing */
 static const int     s_catchup_frames = 1;
 static int           s_display_index = -1;    /* the display the window is on (check_display) */
 static int           s_display_hz;       /* monitor refresh, 0 = unknown. See the pacing note in Platform_VBlank. */
+int Platform_DisplayHz(void) { return s_display_hz; }   /* (the monitor's refresh, 0 unknown) */
 static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
                                                   * active game style (DOS 70 / Amiga 50) */
 /* `s_last_main_render_ms` is the SDL_GetTicks() value of the last
@@ -486,6 +487,15 @@ static int Platform_ActivePacingFps(void)
     extern int _replayPlaybackFps;
     if (_playHighlightFlag != 0 && _replayPlaybackFps > 0)
         return _replayPlaybackFps;
+    /* The menus at 60 whatever the style: their cursor's blinking, fades and holds count
+     * frames, so one rate for all of them (with the style's they went 1.4x as fast in DOS's
+     * 70); 60 the screens' own rate, every refresh a menu frame (the Amiga's 50 until
+     * 2026-12-05). The style's rate from kick-off (the match loop) to the final whistle. */
+    {
+        extern int32_t GameLoop_MatchRunning(void);
+        if (!GameLoop_MatchRunning())
+            return 60;
+    }
     return DosGameplay_TargetFps();
 }
 
@@ -2302,6 +2312,22 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
                      (ModApi_InMenus() || Platform_NowMs() - s_tcStamp < 100);
     const int fadeA = keyed ? s_fadeA : 255;    /* (the fade as the menu's alpha over the backdrop) */
     const int tcFade = fadeA < 255 ? 0x80 : g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    if (!tcOn && !keyed && !under && fadeA >= 255) {
+        /* Nothing but the palette (a match, most menus): one table look-up a pixel, the
+         * same colours the loop below makes -- it costs a branch or four a pixel, which
+         * on the original Xbox's 733 MHz CPU was a good part of a frame. */
+        uint32_t lut[256];
+        for (int i = 0; i < 256; i++)
+            lut[i] = 0xFF000000u | ((uint32_t)s_palette[i].r << 16) | ((uint32_t)s_palette[i].g << 8) |
+                     (uint32_t)s_palette[i].b;
+        for (int y = 0; y < _screen_height; ++y) {
+            const uint8_t *line = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
+            uint32_t      *out  = dst + (size_t)y * dst_pitch_pixels;
+            for (int x = 0; x < _screen_width; ++x)
+                out[x] = lut[line[x]];
+        }
+        return;
+    }
     for (int y = 0; y < _screen_height; ++y) {
         const uint8_t *line = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
         const uint8_t *uline = under ? under + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES : NULL;
@@ -2349,6 +2375,9 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
  * GPU's palette alpha) blends that pixel: under 100 %, in the menus, a coloured part over
  * something else. 0 where it is solid. The mod mixes its own colour so: painted solid over the
  * picture, its boxes were solid at any opacity (Playa, 2026-11-26). */
+/* Whether the menu shows anything through it now (MENU OPACITY under 100%): else
+ * Platform_MenuUnder is 0 for every pixel, and a caller can leave it out. */
+int Platform_MenuSeeThrough(void) { return menu_alpha_now() < 255; }
 int Platform_MenuUnder(int x, int y, uint32_t *rgb, int *alpha)
 {
     const int a = menu_alpha_now();

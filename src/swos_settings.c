@@ -287,6 +287,7 @@ static int handler(void *user, const char *section,
         else if (eqi(name, "style")) {
             if      (eqi(value, "amiga")) opts->sound_style = 0;
             else if (eqi(value, "pc") || eqi(value, "dos")) opts->sound_style = 1;
+            else if (eqi(value, "auto")) opts->sound_style = 2;
         }
         else if (eqi(name, "music_volume") || eqi(name, "chants_volume") || eqi(name, "commentary_volume") ||
                  eqi(name, "effects_volume")) {
@@ -451,6 +452,11 @@ static int handler(void *user, const char *section,
         }
         else if (eqi(name, "clash_kits") && parse_bool(value, &b))   /* (SWOS 2020 port, agent D) */
             opts->clash_kits = b;
+        else if (eqi(name, "crowd_colours")) {                         /* (pitch.c) */
+            if      (eqi(value, "original")) opts->crowd_kit_worn = 0;
+            else if (eqi(value, "kit_worn")) opts->crowd_kit_worn = 1;
+            else if (eqi(value, "kit_worn_shirts")) opts->crowd_kit_worn = 2;
+        }
         else if (eqi(name, "menu_background")) {                       /* (menu_backgrounds.c) */
             if      (eqi(value, "amiga")) opts->menu_background = 0;
             else if (eqi(value, "pc"))    opts->menu_background = 1;
@@ -724,10 +730,11 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "audio",  "mode",       "; mode: mono | mixed | stereo (the Amiga sound)",
                                    opts->audio_mono == 1 ? "mono" : opts->audio_mono == 2 ? "mixed" : "stereo" };
     SETTING(n) = (IniEntry){ "audio",  "style",
-        "; style: amiga | pc. A match's sounds: the Amiga's, or the PC game's sampled\n"
-        "; effects, crowd and chants (sound_dos/). The menus' music is the Amiga's either\n"
-        "; way. It changes nothing in a match: online, each player hears their own.\n",
-        opts->sound_style ? "pc" : "amiga" };
+        "; style: auto | amiga | pc. A match's sounds: the Amiga's, or the PC game's sampled\n"
+        "; effects, crowd and chants (sound_dos/). auto: the PC's when the match plays the\n"
+        "; PC DOS or XBLA gameplay style (online: the lobby's), the Amiga's for any other. The menus'\n"
+        "; music is [audio] music. It changes nothing in a match: online, each hears their own.\n",
+        opts->sound_style == 2 ? "auto" : opts->sound_style ? "pc" : "amiga" };
     SETTING(n) = (IniEntry){ "audio",  "music",
         "; music: amiga | pc. The music: the Amiga's, or the PC game's -- the CD\n"
         "; release's title song in the intro, and menu.xmi on an emulated AdLib card with\n"
@@ -1006,6 +1013,13 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; Only how they look.\n"
         "; On by default, as in SWOS 2020 (APPEARANCE OPTIONS: GK/REF CLASH KITS).",
         opts->clash_kits ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "graphics", "crowd_colours",
+        "; crowd_colours: original | kit_worn | kit_worn_shirts -- the colours of the fans in the stands.\n"
+        "; original (the default): as the Amiga and PC games, each side's fans in its first kit whatever\n"
+        "; it plays in, a plain shirt's fans partly in its shorts' colour; kit_worn: the same rule with the\n"
+        "; kit the side wears; kit_worn_shirts: the kit worn, its shirt's colours only. Only how it looks\n"
+        "; (APPEARANCE OPTIONS: CROWD COLOURS, original there HOME KITS (ORIGINAL)).",
+        opts->crowd_kit_worn == 2 ? "kit_worn_shirts" : opts->crowd_kit_worn ? "kit_worn" : "original" };
     SETTING(n) = (IniEntry){ "graphics", "menu_background",
         "; menu_background: amiga | pc -- SWOS United's own picture behind the menus: amiga black and\n"
         "; purple (the default), pc blue and black. The Menu backgrounds mod's, when it is on, instead\n"

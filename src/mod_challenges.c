@@ -7,8 +7,9 @@
  * MODES -> CHALLENGES: the categories (with more than one: each pack's "category"), then a
  * category's challenges, each OPEN, DONE or LOCKED (locked while an easier one of its category is
  * not done, as SWOS 2020 locks them; a category with a "locked" challenge is closed whole). One: where the match stands and what wins it, PLAY; then
- * the match from there -- your team is player 1's, the other the CPU's -- and YOU BEAT THE
- * CHALLENGE or NOT THIS TIME, QUICK RETRY, CHANGE TACTICS (the PLAY MATCH screen first) or EXIT.
+ * the match from there -- your team is player 1's, the other the CPU's -- then, as SWOS 2020's: a win
+ * is YOU BEAT THE CHALLENGE; a loss or ESC is QUICK RETRY, CHANGE TACTICS (the PLAY MATCH screen
+ * first) or EXIT.
  * NEW CHALLENGE (and EDIT on one of the player's own) is SWOS 2020's DESIGN SCENARIO editor; the
  * player's own have SORT BY in their list (both below).
  *
@@ -48,12 +49,13 @@
  *     } ] }
  * Progress: save/mods/challenges/progress.json, named fields:
  *   { "format": "openswos-challenges-progress", "version": 1,
- *     "challenges": [ { "id": "ten-men", "completed": true, "attempts": 4 } ] }
+ *     "challenges": [ { "id": "ten-men", "completed": true } ] }   (no attempts: SWOS 2020 counts none;
+ *     an older file's "attempts" is ignored)
  * The Amiga parses no JSON (docs/DATA_BSON.md): it reads each pack as the binary OpenSWOS Setup
  * writes beside it, challenges/<name>.BIN (include/challenge_pack.h, one reader of the
  * JSON for both), and keeps the player's own and the progress as binary records too:
  * CUSTOM.BIN (a pack) and PROGRESS.BIN ("OSWCPRG" + version, u16 count, then id[40], completed
- * u8, attempts u32 -- big-endian).
+ * u8, 4 bytes unused (once attempts) -- big-endian).
  * SWOS 2020's own challenges (challenges.ini and its team files) convert to a pack mod with
  * scripts/convert_swos2020_challenges.py -- never shipped in OpenSWOS: its teams are others'.
  *
@@ -114,7 +116,6 @@ typedef struct {
     int16_t  catIndex, seq;             /* (the list's order: its category's, then as read) */
     /* progress */
     uint8_t  completed;
-    uint32_t attempts;
     /* each team's first kit for the challenge's page (type, stripes, basic, shorts, socks), read once */
     uint8_t  shownKit[2][5];
     uint8_t  shownKnown;                /* bit t: team t's is read (shownKit[t][0] 0xFF: it has none) */
@@ -221,11 +222,11 @@ static void read_file(const char *path)
 
 /* Progress of challenges not loaded now (a pack mod switched off): kept as it was read and
  * written back, so playing one challenge never loses another pack's. */
-typedef struct { char id[40]; uint8_t completed; uint32_t attempts; } Kept;
+typedef struct { char id[40]; uint8_t completed; } Kept;
 enum { kKept = 1024 };
 static Kept   *s_kept;
 static int32_t s_numKept;
-static void keep(const char *id, uint8_t completed, uint32_t attempts)
+static void keep(const char *id, uint8_t completed)
 {
     for (int32_t k = 0; k < s_count; k++)
         if (!strcmp(s_ch[k].id, id))
@@ -238,8 +239,7 @@ static void keep(const char *id, uint8_t completed, uint32_t attempts)
     if (s_numKept == kKept)
         return;
     snprintf(s_kept[s_numKept].id, sizeof s_kept[0].id, "%s", id);
-    s_kept[s_numKept].completed = completed;
-    s_kept[s_numKept++].attempts = attempts;
+    s_kept[s_numKept++].completed = completed;
 }
 
 #ifdef SWOS_SDL_BUILD
@@ -257,17 +257,14 @@ static void read_progress(void)
         int b = 0;
         snprintf(q, sizeof q, "$.challenges[%d].completed", (int)i);
         const uint8_t completed = (uint8_t)(mjson_get_bool(json, (int)size, q, &b) && b);
-        snprintf(q, sizeof q, "$.challenges[%d].attempts", (int)i);
-        const uint32_t attempts = (uint32_t)number(json, (int)size, q, 0);
         int32_t found = 0;
         for (int32_t k = 0; k < s_count; k++)
             if (!strcmp(s_ch[k].id, id)) {
                 s_ch[k].completed = completed;
-                s_ch[k].attempts = attempts;
                 found = 1;
             }
         if (!found)
-            keep(id, completed, attempts);
+            keep(id, completed);
     }
     free(json);
 }
@@ -284,9 +281,8 @@ static void save_progress(void)
         const int32_t kept = i >= s_count;
         const char *id = kept ? s_kept[i - s_count].id : s_ch[i].id;
         const int32_t completed = kept ? s_kept[i - s_count].completed : s_ch[i].completed;
-        const uint32_t attempts = kept ? s_kept[i - s_count].attempts : s_ch[i].attempts;
-        n += snprintf(buf + n, cap - (size_t)n, "  { \"id\": \"%s\", \"completed\": %s, \"attempts\": %u }%s\n",
-                      id, completed ? "true" : "false", (unsigned)attempts, i + 1 < total ? "," : "");
+        n += snprintf(buf + n, cap - (size_t)n, "  { \"id\": \"%s\", \"completed\": %s }%s\n",
+                      id, completed ? "true" : "false", i + 1 < total ? "," : "");
     }
     n += snprintf(buf + n, cap - (size_t)n, " ]\n}\n");
     ModApi_SaveFile("challenges", "progress.json", buf, (uint32_t)n);
@@ -306,16 +302,14 @@ static void read_progress(void)
             char id[40];
             memcpy(id, r, 40);
             id[39] = 0;
-            const uint32_t attempts = ((uint32_t)r[41] << 24) | ((uint32_t)r[42] << 16) | ((uint32_t)r[43] << 8) | r[44];
             int32_t found = 0;
             for (int32_t k = 0; k < s_count; k++)
                 if (!strcmp(s_ch[k].id, id)) {
                     s_ch[k].completed = r[40];
-                    s_ch[k].attempts = attempts;
                     found = 1;
                 }
             if (!found)
-                keep(id, r[40], attempts);
+                keep(id, r[40]);
         }
     }
     free((void *)p);
@@ -334,15 +328,10 @@ static void save_progress(void)
     for (int32_t i = 0; i < total; i++) {
         const int32_t kept = i >= s_count;
         const char *id = kept ? s_kept[i - s_count].id : s_ch[i].id;
-        const uint32_t attempts = kept ? s_kept[i - s_count].attempts : s_ch[i].attempts;
         uint8_t *r = buf + 10 + i * 45;
-        memset(r, 0, 40);
+        memset(r, 0, 45);                   /* (41..44 unused: once attempts) */
         memcpy(r, id, strlen(id) < 39 ? strlen(id) : 39);
         r[40] = kept ? s_kept[i - s_count].completed : s_ch[i].completed;
-        r[41] = (uint8_t)(attempts >> 24);
-        r[42] = (uint8_t)(attempts >> 16);
-        r[43] = (uint8_t)(attempts >> 8);
-        r[44] = (uint8_t)attempts;
     }
     ModApi_SaveFile("challenges", "PROGRESS.BIN", buf, (uint32_t)(10 + total * 45));
     free(buf);
@@ -611,6 +600,30 @@ static void category_counts(int32_t k, int32_t *done, int32_t *all);
 /* ---- playing one ---- */
 
 static int32_t s_cur = -1, s_won, s_retry, s_test;
+
+static void tell(const char *title, const char *text);
+
+/* SWOS 2020's showScenarioModeWinMessage: YOU BEAT THE CHALLENGE, and the challenge -- a pack's by
+ * its name, the player's own by its teams and score (their names without the years). */
+static void win_message(const Challenge *c)
+{
+    char text[128], team[2][24];
+    if (!c->custom) {
+        snprintf(text, sizeof text, "|%s", c->title[0] ? c->title : c->name);
+    } else {
+        for (int32_t t = 0; t < 2; t++) {
+            int32_t n = 0;
+            for (const char *p = c->teamName[t]; *p && n < 23; p++)
+                if (*p < '0' || *p > '9')
+                    team[t][n++] = *p;
+            while (n > 0 && team[t][n - 1] == ' ')
+                n--;
+            team[t][n] = 0;
+        }
+        snprintf(text, sizeof text, "|%s %d-%d %s", team[0], (int)c->score[0], (int)c->score[1], team[1]);
+    }
+    tell("YOU BEAT THE CHALLENGE", text);
+}
 static int32_t s_trying;                /* the editor's TEST: no attempt, no progress, nothing online */
 
 static int32_t won(const Challenge *c, const ModMatchResult *r)
@@ -782,22 +795,16 @@ static void play(int32_t i)
         }
         if (ModApi_PlayMatch("challenges", &setup, &r) != 0)
             return;
-        if (r.frames == 0 && !r.endedByMod) {
-            /* Left on the PLAY MATCH screen (EXIT): no match was played, so no attempt and no new
-             * result. From CHANGE TACTICS back to the result it left; from PLAY back out. */
-            if (s_retry != 2 || s_test)
-                return;
-            s_retry = 0;
-            ModApi_ShowMenu("challenges/challengeResult");
-            if (!s_retry)
-                return;
-            continue;
-        }
-        s_won = won(c, &r);
-        if (!s_trying) {
-            c->attempts++;
-            if (s_won)
-                c->completed = 1;
+        /* SWOS 2020's ScenarioGame::mainLoop: the PLAY MATCH screen's EXIT (no match) goes back; a
+         * win is YOU BEAT THE CHALLENGE, then back; a loss is QUICK RETRY / CHANGE TACTICS / EXIT.
+         * ESC (before the kick-off too) asks over the match -- CONTINUE / QUICK RETRY / CHANGE
+         * TACTICS / EXIT (esc_confirm.c) -- and what it chose is done here; with no box to ask in
+         * (the Amiga, no HUD layer) it ends the match and the menu asks. No attempts are counted. */
+        if (r.frames == 0 && !r.endedByMod && !r.escaped)
+            return;
+        s_won = !r.escaped && won(c, &r);
+        if (s_won && !s_trying) {
+            c->completed = 1;
             save_progress();
         }
         if (s_won && !s_trying && !s_test) { /* (online: queued, sent in the background) */
@@ -811,17 +818,28 @@ static void play(int32_t i)
                          (int)c->difficulty, (int)done, (int)all);
             ModApi_CallService("online-records", "challenges.won", args, NULL, 0);
         }
-        fprintf(stderr, "[challenges] %s: %d-%d, %s\n", c->id, (int)r.goals[0], (int)r.goals[1], s_won ? "won" : "not won");
+        fprintf(stderr, "[challenges] %s: %d-%d, %s%s\n", c->id, (int)r.goals[0], (int)r.goals[1],
+                s_won ? "won" : "not won", r.escaped ? " (ESC)" : "");
         if (s_test) {
-            fprintf(stdout, "CHALLENGE TEST %s: %d-%d %s, attempts %u\n", c->id, (int)r.goals[0], (int)r.goals[1],
-                    s_won ? "won" : "lost", (unsigned)c->attempts);
+            fprintf(stdout, "CHALLENGE TEST %s: %d-%d %s\n", c->id, (int)r.goals[0], (int)r.goals[1],
+                    s_won ? "won" : "lost");
             fflush(stdout);
 #ifdef SWOS_SDL_BUILD   /* (a test's: the Amiga has no environment to arm one) */
             exit(0);
 #endif
         }
+        if (s_won) {                        /* (SWOS 2020's showScenarioModeWinMessage) */
+            win_message(c);
+            return;
+        }
+        if (r.escChoice) {                  /* chosen in the ESC box over the match (esc_confirm.c) */
+            s_retry = r.escChoice == 1 ? 1 : r.escChoice == 2 ? 2 : 0;
+            if (!s_retry)
+                return;
+            continue;
+        }
         s_retry = 0;
-        ModApi_ShowMenu("challenges/challengeResult");
+        ModApi_ShowMenu("challenges/challengeRetry");
         if (!s_retry)
             return;
     }
@@ -2085,32 +2103,7 @@ static void info_play(void)
     SetExitMenuFlag();                      /* (back to the list, its states new) */
 }
 
-static void result_draw(void)
-{
-    const Challenge *c = &s_ch[s_cur];
-    snprintf(s_head, sizeof s_head, "%s", c->title[0] ? c->title : c->name);
-    ModApi_MenuText(M_header, s_head);
-    ModApi_MenuText(M_subTitle, s_won ? "YOU BEAT THE CHALLENGE!" : "NOT THIS TIME");
-    char tries[12];
-    snprintf(tries, sizeof tries, "%u", (unsigned)c->attempts);
-    row(0, "ATTEMPTS", tries, 1);
-    row(1, "", "QUICK RETRY", 0);
-    row(2, "", "CHANGE TACTICS", 0);
-    hide_from(3);
-    ModApi_MenuText(M_note, "");
-}
-
-static void result_init(void)
-{
-    const int32_t retryRow = M_label0 + 2 * 1 + 1, tacticsRow = retryRow + 2;
-    ModApi_MenuNav(retryRow, -1, tacticsRow);
-    ModApi_MenuNav(tacticsRow, retryRow, M_exit);
-    ModApi_MenuNav(M_exit, tacticsRow, -1);
-    ModApi_MenuSelect(retryRow);
-    result_draw();
-}
-
-static void result_retry(void)
+static void result_retry(void)          /* QUICK RETRY: again, straight to the pitch */
 {
     s_retry = 1;
     SetExitMenuFlag();
@@ -2119,6 +2112,12 @@ static void result_retry(void)
 static void result_tactics(void)        /* CHANGE TACTICS: again, by the PLAY MATCH screen */
 {
     s_retry = 2;
+    SetExitMenuFlag();
+}
+
+static void retry_exit(void)            /* (the ESC menu's EXIT: back out) */
+{
+    s_retry = 0;
     SetExitMenuFlag();
 }
 
@@ -2389,8 +2388,8 @@ static int32_t service(const char *method, const char *args, char *out, uint32_t
             c->category, c->about);
         put(&o, "team0\t%s\nteam1\t%s\nyours\t%d\nscore0\t%d\nscore1\t%d\nminute\t%d\n", c->teamName[0],
             c->teamName[1], (int)c->yours, (int)c->score[0], (int)c->score[1], (int)c->minute);
-        put(&o, "difficulty\t%d\nstate\t%d\nattempts\t%u\ncustom\t%d\n", (int)c->difficulty,
-            c->completed ? 1 : locked(i) ? 2 : 0, (unsigned)c->attempts, (int)c->custom);
+        put(&o, "difficulty\t%d\nstate\t%d\ncustom\t%d\n", (int)c->difficulty,
+            c->completed ? 1 : locked(i) ? 2 : 0, (int)c->custom);
         put(&o, "extra_time\t%d\npenalties\t%d\nextra_time_rule\t%d\nshootout\t%d\n", (int)c->extraTime,
             (int)c->penalties, (int)c->extraTimeRule, (int)c->shootoutOnly);
         put(&o, "second_leg\t%d\nfirst_leg0\t%d\nfirst_leg1\t%d\n", (int)c->secondLeg, (int)c->firstLeg[0],
@@ -2407,6 +2406,15 @@ static int32_t service(const char *method, const char *args, char *out, uint32_t
             (unsigned)c->teamNumber[1], (int)c->pitchType, (int)c->restartWing, (int)c->restartSpot, (int)c->restartDeep);
         put(&o, "sent_off0\t%d\nsent_off1\t%d\ninjured0\t%d\ninjured1\t%d\n", (int)count_bits(c->sentOff[0]),
             (int)count_bits(c->sentOff[1]), (int)injured[0], (int)injured[1]);
+        for (int32_t t = 0; t < 2; t++) {       /* the injured's levels, in the challenge's order */
+            put(&o, "injury_levels%d\t", (int)t);
+            for (int32_t k = 0, first = 1; k < 8; k++)
+                if (c->injured[t][k].shirt) {
+                    put(&o, "%s%d", first ? "" : ",", (int)c->injured[t][k].level);
+                    first = 0;
+                }
+            put(&o, "\n");
+        }
         for (int32_t t = 0; t < 2; t++) {       /* the first kits, "type,stripes,basic,shorts,socks" */
             uint8_t k[5];
             if (team_kit(c, t, k))
@@ -2570,10 +2578,8 @@ static void ch_init(void)
         { "infoInit", info_init }, { "infoDraw", info_draw },
         { "info0", none }, { "info1", none }, { "info2", none }, { "info3", none },
         { "info4", none }, { "info5", info_play }, { "info6", info_edit }, { "info7", none },
-        { "resultInit", result_init }, { "resultDraw", result_draw },
-        { "result0", none }, { "result1", result_retry }, { "result2", result_tactics }, { "result3", none },
-        { "result4", none }, { "result5", none }, { "result6", none }, { "result7", none },
         { "exit", ch_exit }, { "listExit", list_exit },
+        { "retryAgain", result_retry }, { "retryTactics", result_tactics }, { "retryExit", retry_exit },
         /* the editor (customChallengesEdit.mnu), CARDS AND INJURIES, SORT BY */
         { "ed_init", ed_init }, { "ed_draw", ed_draw }, { "ed_background", ed_background },
         { "ed_team", ed_team }, { "ed_nickname", ed_nickname }, { "ed_team1Score", ed_team1Score },

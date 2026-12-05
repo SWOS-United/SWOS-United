@@ -167,9 +167,9 @@
 /* DEFAULT MODS: canonical mods this game turns ON by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them off ([mods] disabled), unlike a static one.
  * Slugs, separated by commas or spaces. OpenSWOS: none (each mod.json's "default" decides). A
- * fork lists the ones its look is built on (SWOS United: display2020, scoreboard). */
-#define PROJECT_DEFAULT_MODS    "display2020, scoreboard"   /* (display2020: OpenSWOS's since 2026-11-10, off
-                                                                            *  there; its scoreboard part is the scoreboard mod's) */
+ * fork lists the ones its look is built on (SWOS United: display2020). */
+#define PROJECT_DEFAULT_MODS    "display2020"   /* (OpenSWOS's since 2026-11-10, off there; the scoreboard
+                                                 *  mod is its since 2026-12-04) */
 
 /* OFF MODS: canonical mods this game turns OFF by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them on ([mods] enabled). Slugs, separated by commas

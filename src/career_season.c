@@ -792,6 +792,8 @@ static void careerCompetitionFinished(const uint8_t *record, uint8_t kind, uint8
     uint16_t winner = (uint16_t)_diyCompetitionStart.base.resultCode;
     if (kind != MODCOMP_LEAGUE && winner == 0xFFFFu && _diyFileBufferCopy.header.competitionFinished != 0)
         winner = (uint16_t)_diyFileBufferCopy.header.resultCode;
+    /* (every country's last season for the WINNERS page: world_winners.c) */
+    WorldWinners_KeepFinished(_currentCompetitionIndex, kind, division, winner);
     if (winner != 0xFFFFu)
         ModHooks_CompetitionFinished(_currentSeasonShowing, comp_id(record), kind, division, winner);
 }
@@ -1918,9 +1920,11 @@ void Career_AdvanceToNextSeason_UpdateCompetitions(void)
             { COMPID_uefaCup, _uefaCupTitleHolderTeamId },
         };
         for (int32_t k = 0; k < 3; k++)
-            if (euro[k].holder != 0xFFFFu)
+            if (euro[k].holder != 0xFFFFu) {
                 ModHooks_CompetitionFinished(_currentSeasonShowing, euro[k].id, MODCOMP_CONTINENTAL, 0,
                                              euro[k].holder);
+                WorldWinners_KeepFinished(0xFF, MODCOMP_CONTINENTAL, euro[k].id, euro[k].holder);  /* (WINNERS) */
+            }
         /* (a world's UEFA Super Cup: the three holders, before the qualifiers clear them --
          *  the Mod's usc_snap; world_supercup.c) */
         SuperCup_HoldersEnded(_euroCupTitleHolderTeamId, _cupWinnersCupTitleHolderTeamId,

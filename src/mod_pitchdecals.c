@@ -101,8 +101,14 @@ typedef struct {
     uint8_t  replace;
     uint16_t sprite;            /* 0, or IMG_GOAL_TOP / IMG_GOAL_BOTTOM */
     int32_t  w, h;
-    uint8_t *idx;               /* the image as palette indices */
+    uint8_t *idx;               /* the image as palette indices (a sprite's; a pitch's until made sparse) */
     uint8_t *mask;              /* 1 where it shows */
+    /* A pitch's, sparse (make_sparse): only the cells it shows in, each a tile's indices and mask.
+     * The whole pitch twice was 1.2 MB a decal -- five of them and the PNG being read ran the
+     * original Xbox out of memory, and the decals were left out. */
+    int16_t *slot;              /* per cell: its tile in cidx / cmask, -1 none */
+    uint8_t *cidx, *cmask;      /* ncells tiles of TILE_BYTES */
+    int32_t  ncells;
 } Decal;
 enum { MAX_AT = 8 };
 
@@ -175,6 +181,9 @@ static void free_decals(void)
     for (int32_t i = 0; i < s_decals; i++) {
         free(s_decal[i].idx);
         free(s_decal[i].mask);
+        free(s_decal[i].slot);
+        free(s_decal[i].cidx);
+        free(s_decal[i].cmask);
     }
     memset(s_decal, 0, sizeof s_decal);
     s_decals = 0;
@@ -209,36 +218,243 @@ static uint8_t nearest(const uint8_t *pal, int32_t r, int32_t g, int32_t b)
     return (uint8_t)best;
 }
 
+/* ---- the mods' pictures, decoded once ----
+ * A pitch-sized PNG decoded takes its RGBA and stb_image's inflate buffer at once, about 5 MB in
+ * one piece for 672x880 -- more than the original Xbox has left at a match in the PC's style
+ * (the pitch decals came out "outofmem" there, 2026-12-04). So each picture is decoded once, at
+ * start-up (init: every on mod's) or at its first use, and kept as the 16x16 cells it shows in
+ * (a few hundred KB for the Component System's five); a small one whole. */
+typedef struct {
+    char     *path;
+    int32_t   w, h;
+    uint8_t  *rgba;             /* a small one whole, else NULL */
+    int16_t  *slot;             /* a pitch-sized one: per cell its tile in crgba, -1 none */
+    uint8_t  *crgba;            /* its cells, TILE_BYTES * 4 each */
+} Picture;
+enum { MAX_PICTURES = 32 };
+static Picture s_pic[MAX_PICTURES];
+static int32_t s_pics;
+
+static const Picture *picture(const char *path)
+{
+    int w = 0, h = 0, c = 0;
+    uint8_t *rgba;
+    Picture *pc;
+    for (int32_t i = 0; i < s_pics; i++)
+        if (strcmp(s_pic[i].path, path) == 0)
+            return &s_pic[i];
+    if (s_pics >= MAX_PICTURES)
+        return NULL;
+    rgba = stbi_load(path, &w, &h, &c, 4);
+    if (!rgba) {
+        fprintf(stderr, "[pitchdecals] %s: %s\n", path, stbi_failure_reason());
+        return NULL;
+    }
+    pc = &s_pic[s_pics];
+    memset(pc, 0, sizeof *pc);
+    pc->path = strdup(path);
+    pc->w = w;
+    pc->h = h;
+    if (w == PITCH_W && h == PITCH_H) {
+        int32_t n = 0;
+        pc->slot = (int16_t *)malloc(sizeof(int16_t) * CELLS);
+        if (pc->slot) {
+            for (int32_t cell = 0; cell < CELLS; cell++) {
+                const int32_t x0 = (cell % COLS) * TILE, y0 = (cell / COLS) * TILE;
+                int32_t any = 0;
+                for (int32_t y = 0; y < TILE && !any; y++)
+                    for (int32_t x = 0; x < TILE && !any; x++)
+                        any = rgba[((size_t)(y0 + y) * PITCH_W + x0 + x) * 4 + 3] >= 128;
+                pc->slot[cell] = any ? (int16_t)n++ : (int16_t)-1;
+            }
+            pc->crgba = (uint8_t *)malloc((size_t)(n ? n : 1) * TILE_BYTES * 4);
+        }
+        if (!pc->slot || !pc->crgba) {
+            free(pc->slot);
+            free(pc->crgba);
+            free(pc->path);
+            stbi_image_free(rgba);
+            fprintf(stderr, "[pitchdecals] %s: no memory for its cells\n", path);
+            return NULL;
+        }
+        for (int32_t cell = 0; cell < CELLS; cell++) {
+            const int32_t x0 = (cell % COLS) * TILE, y0 = (cell / COLS) * TILE;
+            if (pc->slot[cell] < 0)
+                continue;
+            for (int32_t y = 0; y < TILE; y++)
+                memcpy(pc->crgba + ((size_t)pc->slot[cell] * TILE_BYTES + (size_t)y * TILE) * 4,
+                       rgba + ((size_t)(y0 + y) * PITCH_W + x0) * 4, TILE * 4);
+        }
+        stbi_image_free(rgba);
+    } else
+        pc->rgba = rgba;
+    s_pics++;
+    return pc;
+}
+
+/* A picture's pixel as the palette's index: 1 where it shows. */
+static int32_t pic_index(const uint8_t *p, const uint8_t *pal, uint8_t *e, int32_t *far)
+{
+    if (p[3] < 128)
+        return 0;
+    *e = nearest(pal, p[0], p[1], p[2]);
+    {
+        const int32_t dr = pal[*e * 3] - p[0], dg = pal[*e * 3 + 1] - p[1], db = pal[*e * 3 + 2] - p[2];
+        *far += dr * dr + dg * dg + db * db > 3 * 8 * 8;
+    }
+    return 1;
+}
+
 static void load_image(Decal *d, const char *dir, const char *rel, const uint8_t *pal)
 {
     char path[1400];
-    int w = 0, h = 0, c = 0, far = 0;
+    int32_t far = 0;
+    const Picture *pc;
     snprintf(path, sizeof path, "%s/%s", dir, rel);
-    uint8_t *rgba = stbi_load(path, &w, &h, &c, 4);
-    if (!rgba) {
-        fprintf(stderr, "[pitchdecals] %s: %s\n", path, stbi_failure_reason());
+    if (!(pc = picture(path)))
         return;
-    }
-    d->idx = (uint8_t *)calloc((size_t)w * h, 1);
-    d->mask = (uint8_t *)calloc((size_t)w * h, 1);
-    if (d->idx && d->mask) {
+    if (pc->slot) {             /* a pitch's: its cells straight into the decal's */
+        int32_t n = 0;
+        for (int32_t c = 0; c < CELLS; c++)
+            n += pc->slot[c] >= 0;
+        d->slot = (int16_t *)malloc(sizeof(int16_t) * CELLS);
+        d->cidx = (uint8_t *)calloc((size_t)(n ? n : 1), TILE_BYTES);
+        d->cmask = (uint8_t *)calloc((size_t)(n ? n : 1), TILE_BYTES);
+        if (!d->slot || !d->cidx || !d->cmask) {
+            free(d->slot);
+            free(d->cidx);
+            free(d->cmask);
+            d->slot = NULL;
+            d->cidx = d->cmask = NULL;
+            return;
+        }
+        memcpy(d->slot, pc->slot, sizeof(int16_t) * CELLS);
+        for (int32_t i = 0; i < n * TILE_BYTES; i++) {
+            uint8_t e;
+            if (pic_index(pc->crgba + (size_t)i * 4, pal, &e, &far)) {
+                d->cidx[i] = e;
+                d->cmask[i] = 1;
+            }
+        }
+        d->ncells = n;
+        d->w = PITCH_W;
+        d->h = PITCH_H;
+    } else {
+        const int32_t w = pc->w, h = pc->h;
+        d->idx = (uint8_t *)calloc((size_t)w * h, 1);
+        d->mask = (uint8_t *)calloc((size_t)w * h, 1);
+        if (!d->idx || !d->mask) {
+            free(d->idx);
+            free(d->mask);
+            d->idx = d->mask = NULL;
+            return;
+        }
         for (int32_t i = 0; i < w * h; i++) {
-            const uint8_t *p = rgba + (size_t)i * 4;
-            if (p[3] < 128)
-                continue;
-            const uint8_t e = nearest(pal, p[0], p[1], p[2]);
-            const int32_t dr = pal[e * 3] - p[0], dg = pal[e * 3 + 1] - p[1], db = pal[e * 3 + 2] - p[2];
-            far += dr * dr + dg * dg + db * db > 3 * 8 * 8;
-            d->idx[i] = e;
-            d->mask[i] = 1;
+            uint8_t e;
+            if (pic_index(pc->rgba + (size_t)i * 4, pal, &e, &far)) {
+                d->idx[i] = e;
+                d->mask[i] = 1;
+            }
         }
         d->w = w;
         d->h = h;
-        if (far)
-            fprintf(stderr, "[pitchdecals] %s: %d pixels of a colour the palette does not have (the nearest)\n",
-                    path, far);
     }
-    stbi_image_free(rgba);
+    if (far)
+        fprintf(stderr, "[pitchdecals] %s: %d pixels of a colour the palette does not have (the nearest)\n",
+                path, (int)far);
+}
+
+/* init: every on mod's pictures decoded while there is memory (before the menus). */
+static void decode_pictures(void)
+{
+    for (int32_t i = 0; i < Mods_Count(); i++) {
+        char path[1400];
+        int len = 0;
+        char *json;
+        const char *arr;
+        int arrl;
+        if (strcmp(Mods_Id(i), SLUG) == 0)
+            continue;
+        snprintf(path, sizeof path, "%s/mod.json", Mods_Dir(i));
+        if (!(json = slurp(path, &len)))
+            continue;
+        if (mjson_find(json, len, "$.pitch_decals", &arr, &arrl) == MJSON_TOK_ARRAY) {
+            int off = 0, ko, kl, vo, vl, vt;
+            while ((off = mjson_next(arr, arrl, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                char image[256] = "";
+                if (vt != MJSON_TOK_OBJECT ||
+                    mjson_get_string(arr + vo, vl, "$.image", image, (int)sizeof image) <= 0)
+                    continue;
+                snprintf(path, sizeof path, "%s/%s", Mods_Dir(i), image);
+                picture(path);
+            }
+        }
+        free(json);
+    }
+    if (s_pics)
+        fprintf(stderr, "[pitchdecals] %d pictures decoded at the start\n", (int)s_pics);
+}
+
+/* A pitch decal's pixel at the pitch's (x, y): 1 where it shows, *e its index. */
+static int32_t decal_px(const Decal *d, int32_t x, int32_t y, uint8_t *e)
+{
+    if (d->slot) {
+        const int16_t k = d->slot[(y / TILE) * COLS + x / TILE];
+        if (k < 0)
+            return 0;
+        const size_t at = (size_t)k * TILE_BYTES + (size_t)(y % TILE) * TILE + (size_t)(x % TILE);
+        if (!d->cmask[at])
+            return 0;
+        *e = d->cidx[at];
+        return 1;
+    }
+    const size_t at = (size_t)y * PITCH_W + x;
+    if (!d->mask[at])
+        return 0;
+    *e = d->idx[at];
+    return 1;
+}
+
+/* A pitch decal kept as the cells it shows in (the whole pitch's twice given back). Left whole
+ * when there is no memory for it. */
+static void make_sparse(Decal *d)
+{
+    int32_t n = 0;
+    int16_t *slot = (int16_t *)malloc(sizeof(int16_t) * CELLS);
+    if (!slot)
+        return;
+    for (int32_t c = 0; c < CELLS; c++) {
+        const int32_t x0 = (c % COLS) * TILE, y0 = (c / COLS) * TILE;
+        int32_t any = 0;
+        for (int32_t y = 0; y < TILE && !any; y++)
+            for (int32_t x = 0; x < TILE && !any; x++)
+                any = d->mask[(size_t)(y0 + y) * PITCH_W + x0 + x];
+        slot[c] = any ? (int16_t)n++ : (int16_t)-1;
+    }
+    uint8_t *ci = (uint8_t *)malloc((size_t)(n ? n : 1) * TILE_BYTES);
+    uint8_t *cm = (uint8_t *)malloc((size_t)(n ? n : 1) * TILE_BYTES);
+    if (!ci || !cm) {
+        free(slot);
+        free(ci);
+        free(cm);
+        return;
+    }
+    for (int32_t c = 0; c < CELLS; c++) {
+        if (slot[c] < 0)
+            continue;
+        const int32_t x0 = (c % COLS) * TILE, y0 = (c / COLS) * TILE;
+        for (int32_t y = 0; y < TILE; y++) {
+            memcpy(ci + (size_t)slot[c] * TILE_BYTES + (size_t)y * TILE, d->idx + (size_t)(y0 + y) * PITCH_W + x0, TILE);
+            memcpy(cm + (size_t)slot[c] * TILE_BYTES + (size_t)y * TILE, d->mask + (size_t)(y0 + y) * PITCH_W + x0, TILE);
+        }
+    }
+    free(d->idx);
+    free(d->mask);
+    d->idx = d->mask = NULL;
+    d->slot = slot;
+    d->cidx = ci;
+    d->cmask = cm;
+    d->ncells = n;
 }
 
 static void read_mod(const char *slug, const char *dir, const uint8_t *pal)
@@ -314,12 +530,12 @@ static void read_mod(const char *slug, const char *dir, const uint8_t *pal)
             if (!image[0])
                 continue;
             load_image(d, dir, image, pal);
-            if (!d->idx)
+            if (!d->idx && !d->slot)
                 continue;
             {   /* "at": the image put at each place, into a pitch-sized one */
                 const char *aa;
                 int aal;
-                if (!d->sprite && mjson_find(it, itl, "$.at", &aa, &aal) == MJSON_TOK_ARRAY) {
+                if (!d->sprite && !d->slot && mjson_find(it, itl, "$.at", &aa, &aal) == MJSON_TOK_ARRAY) {
                     uint8_t *bi = (uint8_t *)calloc((size_t)PITCH_W * PITCH_H, 1);
                     uint8_t *bm = (uint8_t *)calloc((size_t)PITCH_W * PITCH_H, 1);
                     int ao = 0, ako, akl, avo, avl, avt, n = 0;
@@ -358,6 +574,8 @@ static void read_mod(const char *slug, const char *dir, const uint8_t *pal)
                 free(d->mask);
                 continue;
             }
+            if (!d->sprite && !d->slot)
+                make_sparse(d);
             if (test_on())
                 fprintf(stderr, "[pitchdecals] %s: %s (%s%s, pitches 0x%02x, modes %d, setting %s, default %s)\n", slug, image,
                         d->sprite ? "sprite" : d->replace ? "the whole pitch" : "on the pitch",
@@ -588,8 +806,11 @@ static int32_t decal_at_bench(void)
             return 0;               /* (a whole pitch: its own grass where the bench was) */
         for (int32_t y = BENCH_OLD_Y; y < BENCH_OLD_Y + BENCH_H; y++)
             for (int32_t x = BENCH_X; x < BENCH_X + BENCH_W; x++)
-                if (d->mask[(size_t)y * PITCH_W + x])
+            {
+                uint8_t e;
+                if (decal_px(d, x, y, &e))
                     return 1;
+            }
     }
     return 0;
 }
@@ -678,7 +899,10 @@ static void work_out(void)
             int32_t any = d->replace;
             for (int32_t y = 0; y < TILE && !any; y++)
                 for (int32_t x = 0; x < TILE && !any; x++)
-                    any = d->mask[(size_t)(y0 + y) * PITCH_W + x0 + x];
+                {
+                    uint8_t e;
+                    any = decal_px(d, x0 + x, y0 + y, &e);
+                }
             s_cover[c] = (uint8_t)(any != 0);
         }
         s_on = 1;
@@ -713,9 +937,9 @@ static const uint8_t *cell_tile(int32_t cell, const uint8_t *engineTile)
                 continue;
             for (int32_t y = 0; y < TILE; y++)
                 for (int32_t x = 0; x < TILE; x++) {
-                    const size_t at = (size_t)(y0 + y) * PITCH_W + x0 + x;
-                    if (d->mask[at])
-                        t[y * TILE + x] = d->idx[at];
+                    uint8_t e;
+                    if (decal_px(d, x0 + x, y0 + y, &e))
+                        t[y * TILE + x] = e;
                 }
         }
         /* as the engine does with its own tiles (pitch.c dos_load_pitch): off the entries the
@@ -1006,6 +1230,7 @@ static int32_t replay_sprite_draw(uint16_t image, int16_t left, int16_t top, int
 
 const ModDef ModDef_pitchdecals = {
     .slug             = SLUG,
+    .init             = decode_pictures,
     .pitchLoaded      = pitch_loaded,
     .pitchDropped     = pitch_dropped,
     .pitchTiles       = pitch_tiles,

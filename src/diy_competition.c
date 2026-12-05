@@ -16,6 +16,7 @@
 #include "cup_record.h"
 #include "world_finance.h"      /* UefaPrize_CupWon */
 #include "comp_identity.h"
+#include "world_winners.h"
 #include "nat_rank.h"          /* World 2026-27's national ranking: every national match */
 #include "nat_qual.h"
 #include "season_loop.h"
@@ -1040,6 +1041,7 @@ void DIYTournament_RecalculateMatchesPerTeam(void)
 
     /* Rebuild matches-per-team progression table */
     DIYTournament_BuildMatchesPerTeamProgressionTable();
+    Conti_FitDates(&_diyFileBufferCopy);   /* (another confederation's main round: the calendar's free weeks) */
 
     /* Compute average team strength tier */
     uint16_t numTeams = (uint16_t)_diyFileBufferCopy.header.numTeams;
@@ -7906,7 +7908,7 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
     MenuEntry *a5 = &_menuEntries[31];
     uint16_t d5 = 1; /* team number, 1-based */
 
-    /* A world career's league table in its zones' colours, from mid-season (league_zones.c; the Mod's
+    /* A world career's league table in its zones' colours, all season (league_zones.c; the Mod's
      * zones.py): the most matches a club of this group has played decides. */
     int32_t zones = 0;
     if (!lpTable) {
@@ -7993,6 +7995,14 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
 
         /* Set color based on team controls */
         uint8_t teamControls = teamPtr->team.teamControls;
+        /* (a world career's table: the human club marked by an arrow left of its place, its name coloured
+         *  as any club's -- not 11, the Conference League's colour: league_zones.c; a league phase's 36
+         *  too, the Champions League's and the others': Playa, 2026-12-04) */
+        const int32_t markOwn = (teamControls == 2 || teamControls == 3) && LeagueZones_MarkOwn();
+        if (markOwn) {
+            teamControls = 1;
+            LeagueZones_OwnArrow((a5 - 1)->ordinal);
+        }
         if (teamControls == 1)
             a5->bgColor = 10; /* COLOR_RED */
         else if (teamControls == 2)
@@ -8070,9 +8080,10 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
             const uint16_t zone = LeagueZones_RowColour(d5);
             if (zone) {
                 d3 = zone;
-                if (teamPtr->team.teamControls == 1)
+                if (teamControls == 1)
                     a5->bgColor = zone;
-            }
+            } else if (teamControls == 1)
+                a5->bgColor = d3;       /* (a place in no zone: its row's gray, the name too) */
         }
         /* Highlight player's team */
         if (_highlightedLeagueTeamId == BE_READ_U16(teamPtr))
@@ -9525,6 +9536,29 @@ static uint8_t *prependCountryNameIfClub(uint8_t *record, uint8_t *dst)
     return dst;
 }
 
+/* The name's first word is its country's (either of _countriesTable's two names, or one that
+ * shares their first five letters, as BELARUSIAN and BELARUSSIAN do): no prefix for it. */
+static int32_t sameWord(const uint8_t *a, const uint8_t *b)
+{
+    uint32_t k = 0;
+    while (a[k] && a[k] != ' ' && a[k] == b[k])
+        k++;
+    const int32_t aEnd = !a[k] || a[k] == ' ', bEnd = !b[k] || b[k] == ' ';
+    return (aEnd && bEnd) || k >= 5;
+}
+
+static int32_t countryWordLeads(uint8_t *record, const uint8_t *name)
+{
+    uint16_t countryIdx = (uint8_t)((Competition *)record)->teamNumber;
+    const uint8_t *e = (const uint8_t *)_countriesTable[countryIdx];
+    if (!e)
+        return 0;
+    const uint8_t *first = e + 1, *second = first;
+    while (*second) second++;
+    second++;
+    return (*first && sameWord(first, name)) || (*second && sameWord(second, name));
+}
+
 /* The competition's name into its 36-byte field (the country first for a club competition),
  * at most 35 characters: a longer one (a world's "EL SALVADOR SEGUNDA DIVISION ORIENTE", 36)
  * ran into namePtr after the field -- the season record's league name was then another
@@ -9534,6 +9568,12 @@ static void copyCompetitionName(uint8_t *record, uint8_t *field, const uint8_t *
 {
     uint8_t tmp[96];
     uint8_t *t = prependCountryNameIfClub(record, tmp);
+    /* (not twice: a world's own name that already starts with the country -- "LIECHTENSTEIN
+     *  LEAGUE", "KAZAKHSTAN PREMIER LEAGUE", "BELARUSIAN PREMIER LEAGUE" (the game's adjective is
+     *  BELARUSSIAN) -- read "LIECHTENSTEIN LIECHTENSTEIN LEAGUE"; Playa, 2026-12-03. 96/97's names
+     *  never start with it.) */
+    if (t > tmp && name && countryWordLeads(record, name))
+        t = tmp;
     uint32_t n = 0, room = (uint32_t)(sizeof tmp - (uint32_t)(t - tmp)) - 1;
     while (name && name[n] && n < room) {
         t[n] = name[n];
@@ -10786,6 +10826,8 @@ void DIY_UpdateLeagueQualifiers(void)
          * result-flip detection) so unpack into the host-native
          * packed value here. */
         a5s->resultCode = (int16_t)BE_READ_U16(&standingsLookup[idx]);  /* 0x3A */
+        WorldWinners_NationalWon((uint8_t)a5s->field_2E, a5s->competitionName,   /* (WINNERS: a group) */
+                                 (uint16_t)a5s->resultCode);
     }
 
     /* Process promotions */
@@ -12049,6 +12091,8 @@ final_or_groups:
          * downstream comparisons expect. */
         baseS->resultCode = (int16_t)BE_READ_U16(&a3Ex->cupTeamIds[slotWord]);
         UefaPrize_CupWon((uint8_t)baseS->field_2E, (uint16_t)baseS->resultCode);   /* (a world's UEFA prize) */
+        WorldWinners_NationalWon((uint8_t)baseS->field_2E, baseS->competitionName,   /* (WINNERS) */
+                                 (uint16_t)baseS->resultCode);
     }
 
     /* World 2026-27's 48-team World Cup: its last stage is the third-place match (tie 0) and the

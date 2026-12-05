@@ -38,6 +38,8 @@
  * team database mods (docs/MODS.md §10.4) in a folder of their own beside the game, installed with
  * it (scripts/make_seasons_package.py) -- not canonical (their teams are their authors'), never on
  * the MODS screen. One is on at a time, Mods_SetSeason's, ahead of every other mod. SDL. */
+/* (SDL) a SWOS.ini from before the scoreboard mod was display2020's: 4 | 1 it was on | 2 display2020 was */
+int32_t Mods_LegacyScoreboard(void);
 #define MODS_SEASONS_DIR "seasons"
 
 /* The mods on, from `enabled` ("a, b c"; slugs are letters, digits, '-' and '_') -- in that

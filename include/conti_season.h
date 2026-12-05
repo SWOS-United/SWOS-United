@@ -17,11 +17,14 @@ uint8_t *Conti_RestoreTie(uint16_t index);      /* a loaded career's */
 void Conti_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won);
 void Conti_Daily(void);                         /* a day played: a decided tie -> the next */
 void Conti_GroupsEnd(uint8_t *diy, int32_t after);  /* a group stage's end in a main round's contest */
+struct DIYTournamentState;
+void Conti_FitDates(struct DIYTournamentState *t);  /* a main round's matchdays into the calendar's free weeks */
 int32_t Conti_RoundStringIndex(uint8_t compId); /* a tie's round name (_cupRoundStringTable), -1 */
 int32_t Conti_TieIsFinal(void);                /* the tie in slot 3 was its cup's final */
 int32_t Conti_TrophyBit(void);                  /* slot 3's cup won: the trophy bit to show (statistics.c), -1 none */
 int32_t Conti_TrophyTier(void);                 /* slot 3's (index 7 / 8): -1 none, else its cup's rank 0..2 */
 int32_t Conti_ReplacesCopa(void);
+int32_t Conti_LeaguePlaces(uint8_t file, int32_t conf, uint8_t *mark, int32_t max);  /* a league's cup places */
 uint8_t Conti_WeekNow(void);                    /* the career calendar's week (eighths of a month from January) */
 extern uint8_t g_contiMainCup;                  /* the cup of the main round in slot 3 */               /* a world's cups: the 96/97 Copa not the career club's */
 

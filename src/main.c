@@ -293,8 +293,10 @@ static void print_usage(const char *argv0)
         "  --convert-teams=<in>,<out> Convert every .TEAM team record in <in> (SWOS\n"
         "                            2020, editors) to a custom team under the same name in <out>,\n"
         "                            and say why any could not be. Exits.\n"
-        "  --sound-style=amiga|pc    A match's sounds: the Amiga's (default) or the PC\n"
-        "                            game's samples, crowd and chants ([audio] style).\n"
+        "  --sound-style=auto|amiga|pc A match's sounds: auto (default) the PC game's\n"
+        "                            samples, crowd and chants for a PC DOS or XBLA match\n"
+        "                            (online: the lobby's), the Amiga's for any other;\n"
+        "                            or always one of them ([audio] style).\n"
         "  --commentary=auto|on|off  The PC game's commentary: auto (default) with\n"
         "                            --sound-style=pc only; on also over the Amiga's\n"
         "                            sounds ([audio] commentary).\n"
@@ -828,7 +830,7 @@ int main(int argc, char **argv)
     opts.res_w = 0; opts.res_h = 0;  /* 0,0 = auto (fill the desktop aspect) */
     opts.screen = 0;                 /* target display index (0 = primary) */
     opts.audio_mono = 1;
-    opts.sound_style = 0;         /* the Amiga's sounds */
+    opts.sound_style = 2;         /* auto: the PC's for a PC DOS or XBLA match, else the Amiga's */
     opts.music_style = 0;         /* the Amiga's menu music */
     opts.title_music = DOSMUSIC_TITLE_UNITED;   /* the intro: united_title.mp3 */
     opts.menu_recording = 0;      /* with the PC's music: menu.xmi on the emulated chip */
@@ -1208,7 +1210,8 @@ int main(int argc, char **argv)
         } else if ((v = match_kv(a, "sound-style")) != NULL) {
             if      (strcmp(v, "amiga") == 0) opts.sound_style = 0;
             else if (strcmp(v, "pc") == 0 || strcmp(v, "dos") == 0) opts.sound_style = 1;
-            else { fprintf(stderr, "--sound-style must be amiga or pc (got %s)\n", v); return 1; }
+            else if (strcmp(v, "auto") == 0) opts.sound_style = 2;
+            else { fprintf(stderr, "--sound-style must be auto, amiga or pc (got %s)\n", v); return 1; }
         } else if ((v = match_kv(a, "commentary-dir")) != NULL) {
             snprintf(opts.commentary_dir, sizeof opts.commentary_dir, "%s", v);
         } else if ((v = match_kv(a, "title-music")) != NULL) {
@@ -1686,6 +1689,7 @@ int main(int argc, char **argv)
     JagGfx_SetShading(opts.outfit_shading, opts.shadow_shading, opts.hair_shading, opts.shade_step);
     KitArt_SetJaguar(opts.kit_art);
     { extern int32_t g_clashKits; g_clashKits = opts.clash_kits; }   /* [graphics] clash_kits */
+    { extern int32_t g_crowdKitWorn; g_crowdKitWorn = opts.crowd_kit_worn; }   /* [graphics] crowd_colours */
     KitVariants_SetRule(opts.kit_colours ? KIT_RULE_EXTENDED : KIT_RULE_ORIGINAL);   /* [graphics] kit_colours */
     { extern void InputSDL_SetStickDeadzone(int percent); InputSDL_SetStickDeadzone(opts.stick_deadzone); }
     {
@@ -1716,7 +1720,7 @@ int main(int argc, char **argv)
     }
     /* SWOS_SOUND_STYLE=pc, SWOS_COMMENTARY=on: for the test scripts, which pass no options. */
     { const char *e = getenv("SWOS_SOUND_STYLE");
-      if (e) opts.sound_style = strcmp(e, "pc") == 0;
+      if (e) opts.sound_style = strcmp(e, "pc") == 0 ? 1 : strcmp(e, "auto") == 0 ? 2 : 0;
       e = getenv("SWOS_COMMENTARY_DIR");
       if (e) snprintf(opts.commentary_dir, sizeof opts.commentary_dir, "%s", e);
       e = getenv("SWOS_MUSIC");
@@ -1952,7 +1956,7 @@ int main(int argc, char **argv)
     if (World_Current() != WORLD_9697) {
         /* Its data (OpenSWOS Setup installs its package: data_json/worlds/<tag>/WORLD.ini): none,
          * 96/97; another than this build's, played but said. */
-        char rel[64], path[1024], line[160], fp[40] = "";
+        char rel[64], path[1024], line[160], fp[40] = "", ver[32] = "";
         snprintf(rel, sizeof rel, "data_json/worlds/%s/WORLD.ini", World_Tag());
         FILE *f = fopen(swos_data_path(rel, path, (uint32_t)sizeof path), "rb");
         if (!f) {
@@ -1961,14 +1965,24 @@ int main(int argc, char **argv)
             AssetsCheck_SetWorld(1, World_Tag(), "", "");
             World_Set("9697");
         } else {
-            while (fgets(line, sizeof line, f))
-                if (sscanf(line, " fingerprint = %39s", fp) == 1)
-                    break;
+            /* (the fingerprint is what is checked; the versions -- WORLD.ini's "version", the build's
+             *  World_DataVersion: scripts/world_import.py world_version -- what the notice names) */
+            while (fgets(line, sizeof line, f)) {
+                sscanf(line, " fingerprint = %39s", fp);
+                sscanf(line, " version = %31s", ver);
+            }
             fclose(f);
             if (World_DataFingerprint()[0] && strcmp(fp, World_DataFingerprint()) != 0) {
-                fprintf(stderr, "[world] %s: its installed data is %s, this build's is %s -- install the package "
-                        "made for this version\n", World_Tag(), fp[0] ? fp : "unknown", World_DataFingerprint());
-                AssetsCheck_SetWorld(2, World_Tag(), fp, World_DataFingerprint());
+                char have[48], want[48];
+                if (ver[0])
+                    snprintf(have, sizeof have, "%s", ver);
+                else                    /* (a package from before its versions: 2026-11-26) */
+                    snprintf(have, sizeof have, "an older one");
+                snprintf(want, sizeof want, "%s", World_DataVersion()[0] ? World_DataVersion() : World_DataFingerprint());
+                fprintf(stderr, "[world] %s: its installed data is %s (version %s), this build's is %s (version %s) "
+                        "-- install the package made for this version\n", World_Tag(), fp[0] ? fp : "unknown",
+                        ver[0] ? ver : "none", World_DataFingerprint(), World_DataVersion()[0] ? World_DataVersion() : "none");
+                AssetsCheck_SetWorld(2, World_Tag(), have, want);
             }
         }
     }

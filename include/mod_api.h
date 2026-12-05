@@ -93,6 +93,10 @@ typedef struct ModDef {
     void (*spritesEnd)(void);
     int32_t (*spriteDraw)(const struct Sprite *sprite, const struct SpriteGraphics *gfx,
                           int16_t *x, int16_t *y);
+    /* The game's darkened grid about to be drawn (src/statistics.c DrawGrid: the match statistics'
+     * rows, their checker of one dark colour) at screen x, y, w x h, before the text over it: 1
+     * leaves it out of the picture -- a mod darkens there itself. Drawing only. */
+    int32_t (*gridDraw)(int16_t x, int16_t y, int16_t w, int16_t h);
     void (*frameKept)(void);            /* the match is paused: the frame shown again, as drawn */
     /* A DOS-tier pitch's PICTURE (SDL; the pitchmaps mod's Tile Map Editor maps). Drawing only: the
      * match plays on the game's own PITCHn.DAT/.BLK whatever these say. pitchLoaded after the
@@ -803,6 +807,9 @@ struct ModMatchResult {
     uint8_t  quit;          /* left the match (the game quitting, or a team's ESC) */
     uint8_t  endedByMod;    /* ModApi_EndMatch ended it */
     uint8_t  modMatch;      /* it was ModApi_PlayMatch's */
+    uint8_t  escaped;       /* ESC ended it (a forfeit, or cancelled) */
+    uint8_t  escChoice;     /* a challenge's: what its ESC box chose -- 1 QUICK RETRY, 2 CHANGE TACTICS,
+                             * 3 EXIT; 0 none (ESC with no box: no HUD layer) (esc_confirm.c) */
     int16_t  minute;        /* the clock at the end */
     uint32_t frames;        /* frames played from kick-off: 0 when it was left before (the PLAY MATCH screen's EXIT) */
 };

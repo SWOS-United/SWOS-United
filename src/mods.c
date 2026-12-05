@@ -283,6 +283,9 @@ static int known(const char *id)
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#ifndef SWOS_OGXBOX_BUILD
+#include <unistd.h>             /* rmdir (an older version's mod folder: remove_tree) */
+#endif
 #include "mjson.h"
 #include "swos_io.h"
 
@@ -291,6 +294,24 @@ static char s_dirs[MODS_MAX][1100];
 
 const char *Mods_Dir(int32_t i) { return i >= 0 && i < s_count ? s_dirs[i] : ""; }
 const char *Mods_Root(void) { return s_root; }
+
+/* The player's folder is the canonical mods' own: the user folder is the game's (the original
+ * Xbox: "."), so "./mods" is "mods". A mod there is one mod, canonical -- read once, not a second
+ * time as a DLC whose uuid is then "a canonical mod's" (its own) and left out. */
+static int root_is_canonical(void)
+{
+    const char *a = s_root, *b = MODS_CANONICAL_DIR;
+    while (a[0] == '.' && a[1] == '/')
+        a += 2;
+    while (b[0] == '.' && b[1] == '/')
+        b += 2;
+    size_t na = strlen(a), nb = strlen(b);
+    while (na && a[na - 1] == '/')
+        na--;
+    while (nb && b[nb - 1] == '/')
+        nb--;
+    return na == nb && strncmp(a, b, na) == 0;
+}
 
 static char *slurp(const char *path, int *len)
 {
@@ -561,10 +582,86 @@ int32_t Mods_NeedsRestart(const ModInfo *m, char *why, uint32_t cap)
     return restart;
 }
 
+/* Mods the game no longer has, their folders left beside it by an install over an older one (a
+ * setup copies the new files, it removes none): each by its slug and its manifest's uuid -- the uuid,
+ * as a slug comes back (the ticker's is SWOS 2020's news ticker now). Their settings went with them
+ * to the mod that took their place (the scoreboard's: Mods_LegacyScoreboard). */
+static const struct { const char *slug, *uuid, *now; } k_retired[] = {
+    { "scoreboard",       "5ad3974a-73e9-572c-ab93-93690f5f2e4b", "the SWOS 2020 HUD display (display2020)" },
+    { "ticker",           "2b64e1bb-b4b4-510f-835f-9f0e8761ffdb", "the news ticker of SWOS 2020's menus" },
+    { "petarku-practice", "dc0bac4c-0fb8-5bed-8458-7b8f16918cf6", "SWOS 2020's practice (practice)" },
+};
+
+/* 1 when mods/<slug> beside the game is a retired mod's folder (its manifest's uuid). */
+static int32_t retired_folder(const char *slug, int32_t *which)
+{
+    for (int32_t i = 0; i < (int32_t)(sizeof k_retired / sizeof k_retired[0]); i++) {
+        char path[1200], uuid[48] = "";
+        int len = 0;
+        if (strcmp(slug, k_retired[i].slug) != 0)
+            continue;
+        snprintf(path, sizeof path, "%s/%s/mod.json", MODS_CANONICAL_DIR, slug);
+        char *json = slurp(path, &len);
+        if (!json)
+            return 0;
+        mjson_get_string(json, len, "$.uuid", uuid, (int)sizeof uuid);
+        free(json);
+        if (strcmp(uuid, k_retired[i].uuid) != 0)
+            return 0;
+        if (which)
+            *which = i;
+        return 1;
+    }
+    return 0;
+}
+
+static void remove_tree(const char *path)
+{
+#ifdef SWOS_OGXBOX_BUILD
+    (void)path;                         /* (nxdk has no rmdir: left out by the scans instead) */
+#else
+    struct stat st;
+    if (stat(path, &st) != 0)
+        return;
+    if (S_ISDIR(st.st_mode)) {
+        DIR *d = opendir(path);
+        if (d) {
+            struct dirent *e;
+            while ((e = readdir(d)) != NULL) {
+                char sub[1280];
+                if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+                    continue;
+                snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
+                remove_tree(sub);
+            }
+            closedir(d);
+        }
+        rmdir(path);
+    } else
+        remove(path);
+#endif
+}
+
+/* The retired mods' folders beside the game, deleted (once: then they are gone). One that cannot be
+ * deleted (a read-only install) is left out all the same: retired_folder, in the scans. */
+static void remove_retired(void)
+{
+    for (int32_t i = 0; i < (int32_t)(sizeof k_retired / sizeof k_retired[0]); i++) {
+        char dir[1100];
+        struct stat st;
+        if (!retired_folder(k_retired[i].slug, NULL))
+            continue;
+        snprintf(dir, sizeof dir, "%s/%s", MODS_CANONICAL_DIR, k_retired[i].slug);
+        remove_tree(dir);
+        fprintf(stderr, "[mods] %s: an older version's mod, now %s -- its folder %s\n", k_retired[i].slug,
+                k_retired[i].now, stat(dir, &st) == 0 ? "could not be deleted (left out)" : "deleted");
+    }
+}
+
 int32_t Mods_Scan(ModInfo *out, int32_t max)
 {
     int32_t n = 0;
-    for (int pass = 0; pass < 2; pass++) {          /* the canonical ones, then the DLC */
+    for (int pass = 0; pass < (root_is_canonical() ? 1 : 2); pass++) {   /* the canonical ones, then the DLC */
         DIR *d = opendir(pass == 0 ? MODS_CANONICAL_DIR : s_root);
         if (!d)
             continue;
@@ -574,7 +671,8 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             int star;
             if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
                 continue;
-            if ((pass == 0 && Mods_SlugIsStatic(e->d_name)) || slug_hidden(e->d_name))
+            if ((pass == 0 && (Mods_SlugIsStatic(e->d_name) || retired_folder(e->d_name, NULL))) ||
+                slug_hidden(e->d_name))
                 continue;                           /* (part of the game, or not in it -- from either
                                                        folder, as Mods_Init loads neither: never listed) */
             snprintf(dir, sizeof dir, "%s/%s", pass == 0 ? MODS_CANONICAL_DIR : s_root, e->d_name);
@@ -592,6 +690,12 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
     return n;
 }
 
+/* A SWOS.ini from before the scoreboard mod became display2020's names it in [mods]: 4, with 1 the
+ * scoreboard was on and 2 display2020 was; the display2020 mod's first start after that sets its
+ * SCOREBOARD (and, with only the scoreboard on before, the rest off) from it (mod_display2020.c). */
+static int32_t s_legacyBoard;
+int32_t Mods_LegacyScoreboard(void) { return s_legacyBoard; }
+
 static char s_season[MODS_ID_MAX];       /* Mods_SetSeason's: a folder in MODS_SEASONS_DIR */
 void Mods_SetSeason(const char *slug) { snprintf(s_season, sizeof s_season, "%s", slug ? slug : ""); }
 
@@ -606,6 +710,8 @@ void Mods_Init(const char *enabled, const char *disabled)
     else
         snprintf(s_root, sizeof s_root, "mods");
 
+    remove_retired();
+
     /* The canonical mods, beside the game: their slugs, uuids and "default". */
     DIR *d = opendir(MODS_CANONICAL_DIR);
     if (d) {
@@ -618,7 +724,8 @@ void Mods_Init(const char *enabled, const char *disabled)
             }
             char path[1200], x[MODS_ID_MAX];
             int len = 0, star, b = 0;
-            if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
+            if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0 ||
+                retired_folder(e->d_name, NULL))
                 continue;
             snprintf(path, sizeof path, "%s/%s/mod.json", MODS_CANONICAL_DIR, e->d_name);
             char *json = slurp(path, &len);
@@ -655,8 +762,29 @@ void Mods_Init(const char *enabled, const char *disabled)
             fprintf(stderr, "[mods] season %s: left out -- no folder %s (the seasons come with the game)\n",
                     s_season, dir);
     }
+    {   /* The scoreboard mod is the display2020 mod's since 2026-12-04: a SWOS.ini from before that
+         * names it in [mods] says what was on (Mods_LegacyScoreboard). On before -- the old mod
+         * defaulted on where display2020 did (SWOS United) -- it keeps display2020 on. */
+        const int boardDef = slug_listed(PROJECT_DEFAULT_MODS, "display2020");
+        s_legacyBoard = 0;
+        if (in_list(enabled, "scoreboard") || in_list(disabled, "scoreboard")) {
+            int32_t dispDef = 0;
+            for (int32_t c = 0; c < s_canonCount; c++)
+                if (strcmp(s_canon[c].id, "display2020") == 0)
+                    dispDef = s_canon[c].byDefault;
+            const int board = in_list(enabled, "scoreboard") || (boardDef && !in_list(disabled, "scoreboard"));
+            const int disp = in_list(enabled, "display2020") || (dispDef && !in_list(disabled, "display2020"));
+            s_legacyBoard = 4 | (board ? 1 : 0) | (disp ? 2 : 0);
+            if (board && !disp && !known("display2020")) {
+                snprintf(dir, sizeof dir, "%s/%s", MODS_CANONICAL_DIR, "display2020");
+                load_one("display2020", dir, 1);
+            }
+        }
+    }
     for (const char *p = enabled; p && (p = next_id(p, id, sizeof id, &star)) != NULL;) {
         struct stat st;
+        if (strcmp(id, "scoreboard") == 0)
+            continue;                       /* (above) */
         if (known(id))
             continue;
         if (slug_hidden(id)) {
@@ -664,7 +792,7 @@ void Mods_Init(const char *enabled, const char *disabled)
             continue;
         }
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);
-        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
+        if (!root_is_canonical() && stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
             load_one(id, dir, 0);
             continue;
         }

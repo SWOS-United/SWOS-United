@@ -278,8 +278,8 @@ void AssetsCheck_World(PlatformInitOptions *opts)
                  "SWOS 96-97 is played meanwhile.", s_worldTag, PROJECT_SETUP_NAME);
     else
         snprintf(text, sizeof text,
-                 "Your World 2026-27 data is not the one this version was made for: it is %s, this "
-                 "version needs %s.|Download the World 2026-27 package for this version, then add it "
+                 "Your World 2026-27 data is not the one this version was made for: yours is %s, this "
+                 "version of the game needs %s.|Download the World 2026-27 package for this version, then add it "
                  "in %s and click Install.|Until then a World 2026-27 career may not play correctly: "
                  "leagues and clubs can be missing or wrong.", s_worldHave, s_worldWant, PROJECT_SETUP_NAME);
     fprintf(stderr, "[world] notice: %s\n", s_worldState == 1 ? "not installed" : "other data");

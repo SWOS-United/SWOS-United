@@ -2342,8 +2342,14 @@ void LoadTactics(void)
     if (Asset_PromptInsertSaveDiskDf0(_aLoadEditedTact) != 0)
         goto end;
 
-    if (GetFilenameAndExtension(0, _aLoadEditedTact, _aLoadEditedTact) != 0)
-        goto cleanup;
+    /* Only tactics files in this list: the others could only be refused ("NOT A TACTICS FILE"). */
+    FileIo_ListOnly(0x2E544143u, 0x2E544143u); /* '.TAC' */
+    {
+        const int16_t r = GetFilenameAndExtension(0, _aLoadEditedTact, _aLoadEditedTact);
+        FileIo_ListOnly(0, 0);
+        if (r != 0)
+            goto cleanup;
+    }
 
     if (_extension != 0x2E544143u) { /* '.TAC' */
         ShowErrorMenu(_aNotATacticsFil);

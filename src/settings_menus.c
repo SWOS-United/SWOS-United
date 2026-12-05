@@ -710,7 +710,56 @@ static void scale_change(int32_t dir)
 }
 
 static void vsync_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->vsync)); }
-static void vsync_change(int32_t dir) { (void)dir; O()->vsync = !O()->vsync; later(); save(); }
+
+/* VSYNC against the gameplay style: with it on the game shows a frame a refresh, so a style faster
+ * than the monitor (PC DOS's 70 on 60 Hz) runs at the monitor's rate -- slower than it plays. The
+ * style's rate, and the monitor's; 0 when they agree or the monitor is not known. */
+static int32_t vsync_slows_style(int32_t *fps, int32_t *hz)
+{
+    extern int DosGameplay_TargetFps(void);
+    extern int Platform_DisplayHz(void);
+    *fps = DosGameplay_TargetFps();
+    *hz = Platform_DisplayHz();
+    return *hz > 0 && *fps > *hz;
+}
+
+static void vsync_change(int32_t dir)
+{
+    int32_t fps, hz;
+    (void)dir;
+    if (!O()->vsync && vsync_slows_style(&fps, &hz)) {
+        static const char *const kButtons[2] = { "KEEP IT OFF", "TURN IT ON" };
+        char text[320];
+        snprintf(text, sizeof text, "THIS GAMEPLAY STYLE PLAYS AT %d FRAMES A SECOND, BUT THIS MONITOR SHOWS %d. "
+                 "WITH VSYNC ON THE GAME RUNS AT %d: SLOWER THAN IT SHOULD.|TURN VSYNC ON ANYWAY?",
+                 (int)fps, (int)hz, (int)hz);
+        if (MenuDialog_Show("VSYNC", text, kButtons, 2, 0) != 1)
+            return;
+    }
+    O()->vsync = !O()->vsync;
+    later();
+    save();
+}
+
+/* A gameplay style chosen (OPTIONS' GAMEPLAY row, GAMEPLAY OPTIONS' STYLE): with VSYNC on and the
+ * style faster than the monitor, asked whether to turn VSYNC off -- from the next start, as VSYNC
+ * always is (the screen's restart question on the way out). */
+void Options_StyleAgainstVsync(void)
+{
+    int32_t fps, hz;
+    if (!O()->vsync || !vsync_slows_style(&fps, &hz))
+        return;
+    static const char *const kButtons[2] = { "TURN VSYNC OFF", "KEEP IT ON" };
+    char text[320];
+    snprintf(text, sizeof text, "VSYNC IS ON, BUT THIS GAMEPLAY STYLE PLAYS AT %d FRAMES A SECOND AND THIS "
+             "MONITOR SHOWS %d: THE GAME WOULD RUN AT %d, SLOWER THAN IT SHOULD.|TURN VSYNC OFF? "
+             "(FROM THE NEXT START)", (int)fps, (int)hz, (int)hz);
+    if (MenuDialog_Show("VSYNC", text, kButtons, 2, 0) != 0)
+        return;
+    O()->vsync = 0;
+    later();
+    save();
+}
 
 
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
@@ -979,15 +1028,25 @@ static void music_restart(void)
     TryPlayMusic();
 }
 
-static void sound_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", DosSound_Style() ? "PC" : "AMIGA"); }
+/* MATCH SOUNDS: AUTO (the PC's for a PC DOS or XBLA match, offline or the lobby's online; the Amiga's for
+ * every other style), AMIGA or PC. */
+static void sound_show(char *o, int32_t c)
+{
+    const int32_t s = DosSound_Style();
+    snprintf(o, (size_t)c, "%s", s == DOS_SOUND_AUTO ? "AUTO" : s == DOS_SOUND_PC ? "PC" : "AMIGA");
+}
 static void sound_change(int32_t dir)
 {
-    (void)dir;
+    static const int32_t k_order[3] = { DOS_SOUND_AUTO, DOS_SOUND_AMIGA, DOS_SOUND_PC };
+    int32_t i, now = 0;
     if (_gNoAmigaSound) {
         note("NO AMIGA SOUND: THE SETUP MADE NONE");
         return;
     }
-    DosSound_SetStyle(!DosSound_Style());
+    for (i = 0; i < 3; i++)
+        if (k_order[i] == DosSound_Style())
+            now = i;
+    DosSound_SetStyle(k_order[(now + (dir < 0 ? 2 : 1)) % 3]);
     O()->sound_style = DosSound_Style();
     save();
 }
@@ -1133,6 +1192,7 @@ static void style_change(int32_t dir)
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = step(next, dir, GAMEPLAY_STYLES);
     GameplayStyle_Set(next, 1);
+    Options_StyleAgainstVsync();
 }
 
 static void viewer_apply(void)
@@ -1282,8 +1342,8 @@ static void loadpause_change(int32_t dir)
  * (launcher options, agent B; docs/RENDERING.md "DISPLAY OPTIONS") The SWOS United Launcher's look
  * options -- SWOS 2020's command-line flags -- in the game: the menus' opacity, the pixel filter,
  * the improved pitch palette ([video] in SWOS.ini, Platform_SetDisplayOptions:
- * at once), and the result display's and the scoreboard's settings, which are their mods'
- * ([mod.display2020], [mod.scoreboard]: OPTIONS -> MODS turns the mods on). All drawing only. */
+ * at once), and the HUD display's settings, which are its mod's ([mod.display2020]: OPTIONS ->
+ * MODS turns the mod on). All drawing only. */
 
 static void display_apply(void)
 {
@@ -1392,6 +1452,25 @@ static void clashkits_change(int32_t dir)
     save();
 }
 
+/* CROWD COLOURS ([graphics] crowd_colours, pitch.c): HOME KITS (ORIGINAL), each side's fans in its first kit
+ * as in both originals; KIT WORN, the same rule with the kit it plays in; KIT WORN, SHIRTS ONLY, that
+ * kit's shirt colours alone. Taken at the next match's pitch. */
+static void crowd_show(char *o, int32_t c)
+{
+    static const char *const k[] = { "HOME KITS (ORIGINAL)", "KIT WORN", "KIT WORN, SHIRTS ONLY" };
+    snprintf(o, (size_t)c, "%s", k[O()->crowd_kit_worn >= 0 && O()->crowd_kit_worn <= 2 ? O()->crowd_kit_worn : 0]);
+}
+static void crowd_change(int32_t dir)
+{
+    extern int32_t g_crowdKitWorn;
+    O()->crowd_kit_worn = step(O()->crowd_kit_worn, dir, 3);
+    g_crowdKitWorn = O()->crowd_kit_worn;
+    note(O()->crowd_kit_worn == 0 ? "THE FANS IN THEIR FIRST KIT, FROM THE NEXT MATCH"
+       : O()->crowd_kit_worn == 1 ? "THE FANS IN THE KIT WORN, FROM THE NEXT MATCH"
+                                  : "THE KIT WORN'S SHIRT COLOURS, FROM THE NEXT MATCH");
+    save();
+}
+
 static void pitchpal_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->improved_pitch_palette ? "IMPROVED" : "ORIGINAL"); }
 static void pitchpal_change(int32_t dir)
 {
@@ -1428,13 +1507,15 @@ static void mod_setting_change(const char *slug, const char *key, const char *fa
 }
 
 static const char *const k_bands[3] = { "smooth", "game", "off" };
-static const char *const k_corners[4] = { "top-left", "top-right", "bottom-left", "bottom-right" };
+static const char *const k_corners[5] = { "top-left", "top-right", "bottom-left", "bottom-right", "off" };
 static void reskits_show(char *o, int32_t c)  { mod_setting_show("display2020", "kits", "on", o, c); }
 static void reskits_change(int32_t d)         { mod_setting_change("display2020", "kits", "on", NULL, 0, d); }
 static void resband_show(char *o, int32_t c)  { mod_setting_show("display2020", "band", "smooth", o, c); }
 static void resband_change(int32_t d)         { mod_setting_change("display2020", "band", "smooth", k_bands, 3, d); }
-static void board_show(char *o, int32_t c)    { mod_setting_show("scoreboard", "corner", "top-left", o, c); }
-static void board_change(int32_t d)           { mod_setting_change("scoreboard", "corner", "top-left", k_corners, 4, d); }
+static void board_show(char *o, int32_t c)    { mod_setting_show("display2020", "scoreboard", "top-left", o, c); }
+static void board_change(int32_t d)           { mod_setting_change("display2020", "scoreboard", "top-left", k_corners, 5, d); }
+static void resstyle_show(char *o, int32_t c) { mod_setting_show("display2020", "style", "on", o, c); }
+static void resstyle_change(int32_t d)        { mod_setting_change("display2020", "style", "on", NULL, 0, d); }
 
 
 /* ===================================================================== RULES
@@ -1528,11 +1609,11 @@ _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a set
 static const Row k_displayRows[] = {
     { "MATCH GRAPHICS",     art_show,      art_change },
     { "PITCH PALETTE",      pitchpal_show, pitchpal_change },
-    { "KIT COLOURS",        kitcols_show,  kitcols_change },    /* (RULES' too: which kits clash) */
-    { "GK/REF CLASH KITS",  clashkits_show, clashkits_change },
+    { "CROWD COLOURS",      crowd_show,    crowd_change },      /* (KIT COLOURS is RULES': which kits clash) */
     { "SCOREBOARD",         board_show,    board_change },
-    { "RESULT BAND",        resband_show,  resband_change },
+    { "HUD BANDS",          resband_show,  resband_change },   /* (the scoreboard's, the result's, the statistics') */
     { "KITS ON THE RESULT", reskits_show,  reskits_change },
+    { "STYLE ON THE RESULT", resstyle_show, resstyle_change },
     { "MENU BUTTON LOOK",   look_show,     look_change },     /* (the buttons' shading; MENU BACKGROUND below) */
     { "MENU BUTTON ICONS",  icons_show,    icons_change },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
     { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off },
@@ -1549,7 +1630,8 @@ static const Row k_rulesRows[] = {
     { "POINTS FOR A WIN",        points_show,   points_change },
     { "SUBSTITUTES",             subs_show,     subs_change },
 #endif
-    { "KIT COLOURS",             kitcols_show,  kitcols_change },   /* (which kits clash: online, both players'; DISPLAY's too) */
+    { "KIT COLOURS",             kitcols_show,  kitcols_change },   /* (which kits clash: online, both players') */
+    { "GK/REF CLASH KITS",       clashkits_show, clashkits_change }, /* (DISPLAY's till 2026-12-04: the HUD display's rows) */
 #if SWOS_TWEAK_FIXES
     { "LEAGUE CRASH FIXES",      lfix_show,     lfix_change },
 #endif

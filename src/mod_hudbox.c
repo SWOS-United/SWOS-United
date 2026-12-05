@@ -75,6 +75,8 @@ void HudBox_Draw(HudBox *b, int32_t x, int32_t y, int32_t w, int32_t h, int32_t 
     b->cut = NULL;
     b->cutStride = 0;
     b->radius = 0;
+    b->checker = 0;
+    b->parity = 0;
     b->bg[0] = r;
     b->bg[1] = g;
     b->bg[2] = bl;
@@ -135,6 +137,11 @@ void HudBox_Present(HudBox *b)
                 p[2] = (uint8_t)((b->pal16[c] & 15) * 17);
             } else if (c != 0xFFFF) {
                 Platform_PaletteRgb(c, &p[0], &p[1], &p[2]);
+            } else if (b->mode == HUDBOX_CHECKER) {
+                if (((fx + fy) & 1) == b->parity)
+                    Platform_PaletteRgb(b->checker & 0xFF, &p[0], &p[1], &p[2]);
+                else
+                    p[0] = p[1] = p[2] = p[3] = 0;
             } else if (b->mode == HUDBOX_CLEAR) {
                 p[0] = p[1] = p[2] = p[3] = 0;
             } else if (b->mode == HUDBOX_SOLID) {

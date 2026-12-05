@@ -22,7 +22,8 @@
 # worldgen's after it: scripts/worldgen/seal.py) (the fingerprint in WORLD.ini says so). The
 # matchmaking server's team list is refreshed here too (assign_team_uuids.py --worlds).
 #
-# WORLD_VERSION=<version> (e.g. 4.1.2-u1: the Mod release it comes from, and the revision of it): the
+# WORLD_VERSION=<version> (e.g. 4.1.2-u1: the Mod release it comes from, and the revision of it) -- given
+# to world_import.py or worldgen/seal.py, which write it with the fingerprint (below): the
 # package's version, for people -- a "version" line in the zip's WORLD.ini, mod.json's version (the
 # MODS screen's "WORLD 2026-27 4.1.2-U1"; without it there the fingerprint) and a "Version:" line in
 # its .txt, written together so they always agree. The fingerprint stays what the game checks;
@@ -44,8 +45,19 @@ FP=$(sed -n 's/^fingerprint *= *//p' "$SRC/WORLD.ini")
 # credits say it, and the version starts with it.
 REL=${MOD_RELEASE:-$(sed -n 's/.*installed SWOS 96\/97 Mod \([0-9.]*\).*/\1/p' "$SRC/mod/SOURCE.txt" 2>/dev/null | head -1 || true)}
 [ -n "$REL" ] || { echo "make_world_package: which Mod release is this? (MOD_RELEASE=x.y.z)" >&2; exit 1; }
-VER="${WORLD_VERSION:-$REL-$(date +%Y%m%d)}"
-[ -n "${WORLD_VERSION:-}" ] || echo "make_world_package: version $VER (the Mod release and today; WORLD_VERSION=... for another)"
+# The version is made with the fingerprint -- world_import.py / worldgen/seal.py (world_version) put it
+# into WORLD.ini and into the build (World_DataVersion), so the update notice can name both -- and
+# taken from there. A WORLD.ini from before that has none: then as before (WORLD_VERSION, or the Mod
+# release and today), which the build does not know.
+INIVER=$(sed -n 's/^version *= *//p' "$SRC/WORLD.ini")
+if [ -n "$INIVER" ]; then
+    [ -z "${WORLD_VERSION:-}" ] || [ "$WORLD_VERSION" = "$INIVER" ] ||
+        { echo "make_world_package: WORLD_VERSION=$WORLD_VERSION, but WORLD.ini (and the build) say $INIVER -- give it to world_import.py / worldgen/seal.py instead" >&2; exit 1; }
+    VER="$INIVER"
+else
+    VER="${WORLD_VERSION:-$REL-$(date +%Y%m%d)}"
+    echo "make_world_package: version $VER -- WORLD.ini has none, so the build does not know it (rerun worldgen/seal.py or world_import.py)"
+fi
 case "$VER" in *[!A-Za-z0-9._+-]*) echo "make_world_package: WORLD_VERSION=$VER -- letters, digits and . _ + - only" >&2; exit 1 ;; esac
 [ "${#VER}" -le 23 ] || { echo "make_world_package: WORLD_VERSION=$VER -- 23 characters at most (src/mods.c)" >&2; exit 1; }
 NAME=$(sed -n 's/^name *= *//p' "$SRC/WORLD.ini")
@@ -54,6 +66,8 @@ DATA_C="$ROOT/src/world_data.c"
 [ "$TAG" = 2627 ] || DATA_C="$ROOT/src/world_data_$TAG.c"
 grep -q "\"$FP\"" "$DATA_C" ||
     { echo "make_world_package: WORLD.ini's data ($FP) is not ${DATA_C#$ROOT/}'s -- rerun world_import.py" >&2; exit 1; }
+[ -z "$INIVER" ] || grep -q "\"$INIVER\"" "$DATA_C" ||
+    { echo "make_world_package: WORLD.ini's version ($INIVER) is not ${DATA_C#$ROOT/}'s -- rerun worldgen/seal.py" >&2; exit 1; }
 
 mkdir -p "$ROOT/dist"
 python3 -I - "$SRC" "$OUT.tmp" "OpenSWOS-World-$TAG" "$TAG" "$FP" "$NAME" "$VER" <<'PY'

@@ -86,6 +86,10 @@ extern void DarkenRectangle(uint16_t sprIdx, uint16_t x, uint16_t y);
  * Draws darkened grid background using 16x16 tiles.
  * d1=x, d2=y, d3=width, d4=height
  * ================================================================ */
+#ifdef SWOS_SDL_BUILD
+static int s_gridByMod;     /* the last DrawGrid's rows were a mod's (its band), not the game's grid */
+#endif
+
 __attribute__((used, externally_visible))
 void DrawGrid(uint16_t x, uint16_t y, uint16_t width, uint16_t height)
 {
@@ -94,6 +98,16 @@ void DrawGrid(uint16_t x, uint16_t y, uint16_t width, uint16_t height)
     uint16_t origX = x;
     int16_t r, c;
     uint16_t cx, cy;
+#ifdef SWOS_SDL_BUILD
+    {   /* a mod's darkening in its place (mod_api.h gridDraw: the display2020 mod's smooth band) */
+        extern int32_t ModHooks_GridDraw(int16_t x, int16_t y, int16_t w, int16_t h);
+        extern int _menu_draw_x_offset;
+        if (ModHooks_GridDraw((int16_t)(x + _menu_draw_x_offset), (int16_t)y, (int16_t)width, (int16_t)height)) {
+            s_gridByMod = 1;
+            return;
+        }
+    }
+#endif
 
     cy = y;
     for (r = (int16_t)rows; r >= 0; r--)
@@ -229,6 +243,23 @@ void DrawStatistics(void)
     y += 18;
     DrawGrid(16, y, kRowW, 16);
 
+#ifdef SWOS_SDL_BUILD
+    /* With a mod's band in the grid's place (display2020's smooth band) the text goes onto the
+     * screen-pinned HUD layer, where the band is: drawn into the frame, it moved with the pitch's
+     * sub-pixel scroll and slid under the band's edges, which do not move. The game's own grid is
+     * in the frame and moves with its text, so that stays as it was. */
+    extern uint8_t *Platform_HudLayerBuffer(void);
+    extern void     Platform_HudLayerMark(int x, int y, int w, int h);
+    extern volatile uintptr_t _frontbufferBasePtr;
+    uint8_t *const statsHud = Platform_HudLayerBuffer();
+    const uintptr_t statsFrame = _frontbufferBasePtr;
+    if (s_gridByMod && statsHud) {
+        _frontbufferBasePtr = (uintptr_t)statsHud;
+        Platform_HudLayerMark(_menu_draw_x_offset + 16, kTitleGridY, kRowW, kRowY0 + 8 * 18 + 16 - kTitleGridY);
+    }
+    s_gridByMod = 0;
+#endif
+
     /* Determine team order: topInfo = team whose inGameTeamPtr matches topTeamInGame */
     topInfo = &_topTeamData;
     botInfo = &_bottomTeamData;
@@ -325,6 +356,9 @@ void DrawStatistics(void)
     writeStatsNumber((uint16_t)a5->sendingsOff, 80, y, color, charTable);
     writeStatsNumber((uint16_t)a6->sendingsOff, kColRight, y, color, charTable);
 
+#ifdef SWOS_SDL_BUILD
+    _frontbufferBasePtr = statsFrame;
+#endif
     _menu_draw_x_offset = saved_x_offset;
 }
 

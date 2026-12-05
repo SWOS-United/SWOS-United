@@ -5,6 +5,7 @@
     python3 -I scripts/worldgen/kits.py --map            # clubs -> their Wikidata item and articles
     python3 -I scripts/worldgen/kits.py --fetch          # the articles and the kit images (cached)
     python3 -I scripts/worldgen/kits.py --apply [--dry-run]   # the kits into teams/*.json
+    python3 -I scripts/worldgen/kits.py --hand [--dry-run]    # only kits_hand.json's kits
     python3 -I scripts/worldgen/seal.py                  # then: the Amiga files, the fingerprint
 
 Each club is found by name among its country's football clubs on Wikidata (one query a country;
@@ -14,6 +15,10 @@ read from its article in its COUNTRY'S Wikipedia (German clubs the German one, S
 ...), the English one when that has no kit. The guest clubs (no country in our data) are looked
 for in every country of their confederation. bin/data_json/worldgen/2627/kits_titles.json fixes a
 club by hand: {"club:<code>.<name>": "<lang>:<article title>"} (or "" for none).
+bin/data_json/worldgen/2627/kits_hand.json fixes a club's KITS by hand (Playa, 2026-12-04): team uuid ->
+{"home": {...}, "away": {...}}, each kit only the parts given -- "shirt" plain | sleeves | stripes | hoops,
+"basic", "stripes", "shorts", "socks" by their kit_variants.json names ("navy", "sky blue" ...). Applied
+last, over Wikipedia's (--apply), and alone with --hand.
 
 A kit: each part (body, arms, shorts, socks) the infobox colour, or -- where the infobox draws the
 part with a pattern image (Kit_body_barcelona2627h.png) -- the image composed over that colour, read
@@ -50,6 +55,7 @@ WORLD = os.path.join(REPO, 'bin', 'data_json', 'worlds', '2627')
 WORK = os.path.join(REPO, 'bin', 'data_json', 'worldgen', '2627')
 MAP = os.path.join(WORK, 'kits_map.json')
 TITLES = os.path.join(WORK, 'kits_titles.json')
+HAND = os.path.join(WORK, 'kits_hand.json')
 REPORT = os.path.join(WORK, 'kits_report.txt')
 NAMESPACE = uuid.UUID("af19cc5a-6529-537b-935b-407bd73b75fb")
 SPARQL = 'https://query.wikidata.org/sparql?format=json&query='
@@ -465,6 +471,70 @@ def write_kits(pal, h, home, away, counts):
     return dirty
 
 
+SHIRTS = {'plain': 0, 'sleeves': 1, 'stripes': 2, 'hoops': 3}
+
+
+def hand_bytes():
+    """kit_variants.json colour name -> colour byte (base | variant << 4)."""
+    kv = json.load(open(os.path.join(REPO, 'scripts', 'kit_variants', 'kit_variants.json'), encoding='utf-8'))
+    out = {b['name_en']: b['base'] for b in kv['base']}
+    out.update({v['name_en']: v['base'] | v['var'] << 4 for v in kv['variants']})
+    return out
+
+
+def apply_hand(h, entry, colours):
+    """A team header's kits as the hand file has them (its parts only). True when one changed."""
+    dirty = False
+    for side, key in (('primary_', 'home'), ('secondary_', 'away')):
+        kit = entry.get(key)
+        if not kit:
+            continue
+        want = {}
+        if 'shirt' in kit:
+            want['shirt_type'] = SHIRTS[kit['shirt']]
+        for part in ('basic', 'stripes', 'shorts', 'socks'):
+            if part in kit:
+                want[part + '_color'] = colours[kit[part]]
+        shirt = want.get('shirt_type', h[side + 'shirt_type'] & 15)
+        if shirt == 0 and 'basic_color' in want and 'stripes' not in kit:
+            want['stripes_color'] = want['basic_color']      # (a plain shirt: its stripes its body, as write_kits)
+        for n, v in want.items():
+            if n == 'shirt_type':
+                if h[side + n] != v:
+                    h[side + n] = v
+                    dirty = True
+                continue
+            var = n.replace('_color', '_variant')
+            if h[side + n] != v & 15 or h.get(side + var, 0) != v >> 4:
+                h[side + n] = v & 15
+                if v >> 4:
+                    h[side + var] = v >> 4
+                else:
+                    h.pop(side + var, None)
+                dirty = True
+    return dirty
+
+
+def do_hand(dry):
+    """--hand: only the hand file's kits, into teams/*.json."""
+    hand = {k: v for k, v in json.load(open(HAND, encoding='utf-8')).items() if not k.startswith('_')}
+    colours, changed, n = hand_bytes(), 0, 0
+    for f in sorted(glob.glob(os.path.join(WORLD, 'teams', '*.json'))):
+        d = json.load(open(f, encoding='utf-8'))
+        dirty = False
+        for t in d.get('teams', []):
+            e = hand.get(t.get('uuid'))
+            if e and apply_hand(t['team'], e, colours):
+                dirty = True
+                n += 1
+                print('  %-18s %s' % (t['team']['team_name'], os.path.basename(f)))
+        if dirty:
+            changed += 1
+            if not dry:
+                json.dump(d, open(f, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print('%s: %d teams in %d files changed (%d in the hand file)' % ('dry run' if dry else 'hand kits', n, changed, len(hand)))
+
+
 def do_nations(dry):
     """--nations: the 211 national teams' kits again, by the clubs' reading (the 50 colours, their
     shades, the away kit most unlike home) from the articles worldgen/nations.py reads them from
@@ -512,6 +582,9 @@ def do_apply(dry):
     arts = articles(m)
     lines, changed, counts = [], 0, collections.Counter()
     names = ('shirt_type', 'stripes_color', 'basic_color', 'shorts_color', 'socks_color')
+    hand = {k: v for k, v in json.load(open(HAND, encoding='utf-8')).items() if not k.startswith('_')} \
+        if os.path.exists(HAND) else {}
+    colours = hand_bytes()
     for f in sorted(glob.glob(os.path.join(WORLD, 'teams', '*.json'))):
         d = json.load(open(f, encoding='utf-8'))
         dirty = False
@@ -523,6 +596,9 @@ def do_apply(dry):
             counts['lang ' + a[0]] += 1
             h = t['team']
             dirty = write_kits(pal, h, home, away, counts) or dirty
+            if t['uuid'] in hand:
+                dirty = apply_hand(h, hand[t['uuid']], colours) or dirty
+                counts['hand kits'] += 1
             lines.append('%-16s %-14s %s:%s | home %s | away %s %s' % (
                 h['team_name'], os.path.basename(f)[:-5], a[0], m[t['uuid']]['titles'].get(a[0]),
                 describe(pal, home) if home else '-', describe(pal, away) if away else '-', how))
@@ -540,6 +616,7 @@ if __name__ == '__main__':
     ap.add_argument('--fetch', action='store_true')
     ap.add_argument('--apply', action='store_true')
     ap.add_argument('--nations', action='store_true', help="the national teams' kits again (the cache only)")
+    ap.add_argument('--hand', action='store_true', help="only the hand file's kits (kits_hand.json)")
     ap.add_argument('--dry-run', action='store_true')
     a = ap.parse_args()
     if a.map:
@@ -550,3 +627,5 @@ if __name__ == '__main__':
         do_apply(a.dry_run)
     if a.nations:
         do_nations(a.dry_run)
+    if a.hand:
+        do_hand(a.dry_run)

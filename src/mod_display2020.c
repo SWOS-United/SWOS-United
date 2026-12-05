@@ -1,10 +1,13 @@
 /*
- * mod_display2020.c -- SWOS 2020's result display, as a canonical mod (bin/mods/display2020;
- * Playaveli's for SWOS United, brought into OpenSWOS 2026-11-10 -- the owner's decision -- with its
- * slug and uuid, so SWOS United's copy is this one). SWOS 2020's --new-show-result and
- * --remove-darken-banner, as two settings (OPTIONS -> MODS -> SWOS 2020 RESULT DISPLAY, or
- * OPTIONS -> SETTINGS -> DISPLAY; SWOS.ini [mod.display2020]):
+ * mod_display2020.c -- SWOS 2020's HUD display, as a canonical mod (bin/mods/display2020; brought
+ * into OpenSWOS 2026-11-10 with Playaveli's slug and uuid; "SWOS 2020 HUD display" since 2026-12-04,
+ * when the scoreboard mod became its SCOREBOARD -- src/mod_scoreboard.c). SWOS 2020's
+ * --new-scoreboard, --new-show-result and --remove-darken-banner, as its settings (OPTIONS -> SETTINGS
+ * -> DISPLAY; SWOS.ini [mod.display2020]):
  *
+ *   scoreboard = top-left | top-right | bottom-left | bottom-right | off   (src/mod_scoreboard.c)
+ *   style = on | off     the game style, small under the result's score (style_drawn)
+ *   band: the scoreboard's box and the statistics' rows (gridDraw) as the result's band, below
  *   kits = on | off      SWOS 2020's --new-show-result (render.cpp showTeamIconsLarge): on the
  *                        result (half time, full time, a goal) each side's kit at twice the
  *                        scoreboard's size -- under the flags mod's flags, in the same place with
@@ -33,6 +36,7 @@
  */
 #include "team_colors.h"
 #include "mod_api.h"
+#include "mod_hudbox.h"
 
 #ifdef SWOS_SDL_BUILD
 
@@ -61,6 +65,16 @@ enum { BAND_SMOOTH, BAND_GAME, BAND_OFF };
 static int32_t s_test, s_testBand, s_testKits;     /* SWOS_DISPLAY2020_TEST (below) */
 
 static int32_t kits_on(void) { return ModApi_SettingInt(SLUG, "kits", 1); }
+static HudBox s_styleBox;              /* the game style on the result (style_drawn) */
+static int32_t style_on(void) { return ModApi_SettingInt(SLUG, "style", 1); }
+
+/* the scoreboard (src/mod_scoreboard.c: the scoreboard mod's until 2026-12-04) */
+extern int32_t Scoreboard2020_Sprite(const Sprite *sprite, const SpriteGraphics *gfx, int16_t *x, int16_t *y);
+extern void    Scoreboard2020_Drawn(int32_t band, int32_t checker, int32_t parity);
+extern void    Scoreboard2020_Kept(void);
+extern void    Scoreboard2020_Present(void);
+extern void    Scoreboard2020_Frame(void);
+extern void    Scoreboard2020_Init(void);
 
 static int32_t band_mode(void)
 {
@@ -82,6 +96,8 @@ static void frame_kept(void)
 {
     if (s_drawnMs)
         s_drawnMs = Platform_NowMs();
+    Scoreboard2020_Kept();
+    HudBox_Kept(&s_styleBox);
 }
 
 /* ---- the layer: RGBA, the picture's size, drawn over it ---- */
@@ -147,10 +163,13 @@ static void kit(int32_t x, int32_t y, const TeamGame *t, int32_t scale)
  * pixels there before the result's text; at the present the band is darkened wherever the text did
  * not draw, and the kits go over it. Two copies, one per frame buffer (the game draws into one
  * while the other is presented). */
+enum { kRects = 24 };
 typedef struct {
     uintptr_t fb;                   /* the frame buffer it was drawn into */
-    int32_t   y0, y1;               /* its rows, y1 exclusive; y1 <= y0: none */
-    uint8_t  *snap;                 /* the frame buffer's rows before the result's text */
+    int32_t   n;                    /* its boxes: the result's band (its rows, the whole width) and */
+    struct { int16_t x0, y0, x1, y1; } r[kRects];   /* the statistics' rows; x1, y1 exclusive */
+    int32_t   y0, y1;               /* the rows they cover, y1 exclusive; y1 <= y0: none */
+    uint8_t  *snap;                 /* the frame buffer's pixels there before the text */
 } Band;
 static Band s_band[2];
 
@@ -167,6 +186,7 @@ static Band *band_for(uintptr_t fb, int32_t take)
     i = s_band[0].fb && !s_band[1].fb ? 1 : (s_band[0].fb ? (s_band[0].y1 > s_band[1].y1 ? 1 : 0) : 0);
     s_band[i].fb = fb;
     s_band[i].y0 = s_band[i].y1 = 0;
+    s_band[i].n = 0;
     return &s_band[i];
 }
 
@@ -179,25 +199,34 @@ static int32_t is_grid(const Sprite *spr)
            spr == &_gridBottomRowExtraSprite;
 }
 
-/* A grid sprite: left out, its rows noted and copied as they are before the result's text. */
-static int32_t band_grid(int16_t y, int32_t h)
+/* A box of the band: noted, and the frame buffer there copied as it is before the text over it.
+ * The same box again (the statistics drawn again over a paused frame, the text on it already) is
+ * not copied again. 0: the game's own grid, then. */
+static int32_t band_box(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 {
     Band *b = band_for(_frontbufferBasePtr, 1);
-    int32_t y0, y1;
     if (!b->snap)
         b->snap = (uint8_t *)malloc((size_t)PITCH_VIEW_MAX_WIDTH * 288);
     if (!b->snap)
-        return 0;                                   /* the game's own band, then */
-    y0 = y - (wide_layout() ? 0 : 7);
-    y1 = y + h;
+        return 0;
+    if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
+    if (x1 > _screen_width) x1 = _screen_width;
     if (y1 > _screen_height) y1 = _screen_height;
-    if (y1 <= y0)
+    if (x1 <= x0 || y1 <= y0)
         return 1;
+    for (int32_t i = 0; i < b->n; i++)
+        if (b->r[i].x0 == x0 && b->r[i].y0 == y0 && b->r[i].x1 == x1 && b->r[i].y1 == y1)
+            return 1;
+    if (b->n == kRects)
+        return 0;
     for (int32_t r = y0; r < y1; r++)
-        memcpy(b->snap + (size_t)r * _screen_width,
-               (const uint8_t *)_frontbufferBasePtr + (size_t)r * FRONTBUFFER_ROW_STRIDE_BYTES,
-               (size_t)_screen_width);
+        memcpy(b->snap + (size_t)r * _screen_width + x0,
+               (const uint8_t *)_frontbufferBasePtr + (size_t)r * FRONTBUFFER_ROW_STRIDE_BYTES + x0,
+               (size_t)(x1 - x0));
+    b->r[b->n].x0 = (int16_t)x0; b->r[b->n].y0 = (int16_t)y0;
+    b->r[b->n].x1 = (int16_t)x1; b->r[b->n].y1 = (int16_t)y1;
+    b->n++;
     if (b->y1 <= b->y0) {
         b->y0 = y0;
         b->y1 = y1;
@@ -208,6 +237,12 @@ static int32_t band_grid(int16_t y, int32_t h)
     return 1;
 }
 
+/* A grid sprite of the result: left out, its rows -- the whole width -- the band's. */
+static int32_t band_grid(int16_t y, int32_t h)
+{
+    return band_box(0, y - (wide_layout() ? 0 : 7), _screen_width, y + h);
+}
+
 /* The band of the frame shown: black at half alpha (a colour halved) on every pixel the result's
  * text did not draw -- the frame buffer's, against the snapshot, and the HUD layer's (the text is
  * there with the sub-pixel scroll on). */
@@ -216,17 +251,19 @@ static int32_t draw_band(void)
     const uint8_t *fb8 = Platform_FrameShown();
     const uint8_t *hud = Platform_HudLayerBuffer();
     const Band *b = fresh() && fb8 ? band_for((uintptr_t)fb8, 0) : NULL;
-    if (!b || b->y1 <= b->y0)
+    if (!b || !b->n)
         return 0;
-    for (int32_t y = b->y0; y < b->y1 && y < s_layerH; y++) {
-        const uint8_t *now = fb8 + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
-        const uint8_t *was = b->snap + (size_t)y * _screen_width;
-        const uint8_t *h = hud ? hud + (size_t)y * _screen_width : NULL;
-        uint32_t *p = s_layer + (size_t)y * s_layerW;
-        for (int32_t x = 0; x < s_layerW; x++)
-            if (now[x] == was[x] && !(h && h[x]))
-                p[x] = 0x80000000u;
-    }
+    for (int32_t i = 0; i < b->n; i++)
+        for (int32_t y = b->r[i].y0; y < b->r[i].y1 && y < s_layerH; y++) {
+            const uint8_t *now = fb8 + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
+            const uint8_t *was = b->snap + (size_t)y * _screen_width;
+            const uint8_t *h = hud ? hud + (size_t)y * _screen_width : NULL;
+            uint32_t *p = s_layer + (size_t)y * s_layerW;
+            const int32_t x1 = b->r[i].x1 < s_layerW ? b->r[i].x1 : s_layerW;
+            for (int32_t x = b->r[i].x0; x < x1; x++)
+                if (now[x] == was[x] && !(h && h[x]))
+                    p[x] = 0x80000000u;
+        }
     s_testBand++;
     return 1;
 }
@@ -247,17 +284,70 @@ static int32_t draw_kits(void)
     return 1;
 }
 
+/* The game's grid (SPR_SQUARE_GRID, the statistics' tiles): its one colour and the (x + y) & 1 of
+ * its pixels -- the scoreboard's box with the band "game". */
+static void grid_checker(int32_t *index, int32_t *parity)
+{
+    extern uint8_t *_spriteGraphicsPtr;
+    const SpriteGraphics *g = _spriteGraphicsPtr ? ((SpriteGraphics **)_spriteGraphicsPtr)[1093] : NULL;
+    *index = 0;
+    *parity = 0;
+    const uint8_t *d = g ? (const uint8_t *)(uintptr_t)g->sprData : NULL;
+    for (int32_t y = 0; d && y < g->nlines && y < 2; y++)
+        for (int32_t x = 0; x < g->pixWidth && x < 2; x++)
+            if (d[(size_t)y * g->wquads * 16 + x]) {
+                *index = d[(size_t)y * g->wquads * 16 + x];
+                *parity = (x + y) & 1;
+                return;
+            }
+}
+
+/* The game style on the result (Redhair, 2026-12-04: every style runs at 60 now, so which one it is
+ * is no longer seen in how it moves): small, centred under the band's middle row. */
+static char   s_styleText[16];
+static int16_t s_gridBottom;            /* the result's grid sprites' last row this frame, 0 none */
+
+static void style_contents(void *ctx)
+{
+    (void)ctx;
+    ModApi_DrawText(0, 0, 2 /* kWhiteText2 */, s_styleText, 1);
+}
+
+static void style_drawn(void)
+{
+    extern int _gGameplayStyle;
+    static const char *const k[] = { "AMIGA", "PC DOS", "XBLA", "AMIGA 60", "MOON" };
+    ModResultBanner rb;
+    if (!style_on() || _replayState || !ModApi_InMatch() || ModApi_InReplay() || !ModApi_ResultBanner(&rb) ||
+        _gGameplayStyle < 0 || _gGameplayStyle >= (int)(sizeof k / sizeof k[0])) {
+        HudBox_Off(&s_styleBox);
+        return;
+    }
+    snprintf(s_styleText, sizeof s_styleText, "%s", k[_gGameplayStyle]);
+    const int32_t w = ModApi_TextWidth(s_styleText, 1), h = 7;
+    int32_t sw = 0, sh = 0;
+    ModApi_ScreenSize(&sw, &sh);
+    const int32_t bottom = s_gridBottom > 0 && s_gridBottom < sh ? s_gridBottom : sh;     /* (the band */
+    const int32_t y = bottom - h - 3;                                                       /*  can go on below) */
+    HudBox_Draw(&s_styleBox, (rb.left + rb.right - w) / 2, y, w, h, HUDBOX_CLEAR, 0, 0, 0, style_contents, NULL);
+}
+
 /* ---- the hooks ---- */
+static void frame_under_layer(void);
 
 static void sprites_begin(void)
 {
+    s_gridBottom = 0;
     Band *b = band_for(_frontbufferBasePtr, 1);
     b->y0 = b->y1 = 0;
+    b->n = 0;
     s_drawnMs = _playGame ? Platform_NowMs() : 0;
 }
 
 static int32_t sprite_draw(const Sprite *spr, const SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
+    if (Scoreboard2020_Sprite(spr, gfx, x, y))
+        return 1;
     if (!_playGame)
         return 0;
     if (spr == &_team1NameSprite || spr == &_team2NameSprite) {
@@ -267,6 +357,8 @@ static int32_t sprite_draw(const Sprite *spr, const SpriteGraphics *gfx, int16_t
     }
     if (gfx && is_grid(spr)) {
         const int32_t mode = band_mode();
+        if (*y + gfx->nlines > s_gridBottom)
+            s_gridBottom = (int16_t)(*y + gfx->nlines);
         if (mode == BAND_OFF)
             return 1;                               /* (no band: the result's text on the pitch) */
         if (mode == BAND_SMOOTH)
@@ -275,7 +367,37 @@ static int32_t sprite_draw(const Sprite *spr, const SpriteGraphics *gfx, int16_t
     return 0;
 }
 
+/* The statistics' rows (mod_api.h gridDraw), as the result's band: smooth, the game's, or none. */
+static int32_t grid_draw(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    const int32_t mode = band_mode();
+    if (!_playGame || mode == BAND_GAME)
+        return 0;
+    if (mode == BAND_OFF)
+        return 1;
+    s_drawnMs = Platform_NowMs();       /* (the statistics over a paused frame: drawn, so fresh) */
+    return band_box(x, y, x + w, y + h);
+}
+
+static void match_drawn(void)
+{
+    const int32_t mode = band_mode();
+    int32_t idx = 0, par = 0;
+    if (mode == BAND_GAME)
+        grid_checker(&idx, &par);
+    Scoreboard2020_Drawn(mode == BAND_GAME ? 1 : mode == BAND_OFF ? 2 : 0, idx, par);
+    style_drawn();
+}
+
 static void frame_under(void)
+{
+    frame_under_layer();
+    Scoreboard2020_Present();
+    if (ModApi_InMatch() && !ModApi_InReplay())
+        HudBox_Present(&s_styleBox);
+}
+
+static void frame_under_layer(void)
 {
     if (!_playGame || !layer_ready())
         return;
@@ -320,6 +442,7 @@ static void frame_under(void)
  * and kits off, were not. */
 static void match_frame(void)
 {
+    Scoreboard2020_Frame();
     if (!s_test || ModApi_MatchFrames() != 600)
         return;
     const int32_t wantBand = band_mode() == BAND_SMOOTH, wantKits = kits_on();
@@ -329,7 +452,26 @@ static void match_frame(void)
     exit(ok ? 0 : 1);
 }
 
-static void init(void) { s_test = getenv("SWOS_DISPLAY2020_TEST") != NULL; }
+static void init(void)
+{
+    s_test = getenv("SWOS_DISPLAY2020_TEST") != NULL;
+    Scoreboard2020_Init();
+    {   /* The scoreboard mod became this mod's SCOREBOARD (2026-12-04): once, from what was on --
+         * the old mod's corner, or none; with only the scoreboard on before, the result as the game
+         * has it (no kits, no style; the bands smooth: the scoreboard's box as it was). */
+        extern int32_t Mods_LegacyScoreboard(void);
+        const int32_t was = Mods_LegacyScoreboard();
+        if ((was & 4) && !ModApi_Setting(SLUG, "scoreboard", NULL)) {
+            ModApi_SetSetting(SLUG, "scoreboard", (was & 1) ? ModApi_Setting("scoreboard", "corner", "top-left") : "off");
+            if (!(was & 2)) {
+                ModApi_SetSetting(SLUG, "kits", "off");
+                ModApi_SetSetting(SLUG, "style", "off");
+            }
+            fprintf(stderr, "[display2020] scoreboard: %s (the scoreboard mod's, now this mod's)%s\n",
+                    ModApi_Setting(SLUG, "scoreboard", ""), (was & 2) ? "" : "; kits and style off (this mod was)");
+        }
+    }
+}
 
 const ModDef ModDef_display2020 = {
     .slug = SLUG,
@@ -337,6 +479,8 @@ const ModDef ModDef_display2020 = {
     .frameUnder = frame_under,      /* under the flags mod and the rest: the band is shading */
     .spritesBegin = sprites_begin,
     .spriteDraw = sprite_draw,
+    .gridDraw = grid_draw,
+    .matchDrawn = match_drawn,
     .frameKept = frame_kept,
     .matchFrame = match_frame,
 };
