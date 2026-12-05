@@ -558,13 +558,25 @@ static void logInMenu_OnDraw(void)
     set_text(LogInMenu_liveCast, s_liveCast ? "ON" : "OFF");
 }
 
+/* The log-in form's selection moved on to `ordinal`: what a confirmed field leads to. */
+static void login_select(int ordinal)
+{
+    extern uint8_t _currentMenu[];
+    ((Menu *)_currentMenu)->selectedEntry = entry_at(ordinal);
+}
+
 static void usernameInput_OnSelect(void)
 {
     InputText_SetSmall(1);
-    InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
+    const uint16_t cancelled =
+        InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
     InputText_SetSmall(0);
     name_small(s_username);
     login_save();
+    /* A name typed and confirmed: the password is next, so the selection goes there -- one
+     * more ENTER opens it, without stepping down to it first. */
+    if (!cancelled && s_username[0] && Account_Enabled())
+        login_select(LogInMenu_passwordInput);
 }
 
 /* SERVER: type "host" or "host:port". Saved on the way out, so it is typed once
@@ -595,9 +607,12 @@ static void passwordInput_OnSelect(void)
     }
     e->fg = (uintptr_t)s_password;
     InputText_SetRaw(1, s_showPassword ? 2 : 0);
-    InputText(login_cap(s_password, sizeof s_password), (uint8_t *)e);
+    const uint16_t cancelled = InputText(login_cap(s_password, sizeof s_password), (uint8_t *)e);
     InputText_SetRaw(0, 0);
     e->fg = (uintptr_t)password_text();
+    /* ...and a password confirmed: LOG IN is next, one more ENTER away */
+    if (!cancelled && s_password[0] && s_username[0])
+        login_select(LogInMenu_logInContinue);
 }
 
 static void showPassword_OnSelect(void)      { s_showPassword = !s_showPassword; }
