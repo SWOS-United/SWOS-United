@@ -63,6 +63,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 #include <SDL.h>                /* SDL_GetTicks, for a test knob */
 
@@ -341,6 +342,16 @@ static int32_t s_mmAuto;
 static int32_t s_mmAutoDone;
 
 static char s_username[33];
+static char s_usernameShown[33];       /* ... as MATCH MAKING shows it: in capitals, as the menus' text is */
+
+static const char *username_shown(void)
+{
+    size_t i;
+    for (i = 0; s_username[i] && i + 1 < sizeof s_usernameShown; i++)
+        s_usernameShown[i] = (char)toupper((unsigned char)s_username[i]);
+    s_usernameShown[i] = 0;
+    return s_usernameShown;
+}
 /* The row SWOS 2020 used for a password is the SERVER address here: our
  * matchmaker has no accounts (docs/NETPLAY.md 7 -- LOGIN: is a name and a blob,
  * and VerifyVersion is an empty TODO), so a password field would ask a player
@@ -836,7 +847,7 @@ static void matchMakingMenu_OnInit(void)
     for (row = 0; row < MatchMakingMenu_kGS_MaxRows2; row++)
         set_visible(MatchMakingMenu_users_00 + row, 0);
 
-    set_text(MatchMakingMenu_userName, s_username);
+    set_text(MatchMakingMenu_userName, username_shown());
     set_entry(MatchMakingMenu_menuExit, "EXIT", 1, kLightBrownWithRedFrame);
 }
 
@@ -903,7 +914,7 @@ static void matchMakingMenu_OnDraw(void)
      * Re-applied here, first, so the early return below cannot skip them. (A fork's own
      * MATCH MAKING lays them out itself.) */
     if (!FORK_HOOK(ownsMatchMaking)) {
-        set_text(MatchMakingMenu_userName, s_username);
+        set_text(MatchMakingMenu_userName, username_shown());
         set_entry(MatchMakingMenu_menuExit, "EXIT", 1, kLightBrownWithRedFrame);
         matchMaking_link_list();
     }
