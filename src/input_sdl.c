@@ -2158,6 +2158,13 @@ static void read_device_state(int d,
          * off centre must not add its direction to it. An analog left stick in a menu moves
          * the pointer instead (InputSDL_MenuPadAxes). */
         note_analog(d, pad, ax, ay);
+        /* ...and its directions are measured from where it rests too (as the pointer's are):
+         * from the middle, one resting at -9000 up read as up until it had been moved far
+         * enough to count as analog -- that is, turned round once. */
+        if (s_dev_rest_set[d]) {
+            ax = (Sint16)from_rest(ax, s_dev_rest[d][0]);
+            ay = (Sint16)from_rest(ay, s_dev_rest[d][1]);
+        }
         if (!(SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP) ||
               SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN) ||
               SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT) ||
