@@ -283,6 +283,9 @@ static int known(const char *id)
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#ifndef SWOS_OGXBOX_BUILD
+#include <unistd.h>             /* rmdir (an older version's mod folder: remove_tree) */
+#endif
 #include "mjson.h"
 #include "swos_io.h"
 
@@ -614,6 +617,9 @@ static int32_t retired_folder(const char *slug, int32_t *which)
 
 static void remove_tree(const char *path)
 {
+#ifdef SWOS_OGXBOX_BUILD
+    (void)path;                         /* (nxdk has no rmdir: left out by the scans instead) */
+#else
     struct stat st;
     if (stat(path, &st) != 0)
         return;
@@ -633,6 +639,7 @@ static void remove_tree(const char *path)
         rmdir(path);
     } else
         remove(path);
+#endif
 }
 
 /* The retired mods' folders beside the game, deleted (once: then they are gone). One that cannot be
