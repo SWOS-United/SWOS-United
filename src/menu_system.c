@@ -1251,6 +1251,14 @@ fg_text_common:
                                         int32_t mono);
         const int32_t field = MenuExtras_FieldFont(entry);
         if (field) {
+            uint8_t caps[128];
+            if (field == 3 && textPtr) {    /* ("field_caps": only what is shown -- a typed name too) */
+                size_t i;
+                for (i = 0; textPtr[i] && i + 1 < sizeof caps; i++)
+                    caps[i] = textPtr[i] >= 'a' && textPtr[i] <= 'z' ? (uint8_t)(textPtr[i] - 'a' + 'A') : textPtr[i];
+                caps[i] = 0;
+                textPtr = caps;
+            }
             FieldFont_DrawEntry(entry, textPtr, textColor ? textColor : 2, flags, field == 2);
             goto post_draw_callback;
         }

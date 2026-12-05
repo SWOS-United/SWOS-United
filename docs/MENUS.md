@@ -1043,6 +1043,8 @@ Two things a JSON menu may say that the packed format has no room for, for SWOS 
   (`include/field_font.h`; the multiplayer login's two fields, a password being more than
   capitals). The entry's text colour, the menu font's shadow, its alignment; a text wider than
   the box shows its end. `"field_mono"`: the same in fixed cells of 8 px (40 columns in 320).
+  `"field_caps"`: the field font in capitals -- only as it is shown, while it is typed too; the
+  text itself stays as it is (the login's USERNAME: the name small, as the server is sent it).
 - `icon_well` (an entry, 2026-11-27): `true` -- its icon in a square of its own at the box's
   left, inside the frame (the box's height less 2 each way: 18x18 in a 20-high box), each pixel
   the box's colour blended with the frame's light colour (its top / left edge) -- none at the top
