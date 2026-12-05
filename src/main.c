@@ -1956,7 +1956,7 @@ int main(int argc, char **argv)
     if (World_Current() != WORLD_9697) {
         /* Its data (OpenSWOS Setup installs its package: data_json/worlds/<tag>/WORLD.ini): none,
          * 96/97; another than this build's, played but said. */
-        char rel[64], path[1024], line[160], fp[40] = "";
+        char rel[64], path[1024], line[160], fp[40] = "", ver[32] = "";
         snprintf(rel, sizeof rel, "data_json/worlds/%s/WORLD.ini", World_Tag());
         FILE *f = fopen(swos_data_path(rel, path, (uint32_t)sizeof path), "rb");
         if (!f) {
@@ -1965,14 +1965,24 @@ int main(int argc, char **argv)
             AssetsCheck_SetWorld(1, World_Tag(), "", "");
             World_Set("9697");
         } else {
-            while (fgets(line, sizeof line, f))
-                if (sscanf(line, " fingerprint = %39s", fp) == 1)
-                    break;
+            /* (the fingerprint is what is checked; the versions -- WORLD.ini's "version", the build's
+             *  World_DataVersion: scripts/world_import.py world_version -- what the notice names) */
+            while (fgets(line, sizeof line, f)) {
+                sscanf(line, " fingerprint = %39s", fp);
+                sscanf(line, " version = %31s", ver);
+            }
             fclose(f);
             if (World_DataFingerprint()[0] && strcmp(fp, World_DataFingerprint()) != 0) {
-                fprintf(stderr, "[world] %s: its installed data is %s, this build's is %s -- install the package "
-                        "made for this version\n", World_Tag(), fp[0] ? fp : "unknown", World_DataFingerprint());
-                AssetsCheck_SetWorld(2, World_Tag(), fp, World_DataFingerprint());
+                char have[48], want[48];
+                if (ver[0])
+                    snprintf(have, sizeof have, "%s", ver);
+                else                    /* (a package from before its versions: 2026-11-26) */
+                    snprintf(have, sizeof have, "an older one");
+                snprintf(want, sizeof want, "%s", World_DataVersion()[0] ? World_DataVersion() : World_DataFingerprint());
+                fprintf(stderr, "[world] %s: its installed data is %s (version %s), this build's is %s (version %s) "
+                        "-- install the package made for this version\n", World_Tag(), fp[0] ? fp : "unknown",
+                        ver[0] ? ver : "none", World_DataFingerprint(), World_DataVersion()[0] ? World_DataVersion() : "none");
+                AssetsCheck_SetWorld(2, World_Tag(), have, want);
             }
         }
     }

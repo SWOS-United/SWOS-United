@@ -15,7 +15,9 @@ master data: what the package carries, the Amiga plays and the game checks (docs
 1b. data/ and teams/POOLPLYR.DAT: the foreign market's pool, from those files (world_import.py
    write_pool).
 2. the fingerprint of teams/ competitions/ data/ (world_import.py world_fingerprint) into WORLD.ini and
-   into the baked tables (src/world_data.c World_DataFingerprint), so a build and the package agree.
+   into the baked tables (src/world_data.c World_DataFingerprint), so a build and the package agree --
+   and, when it changes, a new version for people with it (world_import.py world_version: WORLD_VERSION,
+   else the Mod release and today) into both (World_DataVersion), which the package takes.
 Then rebuild the game and run scripts/make_world_package.sh (which refreshes the server's team list).
 A later world_import.py run writes teams/ from the Mod again: run nations.py, rebalance.py --apply and
 this again after one.
@@ -99,13 +101,30 @@ def main():
         sys.exit('seal: %s does not hold the fingerprint %s once -- rerun world_import.py first'
                  % (os.path.relpath(a.data_c, REPO), old))
     c2 = national_block(c, wi.WORLD)
+    ver = ''
     if new != old:
-        open(ini, 'w', newline='\n', encoding='utf-8').write(
-            re.sub(r'^(fingerprint *= *)\S+', r'\g<1>' + new, text, flags=re.M))
+        ver = wi.world_version()
+        text = re.sub(r'^(fingerprint *= *)\S+', r'\g<1>' + new, text, flags=re.M)
+        text = re.sub(r'^version *=.*\n?', '', text, flags=re.M)
+        if ver:
+            text = text.rstrip('\n') + '\nversion = %s\n' % ver
+        open(ini, 'w', newline='\n', encoding='utf-8').write(text)
         c2 = c2.replace('"%s"' % old, '"%s"' % new)
+        c2 = with_version(c2, ver)
     if c2 != c:
         open(a.data_c, 'w', newline='\n', encoding='utf-8').write(c2)
-    print('fingerprint %s -> %s (WORLD.ini, %s)' % (old, new, os.path.relpath(a.data_c, REPO)))
+    print('fingerprint %s -> %s%s (WORLD.ini, %s)' % (old, new, ', version ' + ver if ver else '',
+                                                     os.path.relpath(a.data_c, REPO)))
+
+
+def with_version(c, ver):
+    """world_data.c with its DataVersion function's case saying `ver` ("" none)."""
+    m = re.search(r'(const char \*WorldData(\w+)_DataVersion\(void\)\n\{\n    switch \(World_Current\(\)\) \{\n'
+                  r'#if SWOS_WORLDS\n)(.*?)(#endif\n)', c, re.S)
+    if not m:
+        sys.exit('seal: no WorldData*_DataVersion in the baked file -- rerun world_import.py first')
+    case = '    case WORLD_%s:\n        return "%s";\n' % (m.group(2), ver) if ver else '\n'
+    return c[:m.start(3)] + case + c[m.end(3):]
 
 
 # The national files, 80..85 (step 1c): the Amiga reads no JSON, so the world's national teams reach it

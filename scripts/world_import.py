@@ -1806,6 +1806,19 @@ const char *%(P)s_DataFingerprint(void)
     }
 }
 
+/* Its version, for people (WORLD.ini's "version", the package's: world_import.py world_version), ""
+ * for none: what the update notice names -- the fingerprint above is what is checked. */
+const char *%(P)s_DataVersion(void)
+{
+    switch (World_Current()) {
+#if SWOS_WORLDS
+%(ver_cases)s
+#endif
+    default:
+        return "";
+    }
+}
+
 /* Real squad numbers (a pack's 'squad_numbers', the Mod's benchnum.py): a career keeps every
  * player's own shirt number (teams.c, transfer_market.c). */
 int32_t %(P)s_SquadNumbers(void)
@@ -1948,7 +1961,8 @@ def squad_numbers():
 
 
 def world_data_c(tag, leagues, resized, groups, playoffs, pools, cups, cupd, news=(), splits=(), euro=None, conti=None,
-                 guests=(), proms=(), states=(), squad=False, fingerprint="", seconds=(), ko=None, supercups=()):
+                 guests=(), proms=(), states=(), squad=False, fingerprint="", seconds=(), ko=None, supercups=(),
+                 version=""):
     externs, strings, records, installs, new_countries = set(), [], [], [], []
     symbols = {}
 
@@ -2336,6 +2350,7 @@ def world_data_c(tag, leagues, resized, groups, playoffs, pools, cups, cupd, new
                            "conti_cases": conti_cases, "conti_cup_cases": conti_cup_cases, "prom_cases": prom_cases,
                            "squad_cases": "    case WORLD_%s:\n        return 1;" % tag if squad else "",
                            "fp_cases": '    case WORLD_%s:\n        return "%s";' % (tag, fingerprint) if fingerprint else "",
+                           "ver_cases": '    case WORLD_%s:\n        return "%s";' % (tag, version) if version else "",
                            "coef_cases": coef_cases,
                            "splits": "\n\n".join(split_tables), "split_cases": split_cases,
                            "countries": "\n".join(new_countries + lists), "region_cases": region_cases,
@@ -2776,6 +2791,31 @@ def write_pool():
           "(data/ and teams/POOLPLYR.DAT)" % (len(pool), len(counts), prices[0], prices[-1], cheap))
 
 
+def world_version():
+    """The data's version, for people: WORLD_VERSION, else the Mod release it comes from (MOD_RELEASE, or
+    world_from_mod.py's mod/SOURCE.txt) and today, e.g. 4.1.2-20261205; "" when neither is known. Made
+    with the fingerprint -- here and in worldgen/seal.py -- into WORLD.ini and the baked tables
+    (World_DataVersion), so the build knows the version of the package it needs and the update
+    notice can name both; scripts/make_world_package.sh takes it from WORLD.ini."""
+    ver = os.environ.get("WORLD_VERSION", "")
+    if not ver:
+        rel = os.environ.get("MOD_RELEASE", "")
+        try:
+            with open(os.path.join(WORLD, "mod", "SOURCE.txt"), encoding="utf-8", errors="replace") as f:
+                m = re.search(r"installed SWOS 96/97 Mod ([0-9.]+)", f.read())
+                rel = rel or (m.group(1).rstrip(".") if m else "")
+        except OSError:
+            pass
+        if not rel:
+            print("world_version: no Mod release (MOD_RELEASE=x.y.z or mod/SOURCE.txt) -- no version")
+            return ""
+        import datetime
+        ver = "%s-%s" % (rel, datetime.date.today().strftime("%Y%m%d"))
+    if not re.fullmatch(r"[A-Za-z0-9._+-]{1,23}", ver):
+        sys.exit("world_version: %r -- letters, digits and . _ + - only, 23 characters at most" % ver)
+    return ver
+
+
 def world_fingerprint():
     """The world's data as its package carries it -- teams/, competitions/, data/: the SHA-1 of
     every file's path and bytes, in path order, its first 16 hex digits. Baked into world_data.c
@@ -2961,18 +3001,20 @@ def main_classic(cfg):
                 print("removed", os.path.relpath(path, REPO), "(an earlier run's)")
     write_pool()
     fingerprint = world_fingerprint()
+    version = world_version()
     with open(os.path.join(WORLD, "WORLD.ini"), "w", newline="\n") as f:
         f.write("; A world's data for OpenSWOS -- written by scripts/world_import.py; the package\n"
                 "; (scripts/make_world_package.sh) carries it, OpenSWOS Setup installs it.\n"
-                "tag = %s\nname = %s\nfingerprint = %s\n" % (TAG, cfg["name"], fingerprint))
+                "tag = %s\nname = %s\nfingerprint = %s\n" % (TAG, cfg["name"], fingerprint)
+                + ("version = %s\n" % version if version else ""))
     global world_lists
     regions_seasons = world_lists_classic(news, numbers)
     world_lists = lambda _news: regions_seasons            # (world_data_c's lists: the world's alone)
     with open(DATA_C, "w") as f:
         f.write(world_data_c(TAG, leagues, resized, groups, playoffs, [], cups, None, news, splits,
                              None, None, (), (), (), squad_numbers(), fingerprint, (),
-                             europe_knockouts(picks)))
-    print("wrote %s (data %s)" % (os.path.relpath(DATA_C, REPO), fingerprint))
+                             europe_knockouts(picks), version=version))
+    print("wrote %s (data %s%s)" % (os.path.relpath(DATA_C, REPO), fingerprint, ", version " + version if version else ""))
     for what, n in sorted(counts.items()):
         print("  %-52s %d" % (what, n))
 
@@ -3085,17 +3127,19 @@ def main():
                 print("removed", os.path.relpath(path, REPO), "(an earlier run's)")
     write_pool()
     fingerprint = world_fingerprint()
+    version = world_version()
     with open(os.path.join(WORLD, "WORLD.ini"), "w", newline="\n") as f:
         f.write("; A world's data for OpenSWOS -- written by scripts/world_import.py; the package\n"
                 "; (scripts/make_world_package.sh) carries it, OpenSWOS Setup installs it.\n"
-                "tag = 2627\nname = World 2026-27\nfingerprint = %s\n" % fingerprint)
+                "tag = 2627\nname = World 2026-27\nfingerprint = %s\n" % fingerprint
+                + ("version = %s\n" % version if version else ""))
     with open(DATA_C, "w") as f:
         f.write(world_data_c("2627", leagues, resized,
                              groups,
                              playoffs, pools, cups, italian_cupd(picked, country, None), news, splits,
                              europe(picks), conti_spec(picks), guests, proms, states, squad_numbers(), fingerprint,
-                             seconds, supercups=supercups(picks)))
-    print("wrote %s (data %s)" % (os.path.relpath(DATA_C, REPO), fingerprint))
+                             seconds, supercups=supercups(picks), version=version))
+    print("wrote %s (data %s%s)" % (os.path.relpath(DATA_C, REPO), fingerprint, ", version " + version if version else ""))
     for what, n in sorted(counts.items()):
         print("  %-52s %d" % (what, n))
 
