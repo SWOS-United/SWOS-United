@@ -101,7 +101,7 @@
       "kind": "entry",
       "name": "usernameInput",
       "flat": true,
-      "font": "field",
+      "font": "field_caps",
       "coords": {
         "x": 103,
         "y": 40,
