@@ -1195,7 +1195,7 @@ void MatchViewEnter(void)
             s_viewXblaPinned = 1;
         }
         {
-#if defined(SWOS_OGXBOX_BUILD) || !defined(SWOS_NETPLAY)
+#ifndef SWOS_NETPLAY
             const int online = 0;                       /* (no netplay in this build) */
 #else
             extern int32_t NetplayLobby_IsOpen(void);
