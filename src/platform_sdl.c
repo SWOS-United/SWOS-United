@@ -3085,6 +3085,9 @@ static void touch_event(const SDL_Event *e)
 static void pump_events_any_thread(void)
 {
     SDL_Event ev;
+#ifdef SWOS_OGXBOX_BUILD
+    { extern void OgxKbd_Pump(void); OgxKbd_Pump(); }     /* a USB keyboard's reports as SDL events */
+#endif
     while (SDL_PollEvent(&ev)) {
         if ((ev.type == SDL_KEYDOWN && !ev.key.repeat) || ev.type == SDL_MOUSEBUTTONDOWN ||
             ev.type == SDL_CONTROLLERBUTTONDOWN || ev.type == SDL_JOYBUTTONDOWN || ev.type == SDL_FINGERDOWN)

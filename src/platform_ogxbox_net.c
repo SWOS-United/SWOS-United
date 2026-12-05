@@ -85,3 +85,43 @@ int gettimeofday(struct timeval *tv, void *tz)
 }
 
 #endif /* SWOS_OGXBOX_BUILD */
+
+#ifdef SWOS_OGXBOX_BUILD
+/* mbedTLS's entropy (MBEDTLS_ENTROPY_HARDWARE_ALT, Makefile.ogxbox): the Xbox has no random
+ * source of its own, so this one is timing jitter -- the CPU's cycle counter read round a short
+ * busy loop many times, its low bits being what varies (cache, bus and interrupt timing), mixed
+ * with the clock and the performance counter. mbedTLS hashes it all into its seed. */
+#include <stddef.h>
+int mbedtls_hardware_poll(void *data, unsigned char *output, size_t len, size_t *olen)
+{
+    LARGE_INTEGER pc;
+    (void)data;
+    QueryPerformanceCounter(&pc);
+    uint32_t acc = (uint32_t)pc.QuadPart ^ (uint32_t)time(NULL) * 2654435761u;
+    for (size_t i = 0; i < len; i++) {
+        uint8_t b = 0;
+        for (int bit = 0; bit < 8; bit++) {
+            uint64_t t0 = __rdtsc();
+            volatile uint32_t spin = acc;
+            for (int k = 0; k < 64 + (int)(acc & 31); k++)
+                spin = spin * 1103515245u + 12345u;
+            uint64_t t1 = __rdtsc();
+            acc = (acc << 5 | acc >> 27) ^ (uint32_t)(t1 - t0) ^ spin;
+            b = (uint8_t)(b << 1 | (((t1 - t0) ^ (t1 - t0) >> 3) & 1));
+        }
+        output[i] = b ^ (uint8_t)acc;
+    }
+    *olen = len;
+    return 0;
+}
+#endif
+
+#ifdef SWOS_OGXBOX_BUILD
+/* mbedTLS's milliseconds (MBEDTLS_PLATFORM_MS_TIME_ALT, include/ogxbox/ogx_mbedtls_config.h). */
+int64_t mbedtls_ms_time(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+#endif

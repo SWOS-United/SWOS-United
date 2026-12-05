@@ -23,6 +23,7 @@ XBE_TITLE  = SWOS\ United
 OUTPUT_DIR = bin-ogxbox
 GEN_XISO   = $(OUTPUT_DIR)/OpenSWOS.iso
 NXDK_SDL   = y
+NXDK_USB_ENABLE_HID = y     # (a USB keyboard: src/ogxbox_keyboard.c)
 
 SRCS := $(wildcard $(CURDIR)/src/*.c) $(wildcard $(CURDIR)/src/generated/*.c)
 # fork.mk's parts: LZMA (plain C) yes; the online API client and mbedTLS not
@@ -43,6 +44,15 @@ GGPO_SRCS := $(filter-out %/platform_windows.cpp, \
                             $(GGPO_DIR)/lib/ggpo/backends/*.cpp))
 ENET_SRCS := $(addprefix $(ENET_DIR)/,callbacks.c compress.c host.c list.c packet.c peer.c protocol.c unix.c)
 SRCS += $(GGPO_SRCS) $(CURDIR)/src/netplay_netem_install.cpp $(ENET_SRCS)
+
+# HTTPS (the account log-in MULTIPLAYER needs, the rankings): mbedTLS, as fork.mk builds it for
+# the SDL builds, on its POSIX side (-U_WIN32: its Windows side wants Winsock and BCrypt) over
+# lwIP. The Xbox has no OS entropy source: MBEDTLS_ENTROPY_HARDWARE_ALT, src/platform_ogxbox_net.c.
+MBEDTLS_DIR  := $(CURDIR)/third_party/mbedtls
+MBEDTLS_SRCS := $(wildcard $(MBEDTLS_DIR)/library/*.c)
+SRCS += $(MBEDTLS_SRCS)
+MBEDTLS_DEFS := -DMBEDTLS_NO_PLATFORM_ENTROPY -DMBEDTLS_ENTROPY_HARDWARE_ALT -DMBEDTLS_CHECK_RETURN= \
+                '-DMBEDTLS_USER_CONFIG_FILE="ogx_mbedtls_config.h"'
 
 # The API client's files fence their HTTPS parts themselves (the account state
 # United's menus read stays).
@@ -75,6 +85,7 @@ CFLAGS = -O2
 GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
           -DSWOS_TEST_RULES=1 -DSWOS_WORLDS=1 -DSWOS_ONLINE_CLIENT=0 \
           -DSWOS_NETPLAY=1 -I$(CURDIR)/third_party/ggpo-x/src/include \
+          -DSWOS_HTTPS=1 $(MBEDTLS_DEFS) \
           -O2 -std=gnu11 -fno-strict-aliasing \
           -Wall -Wno-unused-function -Wno-unused-variable \
           -Wno-unused-but-set-variable -Wno-attributes -Wno-multichar \
@@ -90,6 +101,7 @@ GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
           -I$(CURDIR)/third_party/swos-api/client/include \
           -I$(CURDIR)/third_party/lzma \
           -I$(CURDIR)/third_party/enet/include \
+          -I$(CURDIR)/third_party/mbedtls/include \
           $(EXTRA_CFLAGS)
 
 # (a map, to name the function at an address in SWOS.log's [ogxbox-crash] line)
@@ -97,7 +109,9 @@ LDFLAGS += -map:$(OUTPUT_DIR)/main.map
 
 include $(NXDK_DIR)/Makefile
 
-$(filter-out $(PBKIT_OGX:.c=.obj) $(ENET_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)
+$(filter-out $(PBKIT_OGX:.c=.obj) $(ENET_SRCS:.c=.obj) $(MBEDTLS_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)
+$(MBEDTLS_SRCS:.c=.obj): CFLAGS += -U_WIN32 -D__unix__=1 -O2 -w $(MBEDTLS_DEFS) -I$(CURDIR)/include/ogxbox \
+        -I$(MBEDTLS_DIR)/include -I$(MBEDTLS_DIR)/library
 
 # GGPO-X and our one C++ file: GGPO-X's POSIX layer (platform_linux.h -- types.h picks it on
 # __GNUC__, which clang defines) over lwIP. -w: third-party code, as the SDL Makefile builds it.

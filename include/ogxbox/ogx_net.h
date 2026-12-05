@@ -28,6 +28,11 @@
 #ifndef PATH_MAX
 #define PATH_MAX 260
 #endif
+#include <signal.h>
+#ifndef SIGPIPE
+#define SIGPIPE 13              /* (no such signal here: mbedTLS's signal(SIGPIPE, SIG_IGN) then just fails) */
+#endif
+typedef long           suseconds_t;
 typedef unsigned long  u_long;
 typedef unsigned short u_short;
 
@@ -53,6 +58,8 @@ static inline ssize_t sendmsg(int s, const struct msghdr *m, int f)             
 static inline int socket(int d, int t, int p)                                      { return lwip_socket(d, t, p); }
 static inline int select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *t) { return lwip_select(n, r, w, e, t); }
 static inline int poll(struct pollfd *f, nfds_t n, int t)                          { return lwip_poll(f, n, t); }
+static inline ssize_t read(int s, void *m, size_t n)                              { return lwip_read(s, m, n); }
+static inline ssize_t write(int s, const void *d, size_t n)                        { return lwip_write(s, d, n); }
 static inline int close(int s)                                                     { return lwip_close(s); }
 static inline int ioctl(int s, long c, void *a)                                    { return lwip_ioctl(s, c, a); }
 static inline int fcntl(int s, int c, ...)

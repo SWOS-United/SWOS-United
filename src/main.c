@@ -2095,6 +2095,8 @@ int main(int argc, char **argv)
             { SDL_INIT_EVENTS, "events" }, { SDL_INIT_VIDEO, "video" }, { SDL_INIT_AUDIO, "audio" },
             { SDL_INIT_JOYSTICK, "joystick" }, { SDL_INIT_GAMECONTROLLER, "gamecontroller" },
         };
+        /* a USB keyboard: its driver must be in before SDL's joystick init enumerates USB */
+        { extern void OgxKbd_Init(void); OgxKbd_Init(); }
         for (size_t i = 0; i < sizeof kSub / sizeof kSub[0]; i++) {
             fprintf(stderr, "[ogxbox] SDL_InitSubSystem(%s) ...\n", kSub[i].name);
             if (SDL_InitSubSystem(kSub[i].flag) != 0)
