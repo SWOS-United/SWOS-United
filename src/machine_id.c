@@ -3,12 +3,16 @@
  * password (src/online_menus.c): it goes into the key, so a SWOS.ini shared or copied to another
  * machine does not give the password away. Read each time, never stored, the same as long as the
  * machine is: Windows' MachineGuid (set when Windows is installed), Linux's machine-id, the Mac's
- * hardware UUID, the original Xbox's hard disk key (its own, burned in). 0 where there is none
- * (the Switch): no password is remembered there.
+ * hardware UUID, the original Xbox's hard disk key (its own, burned in). Where there is none
+ * (the Switch, a Linux without a machine-id), one is made once from the clock and kept beside
+ * SWOS.ini as login.key -- the fallback only, never where the hardware has one.
  */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+#include <time.h>
+#include <SDL.h>                /* SDL_GetPerformanceCounter: login.key's randomness */
 
 #if defined(SWOS_OGXBOX_BUILD)
 #include <xboxkrnl/xboxkrnl.h>
@@ -16,9 +20,9 @@
 #include <windows.h>
 #elif defined(__APPLE__)
 #include <unistd.h>
-#include <time.h>
 #endif
 
+#if !defined(SWOS_OGXBOX_BUILD)
 static void spread(const char *id, uint8_t secret[16])
 {
     uint64_t h = 0xcbf29ce484222325ull;
@@ -33,6 +37,47 @@ static void spread(const char *id, uint8_t secret[16])
     }
 }
 
+/* login.key beside SWOS.ini: read, or made and written the first time. 0: no SWOS.ini path, or
+ * the file cannot be written. */
+static int fallback_key(char *id, size_t cap)
+{
+    extern const char *g_arcadeIniPath;
+    char path[1024];
+    const char *slash, *bs;
+    FILE *f;
+    if (!g_arcadeIniPath || cap < 33)
+        return 0;
+    slash = strrchr(g_arcadeIniPath, '/');
+    bs = strrchr(g_arcadeIniPath, '\\');
+    if (bs && (!slash || bs > slash))
+        slash = bs;
+    snprintf(path, sizeof path, "%.*slogin.key", slash ? (int)(slash - g_arcadeIniPath + 1) : 0, g_arcadeIniPath);
+    if ((f = fopen(path, "rb")) != NULL) {
+        size_t got = fread(id, 1, 32, f);
+        fclose(f);
+        id[got] = 0;
+        if (got == 32)
+            return 1;
+    }
+    {   /* (the clock to the cycle, the time, where things are: unguessable enough for this) */
+        uint64_t seed = (uint64_t)SDL_GetPerformanceCounter() ^ ((uint64_t)time(NULL) << 20) ^
+                        (uint64_t)(uintptr_t)&seed ^ ((uint64_t)(uintptr_t)path << 32) ^ (uint64_t)clock();
+        for (int i = 0; i < 16; i++) {
+            uint64_t z = (seed += 0x9e3779b97f4a7c15ull ^ (uint64_t)SDL_GetPerformanceCounter());
+            z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+            z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+            snprintf(id + 2 * i, 3, "%02x", (unsigned)(uint8_t)(z ^ (z >> 31)));
+        }
+    }
+    if ((f = fopen(path, "wb")) == NULL)
+        return 0;
+    fwrite(id, 1, 32, f);
+    fclose(f);
+    return 1;
+}
+
+#endif
+
 int MachineId_Secret(uint8_t secret[16])
 {
 #if defined(SWOS_OGXBOX_BUILD)
@@ -44,28 +89,24 @@ int MachineId_Secret(uint8_t secret[16])
     DWORD n = sizeof id;
     if (RegGetValueA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Cryptography", "MachineGuid",
                      RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, NULL, id, &n) != ERROR_SUCCESS)
-        return 0;
+        id[0] = 0;
 # elif defined(__APPLE__)
     uuid_t u;
     const struct timespec wait = { 0, 0 };
-    if (gethostuuid(u, &wait) != 0)
-        return 0;
-    for (int i = 0; i < 16; i++)
-        snprintf(id + 2 * i, 3, "%02x", u[i]);
+    if (gethostuuid(u, &wait) == 0)
+        for (int i = 0; i < 16; i++)
+            snprintf(id + 2 * i, 3, "%02x", u[i]);
 # elif defined(__linux__) && !defined(__ANDROID__)
     FILE *f = fopen("/etc/machine-id", "rb");
     if (!f)
         f = fopen("/var/lib/dbus/machine-id", "rb");
-    if (!f)
-        return 0;
-    size_t got = fread(id, 1, sizeof id - 1, f);
-    fclose(f);
-    id[got] = 0;
-# else
-    (void)spread;
-    return 0;
+    if (f) {
+        size_t got = fread(id, 1, sizeof id - 1, f);
+        fclose(f);
+        id[got] = 0;
+    }
 # endif
-    if (strlen(id) < 8)
+    if (strlen(id) < 8 && !fallback_key(id, sizeof id))
         return 0;
     spread(id, secret);
     return 1;
