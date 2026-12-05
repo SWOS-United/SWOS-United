@@ -291,6 +291,7 @@ static Uint64        s_next_frame_perf;  /* high-res counter for 50 Hz pacing */
 static const int     s_catchup_frames = 1;
 static int           s_display_index = -1;    /* the display the window is on (check_display) */
 static int           s_display_hz;       /* monitor refresh, 0 = unknown. See the pacing note in Platform_VBlank. */
+int Platform_DisplayHz(void) { return s_display_hz; }   /* (the monitor's refresh, 0 unknown) */
 static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
                                                   * active game style (DOS 70 / Amiga 50) */
 /* `s_last_main_render_ms` is the SDL_GetTicks() value of the last

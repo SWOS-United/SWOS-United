@@ -710,7 +710,56 @@ static void scale_change(int32_t dir)
 }
 
 static void vsync_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->vsync)); }
-static void vsync_change(int32_t dir) { (void)dir; O()->vsync = !O()->vsync; later(); save(); }
+
+/* VSYNC against the gameplay style: with it on the game shows a frame a refresh, so a style faster
+ * than the monitor (PC DOS's 70 on 60 Hz) runs at the monitor's rate -- slower than it plays. The
+ * style's rate, and the monitor's; 0 when they agree or the monitor is not known. */
+static int32_t vsync_slows_style(int32_t *fps, int32_t *hz)
+{
+    extern int DosGameplay_TargetFps(void);
+    extern int Platform_DisplayHz(void);
+    *fps = DosGameplay_TargetFps();
+    *hz = Platform_DisplayHz();
+    return *hz > 0 && *fps > *hz;
+}
+
+static void vsync_change(int32_t dir)
+{
+    int32_t fps, hz;
+    (void)dir;
+    if (!O()->vsync && vsync_slows_style(&fps, &hz)) {
+        static const char *const kButtons[2] = { "KEEP IT OFF", "TURN IT ON" };
+        char text[320];
+        snprintf(text, sizeof text, "THIS GAMEPLAY STYLE PLAYS AT %d FRAMES A SECOND, BUT THIS MONITOR SHOWS %d. "
+                 "WITH VSYNC ON THE GAME RUNS AT %d: SLOWER THAN IT SHOULD.|TURN VSYNC ON ANYWAY?",
+                 (int)fps, (int)hz, (int)hz);
+        if (MenuDialog_Show("VSYNC", text, kButtons, 2, 0) != 1)
+            return;
+    }
+    O()->vsync = !O()->vsync;
+    later();
+    save();
+}
+
+/* A gameplay style chosen (OPTIONS' GAMEPLAY row, GAMEPLAY OPTIONS' STYLE): with VSYNC on and the
+ * style faster than the monitor, asked whether to turn VSYNC off -- from the next start, as VSYNC
+ * always is (the screen's restart question on the way out). */
+void Options_StyleAgainstVsync(void)
+{
+    int32_t fps, hz;
+    if (!O()->vsync || !vsync_slows_style(&fps, &hz))
+        return;
+    static const char *const kButtons[2] = { "TURN VSYNC OFF", "KEEP IT ON" };
+    char text[320];
+    snprintf(text, sizeof text, "VSYNC IS ON, BUT THIS GAMEPLAY STYLE PLAYS AT %d FRAMES A SECOND AND THIS "
+             "MONITOR SHOWS %d: THE GAME WOULD RUN AT %d, SLOWER THAN IT SHOULD.|TURN VSYNC OFF? "
+             "(FROM THE NEXT START)", (int)fps, (int)hz, (int)hz);
+    if (MenuDialog_Show("VSYNC", text, kButtons, 2, 0) != 0)
+        return;
+    O()->vsync = 0;
+    later();
+    save();
+}
 
 
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
@@ -1133,6 +1182,7 @@ static void style_change(int32_t dir)
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = step(next, dir, GAMEPLAY_STYLES);
     GameplayStyle_Set(next, 1);
+    Options_StyleAgainstVsync();
 }
 
 static void viewer_apply(void)
