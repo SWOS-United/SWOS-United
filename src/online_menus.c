@@ -552,9 +552,9 @@ static void login_save(void)
 /* The remembered password: always 22 bytes (the field's width; a password shorter than that
  * padded with zeros), XORed with a key made from the user name, kept as hex in SWOS.ini. Not
  * encryption -- the code is public -- but the key is not only the name, which anyone knows: a
- * random secret of this installation goes in too, in its own file beside SWOS.ini (login.key),
- * so the line in a shared SWOS.ini gives nothing away. A stored one that does not decode (another
- * name typed since, the key file gone) is dropped. */
+ * secret of this machine's hardware goes in too (login_secret), so the line in a shared SWOS.ini
+ * gives nothing away, nor a SWOS.ini copied to another machine. A stored one that does not decode
+ * (another name typed since, another machine) is dropped. */
 enum { kPasswordBytes = kLoginChars, kSecretBytes = 16 };
 
 static uint64_t mix64(uint64_t z)
@@ -564,61 +564,15 @@ static uint64_t mix64(uint64_t z)
     return z ^ (z >> 31);
 }
 
-/* This installation's secret: read from login.key, made (and written) the first time. 0: none,
- * and none could be made. */
-static int login_secret(uint8_t *secret, int create)
-{
-    extern const char *g_arcadeIniPath;
-    char path[1024], hex[2 * kSecretBytes + 2];
-    const char *slash;
-    FILE *f;
-    if (!g_arcadeIniPath)
-        return 0;
-    slash = strrchr(g_arcadeIniPath, '/');
-    {
-        const char *bs = strrchr(g_arcadeIniPath, '\\');
-        if (bs && (!slash || bs > slash))
-            slash = bs;
-    }
-    snprintf(path, sizeof path, "%.*slogin.key", slash ? (int)(slash - g_arcadeIniPath + 1) : 0, g_arcadeIniPath);
-    if ((f = fopen(path, "rb")) != NULL) {
-        size_t n = fread(hex, 1, 2 * kSecretBytes, f);
-        fclose(f);
-        hex[n] = 0;
-        if (n == 2 * kSecretBytes) {
-            for (int i = 0; i < kSecretBytes; i++) {
-                unsigned v;
-                if (sscanf(hex + 2 * i, "%2x", &v) != 1)
-                    return 0;
-                secret[i] = (uint8_t)v;
-            }
-            return 1;
-        }
-    }
-    if (!create)
-        return 0;
-    {   /* (the clock to the cycle, the time, where things are: unguessable enough for this) */
-        uint64_t seed = (uint64_t)SDL_GetPerformanceCounter() ^ ((uint64_t)time(NULL) << 20) ^
-                        (uint64_t)(uintptr_t)&seed ^ ((uint64_t)(uintptr_t)path << 32) ^ SDL_GetTicks();
-        for (int i = 0; i < kSecretBytes; i++) {
-            seed += 0x9e3779b97f4a7c15ull ^ (uint64_t)SDL_GetPerformanceCounter();
-            secret[i] = (uint8_t)mix64(seed);
-            snprintf(hex + 2 * i, 3, "%02x", secret[i]);
-        }
-    }
-    if ((f = fopen(path, "wb")) == NULL)
-        return 0;
-    fwrite(hex, 1, 2 * kSecretBytes, f);
-    fclose(f);
-    return 1;
-}
+/* This machine's own secret, from its hardware (src/machine_id.c); 0: none here. */
+extern int MachineId_Secret(uint8_t secret[16]);
 
-static int login_password_key(uint8_t *key, const char *name, int create)
+static int login_password_key(uint8_t *key, const char *name)
 {
     uint8_t secret[kSecretBytes];
     uint64_t h = 0xcbf29ce484222325ull;
     const char *salt = "SWOSU login: ";
-    if (!login_secret(secret, create))
+    if (!MachineId_Secret(secret))
         return 0;
     for (int i = 0; i < kSecretBytes; i++)
         h = (h ^ secret[i]) * 0x100000001b3ull;
@@ -638,7 +592,7 @@ static void login_password_store(char *hex, size_t cap, const char *name, const 
     hex[0] = 0;
     if (!name[0] || !len || len > kPasswordBytes || cap < 2 * kPasswordBytes + 1)
         return;                         /* (a longer one from before is not kept) */
-    if (!login_password_key(key, name, 1))
+    if (!login_password_key(key, name))
         return;
     for (int i = 0; i < kPasswordBytes; i++)
         snprintf(hex + 2 * i, 3, "%02x", (uint8_t)(((size_t)i < len ? (uint8_t)password[i] : 0) ^ key[i]));
@@ -650,7 +604,7 @@ static int login_password_read(char *out, size_t cap, const char *name, const ch
     int len = -1;
     if (!name[0] || strlen(hex) != 2 * kPasswordBytes || cap < kPasswordBytes + 1)
         return 0;
-    if (!login_password_key(key, name, 0))
+    if (!login_password_key(key, name))
         return 0;
     for (int i = 0; i < kPasswordBytes; i++) {
         unsigned v;
