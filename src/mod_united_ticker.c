@@ -232,6 +232,8 @@ static int32_t     s_texW, s_texH, s_texItem = -1;
 static uint32_t    s_start, s_seenAt;
 static float       s_off;              /* how far the line has come, in the picture's pixels */
 static float       s_step;             /* ... a frame shown (0: to be chosen, at the item's first) */
+static int32_t     s_every = 1;        /* ... every this many frames (a window not bigger than the picture) */
+static int32_t     s_frames;           /* the frames since the last step */
 static uint32_t    s_frameAt;          /* the last frame shown */
 static float       s_frameMs = 20.0f;  /* the frames' time apart, averaged */
 static int32_t     s_bx, s_by, s_bw, s_bh;
@@ -315,11 +317,19 @@ static void ticker_frame_drawn(void)
             s_frameMs += ((float)gap - s_frameMs) * 0.05f;
         s_frameAt = now;
         if (s_step <= 0.0f) {
-            int32_t n = (int32_t)((float)px_per_sec() * scale * s_frameMs / 1000.0f + 0.5f);
+            /* One window pixel or more each frame -- or, where one each frame is too fast (a window
+             * the picture's size: the Xbox's, where it went three times its pace), one every few
+             * frames: the same steps over and over either way. */
+            const float perFrame = (float)px_per_sec() * scale * s_frameMs / 1000.0f;
+            const int32_t n = perFrame >= 1.0f ? (int32_t)(perFrame + 0.5f) : 1;
+            s_every = perFrame >= 1.0f || perFrame <= 0.0f ? 1 : (int32_t)(1.0f / perFrame + 0.5f);
             s_step = (float)(n < 1 ? 1 : n) / scale;
+            s_frames = 0;
         }
-        if (gap < 100)                      /* (come back to after another screen: from where it was) */
+        if (gap < 100 && ++s_frames >= s_every) {   /* (come back to after another screen: from where it was) */
             s_off += s_step;
+            s_frames = 0;
+        }
     }
     const float offset = s_off;
     const float boxL = (float)(s_bx + _menu_draw_x_offset), boxR = boxL + (float)s_bw;
