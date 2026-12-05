@@ -12,7 +12,7 @@
 #
 #  The game is a flavour of the SDL build, like the Switch: SDL's software
 #  renderer draws at the picture's size, the NV2A scales it to the TV through
-#  pbkit (src/ogxbox_present.c); no netplay (yet).
+#  pbkit (src/ogxbox_present.c); netplay over nxdk's lwIP.
 #  NOTE: nxdk's target is i386-pc-win32, so _WIN32 is defined -- every
 #  Windows-only path in src/ has to be fenced off with SWOS_OGXBOX_BUILD.
 # ============================================================================
@@ -31,6 +31,19 @@ SRCS := $(wildcard $(CURDIR)/src/*.c) $(wildcard $(CURDIR)/src/generated/*.c)
 # are needed (its callers are fenced by SWOS_HTTPS).
 LZMA_SRCS := $(wildcard $(CURDIR)/third_party/lzma/*.c)
 SRCS += $(LZMA_SRCS)
+# Netplay (MULTIPLAYER): GGPO-X rollback + ENet for the matchmaker, as in the SDL Makefile, over
+# nxdk's lwIP (include/ogxbox/ogx_net.h maps the POSIX socket names; src/platform_ogxbox_net.c
+# starts the network). GGPO-X is C++: nxdk's libc++ (NXDK_CXX).
+NXDK_CXX  = y
+GGPO_DIR := $(CURDIR)/third_party/ggpo-x/src
+ENET_DIR := $(CURDIR)/third_party/enet
+GGPO_SRCS := $(filter-out %/platform_windows.cpp, \
+                 $(wildcard $(GGPO_DIR)/lib/ggpo/*.cpp \
+                            $(GGPO_DIR)/lib/ggpo/network/*.cpp \
+                            $(GGPO_DIR)/lib/ggpo/backends/*.cpp))
+ENET_SRCS := $(addprefix $(ENET_DIR)/,callbacks.c compress.c host.c list.c packet.c peer.c protocol.c unix.c)
+SRCS += $(GGPO_SRCS) $(CURDIR)/src/netplay_netem_install.cpp $(ENET_SRCS)
+
 # The API client's files fence their HTTPS parts themselves (the account state
 # United's menus read stays).
 SRCS += $(wildcard $(CURDIR)/third_party/swos-api/client/src/*.c)
@@ -61,6 +74,7 @@ DATA_FLAGS := -DCOMPETITION_DATA_C=1 -DTACTICS_DATA_C=1 -DFIXTURE_DATA_C=1 \
 CFLAGS = -O2
 GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
           -DSWOS_TEST_RULES=1 -DSWOS_WORLDS=1 -DSWOS_ONLINE_CLIENT=0 \
+          -DSWOS_NETPLAY=1 -I$(CURDIR)/third_party/ggpo-x/src/include \
           -O2 -std=gnu11 -fno-strict-aliasing \
           -Wall -Wno-unused-function -Wno-unused-variable \
           -Wno-unused-but-set-variable -Wno-attributes -Wno-multichar \
@@ -75,6 +89,7 @@ GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
           -I$(CURDIR)/src -I$(CURDIR)/include \
           -I$(CURDIR)/third_party/swos-api/client/include \
           -I$(CURDIR)/third_party/lzma \
+          -I$(CURDIR)/third_party/enet/include \
           $(EXTRA_CFLAGS)
 
 # (a map, to name the function at an address in SWOS.log's [ogxbox-crash] line)
@@ -82,7 +97,22 @@ LDFLAGS += -map:$(OUTPUT_DIR)/main.map
 
 include $(NXDK_DIR)/Makefile
 
-$(filter-out $(PBKIT_OGX:.c=.obj),$(SRCS:.c=.obj)): CFLAGS += $(GAME_CFLAGS)
+$(filter-out $(PBKIT_OGX:.c=.obj) $(ENET_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)
+
+# GGPO-X and our one C++ file: GGPO-X's POSIX layer (platform_linux.h -- types.h picks it on
+# __GNUC__, which clang defines) over lwIP. -w: third-party code, as the SDL Makefile builds it.
+# (GGPO-X's own dirs first: it has a poll.h of its own, include/ogxbox has the POSIX one)
+NET_CXXFLAGS := -O2 -std=gnu++17 -w -D__GNUC__=4 -DGGPO_SEND_FRAME_ADVANTAGE=0 -DSWOS_OGXBOX_BUILD=1 -DSWOS_SDL_BUILD=1 -DSWOS_NETPLAY=1 \
+                -I$(GGPO_DIR)/include -I$(GGPO_DIR)/lib/ggpo \
+                -I$(GGPO_DIR)/lib/ggpo/network -I$(GGPO_DIR)/lib/ggpo/backends \
+                -I$(CURDIR)/include/ogxbox -I$(CURDIR)/include
+$(GGPO_SRCS:.cpp=.obj) $(CURDIR)/src/netplay_netem_install.obj: CXXFLAGS += $(NET_CXXFLAGS)
+$(filter-out %/p2p.obj,$(GGPO_SRCS:.cpp=.obj)) $(CURDIR)/src/netplay_netem_install.obj: CXXFLAGS += -include $(CURDIR)/include/ogxbox/ogx_ggpo_prefix.h
+$(GGPO_DIR)/lib/ggpo/backends/p2p.obj: CXXFLAGS += -include $(CURDIR)/include/ogxbox/ogx_ggpo_nothrow.h
+
+# ENet's unix.c (and enet.h, include/ogxbox/enet/enet.h) as on a Unix: see that header.
+$(ENET_SRCS:.c=.obj): CFLAGS += -U_WIN32 -O2 -w -I$(CURDIR)/include/ogxbox -I$(ENET_DIR)/include \
+        -DHAS_SOCKLEN_T=1 -DHAS_POLL=1 -DHAS_FCNTL=1 -DHAS_INET_PTON=1 -DHAS_INET_NTOP=1
 $(PBKIT_OGX:.c=.obj): CFLAGS += -I$(NXDK_DIR)/lib/pbkit
 
 # The LZMA SDK treats _WIN32 as desktop Windows (Unicode file API, SSE checks

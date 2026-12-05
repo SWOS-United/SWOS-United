@@ -26,8 +26,14 @@ struct stat {
     time_t   st_mtime;
 };
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 int ogx_stat(const char *path, struct stat *st);
 int ogx_mkdir(const char *path, ...);
+#ifdef __cplusplus
+}
+#endif
 #define stat(p, s) ogx_stat((p), (s))
 #define lstat(p, s) ogx_stat((p), (s))
 #define mkdir ogx_mkdir

@@ -2087,6 +2087,10 @@ int main(int argc, char **argv)
         extern int Ogx_SetVideoMode(int want);
         { extern void Ogx_LogMemory(const char *when); Ogx_LogMemory("before the video mode"); }
         fprintf(stderr, "[ogxbox] video mode: %s\n", Ogx_SetVideoMode(opts.ogx_resolution) ? "ok" : "FAILED");
+#ifdef SWOS_NETPLAY
+        /* the network for MULTIPLAYER: on a thread of its own (DHCP takes seconds) */
+        { extern void OgxNet_Start(void); OgxNet_Start(); }
+#endif
         static const struct { Uint32 flag; const char *name; } kSub[] = {
             { SDL_INIT_EVENTS, "events" }, { SDL_INIT_VIDEO, "video" }, { SDL_INIT_AUDIO, "audio" },
             { SDL_INIT_JOYSTICK, "joystick" }, { SDL_INIT_GAMECONTROLLER, "gamecontroller" },

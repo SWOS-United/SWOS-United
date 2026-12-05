@@ -622,6 +622,16 @@ static void send_local_addresses(void)
         }
     }
 #endif
+#ifdef SWOS_OGXBOX_BUILD
+    {
+        /* the Xbox: no getifaddrs, but lwIP has just the one interface (src/platform_ogxbox_net.c) */
+        uint32_t hostBE = OgxNet_LocalIp4();
+        if (hostBE) {
+            snprintf(msg, sizeof msg, "%lu:%u", (unsigned long)hostBE, (unsigned)port);
+            used = strlen(msg);
+        }
+    }
+#endif
 
     if (!used) {
         /* Loopback in the same numeric form: 127.0.0.1 big-endian = 16777343. */
