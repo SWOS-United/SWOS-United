@@ -229,7 +229,6 @@ static void load(void)
  * The menu frame keeps the box painted back (the line is not in the frame). */
 static GfxTexture *s_tex;
 static int32_t     s_texW, s_texH, s_texItem = -1;
-static int32_t     s_texFaded;         /* the item's picture made with the palette faded: made again */
 static uint32_t    s_start, s_seenAt;
 static float       s_off;              /* how far the line has come, in the picture's pixels */
 static float       s_step;             /* ... a frame shown (0: to be chosen, at the item's first) */
@@ -274,12 +273,19 @@ static void ticker_menu_drawn(void)
         s_off = 0.0f;
         s_step = 0.0f;
     }
-    /* (Its colours are the palette's as it is: made while the menu fades in or out -- the palette
-     *  dark, black at its start -- a line stayed black to its end. Made again when the fade is
-     *  done, where it is; the fade itself is the drawing's tint.) */
-    extern int g_fadeLevel;
+    /* The line's picture takes the palette's colours as they are when it is made -- made while the
+     * menu fades in, it kept the faded ones (black text, till the next item). Made again when the
+     * menu's colours change (a fade, the PC look's), the line where it is. */
+    static uint32_t palSeen;
+    uint32_t pal = 2166136261u;
+    for (int i = 0; i < 16; i++) {
+        uint8_t r, g, b;
+        ModApi_PaletteColour((uint8_t)i, &r, &g, &b);
+        pal = (pal ^ ((uint32_t)r << 16 | (uint32_t)g << 8 | b)) * 16777619u;
+    }
     const int32_t newItem = s_texItem != s_item;
-    if (newItem || (s_texFaded && g_fadeLevel >= 0x80)) {
+    if (newItem || pal != palSeen) {
+        palSeen = pal;
         int32_t w = 0, h = 0;
         if (ModApi_TextImage(s_text[s_item], 1, 2, rgba, (int32_t)sizeof rgba, &w, &h)) {
             if (!s_tex || w != s_texW || h != s_texH) {
@@ -292,7 +298,6 @@ static void ticker_menu_drawn(void)
             s_texW = w;
             s_texH = h;
         }
-        s_texFaded = g_fadeLevel < 0x80;
         s_texItem = s_item;
         if (newItem) {
             s_start = now;
