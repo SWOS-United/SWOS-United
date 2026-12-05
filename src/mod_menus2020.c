@@ -833,9 +833,14 @@ GAME_BUTTON(continueContest, StartContest)
 GAME_BUTTON(saveContest, SaveContest)
 GAME_BUTTON(loadContest, LoadOldCompetitionMenu)
 GAME_BUTTON(credits, CreditsMenuSelected)
-GAME_BUTTON(classicCareer, CareerSeasons_Classic)     /* (src/career_seasons.c) */
-GAME_BUTTON(worldCareer, CareerSeasons_World)
 #undef GAME_BUTTON
+/* The careers (src/career_seasons.c) can come back without a screen of their own -- World 2026-27's
+ * data missing, its dialog closed: the main menu unpacked again behind the dialog, CONTINUE and SAVE
+ * shown as packed (CONTINUE's text empty) and nothing ran CommonMenuExit to put them right. */
+#define CAREER_BUTTON(name, fn) static void name(void) { fn(); CommonMenuExit(); main_refresh(); }
+CAREER_BUTTON(classicCareer, CareerSeasons_Classic)
+CAREER_BUTTON(worldCareer, CareerSeasons_World)
+#undef CAREER_BUTTON
 
 /* ======================================================================================
  * REPLAYS (swos-2020 replaysMain.mnu; replays/replaysMenu.cpp): SWOS GALORE (the galore2020 mod's,
