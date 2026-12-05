@@ -2312,6 +2312,22 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
                      (ModApi_InMenus() || Platform_NowMs() - s_tcStamp < 100);
     const int fadeA = keyed ? s_fadeA : 255;    /* (the fade as the menu's alpha over the backdrop) */
     const int tcFade = fadeA < 255 ? 0x80 : g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    if (!tcOn && !keyed && !under && fadeA >= 255) {
+        /* Nothing but the palette (a match, most menus): one table look-up a pixel, the
+         * same colours the loop below makes -- it costs a branch or four a pixel, which
+         * on the original Xbox's 733 MHz CPU was a good part of a frame. */
+        uint32_t lut[256];
+        for (int i = 0; i < 256; i++)
+            lut[i] = 0xFF000000u | ((uint32_t)s_palette[i].r << 16) | ((uint32_t)s_palette[i].g << 8) |
+                     (uint32_t)s_palette[i].b;
+        for (int y = 0; y < _screen_height; ++y) {
+            const uint8_t *line = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
+            uint32_t      *out  = dst + (size_t)y * dst_pitch_pixels;
+            for (int x = 0; x < _screen_width; ++x)
+                out[x] = lut[line[x]];
+        }
+        return;
+    }
     for (int y = 0; y < _screen_height; ++y) {
         const uint8_t *line = fb + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES;
         const uint8_t *uline = under ? under + (size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES : NULL;
