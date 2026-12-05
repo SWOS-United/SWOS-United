@@ -226,6 +226,41 @@ const char *swos_ini_path(void)
 #define SWOS_MKDIR(p) mkdir((p), 0777)
 #endif
 
+#if !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_ANDROID_BUILD) && \
+    !defined(SWOS_IOS_BUILD) && (defined(_WIN32) || defined(__CYGWIN__) || defined(__APPLE__))
+#include <sys/stat.h>
+/* The player's folder by its old name (PROJECT_USER_DIR_OLD, beside the new one): moved to the
+ * new name once, when only the old one is there -- the saves, SWOS.ini, the mods and the assets
+ * all in it. If it cannot be moved (a file in it held open), the old one stays the folder, so
+ * nothing the player has goes missing; the next start tries again. */
+static void user_dir_moved(char *user, size_t cap)
+{
+#ifdef PROJECT_USER_DIR_OLD
+    const size_t n = strlen(user), nn = sizeof PROJECT_USER_DIR - 1;
+    if (n < nn || strcmp(user + n - nn, PROJECT_USER_DIR) != 0)
+        return;
+    char old[512];
+    snprintf(old, sizeof old, "%.*s" PROJECT_USER_DIR_OLD, (int)(n - nn), user);
+    struct stat st;
+    if (stat(old, &st) != 0 || !S_ISDIR(st.st_mode))
+        return;                                 /* (no old folder: nothing to move) */
+    if (stat(user, &st) == 0) {
+        fprintf(stderr, "[settings] %s and %s both there: using %s\n", old, user, user);
+        return;
+    }
+    if (rename(old, user) == 0) {
+        fprintf(stderr, "[settings] the player's folder moved: %s -> %s\n", old, user);
+        return;
+    }
+    fprintf(stderr, "[settings] cannot move %s to %s (%s): staying with the old folder\n",
+            old, user, strerror(errno));
+    snprintf(user, cap, "%s", old);
+#else
+    (void)user; (void)cap;
+#endif
+}
+#endif
+
 /* mkdir -p: create every missing component of `path`. Returns 0 if the leaf
  * exists afterwards, -1 otherwise. Intermediate mkdirs on components that
  * already exist fail harmlessly and are ignored.
@@ -291,7 +326,11 @@ void swos_save_dir_init(void)
      * The mount is flat and small, so unlike the desktops there is no separate
      * user/ and user/save split: SWOS.ini and the .CAR files share it. */
     {
+#ifdef PROJECT_USER_DIR_OLD
+        char *pref = SDL_GetPrefPath(NULL, PROJECT_USER_DIR_OLD);   /* (the saves are tied to it) */
+#else
         char *pref = SDL_GetPrefPath(NULL, PROJECT_USER_DIR);
+#endif
         if (pref && *pref) {
             size_t n = strlen(pref);
             /* SDL returns a trailing separator; the rest of this file composes
@@ -350,6 +389,7 @@ void swos_save_dir_init(void)
     snprintf(user, sizeof user, "%s/Documents/" PROJECT_USER_DIR, profile);
     for (char *p = user; *p; p++)
         if (*p == '\\') *p = '/';
+    user_dir_moved(user, sizeof user);
 # elif defined(__APPLE__)
     /* ~/Library/Application Support/SWOS, but NOT via $HOME alone.
      *
@@ -366,6 +406,7 @@ void swos_save_dir_init(void)
     const char *home = getenv("HOME");
     if (home && *home) {
         snprintf(user, sizeof user, "%s/Library/Application Support/" PROJECT_USER_DIR, home);
+        user_dir_moved(user, sizeof user);
     } else {
         char *pref = SDL_GetPrefPath(NULL, PROJECT_USER_DIR);
         if (!pref || !*pref) {
