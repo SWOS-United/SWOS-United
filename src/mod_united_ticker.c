@@ -240,12 +240,8 @@ static int32_t     s_bx, s_by, s_bw, s_bh;
 
 static int32_t px_per_sec(void)
 {
-    /* (slow the default. Its pace is the smoothest the line can go: one window pixel each frame of
-     *  the menus' 60 on a window three or four times the picture's size -- the steps the smallest
-     *  there are, every refresh the same. SWOS 2020's 30 a second until 2026-12-05 took steps of
-     *  two there, with the menus at 60.) */
-    const char *speed = ModApi_Setting(SLUG, "speed", "slow");
-    return !strcmp(speed, "normal") ? 35 : !strcmp(speed, "fast") ? 60 : 20;
+    const char *speed = ModApi_Setting(SLUG, "speed", "slow");     /* (slow: SWOS 2020's pace, the default) */
+    return !strcmp(speed, "normal") ? 50 : !strcmp(speed, "fast") ? 90 : 30;
 }
 
 /* Each menu frame: the news, the item's picture when it changes, the box painted back. */
