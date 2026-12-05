@@ -105,6 +105,9 @@ static void sokol_log(const char *tag, uint32_t level, uint32_t item, const char
 
 int32_t GpuPresent_Compiled(void) { return 1; }
 int32_t GpuPresent_Active(void) { return G.up; }
+/* This frame's picture space still goes into a slang chain (toOff): a draw in the window's space
+ * now sends it through, and what the picture space gets after that is drawn past the shader. */
+int32_t GpuPresent_PictureShaded(void) { return G.up && G.toOff != 0; }
 int32_t GpuPresent_Vsync(void) { return G.vsync; }
 
 #include "gpu_native.h"     /* (Metal, Direct3D 11: src/sokol_impl_metal.m, src/sokol_impl_d3d11.c) */
@@ -928,6 +931,7 @@ uint32_t GpuPresent_WindowFlags(void) { return 0; }
 int32_t GpuPresent_Init(SDL_Window *window, int vsync) { (void)window; (void)vsync; return -1; }
 void    GpuPresent_Shutdown(void) {}
 int32_t GpuPresent_Active(void) { return 0; }
+int32_t GpuPresent_PictureShaded(void) { return 0; }
 int32_t GpuPresent_Vsync(void) { return 0; }
 int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3]) { (void)f; (void)clear; return 0; }
 void    GpuPresent_End(void) {}

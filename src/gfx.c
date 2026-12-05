@@ -33,6 +33,7 @@ void Gfx_BindSdl(SDL_Renderer *r, SDL_Window *w) { s_sdl = r; s_win = w; }
 
 int32_t Gfx_IsGpu(void) { return GpuPresent_Active(); }
 int32_t Gfx_InFrame(void) { return s_inFrame; }
+int32_t Gfx_PictureShaded(void) { return Gfx_IsGpu() && GpuPresent_PictureShaded(); }
 GfxSpace Gfx_Space(void) { return s_space; }
 GfxBlend Gfx_Blend(void) { return s_blend; }
 
