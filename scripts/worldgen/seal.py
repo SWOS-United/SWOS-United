@@ -102,7 +102,9 @@ def main():
                  % (os.path.relpath(a.data_c, REPO), old))
     c2 = national_block(c, wi.WORLD)
     ver = ''
-    if new != old:
+    # (a new fingerprint, a new version; WORLD_VERSION alone gives the data as it is one -- the version
+    #  of a package already put up, for a build made from it)
+    if new != old or os.environ.get('WORLD_VERSION'):
         ver = wi.world_version()
         text = re.sub(r'^(fingerprint *= *)\S+', r'\g<1>' + new, text, flags=re.M)
         text = re.sub(r'^version *=.*\n?', '', text, flags=re.M)
