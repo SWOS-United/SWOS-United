@@ -1203,7 +1203,7 @@ void MatchViewEnter(void)
             extern int32_t NetplayLobby_IsOpen(void), NetplayMatch_Enabled(void);
             const int online = NetplayLobby_IsOpen() || NetplayMatch_Enabled();
 #endif
-            if (_gMatchView240 && !_gView240On && !online) {
+            if (_gMatchView240 && !_gView240On) {
 #ifdef SWOS_OGXBOX_BUILD
                 extern int Ogx_View240Width(void), Ogx_View240Height(void);
                 const int w = Ogx_View240Width();    /* (426 on a 16:9 TV: 720p's 3x) */
@@ -1217,8 +1217,11 @@ void MatchViewEnter(void)
                 s_view240SavedDraw = _sim_draw_width;
                 _screen_width      = w;
                 _screen_height     = h;
-                /* (offline: the men in a wider picture's margins are animated, as with MORE PITCH) */
-                _sim_draw_width    = w > SCREEN_WIDTH ? w : SCREEN_WIDTH;
+                /* (offline: the men in a wider picture's margins are animated, as with MORE PITCH.
+                 * Online the two machines' agreed width stays: the picture is drawing only, the
+                 * draw width is match state -- 418 against the PC's 484 parted them at frame 1.) */
+                if (!online)
+                    _sim_draw_width = w > SCREEN_WIDTH ? w : SCREEN_WIDTH;
                 _gView240On        = 1;
                 Platform_ViewChanged();
             }
