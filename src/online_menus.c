@@ -498,9 +498,10 @@ static void logInMenu_layout(void)
     set_visible(LogInMenu_news, s_speedrunLogin || Account_Has(ACCOUNT_HAS_RANKINGS) || !PROJECT_HIDE_SWOS2020_EXTRAS);
     /* Under ABOUT: SWOS 2020 has it 8 to the left (34, the buttons above 42). */
     entry_at(LogInMenu_news)->x = entry_at(LogInMenu_OfflinelogOut)->x;
-    /* SHOW PASSWORD is the PASSWORD button now (passwordLabel_OnSelect): its own row is not shown. */
-    entry_at(LogInMenu_showPasswordLabel)->isInvisible = 1;
-    entry_at(LogInMenu_showPassword)->isInvisible = 1;
+    /* SHOW PASSWORD only where there is one (the PASSWORD button switches it too: the row shows
+     * which way it is before anything is typed); no live cast here. */
+    entry_at(LogInMenu_showPasswordLabel)->isInvisible = accounts ? 0 : 1;
+    entry_at(LogInMenu_showPassword)->isInvisible = accounts ? 0 : 1;
     entry_at(LogInMenu_liveCastLabel)->isInvisible = 1;
     entry_at(LogInMenu_liveCast)->isInvisible = 1;
     /* REGISTER, MY PASSWORD?, MY USERNAME?: the account's web pages, where it has them. */
