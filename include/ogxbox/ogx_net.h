@@ -49,12 +49,15 @@ static inline int setsockopt(int s, int lv, int o, const void *v, socklen_t l)  
 static inline int getsockopt(int s, int lv, int o, void *v, socklen_t *l)          { return lwip_getsockopt(s, lv, o, v, l); }
 static inline int connect(int s, const struct sockaddr *a, socklen_t l)            { return lwip_connect(s, a, l); }
 static inline int listen(int s, int b)                                             { return lwip_listen(s, b); }
-static inline ssize_t recv(int s, void *m, size_t n, int f)                        { return lwip_recv(s, m, n, f); }
-static inline ssize_t recvfrom(int s, void *m, size_t n, int f, struct sockaddr *a, socklen_t *l) { return lwip_recvfrom(s, m, n, f, a, l); }
-static inline ssize_t recvmsg(int s, struct msghdr *m, int f)                      { return lwip_recvmsg(s, m, f); }
-static inline ssize_t send(int s, const void *d, size_t n, int f)                  { return lwip_send(s, d, n, f); }
-static inline ssize_t sendto(int s, const void *d, size_t n, int f, const struct sockaddr *a, socklen_t l) { return lwip_sendto(s, d, n, f, a, l); }
-static inline ssize_t sendmsg(int s, const struct msghdr *m, int f)                { return lwip_sendmsg(s, m, f); }
+/* MSG_NOSIGNAL (ENet sends and receives every datagram with it) is taken off: lwIP has no SIGPIPE to keep
+ * back, yet its sendmsg and recvmsg turn the flag down as unsupported -- nothing reached the matchmaking
+ * server, and lwIP said so on the screen. */
+static inline ssize_t recv(int s, void *m, size_t n, int f)                        { return lwip_recv(s, m, n, f & ~MSG_NOSIGNAL); }
+static inline ssize_t recvfrom(int s, void *m, size_t n, int f, struct sockaddr *a, socklen_t *l) { return lwip_recvfrom(s, m, n, f & ~MSG_NOSIGNAL, a, l); }
+static inline ssize_t recvmsg(int s, struct msghdr *m, int f)                      { return lwip_recvmsg(s, m, f & ~MSG_NOSIGNAL); }
+static inline ssize_t send(int s, const void *d, size_t n, int f)                  { return lwip_send(s, d, n, f & ~MSG_NOSIGNAL); }
+static inline ssize_t sendto(int s, const void *d, size_t n, int f, const struct sockaddr *a, socklen_t l) { return lwip_sendto(s, d, n, f & ~MSG_NOSIGNAL, a, l); }
+static inline ssize_t sendmsg(int s, const struct msghdr *m, int f)                { return lwip_sendmsg(s, m, f & ~MSG_NOSIGNAL); }
 static inline int socket(int d, int t, int p)                                      { return lwip_socket(d, t, p); }
 static inline int select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *t) { return lwip_select(n, r, w, e, t); }
 static inline int poll(struct pollfd *f, nfds_t n, int t)                          { return lwip_poll(f, n, t); }

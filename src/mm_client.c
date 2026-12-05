@@ -670,6 +670,9 @@ static void close_socket(void)
 
 static void fail(MmFailure why)
 {
+    fprintf(stderr, "[mm] the server connection failed: %s\n",
+            why == MM_FAIL_NO_ANSWER ? "no answer" : why == MM_FAIL_LOST ? "lost" :
+            why == MM_FAIL_NO_SOCKET ? "no socket" : why == MM_FAIL_BAD_ADDRESS ? "bad address" : "other");
     close_socket();
     s_mm.state = MM_FAILED;
     s_mm.failure = why;
@@ -685,6 +688,7 @@ int32_t MmClient_Connect(const char *host, uint16_t port,
 
     if (!s_enetUp) {
         if (enet_initialize() != 0) {
+            fprintf(stderr, "[mm] ENet would not start\n");
             s_mm.state = MM_FAILED;
             s_mm.failure = MM_FAIL_NO_SOCKET;
             return 1;
@@ -707,6 +711,7 @@ int32_t MmClient_Connect(const char *host, uint16_t port,
     }
 
     if (enet_address_set_host(&addr, host && host[0] ? host : MM_DEFAULT_HOST) != 0) {
+        fprintf(stderr, "[mm] %s: no address for it\n", host && host[0] ? host : MM_DEFAULT_HOST);
         s_mm.state = MM_FAILED;
         s_mm.failure = MM_FAIL_BAD_ADDRESS;
         return 1;
@@ -714,8 +719,15 @@ int32_t MmClient_Connect(const char *host, uint16_t port,
     addr.port = port ? port : MM_DEFAULT_PORT;
 
     /* One outgoing connection, one channel -- everything is on channel 0. */
+    {
+        char ip[64] = "?";
+        enet_address_get_host_ip(&addr, ip, sizeof ip);
+        fprintf(stderr, "[mm] connecting to %s (%s:%u) as %s\n", host && host[0] ? host : MM_DEFAULT_HOST,
+                ip, (unsigned)addr.port, s_mm.userName);
+    }
     s_mm.host = enet_host_create(NULL, 1, 1, 0, 0);
     if (!s_mm.host) {
+        fprintf(stderr, "[mm] no ENet host (socket)\n");
         s_mm.state = MM_FAILED;
         s_mm.failure = MM_FAIL_NO_SOCKET;
         return 1;
@@ -735,6 +747,8 @@ int32_t MmClient_Connect(const char *host, uint16_t port,
 
 void MmClient_Disconnect(void)
 {
+    if (s_mm.state != MM_IDLE)
+        fprintf(stderr, "[mm] leaving the server\n");
     if (s_mm.server && s_mm.state != MM_FAILED) {
         /* Ask politely, then go. The server drops us on the ENET disconnect
          * anyway, so there is nothing to wait for. */
@@ -784,6 +798,8 @@ static void handle_packet(const char *data, size_t len)
     }
     if ((body = match_header(data, len, H_LOGIN, &blen)) != NULL) {
         /* The server echoing LOGIN: is the "you are in" signal. */
+        if (s_mm.state != MM_CONNECTED)
+            fprintf(stderr, "[mm] in the lobby\n");
         s_mm.state = MM_CONNECTED;
         return;
     }
@@ -850,6 +866,7 @@ static void mm_service(uint32_t timeoutMs)
         timeoutMs = 0;      /* wait at most once; then drain what is queued */
         switch (ev.type) {
         case ENET_EVENT_TYPE_CONNECT:
+            fprintf(stderr, "[mm] connected; logging in\n");
             /* The order here is the reference client's and the server's state
              * machine depends on it: the tag, then who we are reachable at, then
              * who we are. */
