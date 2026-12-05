@@ -1075,3 +1075,27 @@ int Ogx_SetVideoMode(int want)
 }
 
 #endif /* SWOS_OGXBOX_BUILD */
+
+/* localtime: nxdk's returns NULL, always -- and miniz (a replay's zip after an online match)
+ * dates every file with it and reads the NULL: the crash on the way back to the lobby
+ * (2026-12-05). This one is gmtime moved by the dashboard's time zone (XC_TIMEZONE_BIAS:
+ * minutes to add to local time for UTC). Summer time is not added: the dashboard keeps its
+ * rule as a date pattern, and nothing here needs local time to the hour. Linked from the
+ * game's objects, it replaces the library's. */
+#include <time.h>
+struct tm *localtime(const time_t *t)
+{
+    static LONG s_bias;
+    static int s_read;
+    if (!s_read) {
+        ULONG type, got = 0;
+        LONG bias = 0;
+        if (NT_SUCCESS(ExQueryNonVolatileSetting(XC_TIMEZONE_BIAS, &type, &bias, sizeof bias, &got)))
+            s_bias = bias;
+        s_read = 1;
+    }
+    if (!t)
+        return NULL;
+    const time_t local = *t - (time_t)s_bias * 60;
+    return gmtime(&local);
+}
