@@ -486,13 +486,14 @@ static int Platform_ActivePacingFps(void)
     extern int _replayPlaybackFps;
     if (_playHighlightFlag != 0 && _replayPlaybackFps > 0)
         return _replayPlaybackFps;
-    /* The menus at the Amiga's 50 whatever the style: their cursor's blinking, fades and
-     * holds count frames, and went 1.2x (XBLA, AMIGA60) or 1.4x (DOS) as fast with the
-     * style's rate. The style's rate from kick-off (the match loop) to the final whistle. */
+    /* The menus at 60 whatever the style: their cursor's blinking, fades and holds count
+     * frames, so one rate for all of them (with the style's they went 1.4x as fast in DOS's
+     * 70); 60 the screens' own rate, every refresh a menu frame (the Amiga's 50 until
+     * 2026-12-05). The style's rate from kick-off (the match loop) to the final whistle. */
     {
         extern int32_t GameLoop_MatchRunning(void);
         if (!GameLoop_MatchRunning())
-            return 50;
+            return 60;
     }
     return DosGameplay_TargetFps();
 }
