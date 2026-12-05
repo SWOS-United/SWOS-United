@@ -786,7 +786,10 @@ void MenuExtras_Present(void)
         if (!e->rgba)
             continue;
         GfxTexture *tex;
-        if (e->hdPath && e->hdRgba) {   /* (its HD copy, in its place: filtered) */
+        /* (its HD copy, in its place: filtered -- in the window's pixels, so not while the picture
+         *  goes through a shader: drawn there it ended the picture's space, and the logo, the
+         *  pictures after it went over the television's glass, not through it) */
+        if (e->hdPath && e->hdRgba && !Gfx_PictureShaded()) {
             if (!e->hdTex) {
                 e->hdTex = Gfx_CreateTexture(e->hdW, e->hdH, 1);
                 if (!e->hdTex)

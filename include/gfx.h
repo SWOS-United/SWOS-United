@@ -36,6 +36,11 @@ void    Gfx_OutputSize(int *w, int *h);         /* the window's drawable, in pix
 /* Where the picture is on the window, in OUTPUT pixels (the letterbox or the stretch): to draw
  * at the window's own resolution over something the picture has (a menu entry's box). */
 void    Gfx_PictureRect(float *x, float *y, float *w, float *h);
+/* The picture goes through a shader (the retrotv mod's slang preset) and is not through it yet this
+ * frame: a draw in OUTPUT space now ends the picture's -- it goes through the shader then, and
+ * PICTURE draws after it are drawn past it, flat over the bent glass. Over the picture, draw in
+ * PICTURE space while this is 1. */
+int32_t Gfx_PictureShaded(void);
 
 /* A texture of RGBA8 (bytes R, G, B, A in memory), `linear` to filter when scaled, else nearest. */
 GfxTexture *Gfx_CreateTexture(int w, int h, int linear);

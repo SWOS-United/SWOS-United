@@ -81,5 +81,6 @@ void    GpuPresent_EndPass(void);                        /* (before a read of th
 /* A RetroArch slang preset (.slangp) to draw the picture through (src/gpu_slang.c), loaded at the
  * next frame; NULL / "" none. SWOS_SHADER=<preset> sets one for a run. */
 void    GpuPresent_SetShaderPreset(const char *path);
+int32_t GpuPresent_PictureShaded(void);          /* this frame's picture space goes through it still */
 
 #endif
