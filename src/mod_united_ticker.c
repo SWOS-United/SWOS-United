@@ -229,6 +229,7 @@ static void load(void)
  * The menu frame keeps the box painted back (the line is not in the frame). */
 static GfxTexture *s_tex;
 static int32_t     s_texW, s_texH, s_texItem = -1;
+static int32_t     s_texFaded;         /* the item's picture made with the palette faded: made again */
 static uint32_t    s_start, s_seenAt;
 static float       s_off;              /* how far the line has come, in the picture's pixels */
 static float       s_step;             /* ... a frame shown (0: to be chosen, at the item's first) */
@@ -273,7 +274,12 @@ static void ticker_menu_drawn(void)
         s_off = 0.0f;
         s_step = 0.0f;
     }
-    if (s_texItem != s_item) {
+    /* (Its colours are the palette's as it is: made while the menu fades in or out -- the palette
+     *  dark, black at its start -- a line stayed black to its end. Made again when the fade is
+     *  done, where it is; the fade itself is the drawing's tint.) */
+    extern int g_fadeLevel;
+    const int32_t newItem = s_texItem != s_item;
+    if (newItem || (s_texFaded && g_fadeLevel >= 0x80)) {
         int32_t w = 0, h = 0;
         if (ModApi_TextImage(s_text[s_item], 1, 2, rgba, (int32_t)sizeof rgba, &w, &h)) {
             if (!s_tex || w != s_texW || h != s_texH) {
@@ -286,10 +292,13 @@ static void ticker_menu_drawn(void)
             s_texW = w;
             s_texH = h;
         }
+        s_texFaded = g_fadeLevel < 0x80;
         s_texItem = s_item;
-        s_start = now;
-        s_off = 0.0f;
-        s_step = 0.0f;
+        if (newItem) {
+            s_start = now;
+            s_off = 0.0f;
+            s_step = 0.0f;
+        }
     }
     ModApi_RestoreMenuBackground(s_bx, s_by, s_bw, s_bh);
     s_seenAt = now ? now : 1;
