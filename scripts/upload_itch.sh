@@ -39,8 +39,8 @@ CHANNELS=(
     "OpenSWOS-macOS.dmg:mac-app"     # signed + notarized (was SWOS-macOS-app.zip until 2026-11-18)
     "SWOS-Amiga.zip:amiga"
     "OpenSWOS-Setup.zip:setup-windows-mac-linux"
-    "OpenSWOS-Android.apk:android"
-    "OpenSWOS-iOS.ipa:ios"
+    "SWOS-United-Android.apk:android"
+    "SWOS-United-iOS.ipa:ios"
     "portmaster/swos.zip:portmaster"
 )
 # The developer downloads -- the game programs alone, and the Mac program without its app
@@ -89,7 +89,7 @@ MAC=$(cat dist/OpenSWOS-Setup-macOS.commit 2>/dev/null) || fail "no macOS part -
     fail "the macOS archives are $MAC, the drop is $DROP -- rerun scripts/build_macos.sh"
 # The phones' (scripts/build_android.sh, build_ios.sh), built after the drop: of its commit.
 for p in Android iOS; do
-    PC=$(cat "dist/OpenSWOS-$p.commit" 2>/dev/null) || fail "no $p build -- run scripts/build_$(tr A-Z a-z <<<"$p").sh"
+    PC=$(cat "dist/SWOS-United-$p.commit" 2>/dev/null) || fail "no $p build -- run scripts/build_$(tr A-Z a-z <<<"$p").sh"
     [ "$(git rev-parse "$PC^{commit}" 2>/dev/null)" = "$(git rev-parse "$DROP^{commit}")" ] ||
         fail "the $p build is $PC, the drop is $DROP -- rerun scripts/build_$(tr A-Z a-z <<<"$p").sh"
 done
@@ -102,7 +102,7 @@ for c in "${CHANNELS[@]}"; do
     [ -f "$f" ] || fail "missing $f"
     [ "$f" -nt dist/.build-status ] && [ "${c%%:*}" != OpenSWOS-Setup.zip ] && \
         [ "${c%%:*}" != OpenSWOS-macOS.dmg ] && [ "${c%%:*}" != SWOS-macOS.zip ] && \
-        [ "${c%%:*}" != OpenSWOS-Android.apk ] && [ "${c%%:*}" != OpenSWOS-iOS.ipa ] && \
+        [ "${c%%:*}" != SWOS-United-Android.apk ] && [ "${c%%:*}" != SWOS-United-iOS.ipa ] && \
         fail "$f is newer than the drop -- rebuild it"
 done
 # The port really is the port (until 2026-11-04 dist/swos.zip WAS dist/SWOS.zip on a Windows
