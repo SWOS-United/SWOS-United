@@ -61,7 +61,7 @@ cmake -S . -B %BUILD_DIR% -A x64 ^
   -DVCPKG_TARGET_TRIPLET=x64-windows-static ^
   -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded ^
   -DCMAKE_EXE_LINKER_FLAGS="/machine:x64 ntdll.lib synchronization.lib" ^
-  -DSWOS_USER_DIR=%SWOS_USER_DIR% -DSWOS_USER_DOT_DIR=%SWOS_USER_DOT_DIR% ^
+  -DSWOS_USER_DIR=%SWOS_USER_DIR% -DSWOS_USER_DOT_DIR=%SWOS_USER_DOT_DIR% "-DSWOS_USER_DIR_OLD=%SWOS_USER_DIR_OLD%" ^
   -DSlint_DIR=%SLINT_STATIC_ROOT%\lib\cmake\Slint
 if errorlevel 1 exit /b 1
 cmake --build %BUILD_DIR% --config Release --parallel

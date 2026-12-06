@@ -433,7 +433,7 @@ writes World 2026-27's national teams into the world's folder (default `bin/data
 gitignored): `teams/EUROPE.json AFRICA.json SOUTH_AMERICA.json NORTH_AMERICA.json ASIA.json
 OCEANIA.json` (files 80..85) and `national_teams.json` (the records, include/national_teams.h), plus a
 line per nation in `bin/data_json/worldgen/2627/nations_report.txt`. Copy the seven files to an
-assets folder's world too (`Documents\SWOSUnited\data_json\worlds\2627\`): the game reads it first.
+assets folder's world too (`Documents\SWOSU\data_json\worlds\2627\`): the game reads it first.
 
 **OpenSWOS** keeps `national_teams.json` in the world's `competitions/` (the game reads it there first,
 then beside `teams/`): every OpenSWOS Setup copies that folder from a World package, and the

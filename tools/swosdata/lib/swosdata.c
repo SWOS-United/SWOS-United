@@ -22,6 +22,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#ifndef S_ISDIR                 /* (MSVC has only the bits) */
+#define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -1025,6 +1029,28 @@ void SwosData_ListFiles(const char *assetsDir,
     s_listFile = NULL;
 }
 
+/* The player's folder by its old name (include/project_identity.h PROJECT_USER_DIR_OLD): moved
+ * to the new one once, when only the old one is there -- as the game does (swos_io.c
+ * user_dir_moved), whichever of them starts first. Not movable (a file in it held open): the old
+ * folder stays the one used. `user` is the new folder's path. */
+static void user_dir_moved(char *user, uint32_t cap)
+{
+#if defined(PROJECT_USER_DIR_OLD) && (defined(_WIN32) || defined(__APPLE__))
+    const size_t n = strlen(user), nn = sizeof PROJECT_USER_DIR - 1;
+    if (n < nn || strcmp(user + n - nn, PROJECT_USER_DIR) != 0)
+        return;
+    char old[1024];
+    snprintf(old, sizeof old, "%.*s" PROJECT_USER_DIR_OLD, (int)(n - nn), user);
+    struct stat st;
+    if (stat(old, &st) != 0 || !S_ISDIR(st.st_mode) || stat(user, &st) == 0)
+        return;
+    if (rename(old, user) != 0)
+        snprintf(user, cap, "%s", old);
+#else
+    (void)user; (void)cap;
+#endif
+}
+
 void SwosData_DefaultAssetsDir(char *out, uint32_t cap)
 {
     const char *env = getenv("SWOS_ASSETS");
@@ -1034,13 +1060,19 @@ void SwosData_DefaultAssetsDir(char *out, uint32_t cap)
     }
 #ifdef _WIN32
     const char *profile = getenv("USERPROFILE");
-    snprintf(out, cap, "%s/Documents/" PROJECT_USER_DIR "/assets", profile ? profile : ".");
-    for (char *p = out; *p; p++)
+    char user[1024];
+    snprintf(user, sizeof user, "%s/Documents/" PROJECT_USER_DIR, profile ? profile : ".");
+    for (char *p = user; *p; p++)
         if (*p == '\\')
             *p = '/';
+    user_dir_moved(user, sizeof user);
+    snprintf(out, cap, "%s/assets", user);
 #elif defined(__APPLE__)
     const char *home = getenv("HOME");
-    snprintf(out, cap, "%s/Library/Application Support/" PROJECT_USER_DIR "/assets", home ? home : ".");
+    char user[1024];
+    snprintf(user, sizeof user, "%s/Library/Application Support/" PROJECT_USER_DIR, home ? home : ".");
+    user_dir_moved(user, sizeof user);
+    snprintf(out, cap, "%s/assets", user);
 #else
     const char *home = getenv("HOME");
     snprintf(out, cap, "%s/" PROJECT_USER_DOT_DIR "/assets", home ? home : ".");
