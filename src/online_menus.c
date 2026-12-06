@@ -427,25 +427,11 @@ static void name_small(char *s)
             *s = (char)(*s - 'A' + 'a');
 }
 
-/* A user name as the menus SHOW it: in capitals, as all their text. The name itself stays small
- * (sent, kept, compared); the PC's menu font only has capitals and showed it so anyway, the
- * Xbox's draws the small letters it is given. */
-static void name_caps(char *s)
-{
-    extern PlatformInitOptions *g_arcadeOpts;
-    if (g_arcadeOpts && g_arcadeOpts->netplay_name_small)
-        return;                         /* ([netplay] name_case = small: as they are) */
-    for (; *s; s++)
-        if (*s >= 'a' && *s <= 'z')
-            *s = (char)(*s - 'a' + 'A');
-}
-
 static char s_usernameShown[33];
 
 static const char *username_shown(void)
 {
     snprintf(s_usernameShown, sizeof s_usernameShown, "%s", s_username);
-    name_caps(s_usernameShown);
     return s_usernameShown;
 }
 
@@ -856,11 +842,6 @@ static void passwordInput_OnSelect(void)
 
 static void showPassword_OnSelect(void)      { s_showPassword = !s_showPassword; }
 
-int32_t OnlineMenus_NamesInCapitals(void)
-{
-    extern PlatformInitOptions *g_arcadeOpts;
-    return !(g_arcadeOpts && g_arcadeOpts->netplay_name_small);
-}
 static void rememberLogInInfo_OnSelect(void)
 {
     s_rememberLogin = !s_rememberLogin;
@@ -1281,7 +1262,6 @@ static void matchMakingMenu_OnDraw(void)
         s_rowGame[row] = hasGame ? row : -1;
         if (hasGame) {
             snprintf(s_hostRow[row], sizeof s_hostRow[row], "%s", games[row].owner);
-            name_caps(s_hostRow[row]);
             snprintf(s_modeRow[row], sizeof s_modeRow[row], "FRIENDLY");
             set_text(MatchMakingMenu_host_00 + row, s_hostRow[row]);
             set_text(MatchMakingMenu_mode_00 + row, s_modeRow[row]);
@@ -1296,7 +1276,6 @@ static void matchMakingMenu_OnDraw(void)
         int32_t hasUser = (state == MM_CONNECTED) && (row < numUsers);
         if (hasUser) {
             snprintf(s_userRow[row], sizeof s_userRow[row], "%s", users[row].name);
-            name_caps(s_userRow[row]);
             set_text(MatchMakingMenu_users_00 + row, s_userRow[row]);
         }
         set_visible(MatchMakingMenu_users_00 + row, hasUser);
@@ -1315,7 +1294,6 @@ static void matchMakingMenu_OnDraw(void)
             snprintf(s_descText, sizeof s_descText, "%s JOINED - STARTING", gi->joined[0].name);
         else
             snprintf(s_descText, sizeof s_descText, "WAITING FOR AN OPPONENT");
-        name_caps(s_descText);
         set_entry(MatchMakingMenu_desc, s_descText, 0, 0);
         mm_host_button("OPEN", 0, 0, kGray);
         mm_cancel_button("LEAVE", 1, 1, kLightBrownWithRedFrame);
@@ -2285,7 +2263,6 @@ static void chat_draw(void)
             snprintf(name, sizeof name, "%s:",
                      NetplayLobby_Player(l->who == LOBBY_CHAT_ME ? NetplayLobby_LocalPlayer()
                                                                  : 3 - NetplayLobby_LocalPlayer())->name);
-        name_caps(name);
         chat_row(--r, name, kWhiteText2);
     }
     while (r > 0)
@@ -2480,7 +2457,6 @@ static void mpGameSetupMenu_OnDraw(void)
             snprintf(s_rowName[row], sizeof s_rowName[row], "%s", p->name);
         else
             snprintf(s_rowName[row], sizeof s_rowName[row], "WAITING...");
-        name_caps(s_rowName[row]);
         set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName[row], 0, s_lobbyCol.player[0]);
 
         if (p->hasTeam) {
@@ -2936,7 +2912,6 @@ static int32_t kits_warning(const KitLook kits[2])
         const LobbyPlayer *p = NetplayLobby_Player(side + 1);
         s_kaKit[side] = kits[side];
         snprintf(s_kaPlayer[side], sizeof s_kaPlayer[side], "%s", p && p->name[0] ? p->name : "");
-        name_caps(s_kaPlayer[side]);
         snprintf(s_kaTeam[side], sizeof s_kaTeam[side], "%.16s",
                  p && p->hasTeam ? (const char *)p->team.team.teamName : "");
     }
