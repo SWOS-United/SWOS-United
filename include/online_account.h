@@ -55,6 +55,16 @@ void        Account_Begin(const char *user, const char *password);
 int32_t     Account_Poll(void);
 void        Account_LogOut(void);               /* this session's log-in forgotten (LOG OUT) */
 const char *Account_Error(void);
+/* The remembered password, where the service can take it masked (ACCOUNT_PASSWORD_BYTES
+ * bytes XOR the service's own mask, as hex): no password on disk that gives the password back.
+ * CanWrap 1: the service can. Then a log-in with the typed password the service took gives the
+ * mask, once (Account_PasswordMask 1); BeginWrapped logs in with password XOR mask, and a
+ * refusal of it with Account_WrongPassword 1 means the stored one is no good any more. */
+enum { ACCOUNT_PASSWORD_BYTES = 22 };
+int32_t     Account_CanWrap(void);
+int32_t     Account_PasswordMask(uint8_t mask[ACCOUNT_PASSWORD_BYTES]);
+void        Account_BeginWrapped(const char *user, const char *wrappedHex);
+int32_t     Account_WrongPassword(void);
 
 /* ---- ranked and league / cup matches (a service with ACCOUNT_HAS_RANKED) ----
  *

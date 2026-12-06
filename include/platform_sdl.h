@@ -160,9 +160,9 @@ typedef struct {
     char                   netplay_name[33]; /* [netplay] name: the name typed on the MULTIPLAYER login
                                               * screen, kept while REMEMBER LOGIN INFO is on */
     int                    netplay_remember; /* [netplay] remember_login: that switch (default on) */
-    char                   netplay_password[45]; /* [netplay] password: kept with the name while that
-                                              * switch is on -- 22 bytes, XORed with the name's own
-                                              * key, as hex (src/online_menus.c login_password_*) */
+    char                   netplay_password[48]; /* [netplay] password: kept with the name while that
+                                              * switch is on -- 22 bytes as hex, "w" first when masked
+                                              * for the site too (src/online_menus.c login_password_*) */
     int                    netplay_name_small; /* [netplay] name_case: 1 user names shown in small
                                               * letters, 0 in capitals (the default) */
     int                    live_cast;        /* [netplay] live_cast: 1 viewers may watch this player's

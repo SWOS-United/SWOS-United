@@ -914,8 +914,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; remember_login: true | false -- the login screen's REMEMBER LOGIN INFO switch.",
         opts->netplay_remember ? "true" : "false" };
     SETTING(n) = (IniEntry){ "netplay", "password",
-        "; password: kept with the name while REMEMBER LOGIN INFO is on -- scrambled with a key\n"
-        "; made from the name, not encrypted: not readable at a glance, nothing more.",
+        "; password: kept with the name while REMEMBER LOGIN INFO is on, masked with a key of this\n"
+        "; machine and one only the site knows: it does not give the password back, here or elsewhere.",
         opts->netplay_password };
     SETTING(n) = (IniEntry){ "netplay", "name_case",
         "; name_case: capitals | small -- how the online menus show user names (click USERNAME\n"
