@@ -2261,6 +2261,7 @@ static __attribute__((unused)) int32_t lobby_on_screen(void)
 
 static void mpGameSetupMenu_OnInit(void)
 {
+    (void)NetplayLobby_Fake();          /* (SWOS_LOBBY_FAKE: sets up a made-up lobby, the menu editor's) */
     lobby_read_colours();               /* (before lobby_layout paints over them) */
     Platform_SetFrameHook(lobby_frame_hook);
     NetplayLobby_SetKitsHook(my_kits);
