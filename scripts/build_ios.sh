@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# build_ios.sh -- OpenSWOS for iOS (docs/MOBILE.md), built on the Mac mini over ssh (as
-# scripts/build_macos.sh), with packaging/mobile/CMakeLists.txt.
+# build_ios.sh -- OpenSWOS for iOS (docs/MOBILE.md), built on a Mac with packaging/mobile/CMakeLists.txt:
+# run on a Mac, in this checkout; elsewhere over ssh to MAC_HOST (as scripts/build_macos.sh).
 #
 #   scripts/build_ios.sh               -> dist/OpenSWOS-iOS.ipa: for an iPhone or iPad, UNSIGNED for
 #                                         sideloading (AltStore, Sideloadly: they sign it with the
@@ -11,12 +11,19 @@
 #
 # The Mac needs Xcode and Homebrew's cmake and ninja. Its checkout (MAC_PATH) is pulled first and
 # the commit it built is printed, as build_macos.sh does: a stale Mac is invisible otherwise.
-# Overrides: MAC_HOST (default bbaker@192.168.1.200), MAC_PATH (~/Programming/OpenSWOS).
+# Overrides: MAC_HOST (unset on a Mac: build here; required elsewhere), MAC_PATH (~/SWOS-United over ssh).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-MAC_HOST="${MAC_HOST:-bbaker@192.168.1.200}"
-MAC_PATH="${MAC_PATH:-~/Programming/OpenSWOS}"
+MAC_HOST="${MAC_HOST:-}"
+LOCAL=0
+if [ -z "$MAC_HOST" ]; then
+    [ "$(uname -s)" = Darwin ] ||
+        { echo "build_ios: not a Mac -- set MAC_HOST=<user@mac> (and MAC_PATH) to build on one over ssh" >&2; exit 2; }
+    LOCAL=1
+    MAC_PATH="$(pwd)"
+fi
+MAC_PATH="${MAC_PATH:-~/SWOS-United}"
 WHAT=device
 TEST_RULES=ON
 DO_PULL=1
@@ -62,13 +69,19 @@ else
 fi
 EOF
 )
-echo "== iOS build on $MAC_HOST ($WHAT, test rules $TEST_RULES)"
-ssh "$MAC_HOST" "bash -c $(printf %q "$REMOTE")" || { echo "build_ios: FAILED" >&2; exit 1; }
+echo "== iOS build on ${MAC_HOST:-this Mac} ($WHAT, test rules $TEST_RULES)"
+if [ "$LOCAL" = 1 ]; then bash -c "$REMOTE"; else ssh "$MAC_HOST" "bash -c $(printf %q "$REMOTE")"; fi ||
+    { echo "build_ios: FAILED" >&2; exit 1; }
 if [ "$WHAT" = device ]; then
     mkdir -p dist
-    scp -q "$MAC_HOST:$MAC_PATH/$DIR/OpenSWOS-iOS.ipa" dist/OpenSWOS-iOS.ipa || exit 1
     # (the commit it is, for scripts/upload_itch.sh: -dirty never goes out)
+    if [ "$LOCAL" = 1 ]; then
+        cp "$DIR/OpenSWOS-iOS.ipa" dist/OpenSWOS-iOS.ipa || exit 1
+        echo $(git rev-parse --short=8 HEAD)$(git diff --quiet HEAD || echo -dirty) > dist/OpenSWOS-iOS.commit
+    else
+    scp -q "$MAC_HOST:$MAC_PATH/$DIR/OpenSWOS-iOS.ipa" dist/OpenSWOS-iOS.ipa || exit 1
     ssh "$MAC_HOST" "cd $MAC_PATH && echo \$(git rev-parse --short=8 HEAD)\$(git diff --quiet HEAD || echo -dirty)" \
         > dist/OpenSWOS-iOS.commit
+    fi
     echo "dist/OpenSWOS-iOS.ipa ($(cat dist/OpenSWOS-iOS.commit))"
 fi

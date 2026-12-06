@@ -32,6 +32,9 @@
 #   presented frames, which stalls that peer. It stops after 60 files a process, so keep
 #   ROUND short (a restart per round) if the stall is what you are sampling.
 set -u
+# The Mac to compare against, over ssh (no default: name yours). MAC_PATH is its checkout.
+MAC_HOST="${MAC_HOST:?set MAC_HOST=<user@mac> -- the Mac to run the macOS side on}"
+MAC_PATH="${MAC_PATH:-~/SWOS-United}"
 export SWOS_WORLD="${SWOS_WORLD:-9697}"   # (its corpus / careers are 96/97's, whatever SWOS.ini says)
 SCR="${SWOS_HUNT_OUT:-$(cd "$(dirname "$0")/.." && pwd)/tests/hunt}"; mkdir -p "$SCR"
 ROOT=/mnt/c/Projects/AI/SWOS/OpenSWOS
@@ -51,17 +54,17 @@ round=0
 
 caught() {
     [ -n "$(ls /mnt/c/Temp/swhunt/ 2>/dev/null)" ] && return 0
-    [ -n "$(ssh bbaker@192.168.1.200 'ls /tmp/swhunt/ 2>/dev/null' 2>/dev/null)" ] && return 0
-    [ -n "$MAC_LEDGER" ] && ssh bbaker@192.168.1.200 "grep -q '\"kind\":\"desync\"' $MAC_LEDGER" 2>/dev/null && return 0
+    [ -n "$(ssh "$MAC_HOST" 'ls /tmp/swhunt/ 2>/dev/null' 2>/dev/null)" ] && return 0
+    [ -n "$MAC_LEDGER" ] && ssh "$MAC_HOST" "grep -q '\"kind\":\"desync\"' $MAC_LEDGER" 2>/dev/null && return 0
     return 1
 }
 
 collect() {   # round
-    ssh bbaker@192.168.1.200 'cat /tmp/mac_hunt.log' > "$OUT/round$1-mac.log" 2>/dev/null
+    ssh "$MAC_HOST" 'cat /tmp/mac_hunt.log' > "$OUT/round$1-mac.log" 2>/dev/null
     tr -d '\r' < /mnt/c/Temp/win_hunt.log > "$OUT/round$1-win.log" 2>/dev/null
 }
 
-ssh bbaker@192.168.1.200 'rm -rf /tmp/swhunt; mkdir -p /tmp/swhunt' >/dev/null 2>&1
+ssh "$MAC_HOST" 'rm -rf /tmp/swhunt; mkdir -p /tmp/swhunt' >/dev/null 2>&1
 rm -rf /mnt/c/Temp/swhunt; mkdir -p /mnt/c/Temp/swhunt
 
 while [ "$(date +%s)" -lt "$END" ] && { [ "$MAX_ROUNDS" = 0 ] || [ "$round" -lt "$MAX_ROUNDS" ]; }; do
@@ -100,10 +103,10 @@ while [ "$(date +%s)" -lt "$END" ] && { [ "$MAX_ROUNDS" = 0 ] || [ "$round" -lt 
     pkill -INT -f 'build/matchmaker/swos-matchmaker' 2>/dev/null; sleep 1
     ( cd "$ROOT" && nohup build/matchmaker/swos-matchmaker 19602 "${mmargs[@]}" > "$OUT/mm-round$round.log" 2>&1 & ); sleep 2
     cmd.exe /c "taskkill /F /IM SWOS.exe" >/dev/null 2>&1
-    ssh bbaker@192.168.1.200 'pkill -9 -f SWOS.macos' >/dev/null 2>&1
+    ssh "$MAC_HOST" 'pkill -9 -f SWOS.macos' >/dev/null 2>&1
     sleep 2
 
-    ssh bbaker@192.168.1.200 "cd ~/Programming/OpenSWOS/bin && rm -f /tmp/mac_hunt.log && nohup env \
+    ssh "$MAC_HOST" "cd $MAC_PATH/bin && rm -f /tmp/mac_hunt.log && nohup env \
       SWOS_MM_HOST=172.249.109.62 SWOS_MM_AUTO=host SWOS_P2P_LOG=1 \
       SWOS_LOBBY_TEAM=$hteam SWOS_LOBBY_READY=1 SWOS_LOBBY_START=1 \
       SWOS_LIVE_FRAMES=2000 SWOS_LIVE_HASH_EVERY=1 SWOS_LIVE_DESYNC_DUMP=/tmp/swhunt \
@@ -138,9 +141,9 @@ BAT
             echo "!! DESYNC CAPTURED in round $round at $(date +%T)"
             sleep 5
             cmd.exe /c "taskkill /F /IM SWOS.exe" >/dev/null 2>&1
-            ssh bbaker@192.168.1.200 'pkill -9 -f SWOS.macos' >/dev/null 2>&1
+            ssh "$MAC_HOST" 'pkill -9 -f SWOS.macos' >/dev/null 2>&1
             collect "$round"
-            scp -q 'bbaker@192.168.1.200:/tmp/swhunt/*' "$OUT/" 2>/dev/null
+            scp -q "$MAC_HOST:/tmp/swhunt/*" "$OUT/" 2>/dev/null
             cp /mnt/c/Temp/swhunt/* "$OUT/" 2>/dev/null
             ls -la "$OUT"/desync-* 2>/dev/null
             pkill -f 'build/matchmaker/swos-matchmaker' 2>/dev/null
@@ -149,7 +152,7 @@ BAT
     done
 
     cmd.exe /c "taskkill /F /IM SWOS.exe" >/dev/null 2>&1
-    ssh bbaker@192.168.1.200 'pkill -9 -f SWOS.macos' >/dev/null 2>&1
+    ssh "$MAC_HOST" 'pkill -9 -f SWOS.macos' >/dev/null 2>&1
     collect "$round"
     n=$(grep -ac 'p2p match:' "$OUT/round$round-win.log" 2>/dev/null)
     if [ "${n:-0}" -eq 0 ]; then

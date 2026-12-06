@@ -9,9 +9,9 @@ Both paths target a **macOS 11 (Big Sur)** minimum by default, so a
 universal build produced on a 2025-era Mac will still run on a 2021 M1
 or a late-Intel iMac on Monterey.
 
-> **Release builds are not made by hand.** From the Linux/WSL dev machine,
-> `scripts/build_macos.sh` (`--release`, `--no-pull`) drives the Mac mini over
-> ssh: it `git pull --ff-only`s and prints the commit it built, runs
+> **Release builds are not made by hand.** `scripts/build_macos.sh` (`--release`,
+> `--no-pull`) builds on a Mac -- in place when run on one, or from Linux/WSL over
+> ssh to `MAC_HOST`: it `git pull --ff-only`s and prints the commit it built, runs
 > `make macos-app`, and brings back `dist/SWOS-macOS-app.zip` (the `.app`,
 > packed with `ditto` so `SDL2.framework`'s symlinks survive) and
 > `dist/SWOS-macOS.zip` (the universal binary alone). Overrides: `MAC_HOST`,

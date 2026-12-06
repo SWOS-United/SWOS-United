@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# build_macos.sh — build the macOS .app on a remote Mac over ssh and bring the
-#                  zip back into this checkout's dist/.
+# build_macos.sh — build the macOS .app and its DMG. On a Mac it builds HERE, in this
+#                  checkout; from Linux/WSL it drives a Mac over ssh (MAC_HOST) and
+#                  brings the archives back into this checkout's dist/.
 #
 #   scripts/build_macos.sh                # tester build -> both archives below
 #   scripts/build_macos.sh --release      # public build (stock injuries + cards)
@@ -47,15 +48,23 @@
 # follows them, which both bloats the archive and produces a bundle that fails
 # to load. ditto preserves symlinks and resource forks.
 #
-# Overrides: MAC_HOST, MAC_PATH, MAC_ZIP.
+# Overrides: MAC_HOST, MAC_PATH, MAC_ZIP. With no MAC_HOST on a Mac, everything runs
+# locally (MAC_PATH is this checkout, nothing is copied); elsewhere MAC_HOST is required.
 
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 
-MAC_HOST="${MAC_HOST:-bbaker@192.168.1.200}"
-MAC_PATH="${MAC_PATH:-~/Programming/OpenSWOS}"
+MAC_HOST="${MAC_HOST:-}"
+LOCAL=0
+if [ -z "$MAC_HOST" ]; then
+    [ "$(uname -s)" = Darwin ] ||
+        { echo "build_macos: not a Mac -- set MAC_HOST=<user@mac> (and MAC_PATH) to build on one over ssh" >&2; exit 2; }
+    LOCAL=1
+    MAC_PATH="$ROOT"
+fi
+MAC_PATH="${MAC_PATH:-~/SWOS-United}"
 MAC_ZIP="${MAC_ZIP:-SWOS-macOS-app.zip}"
 MAC_ZIP_BIN="${MAC_ZIP_BIN:-SWOS-macOS.zip}"
 
@@ -75,8 +84,8 @@ Options:
   -h, --help       this text
 
 Environment:
-  MAC_HOST   ssh target      (default: $MAC_HOST)
-  MAC_PATH   remote checkout (default: $MAC_PATH)
+  MAC_HOST   ssh target      (unset on a Mac: build locally in this checkout)
+  MAC_PATH   remote checkout (default: ~/SWOS-United; locally, this checkout)
   MAC_ZIP    .app archive    (default: $MAC_ZIP)
   MAC_ZIP_BIN binary archive  (default: $MAC_ZIP_BIN)
 EOF
@@ -100,6 +109,9 @@ banner() { echo ""; echo "======================================================
 LOG="$(mktemp -t swos-macos-build.XXXXXX)"
 trap 'rm -f "$LOG"' EXIT
 
+if [ "$LOCAL" = 1 ]; then
+banner "preflight: local build in $MAC_PATH"
+else
 banner "preflight: $MAC_HOST"
 if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "$MAC_HOST" true 2>/dev/null; then
     echo "build_macos: cannot ssh to $MAC_HOST with key auth." >&2
@@ -108,6 +120,7 @@ if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "$MAC_HOST" true 2>/dev/null; the
     exit 1
 fi
 echo "-- ssh OK"
+fi
 
 # The PortMaster port (built HERE: scripts/build_dist.sh's portmaster target, dist/portmaster/swos.zip)
 # goes into the app zip's OpenSWOS/portmaster/, where the setup's Handheld screen finds it
@@ -117,15 +130,16 @@ echo "-- ssh OK"
 if [ -f dist/portmaster/swos.zip ]; then
     unzip -Z1 dist/portmaster/swos.zip | grep -xc "Sensible World of Soccer.sh" >/dev/null ||
         { echo "-- FAIL: dist/portmaster/swos.zip is not the PortMaster port (no launcher)"; exit 1; }
-    ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/portmaster/swos.zip "$MAC_HOST:$MAC_PATH/dist/portmaster-swos.zip" ||
+    if [ "$LOCAL" = 1 ]; then mkdir -p dist && cp dist/portmaster/swos.zip dist/portmaster-swos.zip
+    else ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/portmaster/swos.zip "$MAC_HOST:$MAC_PATH/dist/portmaster-swos.zip"; fi ||
         { echo "-- FAIL: sending dist/portmaster/swos.zip to the Mac"; exit 1; }
     echo "-- PortMaster port: dist/portmaster/swos.zip sent"
 else
-    ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/portmaster-swos.zip"
+    if [ "$LOCAL" = 1 ]; then rm -f dist/portmaster-swos.zip; else ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/portmaster-swos.zip"; fi
     echo "build_macos: NOTE no dist/portmaster/swos.zip (scripts/build_dist.sh --only portmaster): the app zip's setup will ask for it" >&2
 fi
 
-banner "build on $MAC_HOST:$MAC_PATH"
+banner "build on ${MAC_HOST:-this Mac}:$MAC_PATH"
 # ssh does NOT preserve argv boundaries: it concatenates its arguments into a
 # single command string that the REMOTE shell re-splits. So "$MAKE_FLAGS" (two
 # words) would arrive as two arguments and shift everything after it — which is
@@ -134,7 +148,12 @@ banner "build on $MAC_HOST:$MAC_PATH"
 # literal (%q escapes it, the remote parser strips the backslash) and is expanded
 # by the `eval cd` below.
 REMOTE_ARGV="$(printf ' %q' "$MAC_PATH" "$MAKE_FLAGS" "$JOBS" "$MAC_ZIP" "$DO_PULL" "$MAC_ZIP_BIN")"
-ssh "$MAC_HOST" "bash -s --$REMOTE_ARGV" 2>&1 <<'REMOTE' | tee "$LOG"
+# Locally the same script runs under bash with the same arguments, no ssh.
+run_build() {
+    if [ "$LOCAL" = 1 ]; then bash -s -- "$MAC_PATH" "$MAKE_FLAGS" "$JOBS" "$MAC_ZIP" "$DO_PULL" "$MAC_ZIP_BIN"
+    else ssh "$MAC_HOST" "bash -s --$REMOTE_ARGV"; fi
+}
+run_build 2>&1 <<'REMOTE' | tee "$LOG"
 set -uo pipefail
 REPO="$1"; FLAGS="$2"; JOBS="$3"; ZIP="$4"; DO_PULL="$5"; ZIPBIN="$6"
 
@@ -346,17 +365,21 @@ REMOTE
 
 grep -q "== REMOTE_OK" "$LOG" || { echo ""; echo "-- FAIL: remote build did not complete"; exit 1; }
 
+DMG_NAME="$(sed -n 's/.*DMG_NAME=//p' "$LOG" | head -1)"
+LPFILE="$(sed -n 's/^#define PROJECT_NAME  *"\([^"]*\)".*/\1/p' include/project_identity.h | head -1)"
+LPFILE="${LPFILE// /-}"
+if [ "$LOCAL" = 1 ]; then
+    echo "-- built in place: the archives are already in dist/"
+else
 banner "fetch -> dist/$MAC_ZIP, dist/$MAC_ZIP_BIN"
 mkdir -p dist
-DMG_NAME="$(sed -n 's/.*DMG_NAME=//p' "$LOG" | head -1)"
 scp -q "$MAC_HOST:$MAC_PATH/dist/$DMG_NAME" "dist/$DMG_NAME" || { echo "-- FAIL: scp (.dmg)"; exit 1; }
 scp -q "$MAC_HOST:$MAC_PATH/dist/$MAC_ZIP"     "dist/$MAC_ZIP"     || { echo "-- FAIL: scp (.app)"; exit 1; }
 scp -q "$MAC_HOST:$MAC_PATH/dist/$MAC_ZIP_BIN" "dist/$MAC_ZIP_BIN" || { echo "-- FAIL: scp (binary)"; exit 1; }
 # (named after the project, as the remote side named it: SWOS-United-Setup-macOS.zip)
-LPFILE="$(sed -n 's/^#define PROJECT_NAME  *"\([^"]*\)".*/\1/p' include/project_identity.h | head -1)"
-LPFILE="${LPFILE// /-}"
 scp -q "$MAC_HOST:$MAC_PATH/dist/$LPFILE-Setup-macOS.zip" "dist/$LPFILE-Setup-macOS.zip" ||
     { echo "-- FAIL: scp (setup)"; exit 1; }
+fi
 sed -n 's/.*BUILT_COMMIT=//p' "$LOG" | head -1 > "dist/$LPFILE-Setup-macOS.commit"
 
 banner "SUMMARY"

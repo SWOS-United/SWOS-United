@@ -10,6 +10,9 @@
 # macOS arm64 and Windows x86_64 run the same (recording, seed, gameplay) AT THE SAME TIME
 # -- they are different machines, so there is no reason to wait for one before the other.
 set -u
+# The Mac to compare against, over ssh (no default: name yours). MAC_PATH is its checkout.
+MAC_HOST="${MAC_HOST:?set MAC_HOST=<user@mac> -- the Mac to run the macOS side on}"
+MAC_PATH="${MAC_PATH:-~/SWOS-United}"
 export SWOS_WORLD="${SWOS_WORLD:-9697}"   # (its corpus / careers are 96/97's, whatever SWOS.ini says)
 SCR="${SWOS_HUNT_OUT:-$(cd "$(dirname "$0")/.." && pwd)/tests/hunt}"; mkdir -p "$SCR"
 ROOT=/mnt/c/Projects/AI/SWOS/OpenSWOS
@@ -21,14 +24,14 @@ SEEDS="${SEEDS:-0x5EED5EED 0x00000001 0xA1B2C3D4 0xDEADBEEF 0x13579BDF 0xFFFFFFF
 for rec in $RECS; do
   for seed in $SEEDS; do
     tag="$rec.$GP.$seed"
-    ssh bbaker@192.168.1.200 "cd ~/Programming/OpenSWOS/bin && SWOS_NO_LOG=1 ./SWOS.macos \
+    ssh "$MAC_HOST" "cd $MAC_PATH/bin && SWOS_NO_LOG=1 ./SWOS.macos \
         --replay-test=../tests/replay/$rec.swr --dos-gameplay=$GP --rollback=trace \
         --rollback-seed=$seed --rollback-trace=/tmp/$tag.mac.trace > /dev/null 2>&1" </dev/null >/dev/null 2>&1 &
     macpid=$!
     cmd.exe /c "cd /d C:\\Projects\\AI\\SWOS\\OpenSWOS\\bin && set SWOS_NO_LOG=1&& SWOS.exe --replay-test=C:/Projects/AI/SWOS/OpenSWOS/tests/replay/$rec.swr --dos-gameplay=$GP --rollback=trace --rollback-seed=$seed --rollback-trace=C:\\Temp\\$tag.win.trace > NUL 2>&1" </dev/null >/dev/null 2>&1 &
     winpid=$!
     wait $macpid $winpid
-    scp -q "bbaker@192.168.1.200:/tmp/$tag.mac.trace" "$SCR/fuzz/" 2>/dev/null
+    scp -q "$MAC_HOST:/tmp/$tag.mac.trace" "$SCR/fuzz/" 2>/dev/null
     cp "/mnt/c/Temp/$tag.win.trace" "$SCR/fuzz/" 2>/dev/null
     m="$SCR/fuzz/$tag.mac.trace"; w="$SCR/fuzz/$tag.win.trace"
     if [ -s "$m" ] && [ -s "$w" ]; then
