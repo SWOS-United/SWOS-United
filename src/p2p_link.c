@@ -91,7 +91,11 @@ enum {
 
 enum {
     kHelloIntervalMs = 500,     /* until the host answers */
-    kPingIntervalMs  = 250,     /* (enough round trips for kRttWindow's median: 3 s of them) */
+    kPingIntervalMs  = 1000,    /* once settled (rtt_settled) */
+    kPingSettleMs    = 250,     /* until then */
+    kSettleSamples   = 4,       /* settled: the last this many round trips close together... */
+    kSettleBandPct   = 20,      /* ...within this much of the largest of them... */
+    kSettleBandMinMs = 8,       /* ...or this many ms, whichever is more (a LAN's 1 to 17 ms) */
     kPingWarmupMs    = 100,     /* until kDelaySamples round trips are in */
     kDelaySamples    = 4,       /* round trips before the first delay is proposed */
     kRttWindow       = 12,      /* the last round trips the proposal is the median of */
@@ -239,6 +243,11 @@ typedef struct {
     uint32_t           longestPollGapMs; /* the longest it went without, since connected */
     int16_t            rtt[kRttWindow]; /* the last round trips, raw: pingSamples % kRttWindow next */
     int32_t            peerEcho;        /* our proposal as the peer last said it has it, + 1 (0: not) */
+    int32_t            settled;         /* the round trips have settled (rtt_settled): shown, paced slower */
+    /* The last kStatsMs, for its line in the log (link_stats): how often this game served the
+     * link, and the round trips it measured. */
+    uint32_t           statsFromMs, statsPolls, statsGapMax, statsRtts;
+    int32_t            statsRttMin, statsRttMax;
 } P2PLink;
 
 static P2PLink s_link = { -1, 0, P2P_IDLE, P2P_FAIL_NONE, P2P_FAIL_NONE,
@@ -606,6 +615,7 @@ static void link_reset(P2PLink *l)
     l->hasPeer     = 0;
     l->pingMs      = -1;
     l->pingSamples = 0;
+    l->settled = 0;
     l->jitterMs = 0;
     l->localPort   = 0;
     l->peerText[0] = '\0';
@@ -637,6 +647,7 @@ static void link_fail(P2PLink *l, P2PLinkFailure reason)
     l->hasPeer = 0;
     l->pingMs  = -1;
     l->pingSamples = 0;
+    l->settled = 0;
     l->jitterMs = 0;
     l->state   = P2P_FAILED;
     l->failure = reason;
@@ -653,6 +664,7 @@ static void peer_gone(P2PLink *l, P2PLinkFailure reason)
         l->hasPeer = 0;
         l->pingMs  = -1;
         l->pingSamples = 0;
+        l->settled = 0;
         l->jitterMs = 0;
         l->peerText[0] = '\0';
         memset(&l->peer, 0, sizeof l->peer);
@@ -748,6 +760,29 @@ static int32_t rtt_median(const P2PLink *l)
         v[j] = x;
     }
     return n & 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2] + 1) / 2;
+}
+
+/* Settled: the last kSettleSamples round trips close together -- a game still loading its
+ * screens answers late, and its round trips fall (or climb) until it is done; on a PC that
+ * is the first four -- or kRttWindow of them in, whatever they did. (Called with the
+ * newest already in the ring, before pingSamples counts it.) */
+static int32_t rtt_settled(const P2PLink *l)
+{
+    const int32_t n = l->pingSamples + 1;
+    int32_t i, lo = 0x7fff, hi = 0, band;
+    if (n >= kRttWindow)
+        return 1;
+    if (n < kSettleSamples)
+        return 0;
+    for (i = n - kSettleSamples; i < n; i++) {
+        const int32_t v = l->rtt[i % kRttWindow];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    band = hi * kSettleBandPct / 100;
+    if (band < kSettleBandMinMs)
+        band = kSettleBandMinMs;
+    return hi - lo <= band;
 }
 
 /* Our proposal: byte 6 is the peer's proposal as we have it, + 1 (0: none yet), which tells
@@ -1110,6 +1145,7 @@ static void link_connected(P2PLink *l, const struct sockaddr_in *from, const Set
     l->lastHeardMs = now;
     l->pingMs      = -1;
     l->pingSamples = 0;
+    l->settled = 0;
     l->jitterMs = 0;
     /* Measure the round trip straight away rather than a ping interval later: it is
      * the number a player picks an input delay from. */
@@ -1264,6 +1300,14 @@ static void handle_packet(P2PLink *l, const uint8_t *buf, int32_t len,
                 l->pingMs = (l->pingMs * 3 + rtt) / 4;
             }
             l->rtt[l->pingSamples % kRttWindow] = (int16_t)(rtt < 32767 ? rtt : 32767);
+            if (!l->settled && rtt_settled(l)) {
+                l->settled = 1;
+                fprintf(stderr, "[p2p] the round trips have settled after %d: %d ms\n",
+                        (int)l->pingSamples + 1, (int)rtt_median(l));
+            }
+            if (!l->statsRtts || rtt < l->statsRttMin) l->statsRttMin = rtt;
+            if (!l->statsRtts || rtt > l->statsRttMax) l->statsRttMax = rtt;
+            l->statsRtts++;
             l->pingSamples++;
             if (l->fbToken && !l->fbUsed) {
                 l->fbToken = 0;     /* both ways, direct: the server's session is not needed */
@@ -1332,6 +1376,7 @@ static void relay_fallback(P2PLink *l, uint32_t now)
     l->hasPeer       = 0;
     l->pingMs        = -1;
     l->pingSamples   = 0;
+    l->settled = 0;
     l->jitterMs      = 0;
     l->delayLocal    = l->delayPeer = -1;
     l->peerEcho      = 0;
@@ -1341,6 +1386,34 @@ static void relay_fallback(P2PLink *l, uint32_t now)
     memset(&l->peer, 0, sizeof l->peer);
     l->openedMs = l->lastHeardMs = now;       /* a fresh join timeout for the relay */
     punch_send(l);
+}
+
+/* Every kStatsMs while connected, one line: how often this game served the link (a round trip
+ * waits for both games to serve it, so a game that serves it seldom makes the other's ping look
+ * high), and the round trips it measured -- to tell a game's own pauses from the network's. */
+enum { kStatsMs = 5000 };
+static void link_stats(P2PLink *l, uint32_t now)
+{
+    if (l->state != P2P_CONNECTED) {
+        l->statsFromMs = 0;
+        return;
+    }
+    if (!l->statsFromMs) {
+        l->statsFromMs = now;
+        l->statsPolls = l->statsGapMax = l->statsRtts = 0;
+        return;
+    }
+    if (now - l->statsFromMs < (uint32_t)kStatsMs)
+        return;
+    fprintf(stderr, "[p2p-link] last %u ms: served the link %u times (every %u ms on average, the "
+                    "longest gap %u ms); %u round trips, %d / %d / %d ms (min / median of the last %d / "
+                    "max)\n", (unsigned)(now - l->statsFromMs), (unsigned)l->statsPolls,
+            (unsigned)(l->statsPolls ? (now - l->statsFromMs) / l->statsPolls : 0), (unsigned)l->statsGapMax,
+            (unsigned)l->statsRtts, l->statsRtts ? (int)l->statsRttMin : -1, (int)rtt_median(l),
+            l->statsRtts ? (int)l->statsRttMax : -1,
+            (int)(l->pingSamples < kRttWindow ? l->pingSamples : kRttWindow));
+    l->statsFromMs = now;
+    l->statsPolls = l->statsGapMax = l->statsRtts = 0;
 }
 
 static void link_poll(P2PLink *l, uint32_t now)
@@ -1357,6 +1430,10 @@ static void link_poll(P2PLink *l, uint32_t now)
         if (now - l->lastPollMs > l->longestPollGapMs)
             l->longestPollGapMs = now - l->lastPollMs;
     }
+    if (l->state == P2P_CONNECTED && l->lastPollMs && now - l->lastPollMs > l->statsGapMax)
+        l->statsGapMax = now - l->lastPollMs;
+    l->statsPolls++;
+    link_stats(l, now);
     l->lastPollMs = l->state == P2P_CONNECTED ? now : 0;
     Netem_LinkPump(l->sock);            /* what the emulated network is now due to deliver */
 
@@ -1519,8 +1596,8 @@ static void link_poll(P2PLink *l, uint32_t now)
                     (int)l->pingSamples, (unsigned)l->longestPollGapMs);
             peer_gone(l, P2P_FAIL_LOST);
         }
-        else if (now - l->lastSentMs >= (uint32_t)(l->pingSamples < kDelaySamples
-                                                        ? kPingWarmupMs : kPingIntervalMs)) {
+        else if (now - l->lastSentMs >= (uint32_t)(l->pingSamples < kDelaySamples ? kPingWarmupMs
+                                                   : !l->settled ? kPingSettleMs : kPingIntervalMs)) {
             send_stamped(l, &l->peer, PKT_PING, now);
             l->lastSentMs = now;
         }
@@ -1860,7 +1937,13 @@ int32_t P2PLink_TransferProgress(void)
 
 int32_t P2PLink_ProposedDelay(void) { return s_link.delayLocal; }
 int32_t P2PLink_PeerProposedDelay(void) { return s_link.delayPeer; }
-int32_t        P2PLink_PingMs(void)    { return s_link.pingMs; }
+/* What the screens show: nothing until the round trips have settled (rtt_settled: a game still
+ * loading its screens answers late), then the median the input delay is proposed from -- the number AUTO is
+ * worked out from, and steadier than the running average (pingMs, for the log). */
+int32_t        P2PLink_PingMs(void)
+{
+    return s_link.state == P2P_CONNECTED && s_link.settled ? rtt_median(&s_link) : -1;
+}
 int32_t        P2PLink_JitterMs(void)  { return s_link.jitterMs; }
 int32_t        P2PLink_ProposedPingMs(void)   { return s_proposedPing; }
 int32_t        P2PLink_ProposedJitterMs(void) { return s_proposedJitter; }
