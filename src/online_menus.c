@@ -424,6 +424,28 @@ static void name_small(char *s)
             *s = (char)(*s - 'A' + 'a');
 }
 
+/* A user name as the menus SHOW it: in capitals, as all their text. The name itself stays small
+ * (sent, kept, compared); the PC's menu font only has capitals and showed it so anyway, the
+ * Xbox's draws the small letters it is given. */
+static void name_caps(char *s)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    if (g_arcadeOpts && g_arcadeOpts->netplay_name_small)
+        return;                         /* ([netplay] name_case = small: as they are) */
+    for (; *s; s++)
+        if (*s >= 'a' && *s <= 'z')
+            *s = (char)(*s - 'a' + 'A');
+}
+
+static char s_usernameShown[33];
+
+static const char *username_shown(void)
+{
+    snprintf(s_usernameShown, sizeof s_usernameShown, "%s", s_username);
+    name_caps(s_usernameShown);
+    return s_usernameShown;
+}
+
 static uint16_t login_cap(const char *s, size_t size)
 {
     size_t n = strlen(s);
@@ -476,7 +498,8 @@ static void logInMenu_layout(void)
     set_visible(LogInMenu_news, s_speedrunLogin || Account_Has(ACCOUNT_HAS_RANKINGS) || !PROJECT_HIDE_SWOS2020_EXTRAS);
     /* Under ABOUT: SWOS 2020 has it 8 to the left (34, the buttons above 42). */
     entry_at(LogInMenu_news)->x = entry_at(LogInMenu_OfflinelogOut)->x;
-    /* SHOW PASSWORD only where there is one; no live cast here. */
+    /* SHOW PASSWORD only where there is one (the PASSWORD button switches it too: the row shows
+     * which way it is before anything is typed); no live cast here. */
     entry_at(LogInMenu_showPasswordLabel)->isInvisible = accounts ? 0 : 1;
     entry_at(LogInMenu_showPassword)->isInvisible = accounts ? 0 : 1;
     entry_at(LogInMenu_liveCastLabel)->isInvisible = 1;
@@ -493,6 +516,8 @@ static void logInMenu_layout(void)
  * remember_login) while the switch is on, and taken out of it when it is turned off
  * (ReportBot 0023: the switch was drawn and did nothing, so the name was typed again
  * at every start). */
+static int login_password_read(char *out, size_t cap, const char *name, const char *hex);
+
 static void login_load(void)
 {
     extern PlatformInitOptions *g_arcadeOpts;
@@ -505,6 +530,8 @@ static void login_load(void)
     if (s_rememberLogin && !s_username[0])
         snprintf(s_username, sizeof s_username, "%s", g_arcadeOpts->netplay_name);
     name_small(s_username);
+    if (s_rememberLogin && !s_password[0])
+        login_password_read(s_password, sizeof s_password, s_username, g_arcadeOpts->netplay_password);
 }
 
 static void login_save(void)
@@ -519,6 +546,98 @@ static void login_save(void)
         return;                         /* nothing to write */
     g_arcadeOpts->netplay_remember = s_rememberLogin;
     snprintf(g_arcadeOpts->netplay_name, sizeof g_arcadeOpts->netplay_name, "%s", name);
+    if (g_arcadeIniPath)
+        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
+}
+
+/* The remembered password: always 22 bytes (the field's width; a password shorter than that
+ * padded with zeros), XORed with a key made from the user name, kept as hex in SWOS.ini. Not
+ * encryption -- the code is public -- but the key is not only the name, which anyone knows: a
+ * secret of this machine's hardware goes in too (login_secret), so the line in a shared SWOS.ini
+ * gives nothing away, nor a SWOS.ini copied to another machine. A stored one that does not decode
+ * (another name typed since, another machine) is dropped. */
+enum { kPasswordBytes = kLoginChars, kSecretBytes = 16 };
+
+static uint64_t mix64(uint64_t z)
+{
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return z ^ (z >> 31);
+}
+
+/* This machine's own secret, from its hardware (src/machine_id.c); 0: none here. */
+extern int MachineId_Secret(uint8_t secret[16]);
+
+static int login_password_key(uint8_t *key, const char *name)
+{
+    uint8_t secret[kSecretBytes];
+    uint64_t h = 0xcbf29ce484222325ull;
+    const char *salt = "SWOSU login: ";
+    if (!MachineId_Secret(secret))
+        return 0;
+    for (int i = 0; i < kSecretBytes; i++)
+        h = (h ^ secret[i]) * 0x100000001b3ull;
+    for (const char *c = salt; *c; c++)
+        h = (h ^ (uint8_t)*c) * 0x100000001b3ull;
+    for (const char *c = name; *c; c++)
+        h = (h ^ (uint8_t)(*c >= 'A' && *c <= 'Z' ? *c - 'A' + 'a' : *c)) * 0x100000001b3ull;
+    for (int i = 0; i < kPasswordBytes; i++)        /* (splitmix64 from there) */
+        key[i] = (uint8_t)mix64(h += 0x9e3779b97f4a7c15ull);
+    return 1;
+}
+
+static void login_password_store(char *hex, size_t cap, const char *name, const char *password)
+{
+    uint8_t key[kPasswordBytes];
+    size_t len = strlen(password);
+    hex[0] = 0;
+    if (!name[0] || !len || len > kPasswordBytes || cap < 2 * kPasswordBytes + 1)
+        return;                         /* (a longer one from before is not kept) */
+    if (!login_password_key(key, name))
+        return;
+    for (int i = 0; i < kPasswordBytes; i++)
+        snprintf(hex + 2 * i, 3, "%02x", (uint8_t)(((size_t)i < len ? (uint8_t)password[i] : 0) ^ key[i]));
+}
+
+static int login_password_read(char *out, size_t cap, const char *name, const char *hex)
+{
+    uint8_t key[kPasswordBytes], b[kPasswordBytes];
+    int len = -1;
+    if (!name[0] || strlen(hex) != 2 * kPasswordBytes || cap < kPasswordBytes + 1)
+        return 0;
+    if (!login_password_key(key, name))
+        return 0;
+    for (int i = 0; i < kPasswordBytes; i++) {
+        unsigned v;
+        if (sscanf(hex + 2 * i, "%2x", &v) != 1)
+            return 0;
+        b[i] = (uint8_t)(v ^ key[i]);
+        if (b[i] == 0 && len < 0)
+            len = i;
+        else if (len >= 0 ? b[i] != 0 : (b[i] < ' ' || b[i] > '~'))
+            return 0;                   /* (not this name's: zeros after the end, letters before it) */
+    }
+    if (len <= 0)
+        return 0;
+    memcpy(out, b, (size_t)len);
+    out[len] = 0;
+    return 1;
+}
+
+static void login_password_save(void)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    extern const char *g_arcadeIniPath;
+    char hex[sizeof g_arcadeOpts->netplay_password];
+    if (!g_arcadeOpts)
+        return;
+    if (s_rememberLogin)
+        login_password_store(hex, sizeof hex, s_username, s_password);
+    else
+        hex[0] = 0;
+    if (strcmp(hex, g_arcadeOpts->netplay_password) == 0)
+        return;
+    snprintf(g_arcadeOpts->netplay_password, sizeof g_arcadeOpts->netplay_password, "%s", hex);
     if (g_arcadeIniPath)
         Settings_Save(g_arcadeOpts, g_arcadeIniPath);
 }
@@ -539,6 +658,7 @@ static void logInMenu_OnDraw(void)
         if (r > 0) {
             s_checking = 0;
             s_loginLine[0] = 0;
+            login_password_save();      /* (a password the site took: kept, while REMEMBER is on) */
             if (s_speedrunLogin) {      /* (SPEEDRUN's: logged in, on to its screens) */
                 s_speedrunResult = 0;
                 SetExitMenuFlag();
@@ -558,13 +678,34 @@ static void logInMenu_OnDraw(void)
     set_text(LogInMenu_liveCast, s_liveCast ? "ON" : "OFF");
 }
 
+/* The log-in form's selection moved on to `ordinal`: what a confirmed field leads to. The ENTER
+ * that confirmed it is spent: held or not, it presses nothing more (the field's own handler goes
+ * on to the next step itself). */
+static void login_select(int ordinal)
+{
+    extern uint8_t _currentMenu[];
+    extern uint16_t _fireResetFlag;
+    ((Menu *)_currentMenu)->selectedEntry = entry_at(ordinal);
+    _fireResetFlag = 1;
+}
+
+static void passwordInput_OnSelect(void);
+static void logInMenuLogInContinue_OnSelect(void);
+
 static void usernameInput_OnSelect(void)
 {
     InputText_SetSmall(1);
-    InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
+    const uint16_t cancelled =
+        InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
     InputText_SetSmall(0);
     name_small(s_username);
     login_save();
+    /* A name typed and confirmed: the password is next, open to type in (a remembered one
+     * there already: ENTER again logs in). */
+    if (!cancelled && s_username[0] && Account_Enabled()) {
+        login_select(LogInMenu_passwordInput);
+        passwordInput_OnSelect();
+    }
 }
 
 /* SERVER: type "host" or "host:port". Saved on the way out, so it is typed once
@@ -595,13 +736,51 @@ static void passwordInput_OnSelect(void)
     }
     e->fg = (uintptr_t)s_password;
     InputText_SetRaw(1, s_showPassword ? 2 : 0);
-    InputText(login_cap(s_password, sizeof s_password), (uint8_t *)e);
+    const uint16_t cancelled = InputText(login_cap(s_password, sizeof s_password), (uint8_t *)e);
     InputText_SetRaw(0, 0);
     e->fg = (uintptr_t)password_text();
+    /* ...and a password confirmed: logged in with it, as a web form does on ENTER */
+    if (!cancelled && s_password[0] && s_username[0]) {
+        login_select(LogInMenu_logInContinue);
+        logInMenuLogInContinue_OnSelect();
+    }
 }
 
 static void showPassword_OnSelect(void)      { s_showPassword = !s_showPassword; }
-static void rememberLogInInfo_OnSelect(void) { s_rememberLogin = !s_rememberLogin; login_save(); }
+
+/* The labels are buttons. USERNAME: user names in capitals or small letters, in all the online
+ * menus ([netplay] name_case, saved); only how they are shown -- sent small either way. */
+static void usernameLabel_OnSelect(void)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    extern const char *g_arcadeIniPath;
+    if (!g_arcadeOpts)
+        return;
+    g_arcadeOpts->netplay_name_small = !g_arcadeOpts->netplay_name_small;
+    if (g_arcadeIniPath)
+        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
+}
+
+/* PASSWORD: the password in plain text, or masked again (SERVER where there are no accounts:
+ * nothing to show). */
+static void passwordLabel_OnSelect(void)
+{
+    if (Account_Enabled())
+        s_showPassword = !s_showPassword;
+}
+
+int32_t OnlineMenus_NamesInCapitals(void)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    return !(g_arcadeOpts && g_arcadeOpts->netplay_name_small);
+}
+static void rememberLogInInfo_OnSelect(void)
+{
+    s_rememberLogin = !s_rememberLogin;
+    login_save();
+    if (!s_rememberLogin)
+        login_password_save();          /* (off: the kept password goes too) */
+}
 static void liveCast_OnSelect(void)          { s_liveCast = !s_liveCast; }
 
 /* Which server to talk to. There is no account service -- the matchmaker has no
@@ -836,7 +1015,7 @@ static void matchMakingMenu_OnInit(void)
     for (row = 0; row < MatchMakingMenu_kGS_MaxRows2; row++)
         set_visible(MatchMakingMenu_users_00 + row, 0);
 
-    set_text(MatchMakingMenu_userName, s_username);
+    set_text(MatchMakingMenu_userName, username_shown());
     set_entry(MatchMakingMenu_menuExit, "EXIT", 1, kLightBrownWithRedFrame);
 }
 
@@ -903,7 +1082,7 @@ static void matchMakingMenu_OnDraw(void)
      * Re-applied here, first, so the early return below cannot skip them. (A fork's own
      * MATCH MAKING lays them out itself.) */
     if (!FORK_HOOK(ownsMatchMaking)) {
-        set_text(MatchMakingMenu_userName, s_username);
+        set_text(MatchMakingMenu_userName, username_shown());
         set_entry(MatchMakingMenu_menuExit, "EXIT", 1, kLightBrownWithRedFrame);
         matchMaking_link_list();
     }
@@ -1000,6 +1179,7 @@ static void matchMakingMenu_OnDraw(void)
         s_rowGame[row] = hasGame ? row : -1;
         if (hasGame) {
             snprintf(s_hostRow[row], sizeof s_hostRow[row], "%s", games[row].owner);
+            name_caps(s_hostRow[row]);
             snprintf(s_modeRow[row], sizeof s_modeRow[row], "FRIENDLY");
             set_text(MatchMakingMenu_host_00 + row, s_hostRow[row]);
             set_text(MatchMakingMenu_mode_00 + row, s_modeRow[row]);
@@ -1014,6 +1194,7 @@ static void matchMakingMenu_OnDraw(void)
         int32_t hasUser = (state == MM_CONNECTED) && (row < numUsers);
         if (hasUser) {
             snprintf(s_userRow[row], sizeof s_userRow[row], "%s", users[row].name);
+            name_caps(s_userRow[row]);
             set_text(MatchMakingMenu_users_00 + row, s_userRow[row]);
         }
         set_visible(MatchMakingMenu_users_00 + row, hasUser);
@@ -1032,6 +1213,7 @@ static void matchMakingMenu_OnDraw(void)
             snprintf(s_descText, sizeof s_descText, "%s JOINED - STARTING", gi->joined[0].name);
         else
             snprintf(s_descText, sizeof s_descText, "WAITING FOR AN OPPONENT");
+        name_caps(s_descText);
         set_entry(MatchMakingMenu_desc, s_descText, 0, 0);
         mm_host_button("OPEN", 0, 0, kGray);
         mm_cancel_button("LEAVE", 1, 1, kLightBrownWithRedFrame);
@@ -2044,6 +2226,7 @@ static void chat_draw(void)
             snprintf(name, sizeof name, "%s:",
                      NetplayLobby_Player(l->who == LOBBY_CHAT_ME ? NetplayLobby_LocalPlayer()
                                                                  : 3 - NetplayLobby_LocalPlayer())->name);
+        name_caps(name);
         chat_row(--r, name, kWhiteText2);
     }
     while (r > 0)
@@ -2245,6 +2428,7 @@ static void mpGameSetupMenu_OnDraw(void)
             snprintf(s_rowName[row], sizeof s_rowName[row], "%s", p->name);
         else
             snprintf(s_rowName[row], sizeof s_rowName[row], "WAITING...");
+        name_caps(s_rowName[row]);
         set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName[row], 0, s_lobbyCol.player[0]);
 
         if (p->hasTeam) {
@@ -2697,6 +2881,7 @@ static int32_t kits_warning(const KitLook kits[2])
         const LobbyPlayer *p = NetplayLobby_Player(side + 1);
         s_kaKit[side] = kits[side];
         snprintf(s_kaPlayer[side], sizeof s_kaPlayer[side], "%s", p && p->name[0] ? p->name : "");
+        name_caps(s_kaPlayer[side]);
         snprintf(s_kaTeam[side], sizeof s_kaTeam[side], "%.16s",
                  p && p->hasTeam ? (const char *)p->team.team.teamName : "");
     }
@@ -3468,6 +3653,8 @@ static const MenuSymbol k_handlers[] = {
     /* The .mnu calls it the password input; it is the SERVER address here. */
     HANDLER(passwordInput_OnSelect),
     HANDLER(showPassword_OnSelect),
+    HANDLER(usernameLabel_OnSelect),
+    HANDLER(passwordLabel_OnSelect),
     HANDLER(registerUserMenuNews_OnSelect),
     HANDLER(registerUserMenuNews2_OnSelect),
     HANDLER(registerUserMenuNews3_OnSelect),

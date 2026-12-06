@@ -390,7 +390,11 @@ static int handler(void *user, const char *section,
             int b;
             if (parse_bool(value, &b))
                 opts->netplay_remember = b;
-        } else if (eqi(name, "record"))
+        } else if (eqi(name, "password"))
+            snprintf(opts->netplay_password, sizeof opts->netplay_password, "%s", value);
+        else if (eqi(name, "name_case"))
+            opts->netplay_name_small = eqi(value, "small");
+        else if (eqi(name, "record"))
             snprintf(opts->record, sizeof opts->record, "%s", value);
         else if (eqi(name, "live_cast")) {
             int b;
@@ -909,6 +913,14 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "netplay", "remember_login",
         "; remember_login: true | false -- the login screen's REMEMBER LOGIN INFO switch.",
         opts->netplay_remember ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "netplay", "password",
+        "; password: kept with the name while REMEMBER LOGIN INFO is on -- scrambled with a key\n"
+        "; made from the name, not encrypted: not readable at a glance, nothing more.",
+        opts->netplay_password };
+    SETTING(n) = (IniEntry){ "netplay", "name_case",
+        "; name_case: capitals | small -- how the online menus show user names (click USERNAME\n"
+        "; on the login screen). Sent to the servers in small letters either way.",
+        opts->netplay_name_small ? "small" : "capitals" };
     SETTING(n) = (IniEntry){ "netplay", "record",
         "; record: stream every live match to a recorder, which keeps it and compares the\n"
         "; two players' frames to catch a desync: \"server\" (the default: the matchmaker\n"
