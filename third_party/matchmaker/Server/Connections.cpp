@@ -181,14 +181,23 @@ static std::string PlayKey(const std::string& version)
 void Connections::BroadcastOpenGames() const
 {
     // Each player gets the games they could play.
+    //
+    // OpenSWOS: counted, each game with its data, as the user list is --
+    // <count>:<name>:<dataLen>:<data>... -- the form SWOS 2020's client reads, and
+    // every SWOS United client too (mm_client.c parse_open_games takes either). The
+    // data is what CREATE sent with the game (User::CreateGame): its MODE.
     for (User* u : ActivePlayers())
     {
         const std::string key = PlayKey(u->Version());
-        std::string gamelist;
+        std::string games;
+        size_t count = 0;
         for (const auto& g : m_games)
             if (PlayKey(g.CreatedBy()->Version()) == key)
-                gamelist += g.ShortInfo() + ",";
-        Message::Make(MessageType::GamesOpen, gamelist).OnData(SendTo(u->Peer()));
+            {
+                games += g.ShortInfo() + ":" + std::to_string(g.Data().size()) + ":" + g.Data();
+                count++;
+            }
+        Message::Make(MessageType::GamesOpen, std::to_string(count) + ":" + games).OnData(SendTo(u->Peer()));
     }
     std::cout << "Broadcast message: " << (int)MessageType::GamesOpen << "\n";
 }
@@ -196,9 +205,9 @@ void Connections::Update()
 {
    
 }
-bool Connections::OpenGame(User* creator, int min_players, int max_players)
+bool Connections::OpenGame(User* creator, int min_players, int max_players, const std::string& data)
 {
-    m_games.push_back(Game(creator, min_players, max_players));
+    m_games.push_back(Game(creator, min_players, max_players, data));
     return true;
 }
 
