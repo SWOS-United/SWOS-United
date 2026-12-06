@@ -886,7 +886,10 @@ static uint16_t    mm_port(void) { return MmClient_DefaultPort(); }
  * rather than a frozen one. */
 static void login_connect(void)
 {
-    MmClient_Connect(mm_host(), mm_port(), s_username, NULL);
+    char name[sizeof s_username];
+    snprintf(name, sizeof name, "%s", s_username);
+    name_small(name);                   /* (sent small, as to the site: the spelling is only shown) */
+    MmClient_Connect(mm_host(), mm_port(), name, NULL);
     OnlineMenus_Show(SWOS2020_MENU(matchMakingMenu));
 }
 
