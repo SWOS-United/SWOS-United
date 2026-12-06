@@ -2682,6 +2682,15 @@ static void lineup_end(void)
  * CONFIRM means ready -- the player's row goes green -- as in SWOS 2020's lobby. EXIT
  * keeps what was changed but leaves them not ready. The confirmed side is the lobby's to
  * keep: a rematch starts from it (netplay_lobby.c keeps each side across a match). */
+/* Ready: from GO, or from the team screen's CONFIRM that GO opened when the kits clash.
+ * Both say what this player plays with (the fork's "USING ..."). */
+static void become_ready(void)
+{
+    if (FORK_HOOK(readying))
+        online_menus_fork()->readying();
+    NetplayLobby_SetReady(1);
+}
+
 static void lineup_screen(int32_t uniformFirst)
 {
     extern int16_t ShowPlayMatchMenu(int16_t controlFlags, int16_t maxSubstitutes, int16_t excludeFlags,
@@ -2725,7 +2734,7 @@ static void lineup_screen(int32_t uniformFirst)
     lineup_end();
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
     if (confirmed)
-        NetplayLobby_SetReady(1);
+        become_ready();
     fprintf(stderr, "[lobby] team screen: %s\n", confirmed ? "confirmed, ready" : "left with EXIT, not ready");
     if (confirmed)
         custom_tactics_warning();
@@ -2894,9 +2903,10 @@ static void mpGameSetup_go_onSelect(void)
         lineup_screen(1);               /* UNIFORM: that screen, then the team screen to CONFIRM */
         return;
     }
-    if (!p->ready && FORK_HOOK(readying))
-        online_menus_fork()->readying();
-    NetplayLobby_SetReady(!p->ready);
+    if (p->ready)
+        NetplayLobby_SetReady(0);
+    else
+        become_ready();
 }
 
 static void change_rules(void (*edit)(LobbyRules *r))
