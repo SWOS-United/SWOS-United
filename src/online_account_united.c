@@ -144,6 +144,7 @@ int32_t     Account_CanWrap(void)         { return United_CanWrap(); }
 int32_t     Account_PasswordMask(uint8_t mask[ACCOUNT_PASSWORD_BYTES]) { return United_PasswordMask(mask); }
 void        Account_BeginWrapped(const char *user, const char *wrappedHex) { United_LoginBeginWrapped(user, wrappedHex); }
 int32_t     Account_WrongPassword(void)   { return United_LoginWrong(); }
+const char *Account_ShownName(void)       { return United_ShownName(); }
 
 /* The log-in (SWOS-API's), then the ban list: a player banned from ALL LOG IN is refused
  * (United_LoginRefuse forgets the session). No list (no answer): nobody is banned this session.
