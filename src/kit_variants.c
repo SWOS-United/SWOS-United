@@ -11,6 +11,7 @@
 #ifdef SWOS_SDL_BUILD
 #include "netplay_match.h"
 #include "netplay_setup.h"
+#include "netplay_lobby.h"
 #endif
 
 static int32_t s_rule = KIT_RULE_EXTENDED;   /* [graphics] kit_colours; the real Amiga keeps it */
@@ -39,6 +40,11 @@ int32_t KitVariants_MatchRule(void)
 #ifdef SWOS_SDL_BUILD
     if (NetplayMatch_Enabled())
         return NetplaySetup_KitRule();
+    /* Online, before the match too: the rule the two players agree (EXTENDED only when both
+     * have it), so what the lobby's screens show is what the match will -- a peer with
+     * EXTENDED on saw variants its match then had not. */
+    if (NetplayLobby_IsOpen())
+        return NetplayLobby_KitRule();
 #endif
     return s_rule;
 }
