@@ -65,6 +65,9 @@ int32_t     Account_CanWrap(void);
 int32_t     Account_PasswordMask(uint8_t mask[ACCOUNT_PASSWORD_BYTES]);
 void        Account_BeginWrapped(const char *user, const char *wrappedHex);
 int32_t     Account_WrongPassword(void);
+/* After a good log-in: the name as the account spells it, for the log-in field and SWOS.ini only
+ * (names are sent in small letters); "" when the service does not say. */
+const char *Account_ShownName(void);
 
 /* ---- ranked and league / cup matches (a service with ACCOUNT_HAS_RANKED) ----
  *

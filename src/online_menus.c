@@ -537,8 +537,7 @@ static void login_load(void)
     loaded = 1;
     s_rememberLogin = g_arcadeOpts->netplay_remember != 0;
     if (s_rememberLogin && !s_username[0])
-        snprintf(s_username, sizeof s_username, "%s", g_arcadeOpts->netplay_name);
-    name_small(s_username);
+        snprintf(s_username, sizeof s_username, "%s", g_arcadeOpts->netplay_name);   /* (as spelt there) */
     if (s_rememberLogin && !s_password[0] && !login_saved_load(g_arcadeOpts->netplay_password))
         login_password_read(s_password, sizeof s_password, s_username, g_arcadeOpts->netplay_password);
 }
@@ -682,7 +681,7 @@ static int32_t login_saved_load(const char *stored)
 
 static int32_t login_saved_usable(void)
 {
-    return s_savedFor[0] && strcmp(s_savedFor, s_username) == 0 && Account_CanWrap();
+    return s_savedFor[0] && SDL_strcasecmp(s_savedFor, s_username) == 0 && Account_CanWrap();
 }
 
 /* The kept one with this machine's mask taken off: what LOGIN sends. 0: it cannot be. */
@@ -755,6 +754,11 @@ static void logInMenu_OnDraw(void)
         if (r > 0) {
             s_checking = 0;
             s_loginLine[0] = 0;
+            if (Account_ShownName()[0] && SDL_strcasecmp(Account_ShownName(), s_username) == 0) {
+                /* (the name as the account spells it: in the field, and kept so -- sent small anyway) */
+                snprintf(s_username, sizeof s_username, "%s", Account_ShownName());
+                login_save();
+            }
             login_password_save();      /* (a password the site took: kept, while REMEMBER is on) */
             if (s_speedrunLogin) {      /* (SPEEDRUN's: logged in, on to its screens) */
                 s_speedrunResult = 0;
@@ -797,11 +801,12 @@ static void logInMenuLogInContinue_OnSelect(void);
 
 static void usernameInput_OnSelect(void)
 {
-    InputText_SetSmall(1);
+    /* Typed as it comes, capitals or small (shown as typed): only how it looks -- it is sent in
+     * small letters, and a good log-in puts the account's own spelling in its place. */
+    InputText_SetRaw(1, 2);
     const uint16_t cancelled =
         InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
-    InputText_SetSmall(0);
-    name_small(s_username);
+    InputText_SetRaw(0, 0);
     login_save();
     /* A name typed and confirmed: the password is next, open to type in (a remembered one
      * there already: ENTER again logs in). */
@@ -850,27 +855,6 @@ static void passwordInput_OnSelect(void)
 }
 
 static void showPassword_OnSelect(void)      { s_showPassword = !s_showPassword; }
-
-/* The labels are buttons. USERNAME: user names in capitals or small letters, in all the online
- * menus ([netplay] name_case, saved); only how they are shown -- sent small either way. */
-static void usernameLabel_OnSelect(void)
-{
-    extern PlatformInitOptions *g_arcadeOpts;
-    extern const char *g_arcadeIniPath;
-    if (!g_arcadeOpts)
-        return;
-    g_arcadeOpts->netplay_name_small = !g_arcadeOpts->netplay_name_small;
-    if (g_arcadeIniPath)
-        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
-}
-
-/* PASSWORD: the password in plain text, or masked again (SERVER where there are no accounts:
- * nothing to show). */
-static void passwordLabel_OnSelect(void)
-{
-    if (Account_Enabled())
-        s_showPassword = !s_showPassword;
-}
 
 int32_t OnlineMenus_NamesInCapitals(void)
 {
@@ -991,9 +975,9 @@ int32_t OnlineMenus_ServerLogIn(int32_t purpose, const char *as, void (*news)(vo
     }
     snprintf(s_loggedInAs, sizeof s_loggedInAs, "%s", as ? as : "");
     login_load();
-    if (s_loggedInAs[0])                /* (SWOS 2020 showed the logged-in player's name) */
-        snprintf(s_username, sizeof s_username, "%s", s_loggedInAs);
-    name_small(s_username);
+    if (s_loggedInAs[0])                /* (SWOS 2020 showed the logged-in player's name: as the account spells it) */
+        snprintf(s_username, sizeof s_username, "%s",
+                 SDL_strcasecmp(Account_ShownName(), s_loggedInAs) == 0 ? Account_ShownName() : s_loggedInAs);
     s_loginLine[0] = 0;
     s_speedrunLogin = purpose;
     s_serverNews = news;
@@ -3713,8 +3697,6 @@ static const MenuSymbol k_handlers[] = {
     /* The .mnu calls it the password input; it is the SERVER address here. */
     HANDLER(passwordInput_OnSelect),
     HANDLER(showPassword_OnSelect),
-    HANDLER(usernameLabel_OnSelect),
-    HANDLER(passwordLabel_OnSelect),
     HANDLER(registerUserMenuNews_OnSelect),
     HANDLER(registerUserMenuNews2_OnSelect),
     HANDLER(registerUserMenuNews3_OnSelect),

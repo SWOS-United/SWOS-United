@@ -56,6 +56,7 @@ int32_t     Account_CanWrap(void)              { return 0; }
 int32_t     Account_PasswordMask(uint8_t mask[ACCOUNT_PASSWORD_BYTES]) { (void)mask; return 0; }
 void        Account_BeginWrapped(const char *user, const char *wrappedHex) { (void)user; (void)wrappedHex; }
 int32_t     Account_WrongPassword(void)        { return 0; }
+const char *Account_ShownName(void)            { return ""; }
 int32_t     Account_ChooseMode(void)           { return P(chooseMode) ? s_provider.chooseMode() : 0; }
 void        Account_LobbyOpened(int32_t host)  { if (P(lobbyOpened)) s_provider.lobbyOpened(host); }
 void        Account_LobbyPeer(const char *name) { if (P(lobbyPeer)) s_provider.lobbyPeer(name); }
@@ -107,6 +108,7 @@ int32_t     Account_CanWrap(void)              { return 0; }
 int32_t     Account_PasswordMask(uint8_t mask[ACCOUNT_PASSWORD_BYTES]) { (void)mask; return 0; }
 void        Account_BeginWrapped(const char *user, const char *wrappedHex) { (void)user; (void)wrappedHex; }
 int32_t     Account_WrongPassword(void)        { return 0; }
+const char *Account_ShownName(void)            { return ""; }
 int32_t     Account_ChooseMode(void)           { return 0; }
 void        Account_LobbyOpened(int32_t host)  { (void)host; }
 void        Account_LobbyPeer(const char *name) { (void)name; }
