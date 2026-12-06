@@ -976,6 +976,8 @@ static void mm_host_button(const char *text, int32_t enabled, int32_t usable, ui
     s_mmCanHost = usable;
 }
 
+static void mm_open_game(void);      /* (with OPEN, below) */
+
 static void mm_cancel_button(const char *text, int32_t enabled, int32_t usable, uint16_t color)
 {
     set_entry(MatchMakingMenu_cancelGame, text, enabled, usable ? color : kGray);
@@ -1127,7 +1129,7 @@ static void matchMakingMenu_OnDraw(void)
         int32_t n = 0;
         const MmGame *open = MmClient_OpenGames(&n);
         if (s_mmAuto == MM_AUTO_HOST) {
-            if (!s_mmAutoDone) { MmClient_CreateGame(); s_mmAutoDone = 1; }
+            if (!s_mmAutoDone) { mm_open_game(); s_mmAutoDone = 1; }
         } else {
             int32_t g;
             for (g = 0; g < n; g++)
@@ -1308,6 +1310,15 @@ static void hostGameMessageMenu_OnDraw(void)
 /* OPEN's question answered: the style, as OPTIONS would set it (saved), then the game. */
 static int32_t s_openMode;          /* (defined with OPEN's game below: what it counts for) */
 
+/* Host a game on the matchmaker, with what it is for everyone's list (MODE):
+ * "U1;<GAMEPLAY_*>;<LOBBY_MODE_*>", read back by online_menus_fork.inc game_mode. */
+static void mm_open_game(void)
+{
+    char data[MM_GAME_DATA_MAX];
+    snprintf(data, sizeof data, "U1;%d;%d", (int)_gGameplayStyle, (int)s_openMode);
+    MmClient_CreateGame(data);
+}
+
 static void host_in_style(int style)
 {
     extern void GameplayStyle_Set(int style, int persist);
@@ -1321,7 +1332,7 @@ static void host_in_style(int style)
         s_openMode = LOBBY_MODE_FRIENDLY;
     }
     fprintf(stderr, "[mm] hosting a %s game\n", Gameplay_StyleName(style));
-    MmClient_CreateGame();
+    mm_open_game();
     SetExitMenuFlag();
 }
 
@@ -3264,7 +3275,7 @@ static void matchMaking_openGame_onSelect(void)
         extern void GameplayStyle_Set(int dos, int persist);
         GameplayStyle_Set(Account_ChosenStyle(), 1);
         fprintf(stderr, "[mm] hosting a %s game (the match's)\n", Gameplay_StyleName(Account_ChosenStyle()));
-        MmClient_CreateGame();
+        mm_open_game();
         return;
     }
     s_askStyle = 1;
