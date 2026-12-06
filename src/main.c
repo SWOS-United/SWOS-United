@@ -708,7 +708,9 @@ const char *Main_LogPath(void)
             return path;                /* (the handle stays open: no other process may open it) */
 #else
         {
-            const int fd = open(lock, O_RDWR | O_CREAT, 0644);
+            /* (O_CLOEXEC: the game started again by itself (Main_Relaunch) inherited the descriptor,
+             *  and the lock with it, and so found its own SWOS.log taken and wrote SWOS_2.log) */
+            const int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
             if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0)
                 return path;            /* (the descriptor stays open, and with it the lock) */
             if (fd >= 0)
