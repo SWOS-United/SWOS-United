@@ -1236,6 +1236,13 @@ void NetplayLobby_Poll(void)
 
     if (s_lobby.state == LOBBY_OPEN)
         team_check();
+    if (s_lobby.state == LOBBY_OPEN && !s_fake) {  /* AUTO as the link has it now (p2p_link.c) */
+        const int32_t d = P2PLink_AgreedDelay();
+        if (d >= 0 && d != s_lobby.delay) {
+            fprintf(stderr, "[lobby] input delay: AUTO %d (was %d)\n", (int)d, (int)s_lobby.delay);
+            s_lobby.delay = d;
+        }
+    }
     if (s_lobby.state == LOBBY_OPEN) {     /* this game's player's CALL BENCH, as it is now */
         extern int InputSDL_CallBench(int player);
         const int32_t bench = InputSDL_CallBench(1);

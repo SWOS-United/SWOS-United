@@ -91,9 +91,10 @@ enum {
 
 enum {
     kHelloIntervalMs = 500,     /* until the host answers */
-    kPingIntervalMs  = 1000,
+    kPingIntervalMs  = 250,     /* (enough round trips for kRttWindow's median: 3 s of them) */
     kPingWarmupMs    = 100,     /* until kDelaySamples round trips are in */
-    kDelaySamples    = 4,       /* round trips averaged before the delay is proposed */
+    kDelaySamples    = 4,       /* round trips before the first delay is proposed */
+    kRttWindow       = 12,      /* the last round trips the proposal is the median of */
     kJoinTimeoutMs   = 15000,   /* no answer at all: wrong address, port or firewall */
     kRelayFallbackMs = 5000,    /* no round trip direct by now: play through the server */
     kQuietTimeoutMs  = 6000,    /* connected, then nothing heard */
@@ -236,6 +237,8 @@ typedef struct {
     /* (last: s_link below is initialised by position) */
     uint32_t           lastPollMs;      /* this game last served the link (link_poll), 0 = not yet */
     uint32_t           longestPollGapMs; /* the longest it went without, since connected */
+    int16_t            rtt[kRttWindow]; /* the last round trips, raw: pingSamples % kRttWindow next */
+    int32_t            peerEcho;        /* our proposal as the peer last said it has it, + 1 (0: not) */
 } P2PLink;
 
 static P2PLink s_link = { -1, 0, P2P_IDLE, P2P_FAIL_NONE, P2P_FAIL_NONE,
@@ -678,9 +681,13 @@ static void peer_gone(P2PLink *l, P2PLinkFailure reason)
  * buffer, and a mean would round differently on each side the moment the two
  * proposals differ by an odd number.
  *
- * It is also agreed ONCE and then left alone. Re-deriving it mid-match is the
- * other way the two sides drift apart, and a delay that changes under you is
- * itself indistinguishable from lag.
+ * It is fixed for the MATCH: the host puts the delay as it is at its start into the
+ * START (netplay_lobby.c), both play that number, and it is never re-derived
+ * mid-match -- the other way the two sides drift apart, and a delay that changes
+ * under you is itself indistinguishable from lag. Before that, in the lobby, each
+ * side re-proposes whenever the median of its last round trips gives another delay
+ * (link_poll): the first round trips, taken while a game is still loading its lobby,
+ * are the least trustworthy ones.
  *
  * Both peers still apply it to their own local player -- that is all GGPO
  * offers -- but because the number is identical, the two are symmetric. */
@@ -725,7 +732,28 @@ static int32_t propose_delay(int32_t pingMs, int32_t jitterMs)
     return d;
 }
 
-static void send_delay(P2PLink *l, uint32_t now)
+/* The median of the last round trips (up to kRttWindow of them): what the delay is proposed
+ * from. */
+static int32_t rtt_median(const P2PLink *l)
+{
+    int16_t v[kRttWindow];
+    const int32_t n = l->pingSamples < kRttWindow ? l->pingSamples : kRttWindow;
+    int32_t i, j;
+    if (n <= 0)
+        return -1;
+    for (i = 0; i < n; i++) {               /* (insertion sort: 12 at most) */
+        const int16_t x = l->rtt[i];
+        for (j = i; j > 0 && v[j - 1] > x; j--)
+            v[j] = v[j - 1];
+        v[j] = x;
+    }
+    return n & 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2] + 1) / 2;
+}
+
+/* Our proposal: byte 6 is the peer's proposal as we have it, + 1 (0: none yet), which tells
+ * the peer its own has arrived; byte 7 asks for an answer (we want to know ours has). An
+ * older build sends both 0. */
+static void send_delay(P2PLink *l, uint32_t now, int32_t ask)
 {
     uint8_t pkt[kDelayLen];
     if (!l->hasPeer || l->delayLocal < 0)
@@ -733,8 +761,8 @@ static void send_delay(P2PLink *l, uint32_t now)
     memcpy(pkt, "SWUN", 4);
     pkt[4] = (uint8_t)kProtocol;
     pkt[5] = PKT_DELAY;
-    pkt[6] = 0;
-    pkt[7] = 0;
+    pkt[6] = (uint8_t)(l->delayPeer >= 0 ? l->delayPeer + 1 : 0);
+    pkt[7] = (uint8_t)(ask != 0);
     pkt[8] = (uint8_t)l->delayLocal;
     wire_send(l, &l->peer, pkt, sizeof pkt);
     l->lastDelaySentMs = now;
@@ -1074,6 +1102,7 @@ static void link_connected(P2PLink *l, const struct sockaddr_in *from, const Set
     blob_free(l);   /* nothing carries over from a previous peer */
     l->peerScreenWidth = theirs->screenWidth;
     l->delayLocal = l->delayPeer = -1;
+    l->peerEcho = 0;
     l->lastDelaySentMs = 0;
     set_peer(l, from);
     l->state       = P2P_CONNECTED;
@@ -1234,6 +1263,7 @@ static void handle_packet(P2PLink *l, const uint8_t *buf, int32_t len,
                 l->jitterMs = (l->jitterMs * 3 + dev) / 4;
                 l->pingMs = (l->pingMs * 3 + rtt) / 4;
             }
+            l->rtt[l->pingSamples % kRttWindow] = (int16_t)(rtt < 32767 ? rtt : 32767);
             l->pingSamples++;
             if (l->fbToken && !l->fbUsed) {
                 l->fbToken = 0;     /* both ways, direct: the server's session is not needed */
@@ -1245,15 +1275,19 @@ static void handle_packet(P2PLink *l, const uint8_t *buf, int32_t len,
             int32_t theirs = buf[8];
             if (theirs > kDelayMax)
                 theirs = kDelayMax;      /* never take a number we would not send */
+            if (theirs != l->delayPeer)
+                fprintf(stderr, "[p2p] input delay: the other player proposes %d\n", (int)theirs);
             l->delayPeer = theirs;
-            /* ANSWER IT. Without this the exchange deadlocks: each side stopped
-             * proposing once it had the other's, so whoever heard first went
-             * quiet before the other had heard anything at all, and that side
-             * waited for a proposal that would never be sent again. Measured --
-             * the joiner had both numbers while the host timed out holding one.
-             * A reply is 9 bytes and makes the exchange self-completing. */
-            if (l->delayLocal >= 0)
-                send_delay(l, now);
+            l->peerEcho  = buf[6];       /* (an older build's: always 0) */
+            /* ANSWER what asks for an answer (buf[7]): our packet says we have it (its
+             * echo). Without an answer the exchange deadlocks -- each side stopped
+             * proposing once it had the other's, so whoever heard first went quiet
+             * before the other had heard anything. An answer does not ask for one
+             * back: answering every proposal had the two bouncing it for ever. An
+             * older build asks nothing and answers everything; it is answered by the
+             * proposal we keep sending while it does not echo ours. */
+            if (l->delayLocal >= 0 && buf[7])
+                send_delay(l, now, l->peerEcho != l->delayLocal + 1);
         } else if (type == PKT_BLOB && len > kHeaderLen + kChunkHeader) {
             receive_chunk(l, buf, len);
         } else if (type == PKT_BLOB_ACK && len >= kHeaderLen + 4 + kBlobBitmapBytes) {
@@ -1300,6 +1334,7 @@ static void relay_fallback(P2PLink *l, uint32_t now)
     l->pingSamples   = 0;
     l->jitterMs      = 0;
     l->delayLocal    = l->delayPeer = -1;
+    l->peerEcho      = 0;
     l->heardAnything = 0;
     l->heardSources  = 0;
     l->peerText[0]   = '\0';
@@ -1444,22 +1479,35 @@ static void link_poll(P2PLink *l, uint32_t now)
             }
         }
 
-        /* Propose as soon as there is a round trip to base it on, and keep
-         * re-sending until the peer's proposal arrives: this is UDP and a lost
-         * proposal would otherwise leave the match with no agreed delay. */
-        if (l->delayLocal < 0 && l->pingSamples >= kDelaySamples) {
-            l->delayLocal = propose_delay(l->pingMs, l->jitterMs);
-            /* What the delay was proposed FROM, for the match's kick-off log line. Kept
-             * across the link's resets (the match takes over the socket) until the next
-             * proposal replaces it. */
-            s_proposedPing   = l->pingMs;
-            s_proposedJitter = l->jitterMs;
+        /* Propose once there are round trips to base it on -- and again whenever the median
+         * of the last ones gives another delay, for as long as the link lasts: the lobby's
+         * START takes the delay as it is when the host starts (netplay_lobby.c), so it comes
+         * from a lobby's worth of round trips, not from the first few. Those were the ones to
+         * distrust: a game still loading its lobby answers late (an original Xbox measured 86 ms
+         * there, then played the match at 2), and the first proposal stood for the match. A
+         * median, not the mean: one late answer does not move it. */
+        if (l->pingSamples >= kDelaySamples) {
+            const int32_t median = rtt_median(l);
+            const int32_t d = propose_delay(median, l->jitterMs);
+            if (d != l->delayLocal) {
+                fprintf(stderr, "[p2p] input delay: this game proposes %d (ping %d ms, the median of "
+                                "its last %d round trips)\n", (int)d, (int)median,
+                        (int)(l->pingSamples < kRttWindow ? l->pingSamples : kRttWindow));
+                l->delayLocal = d;
+                l->lastDelaySentMs = 0;         /* (now, below) */
+                /* What the delay was proposed FROM, for the match's kick-off log line. Kept
+                 * across the link's resets (the match takes over the socket) until the next
+                 * proposal replaces it. */
+                s_proposedPing   = median;
+                s_proposedJitter = l->jitterMs;
+            }
         }
-        /* Keep proposing until BOTH halves are known here. Losing the reply
-         * above is otherwise unrecoverable, and this is UDP. */
-        if (l->delayLocal >= 0 && l->delayPeer < 0 &&
-            now - l->lastDelaySentMs >= (uint32_t)kDelayIntervalMs)
-            send_delay(l, now);
+        /* Keep proposing until the peer says it has OUR proposal as it is now (its echo):
+         * this is UDP, and a lost proposal or answer would otherwise leave the two
+         * disagreeing about what the other wants. */
+        if (l->delayLocal >= 0 && (l->delayPeer < 0 || l->peerEcho != l->delayLocal + 1) &&
+            (!l->lastDelaySentMs || now - l->lastDelaySentMs >= (uint32_t)kDelayIntervalMs))
+            send_delay(l, now, 1);
 
         if (now - l->lastHeardMs >= (uint32_t)kQuietTimeoutMs) {
             fprintf(stderr, "[p2p-link] lost: nothing heard from %s for %u ms (%s); this game last sent "
