@@ -498,25 +498,48 @@ static int dev_open(int d) { return s_dev_gc[d] || s_dev_raw[d]; }
  * moves the pointer in the menus and not the selection (the d-pad still does). */
 enum { kAnalogMin = 5000, kAnalogMax = 27000, kAnalogReads = 4 };
 static uint8_t s_dev_analog[INPUTSDL_MAX_DEVICES];      /* reads between middle and end, up to kAnalogReads */
-/* Each stick's rest (left x, y, right x, y), taken at its first report: a worn stick rests off its
- * middle (one at 4760, -8347) -- that is its middle here, so resting it neither moves the pointer nor
- * makes it "analog". Until the pad has reported (all four at 0, as before its first report) 0. */
+/* Each stick's rest (left x, y, right x, y): a worn stick rests off its middle (one at 4760,
+ * -8347) -- that is its middle here, so resting it neither moves the pointer, nor the player, nor
+ * makes it "analog". Taken where a stick has STOOD STILL for a second, near enough the middle to
+ * be a rest (kRestMax), and taken again whenever it does: from its first report, as it was, a
+ * thumb on the stick at that moment made the stick's own middle read as a push the other way
+ * (6420, 6551 taken: the player ran up and left with the stick let go). 0 until then. */
+enum { kRestMax = 12000, kRestJitter = 500, kRestMs = 1000 };
 static Sint16  s_dev_rest[INPUTSDL_MAX_DEVICES][4];
-static uint8_t s_dev_rest_set[INPUTSDL_MAX_DEVICES];
+static uint8_t s_dev_rest_set[INPUTSDL_MAX_DEVICES];    /* the pad has reported (any axis not 0) */
+static Sint16  s_dev_still[INPUTSDL_MAX_DEVICES][4];    /* where each stick stands still since... */
+static Uint32  s_dev_still_at[INPUTSDL_MAX_DEVICES][2]; /* ...this time (0: moving) */
+
+static int rest_near(int a, int b) { return a - b <= kRestJitter && b - a <= kRestJitter; }
 
 static void stick_rest(int d, SDL_GameController *pad)
 {
-    if (s_dev_rest_set[d])
-        return;
     const Sint16 v[4] = { SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX),
                           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY),
                           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX),
                           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY) };
-    if (!v[0] && !v[1] && !v[2] && !v[3])
-        return;
-    memcpy(s_dev_rest[d], v, sizeof v);
-    s_dev_rest_set[d] = 1;
-    fprintf(stderr, "[input] device %d: the sticks rest at %d %d / %d %d\n", d, v[0], v[1], v[2], v[3]);
+    const Uint32 now = SDL_GetTicks() | 1;  /* (0 is "moving") */
+    if (!s_dev_rest_set[d]) {
+        if (!v[0] && !v[1] && !v[2] && !v[3])
+            return;                         /* (not reported yet) */
+        s_dev_rest_set[d] = 1;
+    }
+    for (int k = 0; k < 2; k++) {
+        const int x = v[2 * k], y = v[2 * k + 1];
+        if (!s_dev_still_at[d][k] || !rest_near(x, s_dev_still[d][2 * k]) || !rest_near(y, s_dev_still[d][2 * k + 1])) {
+            s_dev_still[d][2 * k] = (Sint16)x;      /* moved: still from here on */
+            s_dev_still[d][2 * k + 1] = (Sint16)y;
+            s_dev_still_at[d][k] = now;
+            continue;
+        }
+        if (now - s_dev_still_at[d][k] < kRestMs || (int64_t)x * x + (int64_t)y * y > (int64_t)kRestMax * kRestMax)
+            continue;
+        if (!rest_near(x, s_dev_rest[d][2 * k]) || !rest_near(y, s_dev_rest[d][2 * k + 1])) {
+            s_dev_rest[d][2 * k] = (Sint16)x;
+            s_dev_rest[d][2 * k + 1] = (Sint16)y;
+            fprintf(stderr, "[input] device %d: the %s stick rests at %d %d\n", d, k ? "right" : "left", x, y);
+        }
+    }
 }
 
 /* An axis less its rest, kept in range. */
