@@ -1023,7 +1023,10 @@ static int32_t fork_chat_color(const LobbyChatLine *l)
 }
 
 /* GO: getting ready says what this player plays with, in the chat, as SWOS 2020's
- * selectStatus1/2 do ("USING <controller>", the pad's name or KEYBOARD). */
+ * selectStatus1/2 do ("USING <controller>", the pad's name or KEYBOARD) -- once in a
+ * lobby, and again only when it changed: not at every ready, after every match. */
+static char s_saidUsing[40];        /* (the last said in this lobby; fork_lobby_entered clears it) */
+
 static void fork_readying(void)
 {
     extern const char *InputSDL_Player1DeviceName(void);
@@ -1034,6 +1037,9 @@ static void fork_readying(void)
     for (i = 0; line[i]; i++)
         if (line[i] >= 'a' && line[i] <= 'z')
             line[i] = (char)(line[i] - 'a' + 'A');
+    if (strcmp(line, s_saidUsing) == 0)
+        return;
+    snprintf(s_saidUsing, sizeof s_saidUsing, "%s", line);
     NetplayLobby_Say(line);             /* (cut to a chat line's width) */
 }
 #endif /* PROJECT_SWOS2020_MATCHMAKING */
@@ -1041,6 +1047,9 @@ static void fork_readying(void)
 /* The joiner, accepted (SWOS 2020's playAcceptSound): once, not on each return from a match. */
 static void fork_lobby_entered(int32_t player)
 {
+#if PROJECT_SWOS2020_MATCHMAKING
+    s_saidUsing[0] = '\0';             /* (a new lobby: say it again) */
+#endif
     if (player == 2 && accept_sound_on())
         online_sound("sound_dos/accept_1.wav");
 }
