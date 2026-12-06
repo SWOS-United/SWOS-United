@@ -163,8 +163,6 @@ typedef struct {
     char                   netplay_password[48]; /* [netplay] password: kept with the name while that
                                               * switch is on -- 22 bytes as hex, "w" first when masked
                                               * for the site too (src/online_menus.c login_password_*) */
-    int                    netplay_name_small; /* [netplay] name_case: 1 user names shown in small
-                                              * letters, 0 in capitals (the default) */
     int                    live_cast;        /* [netplay] live_cast: 1 viewers may watch this player's
                                               * matches (LIVE CAST, the default), 0 not */
     char                   record[80];       /* [netplay] record: stream every live match to a

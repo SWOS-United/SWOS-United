@@ -392,8 +392,6 @@ static int handler(void *user, const char *section,
                 opts->netplay_remember = b;
         } else if (eqi(name, "password"))
             snprintf(opts->netplay_password, sizeof opts->netplay_password, "%s", value);
-        else if (eqi(name, "name_case"))
-            opts->netplay_name_small = eqi(value, "small");
         else if (eqi(name, "record"))
             snprintf(opts->record, sizeof opts->record, "%s", value);
         else if (eqi(name, "live_cast")) {
@@ -917,10 +915,6 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; password: kept with the name while REMEMBER LOGIN INFO is on, masked with a key of this\n"
         "; machine and one only the site knows: it does not give the password back, here or elsewhere.",
         opts->netplay_password };
-    SETTING(n) = (IniEntry){ "netplay", "name_case",
-        "; name_case: capitals | small -- how the online menus show user names (click USERNAME\n"
-        "; on the login screen). Sent to the servers in small letters either way.",
-        opts->netplay_name_small ? "small" : "capitals" };
     SETTING(n) = (IniEntry){ "netplay", "record",
         "; record: stream every live match to a recorder, which keeps it and compares the\n"
         "; two players' frames to catch a desync: \"server\" (the default: the matchmaker\n"
@@ -1422,6 +1416,34 @@ void Settings_FreeLines(char **lines, int count)
     free(lines);
 }
 
+/* Keys the game no longer has: dropped from SWOS.ini at the next save, with the comment above
+ * them ("; <key>: ..." and the lines after it). */
+static const struct { const char *section, *key; } kRetiredKeys[] = {
+    { "netplay", "name_case" },         /* (2026-12-06: names shown as the account spells them) */
+};
+
+static int retired_key(const char *section, const char *key)
+{
+    for (size_t k = 0; k < sizeof kRetiredKeys / sizeof kRetiredKeys[0]; k++)
+        if (eqi(section, kRetiredKeys[k].section) && eqi(key, kRetiredKeys[k].key))
+            return 1;
+    return 0;
+}
+
+/* A comment line opening a retired key's own comment ("; name_case: ..."). */
+static int retired_comment(const char *section, const char *t)
+{
+    char key[48];
+    size_t n = 0;
+    if (*t != ';')
+        return 0;
+    for (t++; *t == ' '; t++) {}
+    while (n < sizeof key - 1 && ((*t >= 'a' && *t <= 'z') || (*t >= '0' && *t <= '9') || *t == '_'))
+        key[n++] = *t++;
+    key[n] = 0;
+    return n && *t == ':' && retired_key(section, key);
+}
+
 void Settings_Save(const PlatformInitOptions *opts, const char *path)
 {
     if (!opts || !path) return;
@@ -1496,6 +1518,8 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
             char key[48];
             if (klen > 47) klen = 47;
             memcpy(key, t, (size_t)klen); key[klen] = '\0';
+            if (retired_key(cur_sec, key))
+                dirty = 1;                                 /* (one the game no longer has: dropped) */
             for (int k = 0; k < n; k++) {
                 if (eqi(cur_sec, items[k].section) && eqi(key, items[k].key)) {
                     if (seen[k]) { dirty = 1; break; }  /* duplicate known key -> clean it */
@@ -1525,12 +1549,14 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         return;
     }
     char cur_sec[32] = "";
+    int dropping = 0;                                      /* inside a retired key's comment */
     for (int i = 0; i < n_lines; i++) {
         char *ln = lines[i];
         const char *t = ln;
         while (*t == ' ' || *t == '\t') t++;
 
         if (*t == '[') {                                   /* section header */
+            dropping = 0;
             /* Leaving cur_sec: drop any of its still-missing keys in HERE, at the
              * end of this (the first) block of the section — not in a duplicate
              * section appended to the file's tail. */
@@ -1545,6 +1571,11 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
             continue;
         }
         const char *eq;
+        if (*t == ';' && (dropping || retired_comment(cur_sec, t))) {
+            dropping = 1;                                  /* (a retired key's comment) */
+            continue;
+        }
+        dropping = 0;
         if (*t == ';' || *t == '#' || *t == '\0' || *t == '\n' || *t == '\r'
             || (eq = strchr(t, '=')) == NULL) {
             fputs(ln, out);                                /* comment / blank / no '=' */
@@ -1555,6 +1586,10 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         char key[48];
         if (klen > 47) klen = 47;
         memcpy(key, t, (size_t)klen); key[klen] = '\0';
+        if (retired_key(cur_sec, key)) {
+            fprintf(stderr, "[settings] dropped [%s] %s: the game no longer has it\n", cur_sec, key);
+            continue;
+        }
 
         int idx = -1;
         for (int k = 0; k < n; k++)
