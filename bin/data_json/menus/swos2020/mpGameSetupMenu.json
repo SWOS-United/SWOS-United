@@ -1085,7 +1085,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 13
         },
         {
           "op": "nav",
