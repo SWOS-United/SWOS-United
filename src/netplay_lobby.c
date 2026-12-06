@@ -999,13 +999,10 @@ void NetplayLobby_Begin(int32_t localPlayer, const char *localName)
         s_lobby.rules.pitchType  = _pitchType <= 6 ? _pitchType : RANDOM_PITCH;
         s_lobby.rules.minSubs    = 2;
         s_lobby.rules.maxSubs    = 5;
-        /* The switches as this build plays, with the host's own SHORT PRESSES setting:
-         * what the host played by before there were switches. */
+        /* The switches: all on (the lobby no longer shows them), SHORT PRESSES too, whatever
+         * the host's own [input] latch_presses says. */
         {
-            extern int InputSDL_PressLatch(void);
-            uint16_t sw = NETPLAY_SW_DEFAULT & ~NETPLAY_SW_SHORT_PRESSES;
-            if (InputSDL_PressLatch())
-                sw |= NETPLAY_SW_SHORT_PRESSES;
+            uint16_t sw = NETPLAY_SW_DEFAULT;
             if (WorldRules_On(WRULE_STOPPAGE))     /* (a world's stoppage time, as the host has it) */
                 sw |= NETPLAY_SW_STOPPAGE;
             s_lobby.rules.switches = sw;
@@ -1034,7 +1031,6 @@ void NetplayLobby_End(void)
  *   unknown    the server does not know this player's team
  *   ranked     a ranked match, both teams       league     a league / cup match, both teams
  *   highping   both teams, a round trip of 999 ms (the widest LATENCY)
- *   switches   both teams, the SWITCHES pane    switchesclient  ... the joiner's (greyed)
  * LATENCY shows SWOS_LOBBY_FAKE_PING ms, else 16 (999 in highping). */
 static int32_t s_fake, s_fakePing = -1;
 
@@ -1053,7 +1049,7 @@ int32_t NetplayLobby_Fake(void)
 {
     static const char *const kScenes[] = { "alone", "arrived", "choosing", "arranging", "teams",
         "oneready", "bothready", "client", "starting", "left", "lost", "reconnect", "refused",
-        "unknown", "ranked", "league", "highping", "switches", "switchesclient" };
+        "unknown", "ranked", "league", "highping" };
     const char *v = getenv("SWOS_LOBBY_FAKE");
     LobbyPlayer *host, *guest;
     uint32_t i;
@@ -1106,7 +1102,7 @@ int32_t NetplayLobby_Fake(void)
             s_lobby.state = LOBBY_STARTING;
             set_notice("STARTING");
         }
-    } else if (!strcmp(v, "client") || !strcmp(v, "switchesclient")) {
+    } else if (!strcmp(v, "client")) {
         /* The joiner's lobby: player 2's, with the host's rules as the host made them. */
         LobbyRules r = s_lobby.rules;
         s_lobby.me = 2;
