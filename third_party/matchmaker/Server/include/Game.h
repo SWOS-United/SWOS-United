@@ -7,7 +7,11 @@ class User;
 class Game
 {
 public:
-	Game(User* creator, int minPlayers, int maxPlayers) : m_creator(creator), m_minPlayers(minPlayers),m_maxPlayers(maxPlayers) {};
+	Game(User* creator, int minPlayers, int maxPlayers, const std::string& data = std::string())
+		: m_creator(creator), m_maxPlayers(maxPlayers), m_minPlayers(minPlayers), m_data(data) {};
+	// OpenSWOS: what CREATE sent after "<min>,<max>," -- the game's own description (SWOS
+	// United: its style and mode), listed with it in GAMESOPEN.
+	const std::string& Data() const { return m_data; }
 	void KillGame();
 	bool WasCreatedBy(const std::string& name) const;
 	 User* CreatedBy() const { return m_creator; }
@@ -26,4 +30,5 @@ private:
 	std::set< User*> m_pending;
 	int m_maxPlayers;
 	int m_minPlayers;
+	std::string m_data;
 };
