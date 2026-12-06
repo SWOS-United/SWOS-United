@@ -331,6 +331,8 @@ static int32_t parse_name_list(const char *p, size_t len,
  *   PLAYERSACTIVE:  <count>:<name>:<dataLen>:<data>...   (count-prefixed)
  *   GAMESOPEN:      <name>,<name>,                       (comma-separated,
  *                                                         trailing comma, NO count)
+ *                   or, from this server since it keeps each game's data, counted
+ *                   like the user list, the data being CREATE's (MmClient_CreateGame)
  *
  * Server/Connections.cpp builds them in BroadcastActiveUsers and
  * BroadcastOpenGames respectively. Feeding the comma list to the count-prefixed
@@ -339,21 +341,42 @@ static int32_t parse_name_list(const char *p, size_t len,
  * Upstream's ParseOpenGames accepts EITHER -- it treats "contains a colon" as
  * the newer count-prefixed form -- so this does too, and for the same reason: a
  * newer server may send the other one. */
-static int32_t parse_open_games(const char *p, size_t len,
-                                char (*out)[MM_NAME_MAX], int32_t stride, int32_t cap)
+static int32_t parse_open_games(const char *p, size_t len, MmGame *out, int32_t cap)
 {
     const char *end = p + len;
-    int32_t written = 0;
+    int32_t written = 0, i;
 
-    if (find_ch(p, end, ':') != NULL)
-        return parse_name_list(p, len, out, stride, cap);
+    if (find_ch(p, end, ':') != NULL) {
+        /* counted, each game with its data (the server's since it keeps CREATE's): the
+         * user list's form, read here so the data is kept too */
+        const char *colon = find_ch(p, end, ':');
+        const int32_t count = parse_int(p, colon);
+        p = colon + 1;
+        for (i = 0; i < count; i++) {
+            const char *nameEnd = find_ch(p, end, ':'), *lenEnd;
+            int32_t dataLen;
+            if (!nameEnd || !(lenEnd = find_ch(nameEnd + 1, end, ':')))
+                break;
+            dataLen = parse_int(nameEnd + 1, lenEnd);
+            if (dataLen < 0 || lenEnd + 1 + dataLen > end)
+                break;                  /* (malformed: never read past the packet) */
+            if (written < cap) {
+                copy_str(out[written].owner, MM_NAME_MAX, p, (int32_t)(nameEnd - p));
+                copy_str(out[written].data, MM_GAME_DATA_MAX, lenEnd + 1,
+                         dataLen < MM_GAME_DATA_MAX - 1 ? dataLen : MM_GAME_DATA_MAX - 1);
+                written++;
+            }
+            p = lenEnd + 1 + dataLen;
+        }
+        return written;
+    }
 
     while (p < end && written < cap) {
         const char *comma = find_ch(p, end, ',');
         const char *stop  = comma ? comma : end;
         if (stop > p) {
-            copy_str((char *)out + (size_t)written * (size_t)stride, MM_NAME_MAX,
-                     p, (int32_t)(stop - p));
+            copy_str(out[written].owner, MM_NAME_MAX, p, (int32_t)(stop - p));
+            out[written].data[0] = '\0';
             written++;
         }
         if (!comma)
@@ -751,8 +774,7 @@ static void handle_packet(const char *data, size_t len)
         return;
     }
     if ((body = match_header(data, len, H_GAMESOPEN, &blen)) != NULL) {
-        s_mm.numGames = parse_open_games(body, blen, (char (*)[MM_NAME_MAX])s_mm.games,
-                                         (int32_t)sizeof(MmGame), MM_MAX_GAMES);
+        s_mm.numGames = parse_open_games(body, blen, s_mm.games, MM_MAX_GAMES);
         return;
     }
     if ((body = match_header(data, len, H_GAMEINFO, &blen)) != NULL) {
@@ -911,8 +933,10 @@ static int32_t mm_fake(void)
     s_mm.inGame = strcmp(v, "open") != 0 && strcmp(v, "full") != 0;
     if (!strcmp(v, "host") || !strcmp(v, "accept"))
         snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[0]);
-    for (i = 1; i <= (strcmp(v, "full") ? 3 : 10); i++)
-        snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[i]);
+    for (i = 1; i <= (strcmp(v, "full") ? 3 : 10); i++) {
+        snprintf(s_mm.games[n].data, MM_GAME_DATA_MAX, "U1;%d;%d", (int)(i % 3), (int)(i % 2 ? 0 : 2));
+        snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[i]);   /* (with a MODE: online_menus_fork.inc) */
+    }
     s_mm.numGames = n;
     snprintf(s_mm.gameInfo.owner, sizeof s_mm.gameInfo.owner, "%s", kUsers[strcmp(v, "join") ? 0 : 1]);
     if (!strcmp(v, "accept")) {
@@ -1004,18 +1028,20 @@ static int32_t require_connected(void)
     return s_mm.state == MM_CONNECTED && s_mm.server;
 }
 
-int32_t MmClient_CreateGame(void)
+int32_t MmClient_CreateGame(const char *data)
 {
+    char body[8 + MM_GAME_DATA_MAX];
     if (!require_connected())
         return 1;
-    /* CREATE's content is "<minPlayers>,<maxPlayers>" and nothing else.
-     * Server/User.cpp: it splits on ',', requires EXACTLY two parts, and
-     * std::stoi's both -- anything else throws and the game is silently not
-     * created, with no reply at all. Sending a descriptive string here (the
-     * obvious guess) looks exactly like the server ignoring you.
-     *
-     * SWOS is two players, so both are 2. */
-    send_text(H_CREATE, "2,2");
+    /* CREATE's content is "<minPlayers>,<maxPlayers>," and then the game's data, as
+     * SWOS 2020's client sends it. Server/User.cpp: two numbers at least (upstream's
+     * wanted EXACTLY two and disconnected anything else -- this server takes the rest
+     * as the game's data and lists it with the game). SWOS is two players: 2,2. */
+    if (data && data[0])
+        snprintf(body, sizeof body, "2,2,%.*s", MM_GAME_DATA_MAX - 1, data);
+    else
+        snprintf(body, sizeof body, "2,2");
+    send_text(H_CREATE, body);
     return 0;
 }
 
@@ -1127,7 +1153,7 @@ int32_t MmClient_SelfTest(const char *host, uint16_t port)
             failed++;
     }
 
-    if (MmClient_CreateGame() != 0) {
+    if (MmClient_CreateGame(NULL) != 0) {
         printf("  FAIL create was refused locally\n");
         failed++;
     } else if (!pump_until(in_a_game, 3000)) {
@@ -1225,7 +1251,7 @@ int32_t MmClient_PairTest(const char *role, const char *host, uint16_t port)
     int32_t isHost = (role && strcmp(role, "host") == 0);
     const char *me = isHost ? "MMHOST" : "MMJOIN";
     const MmStartInfo *st;
-    int32_t failed = 0;
+    int32_t failed = 0, i;
 
     printf("[matchmaker] pair test, role=%s, as %s\n", isHost ? "host" : "join", me);
 
@@ -1239,7 +1265,8 @@ int32_t MmClient_PairTest(const char *role, const char *host, uint16_t port)
 
     if (isHost) {
         char who[MM_NAME_MAX];
-        if (MmClient_CreateGame() != 0 || !pump_until(in_a_game, 3000)) {
+        /* (its data, which the joiner reads back from the open list: the game's MODE) */
+        if (MmClient_CreateGame("U1;1;2") != 0 || !pump_until(in_a_game, 3000)) {
             printf("  FAIL could not create a game\n");
             MmClient_Disconnect();
             return 1;
@@ -1268,6 +1295,10 @@ int32_t MmClient_PairTest(const char *role, const char *host, uint16_t port)
             return 1;
         }
         printf("  ok   found MMHOST's game; asking to join\n");
+        for (i = 0; i < s_mm.numGames; i++)
+            if (strcmp(s_mm.games[i].owner, "MMHOST") == 0)
+                printf("  %s   its data: '%s'%s\n", s_mm.games[i].data[0] ? "ok" : "..",
+                       s_mm.games[i].data, s_mm.games[i].data[0] ? "" : " (none: a host or server without it)");
         if (MmClient_JoinGame("MMHOST") != 0) {
             printf("  FAIL join refused locally\n");
             MmClient_Disconnect();
@@ -1323,7 +1354,7 @@ const char *MmClient_UserName(void) { return ""; }
 const MmUser *MmClient_Users(int32_t *count) { if (count) *count = 0; return NULL; }
 const MmGame *MmClient_OpenGames(int32_t *count) { if (count) *count = 0; return NULL; }
 const MmGameInfo *MmClient_GameInfo(void) { return NULL; }
-int32_t MmClient_CreateGame(void) { return 1; }
+int32_t MmClient_CreateGame(const char *data) { (void)data; return 1; }
 int32_t MmClient_JoinGame(const char *owner) { (void)owner; return 1; }
 int32_t MmClient_Approve(const char *player) { (void)player; return 1; }
 int32_t MmClient_Eject(const char *player) { (void)player; return 1; }

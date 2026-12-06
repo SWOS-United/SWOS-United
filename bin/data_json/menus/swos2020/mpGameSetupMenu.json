@@ -1262,7 +1262,7 @@
       "coords": {
         "x": 0,
         "y": 81,
-        "w": 60,
+        "w": 164,
         "h": 12
       },
       "commands": [
@@ -1304,10 +1304,6 @@
           "right": -1,
           "up": 47,
           "down": 62
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectLiveCastUrl"
         }
       ]
     },
@@ -1648,10 +1644,6 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 13
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectSwitchShortPresses"
         }
       ],
       "state_colors": {
@@ -1698,10 +1690,6 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 13
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectSwitchKickoffSync"
         }
       ],
       "state_colors": {
@@ -1748,10 +1736,6 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 13
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectSwitchCardsInjuries"
         }
       ],
       "state_colors": {

@@ -976,6 +976,8 @@ static void mm_host_button(const char *text, int32_t enabled, int32_t usable, ui
     s_mmCanHost = usable;
 }
 
+static void mm_open_game(void);      /* (with OPEN, below) */
+
 static void mm_cancel_button(const char *text, int32_t enabled, int32_t usable, uint16_t color)
 {
     set_entry(MatchMakingMenu_cancelGame, text, enabled, usable ? color : kGray);
@@ -1127,7 +1129,7 @@ static void matchMakingMenu_OnDraw(void)
         int32_t n = 0;
         const MmGame *open = MmClient_OpenGames(&n);
         if (s_mmAuto == MM_AUTO_HOST) {
-            if (!s_mmAutoDone) { MmClient_CreateGame(); s_mmAutoDone = 1; }
+            if (!s_mmAutoDone) { mm_open_game(); s_mmAutoDone = 1; }
         } else {
             int32_t g;
             for (g = 0; g < n; g++)
@@ -1308,6 +1310,15 @@ static void hostGameMessageMenu_OnDraw(void)
 /* OPEN's question answered: the style, as OPTIONS would set it (saved), then the game. */
 static int32_t s_openMode;          /* (defined with OPEN's game below: what it counts for) */
 
+/* Host a game on the matchmaker, with what it is for everyone's list (MODE):
+ * "U1;<GAMEPLAY_*>;<LOBBY_MODE_*>", read back by online_menus_fork.inc game_mode. */
+static void mm_open_game(void)
+{
+    char data[MM_GAME_DATA_MAX];
+    snprintf(data, sizeof data, "U1;%d;%d", (int)_gGameplayStyle, (int)s_openMode);
+    MmClient_CreateGame(data);
+}
+
 static void host_in_style(int style)
 {
     extern void GameplayStyle_Set(int style, int persist);
@@ -1321,7 +1332,7 @@ static void host_in_style(int style)
         s_openMode = LOBBY_MODE_FRIENDLY;
     }
     fprintf(stderr, "[mm] hosting a %s game\n", Gameplay_StyleName(style));
-    MmClient_CreateGame();
+    mm_open_game();
     SetExitMenuFlag();
 }
 
@@ -1795,21 +1806,18 @@ static const char *length_name(uint16_t length)
  * neighbour is passed over along ITS link in the same direction (MenuProc), so one
  * layout serves both players: the joiner's DOWN runs through the host's rules to
  * CANCEL. */
-/* The host's switches (netplay_match.h), one row each on the left of the lobby: the
- * entries scripts/import_swos2020_menus.py adds to SWOS 2020's screen. */
-enum { LOBBY_SWITCH_ROWS = 3 };
-static const struct { int32_t entry; uint16_t sw; } s_switchRows[LOBBY_SWITCH_ROWS] = {
-    { MpGameSetupMenu_switchShortPresses,  NETPLAY_SW_SHORT_PRESSES },
-    { MpGameSetupMenu_switchKickoffSync,   NETPLAY_SW_KICKOFF_SYNC },
-    { MpGameSetupMenu_switchCardsInjuries, NETPLAY_SW_CARDS_INJURIES },
+/* The host's switches (netplay_match.h) are not shown: the host always plays with all of them
+ * on (NetplayLobby_Begin), so the rows SWOS 2020's screen got for them (scripts/import_swos2020_menus.py)
+ * and SWOS 2020's LIVE CAST URL button stay hidden, and the CHAT title runs across both (the
+ * menu's JSON). */
+static const int32_t s_hiddenSwitchRows[] = {
+    MpGameSetupMenu_switchShortPressesLabel,  MpGameSetupMenu_switchShortPresses,
+    MpGameSetupMenu_switchKickoffSyncLabel,   MpGameSetupMenu_switchKickoffSync,
+    MpGameSetupMenu_switchCardsInjuriesLabel, MpGameSetupMenu_switchCardsInjuries,
 };
 
-/* The left half under the players is the CHAT (SWOS 2020's lobby chat), or -- SWITCHES,
- * where SWOS 2020 has LIVE CAST URL (no live cast here) -- the host's switches; the same
- * button says CHAT then and brings the chat back. */
-enum { LOBBY_PANE_CHAT, LOBBY_PANE_SWITCHES };
+/* The left half under the players is the CHAT (SWOS 2020's lobby chat). */
 enum { CHAT_ROWS = 12 };                /* chatMsg00..11: a line is two rows, its name and its text */
-static int32_t  s_lobbyPane;
 static int32_t  s_chatScroll;           /* lines back from the newest */
 static uint32_t s_chatSeen;             /* NetplayLobby_ChatSerial when last drawn */
 #if !SWOS_LOBBY_CHAT_DYNAMIC_FONT
@@ -1923,63 +1931,22 @@ static void lobby_layout(void)
     lobby_nav(MpGameSetupMenu_cancel, -1, MpGameSetupMenu_start, MpGameSetupMenu_ggpoFrameDelayDec, -1);
     lobby_nav(MpGameSetupMenu_start, MpGameSetupMenu_cancel, -1, MpGameSetupMenu_ggpoFrameDelayInc, -1);
 
-    /* The pane's button, under our row; then the chat or the switches below it, and the
-     * rules' LEFT comes back to them. */
-    lobby_nav(MpGameSetupMenu_liveCastUrlBtn, -1, MpGameSetupMenu_legOpt1, teams,
-              s_lobbyPane == LOBBY_PANE_CHAT ? MpGameSetupMenu_scrollUp : s_switchRows[0].entry);
-    if (s_lobbyPane == LOBBY_PANE_SWITCHES) {
-        /* The host's switches, a column: RIGHT goes to the rules beside them. The joiner's
-         * are disabled, so the cursor passes through them as it does the joiner's rules. */
-        static const int32_t right[LOBBY_SWITCH_ROWS] = {
-            MpGameSetupMenu_legOpt1, MpGameSetupMenu_gameLength1, MpGameSetupMenu_pitchType1,
-        };
-        for (i = 0; i < LOBBY_SWITCH_ROWS; i++)
-            lobby_nav(s_switchRows[i].entry, -1, right[i],
-                      i ? s_switchRows[i - 1].entry : MpGameSetupMenu_liveCastUrlBtn,
-                      i + 1 < LOBBY_SWITCH_ROWS ? s_switchRows[i + 1].entry : MpGameSetupMenu_cancel);
-        entry_at(MpGameSetupMenu_legOpt1)->leftEntry = (int8_t)MpGameSetupMenu_liveCastUrlBtn;
-        entry_at(MpGameSetupMenu_gameLength1)->leftEntry = (int8_t)MpGameSetupMenu_switchShortPresses;
-        entry_at(MpGameSetupMenu_pitchType1)->leftEntry = (int8_t)MpGameSetupMenu_switchKickoffSync;
-        entry_at(MpGameSetupMenu_minSubs1)->leftEntry = (int8_t)MpGameSetupMenu_switchCardsInjuries;
-        entry_at(MpGameSetupMenu_cancel)->upEntry = (int8_t)MpGameSetupMenu_switchCardsInjuries;
-        entry_at(MpGameSetupMenu_cancel)->leftEntry = (int8_t)MpGameSetupMenu_switchCardsInjuries;
-        for (i = 0; i < LOBBY_SWITCH_ROWS; i++) {               /* (hiding stays: show both panes' own) */
-            set_visible(s_switchRows[i].entry, 1);
-            set_visible(s_switchRows[i].entry - 1, 1);
-        }
-        for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg11; i++)
-            lobby_hide(i);
-        lobby_hide(MpGameSetupMenu_scrollUp);
-        lobby_hide(MpGameSetupMenu_scrollDown);
-        lobby_hide(MpGameSetupMenu_inputChatMsg);
-#ifndef SWOS_TEST_RULES
-        /* A release has the old rule compiled out: nothing to switch. */
-        lobby_hide(MpGameSetupMenu_switchCardsInjuriesLabel);
-        lobby_hide(MpGameSetupMenu_switchCardsInjuries);
-#endif
-    } else {
-        /* The chat: the two arrows down its right edge, then the line to type in. */
-        lobby_nav(MpGameSetupMenu_scrollUp, -1, MpGameSetupMenu_gameLength1,
-                  MpGameSetupMenu_liveCastUrlBtn, MpGameSetupMenu_scrollDown);
-        lobby_nav(MpGameSetupMenu_scrollDown, -1, MpGameSetupMenu_minSubs1,
-                  MpGameSetupMenu_scrollUp, MpGameSetupMenu_inputChatMsg);
-        lobby_nav(MpGameSetupMenu_inputChatMsg, -1, MpGameSetupMenu_cancel,
-                  MpGameSetupMenu_scrollDown, -1);
-        entry_at(MpGameSetupMenu_legOpt1)->leftEntry = (int8_t)MpGameSetupMenu_liveCastUrlBtn;
-        entry_at(MpGameSetupMenu_gameLength1)->leftEntry = (int8_t)MpGameSetupMenu_scrollUp;
-        entry_at(MpGameSetupMenu_pitchType1)->leftEntry = (int8_t)MpGameSetupMenu_scrollUp;
-        entry_at(MpGameSetupMenu_minSubs1)->leftEntry = (int8_t)MpGameSetupMenu_scrollDown;
-        entry_at(MpGameSetupMenu_cancel)->leftEntry = (int8_t)MpGameSetupMenu_inputChatMsg;
-        for (i = 0; i < LOBBY_SWITCH_ROWS; i++) {
-            lobby_hide(s_switchRows[i].entry);
-            lobby_hide(s_switchRows[i].entry - 1);      /* (its label, just before it) */
-        }
-        for (i = MpGameSetupMenu_chatMsg00; i <= MpGameSetupMenu_chatMsg11; i++)
-            set_visible(i, 1);
-        set_visible(MpGameSetupMenu_scrollUp, 1);
-        set_visible(MpGameSetupMenu_scrollDown, 1);
-        set_visible(MpGameSetupMenu_inputChatMsg, 1);
-    }
+    /* The chat under our row: the two arrows down its right edge, then the line to type in;
+     * the rules' LEFT comes back to them. */
+    lobby_nav(MpGameSetupMenu_scrollUp, -1, MpGameSetupMenu_gameLength1,
+              teams, MpGameSetupMenu_scrollDown);
+    lobby_nav(MpGameSetupMenu_scrollDown, -1, MpGameSetupMenu_minSubs1,
+              MpGameSetupMenu_scrollUp, MpGameSetupMenu_inputChatMsg);
+    lobby_nav(MpGameSetupMenu_inputChatMsg, -1, MpGameSetupMenu_cancel,
+              MpGameSetupMenu_scrollDown, -1);
+    entry_at(MpGameSetupMenu_legOpt1)->leftEntry = -1;
+    entry_at(MpGameSetupMenu_gameLength1)->leftEntry = (int8_t)MpGameSetupMenu_scrollUp;
+    entry_at(MpGameSetupMenu_pitchType1)->leftEntry = (int8_t)MpGameSetupMenu_scrollUp;
+    entry_at(MpGameSetupMenu_minSubs1)->leftEntry = (int8_t)MpGameSetupMenu_scrollDown;
+    entry_at(MpGameSetupMenu_cancel)->leftEntry = (int8_t)MpGameSetupMenu_inputChatMsg;
+    for (i = 0; i < (int32_t)(sizeof s_hiddenSwitchRows / sizeof s_hiddenSwitchRows[0]); i++)
+        lobby_hide(s_hiddenSwitchRows[i]);
+    lobby_hide(MpGameSetupMenu_liveCastUrlBtn);
 
     lobby_hide(MpGameSetupMenu_teamDB);
     lobby_hide(MpGameSetupMenu_latency);
@@ -1991,16 +1958,12 @@ static void lobby_layout(void)
     lobby_hide(MpGameSetupMenu_teamDB1Label);
     lobby_hide(MpGameSetupMenu_teamDB1);
     lobby_hide(MpGameSetupMenu_matchInfo);
-    set_entry(MpGameSetupMenu_chatLabel, s_lobbyPane == LOBBY_PANE_CHAT ? "CHAT" : "SWITCHES", 0,
-              s_lobbyBase[MpGameSetupMenu_chatLabel]);
-    /* (CHAT's width, 69 so it does not run under the button beside it, is the menu's JSON) */
+    set_entry(MpGameSetupMenu_chatLabel, "CHAT", 0, s_lobbyBase[MpGameSetupMenu_chatLabel]);
     /* The arrows: SWOS 2020 draws its own; here, small boxes with the direction in them. */
     entry_at(MpGameSetupMenu_scrollUp)->background = ENTRY_FRAME_AND_BACK_COLOR;
     entry_at(MpGameSetupMenu_scrollDown)->background = ENTRY_FRAME_AND_BACK_COLOR;
     set_entry(MpGameSetupMenu_scrollUp, "+", 1, kRed);
     set_entry(MpGameSetupMenu_scrollDown, "-", 1, kRed);
-    set_entry(MpGameSetupMenu_liveCastUrlBtn, s_lobbyPane == LOBBY_PANE_CHAT ? "SWITCHES" : "CHAT", 1,
-              s_lobbyBase[MpGameSetupMenu_liveCastUrlBtn]);
 #if SWOS_LOBBY_CHAT_DYNAMIC_FONT
     set_text(MpGameSetupMenu_inputChatMsg, "");     /* (drawn in the chat font: OnlineMenus_DrawOverlay) */
 #else
@@ -2026,8 +1989,6 @@ enum { kWhiteText2 = 2, kGreenText = 14, kYellowText = 15, kLeftAligned = 1 << 1
 static void chat_draw(void)
 {
     int32_t i;
-    if (s_lobbyPane != LOBBY_PANE_CHAT)
-        return;
     if (NetplayLobby_ChatSerial() != s_chatSeen) {      /* a new line: back to the newest */
         s_chatSeen = NetplayLobby_ChatSerial();
         s_chatScroll = 0;
@@ -2057,7 +2018,7 @@ static void lobby_chat_name(char *out, uint32_t cap, int32_t who)
  * otherwise (SWOS 2020's colours); and the field: the line being typed, with its caret. */
 void OnlineMenus_DrawOverlay(void)
 {
-    if (!Gfx_InFrame() || !lobby_on_screen() || s_lobbyPane != LOBBY_PANE_CHAT)
+    if (!Gfx_InFrame() || !lobby_on_screen())
         return;
     const MenuEntry *top = entry_at(MpGameSetupMenu_chatMsg00), *bot = entry_at(MpGameSetupMenu_chatMsg11);
     const MenuEntry *field = entry_at(MpGameSetupMenu_inputChatMsg);
@@ -2204,8 +2165,6 @@ static void chat_draw(void)
 {
     const int32_t n = NetplayLobby_ChatCount();
     int32_t i, r = CHAT_ROWS;
-    if (s_lobbyPane != LOBBY_PANE_CHAT)
-        return;
     if (NetplayLobby_ChatSerial() != s_chatSeen) {      /* a new line: back to the newest */
         s_chatSeen = NetplayLobby_ChatSerial();
         s_chatScroll = 0;
@@ -2256,12 +2215,6 @@ static void selectGgpoFrameDelayInc(void)
 static void selectGGPOFrameDelay(void)
 {
     NetplayLobby_SetExtraDelay(0);
-}
-
-/* SWITCHES / CHAT (SWOS 2020's LIVE CAST URL button). */
-static void selectLiveCastUrl(void)
-{
-    s_lobbyPane = s_lobbyPane == LOBBY_PANE_CHAT ? LOBBY_PANE_SWITCHES : LOBBY_PANE_CHAT;
 }
 
 static void matchMaking_chat_scrollUp_onSelect(void)
@@ -2319,11 +2272,10 @@ static __attribute__((unused)) int32_t lobby_on_screen(void)
 
 static void mpGameSetupMenu_OnInit(void)
 {
-    const int32_t fake = NetplayLobby_Fake();   /* (SWOS_LOBBY_FAKE: a made-up lobby, the menu editor's) */
+    (void)NetplayLobby_Fake();          /* (SWOS_LOBBY_FAKE: sets up a made-up lobby, the menu editor's) */
     lobby_read_colours();               /* (before lobby_layout paints over them) */
     Platform_SetFrameHook(lobby_frame_hook);
     NetplayLobby_SetKitsHook(my_kits);
-    s_lobbyPane  = fake && strstr(getenv("SWOS_LOBBY_FAKE"), "switches") ? LOBBY_PANE_SWITCHES : LOBBY_PANE_CHAT;
     s_chatScroll = 0;
     lobby_layout();
 
@@ -2482,12 +2434,6 @@ static void mpGameSetupMenu_OnDraw(void)
                   open && players[me - 1]->extraDelay < LOBBY_EXTRA_DELAY_MAX,
                   lobby_colour(MpGameSetupMenu_ggpoFrameDelayInc, open && players[me - 1]->extraDelay < LOBBY_EXTRA_DELAY_MAX));
     }
-
-    /* The host's switches: the host's to change, the joiner's to see -- both play by
-     * the host's. */
-    for (row = 0; row < LOBBY_SWITCH_ROWS; row++)
-        set_entry(s_switchRows[row].entry, (rules->switches & s_switchRows[row].sw) ? "ON" : "OFF",
-                  host && open, lobby_colour(s_switchRows[row].entry, host && open));
 
     if (host) {
         int32_t can = lobby_can_start();
@@ -2747,6 +2693,15 @@ static void lineup_end(void)
  * CONFIRM means ready -- the player's row goes green -- as in SWOS 2020's lobby. EXIT
  * keeps what was changed but leaves them not ready. The confirmed side is the lobby's to
  * keep: a rematch starts from it (netplay_lobby.c keeps each side across a match). */
+/* Ready: from GO, or from the team screen's CONFIRM that GO opened when the kits clash.
+ * Both say what this player plays with (the fork's "USING ..."). */
+static void become_ready(void)
+{
+    if (FORK_HOOK(readying))
+        online_menus_fork()->readying();
+    NetplayLobby_SetReady(1);
+}
+
 static void lineup_screen(int32_t uniformFirst)
 {
     extern int16_t ShowPlayMatchMenu(int16_t controlFlags, int16_t maxSubstitutes, int16_t excludeFlags,
@@ -2790,7 +2745,7 @@ static void lineup_screen(int32_t uniformFirst)
     lineup_end();
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
     if (confirmed)
-        NetplayLobby_SetReady(1);
+        become_ready();
     fprintf(stderr, "[lobby] team screen: %s\n", confirmed ? "confirmed, ready" : "left with EXIT, not ready");
     if (confirmed)
         custom_tactics_warning();
@@ -2959,9 +2914,10 @@ static void mpGameSetup_go_onSelect(void)
         lineup_screen(1);               /* UNIFORM: that screen, then the team screen to CONFIRM */
         return;
     }
-    if (!p->ready && FORK_HOOK(readying))
-        online_menus_fork()->readying();
-    NetplayLobby_SetReady(!p->ready);
+    if (p->ready)
+        NetplayLobby_SetReady(0);
+    else
+        become_ready();
 }
 
 static void change_rules(void (*edit)(LobbyRules *r))
@@ -3023,15 +2979,6 @@ static void selectGameLength1(void) { change_rules(next_length); }
 static void selectPitchType1(void)  { change_rules(next_pitch); }
 static void selectMinSubs1(void)    { change_rules(next_min_subs); }
 static void selectMaxSubs1(void)    { change_rules(next_max_subs); }
-
-/* The host's switches: each row flips its own. */
-static void flip_short_presses(LobbyRules *r)  { r->switches ^= NETPLAY_SW_SHORT_PRESSES; }
-static void flip_kickoff_sync(LobbyRules *r)   { r->switches ^= NETPLAY_SW_KICKOFF_SYNC; }
-static void flip_cards_injuries(LobbyRules *r) { r->switches ^= NETPLAY_SW_CARDS_INJURIES; }
-
-static void selectSwitchShortPresses(void)  { change_rules(flip_short_presses); }
-static void selectSwitchKickoffSync(void)   { change_rules(flip_kickoff_sync); }
-static void selectSwitchCardsInjuries(void) { change_rules(flip_cards_injuries); }
 
 static void selectMPSettingStart(void)
 {
@@ -3328,7 +3275,7 @@ static void matchMaking_openGame_onSelect(void)
         extern void GameplayStyle_Set(int dos, int persist);
         GameplayStyle_Set(Account_ChosenStyle(), 1);
         fprintf(stderr, "[mm] hosting a %s game (the match's)\n", Gameplay_StyleName(Account_ChosenStyle()));
-        MmClient_CreateGame();
+        mm_open_game();
         return;
     }
     s_askStyle = 1;
@@ -3713,7 +3660,6 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(selectPitchType1),
     HANDLER(selectMinSubs1),
     HANDLER(selectMaxSubs1),
-    HANDLER(selectLiveCastUrl),
     HANDLER(selectRankedModeOption1),
     HANDLER(selectGgpoFrameDelayDec),
     HANDLER(selectGgpoFrameDelayInc),
@@ -3721,9 +3667,6 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(matchMaking_chat_scrollUp_onSelect),
     HANDLER(matchMaking_chat_scrollDown_onSelect),
     HANDLER(selectInputChatMsg),
-    HANDLER(selectSwitchShortPresses),
-    HANDLER(selectSwitchKickoffSync),
-    HANDLER(selectSwitchCardsInjuries),
     HANDLER(selectMPSettingStart),
     HANDLER(selectMPSettingExit),
 

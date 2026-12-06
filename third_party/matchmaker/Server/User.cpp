@@ -95,15 +95,21 @@ bool User::CreateGame(const std::string& data)
          * open-game data blob, and this rejected it -- and a rejected CREATE
          * DISCONNECTS the user, so the client SWOS 2020 ships could not host
          * against this server at all (scripts/matchmaker_interop_test.sh,
-         * round 3). The blob is accepted and ignored: nothing here stores it,
-         * so the open-games list keeps the old format both clients parse. */
+         * round 3). The blob -- everything after the second comma, commas and
+         * all -- is kept with the game and listed with it (BroadcastOpenGames):
+         * SWOS United sends its style and mode there. */
         auto s = stringSplit(data,',');
         if (s.size() < 2)
             throw std::exception();
         int min_players = std::stoi(s[0]);
         int max_players = std::stoi(s[1]);
-        
-        if (m_connections->OpenGame(this, min_players, max_players))
+        std::string blob;
+        const size_t c1 = data.find(',');
+        const size_t c2 = c1 == std::string::npos ? c1 : data.find(',', c1 + 1);
+        if (c2 != std::string::npos)
+            blob = data.substr(c2 + 1, 256);    // (a game's description, not a payload)
+
+        if (m_connections->OpenGame(this, min_players, max_players, blob))
         {
             Message::Make(MessageType::Create,Name()).OnData(SendTo(Peer()));
             m_connections->BroadcastMessage(Message::Make(MessageType::Info, "New Game created"));

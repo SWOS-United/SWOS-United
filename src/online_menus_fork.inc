@@ -57,8 +57,9 @@ static void mmsAcceptSound(void)
  * menu's five states are SWOS 2020's menuMode: not connected, the lobby, hosting
  * (waiting), asked to join someone's game, hosting with players asking.
  *
- * MODE: the matchmaker keeps no data with a game (Server/User.cpp: the blob is accepted
- * and dropped), so only this player's own game says what it is; another's shows "-". */
+ * MODE: each game's host sends its style and mode with it (online_menus.c mm_open_game), the
+ * matchmaker lists them with the game (Server/User.cpp, Connections.cpp); a game from a
+ * build or server without them shows "-". */
 #ifndef PROJECT_SWOS2020_MATCHMAKING
 #define PROJECT_SWOS2020_MATCHMAKING 0
 #endif
@@ -180,16 +181,34 @@ static void upper_in_place(char *s)
             *s = (char)(*s - 'a' + 'A');
 }
 
-/* This player's own game: what OPEN made it for, in which style (getMatchMakingModeStr). */
+/* A game's MODE (getMatchMakingModeStr): in which style, for what. The style, then what the
+ * game is for: AMIGA FRIENDLY. "FRIENDLY (AMIGA)" filled the 80 wide MODE box from its left
+ * edge. (The 60 fps style was shown as AMIGA: only DOS was asked for.) */
+static const char *mode_text(char *text, size_t size, int32_t style, int32_t mode)
+{
+    snprintf(text, size, "%s %s",
+             style == GAMEPLAY_DOS ? "DOS" : style == GAMEPLAY_XBLA ? "XBLA" : "AMIGA",
+             mode == LOBBY_MODE_RANKED ? "RANKED" : mode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY");
+    return text;
+}
+
+/* This player's own game: what OPEN made it for. */
 static const char *own_mode(void)
 {
     static char text[24];
-    /* The style, then what the game is for: AMIGA FRIENDLY. "FRIENDLY (AMIGA)" filled the 80 wide
-     * MODE box from its left edge. (The 60 fps style was shown as AMIGA: only DOS was asked for.) */
-    snprintf(text, sizeof text, "%s %s",
-             _gGameplayStyle == GAMEPLAY_DOS ? "DOS" : _gGameplayStyle == GAMEPLAY_XBLA ? "XBLA" : "AMIGA",
-             s_openMode == LOBBY_MODE_RANKED ? "RANKED" : s_openMode == LOBBY_MODE_LEAGUE ? "TOURNEY" : "FRIENDLY");
-    return text;
+    return mode_text(text, sizeof text, _gGameplayStyle, s_openMode);
+}
+
+/* Another's: what its host sent with it (online_menus.c mm_open_game, "U1;<style>;<mode>"), or "-"
+ * from a host or server that sends none. */
+static const char *game_mode(const MmGame *g)
+{
+    static char text[24];
+    int style, mode;
+    if (sscanf(g->data, "U1;%d;%d", &style, &mode) != 2 || style < 0 || style >= GAMEPLAY_STYLES ||
+        mode < LOBBY_MODE_FRIENDLY || mode > LOBBY_MODE_RANKED)
+        return "-";
+    return mode_text(text, sizeof text, style, mode);
 }
 
 /* SWOS 2020's drawScrollButtons: the red up and down arrows beside each list, each drawn by
@@ -358,8 +377,7 @@ static void mm2_draw(void)
             const int32_t mine = is_me(games[idx].owner);
             name = games[idx].owner;
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
-            if (mine)
-                snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", own_mode());
+            snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", mine ? own_mode() : game_mode(&games[idx]));
             actionState = "game";               /* (a game, not one to join: this player's own, or busy) */
             if (mode == MMM_0_DEFAULT && !mine) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
@@ -1023,7 +1041,10 @@ static int32_t fork_chat_color(const LobbyChatLine *l)
 }
 
 /* GO: getting ready says what this player plays with, in the chat, as SWOS 2020's
- * selectStatus1/2 do ("USING <controller>", the pad's name or KEYBOARD). */
+ * selectStatus1/2 do ("USING <controller>", the pad's name or KEYBOARD) -- once in a
+ * lobby, and again only when it changed: not at every ready, after every match. */
+static char s_saidUsing[40];        /* (the last said in this lobby; fork_lobby_entered clears it) */
+
 static void fork_readying(void)
 {
     extern const char *InputSDL_Player1DeviceName(void);
@@ -1034,6 +1055,9 @@ static void fork_readying(void)
     for (i = 0; line[i]; i++)
         if (line[i] >= 'a' && line[i] <= 'z')
             line[i] = (char)(line[i] - 'a' + 'A');
+    if (strcmp(line, s_saidUsing) == 0)
+        return;
+    snprintf(s_saidUsing, sizeof s_saidUsing, "%s", line);
     NetplayLobby_Say(line);             /* (cut to a chat line's width) */
 }
 #endif /* PROJECT_SWOS2020_MATCHMAKING */
@@ -1041,6 +1065,9 @@ static void fork_readying(void)
 /* The joiner, accepted (SWOS 2020's playAcceptSound): once, not on each return from a match. */
 static void fork_lobby_entered(int32_t player)
 {
+#if PROJECT_SWOS2020_MATCHMAKING
+    s_saidUsing[0] = '\0';             /* (a new lobby: say it again) */
+#endif
     if (player == 2 && accept_sound_on())
         online_sound("sound_dos/accept_1.wav");
 }

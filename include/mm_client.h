@@ -64,7 +64,10 @@ typedef enum {
 } MmFailure;
 
 typedef struct { char name[MM_NAME_MAX]; } MmUser;
-typedef struct { char owner[MM_NAME_MAX]; } MmGame;
+/* An open game: its host, and what the host sent with it (CREATE's data, MmClient_CreateGame:
+ * SWOS United's style and mode; "" from a server that keeps none). */
+#define MM_GAME_DATA_MAX   32
+typedef struct { char owner[MM_NAME_MAX]; char data[MM_GAME_DATA_MAX]; } MmGame;
 
 /* The game you are in, as host or joiner. `requested` are players waiting for
  * the host to approve them; as host they are yours to approve or eject. */
@@ -124,7 +127,9 @@ const MmGame *MmClient_OpenGames(int32_t *count);
 const MmGameInfo *MmClient_GameInfo(void);
 
 /* Lobby actions. Each returns 0 when the request went out. */
-int32_t MmClient_CreateGame(void);
+/* `data`: the game's description, listed with it to everyone (the server keeps it with the
+ * game: Server/User.cpp CreateGame); NULL or "" for none. */
+int32_t MmClient_CreateGame(const char *data);
 int32_t MmClient_JoinGame(const char *owner);
 int32_t MmClient_Approve(const char *player);
 int32_t MmClient_Eject(const char *player);
