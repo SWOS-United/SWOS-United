@@ -26,6 +26,20 @@ extern int32_t United_ButtonIcons(void);
  * what the whole local setup exists for. SWOS_MM_HOST / SWOS_MM_PORT point it
  * somewhere else without a rebuild. */
 /* SWOS 2020's two online sounds (bin/sound_dos), through the one-shot sample. */
+/* Both read and converted while MATCH MAKING opens (its first frame), so that a join or an
+ * accept -- the moment the link to the other player is measured -- plays them from memory. */
+static void online_sounds_preload(void)
+{
+    extern int AudioSDL_PreloadOverlaySample(const char *path);
+    static int32_t done;
+    char path[512];
+    if (done)
+        return;
+    done = 1;
+    AudioSDL_PreloadOverlaySample(swos_data_path("sound_dos/join.wav", path, sizeof path));
+    AudioSDL_PreloadOverlaySample(swos_data_path("sound_dos/accept_1.wav", path, sizeof path));
+}
+
 static void online_sound(const char *rel)
 {
     extern int  AudioSDL_LoadOverlaySample(const char *path);
@@ -1001,6 +1015,7 @@ static void fork_matchmaking_draw(void)
 {
     static uint32_t removedUntil;
     static int32_t refused;
+    online_sounds_preload();
     if (MmClient_TakeRemoved()) {
         removedUntil = SDL_GetTicks() + 4000;
         refused = mm2_still_open(s_mm2AskedOwner);
