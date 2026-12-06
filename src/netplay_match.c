@@ -411,14 +411,21 @@ static void traceGrow(uint32_t frame)
 
     if (frame < s_np.traceCap)
         return;
-    cap = s_np.traceCap ? s_np.traceCap : 65536;
+    /* A match's frames, grown as it goes from 8192 (a 3-minute match is some 17000). 65536
+     * at once, in four arrays, was 1.6 MB, which the original Xbox, with a few hundred KB
+     * left in a match, did not have: it failed at the kick-off. The VIEW and
+     * observable hashes are only ever written to --netplay-trace's file (writeTrace): a match
+     * without one keeps the SIM hash and the end flag, 9 bytes a frame. */
+    cap = s_np.traceCap ? s_np.traceCap : 8192;
     while (cap <= frame)
         cap *= 2;
     s_np.traceSim = (uint64_t *)realloc(s_np.traceSim, cap * sizeof(uint64_t));
-    s_np.traceView = (uint64_t *)realloc(s_np.traceView, cap * sizeof(uint64_t));
-    s_np.traceObs = (uint64_t *)realloc(s_np.traceObs, cap * sizeof(uint64_t));
+    if (s_np.tracePath) {
+        s_np.traceView = (uint64_t *)realloc(s_np.traceView, cap * sizeof(uint64_t));
+        s_np.traceObs = (uint64_t *)realloc(s_np.traceObs, cap * sizeof(uint64_t));
+    }
     s_np.over = (uint8_t *)realloc(s_np.over, cap);
-    if (!s_np.traceSim || !s_np.traceView || !s_np.traceObs || !s_np.over)
+    if (!s_np.traceSim || !s_np.over || (s_np.tracePath && (!s_np.traceView || !s_np.traceObs)))
         fail("out of memory for the frame trace");
     memset(s_np.over + s_np.traceCap, 0, cap - s_np.traceCap);
     s_np.traceCap = cap;
@@ -433,8 +440,10 @@ static void traceRecord(uint32_t frame, uint64_t sim, uint64_t view)
         ReplayRec_SetHash(frame, sim);      /* the resumable recording's HASH */
     traceGrow(frame);
     s_np.traceSim[frame] = sim;
-    s_np.traceView[frame] = view;
-    s_np.traceObs[frame] = s_np.tracePath ? ReplayTest_ObservableHash() : 0;
+    if (s_np.tracePath) {                   /* (only its file reads them: traceGrow) */
+        s_np.traceView[frame] = view;
+        s_np.traceObs[frame] = ReplayTest_ObservableHash();
+    }
     s_np.over[frame] = _playGame[0] == 0;
     if (frame >= s_np.traceLen)
         s_np.traceLen = frame + 1;
