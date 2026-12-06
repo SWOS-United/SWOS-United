@@ -555,13 +555,16 @@ void Mods_Reload(void)
 
 /* SWOS_MOD_RELOAD_TEST=1: practice and speedrun (MODES rows, menu handlers, a service) and
  * dosmenus (a hotkey) turned off and on again 40 times through Mods_Reload, as the MODS screen
- * does: off, each is off and its row gone; on, back, never twice; nothing runs out. */
+ * does: off, each is off and its row gone; on, back, never twice; nothing runs out. A static mod
+ * (PROJECT_STATIC_MODS -- dosmenus in SWOS United) stays on whatever [mods] disabled says: then
+ * it is set up afresh each round instead. */
 static int mods_reload_test(PlatformInitOptions *o)
 {
     extern void Mods_Reload(void);
     char keep[sizeof o->mods_disabled];
     const int32_t rows = ModApi_EntryCount(MODPOINT_MODES);
     int32_t bad = 0;
+    const int32_t dosStatic = Mods_SlugIsStatic("dosmenus") != 0;
     snprintf(keep, sizeof keep, "%s", o->mods_disabled);
     if (!Mods_IsOn("practice") || !Mods_IsOn("speedrun") || ModApi_FindEntry(MODPOINT_MODES, "practice") < 0) {
         printf("MOD RELOAD TEST: practice and speedrun must be on to start (they are canonical defaults)\n");
@@ -575,7 +578,7 @@ static int mods_reload_test(PlatformInitOptions *o)
             o->mods_disabled[sizeof o->mods_disabled - 1] = 0;
         }
         Mods_Reload();
-        if (Mods_IsOn("practice") || Mods_IsOn("speedrun") || Mods_IsOn("dosmenus") ||
+        if (Mods_IsOn("practice") || Mods_IsOn("speedrun") || Mods_IsOn("dosmenus") != dosStatic ||
             ModApi_FindEntry(MODPOINT_MODES, "practice") >= 0 || ModApi_FindEntry(MODPOINT_MODES, "speedrun") >= 0 ||
             ModApi_EntryCount(MODPOINT_MODES) != rows - 2) {
             printf("MOD RELOAD TEST: round %d, off: still there (%d rows of %d)\n", (int)round,
