@@ -756,9 +756,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; game's lines.\n",
         opts->commentary_dir };
     SETTING(n) = (IniEntry){ "audio",  "menu_music",
-        "; menu_music: midi | mp3. With music = pc, the menus' music is the game's\n"
-        "; menu.xmi played live on the emulated card (midi), or a recording of it,\n"
-        "; sound_dos/menu.mp3 (mp3).\n",
+        "; menu_music: mp3 | midi. With music = pc, the menus' music is SWOS United's menu\n"
+        "; track, sound_dos/united_menu.mp3 (mp3; without it sound_dos/menu.mp3, which a\n"
+        "; music mod replaces), or the game's menu.xmi played live on the emulated card (midi).\n",
         opts->menu_recording ? "mp3" : "midi" };
     SETTING(n) = (IniEntry){ "audio",  "title_music",
         "; title_music: united | amiga | midi | cd | off. The intro's music: SWOS United's\n"

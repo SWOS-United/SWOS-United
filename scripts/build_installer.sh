@@ -239,6 +239,15 @@ if [ -f bin/sound_dos/united_title.mp3 ]; then
 else
     echo "build_installer: NOTE no bin/sound_dos/united_title.mp3 (SWOS 2020's dlc/tmusic, daXX's Goalscoringsuperstarhero remix): the intro plays the game's own title tune" >&2
 fi
+# SWOS United's menu track (src/audio.c menu_mp3_start: MENU MUSIC PC, PC MENU MUSIC MP3 -- the default
+# of the two rows' second), by D4XX Remixes, kept at bin/sound_dos/united_menu.mp3 as the title track is.
+if [ -f bin/sound_dos/united_menu.mp3 ]; then
+    mkdir -p "$STAGE_DIR/sound_dos" && cp bin/sound_dos/united_menu.mp3 "$STAGE_DIR/sound_dos/" ||
+        die "cannot stage bin/sound_dos/united_menu.mp3"
+    echo "-- menu track: sound_dos/united_menu.mp3"
+else
+    echo "build_installer: NOTE no bin/sound_dos/united_menu.mp3 (D4XX Remixes' menu track): PC MENU MUSIC MP3 plays the player's own sound_dos/menu.mp3" >&2
+fi
 find "$STAGE_DIR" -name .DS_Store -delete 2>/dev/null
 find "$STAGE_DIR" -name '*.uaem' -delete 2>/dev/null
 

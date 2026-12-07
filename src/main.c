@@ -305,9 +305,10 @@ static void print_usage(const char *argv0)
         "                            emulated AdLib card in the menus ([audio] music).\n"
         "  --commentary-dir=<dir>    A folder of your own commentary, one sub-folder per\n"
         "                            category ([audio] commentary_dir; docs/DOS_SOUND.md).\n"
-        "  --menu-music=midi|mp3     With --music=pc: the menus play menu.xmi live on the\n"
-        "                            emulated card (default) or a recording of it,\n"
-        "                            sound_dos/menu.mp3 ([audio] menu_music).\n"
+        "  --menu-music=mp3|midi     With --music=pc: the menus play SWOS United's menu\n"
+        "                            track, sound_dos/united_menu.mp3 (default; without it\n"
+        "                            sound_dos/menu.mp3), or menu.xmi live on the emulated\n"
+        "                            card ([audio] menu_music).\n"
         "  --title-music=united|amiga|midi|cd|off  The intro's music: SWOS United's\n"
         "                            (default), the Amiga's, title.xmi on the emulated\n"
         "                            card, title.mp3, none ([audio] title_music).\n"
@@ -838,7 +839,7 @@ int main(int argc, char **argv)
     opts.sound_style = 2;         /* auto: the PC's for a PC DOS or XBLA match, else the Amiga's */
     opts.music_style = 0;         /* the Amiga's menu music */
     opts.title_music = DOSMUSIC_TITLE_UNITED;   /* the intro: united_title.mp3 */
-    opts.menu_recording = 0;      /* with the PC's music: menu.xmi on the emulated chip */
+    opts.menu_recording = 1;      /* with the PC's music: SWOS United's menu track, sound_dos/united_menu.mp3 (0: menu.xmi on the emulated chip) */
     opts.commentary_dir[0] = '\0';
     opts.commentary = 2;          /* auto: with the PC's sounds */
     opts.dos_graphics = 0;        /* default Amiga graphics */
