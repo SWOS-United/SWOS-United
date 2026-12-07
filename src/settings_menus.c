@@ -170,6 +170,9 @@ typedef struct {
     const char *(*offNote)(void);           /* why, shown when it is pressed all the same (NULL: a plain line) */
     const char *help;                       /* what it is, in the note line while the row is the selected one
                                              * (NULL: how the page is worked) */
+    uint8_t     wide;                       /* many values (a volume): a - and a + button at the value's ends,
+                                             * a step back and a step on, as the original game's own screens
+                                             * have them; the value between them, shorter */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -192,7 +195,8 @@ enum {                                      /* settingsPage.json's entries */
     Page_label0,                            /* label<i> = label0 + 2i, value<i> = label0 + 2i + 1 */
     Page_note = Page_label0 + 2 * kRows,
     Page_exit,
-    Page_kNumEntries
+    Page_minus0,                            /* minus<i> = minus0 + 2i, plus<i> = minus0 + 2i + 1 (Row.wide) */
+    Page_kNumEntries = Page_minus0 + 2 * kRows
 };
 
 static const Page *s_page;
@@ -240,6 +244,8 @@ static void page_refresh(void)
         value->fg = (uintptr_t)s_values[i];
         if (s_page->rows[i].off)        /* (only such rows: SELECT JOYPAD's wait colours its own) */
             value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | (s_page->rows[i].off() ? kValueOff : kValueOn));
+        if (s_page->rows[i].wide)       /* (its - and +: the value's colour) */
+            entry_at(Page_minus0 + 2 * i)->bgColor = entry_at(Page_minus0 + 2 * i + 1)->bgColor = value->bgColor;
     }
     entry_at(Page_note)->fg = (uintptr_t)s_note;
 }
@@ -252,15 +258,25 @@ static void nav(int32_t ordinal, int32_t up, int32_t down)
     e->directionUp = e->directionDown = -1;
 }
 
+static void nav_side(int32_t ordinal, int32_t left, int32_t right)
+{
+    MenuEntry *e = entry_at(ordinal);
+    e->leftEntry = (int8_t)left;
+    e->rightEntry = (int8_t)right;
+    e->directionLeft = e->directionRight = -1;
+}
+
 /* The rows where settingsPage.json has them, or -- a page with gaps -- each gap kGapLines lower
  * from it on, the note and EXIT right below the last row (all of it inside the 4:3 picture's
  * 200 lines). The file's places are kept from the first time, the entries are changed after. */
 static void page_layout(void)
 {
     enum { kGapLines = 3, kStepLines = 12 };
-    static int32_t s_known, s_row0, s_note, s_exit;
+    static int32_t s_known, s_row0, s_note, s_exit, s_valX, s_valW;
     int32_t i, shift = 0, n = s_page ? s_page->count : 0;
     if (!s_known) {
+        s_valX = entry_at(Page_label0 + 1)->x;
+        s_valW = entry_at(Page_label0 + 1)->dwWidth;
         s_row0 = entry_at(Page_label0)->y;
         s_note = entry_at(Page_note)->y;
         s_exit = entry_at(Page_exit)->y;
@@ -271,6 +287,17 @@ static void page_layout(void)
             shift += kGapLines;
         entry_at(Page_label0 + 2 * i)->y = entry_at(Page_label0 + 2 * i + 1)->y =
             (uint16_t)(s_row0 + i * kStepLines + shift);
+        {   /* a wide row: its - and + shown where the file has them, the value between them (as far
+             * from each as the label is from the value); else the value whole, the buttons hidden */
+            MenuEntry *value = entry_at(Page_label0 + 2 * i + 1);
+            MenuEntry *minus = entry_at(Page_minus0 + 2 * i), *plus = entry_at(Page_minus0 + 2 * i + 1);
+            const int32_t wide = s_page && i < n && s_page->rows[i].wide;
+            const int32_t gap = s_valX - (entry_at(Page_label0)->x + entry_at(Page_label0)->dwWidth);
+            minus->y = plus->y = value->y;
+            minus->isInvisible = plus->isInvisible = !wide;
+            value->x = (uint16_t)(wide ? minus->x + minus->dwWidth + gap : s_valX);
+            value->dwWidth = (uint16_t)(wide ? plus->x - gap - value->x : s_valW);
+        }
     }
     if (shift && n > 0) {
         const int32_t below = s_row0 + (n - 1) * kStepLines + shift + entry_at(Page_label0)->dwHeight;
@@ -287,8 +314,15 @@ static void settingsPage_OnInit(void)
     int32_t i, n = s_page ? s_page->count : 0;
     page_layout();
     for (i = 0; i < n; i++) {
-        const int32_t value = Page_label0 + 2 * i + 1;
-        nav(value, i ? value - 2 : -1, i + 1 < n ? value + 2 : Page_exit);
+        const int32_t value = Page_label0 + 2 * i + 1, minus = Page_minus0 + 2 * i, plus = minus + 1;
+        const int32_t up = i ? value - 2 : -1, down = i + 1 < n ? value + 2 : Page_exit;
+        const int32_t wide = s_page->rows[i].wide;
+        nav(value, up, down);
+        nav(minus, up, down);
+        nav(plus, up, down);
+        nav_side(value, wide ? minus : -1, wide ? plus : -1);   /* (LEFT to its -, RIGHT to its +) */
+        nav_side(minus, -1, value);
+        nav_side(plus, value, -1);
     }
     nav(Page_exit, n ? Page_label0 + 2 * n - 1 : -1, -1);
     page_refresh();
@@ -299,6 +333,12 @@ static int32_t s_fireHeld;              /* fire pressed on this page and held si
 /* The note line is the selected row's tooltip (Row.help) from when the cursor comes to it, until a
  * press says something else (a change's own note, why a greyed row stays). */
 static int32_t s_tipRow = -2;
+static const char *tip_text(int32_t row)
+{
+    return row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
+         : row >= 0 && row < s_page->count && s_page->rows[row].wide ? "- A STEP BACK, + A STEP ON"
+         : "FIRE CHANGES A SETTING";
+}
 static void page_tip(void)
 {
     const Menu *menu = (const Menu *)_currentMenu;
@@ -306,11 +346,12 @@ static void page_tip(void)
     int32_t row = -1;
     if (sel && s_page && sel->ordinal > Page_label0 && sel->ordinal < Page_note)
         row = (sel->ordinal - Page_label0) / 2;
+    else if (sel && s_page && sel->ordinal >= Page_minus0 && sel->ordinal < Page_kNumEntries)
+        row = (sel->ordinal - Page_minus0) / 2;
     if (row == s_tipRow)
         return;
     s_tipRow = row;
-    note(row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
-         : "FIRE CHANGES A SETTING");
+    note(tip_text(row));
 }
 
 static void settingsPage_OnDraw(void)
@@ -346,10 +387,9 @@ static int32_t no_repeat(void (*change)(int32_t))
     return 0;
 }
 
-static void page_row(int32_t i)
+static void page_row_dir(int32_t i, int32_t dir)   /* (dir -1: a wide row's - button) */
 {
     const int32_t fire = (_controlMask & 0x20) != 0;    /* (0x20 fire pressed, 0x01 held) */
-    const int32_t dir = 1;
     char before[48], after[48];
     if (!s_page || i >= s_page->count)
         return;
@@ -371,11 +411,24 @@ static void page_row(int32_t i)
     s_page->rows[i].change(dir);
     s_activeRow = -1;
     s_page->rows[i].show(after, (int32_t)sizeof after);
+    if (!s_note[0])                     /* (the change had nothing to say: the row's tooltip stays) */
+        note(tip_text(i));
     fprintf(stderr, "[settings] %s: %s %s -> %s (%s)\n", s_page->title, s_page->rows[i].label,
-            before, after, fire ? "fire" : "fire held");
+            before, after, dir < 0 ? (fire ? "-" : "- held") : fire ? "fire" : "fire held");
     page_refresh();
 }
 
+static void page_row(int32_t i) { page_row_dir(i, 1); }
+/* a wide row's - and +: the row by the button pressed */
+static void page_button(int32_t dir)
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+    if (sel && sel->ordinal >= Page_minus0 && sel->ordinal < Page_kNumEntries)
+        page_row_dir((sel->ordinal - Page_minus0) / 2, dir);
+}
+static void settingsPage_minus_OnSelect(void) { page_button(-1); }
+static void settingsPage_plus_OnSelect(void)  { page_button(1); }
 static void settingsPage_row0_OnSelect(void)  { page_row(0); }
 static void settingsPage_row1_OnSelect(void)  { page_row(1); }
 static void settingsPage_row2_OnSelect(void)  { page_row(2); }
@@ -690,7 +743,7 @@ static const Row k_controlRows[] = {
     { "KEYBOARD KEYS",            keys_show,       keys_change },
     { "AUTO-DETECT JOYPADS",      autodetect_show, autodetect_change, .help = "A PAD PLUGGED IN GOES TO A FREE PLAYER" },
     { "DISABLE SHOULDER BUTTONS", shoulders_show,  shoulders_change, .help = "SHOULDERS AND STICK CLICKS DO NOTHING" },
-    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change, .help = "HOW FAR A STICK MUST GO BEFORE IT COUNTS" },
+    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change, .help = "HOW FAR A STICK MUST GO BEFORE IT COUNTS", .wide = 1 },
 };
 static const Page k_controlsPage = { "CONTROLS", k_controlRows, (int32_t)(sizeof k_controlRows / sizeof k_controlRows[0]),
                                      (1u << 4) | (1u << 8) };   /* player 1, player 2, the rest */
@@ -1011,7 +1064,7 @@ static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
     { "MONITOR",            monitor_show,  monitor_change, .help = "THE SCREEN THE GAME OPENS ON" },
     { "WINDOW MODE",        winmode_show,  winmode_change, .help = "A WINDOW, OR THE WHOLE SCREEN" },
-    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE: TIMES THE GAME'S PIXELS" },
+    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE: TIMES THE GAME'S PIXELS", .wide = 1 },
     { "AUTO CENTERING",     centre_show,   centre_change, .help = "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
@@ -1218,10 +1271,10 @@ static void mono_change(int32_t dir)
 static const Row k_audioRows[] = {
     /* the four volumes together, then the music, the match's sounds, the commentary; the Amiga
      * output last (it is the Amiga music's and the Amiga match sounds' both) */
-    { "MUSIC VOLUME",           volm_show,       volm_change },
-    { "CROWD CHANTS VOLUME",    volc_show,       volc_change },
-    { "COMMENTARY VOLUME",      volt_show,       volt_change },
-    { "BALL AND WHISTLE",       vole_show,       vole_change },
+    { "MUSIC VOLUME",           volm_show,       volm_change, .wide = 1 },
+    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1 },
+    { "COMMENTARY VOLUME",      volt_show,       volt_change, .wide = 1 },
+    { "BALL AND WHISTLE",       vole_show,       vole_change, .wide = 1 },
     { "MENU MUSIC",             music_show,      music_change },
     { "TITLE MUSIC",            title_show,      title_change },
     { "MATCH SOUNDS",           sound_show,      sound_change, .help = "AUTO: THE SOUNDS OF THE GAME STYLE PLAYED" },
@@ -1671,7 +1724,7 @@ static const Row k_displayRows[] = {
     { "MENU BUTTON LOOK",   look_show,     look_change, .help = "BUTTONS PLAIN AS THE AMIGA'S OR SHADED AS THE PC'S" },     /* (the buttons' shading; MENU BACKGROUND below) */
     { "MENU BUTTON ICONS",  icons_show,    icons_change, .help = "SMALL PICTURES ON THE MAIN MENU'S BUTTONS" },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
     { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off, menubg_why },
-    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS" },
+    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS", .wide = 1 },
     { "MENU LOGO",          logo_show,     logo_change, .help = "THE LOGO AS PIXELS, OR SMOOTH AT THE WINDOW'S SIZE" },
 };
 static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]),
@@ -2056,6 +2109,8 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(settingsPage_row10_OnSelect),
     HANDLER(settingsPage_row11_OnSelect),
     HANDLER(settingsPage_exit_OnSelect),
+    HANDLER(settingsPage_minus_OnSelect),
+    HANDLER(settingsPage_plus_OnSelect),
     HANDLER(joypadConfig_joypadConfigMenuOnInit),
     HANDLER(joypadConfig_joypadConfigMenuOnDraw),
     HANDLER(joypadConfig_selectFireButton),

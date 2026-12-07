@@ -1,6 +1,6 @@
 {
   "name": "settingsPage",
-  "comment": "One page of OpenSWOS's SETTINGS (CONTROLS, VIDEO, AUDIO, GAMEPLAY -- SWOS 2020's controlOptions/videoOptions/audioOptions/gameplayOptions screens, as rows of our own settings). JSON-only (docs/MENUS.md section 10); the rows are filled in and handled by src/settings_menus.c. FIRE changes a value, a step on (held: on and on); the stick does nothing there.",
+  "comment": "One page of OpenSWOS's SETTINGS (CONTROLS, VIDEO, AUDIO, GAMEPLAY -- SWOS 2020's controlOptions/videoOptions/audioOptions/gameplayOptions screens, as rows of our own settings). JSON-only (docs/MENUS.md section 10); the rows are filled in and handled by src/settings_menus.c. FIRE changes a value, a step on (held: on and on); the stick does nothing there. A row of many values (a volume) has a - and a + button at its value's ends (minus<i>, plus<i>, after EXIT): the value is then drawn between them, the buttons of the other rows are hidden.",
   "menu_flags": {
     "dos_redraw": true
   },
@@ -724,6 +724,822 @@
         {
           "op": "onselect_fire",
           "func": "settingsPage_exit_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus0",
+      "coords": {
+        "x": 182,
+        "y": 20,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus0",
+      "coords": {
+        "x": 297,
+        "y": 20,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus1",
+      "coords": {
+        "x": 182,
+        "y": 32,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus1",
+      "coords": {
+        "x": 297,
+        "y": 32,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus2",
+      "coords": {
+        "x": 182,
+        "y": 44,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus2",
+      "coords": {
+        "x": 297,
+        "y": 44,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus3",
+      "coords": {
+        "x": 182,
+        "y": 56,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus3",
+      "coords": {
+        "x": 297,
+        "y": 56,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus4",
+      "coords": {
+        "x": 182,
+        "y": 68,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus4",
+      "coords": {
+        "x": 297,
+        "y": 68,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus5",
+      "coords": {
+        "x": 182,
+        "y": 80,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus5",
+      "coords": {
+        "x": 297,
+        "y": 80,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus6",
+      "coords": {
+        "x": 182,
+        "y": 92,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus6",
+      "coords": {
+        "x": 297,
+        "y": 92,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus7",
+      "coords": {
+        "x": 182,
+        "y": 104,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus7",
+      "coords": {
+        "x": 297,
+        "y": 104,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus8",
+      "coords": {
+        "x": 182,
+        "y": 116,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus8",
+      "coords": {
+        "x": 297,
+        "y": 116,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus9",
+      "coords": {
+        "x": 182,
+        "y": 128,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus9",
+      "coords": {
+        "x": 297,
+        "y": 128,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus10",
+      "coords": {
+        "x": 182,
+        "y": 140,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus10",
+      "coords": {
+        "x": 297,
+        "y": 140,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "minus11",
+      "coords": {
+        "x": 182,
+        "y": 152,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "-"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_minus_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "plus11",
+      "coords": {
+        "x": 297,
+        "y": 152,
+        "w": 11,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "+"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "input_func",
+          "mask": "0x21",
+          "func": "settingsPage_plus_OnSelect"
         }
       ]
     }
