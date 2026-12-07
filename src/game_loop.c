@@ -958,6 +958,7 @@ static GameFrameResult runFrame(void)
 #endif
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_Begin(int); Perf_Begin(0 /* PERF_GAME */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("game: the match's frame (GameLoop_Frame)"); }
 #endif
     r = GameLoop_Frame();
 #ifdef SWOS_SDL_BUILD

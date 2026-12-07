@@ -1744,6 +1744,7 @@ void DrawMenu(void)
 {
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_Begin(int); Perf_Begin(2 /* PERF_MENU */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("menu: DrawMenu"); }
 #endif
     Menu *menu = (Menu *)_currentMenu;
     MenuEntry *entry;
@@ -1843,6 +1844,7 @@ void DrawMenu(void)
     SeasonLoop_Draw();          /* (the season loop's caption, over the screen just drawn: season_loop.c) */
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_End(int); Perf_End(2 /* PERF_MENU */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("menu: after DrawMenu"); }
 #endif
     WaitForVSync();
     BlitterCopyOverlayToScreen();

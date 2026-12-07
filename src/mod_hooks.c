@@ -140,8 +140,19 @@ void ModHooks_Reload(void)
     EACH(init) (*m_)->init();
 }
 
+#ifdef SWOS_SDL_BUILD
+#include "perf_stats.h"
+/* (each mod's drawing marked -- where the frame's time goes, perf_stats.h) */
+#define EACH_MARKED(hook, call) EACH(hook) { Perf_Mark2((*m_)->slug, #hook); call; }
+#define MARK(label) Perf_Mark(label)
+#else
+#define EACH_MARKED(hook, call) EACH(hook) call;
+#define MARK(label) ((void)0)
+#endif
+
 void ModHooks_FrameDrawn(void)
 {
+    MARK("frame: ESC panel, CREDITS photos");
     ModApi_NotePresent();
 #ifdef SWOS_SDL_BUILD
     {   /* the ESC screen's panel (esc_confirm.c): under the mods' drawing */
@@ -153,16 +164,18 @@ void ModHooks_FrameDrawn(void)
         CreditsMenu_PhotosPresent();
     }
 #endif
-    EACH(frameUnder) (*m_)->frameUnder();
+    EACH_MARKED(frameUnder, (*m_)->frameUnder())
 #ifdef SWOS_SDL_BUILD
     {   /* a menu's .png pictures (menu_extras.c): their soft edges over what is under them --
          * over the mods' shading too (frameUnder: dosmenus' PC look), which is the buttons' own
          * colour: drawn before it, an icon was painted over, gone or muddied (Playa, 2026-11-26) */
         extern void MenuExtras_Present(void);
+        MARK("frame: a menu's pictures (MenuExtras_Present)");
         MenuExtras_Present();
     }
 #endif
-    EACH(frameDrawn) (*m_)->frameDrawn();
+    EACH_MARKED(frameDrawn, (*m_)->frameDrawn())
+    MARK("frame: after the mods' drawing");
 }
 
 void ModHooks_PitchDrawn(void)
@@ -255,7 +268,8 @@ void ModHooks_MenuDrawn(void)
 #ifdef SWOS_SDL_BUILD
     { extern void SelectFiles_TestFrame(void); SelectFiles_TestFrame(); }   /* (SWOS_FILES_TEST: file_io.c) */
 #endif
-    EACH(menuDrawn) (*m_)->menuDrawn();
+    EACH_MARKED(menuDrawn, (*m_)->menuDrawn())
+    MARK("menu: after the mods' menuDrawn");
 }
 
 void ModHooks_MatchStart(void)

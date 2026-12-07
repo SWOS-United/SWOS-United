@@ -3464,6 +3464,7 @@ static void draw_overlays(void)
         ModHooks_FrameDrawn();
     /* CRT effects go on LAST, over the finished frame and its HUD, so the
      * grille and the glass edge sit on the picture rather than under it. */
+    Perf_Mark("present: CRT, chat, FPS, the lobby's and CREDITS' overlays");
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
@@ -3493,6 +3494,7 @@ static void render_frame_gpu(int pump_full)
 {
     SDL_LockMutex(s_render_mtx);
     Perf_Begin(PERF_PRESENT);
+    Perf_Mark("present: palette, fade");
     refresh_palette_from_copper();
     menu_fade_over_backdrop();
 
@@ -3511,6 +3513,7 @@ static void render_frame_gpu(int pump_full)
     const int menuAlpha = menu_alpha_now();
     const int cpuAlpha = menuAlpha < 255 && !slang && !backdrop_shown();
     if (_gArcadeMode || frame_captures_wanted(pump_full) || filter || cpuAlpha) {
+        Perf_Mark("present: the frame's 8 bits to 32 on the CPU (chunky_to_rgba), captures");
         fb = s_frame_rgba;
         int arcade_full = 0;
         if (_gArcadeMode) {
@@ -3534,6 +3537,7 @@ static void render_frame_gpu(int pump_full)
         }
     }
     if (filter && f.argb) {
+        Perf_Mark("present: the pixel filter");
         const int k = PixelFilter_Factor(filter);
         const size_t need = (size_t)_screen_width * k * _screen_height * k;
         if (need > s_filter_cap) {
@@ -3547,6 +3551,7 @@ static void render_frame_gpu(int pump_full)
             f.argbScale = k;
         }
     }
+    Perf_Mark("present: the frame's layers, smooth motion's figures");
     {   /* the menus' opacity over a backdrop picture: the palette's alpha (the shader blends) */
         static uint8_t alphas[256];
         if ((menuAlpha < 255 || s_fadeA < 255) && backdrop_shown()) {   /* (and its fade's: s_fadeA) */
@@ -3591,13 +3596,17 @@ static void render_frame_gpu(int pump_full)
         f.backdropTint = s_bdTint;
     }
 
+    Perf_Mark("present: to the GPU (the uploads, the picture drawn)");
     if ((f.index || f.argb) && GpuPresent_Begin(&f, NULL)) {
+        Perf_Mark("present: the overlays (draw_overlays)");
         Gfx_BeginFrame();
         draw_overlays();
         Gfx_EndFrame();
         capture_presented_frame();
         Perf_End(PERF_PRESENT);         /* (not the present itself: the wait for the screen) */
+        Perf_Mark("present: the GPU's present");
         GpuPresent_End();
+        Perf_Mark("present: after the GPU's present");
         if (s_present_stats) {          /* (how many pictures a second reach the presenter) */
             static Uint64 since;
             static int32_t count;
@@ -3705,6 +3714,7 @@ static void render_frame_impl(int pump_full)
 
     SDL_LockMutex(s_render_mtx);
     Perf_Begin(PERF_PRESENT);
+    Perf_Mark("present: palette, fade");
 
     /* Upload into the next texture in the ring (not the one the GPU is still
      * sampling from a recent frame) — see the s_textures[] comment. */
@@ -3729,7 +3739,9 @@ static void render_frame_impl(int pump_full)
       if (_gArcadeMode)
           arcade_full = Arcade_RenderFullScreen(fb, fbpx, _screen_width, _screen_height); }
     if (!arcade_full) {
+        Perf_Mark("present: the frame's 8 bits to 32 (chunky_to_rgba)");
         chunky_to_rgba(fb, fbpx);
+        Perf_Mark("present: captures, the HUD layer, the pixel filter");
         { extern int _gArcadeMode;
           extern void Arcade_CompositeOverlay(uint32_t *, int, int, int);
           if (_gArcadeMode)
@@ -3745,7 +3757,9 @@ static void render_frame_impl(int pump_full)
     {
         int stripRows = compose_hud_strip(fb, _screen_width);
         SDL_Rect up = { 0, 0, _screen_width, PLATFORM_SCREEN_H + stripRows };
+        Perf_Mark("present: the frame into SDL's texture (SDL_UpdateTexture)");
         SDL_UpdateTexture(tex, &up, fb, _screen_width * 4);
+        Perf_Mark("present: SDL's drawing of the picture (scaling)");
     }
 
     if (s_stretch)
@@ -3771,12 +3785,15 @@ static void render_frame_impl(int pump_full)
     }
     /* The built-in mods' drawing over the frame (src/mod_hooks.c: the weather), before the
      * CRT effects so the grille and the glass sit on top of it too. */
+    Perf_Mark("present: the overlays (draw_overlays)");
     Gfx_BeginFrame();
     draw_overlays();
     Gfx_EndFrame();
     capture_presented_frame();     /* after every draw, before the swap */
     Perf_End(PERF_PRESENT);
+    Perf_Mark("present: SDL's present (SDL_RenderPresent)");
     SDL_RenderPresent(s_renderer);
+    Perf_Mark("present: after SDL's present");
 
     SDL_UnlockMutex(s_render_mtx);
 }
@@ -4207,7 +4224,18 @@ static int paced_by_screen(void)
     return 1;
 }
 
+static int platform_present(void);
 int Platform_Present(void)
+{
+    /* (where the frame's time goes, perf_stats.h: the frame ends here) */
+    Perf_Mark("present: Platform_Present");
+    const int r = platform_present();
+    Perf_Mark("game: after the present");
+    Perf_MarkFrame();
+    return r;
+}
+
+static int platform_present(void)
 {
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
@@ -4262,6 +4290,7 @@ int Platform_Present(void)
                         !(s_vsync_enabled && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps());
     if (!s_smooth_deferred)
         Platform_RenderFrame();
+    Perf_Mark("present: pacing (the wait for the frame's time, the screen's refresh)");
 
 #ifdef SWOS_WASM_BUILD
     /* The browser owns the event loop, so a C program must hand control back
@@ -4381,6 +4410,7 @@ int Platform_Present(void)
             Platform_RenderFrame();     /* (no time for the refreshes' loop: shown now) */
     } else {
         smooth_motion_show_again(s_next_frame_perf);    /* (an experiment: the frame again for each refresh) */
+        Perf_Mark("present: pacing (the wait for the frame's time, the screen's refresh)");
         now = SDL_GetPerformanceCounter();
         /* Sleep almost-to-deadline, leaving a 2 ms margin for the spin. */
         const Uint64 spin_margin = (Uint64)((double)s_perf_freq * 0.002);
