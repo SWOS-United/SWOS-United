@@ -3447,7 +3447,9 @@ static void draw_overlays(void)
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
     if (s_smooth_motion) {          /* (the experiment's mark, top left: green the camera and the figures, blue the camera alone, yellow it cannot here) */
         const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
-        Gfx_FillRect(&mark, !smooth_motion_on() ? (SDL_Color){ 255, 220, 0, 255 } :
+        /* (yellow too where there is nothing for it to do: the game at the screen's own rate with
+         *  vsync, every frame shown once as it is -- as on the Xbox) */
+        Gfx_FillRect(&mark, !smooth_motion_on() || !s_smooth_deferred ? (SDL_Color){ 255, 220, 0, 255 } :
                             s_smooth_motion == 2 ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 0, 160, 255, 255 });
     }
     if (!s_cut_on) {
