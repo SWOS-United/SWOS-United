@@ -1806,9 +1806,10 @@ static uint16_t s_frameMinute;          /* the minute of the frame last drawn */
 static struct {
     int32_t on, paused, seekTo, step;
     int32_t silenced;               /* the pause's silence is done */
+    int32_t hold;                   /* a live match waits for its stream (ReplayV2_PlayerHold) */
 } s_player = { 0, 0, -1, 0, 0 };
 
-void ReplayV2_PlayerMode(int32_t on) { s_player.on = on != 0; }
+void ReplayV2_PlayerMode(int32_t on) { s_player.on = on != 0; s_player.hold = 0; }
 
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerFrames(void)   { return s_play.loaded ? (int32_t)s_play.frameCount : 0; }
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerTickRate(void) { return s_play.loaded ? (int32_t)s_play.tickRate : 0; }
@@ -1821,6 +1822,9 @@ EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerFrame(void)
     return s_play.cursor > 0 ? (int32_t)s_play.cursor - 1 : 0;
 }
 EMSCRIPTEN_KEEPALIVE void ReplayV2_PlayerPause(int32_t paused) { s_player.paused = paused != 0; }
+/* The frame on screen stands while a live match's stream fills (src/live_cast.c): not a pause --
+ * the viewer's own pause, and what follows one, are untouched. */
+void ReplayV2_PlayerHold(int32_t on) { s_player.hold = on != 0; }
 EMSCRIPTEN_KEEPALIVE void ReplayV2_PlayerSeek(int32_t frame)
 {
     if (frame < 0)
@@ -2495,7 +2499,7 @@ void ReplayV2_DrawFrame(void)
                 ;
             _replayState = 1;
             fresh = 0;
-        } else if (s_player.paused || s_play.cursor >= s_play.frameCount) {
+        } else if (s_player.paused || s_player.hold || s_play.cursor >= s_play.frameCount) {
             /* Hold: the frame on screen, drawn again. */
             if (s_play.cursor > 0)
                 s_play.cursor--;
