@@ -147,8 +147,6 @@ typedef struct {
     int                    replay_auto_save; /* 1 = keep a dated .SRP of every match, not only LATEST.SRP */
     int                    replay_frame_overlay; /* 1 = the viewer's frame box shows at first (I toggles it) */
     int                    vol_music, vol_chants, vol_commentary, vol_effects;  /* 0..100 ([audio] *_volume) */
-    int                    vol_muted;       /* VOL_MUTED_* ([audio] muted): that kind silent, its volume kept
-                                             * for when it is turned on again */
     int                    replay_half_speed;    /* 1 = recordings start at half speed in the viewer */
     int                    replay_box_x, replay_box_y; /* the viewer's frame box, moved with the mouse:
                                                         * its top left in picture pixels; -1 the
@@ -255,17 +253,6 @@ typedef struct {
     int                    improved_pitch_palette; /* [video] improved_pitch_palette: SWOS 2020's wet/soft stripes */
     int                    pixel_filter;         /* [video] pixel_filter: PIXEL_FILTER_* (include/pixel_filter.h) */
 } PlatformInitOptions;
-
-enum { VOL_MUTED_MUSIC = 1, VOL_MUTED_CHANTS = 2, VOL_MUTED_COMMENTARY = 4, VOL_MUTED_EFFECTS = 8 };
-/* The four volumes as they sound (a muted kind 0), to the mixer. */
-static inline void Platform_ApplyVolumes(const PlatformInitOptions *o)
-{
-    extern void AudioSDL_SetKindVolumes(int music, int chants, int commentary, int effects);
-    AudioSDL_SetKindVolumes(o->vol_muted & VOL_MUTED_MUSIC ? 0 : o->vol_music,
-                            o->vol_muted & VOL_MUTED_CHANTS ? 0 : o->vol_chants,
-                            o->vol_muted & VOL_MUTED_COMMENTARY ? 0 : o->vol_commentary,
-                            o->vol_muted & VOL_MUTED_EFFECTS ? 0 : o->vol_effects);
-}
 
 int  Platform_Init(const PlatformInitOptions *opts);
 void Platform_Shutdown(void);

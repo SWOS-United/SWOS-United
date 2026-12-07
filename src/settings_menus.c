@@ -177,10 +177,8 @@ typedef struct {
                                              * 2 with the value chosen by the game (AUTO), nothing to step.
                                              * It ends there, it does not come round: the - (the +) is greyed
                                              * and does nothing */
-    void      (*field)(void);               /* a wide row's value itself, fired: AUTO or the player's own,
-                                             * a volume on or muted (NULL: nothing, the buttons change it) */
-    int32_t   (*tint)(void);                /* the value's background, where it says something (a volume: green
-                                             * on, red muted); NULL the usual */
+    void      (*field)(void);               /* a wide row's value itself, fired: AUTO or the player's own
+                                             * (NULL: nothing, the buttons change it) */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -302,16 +300,11 @@ static void page_refresh(void)
         value->fg = (uintptr_t)s_values[i];
         if (s_page->rows[i].off)        /* (only such rows: SELECT JOYPAD's wait colours its own) */
             value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | (s_page->rows[i].off() ? kValueOff : kValueOn));
-        if (s_page->rows[i].tint)
-            value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | s_page->rows[i].tint());
-        else if (s_page->rows[i].wide && !s_page->rows[i].off)  /* (the template's: another page's tint gone) */
-            value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | kValueOn);
-        if (s_page->rows[i].wide) {     /* (its - and +: the values' colour, greyed at that end) */
+        if (s_page->rows[i].wide) {     /* (its - and +: the value's colour, greyed at that end) */
             const int32_t edge = s_page->rows[i].edge ? s_page->rows[i].edge() : 0;
-            const uint16_t on = (uint16_t)((value->bgColor & 0xFFF0) | kValueOn);
             const uint16_t grey = (uint16_t)((value->bgColor & 0xFFF0) | kValueOff);
-            entry_at(Page_minus0 + 2 * i)->bgColor = edge < 0 || edge == 2 ? grey : on;
-            entry_at(Page_minus0 + 2 * i + 1)->bgColor = edge > 0 ? grey : on;
+            entry_at(Page_minus0 + 2 * i)->bgColor = edge < 0 || edge == 2 ? grey : value->bgColor;
+            entry_at(Page_minus0 + 2 * i + 1)->bgColor = edge > 0 ? grey : value->bgColor;
         }
     }
     entry_at(Page_note)->fg = (uintptr_t)s_note;
@@ -1205,45 +1198,31 @@ extern int _gNoAmigaSound;
 
 static void volumes_apply(void)
 {
-    Platform_ApplyVolumes(O());
+    extern void AudioSDL_SetKindVolumes(int music, int chants, int commentary, int effects);
+    PlatformInitOptions *o = O();
+    AudioSDL_SetKindVolumes(o->vol_music, o->vol_chants, o->vol_commentary, o->vol_effects);
     save();
 }
 
-/* A volume: 10..100 by its - and +; the value fired mutes it (OFF, red) and turns it on again as
- * it was (green). */
-enum { kVolOn = 14, kVolMuted = 10 };   /* (green, red) */
-static void vol_show(int v, int bit, char *o, int32_t c)
-{
-    if (O()->vol_muted & bit)
-        snprintf(o, (size_t)c, "OFF");
-    else
-        snprintf(o, (size_t)c, "%d%%", v);
-}
+static void vol_show(int v, char *o, int32_t c) { snprintf(o, (size_t)c, "%d%%", v); }
 static void vol_change(int *v, int32_t dir)
 {
     *v += 10 * dir;
-    *v = *v < 10 ? 10 : *v > 100 ? 100 : *v;
+    *v = *v < 0 ? 100 : *v > 100 ? 0 : *v;
     volumes_apply();
 }
-static int32_t vol_edge(int v, int bit) { return O()->vol_muted & bit ? 2 : ends(v, 10, 100); }
-static void vol_field(int bit)
-{
-    O()->vol_muted ^= bit;
-    note(O()->vol_muted & bit ? "MUTED. FIRE TURNS IT ON AGAIN" : "ON AGAIN");
-    volumes_apply();
-}
-static int32_t vol_tint(int bit) { return O()->vol_muted & bit ? kVolMuted : kVolOn; }
-#define VOLUME(x, field_, bit) \
-    static void    vol##x##_show(char *o, int32_t c) { vol_show(O()->field_, bit, o, c); } \
-    static void    vol##x##_change(int32_t d)        { vol_change(&O()->field_, d); } \
-    static int32_t vol##x##_edge(void)               { return vol_edge(O()->field_, bit); } \
-    static void    vol##x##_field(void)              { vol_field(bit); } \
-    static int32_t vol##x##_tint(void)               { return vol_tint(bit); }
-VOLUME(m, vol_music, VOL_MUTED_MUSIC)
-VOLUME(c, vol_chants, VOL_MUTED_CHANTS)
-VOLUME(t, vol_commentary, VOL_MUTED_COMMENTARY)
-VOLUME(e, vol_effects, VOL_MUTED_EFFECTS)
-#undef VOLUME
+static void volm_show(char *o, int32_t c) { vol_show(O()->vol_music, o, c); }
+static void volc_show(char *o, int32_t c) { vol_show(O()->vol_chants, o, c); }
+static void volt_show(char *o, int32_t c) { vol_show(O()->vol_commentary, o, c); }
+static void vole_show(char *o, int32_t c) { vol_show(O()->vol_effects, o, c); }
+static int32_t volm_edge(void) { return ends(O()->vol_music, 0, 100); }
+static int32_t volc_edge(void) { return ends(O()->vol_chants, 0, 100); }
+static int32_t volt_edge(void) { return ends(O()->vol_commentary, 0, 100); }
+static int32_t vole_edge(void) { return ends(O()->vol_effects, 0, 100); }
+static void volm_change(int32_t d) { vol_change(&O()->vol_music, d); }
+static void volc_change(int32_t d) { vol_change(&O()->vol_chants, d); }
+static void volt_change(int32_t d) { vol_change(&O()->vol_commentary, d); }
+static void vole_change(int32_t d) { vol_change(&O()->vol_effects, d); }
 
 /* The menus' music again, in the style chosen: StopMusic, then the menu's song. */
 static void music_restart(void)
@@ -1408,14 +1387,10 @@ static void mono_change(int32_t dir)
 static const Row k_audioRows[] = {
     /* the four volumes together, then the music, the match's sounds, the commentary; the Amiga
      * output last (it is the Amiga music's and the Amiga match sounds' both) */
-    { "MUSIC VOLUME",           volm_show,       volm_change, .wide = 1, .edge = volm_edge, .field = volm_field, .tint = volm_tint,
-      .help = "- LESS, + MORE. FIRE: ON OR MUTED" },
-    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1, .edge = volc_edge, .field = volc_field, .tint = volc_tint,
-      .help = "- LESS, + MORE. FIRE: ON OR MUTED" },
-    { "COMMENTARY VOLUME",      volt_show,       volt_change, .wide = 1, .edge = volt_edge, .field = volt_field, .tint = volt_tint,
-      .help = "- LESS, + MORE. FIRE: ON OR MUTED" },
-    { "BALL AND WHISTLE",       vole_show,       vole_change, .wide = 1, .edge = vole_edge, .field = vole_field, .tint = vole_tint,
-      .help = "- LESS, + MORE. FIRE: ON OR MUTED" },
+    { "MUSIC VOLUME",           volm_show,       volm_change, .wide = 1, .edge = volm_edge },
+    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1, .edge = volc_edge },
+    { "COMMENTARY VOLUME",      volt_show,       volt_change, .wide = 1, .edge = volt_edge },
+    { "BALL AND WHISTLE",       vole_show,       vole_change, .wide = 1, .edge = vole_edge },
     { "MENU MUSIC",             music_show,      music_change },
     { "TITLE MUSIC",            title_show,      title_change },
     { "MATCH SOUNDS",           sound_show,      sound_change, .help = "AUTO: THE SOUNDS OF THE GAME STYLE PLAYED" },

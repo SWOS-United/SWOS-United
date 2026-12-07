@@ -305,21 +305,11 @@ static int handler(void *user, const char *section,
         else if (eqi(name, "music_volume") || eqi(name, "chants_volume") || eqi(name, "commentary_volume") ||
                  eqi(name, "effects_volume")) {
             int v = atoi(value);
-            const int bit = eqi(name, "music_volume") ? VOL_MUTED_MUSIC : eqi(name, "chants_volume") ? VOL_MUTED_CHANTS
-                          : eqi(name, "commentary_volume") ? VOL_MUTED_COMMENTARY : VOL_MUTED_EFFECTS;
             v = v < 0 ? 0 : v > 100 ? 100 : v;
-            if (v == 0) {               /* (an older file's 0: muted now, full when turned on again) */
-                opts->vol_muted |= bit;
-                v = 100;
-            }
             if (eqi(name, "music_volume")) opts->vol_music = v;
             else if (eqi(name, "chants_volume")) opts->vol_chants = v;
             else if (eqi(name, "commentary_volume")) opts->vol_commentary = v;
             else opts->vol_effects = v;
-        }
-        else if (eqi(name, "muted")) {
-            opts->vol_muted = (strstr(value, "music") ? VOL_MUTED_MUSIC : 0) | (strstr(value, "chants") ? VOL_MUTED_CHANTS : 0) |
-                              (strstr(value, "commentary") ? VOL_MUTED_COMMENTARY : 0) | (strstr(value, "effects") ? VOL_MUTED_EFFECTS : 0);
         }
         else if (eqi(name, "commentary_dir"))
             snprintf(opts->commentary_dir, sizeof opts->commentary_dir, "%s", value);
@@ -903,15 +893,6 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         SETTING(n) = (IniEntry){ "audio", "chants_volume", NULL, vols[1] };
         SETTING(n) = (IniEntry){ "audio", "commentary_volume", NULL, vols[2] };
         SETTING(n) = (IniEntry){ "audio", "effects_volume", NULL, vols[3] };
-        {
-            static char muted[48];
-            snprintf(muted, sizeof muted, "%s%s%s%s", opts->vol_muted & VOL_MUTED_MUSIC ? "music " : "",
-                     opts->vol_muted & VOL_MUTED_CHANTS ? "chants " : "", opts->vol_muted & VOL_MUTED_COMMENTARY ? "commentary " : "",
-                     opts->vol_muted & VOL_MUTED_EFFECTS ? "effects" : "");
-            SETTING(n) = (IniEntry){ "audio", "muted",
-                "; muted: which of music, chants, commentary, effects are silent (AUDIO OPTIONS: fire on\n"
-                "; a volume). The volume above is kept for when it is turned on again.", muted };
-        }
     }
     SETTING(n) = (IniEntry){ "replays", "frame_overlay",
         "; frame_overlay: true | false — the box at the bottom left of a recording being\n"
