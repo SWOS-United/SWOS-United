@@ -46,6 +46,13 @@ int Settings_ScaleMoved(void);
  * For a writer that rewrites it; Settings_FreeLines gives it back. */
 char **Settings_ReadLines(const char *path, int *count);
 void   Settings_FreeLines(char **lines, int count);
+/* Another writer of SWOS.ini (src/mod_api.c): its lines gathered, then written at once, as
+ * Settings_Save does (swos_settings.c ini_open_write). NULL from Begin when it cannot be opened. */
+typedef struct IniOut IniOut;
+IniOut *Settings_WriteBegin(const char *path);
+void    Settings_WritePuts(IniOut *o, const char *s);
+void    Settings_WritePrintf(IniOut *o, const char *fmt, ...);
+int     Settings_WriteEnd(IniOut *o);
 
 /* --game-options-selftest: OpenSWOS Setup's settings (include/game_options.h) through the game's
  * reader and writer; 0 when every value comes back. */

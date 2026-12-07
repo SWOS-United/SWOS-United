@@ -45,9 +45,15 @@
 #include <ctype.h>
 #include <stdarg.h>
 #include <errno.h>
-#if !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_WASM_BUILD)
+#if !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_WASM_BUILD) && !defined(SWOS_OGXBOX_BUILD)
 #include <unistd.h>     /* getpid: the log's writer */
 #define SETTINGS_ATOMIC 1
+#endif
+#ifdef SWOS_OGXBOX_BUILD
+/* The Xbox: one game, and nothing else writes SWOS.ini while it runs -- the file kept in memory as
+ * last read or written (Settings_ReadLines), and written in place: its rename does not replace a
+ * file (MoveFileA), so the atomic way was three steps there and not atomic either (2026-12-07). */
+#define SETTINGS_CACHE 1
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -1251,12 +1257,27 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
  * to the disk as it came, 150 ms a save with the game standing still (2026-12-07). Not setvbuf:
  * PDCLib's unlocks a lock it never took (the caller's buffer: abort) or leaves the file with no
  * buffer at all (the library's, when the one it has is big enough: a crash at the next read). */
-typedef struct {
+typedef struct IniOut {
     FILE  *f;
     char  *buf;
     size_t len, cap;
     int    oom;                         /* (memory ran out: what fitted is written, and it fails) */
+    char   path[1100], tmp[1120];
 } IniOut;
+
+#ifdef SETTINGS_CACHE
+static char  *s_cache;                  /* SWOS.ini as last read or written (SETTINGS_CACHE) */
+static size_t s_cacheLen;
+static char   s_cachePath[1100];
+
+static void cache_set(const char *path, char *data, size_t len)    /* (takes data) */
+{
+    free(s_cache);
+    s_cache = data;
+    s_cacheLen = len;
+    snprintf(s_cachePath, sizeof s_cachePath, "%s", data ? path : "");
+}
+#endif
 
 static void io_write(IniOut *o, const void *p, size_t n)
 {
@@ -1308,52 +1329,75 @@ static void io_printf(IniOut *o, const char *fmt, ...)
 /* SWOS.ini written whole, then put in place in one step (rename): a reader -- another copy of the
  * game, one starting again (Main_Relaunch) -- never sees a half-written file. The old way wrote it
  * in place, and a reader of a part filled the missing keys from its own memory, stale. */
-static IniOut *ini_open_write(const char *path, char *tmp, size_t cap)
+static IniOut *ini_open_write(const char *path)
 {
     IniOut *o = (IniOut *)calloc(1, sizeof *o);
     if (!o)
         return NULL;
+    snprintf(o->path, sizeof o->path, "%s", path);
 #ifdef SETTINGS_ATOMIC
-    snprintf(tmp, cap, "%s.%d.tmp", path, (int)getpid());
-    o->f = fopen(tmp, "w");
+    snprintf(o->tmp, sizeof o->tmp, "%s.%d.tmp", path, (int)getpid());
 #else
-    snprintf(tmp, cap, "%s", path);
-    o->f = fopen(path, "w");
+    snprintf(o->tmp, sizeof o->tmp, "%s", path);
 #endif
+    o->f = fopen(o->tmp, "w");
     if (!o->f) {
         free(o);
         return NULL;
     }
+#ifdef SETTINGS_CACHE
+    cache_set("", NULL, 0);             /* (opened "w": the file is empty until the commit) */
+#endif
     return o;
 }
 
-static int ini_commit(IniOut *o, const char *tmp, const char *path)
+static int ini_commit(IniOut *o)
 {
     const int wrote = !o->oom && (o->len == 0 || fwrite(o->buf, 1, o->len, o->f) == o->len);
     const int closed = fclose(o->f) == 0;
-    free(o->buf);
-    free(o);
+    int rc = 0;
     if (!wrote || !closed) {
-        fprintf(stderr, "[settings] cannot write %s: %s\n", tmp, wrote ? strerror(errno) : "out of memory");
+        fprintf(stderr, "[settings] cannot write %s: %s\n", o->tmp, wrote ? strerror(errno) : "out of memory");
 #ifdef SETTINGS_ATOMIC
-        remove(tmp);                    /* (SWOS.ini itself left as it was) */
+        remove(o->tmp);                 /* (SWOS.ini itself left as it was) */
 #endif
-        return -1;
+        rc = -1;
     }
 #ifdef SETTINGS_ATOMIC
-    if (rename(tmp, path) != 0) {
-        remove(path);                   /* (a rename that will not replace a file: Windows' own) */
-        if (rename(tmp, path) != 0) {
-            fprintf(stderr, "[settings] cannot put %s in place: %s\n", path, strerror(errno));
-            remove(tmp);
-            return -1;
+    else if (rename(o->tmp, o->path) != 0) {
+        remove(o->path);                /* (a rename that will not replace a file: Windows' own) */
+        if (rename(o->tmp, o->path) != 0) {
+            fprintf(stderr, "[settings] cannot put %s in place: %s\n", o->path, strerror(errno));
+            remove(o->tmp);
+            rc = -1;
         }
     }
-#else
-    (void)tmp; (void)path;
 #endif
-    return 0;
+#ifdef SETTINGS_CACHE
+    if (rc == 0) {
+        cache_set(o->path, o->buf, o->len);     /* (the file as it is now) */
+        o->buf = NULL;
+    }
+#endif
+    free(o->buf);
+    free(o);
+    return rc;
 }
+
+/* The same for another writer of SWOS.ini (src/mod_api.c ModApi_SetSetting): all of it gathered,
+ * then written at once. */
+IniOut *Settings_WriteBegin(const char *path) { return ini_open_write(path); }
+void    Settings_WritePuts(IniOut *o, const char *s) { io_puts(o, s); }
+void    Settings_WritePrintf(IniOut *o, const char *fmt, ...)
+{
+    char line[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    io_puts(o, line);
+}
+int     Settings_WriteEnd(IniOut *o) { return ini_commit(o); }
 
 static int settings_pid(void)
 {
@@ -1370,8 +1414,7 @@ static void settings_write_full(const PlatformInitOptions *opts, const char *pat
     char vbuf[10][24];
     int n = settings_build(opts, items, vbuf, 1);
 
-    char tmp[1100];
-    IniOut *f = ini_open_write(path, tmp, sizeof tmp);
+    IniOut *f = ini_open_write(path);
     if (!f) {
         fprintf(stderr, "[settings] cannot create %s: %s\n", path, strerror(errno));
         return;
@@ -1398,7 +1441,7 @@ static void settings_write_full(const PlatformInitOptions *opts, const char *pat
             io_printf(f, "%s=%s\n", items[j].key, items[j].value);
         }
     }
-    ini_commit(f, tmp, path);
+    ini_commit(f);
     swos_save_commit();   /* as Settings_Save does -- a fresh ini must survive the launch */
 }
 
@@ -1443,29 +1486,11 @@ static void flush_section_missing(IniOut *out, const char *sec,
  * read SWOS.ini into fixed tables before (400 lines here, 512 there, 255 characters a line) and
  * wrote back only what fitted: a SWOS.ini past 400 lines lost its end -- the mods' sections, the
  * PC menu look's among them -- at every save. Settings_FreeLines gives it back. */
-char **Settings_ReadLines(const char *path, int *count)
+/* The lines of data (size bytes), each with its '\n' when it had one. */
+static char **split_lines(const char *data, size_t size, int *count)
 {
-    /* (the whole file in one fread or a few, not a call a character: ini_open_write says why) */
-    FILE *f = fopen(path, "r");
-    char *data = NULL;
-    size_t size = 0, cap = 0;
     char **lines = NULL;
     int n = 0, nCap = 0;
-    *count = 0;
-    if (!f)
-        return NULL;
-    for (;;) {
-        if (size + 32 * 1024 > cap) {
-            char *grown = (char *)realloc(data, cap = cap ? cap * 2 : 64 * 1024);
-            if (!grown) break;
-            data = grown;
-        }
-        const size_t got = fread(data + size, 1, cap - size, f);
-        size += got;
-        if (got == 0)
-            break;
-    }
-    fclose(f);
     for (size_t at = 0; at < size;) {
         size_t end = at;
         while (end < size && data[end] != '\n')
@@ -1484,10 +1509,45 @@ char **Settings_ReadLines(const char *path, int *count)
         lines[n++] = ln;
         at = end;
     }
-    free(data);
     *count = n;
     if (!lines)
         lines = (char **)calloc(1, sizeof *lines);  /* (an empty file: read, no lines) */
+    return lines;
+}
+
+char **Settings_ReadLines(const char *path, int *count)
+{
+    /* (the whole file in one fread or a few, not a call a character: ini_open_write says why) */
+    FILE *f;
+    char *data = NULL;
+    size_t size = 0, cap = 0;
+    *count = 0;
+#ifdef SETTINGS_CACHE
+    if (s_cache && strcmp(s_cachePath, path) == 0)
+        return split_lines(s_cache, s_cacheLen, count);
+#endif
+    if (!(f = fopen(path, "r")))
+        return NULL;
+    for (;;) {
+        if (size + 32 * 1024 > cap) {
+            char *grown = (char *)realloc(data, cap = cap ? cap * 2 : 64 * 1024);
+            if (!grown) break;
+            data = grown;
+        }
+        const size_t got = fread(data + size, 1, cap - size, f);
+        size += got;
+        if (got == 0)
+            break;
+    }
+    fclose(f);
+    char **lines = split_lines(data, size, count);
+#ifdef SETTINGS_CACHE
+    if (data && size < cap) {
+        cache_set(path, data, size);
+        data = NULL;
+    }
+#endif
+    free(data);
     return lines;
 }
 
@@ -1615,9 +1675,8 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
 
     /* Pass 2: rewrite, updating changed values and preserving everything else. */
     memset(seen, 0, sizeof seen);
-    char tmp[1100];
     SAVE_MARK(2);
-    IniOut *out = ini_open_write(path, tmp, sizeof tmp);
+    IniOut *out = ini_open_write(path);
     SAVE_MARK(3);
     if (!out) {
         fprintf(stderr, "[settings] cannot write %s: %s\n", path, strerror(errno));
@@ -1701,7 +1760,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         }
     }
     SAVE_MARK(4);
-    const int committed = ini_commit(out, tmp, path) == 0;
+    const int committed = ini_commit(out) == 0;
     SAVE_MARK(5);
     save_time_report();
     if (committed && finalVal && strcmp(s_baselinePath, path) == 0) {
