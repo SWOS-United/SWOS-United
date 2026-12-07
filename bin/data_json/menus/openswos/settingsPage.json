@@ -1,6 +1,6 @@
 {
   "name": "settingsPage",
-  "comment": "One page of OpenSWOS's SETTINGS (CONTROLS, VIDEO, AUDIO, GAMEPLAY -- SWOS 2020's controlOptions/videoOptions/audioOptions/gameplayOptions screens, as rows of our own settings). JSON-only (docs/MENUS.md section 10); the rows are filled in and handled by src/settings_menus.c. FIRE or RIGHT changes a value, LEFT changes it back.",
+  "comment": "One page of OpenSWOS's SETTINGS (CONTROLS, VIDEO, AUDIO, GAMEPLAY -- SWOS 2020's controlOptions/videoOptions/audioOptions/gameplayOptions screens, as rows of our own settings). JSON-only (docs/MENUS.md section 10); the rows are filled in and handled by src/settings_menus.c. FIRE changes a value, a step on (held: on and on); the stick does nothing there.",
   "menu_flags": {
     "dos_redraw": true
   },

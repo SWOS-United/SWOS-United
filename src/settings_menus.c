@@ -6,7 +6,7 @@
  *   a page (openswos/settingsPage)     one of those four screens, as rows of OUR settings
  *                                      (SWOS 2020's controlOptions.mnu, videoOptions.mnu,
  *                                      audioOptions.mnu, gameplayOptions in options.mnu):
- *                                      fire or right changes a value, left changes it back
+ *                                      fire changes a value, a step on (held: on and on); the stick does nothing
  *   CONTROLLER SETUP                   SWOS 2020's joypadConfig.mnu, imported as it is
  *   (openswos/joypadConfigMenu)        (scripts/import_swos2020_menus.py): a pad's name, GUID,
  *                                      buttons, axes, power and raw stick, its FIRE and BENCH
@@ -164,7 +164,7 @@ void MenuLook_SetCursor(int steady)
 typedef struct {
     const char *label;
     void (*show)(char *out, int32_t cap);
-    void (*change)(int32_t dir);            /* +1: fire or right, -1: left */
+    void (*change)(int32_t dir);            /* +1: fire (the only press that changes a row; -1 is not asked for) */
     uint16_t    labelColor;                 /* its label's background, kLabel* (0: the page's grey) */
     int       (*off)(void);                 /* non-zero: greyed out, nothing to choose (NULL: never) */
     const char *(*offNote)(void);           /* why, shown when it is pressed all the same (NULL: a plain line) */
@@ -310,7 +310,7 @@ static void page_tip(void)
         return;
     s_tipRow = row;
     note(row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
-         : "FIRE OR RIGHT CHANGES A SETTING, LEFT GOES BACK");
+         : "FIRE CHANGES A SETTING");
 }
 
 static void settingsPage_OnDraw(void)
@@ -1720,7 +1720,7 @@ static void page_show(const Page *page)
     }
     s_page = page;
     s_tipRow = -2;
-    note("FIRE OR RIGHT CHANGES A SETTING, LEFT GOES BACK");
+    note("FIRE CHANGES A SETTING");
     ShowMenu(menu);
 }
 
