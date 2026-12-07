@@ -147,7 +147,8 @@ P2PLinkFailure P2PLink_Notice(void);
 const char    *P2PLink_PeerText(void);
 /* The port actually bound, which is not the port asked for when that one was taken. */
 uint16_t       P2PLink_LocalPort(void);
-/* The round trip in milliseconds, or -1 until one has been measured. */
+/* The round trip in milliseconds for the screens: the median of the last ones, -1 until the
+ * round trips have settled (the last four close together, or a dozen in). */
 int32_t        P2PLink_PingMs(void);
 int32_t        P2PLink_JitterMs(void);   /* mean deviation of a round trip, ms */
 /* The ping and jitter the input delay was proposed from; kept after the link resets. */

@@ -43,10 +43,17 @@
 #include "pixel_filter.h"   /* [video] pixel_filter (launcher options, agent B) */
 
 #include <ctype.h>
+#include <stdarg.h>
 #include <errno.h>
-#if !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_WASM_BUILD)
+#if !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_WASM_BUILD) && !defined(SWOS_OGXBOX_BUILD)
 #include <unistd.h>     /* getpid: the log's writer */
 #define SETTINGS_ATOMIC 1
+#endif
+#ifdef SWOS_OGXBOX_BUILD
+/* The Xbox: one game, and nothing else writes SWOS.ini while it runs -- the file kept in memory as
+ * last read or written (Settings_ReadLines), and written in place: its rename does not replace a
+ * file (MoveFileA), so the atomic way was three steps there and not atomic either (2026-12-07). */
+#define SETTINGS_CACHE 1
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -392,8 +399,6 @@ static int handler(void *user, const char *section,
                 opts->netplay_remember = b;
         } else if (eqi(name, "password"))
             snprintf(opts->netplay_password, sizeof opts->netplay_password, "%s", value);
-        else if (eqi(name, "name_case"))
-            opts->netplay_name_small = eqi(value, "small");
         else if (eqi(name, "record"))
             snprintf(opts->record, sizeof opts->record, "%s", value);
         else if (eqi(name, "live_cast")) {
@@ -914,13 +919,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; remember_login: true | false -- the login screen's REMEMBER LOGIN INFO switch.",
         opts->netplay_remember ? "true" : "false" };
     SETTING(n) = (IniEntry){ "netplay", "password",
-        "; password: kept with the name while REMEMBER LOGIN INFO is on -- scrambled with a key\n"
-        "; made from the name, not encrypted: not readable at a glance, nothing more.",
+        "; password: kept with the name while REMEMBER LOGIN INFO is on, masked with a key of this\n"
+        "; machine and one only the site knows: it does not give the password back, here or elsewhere.",
         opts->netplay_password };
-    SETTING(n) = (IniEntry){ "netplay", "name_case",
-        "; name_case: capitals | small -- how the online menus show user names (click USERNAME\n"
-        "; on the login screen). Sent to the servers in small letters either way.",
-        opts->netplay_name_small ? "small" : "capitals" };
     SETTING(n) = (IniEntry){ "netplay", "record",
         "; record: stream every live match to a recorder, which keeps it and compares the\n"
         "; two players' frames to catch a desync: \"server\" (the default: the matchmaker\n"
@@ -1251,40 +1252,152 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
 }
 
 /* Create a full default file. Only used when SWOS.ini doesn't exist yet. */
+/* SWOS.ini goes out in one piece -- gathered in memory, one fwrite -- not a write a line (some
+ * 600): the Xbox's C library (nxdk's PDCLib) opens a file line-buffered, 1 KB, and wrote each line
+ * to the disk as it came, 150 ms a save with the game standing still (2026-12-07). Not setvbuf:
+ * PDCLib's unlocks a lock it never took (the caller's buffer: abort) or leaves the file with no
+ * buffer at all (the library's, when the one it has is big enough: a crash at the next read). */
+typedef struct IniOut {
+    FILE  *f;
+    char  *buf;
+    size_t len, cap;
+    int    oom;                         /* (memory ran out: what fitted is written, and it fails) */
+    char   path[1100], tmp[1120];
+} IniOut;
+
+#ifdef SETTINGS_CACHE
+static char  *s_cache;                  /* SWOS.ini as last read or written (SETTINGS_CACHE) */
+static size_t s_cacheLen;
+static char   s_cachePath[1100];
+
+static void cache_set(const char *path, char *data, size_t len)    /* (takes data) */
+{
+    free(s_cache);
+    s_cache = data;
+    s_cacheLen = len;
+    snprintf(s_cachePath, sizeof s_cachePath, "%s", data ? path : "");
+}
+#endif
+
+static void io_write(IniOut *o, const void *p, size_t n)
+{
+    if (o->oom)
+        return;
+    if (o->len + n > o->cap) {
+        size_t cap = o->cap ? o->cap : 32 * 1024;
+        while (cap < o->len + n)
+            cap *= 2;
+        char *grown = (char *)realloc(o->buf, cap);
+        if (!grown) {
+            o->oom = 1;
+            return;
+        }
+        o->buf = grown;
+        o->cap = cap;
+    }
+    memcpy(o->buf + o->len, p, n);
+    o->len += n;
+}
+
+static void io_puts(IniOut *o, const char *s) { io_write(o, s, strlen(s)); }
+
+static void io_printf(IniOut *o, const char *fmt, ...)
+{
+    char small[512];
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(small, sizeof small, fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        return;
+    if ((size_t)n < sizeof small) {
+        io_write(o, small, (size_t)n);
+        return;
+    }
+    char *big = (char *)malloc((size_t)n + 1);
+    if (!big) {
+        o->oom = 1;
+        return;
+    }
+    va_start(ap, fmt);
+    vsnprintf(big, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    io_write(o, big, (size_t)n);
+    free(big);
+}
+
 /* SWOS.ini written whole, then put in place in one step (rename): a reader -- another copy of the
  * game, one starting again (Main_Relaunch) -- never sees a half-written file. The old way wrote it
  * in place, and a reader of a part filled the missing keys from its own memory, stale. */
-static FILE *ini_open_write(const char *path, char *tmp, size_t cap)
+static IniOut *ini_open_write(const char *path)
 {
+    IniOut *o = (IniOut *)calloc(1, sizeof *o);
+    if (!o)
+        return NULL;
+    snprintf(o->path, sizeof o->path, "%s", path);
 #ifdef SETTINGS_ATOMIC
-    snprintf(tmp, cap, "%s.%d.tmp", path, (int)getpid());
-    return fopen(tmp, "w");
+    snprintf(o->tmp, sizeof o->tmp, "%s.%d.tmp", path, (int)getpid());
 #else
-    snprintf(tmp, cap, "%s", path);
-    return fopen(path, "w");
+    snprintf(o->tmp, sizeof o->tmp, "%s", path);
 #endif
+    o->f = fopen(o->tmp, "w");
+    if (!o->f) {
+        free(o);
+        return NULL;
+    }
+#ifdef SETTINGS_CACHE
+    cache_set("", NULL, 0);             /* (opened "w": the file is empty until the commit) */
+#endif
+    return o;
 }
 
-static int ini_commit(FILE *f, const char *tmp, const char *path)
+static int ini_commit(IniOut *o)
 {
-    if (fclose(f) != 0) {
-        fprintf(stderr, "[settings] cannot write %s: %s\n", tmp, strerror(errno));
-        return -1;
+    const int wrote = !o->oom && (o->len == 0 || fwrite(o->buf, 1, o->len, o->f) == o->len);
+    const int closed = fclose(o->f) == 0;
+    int rc = 0;
+    if (!wrote || !closed) {
+        fprintf(stderr, "[settings] cannot write %s: %s\n", o->tmp, wrote ? strerror(errno) : "out of memory");
+#ifdef SETTINGS_ATOMIC
+        remove(o->tmp);                 /* (SWOS.ini itself left as it was) */
+#endif
+        rc = -1;
     }
 #ifdef SETTINGS_ATOMIC
-    if (rename(tmp, path) != 0) {
-        remove(path);                   /* (a rename that will not replace a file: Windows' own) */
-        if (rename(tmp, path) != 0) {
-            fprintf(stderr, "[settings] cannot put %s in place: %s\n", path, strerror(errno));
-            remove(tmp);
-            return -1;
+    else if (rename(o->tmp, o->path) != 0) {
+        remove(o->path);                /* (a rename that will not replace a file: Windows' own) */
+        if (rename(o->tmp, o->path) != 0) {
+            fprintf(stderr, "[settings] cannot put %s in place: %s\n", o->path, strerror(errno));
+            remove(o->tmp);
+            rc = -1;
         }
     }
-#else
-    (void)tmp; (void)path;
 #endif
-    return 0;
+#ifdef SETTINGS_CACHE
+    if (rc == 0) {
+        cache_set(o->path, o->buf, o->len);     /* (the file as it is now) */
+        o->buf = NULL;
+    }
+#endif
+    free(o->buf);
+    free(o);
+    return rc;
 }
+
+/* The same for another writer of SWOS.ini (src/mod_api.c ModApi_SetSetting): all of it gathered,
+ * then written at once. */
+IniOut *Settings_WriteBegin(const char *path) { return ini_open_write(path); }
+void    Settings_WritePuts(IniOut *o, const char *s) { io_puts(o, s); }
+void    Settings_WritePrintf(IniOut *o, const char *fmt, ...)
+{
+    char line[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    io_puts(o, line);
+}
+int     Settings_WriteEnd(IniOut *o) { return ini_commit(o); }
 
 static int settings_pid(void)
 {
@@ -1301,14 +1414,13 @@ static void settings_write_full(const PlatformInitOptions *opts, const char *pat
     char vbuf[10][24];
     int n = settings_build(opts, items, vbuf, 1);
 
-    char tmp[1100];
-    FILE *f = ini_open_write(path, tmp, sizeof tmp);
+    IniOut *f = ini_open_write(path);
     if (!f) {
         fprintf(stderr, "[settings] cannot create %s: %s\n", path, strerror(errno));
         return;
     }
     fprintf(stderr, "[settings] SWOS.ini written whole (game %d)\n", settings_pid());
-    fprintf(f,
+    io_printf(f,
         "; SWOS — display, audio and gameplay settings.\n"
         "; Hand-edit freely: SWOS only updates values you change and adds missing\n"
         "; keys; your comments, blank lines and commented-out keys are preserved.\n"
@@ -1320,16 +1432,16 @@ static void settings_write_full(const PlatformInitOptions *opts, const char *pat
     for (int i = 0; i < n; i++) {
         if (done[i])
             continue;
-        fprintf(f, "\n[%s]%s\n", items[i].section, section_intro(items[i].section));
+        io_printf(f, "\n[%s]%s\n", items[i].section, section_intro(items[i].section));
         for (int j = i; j < n; j++) {
             if (done[j] || !eqi(items[j].section, items[i].section))
                 continue;
             done[j] = 1;
-            if (items[j].comment) fprintf(f, "%s\n", items[j].comment);
-            fprintf(f, "%s=%s\n", items[j].key, items[j].value);
+            if (items[j].comment) io_printf(f, "%s\n", items[j].comment);
+            io_printf(f, "%s=%s\n", items[j].key, items[j].value);
         }
     }
-    ini_commit(f, tmp, path);
+    ini_commit(f);
     swos_save_commit();   /* as Settings_Save does -- a fresh ini must survive the launch */
 }
 
@@ -1349,13 +1461,13 @@ static void copy_value(const char *v, char *out, size_t outsz)
  * marking each seen. Called when Pass 2 leaves a section block, so a missing key
  * is inserted into the FIRST existing occurrence of its section rather than in a
  * brand-new duplicate section at the end of the file. */
-static void flush_section_missing(FILE *out, const char *sec,
+static void flush_section_missing(IniOut *out, const char *sec,
                                   const IniEntry *items, int n, unsigned char *seen)
 {
     for (int k = 0; k < n; k++) {
         if (seen[k] || !eqi(items[k].section, sec)) continue;
-        if (items[k].comment) fprintf(out, "%s\n", items[k].comment);
-        fprintf(out, "%s=%s\n", items[k].key, items[k].value);
+        if (items[k].comment) io_printf(out, "%s\n", items[k].comment);
+        io_printf(out, "%s=%s\n", items[k].key, items[k].value);
         seen[k] = 1;
     }
 }
@@ -1374,44 +1486,68 @@ static void flush_section_missing(FILE *out, const char *sec,
  * read SWOS.ini into fixed tables before (400 lines here, 512 there, 255 characters a line) and
  * wrote back only what fitted: a SWOS.ini past 400 lines lost its end -- the mods' sections, the
  * PC menu look's among them -- at every save. Settings_FreeLines gives it back. */
-char **Settings_ReadLines(const char *path, int *count)
+/* The lines of data (size bytes), each with its '\n' when it had one. */
+static char **split_lines(const char *data, size_t size, int *count)
 {
-    FILE *f = fopen(path, "r");
-    char **lines = NULL, *cur = NULL;
-    size_t len = 0, cap = 0;
-    int n = 0, nCap = 0, c;
-    *count = 0;
-    if (!f)
-        return NULL;
-    for (;;) {
-        c = fgetc(f);
-        if (c != EOF) {
-            if (len + 2 > cap) {
-                char *grown = (char *)realloc(cur, cap = cap ? cap * 2 : 128);
-                if (!grown) break;
-                cur = grown;
-            }
-            cur[len++] = (char)c;
+    char **lines = NULL;
+    int n = 0, nCap = 0;
+    for (size_t at = 0; at < size;) {
+        size_t end = at;
+        while (end < size && data[end] != '\n')
+            end++;
+        if (end < size)
+            end++;                      /* (with its '\n') */
+        if (n + 1 > nCap) {
+            char **grown = (char **)realloc(lines, (size_t)(nCap = nCap ? nCap * 2 : 256) * sizeof *lines);
+            if (!grown) break;
+            lines = grown;
         }
-        if ((c == '\n' || c == EOF) && len) {
-            if (n + 1 > nCap) {
-                char **grown = (char **)realloc(lines, (size_t)(nCap = nCap ? nCap * 2 : 256) * sizeof *lines);
-                if (!grown) break;
-                lines = grown;
-            }
-            cur[len] = '\0';
-            lines[n++] = cur;
-            cur = NULL;
-            len = cap = 0;
-        }
-        if (c == EOF)
-            break;
+        char *ln = (char *)malloc(end - at + 1);
+        if (!ln) break;
+        memcpy(ln, data + at, end - at);
+        ln[end - at] = '\0';
+        lines[n++] = ln;
+        at = end;
     }
-    free(cur);
-    fclose(f);
     *count = n;
     if (!lines)
         lines = (char **)calloc(1, sizeof *lines);  /* (an empty file: read, no lines) */
+    return lines;
+}
+
+char **Settings_ReadLines(const char *path, int *count)
+{
+    /* (the whole file in one fread or a few, not a call a character: ini_open_write says why) */
+    FILE *f;
+    char *data = NULL;
+    size_t size = 0, cap = 0;
+    *count = 0;
+#ifdef SETTINGS_CACHE
+    if (s_cache && strcmp(s_cachePath, path) == 0)
+        return split_lines(s_cache, s_cacheLen, count);
+#endif
+    if (!(f = fopen(path, "r")))
+        return NULL;
+    for (;;) {
+        if (size + 32 * 1024 > cap) {
+            char *grown = (char *)realloc(data, cap = cap ? cap * 2 : 64 * 1024);
+            if (!grown) break;
+            data = grown;
+        }
+        const size_t got = fread(data + size, 1, cap - size, f);
+        size += got;
+        if (got == 0)
+            break;
+    }
+    fclose(f);
+    char **lines = split_lines(data, size, count);
+#ifdef SETTINGS_CACHE
+    if (data && size < cap) {
+        cache_set(path, data, size);
+        data = NULL;
+    }
+#endif
+    free(data);
     return lines;
 }
 
@@ -1422,9 +1558,30 @@ void Settings_FreeLines(char **lines, int count)
     free(lines);
 }
 
+/* A save's time, step by step, in SWOS.log when it is long (the Xbox: ~200 ms a save). */
+#ifdef SWOS_SDL_BUILD
+#include <SDL.h>
+static Uint64 s_saveT[6];
+#define SAVE_MARK(i) (s_saveT[i] = SDL_GetPerformanceCounter())
+static void save_time_report(void)
+{
+    const double ms = 1000.0 / (double)SDL_GetPerformanceFrequency();
+    const double all = (double)(s_saveT[5] - s_saveT[0]) * ms;
+    if (all >= 30.0)
+        fprintf(stderr, "[settings] saving took %d ms: read %d, compare %d, open %d, write %d, close+rename %d\n",
+                (int)all, (int)((s_saveT[1] - s_saveT[0]) * ms), (int)((s_saveT[2] - s_saveT[1]) * ms),
+                (int)((s_saveT[3] - s_saveT[2]) * ms), (int)((s_saveT[4] - s_saveT[3]) * ms),
+                (int)((s_saveT[5] - s_saveT[4]) * ms));
+}
+#else
+#define SAVE_MARK(i) ((void)0)
+#define save_time_report() ((void)0)
+#endif
+
 void Settings_Save(const PlatformInitOptions *opts, const char *path)
 {
     if (!opts || !path) return;
+    SAVE_MARK(0);
 
     IniEntry items[SETTINGS_MAX];
     char vbuf[10][24];
@@ -1458,6 +1615,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
     /* Slurp the existing file. */
     int n_lines = 0;
     char **lines = Settings_ReadLines(path, &n_lines);
+    SAVE_MARK(1);
     if (!lines) {                                           /* absent -> create it */
         settings_write_full(opts, path);
         for (int k = 0; k < n; k++)                         /* (the file is ours, whole) */
@@ -1517,8 +1675,9 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
 
     /* Pass 2: rewrite, updating changed values and preserving everything else. */
     memset(seen, 0, sizeof seen);
-    char tmp[1100];
-    FILE *out = ini_open_write(path, tmp, sizeof tmp);
+    SAVE_MARK(2);
+    IniOut *out = ini_open_write(path);
+    SAVE_MARK(3);
     if (!out) {
         fprintf(stderr, "[settings] cannot write %s: %s\n", path, strerror(errno));
         Settings_FreeLines(lines, n_lines);
@@ -1541,13 +1700,13 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
                 if (len < 0) len = 0; else if (len > 31) len = 31;
                 memcpy(cur_sec, t + 1, (size_t)len); cur_sec[len] = '\0';
             }
-            fputs(ln, out);
+            io_puts(out, ln);
             continue;
         }
         const char *eq;
         if (*t == ';' || *t == '#' || *t == '\0' || *t == '\n' || *t == '\r'
             || (eq = strchr(t, '=')) == NULL) {
-            fputs(ln, out);                                /* comment / blank / no '=' */
+            io_puts(out, ln);                                /* comment / blank / no '=' */
             continue;
         }
         int klen = (int)(eq - t);
@@ -1559,7 +1718,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         int idx = -1;
         for (int k = 0; k < n; k++)
             if (eqi(cur_sec, items[k].section) && eqi(key, items[k].key)) { idx = k; break; }
-        if (idx < 0) { fputs(ln, out); continue; }         /* unknown key -> verbatim */
+        if (idx < 0) { io_puts(out, ln); continue; }         /* unknown key -> verbatim */
 
         if (seen[idx]) continue;    /* duplicate of a known key already written -> drop it */
 
@@ -1569,11 +1728,11 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         if (finalVal)
             snprintf(finalVal[idx], 300, "%s", keep[idx] ? fileval : items[idx].value);
         if (keep[idx] || strcmp(fileval, items[idx].value) == 0) {
-            fputs(ln, out);                                /* unchanged (or not ours) -> verbatim */
+            io_puts(out, ln);                                /* unchanged (or not ours) -> verbatim */
         } else {
             size_t prefix = (size_t)(eq - ln) + 1;         /* keep "key=" verbatim */
-            fwrite(ln, 1, prefix, out);
-            fprintf(out, "%s\n", items[idx].value);        /* ...replace the value */
+            io_write(out, ln, prefix);
+            io_printf(out, "%s\n", items[idx].value);        /* ...replace the value */
             fprintf(stderr, "[settings] saved [%s] %s: %s -> %s (game %d)\n", items[idx].section,
                     items[idx].key, fileval, items[idx].value, settings_pid());
         }
@@ -1588,19 +1747,23 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
     for (int k = 0; k < n; k++) if (!seen[k]) missing++;
     if (missing) {
         fprintf(stderr, "[settings] %d keys added to SWOS.ini (game %d)\n", missing, settings_pid());
-        fputs("\n; --- keys added by a newer SWOS build (defaults; edit as you like) ---\n", out);
+        io_puts(out, "\n; --- keys added by a newer SWOS build (defaults; edit as you like) ---\n");
         const char *cur = NULL;
         for (int k = 0; k < n; k++) {
             if (seen[k]) continue;
             if (!cur || !eqi(cur, items[k].section)) {
                 cur = items[k].section;
-                fprintf(out, "[%s]\n", cur);
+                io_printf(out, "[%s]\n", cur);
             }
-            if (items[k].comment) fprintf(out, "%s\n", items[k].comment);
-            fprintf(out, "%s=%s\n", items[k].key, items[k].value);
+            if (items[k].comment) io_printf(out, "%s\n", items[k].comment);
+            io_printf(out, "%s=%s\n", items[k].key, items[k].value);
         }
     }
-    if (ini_commit(out, tmp, path) == 0 && finalVal && strcmp(s_baselinePath, path) == 0) {
+    SAVE_MARK(4);
+    const int committed = ini_commit(out) == 0;
+    SAVE_MARK(5);
+    save_time_report();
+    if (committed && finalVal && strcmp(s_baselinePath, path) == 0) {
         for (int k = 0; k < n; k++)             /* (the file as it is now: the next save's baseline) */
             snprintf(s_savedVal[k], sizeof s_savedVal[k], "%s", seen[k] && finalVal[k][0] ? finalVal[k] : items[k].value);
         s_haveSaved = 1;

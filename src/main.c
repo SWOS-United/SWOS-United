@@ -555,13 +555,16 @@ void Mods_Reload(void)
 
 /* SWOS_MOD_RELOAD_TEST=1: practice and speedrun (MODES rows, menu handlers, a service) and
  * dosmenus (a hotkey) turned off and on again 40 times through Mods_Reload, as the MODS screen
- * does: off, each is off and its row gone; on, back, never twice; nothing runs out. */
+ * does: off, each is off and its row gone; on, back, never twice; nothing runs out. A static mod
+ * (PROJECT_STATIC_MODS -- dosmenus in SWOS United) stays on whatever [mods] disabled says: then
+ * it is set up afresh each round instead. */
 static int mods_reload_test(PlatformInitOptions *o)
 {
     extern void Mods_Reload(void);
     char keep[sizeof o->mods_disabled];
     const int32_t rows = ModApi_EntryCount(MODPOINT_MODES);
     int32_t bad = 0;
+    const int32_t dosStatic = Mods_SlugIsStatic("dosmenus") != 0;
     snprintf(keep, sizeof keep, "%s", o->mods_disabled);
     if (!Mods_IsOn("practice") || !Mods_IsOn("speedrun") || ModApi_FindEntry(MODPOINT_MODES, "practice") < 0) {
         printf("MOD RELOAD TEST: practice and speedrun must be on to start (they are canonical defaults)\n");
@@ -575,7 +578,7 @@ static int mods_reload_test(PlatformInitOptions *o)
             o->mods_disabled[sizeof o->mods_disabled - 1] = 0;
         }
         Mods_Reload();
-        if (Mods_IsOn("practice") || Mods_IsOn("speedrun") || Mods_IsOn("dosmenus") ||
+        if (Mods_IsOn("practice") || Mods_IsOn("speedrun") || Mods_IsOn("dosmenus") != dosStatic ||
             ModApi_FindEntry(MODPOINT_MODES, "practice") >= 0 || ModApi_FindEntry(MODPOINT_MODES, "speedrun") >= 0 ||
             ModApi_EntryCount(MODPOINT_MODES) != rows - 2) {
             printf("MOD RELOAD TEST: round %d, off: still there (%d rows of %d)\n", (int)round,
@@ -708,7 +711,9 @@ const char *Main_LogPath(void)
             return path;                /* (the handle stays open: no other process may open it) */
 #else
         {
-            const int fd = open(lock, O_RDWR | O_CREAT, 0644);
+            /* (O_CLOEXEC: the game started again by itself (Main_Relaunch) inherited the descriptor,
+             *  and the lock with it, and so found its own SWOS.log taken and wrote SWOS_2.log) */
+            const int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
             if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0)
                 return path;            /* (the descriptor stays open, and with it the lock) */
             if (fd >= 0)
