@@ -361,8 +361,20 @@ double GpuNative_UntilVblank(void)
         freq = f.QuadPart;
     }
     memset(&fs, 0, sizeof fs);
-    if (FAILED(IDXGISwapChain1_GetFrameStatistics(D.sc, &fs)) || !fs.SyncQPCTime.QuadPart || freq <= 0)
-        return -1.0;
+    {
+        const HRESULT hr = IDXGISwapChain1_GetFrameStatistics(D.sc, &fs);
+        if (FAILED(hr) || !fs.SyncQPCTime.QuadPart || freq <= 0) {
+            static int said, calls;     /* (why the screen's clock is not known: a few lines, far apart) */
+            if (said < 6 && (calls++ % 300) == 0) {
+                said++;
+                fprintf(stderr, "[gpu] d3d11: no frame statistics (result 0x%08lx, clock %lld, refreshes %u, presents %u; "
+                                "swapchain flags 0x%x, %u buffers, vsync %d)\n", (unsigned long)hr,
+                        (long long)fs.SyncQPCTime.QuadPart, (unsigned)fs.SyncRefreshCount, (unsigned)fs.PresentCount,
+                        (unsigned)D.scFlags, (unsigned)D.buffers, (int)D.vsync);
+            }
+            return -1.0;
+        }
+    }
     if (!anchorSync || fs.SyncRefreshCount < anchorCount || fs.SyncRefreshCount - anchorCount > 100000) {
         anchorSync = fs.SyncQPCTime.QuadPart;
         anchorCount = fs.SyncRefreshCount;
@@ -373,8 +385,16 @@ double GpuNative_UntilVblank(void)
         anchorSync = fs.SyncQPCTime.QuadPart;
         anchorCount = fs.SyncRefreshCount;
     }
-    if (period <= 0.0)
+    if (period <= 0.0) {
+        static int said, calls;
+        if (said < 6 && (calls++ % 300) == 299) {
+            said++;
+            fprintf(stderr, "[gpu] d3d11: a refresh's length not measured yet (clock %lld, refreshes %u since %u; "
+                            "swapchain flags 0x%x)\n", (long long)fs.SyncQPCTime.QuadPart,
+                    (unsigned)fs.SyncRefreshCount, (unsigned)anchorCount, (unsigned)D.scFlags);
+        }
         return -1.0;
+    }
     since = (double)(qpc() - fs.SyncQPCTime.QuadPart);
     if (since < 0.0)
         return -since / (double)freq;
