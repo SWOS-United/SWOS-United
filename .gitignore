@@ -199,6 +199,8 @@ bin/sound_dos/commentary/*
 # (SWOS United's title and menu tracks, by D4XX Remixes, with their permission)
 !bin/sound_dos/united_title.mp3
 !bin/sound_dos/united_menu.mp3
+# (the PC floppy's title song, TITLE MUSIC: PC MIDI -- the CD version has none; a player's own goes before it)
+!bin/sound_dos/title.xmi
 # (SWOS 2020's two online sounds: a join request, and being accepted)
 !bin/sound_dos/join.wav
 !bin/sound_dos/accept_1.wav
