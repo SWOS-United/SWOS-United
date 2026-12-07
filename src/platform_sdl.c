@@ -598,7 +598,7 @@ static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
 static volatile Uint32 s_last_main_render_ms;
 
 /* Screenshot triggers:
- *   - F12 — sets s_screenshot_request (2: the player's) from
+ *   - F12 or PrintScreen — sets s_screenshot_request (2: the player's) from
  *     pump_events_any_thread on KEYDOWN. Written to the player's folder,
  *     screenshots/, named by date and time (2026-12-07: it was the working
  *     directory, swos_shotNNN.png from 000 at every start, and F9 / F11 /
@@ -1568,7 +1568,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     fprintf(stderr,
-        "[screenshot] hotkey: F12 "
+        "[screenshot] hotkeys: F12 / PrintScreen "
         "(env SWOS_SCREENSHOT_INTERVAL=N for auto-capture every N frames, "
         "SWOS_PRESENT_CAPTURE=N for the presented output)\n");
 
@@ -3203,7 +3203,8 @@ static void pump_events_any_thread(void)
             /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
              * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
             if (ev.key.repeat == 0 &&
-                ev.key.keysym.sym == SDLK_F12) {
+                (ev.key.keysym.sym == SDLK_F12 ||
+                 ev.key.keysym.sym == SDLK_PRINTSCREEN)) {      /* (PrintScreen: TEAM TRAINING has F12 for its kick-off) */
                 s_screenshot_request = 2;       /* (the player's: to screenshots/, named by its date) */
             }
             /* +/- keys: cycle the windowed scale 1..4. Both the typing-
