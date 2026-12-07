@@ -173,6 +173,9 @@ typedef struct {
     uint8_t     wide;                       /* many values (a volume): a - and a + button at the value's ends,
                                              * a step back and a step on, as the original game's own screens
                                              * have them; the value between them, shorter */
+    int32_t   (*edge)(void);                /* a wide row's: -1 at its lowest value, 1 at its highest, else 0.
+                                             * It ends there, it does not come round: the - (the +) is greyed
+                                             * and does nothing */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -202,6 +205,7 @@ enum {                                      /* settingsPage.json's entries */
 static const Page *s_page;
 static char s_values[kRows][kValueLen];
 static char s_note[96];
+static const char *tip_text(int32_t row);
 
 static void note(const char *text)
 {
@@ -293,8 +297,12 @@ static void page_refresh(void)
         value->fg = (uintptr_t)s_values[i];
         if (s_page->rows[i].off)        /* (only such rows: SELECT JOYPAD's wait colours its own) */
             value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | (s_page->rows[i].off() ? kValueOff : kValueOn));
-        if (s_page->rows[i].wide)       /* (its - and +: the value's colour) */
-            entry_at(Page_minus0 + 2 * i)->bgColor = entry_at(Page_minus0 + 2 * i + 1)->bgColor = value->bgColor;
+        if (s_page->rows[i].wide) {     /* (its - and +: the value's colour, greyed at that end) */
+            const int32_t edge = s_page->rows[i].edge ? s_page->rows[i].edge() : 0;
+            const uint16_t grey = (uint16_t)((value->bgColor & 0xFFF0) | kValueOff);
+            entry_at(Page_minus0 + 2 * i)->bgColor = edge < 0 ? grey : value->bgColor;
+            entry_at(Page_minus0 + 2 * i + 1)->bgColor = edge > 0 ? grey : value->bgColor;
+        }
     }
     entry_at(Page_note)->fg = (uintptr_t)s_note;
 }
@@ -337,11 +345,11 @@ static void page_layout(void)
         entry_at(Page_label0 + 2 * i)->y = entry_at(Page_label0 + 2 * i + 1)->y =
             (uint16_t)(s_row0 + i * kStepLines + shift);
         {   /* a wide row: its - and + shown where the file has them, the value between them (as far
-             * from each as the label is from the value); else the value whole, the buttons hidden */
+             * from each as a row is from the next); else the value whole, the buttons hidden */
             MenuEntry *value = entry_at(Page_label0 + 2 * i + 1);
             MenuEntry *minus = entry_at(Page_minus0 + 2 * i), *plus = entry_at(Page_minus0 + 2 * i + 1);
             const int32_t wide = s_page && i < n && s_page->rows[i].wide;
-            const int32_t gap = s_valX - (entry_at(Page_label0)->x + entry_at(Page_label0)->dwWidth);
+            const int32_t gap = kStepLines - value->dwHeight;   /* (as far apart as the rows are: a pixel) */
             minus->y = plus->y = value->y;
             minus->isInvisible = plus->isInvisible = !wide;
             value->x = (uint16_t)(wide ? minus->x + minus->dwWidth + gap : s_valX);
@@ -453,6 +461,10 @@ static void page_row_dir(int32_t i, int32_t dir)   /* (dir -1: a wide row's - bu
     note("");
     if (s_page->rows[i].off && s_page->rows[i].off()) {     /* (greyed: nothing to choose, and why) */
         note(s_page->rows[i].offNote ? s_page->rows[i].offNote() : "NOT AVAILABLE HERE");
+        return;
+    }
+    if (s_page->rows[i].edge && s_page->rows[i].edge() == dir) {    /* (at that end: no further, not round) */
+        note(tip_text(i));
         return;
     }
     s_page->rows[i].show(before, (int32_t)sizeof before);
@@ -731,6 +743,10 @@ static void bench2_show(char *o, int32_t c) { bench_show_for(2, o, c); }
 static void bench2_change(int32_t dir)      { bench_change_for(2, dir); }
 
 static void deadzone_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%d%%", InputSDL_StickDeadzonePercent()); }
+
+/* The ends of the rows with a - and a + (Row.edge). */
+static int32_t ends(int v, int lo, int hi) { return v <= lo ? -1 : v >= hi ? 1 : 0; }
+static int32_t deadzone_edge(void) { return ends(InputSDL_StickDeadzonePercent(), 5, 90); }
 static void deadzone_change(int32_t dir)
 {
     int v = InputSDL_StickDeadzonePercent() + 5 * dir;
@@ -792,7 +808,7 @@ static const Row k_controlRows[] = {
     { "KEYBOARD KEYS",            keys_show,       keys_change },
     { "AUTO-DETECT JOYPADS",      autodetect_show, autodetect_change, .help = "A PAD PLUGGED IN GOES TO A FREE PLAYER" },
     { "DISABLE SHOULDER BUTTONS", shoulders_show,  shoulders_change, .help = "SHOULDERS AND STICK CLICKS DO NOTHING" },
-    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change, .help = "HOW FAR A STICK MUST GO BEFORE IT COUNTS", .wide = 1 },
+    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change, .help = "HOW FAR A STICK MUST GO BEFORE IT COUNTS", .wide = 1, .edge = deadzone_edge },
 };
 static const Page k_controlsPage = { "CONTROLS", k_controlRows, (int32_t)(sizeof k_controlRows / sizeof k_controlRows[0]),
                                      (1u << 4) | (1u << 8) };   /* player 1, player 2, the rest */
@@ -824,6 +840,10 @@ static void scale_show(char *o, int32_t c)
         snprintf(o, (size_t)c, "AUTO (%dX)", Platform_GetWindowScale());
     else
         snprintf(o, (size_t)c, "%dX", Platform_GetWindowScale());
+}
+static int32_t scale_edge(void)
+{
+    return Platform_WindowScaleAuto() ? -1 : Platform_GetWindowScale() >= Platform_WindowScaleMax() ? 1 : 0;
 }
 static void scale_change(int32_t dir)
 {
@@ -1120,7 +1140,7 @@ static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
     { "MONITOR",            monitor_show,  monitor_change, .help = "THE SCREEN THE GAME OPENS ON" },
     { "WINDOW MODE",        winmode_show,  winmode_change, .help = "A WINDOW, OR THE WHOLE SCREEN" },
-    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE: TIMES THE GAME'S PIXELS", .wide = 1 },
+    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE: TIMES THE GAME'S PIXELS", .wide = 1, .edge = scale_edge },
     { "AUTO CENTERING",     centre_show,   centre_change, .help = "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
@@ -1159,6 +1179,10 @@ static void volm_show(char *o, int32_t c) { vol_show(O()->vol_music, o, c); }
 static void volc_show(char *o, int32_t c) { vol_show(O()->vol_chants, o, c); }
 static void volt_show(char *o, int32_t c) { vol_show(O()->vol_commentary, o, c); }
 static void vole_show(char *o, int32_t c) { vol_show(O()->vol_effects, o, c); }
+static int32_t volm_edge(void) { return ends(O()->vol_music, 0, 100); }
+static int32_t volc_edge(void) { return ends(O()->vol_chants, 0, 100); }
+static int32_t volt_edge(void) { return ends(O()->vol_commentary, 0, 100); }
+static int32_t vole_edge(void) { return ends(O()->vol_effects, 0, 100); }
 static void volm_change(int32_t d) { vol_change(&O()->vol_music, d); }
 static void volc_change(int32_t d) { vol_change(&O()->vol_chants, d); }
 static void volt_change(int32_t d) { vol_change(&O()->vol_commentary, d); }
@@ -1327,10 +1351,10 @@ static void mono_change(int32_t dir)
 static const Row k_audioRows[] = {
     /* the four volumes together, then the music, the match's sounds, the commentary; the Amiga
      * output last (it is the Amiga music's and the Amiga match sounds' both) */
-    { "MUSIC VOLUME",           volm_show,       volm_change, .wide = 1 },
-    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1 },
-    { "COMMENTARY VOLUME",      volt_show,       volt_change, .wide = 1 },
-    { "BALL AND WHISTLE",       vole_show,       vole_change, .wide = 1 },
+    { "MUSIC VOLUME",           volm_show,       volm_change, .wide = 1, .edge = volm_edge },
+    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1, .edge = volc_edge },
+    { "COMMENTARY VOLUME",      volt_show,       volt_change, .wide = 1, .edge = volt_edge },
+    { "BALL AND WHISTLE",       vole_show,       vole_change, .wide = 1, .edge = vole_edge },
     { "MENU MUSIC",             music_show,      music_change },
     { "TITLE MUSIC",            title_show,      title_change },
     { "MATCH SOUNDS",           sound_show,      sound_change, .help = "AUTO: THE SOUNDS OF THE GAME STYLE PLAYED" },
@@ -1515,6 +1539,7 @@ static void display_apply(void)
 }
 
 static void opacity_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%d%%", O()->menu_opacity); }
+static int32_t opacity_edge(void) { return ends(O()->menu_opacity, 0, 100); }
 static void opacity_change(int32_t dir)
 {
     O()->menu_opacity = (int)step(O()->menu_opacity / 10, dir, 11) * 10;
@@ -1781,7 +1806,7 @@ static const Row k_displayRows[] = {
     { "MENU BUTTON LOOK",   look_show,     look_change, .help = "BUTTONS PLAIN AS THE AMIGA'S OR SHADED AS THE PC'S" },     /* (the buttons' shading; MENU BACKGROUND below) */
     { "MENU BUTTON ICONS",  icons_show,    icons_change, .help = "SMALL PICTURES ON THE MAIN MENU'S BUTTONS" },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
     { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off, menubg_why },
-    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS", .wide = 1 },
+    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS", .wide = 1, .edge = opacity_edge },
     { "MENU LOGO",          logo_show,     logo_change, .help = "THE LOGO AS PIXELS, OR SMOOTH AT THE WINDOW'S SIZE" },
 };
 static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]),
