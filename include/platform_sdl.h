@@ -78,6 +78,9 @@ typedef struct {
     PlatformFullscreenMode fullscreen;       /* none / desktop / exclusive */
     PlatformRendererMode   renderer;         /* software / accelerated */
     int                    vsync;            /* 0 = off (default), 1 = on (accel only) */
+    int                    smooth_motion;    /* [video] smooth_motion: 1 = between the game's frames the camera
+                                              * and the figures where they are at each refresh of the screen
+                                              * (the GPU presenter, with subpixel_scroll); 0 (default) off */
     int                    subpixel_scroll;  /* 1 = shift the presented frame by the camera's sub-pixel
                                               * remainder so scrolling is continuous instead of stepping
                                               * 1,2,1,2 px (default 1). Quantised to whole output pixels,
@@ -299,6 +302,8 @@ void Platform_SetSubpixelScroll(int on);
  * card's driver gets SDL's software one): PLATFORM_RENDERER_SOFTWARE, _ACCEL (the GPU presenter)
  * or _SDL (SDL's accelerated one). VIDEO OPTIONS greys the rows that do nothing with it. */
 int Platform_RendererInUse(void);
+/* VIDEO OPTIONS' SMOOTH MOTION ([video] smooth_motion), at once. */
+void Platform_SetSmoothMotion(int on);
 void Platform_SetScalingSmooth(int on);
 /* The most whole times the picture fits the window's monitor, framed (1 at least). */
 int  Platform_WindowScaleMax(void);

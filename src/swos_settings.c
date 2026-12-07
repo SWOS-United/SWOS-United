@@ -234,6 +234,9 @@ static int handler(void *user, const char *section,
         } else if (eqi(name, "vsync")) {
             int b;
             if (parse_bool(value, &b)) opts->vsync = b;
+        } else if (eqi(name, "smooth_motion")) {
+            int b;
+            if (parse_bool(value, &b)) opts->smooth_motion = b;
         } else if (eqi(name, "subpixel_scroll")) {
             int b;
             if (parse_bool(value, &b)) opts->subpixel_scroll = b;
@@ -718,6 +721,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: auto (what runs best here: the GPU presenter, else SDL's, software without a graphics driver) | gpu | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "video",  "smooth_motion", "; smooth_motion: true | false. The game makes 50 or 70 frames a second, most screens show 60: with it the camera and the figures are drawn where they are at each of the screen's refreshes, so the pitch scrolls evenly. The GPU renderer with subpixel_scroll only.", opts->smooth_motion ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"
         "; square and as big as the next -- a window or screen it does not fill leaves a border.\n"
         "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft", opts->scaling_smooth ? "smooth" : "sharp" };

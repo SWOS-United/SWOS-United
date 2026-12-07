@@ -1537,9 +1537,9 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     s_present_stats = (getenv("SWOS_PRESENT_STATS") != NULL);
-    s_smooth_motion = getenv("SWOS_SMOOTH") ? 2 : 0;
+    s_smooth_motion = (opts && opts->smooth_motion) || getenv("SWOS_SMOOTH") ? 2 : 0;
     if (s_smooth_motion)
-        fprintf(stderr, "[render] smooth motion: on (SWOS_SMOOTH; SCROLL LOCK or INSERT switches it)\n");
+        fprintf(stderr, "[render] smooth motion: on ([video] smooth_motion; SCROLL LOCK or INSERT switches it for this run)\n");
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     if (s_present_stats && s_gpu)
         GpuNative_LatencyOn();
@@ -3524,7 +3524,7 @@ static void draw_overlays(void)
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
-    if (s_smooth_motion) {          /* (the experiment's mark, top left: green the camera and the figures, blue the camera alone, yellow it cannot here) */
+    if (s_smooth_motion && g_perfOn) {      /* (only while measuring, SWOS_PERF -- the mark, top left: green the camera and the figures, blue the camera alone, yellow it cannot here) */
         const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
         /* (yellow too where there is nothing for it to do: the game at the screen's own rate with
          *  vsync, every frame shown once as it is -- as on the Xbox) */
@@ -4127,6 +4127,12 @@ static void latency_input_read(void)
  * pitch scrolls evenly, a figure keeps the game's steps over it. The HUD does not move (its
  * layer). Nothing of the match is touched; what is shown is a frame behind at the most.
  * Needs [video] subpixel_scroll (the shift is its). */
+void Platform_SetSmoothMotion(int on)
+{
+    s_smooth_motion = on ? 2 : 0;
+    fprintf(stderr, "[render] smooth motion: %s (VIDEO OPTIONS)\n", on ? "on" : "off");
+}
+
 void Platform_ToggleSmoothMotion(void)
 {
     /* off -> the camera and the ball (2) -> the camera alone (1, to compare) -> off */

@@ -167,6 +167,8 @@ typedef struct {
     uint16_t    labelColor;                 /* its label's background, kLabel* (0: the page's grey) */
     int       (*off)(void);                 /* non-zero: greyed out, nothing to choose (NULL: never) */
     const char *(*offNote)(void);           /* why, shown when it is pressed all the same (NULL: a plain line) */
+    const char *help;                       /* what it is, in the note line while the row is the selected one
+                                             * (NULL: how the page is worked) */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -293,10 +295,28 @@ static void settingsPage_OnInit(void)
 
 static int32_t s_fireHeld;              /* fire pressed on this page and held since (page_row) */
 
+/* The note line is the selected row's tooltip (Row.help) from when the cursor comes to it, until a
+ * press says something else (a change's own note, why a greyed row stays). */
+static int32_t s_tipRow = -2;
+static void page_tip(void)
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+    int32_t row = -1;
+    if (sel && s_page && sel->ordinal > Page_label0 && sel->ordinal < Page_note)
+        row = (sel->ordinal - Page_label0) / 2;
+    if (row == s_tipRow)
+        return;
+    s_tipRow = row;
+    note(row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
+         : "FIRE OR RIGHT CHANGES A SETTING, LEFT GOES BACK");
+}
+
 static void settingsPage_OnDraw(void)
 {
     if (!_fire)
         s_fireHeld = 0;
+    page_tip();
     page_refresh();
 }
 
@@ -720,6 +740,17 @@ static void vsync_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off
  * is the GPU presenter's). Pressed, they say why and stay as they are. */
 static int sw_off(void)  { return Platform_RendererInUse() == PLATFORM_RENDERER_SOFTWARE; }
 static int gpu_off(void) { return Platform_RendererInUse() != PLATFORM_RENDERER_ACCEL; }
+/* SMOOTH MOTION ([video] smooth_motion): the GPU presenter's, with SMOOTH SCROLLING (the shift is its). */
+static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll; }
+static const char *motion_why(void) { return gpu_off() ? "THE GPU RENDERER ONLY" : "NEEDS SMOOTH SCROLLING ON"; }
+static void motion_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->smooth_motion)); }
+static void motion_change(int32_t dir)
+{
+    (void)dir;
+    O()->smooth_motion = !O()->smooth_motion;
+    Platform_SetSmoothMotion(O()->smooth_motion);
+    save();
+}
 static const char *sw_why(void)  { return "NOT WITH THE SOFTWARE RENDERER"; }
 static const char *gpu_why(void) { return "THE GPU RENDERER ONLY"; }
 
@@ -962,17 +993,18 @@ static void fps_change(int32_t dir)
 static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' section, below) */
 static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
-    { "MONITOR",            monitor_show,  monitor_change },
-    { "WINDOW MODE",        winmode_show,  winmode_change },
-    { "WINDOW SCALE",       scale_show,    scale_change },
-    { "AUTO CENTERING",     centre_show,   centre_change },
-    { "PICTURE SHAPE",      shape_show,    shape_change },   /* ([video] widescreen=false, or resolution) */
-    { "FILL",               fill_show,     fill_change },    /* ([video] widescreen=true / stretch) */
-    { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why },
-    { "PIXEL FILTER",       filter_show,   filter_change, 0, gpu_off, gpu_why },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
-    { "RENDERER",           renderer_show, renderer_change },
-    { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why },
-    { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why },
+    { "MONITOR",            monitor_show,  monitor_change, .help = "THE SCREEN THE GAME OPENS ON" },
+    { "WINDOW MODE",        winmode_show,  winmode_change, .help = "A WINDOW, OR THE WHOLE SCREEN" },
+    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE: TIMES THE GAME'S PIXELS" },
+    { "AUTO CENTERING",     centre_show,   centre_change, .help = "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
+    { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
+    { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
+    { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
+    { "PIXEL FILTER",       filter_show,   filter_change, 0, gpu_off, gpu_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+    { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
+    { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
+    { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },
+    { "SMOOTH MOTION",      motion_show,   motion_change, 0, motion_off, motion_why, "EVEN MOTION ON A 60 HZ SCREEN (THE GAME MAKES 50)" },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
                                   (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */
@@ -1671,6 +1703,7 @@ static void page_show(const Page *page)
         return;
     }
     s_page = page;
+    s_tipRow = -2;
     note("FIRE OR RIGHT CHANGES A SETTING, LEFT GOES BACK");
     ShowMenu(menu);
 }
