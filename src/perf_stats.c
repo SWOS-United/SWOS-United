@@ -169,10 +169,15 @@ static void mark_close(Uint64 now)
     }
 }
 
+static void (*s_markFlush)(void);
+void Perf_SetMarkFlush(void (*flush)(void)) { s_markFlush = flush; }
+
 void Perf_Mark2(const char *label, const char *part)
 {
     if (!s_toMs || SDL_ThreadID() != s_markThread)      /* (always: perf_stats.h) */
         return;
+    if (g_perfOn && s_markFlush)
+        s_markFlush();
     {
         const Uint64 now = SDL_GetPerformanceCounter();
         mark_close(now);

@@ -35,6 +35,10 @@ void Perf_Mark(const char *label);
 void Perf_Mark2(const char *label, const char *part);
 void Perf_MarkFrame(void);
 void Perf_MarkReport(const char *what);
+/* With SWOS_PERF, called at every mark before the span is closed: SDL's software renderer only
+ * queues what is drawn and does it at the present, where every mod's and picture's cost would be
+ * booked -- the platform has the queue done here, so each span holds its own drawing. */
+void Perf_SetMarkFlush(void (*flush)(void));
 #else
 #define Perf_Init()      ((void)0)
 #define Perf_Begin(s)    ((void)0)

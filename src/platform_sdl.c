@@ -756,6 +756,9 @@ extern void _Int3TimerHandler(void);   /* the real Amiga VBlank ISR body */
 
 static void pump_quit_only(void);      /* defined below; used by tick_timer_cb */
 static void render_frame_impl(int pump_full);   /* below; pump_full=0 on the SDL timer thread */
+#if SDL_VERSION_ATLEAST(2, 0, 10)
+static void perf_flush_drawing(void) { if (s_renderer) SDL_RenderFlush(s_renderer); }
+#endif
 
 static SDL_TimerID s_tick_timer;
 static SDL_mutex  *s_isr_mtx;          /* serialises _Int3TimerHandler */
@@ -1359,6 +1362,10 @@ int Platform_Init(const PlatformInitOptions *opts)
             s_sw_draw = !s_renderer_is_hw || (info.flags & SDL_RENDERER_SOFTWARE) != 0;
             if (s_sw_draw)
                 s_subpixel_scroll = 0;
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 10)
+            if (s_sw_draw)                  /* (with SWOS_PERF: each span its own drawing, perf_stats.h) */
+                Perf_SetMarkFlush(perf_flush_drawing);
 #endif
             fprintf(stderr, "[render] driver=%s flags=0x%x hw=%d vsync: requested=%s actual=%s\n",
                     info.name ? info.name : "?", info.flags, s_renderer_is_hw,
