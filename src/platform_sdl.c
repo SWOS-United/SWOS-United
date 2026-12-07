@@ -40,13 +40,14 @@
 #include <emscripten/html5.h>   /* emscripten_date_now */
 #include <errno.h>
 #include <time.h>
-#include <sys/stat.h>
-#ifdef _WIN32
-#include <direct.h>
-#endif
 #endif
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>            /* (a screenshot's name: its date) */
+#include <sys/stat.h>        /* (mkdir: the screenshots folder) */
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 #ifdef SWOS_WASM_BUILD
 /* SDL_GetTicks has to be monotonic in the browser too. SDL asks clock_gettime for
