@@ -45,6 +45,7 @@
 #include "match_setup.h"
 #include "dos_graphics.h"
 
+#include <ctype.h>
 #include <SDL.h>
 #include <stdio.h>
 #include <string.h>
