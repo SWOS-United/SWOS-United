@@ -364,11 +364,10 @@ int32_t AssetsCheck_ShowNotice(void)
     if (s_notice == NOTICE_NONE)
         return 0;
 #if SWOS_WORLDS
-    /* The world asked for is there, its mod only off: on, and played -- nothing to say. */
+    /* The world asked for is there, its mod turned off by the player: nothing said, 96/97 played.
+     * It is asked about where the world is wanted (WORLD CAREER, WORLD: src/world_fetch.c). */
     if (s_notice == NOTICE_WORLD && s_worldState == 1 && World_FromTag(s_worldTag) > 0 &&
-        WorldFetch_State(World_FromTag(s_worldTag)) == WORLD_FETCH_OFF && WorldFetch_Ready(World_FromTag(s_worldTag))) {
-        extern int32_t WorldSwitch_To(const char *world, const char *season);
-        WorldSwitch_To(s_worldTag, NULL);
+        WorldFetch_State(World_FromTag(s_worldTag)) == WORLD_FETCH_OFF) {
         s_notice = NOTICE_NONE;
         return 0;
     }

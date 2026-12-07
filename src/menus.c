@@ -2423,15 +2423,19 @@ void ChangeWorld(MenuEntry *entry)
     int32_t want = WORLD_9697, asked = 0;
     for (int32_t i = 1; i < WORLD_COUNT; i++) {     /* the next installed world, 96/97 after the last */
         const int32_t w = (_worldOption + i) % WORLD_COUNT;
-        /* (one whose mod is there but off counts: WorldFetch_Ready turns it on) */
-        if (WorldFetch_State(w) != WORLD_FETCH_MISSING && WorldFetch_Ready(w)) {
-            want = w;
-            break;
+        /* (one whose mod is there but off counts: WorldFetch_Ready asks to turn it on) */
+        if (WorldFetch_State(w) != WORLD_FETCH_MISSING) {
+            asked |= WorldFetch_State(w) == WORLD_FETCH_OFF;
+            if (WorldFetch_Ready(w)) {
+                want = w;
+                break;
+            }
         }
     }
 #ifndef SWOS_WASM_BUILD
     /* (none but 96/97: World 2026-27 offered as a download, src/world_fetch.c) */
-    if (want == WORLD_9697 && _worldOption == WORLD_9697 && WorldFetch_Ready(WORLD_2627)) {
+    if (want == WORLD_9697 && _worldOption == WORLD_9697 && WorldFetch_State(WORLD_2627) == WORLD_FETCH_MISSING &&
+        WorldFetch_Ready(WORLD_2627)) {
         want = WORLD_2627;
         asked = 1;
     }

@@ -17,8 +17,9 @@ enum {
 /* How the world `w` (a WorldId) stands. 96/97: always on. */
 int32_t WorldFetch_State(int32_t w);
 
-/* The world's data ready to play: 1 when it is (already; or its mod was off and is on now; or it
- * was downloaded and installed now, the player asked first). 0: not, and said. From a menu. */
+/* The world's data ready to play: 1 when it is -- already; or its mod was off and the player had it
+ * turned on; or it was downloaded and installed now, the player asked first. On, and of another
+ * version's data: the update is offered, once a run. 0: not, and said or declined. From a menu. */
 int32_t WorldFetch_Ready(int32_t w);
 
 /* This build can download the world's package (HTTPS, and a link for it). */

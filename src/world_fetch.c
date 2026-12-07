@@ -120,12 +120,6 @@ static void turn_on(int32_t w)
     Mods_Reload();
     fprintf(stderr, "[world] %s: its mod %s turned on ([mods] enabled = %s)\n", World_TagOf((WorldId)w), slug,
             g_arcadeOpts->mods);
-    {   /* (said on the screen: the game did it by itself) */
-        extern void Platform_ShowNote(const char *text);
-        char note[96];
-        snprintf(note, sizeof note, "%s turned on", world_name(w));
-        Platform_ShowNote(note);
-    }
 }
 
 /* ---- the download ------------------------------------------------------------------------ */
@@ -420,15 +414,64 @@ static int32_t can_download(int32_t w) { (void)w; return 0; }
 
 /* ---- what the menus ask ------------------------------------------------------------------ */
 
+/* The installed world's data is the one this build was made for (or nothing says otherwise). */
+static int32_t up_to_date(int32_t w)
+{
+    extern const char *WorldData2627_DataFingerprint(void);
+    extern const char *WorldData8485_DataFingerprint(void);
+    const char *want = w == WORLD_2627 ? WorldData2627_DataFingerprint() : w == WORLD_8485 ? WorldData8485_DataFingerprint() : "";
+    char dir[1024], ini[1200], line[160], have[40] = "";
+    FILE *f;
+    if (!want || !want[0])
+        return 1;
+    world_dir(w, dir, sizeof dir);
+    snprintf(ini, sizeof ini, "%s/data_json/worlds/%s/WORLD.ini", dir, World_TagOf((WorldId)w));
+    f = fopen(ini, "r");
+    if (!f)
+        return 1;                       /* (an older setup's copy in the assets: the setup's to update) */
+    while (fgets(line, sizeof line, f))
+        sscanf(line, " fingerprint = %39s", have);
+    fclose(f);
+    return strcmp(have, want) == 0;
+}
+
+/* The world is on and wanted, its data another version's: the update offered, once a run. */
+static void offer_update(int32_t w)
+{
+    static uint8_t asked[WORLD_COUNT];
+    static const char *const buttons[] = { "DOWNLOAD NOW", "LATER" };
+    char title[64], text[320];
+    if (w <= 0 || w >= WORLD_COUNT || asked[w] || !can_download(w) || up_to_date(w))
+        return;
+    asked[w] = 1;
+    snprintf(title, sizeof title, "Update %s", world_name(w));
+    snprintf(text, sizeof text, "Your %s data is not the one this version of the game was made for.|"
+             "The game can download and install it now. Until then a career in it may not play correctly.", world_name(w));
+    if (MenuDialog_Show(title, text, buttons, 2, 0) == 0)
+        download(w);
+}
+
 int32_t WorldFetch_Ready(int32_t w)
 {
     const int32_t state = WorldFetch_State(w);
     char title[64], text[320];
-    if (state == WORLD_FETCH_ON)
+    if (state == WORLD_FETCH_ON) {
+        offer_update(w);
         return 1;
-    if (state == WORLD_FETCH_OFF) {     /* (there, only off: on, nothing asked) */
+    }
+    if (state == WORLD_FETCH_OFF) {
+        /* There, its mod turned off by the player: asked, and only here, where the world is
+         * wanted -- not at the start, and no word of updates while it is off (2026-12-07). */
+        static const char *const buttons[] = { "TURN ON", "CANCEL" };
+        snprintf(title, sizeof title, "%s is turned off", world_name(w));
+        snprintf(text, sizeof text, "%s is installed, but turned off in MODS.|Turn it on to play it?", world_name(w));
+        if (MenuDialog_Show(title, text, buttons, 2, 0) != 0)
+            return 0;
         turn_on(w);
-        return WorldFetch_State(w) == WORLD_FETCH_ON;
+        if (WorldFetch_State(w) != WORLD_FETCH_ON)
+            return 0;
+        offer_update(w);
+        return 1;
     }
     snprintf(title, sizeof title, "%s is not installed", world_name(w));
     if (!can_download(w)) {
