@@ -166,6 +166,7 @@ typedef struct {
     void (*change)(int32_t dir);            /* +1: fire or right, -1: left */
     uint16_t    labelColor;                 /* its label's background, kLabel* (0: the page's grey) */
     int       (*off)(void);                 /* non-zero: greyed out, nothing to choose (NULL: never) */
+    const char *(*offNote)(void);           /* why, shown when it is pressed all the same (NULL: a plain line) */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -340,6 +341,10 @@ static void page_row(int32_t i)
         s_holdNext = SDL_GetTicks() + kHoldEveryMs;
     }
     note("");
+    if (s_page->rows[i].off && s_page->rows[i].off()) {     /* (greyed: nothing to choose, and why) */
+        note(s_page->rows[i].offNote ? s_page->rows[i].offNote() : "NOT AVAILABLE HERE");
+        return;
+    }
     s_page->rows[i].show(before, (int32_t)sizeof before);
     s_activeRow = i;
     s_page->rows[i].change(dir);
@@ -712,10 +717,11 @@ static void scale_change(int32_t dir)
 static void vsync_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->vsync)); }
 /* Rows greyed while the renderer that draws now does nothing with them (Platform_RendererInUse:
  * SDL's software renderer has no VSYNC, no SCALING SMOOTH, no SMOOTH SCROLLING; the PIXEL FILTER
- * is the GPU presenter's). They can still be set -- for another renderer -- and say so. */
+ * is the GPU presenter's). Pressed, they say why and stay as they are. */
 static int sw_off(void)  { return Platform_RendererInUse() == PLATFORM_RENDERER_SOFTWARE; }
 static int gpu_off(void) { return Platform_RendererInUse() != PLATFORM_RENDERER_ACCEL; }
-static void sw_note(void) { if (sw_off()) note("NOT WITH THE SOFTWARE RENDERER"); }
+static const char *sw_why(void)  { return "NOT WITH THE SOFTWARE RENDERER"; }
+static const char *gpu_why(void) { return "THE GPU RENDERER ONLY"; }
 
 /* (No question about a gameplay style faster than the monitor any more -- PC DOS's 70 on 60 Hz:
  * the game keeps its pace with VSYNC on, src/platform_sdl.c's frame_skip_on.) */
@@ -724,16 +730,14 @@ static void vsync_change(int32_t dir)
     (void)dir;
     O()->vsync = !O()->vsync;
     later();
-    sw_note();
     save();
 }
 
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
-static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); sw_note(); save(); }
+static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); save(); }
 
 static void scaling_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->scaling_smooth ? "SMOOTH" : "SHARP"); }
-static void sw_note(void);
-static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()->scaling_smooth; Platform_SetScalingSmooth(O()->scaling_smooth); sw_note(); save(); }
+static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()->scaling_smooth; Platform_SetScalingSmooth(O()->scaling_smooth); save(); }
 
 /* MONITOR: the one the game is on and opens on ([video] screen), its size beside its number;
  * a change moves the window there at once (Platform_MoveToDisplay). One monitor: nothing to pick. */
@@ -964,11 +968,11 @@ static const Row k_videoRows[] = {
     { "AUTO CENTERING",     centre_show,   centre_change },
     { "PICTURE SHAPE",      shape_show,    shape_change },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change },    /* ([video] widescreen=true / stretch) */
-    { "SCALING",            scaling_show,  scaling_change, 0, sw_off },
-    { "PIXEL FILTER",       filter_show,   filter_change, 0, gpu_off },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+    { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why },
+    { "PIXEL FILTER",       filter_show,   filter_change, 0, gpu_off, gpu_why },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
     { "RENDERER",           renderer_show, renderer_change },
-    { "VSYNC",              vsync_show,    vsync_change, 0, sw_off },
-    { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off },
+    { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why },
+    { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why },
     { "SHOW FPS",           fps_show,      fps_change },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
@@ -1365,7 +1369,7 @@ static void filter_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", Pixel
 static void filter_change(int32_t dir)
 {
     O()->pixel_filter = (int)step(O()->pixel_filter, dir, PIXEL_FILTER_COUNT);
-    note(!gpu_off() ? "NOT WITH A SHADER PRESET (RETRO TV)" : "THE GPU RENDERER ONLY");
+    note("NOT WITH A SHADER PRESET (RETRO TV)");
     display_apply();
 }
 
@@ -1417,6 +1421,7 @@ static void icons_change(int32_t dir)
     (void)dir;
     ModApi_SetSetting("menus2020", "icons", icons_on() ? "off" : "on");
 }
+static const char *menubg_why(void) { return "THE MENU BACKGROUNDS MOD IS ON: ITS PICTURE"; }
 static void menubg_change(int32_t dir)
 {
     extern void MenuBackgrounds_Choose(int which);
@@ -1618,7 +1623,7 @@ static const Row k_displayRows[] = {
     { "STYLE ON THE RESULT", resstyle_show, resstyle_change },
     { "MENU BUTTON LOOK",   look_show,     look_change },     /* (the buttons' shading; MENU BACKGROUND below) */
     { "MENU BUTTON ICONS",  icons_show,    icons_change },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
-    { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off },
+    { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off, menubg_why },
     { "MENU OPACITY",       opacity_show,  opacity_change },
     { "MENU LOGO",          logo_show,     logo_change },
 };
