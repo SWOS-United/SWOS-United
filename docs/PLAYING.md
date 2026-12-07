@@ -73,7 +73,7 @@ says which is which.
 |--------------|------------------------------------------------------------------|
 | Alt + Enter  | Toggle fullscreen / windowed (uses the launch `--fullscreen` flavour) |
 | `+` / `-`    | Increase / decrease windowed scale (1× → 2× → 3× → 4×). Ignored while fullscreen. |
-| F9 / F11 / F12 / PrintScreen | Save screenshot to `bin/swos_shotNNN.png`            |
+| F12                          | Save a screenshot to `screenshots/` in your game folder, named by date and time |
 
 ### Chat in an online match
 

@@ -11,6 +11,7 @@
  */
 
 #include <stdint.h>
+#include "swos_io.h"
 #include "project_identity.h"
 #include "platform_sdl.h"
 #include "perf_stats.h"
@@ -38,6 +39,10 @@
 #include <emscripten/html5.h>   /* emscripten_date_now */
 #include <errno.h>
 #include <time.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 #endif
 #include <stdlib.h>
 #include <string.h>
@@ -591,10 +596,11 @@ static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
 static volatile Uint32 s_last_main_render_ms;
 
 /* Screenshot triggers:
- *   - Hotkeys F9 / F11 / F12 / PrintScreen — set s_screenshot_request from
- *     pump_events_any_thread on KEYDOWN. F12 is the historical default but
- *     gets intercepted by some window managers (WSL, GNOME); F9/F11/PrtSc
- *     are alternates that survive most setups.
+ *   - F12 — sets s_screenshot_request (2: the player's) from
+ *     pump_events_any_thread on KEYDOWN. Written to the player's folder,
+ *     screenshots/, named by date and time (2026-12-07: it was the working
+ *     directory, swos_shotNNN.png from 000 at every start, and F9 / F11 /
+ *     PrintScreen took one too).
  *   - Env var SWOS_SCREENSHOT_INTERVAL=N — write every Nth rendered frame
  *     to swos_shotNNN.png, capped at 200 files. Useful when no hotkey
  *     reaches the app (in-match focus, screen recorder grabbing all
@@ -1560,7 +1566,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     fprintf(stderr,
-        "[screenshot] hotkeys: F9 / F11 / F12 / PrintScreen "
+        "[screenshot] hotkey: F12 "
         "(env SWOS_SCREENSHOT_INTERVAL=N for auto-capture every N frames, "
         "SWOS_PRESENT_CAPTURE=N for the presented output)\n");
 
@@ -2787,7 +2793,8 @@ static int bytes_nonzero(const uint8_t *p, int n)
 
 /* F12 screenshot writer. Called from Platform_RenderFrame while the
  * render mutex is held, so the ARGB buffer is guaranteed consistent.
- * Writes to `swos_shotNNN.png` in the current working directory.
+ * The player's go to screenshots/ in their folder; a test's (the interval, the
+ * autopilot, SWOS_SCREENSHOT_DIR) to `swos_shotNNN.png` in the working directory.
  * PNG (via stb_image_write) is used rather than BMP so review tools
  * can read the file directly without an external converter step. */
 extern int stbi_write_png(char const *filename, int w, int h, int comp,
@@ -2811,9 +2818,33 @@ static void write_screenshot(const uint32_t *argb)
         rgba[i * 4 + 2] = (uint8_t)(p >>  0); /* B */
         rgba[i * 4 + 3] = 0xFF;               /* A (opaque) */
     }
-    char path[512];
+    char path[1200];
     const char *dir = getenv("SWOS_SCREENSHOT_DIR");     /* (tests running side by side: each its own) */
-    snprintf(path, sizeof(path), "%s%sswos_shot%03d.png", dir ? dir : "", dir ? "/" : "", s_screenshot_index++);
+    const char *user = swos_user_dir();
+    if (s_screenshot_request == 2 && !dir && user && user[0]) {
+        /* The player's (F12): <player's folder>/screenshots/2026-08-10 12_08_33.png, a second one
+         * of the same second numbered. */
+        char folder[1100], stamp[32];
+        const time_t now = time(NULL);
+        const struct tm *tm = localtime(&now);
+        snprintf(folder, sizeof folder, "%s/screenshots", user);
+#ifdef _WIN32
+        _mkdir(folder);
+#else
+        mkdir(folder, 0755);
+#endif
+        if (!tm || !strftime(stamp, sizeof stamp, "%Y-%m-%d %H_%M_%S", tm))
+            snprintf(stamp, sizeof stamp, "screenshot");
+        snprintf(path, sizeof path, "%s/%s.png", folder, stamp);
+        for (int n = 2; n < 100; n++) {
+            FILE *f = fopen(path, "rb");
+            if (!f)
+                break;
+            fclose(f);
+            snprintf(path, sizeof path, "%s/%s (%d).png", folder, stamp, n);
+        }
+    } else
+        snprintf(path, sizeof(path), "%s%sswos_shot%03d.png", dir ? dir : "", dir ? "/" : "", s_screenshot_index++);
     if (stbi_write_png(path, _screen_width, _screen_height, 4,
                        rgba, _screen_width * 4))
         fprintf(stderr, "[screenshot] wrote %s\n", path);
@@ -3102,11 +3133,8 @@ static void pump_events_any_thread(void)
             /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
              * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
             if (ev.key.repeat == 0 &&
-                (ev.key.keysym.sym == SDLK_F9 ||
-                 ev.key.keysym.sym == SDLK_F11 ||
-                 ev.key.keysym.sym == SDLK_F12 ||
-                 ev.key.keysym.sym == SDLK_PRINTSCREEN)) {
-                s_screenshot_request = 1;
+                ev.key.keysym.sym == SDLK_F12) {
+                s_screenshot_request = 2;       /* (the player's: to screenshots/, named by its date) */
             }
             /* +/- keys: cycle the windowed scale 1..4. Both the typing-
              * row keys and the keypad ones work. SDLK_EQUALS is the
