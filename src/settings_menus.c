@@ -2076,6 +2076,24 @@ static int DisplayOptions_SelfTest(void)
     return fails;
 }
 
+/* --menu=openswos/settingsPage: the page as one of the settings screens, for the menu editor --
+ * SWOS_SETTINGS_FAKE=controls|video|audio|gameplay|appearance|rules|general (the title's first
+ * word; VIDEO without it). On its own the page is a frame without rows. */
+void SettingsMenus_ShowPageFor(const char *which)
+{
+    static const Page *const pages[] = { &k_videoPage, &k_controlsPage, &k_audioPage, &k_gameplayPage,
+                                         &k_displayPage, &k_rulesPage, &k_generalPage };
+    const Page *page = pages[0];
+    for (size_t p = 0; which && which[0] && p < sizeof pages / sizeof pages[0]; p++) {
+        size_t n = 0;
+        while (which[n] && pages[p]->title[n] && toupper((unsigned char)which[n]) == pages[p]->title[n])
+            n++;
+        if (!which[n] && (pages[p]->title[n] == ' ' || !pages[p]->title[n]))
+            page = pages[p];
+    }
+    page_show(page);
+}
+
 /* --settings-menus-selftest: every page's rows shown and changed both ways and back, with no
  * window or device, and the three menus loaded. Returns the number of failures. */
 int SettingsMenus_SelfTest(void)

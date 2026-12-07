@@ -3897,6 +3897,10 @@ int32_t OnlineMenus_ShowStartMenu(void)
         if (!colon || !ModsMenu_ShowChoices(slug, colon + 1))
             OnlineMenus_Show(MODS_MENU_NAME);
     }
+    else if (!strcmp(name, "openswos/settingsPage")) {   /* (as one of its screens: settings_menus.c) */
+        extern void SettingsMenus_ShowPageFor(const char *which);
+        SettingsMenus_ShowPageFor(getenv("SWOS_SETTINGS_FAKE"));
+    }
     else
         OnlineMenus_Show(name);
     if (online)
