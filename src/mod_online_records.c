@@ -220,6 +220,8 @@ static void push(const Job *j)
 static char s_post[2000];           /* (under s_lock) a win's or a run's Discord post, for the menus' */
 static const char *s_postType;      /* thread, and the relay's channel for it */
 
+int32_t ScnName_InLines(const char *lines, const char *category, const char *name);   /* (below) */
+
 /* SWOS 2020's postNewScenarioRecordOnDiscord: who beat what, its stars, the category's progress,
  * and the players who have beaten it -- the ten with most wins, and the player below them with
  * theirs. From the tally downloaded after the win was sent. */
@@ -255,11 +257,9 @@ static void win_post(const Job *j, const UnitedChallengeTally *t)
                 *next++ = 0;
             char *ext = strstr(f, ".SCN");
             if (ext) {
-                char one[128];
                 *ext = 0;
-                snprintf(one, sizeof one, "CUSTOM\t%s\n", f);
                 total++;
-                done += strstr(beaten, one) != NULL;
+                done += ScnName_InLines(beaten, "CUSTOM", f);   /* (its file name's: '_' for '/') */
             }
             f = next;
         }
@@ -655,6 +655,103 @@ static int32_t json_bool(const char *args, const char *path)
     return v;
 }
 
+/* ---- a challenge's name as the server has it, against one we have (a CUSTOM one's from its file
+ * name): '_' for '/', '-' for what a file name cannot hold, any case, trailing spaces -- as SWOS
+ * 2020 compares them (replace_underscore_with_slash on both sides) ---- */
+static void scn_norm(const char *in, size_t len, char *out, size_t cap)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < len && in[i] && n + 1 < cap; i++) {
+        char c = in[i];
+        if (c >= 'a' && c <= 'z')
+            c = (char)(c - 32);
+        else if (c == '_')
+            c = '/';
+        else if (c && strchr("\\<>:\"|?*", c))
+            c = '-';
+        out[n++] = c;
+    }
+    while (n > 0 && out[n - 1] == ' ')
+        n--;
+    out[n] = 0;
+}
+
+/* Is "<category>\t<name>" among `lines` (a key a line), the names compared as above? */
+int32_t ScnName_InLines(const char *lines, const char *category, const char *name)
+{
+    char want[128], have[128];
+    const size_t cl = strlen(category);
+    scn_norm(name, strlen(name), want, sizeof want);
+    for (const char *l = lines; l && *l;) {
+        const char *e = strchr(l, '\n');
+        const size_t len = e ? (size_t)(e - l) : strlen(l);
+        if (len > cl && !strncmp(l, category, cl) && l[cl] == '\t') {
+            scn_norm(l + cl + 1, len - cl - 1, have, sizeof have);
+            if (!strcmp(have, want))
+                return 1;
+        }
+        l = e ? e + 1 : NULL;
+    }
+    return 0;
+}
+
+/* A category's ranking over the challenges listed now ("names", a line each): SWOS 2020's
+ * rankUsersInCategory counts a player's wins only of the scenarios in its list -- a deleted or
+ * renamed one's do not count, so no count is above the list's. "<user>\t<count>" lines. */
+static void ranking_listed(const char *category, const char *names, char *out, uint32_t cap)
+{
+    enum { kUsers = 1024 };
+    static struct { char user[32]; int32_t n; } u[kUsers];
+    static char normNames[1 << 16];
+    int32_t nu = 0;
+    size_t at = 0;
+    for (const char *l = names; *l && at + 130 < sizeof normNames;) {   /* (the names, normalised) */
+        const char *e = strchr(l, '\n');
+        const size_t len = e ? (size_t)(e - l) : strlen(l);
+        scn_norm(l, len, normNames + at, 128);
+        at += strlen(normNames + at) + 1;
+        l = e ? e + 1 : l + len;
+    }
+    const size_t cl = strlen(category);
+    for (int32_t i = 0; i < s_tally.numRows; i++) {
+        const UnitedChallengeWins *w = &s_tally.rows[i];
+        if (strncmp(w->key, category, cl) != 0 || w->key[cl] != '\t' || w->wins <= 0)
+            continue;
+        char have[128];
+        scn_norm(w->key + cl + 1, strlen(w->key + cl + 1), have, sizeof have);
+        int32_t listed = 0;
+        for (size_t p = 0; p < at && !listed; p += strlen(normNames + p) + 1)
+            listed = !strcmp(normNames + p, have);
+        if (!listed)
+            continue;
+        int32_t k = 0;
+        while (k < nu && strcmp(u[k].user, w->user) != 0)
+            k++;
+        if (k == nu) {
+            if (nu == kUsers)
+                continue;
+            snprintf(u[nu].user, sizeof u[nu].user, "%s", w->user);
+            u[nu++].n = 0;
+        }
+        u[k].n++;               /* (a row a challenge and player: each counted once) */
+    }
+    for (int32_t a = 1; a < nu; a++)    /* most first, then by name */
+        for (int32_t b = a; b > 0 && (u[b].n > u[b - 1].n || (u[b].n == u[b - 1].n &&
+                                                              strcmp(u[b].user, u[b - 1].user) < 0)); b--) {
+            char t[32];
+            const int32_t tn = u[b].n;
+            memcpy(t, u[b].user, sizeof t);
+            memcpy(u[b].user, u[b - 1].user, sizeof t);
+            u[b].n = u[b - 1].n;
+            memcpy(u[b - 1].user, t, sizeof t);
+            u[b - 1].n = tn;
+        }
+    uint32_t n = 0;
+    out[0] = 0;
+    for (int32_t k = 0; k < nu && n + 48 < cap; k++)
+        n += (uint32_t)snprintf(out + n, cap - n, "%s\t%d\n", u[k].user, (int)u[k].n);
+}
+
 static int32_t challenges_read(const char *method, const char *args, char *out, uint32_t cap)
 {
     char me[64];
@@ -689,7 +786,12 @@ static int32_t challenges_read(const char *method, const char *args, char *out, 
         } else if (!strcmp(method, "challenges.winners")) {
             UnitedRecords_TallyWinners(&s_tally, key, out, cap);
         } else if (!strcmp(method, "challenges.ranking")) {
-            UnitedRecords_TallyRanking(&s_tally, category, out, cap);
+            static char names[1 << 16];
+            json_str(args, "$.names", names, (int32_t)sizeof names);
+            if (names[0])
+                ranking_listed(category, names, out, cap);
+            else
+                UnitedRecords_TallyRanking(&s_tally, category, out, cap);
         } else {
             const int32_t n = UnitedRecords_TallyPlayers(&s_tally, key);
             if (n == 0)

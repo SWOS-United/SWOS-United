@@ -41,7 +41,7 @@
       "name": "new_",
       "coords": {
         "x": 92,
-        "y": 43,
+        "y": 36,
         "w": 125,
         "h": 20
       },
@@ -74,7 +74,7 @@
       "name": "load",
       "coords": {
         "x": 92,
-        "y": 88,
+        "y": 74,
         "w": 125,
         "h": 20
       },
@@ -94,7 +94,7 @@
           "left": -1,
           "right": -1,
           "up": 1,
-          "down": 4
+          "down": 6
         },
         {
           "op": "onselect_fire",
@@ -107,7 +107,7 @@
       "name": "desc",
       "coords": {
         "x": -8,
-        "y": 133,
+        "y": 150,
         "w": 320,
         "h": 20
       },
@@ -142,7 +142,7 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 2,
+          "up": 6,
           "down": -1
         },
         {
@@ -164,6 +164,39 @@
         {
           "op": "fg_func",
           "func": "customChallengesNewOrLoadMenu_onBackground"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "importScn",
+      "coords": {
+        "x": 92,
+        "y": 112,
+        "w": 125,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "IMPORT"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 2,
+          "down": 4
+        },
+        {
+          "op": "onselect_fire",
+          "func": "customChallengesNewOrLoadMenu_import_onSelect"
         }
       ]
     }

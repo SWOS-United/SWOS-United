@@ -704,6 +704,13 @@ static void play(int32_t i)
         }
     }
     s_retry = 0;
+    /* The teams as the last match left them -- the line-up, the formation and the tactics set on the
+     * PLAY MATCH screen -- played again by QUICK RETRY and shown again by CHANGE TACTICS, as SWOS
+     * 2020's ScenarioGame::mainLoop keeps them (_playmatch_team1/2, after each runScenario; its
+     * setCardsInjuriesForScenario starts the next from them, every status cleared, the scenario's
+     * own given again) -- bugs3 */
+    static TeamFileEx kept[2];
+    int32_t haveKept = 0;
     for (;;) {
         ModMatchSetup setup;
         ModMatchResult r;
@@ -719,6 +726,8 @@ static void play(int32_t i)
                 setup.teamData[t] = &given[t];
             else
                 setup.team[t] = ModApi_TeamByUuidNumber(c->teamUuid[t], c->teamNumber[t]);
+            if (haveKept && s_retry)
+                setup.teamData[t] = &kept[t];       /* (setup.team stays: the team it is) */
             for (int32_t k = 0; k < 8; k++) {
                 setup.injured[t][k].shirt = c->injured[t][k].shirt;
                 setup.injured[t][k].level = c->injured[t][k].level;
@@ -745,8 +754,13 @@ static void play(int32_t i)
         }
         setup.extraTimeRule = c->extraTimeRule;
         setup.shootoutOnly = c->shootoutOnly;
-        if (c->shootoutOnly)
-            setup.manualKeeper = 1;         /* (SWOS 2020: "PENALTY SHOOTOUT, MANUAL GK CONTROL") */
+        /* a shoot-out challenge starts with the camera on the top goal, where the kicks are taken
+         * (SWOS 2020's GameLoop_130: D0 = 0 for g_PenaltyShootoutStartUp -1) -- bugs3 */
+        setup.cameraTop = c->shootoutOnly;
+        /* every shoot-out of a scenario has the keeper in the player's hands, as SWOS 2020's
+         * (g_GKManual -1 at its activatePenaltyShootoutMode): its setPlayerGKControl, keeperDive
+         * (only while penalties are played: the match before them is the game's own) */
+        setup.keeperDive = 1;
         setup.secondLeg = c->secondLeg;
         setup.firstLeg[0] = c->firstLeg[0];
         setup.firstLeg[1] = c->firstLeg[1];
@@ -802,6 +816,11 @@ static void play(int32_t i)
          * (the Amiga, no HUD layer) it ends the match and the menu asks. No attempts are counted. */
         if (r.frames == 0 && !r.endedByMod && !r.escaped)
             return;
+        memcpy(kept, _selectedTeams, sizeof kept);
+        for (int32_t t = 0; t < 2; t++)
+            for (int32_t p = 0; p < 16; p++)
+                kept[t].players[p].cardsInjuries = 0;   /* (the scenario's statuses: given again) */
+        haveKept = 1;
         s_won = !r.escaped && won(c, &r);
         if (s_won && !s_trying) {
             c->completed = 1;
@@ -2604,7 +2623,254 @@ static void ch_init(void)
     ModApi_AddEntry(MODPOINT_MODES, "challenges", "challenges", ch_open);
 }
 
+/* ---- on the pitch, as SWOS 2020's scenario match shows it ----
+ * Under the top-left board what wins it ("BRAZIL MUST WIN", its showClockScoresAndOthers) and, from
+ * the final whistle, MATCH ENDED; with the result up (its kResultAfterTheGame) the band of
+ * showScenarioShowResult -- the stars, ** YOU BEAT THE CHALLENGE. CONGRATS. ** or YOU FAILED. TRY
+ * AGAIN., the challenge -- and the trophy of its difficulty (or the cross) in the middle (its
+ * drawSideDarkenRectangles). While that is up the shoot-out's board gives way (mod_practice.c). */
+#ifdef SWOS_SDL_BUILD
+#include "display.h"            /* HUD_MARGIN */
+#include "mod_hudbox.h"
+
+static HudBox s_boxGoal, s_boxEnded, s_boxBand, s_boxTrophy;
+static int32_t s_resultShown, s_resultHidden;
+
+int32_t Challenges_ResultShown(void) { return s_resultShown; }
+
+typedef struct { const char *text[3]; int32_t y[3], small[3], cx, stars; } ChBand;
+
+static void text_contents(void *ctx)
+{
+    ModApi_DrawText(0, 0, 2 /* kWhiteText2 */, (const char *)ctx, 1);
+}
+
+static void band_contents(void *ctx)
+{
+    const ChBand *b = (const ChBand *)ctx;
+    for (int32_t i = 0; i < 3; i++)
+        if (b->text[i]) {
+            const int32_t x = b->cx - ModApi_TextWidth(b->text[i], b->small[i]) / 2;
+            ModApi_DrawText(x < 0 ? 0 : x, b->y[i], 2, b->text[i], b->small[i]);
+        }
+    if (b->stars >= 0 && b->stars < 5) {        /* (its difficulty's stars, as on its page) */
+        const int32_t k = b->stars, w = 8 + 6 * k;
+        ModApi_DrawMap("challenges", "starsMap", b->cx - w / 2, b->y[0], 0, 10 * (1 + 2 * k), w, 10, 0);
+    }
+}
+
+/* SWOS 2020's trophiesMap (PixelmapAndStrings.h): 16 x 126, nine trophies of 14 rows, in the code so a
+ * mod folder older than the binary cannot lose them (bugs3: no cup on a tester's win screen) */
+static const char *const kTrophyRows[126] = {
+    "0000221210000000", "0021777171200000", "0217388937190000", "0173971129710000",
+    "2739711211318000", "2787112117379000", "1781121179318000", "2781211793793000",
+    "0193117937180000", "0217933371830000", "0077117198300000", "0000938330000000",
+    "0000000000000000", "0000000000000000", "0000000000000000", "0000000000000000",
+    "0000000000000000", "0000000000000000", "0021170000000000", "0238971000000000",
+    "2397119700000000", "1871218900000000", "7912193700000000", "0179831000000000",
+    "0071710000000000", "0000000000000000", "0000000000000000", "0000000000000000",
+    "0000000000000000", "0011279790000000", "2171788339100000", "1012179890700000",
+    "7212179871900000", "0911278978000000", "0087177830000000", "0000010000000000",
+    "0000179000000000", "0001298900000000", "0097983330000000", "0097933330000000",
+    "0000000000000000", "0000000000000000", "0000000000000000", "0000000000000000",
+    "0000000000000000", "0012119000000000", "2171793810000000", "1012178090000000",
+    "0712198800000000", "0091783000000000", "0007930000000000", "0000100000000000",
+    "0001930000000000", "0012738000000000", "0000000000000000", "0000000000000000",
+    "0000000000000000", "2171217938371000", "1001217938009000", "1001217938009000",
+    "1001217938008000", "9101217838098000", "0917129383980000", "0081718339800000",
+    "0000007000000000", "0000001000000000", "0000017300000000", "0001219338000000",
+    "0000000000000000", "0000000000000000", "0000002000000000", "0000127370000000",
+    "0217173333120000", "2701217989017000", "1701217938019000", "0121217938180000",
+    "0097127981800000", "0003917833000000", "0000001000000000", "0000017800000000",
+    "0000129390000000", "0001219838000000", "0000000000000000", "0000000000000000",
+    "0000000000000000", "2221179890000000", "7179983330000000", "1211798380000000",
+    "7121793380000000", "0121793800000000", "0121783800000000", "0012938000000000",
+    "0012938000000000", "0001380000000000", "0007380000000000", "0721988300000000",
+    "0000000000000000", "0000000000000000", "02F6500000000000", "2F66550000000000",
+    "F55FF54000000000", "654F653000000000", "0F65540000000000", "0056400000000000",
+    "0065300000000000", "00F5000000000000", "00F4000000000000", "0F23500000000000",
+    "0264400000000000", "FF65340000000000", "0000000000000000", "0000000000000000",
+    "026222F65F2F0000", "2606F6543506F000", "F50F2F65460F6000", "F50F2F65460F6000",
+    "F50F2F65460F5000", "062F2F6546F50000", "0056F2646F400000", "00046F6643000000",
+    "000000F000000000", "00000F6500000000", "0000F25450000000", "000F2F6534000000",
+    "0000000000000000", "0000000000000000",
+};
+
+/* SWOS 2020's check_12x13_2x1_Map: the tick, then the cross, 12 x 13 each */
+static const char *const kCheckRows[13] = {
+    "00000000E000AA0000000AA0", "0000000E2E00A2A00000A2A0", "0000000E2E008A2A000A2A80", "000000E2E80008A2A0A2A800",
+    "000000E2E000008A2A2A8000", "00000E2E80000008A2A80000", "0E000E2E0000000A2A2A0000", "E2E0E2E8000000A2A8A2A000",
+    "8E2EE2E000000A2A808A2A00", "08E22E800000A2A80008A2A0", "008E2E000000AA8000008AA0", "0008E8000000880000000880",
+    "000080000000000000000000",
+};
+
+/* rows of a map (hex digits, 0 clear) into the frame, as ModApi_DrawMap draws a mod's */
+static void draw_rows(const char *const *rows, int32_t numRows, int32_t ox, int32_t oy, int32_t w, int32_t h)
+{
+    int32_t stride, sw, sh;
+    uint8_t *fb = ModApi_Frame(&stride);
+    if (!fb)
+        return;
+    ModApi_ScreenSize(&sw, &sh);
+    for (int32_t j = 0; j < h && oy + j < numRows; j++)
+        for (int32_t i = 0; i < w; i++) {
+            const char c = rows[oy + j][ox + i];
+            const int32_t v = c >= '1' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0;
+            if (v && i < sw && j < sh)
+                fb[j * stride + i] = (uint8_t)v;
+        }
+}
+
+static void trophy_contents(void *ctx)
+{
+    const int32_t cell = *(const int32_t *)ctx;
+    if (cell >= 0)
+        draw_rows(kTrophyRows, 126, 0, 14 * cell, 16, 14);
+    else                                        /* (the cross: SWOS 2020's check map, its second) */
+        draw_rows(kCheckRows, 13, 12, 0, 12, 13);
+}
+
+static void ch_off(void)
+{
+    HudBox_Off(&s_boxGoal);
+    HudBox_Off(&s_boxEnded);
+    HudBox_Off(&s_boxBand);
+    HudBox_Off(&s_boxTrophy);
+    s_resultShown = 0;
+    s_resultHidden = 0;
+}
+
+static void ch_drawn(void)
+{
+    extern uint16_t _gameState, _gameStatePl, _statsTimer;
+    if (!ModApi_ModMatch("challenges") || ModApi_InReplay() || s_cur < 0 || s_cur >= s_count) {
+        ch_off();
+        return;
+    }
+    const Challenge *c = &s_ch[s_cur];
+    int32_t sw, sh;
+    ModApi_ScreenSize(&sw, &sh);
+    const int32_t left = HUD_MARGIN;
+    static char goal[48];
+    if (c->winMessage[0])
+        snprintf(goal, sizeof goal, "%s", c->winMessage);
+    else                                        /* (SWOS 2020's for a custom one: its team's) */
+        snprintf(goal, sizeof goal, "%s %s", c->teamName[c->yours],
+                 c->win == W_DRAW ? "MUST AT LEAST DRAW" : "MUST WIN");
+    /* (one line under the player's name, which sits under the board: SWOS 2020's is a line under
+     *  the board's, its name in that line) */
+    HudBox_Draw(&s_boxGoal, left + 10, 29, ModApi_TextWidth(goal, 1) + 2, 9, HUDBOX_CLEAR, 0, 0, 0,
+                text_contents, goal);
+    const int32_t ended = _gameStatePl != ST_GAME_IN_PROGRESS &&
+                          (_gameState == ST_PLAYERS_GOING_TO_SHOWER || _gameState == ST_RESULT_AFTER_THE_GAME);
+    static char matchEnded[] = "MATCH ENDED";
+    if (ended)
+        HudBox_Draw(&s_boxEnded, left + 10, 40, ModApi_TextWidth(matchEnded, 1) + 2, 9, HUDBOX_CLEAR, 0, 0, 0,
+                    text_contents, matchEnded);
+    else
+        HudBox_Off(&s_boxEnded);
+    {   /* the game's result banner out while the shoot-out's board or the result band is up (SWOS
+         * 2020's ShowResult_20/_780; the practice's shoot-out hides it the same) */
+        extern int32_t ModMatch_ChallengeShootout(void);
+        const int32_t hide = ModMatch_ChallengeShootout() ||
+                             (!_statsTimer && _gameState == ST_RESULT_AFTER_THE_GAME && ModApi_MatchFrames() > 0);
+        if (hide != s_resultHidden) {
+            ModApi_SetHideHud(hide ? MODHUD_RESULT : 0);
+            s_resultHidden = hide;
+        }
+    }
+    if (_statsTimer || _gameState != ST_RESULT_AFTER_THE_GAME || ModApi_MatchFrames() == 0) {
+        HudBox_Off(&s_boxBand);
+        HudBox_Off(&s_boxTrophy);
+        s_resultShown = 0;
+        return;
+    }
+    s_resultShown = 1;
+    ModMatchResult r;
+    memset(&r, 0, sizeof r);
+    ModApi_Score(r.goals);
+    {
+        ModShootout so;
+        if (ModApi_Shootout(&so)) {
+            r.penaltyGoals[0] = so.goals[0];
+            r.penaltyGoals[1] = so.goals[1];
+        }
+    }
+    const int32_t win = won(c, &r);
+    /* the band: 50 high from 220 (DOS 40 from 158), the whole width, 70 % of it on a wide screen */
+    const int32_t tall = sh >= 240;
+    const int32_t top = tall ? sh - 52 : sh - 42, h = tall ? 50 : 40;
+    const char *headline = win ? "** YOU BEAT THE CHALLENGE. CONGRATS. **" : "YOU FAILED. TRY AGAIN.";
+    const int32_t wide = sw > 336;
+    int32_t bw = wide ? sw * 7 / 10 : sw;
+    if (bw < ModApi_TextWidth(headline, 0) + 16)    /* (never narrower than its headline) */
+        bw = ModApi_TextWidth(headline, 0) + 16 < sw ? ModApi_TextWidth(headline, 0) + 16 : sw;
+    const int32_t bx = (sw - bw) / 2;
+    static char line[64];
+    ChBand band;
+    memset(&band, 0, sizeof band);
+    band.cx = sw / 2 - bx;
+    band.stars = c->difficulty >= 1 && c->difficulty <= 5 ? c->difficulty - 1 : -1;
+    band.y[0] = (tall ? sh - 47 : sh - 39) - top;
+    band.y[1] = (tall ? sh - 33 : sh - 27) - top;
+    band.y[2] = (tall ? sh - 17 : sh - 13) - top;
+    band.text[1] = headline;
+    if (!c->custom) {
+        snprintf(line, sizeof line, "%s", c->title[0] ? c->title : c->name);
+    } else {                                    /* (a custom one: its teams without their years) */
+        char team[2][24];
+        for (int32_t t = 0; t < 2; t++) {
+            int32_t n = 0;
+            for (const char *q = c->teamName[t]; *q && n < 23; q++)
+                if (*q < '0' || *q > '9')
+                    team[t][n++] = *q;
+            while (n > 0 && team[t][n - 1] == ' ')
+                n--;
+            team[t][n] = 0;
+        }
+        snprintf(line, sizeof line, "%s %d-%d %s", team[0], (int)c->score[0], (int)c->score[1], team[1]);
+    }
+    band.text[2] = line;
+    band.small[2] = 1;
+    HudBox_Draw(&s_boxBand, bx, top, bw, h, HUDBOX_SHADE, 0, 0, 0, band_contents, &band);
+    /* the trophy of its difficulty (SWOS 2020's getTrophyIndex: 3, 2, 4, 8, 7), twice its size, in the
+     * middle over the band -- or the cross */
+    static const int8_t kTrophy[5] = { 3, 2, 4, 8, 7 };
+    static int32_t cell;
+    static const uint16_t kMenuPalette[16] = { 0x001, 0xAAB, 0xFFF, 0x102, 0x621, 0xA40, 0xF71, 0x667,
+                                               0x204, 0x445, 0xF00, 0x00F, 0x702, 0x88F, 0x380, 0xFF0 };
+    cell = win ? kTrophy[band.stars >= 0 ? band.stars : 0] : -1;
+    const int32_t tw = win ? 16 : 12, th = win ? 14 : 13;
+    HudBox_Draw(&s_boxTrophy, sw / 2 - tw, top - 2 * th - 8, tw, th, HUDBOX_CLEAR, 0, 0, 0, trophy_contents, &cell);
+    s_boxTrophy.pal16 = kMenuPalette;
+    s_boxTrophy.scale = 2;
+}
+
+static void ch_present(void)
+{
+    if (!ModApi_ModMatch("challenges") || ModApi_InReplay())
+        return;
+    HudBox_Present(&s_boxGoal);
+    HudBox_Present(&s_boxEnded);
+    HudBox_Present(&s_boxBand);
+    HudBox_Present(&s_boxTrophy);
+}
+
+static void ch_kept(void)
+{
+    HudBox_Kept(&s_boxGoal);
+    HudBox_Kept(&s_boxEnded);
+    HudBox_Kept(&s_boxBand);
+    HudBox_Kept(&s_boxTrophy);
+}
+#endif
+
 const ModDef ModDef_challenges = {
     .slug = "challenges",
     .init = ch_init,
+#ifdef SWOS_SDL_BUILD
+    .matchDrawn = ch_drawn,
+    .frameUnder = ch_present,
+    .frameKept = ch_kept,
+#endif
 };
