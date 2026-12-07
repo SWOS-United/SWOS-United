@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 #include "swos_io.h"
+#include "chat_font.h"
 #include "project_identity.h"
 #include "platform_sdl.h"
 #include "perf_stats.h"
@@ -2800,6 +2801,55 @@ static int bytes_nonzero(const uint8_t *p, int n)
 extern int stbi_write_png(char const *filename, int w, int h, int comp,
                           const void *data, int stride_in_bytes);
 
+/* A player's screenshot said for three seconds: where it was saved. Over the picture in the
+ * window's own pixels (draw_overlays), so no screenshot or recording carries it. */
+static char     s_shot_note[1200];
+static uint32_t s_shot_noted;           /* SDL_GetTicks() when it was written, 0 none */
+
+static void draw_shot_note(void)
+{
+    extern int32_t MatchChat_DrawnPx(void);
+    char line[1300];
+    if (!s_shot_noted)
+        return;
+    const uint32_t age = SDL_GetTicks() - s_shot_noted;
+    if (age > 3000) {
+        s_shot_noted = 0;
+        return;
+    }
+    const GfxSpace space = Gfx_Space();
+    const GfxBlend blend = Gfx_Blend();
+    Gfx_SetSpace(GFX_SPACE_OUTPUT);
+    Gfx_SetBlend(GFX_BLEND_ALPHA);
+    int ow, oh;
+    Gfx_SpaceSize(&ow, &oh);
+    int32_t px = oh / 38;
+    if (px < 12) px = 12;
+    if (px > 48) px = 48;
+    if (MatchChat_DrawnPx())            /* (the chat is up: its size, the glyphs made once) */
+        px = MatchChat_DrawnPx();
+    if (ChatFont_Prepare(px) == 0) {
+        const float alpha = age > 2500 ? 1.0f - (float)(age - 2500) / 500.0f : 1.0f;
+        const float pad = SDL_floorf(px * 0.5f);
+        const char *path = s_shot_note;
+        snprintf(line, sizeof line, "Screenshot saved: %s", path);
+        /* (too long for the window: the path's end, from a folder on) */
+        while (ChatFont_Measure(line, -1) > ow - 4 * pad && path[0]) {
+            const char *next = strpbrk(path + 1, "/\\");
+            if (!next)
+                break;
+            path = next;
+            snprintf(line, sizeof line, "Screenshot saved: ...%s", path);
+        }
+        const float w = ChatFont_Measure(line, -1), h = (float)ChatFont_LineHeight();
+        const SDL_FRect box = { SDL_floorf((ow - w) / 2) - pad, oh - h - 3 * pad, w + 2 * pad, h + pad };
+        Gfx_FillRect(&box, (SDL_Color){ 0, 0, 0, (Uint8)(170 * alpha) });
+        ChatFont_Draw(box.x + pad, box.y + pad / 2, line, -1, (SDL_Color){ 255, 255, 255, (Uint8)(255 * alpha) });
+    }
+    Gfx_SetBlend(blend);
+    Gfx_SetSpace(space);
+}
+
 static void write_screenshot(const uint32_t *argb)
 {
     /* stb_image_write wants RGBA byte order in memory. Our ARGB8888 SDL
@@ -2846,8 +2896,17 @@ static void write_screenshot(const uint32_t *argb)
     } else
         snprintf(path, sizeof(path), "%s%sswos_shot%03d.png", dir ? dir : "", dir ? "/" : "", s_screenshot_index++);
     if (stbi_write_png(path, _screen_width, _screen_height, 4,
-                       rgba, _screen_width * 4))
+                       rgba, _screen_width * 4)) {
         fprintf(stderr, "[screenshot] wrote %s\n", path);
+        if (s_screenshot_request == 2) {        /* (the player's: said on the screen, where it went) */
+            snprintf(s_shot_note, sizeof s_shot_note, "%s", path);
+#ifdef _WIN32
+            for (char *c = s_shot_note; *c; c++)
+                if (*c == '/') *c = '\\';
+#endif
+            s_shot_noted = SDL_GetTicks() | 1u;
+        }
+    }
     else
         fprintf(stderr, "[screenshot] stbi_write_png %s failed\n", path);
     free(rgba);
@@ -3548,6 +3607,7 @@ static void draw_overlays(void)
     Perf_Mark("present: CRT, chat, FPS, the lobby's and CREDITS' overlays");
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
+    draw_shot_note();                /* (F12: where the screenshot went) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
     if (s_smooth_motion && g_perfOn) {      /* (only while measuring, SWOS_PERF -- the mark, top left: green the camera and the figures, blue the camera alone, yellow it cannot here) */
         const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };

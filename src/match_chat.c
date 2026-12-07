@@ -636,8 +636,14 @@ static void demo_tick(void)
     }
 }
 
+/* The size the chat's lines were drawn at this frame, 0 when it drew none: another note over the
+ * picture takes it rather than have the glyphs made twice a frame (platform_sdl.c). */
+static int32_t s_drawnPx;
+int32_t MatchChat_DrawnPx(void) { return s_drawnPx; }
+
 void MatchChat_Draw(void)
 {
+    s_drawnPx = 0;
 #if !SWOS_CHAT_DYNAMIC_FONT
     return;
 #endif
@@ -689,6 +695,7 @@ void MatchChat_Draw(void)
         Gfx_SetSpace(space);
         return;
     }
+    s_drawnPx = px;
     const float lh = (float)ChatFont_LineHeight();
     const float pad = SDL_floorf(px * 0.5f), margin = SDL_floorf(px * 0.6f);
     /* (two thirds of SWOS 2020's 0.42 of the width: most lines are short, a long one wraps -- Playa,
