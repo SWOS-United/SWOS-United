@@ -198,6 +198,11 @@ static void clock_presented(void)
     }
 }
 
+#include "gpu_native.h"     /* (Metal, Direct3D 11: src/sokol_impl_metal.m, src/sokol_impl_d3d11.c) */
+
+/* (Below gpu_native.h, which says whether this is Direct3D 11's presenter: above it the question
+ *  was never true, and Direct3D 11 was given the other presenters' clock, which it does not keep
+ *  -- smooth motion never had the screen's clock there, 2026-12-07.) */
 double GpuPresent_UntilRefresh(void)
 {
     if (!G.up)
@@ -217,7 +222,6 @@ double GpuPresent_UntilRefresh(void)
 #endif
 }
 
-#include "gpu_native.h"     /* (Metal, Direct3D 11: src/sokol_impl_metal.m, src/sokol_impl_d3d11.c) */
 #if defined(GPU_NATIVE)
 #define SokolGl_Renderer GpuNative_Renderer
 #define SWAP_FORMAT GpuNative_SwapFormat()
