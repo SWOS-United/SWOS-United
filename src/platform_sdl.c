@@ -1150,7 +1150,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     /* The build goes in the title bar as well as on the main menu: a windowed
      * screenshot then carries it even when the shot crops to the game area. */
     static char s_title[96];
-    snprintf(s_title, sizeof s_title, PROJECT_NAME " %s (%s)", Build_Id(), Build_Platform());
+    snprintf(s_title, sizeof s_title, PROJECT_NAME " %s %s (%s)", Build_Product(), Build_Id(), Build_Platform());
 
     /* [video] resolution is the picture's SHAPE (VIDEO OPTIONS' PICTURE SHAPE: 21:9 is written
      * 2560x1080), never the window's size: the window is the picture times a whole number, so

@@ -386,7 +386,8 @@ static void wfield_ptr(MWriter *w, const char *j, int jl, const char *path,
     }
 }
 
-/* SWOS 2020 menus carry their text inline -- `"literal": "EXIT"` -- where ours
+/* (A literal "$VERSION" is the product's version, not a text of the file's.)
+ * SWOS 2020 menus carry their text inline -- `"literal": "EXIT"` -- where ours
  * name a compiled string symbol. Emit a pointer to a permanent heap copy; returns
  * 0 (nothing written) when the command has no literal. Only JSON-only menus have
  * literals, and MenuJson_Load builds each of those exactly once. */
@@ -406,6 +407,12 @@ static int wfield_literal(MWriter *w, const char *j, int jl)
     wptr(w, bake_token(MENU_BAKED_LITERAL, text));
     free(text);
 #else
+    if (!strcmp(text, "$VERSION")) {    /* (the product's version: "V0.9 BETA", build_info.c) */
+        extern const char *Build_ProductText(void);
+        free(text);
+        wptr(w, (void *)Build_ProductText());
+        return 1;
+    }
     wptr(w, text);
 #endif
     return 1;

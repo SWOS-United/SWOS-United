@@ -89,9 +89,30 @@ const char *Build_Platform(void)
 #define SWOS_BUILD_RULES ""
 #endif
 
+const char *Build_Product(void)
+{
+    return PROJECT_VERSION_STAGE[0] ? PROJECT_VERSION " " PROJECT_VERSION_STAGE : PROJECT_VERSION;
+}
+
+const char *Build_ProductText(void)
+{
+    static char text[32];
+    if (!text[0]) {
+        snprintf(text, sizeof text, "V%s", Build_Product());
+        for (char *p = text; *p; p++)
+            if (*p >= 'a' && *p <= 'z')
+                *p = (char)(*p - 'a' + 'A');
+    }
+    return text;
+}
+
 const char *Build_Version(void)
 {
-    return PROJECT_NAME " " SWOS_BUILD_ID " (" SWOS_BUILD_DATE ", " SWOS_PLATFORM SWOS_BUILD_RULES ")";
+    static char line[160];
+    if (!line[0])
+        snprintf(line, sizeof line, PROJECT_NAME " %s " SWOS_BUILD_ID " (" SWOS_BUILD_DATE ", " SWOS_PLATFORM SWOS_BUILD_RULES ")",
+                 Build_Product());
+    return line;
 }
 
 /* ---- the on-screen form ---------------------------------------------------

@@ -358,7 +358,7 @@
         {
           "op": "text",
           "flags": "0x7",
-          "literal": "BETA"
+          "literal": "$VERSION"
         }
       ],
       "name": "beta"

@@ -207,7 +207,8 @@ LOGO_INK = (129, 66)
 # it, the Amiga's look): there is room under the ticker (the picture's 272 rows, the menu's at 36).
 MENU_DOWN = 10
 MENU_TOP = 36               # (the menu's 0 on the picture: menu_load_json.c's +36)
-# A small BETA under the logo while SWOS United is in test (False: none).
+# The version under the logo, small: "V0.9 BETA", a release's "V0.9" -- the game writes it where
+# the file says $VERSION (include/project_identity.h PROJECT_VERSION; False: none).
 BETA = True
 BETA_GAP = 2                # (rows between the logo and it)
 SMALL_FONT_H = 6            # (the menus' small font's height)
@@ -471,7 +472,7 @@ def build_main(doc):
         beta["coords"] = {"x": logo["coords"]["x"], "y": logo["coords"]["y"] + LOGO_INK[1] + BETA_GAP,
                           "w": LOGO_INK[0], "h": SMALL_FONT_H}
         beta["commands"] = [{"op": "colors", "frame_color": 0, "background_color": 0},
-                            {"op": "text", "flags": "0x7", "literal": "BETA"}]   # (the small font, grey as the build line, centred)
+                            {"op": "text", "flags": "0x7", "literal": "$VERSION"}]   # (the small font, grey as the build line, centred)
 
     for it, _o in ordered:          # (all of it lower, but the logo and BETA: placed above)
         if it is not logo and it is not beta and "coords" in it:
