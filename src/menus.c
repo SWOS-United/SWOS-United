@@ -2420,7 +2420,7 @@ void ChangeWorld(MenuEntry *entry)
     extern uint16_t _worldOption;
     extern PlatformInitOptions *g_arcadeOpts;
     extern const char *g_arcadeIniPath;
-    int32_t want = WORLD_9697;
+    int32_t want = WORLD_9697, asked = 0;
     for (int32_t i = 1; i < WORLD_COUNT; i++) {     /* the next installed world, 96/97 after the last */
         const int32_t w = (_worldOption + i) % WORLD_COUNT;
         /* (one whose mod is there but off counts: WorldFetch_Ready turns it on) */
@@ -2431,8 +2431,10 @@ void ChangeWorld(MenuEntry *entry)
     }
 #ifndef SWOS_WASM_BUILD
     /* (none but 96/97: World 2026-27 offered as a download, src/world_fetch.c) */
-    if (want == WORLD_9697 && _worldOption == WORLD_9697 && WorldFetch_Ready(WORLD_2627))
+    if (want == WORLD_9697 && _worldOption == WORLD_9697 && WorldFetch_Ready(WORLD_2627)) {
         want = WORLD_2627;
+        asked = 1;
+    }
 #endif
     if (want == WORLD_9697 && _worldOption == WORLD_9697) {   /* (none but 96/97) */
 #ifdef SWOS_WASM_BUILD
@@ -2451,7 +2453,10 @@ void ChangeWorld(MenuEntry *entry)
         if (g_arcadeIniPath)
             Settings_Save(g_arcadeOpts, g_arcadeIniPath);
     }
-    CallDrawMenuItem(entry);
+    if (asked)
+        DrawMenu();             /* (the download's dialog was up: the menu whole, not the entry over the dialog's last picture) */
+    else
+        CallDrawMenuItem(entry);
     {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting --
          *  unless it is set back to the world that runs; saves stay in the world they were made in) */
         extern void Options_RestartFor(const char *key, const char *running, const char *now);
