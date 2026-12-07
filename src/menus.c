@@ -45,6 +45,7 @@
 #ifdef SWOS_SDL_BUILD
 #include <SDL.h>              /* OPTIONS -> WORLD: its messages */
 #include "project_identity.h"
+#include "world_fetch.h"
 #include "swos_io.h"            /* swos_data_path */
 #endif
 #include "frontend.h"
@@ -2422,33 +2423,25 @@ void ChangeWorld(MenuEntry *entry)
     int32_t want = WORLD_9697;
     for (int32_t i = 1; i < WORLD_COUNT; i++) {     /* the next installed world, 96/97 after the last */
         const int32_t w = (_worldOption + i) % WORLD_COUNT;
-        if (World_Installed(w)) {
+        /* (one whose mod is there but off counts: WorldFetch_Ready turns it on) */
+        if (WorldFetch_State(w) != WORLD_FETCH_MISSING && WorldFetch_Ready(w)) {
             want = w;
             break;
         }
     }
-    if (want == WORLD_9697 && _worldOption == WORLD_9697) {   /* (none but 96/97) */
-        extern int32_t AssetsCheck_FindSetup(char *out, uint32_t cap);
-        extern int32_t AssetsCheck_LaunchSetup(void);
-        char setup[1024];
-        const char *buttons[2];
-        int32_t n = 0, iSetup = -1;
-        if (AssetsCheck_FindSetup(setup, (uint32_t)sizeof setup)) { iSetup = n; buttons[n++] = "LAUNCH SETUP"; }
-        buttons[n++] = "OK";
-        if (MenuDialog_Show("Worlds",
-#ifdef SWOS_WASM_BUILD
-                /* (the page's data is built in: nothing installs a world here -- GitHub issue 20) */
-                "The browser version plays SWOS 96/97 only.|World 2026-27 and Europe 1984-85 are "
-                "installed by " PROJECT_SETUP_NAME " for the downloaded game: Windows, Mac, Linux, "
-                "Android and iPhone.", buttons, n, 0) == iSetup &&
-#else
-                "No other world is installed.|Open " PROJECT_SETUP_NAME ": its Worlds row has the links to "
-                "download World 2026-27 and Europe 1984-85, then click Install. On a phone: do that "
-                "on your computer, then copy the assets folder over again.", buttons, n, 0) == iSetup &&
+#ifndef SWOS_WASM_BUILD
+    /* (none but 96/97: World 2026-27 offered as a download, src/world_fetch.c) */
+    if (want == WORLD_9697 && _worldOption == WORLD_9697 && WorldFetch_Ready(WORLD_2627))
+        want = WORLD_2627;
 #endif
-            iSetup >= 0)
-            AssetsCheck_LaunchSetup();
-        return;
+    if (want == WORLD_9697 && _worldOption == WORLD_9697) {   /* (none but 96/97) */
+#ifdef SWOS_WASM_BUILD
+        /* (the page's data is built in: nothing installs a world here -- GitHub issue 20) */
+        static const char *const buttons[] = { "OK" };
+        MenuDialog_Show("Worlds", "The browser version plays SWOS 96/97 only.|World 2026-27 and Europe 1984-85 "
+                        "are for the downloaded game: Windows, Mac, Linux, Android and iPhone.", buttons, 1, 0);
+#endif
+        return;                         /* (elsewhere said, or cancelled, by WorldFetch_Ready) */
     }
     _worldOption = (uint16_t)want;
     if (entry == &_menuEntries[17] && Menu_IsMainMenu())

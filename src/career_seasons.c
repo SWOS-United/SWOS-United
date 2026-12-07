@@ -37,6 +37,7 @@ char _seasonStartText[24] = "1996/97";
 #include "mjson.h"
 #include "mods.h"
 #include "world.h"
+#include "world_fetch.h"
 #include "platform_sdl.h"
 #include "swos_settings.h"
 #include "menu_dialog.h"
@@ -257,24 +258,11 @@ void CareerSeasons_Classic(void)
         CareerMenu();
 }
 
-/* World 2026-27 installed (its mod, by OpenSWOS Setup): 1; else said -- with a way to the setup --
- * and 0. (WORLD 26/27 CAREER, PRESET COMPETITION's WORLD 26/27: src/preset_worlds.c.) */
+/* World 2026-27 ready to play: 1; else said -- with the download, or a way to the setup -- and 0. (WORLD 26/27 CAREER, PRESET COMPETITION's WORLD 26/27: src/preset_worlds.c.) */
 int32_t CareerSeasons_World2627Installed(void)
 {
-    char path[1024];
-    FILE *f = World_Current() == WORLD_2627 ? NULL
-              : fopen(swos_data_path("data_json/worlds/2627/WORLD.ini", path, (uint32_t)sizeof path), "rb");
-    if (World_Current() != WORLD_2627 && !f) {
-        static const char *const buttons[] = { "LAUNCH SETUP", "OK" };
-        if (MenuDialog_Show("World 2026-27 is not installed",
-                            "Its data is not installed. Download the World 2026-27 package, then add it in "
-                            PROJECT_SETUP_NAME " and click Install.", buttons, 2, 1) == 0)
-            AssetsCheck_LaunchSetup();
-        return 0;
-    }
-    if (f)
-        fclose(f);
-    return 1;
+    /* (its mod only off: turned on; not there: DOWNLOAD NOW -- src/world_fetch.c) */
+    return World_Current() == WORLD_2627 || WorldFetch_Ready(WORLD_2627);
 }
 
 /* WORLD 26/27 CAREER: World 2026-27 -- installed, else said. */

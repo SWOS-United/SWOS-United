@@ -75,10 +75,61 @@ static void to_menu_font(char *dst, size_t cap, const char *src)
 
 static void reader_layout(void);
 
+/* MenuDialog_Progress's: the work's step, what it last said, how it ended. (`on` 0: not it.) */
+enum { kBarX = 60, kBarW = 200, kBarH = 9, kBarY = 110, kBarTrack = 9, kBarFill = 14 };
+static struct {
+    int32_t  on, result, percent, shown;
+    int32_t (*step)(void *user, int32_t *percent, char *line, uint32_t cap);
+    void    *user;
+    char     line[64];
+} P;
+
+/* The bar: the dialog's second and third buttons, without text -- the track, and over it what is
+ * done so far. */
+static void progress_bar(void)
+{
+    const int32_t pct = P.percent < 0 ? 0 : P.percent > 100 ? 100 : P.percent;
+    const int32_t w = (kBarW - 2) * pct / 100;
+    if (pct == P.shown)
+        return;
+    P.shown = pct;
+    ModApi_SetMenuEntryRect(D_BUTTON0 + 1, kBarX, kBarY, kBarW, kBarH);
+    ModApi_MenuRedraw(D_BUTTON0 + 1);
+    ModApi_MenuVisible(D_BUTTON0 + 2, w > 0);
+    if (w > 0) {
+        ModApi_SetMenuEntryRect(D_BUTTON0 + 2, kBarX + 1, kBarY + 1, w, kBarH - 2);
+        ModApi_MenuRedraw(D_BUTTON0 + 2);
+    }
+}
+
+static void progress_init(void)
+{
+    ModApi_MenuText(D_HEADER, D.title);
+    ModApi_MenuVisible(D_BUTTON0, 1);
+    ModApi_MenuText(D_BUTTON0, "CANCEL");
+    ModApi_SetMenuEntryRect(D_BUTTON0, -1, kButtonBottom, -1, -1);
+    ModApi_MenuNav(D_BUTTON0, -1, -1);
+    for (int32_t i = 1; i <= 2; i++) {      /* (the bar: no text, never the cursor's) */
+        ModApi_MenuVisible(D_BUTTON0 + i, i == 1);
+        ModApi_MenuText(D_BUTTON0 + i, "");
+        ModApi_MenuNav(D_BUTTON0 + i, -1, -1);
+        ModApi_MenuDisabled(D_BUTTON0 + i, 1);
+        ModApi_MenuColour(D_BUTTON0 + i, i == 1 ? kBarTrack : kBarFill);
+    }
+    ModApi_MenuVisible(D_BUTTON0 + 3, 0);
+    ModApi_MenuSelect(D_BUTTON0);
+    P.shown = -1;
+    progress_bar();
+}
+
 static void openswosDialog_OnInit(void)
 {
     if (R.on) {
         reader_layout();
+        return;
+    }
+    if (P.on) {
+        progress_init();
         return;
     }
     ModApi_MenuText(D_HEADER, D.title);
@@ -106,6 +157,17 @@ static void openswosDialog_OnDraw(void)
     const MenuEntry *header = CalcMenuEntryAddress(D_HEADER);
     const int32_t cx = header->x + header->dwWidth / 2;
     int32_t y = header->y + kTextY;
+    if (P.on) {                         /* the work a step on; the bar, and under it what it says */
+        char said[sizeof P.line];
+        const int32_t r = P.step(P.user, &P.percent, P.line, (uint32_t)sizeof P.line);
+        progress_bar();
+        to_menu_font(said, sizeof said, P.line);
+        DrawMenuTextCentered((uint16_t)cx, (uint16_t)(kBarY + kBarH + 6), 2, (uint8_t *)said, (uint8_t *)_charTables[0]);
+        if (r) {                        /* (done or failed: the dialog goes) */
+            P.result = r > 0 ? 1 : -1;
+            SetExitMenuFlag();
+        }
+    }
     const char *p = D.text;
     char line[128];
     while (*p) {
@@ -148,6 +210,8 @@ static void chose(int32_t i)
         reader_turn(i == 0 ? -1 : 1);
         return;
     }
+    if (P.on && i != 0)                 /* (the bar's two: no buttons) */
+        return;
     D.chosen = i;
     SetExitMenuFlag();
 }
@@ -421,6 +485,34 @@ void MenuDialog_ShowText(const char *title, const char *text)
     }
     free(R.text);
     R.text = NULL;
+}
+
+/* ---- MenuDialog_Progress: work that takes a while, with a bar ----------------------------- */
+
+int32_t MenuDialog_Progress(const char *title, const char *text,
+                            int32_t (*step)(void *user, int32_t *percent, char *line, uint32_t cap), void *user)
+{
+    uint8_t *menu;
+    MenuJson_RegisterSymbols(k_handlers, (int)(sizeof k_handlers / sizeof k_handlers[0]));
+    to_menu_font(D.title, sizeof D.title, title ? title : "");
+    to_menu_font(D.text, sizeof D.text, text ? text : "");
+    D.count = 1;
+    D.def = 0;
+    D.chosen = -1;
+    memset(&P, 0, sizeof P);
+    P.on = 1;
+    P.step = step;
+    P.user = user;
+    menu = MenuJson_Load(DIALOG_MENU);
+    if (!menu) {
+        fprintf(stderr, "[dialog] cannot show %s: \"%s\"\n", DIALOG_MENU, D.title);
+        P.on = 0;
+        return -1;
+    }
+    ShowMenu(menu);
+    P.on = 0;
+    fprintf(stderr, "[dialog] %s: %s\n", D.title, P.result > 0 ? "done" : P.result < 0 ? "failed" : "cancelled");
+    return P.result;
 }
 
 #endif /* SWOS_SDL_BUILD */
