@@ -346,8 +346,21 @@ MainKeysCheck(uint16_t key)
         return;
     }
 
-    /* 0x87 — cycle player indicator position */
+    /* 0x87 (F8) — the PC game's: the commentary off / on, where the match has commentary
+     * (swos.asm MainKeysCheck, g_muteCommentary); the Amiga's otherwise: cycle player
+     * indicator position */
     if (key == 0x87) {
+#ifdef SWOS_SDL_BUILD
+        {
+            extern int32_t DosSound_ToggleCommentary(void);
+            extern void Platform_ShowNote(const char *text);
+            const int32_t on = DosSound_ToggleCommentary();
+            if (on >= 0) {
+                Platform_ShowNote(on ? "Commentary on" : "Commentary off");
+                return;
+            }
+        }
+#endif
         _currentPlayerIndicatorPosition += 1;
         if (_currentPlayerIndicatorPosition == 5)
             _currentPlayerIndicatorPosition = 0;

@@ -989,6 +989,19 @@ void DosSound_SetCommentaryDir(const char *dir)
     snprintf(s_customDir, sizeof s_customDir, "%s", dir ? dir : "");
 }
 
+/* The PC game's F8 in a match: the commentary off, or on again, until the match ends. 1 on now,
+ * 0 off now; -1 when this match has no commentary to turn (the key is the Amiga's then). */
+int32_t DosSound_ToggleCommentary(void)
+{
+    if (!s_live || s_training || !commentary_wanted())
+        return -1;
+    s_muteCommentary = !s_muteCommentary;
+    if (s_muteCommentary)
+        AudioSDL_PcmStop(VOICE_COMMENT);        /* (the line being spoken ends with it) */
+    fprintf(stderr, "[sound] F8: the commentary %s\n", s_muteCommentary ? "off" : "on");
+    return !s_muteCommentary;
+}
+
 void DosSound_SetCommentary(int32_t on)
 {
     s_commentary = on < 0 || on > 2 ? 2 : on;
