@@ -1539,7 +1539,8 @@ static void tactics_change(int32_t dir)
 
 /* START-UP: [general] no_load_pause (SWOS 2020's --no-load-pause). SKIP INTRO had a row here until
  * 2026-12-07: the intro is POWERED BY and the title, too short for a setting on the page. The
- * setting itself stays, [general] skip_intro and --no-intro. Its --no-image-reels (INTRO PICTURES
+ * setting went with it ([general] skip_intro is read past): the intro always plays, and --no-intro
+ * skips it for one run. Its --no-image-reels (INTRO PICTURES
  * until 2026-12-07) is gone: no pictures a setting could leave out. */
 
 static void loadpause_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->no_load_pause ? "OFF" : "ON"); }

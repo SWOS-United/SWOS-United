@@ -315,7 +315,7 @@ static void print_usage(const char *argv0)
         "  --no-intro, --no-image-reels, --no-load-pause, --auto-centering=0|1,\n"
         "  --show-fps=0|1, --mouse-cursor=0|1|2, --improved-cpu-tactics=0|1\n"
         "                            SWOS 2020's flags, as its launcher passed them: [general]\n"
-        "                            skip_intro, no_load_pause; [video]\n"
+        "                            no_load_pause (--no-intro: this run only); [video]\n"
         "                            auto_centering, show_fps; [input] mouse_cursor;\n"
         "                            [gameplay] cpu_tactics (docs/SETTINGS.md).\n"
         "  --input-selftest          Check the redefined keys and the press latch\n"

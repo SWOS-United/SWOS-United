@@ -153,8 +153,8 @@ static int handler_launcher(PlatformInitOptions *opts, const char *section, cons
 {
     int b;
     if (eqi(section, "general")) {
-        if (eqi(name, "skip_intro") && parse_bool(value, &b))
-            opts->skip_intro = b;
+        if (eqi(name, "skip_intro"))
+            ;       /* (a setting until 2026-12-07: the intro always plays; --no-intro is one run's) */
         else if (eqi(name, "skip_image_reels"))
             ;                           /* (an older file's: the intro has no such pictures any more) */
         else if (eqi(name, "no_load_pause") && parse_bool(value, &b))
@@ -1207,10 +1207,6 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         (opts->tweaks & TWEAK_FIVE_SUBSTITUTES) ? "true" : "false" };
 #endif
     /* ---- launcher options (agent A) ---- */
-    SETTING(n) = (IniEntry){ "general", "skip_intro",
-        "; skip_intro: true | false -- straight to the menus, no intro (SWOS 2020's --no-intro;\n"
-        "; GAMEPLAY OPTIONS' SKIP INTRO).",
-        opts->skip_intro ? "true" : "false" };
     SETTING(n) = (IniEntry){ "general", "no_load_pause",
         "; no_load_pause: true | false -- the stadium screen before a match goes at once instead of\n"
         "; after its 3 seconds (SWOS 2020's --no-load-pause). Off line only.",
@@ -1953,7 +1949,6 @@ int Settings_ChangeSelfTest(void)
 int Settings_LauncherSelfTest(void)
 {
     static const struct { const char *section, *key, *values[3]; } k[] = {
-        { "general",  "skip_intro",       { "true", "false" } },
         { "general",  "no_load_pause",    { "true", "false" } },
         { "video",    "auto_centering",   { "true", "false" } },
         { "video",    "show_fps",         { "true", "false" } },

@@ -311,7 +311,7 @@ Taken at once: SMOOTH SCROLLING, SCALING and OUTPUT (each read at every frame or
 Only at a start: VSYNC (the pacing is set up by it), WIDESCREEN (the picture's width), RENDERER,
 GAME GRAPHICS (the artwork). AUTO SAVE REPLAYS is taken at once too. PC TITLE MUSIC is
 about the start itself: the next start's, no restart asked for. (SKIP INTRO had a row on GENERAL
-until 2026-12-07; the intro is too short for one. `[general] skip_intro` and `--no-intro` stay.) A change "from the next start"
+until 2026-12-07; the intro is too short for a setting, so it always plays. `[general] skip_intro` is read past; `--no-intro` skips it for one run.) A change "from the next start"
 (the note says FROM THE NEXT START) -- here, OPTIONS' LANGUAGE and WORLD, a mod in MODS -- is
 remembered: leaving that screen by its EXIT then asks RESTART NOW / LATER, the same question
 everywhere, and RESTART NOW starts the game again at once
@@ -332,7 +332,6 @@ nothing is asked.
 | Background image | `[mod.backgrounds] image = auto \| random \| off \| <file>` | the Menu backgrounds mod's page | `auto` the mod's own first picture, `random` one of every picture it lists, once a start. The launcher's "PC DOS" and "Amiga" were SWOS 2020's bg-images, not shipped: put them in `backgrounds/` |
 | Stronger goalkeeper AI | `[tweaks] stronger_goalkeeper_ai` | GAMEPLAY: STRONGER KEEPERS | off line only; built with `PROJECT_TWEAK_STRONGER_GK` (project_identity.h) even when `PROJECT_TWEAKS` is 0 |
 | Improved CPU tactics | `[gameplay] cpu_tactics = normal \| expert` | GAMEPLAY: CPU TACTICS | off line only (below) |
-| Skip intro | `[general] skip_intro` | not in the menus (SWOS.ini, `--no-intro`) | from the next start |
 | No pause while loading | `[general] no_load_pause` | GENERAL: PRE-MATCH PAUSE | the stadium screen's 3 seconds before a match left out; off line only |
 | Game style, VSync, window mode, monitor, menu cursor | as before | VIDEO / GAMEPLAY / APPEARANCE (menu cursor) | (they were there already) |
 | PC DOS screen / Amiga screen | none of its own | GAMEPLAY: GAME STYLE | the 320 x 200 view is part of the PC DOS style (below) |

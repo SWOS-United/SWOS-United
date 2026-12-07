@@ -1618,7 +1618,7 @@ upscaled clips"), all `on` by default.
 
 **Never played** (`ModApi_CutsceneBlocked`): under the career autopilot (the golden careers), a rig
 (`--replay-test`, `--srp-resim`, `--career-golden`), online, in a match, with no sound, with the
-intro skipped (the PC game's `skipIntro`: `SWOS_SKIP_INTRO`, `[general] skip_intro`), or with no
+intro skipped (the PC game's `skipIntro`: `SWOS_SKIP_INTRO`, `--no-intro`), or with no
 window. The counters still count (the PC game counts before it looks at `skipIntro`). Each moment
 logs one line: `[dosvideos] <clip>: <why> (...)`, `... -- not played (<rule>)`, or the count.
 
