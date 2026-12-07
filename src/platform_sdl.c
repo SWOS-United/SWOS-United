@@ -433,8 +433,8 @@ static int           s_vsync_enabled;
  * starts past its deadline runs in full and only isn't shown, so the match keeps its
  * rate, never two in a row. Nothing here touches the simulation.
  * On by itself where vsync is on and the game paces faster than the monitor refreshes (DOS
- * gameplay's 70 on a 60 Hz screen: frame_skip_on): every present waits for a refresh there, so
- * the same 14% -- and each frame shown a refresh late, behind the one before it. */
+ * gameplay's 70 on a 60 Hz screen: frame_skip_on) with a presenter whose present waits for a
+ * refresh (OpenGL, Metal, SDL's renderer): the same 14% there. Direct3D 11's does not wait. */
 static int           s_frame_skip;       /* SWOS_FRAME_SKIP */
 static int           s_frame_skip_now;   /* this frame is not shown */
 static int           s_frames_skipped;   /* for SWOS_PRESENT_STATS */
@@ -508,8 +508,13 @@ static int Platform_ActivePacingFps(void)
  * rate change the pace. */
 static int frame_skip_on(void)
 {
+    int waits = s_vsync_enabled;        /* (the present waits for a refresh) */
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_gpu)
+        waits = 0;                      /* (Direct3D 11's never does: src/sokol_impl_d3d11.c's head) */
+#endif
     return s_frame_skip ||
-           (s_vsync_enabled && s_display_hz > 0 && Platform_ActivePacingFps() > s_display_hz);
+           (waits && s_display_hz > 0 && Platform_ActivePacingFps() > s_display_hz);
 }
 
 /* Run the Amiga Level-3 VBlank ISR body, throttled to ~50 Hz max and
@@ -3700,6 +3705,26 @@ static void latency_input_read(void)
 #endif
 }
 
+/* Vsync, and the game paces at the screen's own rate: was this frame paced by the screen? The
+ * other presenters' present waited for the refresh already. Direct3D 11's does not (its frames are
+ * handed over without a queue, src/sokol_impl_d3d11.c's head): the wait for the refresh comes
+ * here, after the frame was handed over and before the controls are read for the next. 0 where
+ * the screen cannot be waited for, or the wait came back in under half a frame (a screen that is
+ * off): the timer paces the frame then. */
+static int paced_by_screen(void)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_gpu) {
+        const Uint64 prev = s_next_frame_perf;
+        if (!GpuNative_WaitFrame())
+            return 0;
+        return !prev || (SDL_GetPerformanceCounter() - prev) * 2 >=
+                        (Uint64)s_perf_freq / (Uint64)Platform_ActivePacingFps();
+    }
+#endif
+    return 1;
+}
+
 int Platform_Present(void)
 {
     /* Stamp first so the async timer callback sees a recent main-thread
@@ -3810,7 +3835,7 @@ int Platform_Present(void)
      * The deadline is kept fresh so a later mode change (a DOS-gameplay
      * toggle, a replay at another rate) does not resume against a stale one. */
     if (s_vsync_enabled && s_display_hz > 0 &&
-        s_display_hz == Platform_ActivePacingFps()) {
+        s_display_hz == Platform_ActivePacingFps() && paced_by_screen()) {
         s_next_frame_perf = SDL_GetPerformanceCounter();
         pump_events_any_thread();       /* (after the present's own wait: see below) */
         latency_input_read();
