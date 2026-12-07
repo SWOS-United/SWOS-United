@@ -909,8 +909,8 @@ All in the loader and `UnpackMenu`. None occurs in the 47 compiled menus, and
     or resolution) and FILL (MORE PITCH / STRETCH: widescreen=true / stretch; from the next start, as
     is ORIGINAL to a shape and back), SMOOTH SCROLLING, SCALING, PIXEL FILTER, MONITOR, RENDERER
     (from the next start, said in the note), AUTO CENTERING, SHOW FPS.
-  - AUDIO OPTIONS: the four volumes (`AudioSDL_SetKindVolumes`, 10% a step), MENU MUSIC amiga/pc/off
-    (OPTIONS' on/off row and the music's style in one), PC MENU MUSIC midi/mp3, TITLE MUSIC
+  - AUDIO OPTIONS: the four volumes (`AudioSDL_SetKindVolumes`, 10% a step), MENU MUSIC
+    united/amiga/pc midi/off (OPTIONS' on/off row, the music's style and the PC's midi/mp3 in one, only what is there), TITLE MUSIC
     united/amiga/pc midi/pc cd/off (the intro's, only what is there), MATCH SOUNDS amiga/pc, COMMENTARY off/on/auto (all now),
     AMIGA SOUND OUTPUT mono/mixed/stereo (at once).
   - GAMEPLAY OPTIONS (how a match plays): GAME STYLE (`GameplayStyle_Set`), BALL CONTEST, STRONGER

@@ -1051,48 +1051,65 @@ static void sound_change(int32_t dir)
     save();
 }
 
-/* MENU MUSIC: AMIGA, PC or OFF -- the menus' music and its style in one row (they were two, MENU
- * MUSIC on/off and MUSIC Amiga/PC: Redhair). OFF keeps the style it had (the intro's title music
- * without united_title.mp3 goes by it); without the Amiga's sound, PC and OFF only. */
+/* MENU MUSIC: UNITED, AMIGA, PC MIDI or OFF -- the menus' music in one row, in TITLE MUSIC's words
+ * (they were two rows, MENU MUSIC amiga/pc/off and PC MENU MUSIC midi/mp3, and three before that:
+ * Redhair). UNITED is SWOS United's menu track (src/audio.c menu_mp3_start: united_menu.mp3, a
+ * music mod's or the player's own menu.mp3), PC MIDI the PC game's menu.xmi on the emulated card.
+ * In SWOS.ini still [audio] music and menu_music: pc + mp3, amiga, pc + midi. Only what is there is
+ * offered. OFF keeps what it had. */
+enum { MENUMUSIC_UNITED, MENUMUSIC_AMIGA, MENUMUSIC_MIDI, MENUMUSIC_OFF, MENUMUSIC_COUNT };
+static int32_t data_there(const char *rel)
+{
+    char path[1024];
+    FILE *f = fopen(swos_data_path(rel, path, (uint32_t)sizeof path), "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+static int32_t menumusic_now(void)
+{
+    return !_menuMusic ? MENUMUSIC_OFF : !DosMusic_Style() ? MENUMUSIC_AMIGA :
+           DosMusic_MenuRecording() ? MENUMUSIC_UNITED : MENUMUSIC_MIDI;
+}
+static int32_t menumusic_there(int32_t which)
+{
+    extern int32_t MusicStream_Exists(const char *name);
+    switch (which) {
+    case MENUMUSIC_UNITED: return MusicStream_Exists("united_menu") || MusicStream_Exists("menu");
+    case MENUMUSIC_AMIGA:  return !_gNoAmigaSound;
+    case MENUMUSIC_MIDI:   return data_there("sound_dos/menu.xmi") && data_there("sound_dos/sample.ad");
+    default:               return 1;
+    }
+}
 static void music_show(char *o, int32_t c)
 {
-    snprintf(o, (size_t)c, "%s", !_menuMusic ? "OFF" : DosMusic_Style() ? "PC" : "AMIGA");
+    static const char *const k_names[MENUMUSIC_COUNT] = { "UNITED", "AMIGA", "PC MIDI", "OFF" };
+    snprintf(o, (size_t)c, "%s", k_names[menumusic_now()]);
 }
 static void music_change(int32_t dir)
 {
     extern void ChangeMenuMusic(MenuEntry *entry);      /* OPTIONS' row: the music, and [options] */
-    /* the order: AMIGA, PC, OFF (left: back) */
-    const int32_t now = !_menuMusic ? 2 : DosMusic_Style() ? 1 : 0;
-    int32_t next = (now + (dir < 0 ? 2 : 1)) % 3;
-    if (next == 0 && _gNoAmigaSound)
-        next = dir < 0 ? 2 : 1;
-    if (next == 2) {                                    /* off */
+    int32_t next = menumusic_now();
+    for (int32_t i = 0; i < MENUMUSIC_COUNT; i++) {
+        next = (next + (dir < 0 ? MENUMUSIC_COUNT - 1 : 1)) % MENUMUSIC_COUNT;
+        if (menumusic_there(next))
+            break;
+    }
+    if (next == MENUMUSIC_OFF) {
         if (_menuMusic)
             ChangeMenuMusic(entry_at(Page_note));
         return;
     }
-    if (DosMusic_Style() != (next == 1)) {
-        DosMusic_SetStyle(next == 1);
-        O()->music_style = DosMusic_Style();
-        save();
-    }
-    if (!_menuMusic)
-        ChangeMenuMusic(entry_at(Page_note));          /* on, in the style just set */
-    else
-        music_restart();
-}
-
-static void pcmusic_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", DosMusic_MenuRecording() ? "MP3" : "MIDI"); }
-static void pcmusic_change(int32_t dir)
-{
-    (void)dir;
-    DosMusic_SetMenuRecording(!DosMusic_MenuRecording());
+    DosMusic_SetStyle(next != MENUMUSIC_AMIGA);
+    if (next != MENUMUSIC_AMIGA)
+        DosMusic_SetMenuRecording(next == MENUMUSIC_UNITED);
+    O()->music_style = DosMusic_Style();
     O()->menu_recording = DosMusic_MenuRecording();
-    if (DosMusic_Style())
-        music_restart();
-    else
-        note("WITH MUSIC: PC");
     save();
+    if (!_menuMusic)
+        ChangeMenuMusic(entry_at(Page_note));          /* on, with what was just set */
+    else
+        music_restart();
 }
 
 /* TITLE MUSIC: the intro's music, its own row (it hung on MUSIC: PC and PC TITLE MUSIC; the Amiga's
@@ -1168,7 +1185,6 @@ static const Row k_audioRows[] = {
     { "COMMENTARY VOLUME",      volt_show,       volt_change },
     { "BALL AND WHISTLE",       vole_show,       vole_change },
     { "MENU MUSIC",             music_show,      music_change },
-    { "PC MENU MUSIC",          pcmusic_show,    pcmusic_change },
     { "TITLE MUSIC",            title_show,      title_change },
     { "MATCH SOUNDS",           sound_show,      sound_change },
     { "COMMENTARY",             commentary_show, commentary_change },
