@@ -1432,17 +1432,19 @@ unsigned InputSDL_OskPad(void)
             stick_directions_cut(dev_cfg(d), ax, ay, &up, &down, &left, &right);
             mine |= (up ? 1u : 0) | (down ? 2u : 0) | (left ? 4u : 0) | (right ? 8u : 0);
         }
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 12000)
+            mine |= 2048;               /* (the left trigger: SHIFT while it is held) */
         held |= mine;
     }
     return held;
 }
 
-/* F13..F23 as the pad's up, down, left, right, A, B, X, Y, START, white, black -- only with SWOS_OSK
- * set: a key script works the keyboard where there is no pad. */
+/* F13..F24 as the pad's up, down, left, right, A, B, X, Y, START, white, black, left trigger -- only
+ * with SWOS_OSK set: a key script works the keyboard where there is no pad. */
 static void osk_test_key(SDL_Keycode k, int down)
 {
     static int s_env = -1;
-    if (k < SDLK_F13 || k > SDLK_F23)
+    if (k < SDLK_F13 || k > SDLK_F24)
         return;
     if (s_env < 0) {
         const char *e = getenv("SWOS_OSK");

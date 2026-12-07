@@ -8,9 +8,10 @@
  *
  *      d-pad / stick   the key chosen          A       press it
  *      X               backspace               Y       space
- *      white / black   the cursor left, right  START   done        B   cancel
+ *      left trigger    SHIFT while it is held  START   done        B   cancel
+ *      white / black   the cursor left, right
  *
- * SHIFT is for the next character, CAPS stays. The keys are a US keyboard's, and each shows what it
+ * The SHIFT key is for the next character, CAPS stays. The keys are a US keyboard's, and each shows what it
  * types now, in the field's own typeface (field_font.h: the Commodore 64's, small letters too): the
  * small letters, with SHIFT or CAPS the capitals, with SHIFT the symbols over the digits. A field
  * that takes capitals only (a team's name) shows capitals. TAB, CTRL, ALT and ALTGR do nothing and
@@ -22,7 +23,7 @@
  * ends the field as it always did.
  *
  * Elsewhere it is off; SWOS_OSK=1 in the environment brings it up for a pad on a desktop, and
- * takes F13..F23 as the pad's buttons (a test's key script: input_sdl.c).
+ * takes F13..F24 as the pad's buttons (a test's key script: input_sdl.c).
  */
 #include "swos_types.h"
 
@@ -42,6 +43,7 @@ typedef struct { uint16_t x, y, w, h; char plain, shifted; uint8_t what; } OskKe
 
 extern volatile uintptr_t _frontbufferBasePtr;
 extern int _menu_draw_x_offset;
+extern uint16_t _kColorTableShine[8];   /* the menu cursor's colours */
 extern uint8_t _smallCharsTable[];     /* (a CharTable: as everywhere it is drawn with) */
 
 extern unsigned InputSDL_OskPad(void);
@@ -60,8 +62,10 @@ static uint8_t *s_under;                        /* what the panel covers */
 static int      s_key, s_row;                   /* the key chosen, and the row it was reached in */
 static int      s_colX;                         /* where up and down look for a key: the last one chosen sideways */
 static int      s_shift, s_caps;
+static int      s_shiftHeld;                    /* the left trigger is held: SHIFT as long as it is */
 static int      s_capitals;                     /* the field takes no small letters: the keys show capitals */
 static unsigned s_was, s_dirHeld;
+static unsigned s_frames;                       /* frames it has been up: the chosen key's frame flashes by them */
 static Uint32   s_dirAt, s_delAt;
 
 static int wanted(void)
@@ -99,7 +103,7 @@ static char types(int k)
     const int letter = key->plain >= 'a' && key->plain <= 'z';
     if (letter && s_capitals)
         return key->shifted;
-    return (s_shift ^ (letter && s_caps)) ? key->shifted : key->plain;
+    return ((s_shift || s_shiftHeld) ^ (letter && s_caps)) ? key->shifted : key->plain;
 }
 
 /* ---- the picture ----------------------------------------------------------------------- */
@@ -137,7 +141,7 @@ static void part(int x, int y, int w, int h, const uint8_t col[4], int blank)
 static void draw_key(int k)
 {
     const OskKey *key = &kKey[k];
-    const int on = (key->what == OSK_SHIFT && s_shift) || (key->what == OSK_CAPS && s_caps);
+    const int on = (key->what == OSK_SHIFT && (s_shift || s_shiftHeld)) || (key->what == OSK_CAPS && s_caps);
     /*                  legend  face   under  legend's shadow */
     uint8_t col[4] = { kLight, kFace, kDark, kDeep };
     if (!usable(k))
@@ -156,18 +160,27 @@ static void draw_key(int k)
         FieldFont_Draw(fx + (key->w - FieldFont_Width(text, 0) + 1) / 2 - _menu_draw_x_offset,
                        fy + (key->h - 1 - 7) / 2, text, col[0], 0);
     }
-    if (k == s_key) {                               /* the chosen key framed, white as the menus' cursor */
+    if (k == s_key) {
+        /* the chosen key framed as the menus' cursor is: its colours in their turn, two frames
+         * each (DrawSelectedMenuItemFrame) -- one colour throughout where MENU CURSOR is STEADY,
+         * which makes the table so (settings_menus.c) */
+        const uint8_t c = (uint8_t)_kColorTableShine[(s_frames & 14) >> 1];
         const int fx = s_x + kPad + key->x, fy = s_y + kPad + key->y;
-        fill(fx, fy, key->w, 1, kWhite);
-        fill(fx, fy + key->h - 1, key->w, 1, kWhite);
-        fill(fx, fy, 1, key->h, kWhite);
-        fill(fx + key->w - 1, fy, 1, key->h, kWhite);
+        fill(fx, fy, key->w, 1, c);
+        fill(fx, fy + key->h - 1, key->w, 1, c);
+        fill(fx, fy, 1, key->h, c);
+        fill(fx + key->w - 1, fy, 1, key->h, c);
     }
 }
 
 static void draw(void)
 {
-    static const char kHint[] = "A PRESS  X DELETE  Y SPACE  START DONE  B CANCEL";
+    /* the hints: each button in its own colour on the pad (A green, B red, X blue, Y yellow) */
+    static const struct { const char *button, *does; uint8_t colour; } kHint[] = {
+        { "A", "PRESS", 14 }, { "X", "DELETE", 13 }, { "Y", "SPACE", 15 }, { "L", "SHIFT", kWhite },
+        { "START", "DONE", kWhite }, { "B", "CANCEL", 10 },
+    };
+    enum { kHints = sizeof kHint / sizeof kHint[0], kGapIn = 3, kGapOut = 8 };
     static const uint8_t kPlain[4] = { kLight, kFace, kDark, kDeep };
     fill(s_x, s_y, s_w, s_h, kBack);
     fill(s_x, s_y, s_w, 1, kDark);
@@ -177,9 +190,19 @@ static void draw(void)
     part(0, 0, kMapW, kMapH, kPlain, 0);        /* (what stands between the keys: the step beside CAPS LOCK) */
     for (int k = 0; k < kKeys; k++)
         draw_key(k);
-    /* the hints under the keys (the menu's small font, which draws from the menu's left edge) */
-    DrawMenuText((uint16_t)(s_x + kPad + 2 - _menu_draw_x_offset), (uint16_t)(s_y + kPad + kMapH + 3), kGrey,
-                 (uint8_t *)kHint, _smallCharsTable);
+    /* the hints under the keys, centred (the menu's small font, which draws from the menu's left edge) */
+    int total = -kGapOut;
+    for (int i = 0; i < kHints; i++)
+        total += GetTextWidth((uint8_t *)kHint[i].button, _smallCharsTable) + kGapIn +
+                 GetTextWidth((uint8_t *)kHint[i].does, _smallCharsTable) + kGapOut;
+    int hx = s_x + (s_w - total) / 2 - _menu_draw_x_offset;
+    const uint16_t hy = (uint16_t)(s_y + kPad + kMapH + 3);
+    for (int i = 0; i < kHints; i++) {
+        DrawMenuText((uint16_t)hx, hy, kHint[i].colour, (uint8_t *)kHint[i].button, _smallCharsTable);
+        hx += GetTextWidth((uint8_t *)kHint[i].button, _smallCharsTable) + kGapIn;
+        DrawMenuText((uint16_t)hx, hy, kGrey, (uint8_t *)kHint[i].does, _smallCharsTable);
+        hx += GetTextWidth((uint8_t *)kHint[i].does, _smallCharsTable) + kGapOut;
+    }
 }
 
 /* ---- choosing a key --------------------------------------------------------------------- */
@@ -277,7 +300,7 @@ void Osk_Open(const MenuEntry *entry, int32_t capitals)
         ;
     s_row = 2;
     s_colX = centre_x(s_key);
-    s_shift = s_caps = 0;
+    s_shift = s_caps = s_shiftHeld = 0;
     s_capitals = capitals;
     InputSDL_OskOn(1);
     s_was = InputSDL_OskPad();          /* (the fire that opened the field is no key press) */
@@ -294,6 +317,7 @@ int32_t Osk_Frame(void)
     const Uint32 now = SDL_GetTicks();
     int32_t key = 0;
     s_was = pad;
+    s_shiftHeld = (pad & OSK_PAD_LT) != 0;
 
     /* a direction: a step at once, held on it goes on */
     const unsigned dir = pad & OSK_PAD_DIRS;
@@ -329,6 +353,7 @@ int32_t Osk_Frame(void)
     else if (pressed & OSK_PAD_R)
         key = 18;
 
+    s_frames++;
     draw();
     return key;
 }
