@@ -44,6 +44,11 @@ static int32_t    s_state;              /* TEAM_IMPORT_* */
 static int32_t    s_changed;            /* the slots changed: told once */
 static TeamFileEx s_team[TEAM_IMPORT_MAX];
 static int32_t    s_teamCount;
+/* The slots that already hold one of the player's SWOS 2020 teams, as decide() found them. Those
+ * teams are not in s_team (nothing to do for them), so finish() cannot find their slots again by
+ * looking for s_team's: without this, YES put a new team over one imported a moment ago, and the
+ * next press put that one back over it. */
+static int32_t    s_kept[CUSTOM_TEAM_SLOTS];
 /* What there is to say: one pair of lines, or several in turn (a refused team, each by name). */
 enum { MESSAGES = FILES + 1, MESSAGE_MS = 3000 };
 static char       s_msg[MESSAGES][2][64];
@@ -162,11 +167,10 @@ static int32_t in_slot(const TeamFileEx *team, int32_t *kept)
 
 static void finish(int32_t overwrite)
 {
-    int32_t kept[CUSTOM_TEAM_SLOTS] = { 0 }, used[CUSTOM_TEAM_SLOTS], done = 0, left = 0, t, slot;
+    int32_t used[CUSTOM_TEAM_SLOTS], done = 0, left = 0, t, slot;
+    const int32_t *kept = s_kept;
     char line[64];
 
-    for (t = 0; t < s_teamCount; t++)
-        in_slot(&s_team[t], kept);
     for (slot = 0; slot < CUSTOM_TEAM_SLOTS; slot++) {
         TeamFileEx have;
         used[slot] = CustomTeam_Load(slot, &have);
@@ -198,9 +202,10 @@ static void finish(int32_t overwrite)
 static void decide(void)
 {
     const int32_t reached = s_job->reached;
-    int32_t kept[CUSTOM_TEAM_SLOTS] = { 0 }, files = 0, i, empty = 0, slot;
+    int32_t files = 0, i, empty = 0, slot;
 
     s_teamCount = s_refusedCount = 0;
+    memset(s_kept, 0, sizeof s_kept);
     for (i = 0; i < FILES; i++) {
         TeamFileEx record;
         CustomTeam custom;
@@ -212,7 +217,7 @@ static void decide(void)
             refuse(&record);
             continue;
         }
-        if (!in_slot(&s_team[s_teamCount], kept))
+        if (!in_slot(&s_team[s_teamCount], s_kept))
             s_teamCount++;
     }
     free(s_job);
