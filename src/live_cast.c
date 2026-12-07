@@ -178,12 +178,31 @@ static int ask(int s, uint8_t type, uint64_t id)
 }
 
 /* One message: 0 read, -1 the stream is over. `buf` grows as needed. */
+/* recv, waited for a quarter of a second at a time so stop() ends the reader by s_stopReader: a
+ * shutdown() from another thread does not wake a recv() everywhere (the original Xbox's stack left
+ * the reader in it, and the viewer's way out waiting for the reader for ever). */
+static volatile int32_t s_stopReader;
+static ssize_t live_recv(int s, uint8_t *to, size_t n)
+{
+    for (;;) {
+        struct pollfd pf = { .fd = s, .events = POLLIN };
+        const int r = poll(&pf, 1, 250);
+        if (s_stopReader)
+            return -1;
+        if (r > 0)
+            break;
+        if (r < 0 && errno != EINTR)
+            return -1;
+    }
+    return recv(s, to, n, 0);
+}
+
 static int read_message(int s, uint8_t *type, uint8_t **buf, uint32_t *cap, uint32_t *len)
 {
     uint8_t h[RECORD_HEADER_LEN];
     uint32_t got = 0;
     while (got < RECORD_HEADER_LEN) {
-        const ssize_t k = recv(s, h + got, RECORD_HEADER_LEN - got, 0);
+        const ssize_t k = live_recv(s, h + got, RECORD_HEADER_LEN - got);
         if (k <= 0)
             return -1;
         got += (uint32_t)k;
@@ -200,7 +219,7 @@ static int read_message(int s, uint8_t *type, uint8_t **buf, uint32_t *cap, uint
         *cap = *len + 1;
     }
     for (got = 0; got < *len;) {
-        const ssize_t k = recv(s, *buf + got, *len - got, 0);
+        const ssize_t k = live_recv(s, *buf + got, *len - got);
         if (k <= 0)
             return -1;
         got += (uint32_t)k;
@@ -462,6 +481,7 @@ static int32_t start(void)
 /* The connection closed, the reader joined, every buffer freed: ready for the next match. */
 static void stop(void)
 {
+    s_stopReader = 1;
     if (s_sock >= 0) {
         shutdown(s_sock, SHUT_RDWR);
         close(s_sock);
@@ -471,6 +491,7 @@ static void stop(void)
         SDL_WaitThread(s_thread, NULL);
         s_thread = NULL;
     }
+    s_stopReader = 0;
     if (live_cast_fork())
         live_cast_fork()->stop();       /* (its own, if it was one of its matches) */
     free(s_meta); free(s_frms); free(s_offsets); free(s_audio); free(s_chap);
