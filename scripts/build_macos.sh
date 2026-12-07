@@ -158,6 +158,21 @@ else
     echo "build_macos: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
 fi
 
+# SWOS United's title track (src/loader_intro.c: the intro plays it first): daXX's remix of
+# Goalscoring Superstar Hero, from SWOS 2020's music DLC (tmusic), kept at bin/sound_dos/united_title.mp3
+# -- not git-tracked (it is its author's), so `make macos-app` (git-tracked files only) leaves it out
+# and it is added to the app below, as build_installer.sh stages it for Windows. Sent to a remote Mac's
+# bin/sound_dos like the seasons.
+if [ -f bin/sound_dos/united_title.mp3 ]; then
+    if [ "$LOCAL" != 1 ]; then
+        ssh "$MAC_HOST" "mkdir -p $MAC_PATH/bin/sound_dos" && scp -q bin/sound_dos/united_title.mp3 "$MAC_HOST:$MAC_PATH/bin/sound_dos/united_title.mp3" ||
+            { echo "-- FAIL: sending bin/sound_dos/united_title.mp3 to the Mac"; exit 1; }
+    fi
+    echo "-- title track: bin/sound_dos/united_title.mp3"
+else
+    echo "build_macos: NOTE no bin/sound_dos/united_title.mp3 (SWOS 2020's dlc/tmusic, daXX's Goalscoringsuperstarhero remix): the intro plays the game's own title tune" >&2
+fi
+
 banner "build on ${MAC_HOST:-this Mac}:$MAC_PATH"
 # ssh does NOT preserve argv boundaries: it concatenates its arguments into a
 # single command string that the REMOTE shell re-splits. So "$MAKE_FLAGS" (two
@@ -256,6 +271,9 @@ mkdir -p "$DMGROOT" &&
     rm -rf "$APP/Contents/Resources/seasons" &&
     { [ ! -f dist/SWOS-United-Seasons.zip ] ||
       unzip -q dist/SWOS-United-Seasons.zip 'seasons/*' -d "$APP/Contents/Resources"; } &&
+    { [ ! -f bin/sound_dos/united_title.mp3 ] ||
+      { mkdir -p "$APP/Contents/Resources/sound_dos" &&
+        cp bin/sound_dos/united_title.mp3 "$APP/Contents/Resources/sound_dos/"; }; } &&
     xattr -cr "$APP" ||
     { echo "!! assembling the app failed"; exit 1; }
 # SWOS United's DLC Manager beside SWOS.app (in the DMG and the zip), signed with the rest below.

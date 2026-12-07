@@ -553,7 +553,7 @@ What comes back:
 
 | archive | ~size | contents |
 |---|---|---|
-| `dist/OpenSWOS-macOS.dmg` | 50 MB | **the Mac download** (2026-11-14): ONE app, `SWOS.app`, with OpenSWOS Setup inside (`Contents/Helpers`), the data in `Contents/Resources` (never `Contents/MacOS`: code only there), SDL2.framework, the PortMaster port and the classic seasons (`dist/SWOS-United-Seasons.zip` -> `Contents/Resources/seasons/`, as the Windows installer lays them beside SWOS.exe); drag to Applications, the first start's Make Game Data runs the setup `--headless`. Signed (Developer ID, hardened runtime), notarized and stapled when the Mac has the keychain `scripts/macos_signing_setup.sh` made -- else ad-hoc, said in the summary (docs/MACOS_BUILD.md) |
+| `dist/OpenSWOS-macOS.dmg` | 50 MB | **the Mac download** (2026-11-14): ONE app, `SWOS.app`, with OpenSWOS Setup inside (`Contents/Helpers`), the data in `Contents/Resources` (never `Contents/MacOS`: code only there), SDL2.framework, the PortMaster port, daXX's title track (`bin/sound_dos/united_title.mp3`, untracked like on Windows) and the classic seasons (`dist/SWOS-United-Seasons.zip` -> `Contents/Resources/seasons/`, as the Windows installer lays them beside SWOS.exe); drag to Applications, the first start's Make Game Data runs the setup `--headless`. Signed (Developer ID, hardened runtime), notarized and stapled when the Mac has the keychain `scripts/macos_signing_setup.sh` made -- else ad-hoc, said in the summary (docs/MACOS_BUILD.md) |
 | `dist/SWOS-macOS-app.zip` | 48 MB | the same signed app, zipped (itch.io's `mac-app` channel) |
 | `dist/SWOS-macOS.zip` | 1.4 MB | the universal binary alone — **needs SDL2 installed system-wide**, since the framework only ships inside the `.app` |
 
