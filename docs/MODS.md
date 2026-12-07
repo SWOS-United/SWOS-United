@@ -1420,7 +1420,7 @@ player can move it or switch it off in SWOS.ini -- `[mod.<slug>] hotkey = F7` / 
 
 - **Which keys:** only the ones the game leaves alone -- F1, F4, F5, F6, F7, F8, F10, Insert, Home,
   End, Page Up/Down, Scroll Lock, Pause. Refused: F2 (the arcade's service menu), F3 (the match
-  chat), F9/F11/F12 (screenshots), the letters and digits (play, the menus, typing), and a key
+  chat), F12 (screenshots), the letters and digits (play, the menus, typing), and a key
   another mod already has (the first to ask keeps it; the log says who).
 - **When:** pressed alone (no Ctrl/Alt/Shift/GUI), not repeating, and not while a name is typed;
   anywhere -- menus or match. The game never sees a mod's key (platform_sdl.c asks

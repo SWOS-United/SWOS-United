@@ -12,10 +12,10 @@ SDL build, the same sources as every other target (`SWOS_MOBILE_BUILD`, with `SW
 
 | | Build | Output | Where |
 |---|---|---|---|
-| Android | `scripts/build_android.sh` | `dist/OpenSWOS-Android.apk`, signed with OpenSWOS's key | here (WSL) |
-| Android, debug | `scripts/build_android.sh debug` / `install` | `dist/OpenSWOS-Android-debug.apk` | here |
-| iOS | `scripts/build_ios.sh` | `dist/OpenSWOS-iOS.ipa`, unsigned (sideloading) | the Mac mini, over ssh |
-| iOS simulator | `scripts/build_ios.sh sim` | `build-ios-sim/OpenSWOS.app` on the Mac | the Mac mini |
+| Android | `scripts/build_android.sh` | `dist/SWOS-United-Android.apk`, signed with OpenSWOS's key | here (WSL) |
+| Android, debug | `scripts/build_android.sh debug` / `install` | `dist/SWOS-United-Android-debug.apk` | here |
+| iOS | `scripts/build_ios.sh` | `dist/SWOS-United-iOS.ipa`, unsigned (sideloading) | a Mac: in place, or over ssh (`MAC_HOST`) |
+| iOS simulator | `scripts/build_ios.sh sim` | `build-ios-sim/SWOSU.app` on the Mac | a Mac |
 
 `--release` on either is a public build (the testers' rule compiled out), as `build_dist.sh --release`.
 

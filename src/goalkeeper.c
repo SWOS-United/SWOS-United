@@ -415,6 +415,14 @@ setup_next:
         if (slot)
             *shooterIdx = slot;
     }
+    {
+        /* A challenge: a man sent off takes no penalty -- the next one down does (SWOS 2020's
+         * GetPenaltyShooterSpriteForScenario; StartPenalties kept their sentAway) */
+        extern int32_t ModMatch_IsChallenge(void);
+        for (int16_t n = 0; n < 10 && ModMatch_IsChallenge() && _bottomTeamData.spritesTable[*shooterIdx]->sentAway; n++)
+            if (--*shooterIdx == 0)
+                *shooterIdx = 10;
+    }
 
     /* Load penalty shooter sprite pointer */
     {

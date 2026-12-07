@@ -42,7 +42,14 @@
   "UNITED ARAB EMIS": "United-Arab-Emirates",
   "US VIRGIN IS.": "US-Virgin-Islands",
   "USA": "United-States",
-  "WEST GERMANY": "Germany"
+  "WEST GERMANY": "Germany",
+  "W. GERMANY": "Germany",
+  "E. GERMANY": "East-Germany",
+  "CSSR": "Czech-Republic",
+  "CZECH REP.": "Czech-Republic",
+  "USSR": "Soviet-Union",
+  "KOREA": "South-Korea",
+  "KOREA REPUBLIC": "South-Korea"
  },
  "countries": {
   "0": "Albania",

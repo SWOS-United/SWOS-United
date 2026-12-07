@@ -598,11 +598,11 @@ static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
 static volatile Uint32 s_last_main_render_ms;
 
 /* Screenshot triggers:
- *   - F12, Shift+F12 or PrintScreen — sets s_screenshot_request (2: the player's) from
- *     pump_events_any_thread on KEYDOWN. Written to the player's folder,
- *     screenshots/, named by date and time (2026-12-07: it was the working
- *     directory, swos_shotNNN.png from 000 at every start, and F9 / F11 /
- *     PrintScreen took one too).
+ *   - F12, Shift+F12 or PrintScreen — set s_screenshot_key from
+ *     pump_events_any_thread on KEYDOWN: the window's finished picture
+ *     (capture_presented_frame), written to the player's folder, screenshots/,
+ *     named by date and time (2026-12-07: it was the frame alone, into the
+ *     working directory as swos_shotNNN.png, and F9 / F11 took one too).
  *   - Env var SWOS_SCREENSHOT_INTERVAL=N — write every Nth rendered frame
  *     to swos_shotNNN.png, capped at 200 files. Useful when no hotkey
  *     reaches the app (in-match focus, screen recorder grabbing all
@@ -610,6 +610,12 @@ static volatile Uint32 s_last_main_render_ms;
  * In all cases the request is processed inside Platform_RenderFrame while
  * the render mutex is held, so the captured ARGB buffer is consistent. */
 static volatile int s_screenshot_request;
+/* The player's screenshot keys (F12, Shift+F12, PrintScreen; F9 is the match's spinning big S):
+ * the window's finished picture (capture_presented_frame), menu pictures drawn over the frame
+ * included -- the frame alone had no main-menu logo (Playa, 2026-12-07). s_screenshot_request
+ * stays the frame's: the career autopilot's test shots (1), and the player's (2) where the
+ * window's picture could not be read. */
+static volatile int s_screenshot_key;
 
 /* A screenshot at the next full render, as F12 takes one (the career autopilot's test
  * switch SWOS_GOLDEN_SHOT_COMP, career_autopilot.c). */
@@ -2863,6 +2869,49 @@ static void draw_shot_note(void)
     Gfx_SetSpace(space);
 }
 
+/* Where a screenshot goes. The player's (a key): <player's folder>/screenshots/2026-08-10
+ * 12_08_33.png, a second one of the same second numbered. A test's, or with SWOS_SCREENSHOT_DIR
+ * (tests running side by side: each its own): swos_shotNNN.png. */
+static void shot_path(char *path, size_t cap, int player)
+{
+    const char *dir = getenv("SWOS_SCREENSHOT_DIR");
+    const char *user = swos_user_dir();
+    if (player && !dir && user && user[0]) {
+        char folder[1100], stamp[32];
+        const time_t now = time(NULL);
+        const struct tm *tm = localtime(&now);
+        snprintf(folder, sizeof folder, "%s/screenshots", user);
+#ifdef _WIN32
+        _mkdir(folder);
+#else
+        mkdir(folder, 0755);
+#endif
+        if (!tm || !strftime(stamp, sizeof stamp, "%Y-%m-%d %H_%M_%S", tm))
+            snprintf(stamp, sizeof stamp, "screenshot");
+        snprintf(path, cap, "%s/%s.png", folder, stamp);
+        for (int n = 2; n < 100; n++) {
+            FILE *f = fopen(path, "rb");
+            if (!f)
+                break;
+            fclose(f);
+            snprintf(path, cap, "%s/%s (%d).png", folder, stamp, n);
+        }
+    } else
+        snprintf(path, cap, "%s%sswos_shot%03d.png", dir ? dir : "", dir ? "/" : "", s_screenshot_index++);
+}
+
+/* The player's screenshot is said on the screen: where it went. */
+static void shot_noted(const char *path)
+{
+    snprintf(s_shot_note, sizeof s_shot_note, "%s", path);
+#ifdef _WIN32
+    for (char *c = s_shot_note; *c; c++)
+        if (*c == '/') *c = '\\';
+#endif
+    snprintf(s_note_lead, sizeof s_note_lead, "Screenshot saved: ");
+    s_shot_noted = SDL_GetTicks() | 1u;
+}
+
 static void write_screenshot(const uint32_t *argb)
 {
     /* stb_image_write wants RGBA byte order in memory. Our ARGB8888 SDL
@@ -2882,44 +2931,12 @@ static void write_screenshot(const uint32_t *argb)
         rgba[i * 4 + 3] = 0xFF;               /* A (opaque) */
     }
     char path[1200];
-    const char *dir = getenv("SWOS_SCREENSHOT_DIR");     /* (tests running side by side: each its own) */
-    const char *user = swos_user_dir();
-    if (s_screenshot_request == 2 && !dir && user && user[0]) {
-        /* The player's (F12): <player's folder>/screenshots/2026-08-10 12_08_33.png, a second one
-         * of the same second numbered. */
-        char folder[1100], stamp[32];
-        const time_t now = time(NULL);
-        const struct tm *tm = localtime(&now);
-        snprintf(folder, sizeof folder, "%s/screenshots", user);
-#ifdef _WIN32
-        _mkdir(folder);
-#else
-        mkdir(folder, 0755);
-#endif
-        if (!tm || !strftime(stamp, sizeof stamp, "%Y-%m-%d %H_%M_%S", tm))
-            snprintf(stamp, sizeof stamp, "screenshot");
-        snprintf(path, sizeof path, "%s/%s.png", folder, stamp);
-        for (int n = 2; n < 100; n++) {
-            FILE *f = fopen(path, "rb");
-            if (!f)
-                break;
-            fclose(f);
-            snprintf(path, sizeof path, "%s/%s (%d).png", folder, stamp, n);
-        }
-    } else
-        snprintf(path, sizeof(path), "%s%sswos_shot%03d.png", dir ? dir : "", dir ? "/" : "", s_screenshot_index++);
+    shot_path(path, sizeof path, s_screenshot_request == 2);
     if (stbi_write_png(path, _screen_width, _screen_height, 4,
                        rgba, _screen_width * 4)) {
         fprintf(stderr, "[screenshot] wrote %s\n", path);
-        if (s_screenshot_request == 2) {        /* (the player's: said on the screen, where it went) */
-            snprintf(s_shot_note, sizeof s_shot_note, "%s", path);
-#ifdef _WIN32
-            for (char *c = s_shot_note; *c; c++)
-                if (*c == '/') *c = '\\';
-#endif
-            snprintf(s_note_lead, sizeof s_note_lead, "Screenshot saved: ");
-            s_shot_noted = SDL_GetTicks() | 1u;
-        }
+        if (s_screenshot_request == 2)
+            shot_noted(path);
     }
     else
         fprintf(stderr, "[screenshot] stbi_write_png %s failed\n", path);
@@ -2982,6 +2999,32 @@ void Platform_DrawVolumes(void)
 static void capture_presented_frame(void)
 {
     static int mod, count, presented;
+    if (s_screenshot_key) {
+        s_screenshot_key = 0;
+        int ow = 0, oh = 0;
+        if (s_gpu)
+            GpuPresent_OutputSize(&ow, &oh);
+        else if (SDL_GetRendererOutputSize(s_renderer, &ow, &oh) != 0)
+            ow = oh = 0;
+        uint8_t *px = ow > 0 && oh > 0 ? (uint8_t *)malloc((size_t)ow * oh * 4) : NULL;
+        if (px && (s_gpu ? GpuPresent_ReadPixels(px, ow, oh) == 0
+                         : SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4) == 0)) {
+            for (size_t i = 0; i < (size_t)ow * oh; i++)
+                px[i * 4 + 3] = 0xFF;            /* (opaque: the bars' alpha is not the picture's) */
+            char path[1200];
+            shot_path(path, sizeof path, 1);    /* (the player's folder, named by its date) */
+            if (stbi_write_png(path, ow, oh, 4, px, ow * 4)) {
+                fprintf(stderr, "[screenshot] wrote %s (%dx%d, as the window shows it)\n", path, ow, oh);
+                shot_noted(path);
+            } else
+                fprintf(stderr, "[screenshot] stbi_write_png %s failed\n", path);
+        } else {
+            /* (no picture to read back -- a renderer without it: the frame alone, as before) */
+            fprintf(stderr, "[screenshot] could not read the window's picture: the frame instead\n");
+            s_screenshot_request = 2;
+        }
+        free(px);
+    }
     if (s_present_capture <= 0 || count >= 60) return;
     /* SWOS_PRESENT_CAPTURE_FROM=F: start at the F-th presented frame, so the 60 files
      * can be spent late in a run (after a match, say) rather than on the boot. */
@@ -3201,7 +3244,7 @@ static void pump_events_any_thread(void)
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_PRINTSCREEN ||
                  (ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)))) {
-                s_screenshot_request = 2;       /* (the player's: to screenshots/, named by its date) */
+                s_screenshot_key = 1;           /* (the player's: the window's picture, to screenshots/) */
                 continue;
             }
             /* A key for a mod during a match (ModDef.matchKey: SWOS 2020's training drills,
@@ -3215,7 +3258,7 @@ static void pump_events_any_thread(void)
             /* F12 alone: a screenshot wherever a mod's match has not taken the key (TEAM
              * TRAINING: Shift+F12 or PrintScreen there). */
             if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12) {
-                s_screenshot_request = 2;
+                s_screenshot_key = 1;
                 continue;
             }
             /* +/- keys: cycle the windowed scale 1..4. Both the typing-
