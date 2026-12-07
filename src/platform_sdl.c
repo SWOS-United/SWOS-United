@@ -598,7 +598,7 @@ static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
 static volatile Uint32 s_last_main_render_ms;
 
 /* Screenshot triggers:
- *   - PrintScreen or Shift+F12 — sets s_screenshot_request (2: the player's) from
+ *   - F12, Shift+F12 or PrintScreen — sets s_screenshot_request (2: the player's) from
  *     pump_events_any_thread on KEYDOWN. Written to the player's folder,
  *     screenshots/, named by date and time (2026-12-07: it was the working
  *     directory, swos_shotNNN.png from 000 at every start, and F9 / F11 /
@@ -1568,7 +1568,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     fprintf(stderr,
-        "[screenshot] hotkeys: PrintScreen / Shift+F12 "
+        "[screenshot] hotkeys: F12 / Shift+F12 / PrintScreen "
         "(env SWOS_SCREENSHOT_INTERVAL=N for auto-capture every N frames, "
         "SWOS_PRESENT_CAPTURE=N for the presented output)\n");
 
@@ -3195,9 +3195,9 @@ static void pump_events_any_thread(void)
                 if (ReplayV2_ViewerKey((int32_t)ev.key.keysym.sym))
                     continue;
             }
-            /* The screenshot keys: PrintScreen, and Shift+F12 -- not F12 alone, which is TEAM
-             * TRAINING's kick-off again (and its other drills are F1-F11: no F key is free there).
-             * Before a mod's match keys, and the key goes no further. */
+            /* The screenshot keys that work everywhere: PrintScreen, and Shift+F12. Before a mod's
+             * match keys, and the key goes no further. (F12 alone: below, after them -- it is
+             * TEAM TRAINING's kick-off again, and its other drills are F1-F11.) */
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_PRINTSCREEN ||
                  (ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)))) {
@@ -3211,6 +3211,12 @@ static void pump_events_any_thread(void)
                 extern int32_t ModHooks_MatchKey(const char *key);
                 if (ModApi_InMatch() && ModHooks_MatchKey(SDL_GetKeyName(ev.key.keysym.sym)))
                     continue;
+            }
+            /* F12 alone: a screenshot wherever a mod's match has not taken the key (TEAM
+             * TRAINING: Shift+F12 or PrintScreen there). */
+            if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12) {
+                s_screenshot_request = 2;
+                continue;
             }
             /* +/- keys: cycle the windowed scale 1..4. Both the typing-
              * row keys and the keypad ones work. SDLK_EQUALS is the
