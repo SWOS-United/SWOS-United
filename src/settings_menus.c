@@ -170,10 +170,6 @@ typedef struct {
     const char *(*offNote)(void);           /* why, shown when it is pressed all the same (NULL: a plain line) */
     const char *help;                       /* what it is, in the note line while the row is the selected one
                                              * (NULL: how the page is worked) */
-    uint8_t     wide;                       /* many values (a volume): LEFT and RIGHT -- the arrow keys, a pad's
-                                             * d-pad or stick -- and the mouse's wheel step it back and on too.
-                                             * The other rows take fire alone: a shaky stick changed values by
-                                             * itself (2026-11-25), which a row of many steps is worth. */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -293,15 +289,12 @@ static void settingsPage_OnInit(void)
     for (i = 0; i < n; i++) {
         const int32_t value = Page_label0 + 2 * i + 1;
         nav(value, i ? value - 2 : -1, i + 1 < n ? value + 2 : Page_exit);
-        /* (fire pressed and held, settingsPage.json's 0x21; a wide row LEFT and RIGHT too) */
-        entry_at(value)->controlMask = (uint16_t)(0x21 | (s_page->rows[i].wide ? 0x06 : 0));
     }
     nav(Page_exit, n ? Page_label0 + 2 * n - 1 : -1, -1);
     page_refresh();
 }
 
 static int32_t s_fireHeld;              /* fire pressed on this page and held since (page_row) */
-static int32_t s_sideHeld;              /* LEFT (-1) or RIGHT (1) held on a wide row since its first step */
 
 /* The note line is the selected row's tooltip (Row.help) from when the cursor comes to it, until a
  * press says something else (a change's own note, why a greyed row stays). */
@@ -317,7 +310,6 @@ static void page_tip(void)
         return;
     s_tipRow = row;
     note(row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
-         : row >= 0 && row < s_page->count && s_page->rows[row].wide ? "LEFT AND RIGHT, THE WHEEL OR FIRE CHANGE IT"
          : "FIRE CHANGES A SETTING");
 }
 
@@ -325,11 +317,6 @@ static void settingsPage_OnDraw(void)
 {
     if (!_fire)
         s_fireHeld = 0;
-    {
-        extern uint8_t _left, _right;
-        if (!_left && !_right)
-            s_sideHeld = 0;
-    }
     page_tip();
     page_refresh();
 }
@@ -359,30 +346,14 @@ static int32_t no_repeat(void (*change)(int32_t))
     return 0;
 }
 
-static int32_t s_wheelDir;              /* the wheel's step, while page_row runs for it (SettingsMenus_Wheel) */
-
 static void page_row(int32_t i)
 {
     const int32_t fire = (_controlMask & 0x20) != 0;    /* (0x20 fire pressed, 0x01 held) */
-    /* (a wide row: 0x02 LEFT, 0x04 RIGHT held -- its entry's mask lets them through, settingsPage_OnInit) */
-    const int32_t side = s_wheelDir ? s_wheelDir
-                       : fire || (_controlMask & 0x01) ? 0 : (_controlMask & 0x04) ? 1 : (_controlMask & 0x02) ? -1 : 0;
-    const int32_t dir = side ? side : 1;
+    const int32_t dir = 1;
     char before[48], after[48];
     if (!s_page || i >= s_page->count)
         return;
-    if (s_wheelDir) {
-        /* (a notch a step) */
-    } else if (side) {
-        if (s_sideHeld != side) {       /* (the press: a step; held it runs on as fire does) */
-            s_sideHeld = side;
-            s_holdNext = SDL_GetTicks() + kHoldFirstMs;
-        } else {
-            if (!SDL_TICKS_PASSED(SDL_GetTicks(), s_holdNext))
-                return;
-            s_holdNext = SDL_GetTicks() + kHoldEveryMs;
-        }
-    } else if (fire) {
+    if (fire) {
         s_fireHeld = 1;
         s_holdNext = SDL_GetTicks() + kHoldFirstMs;
     } else {                            /* (held: on, after a while, where it may) */
@@ -401,7 +372,7 @@ static void page_row(int32_t i)
     s_activeRow = -1;
     s_page->rows[i].show(after, (int32_t)sizeof after);
     fprintf(stderr, "[settings] %s: %s %s -> %s (%s)\n", s_page->title, s_page->rows[i].label,
-            before, after, s_wheelDir ? "wheel" : side ? (side > 0 ? "right" : "left") : fire ? "fire" : "fire held");
+            before, after, fire ? "fire" : "fire held");
     page_refresh();
 }
 
@@ -719,7 +690,7 @@ static const Row k_controlRows[] = {
     { "KEYBOARD KEYS",            keys_show,       keys_change },
     { "AUTO-DETECT JOYPADS",      autodetect_show, autodetect_change, .help = "A PAD PLUGGED IN GOES TO A FREE PLAYER" },
     { "DISABLE SHOULDER BUTTONS", shoulders_show,  shoulders_change, .help = "SHOULDERS AND STICK CLICKS DO NOTHING" },
-    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change, .help = "HOW FAR A STICK MUST GO BEFORE IT COUNTS", .wide = 1 },
+    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change, .help = "HOW FAR A STICK MUST GO BEFORE IT COUNTS" },
 };
 static const Page k_controlsPage = { "CONTROLS", k_controlRows, (int32_t)(sizeof k_controlRows / sizeof k_controlRows[0]),
                                      (1u << 4) | (1u << 8) };   /* player 1, player 2, the rest */
@@ -1247,10 +1218,10 @@ static void mono_change(int32_t dir)
 static const Row k_audioRows[] = {
     /* the four volumes together, then the music, the match's sounds, the commentary; the Amiga
      * output last (it is the Amiga music's and the Amiga match sounds' both) */
-    { "MUSIC VOLUME",           volm_show,       volm_change, .wide = 1 },
-    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1 },
-    { "COMMENTARY VOLUME",      volt_show,       volt_change, .wide = 1 },
-    { "BALL AND WHISTLE",       vole_show,       vole_change, .wide = 1 },
+    { "MUSIC VOLUME",           volm_show,       volm_change },
+    { "CROWD CHANTS VOLUME",    volc_show,       volc_change },
+    { "COMMENTARY VOLUME",      volt_show,       volt_change },
+    { "BALL AND WHISTLE",       vole_show,       vole_change },
     { "MENU MUSIC",             music_show,      music_change },
     { "TITLE MUSIC",            title_show,      title_change },
     { "MATCH SOUNDS",           sound_show,      sound_change, .help = "AUTO: THE SOUNDS OF THE GAME STYLE PLAYED" },
@@ -1700,7 +1671,7 @@ static const Row k_displayRows[] = {
     { "MENU BUTTON LOOK",   look_show,     look_change, .help = "BUTTONS PLAIN AS THE AMIGA'S OR SHADED AS THE PC'S" },     /* (the buttons' shading; MENU BACKGROUND below) */
     { "MENU BUTTON ICONS",  icons_show,    icons_change, .help = "SMALL PICTURES ON THE MAIN MENU'S BUTTONS" },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
     { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off, menubg_why },
-    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS", .wide = 1 },
+    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS" },
     { "MENU LOGO",          logo_show,     logo_change, .help = "THE LOGO AS PIXELS, OR SMOOTH AT THE WINDOW'S SIZE" },
 };
 static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]),
@@ -2152,28 +2123,6 @@ static int DisplayOptions_SelfTest(void)
         }
     }
     return fails;
-}
-
-/* The mouse's wheel in a menu (menu_mouse.c), `up` a notch away from the player: on a settings
- * page's wide row it steps the value on (up) or back, and 1 is returned; else 0, the wheel moves
- * the selection as in every menu. */
-int32_t SettingsMenus_Wheel(int32_t up)
-{
-    const Menu *menu = (const Menu *)_currentMenu;
-    const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
-    if (!s_page || !sel || menu->onDraw != (MenuVoidFn)settingsPage_OnDraw ||
-        sel->ordinal <= Page_label0 || sel->ordinal >= Page_note)
-        return 0;
-    const int32_t row = (sel->ordinal - Page_label0) / 2;
-    if (row >= s_page->count || !s_page->rows[row].wide)
-        return 0;
-    const uint16_t mask = _controlMask;
-    _controlMask = 0;
-    s_wheelDir = up ? 1 : -1;
-    page_row(row);
-    s_wheelDir = 0;
-    _controlMask = mask;
-    return 1;
 }
 
 /* --menu=openswos/settingsPage: the page as one of the settings screens, for the menu editor --

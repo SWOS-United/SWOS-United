@@ -313,11 +313,6 @@ void MenuMouse_Frame(void)
             _pl1Fire = 1;
         }
     }
-    {   /* (a settings page's row of many values: the wheel steps it, settings_menus.c) */
-        extern int32_t SettingsMenus_Wheel(int32_t up);
-        if (wheel && SettingsMenus_Wheel(wheel > 0))
-            wheel = 0;
-    }
     if (wheel) {
         _menuControlsDirection = wheel > 0 ? 0 : 4;     /* up / down, as the arrow keys */
         _menuControlsDirection2 = _menuControlsDirection;
