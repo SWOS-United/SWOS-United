@@ -146,13 +146,13 @@ static struct { void *pixels; int w, h, pitch; } s_ogxFrame;
  * overlay put in a corner of it stays in sight (fps_overlay.c). */
 void Ogx_VisibleRect(int fw, int fh, int *x, int *y, int *w, int *h)
 {
-    extern int _gMatchView240;
+    extern int _gMatchView240, _gOgxWholePicture;
     extern int Ogx_View240Width(void), Ogx_View240Height(void);
     const int vw = Ogx_View240Width(), vh = Ogx_View240Height();
     *x = *y = 0;
     *w = fw;
     *h = fh;
-    if (Ogx_PresentOn() && !(fw == vw && fh == vh) && _gMatchView240 && fh >= vh) {
+    if (Ogx_PresentOn() && !(fw == vw && fh == vh) && _gMatchView240 && fh >= vh && !_gOgxWholePicture) {
         *w = fw < vw ? fw : vw;
         *h = vh;
         *x = (fw - *w) / 2;
@@ -196,8 +196,9 @@ static void ogx_render_present(SDL_Renderer *r)
     const int vh = Ogx_View240Height(); /* (240; 270 in 1080i) */
     if (s->w == vw && s->h == vh)       /* (by its size: the flag is down for the last frame) */
         Ogx_Present(s->pixels, s->w, s->h, s->pitch, s->w, s->h);
-    else if (_gMatchView240 && s->h >= vh) {
-        /* Everything in the same mode: the menus (336x272 artwork, centred in the picture)
+    else if (_gMatchView240 && s->h >= vh && !({ extern int _gOgxWholePicture; _gOgxWholePicture; })) {
+        /* (a recording viewed: the whole picture, below)
+         * Everything in the same mode: the menus (336x272 artwork, centred in the picture)
          * as their middle 240 lines (and no wider than the match's picture), whole times
          * as well. The Amiga's menus keep inside it; a few of United's own pages reach
          * their edges. Square pixels. */

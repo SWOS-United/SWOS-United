@@ -1186,6 +1186,12 @@ static int s_viewXblaPinned;
  * lines would show men the simulation does not animate. */
 int _gMatchView240;         /* the option (main.c, VIDEO OPTIONS) */
 int _gView240On;            /* this match is drawn so (camera.c) */
+/* Original Xbox: a recording is being viewed (a .SRP, a live match), shown as the WHOLE picture it
+ * was drawn in, scaled to the TV -- not in the TV mode's own 426x240, which is the middle of it:
+ * what a recording drew at its picture's edges (the scoreboard, the names: SWOS 2020's 480x272, a
+ * PC's 484x272) lay outside (Redhair, 2026-12-07). Up from the viewer's MatchViewEnter to
+ * MatchViewLeave; platform_sdl.c's present and Ogx_VisibleRect go by it. */
+int _gOgxWholePicture;
 static int s_view240SavedW, s_view240SavedH, s_view240SavedDraw;
 
 void MatchViewEnter(void)
@@ -1206,7 +1212,7 @@ void MatchViewEnter(void)
             extern int32_t NetplayLobby_IsOpen(void), NetplayMatch_Enabled(void);
             const int online = NetplayLobby_IsOpen() || NetplayMatch_Enabled();
 #endif
-            if (_gMatchView240 && !_gView240On) {
+            if (_gMatchView240 && !_gView240On && !_gOgxWholePicture) {
 #ifdef SWOS_OGXBOX_BUILD
                 extern int Ogx_View240Width(void), Ogx_View240Height(void);
                 const int w = Ogx_View240Width();    /* (426 on a 16:9 TV: 720p's 3x) */
@@ -1237,7 +1243,7 @@ void MatchViewEnter(void)
     { extern int _dos_view_width; _screen_width = _dos_view_width; }
     { extern int _dos_view_height; _screen_height = _dos_view_height; }
 #ifdef SWOS_OGXBOX_BUILD
-    if (_gMatchView240) {   /* PIXEL PERFECT: the DOS view in the TV mode's own picture too (426x240 in
+    if (_gMatchView240 && !_gOgxWholePicture) {   /* PIXEL PERFECT: the DOS view in the TV mode's own picture too (426x240 in
                              * 720p), not the 272 lines of which the TV shows the middle 240 -- the
                              * scoreboard at the top and the result's kits at the bottom were cut off.
                              * The taller picture shows more pitch, as the widescreen DOS view does. */
@@ -1263,6 +1269,7 @@ void MatchViewLeave(void)
         InputLatency_Report(_gGameplayStyle >= 0 && _gGameplayStyle < 5 ? k_style[_gGameplayStyle] : "?",
                             DosGameplay_TargetFps());
     }
+    _gOgxWholePicture = 0;
     if (_gView240On) {
         _gView240On     = 0;
         _screen_width   = s_view240SavedW;
@@ -1416,6 +1423,9 @@ ViewHighLightsMain(TeamGame *leftTeam, TeamGame *rightTeam)
      * A .SRP is shown in the view ITS match was played in, whatever this player's is. */
 #ifdef SWOS_SDL_BUILD
     { extern void ReplayV2_UseRecordedView(void); ReplayV2_UseRecordedView(); }
+#endif
+#ifdef SWOS_OGXBOX_BUILD
+    { extern int32_t ReplayV2_Loaded(void); _gOgxWholePicture = ReplayV2_Loaded() != 0; }
 #endif
     MatchViewEnter();
 #ifdef SWOS_SDL_BUILD

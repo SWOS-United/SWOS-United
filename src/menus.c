@@ -851,6 +851,14 @@ void ShowStadiumInit(void)
     } else {
         /* Show round info in entry 1 */
         _menuEntries[1].fg = (uintptr_t)_gameRound;
+#ifdef SWOS_OGXBOX_BUILD
+        /* Two lines: the upper stood on the very first line the TV is given (the PC's layout, in the
+         * middle 240 of the menu's 272: row 16), which a TV's overscan cuts -- a live match's two
+         * lines of title, 2026-12-07. Both a little lower, closer together: over the teams' bars as
+         * before. */
+        _menuEntries[0].y += 5;
+        _menuEntries[1].y += 3;
+#endif
     }
 
     /* Entry 2: top team name + trailing space */
