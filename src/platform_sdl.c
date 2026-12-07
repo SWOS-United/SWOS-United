@@ -437,6 +437,28 @@ void Platform_OverLayerEnd(uintptr_t frame)
         _frontbufferBasePtr = frame;
 }
 
+/* The layer over the figures, 8 bits, _screen_width a row, kOverKey where nothing is: its address
+ * (what the game drew into while it was the frame buffer's base), and whether this present shows
+ * it -- as on the Xbox (branch ogxbox), for what looks for its own drawing there: the statistics'
+ * text, display2020's band behind it. */
+static int sprite_atlas_pending(void);
+uintptr_t Platform_OverLayerBuffer(void)
+{
+    return (uintptr_t)s_over;
+}
+
+const uint8_t *Platform_OverLayerShown(void)
+{
+    return s_over && smooth_motion_on() && sprite_atlas_pending() && s_over_serial == s_atlas.serial ? s_over : NULL;
+}
+
+#ifndef SWOS_OGXBOX_BUILD
+/* (The Xbox's HUD layer for overlays with alpha, and its pinned rectangles: not here -- an overlay
+ *  goes over the presented picture, which is where it stays.) */
+uint32_t *Platform_OverlayLayer(int *pitch_px) { (void)pitch_px; return NULL; }
+void Platform_LayerRect(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
+#endif
+
 /* A replay's figures come without a name: a recording says what was drawn where, not which figure
  * it is. Each is paired with the nearest of the last frame's figures of about its size -- those
  * with its own image before any other -- the closest pairs first, none further than 24 pixels -- as the swos.eu replayer pairs them. Once a

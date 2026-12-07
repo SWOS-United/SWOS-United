@@ -287,8 +287,16 @@ int Render_ScrollSubpixel(uint16_t *fx, uint16_t *fy)
 void Render_KeepScrollSubpixel(void)
 {
     extern uint64_t Platform_NowMs(void);
-    if (s_scroll_frac_ms)
-        s_scroll_frac_ms = Platform_NowMs();
+    if (s_scroll_frac_ms) {
+        /* (the frame before's time with it: Render_ScrollMotion asks the two be a frame apart --
+         *  only this one kept, the camera was not known after 100 ms of a pause or the statistics
+         *  (S, the pad's BACK), and the picture lost its sub-pixel shift: a jump of a pixel right
+         *  and down, 2026-12-04) */
+        const uint64_t now = Platform_NowMs();
+        if (s_scroll_prev_ms)
+            s_scroll_prev_ms += now - s_scroll_frac_ms;
+        s_scroll_frac_ms = now;
+    }
 }
 #endif
 
