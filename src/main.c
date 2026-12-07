@@ -2190,6 +2190,18 @@ int main(int argc, char **argv)
         SDL_Quit();
         return 1;
     }
+    /* A machine without a graphics card's driver draws with SDL's software renderer whatever
+     * [video] renderer asks for (gpu_present.h: Direct3D on the CPU is not taken). The setting
+     * says so from then on -- VIDEO OPTIONS' RENDERER shows SOFTWARE, the INI gets it with the
+     * next save -- as if chosen there; with a driver installed later it is set back to GPU by hand. */
+    {
+        extern int32_t GpuPresent_OnCpuOnly(void);
+        if (opts.renderer == PLATFORM_RENDERER_ACCEL && GpuPresent_OnCpuOnly()
+            && Platform_RendererInUse() == PLATFORM_RENDERER_SOFTWARE) {
+            opts.renderer = PLATFORM_RENDERER_SOFTWARE;
+            fprintf(stderr, "[settings] [video] renderer: accel -> software (no graphics card's driver)\n");
+        }
+    }
     Startup_Mark("window");
     {   /* (launcher options, agent A) the window's: the pointer and the centring */
         extern void MouseCursors_Apply(int32_t style);
