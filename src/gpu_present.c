@@ -322,6 +322,11 @@ static sg_view make_view(sg_image img)
 GpuTex *GpuGfx_CreateTexture(int w, int h, int linear);
 void    GpuGfx_UpdateTexture(GpuTex *t, const void *rgba, int pitch);
 
+/* The last GpuPresent_Init found only a GPU API that draws on the CPU and left it (Windows'
+ * Basic Render Driver): SDL's software renderer is the quicker one there. */
+static int32_t s_onCpuOnly;
+int32_t GpuPresent_OnCpuOnly(void) { return s_onCpuOnly; }
+
 int32_t GpuPresent_Init(SDL_Window *window, int vsync)
 {
     memset(&G, 0, sizeof G);
@@ -331,7 +336,11 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
 #if defined(GPU_NATIVE)
     {
         int32_t vs = 0;
-        if (GpuNative_Init(window, vsync, &vs, &desc.environment) != 0) {
+        const int32_t up = GpuNative_Init(window, vsync, &vs, &desc.environment);
+        s_onCpuOnly = up == -2;
+        if (up == -2)
+            return -1;                  /* (said by the device's code and by the platform) */
+        if (up != 0) {
             fprintf(stderr, "[gpu] no %s device: SDL's renderer instead\n",
 #if defined(SOKOL_METAL)
                     "Metal"
@@ -1112,6 +1121,7 @@ int32_t GpuPresent_Compiled(void) { return 0; }
 void    GpuPresent_ConfigureWindow(void) {}
 uint32_t GpuPresent_WindowFlags(void) { return 0; }
 int32_t GpuPresent_Init(SDL_Window *window, int vsync) { (void)window; (void)vsync; return -1; }
+int32_t GpuPresent_OnCpuOnly(void) { return 0; }
 void    GpuPresent_Shutdown(void) {}
 int32_t GpuPresent_Active(void) { return 0; }
 int32_t GpuPresent_PictureShaded(void) { return 0; }

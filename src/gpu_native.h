@@ -21,6 +21,7 @@
 #endif
 
 /* The device on the window: env gets what sg_setup needs. 0 on success; *vsyncOut what it got. */
+/* 0: up. -1: none here. -2: only a Direct3D that draws on the CPU, not taken (sokol_impl_d3d11.c). */
 int32_t      GpuNative_Init(SDL_Window *window, int32_t vsync, int32_t *vsyncOut, sg_environment *env);
 void         GpuNative_Shutdown(void);
 const char  *GpuNative_Renderer(void);

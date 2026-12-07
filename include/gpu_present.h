@@ -26,6 +26,8 @@ uint32_t GpuPresent_WindowFlags(void);
 
 /* The context and sokol on `window`; 0 when it is up (else the caller falls back). */
 int32_t GpuPresent_Init(SDL_Window *window, int vsync);
+/* 1 when that failed because the machine's GPU API only draws on the CPU (not taken). */
+int32_t GpuPresent_OnCpuOnly(void);
 void    GpuPresent_Shutdown(void);
 int32_t GpuPresent_Active(void);
 int32_t GpuPresent_Vsync(void);                 /* what the driver gave */

@@ -1269,7 +1269,12 @@ int Platform_Init(const PlatformInitOptions *opts)
         s_vsync_enabled = GpuPresent_Vsync();
         s_scale_targets_ok = 1;
     } else {
-    if (gpu_wanted)
+    if (gpu_wanted && GpuPresent_OnCpuOnly()) {
+        /* (no graphics card's driver: SDL's accelerated renderer would be the same Direct3D on
+         *  the CPU -- its software renderer, several times quicker there, gpu_present.h) */
+        fprintf(stderr, "[gpu] no graphics card's driver on this machine: SDL's software renderer instead\n");
+        renderer_mode = PLATFORM_RENDERER_SOFTWARE;
+    } else if (gpu_wanted)
         fprintf(stderr, "[gpu] no GPU presenter on this machine: SDL's renderer instead\n");
     if (gpu_wanted && GpuPresent_WindowFlags() && (SDL_GetWindowFlags(s_window) & GpuPresent_WindowFlags())) {
         /* The window was made for the presenter: its OpenGL (Metal) flag, and the context
