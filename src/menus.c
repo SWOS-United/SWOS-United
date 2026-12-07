@@ -2724,10 +2724,6 @@ void ChangeGameplayStyle(MenuEntry *entry)
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = (next + 1) % GAMEPLAY_STYLES;
     GameplayStyle_Set(next, 1);
-    {   /* (VSYNC on and the style faster than the monitor: VSYNC off? settings_menus.c) */
-        extern void Options_StyleAgainstVsync(void);
-        Options_StyleAgainstVsync();
-    }
 #else
     extern void ApplyGameStyle(void);
 
