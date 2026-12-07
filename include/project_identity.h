@@ -176,7 +176,9 @@
  * its main menu, its challenge and speedrun screens, SWOS Galore, the news ticker, and the
  * records read from SWOS 2020's servers. And the PC menu shading (dosmenus, 2026-11-25): APPEARANCE
  * OPTIONS' MENU BUTTON LOOK = PC is its, so it is the game's, not a mod to turn off. */
-#define PROJECT_STATIC_MODS     "menus2020, challenges2020, swos2020-challenges, speedrun2020, galore2020, ticker, online-records, discord2020, teamimport2020, dosmenus, pitchdecals, onlineteams2020"
+/* (challenges, 2026-12-08: the mode itself, OpenSWOS's -- the three are one thing to a player, and
+ *  the 2020 screens and the 73 challenges do nothing without it.) */
+#define PROJECT_STATIC_MODS     "menus2020, challenges, challenges2020, swos2020-challenges, speedrun2020, galore2020, ticker, online-records, discord2020, teamimport2020, dosmenus, pitchdecals, onlineteams2020"
 
 /* DEFAULT MODS: canonical mods this game turns ON by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them off ([mods] disabled), unlike a static one.
@@ -197,7 +199,7 @@
  * and never turned on, even by an older SWOS.ini's [mods] enabled. Slugs, separated by commas or
  * spaces. OpenSWOS: none. */
 /* SWOS United: the challenge packs that are not SWOS 2020's -- its CHALLENGES alone (Playaveli,
- * 2026-12-02). */
+ * 2026-12-02). A hidden mod is not in a drop either (scripts/stage_runtime.sh, 2026-12-08). */
 #define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection"
 
 /* The menu shading mod's (dosmenus) look at start-up: 0 the PC's shading, 1 the Amiga's flat
