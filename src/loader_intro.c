@@ -103,6 +103,7 @@ extern int16_t LoadRNCToBufferNoBlit(uint8_t *name, uint8_t *dest);     /* asset
  * (LoaderIntro_EndPowered). (On the Amiga the tune's samples share memory with the sprites the game
  * loads meanwhile, intro_chip_ram.h; SDL keeps them apart.) */
 static int32_t s_titleStream;
+static int32_t s_titleUnited;           /* ... and it is SWOS United's, united_title.mp3: POWERED BY names its author */
 
 /* The title music's fade-in run by the next wait's frames (loaderIntroWaitForFireOrTimeout), not
  * by its own: SDL's POWERED BY, so the picture is up at once -- the 32-frame ramp before it was
@@ -172,7 +173,7 @@ static void loaderIntroEnsureMenuMusicPlaying(void)
         }
         if (!started && want != DOSMUSIC_TITLE_AMIGA && AudioSDL_StreamStart("united_title", 1) == 0) {
             fprintf(stderr, "[music] title track: sound_dos/united_title.mp3\n");
-            started = s_titleStream = 1;
+            started = s_titleStream = s_titleUnited = 1;
         }
         if (!started)
             fprintf(stderr, "[music] title track: the Amiga's tune\n");
@@ -314,6 +315,46 @@ void Arcade_PlayHeroMusic(void)
  *   bytes/plane row, NUM_PLANES planes, decode SCREEN_WIDTH pixels
  *   per scanline.
  * ================================================================ */
+#ifdef SWOS_SDL_BUILD
+/* The title track's credit, under the logo of POWERED BY while SWOS United's track plays (Redhair,
+ * 2026-12-07): a loudspeaker, TITLE REMIX BY in the menus' small font, d4xx's wordmark and MUSIC.
+ * Drawn by hand, in the picture's own colours (the DOS menu palette, scripts/make_loader_logos.sh:
+ * its caption's ink 2 and shadow 8): '1' ink, '2' the loudspeaker's yellow, '3' shadow. */
+static const char *const kTitleCredit[] = {
+    "                  11111 1 11111 1     11111     1111  11111 1   1 1 1   1     1111  1   1  ",
+    "                   3133313 3133313    133333    13331 13333311 11313 1 1 3    13331  1 1 3 ",
+    "                    13  13  13  13    1111      1111 31111  131 1313  1 3     1111 3  1 3  ",
+    "                    13  13  13  13    13333     13313 13333 13 31313 1 1      13331   13   ",
+    "    2    2          13  13  13  11111 11111     13  1 11111 13  13131 3 1     1111 3  13   ",
+    "   2232   2          3   3   3   33333 33333     3   3 33333 3   3 3 3   3     3333    3   ",
+    "222223 2  23                                                                               ",
+    "222223 23 23                                                                               ",
+    "222223 23 23                                                                               ",
+    " 332232 3 23                                                                               ",
+    "    23 3 2 3                  11 11 11 11 11 11 11     1   1 1   1  1111 1  1111           ",
+    "     3    3                   113113113113113113113    11 11313  131 3333131 3333          ",
+    "                           111113111113 11133 11133    131 1313  13 111  1313              ",
+    "                           113113 3311311311 11311     13 31313  13  331 1313              ",
+    "                           111113   113113113113113    13  13 111 31111 313 1111           ",
+    "                            33333    33 33 33 33 33     3   3  333  3333  3  3333          ",
+};
+enum { kTitleCreditRows = sizeof kTitleCredit / sizeof kTitleCredit[0],
+       kTitleCreditMid = 54,            /* the column of its two lines' middle: on the picture's, 168 */
+       kTitleCreditY = 188 };
+
+static void title_credit_draw(uint8_t *frame)
+{
+    static const uint8_t kColour[4] = { 0, 2, 15, 8 };
+    for (int y = 0; y < kTitleCreditRows; y++) {
+        uint8_t *row = frame + (size_t)(kTitleCreditY + y) * FRONTBUFFER_ROW_STRIDE_BYTES + WIDE_MARGIN +
+                       168 - kTitleCreditMid;
+        for (int x = 0; kTitleCredit[y][x]; x++)
+            if (kTitleCredit[y][x] != ' ')
+                row[x] = kColour[kTitleCredit[y][x] - '0'];
+    }
+}
+#endif
+
 static void loaderIntroLoadFrameToFrontbufferAlt(const uint8_t *filename)
 {
 #ifdef SWOS_SDL_BUILD
@@ -362,6 +403,8 @@ static void loaderIntroLoadFrameToFrontbufferAlt(const uint8_t *filename)
         int32_t w = 0, h = 0;
         int rule = 0;
         extern int MenuBackdrop_Pick(const uint8_t **rgba, int32_t *w, int32_t *h, int *rule);
+        if (s_titleUnited && strcasecmp(base, "powered.raw") == 0)
+            title_credit_draw(dstAlt);
         if ((strcasecmp(base, "swosuntd.raw") == 0 || strcasecmp(base, "powered.raw") == 0) &&
             MenuBackdrop_Pick(&rgba, &w, &h, &rule) && rgba) {
             for (uint32_t i = 0; i < FRONTBUFFER_SIZE_TOTAL_BYTES; i++)
