@@ -477,6 +477,10 @@ def build_main(doc):
     for it, _o in ordered:          # (all of it lower, but the logo and BETA: placed above)
         if it is not logo and it is not beta and "coords" in it:
             it["coords"]["y"] += MENU_DOWN
+    # QUIT and CREDITS level with each other at the bottom, the same height (the menu editor,
+    # 2026-12-07; they stood at 191 and 192, 17 and 18 high).
+    quit_item["coords"]["y"], quit_item["coords"]["h"] = 195, 18
+    credits_item["coords"]["y"] = 195
     doc["items"] = emit(ordered)
     doc["name"] = "swosMainMenu"
     doc["onInit"] = mod("mainInit")
