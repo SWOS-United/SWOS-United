@@ -863,6 +863,14 @@ GameFrameResult GameLoop_Frame(void)
     { extern void ReplayRec_CaptureSprites(void); ReplayRec_CaptureSprites(); }
 #endif
     RASTER(RASTER_HUD);
+#ifdef SWOS_SDL_BUILD
+    /* Smooth motion (an experiment, platform_sdl.c): the figures are no longer in the frame but
+     * drawn over it -- so what the game draws over the figures (the bench, the statistics, a
+     * mod's drawing) goes into a layer shown over them. 0: not this frame, into the frame. */
+    extern uintptr_t Platform_OverLayerBegin(void);
+    extern void Platform_OverLayerEnd(uintptr_t frame);
+    const uintptr_t smoothFrame = Platform_OverLayerBegin();
+#endif
     DrawBenchAndSubsMenu();
 #ifndef SWOS_SDL_BUILD
     {   /* the Amiga's second fire buttons (CALL BENCH; SDL's come from input_sdl.c) */
@@ -878,6 +886,7 @@ GameFrameResult GameLoop_Frame(void)
 #ifdef SWOS_SDL_BUILD
     { extern void ModHooks_MatchDrawn(void); ModHooks_MatchDrawn(); }  /* (a mod's drawing over the match) */
     { extern void Platform_DrawVolumes(void); Platform_DrawVolumes(); } /* (the volume keys' readout) */
+    Platform_OverLayerEnd(smoothFrame);
 #endif
 
     /* The window was closed. Not out of a LIVE match from here: this frame may be one

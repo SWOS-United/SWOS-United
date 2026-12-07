@@ -41,8 +41,17 @@ void         GpuNative_FrameEnd(void);
 int32_t      GpuNative_WaitFrame(void);
 /* SWOS_PRESENT_STATS (Direct3D 11): LatencyOn once; InputRead as the controls are read for the
  * frame about to run -- FrameEnd then logs how long that read took to reach the screen. */
+/* Seconds until the screen's next refresh (below 0: not known): smooth motion's. */
+double       GpuNative_UntilVblank(void);
 void         GpuNative_LatencyOn(void);
 void         GpuNative_InputRead(void);
+#endif
+
+#if defined(SOKOL_METAL)
+/* When the last drawable reached the screen, in seconds of the host clock (CACurrentMediaTime,
+ * mach_absolute_time's -- SDL's performance counter's too); 0 when none has yet. Smooth motion's
+ * clock (src/gpu_present.c). */
+double       GpuNative_LastPresented(void);
 #endif
 
 /* A capture of the screen pass: Before while its pass is still open (0: nothing to read), then

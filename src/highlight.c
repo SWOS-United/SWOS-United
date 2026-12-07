@@ -796,6 +796,24 @@ void DrawReplayFrame(void)
     uint32_t d0;
 
 #ifdef SWOS_SDL_BUILD
+    /* Smooth motion (an experiment, platform_sdl.c) and the slow motion's two extra ticks (the
+     * end of this function): there they come after this frame is drawn and BEFORE it is shown --
+     * the buffers are swapped when this function is back -- so the picture on screen was still
+     * the last frame's while the figures' cells and the camera were this frame's already: the two
+     * did not belong together for two ticks of three, and the figures shook. With the figures
+     * in their cells the two ticks are waited here, before anything of this frame is drawn: the
+     * frame on screen stands as long, with its own figures. */
+    static int32_t s_slowWaited;
+    {
+        extern int32_t Platform_SmoothFigures(void);
+        extern int Platform_VBlank(void);
+        s_slowWaited = 0;
+        if (Platform_SmoothFigures() && _replayState == 3 && _paused == 0) {
+            Platform_VBlank();
+            Platform_VBlank();
+            s_slowWaited = 1;
+        }
+    }
     /* A loaded .SRP plays from its own frame stream (src/replay_v2.c); the score overlay
      * and the pause handling below are shared. */
     {
@@ -805,7 +823,9 @@ void DrawReplayFrame(void)
         if (_playHighlightFlag != 0 && ReplayV2_Loaded()) {
             /* (the HUD layer cleared before the frame: the frame box goes on it, then the score) */
             extern void Platform_HudLayerReset(void);
+            extern void Platform_SpriteAtlasReset(void);
             Platform_HudLayerReset();
+            Platform_SpriteAtlasReset();        /* (smooth motion's figures: this frame's) */
             ReplayV2_DrawFrame();
             if (_replayState == 0)
                 return;
@@ -816,6 +836,7 @@ void DrawReplayFrame(void)
 
 #ifdef SWOS_SDL_BUILD
     static int32_t s_modFirst;                  /* (the mods' replay hooks: a new replay) */
+    { extern void Platform_SpriteAtlasReset(void); Platform_SpriteAtlasReset(); }   /* (smooth motion's figures: this frame's) */
 #endif
     if (_replayState == 1) {
         /* STATE 1 → 2: Initialize replay */
@@ -954,15 +975,30 @@ sprite_decode:
             sy = worldY - (int32_t)Render_CameraY();
             {   /* (a mod's own drawing of it in its place: the blit adds _menu_draw_x_offset) */
                 extern int32_t ModHooks_ReplaySpriteDraw(uint16_t, int16_t, int16_t, int16_t, int16_t);
-                if (ModHooks_ReplaySpriteDraw((uint16_t)sprIdx, (int16_t)worldX, (int16_t)worldY,
-                                              (int16_t)(sx + _menu_draw_x_offset), (int16_t)sy))
+                extern uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more);
+                extern void SmoothReplay_End(uintptr_t frame, int32_t drawn);
+                const uintptr_t frame = SmoothReplay_Begin((uint16_t)sprIdx, (int16_t)(sx + _menu_draw_x_offset), (int16_t)sy, 32);
+                const int32_t drawn = ModHooks_ReplaySpriteDraw((uint16_t)sprIdx, (int16_t)worldX, (int16_t)worldY,
+                                                                (int16_t)(sx + _menu_draw_x_offset), (int16_t)sy);
+                SmoothReplay_End(frame, drawn);     /* (smooth motion: a mod's drawing into a cell) */
+                if (drawn)
                     sprIdx = 0xFFFFFFFFu;
             }
         }
 #endif
-        if (sprIdx != 0xFFFFFFFFu)
+        if (sprIdx != 0xFFFFFFFFu) {
+#ifdef SWOS_SDL_BUILD
+            extern uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more);
+            extern void SmoothReplay_End(uintptr_t frame, int32_t drawn);
+            extern int _menu_draw_x_offset;
+            const uintptr_t frame = SmoothReplay_Begin((uint16_t)sprIdx, (int16_t)(sx + _menu_draw_x_offset), (int16_t)sy, 0);
+#endif
             DarkenRectangle((uint16_t)sprIdx, (uint16_t)(int16_t)sx,
                               (uint16_t)(int16_t)sy);
+#ifdef SWOS_SDL_BUILD
+            SmoothReplay_End(frame, 1);             /* (smooth motion: the figure into a cell) */
+#endif
+        }
     }
 
     /* Read next entry after sprite */
@@ -1012,7 +1048,17 @@ after_decode:
      * releases. */
     if (_normalReplayRunning == 0) {
         uint16_t frame = (_currentGameTick >> 1) & 0x1F;
+#ifdef SWOS_SDL_BUILD
+        /* (smooth motion: the figures are drawn over the frame, so the R goes into the layer over
+         *  them -- into the frame it was under a figure crossing it) */
+        extern uintptr_t Platform_OverLayerBegin(void);
+        extern void Platform_OverLayerEnd(uintptr_t frame);
+        const uintptr_t smoothFrame = Platform_OverLayerBegin();
+#endif
         DarkenRectangle(SPR_REPLAY_FRAME_00 + frame, (uint16_t)(0xB + overlayMargin), 0xE);
+#ifdef SWOS_SDL_BUILD
+        Platform_OverLayerEnd(smoothFrame);
+#endif
     }
 
     /* Show score overlay during normal replay (same playfield-relative offset).
@@ -1104,7 +1150,11 @@ after_decode:
      * which is exactly the stutter testers hear during R-then-R
      * slomo. Use Platform_VBlank instead so we both pace at 50 Hz AND
      * keep AudioSDL_Tick firing on every wait iteration. */
+#ifdef SWOS_SDL_BUILD
+    if (_replayState == 3 && _paused == 0 && !s_slowWaited) {
+#else
     if (_replayState == 3 && _paused == 0) {
+#endif
 #ifdef SWOS_SDL_BUILD
         extern int Platform_VBlank(void);
         Platform_VBlank();

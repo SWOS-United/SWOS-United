@@ -167,6 +167,19 @@ static uint32_t     *s_frame_rgba;
  * that made the D3D path crawl before the single-bulk-upload rework. */
 static int           s_subpixel_scroll = 1;   /* [video] subpixel_scroll — see present_frame_copy */
 static int           s_cut_on;                /* a cutscene is up (Platform_CutsceneShow) */
+/* (smooth motion, an experiment: below, before Platform_Present) */
+static int           s_smooth_motion;         /* 0 off, 1 the camera alone, 2 the camera and the figures (the atlas) */
+static Uint64        s_smooth_frame_perf;     /* when the frame on screen was made (Platform_Present) */
+static int           s_smooth_deferred;       /* this frame is shown by the refreshes' loop, not at once */
+static double        s_smooth_stood;          /* how long the picture before this one stood (s): this one's way takes as long */
+static uint32_t      s_frame_serial;          /* the frames of the game shown (Platform_FrameSerial) */
+uint32_t Platform_FrameSerial(void) { return s_frame_serial; }
+static int  smooth_motion_on(void);
+static int  smooth_motion_shift(float *sx, float *sy);
+static int  smooth_motion_sprites(float camX, float camY);
+static int  smooth_motion_alpha(double *alpha);
+static void sprite_atlas_pair(void);
+void Platform_ToggleSmoothMotion(void);
 
 Uint64 Platform_NowMs(void);           /* defined below; used by the freshness stamp */
 static uint8_t      *s_hud_layer;      /* 8bpp, same geometry as the frontbuffer */
@@ -185,6 +198,8 @@ uint8_t *Platform_HudLayerBuffer(void)
 
 /* Called once per frame before the sprites are drawn. Clears only what was
  * dirtied last frame. */
+static void sprite_atlas_keep(void);
+
 void Platform_HudLayerReset(void)
 {
     if (!s_hud_layer) return;
@@ -233,6 +248,7 @@ void Platform_KeepFrameFresh(void)
     extern void Render_KeepScrollSubpixel(void);
     if (s_hud_stamp)
         s_hud_stamp = Platform_NowMs();
+    sprite_atlas_keep();                /* (smooth motion's figures: the frame's, kept with it) */
     Render_KeepScrollSubpixel();
     ModHooks_FrameKept();               /* (a mod's drawing that keeps the frame's age) */
 }
@@ -245,6 +261,245 @@ static int hud_layer_pending(void)
     return s_hud_layer && s_subpixel_scroll && s_hud_stamp && !s_cut_on &&
            (Platform_NowMs() - s_hud_stamp) <= 100 &&
            s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0;
+}
+
+/* ---- The sprite atlas: smooth motion's (an experiment; the notes before Platform_Present) ----
+ * While smooth motion is on, every figure of the match -- players, the ball and its shadow, the
+ * referee, the goals -- is drawn into a cell of this atlas in place of the frame
+ * (sprites.c DrawQueuedSprites, as the HUD is into its layer), in the game's order, with its
+ * place in the world this frame; where it was the frame before is kept by the sprite. The
+ * presenter draws the cells over the frame's picture one by one, each where the figure is at the
+ * refresh the picture is for. A row of the atlas is a row of the frame buffer (_screen_width):
+ * the blit writes to it as it does to the frame. */
+enum { kAtlasSprites = 128 };
+static struct {
+    uint8_t  *buf;
+    int       shelfX, shelfY, shelfH;   /* the next cell: shelves of cells, a pixel apart */
+    int       count, prevCount;
+    uint32_t  serial;
+    Uint64    stamp, prevStamp;         /* when (ms) this frame's figures were drawn, and the last frame's */
+    struct {
+        const void *id;
+        int      cx, cy, w, h;          /* the cell */
+        int      x, y;                  /* where its top left was drawn, on the screen */
+        int32_t  worldX, worldY;        /* its place in the world, 16.16 */
+        int      drawnX, drawnY;        /* ... and that place's whole pixels, which it was drawn at */
+        int32_t  prevX, prevY;          /* its place the frame before */
+        int      moved;                 /* it was there the frame before */
+        int      kind;                  /* a replay's: its image + 1 (Platform_SpriteCellKind), 0 none */
+    } s[kAtlasSprites];
+    struct { const void *id; int32_t x, y; int w, h, kind; } prev[kAtlasSprites];
+    int       paired;                   /* a replay's figures (no id) have been paired with the last frame's */
+    GpuSprite list[kAtlasSprites];
+    int       undoX, undoY, undoH, undoCount;   /* the atlas before the last cell (Platform_SpriteCellUndo) */
+} s_atlas;
+
+/* A figure about to be drawn: its cell, as the frame buffer's base to draw it with (the figure's
+ * place on the screen, x, y, taken off: the blit then lands in the cell). NULL: no cell -- smooth
+ * motion is not showing figures, the figure is off the screen, or there is no room. */
+uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t worldX, int32_t worldY,
+                             int drawnX, int drawnY)
+{
+    if (!smooth_motion_on() || s_smooth_motion != 2 || w <= 0 || h <= 0 || w > _screen_width ||
+        s_atlas.count >= kAtlasSprites)
+        return NULL;        /* (2: with the figures; 1: the camera alone, to compare) */
+    if (x >= _screen_width || y >= _screen_height || x + w <= 0 || y + h <= 0)
+        return NULL;
+    if (!s_atlas.buf) {
+        /* (64 rows to spare past the last: a mod's drawing bigger than its cell lands there, not outside) */
+        s_atlas.buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * (GPU_SPRITE_ATLAS_H + 64));
+        if (!s_atlas.buf)
+            return NULL;
+    }
+    s_atlas.undoX = s_atlas.shelfX;
+    s_atlas.undoY = s_atlas.shelfY;
+    s_atlas.undoH = s_atlas.shelfH;
+    s_atlas.undoCount = s_atlas.count;
+    if (s_atlas.shelfX + w > _screen_width) {
+        s_atlas.shelfY += s_atlas.shelfH + 1;
+        s_atlas.shelfX = 0;
+        s_atlas.shelfH = 0;
+    }
+    if (s_atlas.shelfY + h > GPU_SPRITE_ATLAS_H)
+        return NULL;
+    {
+        const int i = s_atlas.count++;
+        s_atlas.s[i].id = id;
+        s_atlas.s[i].cx = s_atlas.shelfX;
+        s_atlas.s[i].cy = s_atlas.shelfY;
+        s_atlas.s[i].w = w;
+        s_atlas.s[i].h = h;
+        s_atlas.s[i].x = x;
+        s_atlas.s[i].y = y;
+        s_atlas.s[i].worldX = worldX;
+        s_atlas.s[i].worldY = worldY;
+        s_atlas.s[i].drawnX = drawnX;
+        s_atlas.s[i].drawnY = drawnY;
+        s_atlas.s[i].moved = 0;
+        s_atlas.s[i].kind = 0;
+        for (int k = 0; id && k < s_atlas.prevCount; k++)
+            if (s_atlas.prev[k].id == id) {
+                s_atlas.s[i].prevX = s_atlas.prev[k].x;
+                s_atlas.s[i].prevY = s_atlas.prev[k].y;
+                s_atlas.s[i].moved = 1;
+                break;
+            }
+        s_atlas.shelfX += w + 1;
+        if (h > s_atlas.shelfH)
+            s_atlas.shelfH = h;
+        s_atlas.stamp = Platform_NowMs();
+        return s_atlas.buf + ((intptr_t)s_atlas.s[i].cy - y) * (intptr_t)_screen_width + (s_atlas.s[i].cx - x);
+    }
+}
+
+/* The match's (or a replay's) figures are drawn into cells, not the frame. */
+int32_t Platform_SmoothFigures(void)
+{
+    return smooth_motion_on() && s_smooth_motion == 2;
+}
+
+/* The cell just given is a replay's figure with this image: the same image is paired first. */
+void Platform_SpriteCellKind(int kind)
+{
+    if (s_atlas.count > 0)
+        s_atlas.s[s_atlas.count - 1].kind = kind;
+}
+
+/* The cell just given was not drawn into: the atlas as it was before it. */
+void Platform_SpriteCellUndo(void)
+{
+    if (s_atlas.count != s_atlas.undoCount + 1)
+        return;
+    s_atlas.count = s_atlas.undoCount;
+    s_atlas.shelfX = s_atlas.undoX;
+    s_atlas.shelfY = s_atlas.undoY;
+    s_atlas.shelfH = s_atlas.undoH;
+}
+
+/* Once a frame, before its figures are drawn (a match's: DrawSprites; a replay's: DrawReplayFrame):
+ * the cells cleared, this frame's figures become the last frame's. */
+void Platform_SpriteAtlasReset(void)
+{
+    if (!s_atlas.buf)
+        return;
+    if (s_atlas.count) {
+        const int rows = s_atlas.shelfY + s_atlas.shelfH;
+        SDL_memset(s_atlas.buf, 0, (size_t)(rows < GPU_SPRITE_ATLAS_H ? rows : GPU_SPRITE_ATLAS_H) * (size_t)_screen_width);
+        for (int i = 0; i < s_atlas.count; i++) {
+            s_atlas.prev[i].id = s_atlas.s[i].id;
+            s_atlas.prev[i].x = s_atlas.s[i].worldX;
+            s_atlas.prev[i].y = s_atlas.s[i].worldY;
+            s_atlas.prev[i].w = s_atlas.s[i].w;
+            s_atlas.prev[i].h = s_atlas.s[i].h;
+            s_atlas.prev[i].kind = s_atlas.s[i].kind;
+        }
+        s_atlas.prevCount = s_atlas.count;
+        s_atlas.prevStamp = s_atlas.stamp;
+    } else {
+        s_atlas.prevCount = 0;
+    }
+    s_atlas.count = 0;
+    s_atlas.paired = 0;
+    s_atlas.shelfX = s_atlas.shelfY = s_atlas.shelfH = 0;
+    s_atlas.serial++;
+}
+
+/* The layer over the figures: what the game draws after them in a frame (the bench, the
+ * statistics, a mod's drawing over the match) -- into the frame it would be under the figures, which
+ * are drawn over the frame's picture. From Platform_OverLayerBegin to Platform_OverLayerEnd the
+ * frame buffer's base is this layer, cleared to kOverKey (an index the game's drawing is not
+ * expected to use: the presenter leaves it clear). Only in a frame whose figures went to the atlas. */
+enum { kOverKey = 255 };
+static uint8_t *s_over;
+static uint32_t s_over_serial;          /* the atlas's serial of the frame it was drawn in */
+extern volatile uintptr_t _frontbufferBasePtr;
+
+uintptr_t Platform_OverLayerBegin(void)
+{
+    uintptr_t frame;
+    if (!smooth_motion_on() || s_smooth_motion != 2 || !s_atlas.count)
+        return 0;
+    if (!s_over) {
+        s_over = (uint8_t *)SDL_malloc((size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        if (!s_over)
+            return 0;
+    }
+    SDL_memset(s_over, kOverKey, (size_t)_screen_width * (size_t)_screen_height);
+    s_over_serial = s_atlas.serial;
+    frame = _frontbufferBasePtr;
+    _frontbufferBasePtr = (uintptr_t)s_over;
+    return frame;
+}
+
+void Platform_OverLayerEnd(uintptr_t frame)
+{
+    if (frame)
+        _frontbufferBasePtr = frame;
+}
+
+/* A replay's figures come without a name: a recording says what was drawn where, not which figure
+ * it is. Each is paired with the nearest of the last frame's figures of about its size -- those
+ * with its own image before any other -- the closest pairs first, none further than 24 pixels -- as the swos.eu replayer pairs them. Once a
+ * frame, before its figures are first shown. */
+static void sprite_atlas_pair(void)
+{
+    static struct { int32_t d; int16_t i, k; } pairs[kAtlasSprites * 8];
+    static uint8_t usedPrev[kAtlasSprites];
+    int n = 0;
+    if (s_atlas.paired)
+        return;
+    s_atlas.paired = 1;
+    for (int i = 0; i < s_atlas.count; i++) {
+        if (s_atlas.s[i].id)
+            continue;
+        for (int k = 0; k < s_atlas.prevCount && n < (int)(sizeof pairs / sizeof pairs[0]); k++) {
+            const int32_t dx = (s_atlas.s[i].worldX - s_atlas.prev[k].x) >> 8, dy = (s_atlas.s[i].worldY - s_atlas.prev[k].y) >> 8;
+            const int dw = s_atlas.s[i].w - s_atlas.prev[k].w, dh = s_atlas.s[i].h - s_atlas.prev[k].h;
+            if (s_atlas.prev[k].id || dw > 8 || dw < -8 || dh > 8 || dh < -8 ||
+                dx > 24 * 256 || dx < -24 * 256 || dy > 24 * 256 || dy < -24 * 256)
+                continue;
+            /* (the same image first: the ball's shadow is a pixel from the ball, and nearer to
+             *  where the ball was than the ball is once it has moved -- paired by nearness alone the two
+             *  took each other's way, and the shadow slid about under the ball) */
+            pairs[n].d = (dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4) +
+                         (s_atlas.s[i].kind && s_atlas.s[i].kind == s_atlas.prev[k].kind ? 0 : 1 << 28);
+            pairs[n].i = (int16_t)i;
+            pairs[n].k = (int16_t)k;
+            n++;
+        }
+    }
+    for (int a = 1; a < n; a++) {       /* (the closest first: an insertion sort, a few hundred pairs) */
+        const int32_t d = pairs[a].d;
+        const int16_t i = pairs[a].i, k = pairs[a].k;
+        int b = a - 1;
+        for (; b >= 0 && pairs[b].d > d; b--)
+            pairs[b + 1] = pairs[b];
+        pairs[b + 1].d = d;
+        pairs[b + 1].i = i;
+        pairs[b + 1].k = k;
+    }
+    SDL_memset(usedPrev, 0, sizeof usedPrev);
+    for (int a = 0; a < n; a++) {
+        const int i = pairs[a].i, k = pairs[a].k;
+        if (s_atlas.s[i].moved || usedPrev[k])
+            continue;
+        usedPrev[k] = 1;
+        s_atlas.s[i].prevX = s_atlas.prev[k].x;
+        s_atlas.s[i].prevY = s_atlas.prev[k].y;
+        s_atlas.s[i].moved = 1;
+    }
+}
+
+static void sprite_atlas_keep(void)
+{
+    if (s_atlas.count && s_atlas.stamp)
+        s_atlas.stamp = Platform_NowMs();
+}
+
+/* Figures to show: drawn in this frame (100 ms, as the HUD's). */
+static int sprite_atlas_pending(void)
+{
+    return s_atlas.buf && s_atlas.count && s_atlas.stamp && !s_cut_on && Platform_NowMs() - s_atlas.stamp <= 100;
 }
 
 /* ---- Two-pass scaling -----------------------------------------------------
@@ -1214,6 +1469,9 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     s_present_stats = (getenv("SWOS_PRESENT_STATS") != NULL);
+    s_smooth_motion = getenv("SWOS_SMOOTH") ? 2 : 0;
+    if (s_smooth_motion)
+        fprintf(stderr, "[render] smooth motion: on (SWOS_SMOOTH; SCROLL LOCK or INSERT switches it)\n");
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     if (s_present_stats && s_gpu)
         GpuNative_LatencyOn();
@@ -2753,6 +3011,8 @@ static void pump_events_any_thread(void)
             }
             /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
              * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
+            if (ev.key.repeat == 0 && (ev.key.keysym.sym == SDLK_SCROLLLOCK || ev.key.keysym.sym == SDLK_INSERT))
+                Platform_ToggleSmoothMotion();      /* (an experiment: smooth motion) */
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_F9 ||
                  ev.key.keysym.sym == SDLK_F11 ||
@@ -3172,6 +3432,11 @@ static void draw_overlays(void)
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
+    if (s_smooth_motion) {          /* (the experiment's mark, top left: green the camera and the figures, blue the camera alone, yellow it cannot here) */
+        const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
+        Gfx_FillRect(&mark, !smooth_motion_on() ? (SDL_Color){ 255, 220, 0, 255 } :
+                            s_smooth_motion == 2 ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 0, 160, 255, 255 });
+    }
     if (!s_cut_on) {
         { extern void OnlineMenus_DrawOverlay(void); OnlineMenus_DrawOverlay(); }   /* (the lobby's chat) */
         { extern void CreditsMenu_DrawOverlay(void); CreditsMenu_DrawOverlay(); }   /* (FULL CREDITS' scrolling text) */
@@ -3264,6 +3529,19 @@ static void render_frame_gpu(int pump_full)
     if (!s_subpixel_scroll || s_cut_on || !Render_ScrollSubpixel(&f.fracX, &f.fracY))
         f.fracX = f.fracY = 0;
     f.subpixel = s_subpixel_scroll;
+    f.shiftOn = smooth_motion_shift(&f.shiftX, &f.shiftY);     /* (smooth motion, an experiment) */
+    if (smooth_motion_on() && sprite_atlas_pending()) {
+        f.sprites = s_atlas.buf;
+        f.spritesSerial = s_atlas.serial;
+        f.hudPitch = _screen_width;
+        f.spriteCount = smooth_motion_sprites(f.shiftOn ? f.shiftX : (float)f.fracX / 65536.0f,
+                                              f.shiftOn ? f.shiftY : (float)f.fracY / 65536.0f);
+        f.spriteList = s_atlas.list;
+        if (s_over && s_over_serial == s_atlas.serial) {
+            f.over = s_over;
+            f.overKey = kOverKey;
+        }
+    }
     f.smooth = s_scaling_smooth;
     f.stretch = s_stretch;
     if ((f.index || (f.argb && f.argbScale > 1)) && backdrop_shown()) {
@@ -3290,8 +3568,9 @@ static void render_frame_gpu(int pump_full)
             if (!since)
                 since = now;
             if (++count >= 300) {
-                fprintf(stderr, "[present] %.1f pictures a second handed over\n",
-                        (double)count * (double)s_perf_freq / (double)(now - since));
+                fprintf(stderr, "[present] %.1f pictures a second handed over%s\n",
+                        (double)count * (double)s_perf_freq / (double)(now - since),
+                        smooth_motion_on() ? " (smooth motion)" : "");
                 count = 0;
                 since = now;
             }
@@ -3718,6 +3997,159 @@ static void latency_input_read(void)
 #endif
 }
 
+/* ---- Smooth motion: an EXPERIMENT (Direct3D 11 only; SCROLL LOCK or INSERT switches it, or SWOS_SMOOTH=1;
+ * a green mark top left while it is on) ----
+ * The game makes 50 or 70 frames a second and the screen shows 60: the pitch scrolls in uneven
+ * steps. Here the frame on screen is shown again for every refresh of the screen, shifted as far
+ * towards its own camera as the time since it was made says -- from the camera of the frame
+ * before it at the frame's start to its own a frame later (the swos.eu replayer's "smooth
+ * motion", the camera's half of it). The picture is the finished frame, moved as a whole: the
+ * pitch scrolls evenly, a figure keeps the game's steps over it. The HUD does not move (its
+ * layer). Nothing of the match is touched; what is shown is a frame behind at the most.
+ * Needs [video] subpixel_scroll (the shift is its). */
+void Platform_ToggleSmoothMotion(void)
+{
+    /* off -> the camera and the ball (2) -> the camera alone (1, to compare) -> off */
+    s_smooth_motion = s_smooth_motion == 0 ? 2 : s_smooth_motion == 2 ? 1 : 0;
+    fprintf(stderr, "[render] smooth motion: %s%s\n",
+            s_smooth_motion == 2 ? "on, the camera and the figures" : s_smooth_motion ? "on, the camera alone" : "off",
+            smooth_motion_on() || !s_smooth_motion ? "" :
+            " (not here yet: it needs the GPU presenter, subpixel_scroll, and the screen's clock -- "
+            "OpenGL and Metal have it with vsync on, after the first refreshes)");
+}
+
+/* The screen's clock is known (GpuPresent_UntilRefresh): asked once a frame, in Platform_Present
+ * -- smooth_motion_on is asked for every figure drawn. */
+static int s_smooth_clock;
+
+static int smooth_motion_on(void)
+{
+    return s_smooth_motion && s_gpu && s_subpixel_scroll && s_smooth_clock;
+}
+
+/* How far the picture handed over now is between the frame before the one on screen (0) and that
+ * frame (1): it is on the screen at the next refresh. 0 where that is not known. */
+static int smooth_motion_alpha(double *alpha)
+{
+    double until, a;
+    if (!smooth_motion_on() || s_cut_on || !s_smooth_frame_perf)
+        return 0;
+    until = GpuPresent_UntilRefresh();
+    if (until < 0.0)
+        return 0;
+    a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) /
+        (s_smooth_stood > 0.0 ? s_smooth_stood : 1.0 / (double)Platform_ActivePacingFps());
+    /* (a little past the frame: a refresh just after the next is due. A frame that stands -- the
+     *  match paused, a menu over it -- is where the game has it: no further) */
+    *alpha = a < 0.0 ? 0.0 : a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
+    return 1;
+}
+
+/* The picture's shift: the camera shown, from the camera the frame was drawn at, in its pixels. */
+static int smooth_motion_shift(float *sx, float *sy)
+{
+    extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
+    int32_t cx, cy, px, py;
+    double dx, dy, a;
+    if (!smooth_motion_alpha(&a) || !Render_ScrollMotion(&cx, &cy, &px, &py))
+        return 0;
+    dx = (double)(cx - px) / 65536.0;
+    dy = (double)(cy - py) / 65536.0;
+    if (dx > 24.0 || dx < -24.0 || dy > 24.0 || dy < -24.0)
+        return 0;                       /* (a cut, not a move: the frame where it is) */
+    *sx = (float)((double)((uint32_t)cx & 0xFFFFu) / 65536.0 - (1.0 - a) * dx);
+    *sy = (float)((double)((uint32_t)cy & 0xFFFFu) / 65536.0 - (1.0 - a) * dy);
+    return 1;
+}
+
+/* Where each of the frame's figures is shown now: where it was drawn, less the picture's shift
+ * (`camX`, `camY`: the camera moves under it), and on its way from the last frame's place -- from
+ * the whole pixels it was drawn at to where it is by the refresh. A figure that was not there the
+ * frame before, or is more than 24 pixels from where it was, is where the frame has it. */
+static int smooth_motion_sprites(float camX, float camY)
+{
+    double a = 1.0;
+    const int moving = smooth_motion_alpha(&a) && s_atlas.prevStamp && s_atlas.stamp - s_atlas.prevStamp <= 100;
+    sprite_atlas_pair();
+    for (int i = 0; i < s_atlas.count; i++) {
+        double x = (double)s_atlas.s[i].worldX / 65536.0, y = (double)s_atlas.s[i].worldY / 65536.0;
+        const double dx = (double)(s_atlas.s[i].worldX - s_atlas.s[i].prevX) / 65536.0,
+                     dy = (double)(s_atlas.s[i].worldY - s_atlas.s[i].prevY) / 65536.0;
+        if (moving && s_atlas.s[i].moved && dx <= 24.0 && dx >= -24.0 && dy <= 24.0 && dy >= -24.0) {
+            x -= (1.0 - a) * dx;
+            y -= (1.0 - a) * dy;
+        }
+        s_atlas.list[i].cx = (int16_t)s_atlas.s[i].cx;
+        s_atlas.list[i].cy = (int16_t)s_atlas.s[i].cy;
+        s_atlas.list[i].w = (int16_t)s_atlas.s[i].w;
+        s_atlas.list[i].h = (int16_t)s_atlas.s[i].h;
+        s_atlas.list[i].x = (float)((double)s_atlas.s[i].x - (double)camX + (x - (double)s_atlas.s[i].drawnX));
+        s_atlas.list[i].y = (float)((double)s_atlas.s[i].y - (double)camY + (y - (double)s_atlas.s[i].drawnY));
+    }
+    return s_atlas.count;
+}
+
+static void smooth_wait_until(Uint64 t)
+{
+    const Uint64 margin = (Uint64)((double)s_perf_freq * 0.002);
+    Uint64 now = SDL_GetPerformanceCounter();
+    if (t > now + margin) {
+        const Uint32 ms = (Uint32)((double)(t - now - margin) * 1000.0 / (double)s_perf_freq);
+        if (ms > 0)
+            SDL_Delay(ms);
+    }
+    while (SDL_GetPerformanceCounter() < t) {
+    }
+}
+
+/* Between two frames of the game: the frame on screen handed over once for EVERY refresh of the
+ * screen -- three milliseconds before it (SWOS_SMOOTH_LEAD), or at once when it is nearer. A
+ * refresh that comes just after the next frame of the game is due (`deadline`) is this frame's
+ * too, handed over before the game runs: the next frame would not be ready for it. (Leaving those
+ * out, and the ones nearer than the lead, showed one refresh in six the picture before -- 50
+ * pictures a second on a 60 Hz screen.) Returns with time left for the caller's wait. */
+static void smooth_motion_show_again(Uint64 deadline)
+{
+    static double leadMs = -1.0;
+    static Uint64 shownFor;             /* the refresh the last picture was handed over for */
+    if (leadMs < 0.0) {
+        const char *v = getenv("SWOS_SMOOTH_LEAD");
+        leadMs = v && atof(v) > 0.0 ? atof(v) : 3.0;
+    }
+    const Uint64 ms = (Uint64)((double)s_perf_freq / 1000.0);
+    const Uint64 lead = (Uint64)((double)s_perf_freq * leadMs / 1000.0), past = ms / 3;
+    if (!smooth_motion_on())
+        return;
+    for (int32_t i = 0; i < 8; i++) {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double until = GpuPresent_UntilRefresh();
+        Uint64 refresh, at;
+        if (until < 0.0)
+            return;
+        refresh = now + (Uint64)(until * (double)s_perf_freq);
+        if (refresh >= deadline + lead + 2 * ms)
+            return;                     /* (the next frame of the game is in time for it) */
+        if (shownFor && (refresh > shownFor ? refresh - shownFor : shownFor - refresh) < 4 * ms) {
+            /* (this refresh has its picture: handed over before the last frame of the game ran) */
+            if (refresh + past >= deadline)
+                return;
+            smooth_wait_until(refresh + past);
+            continue;
+        }
+        at = refresh > lead ? refresh - lead : now;
+        if (at + 2 * ms > deadline)
+            at = deadline > 2 * ms ? deadline - 2 * ms : now;   /* (before the game runs) */
+        if (at > now)
+            smooth_wait_until(at);
+        render_frame_impl(1);
+        shownFor = refresh;
+        if (refresh + past >= deadline)
+            return;
+        smooth_wait_until(refresh + past);
+    }
+
+}
+
 /* Vsync, and the game paces at the screen's own rate: was this frame paced by the screen? The
  * other presenters' present waited for the refresh already. Direct3D 11's does not (its frames are
  * handed over without a queue, src/sokol_impl_d3d11.c's head): the wait for the refresh comes
@@ -3752,7 +4184,33 @@ int Platform_Present(void)
         present_interval_stats();
     s_frame_skip_now = frame_skip_on() && !s_frame_skip_now && frame_is_late();
     s_frames_skipped += s_frame_skip_now;
-    Platform_RenderFrame();
+    {   /* Smooth motion: when the picture on screen was drawn, and how long the one before it stood.
+         * A replay's slow motion shows each frame for three ticks (highlight.c): its figures take
+         * that long from the last frame's place to this one's -- counted from the tick again each
+         * time, they went there and jumped back twice a frame. A frame is new when its figures
+         * were drawn (the atlas's serial); with none (a menu) each tick is one. */
+        static uint32_t drawn;
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double tick = 1.0 / (double)Platform_ActivePacingFps();
+        if (s_atlas.serial != drawn || !s_atlas.count) {
+            double stood = s_smooth_frame_perf ? (double)(now - s_smooth_frame_perf) / (double)s_perf_freq : tick;
+            if (stood < tick * 0.5 || stood > tick * 8.0)
+                stood = tick;
+            s_smooth_stood = stood;
+            s_smooth_frame_perf = now;
+            drawn = s_atlas.serial;
+        }
+    }
+    s_frame_serial++;
+    /* Smooth motion shows a frame once for each refresh of the screen (smooth_motion_show_again,
+     * below) and not here as well -- where the game does not pace at the screen's own rate, and
+     * the screen's refreshes are known. */
+    s_smooth_deferred = 0;
+    s_smooth_clock = s_smooth_motion && s_gpu && GpuPresent_UntilRefresh() >= 0.0;
+    s_smooth_deferred = smooth_motion_on() && !s_harness_turbo &&
+                        !(s_vsync_enabled && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps());
+    if (!s_smooth_deferred)
+        Platform_RenderFrame();
 
 #ifdef SWOS_WASM_BUILD
     /* The browser owns the event loop, so a C program must hand control back
@@ -3868,7 +4326,11 @@ int Platform_Present(void)
         /* Further behind than we catch up on (s_catchup_frames: one frame) — drop the
          * rest, and run what is left back to back. */
         s_next_frame_perf = now - (Uint64)(frame_perf * (s_catchup_frames - 1));
+        if (s_smooth_deferred)
+            Platform_RenderFrame();     /* (no time for the refreshes' loop: shown now) */
     } else {
+        smooth_motion_show_again(s_next_frame_perf);    /* (an experiment: the frame again for each refresh) */
+        now = SDL_GetPerformanceCounter();
         /* Sleep almost-to-deadline, leaving a 2 ms margin for the spin. */
         const Uint64 spin_margin = (Uint64)((double)s_perf_freq * 0.002);
         if (s_next_frame_perf > now + spin_margin) {
