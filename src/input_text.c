@@ -52,6 +52,16 @@ void InputText_SetRaw(int32_t on, int32_t shown)
     s_rawShown = shown;
 }
 
+/* A password typed with the on-screen keyboard: the character just typed is shown for a moment,
+ * as a phone's keyboard shows it -- the pad chooses a key and nothing says which was pressed
+ * otherwise. s_peekAt: its place in the text, -1 none; gone with the next key or after kPeekMs. */
+enum { kPeekMs = 1000 };
+static int32_t  s_peekAt = -1;
+static uint32_t s_peekUntil;
+extern uint32_t SDL_GetTicks(void);
+extern int32_t  MenuExtras_FieldFont(const MenuEntry *ent);
+static int32_t  s_peekField;        /* the entry draws in the field font: the character as it is */
+
 static uint8_t raw_face(uint8_t c)
 {
     if (!s_rawShown)
@@ -61,6 +71,22 @@ static uint8_t raw_face(uint8_t c)
     if (c >= 'a' && c <= 'z')
         return (uint8_t)(c - 'a' + 'A');
     return (c >= ' ' && c <= 'Z') ? c : '?';
+}
+
+/* The masked text's faces again: stars, but for the character being shown. */
+static void raw_peek_faces(uint8_t *shown)
+{
+    if (s_peekAt >= 0 && (int32_t)(SDL_GetTicks() - s_peekUntil) >= 0)
+        s_peekAt = -1;
+    for (int32_t i = 0; shown[i]; i++) {
+        const uint8_t c = s_raw[i];
+        if (i != s_peekAt)
+            shown[i] = raw_face(c);
+        else if (s_peekField)
+            shown[i] = (c >= ' ' && c <= '~') ? c : '?';
+        else            /* (the menu font: capitals only) */
+            shown[i] = (c >= 'a' && c <= 'z') ? (uint8_t)(c - 'a' + 'A') : (c >= ' ' && c <= 'Z') ? c : '?';
+    }
 }
 #endif
 
@@ -324,7 +350,7 @@ uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entryRaw)
     _gTextInputActive = 1;
     web_text_field(1);
 #ifdef SWOS_SDL_BUILD
-    Osk_Open((const MenuEntry *)entryRaw);
+    Osk_Open((const MenuEntry *)entryRaw, !s_rawMode && !s_small);
 #endif
     r = inputTextBody(maxLenPlus1, entryRaw);
 #ifdef SWOS_SDL_BUILD
@@ -362,6 +388,8 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
     if (s_rawMode) {
         uint16_t i;
         StringCopy(origStr, s_raw);
+        s_peekAt = -1;
+        s_peekField = MenuExtras_FieldFont(entry) == 1 || MenuExtras_FieldFont(entry) == 2;
         for (i = 0; i < initLen; i++)
             _inMenuKeyboardBuffer[i] = raw_face(s_raw[i]);
         InputSDL_RawText(1);
@@ -422,6 +450,10 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
                 s_raw[at] = (uint8_t)ch;
                 InsertCharacter(pos, raw_face((uint8_t)ch));
                 pos++;
+                if (!s_rawShown && Osk_Up()) {      /* (shown for a moment: raw_peek_faces) */
+                    s_peekAt = at;
+                    s_peekUntil = SDL_GetTicks() + kPeekMs;
+                }
             }
         }
 #endif
@@ -431,6 +463,8 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
             key = 0;                    /* (the game's own keys give the capitals: typed above) */
         if (key == 0)
             key = (uint16_t)oskKey;
+        if (key != 0)
+            s_peekAt = -1;              /* (the text moves under it: stars again) */
 #endif
 
         if (key == 0) {
@@ -497,6 +531,10 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         }
 
     insert_cursor:
+#ifdef SWOS_SDL_BUILD
+        if (s_rawMode && !s_rawShown)
+            raw_peek_faces(_inMenuKeyboardBuffer);
+#endif
         /* Show cursor: insert 0xFF at pos, draw, then remove it */
         InsertCharacter(pos, 0xFF);
         inputTextRedraw(entry);

@@ -17,8 +17,11 @@ enum {
 };
 
 /* A text field opens (InputText): the keyboard comes up, away from the entry, if this build has
- * one. From then the pads are the keyboard's, not the menus'. */
-void    Osk_Open(const MenuEntry *entry);
+ * one. From then the pads are the keyboard's, not the menus'. `capitals`: the field takes no small
+ * letters, the keys show capitals. */
+void    Osk_Open(const MenuEntry *entry, int32_t capitals);
+/* 1 while it is up. */
+int32_t Osk_Up(void);
 /* Each frame of the field, before its text is drawn: the pads read, the keyboard drawn. What was
  * typed goes the way a keyboard's characters do (InputSDL_OskChar); returned is the editor's key
  * for the rest -- 13 done, 27 cancel, 127 backspace, 19 / 18 the cursor left / right -- or 0. */

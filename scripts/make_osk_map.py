@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """make_osk_map.py -- the on-screen keyboard's picture and keys (src/osk_map.inc).
 
-    scripts/make_osk_map.py
+    scripts/make_osk_map.py                      from the picture in pixmaps.txt
+    scripts/make_osk_map.py --export-png FILE    the picture as a PNG to edit, nothing else
+    scripts/make_osk_map.py --png FILE           from an edited PNG (151x56, the four colours below)
 
 The keyboard is the one REPLAY CONTROLS shows (SWOS 2020's replay_controls_300x56_1x1_map, in
 bin/mods/menus2020/pixmaps.txt): its main block, the first 151 columns. That picture has the keys
 the replay viewer uses lit (I, P, CTRL); here every key is drawn alike -- 1 the outline and the
 legend, 2 the face, 3 the shadow, 0 nothing -- and src/osk.c colours them by what is chosen.
+
+An edited PNG keeps the four colours of the export: magenta nothing, grey (102,102,119) the outline
+and the legend, purple (34,0,68) the face, dark grey (68,68,85) the shadow; any other colour counts
+as the nearest of them. The keys must stay apart (a column or row of magenta between them) and as
+many as now, in the same order. The keys that type a character are drawn without the picture's
+legend in the game (src/osk.c puts the character there itself): what is drawn on them shows only on
+a screen too narrow for the large keyboard.
 
 Each key is one connected patch of the picture: its box is found here, and the keys are named in
 reading order (KEYS below). Run again if the picture changes, and commit what it writes.
@@ -60,14 +69,13 @@ def patches(px):
     return sorted(found, key=lambda p: (p[0], p[1]))
 
 
-def main():
-    px = read_map()
-    keys = patches(px)
-    names = [k for row in ROWS for k in row]
-    if len(keys) != len(names):
-        sys.exit("make_osk_map: %d keys in the picture, %d named" % (len(keys), len(names)))
+PNG_COLOURS = [(255, 0, 255), (102, 102, 119), (34, 0, 68), (68, 68, 85)]     # nothing, outline, face, shadow
+
+
+def normalised(px):
+    """Every key drawn alike: 0 nothing, 1 outline and legend, 2 face, 3 shadow."""
     out = [[0] * W for _ in range(H)]
-    for y0, x0, x1, y1, cells in keys:
+    for y0, x0, x1, y1, cells in patches(px):
         # A key: its outline and legend (7, or 2 where lit), its face 8, its shadow under it (9 --
         # and under a lit key 7: the last two rows of the patch are the shadow either way).
         lit = any(px[y][x] == 2 for x, y in cells)
@@ -79,6 +87,39 @@ def main():
             if lit and y == y1 - 1 and x0 < x < x1:
                 shadow = False              # (a lit key's bottom outline)
             out[y][x] = 3 if shadow else 2 if v == 8 else 1
+    return out
+
+
+def read_png(path):
+    from PIL import Image
+    im = Image.open(path).convert("RGB")
+    if im.size != (W, H):
+        sys.exit("make_osk_map: %s is %dx%d, not %dx%d" % (path, im.size[0], im.size[1], W, H))
+    near = lambda c: min(range(4), key=lambda k: sum((a - b) ** 2 for a, b in zip(c, PNG_COLOURS[k])))
+    return [[near(im.getpixel((x, y))) for x in range(W)] for y in range(H)]
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--export-png":
+        from PIL import Image
+        out = normalised(read_map())
+        im = Image.new("RGB", (W, H))
+        for y in range(H):
+            for x in range(W):
+                im.putpixel((x, y), PNG_COLOURS[out[y][x]])
+        im.save(sys.argv[2])
+        print("  -> %s" % sys.argv[2])
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--png":
+        out = read_png(sys.argv[2])
+        px = out
+    else:
+        px = read_map()
+        out = normalised(px)
+    keys = patches(px)
+    names = [k for row in ROWS for k in row]
+    if len(keys) != len(names):
+        sys.exit("make_osk_map: %d keys in the picture, %d named" % (len(keys), len(names)))
     with open(OUT, "w", newline="\n") as f:
         f.write("/* The on-screen keyboard's picture and keys: scripts/make_osk_map.py writes this. */\n")
         f.write("enum { kMapW = %d, kMapH = %d, kKeys = %d };\n" % (W, H, len(keys)))

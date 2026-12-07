@@ -10,9 +10,11 @@
  *      X               backspace               Y       space
  *      white / black   the cursor left, right  START   done        B   cancel
  *
- * SHIFT is for the next character, CAPS stays. The keys are a US keyboard's: with SHIFT the digits
- * give its symbols, and what the chosen key types now is shown beside the hints. TAB, CTRL, ALT and
- * ALTGR do nothing and are passed over.
+ * SHIFT is for the next character, CAPS stays. The keys are a US keyboard's, and each shows what it
+ * types now, in the field's own typeface (field_font.h: the Commodore 64's, small letters too): the
+ * small letters, with SHIFT or CAPS the capitals, with SHIFT the symbols over the digits. A field
+ * that takes capitals only (a team's name) shows capitals. TAB, CTRL, ALT and ALTGR do nothing and
+ * are passed over.
  *
  * It is drawn into the menu's picture, away from the field (under it, or over it), each frame the
  * field draws; what was there is kept and put back when the field closes. While it is up the pads
@@ -57,6 +59,7 @@ static uint8_t *s_under;                        /* what the panel covers */
 static int      s_key, s_row;                   /* the key chosen, and the row it was reached in */
 static int      s_colX;                         /* where up and down look for a key: the last one chosen sideways */
 static int      s_shift, s_caps;
+static int      s_capitals;                     /* the field takes no small letters: the keys show capitals */
 static unsigned s_was, s_dirHeld;
 static Uint32   s_dirAt, s_delAt;
 
@@ -95,6 +98,8 @@ static char types(int k)
     if (key->what != OSK_CHAR)
         return 0;
     const int letter = key->plain >= 'a' && key->plain <= 'z';
+    if (letter && s_capitals)
+        return key->shifted;
     return (s_shift ^ (letter && s_caps)) ? key->shifted : key->plain;
 }
 
@@ -111,14 +116,17 @@ static void fill(int x, int y, int w, int h, uint8_t c)
 }
 
 /* A part of the keyboard's picture (x, y, w, h in it) at the panel's place and size: the outline
- * and the legend, the face, the shadow each in its colour, 0xFF not drawn. */
-static void part(int x, int y, int w, int h, uint8_t line, uint8_t face, uint8_t shadow)
+ * and the legend, the face, the shadow each in its colour, 0xFF not drawn. `blank`: without the
+ * picture's legend (what is drawn inside the outline is face). */
+static void part(int x, int y, int w, int h, uint8_t line, uint8_t face, uint8_t shadow, int blank)
 {
     const uint8_t col[3] = { line, face, shadow };
     const int ox = s_x + kPad, oy = s_y + kPad;
     for (int j = y; j < y + h; j++)
         for (int i = x; i < x + w; i++) {
-            const char v = kMap[j][i];
+            char v = kMap[j][i];
+            if (blank && v == '1' && i > x && i < x + w - 1 && j > y && j < y + h - 2)
+                v = '2';
             if (v == ' ' || col[v - '1'] == 0xFF)
                 continue;
             fill(ox + i * s_scale, oy + j * s_scale, s_scale, s_scale, col[v - '1']);
@@ -138,10 +146,21 @@ static void draw_key(int k)
         face = kGrey, line = kWhite;                /* (SHIFT or CAPS on: a lit face) */
     if (key->what == OSK_ENTER) {
         for (int p = 0; p < 2; p++)
-            part(kEnterPart[p][0], kEnterPart[p][1], kEnterPart[p][2], kEnterPart[p][3], line, face, shadow);
+            part(kEnterPart[p][0], kEnterPart[p][1], kEnterPart[p][2], kEnterPart[p][3], line, face, shadow, 0);
         return;
     }
-    part(key->x, key->y, key->w, key->h, line, face, shadow);
+    /* A key that types a character shows that character, in the field's typeface at its own size
+     * (8 rows in the face's 14): the picture's legend is capitals and digits only. At the small
+     * size the face has no room for it, and the picture's legend stays. */
+    const int own = key->what == OSK_CHAR && s_scale > 1;
+    part(key->x, key->y, key->w, key->h, line, face, shadow, own);
+    if (own) {
+        const uint8_t text[2] = { (uint8_t)types(k), 0 };
+        const int fw = (key->w - 2) * s_scale, fh = (key->h - 3) * s_scale;
+        const int fx = s_x + kPad + (key->x + 1) * s_scale, fy = s_y + kPad + (key->y + 1) * s_scale;
+        FieldFont_Draw(fx + (fw - FieldFont_Width(text, 0) + 1) / 2 - _menu_draw_x_offset, fy + (fh - 7) / 2,
+                       text, line, 0);
+    }
 }
 
 static void draw(void)
@@ -154,16 +173,16 @@ static void draw(void)
     fill(s_x + s_w - 1, s_y, 1, s_h, kDark);
     for (int k = 0; k < kKeys; k++)
         draw_key(k);
-    /* the hints under the keys (the menu's small font, which draws from the menu's left edge), and
-     * at their right what the chosen key types now -- small letters and symbols as they are */
+    /* the hints under the keys (the menu's small font, which draws from the menu's left edge) */
     const int hy = s_y + kPad + kMapH * s_scale + 2;
     if (s_scale > 1)
         DrawMenuText((uint16_t)(s_x + kPad + 2 - _menu_draw_x_offset), (uint16_t)hy, kGrey,
                      (uint8_t *)kHint, _smallCharsTable);
-    const char c = types(s_key);
-    if (c && c != ' ') {
+    if (s_scale == 1) {                 /* (the small size: what the chosen key types, beside the keys) */
+        const char c = types(s_key);
         const uint8_t text[2] = { (uint8_t)c, 0 };
-        FieldFont_Draw(s_x + s_w - kPad - 10 - _menu_draw_x_offset, hy - 1, text, kWhite, 1);
+        if (c && c != ' ')
+            FieldFont_Draw(s_x + s_w - kPad - 10 - _menu_draw_x_offset, hy - 1, text, kWhite, 1);
     }
 }
 
@@ -233,7 +252,9 @@ static int32_t press(void)
 
 /* ---- the field's calls ------------------------------------------------------------------ */
 
-void Osk_Open(const MenuEntry *entry)
+int32_t Osk_Up(void) { return s_open; }
+
+void Osk_Open(const MenuEntry *entry, int32_t capitals)
 {
     int vx = 0, vy = 0, vw = _screen_width, vh = _screen_height;
     if (s_open || !wanted() || !frame())
@@ -262,6 +283,7 @@ void Osk_Open(const MenuEntry *entry)
     s_row = 2;
     s_colX = centre_x(s_key);
     s_shift = s_caps = 0;
+    s_capitals = capitals;
     InputSDL_OskOn(1);
     s_was = InputSDL_OskPad();          /* (the fire that opened the field is no key press) */
     s_dirHeld = s_was & OSK_PAD_DIRS;
