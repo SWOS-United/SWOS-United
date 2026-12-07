@@ -310,7 +310,7 @@ border, the menus' backdrop behind it. SMOOTH fills the window, resampled evenly
 Taken at once: SMOOTH SCROLLING, SCALING and OUTPUT (each read at every frame or audio tick).
 Only at a start: VSYNC (the pacing is set up by it), WIDESCREEN (the picture's width), RENDERER,
 GAME GRAPHICS (the artwork) -- and SKIP INTRO, which is about the start itself, so it asks for no
-restart. AUTO SAVE REPLAYS is taken at once too. PC TITLE MUSIC and INTRO PICTURES, like SKIP INTRO, are
+restart. AUTO SAVE REPLAYS is taken at once too. PC TITLE MUSIC, like SKIP INTRO, is
 about the start itself: the next start's, no restart asked for. A change "from the next start"
 (the note says FROM THE NEXT START) -- here, OPTIONS' LANGUAGE and WORLD, a mod in MODS -- is
 remembered: leaving that screen by its EXIT then asks RESTART NOW / LATER, the same question
@@ -333,7 +333,6 @@ nothing is asked.
 | Stronger goalkeeper AI | `[tweaks] stronger_goalkeeper_ai` | GAMEPLAY: STRONGER KEEPERS | off line only; built with `PROJECT_TWEAK_STRONGER_GK` (project_identity.h) even when `PROJECT_TWEAKS` is 0 |
 | Improved CPU tactics | `[gameplay] cpu_tactics = normal \| expert` | GAMEPLAY: CPU TACTICS | off line only (below) |
 | Skip intro | `[general] skip_intro` | GENERAL: SKIP INTRO | from the next start |
-| Skip image reels | `[general] skip_image_reels` | GENERAL: INTRO PICTURES (ALL / TITLE ONLY) | the intro is its title picture and tune alone, until fire |
 | No pause while loading | `[general] no_load_pause` | GENERAL: PRE-MATCH PAUSE | the stadium screen's 3 seconds before a match left out; off line only |
 | Game style, VSync, window mode, monitor, menu cursor | as before | VIDEO / GAMEPLAY / APPEARANCE (menu cursor) | (they were there already) |
 | PC DOS screen / Amiga screen | none of its own | GAMEPLAY: GAME STYLE | the 320 x 200 view is part of the PC DOS style (below) |

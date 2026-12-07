@@ -1544,19 +1544,11 @@ static void tactics_change(int32_t dir)
     save();
 }
 
-/* START-UP: [general] skip_intro, skip_image_reels, no_load_pause (SWOS 2020's --no-intro,
- * --no-image-reels, --no-load-pause). */
+/* START-UP: [general] skip_intro, no_load_pause (SWOS 2020's --no-intro, --no-load-pause). Its
+ * --no-image-reels (INTRO PICTURES until 2026-12-07) is gone: the intro is POWERED BY and the
+ * title, no pictures a setting could leave out. */
 static void intro_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->skip_intro ? "SKIP" : "PLAY"); }
 static void intro_change(int32_t dir) { (void)dir; O()->skip_intro = !O()->skip_intro; next_start_only(); save(); }
-
-static void reels_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->skip_image_reels ? "TITLE ONLY" : "ALL"); }
-static void reels_change(int32_t dir)
-{
-    (void)dir;
-    O()->skip_image_reels = !O()->skip_image_reels;
-    note(O()->skip_image_reels ? "THE TITLE AND ITS TUNE ALONE; NEXT START" : "EVERY PICTURE; NEXT START");
-    save();
-}
 
 static void loadpause_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->no_load_pause ? "OFF" : "ON"); }
 static void loadpause_change(int32_t dir)
@@ -1876,7 +1868,6 @@ _Static_assert(sizeof k_rulesRows / sizeof k_rulesRows[0] <= kRows, "a settings 
 
 static const Row k_generalRows[] = {
     { "SKIP INTRO",              intro_show,    intro_change },
-    { "INTRO PICTURES",          reels_show,    reels_change, .help = "EVERY PICTURE AT THE START, OR THE TITLE ALONE" },
     { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
     { "AUTO SAVE REPLAYS",       autosave_show, autosave_change, .help = "KEEPS A DATED COPY OF EVERY MATCH'S REPLAY" },
     { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change, .help = "THE SPEED HIGHLIGHTS START AT" },

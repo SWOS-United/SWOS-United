@@ -62,9 +62,9 @@ extern volatile uint16_t _keyCount;
  * (folded away), which is fine. */
 __attribute__((used, externally_visible))
 volatile uint8_t _skipLoaderIntro = 0;
-/* [general] skip_image_reels (SWOS 2020's --no-image-reels; SDL builds set it from SWOS.ini, the
- * Amiga never): the intro is its title picture with the tune alone, until fire -- the pictures
- * before and after it are SWOS 2020's "image reels", the PC loader's equivalent of these. */
+/* The OCS intro alone (below): its title picture with the tune, until fire, without the pictures
+ * before and after it. Nothing sets it: the Amiga reads no SWOS.ini, and the SDL builds' intro
+ * has no such pictures (their INTRO PICTURES row, [general] skip_image_reels, went 2026-12-07). */
 volatile uint8_t _skipLoaderReels = 0;
 extern volatile uint16_t _currentKey;
 /* The title picture: SWOS United's logo (Playa, 2026-11-20: grafs_aga/SWOSUNTD.RAW, the project's

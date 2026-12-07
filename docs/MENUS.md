@@ -923,7 +923,7 @@ All in the loader and `UnpackMenu`. None occurs in the 47 compiled menus, and
   - RULES OPTIONS: KIT COLOURS (which kits clash; APPEARANCE's too, the same setting), LEAGUE RULES, POINTS FOR A WIN, SUBSTITUTES,
     LEAGUE CRASH FIXES, CAREER EXACT LOADS.
   - GENERAL OPTIONS: AUTO SAVE REPLAYS (next start), HIGHLIGHT DEFAULT SPEED and FRAME INFO
-    OVERLAY (`ReplayV2_ViewerConfigure`, now), SKIP INTRO, INTRO PICTURES, PRE-MATCH PAUSE, MOUSE
+    OVERLAY (`ReplayV2_ViewerConfigure`, now), SKIP INTRO, PRE-MATCH PAUSE, MOUSE
     POINTER, MENU CURSOR (below; APPEARANCE's until 2026-11-27).
   The pages were sorted by topic on 2026-11-24 (ARTWORK became GAME GRAPHICS); SWOS.ini's keys
   are as they were.

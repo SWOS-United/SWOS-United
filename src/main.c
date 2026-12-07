@@ -315,7 +315,7 @@ static void print_usage(const char *argv0)
         "  --no-intro, --no-image-reels, --no-load-pause, --auto-centering=0|1,\n"
         "  --show-fps=0|1, --mouse-cursor=0|1|2, --improved-cpu-tactics=0|1\n"
         "                            SWOS 2020's flags, as its launcher passed them: [general]\n"
-        "                            skip_intro, skip_image_reels, no_load_pause; [video]\n"
+        "                            skip_intro, no_load_pause; [video]\n"
         "                            auto_centering, show_fps; [input] mouse_cursor;\n"
         "                            [gameplay] cpu_tactics (docs/SETTINGS.md).\n"
         "  --input-selftest          Check the redefined keys and the press latch\n"
@@ -1165,7 +1165,7 @@ int main(int argc, char **argv)
         } else if (strcmp(a, "--no-intro") == 0) {
             opts.skip_intro = 1;
         } else if (strcmp(a, "--no-image-reels") == 0) {
-            opts.skip_image_reels = 1;
+            ;                           /* (taken and ignored: the intro has no such pictures any more) */
         } else if (strcmp(a, "--no-load-pause") == 0) {
             opts.no_load_pause = 1;
         } else if ((v = match_kv(a, "auto-centering")) != NULL) {
@@ -1892,7 +1892,6 @@ int main(int argc, char **argv)
         if (opts.skip_intro)
             _skipLoaderIntro = 1;
         s_relaunchSkip = getenv("SWOS_RELAUNCHED") && !opts.skip_intro;
-        _skipLoaderReels = (uint8_t)(opts.skip_image_reels != 0);
         _gNoLoadPause = opts.no_load_pause;
         FpsOverlay_Set(opts.show_fps);
         if (opts.cpu_tactics || getenv("SWOS_CPU_TACTICS_TEST"))
