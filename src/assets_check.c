@@ -392,7 +392,7 @@ int32_t AssetsCheck_ShowNotice(void)
             buttons[n++] = "DOWNLOAD NOW";
             snprintf(text, sizeof text, s_worldState == 1
                      ? "SWOS.ini asks for World 2026-27, but its data is not installed.|The game can download "
-                       "and install it now. SWOS 96-97 is played meanwhile."
+                       "and install it now."
                      : "Your World 2026-27 data is not the one this version was made for: yours is %s, this "
                        "version of the game needs %s.|The game can download and install it now. Until then a "
                        "World 2026-27 career may not play correctly.", s_worldHave, s_worldWant);

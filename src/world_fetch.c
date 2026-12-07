@@ -299,21 +299,21 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
         if (!s_abandoned && Https_RequestAsync(world_url(F.w), NULL) == 0)
             F.phase = 1;
         *percent = 0;
-        snprintf(line, cap, "CONNECTING");
+        snprintf(line, cap, "CONNECTING TO THE SERVER");
         return 0;
     }
     if (F.phase == 1) {
         uint32_t got = 0, total = 0;
         Https_Progress(&got, &total);
         if (total)
-            *percent = (int32_t)((uint64_t)got * 90 / total);
+            *percent = (int32_t)((uint64_t)got * 100 / total);
         if (total)
-            snprintf(line, cap, "%u.%u OF %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20),
+            snprintf(line, cap, "DOWNLOADING %u.%u OF %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20),
                      (unsigned)(total >> 20), (unsigned)((total & 0xFFFFF) * 10 >> 20));
         else if (got)
-            snprintf(line, cap, "%u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20));
+            snprintf(line, cap, "DOWNLOADING %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20));
         else
-            snprintf(line, cap, "CONNECTING");
+            snprintf(line, cap, "CONNECTING TO THE SERVER");
         if (!Https_PollAsync(&F.reply))
             return 0;
         if (F.reply.status != 200 || !F.reply.body || !F.reply.length) {
@@ -325,7 +325,7 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
             return -1;
         }
         F.phase = 2;
-        *percent = 92;
+        *percent = 100;
         snprintf(line, cap, "INSTALLING");
         return 0;                       /* (INSTALLING is on the screen before the unpacking holds the frame) */
     }
@@ -336,13 +336,13 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
             return -1;
         F.phase = 3;
         *percent = 100;
-        snprintf(line, cap, "DONE");
+        snprintf(line, cap, "DOWNLOADED AND INSTALLED");
         return 1;
     }
     return 1;
 }
 
-/* The world's package downloaded and installed, with the bar. 1 installed; 0 cancelled or failed
+/* The world's package downloaded and installed, its progress shown. 1 installed; 0 cancelled or failed
  * (said). */
 static int32_t download(int32_t w)
 {
@@ -350,7 +350,7 @@ static int32_t download(int32_t w)
     memset(&F, 0, sizeof F);
     F.w = w;
     snprintf(title, sizeof title, "%s", world_name(w));
-    snprintf(text, sizeof text, "Downloading %s.", world_name(w));
+    snprintf(text, sizeof text, "%s from the " PROJECT_NAME " server.", world_name(w));
     const int32_t rc = MenuDialog_Progress(title, text, fetch_step, NULL);
     if (rc == 0 && F.phase == 1)
         s_abandoned = 1;                /* (cancelled while it ran: the request ends by itself) */

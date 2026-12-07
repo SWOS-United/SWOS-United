@@ -23,7 +23,7 @@ int32_t WorldFetch_Ready(int32_t w);
 
 /* This build can download the world's package (HTTPS, and a link for it). */
 int32_t WorldFetch_CanUpdate(int32_t w);
-/* The world's package downloaded and installed over the one there, with the bar: 1 done. */
+/* The world's package downloaded and installed over the one there, with its progress shown: 1 done. */
 int32_t WorldFetch_Update(int32_t w);
 
 /* (menus.c) a world's data is read: its WORLD.ini through the mods that are on. */
