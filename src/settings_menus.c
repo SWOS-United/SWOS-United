@@ -173,9 +173,12 @@ typedef struct {
     uint8_t     wide;                       /* many values (a volume): a - and a + button at the value's ends,
                                              * a step back and a step on, as the original game's own screens
                                              * have them; the value between them, shorter */
-    int32_t   (*edge)(void);                /* a wide row's: -1 at its lowest value, 1 at its highest, else 0.
+    int32_t   (*edge)(void);                /* a wide row's: -1 at its lowest value, 1 at its highest, else 0;
+                                             * 2 with the value chosen by the game (AUTO), nothing to step.
                                              * It ends there, it does not come round: the - (the +) is greyed
                                              * and does nothing */
+    void      (*field)(void);               /* a wide row's value itself, fired: AUTO or the player's own
+                                             * (NULL: nothing, the buttons change it) */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -300,7 +303,7 @@ static void page_refresh(void)
         if (s_page->rows[i].wide) {     /* (its - and +: the value's colour, greyed at that end) */
             const int32_t edge = s_page->rows[i].edge ? s_page->rows[i].edge() : 0;
             const uint16_t grey = (uint16_t)((value->bgColor & 0xFFF0) | kValueOff);
-            entry_at(Page_minus0 + 2 * i)->bgColor = edge < 0 ? grey : value->bgColor;
+            entry_at(Page_minus0 + 2 * i)->bgColor = edge < 0 || edge == 2 ? grey : value->bgColor;
             entry_at(Page_minus0 + 2 * i + 1)->bgColor = edge > 0 ? grey : value->bgColor;
         }
     }
@@ -393,7 +396,7 @@ static int32_t s_tipRow = -2;
 static const char *tip_text(int32_t row)
 {
     return row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
-         : row >= 0 && row < s_page->count && s_page->rows[row].wide ? "- A STEP BACK, + A STEP ON"
+         : row >= 0 && row < s_page->count && s_page->rows[row].wide ? "- LESS, + MORE"
          : "FIRE CHANGES A SETTING";
 }
 static void page_tip(void)
@@ -444,7 +447,7 @@ static int32_t no_repeat(void (*change)(int32_t))
     return 0;
 }
 
-static void page_row_dir(int32_t i, int32_t dir)   /* (dir -1: a wide row's - button) */
+static void page_row_dir(int32_t i, int32_t dir)   /* (dir -1: a wide row's - button; 0 its value itself) */
 {
     const int32_t fire = (_controlMask & 0x20) != 0;    /* (0x20 fire pressed, 0x01 held) */
     char before[48], after[48];
@@ -463,13 +466,17 @@ static void page_row_dir(int32_t i, int32_t dir)   /* (dir -1: a wide row's - bu
         note(s_page->rows[i].offNote ? s_page->rows[i].offNote() : "NOT AVAILABLE HERE");
         return;
     }
-    if (s_page->rows[i].edge && s_page->rows[i].edge() == dir) {    /* (at that end: no further, not round) */
+    if (dir ? s_page->rows[i].edge && (s_page->rows[i].edge() == dir || s_page->rows[i].edge() == 2)
+            : !s_page->rows[i].field) {     /* (at that end: no further, not round; a value without a choice) */
         note(tip_text(i));
         return;
     }
     s_page->rows[i].show(before, (int32_t)sizeof before);
     s_activeRow = i;
-    s_page->rows[i].change(dir);
+    if (dir)
+        s_page->rows[i].change(dir);
+    else
+        s_page->rows[i].field();
     s_activeRow = -1;
     s_page->rows[i].show(after, (int32_t)sizeof after);
     if (!s_note[0])                     /* (the change had nothing to say: the row's tooltip stays) */
@@ -479,7 +486,7 @@ static void page_row_dir(int32_t i, int32_t dir)   /* (dir -1: a wide row's - bu
     page_refresh();
 }
 
-static void page_row(int32_t i) { page_row_dir(i, 1); }
+static void page_row(int32_t i) { page_row_dir(i, s_page && i < s_page->count && s_page->rows[i].wide ? 0 : 1); }
 /* a wide row's - and +: the row by the button pressed */
 static void page_button(int32_t dir)
 {
@@ -843,7 +850,18 @@ static void scale_show(char *o, int32_t c)
 }
 static int32_t scale_edge(void)
 {
-    return Platform_WindowScaleAuto() ? -1 : Platform_GetWindowScale() >= Platform_WindowScaleMax() ? 1 : 0;
+    return Platform_WindowScaleAuto() ? 2 : Platform_GetWindowScale() <= 1 ? -1
+         : Platform_GetWindowScale() >= Platform_WindowScaleMax() ? 1 : 0;
+}
+static void scale_change(int32_t dir);
+/* The value fired: AUTO, or the player's own -- which starts at the size AUTO made. */
+static void scale_field(void)
+{
+    const int s = Platform_WindowScaleAuto() ? Platform_GetWindowScale() : 0;
+    Platform_SetWindowScale(s);
+    O()->win_scale = s;
+    note(s ? "YOUR OWN SIZE: - AND + CHANGE IT" : "THE GAME CHOOSES THE SIZE");
+    save();
 }
 static void scale_change(int32_t dir)
 {
@@ -1140,7 +1158,7 @@ static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
     { "MONITOR",            monitor_show,  monitor_change, .help = "THE SCREEN THE GAME OPENS ON" },
     { "WINDOW MODE",        winmode_show,  winmode_change, .help = "A WINDOW, OR THE WHOLE SCREEN" },
-    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE: TIMES THE GAME'S PIXELS", .wide = 1, .edge = scale_edge },
+    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE. FIRE: AUTO OR YOUR OWN", .wide = 1, .edge = scale_edge, .field = scale_field },
     { "AUTO CENTERING",     centre_show,   centre_change, .help = "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
