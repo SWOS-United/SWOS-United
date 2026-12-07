@@ -3,8 +3,8 @@
  *
  * A console has no keyboard: a name, a password, a chat line could only be typed with a USB
  * keyboard on an adapter. So while a text field is open (InputText) a keyboard stands on the
- * screen -- the picture REPLAY CONTROLS shows (scripts/make_osk_map.py -> osk_map.inc), twice its
- * size -- and the pad works it:
+ * screen -- Redhair's picture of one (scripts/osk_keyboard.png; scripts/make_osk_map.py makes
+ * osk_map.inc of its main block) -- and the pad works it:
  *
  *      d-pad / stick   the key chosen          A       press it
  *      X               backspace               Y       space
@@ -37,7 +37,7 @@
 #include "osk.h"
 
 enum { OSK_CHAR, OSK_BACKSPACE, OSK_ENTER, OSK_CAPS, OSK_SHIFT, OSK_SPACE, OSK_TAB, OSK_CTRL, OSK_ALT, OSK_ALTGR };
-typedef struct { uint8_t x, y, w, h; char plain, shifted; uint8_t what; } OskKey;
+typedef struct { uint16_t x, y, w, h; char plain, shifted; uint8_t what; } OskKey;
 #include "osk_map.inc"
 
 extern volatile uintptr_t _frontbufferBasePtr;
@@ -49,11 +49,12 @@ extern void     InputSDL_OskOn(int on);
 extern void     InputSDL_OskChar(int ch);
 extern int      Platform_VBlank(void);
 
-/* The menus' palette: 0 near black, 2 white, 7 grey, 8 dark purple, 9 dark grey. */
-enum { kBack = 0, kWhite = 2, kGrey = 7, kFace = 8, kDark = 9 };
+/* The menus' palette: 0 near black, 1 light grey, 2 white, 3 darkest purple, 7 grey, 8 dark purple,
+ * 9 dark grey. */
+enum { kBack = 0, kLight = 1, kWhite = 2, kDeep = 3, kGrey = 7, kFace = 8, kDark = 9 };
 enum { kPad = 3, kHintH = 11, kFirstMs = 300, kNextMs = 90 };
 
-static int      s_open, s_scale;
+static int      s_open;
 static int      s_x, s_y, s_w, s_h;             /* the panel in the frame */
 static uint8_t *s_under;                        /* what the panel covers */
 static int      s_key, s_row;                   /* the key chosen, and the row it was reached in */
@@ -84,8 +85,6 @@ static int usable(int k)
 
 static int centre_x(int k)
 {
-    if (kKey[k].what == OSK_ENTER)
-        return kEnterPart[1][0] + kEnterPart[1][2] / 2;
     return kKey[k].x + kKey[k].w / 2;
 }
 
@@ -115,75 +114,72 @@ static void fill(int x, int y, int w, int h, uint8_t c)
             fb[(size_t)j * _screen_width + i] = c;
 }
 
-/* A part of the keyboard's picture (x, y, w, h in it) at the panel's place and size: the outline
- * and the legend, the face, the shadow each in its colour, 0xFF not drawn. `blank`: without the
- * picture's legend (what is drawn inside the outline is face). */
-static void part(int x, int y, int w, int h, uint8_t line, uint8_t face, uint8_t shadow, int blank)
+/* A part of the keyboard's picture (x, y, w, h in it) at the panel's place: a legend, a face, the
+ * shadow under a key, a legend's shadow, each in its colour. `blank`: without the legend (it and its
+ * shadow drawn as face). */
+static void part(int x, int y, int w, int h, const uint8_t col[4], int blank)
 {
-    const uint8_t col[3] = { line, face, shadow };
+    uint8_t *fb = frame();
     const int ox = s_x + kPad, oy = s_y + kPad;
-    for (int j = y; j < y + h; j++)
+    for (int j = y; fb && j < y + h; j++) {
+        uint8_t *row = fb + (size_t)(oy + j) * _screen_width + ox;
         for (int i = x; i < x + w; i++) {
             char v = kMap[j][i];
-            if (blank && v == '1' && i > x && i < x + w - 1 && j > y && j < y + h - 2)
-                v = '2';
-            if (v == ' ' || col[v - '1'] == 0xFF)
+            if (v == ' ')
                 continue;
-            fill(ox + i * s_scale, oy + j * s_scale, s_scale, s_scale, col[v - '1']);
+            if (blank && (v == '1' || v == '4'))
+                v = '2';
+            row[i] = col[v - '1'];
         }
+    }
 }
 
 static void draw_key(int k)
 {
     const OskKey *key = &kKey[k];
     const int on = (key->what == OSK_SHIFT && s_shift) || (key->what == OSK_CAPS && s_caps);
-    uint8_t line = kGrey, face = kFace, shadow = kDark;
+    /*                  legend  face   under  legend's shadow */
+    uint8_t col[4] = { kLight, kFace, kDark, kDeep };
     if (!usable(k))
-        line = kDark, shadow = 0xFF;                /* (a key that does nothing: faint, flat) */
+        col[0] = kDark;                             /* (a key that does nothing: faint) */
     else if (k == s_key)
-        line = kWhite, shadow = kGrey;              /* (as the picture's own lit keys) */
+        col[0] = kWhite, col[2] = kGrey;
     if (on)
-        face = kGrey, line = kWhite;                /* (SHIFT or CAPS on: a lit face) */
-    if (key->what == OSK_ENTER) {
-        for (int p = 0; p < 2; p++)
-            part(kEnterPart[p][0], kEnterPart[p][1], kEnterPart[p][2], kEnterPart[p][3], line, face, shadow, 0);
-        return;
-    }
-    /* A key that types a character shows that character, in the field's typeface at its own size
-     * (8 rows in the face's 14): the picture's legend is capitals and digits only. At the small
-     * size the face has no room for it, and the picture's legend stays. */
-    const int own = key->what == OSK_CHAR && s_scale > 1;
-    part(key->x, key->y, key->w, key->h, line, face, shadow, own);
+        col[0] = kWhite, col[1] = kGrey, col[3] = kDark;    /* (SHIFT or CAPS on: a lit face) */
+    /* A key that types a character shows that character, in the field's typeface: the picture's
+     * legend is capitals, with both of a key's symbols. */
+    const int own = key->what == OSK_CHAR;
+    part(key->x, key->y, key->w, key->h, col, own);
     if (own) {
         const uint8_t text[2] = { (uint8_t)types(k), 0 };
-        const int fw = (key->w - 2) * s_scale, fh = (key->h - 3) * s_scale;
-        const int fx = s_x + kPad + (key->x + 1) * s_scale, fy = s_y + kPad + (key->y + 1) * s_scale;
-        FieldFont_Draw(fx + (fw - FieldFont_Width(text, 0) + 1) / 2 - _menu_draw_x_offset, fy + (fh - 7) / 2,
-                       text, line, 0);
+        const int fx = s_x + kPad + key->x, fy = s_y + kPad + key->y;
+        FieldFont_Draw(fx + (key->w - FieldFont_Width(text, 0) + 1) / 2 - _menu_draw_x_offset,
+                       fy + (key->h - 1 - 7) / 2, text, col[0], 0);
+    }
+    if (k == s_key) {                               /* the chosen key framed, white as the menus' cursor */
+        const int fx = s_x + kPad + key->x, fy = s_y + kPad + key->y;
+        fill(fx, fy, key->w, 1, kWhite);
+        fill(fx, fy + key->h - 1, key->w, 1, kWhite);
+        fill(fx, fy, 1, key->h, kWhite);
+        fill(fx + key->w - 1, fy, 1, key->h, kWhite);
     }
 }
 
 static void draw(void)
 {
     static const char kHint[] = "A PRESS  X DELETE  Y SPACE  START DONE  B CANCEL";
+    static const uint8_t kPlain[4] = { kLight, kFace, kDark, kDeep };
     fill(s_x, s_y, s_w, s_h, kBack);
     fill(s_x, s_y, s_w, 1, kDark);
     fill(s_x, s_y + s_h - 1, s_w, 1, kDark);
     fill(s_x, s_y, 1, s_h, kDark);
     fill(s_x + s_w - 1, s_y, 1, s_h, kDark);
+    part(0, 0, kMapW, kMapH, kPlain, 0);        /* (what stands between the keys: the step beside CAPS LOCK) */
     for (int k = 0; k < kKeys; k++)
         draw_key(k);
     /* the hints under the keys (the menu's small font, which draws from the menu's left edge) */
-    const int hy = s_y + kPad + kMapH * s_scale + 2;
-    if (s_scale > 1)
-        DrawMenuText((uint16_t)(s_x + kPad + 2 - _menu_draw_x_offset), (uint16_t)hy, kGrey,
-                     (uint8_t *)kHint, _smallCharsTable);
-    if (s_scale == 1) {                 /* (the small size: what the chosen key types, beside the keys) */
-        const char c = types(s_key);
-        const uint8_t text[2] = { (uint8_t)c, 0 };
-        if (c && c != ' ')
-            FieldFont_Draw(s_x + s_w - kPad - 10 - _menu_draw_x_offset, hy - 1, text, kWhite, 1);
-    }
+    DrawMenuText((uint16_t)(s_x + kPad + 2 - _menu_draw_x_offset), (uint16_t)(s_y + kPad + kMapH + 3), kGrey,
+                 (uint8_t *)kHint, _smallCharsTable);
 }
 
 /* ---- choosing a key --------------------------------------------------------------------- */
@@ -265,14 +261,13 @@ void Osk_Open(const MenuEntry *entry, int32_t capitals)
         Ogx_VisibleRect(_screen_width, _screen_height, &vx, &vy, &vw, &vh);
     }
 #endif
-    s_scale = vw >= kMapW * 2 + 2 * kPad ? 2 : 1;
-    s_w = kMapW * s_scale + 2 * kPad;
-    s_h = kMapH * s_scale + 2 * kPad + (s_scale > 1 ? kHintH : 0);
+    s_w = kMapW + 2 * kPad;
+    s_h = kMapH + 2 * kPad + kHintH;
     s_x = vx + (vw - s_w) / 2;
     /* under the field if it stands in the upper half of what is seen, else over it */
     s_y = entry->y + entry->dwHeight / 2 < vy + vh / 2 ? vy + vh - s_h - 2 : vy + 2;
-    if (s_h > vh)
-        return;
+    if (s_h > vh || s_w > vw)
+        return;                         /* (no room for it: the field without) */
     s_under = (uint8_t *)malloc((size_t)s_w * s_h);
     if (!s_under)
         return;
