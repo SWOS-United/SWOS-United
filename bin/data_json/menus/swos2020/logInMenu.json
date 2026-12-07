@@ -71,17 +71,6 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 9
-        },
-        {
-          "op": "nav",
-          "left": -1,
-          "right": 4,
-          "up": -1,
-          "down": 3
-        },
-        {
-          "op": "onselect_fire",
-          "func": "usernameLabel_OnSelect"
         }
       ]
     },
@@ -105,17 +94,6 @@
           "op": "colors",
           "frame_color": 0,
           "background_color": 9
-        },
-        {
-          "op": "nav",
-          "left": -1,
-          "right": 5,
-          "up": 2,
-          "down": 13
-        },
-        {
-          "op": "onselect_fire",
-          "func": "passwordLabel_OnSelect"
         }
       ]
     },
@@ -142,7 +120,7 @@
         },
         {
           "op": "nav",
-          "left": 2,
+          "left": -1,
           "right": -1,
           "up": -1,
           "down": 5
@@ -176,7 +154,7 @@
         },
         {
           "op": "nav",
-          "left": 3,
+          "left": -1,
           "right": -1,
           "up": 4,
           "down": 12

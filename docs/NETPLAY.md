@@ -758,8 +758,17 @@ object.)
 
 **The input delay, agreed rather than chosen twice.** Each peer proposes one from the
 round trip it measured (`propose_delay`), they exchange proposals, and both take the
-**maximum** — the same two numbers on both sides, so the same answer — fixed for the
-match. `P2PLink_AgreedDelay()`.
+**maximum** — the same two numbers on both sides, so the same answer. `P2PLink_AgreedDelay()`.
+
+The proposal is made from the **median of the last 12 round trips** (pinged every 100 ms
+until the first 4, every 250 ms until they have **settled** -- the last 4 within 20 % or 8 ms
+of each other, at the latest after 12 -- then once a second). Until they have settled the
+lobby shows no LATENCY ("..."), then this median. The proposal is made again whenever
+the median gives another delay, for as long as the lobby lasts; each proposal is re-sent until the other side echoes it. The
+host puts the delay as it is when it starts into the START, and both play that number:
+**fixed for the match**. (Until 2026-12-06 the first proposal, from the first 4 round trips,
+stood for the match: an original Xbox, still loading its lobby, measured 86 ms there and
+the match was played at a 2 ms ping with a delay of 2 instead of 1.)
 
 **The proposal is Playa's table** (2026-10-30), from the measured ping, never 0, capped:
 

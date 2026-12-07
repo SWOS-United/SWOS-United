@@ -740,15 +740,24 @@ void AudioSDL_SetSongLoop(int loop)
     SDL_UnlockMutex(s_mtx);
 }
 
-/* Load a PCM .wav into the one-shot overlay slot, converted to the device format
- * (S16 stereo at the device rate). Replaces any previously-loaded overlay. Returns
- * 0 on success. */
-int AudioSDL_LoadOverlaySample(const char *path)
+/* The one-shot samples, converted once and kept: a file read and converted on every play
+ * held the game's loop up for some 300 ms on an original Xbox (SWOS 2020's 600 KB join
+ * sound) -- just when a player joins and the link to them is measured. A handful of
+ * them, the oldest let go when a new one needs the room. */
+enum { kOverlayCache = 4 };
+static struct { char path[256]; int16_t *pcm; int len; } s_ovlCache[kOverlayCache];
+static int s_ovlNext;           /* the slot the next new sample takes */
+
+static int overlay_cached(const char *path)
 {
 #if SWOS_AUDIO_DISABLED
     (void)path; return -1;
 #endif
+    int k;
     if (!s_audio_dev || !path) return -1;
+    for (k = 0; k < kOverlayCache; k++)
+        if (s_ovlCache[k].pcm && strcmp(s_ovlCache[k].path, path) == 0)
+            return k;
 
     SDL_AudioSpec ws;
     Uint8 *wbuf = NULL;
@@ -772,11 +781,49 @@ int AudioSDL_LoadOverlaySample(const char *path)
     SDL_FreeWAV(wbuf);
     int conv_bytes = cvt.len;              /* rc==0: already device format */
     if (rc == 1) { SDL_ConvertAudio(&cvt); conv_bytes = cvt.len_cvt; }
+    /* The conversion's buffer is sized for its worst case (len_mult: some eight times the
+     * file); what the sample needs is conv_bytes -- kept, the rest went for as long as the
+     * sample stayed loaded (4.7 MB of an Xbox's 64 for SWOS 2020's join sound). */
+    {
+        Uint8 *fit = (Uint8 *)SDL_realloc(cvt.buf, conv_bytes > 0 ? (size_t)conv_bytes : 1);
+        if (fit)
+            cvt.buf = fit;
+    }
 
+    k = s_ovlNext;
+    s_ovlNext = (s_ovlNext + 1) % kOverlayCache;
     SDL_LockMutex(s_mtx);
-    if (s_ovl_pcm) SDL_free(s_ovl_pcm);
-    s_ovl_pcm = (int16_t *)cvt.buf;
-    s_ovl_len = conv_bytes / (int)sizeof(int16_t);
+    if (s_ovlCache[k].pcm) {
+        if (s_ovl_pcm == s_ovlCache[k].pcm) {   /* (the one let go is playing: it stops) */
+            s_ovl_pcm = NULL;
+            s_ovl_pos = -1;
+        }
+        SDL_free(s_ovlCache[k].pcm);
+    }
+    s_ovlCache[k].pcm = (int16_t *)cvt.buf;
+    s_ovlCache[k].len = conv_bytes / (int)sizeof(int16_t);
+    snprintf(s_ovlCache[k].path, sizeof s_ovlCache[k].path, "%s", path);
+    SDL_UnlockMutex(s_mtx);
+    return k;
+}
+
+/* Read and convert a sample now, for a later AudioSDL_LoadOverlaySample to find ready --
+ * while a screen opens rather than in the middle of one. Returns 0 on success. */
+int AudioSDL_PreloadOverlaySample(const char *path)
+{
+    return overlay_cached(path) >= 0 ? 0 : -1;
+}
+
+/* Put a PCM .wav into the one-shot overlay slot, converted to the device format
+ * (S16 stereo at the device rate) -- once, then from the cache. Returns 0 on success. */
+int AudioSDL_LoadOverlaySample(const char *path)
+{
+    const int k = overlay_cached(path);
+    if (k < 0)
+        return -1;
+    SDL_LockMutex(s_mtx);
+    s_ovl_pcm = s_ovlCache[k].pcm;
+    s_ovl_len = s_ovlCache[k].len;
     s_ovl_pos = -1;
     SDL_UnlockMutex(s_mtx);
     return 0;

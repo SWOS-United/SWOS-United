@@ -127,12 +127,13 @@ void TeamColors_MenuVariants(void)
 #endif
 }
 
-/* A kit colour byte's entry in the menu palette: a variant's own with the EXTENDED rule (the menus'
- * choice: kit_variants.h), else the game's 11 colours' (_kTeamColorsTable). */
+/* A kit colour byte's entry in the menu palette: a variant's own with the EXTENDED rule, else the
+ * game's 11 colours' (_kTeamColorsTable). The rule the match would be played by
+ * (KitVariants_MatchRule): offline this game's own, online the one both players agree. */
 uint16_t TeamColors_MenuEntry(uint8_t colour)
 {
 #if defined(AGA) && defined(SWOS_SDL_BUILD)
-    if (KitVariants_Rule() == KIT_RULE_EXTENDED) {
+    if (KitVariants_MatchRule() == KIT_RULE_EXTENDED) {
         const int32_t index = KitVariants_ColourIndex(colour);
         if (index >= 10)
             return (uint16_t)(KIT_MENU_FIRST + index - 10);

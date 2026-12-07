@@ -1236,6 +1236,13 @@ void NetplayLobby_Poll(void)
 
     if (s_lobby.state == LOBBY_OPEN)
         team_check();
+    if (s_lobby.state == LOBBY_OPEN && !s_fake) {  /* AUTO as the link has it now (p2p_link.c) */
+        const int32_t d = P2PLink_AgreedDelay();
+        if (d >= 0 && d != s_lobby.delay) {
+            fprintf(stderr, "[lobby] input delay: AUTO %d (was %d)\n", (int)d, (int)s_lobby.delay);
+            s_lobby.delay = d;
+        }
+    }
     if (s_lobby.state == LOBBY_OPEN) {     /* this game's player's CALL BENCH, as it is now */
         extern int InputSDL_CallBench(int player);
         const int32_t bench = InputSDL_CallBench(1);
@@ -1886,6 +1893,7 @@ void               NetplayLobby_SetKitChosen(int32_t chosen) { (void)chosen; }
 void               NetplayLobby_SetKit(const TeamFile *kits, int32_t chosen) { (void)kits; (void)chosen; }
 void               NetplayLobby_SetKitsHook(int32_t (*kitsForMe)(uint8_t myKit[5])) { (void)kitsForMe; }
 int32_t            NetplayLobby_KitRule(void) { return 0; }
+int32_t            NetplayLobby_IsOpen(void) { return 0; }
 void               NetplayLobby_SetTactic(int32_t tactic) { (void)tactic; }
 void               NetplayLobby_SetReady(int32_t ready) { (void)ready; }
 void               NetplayLobby_SetActivity(int32_t activity) { (void)activity; }

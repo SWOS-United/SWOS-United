@@ -55,6 +55,9 @@
 #include "menu_dialog.h"      /* THE KITS LOOK ALIKE, when its own screen is missing */
 #include "custom_team.h"      /* MY CUSTOM TEAM */
 #include "online_account.h"   /* accounts: none here; a fork's (SWOS United's) */
+#ifdef SWOS_HTTPS
+#include "mbedtls/sha256.h"     /* the remembered password's machine mask */
+#endif
 #include "chat_style.h"       /* SWOS_LOBBY_CHAT_DYNAMIC_FONT: the chat font, or the game's */
 #include "chat_font.h"        /* the lobby's chat, drawn at the window's own pixels */
 #include "match_chat.h"       /* ChatLine_*: the line typed into the chat field */
@@ -424,25 +427,11 @@ static void name_small(char *s)
             *s = (char)(*s - 'A' + 'a');
 }
 
-/* A user name as the menus SHOW it: in capitals, as all their text. The name itself stays small
- * (sent, kept, compared); the PC's menu font only has capitals and showed it so anyway, the
- * Xbox's draws the small letters it is given. */
-static void name_caps(char *s)
-{
-    extern PlatformInitOptions *g_arcadeOpts;
-    if (g_arcadeOpts && g_arcadeOpts->netplay_name_small)
-        return;                         /* ([netplay] name_case = small: as they are) */
-    for (; *s; s++)
-        if (*s >= 'a' && *s <= 'z')
-            *s = (char)(*s - 'a' + 'A');
-}
-
 static char s_usernameShown[33];
 
 static const char *username_shown(void)
 {
     snprintf(s_usernameShown, sizeof s_usernameShown, "%s", s_username);
-    name_caps(s_usernameShown);
     return s_usernameShown;
 }
 
@@ -454,9 +443,13 @@ static uint16_t login_cap(const char *s, size_t size)
     return (uint16_t)(n + 1 < size ? n + 1 : size);
 }
 
+static int32_t login_saved_usable(void);
+
 static const char *password_text(void)
 {
     uint32_t i;
+    if (!s_password[0] && login_saved_usable())
+        return "********";              /* (the kept one: nothing of it to show) */
     for (i = 0; s_password[i] && i < sizeof s_passwordShown - 1; i++) {
         char c = s_password[i];     /* (the field font has the small letters: field_font.h) */
         s_passwordShown[i] = !s_showPassword ? '*' : (c >= ' ' && c <= '~') ? c : '?';
@@ -518,6 +511,8 @@ static void logInMenu_layout(void)
  * at every start). */
 static int login_password_read(char *out, size_t cap, const char *name, const char *hex);
 
+static int32_t login_saved_load(const char *stored);
+
 static void login_load(void)
 {
     extern PlatformInitOptions *g_arcadeOpts;
@@ -528,9 +523,8 @@ static void login_load(void)
     loaded = 1;
     s_rememberLogin = g_arcadeOpts->netplay_remember != 0;
     if (s_rememberLogin && !s_username[0])
-        snprintf(s_username, sizeof s_username, "%s", g_arcadeOpts->netplay_name);
-    name_small(s_username);
-    if (s_rememberLogin && !s_password[0])
+        snprintf(s_username, sizeof s_username, "%s", g_arcadeOpts->netplay_name);   /* (as spelt there) */
+    if (s_rememberLogin && !s_password[0] && !login_saved_load(g_arcadeOpts->netplay_password))
         login_password_read(s_password, sizeof s_password, s_username, g_arcadeOpts->netplay_password);
 }
 
@@ -551,11 +545,19 @@ static void login_save(void)
 }
 
 /* The remembered password: always 22 bytes (the field's width; a password shorter than that
- * padded with zeros), XORed with a key made from the user name, kept as hex in SWOS.ini. Not
- * encryption -- the code is public -- but the key is not only the name, which anyone knows: a
- * secret of this machine's hardware goes in too (login_secret), so the line in a shared SWOS.ini
- * gives nothing away, nor a SWOS.ini copied to another machine. A stored one that does not decode
- * (another name typed since, another machine) is dropped. */
+ * padded with zeros), kept as hex in SWOS.ini.
+ *
+ * Where the account service takes it masked (Account_CanWrap: SWOS United's site) it is kept as
+ * "w" + the password XOR a mask of this machine (login_machine_mask: its hardware secret and the
+ * name) XOR the service's mask for the password (Account_PasswordMask, from a key only the
+ * service and its answer to the typed password know). Nothing on this machine gives the password
+ * back; LOGIN takes the machine's mask off and sends the rest, which the service unmasks
+ * (Account_BeginWrapped). A refused one is forgotten, and the password asked for again.
+ *
+ * Elsewhere (the old site), and as SWOS.ini has it from before: XORed with a key made from the
+ * name and this machine's secret -- not encryption, the code is public. Such a line is read once
+ * more, and the next good log-in keeps the password the new way. A stored one that does not
+ * decode (another name typed since, another machine) is dropped. */
 enum { kPasswordBytes = kLoginChars, kSecretBytes = 16 };
 
 static uint64_t mix64(uint64_t z)
@@ -624,17 +626,97 @@ static int login_password_read(char *out, size_t cap, const char *name, const ch
     return 1;
 }
 
+/* The password kept the new way, for this name ("": none) -- LOGIN with an empty field uses it. */
+static char    s_savedFor[sizeof s_username];
+static int32_t s_loginWrapped;          /* the log-in being checked sends the kept one */
+
+/* This machine's mask for `name`: SHA-256("SWOSU device:" + its hardware secret + the name in
+ * small letters), the first 22 bytes. 0: no secret here, or no SHA-256 in this build. */
+static int login_machine_mask(uint8_t mask[kPasswordBytes], const char *name)
+{
+#ifdef SWOS_HTTPS
+    static const char kSalt[] = "SWOSU device:";
+    uint8_t text[sizeof kSalt - 1 + kSecretBytes + sizeof s_username], hash[32];
+    size_t n = sizeof kSalt - 1;
+    if (!MachineId_Secret(text + n))
+        return 0;
+    memcpy(text, kSalt, n);
+    n += kSecretBytes;
+    for (const char *c = name; *c && n < sizeof text; c++)
+        text[n++] = (uint8_t)(*c >= 'A' && *c <= 'Z' ? *c - 'A' + 'a' : *c);
+    const int ok = mbedtls_sha256(text, n, hash, 0) == 0;
+    if (ok)
+        memcpy(mask, hash, kPasswordBytes);
+    memset(text, 0, sizeof text);
+    memset(hash, 0, sizeof hash);
+    return ok;
+#else
+    (void)mask; (void)name;
+    return 0;
+#endif
+}
+
+/* A "w" line in SWOS.ini: kept for the name it was saved with (login_load's). 0: not one. */
+static int32_t login_saved_load(const char *stored)
+{
+    if (stored[0] != 'w' || strlen(stored + 1) != 2 * kPasswordBytes)
+        return 0;
+    snprintf(s_savedFor, sizeof s_savedFor, "%s", s_username);
+    return 1;
+}
+
+static int32_t login_saved_usable(void)
+{
+    return s_savedFor[0] && SDL_strcasecmp(s_savedFor, s_username) == 0 && Account_CanWrap();
+}
+
+/* The kept one with this machine's mask taken off: what LOGIN sends. 0: it cannot be. */
+static int32_t login_saved_wrapped(char *hex, size_t cap)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    uint8_t mask[kPasswordBytes];
+    const char *stored = g_arcadeOpts ? g_arcadeOpts->netplay_password : "";
+    if (!login_saved_usable() || stored[0] != 'w' || cap < 2 * kPasswordBytes + 1 ||
+        !login_machine_mask(mask, s_username))
+        return 0;
+    for (int i = 0; i < kPasswordBytes; i++) {
+        unsigned v;
+        if (sscanf(stored + 1 + 2 * i, "%2x", &v) != 1)
+            return 0;
+        snprintf(hex + 2 * i, 3, "%02x", (uint8_t)(v ^ mask[i]));
+    }
+    memset(mask, 0, sizeof mask);
+    return 1;
+}
+
 static void login_password_save(void)
 {
     extern PlatformInitOptions *g_arcadeOpts;
     extern const char *g_arcadeIniPath;
     char hex[sizeof g_arcadeOpts->netplay_password];
+    uint8_t mine[kPasswordBytes], site[ACCOUNT_PASSWORD_BYTES];
+    const size_t len = strlen(s_password);
     if (!g_arcadeOpts)
         return;
-    if (s_rememberLogin)
+    hex[0] = 0;
+    if (!s_rememberLogin)
+        s_savedFor[0] = 0;
+    else if (s_loginWrapped)
+        return;                         /* (logged in with the kept one: it stays as it is) */
+    else if (Account_CanWrap()) {       /* the typed one the service took: kept the new way */
+        s_savedFor[0] = 0;
+        if (Account_PasswordMask(site) && len && len <= kPasswordBytes &&
+            login_machine_mask(mine, s_username)) {
+            hex[0] = 'w';
+            for (int i = 0; i < kPasswordBytes; i++)
+                snprintf(hex + 1 + 2 * i, 3, "%02x",
+                         (uint8_t)(((size_t)i < len ? (uint8_t)s_password[i] : 0) ^ mine[i] ^ site[i]));
+            snprintf(s_savedFor, sizeof s_savedFor, "%s", s_username);
+        }
+        memset(mine, 0, sizeof mine);
+        memset(site, 0, sizeof site);
+    } else
         login_password_store(hex, sizeof hex, s_username, s_password);
-    else
-        hex[0] = 0;
     if (strcmp(hex, g_arcadeOpts->netplay_password) == 0)
         return;
     snprintf(g_arcadeOpts->netplay_password, sizeof g_arcadeOpts->netplay_password, "%s", hex);
@@ -658,6 +740,11 @@ static void logInMenu_OnDraw(void)
         if (r > 0) {
             s_checking = 0;
             s_loginLine[0] = 0;
+            if (Account_ShownName()[0] && SDL_strcasecmp(Account_ShownName(), s_username) == 0) {
+                /* (the name as the account spells it: in the field, and kept so -- sent small anyway) */
+                snprintf(s_username, sizeof s_username, "%s", Account_ShownName());
+                login_save();
+            }
             login_password_save();      /* (a password the site took: kept, while REMEMBER is on) */
             if (s_speedrunLogin) {      /* (SPEEDRUN's: logged in, on to its screens) */
                 s_speedrunResult = 0;
@@ -670,6 +757,12 @@ static void logInMenu_OnDraw(void)
         if (r < 0) {
             s_checking = 0;
             snprintf(s_loginLine, sizeof s_loginLine, "%s", Account_Error());
+            if (s_loginWrapped && Account_WrongPassword()) {
+                s_loginWrapped = 0;     /* (the kept one is no good: forgotten, the password asked for) */
+                s_savedFor[0] = 0;
+                login_password_save();
+                snprintf(s_loginLine, sizeof s_loginLine, "SAVED PASSWORD REFUSED - TYPE IT AGAIN");
+            }
         }
     }
     logInMenu_layout();
@@ -694,11 +787,12 @@ static void logInMenuLogInContinue_OnSelect(void);
 
 static void usernameInput_OnSelect(void)
 {
-    InputText_SetSmall(1);
+    /* Typed as it comes, capitals or small (shown as typed): only how it looks -- it is sent in
+     * small letters, and a good log-in puts the account's own spelling in its place. */
+    InputText_SetRaw(1, 2);
     const uint16_t cancelled =
         InputText(login_cap(s_username, sizeof s_username), (uint8_t *)entry_at(LogInMenu_usernameInput));
-    InputText_SetSmall(0);
-    name_small(s_username);
+    InputText_SetRaw(0, 0);
     login_save();
     /* A name typed and confirmed: the password is next, open to type in (a remembered one
      * there already: ENTER again logs in). */
@@ -740,7 +834,7 @@ static void passwordInput_OnSelect(void)
     InputText_SetRaw(0, 0);
     e->fg = (uintptr_t)password_text();
     /* ...and a password confirmed: logged in with it, as a web form does on ENTER */
-    if (!cancelled && s_password[0] && s_username[0]) {
+    if (!cancelled && (s_password[0] || login_saved_usable()) && s_username[0]) {
         login_select(LogInMenu_logInContinue);
         logInMenuLogInContinue_OnSelect();
     }
@@ -748,32 +842,6 @@ static void passwordInput_OnSelect(void)
 
 static void showPassword_OnSelect(void)      { s_showPassword = !s_showPassword; }
 
-/* The labels are buttons. USERNAME: user names in capitals or small letters, in all the online
- * menus ([netplay] name_case, saved); only how they are shown -- sent small either way. */
-static void usernameLabel_OnSelect(void)
-{
-    extern PlatformInitOptions *g_arcadeOpts;
-    extern const char *g_arcadeIniPath;
-    if (!g_arcadeOpts)
-        return;
-    g_arcadeOpts->netplay_name_small = !g_arcadeOpts->netplay_name_small;
-    if (g_arcadeIniPath)
-        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
-}
-
-/* PASSWORD: the password in plain text, or masked again (SERVER where there are no accounts:
- * nothing to show). */
-static void passwordLabel_OnSelect(void)
-{
-    if (Account_Enabled())
-        s_showPassword = !s_showPassword;
-}
-
-int32_t OnlineMenus_NamesInCapitals(void)
-{
-    extern PlatformInitOptions *g_arcadeOpts;
-    return !(g_arcadeOpts && g_arcadeOpts->netplay_name_small);
-}
 static void rememberLogInInfo_OnSelect(void)
 {
     s_rememberLogin = !s_rememberLogin;
@@ -799,7 +867,10 @@ static uint16_t    mm_port(void) { return MmClient_DefaultPort(); }
  * rather than a frozen one. */
 static void login_connect(void)
 {
-    MmClient_Connect(mm_host(), mm_port(), s_username, NULL);
+    char name[sizeof s_username];
+    snprintf(name, sizeof name, "%s", s_username);
+    name_small(name);                   /* (sent small, as to the site: the spelling is only shown) */
+    MmClient_Connect(mm_host(), mm_port(), name, NULL);
     OnlineMenus_Show(SWOS2020_MENU(matchMakingMenu));
 }
 
@@ -815,13 +886,23 @@ static void logInMenuLogInContinue_OnSelect(void)
     }
     if (Account_Enabled()) {
         /* The account first: checked off this thread, LOGIN's progress under the title. */
-        if (!s_username[0] || !s_password[0]) {
+        char wrapped[2 * kPasswordBytes + 1];
+        if (!s_username[0] || (!s_password[0] && !login_saved_usable())) {
             snprintf(s_loginLine, sizeof s_loginLine, "TYPE YOUR USERNAME AND PASSWORD");
             return;
         }
         login_save();
         snprintf(s_loginLine, sizeof s_loginLine, "CHECKING USERNAME AND PASSWORD...");
-        Account_Begin(s_username, s_password);
+        s_loginWrapped = !s_password[0] && login_saved_wrapped(wrapped, sizeof wrapped);
+        if (s_loginWrapped)
+            Account_BeginWrapped(s_username, wrapped);
+        else if (s_password[0])
+            Account_Begin(s_username, s_password);
+        else {                          /* (no secret on this machine any more: typed again) */
+            snprintf(s_loginLine, sizeof s_loginLine, "TYPE YOUR USERNAME AND PASSWORD");
+            return;
+        }
+        memset(wrapped, 0, sizeof wrapped);
         s_checking = 1;
         return;
     }
@@ -878,9 +959,9 @@ int32_t OnlineMenus_ServerLogIn(int32_t purpose, const char *as, void (*news)(vo
     }
     snprintf(s_loggedInAs, sizeof s_loggedInAs, "%s", as ? as : "");
     login_load();
-    if (s_loggedInAs[0])                /* (SWOS 2020 showed the logged-in player's name) */
-        snprintf(s_username, sizeof s_username, "%s", s_loggedInAs);
-    name_small(s_username);
+    if (s_loggedInAs[0])                /* (SWOS 2020 showed the logged-in player's name: as the account spells it) */
+        snprintf(s_username, sizeof s_username, "%s",
+                 SDL_strcasecmp(Account_ShownName(), s_loggedInAs) == 0 ? Account_ShownName() : s_loggedInAs);
     s_loginLine[0] = 0;
     s_speedrunLogin = purpose;
     s_serverNews = news;
@@ -1181,7 +1262,6 @@ static void matchMakingMenu_OnDraw(void)
         s_rowGame[row] = hasGame ? row : -1;
         if (hasGame) {
             snprintf(s_hostRow[row], sizeof s_hostRow[row], "%s", games[row].owner);
-            name_caps(s_hostRow[row]);
             snprintf(s_modeRow[row], sizeof s_modeRow[row], "FRIENDLY");
             set_text(MatchMakingMenu_host_00 + row, s_hostRow[row]);
             set_text(MatchMakingMenu_mode_00 + row, s_modeRow[row]);
@@ -1196,7 +1276,6 @@ static void matchMakingMenu_OnDraw(void)
         int32_t hasUser = (state == MM_CONNECTED) && (row < numUsers);
         if (hasUser) {
             snprintf(s_userRow[row], sizeof s_userRow[row], "%s", users[row].name);
-            name_caps(s_userRow[row]);
             set_text(MatchMakingMenu_users_00 + row, s_userRow[row]);
         }
         set_visible(MatchMakingMenu_users_00 + row, hasUser);
@@ -1215,7 +1294,6 @@ static void matchMakingMenu_OnDraw(void)
             snprintf(s_descText, sizeof s_descText, "%s JOINED - STARTING", gi->joined[0].name);
         else
             snprintf(s_descText, sizeof s_descText, "WAITING FOR AN OPPONENT");
-        name_caps(s_descText);
         set_entry(MatchMakingMenu_desc, s_descText, 0, 0);
         mm_host_button("OPEN", 0, 0, kGray);
         mm_cancel_button("LEAVE", 1, 1, kLightBrownWithRedFrame);
@@ -2185,7 +2263,6 @@ static void chat_draw(void)
             snprintf(name, sizeof name, "%s:",
                      NetplayLobby_Player(l->who == LOBBY_CHAT_ME ? NetplayLobby_LocalPlayer()
                                                                  : 3 - NetplayLobby_LocalPlayer())->name);
-        name_caps(name);
         chat_row(--r, name, kWhiteText2);
     }
     while (r > 0)
@@ -2380,7 +2457,6 @@ static void mpGameSetupMenu_OnDraw(void)
             snprintf(s_rowName[row], sizeof s_rowName[row], "%s", p->name);
         else
             snprintf(s_rowName[row], sizeof s_rowName[row], "WAITING...");
-        name_caps(s_rowName[row]);
         set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName[row], 0, s_lobbyCol.player[0]);
 
         if (p->hasTeam) {
@@ -2836,7 +2912,6 @@ static int32_t kits_warning(const KitLook kits[2])
         const LobbyPlayer *p = NetplayLobby_Player(side + 1);
         s_kaKit[side] = kits[side];
         snprintf(s_kaPlayer[side], sizeof s_kaPlayer[side], "%s", p && p->name[0] ? p->name : "");
-        name_caps(s_kaPlayer[side]);
         snprintf(s_kaTeam[side], sizeof s_kaTeam[side], "%.16s",
                  p && p->hasTeam ? (const char *)p->team.team.teamName : "");
     }
@@ -3600,8 +3675,6 @@ static const MenuSymbol k_handlers[] = {
     /* The .mnu calls it the password input; it is the SERVER address here. */
     HANDLER(passwordInput_OnSelect),
     HANDLER(showPassword_OnSelect),
-    HANDLER(usernameLabel_OnSelect),
-    HANDLER(passwordLabel_OnSelect),
     HANDLER(registerUserMenuNews_OnSelect),
     HANDLER(registerUserMenuNews2_OnSelect),
     HANDLER(registerUserMenuNews3_OnSelect),
