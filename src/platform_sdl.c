@@ -2834,9 +2834,19 @@ void Platform_VolumeKey(int key)
     if (!o)
         return;
     int *v = key < 2 ? &o->vol_chants : key < 4 ? &o->vol_commentary : &o->vol_effects;
-    *v += (key & 1) ? 5 : -5;
-    *v = *v < 0 ? 0 : *v > 100 ? 100 : *v;
-    AudioSDL_SetKindVolumes(o->vol_music, o->vol_chants, o->vol_commentary, o->vol_effects);
+    const int bit = key < 2 ? VOL_MUTED_CHANTS : key < 4 ? VOL_MUTED_COMMENTARY : VOL_MUTED_EFFECTS;
+    if (o->vol_muted & bit) {           /* (muted: up turns it on again as it was, down leaves it) */
+        if (key & 1)
+            o->vol_muted &= ~bit;
+    } else {
+        *v += (key & 1) ? 5 : -5;
+        if (*v < 5) {                   /* (below the least: muted, AUDIO OPTIONS' OFF) */
+            *v = 5;
+            o->vol_muted |= bit;
+        }
+        *v = *v > 100 ? 100 : *v;
+    }
+    Platform_ApplyVolumes(o);
     s_volume_shown = SDL_GetTicks() | 1u;
     if (g_arcadeIniPath)
         Settings_Save(o, g_arcadeIniPath);
@@ -2856,11 +2866,20 @@ void Platform_DrawVolumes(void)
         return;
     }
     const PlatformInitOptions *o = g_arcadeOpts;
-    snprintf(buf, sizeof buf, "   CHANTS VOLUME : %d%%", o->vol_chants);
+    if (o->vol_muted & VOL_MUTED_CHANTS)
+        snprintf(buf, sizeof buf, "   CHANTS VOLUME : OFF");
+    else
+        snprintf(buf, sizeof buf, "   CHANTS VOLUME : %d%%", o->vol_chants);
     DrawMenuText(4, 30, 2, (uint8_t *)buf, (uint8_t *)_charTables[0]);
-    snprintf(buf, sizeof buf, "   COMMENTARY VOLUME : %d%%", o->vol_commentary);
+    if (o->vol_muted & VOL_MUTED_COMMENTARY)
+        snprintf(buf, sizeof buf, "   COMMENTARY VOLUME : OFF");
+    else
+        snprintf(buf, sizeof buf, "   COMMENTARY VOLUME : %d%%", o->vol_commentary);
     DrawMenuText(4, 41, 2, (uint8_t *)buf, (uint8_t *)_charTables[0]);
-    snprintf(buf, sizeof buf, "   BALL AND WHISTLE VOLUME : %d%%", o->vol_effects);
+    if (o->vol_muted & VOL_MUTED_EFFECTS)
+        snprintf(buf, sizeof buf, "   BALL AND WHISTLE VOLUME : OFF");
+    else
+        snprintf(buf, sizeof buf, "   BALL AND WHISTLE VOLUME : %d%%", o->vol_effects);
     DrawMenuText(4, 52, 2, (uint8_t *)buf, (uint8_t *)_charTables[0]);
 }
 
