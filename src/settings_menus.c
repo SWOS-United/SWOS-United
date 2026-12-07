@@ -278,13 +278,6 @@ static void later(void)
     note("FROM THE NEXT START");
 }
 
-/* A setting only the start reads (SKIP INTRO): the next start's, and no restart asked for --
- * starting again would only show what it is about. */
-static void next_start_only(void)
-{
-    note("FROM THE NEXT START");
-}
-
 static void page_refresh(void)
 {
     int32_t i;
@@ -1544,11 +1537,10 @@ static void tactics_change(int32_t dir)
     save();
 }
 
-/* START-UP: [general] skip_intro, no_load_pause (SWOS 2020's --no-intro, --no-load-pause). Its
- * --no-image-reels (INTRO PICTURES until 2026-12-07) is gone: the intro is POWERED BY and the
- * title, no pictures a setting could leave out. */
-static void intro_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->skip_intro ? "SKIP" : "PLAY"); }
-static void intro_change(int32_t dir) { (void)dir; O()->skip_intro = !O()->skip_intro; next_start_only(); save(); }
+/* START-UP: [general] no_load_pause (SWOS 2020's --no-load-pause). SKIP INTRO had a row here until
+ * 2026-12-07: the intro is POWERED BY and the title, too short for a setting on the page. The
+ * setting itself stays, [general] skip_intro and --no-intro. Its --no-image-reels (INTRO PICTURES
+ * until 2026-12-07) is gone: no pictures a setting could leave out. */
 
 static void loadpause_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->no_load_pause ? "OFF" : "ON"); }
 static void loadpause_change(int32_t dir)
@@ -1867,7 +1859,6 @@ static const Page k_rulesPage = { "RULES OPTIONS", k_rulesRows, (int32_t)(sizeof
 _Static_assert(sizeof k_rulesRows / sizeof k_rulesRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 static const Row k_generalRows[] = {
-    { "SKIP INTRO",              intro_show,    intro_change },
     { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
     { "AUTO SAVE REPLAYS",       autosave_show, autosave_change, .help = "KEEPS A DATED COPY OF EVERY MATCH'S REPLAY" },
     { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change, .help = "THE SPEED HIGHLIGHTS START AT" },
