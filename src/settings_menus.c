@@ -1602,7 +1602,7 @@ static int menubg_off(void)
 static int logo_hd(void)
 {
     extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-    return strcmp(ModApi_Setting("menus2020", "logo", "pixel"), "hd") == 0;
+    return strcmp(ModApi_Setting("menus2020", "logo", "hd"), "hd") == 0;
 }
 static void menubg_show(char *o, int32_t c)
 {
@@ -1624,7 +1624,7 @@ static void logo_change(int32_t dir)
 static int icons_on(void)
 {
     extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-    return strcmp(ModApi_Setting("menus2020", "icons", "on"), "off") != 0;
+    return strcmp(ModApi_Setting("menus2020", "icons", "off"), "off") != 0;
 }
 static void icons_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", icons_on() ? "ON" : "OFF"); }
 static void icons_change(int32_t dir)
@@ -1727,14 +1727,14 @@ static void mod_setting_change(const char *slug, const char *key, const char *fa
 
 static const char *const k_bands[3] = { "smooth", "game", "off" };
 static const char *const k_corners[5] = { "top-left", "top-right", "bottom-left", "bottom-right", "off" };
-static void reskits_show(char *o, int32_t c)  { mod_setting_show("display2020", "kits", "on", o, c); }
-static void reskits_change(int32_t d)         { mod_setting_change("display2020", "kits", "on", NULL, 0, d); }
+static void reskits_show(char *o, int32_t c)  { mod_setting_show("display2020", "kits", "off", o, c); }
+static void reskits_change(int32_t d)         { mod_setting_change("display2020", "kits", "off", NULL, 0, d); }
 static void resband_show(char *o, int32_t c)  { mod_setting_show("display2020", "band", "smooth", o, c); }
 static void resband_change(int32_t d)         { mod_setting_change("display2020", "band", "smooth", k_bands, 3, d); }
 static void board_show(char *o, int32_t c)    { mod_setting_show("display2020", "scoreboard", "top-left", o, c); }
 static void board_change(int32_t d)           { mod_setting_change("display2020", "scoreboard", "top-left", k_corners, 5, d); }
-static void resstyle_show(char *o, int32_t c) { mod_setting_show("display2020", "style", "on", o, c); }
-static void resstyle_change(int32_t d)        { mod_setting_change("display2020", "style", "on", NULL, 0, d); }
+static void resstyle_show(char *o, int32_t c) { mod_setting_show("display2020", "style", "off", o, c); }
+static void resstyle_change(int32_t d)        { mod_setting_change("display2020", "style", "off", NULL, 0, d); }
 
 
 /* ===================================================================== RULES

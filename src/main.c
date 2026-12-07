@@ -825,7 +825,8 @@ int main(int argc, char **argv)
     opts.renderer   = PLATFORM_RENDERER_AUTO;
     opts.vsync      = 0;          /* default off — opt-in only */
     opts.subpixel_scroll = 1;     /* default on — smooth sub-pixel scrolling */
-    opts.scaling_smooth  = 1;     /* default on — even pixels at a non-integer scale */
+    opts.scaling_smooth  = 0;     /* default SHARP: hard pixels (SMOOTH until 2026-12-08) */
+    opts.auto_centering  = 1;     /* default on (off until 2026-12-08): a moved window goes back to the middle */
     opts.clash_kits      = 1;     /* default on, as SWOS 2020's GK/REF CLASH KITS */
     opts.kit_colours     = 1;     /* default extended (kit_variants.h) */
     opts.crt_mask = 0;            /* CRT effects all default OFF — opt-in */
@@ -835,7 +836,7 @@ int main(int argc, char **argv)
     opts.render_driver[0] = '\0'; /* "" = auto (SDL default backend) */
     opts.res_w = 0; opts.res_h = 0;  /* 0,0 = auto (fill the desktop aspect) */
     opts.screen = 0;                 /* target display index (0 = primary) */
-    opts.audio_mono = 1;
+    opts.audio_mono = 2;          /* the Amiga mix: MIXED (mono until 2026-12-08) */
     opts.sound_style = 2;         /* auto: the PC's for a PC DOS or XBLA match, else the Amiga's */
     opts.music_style = 1;         /* the menus' music: PC, which with menu_recording is SWOS United's menu track (0: the Amiga's) */
     opts.title_music = DOSMUSIC_TITLE_UNITED;   /* the intro: united_title.mp3 */
@@ -857,7 +858,7 @@ int main(int argc, char **argv)
     opts.hair_shading = 1;
     opts.shade_step = 2;
     opts.dos_gameplay = 0;        /* default Amiga gameplay */
-    opts.stick_deadzone = 25;     /* percent: about what the old per-axis threshold was */
+    opts.stick_deadzone = 50;     /* percent (25, about the old per-axis threshold, until 2026-12-08) */
     opts.latch_presses = 1;       /* a short fire press is never lost between two reads */
     /* SWOS 2020's CONTROLS MENU, menu look and MULTIPLAYER SETTINGS (agent A): as before them */
     opts.auto_detect_pads = 1;
@@ -867,8 +868,8 @@ int main(int argc, char **argv)
     opts.p2_keyboard = 0;         /* P1 AND P2 ON KEYBOARD: not chosen */
     memset(opts.p2_key_bind, 0, sizeof opts.p2_key_bind);   /* (player 2's: the defaults) */
     opts.fire_hold_lockout = 0;   /* default: the original's fire-hold bug is FIXED */
-    /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: the contest fix, SWOS 2020's
-     * league rules), of those this build has; [tweaks] in SWOS.ini then says otherwise. */
+    /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: SWOS 2020's league rules but
+     * its five substitutes), of those this build has; [tweaks] in SWOS.ini then says otherwise. */
     opts.tweaks = Tweaks_Built(TWEAKS_DEFAULT_ON);
     opts.live_cast = 1;           /* (LIVE CAST: viewers may watch, as SWOS 2020's ON) */
     opts.replay_auto_save = 0;    /* default: LATEST.SRP only, no dated copy per match */

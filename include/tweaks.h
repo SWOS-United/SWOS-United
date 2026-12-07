@@ -51,10 +51,11 @@ enum {
     TWEAK_FIVE_SUBSTITUTES         = 1u << 11,  /* every league and cup: 5 substitutes from a bench of 5 */
 };
 
-/* The tweaks a new SWOS.ini starts with (main.c): SWOS 2020's, which its launcher always passed,
- * and the contest fix. What is not built (Tweaks_Built) is left out. */
-#define TWEAKS_DEFAULT_ON (TWEAK_CONTEST_OWN_RATINGS | TWEAK_LEAGUE_CRASH_FIXES | TWEAK_LEAGUE_RULES_2020 | \
-                           TWEAK_THREE_POINTS | TWEAK_FIVE_SUBSTITUTES)
+/* The tweaks a new SWOS.ini starts with (main.c): SWOS 2020's league fixes and 3 points for a win.
+ * The contest fix and 5 substitutes started ON too until 2026-12-08: a new installation now has
+ * the original's ball contest and substitutes, and RULES / GAMEPLAY OPTIONS turn the two on. What
+ * is not built (Tweaks_Built) is left out. */
+#define TWEAKS_DEFAULT_ON (TWEAK_LEAGUE_CRASH_FIXES | TWEAK_LEAGUE_RULES_2020 | TWEAK_THREE_POINTS)
 /* The tweaks of `mask` this build has. */
 uint32_t Tweaks_Built(uint32_t mask);
 
