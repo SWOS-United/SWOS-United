@@ -6347,11 +6347,19 @@ void ExitOptions(void)
         SetExitMenuFlag();
         return;
     }
-    if (_controlMask == 0x30) {
+    if (_controlMask == 0x30) {         /* (fire pressed with DOWN held) */
+        /* The original's easter egg: the fifteenth such press shows the version under EXIT -- its
+         * "SWOS VERSION 152", here the project's own (include/project_identity.h). The line is the
+         * entry after EXIT: the original's 14, 20 since GAMEPLAY, CONTROLS and PITCHES came in
+         * above it -- 14 stayed here until 2026-12-07 and un-hid GAMEPLAY's value, which was not
+         * hidden: the egg showed nothing. */
+        enum { kVersionEntry = 20 };
+        static char version[] = PROJECT_NAME_UPPER " V" PROJECT_VERSION;
         _showPrereleaseCounter++;
         if (_showPrereleaseCounter == 15) {
-            _menuEntries[14].isInvisible = 0;
-            CallDrawMenuItem(&_menuEntries[14]);
+            _menuEntries[kVersionEntry].fg = (uintptr_t)version;
+            _menuEntries[kVersionEntry].isInvisible = 0;
+            CallDrawMenuItem(&_menuEntries[kVersionEntry]);
         }
     }
 }
