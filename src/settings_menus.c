@@ -738,8 +738,22 @@ static void vsync_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off
 /* Rows greyed while the renderer that draws now does nothing with them (Platform_RendererInUse:
  * SDL's software renderer has no VSYNC, no SCALING SMOOTH, no SMOOTH SCROLLING; the PIXEL FILTER
  * is the GPU presenter's). Pressed, they say why and stay as they are. */
-static int sw_off(void)  { return Platform_RendererInUse() == PLATFORM_RENDERER_SOFTWARE; }
-static int gpu_off(void) { return Platform_RendererInUse() != PLATFORM_RENDERER_ACCEL; }
+/* By the renderer RENDERER now says, at once: the one that draws until it is changed here, then
+ * the one chosen (the next start's) -- AUTO again: what it took at this start, the GPU if the run
+ * began with a choice. */
+static int s_rendererChanged;       /* RENDERER was changed in this run: what draws now is not what AUTO will take */
+static int s_rendererAtStart = -1;  /* [video] renderer before the first change */
+static int rows_renderer(void)
+{
+    const int now = Platform_RendererInUse();
+    if (!s_rendererChanged)
+        return now;
+    if (O()->renderer != PLATFORM_RENDERER_AUTO)
+        return (int)O()->renderer;
+    return s_rendererAtStart == PLATFORM_RENDERER_AUTO ? now : PLATFORM_RENDERER_ACCEL;
+}
+static int sw_off(void)  { return rows_renderer() == PLATFORM_RENDERER_SOFTWARE; }
+static int gpu_off(void) { return rows_renderer() != PLATFORM_RENDERER_ACCEL; }
 /* SMOOTH MOTION ([video] smooth_motion): the GPU presenter's, with SMOOTH SCROLLING (the shift is its). */
 static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll; }
 static const char *motion_why(void) { return gpu_off() ? "THE GPU RENDERER ONLY" : "NEEDS SMOOTH SCROLLING ON"; }
@@ -793,7 +807,6 @@ static void monitor_change(int32_t dir)
     save();
 }
 
-static int s_rendererChanged;       /* RENDERER was changed in this run: what draws now is not what AUTO will take */
 static void renderer_show(char *o, int32_t c)
 {
     /* AUTO names what it took (Platform_RendererInUse) -- until it is changed: then the next start's */
@@ -801,7 +814,7 @@ static void renderer_show(char *o, int32_t c)
     const int r = (int)O()->renderer, now = Platform_RendererInUse();
     if (r >= 0 && r <= 2)
         snprintf(o, (size_t)c, "%s", k[r]);
-    else if (s_rendererChanged || now < 0 || now > 2)
+    else if ((s_rendererChanged && s_rendererAtStart != PLATFORM_RENDERER_AUTO) || now < 0 || now > 2)
         snprintf(o, (size_t)c, "AUTO");
     else
         snprintf(o, (size_t)c, "AUTO (%s)", k[now]);
@@ -814,6 +827,8 @@ static void renderer_change(int32_t dir)
     for (int32_t i = 0; i < 4; i++)
         if (k[i] == O()->renderer)
             at = i;
+    if (!s_rendererChanged)
+        s_rendererAtStart = (int)O()->renderer;
     O()->renderer = k[step(at, dir, 4)];
     s_rendererChanged = 1;
     later();
