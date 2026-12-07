@@ -132,6 +132,10 @@ typedef struct ModDef {
     /* Like frameDrawn, but every mod's frameUnder runs before any mod's frameDrawn: shading that
      * belongs to the picture (a darkened band), so what the other mods draw goes over it. */
     void (*frameUnder)(void);
+    /* Where the platform has the frame's own pixels before they are shown (Platform_DirectFrame:
+     * SDL's software renderer), before frameUnder: what frameUnder would shade written straight
+     * into them -- the mod's frameUnder then has nothing left to do for that frame. */
+    void (*frameInPlace)(void);
 
     /* -- the match -- */
     void (*matchStart)(void);           /* kick-off: the teams on the pitch, the setup applied */

@@ -795,6 +795,77 @@ static GfxTexture *fit_texture(Extra *e, int w, int h)
     return e->fitTex;
 }
 
+/* SDL's software renderer: the pictures that are the frame's size -- the icon wells, a picture
+ * without an HD copy -- blended straight into the frame's pixels before they are shown
+ * (Platform_DirectFrame, after the mods' shading there). Drawn over the picture they are two
+ * triangles each, filled a pixel at a time: 2.5 ms of the main menu's frame (2026-12-07). The
+ * same pixels, the same blend. An HD copy stays MenuExtras_Present's: it is the window's size. */
+static int s_inPlace;           /* this frame's are in the frame: MenuExtras_Present draws the HD ones only */
+static int goes_in_place(const Extra *e, int well)
+{
+    return well || !(e->hdPath && !e->hdFailed);
+}
+
+static void blend_in_place(uint32_t *fb, int pitch, const uint8_t *rgba, int32_t w, int32_t h,
+                           int32_t px, int32_t py, uint32_t lit, uint32_t alpha)
+{
+    for (int32_t y = 0; y < h; y++) {
+        const int32_t fy = py + y;
+        if (fy < 0 || fy >= _screen_height)
+            continue;
+        const uint8_t *s = rgba + (size_t)y * w * 4;
+        uint32_t *o = fb + (size_t)fy * pitch;
+        for (int32_t x = 0; x < w; x++, s += 4) {
+            const int32_t fx = px + x;
+            uint32_t a = s[3];
+            if (!a || fx < 0 || fx >= _screen_width)
+                continue;
+            uint32_t r = s[0], g = s[1], b = s[2];
+            if (lit != 255) {
+                r = r * lit / 255u;
+                g = g * lit / 255u;
+                b = b * lit / 255u;
+            }
+            if (alpha != 255)
+                a = a * alpha / 255u;
+            if (a < 255) {
+                const uint32_t d = o[fx];
+                r = (r * a + ((d >> 16) & 255) * (255 - a) + 127) / 255u;
+                g = (g * a + ((d >> 8) & 255) * (255 - a) + 127) / 255u;
+                b = (b * a + (d & 255) * (255 - a) + 127) / 255u;
+            }
+            o[fx] = 0xFF000000u | r << 16 | g << 8 | b;
+        }
+    }
+}
+
+void MenuExtras_InPlace(void)
+{
+    extern int g_fadeLevel;
+    extern int32_t ModApi_InMenus(void);
+    extern uint32_t *Platform_DirectFrame(int *pitch_px);
+    int pitch = 0;
+    uint32_t *fb = Platform_DirectFrame(&pitch);
+    s_inPlace = 0;
+    if (!fb || !s_shownCount || s_shownMenu != _currentMenuPtr || !ModApi_InMenus())
+        return;
+    const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    const int overA = Platform_MenuFadeAlpha();
+    const uint32_t lit = (uint32_t)(overA < 255 ? 255 : fade * 255 / 0x80);
+    const uint32_t alpha = (uint32_t)(overA < 255 ? overA : 255);
+    for (int32_t i = 0; i < s_shownCount; i++) {
+        const Extra *e = s_shown[i].e;
+        if (!e || !goes_in_place(e, s_shown[i].well))
+            continue;
+        if (s_shown[i].well) {
+            if (e->wellRgba)
+                blend_in_place(fb, pitch, e->wellRgba, e->wellN, e->wellN, s_shown[i].x, s_shown[i].y, lit, alpha);
+        } else if (e->rgba)
+            blend_in_place(fb, pitch, e->rgba, e->w, e->h, s_shown[i].x, s_shown[i].y, lit, alpha);
+    }
+    s_inPlace = 1;
+}
+
 void MenuExtras_Present(void)
 {
     extern int g_fadeLevel;
@@ -807,11 +878,13 @@ void MenuExtras_Present(void)
     const uint8_t alpha = (uint8_t)(overA < 255 ? overA : 255);
     const GfxSpace space = Gfx_Space();
     const GfxBlend blend = Gfx_Blend();
+    const int inPlace = s_inPlace;      /* (MenuExtras_InPlace drew its part of them this frame) */
+    s_inPlace = 0;
     Gfx_SetSpace(GFX_SPACE_PICTURE);
     Gfx_SetBlend(GFX_BLEND_ALPHA);
     for (int32_t i = 0; i < s_shownCount; i++) {
         Extra *e = s_shown[i].e;
-        if (!e)
+        if (!e || (inPlace && goes_in_place(e, s_shown[i].well)))
             continue;
         if (s_shown[i].well) {          /* (an icon well: its own picture, pixel for pixel) */
             if (!e->wellRgba)
@@ -883,8 +956,11 @@ void MenuExtras_Present(void)
                 x0 = floorf(x0 + 0.5f); y0 = floorf(y0 + 0.5f);
                 x1 = floorf(x1 + 0.5f); y1 = floorf(y1 + 0.5f);
                 GfxTexture *fit = fit_texture(e, (int)(x1 - x0), (int)(y1 - y0));
-                if (fit)
-                    tex = fit;
+                if (fit) {              /* (a plain copy, SDL's fast one -- not two triangles) */
+                    const SDL_FRect dst = { x0, y0, x1 - x0, y1 - y0 };
+                    Gfx_DrawTextureTint(fit, NULL, &dst, (SDL_Color){ lit, lit, lit, alpha });
+                    continue;
+                }
             }
         } else
             Gfx_SetSpace(GFX_SPACE_PICTURE);

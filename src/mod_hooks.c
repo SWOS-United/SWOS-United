@@ -150,6 +150,18 @@ void ModHooks_Reload(void)
 #define MARK(label) ((void)0)
 #endif
 
+void ModHooks_FrameInPlace(void)
+{
+    EACH_MARKED(frameInPlace, (*m_)->frameInPlace())
+#ifdef SWOS_SDL_BUILD
+    {
+        extern void MenuExtras_InPlace(void);
+        MARK("frame: a menu's pictures into the frame (MenuExtras_InPlace)");
+        MenuExtras_InPlace();
+    }
+#endif
+}
+
 void ModHooks_FrameDrawn(void)
 {
     MARK("frame: ESC panel, CREDITS photos");

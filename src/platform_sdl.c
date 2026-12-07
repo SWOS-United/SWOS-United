@@ -756,6 +756,21 @@ extern void _Int3TimerHandler(void);   /* the real Amiga VBlank ISR body */
 
 static void pump_quit_only(void);      /* defined below; used by tick_timer_cb */
 static void render_frame_impl(int pump_full);   /* below; pump_full=0 on the SDL timer thread */
+#ifndef SWOS_OGXBOX_BUILD
+/* The frame's own pixels (ARGB, opaque) before SDL's software renderer takes them, while the
+ * mods' frameInPlace and the menu's pictures run (ModHooks_FrameInPlace): what they would have
+ * SDL draw over the picture -- a screen-wide layer with alpha, pictures as triangles, each a
+ * pixel at a time there: 5.1 and 2.5 ms of the main menu's frame, 2026-12-07 -- written straight
+ * into it. NULL at any other time and with any other renderer. (The original Xbox has its own.) */
+static uint32_t *s_directFrame;
+static int       s_directPitch;
+uint32_t *Platform_DirectFrame(int *pitch_px)
+{
+    if (pitch_px)
+        *pitch_px = s_directPitch;
+    return s_directFrame;
+}
+#endif
 #if SDL_VERSION_ATLEAST(2, 0, 10)
 static void perf_flush_drawing(void) { if (s_renderer) SDL_RenderFlush(s_renderer); }
 #endif
@@ -3773,6 +3788,16 @@ static void render_frame_impl(int pump_full)
     }
 
     frame_captures(fb, pump_full);
+
+#ifndef SWOS_OGXBOX_BUILD
+    if (s_sw_draw && !arcade_full && !s_cut_on) {   /* (Platform_DirectFrame) */
+        s_directFrame = fb;
+        s_directPitch = fbpx;
+        ModHooks_FrameInPlace();
+        s_directFrame = NULL;
+        Perf_Mark("present: captures, the HUD layer, the pixel filter");
+    }
+#endif
 
     /* Compose the HUD overlay into the scratch strip of the SAME buffer, then
      * hand frame + overlay to the GPU in ONE bulk upload from cached RAM. The
