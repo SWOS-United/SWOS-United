@@ -745,9 +745,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; music is [audio] music. It changes nothing in a match: online, each hears their own.\n",
         opts->sound_style == 2 ? "auto" : opts->sound_style ? "pc" : "amiga" };
     SETTING(n) = (IniEntry){ "audio",  "music",
-        "; music: amiga | pc. The music: the Amiga's, or the PC game's -- the CD\n"
-        "; release's title song in the intro, and menu.xmi on an emulated AdLib card with\n"
-        "; the game's own instruments in the menus.\n",
+        "; music: pc | amiga. The menus' music: the PC side's (what menu_music says: SWOS\n"
+        "; United's menu track, or menu.xmi on an emulated AdLib card with the game's own\n"
+        "; instruments), or the Amiga's.\n",
         opts->music_style ? "pc" : "amiga" };
     SETTING(n) = (IniEntry){ "audio",  "commentary_dir",
         "; commentary_dir: a folder of your own commentary, one sub-folder per category\n"

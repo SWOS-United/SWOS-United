@@ -300,7 +300,7 @@ static void print_usage(const char *argv0)
         "  --commentary=auto|on|off  The PC game's commentary: auto (default) with\n"
         "                            --sound-style=pc only; on also over the Amiga's\n"
         "                            sounds ([audio] commentary).\n"
-        "  --music=amiga|pc          The music: the Amiga's (default) or the PC game's --\n"
+        "  --music=pc|amiga          The music: the PC side's (default) or the Amiga's --\n"
         "                            the CD's title song in the intro, menu.xmi on an\n"
         "                            emulated AdLib card in the menus ([audio] music).\n"
         "  --commentary-dir=<dir>    A folder of your own commentary, one sub-folder per\n"
@@ -837,7 +837,7 @@ int main(int argc, char **argv)
     opts.screen = 0;                 /* target display index (0 = primary) */
     opts.audio_mono = 1;
     opts.sound_style = 2;         /* auto: the PC's for a PC DOS or XBLA match, else the Amiga's */
-    opts.music_style = 0;         /* the Amiga's menu music */
+    opts.music_style = 1;         /* the menus' music: PC, which with menu_recording is SWOS United's menu track (0: the Amiga's) */
     opts.title_music = DOSMUSIC_TITLE_UNITED;   /* the intro: united_title.mp3 */
     opts.menu_recording = 1;      /* with the PC's music: SWOS United's menu track, sound_dos/united_menu.mp3 (0: menu.xmi on the emulated chip) */
     opts.commentary_dir[0] = '\0';

@@ -229,9 +229,8 @@ if [ -f dist/SWOS-United-Seasons.zip ]; then
 else
     echo "build_installer: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
 fi
-# SWOS United's title track (src/loader_intro.c: the intro plays it first): daXX's remix of
-# Goalscoring Superstar Hero, from SWOS 2020's music DLC (tmusic), kept at bin/sound_dos/united_title.mp3
-# -- not git-tracked (it is its author's), so staged from there, as the seasons are from their package.
+# SWOS United's title track (src/loader_intro.c: the intro plays it first), by D4XX Remixes, with
+# their permission: bin/sound_dos/united_title.mp3 (git-tracked since 2026-12-07).
 if [ -f bin/sound_dos/united_title.mp3 ]; then
     mkdir -p "$STAGE_DIR/sound_dos" && cp bin/sound_dos/united_title.mp3 "$STAGE_DIR/sound_dos/" ||
         die "cannot stage bin/sound_dos/united_title.mp3"
