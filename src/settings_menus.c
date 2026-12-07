@@ -681,15 +681,15 @@ static const Row k_controlRows[] = {
     { "PLAYER 1",                 p1_show,         p1_change,     kLabelPlayer1 },
     { "P1 SELECT JOYPAD",         select_show,     p1_select,     kLabelPlayer1 },
     { "P1 CONTROLLER SETUP",      p1_setup_show,   p1_setup,      kLabelPlayer1 },
-    { "P1 CALL BENCH",            bench1_show,     bench1_change, kLabelPlayer1 },
+    { "P1 CALL BENCH",            bench1_show,     bench1_change, kLabelPlayer1, .help = "WHICH PRESS CALLS THE BENCH IN A MATCH" },
     { "PLAYER 2",                 p2_show,         p2_change,     kLabelPlayer2 },
     { "P2 SELECT JOYPAD",         select_show,     p2_select,     kLabelPlayer2 },
     { "P2 CONTROLLER SETUP",      p2_setup_show,   p2_setup,      kLabelPlayer2 },
-    { "P2 CALL BENCH",            bench2_show,     bench2_change, kLabelPlayer2 },
+    { "P2 CALL BENCH",            bench2_show,     bench2_change, kLabelPlayer2, .help = "WHICH PRESS CALLS THE BENCH IN A MATCH" },
     { "KEYBOARD KEYS",            keys_show,       keys_change },
-    { "AUTO-DETECT JOYPADS",      autodetect_show, autodetect_change },
-    { "DISABLE SHOULDER BUTTONS", shoulders_show,  shoulders_change },
-    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change },
+    { "AUTO-DETECT JOYPADS",      autodetect_show, autodetect_change, .help = "A PAD PLUGGED IN GOES TO A FREE PLAYER" },
+    { "DISABLE SHOULDER BUTTONS", shoulders_show,  shoulders_change, .help = "SHOULDERS AND STICK CLICKS DO NOTHING" },
+    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change, .help = "HOW FAR A STICK MUST GO BEFORE IT COUNTS" },
 };
 static const Page k_controlsPage = { "CONTROLS", k_controlRows, (int32_t)(sizeof k_controlRows / sizeof k_controlRows[0]),
                                      (1u << 4) | (1u << 8) };   /* player 1, player 2, the rest */
@@ -1019,7 +1019,7 @@ static const Row k_videoRows[] = {
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
     { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },
-    { "SMOOTH MOTION",      motion_show,   motion_change, 0, motion_off, motion_why, "EVEN MOTION ON A 60 HZ SCREEN (THE GAME MAKES 50)" },
+    { "SMOOTH MOTION",      motion_show,   motion_change, 0, motion_off, motion_why, "EVEN MOTION WHEN THE GAME'S RATE IS NOT THE SCREEN'S" },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
                                   (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */
@@ -1223,9 +1223,9 @@ static const Row k_audioRows[] = {
     { "BALL AND WHISTLE",       vole_show,       vole_change },
     { "MENU MUSIC",             music_show,      music_change },
     { "TITLE MUSIC",            title_show,      title_change },
-    { "MATCH SOUNDS",           sound_show,      sound_change },
-    { "COMMENTARY",             commentary_show, commentary_change },
-    { "AMIGA SOUND OUTPUT",     mono_show,       mono_change },
+    { "MATCH SOUNDS",           sound_show,      sound_change, .help = "AUTO: THE SOUNDS OF THE GAME STYLE PLAYED" },
+    { "COMMENTARY",             commentary_show, commentary_change, .help = "THE PC GAME'S COMMENTARY; AUTO: WITH THE PC SOUNDS" },
+    { "AMIGA SOUND OUTPUT",     mono_show,       mono_change, .help = "THE AMIGA'S HARD STEREO, MIXED, OR MONO" },
 };
 static const Page k_audioPage = { "AUDIO OPTIONS", k_audioRows, (int32_t)(sizeof k_audioRows / sizeof k_audioRows[0]),
                                   1u << 4 };   /* the four volumes, then the rest */
@@ -1647,31 +1647,31 @@ static void exact_change(int32_t dir)
  * same setting; PIXEL FILTER is VIDEO's, beside SCALING. SWOS.ini's keys are as they were.) */
 
 static const Row k_gameplayRows[] = {
-    { "GAME STYLE",              style_show,    style_change },
+    { "GAME STYLE",              style_show,    style_change, .help = "PLAYS AS THE AMIGA, THE PC OR THE XBOX GAME DID" },
 #if SWOS_TWEAK_FIXES
-    { "BALL CONTEST",            contest_show,  contest_change },
+    { "BALL CONTEST",            contest_show,  contest_change, .help = "FIXED: A CONTESTED BALL GOES BY THE MAN AT IT" },
 #endif
 #if SWOS_TWEAK_STRONGER_GK
-    { "STRONGER KEEPERS",        keepers_show,  keepers_change },
+    { "STRONGER KEEPERS",        keepers_show,  keepers_change, .help = "KEEPERS REACH A STEP FURTHER, OFFLINE ONLY" },
 #endif
-    { "CPU TACTICS",             tactics_show,  tactics_change },
+    { "CPU TACTICS",             tactics_show,  tactics_change, .help = "EXPERT: SWOS 2020'S FORMATIONS, OFFLINE ONLY" },
 };
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 static const Row k_displayRows[] = {
-    { "MATCH GRAPHICS",     art_show,      art_change },
-    { "PITCH PALETTE",      pitchpal_show, pitchpal_change },
-    { "CROWD COLOURS",      crowd_show,    crowd_change },      /* (KIT COLOURS is RULES': which kits clash) */
-    { "SCOREBOARD",         board_show,    board_change },
-    { "HUD BANDS",          resband_show,  resband_change },   /* (the scoreboard's, the result's, the statistics') */
-    { "KITS ON THE RESULT", reskits_show,  reskits_change },
-    { "STYLE ON THE RESULT", resstyle_show, resstyle_change },
-    { "MENU BUTTON LOOK",   look_show,     look_change },     /* (the buttons' shading; MENU BACKGROUND below) */
-    { "MENU BUTTON ICONS",  icons_show,    icons_change },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
+    { "MATCH GRAPHICS",     art_show,      art_change, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
+    { "PITCH PALETTE",      pitchpal_show, pitchpal_change, .help = "IMPROVED: TRUER WET AND SOFT PITCH COLOURS" },
+    { "CROWD COLOURS",      crowd_show,    crowd_change, .help = "WHICH KIT'S COLOURS THE FANS WEAR" },      /* (KIT COLOURS is RULES': which kits clash) */
+    { "SCOREBOARD",         board_show,    board_change, .help = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },
+    { "HUD BANDS",          resband_show,  resband_change, .help = "THE BAND BEHIND SCORE, RESULT AND STATISTICS" },   /* (the scoreboard's, the result's, the statistics') */
+    { "KITS ON THE RESULT", reskits_show,  reskits_change, .help = "THE TEAMS' KITS BESIDE THE RESULT" },
+    { "STYLE ON THE RESULT", resstyle_show, resstyle_change, .help = "THE GAME STYLE PLAYED, WITH THE RESULT" },
+    { "MENU BUTTON LOOK",   look_show,     look_change, .help = "BUTTONS PLAIN AS THE AMIGA'S OR SHADED AS THE PC'S" },     /* (the buttons' shading; MENU BACKGROUND below) */
+    { "MENU BUTTON ICONS",  icons_show,    icons_change, .help = "SMALL PICTURES ON THE MAIN MENU'S BUTTONS" },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
     { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off, menubg_why },
-    { "MENU OPACITY",       opacity_show,  opacity_change },
-    { "MENU LOGO",          logo_show,     logo_change },
+    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS" },
+    { "MENU LOGO",          logo_show,     logo_change, .help = "THE LOGO AS PIXELS, OR SMOOTH AT THE WINDOW'S SIZE" },
 };
 static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]),
                                     1u << 7 };   /* the match's, then the menus' (from MENU BUTTON LOOK) */
@@ -1679,31 +1679,31 @@ _Static_assert(sizeof k_displayRows / sizeof k_displayRows[0] <= kRows, "a setti
 
 static const Row k_rulesRows[] = {
 #if SWOS_TWEAK_FIXES
-    { "LEAGUE RULES",            lrules_show,   lrules_change },
+    { "LEAGUE RULES",            lrules_show,   lrules_change, .help = "SWOS 2020'S LEAGUE CORRECTIONS, FOR NEW CAREERS" },
     { "POINTS FOR A WIN",        points_show,   points_change },
     { "SUBSTITUTES",             subs_show,     subs_change },
 #endif
-    { "KIT COLOURS",             kitcols_show,  kitcols_change },   /* (which kits clash: online, both players') */
-    { "GK/REF CLASH KITS",       clashkits_show, clashkits_change }, /* (DISPLAY's till 2026-12-04: the HUD display's rows) */
+    { "KIT COLOURS",             kitcols_show,  kitcols_change, .help = "HOW THE GAME JUDGES THAT TWO KITS CLASH" },   /* (which kits clash: online, both players') */
+    { "GK/REF CLASH KITS",       clashkits_show, clashkits_change, .help = "KEEPERS AND REFEREE STAND OUT FROM DARK KITS" }, /* (DISPLAY's till 2026-12-04: the HUD display's rows) */
 #if SWOS_TWEAK_FIXES
-    { "LEAGUE CRASH FIXES",      lfix_show,     lfix_change },
+    { "LEAGUE CRASH FIXES",      lfix_show,     lfix_change, .help = "LEAGUES FITTED TO THEIR TEAMS, FOR NEW CAREERS" },
 #endif
-    { "CAREER EXACT LOADS",      exact_show,    exact_change },
+    { "CAREER EXACT LOADS",      exact_show,    exact_change, .help = "A LOADED CAREER PLAYS ON EXACTLY AS IT WOULD HAVE" },
 };
 static const Page k_rulesPage = { "RULES OPTIONS", k_rulesRows, (int32_t)(sizeof k_rulesRows / sizeof k_rulesRows[0]) };
 _Static_assert(sizeof k_rulesRows / sizeof k_rulesRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 static const Row k_generalRows[] = {
     { "SKIP INTRO",              intro_show,    intro_change },
-    { "INTRO PICTURES",          reels_show,    reels_change },
-    { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change },
-    { "AUTO SAVE REPLAYS",       autosave_show, autosave_change },
-    { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change },
-    { "FRAME INFO OVERLAY",      overlay_show,  overlay_change },
+    { "INTRO PICTURES",          reels_show,    reels_change, .help = "EVERY PICTURE AT THE START, OR THE TITLE ALONE" },
+    { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
+    { "AUTO SAVE REPLAYS",       autosave_show, autosave_change, .help = "KEEPS A DATED COPY OF EVERY MATCH'S REPLAY" },
+    { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change, .help = "THE SPEED HIGHLIGHTS START AT" },
+    { "FRAME INFO OVERLAY",      overlay_show,  overlay_change, .help = "A REPLAY'S FRAME BOX SHOWN FROM THE START (I)" },
     { "MOUSE POINTER",           pointer_show,  pointer_change },   /* (APPEARANCE's till 2026-11-25: MENU LOGO took its row) */
-    { "MENU CURSOR",             cursor_show,   cursor_change },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
-    { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change },    /* (2026-11-28) */
-    { "SHOW FPS",                fps_show,      fps_change },       /* (VIDEO's till 2026-12-07: its page is full) */
+    { "MENU CURSOR",             cursor_show,   cursor_change, .help = "THE SELECTED BUTTON'S FRAME: FLASHING OR STEADY" },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
+    { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change, .help = "THE NEWS LINE ON THE MAIN MENU" },    /* (2026-11-28) */
+    { "SHOW FPS",                fps_show,      fps_change, .help = "THE FRAMES SHOWN A SECOND, TOP RIGHT" },       /* (VIDEO's till 2026-12-07: its page is full) */
 };
 static const Page k_generalPage = { "GENERAL OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
 _Static_assert(sizeof k_generalRows / sizeof k_generalRows[0] <= kRows, "a settings page holds kRows rows at most");
