@@ -310,6 +310,12 @@ MainKeysCheck(uint16_t key)
             return;
         if (_gameState == ST_RESULT_ON_HALFTIME)
             return;
+        {   /* no replay in a challenge: SWOS 2020's scenarios eat the R key (its 'R' case:
+             * g_SelectedScenario != -1 clears the key) */
+            extern int32_t ModMatch_IsChallenge(void);
+            if (ModMatch_IsChallenge())
+                return;
+        }
         /* The Xbox 360 game's replay on demand (BACK) runs inside the frame it was asked in
          * and leaves the frame counter one further on the next (0x8216BE04, the replay's
          * routine, the same as a goal's); the camera and everything else go on. The replay

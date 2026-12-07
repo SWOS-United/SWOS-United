@@ -35,6 +35,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>             /* (CREATE -> IMPORT: a folder's .SCN files) */
+#include <sys/stat.h>
+#if defined(_WIN32) && !defined(__CYGWIN__)
+#include <direct.h>             /* _mkdir */
+#endif
+#include "swos_io.h"            /* swos_ini_path, swos_assets_dir, swos_save_dir */
 
 #define SLUG "challenges2020"
 
@@ -418,11 +424,12 @@ static void icon_label(char *out, uint32_t cap, const char *name, int32_t icon, 
                        int32_t challenge)
 {
     /* SWOS 2020's "   %s": spaces before the name for the icon -- enough of them here, whose space is
-     * narrower, to take it (its right end 11 in for a category's, 14 for a challenge's, and a gap) */
+     * narrower, to take it (its right end 11 in for a category's; a challenge's three of SWOS 2020's
+     * 6-wide spaces, 18, so the tick and the lock stand clear of the name as there -- bugs3) */
     char pad[24] = "";
     uint32_t p = 0;
     if (icon != kNoIcon)
-        while (p + 1 < sizeof pad && text_width(pad, e) < (challenge ? 14 : 11)) {
+        while (p + 1 < sizeof pad && text_width(pad, e) < (challenge ? 18 : 11)) {
             pad[p++] = ' ';
             pad[p] = 0;
         }
@@ -797,6 +804,7 @@ static void scenCompletion_OnSelect(void) { show("swos2020/scenarioCompletionMen
 
 /* ---- a challenge's page ---- */
 
+static int32_t s_actTest;               /* the page opened from SHARE: SWOS 2020's test mode */
 static char s_t1[40], s_t2[40], s_score[24], s_time[32], s_start[64], s_etPen[96], s_win[48], s_beat[72],
             s_actHeader[64];
 static int32_t s_actDifficulty;
@@ -871,6 +879,8 @@ static void selectScenarioActionMenu_OnInit(void) { test_state(); }
 
 static void selectScenarioActionMenu_OnDraw(void)
 {
+    /* (from SHARE: SWOS 2020's test mode -- TEST SCENARIO, and the line that says so) */
+    set_text(entry_at(SelectScenarioActionMenu_act1), s_actTest ? "TEST SCENARIO" : "PLAY SCENARIO");
     char v[96], t0[32], t1[32];
     const int32_t shift = (int32_t)entry_at(SelectScenarioActionMenu_exit)->x - 112;
     if (!fetch_info(s_sel, s_info, sizeof s_info))
@@ -988,7 +998,10 @@ static void selectScenarioActionMenu_OnDraw(void)
     s_actDifficulty = info_num(info, "difficulty");
 
     /* how often you have beaten it: online (SWOS 2020's count), else done here or not */
-    {
+    if (s_actTest) {
+        snprintf(s_beat, sizeof s_beat, "** TEST MODE: GAME RESULT WILL NOT BE UPLOADED TO SERVER. **");
+        set_text(entry_at(SelectScenarioActionMenu_beatMsg), s_beat);
+    } else {
         char args[256], n1[96], n2[96], out[16];
         snprintf(args, sizeof args, "{\"name\":\"%s\",\"category\":\"%s\"}",
                  ModApi_JsonEscape(info_get(info, "name", v, sizeof v), n1, sizeof n1),
@@ -1009,6 +1022,11 @@ static void act1_onSelect(void)             /* PLAY SCENARIO */
 {
     char args[96], esc[64], out[32];
     snprintf(args, sizeof args, "{\"id\":\"%s\"}", ModApi_JsonEscape(s_sel, esc, sizeof esc));
+    if (s_actTest) {                        /* (SHARE's: a test -- no record, nothing online) */
+        if (call("test", args, out, sizeof out) != 0)
+            ModApi_ShowError("THIS SCENARIO CANNOT BE PLAYED");
+        return;
+    }
     call("play", args, out, sizeof out);
 }
 
@@ -1170,14 +1188,25 @@ static void scenarioOnlineStatsMenu_exit_OnSelect(void) { SetExitMenuFlag(); }
 static void scenarioOnlineStatsMenu_scrollUp_onSelect(void) { if (s_tablePage > 0) s_tablePage--; }
 static void scenarioOnlineStatsMenu_scrollDown_onSelect(void) { s_tablePage++; }
 
+static int32_t scn_names(char *out, uint32_t cap);   /* (the online list's names: below) */
 static void scenarioCompletionMenu_OnInit(void) { test_state(); s_tablePage = 0; s_tableRows = 0; s_tableState = 1; }
 static void scenarioCompletionMenu_OnDraw(void)
 {
     char args[256];
     const int32_t shift = (int32_t)entry_at(ScenarioCompletionMenu_exit)->x - 107;
     if (s_tableState == 1) {
-        online_args(args, sizeof args, 0);
-        table_fetch("challenges.ranking", args);
+        static char names[1 << 16];
+        if (!strcmp(s_cat, "CUSTOM") && scn_names(names, sizeof names) > 0) {
+            /* (CUSTOM: only the scenarios listed now count, as SWOS 2020's rankUsersInCategory --
+             *  a deleted or renamed one's wins put players above the list's count) */
+            static char big[1 << 17], esc[1 << 17];
+            snprintf(big, sizeof big, "{\"category\":\"CUSTOM\",\"names\":\"%s\"}",
+                     ModApi_JsonEscape(names, esc, sizeof esc));
+            table_fetch("challenges.ranking", big);
+        } else {
+            online_args(args, sizeof args, 0);
+            table_fetch("challenges.ranking", args);
+        }
     }
     snprintf(s_tableHeader, sizeof s_tableHeader, "%s (%d)", long_category(s_cat), (int)s_numItems);
     set_text(entry_at(ScenarioCompletionMenu_header), s_tableHeader);
@@ -1313,11 +1342,36 @@ static int by_level(const void *a, const void *b)
     return x->level != y->level ? x->level - y->level : strcmp(x->team1, y->team1);
 }
 
+extern int32_t ScnName_InLines(const char *lines, const char *category, const char *name);   /* mod_online_records.c */
+static int32_t s_ticksPending;          /* the player's wins not here yet when the rows were made */
+
+/* The online list's names, a line each; how many. */
+static int32_t scn_names(char *out, uint32_t cap)
+{
+    uint32_t n = 0;
+    int32_t k = 0;
+    out[0] = 0;
+    for (int32_t i = 0; s_scn && i < s_numScn && n + 100 < cap; i++, k++)
+        n += (uint32_t)snprintf(out + n, cap - n, "%s\n", s_scn[i].name);
+    return k;
+}
+
+/* The rows' ticks from the player's online wins: a row's name against what the server keeps, the
+ * names compared as SWOS 2020 does ('_' for '/', any case: ScnName_InLines). 0 when the wins are
+ * not here yet (asked: scn_ticks again from the draw). */
+static int32_t scn_ticks(void)
+{
+    static char mine[1 << 15];
+    if (ModApi_CallService("online-records", "challenges.completed", "{}", mine, sizeof mine) != 0)
+        return 0;
+    for (int32_t i = 0; i < s_numScn; i++)
+        s_scn[i].done = ScnName_InLines(mine, "CUSTOM", s_scn[i].name);
+    return 1;
+}
+
 /* the rows, from the list (and the levels from the info, the ticks from the player's online wins) */
 static void scn_build(void)
 {
-    static char mine[1 << 15];
-    const int32_t haveMine = ModApi_CallService("online-records", "challenges.completed", "{}", mine, sizeof mine) == 0;
     if (!s_scn && (s_scn = (ScnRow *)malloc(sizeof(ScnRow) * kScnMax)) == NULL)
         return;
     s_numScn = 0;
@@ -1330,11 +1384,7 @@ static void scn_build(void)
             char f[7][96];
             scn_parse(file, r);
             r->level = scn_info(r->name, f) ? atoi(f[6]) : 0;
-            if (haveMine) {
-                char key[128];
-                snprintf(key, sizeof key, "CUSTOM\t%s\n", r->name);
-                r->done = strstr(mine, key) != NULL;
-            }
+            r->done = 0;
         }
         line = next ? next + 1 : NULL;
     }
@@ -1346,6 +1396,7 @@ static void scn_build(void)
         qsort(s_scn, (size_t)s_numScn, sizeof *s_scn, by_creator_level);
     else if (s_scnSort == 4)
         qsort(s_scn, (size_t)s_numScn, sizeof *s_scn, by_level);
+    s_ticksPending = !scn_ticks();
 }
 
 static void scn_level_AfterDraw(MenuEntry *e)
@@ -1686,23 +1737,23 @@ static void share_select(int32_t idx, int32_t onShared)
     ScnRow *r = &s_scn[idx];
     if (!onShared) {
         char args[160], e[96], out[32], fetched[48];
-        if (r->share == 2) {                /* (on the site only: fetched first, then played) */
+        (void)args; (void)e; (void)out;
+        if (r->share == 2) {                /* (on the site only: fetched first) */
             const char *bad = scn_fetch(r->remote, fetched, sizeof fetched);
             if (bad) {
                 snprintf(s_scnStatus, sizeof s_scnStatus, "%s", bad);
                 return;
             }
-            snprintf(args, sizeof args, "{\"id\":\"%s\"}", ModApi_JsonEscape(fetched, e, sizeof e));
-            _fireResetFlag = 1;
-            if (call("test", args, out, sizeof out) != 0)
-                ModApi_ShowError("THIS SCENARIO CANNOT BE PLAYED");
-            s_scnStatus[0] = 0;
-            share_refresh();
-            return;
         }
-        snprintf(args, sizeof args, "{\"id\":\"%s\"}", ModApi_JsonEscape(r->file, e, sizeof e));
-        if (call("test", args, out, sizeof out) != 0)
-            ModApi_ShowError("THIS SCENARIO CANNOT BE PLAYED");
+        /* SWOS 2020's mainLoop(true): the scenario's page first, in test mode -- TEST SCENARIO,
+         * nothing sent to the server (act1_onSelect) */
+        snprintf(s_sel, sizeof s_sel, "%s", r->share == 2 ? fetched : r->file);
+        snprintf(s_cat, sizeof s_cat, "CUSTOM");
+        s_actHeader[0] = 0;
+        _fireResetFlag = 1;
+        s_actTest = 1;
+        show("swos2020/selectScenarioActionMenu");
+        s_actTest = 0;
         s_scnStatus[0] = 0;
         share_refresh();
         return;
@@ -1761,6 +1812,8 @@ static void customChallengesSelectSCNMenu_OnDraw(void)
         if (s_scnState == 0 && s_infoState != 1)
             scn_build();
     }
+    if (s_scnState == 0 && s_ticksPending)  /* (the wins come after the list: then the ticks) */
+        s_ticksPending = !scn_ticks();
     snprintf(s_scnHeader, sizeof s_scnHeader, "%s (%d)", s_scnShare ? "SHARE YOUR SCENARIOS ONLINE"
              : s_scnLoad ? "CREATE YOUR OWN SCENARIOS" : "PLAY ONLINE SCENARIOS",
              (int)(s_scnState == 0 ? s_numScn : 0));
@@ -1984,6 +2037,7 @@ typedef struct {
 } Edit;
 
 static Edit s_ed;
+static int32_t s_editNoShow;            /* (SWOS_SCN_IMPORT_TEST=import:: edit_load without the screen) */
 static ChallengeDef s_loaded;           /* the one LOAD brought, whole ("" id: none) */
 static char s_edText[24][48];
 
@@ -1993,7 +2047,175 @@ static void customChallengesNewOrLoadMenu_OnDraw(void)
     const int32_t sel = selected_ordinal();
     set_text(entry_at(CustomChallengesNewOrLoadMenu_desc),
              sel == CustomChallengesNewOrLoadMenu_new_ ? "CREATE A NEW SCENARIO"
-             : sel == CustomChallengesNewOrLoadMenu_load ? "LOAD ONE OF YOURS TO CHANGE IT" : "");
+             : sel == CustomChallengesNewOrLoadMenu_load ? "LOAD ONE OF YOURS TO CHANGE IT"
+             : sel == CustomChallengesNewOrLoadMenu_importScn ? "IMPORT YOUR SWOS 2020 SCENARIOS (.SCN)" : "");
+}
+
+/* ---- CREATE -> IMPORT: SWOS 2020's own scenario files (.SCN) made the player's own ----
+ * SWOS 2020 keeps the scenarios its player made in <its game folder>/challenges/custom/<name>.SCN
+ * (ScenarioGame::customSave: the game runs in <install>/swos). The game folder is found:
+ *   1. SWOS.ini [challenges] swos2020_dir -- the player's say (the install or its swos folder);
+ *   2. ASSETS.ini [sources] swos2020 -- where SWOS United Setup took SWOS 2020's pitches from;
+ * each only when it IS SWOS 2020's game folder (its program and a pitch: the setup's test). And
+ *   3. <save>/mods/challenges/import/ -- any .SCN the player copies there (another PC's, a friend's).
+ * Each file is imported into custom.json (UnitedScn_ImportOwn): the file itself is never touched,
+ * one imported before is left as it is. */
+static int32_t ini_value(const char *path, const char *section, const char *key, char *out, uint32_t cap)
+{
+    char line[1200], sec[64] = "";
+    FILE *f = fopen(path, "r");
+    out[0] = 0;
+    if (!f)
+        return 0;
+    while (fgets(line, sizeof line, f)) {
+        char *t = line, *e;
+        while (*t == ' ' || *t == '\t')
+            t++;
+        for (e = t + strlen(t); e > t && (e[-1] == '\r' || e[-1] == '\n' || e[-1] == ' ' || e[-1] == '\t');)
+            *--e = 0;
+        if (*t == '[') {
+            if ((e = strchr(t, ']')) != NULL)
+                *e = 0;
+            snprintf(sec, sizeof sec, "%s", t + 1);
+            continue;
+        }
+        char *eq = strchr(t, '=');
+        if (!eq || *t == ';' || *t == '#' || SDL_strcasecmp(sec, section) != 0)
+            continue;
+        for (e = eq; e > t && (e[-1] == ' ' || e[-1] == '\t');)
+            e--;
+        if ((size_t)(e - t) != strlen(key) || SDL_strncasecmp(t, key, strlen(key)) != 0)
+            continue;
+        for (eq++; *eq == ' ' || *eq == '\t';)
+            eq++;
+        snprintf(out, cap, "%s", eq);
+    }
+    fclose(f);
+    return out[0] != 0;
+}
+
+static int32_t file_there(const char *dir, const char *name)
+{
+    char p[1200];
+    snprintf(p, sizeof p, "%s/%s", dir, name);
+    FILE *f = fopen(p, "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+/* `dir` (the install, or its swos folder) as SWOS 2020's game folder, into out. 1 it is. */
+static int32_t s2020_game_dir(const char *dir, char *out, uint32_t cap)
+{
+    char d[1024];
+    snprintf(d, sizeof d, "%s", dir);
+    for (size_t n = strlen(d); n > 1 && (d[n - 1] == '/' || d[n - 1] == '\\');)
+        d[--n] = 0;
+    for (int32_t k = 0; k < 2; k++) {
+        char g[1100];
+        snprintf(g, sizeof g, k ? "%s/swos" : "%s", d);
+        if (file_there(g, "swos-port-Release.exe") && file_there(g, "pitch1.dat")) {
+            snprintf(out, cap, "%s", g);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+typedef struct { int32_t found, added, had, bad; } ImportCount;
+
+static void import_dir(const char *dir, ImportCount *n)
+{
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    if (!d)
+        return;
+    while ((e = readdir(d)) != NULL) {
+        const size_t len = strlen(e->d_name);
+        if (len < 5 || SDL_strcasecmp(e->d_name + len - 4, ".SCN") != 0)
+            continue;
+        char path[1400];
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        FILE *f = fopen(path, "rb");
+        unsigned char *data = NULL;
+        long size = 0;
+        if (f && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) > 0 && size < (8L << 20) &&
+            fseek(f, 0, SEEK_SET) == 0 && (data = (unsigned char *)malloc((size_t)size)) != NULL &&
+            fread(data, 1, (size_t)size, f) != (size_t)size) {
+            free(data);
+            data = NULL;
+        }
+        if (f)
+            fclose(f);
+        char id[48];
+        int32_t already = 0;
+        const int32_t ok = data && UnitedScn_ImportOwn(data, (uint32_t)size, id, sizeof id, &already);
+        n->found++;
+        if (ok)
+            already ? n->had++ : n->added++;
+        else
+            n->bad++;
+        fprintf(stderr, "[challenges] import %s: %s\n", path,
+                !data ? "not read" : !ok ? "not a scenario" : already ? "already imported" : id);
+        free(data);
+    }
+    closedir(d);
+}
+
+/* the import, its report into text ('|' between paragraphs); the number imported */
+static int32_t import_all(char *text, uint32_t textCap)
+{
+    char dirs[3][1100], v[1024], g[1100];
+    int32_t numDirs = 0;
+    ImportCount n = { 0, 0, 0, 0 };
+    if (ini_value(swos_ini_path(), "challenges", "swos2020_dir", v, sizeof v) && s2020_game_dir(v, g, sizeof g))
+        snprintf(dirs[numDirs++], sizeof dirs[0], "%s/challenges/custom", g);
+    if (swos_assets_dir()[0]) {
+        char ini[1100];
+        snprintf(ini, sizeof ini, "%s/ASSETS.ini", swos_assets_dir());
+        if (ini_value(ini, "sources", "swos2020", v, sizeof v) && s2020_game_dir(v, g, sizeof g) &&
+            (numDirs == 0 || SDL_strcasecmp(dirs[0], g) != 0)) {
+            snprintf(dirs[numDirs], sizeof dirs[0], "%s/challenges/custom", g);
+            numDirs += numDirs == 0 || SDL_strcasecmp(dirs[0], dirs[numDirs]) != 0;
+        }
+    }
+    snprintf(dirs[numDirs], sizeof dirs[0], "%s/mods/challenges/import", swos_save_dir());
+#if defined(_WIN32) && !defined(__CYGWIN__)
+    _mkdir(dirs[numDirs]);
+#else
+    mkdir(dirs[numDirs], 0755);
+#endif
+    numDirs++;
+    for (int32_t i = 0; i < numDirs; i++)
+        import_dir(dirs[i], &n);
+    if (n.added) {
+        char out[64];
+        call("reload", "{}", out, sizeof out);
+    }
+    int32_t k = snprintf(text, textCap, "%d SCENARIO FILE%s FOUND: %d IMPORTED, %d ALREADY YOURS",
+                         (int)n.found, n.found == 1 ? "" : "S", (int)n.added, (int)n.had);
+    if (n.bad)
+        k += snprintf(text + k, textCap - (size_t)k, ", %d NOT READ", (int)n.bad);
+    for (int32_t i = 0; i < numDirs && k < (int32_t)textCap - 8; i++) {
+        char shown[1100];
+        snprintf(shown, sizeof shown, "%s", dirs[i]);
+        if (shown[0] && shown[1] == ':')        /* (a Windows path: its own separators) */
+            for (char *c = shown; *c; c++)
+                if (*c == '/')
+                    *c = '\\';
+        k += snprintf(text + k, textCap - (size_t)k, "|%s:|%s", i == numDirs - 1 ? "AND ANY YOU PUT IN" : "FROM SWOS 2020", shown);
+    }
+    if (numDirs == 1 && k < (int32_t)textCap - 8)
+        snprintf(text + k, textCap - (size_t)k, "|NO SWOS 2020 FOUND: SET [CHALLENGES] SWOS2020_DIR IN SWOS.INI");
+    return n.added;
+}
+
+static void customChallengesNewOrLoadMenu_import_onSelect(void)
+{
+    char text[1600];
+    import_all(text, sizeof text);
+    static const char *const kOk[] = { "OK" };
+    ModApi_ShowDialog("IMPORT", text, kOk, 1, 0);
 }
 static void customChallengesNewOrLoadMenu_onBackground(void) {}
 static void customChallengesNewOrLoadMenu_exit_onSelect(void) { SetExitMenuFlag(); }
@@ -2119,7 +2341,8 @@ static void edit_load(const char *id)
         }
         s_ed.kitSet = s_loaded.kitSet;
     }
-    show("swos2020/customChallengesEditMenu");
+    if (!s_editNoShow)
+        show("swos2020/customChallengesEditMenu");
 }
 
 /* SWOS 2020's rules between the fields (its setTotalScoresToSame, isKickOffInitialTime) */
@@ -2701,8 +2924,13 @@ static void edit_object(char *out, uint32_t cap)
         return;
     const ChallengeDef *o = &s_loaded;
     for (int32_t t = 0; t < 2; t++)         /* (a team from a file, still that team) */
-        if (!d.teamUuid[t][0] && o->teamFile[t][0] && !strcmp(d.teamName[t], o->teamName[t]))
+        if (!d.teamUuid[t][0] && o->teamFile[t][0] && !strcmp(d.teamName[t], o->teamName[t])) {
             memcpy(d.teamFile[t], o->teamFile[t], sizeof d.teamFile[t]);
+            /* (its sent off and injured: the editor finds a team's players in the database, and
+             *  this one -- a SWOS 2020 team, imported -- is not there; kept as they were) */
+            d.sentOff[t] = o->sentOff[t];
+            memcpy(d.injured[t], o->injured[t], sizeof d.injured[t]);
+        }
     for (int32_t k = 0; k < 8; k++)
         d.scorers[k].team = -1;
     for (int32_t t = 0; t < 2; t++) {       /* (shirts are a team's: another team chosen, none) */
@@ -2848,7 +3076,7 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(customChallengesSortByMenu_sortByTeam_onSelect), HANDLER(customChallengesSortByMenu_sortByCreatorAndTeam_onSelect),
     HANDLER(customChallengesSortByMenu_sortByCreatorAndLevel_onSelect), HANDLER(customChallengesSortByMenu_sortByLevel_onSelect),
     HANDLER(customChallengesSortByMenu_exit_onSelect),
-    HANDLER(customChallengesNewOrLoadMenu_OnInit), HANDLER(customChallengesNewOrLoadMenu_OnDraw), HANDLER(customChallengesNewOrLoadMenu_onBackground), HANDLER(customChallengesNewOrLoadMenu_exit_onSelect), HANDLER(customChallengesNewOrLoadMenu_new_onSelect), HANDLER(customChallengesNewOrLoadMenu_load_onSelect), HANDLER(customChallengesEditMenu_onInit), HANDLER(customChallengesEditMenu_onDraw), HANDLER(customChallengesEditMenu_onBackground), HANDLER(customChallengesEditMenu_team1_onSelect), HANDLER(customChallengesEditMenu_team2_onSelect), HANDLER(customChallengesEditMenu_scenarioNickname_onSelect), HANDLER(customChallengesEditMenu_team1Score_onSelect), HANDLER(customChallengesEditMenu_team2Score_onSelect), HANDLER(customChallengesEditMenu_teamScoreReset_onSelect), HANDLER(customChallengesEditMenu_minus10_onSelect), HANDLER(customChallengesEditMenu_minus1_onSelect), HANDLER(customChallengesEditMenu_reset0_onSelect), HANDLER(customChallengesEditMenu_plus1_onSelect), HANDLER(customChallengesEditMenu_plus10_onSelect), HANDLER(customChallengesEditMenu_secondLeg_onSelect), HANDLER(customChallengesEditMenu_legTeam1Score_onSelect), HANDLER(customChallengesEditMenu_legTeam2Score_onSelect), HANDLER(customChallengesEditMenu_legTeamScoreReset_onSelect), HANDLER(customChallengesEditMenu_et_onSelect), HANDLER(customChallengesEditMenu_pen_onSelect), HANDLER(customChallengesEditMenu_directPen_onSelect), HANDLER(customChallengesEditMenu_subsMin_onSelect), HANDLER(customChallengesEditMenu_subsMax_onSelect), HANDLER(customChallengesEditMenu_sentOffInjurySetting_onSelect), HANDLER(customChallengesEditMenu_customUniforms_onSelect), HANDLER(customChallengesEditMenu_changePitchSet_onSelect), HANDLER(customChallengesEditMenu_attackGoal_onSelect), HANDLER(customChallengesEditMenu_changePitchType_onSelect), HANDLER(customChallengesEditMenu_startingTeam_onSelect), HANDLER(customChallengesEditMenu_startingEvent_onSelect), HANDLER(customChallengesEditMenu_winCondition_onSelect), HANDLER(customChallengesEditMenu_difficulty_onSelect), HANDLER(customChallengesEditMenu_test_onSelect), HANDLER(customChallengesEditMenu_save_onSelect), HANDLER(customChallengesEditMenu_delete_onSelect), HANDLER(customChallengesEditMenu_exit_onSelect), HANDLER(customChallengesSentOffInjuryNewMenu_onInit), HANDLER(customChallengesSentOffInjuryNewMenu_onDraw), HANDLER(customChallengesSentOffInjuryNewMenu_col_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_reset_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_ok_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_exit_OnSelect),
+    HANDLER(customChallengesNewOrLoadMenu_OnInit), HANDLER(customChallengesNewOrLoadMenu_OnDraw), HANDLER(customChallengesNewOrLoadMenu_onBackground), HANDLER(customChallengesNewOrLoadMenu_exit_onSelect), HANDLER(customChallengesNewOrLoadMenu_new_onSelect), HANDLER(customChallengesNewOrLoadMenu_load_onSelect), HANDLER(customChallengesNewOrLoadMenu_import_onSelect), HANDLER(customChallengesEditMenu_onInit), HANDLER(customChallengesEditMenu_onDraw), HANDLER(customChallengesEditMenu_onBackground), HANDLER(customChallengesEditMenu_team1_onSelect), HANDLER(customChallengesEditMenu_team2_onSelect), HANDLER(customChallengesEditMenu_scenarioNickname_onSelect), HANDLER(customChallengesEditMenu_team1Score_onSelect), HANDLER(customChallengesEditMenu_team2Score_onSelect), HANDLER(customChallengesEditMenu_teamScoreReset_onSelect), HANDLER(customChallengesEditMenu_minus10_onSelect), HANDLER(customChallengesEditMenu_minus1_onSelect), HANDLER(customChallengesEditMenu_reset0_onSelect), HANDLER(customChallengesEditMenu_plus1_onSelect), HANDLER(customChallengesEditMenu_plus10_onSelect), HANDLER(customChallengesEditMenu_secondLeg_onSelect), HANDLER(customChallengesEditMenu_legTeam1Score_onSelect), HANDLER(customChallengesEditMenu_legTeam2Score_onSelect), HANDLER(customChallengesEditMenu_legTeamScoreReset_onSelect), HANDLER(customChallengesEditMenu_et_onSelect), HANDLER(customChallengesEditMenu_pen_onSelect), HANDLER(customChallengesEditMenu_directPen_onSelect), HANDLER(customChallengesEditMenu_subsMin_onSelect), HANDLER(customChallengesEditMenu_subsMax_onSelect), HANDLER(customChallengesEditMenu_sentOffInjurySetting_onSelect), HANDLER(customChallengesEditMenu_customUniforms_onSelect), HANDLER(customChallengesEditMenu_changePitchSet_onSelect), HANDLER(customChallengesEditMenu_attackGoal_onSelect), HANDLER(customChallengesEditMenu_changePitchType_onSelect), HANDLER(customChallengesEditMenu_startingTeam_onSelect), HANDLER(customChallengesEditMenu_startingEvent_onSelect), HANDLER(customChallengesEditMenu_winCondition_onSelect), HANDLER(customChallengesEditMenu_difficulty_onSelect), HANDLER(customChallengesEditMenu_test_onSelect), HANDLER(customChallengesEditMenu_save_onSelect), HANDLER(customChallengesEditMenu_delete_onSelect), HANDLER(customChallengesEditMenu_exit_onSelect), HANDLER(customChallengesSentOffInjuryNewMenu_onInit), HANDLER(customChallengesSentOffInjuryNewMenu_onDraw), HANDLER(customChallengesSentOffInjuryNewMenu_col_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_reset_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_ok_OnSelect), HANDLER(customChallengesSentOffInjuryNewMenu_exit_OnSelect),
 };
 #undef HANDLER
 
@@ -2906,6 +3134,61 @@ static void scn_import_test(void)
     if (done || !path)
         return;
     done = 1;
+    if (!strcmp(path, "select:") || !strcmp(path, "dialog:")) {   /* (CREATE's screen: IMPORT chosen, or pressed) */
+        static int32_t frames;
+        SetCurrentEntry(CustomChallengesNewOrLoadMenu_importScn);
+        if (++frames < 30) {                /* (past the screen's own init) */
+            done = 0;
+            return;
+        }
+        if (path[0] == 'd')
+            customChallengesNewOrLoadMenu_import_onSelect();
+        return;
+    }
+    if (!strcmp(path, "import:")) {         /* (CREATE -> IMPORT, as the button: its report, then the list) */
+        static char text[1600], out[8192];
+        const char *make = getenv("SWOS_SCN_IMPORT_MAKE");   /* (a built-in one, database teams, as an .SCN in the drop folder) */
+        if (make) {
+            static ChallengeDef d;
+            static TeamFileEx teams[2];
+            unsigned char *scn = NULL;
+            uint32_t size = 0;
+            char path[1200];
+            snprintf(path, sizeof path, "%s/mods/challenges/import/TEST %s.SCN", swos_save_dir(), make);
+            FILE *f = NULL;
+            call("list", "{\"category\":\"CUSTOM\"}", out, sizeof out);    /* (the challenges read first) */
+            const int32_t got = load_export(make, NULL, &d, teams);
+            printf("SCN IMPORT MAKE %s: export %s\n", make, got ? "ok" : "FAILED");
+            if (got &&
+                UnitedScn_Export(&d, teams, "ENGLAND 1-1 GERMANY BY TESTER", &scn, &size) && (f = fopen(path, "wb")))
+                fwrite(scn, 1, size, f);
+            if (f)
+                fclose(f);
+            printf("SCN IMPORT MAKE %s: %s\n", make, f ? path : "FAILED");
+            free(scn);
+        }
+        const int32_t added = import_all(text, sizeof text);
+        call("list", "{\"category\":\"CUSTOM\"}", out, sizeof out);
+        printf("SCN IMPORT %d: %s\nSCN IMPORT LIST\n%s", (int)added, text, out);
+        for (char *l = out; *l;) {          /* each imported one, through the editor (LOAD) and saved unchanged */
+            char *nl = strchr(l, '\n'), *tab = strchr(l, '\t');
+            if (nl)
+                *nl = 0;
+            if (tab && !strncmp(l, "imp-", 4)) {
+                static char args[8300], obj[8192], r[64];
+                *tab = 0;
+                s_editNoShow = 1;
+                edit_load(l);
+                s_editNoShow = 0;
+                edit_object(obj, sizeof obj);
+                snprintf(args, sizeof args, "{\"challenge\":%s}", obj);
+                printf("SCN IMPORT EDIT %s: save %s\n", l, call("save", args, r, sizeof r) == 0 ? "ok" : "FAILED");
+            }
+            l = nl ? nl + 1 : l + strlen(l);
+        }
+        fflush(stdout);
+        exit(0);
+    }
     FILE *f = strncmp(path, "online:", 7) ? fopen(path, "rb") : NULL;
     unsigned char *data = NULL;
     long n = 0;
