@@ -306,7 +306,7 @@ static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
 static volatile Uint32 s_last_main_render_ms;
 
 /* Screenshot triggers:
- *   - Hotkeys F9 / F11 / F12 / PrintScreen — set s_screenshot_request from
+ *   - Hotkey F12 — set s_screenshot_request from
  *     pump_events_any_thread on KEYDOWN. F12 is the historical default but
  *     gets intercepted by some window managers (WSL, GNOME); F9/F11/PrtSc
  *     are alternates that survive most setups.
@@ -317,6 +317,10 @@ static volatile Uint32 s_last_main_render_ms;
  * In all cases the request is processed inside Platform_RenderFrame while
  * the render mutex is held, so the captured ARGB buffer is consistent. */
 static volatile int s_screenshot_request;
+/* F12 only (Playa, 2026-12-07; F9 is the match's spinning big S): the window's finished picture (capture_presented_frame), menu
+ * pictures drawn over the frame included -- the frame alone had no main-menu logo (Playa,
+ * 2026-12-07). s_screenshot_request stays the frame's: the career autopilot's test shots. */
+static volatile int s_screenshot_key;
 
 /* A screenshot at the next full render, as F12 takes one (the career autopilot's test
  * switch SWOS_GOLDEN_SHOT_COMP, career_autopilot.c). */
@@ -1210,7 +1214,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     fprintf(stderr,
-        "[screenshot] hotkeys: F9 / F11 / F12 / PrintScreen "
+        "[screenshot] hotkey: F12 "
         "(env SWOS_SCREENSHOT_INTERVAL=N for auto-capture every N frames, "
         "SWOS_PRESENT_CAPTURE=N for the presented output)\n");
 
@@ -2505,6 +2509,30 @@ void Platform_DrawVolumes(void)
 static void capture_presented_frame(void)
 {
     static int mod, count, presented;
+    if (s_screenshot_key) {
+        s_screenshot_key = 0;
+        int ow = 0, oh = 0;
+        if (s_gpu)
+            GpuPresent_OutputSize(&ow, &oh);
+        else if (SDL_GetRendererOutputSize(s_renderer, &ow, &oh) != 0)
+            ow = oh = 0;
+        uint8_t *px = ow > 0 && oh > 0 ? (uint8_t *)malloc((size_t)ow * oh * 4) : NULL;
+        if (px && (s_gpu ? GpuPresent_ReadPixels(px, ow, oh) == 0
+                         : SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4) == 0)) {
+            for (size_t i = 0; i < (size_t)ow * oh; i++)
+                px[i * 4 + 3] = 0xFF;            /* (opaque: the bars' alpha is not the picture's) */
+            char path[512];
+            const char *dir = getenv("SWOS_SCREENSHOT_DIR");
+            snprintf(path, sizeof path, "%s%sswos_shot%03d.png", dir ? dir : "", dir ? "/" : "", s_screenshot_index++);
+            if (stbi_write_png(path, ow, oh, 4, px, ow * 4))
+                fprintf(stderr, "[screenshot] wrote %s (%dx%d, as the window shows it)\n", path, ow, oh);
+            else
+                fprintf(stderr, "[screenshot] stbi_write_png %s failed\n", path);
+        } else {
+            fprintf(stderr, "[screenshot] could not read the window's picture\n");
+        }
+        free(px);
+    }
     if (s_present_capture <= 0 || count >= 60) return;
     /* SWOS_PRESENT_CAPTURE_FROM=F: start at the F-th presented frame, so the 60 files
      * can be spent late in a run (after a match, say) rather than on the boot. */
@@ -2726,14 +2754,11 @@ static void pump_events_any_thread(void)
                 if (ModApi_InMatch() && ModHooks_MatchKey(SDL_GetKeyName(ev.key.keysym.sym)))
                     continue;
             }
-            /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
-             * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
+            /* The screenshot key -- after a mod's match keys: TEAM TRAINING's drills use F12 too,
+             * and it wrote a screenshot as it set its kick (Playa, 2026-11-13). */
             if (ev.key.repeat == 0 &&
-                (ev.key.keysym.sym == SDLK_F9 ||
-                 ev.key.keysym.sym == SDLK_F11 ||
-                 ev.key.keysym.sym == SDLK_F12 ||
-                 ev.key.keysym.sym == SDLK_PRINTSCREEN)) {
-                s_screenshot_request = 1;
+                ev.key.keysym.sym == SDLK_F12) {
+                s_screenshot_key = 1;
             }
             /* +/- keys: cycle the windowed scale 1..4. Both the typing-
              * row keys and the keypad ones work. SDLK_EQUALS is the
