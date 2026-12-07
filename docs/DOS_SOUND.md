@@ -178,7 +178,8 @@ Any `sound_dos/<name>.mp3` can be played this way; `title` is the only name aske
 `mp3`) plays `sound_dos/title.xmi` instead -- SWOS 2020's floppy title song, which a mod brings
 (a `title_music` slot mod's `sound_dos/title.xmi`, found through the mods' overlay) -- on the
 emulated card with `sample.ad`, the menu music's player (`DosMusic_StartSong("title", 0)`): once,
-not repeating. Without title.xmi it plays title.mp3, and without that the Amiga's HERO.
+not repeating. The game brings the floppy's song itself (`bin/sound_dos/title.xmi`, the PC floppy's SWOS.XMI:
+the CD version has no MIDI title song); a player's own data or a mod goes before it. Without title.xmi it plays title.mp3, and without that the Amiga's HERO.
 `--dos-music-selftest` plays it through too when one is installed.
 
 ## How it works
