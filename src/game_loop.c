@@ -347,14 +347,16 @@ MainKeysCheck(uint16_t key)
     }
 
     /* 0x87 (F8) — the PC game's: the commentary off / on, where the match has commentary
-     * (swos.asm MainKeysCheck, g_muteCommentary); the Amiga's otherwise: cycle player
-     * indicator position */
+     * (swos.asm MainKeysCheck, g_muteCommentary); the Amiga's otherwise, and with Shift
+     * everywhere: cycle player indicator position */
     if (key == 0x87) {
 #ifdef SWOS_SDL_BUILD
         {
             extern int32_t DosSound_ToggleCommentary(void);
             extern void Platform_ShowNote(const char *text);
-            const int32_t on = DosSound_ToggleCommentary();
+            extern int32_t Platform_ShiftHeld(void);
+            /* (with Shift it is the Amiga's key there too: the indicator, below) */
+            const int32_t on = Platform_ShiftHeld() ? -1 : DosSound_ToggleCommentary();
             if (on >= 0) {
                 Platform_ShowNote(on ? "Commentary on" : "Commentary off");
                 return;

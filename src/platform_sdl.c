@@ -2808,6 +2808,9 @@ static char     s_shot_note[1200];
 static char     s_note_lead[32];        /* what stands before it ("Screenshot saved: "; "" a note of its own) */
 static uint32_t s_shot_noted;           /* SDL_GetTicks() when it was written, 0 none */
 
+/* Shift is held (a key of the game's that has a second meaning with it: F8). */
+int32_t Platform_ShiftHeld(void) { return (SDL_GetModState() & KMOD_SHIFT) != 0; }
+
 /* A line said the same way, for something the game did by itself (a world's mod turned on). */
 void Platform_ShowNote(const char *text)
 {
