@@ -768,6 +768,10 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
         ( cd bin && zip -j -q "$ROOT/$FULL_ZIP_PATH" $ZIPPED ) &&
         ( cd "$FULL_TMP" && zip -r -q "$ROOT/$FULL_ZIP_PATH" $FULL_DIRS -x '*/.DS_Store' ) &&
             echo "-- data:     $FULL_DIRS"
+        # The CA list every HTTPS request checks its server against (log-in, records:
+        # swos-api's https_client.c, beside the game). Without it nothing online works.
+        ( cd bin && zip -q "$ROOT/$FULL_ZIP_PATH" cacert.pem ) && echo "-- certs:    cacert.pem" ||
+            { echo "-- FAIL: bin/cacert.pem not added"; exit 1; }
         # The data setup beside the game: the window on Windows, the command
         # line elsewhere. Without them the drop cannot be played at all.
         SETUP_IN=""
