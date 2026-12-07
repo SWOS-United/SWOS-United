@@ -566,15 +566,21 @@ void LiveCast_Pump(void)
             const int32_t edge = (int32_t)s_given - (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
             if (edge > ReplayV2_PlayerFrame())
                 ReplayV2_PlayerSeek(edge);
-        } else if (lost > 250 && !paused) {
+        } else if (lost > 250 && !paused && !s_buffering) {
             const int32_t tick = (int32_t)(s_tick ? s_tick : 50);
             const int32_t edge = (int32_t)s_given - tick * (s_forkLag ? s_forkLag : kLag);
             const int32_t at = ReplayV2_PlayerFrame();
             int32_t to = at + (int32_t)((uint64_t)lost * (uint32_t)tick / 1000u);
             if (to > edge)
                 to = edge;
-            if (to > at)
+            if (to > at) {
                 ReplayV2_PlayerSeek(to);
+                /* (the jump's own frame is not time lost: the viewer sets the camera and the
+                 *  pitch up again for it, which on a slow machine takes longer than the 250 ms
+                 *  -- the original Xbox jumped again at every frame, a few pictures a second
+                 *  for as long as the stream's edge was ahead) */
+                s_lastPump = 0;
+            }
         }
     }
     {   /* The viewer at the stream's edge with the match still on: it showed each frame as it
