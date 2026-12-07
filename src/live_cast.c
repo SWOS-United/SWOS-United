@@ -87,6 +87,7 @@ static uint32_t s_given, s_givenAudio;
 static int32_t  s_seeked, s_ended, s_viewing;
 static uint32_t s_lastPump;             /* when LiveCast_Pump last ran (SDL_GetTicks) */
 static int32_t  s_wasPaused;            /* the viewer was paused at the last pump */
+static int32_t  s_buffering;            /* the viewer waits for the stream to be its lag ahead again */
 
 int32_t LiveCast_Request(const char *spec, int32_t list)
 {
@@ -472,6 +473,7 @@ static int32_t start(void)
     s_seeked = 0;
     s_lastPump = 0;
     s_wasPaused = 0;
+    s_buffering = 1;                    /* (from the start: not the first few frames, then a wait) */
     s_ended = 0;
     s_viewing = 1;
     fprintf(stderr, "[live] watching %s:%u from frame %u\n", s_host, (unsigned)s_port, (unsigned)s_given);
@@ -574,6 +576,20 @@ void LiveCast_Pump(void)
             if (to > at)
                 ReplayV2_PlayerSeek(to);
         }
+    }
+    {   /* The viewer at the stream's edge with the match still on: it showed each frame as it
+         * came, in the bursts the network brings them -- a slide show until the stalls had put
+         * it far enough behind (the original Xbox, at a match's start: Redhair, 2026-12-07). It
+         * waits once instead, the frame standing, until the stream is its lag ahead again. */
+        const int32_t want = (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
+        const int32_t ahead = (int32_t)s_given - ReplayV2_PlayerFrame();
+        if (s_buffering) {
+            if (over || ahead >= want)
+                s_buffering = 0;
+        } else if (!over && ahead <= 1) {
+            s_buffering = 1;
+        }
+        ReplayV2_PlayerHold(s_buffering);
     }
     if (over && !s_ended && ReplayV2_PlayerFrame() >= (int32_t)s_given - 1) {
         extern volatile uint16_t _playHighlightFlag;
