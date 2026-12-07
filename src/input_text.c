@@ -11,6 +11,9 @@
 #include "input_text.h"
 #include "menu_system.h"
 #include "string_utils.h"
+#ifdef SWOS_SDL_BUILD
+#include "osk.h"            /* the on-screen keyboard a pad types with (the original Xbox) */
+#endif
 #ifdef SWOS_WASM_BUILD
 #include <emscripten.h>
 #endif
@@ -320,7 +323,13 @@ uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entryRaw)
     uint16_t r;
     _gTextInputActive = 1;
     web_text_field(1);
+#ifdef SWOS_SDL_BUILD
+    Osk_Open((const MenuEntry *)entryRaw);
+#endif
     r = inputTextBody(maxLenPlus1, entryRaw);
+#ifdef SWOS_SDL_BUILD
+    Osk_Release();
+#endif
     web_text_field(0);
     _gTextInputActive = 0;
     return r;
@@ -367,6 +376,11 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
 
     for (;;) {
         MenuCheckControls();
+#ifdef SWOS_SDL_BUILD
+        /* the on-screen keyboard: what it types joins the characters typed below, the rest
+         * (done, cancel, backspace, the cursor) comes as the editor's own keys */
+        const int32_t oskKey = Osk_Frame();
+#endif
 
         if (_shortFire != 0)
             goto commit;
@@ -415,6 +429,8 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
 #ifdef SWOS_SDL_BUILD
         if (key >= 0x20 && key < 0x7E)
             key = 0;                    /* (the game's own keys give the capitals: typed above) */
+        if (key == 0)
+            key = (uint16_t)oskKey;
 #endif
 
         if (key == 0) {
@@ -442,6 +458,7 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         if (key == 27) { /* Escape — cancel */
 #ifdef SWOS_SDL_BUILD
             InputSDL_RawText(0);
+            Osk_Close();
 #endif
             entry->fg = (uintptr_t)origStr;
             inputTextRedraw(entry);
@@ -489,6 +506,7 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
 commit:
 #ifdef SWOS_SDL_BUILD
     InputSDL_RawText(0);
+    Osk_Close();
     if (s_rawMode) {
         InputSDL_RawText(0);
         StringCopy(s_raw, origStr);     /* the characters, not their faces */
