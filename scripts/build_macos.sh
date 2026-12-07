@@ -10,8 +10,9 @@
 #
 # What comes back:
 #   dist/OpenSWOS-macOS.dmg  THE Mac download: SWOS.app with OpenSWOS Setup inside it
-#                            (Contents/Helpers), SDL2.framework and the PortMaster port
-#                            (this machine's dist/portmaster/swos.zip) -- drag it to
+#                            (Contents/Helpers), SDL2.framework, the PortMaster port
+#                            (this machine's dist/portmaster/swos.zip) and the classic
+#                            seasons (dist/SWOS-United-Seasons.zip) -- drag it to
 #                            Applications; its first start makes the game data. Signed with a
 #                            Developer ID, notarized and stapled when the Mac has the keychain
 #                            scripts/macos_signing_setup.sh makes (docs/MACOS_BUILD.md)
@@ -139,6 +140,24 @@ else
     echo "build_macos: NOTE no dist/portmaster/swos.zip (scripts/build_dist.sh --only portmaster): the app zip's setup will ask for it" >&2
 fi
 
+# The classic seasons, for CLASSIC CAREER's SEASON START (scripts/make_seasons_package.py ->
+# dist/SWOS-United-Seasons.zip), go into SWOS.app/Contents/Resources/seasons/ -- the game's working
+# folder on the Mac (src/main.c), where it looks for them (include/mods.h MODS_SEASONS_DIR), as the
+# Windows installer lays them beside SWOS.exe. Not git-tracked (their teams are their authors'), so
+# sent like the port; with none here, the Mac's old copy is removed and SEASON START offers 96/97 alone.
+if [ -f dist/SWOS-United-Seasons.zip ]; then
+    unzip -Z1 dist/SWOS-United-Seasons.zip | grep -c '^seasons/[^/]*/mod\.json$' >/dev/null ||
+        { echo "-- FAIL: dist/SWOS-United-Seasons.zip holds no seasons/<slug>/mod.json"; exit 1; }
+    if [ "$LOCAL" != 1 ]; then
+        ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/SWOS-United-Seasons.zip "$MAC_HOST:$MAC_PATH/dist/SWOS-United-Seasons.zip" ||
+            { echo "-- FAIL: sending dist/SWOS-United-Seasons.zip to the Mac"; exit 1; }
+    fi
+    echo "-- seasons: dist/SWOS-United-Seasons.zip"
+else
+    [ "$LOCAL" = 1 ] || ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/SWOS-United-Seasons.zip"
+    echo "build_macos: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
+fi
+
 banner "build on ${MAC_HOST:-this Mac}:$MAC_PATH"
 # ssh does NOT preserve argv boundaries: it concatenates its arguments into a
 # single command string that the REMOTE shell re-splits. So "$MAKE_FLAGS" (two
@@ -234,6 +253,9 @@ mkdir -p "$DMGROOT" &&
     { [ ! -f dist/portmaster-swos.zip ] ||
       { mkdir -p "$APP/Contents/Resources/portmaster" &&
         cp dist/portmaster-swos.zip "$APP/Contents/Resources/portmaster/swos.zip"; }; } &&
+    rm -rf "$APP/Contents/Resources/seasons" &&
+    { [ ! -f dist/SWOS-United-Seasons.zip ] ||
+      unzip -q dist/SWOS-United-Seasons.zip 'seasons/*' -d "$APP/Contents/Resources"; } &&
     xattr -cr "$APP" ||
     { echo "!! assembling the app failed"; exit 1; }
 # SWOS United's DLC Manager beside SWOS.app (in the DMG and the zip), signed with the rest below.
