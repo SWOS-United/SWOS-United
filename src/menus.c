@@ -2459,12 +2459,12 @@ void ChangeWorld(MenuEntry *entry)
             Settings_Save(g_arcadeOpts, g_arcadeIniPath);
     }
     CallDrawMenuItem(entry);
-    if ((int32_t)World_Current() != want) {
-        /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting;
-         *  saves stay in the world they were made in) */
-        extern void Options_RestartNeeded(void);
-        Options_RestartNeeded();
-        fprintf(stderr, "[world] %s from the next start\n", kWorldNames[want]);
+    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting --
+         *  unless it is set back to the world that runs; saves stay in the world they were made in) */
+        extern void Options_RestartFor(const char *key, const char *running, const char *now);
+        Options_RestartFor("world", World_TagOf(World_Current()), World_TagOf((WorldId)want));
+        if ((int32_t)World_Current() != want)
+            fprintf(stderr, "[world] %s from the next start\n", kWorldNames[want]);
     }
 #else
     (void)entry;
@@ -2501,6 +2501,7 @@ void ChangeLanguage(MenuEntry *entry)
     extern PlatformInitOptions *g_arcadeOpts;
     extern const char *g_arcadeIniPath;
     const int32_t n = (int32_t)(sizeof kLanguageCodes / sizeof kLanguageCodes[0]);
+    const int32_t languageWas = _languageOption;
     _languageOption = (uint16_t)((_languageOption + 1) % n);
     if (g_arcadeOpts) {
         snprintf(g_arcadeOpts->language, sizeof g_arcadeOpts->language, "%s", kLanguageCodes[_languageOption]);
@@ -2508,9 +2509,10 @@ void ChangeLanguage(MenuEntry *entry)
             Settings_Save(g_arcadeOpts, g_arcadeIniPath);
     }
     CallDrawMenuItem(entry);
-    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting) */
-        extern void Options_RestartNeeded(void);
-        Options_RestartNeeded();
+    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting --
+         *  unless it comes round to the language that runs) */
+        extern void Options_RestartFor(const char *key, const char *running, const char *now);
+        Options_RestartFor("language", kLanguageCodes[languageWas % n], kLanguageCodes[_languageOption]);
     }
 #else
     (void)entry;

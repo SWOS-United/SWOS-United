@@ -211,12 +211,61 @@ static void note(const char *text)
 /* A change that takes hold only at the next start -- here, OPTIONS' LANGUAGE (menus.c), a mod
  * turned on or off (mods_menu.c): leaving the screen asks whether to start the game again now
  * (Options_AskRestart), the same question wherever it was made. */
-static int32_t s_restartPending;
+static int32_t s_restartPending;        /* a change that cannot be told from what runs (a mod's setting) */
 void Options_RestartNeeded(void) { s_restartPending = 1; }
+
+/* The settings only a start takes, each by a name: the value the running game started with and
+ * the one set now. Set back to what runs, nothing is left to start again for -- no question then.
+ * `running` counts the first time a name is told (the value before its first change). */
+enum { kRestartKeys = 24 };
+static struct { char key[40], running[48], now[48]; } s_restart[kRestartKeys];
+static int32_t s_restartKeys;
+static char    s_restartAsked[kRestartKeys * 48];   /* what was pending when LATER was the answer */
+
+void Options_RestartFor(const char *key, const char *running, const char *now)
+{
+    int32_t i;
+    running = running ? running : "";
+    now = now ? now : "";
+    for (i = 0; i < s_restartKeys; i++)
+        if (!strcmp(s_restart[i].key, key))
+            break;
+    if (i == s_restartKeys) {
+        if (i == kRestartKeys) {        /* (no room: asked for as before) */
+            s_restartPending = 1;
+            return;
+        }
+        snprintf(s_restart[i].key, sizeof s_restart[i].key, "%s", key);
+        snprintf(s_restart[i].running, sizeof s_restart[i].running, "%s", running);
+        s_restartKeys++;
+    }
+    snprintf(s_restart[i].now, sizeof s_restart[i].now, "%s", now);
+    fprintf(stderr, "[settings] %s: runs with %s, set to %s%s\n", key, s_restart[i].running, s_restart[i].now,
+            strcmp(s_restart[i].running, s_restart[i].now) ? " (the next start's)" : " (as it runs)");
+}
+
+static void restart_for_int(const char *key, int running, int now)
+{
+    char a[16], b[16];
+    snprintf(a, sizeof a, "%d", running);
+    snprintf(b, sizeof b, "%d", now);
+    Options_RestartFor(key, a, b);
+}
+
+/* What waits for a start, as one line ("" nothing). */
+static void restart_waiting(char *out, size_t cap)
+{
+    size_t n = 0;
+    out[0] = '\0';
+    if (s_restartPending)
+        n += (size_t)snprintf(out + n, cap - n, "*;");
+    for (int32_t i = 0; i < s_restartKeys && n < cap; i++)
+        if (strcmp(s_restart[i].running, s_restart[i].now))
+            n += (size_t)snprintf(out + n, cap - n, "%s=%s;", s_restart[i].key, s_restart[i].now);
+}
 
 static void later(void)
 {
-    s_restartPending = 1;
     note("FROM THE NEXT START");
 }
 
@@ -828,6 +877,7 @@ static void vsync_change(int32_t dir)
 {
     (void)dir;
     O()->vsync = !O()->vsync;
+    restart_for_int("vsync", !O()->vsync, O()->vsync);
     later();
     save();
 }
@@ -885,6 +935,7 @@ static void renderer_change(int32_t dir)
         s_rendererAtStart = (int)O()->renderer;
     O()->renderer = k[step(at, dir, 4)];
     s_rendererChanged = 1;
+    restart_for_int("renderer", s_rendererAtStart, (int)O()->renderer);
     later();
     save();
 }
@@ -997,6 +1048,7 @@ static void shape_change(int32_t dir)
         O()->res_w = k_shapes[pos - 1].w;
         O()->res_h = k_shapes[pos - 1].h;
     }
+    restart_for_int("widescreen", s_runWide, O()->widescreen);
     if (O()->widescreen != s_runWide) {     /* (ORIGINAL or not: the start sets the picture up) */
         later();
         save();
@@ -1029,7 +1081,11 @@ static void fill_change(int32_t dir)
         note("A SHAPE FIRST: ORIGINAL FILLS NOTHING");
         return;
     }
-    O()->widescreen = O()->widescreen == 2 ? 1 : 2;
+    {
+        const int was = O()->widescreen;
+        O()->widescreen = O()->widescreen == 2 ? 1 : 2;
+        restart_for_int("fill", was, O()->widescreen);
+    }
     s_fill = O()->widescreen;
     later();
     save();
@@ -1366,6 +1422,7 @@ static void art_show(char *o, int32_t c)
 static void art_change(int32_t dir)
 {
     extern int swos_data_exists(const char *rel);
+    const int32_t was = art_index();
     int32_t i = step(art_index(), dir, 3);
     if (i == 0 && !swos_data_exists("grafs/swcpich1.map"))     /* (no Amiga version's files: not offered) */
         i = step(i, dir, 3);
@@ -1373,8 +1430,8 @@ static void art_change(int32_t dir)
     O()->dos_graphics = i == 2;
     if (i == 2)
         snprintf(O()->dos_dir, sizeof O()->dos_dir, "%s", "grafs_2020");
+    restart_for_int("match graphics", was, i);
     if (i == 2 && !swos_data_exists("grafs_2020/pitch1.dat")) {
-        s_restartPending = 1;
         note("NO SWOS 2020 PITCHES: THE PC GAME'S; NEXT START");
     } else
         later();
@@ -1795,10 +1852,14 @@ int32_t Options_AskRestart(void)
 {
     extern int32_t Main_CanRelaunch(void);
     extern int32_t Main_Relaunch(void);
-    if (!s_restartPending || !Main_CanRelaunch())
+    char waiting[sizeof s_restartAsked];
+    restart_waiting(waiting, sizeof waiting);
+    /* (nothing waits -- or what waits was asked about and LATER was the answer) */
+    if (!waiting[0] || !strcmp(waiting, s_restartAsked) || !Main_CanRelaunch())
         return 0;
     static const char *const kButtons[2] = { "RESTART NOW", "LATER" };
-    s_restartPending = 0;               /* (asked once; a later change asks again) */
+    s_restartPending = 0;
+    restart_waiting(s_restartAsked, sizeof s_restartAsked);   /* (asked once; a later change asks again) */
     fprintf(stderr, "[settings] a change needs a restart: asking\n");
     return MenuDialog_Show("RESTART", "SOME OF YOUR CHANGES TAKE EFFECT ONLY WHEN THE GAME STARTS AGAIN."
                            "|RESTART THE GAME NOW?", kButtons, 2, 0) == 0 && Main_Relaunch();
