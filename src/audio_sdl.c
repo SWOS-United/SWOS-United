@@ -475,8 +475,11 @@ void AudioSDL_Tick(void)
      * new size. SDL_QueueAudio is internally locked; nesting s_mtx is safe. */
     SDL_QueueAudio(s_audio_dev, s_out_buf, out_bytes);
 
-#ifndef SWOS_WASM_BUILD
-    /* If a long main-thread stall left us under target, top up with silence
+#if !defined(SWOS_WASM_BUILD) && !defined(SWOS_OGXBOX_BUILD)
+    /* (The Xbox does not either: its one processor loads the game while the title track plays, and
+     *  each tick the pump came late to put 20 ms of silence into the track -- heard as a catch in
+     *  it. The pump, above the game's thread there, fills the queue with real ticks instead.)
+     * If a long main-thread stall left us under target, top up with silence
      * rather than mixing multiple ticks (which would desync the fade tempo).
      * WASM does NOT do this — it would stutter, since the once-per-frame pump
      * regularly leaves us under target. Instead AudioSDL_Tick is called in a
@@ -499,6 +502,13 @@ void AudioSDL_Tick(void)
 static int audio_pump_thread(void *unused)
 {
     (void)unused;
+#ifdef SWOS_OGXBOX_BUILD
+    {   /* one processor: above the game's thread, or a load keeps the pump from the queue until it
+         * has run dry (the pump sleeps nearly all the time, so it takes little) */
+        extern void Ogx_ThreadHigh(void);
+        Ogx_ThreadHigh();
+    }
+#endif
     while (s_pump_run) {
         AudioSDL_Tick();
         SDL_Delay(5);
