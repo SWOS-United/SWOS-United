@@ -600,7 +600,9 @@ static volatile Uint32 s_last_main_render_ms;
 /* Screenshot triggers:
  *   - F12, Shift+F12 or PrintScreen — set s_screenshot_key from
  *     pump_events_any_thread on KEYDOWN: the window's finished picture
- *     (capture_presented_frame), written to the player's folder, screenshots/,
+ *     (capture_presented_frame). Ctrl+F12 — s_screenshot_request 2: the
+ *     game's own pixels, the menu's pictures put in. Both written to the
+ *     player's folder, screenshots/,
  *     named by date and time (2026-12-07: it was the frame alone, into the
  *     working directory as swos_shotNNN.png, and F9 / F11 took one too).
  *   - Env var SWOS_SCREENSHOT_INTERVAL=N — write every Nth rendered frame
@@ -1574,7 +1576,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     fprintf(stderr,
-        "[screenshot] hotkeys: F12 / Shift+F12 / PrintScreen "
+        "[screenshot] hotkeys: F12 / Shift+F12 / PrintScreen, Ctrl+F12 in the game's pixels "
         "(env SWOS_SCREENSHOT_INTERVAL=N for auto-capture every N frames, "
         "SWOS_PRESENT_CAPTURE=N for the presented output)\n");
 
@@ -2815,7 +2817,8 @@ static char     s_note_lead[32];        /* what stands before it ("Screenshot sa
 static uint32_t s_shot_noted;           /* SDL_GetTicks() when it was written, 0 none */
 
 /* Shift is held (a key of the game's that has a second meaning with it: F8). */
-int32_t Platform_ShiftHeld(void) { return (SDL_GetModState() & KMOD_SHIFT) != 0; }
+/* (Shift or Ctrl: a hotkey's second meaning takes either -- Ctrl+F8 as Shift+F8, 2026-12-08) */
+int32_t Platform_ShiftHeld(void) { return (SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL)) != 0; }
 
 /* A line said the same way, for something the game did by itself (a world's mod turned on). */
 void Platform_ShowNote(const char *text)
@@ -2923,6 +2926,16 @@ static void write_screenshot(const uint32_t *argb)
         fprintf(stderr, "[screenshot] malloc failed\n");
         return;
     }
+    /* The player's (Ctrl+F12): the game's own pixels, with the menu's pictures -- the logo, the
+     * buttons' icons -- put in as their pixel versions; they are drawn over the frame. A test's
+     * shot stays the frame alone. */
+    uint32_t *with = NULL;
+    if (s_screenshot_request == 2 && (with = (uint32_t *)malloc((size_t)N * 4)) != NULL) {
+        extern void MenuExtras_IntoShot(uint32_t *fb, int pitch, int hd);
+        memcpy(with, argb, (size_t)N * 4);
+        MenuExtras_IntoShot(with, _screen_width, 1);    /* (the HD copies: below, at the shot's size) */
+        argb = with;
+    }
     for (int i = 0; i < N; ++i) {
         uint32_t p = argb[i];
         rgba[i * 4 + 0] = (uint8_t)(p >> 16); /* R */
@@ -2930,17 +2943,43 @@ static void write_screenshot(const uint32_t *argb)
         rgba[i * 4 + 2] = (uint8_t)(p >>  0); /* B */
         rgba[i * 4 + 3] = 0xFF;               /* A (opaque) */
     }
+    /* The player's: each pixel three times each way (kShotScale), so the picture is a size to
+     * look at and still the game's pixels exactly -- 484 x 272 becomes 1452 x 816. */
+    enum { kShotScale = 3 };
+    int ow = _screen_width, oh = _screen_height;
+    uint8_t *out = rgba;
+    if (s_screenshot_request == 2) {
+        uint8_t *big = (uint8_t *)malloc((size_t)N * 4 * kShotScale * kShotScale);
+        if (big) {
+            ow *= kShotScale;
+            oh *= kShotScale;
+            for (int y = 0; y < oh; y++) {
+                const uint8_t *src = rgba + (size_t)(y / kShotScale) * _screen_width * 4;
+                uint8_t *dst = big + (size_t)y * ow * 4;
+                for (int x = 0; x < ow; x++)
+                    memcpy(dst + (size_t)x * 4, src + (size_t)(x / kShotScale) * 4, 4);
+            }
+            out = big;
+            {   /* the pictures shown as their HD copies, at this size: the logo as the window has it */
+                extern void MenuExtras_IntoShotHD(uint8_t *rgba, int w, int h, int scale);
+                MenuExtras_IntoShotHD(big, ow, oh, kShotScale);
+            }
+        }       /* (no memory for that size: the picture at 1x, without the HD copies) */
+    }
     char path[1200];
     shot_path(path, sizeof path, s_screenshot_request == 2);
-    if (stbi_write_png(path, _screen_width, _screen_height, 4,
-                       rgba, _screen_width * 4)) {
-        fprintf(stderr, "[screenshot] wrote %s\n", path);
+    if (stbi_write_png(path, ow, oh, 4, out, ow * 4)) {
+        fprintf(stderr, "[screenshot] wrote %s (%dx%d%s)\n", path, ow, oh,
+                out != rgba ? ", the game's pixels x3" : "");
         if (s_screenshot_request == 2)
             shot_noted(path);
     }
     else
         fprintf(stderr, "[screenshot] stbi_write_png %s failed\n", path);
+    if (out != rgba)
+        free(out);
     free(rgba);
+    free(with);
 }
 
 /* ---- SWOS 2020's in-match volume keys and their two seconds on screen ---- */
@@ -3222,8 +3261,8 @@ static void pump_events_any_thread(void)
             }
             /* SWOS 2020's volume keys in a match: Shift+1 / 2 the crowd chants down / up, 3 / 4
              * the commentary, 5 / 6 the ball and whistle; shown for two seconds, kept in
-             * SWOS.ini ([audio] *_volume). */
-            if (ev.key.repeat == 0 && !_gTextInputActive && (ev.key.keysym.mod & KMOD_SHIFT) &&
+             * SWOS.ini ([audio] *_volume). With Ctrl as well (2026-12-08). */
+            if (ev.key.repeat == 0 && !_gTextInputActive && (ev.key.keysym.mod & (KMOD_SHIFT | KMOD_CTRL)) &&
                 ev.key.keysym.sym >= SDLK_1 && ev.key.keysym.sym <= SDLK_6) {
                 extern int32_t ModApi_InMatch(void);
                 if (ModApi_InMatch()) {
@@ -3238,9 +3277,15 @@ static void pump_events_any_thread(void)
                 if (ReplayV2_ViewerKey((int32_t)ev.key.keysym.sym))
                     continue;
             }
-            /* The screenshot keys that work everywhere: PrintScreen, and Shift+F12. Before a mod's
-             * match keys, and the key goes no further. (F12 alone: below, after them -- it is
+            /* The screenshot keys that work everywhere: PrintScreen and Shift+F12, the window's
+             * picture as F12 (below), and Ctrl+F12, the game's own pixels -- the picture before it
+             * is scaled to the window, the menu's logo and icons in it (write_screenshot). Before a
+             * mod's match keys, and the key goes no further. (F12 alone: below, after them -- it is
              * TEAM TRAINING's kick-off again, and its other drills are F1-F11.) */
+            if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_CTRL)) {
+                s_screenshot_request = 2;       /* (the player's, in the game's pixels) */
+                continue;
+            }
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_PRINTSCREEN ||
                  (ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)))) {
@@ -4033,7 +4078,7 @@ void Platform_SetFrameHook(void (*hook)(void))
 /* SWOS_KEY_SCRIPT="<frame>:<key> <frame>:<key> ..." (or comma-separated) -- press each key on that frame of
  * Platform_VBlank and release it three frames later. Key names are SDL's (Return,
  * Escape, Up, Down, Left, Right, Space ...). For driving a menu with nobody at the
- * keyboard: pair it with SWOS_PRESENT_CAPTURE to see what the keys did. Frame counts
+ * keyboard: pair it with SWOS_PRESENT_CAPTURE to see what the keys did. "Shift+<key>" and "Ctrl+<key>" hold that key. Frame counts
  * depend on load times, so leave generous gaps. */
 enum { kKeyScriptMax = 256 };
 /* typed: a character as a real keyboard types it (`type=`): the key's KEYDOWN -- with SHIFT held
@@ -4061,12 +4106,18 @@ static uint32_t s_key_script_frame;
 
 static void push_key(SDL_Keycode key, int down)
 {
+    static int shift, ctrl;             /* a pushed SHIFT or CTRL is held: the keys after it say so */
     SDL_Event ev;
     memset(&ev, 0, sizeof ev);
+    if (key == SDLK_LSHIFT)
+        shift = down;
+    if (key == SDLK_LCTRL)
+        ctrl = down;
     ev.type = down ? SDL_KEYDOWN : SDL_KEYUP;
     ev.key.state = down ? SDL_PRESSED : SDL_RELEASED;
     ev.key.keysym.sym = key;
     ev.key.keysym.scancode = SDL_GetScancodeFromKey(key);
+    ev.key.keysym.mod = (Uint16)((shift ? KMOD_LSHIFT : 0) | (ctrl ? KMOD_LCTRL : 0));
     SDL_PushEvent(&ev);
 }
 
@@ -4123,7 +4174,11 @@ static void key_script_tick(void)
                         *t = ' ';
                 s_key_script[s_key_script_len].key = SDLK_UNKNOWN;
                 s_key_script_len++;
-            } else if ((s_key_script[s_key_script_len].key = SDL_GetKeyFromName(name)) == SDLK_UNKNOWN)
+            } else if ((s_key_script[s_key_script_len].shift = strncmp(name, "Shift+", 6) == 0 ? 1 :
+                                                               strncmp(name, "Ctrl+", 5) == 0 ? 2 : 0),
+                       (s_key_script[s_key_script_len].key =
+                            SDL_GetKeyFromName(name + (s_key_script[s_key_script_len].shift == 1 ? 6 :
+                                                       s_key_script[s_key_script_len].shift == 2 ? 5 : 0))) == SDLK_UNKNOWN)
                 fprintf(stderr, "[keys] SWOS_KEY_SCRIPT: unknown key '%s'\n", name);
             else
                 s_key_script_len++;
@@ -4168,12 +4223,18 @@ static void key_script_tick(void)
             continue;
         }
         if (s_key_script[i].frame == s_key_script_frame) {
+            if (s_key_script[i].shift)          /* ("Shift+F12", "Ctrl+F12") */
+                push_key(s_key_script[i].shift == 2 ? SDLK_LCTRL : SDLK_LSHIFT, 1);
             push_key(s_key_script[i].key, 1);
-            fprintf(stderr, "[keys] frame %u: %s\n", (unsigned)s_key_script_frame,
+            fprintf(stderr, "[keys] frame %u: %s%s\n", (unsigned)s_key_script_frame,
+                    s_key_script[i].shift == 2 ? "Ctrl+" : s_key_script[i].shift ? "Shift+" : "",
                     SDL_GetKeyName(s_key_script[i].key));
         }
-        if (s_key_script[i].frame + 3 == s_key_script_frame)
+        if (s_key_script[i].frame + 3 == s_key_script_frame) {
             push_key(s_key_script[i].key, 0);
+            if (s_key_script[i].shift)
+                push_key(s_key_script[i].shift == 2 ? SDLK_LCTRL : SDLK_LSHIFT, 0);
+        }
     }
     s_key_script_frame++;
 }

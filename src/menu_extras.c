@@ -839,6 +839,93 @@ static void blend_in_place(uint32_t *fb, int pitch, const uint8_t *rgba, int32_t
     }
 }
 
+static int s_framed;            /* the frame shown last has MenuExtras_InPlace's pictures in it */
+
+/* A screenshot in the game's own pixels (Ctrl+F12, platform_sdl.c write_screenshot) with the
+ * menu's pictures in it -- the logo, the buttons' icons: they are drawn over the frame, so the
+ * frame alone has none. Two passes. MenuExtras_IntoShot: into a COPY of the frame, each picture
+ * as its frame-sized pixels; what MenuExtras_InPlace put into the frame itself is not drawn
+ * twice, and with `hd` a picture shown as its HD copy is left for the second pass.
+ * MenuExtras_IntoShotHD: into that copy made `scale` times its size, the HD copies at that size
+ * -- so the logo is the one the window shows, not its pixel version blown up. */
+static int shot_hd(const Extra *e, int well)
+{
+    return !well && e->hdPath && e->hdRgba && e->rgba;
+}
+
+void MenuExtras_IntoShot(uint32_t *fb, int pitch, int hd)
+{
+    extern int g_fadeLevel;
+    extern int32_t ModApi_InMenus(void);
+    if (!fb || !s_shownCount || s_shownMenu != _currentMenuPtr || !ModApi_InMenus())
+        return;
+    const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    const int overA = Platform_MenuFadeAlpha();
+    const uint32_t lit = (uint32_t)(overA < 255 ? 255 : fade * 255 / 0x80);
+    const uint32_t alpha = (uint32_t)(overA < 255 ? overA : 255);
+    for (int32_t i = 0; i < s_shownCount; i++) {
+        const Extra *e = s_shown[i].e;
+        if (!e || (s_framed && goes_in_place(e, s_shown[i].well)) || (hd && shot_hd(e, s_shown[i].well)))
+            continue;
+        if (s_shown[i].well) {
+            if (e->wellRgba)
+                blend_in_place(fb, pitch, e->wellRgba, e->wellN, e->wellN, s_shown[i].x, s_shown[i].y, lit, alpha);
+        } else if (e->rgba)
+            blend_in_place(fb, pitch, e->rgba, e->w, e->h, s_shown[i].x, s_shown[i].y, lit, alpha);
+    }
+}
+
+/* `rgba`: w x h, R G B A bytes, the frame `scale` times its size. */
+void MenuExtras_IntoShotHD(uint8_t *rgba, int w, int h, int scale)
+{
+    extern int g_fadeLevel;
+    extern int32_t ModApi_InMenus(void);
+    if (!rgba || scale < 1 || !s_shownCount || s_shownMenu != _currentMenuPtr || !ModApi_InMenus())
+        return;
+    const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    const int overA = Platform_MenuFadeAlpha();
+    const uint32_t lit = (uint32_t)(overA < 255 ? 255 : fade * 255 / 0x80);
+    const uint32_t alpha = (uint32_t)(overA < 255 ? overA : 255);
+    for (int32_t i = 0; i < s_shownCount; i++) {
+        const Extra *e = s_shown[i].e;
+        if (!e || !shot_hd(e, s_shown[i].well))
+            continue;
+        const int dw = e->w * scale, dh = e->h * scale;
+        const int ox = s_shown[i].x * scale, oy = s_shown[i].y * scale;
+        for (int y = 0; y < dh; y++) {
+            const int fy = oy + y;
+            if (fy < 0 || fy >= h)
+                continue;
+            /* (each pixel the average of the HD copy's under it, weighted by their alpha: fit_texture's) */
+            const int sy0 = (int)((int64_t)y * e->hdH / dh), sy1 = (int)((int64_t)(y + 1) * e->hdH / dh);
+            for (int x = 0; x < dw; x++) {
+                const int fx = ox + x;
+                if (fx < 0 || fx >= w)
+                    continue;
+                const int sx0 = (int)((int64_t)x * e->hdW / dw), sx1 = (int)((int64_t)(x + 1) * e->hdW / dw);
+                uint32_t r = 0, g = 0, b = 0, a = 0, n = 0;
+                for (int sy = sy0; sy < (sy1 > sy0 ? sy1 : sy0 + 1) && sy < e->hdH; sy++)
+                    for (int sx = sx0; sx < (sx1 > sx0 ? sx1 : sx0 + 1) && sx < e->hdW; sx++) {
+                        const uint8_t *p = e->hdRgba + ((size_t)sy * e->hdW + sx) * 4;
+                        r += (uint32_t)p[0] * p[3];
+                        g += (uint32_t)p[1] * p[3];
+                        b += (uint32_t)p[2] * p[3];
+                        a += p[3];
+                        n++;
+                    }
+                if (!a || !n)
+                    continue;
+                uint32_t cr = r / a * lit / 255u, cg = g / a * lit / 255u, cb = b / a * lit / 255u;
+                const uint32_t ca = a / n * alpha / 255u;
+                uint8_t *o = rgba + ((size_t)fy * w + fx) * 4;
+                o[0] = (uint8_t)((cr * ca + o[0] * (255 - ca) + 127) / 255u);
+                o[1] = (uint8_t)((cg * ca + o[1] * (255 - ca) + 127) / 255u);
+                o[2] = (uint8_t)((cb * ca + o[2] * (255 - ca) + 127) / 255u);
+            }
+        }
+    }
+}
+
 void MenuExtras_InPlace(void)
 {
     extern int g_fadeLevel;
@@ -847,6 +934,7 @@ void MenuExtras_InPlace(void)
     int pitch = 0;
     uint32_t *fb = Platform_DirectFrame(&pitch);
     s_inPlace = 0;
+    s_framed = 0;
     if (!fb || !s_shownCount || s_shownMenu != _currentMenuPtr || !ModApi_InMenus())
         return;
     const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
@@ -864,6 +952,7 @@ void MenuExtras_InPlace(void)
             blend_in_place(fb, pitch, e->rgba, e->w, e->h, s_shown[i].x, s_shown[i].y, lit, alpha);
     }
     s_inPlace = 1;
+    s_framed = 1;
 }
 
 void MenuExtras_Present(void)
