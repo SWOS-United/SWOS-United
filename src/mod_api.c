@@ -13,6 +13,9 @@
 #include "player_face3.h"
 
 #include "swos_io.h"
+#ifdef SWOS_SDL_BUILD
+#include "swos_settings.h"   /* Settings_Write*: SWOS.ini in one piece */
+#endif
 #include "world.h"
 #ifdef SWOS_SDL_BUILD
 #include "team_db.h"
@@ -476,7 +479,7 @@ int32_t ModApi_SetSetting(const char *slug, const char *key, const char *value)
                 keyAt = i;
         }
     }
-    FILE *out = fopen(path, "w");
+    IniOut *out = Settings_WriteBegin(path);   /* (in one piece: swos_settings.c ini_open_write) */
     if (!out) {
         if (lines)
             Settings_FreeLines(lines, n);
@@ -484,24 +487,24 @@ int32_t ModApi_SetSetting(const char *slug, const char *key, const char *value)
     }
     for (int32_t i = 0; i < n; i++) {
         if (i == keyAt) {
-            fprintf(out, "%s = %s\n", key, value);
+            Settings_WritePrintf(out, "%s = %s\n", key, value);
             continue;
         }
         if (keyAt < 0 && sectionAt >= 0 && i == (sectionEnd >= 0 ? sectionEnd : n))
-            fprintf(out, "%s = %s\n", key, value);
-        fputs(lines[i], out);
+            Settings_WritePrintf(out, "%s = %s\n", key, value);
+        Settings_WritePuts(out, lines[i]);
         if (lines[i][0] && lines[i][strlen(lines[i]) - 1] != '\n')
-            fputc('\n', out);
+            Settings_WritePuts(out, "\n");
     }
     if (keyAt < 0 && sectionAt >= 0 && sectionEnd < 0)
-        fprintf(out, "%s = %s\n", key, value);
+        Settings_WritePrintf(out, "%s = %s\n", key, value);
     if (sectionAt < 0)
-        fprintf(out, "\n[%s]\n%s = %s\n", want, key, value);
-    fclose(out);
+        Settings_WritePrintf(out, "\n[%s]\n%s = %s\n", want, key, value);
+    const int32_t rc = Settings_WriteEnd(out) == 0 ? 0 : -1;
     if (lines)
         Settings_FreeLines(lines, n);
     swos_save_commit();
-    return 0;
+    return rc;
 #endif
 }
 
