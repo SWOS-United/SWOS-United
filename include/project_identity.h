@@ -20,11 +20,12 @@
 #define PROJECT_NAME_UPPER      "SWOS UNITED"         /* (the game's menus: capitals) */
 /* The version, as the player reads it and as an updater compares it: MAJOR.MINOR, a third part
  * for a release that only fixes (0.9.1). The first is 0.9 -- a nod to the game's own numbering,
- * and honest about what is not ripe yet. Under the main menu's logo, in the window title, the
- * build line, SWOS.log and --version (src/build_info.c). One git tag v<it> per release.
+ * and honest about what is not ripe yet. Under the main menu's logo, in the window title,
+ * SWOS.log and --version (src/build_info.c). One git tag v<it> per release.
  * Not the online tag: who can play whom is include/netplay_compat.h's alone. */
 #define PROJECT_VERSION         "0.9"
-/* What a build that is not a release says after it ("" for a release). */
+/* What a build that is not a release says after it in the window title, SWOS.log and --version
+ * ("" for a release); the menu shows the number alone. */
 #define PROJECT_VERSION_STAGE   "beta"
 /* Where it lives (the setup's About window). */
 #define PROJECT_URL             "github.com/SWOS-United/SWOS-United"

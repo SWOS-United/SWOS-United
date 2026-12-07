@@ -407,7 +407,7 @@ static int wfield_literal(MWriter *w, const char *j, int jl)
     wptr(w, bake_token(MENU_BAKED_LITERAL, text));
     free(text);
 #else
-    if (!strcmp(text, "$VERSION")) {    /* (the product's version: "V0.9 BETA", build_info.c) */
+    if (!strcmp(text, "$VERSION")) {    /* (the product's version: "V0.9", build_info.c) */
         extern const char *Build_ProductText(void);
         free(text);
         wptr(w, (void *)Build_ProductText());

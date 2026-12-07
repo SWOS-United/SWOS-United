@@ -29,8 +29,8 @@ const char *Build_Platform(void);
  * PROJECT_VERSION, PROJECT_VERSION_STAGE). */
 const char *Build_Product(void);
 
-/* The same for the menus' fonts, capitals: "V0.9 BETA" -- under the main menu's logo (a menu
- * file's text "$VERSION", menu_load_json.c). */
+/* The version alone for the menus' fonts: "V0.9", without the stage -- under the main menu's logo
+ * (a menu file's text "$VERSION", menu_load_json.c). */
 const char *Build_ProductText(void);
 
 /* One line for a human: "SWOS United 0.9 beta 401ff14 (2026-09-15, linux x86-64)".

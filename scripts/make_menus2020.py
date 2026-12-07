@@ -207,7 +207,7 @@ LOGO_INK = (129, 66)
 # it, the Amiga's look): there is room under the ticker (the picture's 272 rows, the menu's at 36).
 MENU_DOWN = 10
 MENU_TOP = 36               # (the menu's 0 on the picture: menu_load_json.c's +36)
-# The version under the logo, small: "V0.9 BETA", a release's "V0.9" -- the game writes it where
+# The version under the logo, small: "V0.9" -- the game writes it where
 # the file says $VERSION (include/project_identity.h PROJECT_VERSION; False: none).
 BETA = True
 BETA_GAP = 2                # (rows between the logo and it)

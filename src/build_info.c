@@ -96,14 +96,7 @@ const char *Build_Product(void)
 
 const char *Build_ProductText(void)
 {
-    static char text[32];
-    if (!text[0]) {
-        snprintf(text, sizeof text, "V%s", Build_Product());
-        for (char *p = text; *p; p++)
-            if (*p >= 'a' && *p <= 'z')
-                *p = (char)(*p - 'a' + 'A');
-    }
-    return text;
+    return "V" PROJECT_VERSION;
 }
 
 const char *Build_Version(void)
