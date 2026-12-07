@@ -71,6 +71,8 @@ typedef struct {
     uint8_t *hdRgba;
     int32_t  hdW, hdH, hdFailed;
     GfxTexture *hdTex;          /* (filtered: drawn smaller than it is) */
+    GfxTexture *fitTex;         /* the original Xbox: the HD copy made the size it is drawn at, once */
+    int32_t  fitW, fitH;
 } Extra;
 
 /* The .png pictures the last menu frame drew: shown over the picture by MenuExtras_Present. */
@@ -91,8 +93,12 @@ static void free_picture(Extra *e)
         stbi_image_free(e->hdRgba);
     if (e->hdTex)
         Gfx_DestroyTexture(e->hdTex);
+    if (e->fitTex)
+        Gfx_DestroyTexture(e->fitTex);
     e->hdRgba = NULL;
     e->hdTex = NULL;
+    e->fitTex = NULL;
+    e->fitW = e->fitH = 0;
     e->hdFailed = 0;
     free(e->iconIdx);
     e->iconIdx = NULL;
@@ -458,8 +464,12 @@ void ModApi_SetMenuImageHD(int32_t entry, const char *path)
         stbi_image_free(e->hdRgba);
     if (e->hdTex)
         Gfx_DestroyTexture(e->hdTex);
+    if (e->fitTex)
+        Gfx_DestroyTexture(e->fitTex);
     e->hdRgba = NULL;
     e->hdTex = NULL;
+    e->fitTex = NULL;
+    e->fitW = e->fitH = 0;
     e->hdFailed = 0;
 }
 
@@ -735,6 +745,56 @@ void MenuExtras_Drawn(void)
  * the menus' fade (over the backdrop picture: faded out by it, Platform_MenuFadeAlpha). Shown
  * while their menu is the one up, in the menus -- not by time: the window shows frames the menu
  * did not draw (moved or resized on Windows, the menu loop held: the timer's frames). */
+/* SDL's software renderer (the original Xbox's, and a PC's without a GPU presenter) copies a
+ * scaled picture with alpha a pixel at a time: the main menu's HD logo, scaled to the frame every
+ * frame, took 4.4 ms of a 19 ms frame on the Xbox -- the menu ran at 52 fps where the others ran
+ * at 60 (2026-12-04). So the HD copy is made the size it is drawn at, once (each pixel the average
+ * of the picture's under it, weighted by their alpha), and copied as it is: SDL's fast alpha blit.
+ * Wherever the picture is not drawn by the GPU presenter. */
+static GfxTexture *fit_texture(Extra *e, int w, int h)
+{
+    if (e->fitTex && e->fitW == w && e->fitH == h)
+        return e->fitTex;
+    if (e->fitTex)
+        Gfx_DestroyTexture(e->fitTex);
+    e->fitTex = NULL;
+    e->fitW = e->fitH = 0;
+    if (w <= 0 || h <= 0 || w > e->hdW || h > e->hdH)
+        return NULL;
+    uint8_t *out = (uint8_t *)malloc((size_t)w * h * 4);
+    if (!out)
+        return NULL;
+    for (int y = 0; y < h; y++) {
+        const int sy0 = (int)((int64_t)y * e->hdH / h), sy1 = (int)((int64_t)(y + 1) * e->hdH / h);
+        for (int x = 0; x < w; x++) {
+            const int sx0 = (int)((int64_t)x * e->hdW / w), sx1 = (int)((int64_t)(x + 1) * e->hdW / w);
+            uint32_t r = 0, g = 0, b = 0, a = 0, n = 0;
+            for (int sy = sy0; sy < (sy1 > sy0 ? sy1 : sy0 + 1); sy++)
+                for (int sx = sx0; sx < (sx1 > sx0 ? sx1 : sx0 + 1); sx++) {
+                    const uint8_t *p = e->hdRgba + ((size_t)sy * e->hdW + sx) * 4;
+                    r += (uint32_t)p[0] * p[3];
+                    g += (uint32_t)p[1] * p[3];
+                    b += (uint32_t)p[2] * p[3];
+                    a += p[3];
+                    n++;
+                }
+            uint8_t *o = out + ((size_t)y * w + x) * 4;
+            o[0] = (uint8_t)(a ? r / a : 0);
+            o[1] = (uint8_t)(a ? g / a : 0);
+            o[2] = (uint8_t)(a ? b / a : 0);
+            o[3] = (uint8_t)(n ? a / n : 0);
+        }
+    }
+    e->fitTex = Gfx_CreateTexture(w, h, 0);
+    if (e->fitTex) {
+        Gfx_UpdateTexture(e->fitTex, out, w * 4);
+        e->fitW = w;
+        e->fitH = h;
+    }
+    free(out);
+    return e->fitTex;
+}
+
 void MenuExtras_Present(void)
 {
     extern int g_fadeLevel;
@@ -819,6 +879,13 @@ void MenuExtras_Present(void)
             x0 = px + x0 * sx; x1 = px + x1 * sx;
             y0 = py + y0 * sy; y1 = py + y1 * sy;
             Gfx_SetSpace(GFX_SPACE_OUTPUT);
+            if (!Gfx_IsGpu()) {         /* (made its size once, then copied pixel for pixel: fit_texture) */
+                x0 = floorf(x0 + 0.5f); y0 = floorf(y0 + 0.5f);
+                x1 = floorf(x1 + 0.5f); y1 = floorf(y1 + 0.5f);
+                GfxTexture *fit = fit_texture(e, (int)(x1 - x0), (int)(y1 - y0));
+                if (fit)
+                    tex = fit;
+            }
         } else
             Gfx_SetSpace(GFX_SPACE_PICTURE);
         const float px[6] = { x0, x1, x0, x1, x1, x0 }, py[6] = { y0, y0, y1, y0, y1, y1 };
