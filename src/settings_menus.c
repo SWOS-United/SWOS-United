@@ -710,6 +710,12 @@ static void scale_change(int32_t dir)
 }
 
 static void vsync_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->vsync)); }
+/* Rows greyed while the renderer that draws now does nothing with them (Platform_RendererInUse:
+ * SDL's software renderer has no VSYNC, no SCALING SMOOTH, no SMOOTH SCROLLING; the PIXEL FILTER
+ * is the GPU presenter's). They can still be set -- for another renderer -- and say so. */
+static int sw_off(void)  { return Platform_RendererInUse() == PLATFORM_RENDERER_SOFTWARE; }
+static int gpu_off(void) { return Platform_RendererInUse() != PLATFORM_RENDERER_ACCEL; }
+static void sw_note(void) { if (sw_off()) note("NOT WITH THE SOFTWARE RENDERER"); }
 
 /* (No question about a gameplay style faster than the monitor any more -- PC DOS's 70 on 60 Hz:
  * the game keeps its pace with VSYNC on, src/platform_sdl.c's frame_skip_on.) */
@@ -718,14 +724,16 @@ static void vsync_change(int32_t dir)
     (void)dir;
     O()->vsync = !O()->vsync;
     later();
+    sw_note();
     save();
 }
 
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
-static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); save(); }
+static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); sw_note(); save(); }
 
 static void scaling_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->scaling_smooth ? "SMOOTH" : "SHARP"); }
-static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()->scaling_smooth; Platform_SetScalingSmooth(O()->scaling_smooth); save(); }
+static void sw_note(void);
+static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()->scaling_smooth; Platform_SetScalingSmooth(O()->scaling_smooth); sw_note(); save(); }
 
 /* MONITOR: the one the game is on and opens on ([video] screen), its size beside its number;
  * a change moves the window there at once (Platform_MoveToDisplay). One monitor: nothing to pick. */
@@ -936,11 +944,11 @@ static const Row k_videoRows[] = {
     { "AUTO CENTERING",     centre_show,   centre_change },
     { "PICTURE SHAPE",      shape_show,    shape_change },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change },    /* ([video] widescreen=true / stretch) */
-    { "SCALING",            scaling_show,  scaling_change },
-    { "PIXEL FILTER",       filter_show,   filter_change },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+    { "SCALING",            scaling_show,  scaling_change, 0, sw_off },
+    { "PIXEL FILTER",       filter_show,   filter_change, 0, gpu_off },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
     { "RENDERER",           renderer_show, renderer_change },
-    { "VSYNC",              vsync_show,    vsync_change },
-    { "SMOOTH SCROLLING",   scroll_show,   scroll_change },
+    { "VSYNC",              vsync_show,    vsync_change, 0, sw_off },
+    { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off },
     { "SHOW FPS",           fps_show,      fps_change },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
@@ -1337,7 +1345,7 @@ static void filter_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", Pixel
 static void filter_change(int32_t dir)
 {
     O()->pixel_filter = (int)step(O()->pixel_filter, dir, PIXEL_FILTER_COUNT);
-    note(O()->renderer == PLATFORM_RENDERER_ACCEL ? "NOT WITH A SHADER PRESET (RETRO TV)" : "THE GPU RENDERER ONLY");
+    note(!gpu_off() ? "NOT WITH A SHADER PRESET (RETRO TV)" : "THE GPU RENDERER ONLY");
     display_apply();
 }
 

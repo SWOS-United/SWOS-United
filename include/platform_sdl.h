@@ -289,6 +289,10 @@ void Platform_SetStretchShape(int w, int h);  /* PICTURE SHAPE (0 x 0: AUTO): ST
 int  Platform_WindowScaleAuto(void);
 /* VIDEO OPTIONS' SMOOTH SCROLLING and SCALING, taken at once (read at every frame). */
 void Platform_SetSubpixelScroll(int on);
+/* The renderer that draws now, whatever [video] renderer asks for (a machine without a graphics
+ * card's driver gets SDL's software one): PLATFORM_RENDERER_SOFTWARE, _ACCEL (the GPU presenter)
+ * or _SDL (SDL's accelerated one). VIDEO OPTIONS greys the rows that do nothing with it. */
+int Platform_RendererInUse(void);
 void Platform_SetScalingSmooth(int on);
 /* The most whole times the picture fits the window's monitor, framed (1 at least). */
 int  Platform_WindowScaleMax(void);

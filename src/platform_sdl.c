@@ -1821,6 +1821,12 @@ int Platform_GetWindowScale(void)
 int Platform_WindowScaleAuto(void) { return s_win_scale_auto; }
 
 /* SMOOTH SCROLLING and SCALING at once: both are read at every frame presented. */
+int Platform_RendererInUse(void)
+{
+    return s_gpu ? PLATFORM_RENDERER_ACCEL : s_renderer_is_hw && !s_sw_draw ? PLATFORM_RENDERER_SDL
+                                                                            : PLATFORM_RENDERER_SOFTWARE;
+}
+
 void Platform_SetSubpixelScroll(int on)
 {
     s_subpixel_wanted = on ? 1 : 0;
