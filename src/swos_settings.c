@@ -1333,6 +1333,11 @@ static void io_printf(IniOut *o, const char *fmt, ...)
 /* SWOS.ini written whole, then put in place in one step (rename): a reader -- another copy of the
  * game, one starting again (Main_Relaunch) -- never sees a half-written file. The old way wrote it
  * in place, and a reader of a part filled the missing keys from its own memory, stale. */
+#ifdef SWOS_SDL_BUILD
+#include <SDL.h>
+static Uint64 s_commitClosed;           /* when the last commit had closed its file (save_time_report) */
+#endif
+
 static IniOut *ini_open_write(const char *path)
 {
     IniOut *o = (IniOut *)calloc(1, sizeof *o);
@@ -1360,6 +1365,9 @@ static int ini_commit(IniOut *o)
     const int wrote = !o->oom && (o->len == 0 || fwrite(o->buf, 1, o->len, o->f) == o->len);
     const int closed = fclose(o->f) == 0;
     int rc = 0;
+#ifdef SWOS_SDL_BUILD
+    s_commitClosed = SDL_GetPerformanceCounter();   /* (the save's time: closing, and putting in place, apart) */
+#endif
     if (!wrote || !closed) {
         fprintf(stderr, "[settings] cannot write %s: %s\n", o->tmp, wrote ? strerror(errno) : "out of memory");
 #ifdef SETTINGS_ATOMIC
@@ -1572,10 +1580,10 @@ static void save_time_report(void)
     const double ms = 1000.0 / (double)SDL_GetPerformanceFrequency();
     const double all = (double)(s_saveT[5] - s_saveT[0]) * ms;
     if (all >= 30.0)
-        fprintf(stderr, "[settings] saving took %d ms: read %d, compare %d, open %d, write %d, close+rename %d\n",
+        fprintf(stderr, "[settings] saving took %d ms: read %d, compare %d, open %d, write %d, close %d, put in place %d\n",
                 (int)all, (int)((s_saveT[1] - s_saveT[0]) * ms), (int)((s_saveT[2] - s_saveT[1]) * ms),
                 (int)((s_saveT[3] - s_saveT[2]) * ms), (int)((s_saveT[4] - s_saveT[3]) * ms),
-                (int)((s_saveT[5] - s_saveT[4]) * ms));
+                (int)((s_commitClosed - s_saveT[4]) * ms), (int)((s_saveT[5] - s_commitClosed) * ms));
 }
 #else
 #define SAVE_MARK(i) ((void)0)

@@ -2805,7 +2805,16 @@ extern int stbi_write_png(char const *filename, int w, int h, int comp,
 /* A player's screenshot said for three seconds: where it was saved. Over the picture in the
  * window's own pixels (draw_overlays), so no screenshot or recording carries it. */
 static char     s_shot_note[1200];
+static char     s_note_lead[32];        /* what stands before it ("Screenshot saved: "; "" a note of its own) */
 static uint32_t s_shot_noted;           /* SDL_GetTicks() when it was written, 0 none */
+
+/* A line said the same way, for something the game did by itself (a world's mod turned on). */
+void Platform_ShowNote(const char *text)
+{
+    snprintf(s_shot_note, sizeof s_shot_note, "%s", text ? text : "");
+    s_note_lead[0] = '\0';
+    s_shot_noted = SDL_GetTicks() | 1u;
+}
 
 static void draw_shot_note(void)
 {
@@ -2833,14 +2842,14 @@ static void draw_shot_note(void)
         const float alpha = age > 2500 ? 1.0f - (float)(age - 2500) / 500.0f : 1.0f;
         const float pad = SDL_floorf(px * 0.5f);
         const char *path = s_shot_note;
-        snprintf(line, sizeof line, "Screenshot saved: %s", path);
+        snprintf(line, sizeof line, "%s%s", s_note_lead, path);
         /* (too long for the window: the path's end, from a folder on) */
-        while (ChatFont_Measure(line, -1) > ow - 4 * pad && path[0]) {
+        while (s_note_lead[0] && ChatFont_Measure(line, -1) > ow - 4 * pad && path[0]) {
             const char *next = strpbrk(path + 1, "/\\");
             if (!next)
                 break;
             path = next;
-            snprintf(line, sizeof line, "Screenshot saved: ...%s", path);
+            snprintf(line, sizeof line, "%s...%s", s_note_lead, path);
         }
         const float w = ChatFont_Measure(line, -1), h = (float)ChatFont_LineHeight();
         const SDL_FRect box = { SDL_floorf((ow - w) / 2) - pad, oh - h - 3 * pad, w + 2 * pad, h + pad };
@@ -2905,6 +2914,7 @@ static void write_screenshot(const uint32_t *argb)
             for (char *c = s_shot_note; *c; c++)
                 if (*c == '/') *c = '\\';
 #endif
+            snprintf(s_note_lead, sizeof s_note_lead, "Screenshot saved: ");
             s_shot_noted = SDL_GetTicks() | 1u;
         }
     }

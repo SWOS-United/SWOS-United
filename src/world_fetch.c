@@ -120,6 +120,12 @@ static void turn_on(int32_t w)
     Mods_Reload();
     fprintf(stderr, "[world] %s: its mod %s turned on ([mods] enabled = %s)\n", World_TagOf((WorldId)w), slug,
             g_arcadeOpts->mods);
+    {   /* (said on the screen: the game did it by itself) */
+        extern void Platform_ShowNote(const char *text);
+        char note[96];
+        snprintf(note, sizeof note, "%s turned on", world_name(w));
+        Platform_ShowNote(note);
+    }
 }
 
 /* ---- the download ------------------------------------------------------------------------ */
