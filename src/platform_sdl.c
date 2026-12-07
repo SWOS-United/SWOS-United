@@ -1609,6 +1609,7 @@ void Platform_ToggleFullscreen(void)
         (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0;
 
     if (currently_fullscreen) {
+        const int d = SDL_GetWindowDisplayIndex(s_window);     /* (asked while it still covers it) */
         SDL_SetWindowFullscreen(s_window, 0);
         /* Back to the size the window actually had: the one [video] resolution
          * named, or the scale when it said 'auto'. */
@@ -1625,6 +1626,11 @@ void Platform_ToggleFullscreen(void)
                 window_w(s_win_scale_current),
                 _screen_height * s_win_scale_current);
         }
+        /* The window in the middle of the monitor it covered: where SDL puts it back is where a
+         * window stood before the fullscreen -- for a game started in fullscreen nowhere it ever
+         * was, and it came out beyond the screen's edge (2026-12-07). */
+        if (d >= 0)
+            SDL_SetWindowPosition(s_window, SDL_WINDOWPOS_CENTERED_DISPLAY(d), SDL_WINDOWPOS_CENTERED_DISPLAY(d));
         SDL_ShowCursor(SDL_ENABLE);
     } else {
         /* Toggle into the flavour the user launched with. If they
