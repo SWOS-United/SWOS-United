@@ -973,7 +973,6 @@ static const Row k_videoRows[] = {
     { "RENDERER",           renderer_show, renderer_change },
     { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why },
-    { "SHOW FPS",           fps_show,      fps_change },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
                                   (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */
@@ -1657,6 +1656,7 @@ static const Row k_generalRows[] = {
     { "MOUSE POINTER",           pointer_show,  pointer_change },   /* (APPEARANCE's till 2026-11-25: MENU LOGO took its row) */
     { "MENU CURSOR",             cursor_show,   cursor_change },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
     { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change },    /* (2026-11-28) */
+    { "SHOW FPS",                fps_show,      fps_change },       /* (VIDEO's till 2026-12-07: its page is full) */
 };
 static const Page k_generalPage = { "GENERAL OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
 _Static_assert(sizeof k_generalRows / sizeof k_generalRows[0] <= kRows, "a settings page holds kRows rows at most");
