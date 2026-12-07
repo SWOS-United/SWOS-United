@@ -1614,10 +1614,17 @@ void Platform_ToggleFullscreen(void)
          * named, or the scale when it said 'auto'. */
         if (s_pinned_w > 0 && s_pinned_h > 0)
             SDL_SetWindowSize(s_window, s_pinned_w, s_pinned_h);
-        else
+        else {
+            /* (AUTO's scale for this monitor, a chosen one no bigger than fits: a game started in
+             *  fullscreen had never sized a window, and AUTO stood at the most there is -- a window
+             *  of 8x, larger than the screen and stuck there, 2026-12-07) */
+            const int most = Platform_WindowScaleMax();
+            if (s_win_scale_auto || s_win_scale_current > most)
+                s_win_scale_current = most;
             SDL_SetWindowSize(s_window,
                 window_w(s_win_scale_current),
                 _screen_height * s_win_scale_current);
+        }
         SDL_ShowCursor(SDL_ENABLE);
     } else {
         /* Toggle into the flavour the user launched with. If they
@@ -4207,6 +4214,20 @@ int Platform_Present(void)
      * the screen's refreshes are known. */
     s_smooth_deferred = 0;
     s_smooth_clock = s_smooth_motion && s_gpu && GpuPresent_UntilRefresh() >= 0.0;
+    if (s_smooth_motion) {              /* (what it has, said when that changes and a second on) */
+        static int was = -1, frames;
+        const int now_on = smooth_motion_on();
+        if (now_on != was || ++frames == 60) {
+            if (now_on != was)
+                frames = 0;
+            was = now_on;
+            fprintf(stderr, "[render] smooth motion %s: the GPU presenter %d, subpixel_scroll %d, the screen's clock %d "
+                            "(%.2f ms to the refresh), vsync %d, the screen %d Hz, the game %d\n",
+                    now_on ? "works" : "cannot work", s_gpu ? 1 : 0, s_subpixel_scroll ? 1 : 0, s_smooth_clock,
+                    GpuPresent_UntilRefresh() * 1000.0, s_vsync_enabled ? 1 : 0, s_display_hz,
+                    Platform_ActivePacingFps());
+        }
+    }
     s_smooth_deferred = smooth_motion_on() && !s_harness_turbo &&
                         !(s_vsync_enabled && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps());
     if (!s_smooth_deferred)
