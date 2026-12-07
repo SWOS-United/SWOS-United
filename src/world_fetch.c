@@ -147,29 +147,6 @@ static void make_dirs(const char *file)         /* every folder on the way to `f
         }
 }
 
-static void remove_tree(const char *path)
-{
-    struct stat st;
-    if (stat(path, &st) != 0)
-        return;
-    if (S_ISDIR(st.st_mode)) {
-        DIR *d = opendir(path);
-        if (d) {
-            struct dirent *e;
-            while ((e = readdir(d)) != NULL) {
-                char sub[1400];
-                if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
-                    continue;
-                snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
-                remove_tree(sub);
-            }
-            closedir(d);
-        }
-        rmdir(path);
-    } else
-        remove(path);
-}
-
 static int32_t write_file(const char *path, const void *data, size_t size)
 {
     FILE *f;
@@ -189,97 +166,151 @@ static int32_t safe_name(const char *name)
     return 1;
 }
 
-/* The package `zip[size]` unpacked as the world `w`'s mod, in place of the one there. 0, or -1
- * with why[cap]. */
+/* Where a file of the package goes in the mod's folder `dir`, 1; a file that is none of the
+ * world's, 0. `rel`: its name without the package's own folder. */
+static int32_t place(const char *dir, const char *tag, const char *rel, char *path, uint32_t cap)
+{
+    if (!safe_name(rel))
+        return 0;
+    if (strcmp(rel, "mod.json") == 0)
+        snprintf(path, cap, "%s/mod.json", dir);
+    else if (strcmp(rel, "WORLD.ini") == 0 || strncmp(rel, "teams/", 6) == 0 || strncmp(rel, "competitions/", 13) == 0)
+        snprintf(path, cap, "%s/data_json/worlds/%s/%s", dir, tag, rel);
+    else if (strncmp(rel, "data/", 5) == 0)
+        snprintf(path, cap, "%s/amiga/%s", dir, rel);
+    else
+        return 0;
+    return 1;
+}
+
+static const char *rel_name(const char *name)   /* (the package's own folder left out) */
+{
+    const char *rel = strchr(name, '/');
+    return rel ? rel + 1 : name;
+}
+
+/* The files under `path` that this install did not write (kept[n]: their paths), removed -- an
+ * older package's that the new one no longer has. */
+static void prune(const char *path, char **kept, int32_t n)
+{
+    DIR *d = opendir(path);
+    struct dirent *e;
+    if (!d)
+        return;
+    while ((e = readdir(d)) != NULL) {
+        char sub[1400];
+        struct stat st;
+        int32_t k;
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
+        if (stat(sub, &st) != 0)
+            continue;
+        if (S_ISDIR(st.st_mode)) {
+            prune(sub, kept, n);
+            rmdir(sub);                 /* (goes only when it is empty) */
+            continue;
+        }
+        for (k = 0; k < n; k++)
+            if (strcmp(kept[k], sub) == 0)
+                break;
+        if (k == n)
+            remove(sub);
+    }
+    closedir(d);
+}
+
+/* The package `zip[size]` unpacked as the world `w`'s mod, over the one there. 0, or -1 with
+ * why[cap].
+ *
+ * Checked whole first, nothing written: a download that is no world's package leaves the one
+ * installed as it is. Then file by file over the mod's folder, and what the new package no longer
+ * has removed. Not the folder moved aside and a new one put in its place: Windows moves no folder
+ * the game has a file open in, and an update of the world that is being played has (2026-12-07). */
 static int32_t install(int32_t w, const void *zip, size_t size, char *why, uint32_t cap)
 {
     const char *tag = World_TagOf((WorldId)w);
-    char dir[1024], fresh[1040], old[1040], path[1400], tagLine[32];
+    char dir[1024], path[1400], tagLine[32];
     mz_zip_archive z;
-    int32_t files = 0, haveIni = 0, haveLeagues = 0, rightTag = 0, bad = 0;
+    int32_t files = 0, haveIni = 0, haveLeagues = 0, rightTag = 0, bad = 0, n = 0;
+    char **kept;
     memset(&z, 0, sizeof z);
     if (!mz_zip_reader_init_mem(&z, zip, size, 0)) {
         snprintf(why, cap, "THE DOWNLOAD IS NOT A PACKAGE");
         return -1;
     }
     world_dir(w, dir, sizeof dir);
-    snprintf(fresh, sizeof fresh, "%s.new", dir);
-    snprintf(old, sizeof old, "%s.old", dir);
-    remove_tree(fresh);
-    remove_tree(old);
     snprintf(tagLine, sizeof tagLine, "tag = %s", tag);
     const mz_uint count = mz_zip_reader_get_num_files(&z);
-    for (mz_uint i = 0; i < count && !bad; i++) {
+    for (mz_uint i = 0; i < count; i++) {           /* the check */
         mz_zip_archive_file_stat st;
         const char *rel;
+        if (!mz_zip_reader_file_stat(&z, i, &st) || mz_zip_reader_is_file_a_directory(&z, i))
+            continue;
+        rel = rel_name(st.m_filename);
+        if (strcmp(rel, "competitions/leagues.json") == 0)
+            haveLeagues = 1;
+        if (strcmp(rel, "WORLD.ini") == 0) {
+            size_t got = 0;
+            char *data = (char *)mz_zip_reader_extract_to_heap(&z, i, &got, 0);
+            haveIni = data != NULL;
+            for (size_t k = 0; data && k + strlen(tagLine) <= got; k++)
+                if (memcmp(data + k, tagLine, strlen(tagLine)) == 0)
+                    rightTag = 1;
+            mz_free(data);
+        }
+    }
+    if (!haveIni || !haveLeagues || !rightTag) {
+        snprintf(why, cap, "%s", haveIni && !rightTag ? "THE PACKAGE IS FOR ANOTHER WORLD" : "THE DOWNLOAD IS NOT A WORLD PACKAGE");
+        mz_zip_reader_end(&z);
+        return -1;
+    }
+    kept = (char **)calloc((size_t)count + 2, sizeof *kept);
+    for (mz_uint i = 0; kept && i < count && !bad; i++) {       /* the files */
+        mz_zip_archive_file_stat st;
         size_t got = 0;
         void *data;
         if (!mz_zip_reader_file_stat(&z, i, &st) || mz_zip_reader_is_file_a_directory(&z, i))
             continue;
-        rel = strchr(st.m_filename, '/');       /* (the package's own folder left out) */
-        rel = rel ? rel + 1 : st.m_filename;
-        if (!safe_name(rel))
-            continue;
-        if (strcmp(rel, "mod.json") == 0)
-            snprintf(path, sizeof path, "%s/mod.json", fresh);
-        else if (strcmp(rel, "WORLD.ini") == 0 || strncmp(rel, "teams/", 6) == 0 || strncmp(rel, "competitions/", 13) == 0)
-            snprintf(path, sizeof path, "%s/data_json/worlds/%s/%s", fresh, tag, rel);
-        else if (strncmp(rel, "data/", 5) == 0)
-            snprintf(path, sizeof path, "%s/amiga/%s", fresh, rel);
-        else
+        if (!place(dir, tag, rel_name(st.m_filename), path, (uint32_t)sizeof path))
             continue;
         data = mz_zip_reader_extract_to_heap(&z, i, &got, 0);
-        if (!data && st.m_uncomp_size) {
+        if (!data && st.m_uncomp_size)
             bad = 1;
-            break;
-        }
-        if (strcmp(rel, "WORLD.ini") == 0) {
-            haveIni = 1;
-            for (size_t k = 0; data && k + strlen(tagLine) <= got; k++)
-                if (memcmp((const char *)data + k, tagLine, strlen(tagLine)) == 0)
-                    rightTag = 1;
-        }
-        if (strcmp(rel, "competitions/leagues.json") == 0)
-            haveLeagues = 1;
-        if (write_file(path, data, got) != 0)
+        else if (write_file(path, data, got) != 0) {
+            fprintf(stderr, "[world] %s: cannot write %s\n", tag, path);
             bad = 2;
+        }
         mz_free(data);
+        if (!bad && (kept[n] = strdup(path)) != NULL)
+            n++;
         files++;
     }
     mz_zip_reader_end(&z);
-    if (bad || !haveIni || !haveLeagues || !rightTag) {
-        snprintf(why, cap, "%s", bad == 2 ? "COULD NOT WRITE TO THE MODS FOLDER"
-                               : bad ? "THE DOWNLOAD IS DAMAGED"
-                               : !rightTag && haveIni ? "THE PACKAGE IS ANOTHER WORLD'S" : "THE DOWNLOAD IS NOT A WORLD'S PACKAGE");
-        remove_tree(fresh);
+    if (kept && !bad) {
+        snprintf(path, sizeof path, "%s/amiga/data", dir);     /* (the Amiga's: which world its files are) */
+        if (file_there(path)) {
+            snprintf(path, sizeof path, "%s/amiga/data/WORLD", dir);
+            if (write_file(path, tag, strlen(tag)) == 0 && (kept[n] = strdup(path)) != NULL)
+                n++;
+        }
+        prune(dir, kept, n);
+    }
+    for (int32_t k = 0; kept && k < n; k++)
+        free(kept[k]);
+    if (!kept || bad) {
+        free(kept);
+        snprintf(why, cap, "%s", !kept ? "OUT OF MEMORY" : bad == 2 ? "COULD NOT WRITE TO THE MODS FOLDER" : "THE DOWNLOAD IS DAMAGED");
         return -1;
     }
-    snprintf(path, sizeof path, "%s/amiga/data/WORLD", fresh);     /* (the Amiga's: which world its files are) */
-    if (file_there(path) == 0) {
-        char amiga[1400];
-        snprintf(amiga, sizeof amiga, "%s/amiga/data", fresh);
-        if (file_there(amiga))
-            write_file(path, tag, strlen(tag));
-    }
-    if (file_there(dir) && rename(dir, old) != 0) {     /* the one there aside, the new one in, then it goes */
-        snprintf(why, cap, "COULD NOT REPLACE THE WORLD'S FOLDER");
-        remove_tree(fresh);
-        return -1;
-    }
-    if (rename(fresh, dir) != 0) {
-        rename(old, dir);
-        snprintf(why, cap, "COULD NOT WRITE TO THE MODS FOLDER");
-        remove_tree(fresh);
-        return -1;
-    }
-    remove_tree(old);
+    free(kept);
     fprintf(stderr, "[world] %s: its package installed as a mod, %d files in %s\n", tag, files, dir);
     return 0;
 }
 
 /* The dialog's step (MenuDialog_Progress): the request started, watched, then unpacked. */
 static struct {
-    int32_t w, phase;                   /* 0 to start, 1 downloading, 2 to unpack, 3 done */
+    int32_t w, phase;                   /* 0 to start, 1 downloading, 2 to unpack, 4 to read the world again, 3 done */
     char    why[64];
     HttpsReply reply;
 } F;
@@ -334,6 +365,24 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
         Https_Free(&F.reply);
         if (rc != 0)
             return -1;
+        if ((int32_t)World_Current() == F.w) {      /* (the world that is played: read again, said first) */
+            F.phase = 4;
+            snprintf(line, cap, "LOADING %s", world_name(F.w));
+            return 0;
+        }
+        F.phase = 3;
+        *percent = 100;
+        snprintf(line, cap, "DOWNLOADED AND INSTALLED");
+        return 1;
+    }
+    if (F.phase == 4) {
+        /* The new data in place of what the game holds of the old: away from the world, then to
+         * it (a few seconds: under the dialog's line, not after it has gone). */
+        extern int32_t WorldSwitch_To(const char *world, const char *season);
+        char tag[16];
+        snprintf(tag, sizeof tag, "%s", World_TagOf((WorldId)F.w));
+        WorldSwitch_To("9697", g_arcadeOpts ? g_arcadeOpts->season : "");
+        WorldSwitch_To(tag, NULL);
         F.phase = 3;
         *percent = 100;
         snprintf(line, cap, "DOWNLOADED AND INSTALLED");
@@ -410,7 +459,8 @@ int32_t WorldFetch_Update(int32_t w)
 {
     if (!WorldFetch_CanUpdate(w) || !download(w))
         return 0;
-    turn_on(w);
+    if (WorldFetch_State(w) != WORLD_FETCH_ON)
+        turn_on(w);
     return 1;
 }
 

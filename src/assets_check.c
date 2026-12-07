@@ -404,11 +404,10 @@ int32_t AssetsCheck_ShowNotice(void)
     if (s_notice == NOTICE_ASSETS) { iNever = n; buttons[n++] = "DO NOT REMIND ME"; }
     const int32_t chosen = MenuDialog_Show(s_noticeTitle, text, buttons, n, 0);
 #if SWOS_WORLDS
-    if (chosen >= 0 && chosen == iFetch && WorldFetch_Update(world)) {
-        /* (the world's data read again: away from it if it is played, then to it) */
+    if (chosen >= 0 && chosen == iFetch && WorldFetch_Update(world) && (int32_t)World_Current() != world) {
+        /* (it was not installed and 96/97 is played: to the world now. One that is played was
+         *  read again under the download's dialog, src/world_fetch.c) */
         extern int32_t WorldSwitch_To(const char *world, const char *season);
-        if ((int32_t)World_Current() == world)
-            WorldSwitch_To("9697", s_opts ? s_opts->season : "");
         WorldSwitch_To(s_worldTag, NULL);
     }
 #endif
