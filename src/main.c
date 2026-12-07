@@ -786,6 +786,22 @@ int main(int argc, char **argv)
     if (freopen("SWOS_stdout.log", "w", stdout))
         setvbuf(stdout, NULL, _IONBF, 0);
     fprintf(stderr, "[ogxbox] main reached\n");
+    {   /* (a test's command line: SWOS.env's SWOS_ARGS, split at its spaces -- platform_ogxbox.c) */
+        static char *s_args[16];
+        char *a = getenv("SWOS_ARGS");
+        if (a && *a) {
+            int n = 0;
+            s_args[n++] = argc > 0 ? argv[0] : (char *)"default.xbe";
+            while (*a && n < 15) {
+                s_args[n++] = a;
+                a += strcspn(a, " ");
+                if (*a)
+                    *a++ = 0;
+            }
+            argc = n;
+            argv = s_args;
+        }
+    }
     {   /* (what the box gives the game at all: a run started again by itself had 7 MB less
          *  by the video mode than a fresh one -- 2026-12-02 -- and nothing said where) */
         extern void Ogx_LogMemory(const char *when);

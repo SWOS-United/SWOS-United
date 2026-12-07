@@ -627,7 +627,46 @@ char *getcwd(char *buf, size_t size)
     return _getcwd(buf, size);
 }
 
-/* One process, no environment: the test harness's switches have nothing to set. */
+/* The environment: the box has none, so a test's switches (SWOS_KEY_SCRIPT, SWOS_ARGS ...) come
+ * from a file beside the XBE, SWOS.env -- a NAME=value a line, '#' a comment. No file (every
+ * player's box): nothing is set, as before. Read at the first question; linked from the game's
+ * objects, this replaces the library's getenv (which has nothing to answer with). An emulator's
+ * run needs no hands this way: the key script works the menus (xemu, 2026-12-07). */
+char *getenv(const char *name)
+{
+    enum { kMax = 16 };
+    static char *s_text, *s_name[kMax], *s_value[kMax];
+    static int s_count = -1;
+    if (s_count < 0) {
+        s_count = 0;                    /* (first: the file's own opening may ask) */
+        FILE *f = ogx_fopen("SWOS.env", "rb");
+        if (f) {
+            s_text = (char *)calloc(1, 4097);
+            const size_t got = s_text ? fread(s_text, 1, 4096, f) : 0;
+            fclose(f);
+            for (char *p = s_text; p && p < s_text + got && *p && s_count < kMax; ) {
+                char *eol = p + strcspn(p, "\r\n"), *eq;
+                const int last = *eol == 0;
+                *eol = 0;
+                if (*p != '#' && (eq = strchr(p, '=')) != NULL) {
+                    *eq = 0;
+                    s_name[s_count] = p;
+                    s_value[s_count++] = eq + 1;
+                }
+                if (last)
+                    break;
+                p = eol + 1;
+            }
+            fprintf(stderr, "[ogxbox] SWOS.env: %d test switches set\n", s_count);
+        }
+    }
+    for (int i = 0; i < s_count; i++)
+        if (!strcmp(s_name[i], name))
+            return s_value[i];
+    return NULL;
+}
+
+/* One process: the test harness's own switches have nothing to set. */
 int getpid(void)
 {
     return 1;
@@ -1074,8 +1113,6 @@ int Ogx_SetVideoMode(int want)
     return ok ? 1 : 0;
 }
 
-#endif /* SWOS_OGXBOX_BUILD */
-
 /* localtime: nxdk's returns NULL, always -- and miniz (a replay's zip after an online match)
  * dates every file with it and reads the NULL: the crash on the way back to the lobby
  * (2026-12-05). This one is gmtime moved by the dashboard's time zone (XC_TIMEZONE_BIAS:
@@ -1099,3 +1136,5 @@ struct tm *localtime(const time_t *t)
     const time_t local = *t - (time_t)s_bias * 60;
     return gmtime(&local);
 }
+
+#endif /* SWOS_OGXBOX_BUILD */
