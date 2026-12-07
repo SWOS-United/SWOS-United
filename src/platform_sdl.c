@@ -187,7 +187,6 @@ static int  smooth_motion_shift(float *sx, float *sy);
 static int  smooth_motion_sprites(float camX, float camY);
 static int  smooth_motion_alpha(double *alpha);
 static void sprite_atlas_pair(void);
-void Platform_ToggleSmoothMotion(void);
 
 Uint64 Platform_NowMs(void);           /* defined below; used by the freshness stamp */
 static uint8_t      *s_hud_layer;      /* 8bpp, same geometry as the frontbuffer */
@@ -1539,7 +1538,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     s_present_stats = (getenv("SWOS_PRESENT_STATS") != NULL);
     s_smooth_motion = (opts && opts->smooth_motion) || getenv("SWOS_SMOOTH") ? 2 : 0;
     if (s_smooth_motion)
-        fprintf(stderr, "[render] smooth motion: on ([video] smooth_motion; SCROLL LOCK or INSERT switches it for this run)\n");
+        fprintf(stderr, "[render] smooth motion: on ([video] smooth_motion)\n");
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     if (s_present_stats && s_gpu)
         GpuNative_LatencyOn();
@@ -3102,8 +3101,6 @@ static void pump_events_any_thread(void)
             }
             /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
              * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
-            if (ev.key.repeat == 0 && (ev.key.keysym.sym == SDLK_SCROLLLOCK || ev.key.keysym.sym == SDLK_INSERT))
-                Platform_ToggleSmoothMotion();      /* (an experiment: smooth motion) */
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_F9 ||
                  ev.key.keysym.sym == SDLK_F11 ||
@@ -4131,17 +4128,6 @@ void Platform_SetSmoothMotion(int on)
 {
     s_smooth_motion = on ? 2 : 0;
     fprintf(stderr, "[render] smooth motion: %s (VIDEO OPTIONS)\n", on ? "on" : "off");
-}
-
-void Platform_ToggleSmoothMotion(void)
-{
-    /* off -> the camera and the ball (2) -> the camera alone (1, to compare) -> off */
-    s_smooth_motion = s_smooth_motion == 0 ? 2 : s_smooth_motion == 2 ? 1 : 0;
-    fprintf(stderr, "[render] smooth motion: %s%s\n",
-            s_smooth_motion == 2 ? "on, the camera and the figures" : s_smooth_motion ? "on, the camera alone" : "off",
-            smooth_motion_on() || !s_smooth_motion ? "" :
-            " (not here yet: it needs the GPU presenter, subpixel_scroll, and the screen's clock -- "
-            "OpenGL and Metal have it with vsync on, after the first refreshes)");
 }
 
 /* The screen's clock is known (GpuPresent_UntilRefresh): asked once a frame, in Platform_Present
