@@ -73,7 +73,7 @@ says which is which.
 |--------------|------------------------------------------------------------------|
 | Alt + Enter  | Toggle fullscreen / windowed (uses the launch `--fullscreen` flavour) |
 | `+` / `-`    | Increase / decrease windowed scale (1× → 2× → 3× → 4×). Ignored while fullscreen. |
-| F12 / PrintScreen            | Save a screenshot to `screenshots/` in your game folder, named by date and time (in TEAM TRAINING F12 is the kick-off again: PrintScreen there) |
+| PrintScreen / Shift + F12   | Save a screenshot to `screenshots/` in your game folder, named by date and time |
 
 ### Chat in an online match
 
