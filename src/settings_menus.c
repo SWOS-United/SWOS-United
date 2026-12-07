@@ -209,6 +209,8 @@ static const Page *s_page;
 static char s_values[kRows][kValueLen];
 static char s_note[96];
 static const char *tip_text(int32_t row);
+static int32_t plain_value(int32_t i);
+static int32_t row_stop(int32_t i);
 
 static void note(const char *text)
 {
@@ -300,11 +302,16 @@ static void page_refresh(void)
         value->fg = (uintptr_t)s_values[i];
         if (s_page->rows[i].off)        /* (only such rows: SELECT JOYPAD's wait colours its own) */
             value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | (s_page->rows[i].off() ? kValueOff : kValueOn));
+        if (plain_value(i))             /* (not to be fired: greyed) */
+            value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | kValueOff);
+        else if (s_page->rows[i].wide && !s_page->rows[i].off)  /* (the template's again, after such a page) */
+            value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | kValueOn);
         if (s_page->rows[i].wide) {     /* (its - and +: the value's colour, greyed at that end) */
             const int32_t edge = s_page->rows[i].edge ? s_page->rows[i].edge() : 0;
             const uint16_t grey = (uint16_t)((value->bgColor & 0xFFF0) | kValueOff);
-            entry_at(Page_minus0 + 2 * i)->bgColor = edge < 0 || edge == 2 ? grey : value->bgColor;
-            entry_at(Page_minus0 + 2 * i + 1)->bgColor = edge > 0 ? grey : value->bgColor;
+            const uint16_t on = (uint16_t)((value->bgColor & 0xFFF0) | kValueOn);
+            entry_at(Page_minus0 + 2 * i)->bgColor = edge < 0 || edge == 2 ? grey : on;
+            entry_at(Page_minus0 + 2 * i + 1)->bgColor = edge > 0 ? grey : on;
         }
     }
     entry_at(Page_note)->fg = (uintptr_t)s_note;
@@ -318,7 +325,6 @@ static void nav(int32_t ordinal, int32_t up, int32_t down)
     e->directionUp = e->directionDown = -1;
 }
 
-static uint16_t s_valBack;              /* the values' kind of background, as the file has it */
 static int32_t plain_value(int32_t i)
 {
     return s_page && i >= 0 && i < s_page->count && s_page->rows[i].wide && !s_page->rows[i].field;
@@ -363,11 +369,8 @@ static void page_layout(void)
             minus->isInvisible = plus->isInvisible = !wide;
             value->x = (uint16_t)(wide ? minus->x + minus->dwWidth + gap : s_valX);
             value->dwWidth = (uint16_t)(wide ? plus->x - gap - value->x : s_valW);
-            /* a value that takes no fire (the - and + change it, no AUTO, no mute): its text alone,
-             * no button -- and not one the cursor stops at (settingsPage_OnInit) */
-            if (!s_valBack)
-                s_valBack = value->background;
-            value->background = (uint16_t)(plain_value(i) ? 0 : s_valBack);
+            /* a value that takes no fire (the - and + change it, no AUTO): greyed as what cannot be
+             * chosen is (page_refresh), and not one the cursor stops at (settingsPage_OnInit) */
             value->isDisabled = (uint16_t)plain_value(i);
         }
     }
@@ -436,6 +439,12 @@ static void settingsPage_OnDraw(void)
 {
     if (!_fire)
         s_fireHeld = 0;
+    {   /* (the page opens on its first value: one the cursor does not stop at gives it to its +) */
+        const Menu *menu = (const Menu *)_currentMenu;
+        const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+        if (sel && sel->ordinal > Page_label0 && sel->ordinal < Page_note && plain_value((sel->ordinal - Page_label0) / 2))
+            SetCurrentEntry((uint16_t)row_stop((sel->ordinal - Page_label0) / 2));
+    }
     page_tip();
     page_refresh();
 }
