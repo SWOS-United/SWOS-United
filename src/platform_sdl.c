@@ -166,6 +166,14 @@ static uint32_t     *s_frame_rgba;
  * block; a full second 336x272 upload every frame is exactly the kind of cost
  * that made the D3D path crawl before the single-bulk-upload rework. */
 static int           s_subpixel_scroll = 1;   /* [video] subpixel_scroll — see present_frame_copy */
+/* SDL's software renderer draws the pixels on the CPU: no SMOOTH SCROLLING there. The picture
+ * shifted by part of a pixel is a clipped, scaled copy, and the HUD -- kept out of the frame so
+ * that it stays put -- a second one with alpha, which SDL does a pixel at a time: 2.6 ms of
+ * drawing a frame against 1.1 ms without, at 2x in a match (measured 2026-12-07; 9 ms of a
+ * 20 ms frame in a larger window on a PC without a graphics card). Without it the HUD is in the
+ * frame and the picture one plain copy. The option keeps its value for the other renderers. */
+static int           s_sw_draw;               /* the renderer is SDL's software one */
+static int           s_subpixel_wanted = 1;   /* the option, whatever the renderer */
 static int           s_cut_on;                /* a cutscene is up (Platform_CutsceneShow) */
 /* (smooth motion, an experiment: below, before Platform_Present) */
 static int           s_smooth_motion;         /* 0 off, 1 the camera alone, 2 the camera and the figures (the atlas) */
@@ -1311,7 +1319,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     }   /* (SDL's renderer) */
     Gfx_BindSdl(s_renderer, s_window);
 
-    s_subpixel_scroll = opts ? opts->subpixel_scroll : 1;
+    s_subpixel_wanted = s_subpixel_scroll = opts ? opts->subpixel_scroll : 1;
     s_scaling_smooth  = opts ? opts->scaling_smooth  : 1;
     if (opts)
         Platform_SetDisplayOptions(opts);   /* (launcher options, agent B: DISPLAY OPTIONS) */
@@ -1347,6 +1355,11 @@ int Platform_Init(const PlatformInitOptions *opts)
              * exotic backends can't, so ask before relying on it rather than
              * failing per-frame. */
             s_scale_targets_ok = (info.flags & SDL_RENDERER_TARGETTEXTURE) ? 1 : 0;
+#ifndef SWOS_OGXBOX_BUILD   /* (the Xbox draws its picture itself: src/ogxbox_present.c) */
+            s_sw_draw = !s_renderer_is_hw || (info.flags & SDL_RENDERER_SOFTWARE) != 0;
+            if (s_sw_draw)
+                s_subpixel_scroll = 0;
+#endif
             fprintf(stderr, "[render] driver=%s flags=0x%x hw=%d vsync: requested=%s actual=%s\n",
                     info.name ? info.name : "?", info.flags, s_renderer_is_hw,
                     s_vsync_enabled ? "on" : "off",
@@ -1378,7 +1391,7 @@ int Platform_Init(const PlatformInitOptions *opts)
                     : !s_renderer_is_hw   ? " (inactive — hardware renderer only)"
                     : !s_scale_targets_ok ? " (inactive — backend has no render-to-texture)"
                     : "",
-                s_subpixel_scroll ? "on" : "off",
+                s_subpixel_scroll ? "on" : s_sw_draw && s_subpixel_wanted ? "off (the software renderer: not there)" : "off",
                 (s_vsync_enabled && s_display_hz > 0 &&
                  s_display_hz == Platform_ActivePacingFps())
                     ? "vsync alone (timer disabled — rates match)"
@@ -1781,7 +1794,11 @@ int Platform_GetWindowScale(void)
 int Platform_WindowScaleAuto(void) { return s_win_scale_auto; }
 
 /* SMOOTH SCROLLING and SCALING at once: both are read at every frame presented. */
-void Platform_SetSubpixelScroll(int on) { s_subpixel_scroll = on ? 1 : 0; }
+void Platform_SetSubpixelScroll(int on)
+{
+    s_subpixel_wanted = on ? 1 : 0;
+    s_subpixel_scroll = s_subpixel_wanted && !s_sw_draw;   /* (not on SDL's software renderer: s_sw_draw) */
+}
 void Platform_SetScalingSmooth(int on)  { s_scaling_smooth = on ? 1 : 0; apply_picture_scaling(); }
 
 int Platform_DisplayCount(void)
