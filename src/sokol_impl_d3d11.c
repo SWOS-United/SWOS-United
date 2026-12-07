@@ -113,6 +113,9 @@ void GpuNative_DrawableSize(int *w, int *h)
     }
 }
 
+static int32_t s_allowOnCpu;
+void GpuNative_AllowOnCpu(int32_t allow) { s_allowOnCpu = allow; }
+
 int32_t GpuNative_Init(SDL_Window *window, int32_t vsync, int32_t *vsyncOut, sg_environment *env)
 {
     SDL_SysWMinfo wm;
@@ -152,11 +155,10 @@ int32_t GpuNative_Init(SDL_Window *window, int32_t vsync, int32_t *vsyncOut, sg_
          * 0x8c): what a PC without a graphics card's driver gets. It draws every pixel of the
          * window through the shaders on the CPU -- 22 to 34 ms a frame on the whole screen at
          * 1520x774 (32 frames a second in a match), where SDL's software renderer takes 6
-         * (2026-12-07, Windows Sandbox without a GPU). Not taken: -2, SDL's software renderer
-         * instead (platform_sdl.c). SWOS_GPU_ON_CPU=1 takes it all the same, to compare. */
+         * (2026-12-07, Windows Sandbox without a GPU). RENDERER AUTO leaves it: -2, SDL's software
+         * renderer instead (platform_sdl.c). GPU by choice takes it (GpuNative_AllowOnCpu). */
         if (ad.VendorId == 0x1414 && ad.DeviceId == 0x8c) {
-            const char *force = getenv("SWOS_GPU_ON_CPU");
-            if (!(force && force[0] == '1')) {
+            if (!s_allowOnCpu) {
                 fprintf(stderr, "[gpu] d3d11: only \"%s\" (Direct3D on the CPU, no graphics card's driver): not taken\n", D.name);
                 RELEASE(dxdev); RELEASE(adapter); RELEASE(factory);
                 GpuNative_Shutdown();

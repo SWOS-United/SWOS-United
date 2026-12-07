@@ -44,6 +44,12 @@ typedef enum {
     PLATFORM_RENDERER_SOFTWARE = 0,
     PLATFORM_RENDERER_ACCEL    = 1,
     PLATFORM_RENDERER_SDL      = 2,
+    /* The default: whatever runs best here -- the GPU presenter; SDL's accelerated renderer where
+     * it cannot start; SDL's software renderer where the machine has no graphics card's driver
+     * (its Direct3D draws on the CPU, several times slower) or no accelerated renderer at all.
+     * The three above are a choice, taken as far as the machine can: _ACCEL takes the GPU
+     * presenter on such a Direct3D too. */
+    PLATFORM_RENDERER_AUTO     = 3,
 } PlatformRendererMode;
 
 /* Fullscreen mode selector.

@@ -225,7 +225,10 @@ static int handler(void *user, const char *section,
     if (eqi(section, "video")) {
         if (eqi(name, "renderer")) {
             if      (eqi(value, "software")) opts->renderer = PLATFORM_RENDERER_SOFTWARE;
-            else if (eqi(value, "accel"))    opts->renderer = PLATFORM_RENDERER_ACCEL;
+            else if (eqi(value, "auto"))     opts->renderer = PLATFORM_RENDERER_AUTO;
+            /* ("accel" was the default every INI got, and meant what AUTO now says: the GPU
+             *  presenter, else SDL's. The GPU by choice is written "gpu".) */
+            else if (eqi(value, "accel"))    opts->renderer = PLATFORM_RENDERER_AUTO;
             else if (eqi(value, "gpu"))      opts->renderer = PLATFORM_RENDERER_ACCEL;
             else if (eqi(value, "sdl"))      opts->renderer = PLATFORM_RENDERER_SDL;
         } else if (eqi(name, "vsync")) {
@@ -631,7 +634,8 @@ void Settings_Load(PlatformInitOptions *opts, const char *path)
 
 static const char *renderer_str(PlatformRendererMode m)
 {
-    return m == PLATFORM_RENDERER_SOFTWARE ? "software" : m == PLATFORM_RENDERER_SDL ? "sdl" : "accel";
+    return m == PLATFORM_RENDERER_SOFTWARE ? "software" : m == PLATFORM_RENDERER_SDL ? "sdl"
+         : m == PLATFORM_RENDERER_ACCEL ? "gpu" : "auto";
 }
 
 static const char *fullscreen_str(PlatformFullscreenMode m)
@@ -711,7 +715,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
      * happily emits a longer line and the READER then reports "parse error at
      * line N" on our own generated file. Cost me one round-trip to notice. */
     int n = 0;
-    SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: accel (the GPU presenter, else SDL's) | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
+    SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: auto (what runs best here: the GPU presenter, else SDL's, software without a graphics driver) | gpu | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"

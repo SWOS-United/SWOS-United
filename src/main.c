@@ -822,7 +822,7 @@ int main(int argc, char **argv)
     memset(&opts, 0, sizeof opts);
     opts.win_scale  = WIN_SCALE;
     opts.fullscreen = PLATFORM_FULLSCREEN_NONE;
-    opts.renderer   = PLATFORM_RENDERER_ACCEL;
+    opts.renderer   = PLATFORM_RENDERER_AUTO;
     opts.vsync      = 0;          /* default off — opt-in only */
     opts.subpixel_scroll = 1;     /* default on — smooth sub-pixel scrolling */
     opts.scaling_smooth  = 1;     /* default on — even pixels at a non-integer scale */
@@ -990,10 +990,11 @@ int main(int argc, char **argv)
             snprintf(opts.language, sizeof opts.language, "%s", v);    /* en de fr es it nl */
         } else if ((v = match_kv(a, "renderer")) != NULL) {
             if (strcmp(v, "software") == 0)      opts.renderer = PLATFORM_RENDERER_SOFTWARE;
-            else if (strcmp(v, "accel") == 0 || strcmp(v, "gpu") == 0) opts.renderer = PLATFORM_RENDERER_ACCEL;
+            else if (strcmp(v, "auto") == 0 || strcmp(v, "accel") == 0) opts.renderer = PLATFORM_RENDERER_AUTO;   /* ("accel": the default's old name) */
+            else if (strcmp(v, "gpu") == 0)      opts.renderer = PLATFORM_RENDERER_ACCEL;
             else if (strcmp(v, "sdl") == 0)      opts.renderer = PLATFORM_RENDERER_SDL;
             else {
-                fprintf(stderr, "Invalid --renderer value '%s' (expected accel|sdl|software)\n", v);
+                fprintf(stderr, "Invalid --renderer value '%s' (expected auto|gpu|sdl|software)\n", v);
                 return 1;
             }
         } else if ((v = match_kv(a, "vsync")) != NULL) {
@@ -2189,15 +2190,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "Platform_Init failed\n");
         SDL_Quit();
         return 1;
-    }
-    /* Where the game could only take SDL's software renderer whatever [video] renderer asks for
-     * -- a machine without a graphics card's driver (gpu_present.h: Direct3D on the CPU is not
-     * taken), or no accelerated renderer at all -- the setting says so from then on: VIDEO
-     * OPTIONS' RENDERER shows SOFTWARE, the INI gets it with the next save, as if chosen there.
-     * With a driver installed later it is set back to GPU by hand. */
-    if (opts.renderer != PLATFORM_RENDERER_SOFTWARE && Platform_RendererInUse() == PLATFORM_RENDERER_SOFTWARE) {
-        opts.renderer = PLATFORM_RENDERER_SOFTWARE;
-        fprintf(stderr, "[settings] [video] renderer -> software (no accelerated renderer on this machine)\n");
     }
     Startup_Mark("window");
     {   /* (launcher options, agent A) the window's: the pointer and the centring */

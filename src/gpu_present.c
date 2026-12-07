@@ -326,6 +326,14 @@ void    GpuGfx_UpdateTexture(GpuTex *t, const void *rgba, int pitch);
  * Basic Render Driver): SDL's software renderer is the quicker one there. */
 static int32_t s_onCpuOnly;
 int32_t GpuPresent_OnCpuOnly(void) { return s_onCpuOnly; }
+void GpuPresent_AllowOnCpu(int32_t allow)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    GpuNative_AllowOnCpu(allow);
+#else
+    (void)allow;
+#endif
+}
 
 int32_t GpuPresent_Init(SDL_Window *window, int vsync)
 {
@@ -1122,6 +1130,7 @@ void    GpuPresent_ConfigureWindow(void) {}
 uint32_t GpuPresent_WindowFlags(void) { return 0; }
 int32_t GpuPresent_Init(SDL_Window *window, int vsync) { (void)window; (void)vsync; return -1; }
 int32_t GpuPresent_OnCpuOnly(void) { return 0; }
+void    GpuPresent_AllowOnCpu(int32_t allow) { (void)allow; }
 void    GpuPresent_Shutdown(void) {}
 int32_t GpuPresent_Active(void) { return 0; }
 int32_t GpuPresent_PictureShaded(void) { return 0; }

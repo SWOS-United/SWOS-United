@@ -1134,6 +1134,12 @@ int Platform_Init(const PlatformInitOptions *opts)
 
     /* The GPU presenter wants an OpenGL window, its context's attributes set first. If it
      * cannot start on it after all, SDL's renderer takes the same window. */
+    /* AUTO: as the GPU by choice, but a Direct3D that draws on the CPU is left for SDL's software
+     * renderer (platform_sdl.h). */
+    const int renderer_auto = renderer_mode == PLATFORM_RENDERER_AUTO;
+    if (renderer_auto)
+        renderer_mode = PLATFORM_RENDERER_ACCEL;
+    GpuPresent_AllowOnCpu(!renderer_auto);
     int gpu_wanted = renderer_mode == PLATFORM_RENDERER_ACCEL && GpuPresent_Compiled();
     if (gpu_wanted) {
         GpuPresent_ConfigureWindow();

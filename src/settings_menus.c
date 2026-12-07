@@ -758,12 +758,32 @@ static void monitor_change(int32_t dir)
     save();
 }
 
+static int s_rendererChanged;       /* RENDERER was changed in this run: what draws now is not what AUTO will take */
 static void renderer_show(char *o, int32_t c)
 {
+    /* AUTO names what it took (Platform_RendererInUse) -- until it is changed: then the next start's */
     static const char *const k[3] = { "SOFTWARE", "GPU", "SDL" };
-    snprintf(o, (size_t)c, "%s", k[O()->renderer >= 0 && O()->renderer <= 2 ? O()->renderer : 1]);
+    const int r = (int)O()->renderer, now = Platform_RendererInUse();
+    if (r >= 0 && r <= 2)
+        snprintf(o, (size_t)c, "%s", k[r]);
+    else if (s_rendererChanged || now < 0 || now > 2)
+        snprintf(o, (size_t)c, "AUTO");
+    else
+        snprintf(o, (size_t)c, "AUTO (%s)", k[now]);
 }
-static void renderer_change(int32_t dir) { O()->renderer = (PlatformRendererMode)step((int32_t)O()->renderer, dir, 3); later(); save(); }
+static void renderer_change(int32_t dir)
+{
+    /* AUTO, GPU, SDL, SOFTWARE */
+    static const PlatformRendererMode k[4] = { PLATFORM_RENDERER_AUTO, PLATFORM_RENDERER_ACCEL, PLATFORM_RENDERER_SDL, PLATFORM_RENDERER_SOFTWARE };
+    int32_t at = 0;
+    for (int32_t i = 0; i < 4; i++)
+        if (k[i] == O()->renderer)
+            at = i;
+    O()->renderer = k[step(at, dir, 4)];
+    s_rendererChanged = 1;
+    later();
+    save();
+}
 
 static void cursor_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", s_cursorSteady ? "STEADY" : "FLASHING"); }
 static void cursor_change(int32_t dir)
