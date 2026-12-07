@@ -325,6 +325,12 @@ static void nav(int32_t ordinal, int32_t up, int32_t down)
     e->directionUp = e->directionDown = -1;
 }
 
+static uint16_t s_valBack;              /* the values' kind of background, as the file has it */
+static int32_t plain_value(int32_t i)
+{
+    return s_page && i >= 0 && i < s_page->count && s_page->rows[i].wide && !s_page->rows[i].field;
+}
+
 static void nav_side(int32_t ordinal, int32_t left, int32_t right)
 {
     MenuEntry *e = entry_at(ordinal);
@@ -364,6 +370,12 @@ static void page_layout(void)
             minus->isInvisible = plus->isInvisible = !wide;
             value->x = (uint16_t)(wide ? minus->x + minus->dwWidth + gap : s_valX);
             value->dwWidth = (uint16_t)(wide ? plus->x - gap - value->x : s_valW);
+            /* a value that takes no fire (the - and + change it, no AUTO, no mute): its text alone,
+             * no button -- and not one the cursor stops at (settingsPage_OnInit) */
+            if (!s_valBack)
+                s_valBack = value->background;
+            value->background = (uint16_t)(plain_value(i) ? 0 : s_valBack);
+            value->isDisabled = (uint16_t)plain_value(i);
         }
     }
     if (shift && n > 0) {
@@ -376,22 +388,28 @@ static void page_layout(void)
     }
 }
 
+/* Where the cursor stands on row i: its value, or -- a plain value -- its +. */
+static int32_t row_stop(int32_t i)
+{
+    return plain_value(i) ? Page_minus0 + 2 * i + 1 : Page_label0 + 2 * i + 1;
+}
+
 static void settingsPage_OnInit(void)
 {
     int32_t i, n = s_page ? s_page->count : 0;
     page_layout();
     for (i = 0; i < n; i++) {
         const int32_t value = Page_label0 + 2 * i + 1, minus = Page_minus0 + 2 * i, plus = minus + 1;
-        const int32_t up = i ? value - 2 : -1, down = i + 1 < n ? value + 2 : Page_exit;
-        const int32_t wide = s_page->rows[i].wide;
+        const int32_t up = i ? row_stop(i - 1) : -1, down = i + 1 < n ? row_stop(i + 1) : Page_exit;
+        const int32_t wide = s_page->rows[i].wide, plain = plain_value(i);
         nav(value, up, down);
         nav(minus, up, down);
         nav(plus, up, down);
         nav_side(value, wide ? minus : -1, wide ? plus : -1);   /* (LEFT to its -, RIGHT to its +) */
-        nav_side(minus, -1, value);
-        nav_side(plus, value, -1);
+        nav_side(minus, -1, plain ? plus : value);
+        nav_side(plus, plain ? minus : value, -1);
     }
-    nav(Page_exit, n ? Page_label0 + 2 * n - 1 : -1, -1);
+    nav(Page_exit, n ? row_stop(n - 1) : -1, -1);
     page_refresh();
 }
 
