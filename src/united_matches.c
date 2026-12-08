@@ -451,15 +451,24 @@ static void job_done(const Job *j, const HttpsReply *r)
         UnitedJson all = { r->body, (int32_t)r->length };
         char status[40];
         United_JsonText(all, "$.status", status, sizeof status);
-        /* (already_recorded: the leg has its result -- a report sent again after its answer was
-         * lost; the site's status for it since 2026-12-08, not_found before) */
-        if (strcmp(status, "applied") == 0 || strcmp(status, "waiting") == 0 || strcmp(status, "not_found") == 0 ||
+        /* already_recorded: the leg has its result already (a report sent again after its answer
+         * was lost) -- with it "same_result", whether that result is the one reported here.
+         * not_found: the leg is not there, dropped or deleted when its session closed. */
+        if (strcmp(status, "applied") == 0 || strcmp(status, "waiting") == 0 ||
             strcmp(status, "already_recorded") == 0) {
-            s_lastApplied = strcmp(status, "applied") == 0;
+            UnitedJson same;
+            const int32_t recorded = strcmp(status, "already_recorded") == 0;
+            const int32_t differs = recorded && United_JsonFind(all, "$.same_result", &same) && same.p &&
+                                    strncmp(same.p, "true", 4) != 0;
+            /* (recorded: this report may be the one that applied it, its answer lost -- so this
+             * player closes the session too; closing twice is harmless) */
+            s_lastApplied = status[0] == 'a';
             s_retryTold = 0;
             NetplayLobby_ChatNotice(status[0] == 'w' ? "MATCH SCORE SENT, WAITING FOR THE OTHER PLAYER" :
-                                    strcmp(status, "already_recorded") == 0 ? "MATCH SCORE ALREADY RECORDED"
-                                                                             : "MATCH SCORE CONFIRMED");
+                                    differs ? "THE SITE HAS ANOTHER SCORE FOR THIS MATCH" :
+                                    recorded ? "MATCH SCORE ALREADY RECORDED" : "MATCH SCORE CONFIRMED");
+            if (differs)
+                fprintf(stderr, "[united] leg %u is recorded with another score than reported here\n", (unsigned)j->legId);
             if (s_doneCount < (int32_t)(sizeof s_done / sizeof s_done[0]))
                 s_done[s_doneCount++] = j->legId;
         } else if ((no_answer(r) || (r->status == 200 && !status[0])) && retry_later(j, (int32_t)r->status)) {
@@ -469,6 +478,7 @@ static void job_done(const Job *j, const HttpsReply *r)
             NetplayLobby_ChatNotice(strcmp(status, "conflict") == 0 ? "THE TWO SCORES DIFFER: NOT CONFIRMED" :
                                     strcmp(status, "community_banned") == 0 ? "YOU ARE BANNED: MATCH SCORE NOT TAKEN" :
                                     strcmp(status, "invalid_api_key") == 0 ? "LOG IN AGAIN: MATCH SCORE NOT TAKEN" :
+                                    strcmp(status, "not_found") == 0 ? "THE SITE HAS NO SUCH MATCH: SCORE NOT TAKEN" :
                                     !status[0] ? "MATCH SCORE NOT CONFIRMED: THE SITE DOES NOT ANSWER"
                                                : "MATCH SCORE NOT CONFIRMED");
             fprintf(stderr, "[united] result for leg %u not taken (%d %s)\n", (unsigned)j->legId, (int)r->status,
