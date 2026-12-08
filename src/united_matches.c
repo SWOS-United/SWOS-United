@@ -995,19 +995,31 @@ void Account_LobbyPeer(const char *name)
 void Account_LobbyClosed(void)
 {
     const uint32_t session = s_sessionId ? s_sessionId : NetplayLobby_Rules()->matchId;
+    const int32_t closes = United_NewSite() && session && s_lastApplied &&
+                           NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED;
     uint32_t waited = 0;
-    if (United_NewSite() && session && s_lastApplied && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED) {
-        char key[96], form[200];
-        json_escape(United_ApiKey(), key, sizeof key);
-        snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"match_id\":%u}", key, (unsigned)session);
-        job_add(JOB_N_CLOSE, United_NewApiUrl("swos-matches/close", NULL), form, 0);
-    }
-    later_due(0);                       /* (what waited to be sent again: once more, now) */
+    /* The results first, the close after them: closing deletes each leg of the session that has
+     * no report yet, so a close that overtook a report would lose that match. What waited to be
+     * sent again goes once more, now; a report still unanswered after that leaves the session
+     * open (the site closes nothing on its own that has a result to come). */
+    later_due(0);
     while ((s_jobCount || s_running) && waited < 8000) {
         jobs_pump();
         SDL_Delay(10);
         waited += 10;
     }
+    if (closes && !s_laterCount && !s_jobCount && !s_running) {
+        char key[96], form[200];
+        json_escape(United_ApiKey(), key, sizeof key);
+        snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"match_id\":%u}", key, (unsigned)session);
+        job_add(JOB_N_CLOSE, United_NewApiUrl("swos-matches/close", NULL), form, 0);
+        while ((s_jobCount || s_running) && waited < 8000) {
+            jobs_pump();
+            SDL_Delay(10);
+            waited += 10;
+        }
+    } else if (closes)
+        fprintf(stderr, "[united] session %u not closed: a result is still unanswered\n", (unsigned)session);
     if (s_laterCount || s_jobCount)
         fprintf(stderr, "[united] the lobby is left with %d request(s) unanswered\n", (int)(s_laterCount + s_jobCount));
     s_laterCount = 0;
