@@ -79,7 +79,7 @@ msgstr ""
 msgid "PortMaster: R36S, Anbernic, TrimUI"
 msgstr ""
 
-#: app/ui/app.slint:403 include/game_options.h:59 include/game_options.h:66 include/game_options.h:67
+#: app/ui/app.slint:403 include/game_options.h:61 include/game_options.h:68 include/game_options.h:69
 msgid "Amiga"
 msgstr ""
 
@@ -1251,91 +1251,91 @@ msgstr ""
 msgid "the World 2026-27 package"
 msgstr ""
 
-#: include/game_options.h:83
+#: include/game_options.h:85
 msgid "World"
 msgstr ""
 
-#: include/game_options.h:83
+#: include/game_options.h:85
 msgid "The football the game plays: 96/97, or today's"
 msgstr ""
 
-#: include/game_options.h:85
+#: include/game_options.h:87
 msgid "Gameplay"
 msgstr ""
 
-#: include/game_options.h:85
+#: include/game_options.h:87
 msgid "How a match plays: the Amiga's 50 fps, the PC's 70, or SWOS 2020's Xbox mode"
 msgstr ""
 
-#: include/game_options.h:87
+#: include/game_options.h:89
 msgid "Match graphics"
 msgstr ""
 
-#: include/game_options.h:87
+#: include/game_options.h:89
 msgid "The pitch and the players: the Amiga 500's, the PC's and the A1200's, or SWOS 2020's"
 msgstr ""
 
-#: include/game_options.h:89
+#: include/game_options.h:91
 msgid "Players"
 msgstr ""
 
-#: include/game_options.h:89
+#: include/game_options.h:91
 msgid "The players' look"
 msgstr ""
 
-#: include/game_options.h:91
+#: include/game_options.h:93
 msgid "Sound"
 msgstr ""
 
-#: include/game_options.h:91
+#: include/game_options.h:93
 msgid "The sounds of a match: Auto: the PC's for PC DOS and XBLA gameplay, or always the Amiga's or the PC game's"
 msgstr ""
 
-#: include/game_options.h:93
+#: include/game_options.h:95
 msgid "Music"
 msgstr ""
 
-#: include/game_options.h:93
+#: include/game_options.h:95
 msgid "The Amiga's music, or the PC game's"
 msgstr ""
 
-#: include/game_options.h:97
+#: include/game_options.h:99
 msgid "Menus"
 msgstr ""
 
-#: include/game_options.h:97
+#: include/game_options.h:99
 msgid "The menus' buttons: plain as the Amiga's, or shaded as the PC game's"
 msgstr ""
 
-#: include/game_options.h:99
+#: include/game_options.h:101
 msgid "Screen"
 msgstr ""
 
-#: include/game_options.h:99
+#: include/game_options.h:101
 msgid "Full screen, or in a window"
 msgstr ""
 
-#: include/game_options.h:101
+#: include/game_options.h:103
 msgid "Shape"
 msgstr ""
 
-#: include/game_options.h:101
+#: include/game_options.h:103
 msgid "Widescreen shows more of the pitch; 4:3 draws it as the original did"
 msgstr ""
 
-#: include/game_options.h:103
+#: include/game_options.h:105
 msgid "On-screen controls"
 msgstr ""
 
-#: include/game_options.h:103
+#: include/game_options.h:105
 msgid "The stick and buttons drawn on a phone's screen: Never, for a handheld with its own"
 msgstr ""
 
-#: include/game_options.h:105
+#: include/game_options.h:107
 msgid "Language"
 msgstr ""
 
-#: include/game_options.h:105
+#: include/game_options.h:107
 msgid "The game's menus"
 msgstr ""
 
@@ -1347,90 +1347,82 @@ msgstr ""
 msgid "2026-27"
 msgstr ""
 
-#: include/game_options.h:59
+#: include/game_options.h:61
 msgid "PC (DOS)"
 msgstr ""
 
-#: include/game_options.h:59
-msgid "XBLA"
-msgstr ""
-
-#: include/game_options.h:60
-msgid "Amiga 60 fps"
-msgstr ""
-
-#: include/game_options.h:60
-msgid "Moon Soccer"
-msgstr ""
-
-#: include/game_options.h:63
-msgid "OCS/ECS (Amiga 500)"
-msgstr ""
-
-#: include/game_options.h:64
-msgid "PC/AGA"
+#: include/game_options.h:62
+msgid "XBLA (Xbox 360)"
 msgstr ""
 
 #: include/game_options.h:65
-msgid "SWOS 2020 / DLC"
+msgid "OCS/ECS (Amiga 500)"
 msgstr ""
 
 #: include/game_options.h:66
+msgid "PC/AGA"
+msgstr ""
+
+#: include/game_options.h:67
+msgid "SWOS 2020 / DLC"
+msgstr ""
+
+#: include/game_options.h:68
 msgid "Atari Jaguar"
 msgstr ""
 
-#: include/game_options.h:67 include/game_options.h:74
+#: include/game_options.h:69 include/game_options.h:76
 msgid "Auto"
 msgstr ""
 
-#: include/game_options.h:67 include/game_options.h:68 include/game_options.h:71
+#: include/game_options.h:69 include/game_options.h:70 include/game_options.h:73
 msgid "PC"
 msgstr ""
 
-#: include/game_options.h:72
+#: include/game_options.h:74
 msgid "In a window"
 msgstr ""
 
-#: include/game_options.h:72
+#: include/game_options.h:74
 msgid "Full screen"
 msgstr ""
 
-#: include/game_options.h:73
+#: include/game_options.h:75
 msgid "Widescreen"
 msgstr ""
 
-#: include/game_options.h:73
+#: include/game_options.h:75
 msgid "4:3, as the original"
 msgstr ""
 
-#: include/game_options.h:74
+#: include/game_options.h:76
 msgid "Always"
 msgstr ""
 
-#: include/game_options.h:74
+#: include/game_options.h:76
 msgid "Never"
 msgstr ""
 
-#: include/game_options.h:75
+#: include/game_options.h:77
 msgid "English"
 msgstr ""
 
-#: include/game_options.h:75
+#: include/game_options.h:77
 msgid "Deutsch"
 msgstr ""
 
-#: include/game_options.h:75
+#: include/game_options.h:77
 msgid "Français"
 msgstr ""
 
-#: include/game_options.h:76
+#: include/game_options.h:78
 msgid "Español"
 msgstr ""
 
-#: include/game_options.h:76
+#: include/game_options.h:78
 msgid "Italiano"
 msgstr ""
 
-#: include/game_options.h:76
+#: include/game_options.h:78
 msgid "Nederlands"
 msgstr ""
