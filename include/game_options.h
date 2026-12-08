@@ -56,8 +56,8 @@ typedef struct {
 } GameOption;
 
 static const GameOptionValue kGoWorld[]    = { { "9697", "96/97", 0 }, { "2627", "2026-27", 0 } };
-/* (the three a new player chooses between; Amiga 60 fps and Moon Soccer are GAMEPLAY OPTIONS'
- *  in the game -- not offered here since 2026-12-08) */
+/* (the three a new player chooses between, since 2026-12-08: Moon Soccer is for fun and is
+ *  GAMEPLAY OPTIONS' in the game; Amiga 60 fps is offered nowhere any more) */
 static const GameOptionValue kGoGameplay[] = { { "amiga", "Amiga", 0 }, { "dos", "PC (DOS)", 0 },
                                                { "xbla", "XBLA (Xbox 360)", 0 } };
 /* MATCH GRAPHICS' three tiers (src/settings_menus.c art_*): the Amiga 500's, the A1200's (whose
@@ -71,6 +71,8 @@ static const GameOptionValue kGoMusic[]    = { { "amiga", "Amiga", 0 }, { "pc", 
 /* The menus' buttons (the dosmenus mod's look, APPEARANCE: MENU BUTTON LOOK): the PC's shading
  * comes from the PC game's files. */
 static const GameOptionValue kGoMenus[]    = { { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
+/* (the setup writes [video] scaling with it: sharp in a window, smooth full screen --
+ *  tools/swosdata/app/main.cpp WriteOption) */
 static const GameOptionValue kGoFull[]     = { { "off", "In a window", 0 }, { "desktop", "Full screen", 0 } };
 static const GameOptionValue kGoWide[]     = { { "true", "Widescreen", 0 }, { "false", "4:3, as the original", 0 } };
 static const GameOptionValue kGoTouch[]    = { { "auto", "Auto", 0 }, { "always", "Always", 0 }, { "never", "Never", 0 } };

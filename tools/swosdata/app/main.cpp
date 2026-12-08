@@ -1611,11 +1611,18 @@ struct App {
       if (!(o.where & TargetBit(t)) || !Ticked(t)) continue;
       const std::string path = IniPath(t);
       if (t != kComputer) sd::MakeDirs(sd::ParentDir(path));
-      const std::string text = IniSet(ReadFile(path), o.section, o.key, value);
+      std::string text = IniSet(ReadFile(path), o.section, o.key, value);
+      // Screen decides the scaling with it (VIDEO: SCALING): in a window the picture is a whole
+      // number of times the game's (sharp: hard pixels), a full screen rarely is (1080 / 272 =
+      // 3.97 -- smooth: even pixels at any size). The player changes either in the game.
+      const bool screen = !std::strcmp(o.section, "video") && !std::strcmp(o.key, "fullscreen");
+      const char* scaling = std::strcmp(value, "off") ? "smooth" : "sharp";
+      if (screen) text = IniSet(text, "video", "scaling", scaling);
       if (FILE* f = sd::OpenFile(path, "wb")) {
         std::fwrite(text.data(), 1, text.size(), f);
         std::fclose(f);
-        FileLog("game options: " + Shown(path) + ": [" + o.section + "] " + o.key + "=" + value);
+        FileLog("game options: " + Shown(path) + ": [" + o.section + "] " + o.key + "=" + value +
+                (screen ? std::string(", scaling=") + scaling : std::string()));
       } else
         Notice(Tf("Could not write {0}.", Shown(path)), true);
     }
