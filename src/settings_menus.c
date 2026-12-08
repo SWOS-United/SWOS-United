@@ -44,6 +44,7 @@
 #include "team_colors.h"       /* (its self-test) */
 #include "match_setup.h"
 #include "dos_graphics.h"
+#include "text_render.h"       /* GetTextWidth: a value cut to its field */
 
 #include <ctype.h>
 #include <SDL.h>
@@ -166,6 +167,7 @@ typedef struct {
     void (*show)(char *out, int32_t cap);
     void (*change)(int32_t dir);            /* +1: fire (the only press that changes a row; -1 is not asked for) */
     uint16_t    labelColor;                 /* its label's background, kLabel* (0: the page's grey) */
+    const char *(*name)(void);              /* its label when it is not always the same (NULL: label) */
     int       (*off)(void);                 /* non-zero: greyed out, nothing to choose (NULL: never) */
     const char *(*offNote)(void);           /* why, shown when it is pressed all the same (NULL: a plain line) */
     const char *help;                       /* what it is, in the note line while the row is the selected one
@@ -278,6 +280,25 @@ static void later(void)
     note("FROM THE NEXT START");
 }
 
+/* A value wider than its field (a controller's name): cut to the letters that fit, a full
+ * stop after them -- the field's frame is not written over. */
+static void value_fit(char *v, int32_t room)
+{
+    extern void *_charTables[];     /* [0]: the small font, the rows' */
+    size_t n = strlen(v);
+    if (room <= 0 || !_charTables[0] || (int32_t)GetTextWidth((uint8_t *)v, (uint8_t *)_charTables[0]) <= room)
+        return;
+    while (n > 1) {
+        n--;
+        while (n > 1 && v[n - 1] == ' ')
+            n--;
+        v[n] = '.';
+        v[n + 1] = 0;
+        if ((int32_t)GetTextWidth((uint8_t *)v, (uint8_t *)_charTables[0]) <= room)
+            return;
+    }
+}
+
 static void page_refresh(void)
 {
     int32_t i;
@@ -290,7 +311,8 @@ static void page_refresh(void)
         if (i >= s_page->count)
             continue;
         s_page->rows[i].show(s_values[i], kValueLen);
-        label->fg = (uintptr_t)s_page->rows[i].label;
+        value_fit(s_values[i], (int32_t)value->dwWidth - 4);
+        label->fg = (uintptr_t)(s_page->rows[i].name ? s_page->rows[i].name() : s_page->rows[i].label);
         label->bgColor = s_page->rows[i].labelColor ? s_page->rows[i].labelColor : kLabelGrey;
         value->fg = (uintptr_t)s_values[i];
         if (s_page->rows[i].off)        /* (only such rows: SELECT JOYPAD's wait colours its own) */
@@ -591,13 +613,11 @@ static void control_show(int32_t p, char *out, int32_t cap)
     char name[64];
     if (d >= 0)
         InputSDL_DeviceLabel(d, name, sizeof name);
-    if (!pref[0]) {
-        if (d >= 0) {
-            char line[80];
-            snprintf(line, sizeof line, "AUTO: %s", name);
-            upper(out, cap, line);
-        } else
-            snprintf(out, (size_t)cap, "%s", p ? "AUTO: NO PAD" : "AUTO: KEYBOARD");
+    if (!pref[0]) {                 /* (AUTO: said by the row's label, the field is the name's) */
+        if (d >= 0)
+            upper(out, cap, name);
+        else
+            snprintf(out, (size_t)cap, "%s", p ? "NO PAD" : "KEYBOARD");
     } else if (!SDL_strcasecmp(pref, "keyboard") || !SDL_strcasecmp(pref, "none"))
         upper(out, cap, pref);
     else if (d >= 0)
@@ -709,6 +729,8 @@ static void joypad_setup(int32_t p)
     ShowMenu(menu);
 }
 
+static const char *p1_name(void)              { return InputSDL_PlayerPref(0)[0] ? "PLAYER 1" : "PLAYER 1 (AUTO)"; }
+static const char *p2_name(void)              { return InputSDL_PlayerPref(1)[0] ? "PLAYER 2" : "PLAYER 2 (AUTO)"; }
 static void p1_show(char *o, int32_t c)       { control_show(0, o, c); }
 static void p2_show(char *o, int32_t c)       { control_show(1, o, c); }
 static void p1_change(int32_t dir)            { control_change(0, dir); }
@@ -824,11 +846,11 @@ static void ticker_change(int32_t dir)
 }
 
 static const Row k_controlRows[] = {
-    { "PLAYER 1",                 p1_show,         p1_change,     kLabelPlayer1 },
+    { "PLAYER 1",                 p1_show,         p1_change,     kLabelPlayer1, p1_name },
     { "P1 SELECT JOYPAD",         select_show,     p1_select,     kLabelPlayer1 },
     { "P1 CONTROLLER SETUP",      p1_setup_show,   p1_setup,      kLabelPlayer1 },
     { "P1 CALL BENCH",            bench1_show,     bench1_change, kLabelPlayer1, .help = "WHICH PRESS CALLS THE BENCH IN A MATCH" },
-    { "PLAYER 2",                 p2_show,         p2_change,     kLabelPlayer2 },
+    { "PLAYER 2",                 p2_show,         p2_change,     kLabelPlayer2, p2_name },
     { "P2 SELECT JOYPAD",         select_show,     p2_select,     kLabelPlayer2 },
     { "P2 CONTROLLER SETUP",      p2_setup_show,   p2_setup,      kLabelPlayer2 },
     { "P2 CALL BENCH",            bench2_show,     bench2_change, kLabelPlayer2, .help = "WHICH PRESS CALLS THE BENCH IN A MATCH" },
@@ -1973,8 +1995,6 @@ enum {                                      /* joypadConfigMenu.json's entries *
     Jpc_stickAxesLabel, Jpc_stickAxes,      /* OpenSWOS's: STICK (GitHub issue 28) */
     Jpc_kNumEntries
 };
-/* joypadConfig.mnu's exports: the cut-off box. */
-enum { kBoxX1 = 160, kBoxY1 = 60, kBoxX2 = 280, kBoxY2 = 166 };
 /* InputSDL_PadCut's k: x+, x-, y+, y- */
 enum { CUT_XP, CUT_XN, CUT_YP, CUT_YN };
 
@@ -2061,6 +2081,12 @@ static void fill(int x1, int y1, int x2, int y2, int colour)
 
 static void jpc_box(void)
 {
+    /* Between its four cut-off fields, where the menu has them now (a wide screen or a centred
+     * menu moves the entries: joypadConfig.mnu's own 160,60 - 280,166 are the plain screen's). */
+    const MenuEntry *eL = entry_at(Jpc_xNegPercentage), *eR = entry_at(Jpc_xPosPercentage);
+    const MenuEntry *eT = entry_at(Jpc_yNegPercentage), *eB = entry_at(Jpc_yPosPercentage);
+    const int kBoxX1 = (int)eL->x + (int)eL->dwWidth + 1, kBoxX2 = (int)eR->x - 2;
+    const int kBoxY1 = (int)eT->y + (int)eT->dwHeight + 1, kBoxY2 = (int)eB->y - 2;
     const int cx = kBoxX1 + (kBoxX2 - kBoxX1 + 1) / 2, cy = kBoxY1 + (kBoxY2 - kBoxY1 + 1) / 2;
     const int up = s_jpcDirs[0], down = s_jpcDirs[1], left = s_jpcDirs[2], right = s_jpcDirs[3];
     const int any = up || down || left || right;

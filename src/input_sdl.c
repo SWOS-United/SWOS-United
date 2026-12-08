@@ -542,7 +542,7 @@ int InputSDL_PlayerUsesPad(int player)
  *   auto_detect_pads  AUTO-DETECT JOYPADS: a pad plugged in later is given to a free AUTO
  *                     player (on, as before); off, it waits until SELECT JOYPAD picks it
  *   pad_config        <guid>:<fire>:<bench>:<x+>:<x->:<y+>:<y->[:<stick>];...  -- a button
- *                     number, -1 the default (a mapped pad: A or B / X; a plain joystick: button
+ *                     number, -1 the default (a mapped pad: A / B; a plain joystick: button
  *                     0 / button 1, as SWOS 2020), a cut-off in percent of the stick's travel,
  *                     0 = stick_deadzone; and OpenSWOS's own STICK, written only when set (an
  *                     older build reads the rest and skips it): PAD_STICK_* bits, for a pad whose
@@ -908,11 +908,17 @@ static int dev_button(int d, int b)
 /* The configured button, -1 the default, and -1 too for a shoulder while they are off.
  * A plain joystick (no SDL mapping) set to nothing has SWOS 2020's: FIRE its first button (0),
  * BENCH its second (1) when it has one -- so CALL BENCH's button works without CONTROLLER SETUP.
- * (A mapped pad's defaults are its names: A or B fire, X the bench.) */
+ * A mapped pad set to nothing: FIRE is A, BENCH is B; with one of them made the other's, the
+ * next free of A, B, X. */
 static int cfg_button(int d, const PadConfig *c, int bench)
 {
     int b = c ? (bench ? c->bench : c->fire) : -1;
-    if (b < 0 && d >= 0 && d < INPUTSDL_MAX_DEVICES && !s_dev_gc[d] && s_dev_raw[d]) {
+    if (b < 0 && d >= 0 && d < INPUTSDL_MAX_DEVICES && s_dev_gc[d]) {
+        const int other = c ? (bench ? c->fire : c->bench) : -1;
+        b = bench ? SDL_CONTROLLER_BUTTON_B : SDL_CONTROLLER_BUTTON_A;
+        if (b == other)
+            b = bench ? SDL_CONTROLLER_BUTTON_X : SDL_CONTROLLER_BUTTON_B;
+    } else if (b < 0 && d >= 0 && d < INPUTSDL_MAX_DEVICES && s_dev_raw[d]) {
         const int other = c ? (bench ? c->fire : c->bench) : -1;   /* (a button set as the other is not this one) */
         b = bench ? (dev_button_count(d) >= 2 ? 1 : -1) : 0;
         if (b == other)
@@ -1002,9 +1008,11 @@ int InputSDL_PadButton(int d, int bench)
 void InputSDL_PadButtonName(int d, int bench, int b, char *out, int cap)
 {
     const char *n;
+    if (b < 0 && InputSDL_DeviceOpen(d) && s_dev_gc[d])
+        b = cfg_button(d, dev_cfg(d), bench);   /* (a mapped pad's default has a name: A, B) */
     if (b < 0) {
         if (InputSDL_DeviceOpen(d) && s_dev_gc[d])
-            snprintf(out, (size_t)cap, "%s", bench ? "X" : "A OR B");
+            snprintf(out, (size_t)cap, "%s", "NONE");
         else
             snprintf(out, (size_t)cap, "%s", bench ? "NONE" : "ANY");
         return;
@@ -1120,7 +1128,7 @@ void InputSDL_PadPressBegin(void)
     }
 }
 
-/* Button `b` of pad `d` down now (-1: what reads as its fire -- a mapped pad's A or B, a plain
+/* Button `b` of pad `d` down now (-1: what reads as its fire -- a mapped pad's A, a plain
  * joystick's configured FIRE, its first button by default). */
 int InputSDL_PadButtonDown(int d, int b)
 {
@@ -1129,8 +1137,6 @@ int InputSDL_PadButtonDown(int d, int b)
         return 0;
     if (b >= 0)
         return dev_button(d, b);
-    if (s_dev_gc[d] && dev_cfg(d) == NULL)
-        return dev_button(d, SDL_CONTROLLER_BUTTON_A) || dev_button(d, SDL_CONTROLLER_BUTTON_B);
     b = cfg_button(d, dev_cfg(d), 0);
     return b >= 0 ? dev_button(d, b) : (dev_button(d, SDL_CONTROLLER_BUTTON_A) || dev_button(d, SDL_CONTROLLER_BUTTON_B));
 }
@@ -1377,7 +1383,7 @@ static int pad_open_into_first_empty(int joystick_index)
                         size_t k;
                         announced = 1;
                         fprintf(stderr, "[input] pad: %s\n", nm ? nm : "controller");
-                        fprintf(stderr, "[input]   A / B          -> fire (B also skips)\n");
+                        fprintf(stderr, "[input]   A              -> fire; B the bench (and skip)\n");
                         for (k = 0; k < sizeof k_padKeys / sizeof k_padKeys[0]; k++)
                             fprintf(stderr, "[input]   %-14s -> %s\n",
                                     SDL_GameControllerGetStringForButton(
@@ -2200,13 +2206,13 @@ void InputSDL_ReleaseAll(void)
     _ciaa_pra |= (uint8_t)((1u << 7) | (1u << 6));     /* active low: both fire buttons up */
 }
 
-/* The DOS SECOND FIRE BUTTON (pad X), which opens the substitutes menu of the team this
+/* The DOS SECOND FIRE BUTTON (pad B), which opens the substitutes menu of the team this
  * player controls -- swos.asm routes it through TeamGeneralInfo.secondaryFire and
  * BenchCheckControls enters the menu on it. The AMIGA HAS NO SECOND BUTTON, so every
  * caller checks _gDosGameplay first and the Amiga input path is byte-for-byte unchanged.
  *
- * X, not B: A and B are both already fire (B is also the skip button), and a button that
- * shoots and opens the bench at once is not a second button. A keyboard player keeps the
+ * B by default, where the DOS game's pads have it: A alone is fire (cfg_button), so no button
+ * shoots and opens the bench at once. A keyboard player keeps the
  * 'W' scancode, which is the port's bench key in both modes. */
 static int pad_secondary(int slot, int player)
 {
