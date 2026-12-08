@@ -697,6 +697,15 @@ static int32_t s_legacyBoard;
 int32_t Mods_LegacyScoreboard(void) { return s_legacyBoard; }
 
 static char s_season[MODS_ID_MAX];       /* Mods_SetSeason's: a folder in MODS_SEASONS_DIR */
+/* A canonical mod of that slug, beside the game (Mods_Init's list). */
+static int canon_has(const char *id)
+{
+    for (int32_t c = 0; c < s_canonCount; c++)
+        if (strcmp(s_canon[c].id, id) == 0)
+            return 1;
+    return 0;
+}
+
 void Mods_SetSeason(const char *slug) { snprintf(s_season, sizeof s_season, "%s", slug ? slug : ""); }
 
 void Mods_Init(const char *enabled, const char *disabled)
@@ -794,7 +803,10 @@ void Mods_Init(const char *enabled, const char *disabled)
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);
         if (!root_is_canonical() && stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
             load_one(id, dir, 0);
-            continue;
+            /* (refused as a copy of a canonical mod -- a DLC that now comes with the game, still in
+             * the player's folder from its download: the game's own, below) */
+            if (known(id) || !canon_has(id))
+                continue;
         }
         int32_t c;
         for (c = 0; c < s_canonCount && strcmp(s_canon[c].id, id) != 0; c++)

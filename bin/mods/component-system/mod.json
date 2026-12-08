@@ -1,0 +1,141 @@
+{
+ "uuid": "fe5466a0-895b-432d-865d-3bd7a67e0b25",
+ "id": "component-system",
+ "name": "Component System",
+ "version": "2.0",
+ "author": "Redhair",
+ "about": "Original pitches only: MATCH GRAPHICS OCS/ECS and PC/AGA, not 2020/DLC",
+ "targets": [
+  "sdl"
+ ],
+ "changes": "cosmetic",
+ "default": false,
+ "settings": [
+  {
+   "key": "orange_nets",
+   "label": "Orange goal nets",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "coaching_zones",
+   "label": "Coaching zones",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "training_pitch",
+   "label": "Training grounds",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "training_benches",
+   "label": "Training benches",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on"
+  },
+  {
+   "key": "training_sounds",
+   "label": "Training ambience volume",
+   "choices": [
+    "off",
+    "10%",
+    "20%",
+    "30%",
+    "40%",
+    "50%",
+    "60%",
+    "70%",
+    "80%",
+    "90%",
+    "100%"
+   ],
+   "default": "50%"
+  }
+ ],
+ "pitch_decals": [
+  {
+   "setting": "training_pitch",
+   "pitches": [
+    6
+   ],
+   "image": "training_elements.png"
+  },
+  {
+   "setting": "training_benches",
+   "pitches": [
+    6
+   ],
+   "modes": [
+    "match"
+   ],
+   "image": "benches_match.png"
+  },
+  {
+   "setting": "training_benches",
+   "pitches": [
+    6
+   ],
+   "modes": [
+    "training"
+   ],
+   "image": "bench_training.png"
+  },
+  {
+   "setting": "orange_nets",
+   "pitches": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "image": "goal_nets.png"
+  },
+  {
+   "setting": "orange_nets",
+   "sprite": "goal_top",
+   "image": "net_top.png"
+  },
+  {
+   "setting": "orange_nets",
+   "sprite": "goal_bottom",
+   "image": "net_bottom.png"
+  },
+  {
+   "setting": "coaching_zones",
+   "pitches": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "image": "coaching_zones.png"
+  }
+ ],
+ "pitch_sounds": [
+  {
+   "setting": "training_sounds",
+   "pitches": [
+    6
+   ],
+   "sound": "training_ambience.mp3",
+   "volume": 50
+  }
+ ]
+}
