@@ -518,6 +518,7 @@ static void mods_start(const PlatformInitOptions *o)
     Mods_SetRig(s_rigRun);      /* (a rig proves the original: the gameplay mods stay off) */
     /* The arcade cabinet plays by the arcade mod's rules (src/mod_arcade.c): it is on for the
      * run whatever the lists say -- never written to SWOS.ini. */
+    Mods_SetCabinet(o->arcade && !s_rigRun);
     if (o->arcade && !s_rigRun) {
         snprintf(withArcade, sizeof withArcade, "arcade%s%s", list && list[0] ? ", " : "", list ? list : "");
         list = withArcade;

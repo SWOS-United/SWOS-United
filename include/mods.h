@@ -57,6 +57,7 @@ void        Mods_SetOnlinePlay(int32_t on);
 /* Before Mods_Init: a rig runs (main.c), so the default-on canonical mods that are not cosmetic
  * stay off (a mod the run names is still on). SDL. */
 void        Mods_SetRig(int32_t on);
+void        Mods_SetCabinet(int32_t on);   /* the arcade cabinet's run: PROJECT_UNLISTED_MODS may be on */
 int32_t     Mods_IsRig(void);              /* (a rig runs: --replay-test, --srp-resim, --career-golden) */
 
 int32_t     Mods_Count(void);

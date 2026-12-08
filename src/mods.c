@@ -261,6 +261,16 @@ static int slug_listed(const char *list, const char *slug)
 /* A canonical mod PROJECT_HIDDEN_MODS names: not in this game -- never listed, never on. */
 static int32_t slug_hidden(const char *slug) { return slug_listed(PROJECT_HIDDEN_MODS, slug); }
 
+#ifndef PROJECT_UNLISTED_MODS
+#define PROJECT_UNLISTED_MODS ""        /* (a fork's: include/project_identity.h) */
+#endif
+/* A canonical mod PROJECT_UNLISTED_MODS names: in the game, but the game's own to turn on -- never
+ * listed, and [mods] enabled does not turn it on. The arcade cabinet does (Mods_SetCabinet: main.c
+ * puts its mod first in the list for that run). */
+static int32_t s_cabinet;
+void Mods_SetCabinet(int32_t on) { s_cabinet = on; }
+static int32_t slug_unlisted(const char *slug) { return slug_listed(PROJECT_UNLISTED_MODS, slug); }
+
 /* A canonical mod's default in this game: off when PROJECT_OFF_MODS names it, on when
  * PROJECT_DEFAULT_MODS does, else its manifest's "default". */
 static int fork_default(const char *slug, int manifest)
@@ -672,7 +682,7 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
                 continue;
             if ((pass == 0 && (Mods_SlugIsStatic(e->d_name) || retired_folder(e->d_name, NULL))) ||
-                slug_hidden(e->d_name))
+                slug_hidden(e->d_name) || slug_unlisted(e->d_name))
                 continue;                           /* (part of the game, or not in it -- from either
                                                        folder, as Mods_Init loads neither: never listed) */
             snprintf(dir, sizeof dir, "%s/%s", pass == 0 ? MODS_CANONICAL_DIR : s_root, e->d_name);
@@ -798,6 +808,10 @@ void Mods_Init(const char *enabled, const char *disabled)
             continue;
         if (slug_hidden(id)) {
             fprintf(stderr, "[mods] %s: left out -- not in this game (PROJECT_HIDDEN_MODS)\n", id);
+            continue;
+        }
+        if (slug_unlisted(id) && !s_cabinet) {
+            fprintf(stderr, "[mods] %s: left out -- the game's own to turn on (PROJECT_UNLISTED_MODS)\n", id);
             continue;
         }
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);

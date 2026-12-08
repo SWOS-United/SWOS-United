@@ -204,6 +204,12 @@
 /* (2026-12-08, for 0.9: autoplay, hair and the retro palettes are not in the game either.) */
 #define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection, autoplay, hair, paletteq"
 
+/* UNLISTED MODS: canonical mods that come with the game but are the game's own to turn on --
+ * never on the MODS screen, and not turned on by SWOS.ini's [mods] enabled. Slugs. OpenSWOS: none. */
+/* SWOS United (2026-12-08, for 0.9): the arcade mod -- only the arcade cabinet ([arcade] enabled)
+ * plays by it; an ordinary friendly has no arcade rules. */
+#define PROJECT_UNLISTED_MODS   "arcade"
+
 /* The menu shading mod's (dosmenus) look at start-up: 0 the PC's shading, 1 the Amiga's flat
  * menus (F5 switches it while the game runs). Both OpenSWOS and SWOS United: 1 (the owner, 2026-11-09). */
 #define PROJECT_MENU_LOOK_AMIGA 1

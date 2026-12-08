@@ -1859,13 +1859,11 @@ static const Row k_rulesRows[] = {
 static const Page k_rulesPage = { "RULES OPTIONS", k_rulesRows, (int32_t)(sizeof k_rulesRows / sizeof k_rulesRows[0]) };
 _Static_assert(sizeof k_rulesRows / sizeof k_rulesRows[0] <= kRows, "a settings page holds kRows rows at most");
 
-/* Two settings of mods that are part of the game (static: never on the MODS screen, so their
- * settings are here, as display2020's and menus2020's are on APPEARANCE): the practice mod's
- * radar in TEAM TRAINING, and whether the discord2020 mod posts the player's online matches. */
+/* A setting of a mod that is part of the game (static: never on the MODS screen, so its setting
+ * is here, as display2020's and menus2020's are on APPEARANCE): the practice mod's radar in TEAM
+ * TRAINING. (The discord2020 mod's "post" has no row: it posts, always -- the owner, 2026-12-08.) */
 static void radar_show(char *o, int32_t c)  { mod_setting_show("practice", "radar", "on", o, c); }
 static void radar_change(int32_t d)         { mod_setting_change("practice", "radar", "on", NULL, 0, d); }
-static void dpost_show(char *o, int32_t c)  { mod_setting_show("discord2020", "post", "on", o, c); }
-static void dpost_change(int32_t d)         { mod_setting_change("discord2020", "post", "on", NULL, 0, d); }
 
 static const Row k_generalRows[] = {
     { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
@@ -1876,7 +1874,6 @@ static const Row k_generalRows[] = {
     { "MENU CURSOR",             cursor_show,   cursor_change, .help = "THE SELECTED BUTTON'S FRAME: FLASHING OR STEADY" },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
     { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change, .help = "THE NEWS LINE ON THE MAIN MENU" },    /* (2026-11-28) */
     { "TRAINING RADAR",          radar_show,    radar_change, .help = "THE SMALL PITCH MAP IN TEAM TRAINING" },     /* (2026-12-08) */
-    { "DISCORD MATCH POSTS",     dpost_show,    dpost_change, .help = "YOUR ONLINE MATCHES POSTED ON SWOS 2020'S DISCORD" },
     { "SHOW FPS",                fps_show,      fps_change, .help = "THE FRAMES SHOWN A SECOND, TOP RIGHT" },       /* (VIDEO's till 2026-12-07: its page is full) */
 };
 static const Page k_generalPage = { "GENERAL OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
