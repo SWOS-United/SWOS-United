@@ -198,6 +198,21 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
         }
         _numSelectedTeams = 2;
 #ifdef SWOS_SDL_BUILD
+        if (!strcmp(s_mm.slug, "challenges")) {
+            /* a challenge: the player's side coached by whoever is logged in, as SWOS 2020's
+             * setCoachName (the PLAY MATCH screen's PLAYER:) -- the match's copy only */
+            extern const char *United_UserName(void);
+            const char *u = United_UserName();
+            for (int32_t t = 0; t < 2 && u && u[0]; t++) {
+                if (setup->side[t] == MODSIDE_CPU)
+                    continue;
+                int8_t *name = _selectedTeams[t].team.coachName;
+                int32_t n = 0;
+                for (; u[n] && n < (int32_t)sizeof _selectedTeams[t].team.coachName - 1; n++)
+                    name[n] = (int8_t)(u[n] >= 'a' && u[n] <= 'z' ? u[n] - 32 : u[n]);
+                name[n] = 0;
+            }
+        }
         if (getenv("SWOS_MOD_MATCH_TEAMS")) {   /* (the test: would the online rule take them?) */
             extern int32_t CustomTeam_Allowed(const TeamFileEx *team);
             for (int32_t t = 0; t < 2; t++)
@@ -863,6 +878,13 @@ void ModMatch_PlayersEntered(void)
 /* ESC ends the match being played (game_loop.c): a mod's match says so in its result. */
 void ModMatch_Escaped(void) { if (s_mm.active) s_mm.escaped = 1; }
 void ModMatch_SetEscChoice(int32_t choice) { if (s_mm.active) s_mm.escChoice = (uint8_t)choice; }
+
+/* A challenge's shoot-out has begun (_penaltiesState 1 is only "a shoot-out if it is drawn";
+ * StartPenalties and the end of extra time make it -1). */
+int32_t ModMatch_ChallengeShootout(void)
+{
+    return s_mm.active && !strcmp(s_mm.slug, "challenges") && _penaltiesState == (int16_t)-1;
+}
 
 /* A challenge's match (the challenges mod's) is being set up or played. */
 int32_t ModMatch_IsChallenge(void) { return s_mm.active && !strcmp(s_mm.slug, "challenges"); }

@@ -9,16 +9,5 @@
   "sdl"
  ],
  "changes": "cosmetic",
- "default": true,
- "settings": [
-  {
-   "key": "post",
-   "label": "Post my online matches",
-   "choices": [
-    "on",
-    "off"
-   ],
-   "default": "on"
-  }
- ]
+ "default": true
 }

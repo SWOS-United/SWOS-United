@@ -77,6 +77,7 @@ typedef struct {
     char     url[384];
     char     form[384];
     uint32_t legId;                     /* (JOB_RANKING: the ranking's id) */
+    int32_t  tries;                     /* how often it has been sent without an answer to go by */
 } Job;
 
 static Job     s_jobs[MAX_JOBS];
@@ -93,6 +94,61 @@ static void job_add(JobKind kind, const char *url, const char *form, uint32_t le
     snprintf(j->url, sizeof j->url, "%s", url);
     snprintf(j->form, sizeof j->form, "%s", form ? form : "");
     j->legId = legId;
+    j->tries = 0;
+}
+
+/* ---- sent again ----
+ * A result, or the match it is for, that the site gave no answer to go by (no connection, a
+ * server error, too many requests, a reply that is not the site's) is sent again: after 5, 10,
+ * 20, 40 and 60 seconds, then given up. What it sends again is safe to repeat (the site's API:
+ * a second report replaces the player's first, create gives the open session back, a leg added
+ * twice and never played is dropped when the session closes). Until it is answered -- or given
+ * up -- no new match starts (result_pending). */
+enum { MAX_TRIES = 5 };
+typedef struct { Job job; uint32_t due; } Later;
+static Later    s_later[MAX_JOBS];
+static int32_t  s_laterCount;
+static int32_t  s_retryTold, s_gateTold;
+
+static int32_t retry_later(const Job *j, int32_t status)
+{
+    static const uint32_t kWait[MAX_TRIES] = { 5000, 10000, 20000, 40000, 60000 };
+    Later *l;
+    if (j->tries >= MAX_TRIES || s_laterCount == MAX_JOBS)
+        return 0;
+    l = &s_later[s_laterCount++];
+    l->job = *j;
+    l->due = SDL_GetTicks() + (status == 429 ? 60000 : kWait[j->tries]);    /* (429: the site's five-minute count) */
+    l->job.tries++;
+    fprintf(stderr, "[united] job %d (leg %u) not answered (%d): again in %u s, try %d of %d\n", (int)j->kind,
+            (unsigned)j->legId, (int)status, (unsigned)((l->due - SDL_GetTicks()) / 1000), (int)l->job.tries, MAX_TRIES);
+    if (!s_retryTold) {
+        s_retryTold = 1;
+        NetplayLobby_ChatNotice("MATCH SCORE NOT CONFIRMED YET: SENDING IT AGAIN");
+    }
+    return 1;
+}
+
+/* No answer to go by: nothing came, the server failed, or it asks to wait. (A reply of status
+ * 200 that is not the site's -- a page -- is told by its caller, which reads it.) */
+static int32_t no_answer(const HttpsReply *r)
+{
+    /* (<= 0: https_client.h's HTTPS_E..., no connection or no reply understood) */
+    return r->status <= 0 || r->status >= 500 || r->status == 429 || r->status == 408;
+}
+
+/* The jobs whose time has come, back into the queue (now == 0: all of them, the lobby is closing). */
+static void later_due(uint32_t now)
+{
+    int32_t i = 0;
+    while (i < s_laterCount) {
+        if ((now && (int32_t)(now - s_later[i].due) < 0) || s_jobCount == MAX_JOBS) {
+            i++;
+            continue;
+        }
+        s_jobs[s_jobCount++] = s_later[i].job;
+        s_later[i] = s_later[--s_laterCount];
+    }
 }
 
 /* ---- what the site said ---- */
@@ -121,6 +177,7 @@ static int32_t  s_rulesNext;            /* (s_haveRules after a leg: the chat sa
 static int32_t  done(uint32_t legId);
 static AccountResult s_guestResult;     /* joiner: a ranked result waiting for the host's leg id */
 static int32_t  s_guestWaiting;
+static uint32_t s_guestSince;           /* ... since when (Account_ResultPending waits three minutes for the host's leg) */
 static uint32_t s_guestLegBefore;
 static AccountResult s_hostResult;      /* host: its own ranked result, waiting for the leg */
 static int32_t  s_hostPending;
@@ -382,6 +439,9 @@ static void job_done(const Job *j, const HttpsReply *r)
         } else {
             char status[40];
             United_JsonText(all, "$.status", status, sizeof status);
+            /* (no answer to go by: asked again, the host's result kept for the leg) */
+            if ((no_answer(r) || (r->status == 200 && !status[0])) && retry_later(j, (int32_t)r->status))
+                break;
             s_hostPending = 0;
             NetplayLobby_ChatNotice("THE SITE DID NOT CREATE THE RANKED MATCH");
             fprintf(stderr, "[united] ranked match not created (%d %s)\n", (int)r->status, status);
@@ -392,15 +452,36 @@ static void job_done(const Job *j, const HttpsReply *r)
         UnitedJson all = { r->body, (int32_t)r->length };
         char status[40];
         United_JsonText(all, "$.status", status, sizeof status);
-        if (strcmp(status, "applied") == 0 || strcmp(status, "waiting") == 0 || strcmp(status, "not_found") == 0) {
+        /* already_recorded: the leg has its result already (a report sent again after its answer
+         * was lost) -- with it "same_result", whether that result is the one reported here.
+         * not_found: the leg is not there, dropped or deleted when its session closed. */
+        if (strcmp(status, "applied") == 0 || strcmp(status, "waiting") == 0 ||
+            strcmp(status, "already_recorded") == 0) {
+            UnitedJson same;
+            const int32_t recorded = strcmp(status, "already_recorded") == 0;
+            const int32_t differs = recorded && United_JsonFind(all, "$.same_result", &same) && same.p &&
+                                    strncmp(same.p, "true", 4) != 0;
+            /* (recorded: this report may be the one that applied it, its answer lost -- so this
+             * player closes the session too; closing twice is harmless) */
             s_lastApplied = status[0] == 'a';
-            NetplayLobby_ChatNotice(status[0] == 'w' ? "MATCH SCORE SENT, WAITING FOR THE OTHER PLAYER"
-                                                     : "MATCH SCORE CONFIRMED");
+            s_retryTold = 0;
+            NetplayLobby_ChatNotice(status[0] == 'w' ? "MATCH SCORE SENT, WAITING FOR THE OTHER PLAYER" :
+                                    differs ? "THE SITE HAS ANOTHER SCORE FOR THIS MATCH" :
+                                    recorded ? "MATCH SCORE ALREADY RECORDED" : "MATCH SCORE CONFIRMED");
+            if (differs)
+                fprintf(stderr, "[united] leg %u is recorded with another score than reported here\n", (unsigned)j->legId);
             if (s_doneCount < (int32_t)(sizeof s_done / sizeof s_done[0]))
                 s_done[s_doneCount++] = j->legId;
+        } else if ((no_answer(r) || (r->status == 200 && !status[0])) && retry_later(j, (int32_t)r->status)) {
+            /* (sent again: retry_later said so) */
         } else {
-            NetplayLobby_ChatNotice(strcmp(status, "conflict") == 0 ? "THE TWO SCORES DIFFER: NOT CONFIRMED"
-                                                                    : "MATCH SCORE NOT CONFIRMED");
+            s_retryTold = 0;
+            NetplayLobby_ChatNotice(strcmp(status, "conflict") == 0 ? "THE TWO SCORES DIFFER: NOT CONFIRMED" :
+                                    strcmp(status, "community_banned") == 0 ? "YOU ARE BANNED: MATCH SCORE NOT TAKEN" :
+                                    strcmp(status, "invalid_api_key") == 0 ? "LOG IN AGAIN: MATCH SCORE NOT TAKEN" :
+                                    strcmp(status, "not_found") == 0 ? "THE SITE HAS NO SUCH MATCH: SCORE NOT TAKEN" :
+                                    !status[0] ? "MATCH SCORE NOT CONFIRMED: THE SITE DOES NOT ANSWER"
+                                               : "MATCH SCORE NOT CONFIRMED");
             fprintf(stderr, "[united] result for leg %u not taken (%d %s)\n", (unsigned)j->legId, (int)r->status,
                     status);
         }
@@ -457,10 +538,15 @@ static void job_done(const Job *j, const HttpsReply *r)
         char msg[64];
         if (ok && United_XmlText(r->body, r->body + r->length, "message", msg, sizeof msg) &&
             SDL_strcasecmp(msg, "Saved") == 0) {
+            s_retryTold = 0;
             NetplayLobby_ChatNotice("MATCH SCORE CONFIRMED");
             if (s_doneCount < (int32_t)(sizeof s_done / sizeof s_done[0]))
                 s_done[s_doneCount++] = j->legId;
+        } else if ((no_answer(r) || (ok && !United_XmlText(r->body, r->body + r->length, "message", msg, sizeof msg))) &&
+                   retry_later(j, (int32_t)r->status)) {
+            /* (sent again: no answer, or a reply that is not the site's scorecard) */
         } else {
+            s_retryTold = 0;
             NetplayLobby_ChatNotice("MATCH SCORE NOT CONFIRMED");
             fprintf(stderr, "[united] result for leg %u not taken (%d): %.120s\n", (unsigned)j->legId,
                     (int)r->status, r->body ? r->body : "");
@@ -481,6 +567,7 @@ static void jobs_pump(void)
         job_done(&s_current, &r);
         Https_Free(&r);
     }
+    later_due(SDL_GetTicks() | 1);
     if (!s_jobCount)
         return;
     s_current = s_jobs[0];
@@ -507,6 +594,16 @@ static void jobs_pump(void)
         r.status = 200;
         r.body = reply;
         r.length = (uint32_t)strlen(reply);
+        {   /* SWOS_UNITED_DRY_FAIL=<n>: the first n requests get no answer (a test of sending again) */
+            static int32_t failed;
+            const char *n = getenv("SWOS_UNITED_DRY_FAIL");
+            if (n && failed < atoi(n)) {
+                failed++;
+                r.status = 0;
+                r.body = NULL;
+                r.length = 0;
+            }
+        }
         memmove(&s_jobs[0], &s_jobs[1], (size_t)(s_jobCount - 1) * sizeof s_jobs[0]);
         s_jobCount--;
         job_done(&s_current, &r);
@@ -898,18 +995,36 @@ void Account_LobbyPeer(const char *name)
 void Account_LobbyClosed(void)
 {
     const uint32_t session = s_sessionId ? s_sessionId : NetplayLobby_Rules()->matchId;
+    int32_t closes;
     uint32_t waited = 0;
-    if (United_NewSite() && session && s_lastApplied && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED) {
-        char key[96], form[200];
-        json_escape(United_ApiKey(), key, sizeof key);
-        snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"match_id\":%u}", key, (unsigned)session);
-        job_add(JOB_N_CLOSE, United_NewApiUrl("swos-matches/close", NULL), form, 0);
-    }
+    /* The results first, the close after them: closing deletes each leg of the session that has
+     * no report yet, so a close that overtook a report would lose that match. What waited to be
+     * sent again goes once more, now; a report still unanswered after that leaves the session
+     * open (the site closes nothing on its own that has a result to come). */
+    later_due(0);
     while ((s_jobCount || s_running) && waited < 8000) {
         jobs_pump();
         SDL_Delay(10);
         waited += 10;
     }
+    /* (asked after the results went: the report sent just now may be the one that applied its leg) */
+    closes = United_NewSite() && session && s_lastApplied && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED;
+    if (closes && !s_laterCount && !s_jobCount && !s_running) {
+        char key[96], form[200];
+        json_escape(United_ApiKey(), key, sizeof key);
+        snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"match_id\":%u}", key, (unsigned)session);
+        job_add(JOB_N_CLOSE, United_NewApiUrl("swos-matches/close", NULL), form, 0);
+        while ((s_jobCount || s_running) && waited < 8000) {
+            jobs_pump();
+            SDL_Delay(10);
+            waited += 10;
+        }
+    } else if (closes)
+        fprintf(stderr, "[united] session %u not closed: a result is still unanswered\n", (unsigned)session);
+    if (s_laterCount || s_jobCount)
+        fprintf(stderr, "[united] the lobby is left with %d request(s) unanswered\n", (int)(s_laterCount + s_jobCount));
+    s_laterCount = 0;
+    s_retryTold = s_gateTold = 0;
     s_sessionId = 0;
     s_lastApplied = 0;
 }
@@ -971,10 +1086,43 @@ void Account_LobbyPoll(void)
     }
 }
 
-/* START waits for the SRN check of a ranked match, and for SELECT MATCH of a league one. */
+/* The last match's result is not confirmed yet: its match is being made on the site, its report
+ * is on its way or being sent again, or the joiner still waits for the leg from the host (three
+ * minutes at most: the host may have given up). No new match until then -- the host's START
+ * (Account_LobbyCanStart) and each player's ready (online_menus.c become_ready). */
+static int32_t is_result_job(JobKind k)
+{
+    return k == JOB_CREATE || k == JOB_N_CREATE || k == JOB_N_ADDLEG || k == JOB_SUBMIT || k == JOB_N_REPORT;
+}
+int32_t Account_ResultPending(void)
+{
+    int32_t i;
+    if (s_hostPending || (s_guestWaiting && SDL_GetTicks() - s_guestSince < 180000))
+        return 1;
+    if (s_running && is_result_job(s_current.kind))
+        return 1;
+    for (i = 0; i < s_jobCount; i++)
+        if (is_result_job(s_jobs[i].kind))
+            return 1;
+    for (i = 0; i < s_laterCount; i++)
+        if (is_result_job(s_later[i].job.kind))
+            return 1;
+    return 0;
+}
+
+/* START waits for the last match's result to be confirmed, for the SRN check of a ranked match,
+ * and for SELECT MATCH of a league one. */
 int32_t Account_LobbyCanStart(void)
 {
     const LobbyRules *rules = NetplayLobby_Rules();
+    if (Account_ResultPending()) {
+        if (!s_gateTold && s_host && NetplayLobby_State() == LOBBY_OPEN) {
+            s_gateTold = 1;
+            NetplayLobby_ChatNotice("NO NEW MATCH UNTIL THE LAST SCORE IS CONFIRMED");
+        }
+        return 0;
+    }
+    s_gateTold = 0;
     if (rules->mode == LOBBY_MODE_RANKED)
         return s_srnTold;
     if (rules->mode == LOBBY_MODE_LEAGUE) {
@@ -1039,6 +1187,9 @@ static int32_t done(uint32_t legId)
             return 1;
     for (i = 0; i < s_jobCount; i++)
         if ((s_jobs[i].kind == JOB_SUBMIT || s_jobs[i].kind == JOB_N_REPORT) && s_jobs[i].legId == legId)
+            return 1;
+    for (i = 0; i < s_laterCount; i++)      /* (being sent again) */
+        if ((s_later[i].job.kind == JOB_SUBMIT || s_later[i].job.kind == JOB_N_REPORT) && s_later[i].job.legId == legId)
             return 1;
     return s_running && (s_current.kind == JOB_SUBMIT || s_current.kind == JOB_N_REPORT) && s_current.legId == legId;
 }
@@ -1211,6 +1362,7 @@ void Account_MatchPlayed(const AccountResult *r)
     }
     s_guestResult = *r;
     s_guestWaiting = 1;
+    s_guestSince = SDL_GetTicks();
     s_guestLegBefore = NetplayLobby_Rules()->legId;
 }
 
@@ -1523,6 +1675,7 @@ int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, in
 { (void)name; (void)country; (void)cap; (void)srn; return 0; }
 int32_t     Account_CupLocked(void)             { return 0; }
 int32_t     Account_LobbyCanStart(void)         { return 1; }
+int32_t     Account_ResultPending(void)         { return 0; }
 const char *Account_MatchText(void)             { return 0; }
 const char *Account_MatchTournament(void)       { return 0; }
 void        Account_ShowPlayer(const char *name) { (void)name; }

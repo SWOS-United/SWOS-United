@@ -203,6 +203,8 @@ static void worn(const TeamGame *game, const TeamFile *kits, KitLook *out)
 }
 
 /* Run SWOS's kit rule on the two sides as they stand, and put back what it wrote. */
+extern int32_t ModMatch_IsChallenge(void);
+
 static void refresh(void)
 {
     static TeamGame keepTop, keepBottom;
@@ -233,7 +235,8 @@ static void refresh(void)
                                                 top == kLeft ? mine : s_onlineOtherChosen,
                                                 top == kLeft ? s_onlineOtherChosen : mine);
         KitVariants_SetLobbyRule(-1);
-    } else if (choice_of(&s_menu.team[kLeft]->team) || choice_of(&s_menu.team[kRight]->team)) {
+    } else if (choice_of(&s_menu.team[kLeft]->team) || choice_of(&s_menu.team[kRight]->team) ||
+               ModMatch_IsChallenge()) {    /* (a challenge: first kits, clash or not -- game_init.c) */
         SetInGameTeamsFirstKits(&kit[top], &kit[1 - top]);
         s_menu.alike = _teamKitsSimilarity[0] >= 11;    /* the rule's own measure of "too alike" */
     } else {

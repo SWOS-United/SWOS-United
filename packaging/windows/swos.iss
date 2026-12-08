@@ -110,11 +110,12 @@ SolidCompression=yes
 ; bin\SWOS.exe is PE32+ x86-64. There is no 32-bit Windows build in this tree.
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Admin by default so it lands in Program Files for every account, but the
-; wizard offers a per-user install that needs no elevation -- which matters on a
-; machine the player does not administer. Saves are per-user either way.
-PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=dialog commandline
+; Per user, no elevation (2026-12-08; admin and Program Files before): {autopf} is then the
+; user's own programs folder (%LocalAppData%\Programs). The game updates itself
+; (src/united_update.c, docs/UPDATES.md) and has to be able to write its own folder -- under
+; Program Files it cannot. No choice of "for all users": that copy could never update.
+; Saves and settings are per-user either way.
+PrivilegesRequired=lowest
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -140,7 +141,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 ; Not the game: without the player's data it has nothing to show. Two boxes on the last page:
-;  - the data made with no window (--headless, tools/swosdata/app/main.cpp App::Headless):
+;  - the game set up (--headless, tools/swosdata/app/main.cpp App::Headless). A first
+;    installation -- none of the game's data there yet -- opens the setup's window: the player's
+;    choices (GAME OPTIONS, each preset), then Install. Otherwise the data is made with no window:
 ;    nothing when it is up to date; an update from the sources the last install used when a
 ;    part is out of date (an upgrade); else from the copy of the game found where the window
 ;    looks at its start (GOG, the installed SWOS programs, the CD, Downloads), else on every
@@ -152,7 +155,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 ; The automatic pass also starts the game when there is enough to play (so there is no "Launch
 ; the game" box of Inno's); with the window ticked too, it passes --no-play (HeadlessParams) and the
 ; window follows it.
-Filename: "{app}\{#SetupExeName}"; Parameters: "{code:HeadlessParams}"; Description: "Make the game data automatically from your copy of Sensible World of Soccer"; StatusMsg: "Making the game data from your copy of Sensible World of Soccer..."; Flags: postinstall waituntilterminated runasoriginaluser skipifsilent
+Filename: "{app}\{#SetupExeName}"; Parameters: "{code:HeadlessParams}"; Description: "Set up the game: make its data from your copy of Sensible World of Soccer"; StatusMsg: "Setting up the game from your copy of Sensible World of Soccer..."; Flags: postinstall waituntilterminated runasoriginaluser skipifsilent
 Filename: "{app}\{#SetupExeName}"; Description: "Open {#SetupName}"; Flags: postinstall nowait runasoriginaluser skipifsilent unchecked
 
 [Code]
@@ -227,3 +230,10 @@ Type: filesandordirs; Name: "{app}\mods"
 Type: filesandordirs; Name: "{app}\seasons"
 Type: filesandordirs; Name: "{app}\setup"
 Type: filesandordirs; Name: "{app}\portmaster"
+; The game's own updates (src/united_update.c): its list of files, what an update left half
+; done, the program before an update, and libraries an update added.
+Type: files; Name: "{app}\update.json"
+Type: files; Name: "{app}\update.pending.json"
+Type: filesandordirs; Name: "{app}\update.tmp"
+Type: files; Name: "{app}\*.old"
+Type: files; Name: "{app}\*.dll"

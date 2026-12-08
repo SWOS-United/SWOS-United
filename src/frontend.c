@@ -295,6 +295,13 @@ void FrontEndMainLoop(void)
      * rows under MULTIPLAYER. */
     extern int32_t OnlineMenus_ShowStartMenu(void);
     extern int32_t OnlineMenus_QuitAfterStartMenu(void);
+    /* An update the program before this one downloaded, put in place before anything is shown
+     * (src/united_update.c): the game then starts once more. */
+    {
+        extern int32_t Update_FinishPending(void);
+        if (Update_FinishPending())
+            _quitToDos = 1;
+    }
     /* The game data's or the world's notice (src/assets_check.c), once, before anything:
      * its UPDATE NOW started OpenSWOS Setup, and the game closes for it. */
     {

@@ -174,7 +174,7 @@ static const struct { int32_t entry; const char *image; } k_icons[] = {
 
 static void icons_as_chosen(void)
 {
-    const int32_t on = strcmp(ModApi_Setting(SLUG, "icons", "on"), "off") != 0;
+    const int32_t on = strcmp(ModApi_Setting(SLUG, "icons", "off"), "off") != 0;
     for (size_t i = 0; i < sizeof k_icons / sizeof k_icons[0]; i++) {
         ModApi_SetMenuImage(k_icons[i].entry, on ? k_icons[i].image : NULL);
         ModApi_SetMenuIconWell(k_icons[i].entry, on);
@@ -744,7 +744,7 @@ static void shirt_dump(const char *path)
  * as it is come back to (from OPTIONS -> MODS, where it is chosen). */
 static void logo_as_chosen(void)
 {
-    ModApi_SetMenuImageHD(Main_logo, strcmp(ModApi_Setting(SLUG, "logo", "pixel"), "hd") == 0
+    ModApi_SetMenuImageHD(Main_logo, strcmp(ModApi_Setting(SLUG, "logo", "hd"), "hd") == 0
                                      ? "grafs_united/logo_hd.png" : NULL);
 }
 

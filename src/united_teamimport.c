@@ -9,10 +9,11 @@
  * cannot be verified -- one player that does not match, one skill altered -- is refused, by name.
  *
  * The files are asked for by name, on a thread of their own; what they mean for the slots is decided
- * back on the menu's thread. Teams go to the empty slots. A team already in a slot is left there, so
- * pressing the button again adds nothing. With fewer empty slots than teams the player is asked
- * whether to overwrite: YES puts the rest over the slots that were in use, in order; NO fills the
- * empty slots and leaves the rest out. A slot holding one of the imported teams is never overwritten.
+ * back on the menu's thread. A team already in a slot is left there, so pressing the button again
+ * adds nothing. For the others the player is always asked first, with their number, and told how
+ * many teams of their own would be replaced: a team goes over an older edit of itself (the same name),
+ * else to an empty slot, else over the slots in use, in order. YES imports them all; NO imports nothing. A slot holding one of the SWOS 2020 teams
+ * is never overwritten.
  */
 #include "online_account.h"
 #include "project_identity.h"
@@ -44,6 +45,11 @@ static int32_t    s_state;              /* TEAM_IMPORT_* */
 static int32_t    s_changed;            /* the slots changed: told once */
 static TeamFileEx s_team[TEAM_IMPORT_MAX];
 static int32_t    s_teamCount;
+/* The slots that already hold one of the player's SWOS 2020 teams, as decide() found them. Those
+ * teams are not in s_team (nothing to do for them), so finish() cannot find their slots again by
+ * looking for s_team's: without this, YES put a new team over one imported a moment ago, and the
+ * next press put that one back over it. */
+static int32_t    s_kept[CUSTOM_TEAM_SLOTS];
 /* What there is to say: one pair of lines, or several in turn (a refused team, each by name). */
 enum { MESSAGES = FILES + 1, MESSAGE_MS = 3000 };
 static char       s_msg[MESSAGES][2][64];
@@ -160,33 +166,56 @@ static int32_t in_slot(const TeamFileEx *team, int32_t *kept)
     return found;
 }
 
-static void finish(int32_t overwrite)
+/* Where each team to import goes, to[] (a slot, or -1: no room), and how many teams of the player's
+ * own that puts something over. A slot holding an older edit of the same team -- the same name --
+ * is that team's, before anything else: the import brings the team up to date in its place rather
+ * than standing a second one beside it. Then the empty slots, then the others in use, in order. A
+ * slot that holds one of the SWOS 2020 teams as it is (s_kept) is nobody's. */
+static int32_t plan(int32_t *to)
 {
-    int32_t kept[CUSTOM_TEAM_SLOTS] = { 0 }, used[CUSTOM_TEAM_SLOTS], done = 0, left = 0, t, slot;
-    char line[64];
+    int32_t used[CUSTOM_TEAM_SLOTS], over = 0, t, slot;
+    TeamFileEx have[CUSTOM_TEAM_SLOTS];
 
-    for (t = 0; t < s_teamCount; t++)
-        in_slot(&s_team[t], kept);
-    for (slot = 0; slot < CUSTOM_TEAM_SLOTS; slot++) {
-        TeamFileEx have;
-        used[slot] = CustomTeam_Load(slot, &have);
+    for (slot = 0; slot < CUSTOM_TEAM_SLOTS; slot++)
+        used[slot] = CustomTeam_Load(slot, &have[slot]) ? 1 : 0;
+    for (t = 0; t < s_teamCount; t++) {
+        to[t] = -1;
+        for (slot = 0; slot < CUSTOM_TEAM_SLOTS && to[t] < 0; slot++)
+            if (used[slot] == 1 && !s_kept[slot] &&
+                strncmp((const char *)have[slot].team.teamName, (const char *)s_team[t].team.teamName, 16) == 0) {
+                to[t] = slot;
+                used[slot] = 2;             /* (this import's: not the next team's) */
+                over++;
+            }
     }
     for (t = 0; t < s_teamCount; t++) {
-        int32_t to = -1;
-        for (slot = 0; slot < CUSTOM_TEAM_SLOTS && to < 0; slot++)
-            if (!used[slot])
-                to = slot;
-        for (slot = 0; overwrite && slot < CUSTOM_TEAM_SLOTS && to < 0; slot++)
-            if (used[slot] == 1 && !kept[slot])
-                to = slot;
-        if (to < 0) {
-            left++;
+        if (to[t] >= 0)
             continue;
-        }
-        if (CustomTeam_Save(to, &s_team[t])) {
-            used[to] = 2;               /* (this import's: not overwritten by the next team) */
+        for (slot = 0; slot < CUSTOM_TEAM_SLOTS && to[t] < 0; slot++)
+            if (!used[slot])
+                to[t] = slot;
+        for (slot = 0; slot < CUSTOM_TEAM_SLOTS && to[t] < 0; slot++)
+            if (used[slot] == 1 && !s_kept[slot]) {
+                to[t] = slot;
+                over++;
+            }
+        if (to[t] >= 0)
+            used[to[t]] = 2;
+    }
+    return over;
+}
+
+static void finish(void)
+{
+    int32_t to[TEAM_IMPORT_MAX], done = 0, left = 0, t;
+    char line[64];
+
+    plan(to);
+    for (t = 0; t < s_teamCount; t++) {
+        if (to[t] < 0)
+            left++;
+        else if (CustomTeam_Save(to[t], &s_team[t]))
             done++;
-        }
     }
     s_changed = done > 0;
     snprintf(line, sizeof line, done == 1 ? "1 TEAM IMPORTED." : "%d TEAMS IMPORTED.", (int)done);
@@ -198,9 +227,10 @@ static void finish(int32_t overwrite)
 static void decide(void)
 {
     const int32_t reached = s_job->reached;
-    int32_t kept[CUSTOM_TEAM_SLOTS] = { 0 }, files = 0, i, empty = 0, slot;
+    int32_t files = 0, i;
 
     s_teamCount = s_refusedCount = 0;
+    memset(s_kept, 0, sizeof s_kept);
     for (i = 0; i < FILES; i++) {
         TeamFileEx record;
         CustomTeam custom;
@@ -212,7 +242,7 @@ static void decide(void)
             refuse(&record);
             continue;
         }
-        if (!in_slot(&s_team[s_teamCount], kept))
+        if (!in_slot(&s_team[s_teamCount], s_kept))
             s_teamCount++;
     }
     free(s_job);
@@ -232,22 +262,35 @@ static void decide(void)
         say_refused();
         return;
     }
-    for (slot = 0; slot < CUSTOM_TEAM_SLOTS; slot++) {
-        TeamFileEx have;
-        empty += !CustomTeam_Load(slot, &have);
+    {   /* Always asked, with the number, and what it costs: the teams of the player's own that
+         * the import would be put over. */
+        char ask[64], cost[64] = "";
+        int32_t to[TEAM_IMPORT_MAX];
+        const int32_t over = plan(to);
+        snprintf(ask, sizeof ask, s_teamCount == 1 ? "IMPORT 1 TEAM FROM SWOS 2020?"
+                                                   : "IMPORT %d TEAMS FROM SWOS 2020?", (int)s_teamCount);
+        if (over > 0)
+            snprintf(cost, sizeof cost, over == 1 ? "1 EXISTING TEAM WILL BE REPLACED."
+                                                  : "%d EXISTING TEAMS WILL BE REPLACED.", (int)over);
+        say(ask, cost);
+        fprintf(stderr, "[united] import: %s %s\n", ask, cost);
     }
-    if (s_teamCount <= empty) {
-        finish(0);
-        return;
-    }
-    say("DO YOU WANT TO OVERWRITE", "YOUR EXISTING CUSTOM TEAM(S)?");
     s_state = TEAM_IMPORT_ASKING;
 }
 
 void Account_TeamImportAnswer(int32_t yes)
 {
-    if (s_state == TEAM_IMPORT_ASKING)
-        finish(yes);
+    if (s_state != TEAM_IMPORT_ASKING)
+        return;
+    if (yes) {
+        finish();
+        return;
+    }
+    s_msgCount = 0;                     /* NO: nothing imported; a refused team is still named */
+    say_refused();
+    if (!s_msgCount)
+        say("", "");
+    s_state = TEAM_IMPORT_IDLE;
 }
 
 void Account_TeamImportReset(void)

@@ -6,7 +6,7 @@
  *   a page (openswos/settingsPage)     one of those four screens, as rows of OUR settings
  *                                      (SWOS 2020's controlOptions.mnu, videoOptions.mnu,
  *                                      audioOptions.mnu, gameplayOptions in options.mnu):
- *                                      fire or right changes a value, left changes it back
+ *                                      fire changes a value, a step on (held: on and on); the stick does nothing
  *   CONTROLLER SETUP                   SWOS 2020's joypadConfig.mnu, imported as it is
  *   (openswos/joypadConfigMenu)        (scripts/import_swos2020_menus.py): a pad's name, GUID,
  *                                      buttons, axes, power and raw stick, its FIRE and BENCH
@@ -44,7 +44,9 @@
 #include "team_colors.h"       /* (its self-test) */
 #include "match_setup.h"
 #include "dos_graphics.h"
+#include "text_render.h"       /* GetTextWidth: a value cut to its field */
 
+#include <ctype.h>
 #include <SDL.h>
 #include <stdio.h>
 #include <string.h>
@@ -163,9 +165,22 @@ void MenuLook_SetCursor(int steady)
 typedef struct {
     const char *label;
     void (*show)(char *out, int32_t cap);
-    void (*change)(int32_t dir);            /* +1: fire or right, -1: left */
+    void (*change)(int32_t dir);            /* +1: fire (the only press that changes a row; -1 is not asked for) */
     uint16_t    labelColor;                 /* its label's background, kLabel* (0: the page's grey) */
     int       (*off)(void);                 /* non-zero: greyed out, nothing to choose (NULL: never) */
+    const char *(*offNote)(void);           /* why, shown when it is pressed all the same (NULL: a plain line) */
+    const char *help;                       /* what it is, in the note line while the row is the selected one
+                                             * (NULL: how the page is worked) */
+    uint8_t     wide;                       /* many values (a volume): a - and a + button at the value's ends,
+                                             * a step back and a step on, as the original game's own screens
+                                             * have them; the value between them, shorter */
+    int32_t   (*edge)(void);                /* a wide row's: -1 at its lowest value, 1 at its highest, else 0;
+                                             * 2 with the value chosen by the game (AUTO), nothing to step.
+                                             * It ends there, it does not come round: the - (the +) is greyed
+                                             * and does nothing */
+    void      (*field)(void);               /* a wide row's value itself, fired: AUTO or the player's own
+                                             * (NULL: nothing, the buttons change it) */
+    const char *(*name)(void);              /* its label when it is not always the same (NULL: label) */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -188,12 +203,16 @@ enum {                                      /* settingsPage.json's entries */
     Page_label0,                            /* label<i> = label0 + 2i, value<i> = label0 + 2i + 1 */
     Page_note = Page_label0 + 2 * kRows,
     Page_exit,
-    Page_kNumEntries
+    Page_minus0,                            /* minus<i> = minus0 + 2i, plus<i> = minus0 + 2i + 1 (Row.wide) */
+    Page_kNumEntries = Page_minus0 + 2 * kRows
 };
 
 static const Page *s_page;
 static char s_values[kRows][kValueLen];
 static char s_note[96];
+static const char *tip_text(int32_t row);
+static int32_t plain_value(int32_t i);
+static int32_t row_stop(int32_t i);
 
 static void note(const char *text)
 {
@@ -203,20 +222,81 @@ static void note(const char *text)
 /* A change that takes hold only at the next start -- here, OPTIONS' LANGUAGE (menus.c), a mod
  * turned on or off (mods_menu.c): leaving the screen asks whether to start the game again now
  * (Options_AskRestart), the same question wherever it was made. */
-static int32_t s_restartPending;
+static int32_t s_restartPending;        /* a change that cannot be told from what runs (a mod's setting) */
 void Options_RestartNeeded(void) { s_restartPending = 1; }
+
+/* The settings only a start takes, each by a name: the value the running game started with and
+ * the one set now. Set back to what runs, nothing is left to start again for -- no question then.
+ * `running` counts the first time a name is told (the value before its first change). */
+enum { kRestartKeys = 24 };
+static struct { char key[40], running[48], now[48]; } s_restart[kRestartKeys];
+static int32_t s_restartKeys;
+static char    s_restartAsked[kRestartKeys * 48];   /* what was pending when LATER was the answer */
+
+void Options_RestartFor(const char *key, const char *running, const char *now)
+{
+    int32_t i;
+    running = running ? running : "";
+    now = now ? now : "";
+    for (i = 0; i < s_restartKeys; i++)
+        if (!strcmp(s_restart[i].key, key))
+            break;
+    if (i == s_restartKeys) {
+        if (i == kRestartKeys) {        /* (no room: asked for as before) */
+            s_restartPending = 1;
+            return;
+        }
+        snprintf(s_restart[i].key, sizeof s_restart[i].key, "%s", key);
+        snprintf(s_restart[i].running, sizeof s_restart[i].running, "%s", running);
+        s_restartKeys++;
+    }
+    snprintf(s_restart[i].now, sizeof s_restart[i].now, "%s", now);
+    fprintf(stderr, "[settings] %s: runs with %s, set to %s%s\n", key, s_restart[i].running, s_restart[i].now,
+            strcmp(s_restart[i].running, s_restart[i].now) ? " (the next start's)" : " (as it runs)");
+}
+
+static void restart_for_int(const char *key, int running, int now)
+{
+    char a[16], b[16];
+    snprintf(a, sizeof a, "%d", running);
+    snprintf(b, sizeof b, "%d", now);
+    Options_RestartFor(key, a, b);
+}
+
+/* What waits for a start, as one line ("" nothing). */
+static void restart_waiting(char *out, size_t cap)
+{
+    size_t n = 0;
+    out[0] = '\0';
+    if (s_restartPending)
+        n += (size_t)snprintf(out + n, cap - n, "*;");
+    for (int32_t i = 0; i < s_restartKeys && n < cap; i++)
+        if (strcmp(s_restart[i].running, s_restart[i].now))
+            n += (size_t)snprintf(out + n, cap - n, "%s=%s;", s_restart[i].key, s_restart[i].now);
+}
 
 static void later(void)
 {
-    s_restartPending = 1;
     note("FROM THE NEXT START");
 }
 
-/* A setting only the start reads (SKIP INTRO): the next start's, and no restart asked for --
- * starting again would only show what it is about. */
-static void next_start_only(void)
+/* A value wider than its field (a controller's name): cut to the letters that fit, a full
+ * stop after them -- the field's frame is not written over. */
+static void value_fit(char *v, int32_t room)
 {
-    note("FROM THE NEXT START");
+    extern void *_charTables[];     /* [0]: the small font, the rows' */
+    size_t n = strlen(v);
+    if (room <= 0 || !_charTables[0] || (int32_t)GetTextWidth((uint8_t *)v, (uint8_t *)_charTables[0]) <= room)
+        return;
+    while (n > 1) {
+        n--;
+        while (n > 1 && v[n - 1] == ' ')
+            n--;
+        v[n] = '.';
+        v[n + 1] = 0;
+        if ((int32_t)GetTextWidth((uint8_t *)v, (uint8_t *)_charTables[0]) <= room)
+            return;
+    }
 }
 
 static void page_refresh(void)
@@ -231,11 +311,23 @@ static void page_refresh(void)
         if (i >= s_page->count)
             continue;
         s_page->rows[i].show(s_values[i], kValueLen);
-        label->fg = (uintptr_t)s_page->rows[i].label;
+        value_fit(s_values[i], (int32_t)value->dwWidth - 4);
+        label->fg = (uintptr_t)(s_page->rows[i].name ? s_page->rows[i].name() : s_page->rows[i].label);
         label->bgColor = s_page->rows[i].labelColor ? s_page->rows[i].labelColor : kLabelGrey;
         value->fg = (uintptr_t)s_values[i];
         if (s_page->rows[i].off)        /* (only such rows: SELECT JOYPAD's wait colours its own) */
             value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | (s_page->rows[i].off() ? kValueOff : kValueOn));
+        if (plain_value(i))             /* (not to be fired: greyed) */
+            value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | kValueOff);
+        else if (s_page->rows[i].wide && !s_page->rows[i].off)  /* (the template's again, after such a page) */
+            value->bgColor = (uint16_t)((value->bgColor & 0xFFF0) | kValueOn);
+        if (s_page->rows[i].wide) {     /* (its - and +: the value's colour, greyed at that end) */
+            const int32_t edge = s_page->rows[i].edge ? s_page->rows[i].edge() : 0;
+            const uint16_t grey = (uint16_t)((value->bgColor & 0xFFF0) | kValueOff);
+            const uint16_t on = (uint16_t)((value->bgColor & 0xFFF0) | kValueOn);
+            entry_at(Page_minus0 + 2 * i)->bgColor = edge < 0 || edge == 2 ? grey : on;
+            entry_at(Page_minus0 + 2 * i + 1)->bgColor = edge > 0 ? grey : on;
+        }
     }
     entry_at(Page_note)->fg = (uintptr_t)s_note;
 }
@@ -248,15 +340,30 @@ static void nav(int32_t ordinal, int32_t up, int32_t down)
     e->directionUp = e->directionDown = -1;
 }
 
+static int32_t plain_value(int32_t i)
+{
+    return s_page && i >= 0 && i < s_page->count && s_page->rows[i].wide && !s_page->rows[i].field;
+}
+
+static void nav_side(int32_t ordinal, int32_t left, int32_t right)
+{
+    MenuEntry *e = entry_at(ordinal);
+    e->leftEntry = (int8_t)left;
+    e->rightEntry = (int8_t)right;
+    e->directionLeft = e->directionRight = -1;
+}
+
 /* The rows where settingsPage.json has them, or -- a page with gaps -- each gap kGapLines lower
  * from it on, the note and EXIT right below the last row (all of it inside the 4:3 picture's
  * 200 lines). The file's places are kept from the first time, the entries are changed after. */
 static void page_layout(void)
 {
     enum { kGapLines = 3, kStepLines = 12 };
-    static int32_t s_known, s_row0, s_note, s_exit;
+    static int32_t s_known, s_row0, s_note, s_exit, s_valX, s_valW;
     int32_t i, shift = 0, n = s_page ? s_page->count : 0;
     if (!s_known) {
+        s_valX = entry_at(Page_label0 + 1)->x;
+        s_valW = entry_at(Page_label0 + 1)->dwWidth;
         s_row0 = entry_at(Page_label0)->y;
         s_note = entry_at(Page_note)->y;
         s_exit = entry_at(Page_exit)->y;
@@ -267,6 +374,20 @@ static void page_layout(void)
             shift += kGapLines;
         entry_at(Page_label0 + 2 * i)->y = entry_at(Page_label0 + 2 * i + 1)->y =
             (uint16_t)(s_row0 + i * kStepLines + shift);
+        {   /* a wide row: its - and + shown where the file has them, the value between them (as far
+             * from each as a row is from the next); else the value whole, the buttons hidden */
+            MenuEntry *value = entry_at(Page_label0 + 2 * i + 1);
+            MenuEntry *minus = entry_at(Page_minus0 + 2 * i), *plus = entry_at(Page_minus0 + 2 * i + 1);
+            const int32_t wide = s_page && i < n && s_page->rows[i].wide;
+            const int32_t gap = kStepLines - value->dwHeight;   /* (as far apart as the rows are: a pixel) */
+            minus->y = plus->y = value->y;
+            minus->isInvisible = plus->isInvisible = !wide;
+            value->x = (uint16_t)(wide ? minus->x + minus->dwWidth + gap : s_valX);
+            value->dwWidth = (uint16_t)(wide ? plus->x - gap - value->x : s_valW);
+            /* a value that takes no fire (the - and + change it, no AUTO): greyed as what cannot be
+             * chosen is (page_refresh), and not one the cursor stops at (settingsPage_OnInit) */
+            value->isDisabled = (uint16_t)plain_value(i);
+        }
     }
     if (shift && n > 0) {
         const int32_t below = s_row0 + (n - 1) * kStepLines + shift + entry_at(Page_label0)->dwHeight;
@@ -278,24 +399,68 @@ static void page_layout(void)
     }
 }
 
+/* Where the cursor stands on row i: its value, or -- a plain value -- its +. */
+static int32_t row_stop(int32_t i)
+{
+    return plain_value(i) ? Page_minus0 + 2 * i + 1 : Page_label0 + 2 * i + 1;
+}
+
 static void settingsPage_OnInit(void)
 {
     int32_t i, n = s_page ? s_page->count : 0;
     page_layout();
     for (i = 0; i < n; i++) {
-        const int32_t value = Page_label0 + 2 * i + 1;
-        nav(value, i ? value - 2 : -1, i + 1 < n ? value + 2 : Page_exit);
+        const int32_t value = Page_label0 + 2 * i + 1, minus = Page_minus0 + 2 * i, plus = minus + 1;
+        const int32_t up = i ? row_stop(i - 1) : -1, down = i + 1 < n ? row_stop(i + 1) : Page_exit;
+        const int32_t wide = s_page->rows[i].wide, plain = plain_value(i);
+        nav(value, up, down);
+        nav(minus, up, down);
+        nav(plus, up, down);
+        nav_side(value, wide ? minus : -1, wide ? plus : -1);   /* (LEFT to its -, RIGHT to its +) */
+        nav_side(minus, -1, plain ? plus : value);
+        nav_side(plus, plain ? minus : value, -1);
     }
-    nav(Page_exit, n ? Page_label0 + 2 * n - 1 : -1, -1);
+    nav(Page_exit, n ? row_stop(n - 1) : -1, -1);
     page_refresh();
 }
 
 static int32_t s_fireHeld;              /* fire pressed on this page and held since (page_row) */
 
+/* The note line is the selected row's tooltip (Row.help) from when the cursor comes to it, until a
+ * press says something else (a change's own note, why a greyed row stays). */
+static int32_t s_tipRow = -2;
+static const char *tip_text(int32_t row)
+{
+    return row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
+         : row >= 0 && row < s_page->count && s_page->rows[row].wide ? "- LESS, + MORE"
+         : "FIRE CHANGES A SETTING";
+}
+static void page_tip(void)
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+    int32_t row = -1;
+    if (sel && s_page && sel->ordinal > Page_label0 && sel->ordinal < Page_note)
+        row = (sel->ordinal - Page_label0) / 2;
+    else if (sel && s_page && sel->ordinal >= Page_minus0 && sel->ordinal < Page_kNumEntries)
+        row = (sel->ordinal - Page_minus0) / 2;
+    if (row == s_tipRow)
+        return;
+    s_tipRow = row;
+    note(tip_text(row));
+}
+
 static void settingsPage_OnDraw(void)
 {
     if (!_fire)
         s_fireHeld = 0;
+    {   /* (the page opens on its first value: one the cursor does not stop at gives it to its +) */
+        const Menu *menu = (const Menu *)_currentMenu;
+        const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+        if (sel && sel->ordinal > Page_label0 && sel->ordinal < Page_note && plain_value((sel->ordinal - Page_label0) / 2))
+            SetCurrentEntry((uint16_t)row_stop((sel->ordinal - Page_label0) / 2));
+    }
+    page_tip();
     page_refresh();
 }
 
@@ -324,10 +489,9 @@ static int32_t no_repeat(void (*change)(int32_t))
     return 0;
 }
 
-static void page_row(int32_t i)
+static void page_row_dir(int32_t i, int32_t dir)   /* (dir -1: a wide row's - button; 0 its value itself) */
 {
     const int32_t fire = (_controlMask & 0x20) != 0;    /* (0x20 fire pressed, 0x01 held) */
-    const int32_t dir = 1;
     char before[48], after[48];
     if (!s_page || i >= s_page->count)
         return;
@@ -340,16 +504,41 @@ static void page_row(int32_t i)
         s_holdNext = SDL_GetTicks() + kHoldEveryMs;
     }
     note("");
+    if (s_page->rows[i].off && s_page->rows[i].off()) {     /* (greyed: nothing to choose, and why) */
+        note(s_page->rows[i].offNote ? s_page->rows[i].offNote() : "NOT AVAILABLE HERE");
+        return;
+    }
+    if (dir ? s_page->rows[i].edge && (s_page->rows[i].edge() == dir || s_page->rows[i].edge() == 2)
+            : !s_page->rows[i].field) {     /* (at that end: no further, not round; a value without a choice) */
+        note(tip_text(i));
+        return;
+    }
     s_page->rows[i].show(before, (int32_t)sizeof before);
     s_activeRow = i;
-    s_page->rows[i].change(dir);
+    if (dir)
+        s_page->rows[i].change(dir);
+    else
+        s_page->rows[i].field();
     s_activeRow = -1;
     s_page->rows[i].show(after, (int32_t)sizeof after);
+    if (!s_note[0])                     /* (the change had nothing to say: the row's tooltip stays) */
+        note(tip_text(i));
     fprintf(stderr, "[settings] %s: %s %s -> %s (%s)\n", s_page->title, s_page->rows[i].label,
-            before, after, fire ? "fire" : "fire held");
+            before, after, dir < 0 ? (fire ? "-" : "- held") : fire ? "fire" : "fire held");
     page_refresh();
 }
 
+static void page_row(int32_t i) { page_row_dir(i, s_page && i < s_page->count && s_page->rows[i].wide ? 0 : 1); }
+/* a wide row's - and +: the row by the button pressed */
+static void page_button(int32_t dir)
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+    if (sel && sel->ordinal >= Page_minus0 && sel->ordinal < Page_kNumEntries)
+        page_row_dir((sel->ordinal - Page_minus0) / 2, dir);
+}
+static void settingsPage_minus_OnSelect(void) { page_button(-1); }
+static void settingsPage_plus_OnSelect(void)  { page_button(1); }
 static void settingsPage_row0_OnSelect(void)  { page_row(0); }
 static void settingsPage_row1_OnSelect(void)  { page_row(1); }
 static void settingsPage_row2_OnSelect(void)  { page_row(2); }
@@ -424,13 +613,11 @@ static void control_show(int32_t p, char *out, int32_t cap)
     char name[64];
     if (d >= 0)
         InputSDL_DeviceLabel(d, name, sizeof name);
-    if (!pref[0]) {
-        if (d >= 0) {
-            char line[80];
-            snprintf(line, sizeof line, "AUTO: %s", name);
-            upper(out, cap, line);
-        } else
-            snprintf(out, (size_t)cap, "%s", p ? "AUTO: NO PAD" : "AUTO: KEYBOARD");
+    if (!pref[0]) {                 /* (AUTO: said by the row's label, the field is the name's) */
+        if (d >= 0)
+            upper(out, cap, name);
+        else
+            snprintf(out, (size_t)cap, "%s", p ? "NO PAD" : "KEYBOARD");
     } else if (!SDL_strcasecmp(pref, "keyboard") || !SDL_strcasecmp(pref, "none"))
         upper(out, cap, pref);
     else if (d >= 0)
@@ -542,6 +729,8 @@ static void joypad_setup(int32_t p)
     ShowMenu(menu);
 }
 
+static const char *p1_name(void)              { return InputSDL_PlayerPref(0)[0] ? "PLAYER 1" : "PLAYER 1 (AUTO)"; }
+static const char *p2_name(void)              { return InputSDL_PlayerPref(1)[0] ? "PLAYER 2" : "PLAYER 2 (AUTO)"; }
 static void p1_show(char *o, int32_t c)       { control_show(0, o, c); }
 static void p2_show(char *o, int32_t c)       { control_show(1, o, c); }
 static void p1_change(int32_t dir)            { control_change(0, dir); }
@@ -603,6 +792,10 @@ static void bench2_show(char *o, int32_t c) { bench_show_for(2, o, c); }
 static void bench2_change(int32_t dir)      { bench_change_for(2, dir); }
 
 static void deadzone_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%d%%", InputSDL_StickDeadzonePercent()); }
+
+/* The ends of the rows with a - and a + (Row.edge). */
+static int32_t ends(int v, int lo, int hi) { return v <= lo ? -1 : v >= hi ? 1 : 0; }
+static int32_t deadzone_edge(void) { return ends(InputSDL_StickDeadzonePercent(), 5, 90); }
 static void deadzone_change(int32_t dir)
 {
     int v = InputSDL_StickDeadzonePercent() + 5 * dir;
@@ -653,18 +846,18 @@ static void ticker_change(int32_t dir)
 }
 
 static const Row k_controlRows[] = {
-    { "PLAYER 1",                 p1_show,         p1_change,     kLabelPlayer1 },
+    { "PLAYER 1",                 p1_show,         p1_change,     kLabelPlayer1, .name = p1_name },
     { "P1 SELECT JOYPAD",         select_show,     p1_select,     kLabelPlayer1 },
     { "P1 CONTROLLER SETUP",      p1_setup_show,   p1_setup,      kLabelPlayer1 },
-    { "P1 CALL BENCH",            bench1_show,     bench1_change, kLabelPlayer1 },
-    { "PLAYER 2",                 p2_show,         p2_change,     kLabelPlayer2 },
+    { "P1 CALL BENCH",            bench1_show,     bench1_change, kLabelPlayer1, .help = "WHICH PRESS CALLS THE BENCH IN A MATCH" },
+    { "PLAYER 2",                 p2_show,         p2_change,     kLabelPlayer2, .name = p2_name },
     { "P2 SELECT JOYPAD",         select_show,     p2_select,     kLabelPlayer2 },
     { "P2 CONTROLLER SETUP",      p2_setup_show,   p2_setup,      kLabelPlayer2 },
-    { "P2 CALL BENCH",            bench2_show,     bench2_change, kLabelPlayer2 },
+    { "P2 CALL BENCH",            bench2_show,     bench2_change, kLabelPlayer2, .help = "WHICH PRESS CALLS THE BENCH IN A MATCH" },
     { "KEYBOARD KEYS",            keys_show,       keys_change },
-    { "AUTO-DETECT JOYPADS",      autodetect_show, autodetect_change },
-    { "DISABLE SHOULDER BUTTONS", shoulders_show,  shoulders_change },
-    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change },
+    { "AUTO-DETECT JOYPADS",      autodetect_show, autodetect_change, .help = "A PAD PLUGGED IN GOES TO A FREE PLAYER" },
+    { "DISABLE SHOULDER BUTTONS", shoulders_show,  shoulders_change, .help = "SHOULDERS AND STICK CLICKS DO NOTHING" },
+    { "STICK DEAD ZONE",          deadzone_show,   deadzone_change, .help = "HOW FAR A STICK MUST GO BEFORE IT COUNTS", .wide = 1, .edge = deadzone_edge },
 };
 static const Page k_controlsPage = { "CONTROLS", k_controlRows, (int32_t)(sizeof k_controlRows / sizeof k_controlRows[0]),
                                      (1u << 4) | (1u << 8) };   /* player 1, player 2, the rest */
@@ -697,6 +890,21 @@ static void scale_show(char *o, int32_t c)
     else
         snprintf(o, (size_t)c, "%dX", Platform_GetWindowScale());
 }
+static int32_t scale_edge(void)
+{
+    return Platform_WindowScaleAuto() ? 2 : Platform_GetWindowScale() <= 1 ? -1
+         : Platform_GetWindowScale() >= Platform_WindowScaleMax() ? 1 : 0;
+}
+static void scale_change(int32_t dir);
+/* The value fired: AUTO, or the player's own -- which starts at the size AUTO made. */
+static void scale_field(void)
+{
+    const int s = Platform_WindowScaleAuto() ? Platform_GetWindowScale() : 0;
+    Platform_SetWindowScale(s);
+    O()->win_scale = s;
+    note(s ? "YOUR OWN SIZE: - AND + CHANGE IT" : "THE GAME CHOOSES THE SIZE");
+    save();
+}
 static void scale_change(int32_t dir)
 {
     const int most = Platform_WindowScaleMax();
@@ -710,57 +918,64 @@ static void scale_change(int32_t dir)
 }
 
 static void vsync_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->vsync)); }
-
-/* VSYNC against the gameplay style: with it on the game shows a frame a refresh, so a style faster
- * than the monitor (PC DOS's 70 on 60 Hz) runs at the monitor's rate -- slower than it plays. The
- * style's rate, and the monitor's; 0 when they agree or the monitor is not known. */
-static int32_t vsync_slows_style(int32_t *fps, int32_t *hz)
+/* Rows greyed while the renderer that draws now does nothing with them (Platform_RendererInUse:
+ * SDL's software renderer has no VSYNC, no SCALING SMOOTH, no SMOOTH SCROLLING; the PIXEL FILTER
+ * is the GPU presenter's). Pressed, they say why and stay as they are. */
+/* By the renderer RENDERER now says, at once: the one that draws until it is changed here, then
+ * the one chosen (the next start's) -- AUTO again: what it took at this start, the GPU if the run
+ * began with a choice. */
+static int s_rendererChanged;       /* RENDERER was changed in this run: what draws now is not what AUTO will take */
+static int s_rendererAtStart = -1;  /* [video] renderer before the first change */
+static int rows_renderer(void)
 {
-    extern int DosGameplay_TargetFps(void);
-    extern int Platform_DisplayHz(void);
-    *fps = DosGameplay_TargetFps();
-    *hz = Platform_DisplayHz();
-    return *hz > 0 && *fps > *hz;
+    const int now = Platform_RendererInUse();
+    if (!s_rendererChanged)
+        return now;
+    if (O()->renderer != PLATFORM_RENDERER_AUTO)
+        return (int)O()->renderer;
+    return s_rendererAtStart == PLATFORM_RENDERER_AUTO ? now : PLATFORM_RENDERER_ACCEL;
 }
+static int sw_off(void)  { return rows_renderer() == PLATFORM_RENDERER_SOFTWARE; }
+static int gpu_off(void) { return rows_renderer() != PLATFORM_RENDERER_ACCEL; }
+/* SMOOTH MOTION ([video] smooth_motion): the GPU presenter's, with SMOOTH SCROLLING (the shift is its). */
+/* OpenGL and Metal read the screen's clock from their presents, which only vsync makes refreshes
+ * (GpuPresent_ClockNeedsVsync; Direct3D 11 has the clock itself): without VSYNC the row did
+ * nothing there and said ON -- greyed since 2026-12-08. By the setting, as VSYNC's own change is
+ * the next start's; a driver that gave none though asked is said as well. */
+static int motion_vsync(void)       /* 0 fine, 1 VSYNC is off, 2 on but the driver gave none */
+{
+    extern int32_t GpuPresent_ClockNeedsVsync(void);
+    if (!GpuPresent_ClockNeedsVsync())
+        return 0;
+    return !O()->vsync ? 1 : Platform_SmoothMotionNoVsync() ? 2 : 0;
+}
+static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll || motion_vsync(); }
+static const char *motion_why(void)
+{
+    return gpu_off() ? "THE GPU RENDERER ONLY" : !O()->subpixel_scroll ? "NEEDS SMOOTH SCROLLING ON" :
+           motion_vsync() == 1 ? "NEEDS VSYNC ON" : "NO VSYNC FROM THE DRIVER";
+}
+static void motion_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->smooth_motion)); }
+static void motion_change(int32_t dir)
+{
+    (void)dir;
+    O()->smooth_motion = !O()->smooth_motion;
+    Platform_SetSmoothMotion(O()->smooth_motion);
+    save();
+}
+static const char *sw_why(void)  { return "NOT WITH THE SOFTWARE RENDERER"; }
+static const char *gpu_why(void) { return "THE GPU RENDERER ONLY"; }
 
+/* (No question about a gameplay style faster than the monitor any more -- PC DOS's 70 on 60 Hz:
+ * the game keeps its pace with VSYNC on, src/platform_sdl.c's frame_skip_on.) */
 static void vsync_change(int32_t dir)
 {
-    int32_t fps, hz;
     (void)dir;
-    if (!O()->vsync && vsync_slows_style(&fps, &hz)) {
-        static const char *const kButtons[2] = { "KEEP IT OFF", "TURN IT ON" };
-        char text[320];
-        snprintf(text, sizeof text, "THIS GAMEPLAY STYLE PLAYS AT %d FRAMES A SECOND, BUT THIS MONITOR SHOWS %d. "
-                 "WITH VSYNC ON THE GAME RUNS AT %d: SLOWER THAN IT SHOULD.|TURN VSYNC ON ANYWAY?",
-                 (int)fps, (int)hz, (int)hz);
-        if (MenuDialog_Show("VSYNC", text, kButtons, 2, 0) != 1)
-            return;
-    }
     O()->vsync = !O()->vsync;
+    restart_for_int("vsync", !O()->vsync, O()->vsync);
     later();
     save();
 }
-
-/* A gameplay style chosen (OPTIONS' GAMEPLAY row, GAMEPLAY OPTIONS' STYLE): with VSYNC on and the
- * style faster than the monitor, asked whether to turn VSYNC off -- from the next start, as VSYNC
- * always is (the screen's restart question on the way out). */
-void Options_StyleAgainstVsync(void)
-{
-    int32_t fps, hz;
-    if (!O()->vsync || !vsync_slows_style(&fps, &hz))
-        return;
-    static const char *const kButtons[2] = { "TURN VSYNC OFF", "KEEP IT ON" };
-    char text[320];
-    snprintf(text, sizeof text, "VSYNC IS ON, BUT THIS GAMEPLAY STYLE PLAYS AT %d FRAMES A SECOND AND THIS "
-             "MONITOR SHOWS %d: THE GAME WOULD RUN AT %d, SLOWER THAN IT SHOULD.|TURN VSYNC OFF? "
-             "(FROM THE NEXT START)", (int)fps, (int)hz, (int)hz);
-    if (MenuDialog_Show("VSYNC", text, kButtons, 2, 0) != 0)
-        return;
-    O()->vsync = 0;
-    later();
-    save();
-}
-
 
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
 static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); save(); }
@@ -793,10 +1008,32 @@ static void monitor_change(int32_t dir)
 
 static void renderer_show(char *o, int32_t c)
 {
+    /* AUTO names what it took (Platform_RendererInUse) -- until it is changed: then the next start's */
     static const char *const k[3] = { "SOFTWARE", "GPU", "SDL" };
-    snprintf(o, (size_t)c, "%s", k[O()->renderer >= 0 && O()->renderer <= 2 ? O()->renderer : 1]);
+    const int r = (int)O()->renderer, now = Platform_RendererInUse();
+    if (r >= 0 && r <= 2)
+        snprintf(o, (size_t)c, "%s", k[r]);
+    else if ((s_rendererChanged && s_rendererAtStart != PLATFORM_RENDERER_AUTO) || now < 0 || now > 2)
+        snprintf(o, (size_t)c, "AUTO");
+    else
+        snprintf(o, (size_t)c, "AUTO (%s)", k[now]);
 }
-static void renderer_change(int32_t dir) { O()->renderer = (PlatformRendererMode)step((int32_t)O()->renderer, dir, 3); later(); save(); }
+static void renderer_change(int32_t dir)
+{
+    /* AUTO, GPU, SDL, SOFTWARE */
+    static const PlatformRendererMode k[4] = { PLATFORM_RENDERER_AUTO, PLATFORM_RENDERER_ACCEL, PLATFORM_RENDERER_SDL, PLATFORM_RENDERER_SOFTWARE };
+    int32_t at = 0;
+    for (int32_t i = 0; i < 4; i++)
+        if (k[i] == O()->renderer)
+            at = i;
+    if (!s_rendererChanged)
+        s_rendererAtStart = (int)O()->renderer;
+    O()->renderer = k[step(at, dir, 4)];
+    s_rendererChanged = 1;
+    restart_for_int("renderer", s_rendererAtStart, (int)O()->renderer);
+    later();
+    save();
+}
 
 static void cursor_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", s_cursorSteady ? "STEADY" : "FLASHING"); }
 static void cursor_change(int32_t dir)
@@ -906,6 +1143,7 @@ static void shape_change(int32_t dir)
         O()->res_w = k_shapes[pos - 1].w;
         O()->res_h = k_shapes[pos - 1].h;
     }
+    restart_for_int("widescreen", s_runWide, O()->widescreen);
     if (O()->widescreen != s_runWide) {     /* (ORIGINAL or not: the start sets the picture up) */
         later();
         save();
@@ -938,7 +1176,11 @@ static void fill_change(int32_t dir)
         note("A SHAPE FIRST: ORIGINAL FILLS NOTHING");
         return;
     }
-    O()->widescreen = O()->widescreen == 2 ? 1 : 2;
+    {
+        const int was = O()->widescreen;
+        O()->widescreen = O()->widescreen == 2 ? 1 : 2;
+        restart_for_int("fill", was, O()->widescreen);
+    }
     s_fill = O()->widescreen;
     later();
     save();
@@ -971,18 +1213,18 @@ static void fps_change(int32_t dir)
 static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' section, below) */
 static void filter_change(int32_t dir);
 static const Row k_videoRows[] = {
-    { "MONITOR",            monitor_show,  monitor_change },
-    { "WINDOW MODE",        winmode_show,  winmode_change },
-    { "WINDOW SCALE",       scale_show,    scale_change },
-    { "AUTO CENTERING",     centre_show,   centre_change },
-    { "PICTURE SHAPE",      shape_show,    shape_change },   /* ([video] widescreen=false, or resolution) */
-    { "FILL",               fill_show,     fill_change },    /* ([video] widescreen=true / stretch) */
-    { "SCALING",            scaling_show,  scaling_change },
-    { "PIXEL FILTER",       filter_show,   filter_change },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
-    { "RENDERER",           renderer_show, renderer_change },
-    { "VSYNC",              vsync_show,    vsync_change },
-    { "SMOOTH SCROLLING",   scroll_show,   scroll_change },
-    { "SHOW FPS",           fps_show,      fps_change },
+    { "MONITOR",            monitor_show,  monitor_change, .help = "THE SCREEN THE GAME OPENS ON" },
+    { "WINDOW MODE",        winmode_show,  winmode_change, .help = "A WINDOW, OR THE WHOLE SCREEN" },
+    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE. FIRE: AUTO OR YOUR OWN", .wide = 1, .edge = scale_edge, .field = scale_field },
+    { "AUTO CENTERING",     centre_show,   centre_change, .help = "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
+    { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
+    { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
+    { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
+    { "PIXEL FILTER",       filter_show,   filter_change, 0, gpu_off, gpu_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+    { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
+    { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
+    { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },
+    { "SMOOTH MOTION",      motion_show,   motion_change, 0, motion_off, motion_why, "EVEN MOTION WHEN THE GAME'S RATE IS NOT THE SCREEN'S" },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
                                   (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */
@@ -1012,6 +1254,10 @@ static void volm_show(char *o, int32_t c) { vol_show(O()->vol_music, o, c); }
 static void volc_show(char *o, int32_t c) { vol_show(O()->vol_chants, o, c); }
 static void volt_show(char *o, int32_t c) { vol_show(O()->vol_commentary, o, c); }
 static void vole_show(char *o, int32_t c) { vol_show(O()->vol_effects, o, c); }
+static int32_t volm_edge(void) { return ends(O()->vol_music, 0, 100); }
+static int32_t volc_edge(void) { return ends(O()->vol_chants, 0, 100); }
+static int32_t volt_edge(void) { return ends(O()->vol_commentary, 0, 100); }
+static int32_t vole_edge(void) { return ends(O()->vol_effects, 0, 100); }
 static void volm_change(int32_t d) { vol_change(&O()->vol_music, d); }
 static void volc_change(int32_t d) { vol_change(&O()->vol_chants, d); }
 static void volt_change(int32_t d) { vol_change(&O()->vol_commentary, d); }
@@ -1051,48 +1297,65 @@ static void sound_change(int32_t dir)
     save();
 }
 
-/* MENU MUSIC: AMIGA, PC or OFF -- the menus' music and its style in one row (they were two, MENU
- * MUSIC on/off and MUSIC Amiga/PC: Redhair). OFF keeps the style it had (the intro's title music
- * without united_title.mp3 goes by it); without the Amiga's sound, PC and OFF only. */
+/* MENU MUSIC: UNITED, AMIGA, PC MIDI or OFF -- the menus' music in one row, in TITLE MUSIC's words
+ * (they were two rows, MENU MUSIC amiga/pc/off and PC MENU MUSIC midi/mp3, and three before that:
+ * Redhair). UNITED is SWOS United's menu track (src/audio.c menu_mp3_start: united_menu.mp3, a
+ * music mod's or the player's own menu.mp3), PC MIDI the PC game's menu.xmi on the emulated card.
+ * In SWOS.ini still [audio] music and menu_music: pc + mp3, amiga, pc + midi. Only what is there is
+ * offered. OFF keeps what it had. */
+enum { MENUMUSIC_UNITED, MENUMUSIC_AMIGA, MENUMUSIC_MIDI, MENUMUSIC_OFF, MENUMUSIC_COUNT };
+static int32_t data_there(const char *rel)
+{
+    char path[1024];
+    FILE *f = fopen(swos_data_path(rel, path, (uint32_t)sizeof path), "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+static int32_t menumusic_now(void)
+{
+    return !_menuMusic ? MENUMUSIC_OFF : !DosMusic_Style() ? MENUMUSIC_AMIGA :
+           DosMusic_MenuRecording() ? MENUMUSIC_UNITED : MENUMUSIC_MIDI;
+}
+static int32_t menumusic_there(int32_t which)
+{
+    extern int32_t MusicStream_Exists(const char *name);
+    switch (which) {
+    case MENUMUSIC_UNITED: return MusicStream_Exists("united_menu") || MusicStream_Exists("menu");
+    case MENUMUSIC_AMIGA:  return !_gNoAmigaSound;
+    case MENUMUSIC_MIDI:   return data_there("sound_dos/menu.xmi") && data_there("sound_dos/sample.ad");
+    default:               return 1;
+    }
+}
 static void music_show(char *o, int32_t c)
 {
-    snprintf(o, (size_t)c, "%s", !_menuMusic ? "OFF" : DosMusic_Style() ? "PC" : "AMIGA");
+    static const char *const k_names[MENUMUSIC_COUNT] = { "UNITED", "AMIGA", "PC MIDI", "OFF" };
+    snprintf(o, (size_t)c, "%s", k_names[menumusic_now()]);
 }
 static void music_change(int32_t dir)
 {
     extern void ChangeMenuMusic(MenuEntry *entry);      /* OPTIONS' row: the music, and [options] */
-    /* the order: AMIGA, PC, OFF (left: back) */
-    const int32_t now = !_menuMusic ? 2 : DosMusic_Style() ? 1 : 0;
-    int32_t next = (now + (dir < 0 ? 2 : 1)) % 3;
-    if (next == 0 && _gNoAmigaSound)
-        next = dir < 0 ? 2 : 1;
-    if (next == 2) {                                    /* off */
+    int32_t next = menumusic_now();
+    for (int32_t i = 0; i < MENUMUSIC_COUNT; i++) {
+        next = (next + (dir < 0 ? MENUMUSIC_COUNT - 1 : 1)) % MENUMUSIC_COUNT;
+        if (menumusic_there(next))
+            break;
+    }
+    if (next == MENUMUSIC_OFF) {
         if (_menuMusic)
             ChangeMenuMusic(entry_at(Page_note));
         return;
     }
-    if (DosMusic_Style() != (next == 1)) {
-        DosMusic_SetStyle(next == 1);
-        O()->music_style = DosMusic_Style();
-        save();
-    }
-    if (!_menuMusic)
-        ChangeMenuMusic(entry_at(Page_note));          /* on, in the style just set */
-    else
-        music_restart();
-}
-
-static void pcmusic_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", DosMusic_MenuRecording() ? "MP3" : "MIDI"); }
-static void pcmusic_change(int32_t dir)
-{
-    (void)dir;
-    DosMusic_SetMenuRecording(!DosMusic_MenuRecording());
+    DosMusic_SetStyle(next != MENUMUSIC_AMIGA);
+    if (next != MENUMUSIC_AMIGA)
+        DosMusic_SetMenuRecording(next == MENUMUSIC_UNITED);
+    O()->music_style = DosMusic_Style();
     O()->menu_recording = DosMusic_MenuRecording();
-    if (DosMusic_Style())
-        music_restart();
-    else
-        note("WITH MUSIC: PC");
     save();
+    if (!_menuMusic)
+        ChangeMenuMusic(entry_at(Page_note));          /* on, with what was just set */
+    else
+        music_restart();
 }
 
 /* TITLE MUSIC: the intro's music, its own row (it hung on MUSIC: PC and PC TITLE MUSIC; the Amiga's
@@ -1163,16 +1426,15 @@ static void mono_change(int32_t dir)
 static const Row k_audioRows[] = {
     /* the four volumes together, then the music, the match's sounds, the commentary; the Amiga
      * output last (it is the Amiga music's and the Amiga match sounds' both) */
-    { "MUSIC VOLUME",           volm_show,       volm_change },
-    { "CROWD CHANTS VOLUME",    volc_show,       volc_change },
-    { "COMMENTARY VOLUME",      volt_show,       volt_change },
-    { "BALL AND WHISTLE",       vole_show,       vole_change },
+    { "MUSIC VOLUME",           volm_show,       volm_change, .wide = 1, .edge = volm_edge },
+    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1, .edge = volc_edge },
+    { "COMMENTARY VOLUME",      volt_show,       volt_change, .wide = 1, .edge = volt_edge },
+    { "BALL AND WHISTLE",       vole_show,       vole_change, .wide = 1, .edge = vole_edge },
     { "MENU MUSIC",             music_show,      music_change },
-    { "PC MENU MUSIC",          pcmusic_show,    pcmusic_change },
     { "TITLE MUSIC",            title_show,      title_change },
-    { "MATCH SOUNDS",           sound_show,      sound_change },
-    { "COMMENTARY",             commentary_show, commentary_change },
-    { "AMIGA SOUND OUTPUT",     mono_show,       mono_change },
+    { "MATCH SOUNDS",           sound_show,      sound_change, .help = "AUTO: THE SOUNDS OF THE GAME STYLE PLAYED" },
+    { "COMMENTARY",             commentary_show, commentary_change, .help = "THE PC GAME'S COMMENTARY; AUTO: WITH THE PC SOUNDS" },
+    { "AMIGA SOUND OUTPUT",     mono_show,       mono_change, .help = "THE AMIGA'S HARD STEREO, MIXED, OR MONO" },
 };
 static const Page k_audioPage = { "AUDIO OPTIONS", k_audioRows, (int32_t)(sizeof k_audioRows / sizeof k_audioRows[0]),
                                   1u << 4 };   /* the four volumes, then the rest */
@@ -1192,7 +1454,6 @@ static void style_change(int32_t dir)
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = step(next, dir, GAMEPLAY_STYLES);
     GameplayStyle_Set(next, 1);
-    Options_StyleAgainstVsync();
 }
 
 static void viewer_apply(void)
@@ -1260,6 +1521,7 @@ static void art_show(char *o, int32_t c)
 static void art_change(int32_t dir)
 {
     extern int swos_data_exists(const char *rel);
+    const int32_t was = art_index();
     int32_t i = step(art_index(), dir, 3);
     if (i == 0 && !swos_data_exists("grafs/swcpich1.map"))     /* (no Amiga version's files: not offered) */
         i = step(i, dir, 3);
@@ -1267,8 +1529,8 @@ static void art_change(int32_t dir)
     O()->dos_graphics = i == 2;
     if (i == 2)
         snprintf(O()->dos_dir, sizeof O()->dos_dir, "%s", "grafs_2020");
+    restart_for_int("match graphics", was, i);
     if (i == 2 && !swos_data_exists("grafs_2020/pitch1.dat")) {
-        s_restartPending = 1;
         note("NO SWOS 2020 PITCHES: THE PC GAME'S; NEXT START");
     } else
         later();
@@ -1312,19 +1574,11 @@ static void tactics_change(int32_t dir)
     save();
 }
 
-/* START-UP: [general] skip_intro, skip_image_reels, no_load_pause (SWOS 2020's --no-intro,
- * --no-image-reels, --no-load-pause). */
-static void intro_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->skip_intro ? "SKIP" : "PLAY"); }
-static void intro_change(int32_t dir) { (void)dir; O()->skip_intro = !O()->skip_intro; next_start_only(); save(); }
-
-static void reels_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->skip_image_reels ? "TITLE ONLY" : "ALL"); }
-static void reels_change(int32_t dir)
-{
-    (void)dir;
-    O()->skip_image_reels = !O()->skip_image_reels;
-    note(O()->skip_image_reels ? "THE TITLE AND ITS TUNE ALONE; NEXT START" : "EVERY PICTURE; NEXT START");
-    save();
-}
+/* START-UP: [general] no_load_pause (SWOS 2020's --no-load-pause). SKIP INTRO had a row here until
+ * 2026-12-07: the intro is POWERED BY and the title, too short for a setting on the page. The
+ * setting went with it ([general] skip_intro is read past): the intro always plays, and --no-intro
+ * skips it for one run. Its --no-image-reels (INTRO PICTURES
+ * until 2026-12-07) is gone: no pictures a setting could leave out. */
 
 static void loadpause_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->no_load_pause ? "OFF" : "ON"); }
 static void loadpause_change(int32_t dir)
@@ -1352,6 +1606,7 @@ static void display_apply(void)
 }
 
 static void opacity_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%d%%", O()->menu_opacity); }
+static int32_t opacity_edge(void) { return ends(O()->menu_opacity, 0, 100); }
 static void opacity_change(int32_t dir)
 {
     O()->menu_opacity = (int)step(O()->menu_opacity / 10, dir, 11) * 10;
@@ -1363,7 +1618,7 @@ static void filter_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", Pixel
 static void filter_change(int32_t dir)
 {
     O()->pixel_filter = (int)step(O()->pixel_filter, dir, PIXEL_FILTER_COUNT);
-    note(O()->renderer == PLATFORM_RENDERER_ACCEL ? "NOT WITH A SHADER PRESET (RETRO TV)" : "THE GPU RENDERER ONLY");
+    note("NOT WITH A SHADER PRESET (RETRO TV)");
     display_apply();
 }
 
@@ -1384,7 +1639,7 @@ static int menubg_off(void)
 static int logo_hd(void)
 {
     extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-    return strcmp(ModApi_Setting("menus2020", "logo", "pixel"), "hd") == 0;
+    return strcmp(ModApi_Setting("menus2020", "logo", "hd"), "hd") == 0;
 }
 static void menubg_show(char *o, int32_t c)
 {
@@ -1406,7 +1661,7 @@ static void logo_change(int32_t dir)
 static int icons_on(void)
 {
     extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-    return strcmp(ModApi_Setting("menus2020", "icons", "on"), "off") != 0;
+    return strcmp(ModApi_Setting("menus2020", "icons", "off"), "off") != 0;
 }
 static void icons_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", icons_on() ? "ON" : "OFF"); }
 static void icons_change(int32_t dir)
@@ -1415,6 +1670,7 @@ static void icons_change(int32_t dir)
     (void)dir;
     ModApi_SetSetting("menus2020", "icons", icons_on() ? "off" : "on");
 }
+static const char *menubg_why(void) { return "THE MENU BACKGROUNDS MOD IS ON: ITS PICTURE"; }
 static void menubg_change(int32_t dir)
 {
     extern void MenuBackgrounds_Choose(int which);
@@ -1508,14 +1764,14 @@ static void mod_setting_change(const char *slug, const char *key, const char *fa
 
 static const char *const k_bands[3] = { "smooth", "game", "off" };
 static const char *const k_corners[5] = { "top-left", "top-right", "bottom-left", "bottom-right", "off" };
-static void reskits_show(char *o, int32_t c)  { mod_setting_show("display2020", "kits", "on", o, c); }
-static void reskits_change(int32_t d)         { mod_setting_change("display2020", "kits", "on", NULL, 0, d); }
+static void reskits_show(char *o, int32_t c)  { mod_setting_show("display2020", "kits", "off", o, c); }
+static void reskits_change(int32_t d)         { mod_setting_change("display2020", "kits", "off", NULL, 0, d); }
 static void resband_show(char *o, int32_t c)  { mod_setting_show("display2020", "band", "smooth", o, c); }
 static void resband_change(int32_t d)         { mod_setting_change("display2020", "band", "smooth", k_bands, 3, d); }
 static void board_show(char *o, int32_t c)    { mod_setting_show("display2020", "scoreboard", "top-left", o, c); }
 static void board_change(int32_t d)           { mod_setting_change("display2020", "scoreboard", "top-left", k_corners, 5, d); }
-static void resstyle_show(char *o, int32_t c) { mod_setting_show("display2020", "style", "on", o, c); }
-static void resstyle_change(int32_t d)        { mod_setting_change("display2020", "style", "on", NULL, 0, d); }
+static void resstyle_show(char *o, int32_t c) { mod_setting_show("display2020", "style", "off", o, c); }
+static void resstyle_change(int32_t d)        { mod_setting_change("display2020", "style", "off", NULL, 0, d); }
 
 
 /* ===================================================================== RULES
@@ -1594,64 +1850,81 @@ static void exact_change(int32_t dir)
  * same setting; PIXEL FILTER is VIDEO's, beside SCALING. SWOS.ini's keys are as they were.) */
 
 static const Row k_gameplayRows[] = {
-    { "GAME STYLE",              style_show,    style_change },
+    { "GAME STYLE",              style_show,    style_change, .help = "PLAYS AS THE AMIGA, THE PC OR THE XBOX GAME DID" },
 #if SWOS_TWEAK_FIXES
-    { "BALL CONTEST",            contest_show,  contest_change },
+    { "BALL CONTEST",            contest_show,  contest_change, .help = "FIXED: A CONTESTED BALL GOES BY THE MAN AT IT" },
 #endif
 #if SWOS_TWEAK_STRONGER_GK
-    { "STRONGER KEEPERS",        keepers_show,  keepers_change },
+    { "STRONGER KEEPERS",        keepers_show,  keepers_change, .help = "KEEPERS REACH A STEP FURTHER, OFFLINE ONLY" },
 #endif
-    { "CPU TACTICS",             tactics_show,  tactics_change },
+    { "CPU TACTICS",             tactics_show,  tactics_change, .help = "EXPERT: SWOS 2020'S FORMATIONS, OFFLINE ONLY" },
+    { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
 };
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
 
-static const Row k_displayRows[] = {
-    { "MATCH GRAPHICS",     art_show,      art_change },
-    { "PITCH PALETTE",      pitchpal_show, pitchpal_change },
-    { "CROWD COLOURS",      crowd_show,    crowd_change },      /* (KIT COLOURS is RULES': which kits clash) */
-    { "SCOREBOARD",         board_show,    board_change },
-    { "HUD BANDS",          resband_show,  resband_change },   /* (the scoreboard's, the result's, the statistics') */
-    { "KITS ON THE RESULT", reskits_show,  reskits_change },
-    { "STYLE ON THE RESULT", resstyle_show, resstyle_change },
-    { "MENU BUTTON LOOK",   look_show,     look_change },     /* (the buttons' shading; MENU BACKGROUND below) */
-    { "MENU BUTTON ICONS",  icons_show,    icons_change },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
-    { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off },
-    { "MENU OPACITY",       opacity_show,  opacity_change },
-    { "MENU LOGO",          logo_show,     logo_change },
-};
-static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]),
-                                    1u << 7 };   /* the match's, then the menus' (from MENU BUTTON LOOK) */
-_Static_assert(sizeof k_displayRows / sizeof k_displayRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 static const Row k_rulesRows[] = {
 #if SWOS_TWEAK_FIXES
-    { "LEAGUE RULES",            lrules_show,   lrules_change },
+    { "LEAGUE RULES",            lrules_show,   lrules_change, .help = "SWOS 2020'S LEAGUE CORRECTIONS, FOR NEW CAREERS" },
     { "POINTS FOR A WIN",        points_show,   points_change },
     { "SUBSTITUTES",             subs_show,     subs_change },
 #endif
-    { "KIT COLOURS",             kitcols_show,  kitcols_change },   /* (which kits clash: online, both players') */
-    { "GK/REF CLASH KITS",       clashkits_show, clashkits_change }, /* (DISPLAY's till 2026-12-04: the HUD display's rows) */
+    { "KIT COLOURS",             kitcols_show,  kitcols_change, .help = "HOW THE GAME JUDGES THAT TWO KITS CLASH" },   /* (which kits clash: online, both players') */
+    { "GK/REF CLASH KITS",       clashkits_show, clashkits_change, .help = "KEEPERS AND REFEREE STAND OUT FROM DARK KITS" }, /* (DISPLAY's till 2026-12-04: the HUD display's rows) */
 #if SWOS_TWEAK_FIXES
-    { "LEAGUE CRASH FIXES",      lfix_show,     lfix_change },
+    { "LEAGUE CRASH FIXES",      lfix_show,     lfix_change, .help = "LEAGUES FITTED TO THEIR TEAMS, FOR NEW CAREERS" },
 #endif
-    { "CAREER EXACT LOADS",      exact_show,    exact_change },
+    { "CAREER EXACT LOADS",      exact_show,    exact_change, .help = "A LOADED CAREER PLAYS ON EXACTLY AS IT WOULD HAVE" },
 };
 static const Page k_rulesPage = { "RULES OPTIONS", k_rulesRows, (int32_t)(sizeof k_rulesRows / sizeof k_rulesRows[0]) };
 _Static_assert(sizeof k_rulesRows / sizeof k_rulesRows[0] <= kRows, "a settings page holds kRows rows at most");
 
+/* A setting of a mod that is part of the game (static: never on the MODS screen, so its setting
+ * is here, as display2020's and menus2020's are on APPEARANCE): the practice mod's radar in TEAM
+ * TRAINING. (The discord2020 mod's "post" has no row: it posts, always -- the owner, 2026-12-08.) */
+static void radar_show(char *o, int32_t c)  { mod_setting_show("practice", "radar", "on", o, c); }
+static void radar_change(int32_t d)         { mod_setting_change("practice", "radar", "on", NULL, 0, d); }
+
 static const Row k_generalRows[] = {
-    { "SKIP INTRO",              intro_show,    intro_change },
-    { "INTRO PICTURES",          reels_show,    reels_change },
-    { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change },
-    { "AUTO SAVE REPLAYS",       autosave_show, autosave_change },
-    { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change },
-    { "FRAME INFO OVERLAY",      overlay_show,  overlay_change },
-    { "MOUSE POINTER",           pointer_show,  pointer_change },   /* (APPEARANCE's till 2026-11-25: MENU LOGO took its row) */
-    { "MENU CURSOR",             cursor_show,   cursor_change },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
-    { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change },    /* (2026-11-28) */
+    { "AUTO SAVE REPLAYS",       autosave_show, autosave_change, .help = "KEEPS A DATED COPY OF EVERY MATCH'S REPLAY" },
+    { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change, .help = "THE SPEED HIGHLIGHTS START AT" },
+    { "FRAME INFO OVERLAY",      overlay_show,  overlay_change, .help = "A REPLAY'S FRAME BOX SHOWN FROM THE START (I)" },
 };
-static const Page k_generalPage = { "GENERAL OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
+/* (REPLAY OPTIONS since 2026-12-08, GENERAL before: only the recordings' rows are left on it) */
+static const Page k_generalPage = { "REPLAY OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
+
+/* APPEARANCE is two pages since 2026-12-08 (it was full at 12 rows): MATCH APPEARANCE, how a match
+ * looks, and MENU APPEARANCE, how the menus do -- with it GENERAL's MOUSE POINTER, MENU CURSOR and
+ * NEWS AND TIPS TICKER, and the practice mod's radar with the match's. (Here, below GENERAL's
+ * rows: their functions are above.) */
+static const Row k_displayRows[] = {
+    { "MATCH GRAPHICS",     art_show,      art_change, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
+    { "PITCH PALETTE",      pitchpal_show, pitchpal_change, .help = "IMPROVED: TRUER WET AND SOFT PITCH COLOURS" },
+    { "CROWD COLOURS",      crowd_show,    crowd_change, .help = "WHICH KIT'S COLOURS THE FANS WEAR" },      /* (KIT COLOURS is RULES': which kits clash) */
+    { "SCOREBOARD",         board_show,    board_change, .help = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },
+    { "HUD BANDS",          resband_show,  resband_change, .help = "THE BAND BEHIND SCORE, RESULT AND STATISTICS" },
+    { "KITS ON THE RESULT", reskits_show,  reskits_change, .help = "THE TEAMS' KITS BESIDE THE RESULT" },
+    { "STYLE ON THE RESULT", resstyle_show, resstyle_change, .help = "THE GAME STYLE PLAYED, WITH THE RESULT" },
+    { "TRAINING RADAR",          radar_show,    radar_change, .help = "THE SMALL PITCH MAP IN TEAM TRAINING" },     /* (2026-12-08) */
+    { "SHOW FPS",                fps_show,      fps_change, .help = "THE FRAMES SHOWN A SECOND, TOP RIGHT" },       /* (VIDEO's till 2026-12-07: its page is full) */
+};
+static const Page k_displayPage = { "MATCH APPEARANCE", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]) };
+_Static_assert(sizeof k_displayRows / sizeof k_displayRows[0] <= kRows, "a settings page holds kRows rows at most");
+
+static const Row k_menuLookRows[] = {
+    { "MENU BUTTON LOOK",   look_show,     look_change, .help = "BUTTONS PLAIN AS THE AMIGA'S OR SHADED AS THE PC'S" },
+    { "MENU BUTTON ICONS",  icons_show,    icons_change, .help = "SMALL PICTURES ON THE MAIN MENU'S BUTTONS" },
+    { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off, menubg_why },
+    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS", .wide = 1, .edge = opacity_edge },
+    { "MENU LOGO",          logo_show,     logo_change, .help = "THE LOGO AS PIXELS, OR SMOOTH AT THE WINDOW'S SIZE" },
+    { "MENU CURSOR",             cursor_show,   cursor_change, .help = "THE SELECTED BUTTON'S FRAME: FLASHING OR STEADY" },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
+    { "MOUSE POINTER",           pointer_show,  pointer_change },   /* (APPEARANCE's till 2026-11-25: MENU LOGO took its row) */
+    { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change, .help = "THE NEWS LINE ON THE MAIN MENU" },    /* (2026-11-28) */
+};
+static const Page k_menuLookPage = { "MENU APPEARANCE", k_menuLookRows, (int32_t)(sizeof k_menuLookRows / sizeof k_menuLookRows[0]) };
+_Static_assert(sizeof k_menuLookRows / sizeof k_menuLookRows[0] <= kRows, "a settings page holds kRows rows at most");
+
 _Static_assert(sizeof k_generalRows / sizeof k_generalRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 /* ===================================================================== SETTINGS (the hub) */
@@ -1664,20 +1937,43 @@ static void page_show(const Page *page)
         return;
     }
     s_page = page;
-    note("FIRE OR RIGHT CHANGES A SETTING, LEFT GOES BACK");
+    s_tipRow = -2;
+    note("FIRE CHANGES A SETTING");
     ShowMenu(menu);
 }
 
-enum { Hub_header, Hub_subTitle, Hub_controls, Hub_video, Hub_audio, Hub_gameplay, Hub_note, Hub_exit };
+enum { Hub_header, Hub_subTitle, Hub_controls, Hub_video, Hub_audio, Hub_gameplay, Hub_note, Hub_exit,
+       Hub_display, Hub_rules, Hub_general, Hub_menulook, Hub_kNumEntries };
 static char s_hubNote[64];
 
-static void settingsMenu_OnInit(void) { entry_at(Hub_note)->fg = (uintptr_t)s_hubNote; }
-static void settingsMenu_OnDraw(void) { entry_at(Hub_note)->fg = (uintptr_t)s_hubNote; }
+/* The line above EXIT, as a page has it: what the selected screen is for. */
+static void hub_tip(void)
+{
+    static const char *const kTips[Hub_kNumEntries] = {
+        [Hub_gameplay] = "HOW THE GAME PLAYS: AMIGA, PC OR XBLA STYLE, CPU",
+        [Hub_rules]    = "LEAGUE RULES, SUBSTITUTES, KITS, FIXES",
+        [Hub_display]  = "THE MATCH'S LOOK: GRAPHICS, PITCH, SCOREBOARD",
+        [Hub_general]  = "SAVED REPLAYS AND HIGHLIGHTS",
+        [Hub_video]    = "WINDOW, SCREEN SHAPE, SCALING, VSYNC",
+        [Hub_audio]    = "VOLUMES, MUSIC, MATCH SOUNDS, COMMENTARY",
+        [Hub_controls] = "KEYBOARD, JOYPADS AND WHO PLAYS WITH WHAT",
+        [Hub_menulook] = "THE MENUS' LOOK: BUTTONS, BACKGROUND, CURSOR",
+        [Hub_exit]     = "BACK TO THE MAIN MENU",
+    };
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+    const char *tip = sel && sel->ordinal < Hub_kNumEntries ? kTips[sel->ordinal] : NULL;
+    snprintf(s_hubNote, sizeof s_hubNote, "%s", tip ? tip : "");
+    entry_at(Hub_note)->fg = (uintptr_t)s_hubNote;
+}
+static void settingsMenu_OnInit(void) { hub_tip(); }
+static void settingsMenu_OnDraw(void) { hub_tip(); }
 static void settingsMenu_controls_OnSelect(void) { page_show(&k_controlsPage); }
 static void settingsMenu_video_OnSelect(void)    { page_show(&k_videoPage); }
 static void settingsMenu_audio_OnSelect(void)    { page_show(&k_audioPage); }
 static void settingsMenu_gameplay_OnSelect(void) { page_show(&k_gameplayPage); }
-static void settingsMenu_display_OnSelect(void)  { page_show(&k_displayPage); }   /* (launcher options, agent B) */
+static void settingsMenu_display_OnSelect(void)  { page_show(&k_displayPage); }   /* (MATCH APPEARANCE) */
+static void settingsMenu_menulook_OnSelect(void) { page_show(&k_menuLookPage); }  /* (MENU APPEARANCE) */
 static void settingsMenu_rules_OnSelect(void)    { page_show(&k_rulesPage); }     /* (the tweaks on by default) */
 static void settingsMenu_general_OnSelect(void)  { page_show(&k_generalPage); }   /* (replays, start-up) */
 /* A change made that needs the game started again: RESTART NOW / LATER, once per such change. 1
@@ -1686,10 +1982,14 @@ int32_t Options_AskRestart(void)
 {
     extern int32_t Main_CanRelaunch(void);
     extern int32_t Main_Relaunch(void);
-    if (!s_restartPending || !Main_CanRelaunch())
+    char waiting[sizeof s_restartAsked];
+    restart_waiting(waiting, sizeof waiting);
+    /* (nothing waits -- or what waits was asked about and LATER was the answer) */
+    if (!waiting[0] || !strcmp(waiting, s_restartAsked) || !Main_CanRelaunch())
         return 0;
     static const char *const kButtons[2] = { "RESTART NOW", "LATER" };
-    s_restartPending = 0;               /* (asked once; a later change asks again) */
+    s_restartPending = 0;
+    restart_waiting(s_restartAsked, sizeof s_restartAsked);   /* (asked once; a later change asks again) */
     fprintf(stderr, "[settings] a change needs a restart: asking\n");
     return MenuDialog_Show("RESTART", "SOME OF YOUR CHANGES TAKE EFFECT ONLY WHEN THE GAME STARTS AGAIN."
                            "|RESTART THE GAME NOW?", kButtons, 2, 0) == 0 && Main_Relaunch();
@@ -1716,8 +2016,6 @@ enum {                                      /* joypadConfigMenu.json's entries *
     Jpc_stickAxesLabel, Jpc_stickAxes,      /* OpenSWOS's: STICK (GitHub issue 28) */
     Jpc_kNumEntries
 };
-/* joypadConfig.mnu's exports: the cut-off box. */
-enum { kBoxX1 = 160, kBoxY1 = 60, kBoxX2 = 280, kBoxY2 = 166 };
 /* InputSDL_PadCut's k: x+, x-, y+, y- */
 enum { CUT_XP, CUT_XN, CUT_YP, CUT_YN };
 
@@ -1804,6 +2102,12 @@ static void fill(int x1, int y1, int x2, int y2, int colour)
 
 static void jpc_box(void)
 {
+    /* Between its four cut-off fields, where the menu has them now (a wide screen or a centred
+     * menu moves the entries: joypadConfig.mnu's own 160,60 - 280,166 are the plain screen's). */
+    const MenuEntry *eL = entry_at(Jpc_xNegPercentage), *eR = entry_at(Jpc_xPosPercentage);
+    const MenuEntry *eT = entry_at(Jpc_yNegPercentage), *eB = entry_at(Jpc_yPosPercentage);
+    const int kBoxX1 = (int)eL->x + (int)eL->dwWidth + 1, kBoxX2 = (int)eR->x - 2;
+    const int kBoxY1 = (int)eT->y + (int)eT->dwHeight + 1, kBoxY2 = (int)eB->y - 2;
     const int cx = kBoxX1 + (kBoxX2 - kBoxX1 + 1) / 2, cy = kBoxY1 + (kBoxY2 - kBoxY1 + 1) / 2;
     const int up = s_jpcDirs[0], down = s_jpcDirs[1], left = s_jpcDirs[2], right = s_jpcDirs[3];
     const int any = up || down || left || right;
@@ -1982,6 +2286,7 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(settingsMenu_audio_OnSelect),
     HANDLER(settingsMenu_gameplay_OnSelect),
     HANDLER(settingsMenu_display_OnSelect),
+    HANDLER(settingsMenu_menulook_OnSelect),
     HANDLER(settingsMenu_rules_OnSelect),
     HANDLER(settingsMenu_general_OnSelect),
     HANDLER(settingsMenu_exit_OnSelect),
@@ -2000,6 +2305,8 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(settingsPage_row10_OnSelect),
     HANDLER(settingsPage_row11_OnSelect),
     HANDLER(settingsPage_exit_OnSelect),
+    HANDLER(settingsPage_minus_OnSelect),
+    HANDLER(settingsPage_plus_OnSelect),
     HANDLER(joypadConfig_joypadConfigMenuOnInit),
     HANDLER(joypadConfig_joypadConfigMenuOnDraw),
     HANDLER(joypadConfig_selectFireButton),
@@ -2069,12 +2376,30 @@ static int DisplayOptions_SelfTest(void)
     return fails;
 }
 
+/* --menu=openswos/settingsPage: the page as one of the settings screens, for the menu editor --
+ * SWOS_SETTINGS_FAKE=controls|video|audio|gameplay|match|menu|rules|replay (the title's first
+ * word; VIDEO without it). On its own the page is a frame without rows. */
+void SettingsMenus_ShowPageFor(const char *which)
+{
+    static const Page *const pages[] = { &k_videoPage, &k_controlsPage, &k_audioPage, &k_gameplayPage,
+                                         &k_displayPage, &k_menuLookPage, &k_rulesPage, &k_generalPage };
+    const Page *page = pages[0];
+    for (size_t p = 0; which && which[0] && p < sizeof pages / sizeof pages[0]; p++) {
+        size_t n = 0;
+        while (which[n] && pages[p]->title[n] && toupper((unsigned char)which[n]) == pages[p]->title[n])
+            n++;
+        if (!which[n] && (pages[p]->title[n] == ' ' || !pages[p]->title[n]))
+            page = pages[p];
+    }
+    page_show(page);
+}
+
 /* --settings-menus-selftest: every page's rows shown and changed both ways and back, with no
  * window or device, and the three menus loaded. Returns the number of failures. */
 int SettingsMenus_SelfTest(void)
 {
     static const Page *const pages[] = { &k_controlsPage, &k_videoPage, &k_audioPage, &k_gameplayPage,
-                                         &k_displayPage, &k_rulesPage, &k_generalPage };
+                                         &k_displayPage, &k_menuLookPage, &k_rulesPage, &k_generalPage };
     int fails = 0;
     SettingsMenus_Init();
     for (size_t p = 0; p < sizeof pages / sizeof pages[0]; p++) {
@@ -2085,6 +2410,14 @@ int SettingsMenus_SelfTest(void)
         }
         for (int32_t i = 0; i < pages[p]->count; i++) {
             char v[kValueLen];
+            {   /* (its label as the page draws it: a row's own, or its function's) */
+                const Row *r = &pages[p]->rows[i];
+                const char *l = r->name ? r->name() : r->label;
+                if (!l || !l[0] || strncmp(l, r->label, strlen(r->label))) {
+                    fprintf(stderr, "[settings-selftest] FAIL: %s / %s has no such label\n", pages[p]->title, r->label);
+                    fails++;
+                }
+            }
             pages[p]->rows[i].show(v, kValueLen);
             if (!v[0] || strlen(v) > 21) {
                 fprintf(stderr, "[settings-selftest] FAIL: %s / %s shows \"%s\"\n", pages[p]->title, pages[p]->rows[i].label, v);

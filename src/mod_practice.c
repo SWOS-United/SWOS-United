@@ -576,7 +576,11 @@ static void shootout_drawn(void)
 {
     ModShootout so;
     Layout l;
-    if (!our_shootout() || ModApi_InReplay() || !ModApi_Shootout(&so)) {
+    /* (and a challenge's board: SWOS 2020's showPenaltyGoalsInfo in every scenario's shoot-out, until
+     *  its result shows -- mod_challenges.c; its order of takers is the game's, so only here) */
+    extern int32_t Challenges_ResultShown(void), ModMatch_ChallengeShootout(void);
+    const int32_t challenge = ModMatch_ChallengeShootout() && !Challenges_ResultShown();
+    if ((!our_shootout() && !challenge) || ModApi_InReplay() || !ModApi_Shootout(&so)) {
         HudBox_Off(&s_boardBox);
         return;
     }
@@ -584,8 +588,8 @@ static void shootout_drawn(void)
     ModApi_ScreenSize(&s_w, &s_h);
     if (!s_fb)
         return;
-    if (ModApi_OnlineShootout() && so.attempts[0] == 0 && so.attempts[1] == 0) {
-        memset(s_kicks, 0, sizeof s_kicks);     /* (an online one starts its board here: no setup) */
+    if ((ModApi_OnlineShootout() || ModApi_ModMatch("challenges")) && so.attempts[0] == 0 && so.attempts[1] == 0) {
+        memset(s_kicks, 0, sizeof s_kicks);     /* (an online one, a challenge's, starts its board here: no setup) */
         s_lastGoals[0] = s_lastGoals[1] = 0;
         s_turnStarted = 0;
         s_turnFirst = 0;

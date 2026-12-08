@@ -138,8 +138,11 @@ neither is how the recording was made. Lining the recording up against the song 
 for note did NOT give a clear answer (every attempt correlated at about 0.1), so the
 74.4 rests on the beat alone.
 
-`[audio] menu_music = mp3` plays that recording itself, `sound_dos/menu.mp3`, in place of
-the live player (`midi`, the default).
+`[audio] menu_music = mp3` (the default) plays an MP3 in place of the live player (`midi`):
+SWOS United's own menu track, `sound_dos/united_menu.mp3` (by D4XX Remixes, with their
+permission; the installer lays it in, as it does `united_title.mp3`). A mod in the `menu_music`
+slot goes before it with its `sound_dos/menu.mp3`; without United's track it is that recording,
+`sound_dos/menu.mp3`, from the player's own data.
 
 Not known to be the PC game's: the chip's tremolo and vibrato depth are left at 0
 (register BD), and the mix level (`PC_MUSIC_GAIN` in `src/audio_sdl.c`, set so the song is
@@ -175,7 +178,8 @@ Any `sound_dos/<name>.mp3` can be played this way; `title` is the only name aske
 `mp3`) plays `sound_dos/title.xmi` instead -- SWOS 2020's floppy title song, which a mod brings
 (a `title_music` slot mod's `sound_dos/title.xmi`, found through the mods' overlay) -- on the
 emulated card with `sample.ad`, the menu music's player (`DosMusic_StartSong("title", 0)`): once,
-not repeating. Without title.xmi it plays title.mp3, and without that the Amiga's HERO.
+not repeating. The game brings the floppy's song itself (`bin/sound_dos/title.xmi`, the PC floppy's SWOS.XMI:
+the CD version has no MIDI title song); a player's own data or a mod goes before it. Without title.xmi it plays title.mp3, and without that the Amiga's HERO.
 `--dos-music-selftest` plays it through too when one is installed.
 
 ## How it works

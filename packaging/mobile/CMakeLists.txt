@@ -79,8 +79,8 @@ if(ANDROID)
     add_library(main SHARED ${ALL_SOURCES})
     set(GAME main)
 else()
-    add_executable(OpenSWOS MACOSX_BUNDLE ${ALL_SOURCES})
-    set(GAME OpenSWOS)
+    add_executable(SWOSU MACOSX_BUNDLE ${ALL_SOURCES})   # (SWOSU.app; the home screen shows PROJECT_NAME)
+    set(GAME SWOSU)
 endif()
 
 target_include_directories(${GAME} PRIVATE ${REPO}/src ${REPO}/include ${GGPO_DIR}/include ${ENET_DIR}/include

@@ -310,6 +310,12 @@ MainKeysCheck(uint16_t key)
             return;
         if (_gameState == ST_RESULT_ON_HALFTIME)
             return;
+        {   /* no replay in a challenge: SWOS 2020's scenarios eat the R key (its 'R' case:
+             * g_SelectedScenario != -1 clears the key) */
+            extern int32_t ModMatch_IsChallenge(void);
+            if (ModMatch_IsChallenge())
+                return;
+        }
         /* The Xbox 360 game's replay on demand (BACK) runs inside the frame it was asked in
          * and leaves the frame counter one further on the next (0x8216BE04, the replay's
          * routine, the same as a goal's); the camera and everything else go on. The replay
@@ -346,8 +352,23 @@ MainKeysCheck(uint16_t key)
         return;
     }
 
-    /* 0x87 — cycle player indicator position */
+    /* 0x87 (F8) — the PC game's: the commentary off / on, where the match has commentary
+     * (swos.asm MainKeysCheck, g_muteCommentary); the Amiga's otherwise, and with Shift
+     * everywhere: cycle player indicator position */
     if (key == 0x87) {
+#ifdef SWOS_SDL_BUILD
+        {
+            extern int32_t DosSound_ToggleCommentary(void);
+            extern void Platform_ShowNote(const char *text);
+            extern int32_t Platform_ShiftHeld(void);
+            /* (with Shift it is the Amiga's key there too: the indicator, below) */
+            const int32_t on = Platform_ShiftHeld() ? -1 : DosSound_ToggleCommentary();
+            if (on >= 0) {
+                Platform_ShowNote(on ? "Commentary on" : "Commentary off");
+                return;
+            }
+        }
+#endif
         _currentPlayerIndicatorPosition += 1;
         if (_currentPlayerIndicatorPosition == 5)
             _currentPlayerIndicatorPosition = 0;
@@ -863,6 +884,14 @@ GameFrameResult GameLoop_Frame(void)
     { extern void ReplayRec_CaptureSprites(void); ReplayRec_CaptureSprites(); }
 #endif
     RASTER(RASTER_HUD);
+#ifdef SWOS_SDL_BUILD
+    /* Smooth motion (an experiment, platform_sdl.c): the figures are no longer in the frame but
+     * drawn over it -- so what the game draws over the figures (the bench, the statistics, a
+     * mod's drawing) goes into a layer shown over them. 0: not this frame, into the frame. */
+    extern uintptr_t Platform_OverLayerBegin(void);
+    extern void Platform_OverLayerEnd(uintptr_t frame);
+    const uintptr_t smoothFrame = Platform_OverLayerBegin();
+#endif
     DrawBenchAndSubsMenu();
 #ifndef SWOS_SDL_BUILD
     {   /* the Amiga's second fire buttons (CALL BENCH; SDL's come from input_sdl.c) */
@@ -878,6 +907,7 @@ GameFrameResult GameLoop_Frame(void)
 #ifdef SWOS_SDL_BUILD
     { extern void ModHooks_MatchDrawn(void); ModHooks_MatchDrawn(); }  /* (a mod's drawing over the match) */
     { extern void Platform_DrawVolumes(void); Platform_DrawVolumes(); } /* (the volume keys' readout) */
+    Platform_OverLayerEnd(smoothFrame);
 #endif
 
     /* The window was closed. Not out of a LIVE match from here: this frame may be one
@@ -949,6 +979,7 @@ static GameFrameResult runFrame(void)
 #endif
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_Begin(int); Perf_Begin(0 /* PERF_GAME */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("game: the match's frame (GameLoop_Frame)"); }
 #endif
     r = GameLoop_Frame();
 #ifdef SWOS_SDL_BUILD

@@ -71,6 +71,8 @@ typedef struct {
     uint8_t *hdRgba;
     int32_t  hdW, hdH, hdFailed;
     GfxTexture *hdTex;          /* (filtered: drawn smaller than it is) */
+    GfxTexture *fitTex;         /* the original Xbox: the HD copy made the size it is drawn at, once */
+    int32_t  fitW, fitH;
 } Extra;
 
 /* The .png pictures the last menu frame drew: shown over the picture by MenuExtras_Present. */
@@ -91,8 +93,12 @@ static void free_picture(Extra *e)
         stbi_image_free(e->hdRgba);
     if (e->hdTex)
         Gfx_DestroyTexture(e->hdTex);
+    if (e->fitTex)
+        Gfx_DestroyTexture(e->fitTex);
     e->hdRgba = NULL;
     e->hdTex = NULL;
+    e->fitTex = NULL;
+    e->fitW = e->fitH = 0;
     e->hdFailed = 0;
     free(e->iconIdx);
     e->iconIdx = NULL;
@@ -458,8 +464,12 @@ void ModApi_SetMenuImageHD(int32_t entry, const char *path)
         stbi_image_free(e->hdRgba);
     if (e->hdTex)
         Gfx_DestroyTexture(e->hdTex);
+    if (e->fitTex)
+        Gfx_DestroyTexture(e->fitTex);
     e->hdRgba = NULL;
     e->hdTex = NULL;
+    e->fitTex = NULL;
+    e->fitW = e->fitH = 0;
     e->hdFailed = 0;
 }
 
@@ -735,6 +745,216 @@ void MenuExtras_Drawn(void)
  * the menus' fade (over the backdrop picture: faded out by it, Platform_MenuFadeAlpha). Shown
  * while their menu is the one up, in the menus -- not by time: the window shows frames the menu
  * did not draw (moved or resized on Windows, the menu loop held: the timer's frames). */
+/* SDL's software renderer (the original Xbox's, and a PC's without a GPU presenter) copies a
+ * scaled picture with alpha a pixel at a time: the main menu's HD logo, scaled to the frame every
+ * frame, took 4.4 ms of a 19 ms frame on the Xbox -- the menu ran at 52 fps where the others ran
+ * at 60 (2026-12-04). So the HD copy is made the size it is drawn at, once (each pixel the average
+ * of the picture's under it, weighted by their alpha), and copied as it is: SDL's fast alpha blit.
+ * Wherever the picture is not drawn by the GPU presenter. */
+static GfxTexture *fit_texture(Extra *e, int w, int h)
+{
+    if (e->fitTex && e->fitW == w && e->fitH == h)
+        return e->fitTex;
+    if (e->fitTex)
+        Gfx_DestroyTexture(e->fitTex);
+    e->fitTex = NULL;
+    e->fitW = e->fitH = 0;
+    if (w <= 0 || h <= 0 || w > e->hdW || h > e->hdH)
+        return NULL;
+    uint8_t *out = (uint8_t *)malloc((size_t)w * h * 4);
+    if (!out)
+        return NULL;
+    for (int y = 0; y < h; y++) {
+        const int sy0 = (int)((int64_t)y * e->hdH / h), sy1 = (int)((int64_t)(y + 1) * e->hdH / h);
+        for (int x = 0; x < w; x++) {
+            const int sx0 = (int)((int64_t)x * e->hdW / w), sx1 = (int)((int64_t)(x + 1) * e->hdW / w);
+            uint32_t r = 0, g = 0, b = 0, a = 0, n = 0;
+            for (int sy = sy0; sy < (sy1 > sy0 ? sy1 : sy0 + 1); sy++)
+                for (int sx = sx0; sx < (sx1 > sx0 ? sx1 : sx0 + 1); sx++) {
+                    const uint8_t *p = e->hdRgba + ((size_t)sy * e->hdW + sx) * 4;
+                    r += (uint32_t)p[0] * p[3];
+                    g += (uint32_t)p[1] * p[3];
+                    b += (uint32_t)p[2] * p[3];
+                    a += p[3];
+                    n++;
+                }
+            uint8_t *o = out + ((size_t)y * w + x) * 4;
+            o[0] = (uint8_t)(a ? r / a : 0);
+            o[1] = (uint8_t)(a ? g / a : 0);
+            o[2] = (uint8_t)(a ? b / a : 0);
+            o[3] = (uint8_t)(n ? a / n : 0);
+        }
+    }
+    e->fitTex = Gfx_CreateTexture(w, h, 0);
+    if (e->fitTex) {
+        Gfx_UpdateTexture(e->fitTex, out, w * 4);
+        e->fitW = w;
+        e->fitH = h;
+    }
+    free(out);
+    return e->fitTex;
+}
+
+/* SDL's software renderer: the pictures that are the frame's size -- the icon wells, a picture
+ * without an HD copy -- blended straight into the frame's pixels before they are shown
+ * (Platform_DirectFrame, after the mods' shading there). Drawn over the picture they are two
+ * triangles each, filled a pixel at a time: 2.5 ms of the main menu's frame (2026-12-07). The
+ * same pixels, the same blend. An HD copy stays MenuExtras_Present's: it is the window's size. */
+static int s_inPlace;           /* this frame's are in the frame: MenuExtras_Present draws the HD ones only */
+static int goes_in_place(const Extra *e, int well)
+{
+    return well || !(e->hdPath && !e->hdFailed);
+}
+
+static void blend_in_place(uint32_t *fb, int pitch, const uint8_t *rgba, int32_t w, int32_t h,
+                           int32_t px, int32_t py, uint32_t lit, uint32_t alpha)
+{
+    for (int32_t y = 0; y < h; y++) {
+        const int32_t fy = py + y;
+        if (fy < 0 || fy >= _screen_height)
+            continue;
+        const uint8_t *s = rgba + (size_t)y * w * 4;
+        uint32_t *o = fb + (size_t)fy * pitch;
+        for (int32_t x = 0; x < w; x++, s += 4) {
+            const int32_t fx = px + x;
+            uint32_t a = s[3];
+            if (!a || fx < 0 || fx >= _screen_width)
+                continue;
+            uint32_t r = s[0], g = s[1], b = s[2];
+            if (lit != 255) {
+                r = r * lit / 255u;
+                g = g * lit / 255u;
+                b = b * lit / 255u;
+            }
+            if (alpha != 255)
+                a = a * alpha / 255u;
+            if (a < 255) {
+                const uint32_t d = o[fx];
+                r = (r * a + ((d >> 16) & 255) * (255 - a) + 127) / 255u;
+                g = (g * a + ((d >> 8) & 255) * (255 - a) + 127) / 255u;
+                b = (b * a + (d & 255) * (255 - a) + 127) / 255u;
+            }
+            o[fx] = 0xFF000000u | r << 16 | g << 8 | b;
+        }
+    }
+}
+
+static int s_framed;            /* the frame shown last has MenuExtras_InPlace's pictures in it */
+
+/* A screenshot in the game's own pixels (Ctrl+F12, platform_sdl.c write_screenshot) with the
+ * menu's pictures in it -- the logo, the buttons' icons: they are drawn over the frame, so the
+ * frame alone has none. Two passes. MenuExtras_IntoShot: into a COPY of the frame, each picture
+ * as its frame-sized pixels; what MenuExtras_InPlace put into the frame itself is not drawn
+ * twice, and with `hd` a picture shown as its HD copy is left for the second pass.
+ * MenuExtras_IntoShotHD: into that copy made `scale` times its size, the HD copies at that size
+ * -- so the logo is the one the window shows, not its pixel version blown up. */
+static int shot_hd(const Extra *e, int well)
+{
+    return !well && e->hdPath && e->hdRgba && e->rgba;
+}
+
+void MenuExtras_IntoShot(uint32_t *fb, int pitch, int hd)
+{
+    extern int g_fadeLevel;
+    extern int32_t ModApi_InMenus(void);
+    if (!fb || !s_shownCount || s_shownMenu != _currentMenuPtr || !ModApi_InMenus())
+        return;
+    const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    const int overA = Platform_MenuFadeAlpha();
+    const uint32_t lit = (uint32_t)(overA < 255 ? 255 : fade * 255 / 0x80);
+    const uint32_t alpha = (uint32_t)(overA < 255 ? overA : 255);
+    for (int32_t i = 0; i < s_shownCount; i++) {
+        const Extra *e = s_shown[i].e;
+        if (!e || (s_framed && goes_in_place(e, s_shown[i].well)) || (hd && shot_hd(e, s_shown[i].well)))
+            continue;
+        if (s_shown[i].well) {
+            if (e->wellRgba)
+                blend_in_place(fb, pitch, e->wellRgba, e->wellN, e->wellN, s_shown[i].x, s_shown[i].y, lit, alpha);
+        } else if (e->rgba)
+            blend_in_place(fb, pitch, e->rgba, e->w, e->h, s_shown[i].x, s_shown[i].y, lit, alpha);
+    }
+}
+
+/* `rgba`: w x h, R G B A bytes, the frame `scale` times its size. */
+void MenuExtras_IntoShotHD(uint8_t *rgba, int w, int h, int scale)
+{
+    extern int g_fadeLevel;
+    extern int32_t ModApi_InMenus(void);
+    if (!rgba || scale < 1 || !s_shownCount || s_shownMenu != _currentMenuPtr || !ModApi_InMenus())
+        return;
+    const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    const int overA = Platform_MenuFadeAlpha();
+    const uint32_t lit = (uint32_t)(overA < 255 ? 255 : fade * 255 / 0x80);
+    const uint32_t alpha = (uint32_t)(overA < 255 ? overA : 255);
+    for (int32_t i = 0; i < s_shownCount; i++) {
+        const Extra *e = s_shown[i].e;
+        if (!e || !shot_hd(e, s_shown[i].well))
+            continue;
+        const int dw = e->w * scale, dh = e->h * scale;
+        const int ox = s_shown[i].x * scale, oy = s_shown[i].y * scale;
+        for (int y = 0; y < dh; y++) {
+            const int fy = oy + y;
+            if (fy < 0 || fy >= h)
+                continue;
+            /* (each pixel the average of the HD copy's under it, weighted by their alpha: fit_texture's) */
+            const int sy0 = (int)((int64_t)y * e->hdH / dh), sy1 = (int)((int64_t)(y + 1) * e->hdH / dh);
+            for (int x = 0; x < dw; x++) {
+                const int fx = ox + x;
+                if (fx < 0 || fx >= w)
+                    continue;
+                const int sx0 = (int)((int64_t)x * e->hdW / dw), sx1 = (int)((int64_t)(x + 1) * e->hdW / dw);
+                uint32_t r = 0, g = 0, b = 0, a = 0, n = 0;
+                for (int sy = sy0; sy < (sy1 > sy0 ? sy1 : sy0 + 1) && sy < e->hdH; sy++)
+                    for (int sx = sx0; sx < (sx1 > sx0 ? sx1 : sx0 + 1) && sx < e->hdW; sx++) {
+                        const uint8_t *p = e->hdRgba + ((size_t)sy * e->hdW + sx) * 4;
+                        r += (uint32_t)p[0] * p[3];
+                        g += (uint32_t)p[1] * p[3];
+                        b += (uint32_t)p[2] * p[3];
+                        a += p[3];
+                        n++;
+                    }
+                if (!a || !n)
+                    continue;
+                uint32_t cr = r / a * lit / 255u, cg = g / a * lit / 255u, cb = b / a * lit / 255u;
+                const uint32_t ca = a / n * alpha / 255u;
+                uint8_t *o = rgba + ((size_t)fy * w + fx) * 4;
+                o[0] = (uint8_t)((cr * ca + o[0] * (255 - ca) + 127) / 255u);
+                o[1] = (uint8_t)((cg * ca + o[1] * (255 - ca) + 127) / 255u);
+                o[2] = (uint8_t)((cb * ca + o[2] * (255 - ca) + 127) / 255u);
+            }
+        }
+    }
+}
+
+void MenuExtras_InPlace(void)
+{
+    extern int g_fadeLevel;
+    extern int32_t ModApi_InMenus(void);
+    extern uint32_t *Platform_DirectFrame(int *pitch_px);
+    int pitch = 0;
+    uint32_t *fb = Platform_DirectFrame(&pitch);
+    s_inPlace = 0;
+    s_framed = 0;
+    if (!fb || !s_shownCount || s_shownMenu != _currentMenuPtr || !ModApi_InMenus())
+        return;
+    const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    const int overA = Platform_MenuFadeAlpha();
+    const uint32_t lit = (uint32_t)(overA < 255 ? 255 : fade * 255 / 0x80);
+    const uint32_t alpha = (uint32_t)(overA < 255 ? overA : 255);
+    for (int32_t i = 0; i < s_shownCount; i++) {
+        const Extra *e = s_shown[i].e;
+        if (!e || !goes_in_place(e, s_shown[i].well))
+            continue;
+        if (s_shown[i].well) {
+            if (e->wellRgba)
+                blend_in_place(fb, pitch, e->wellRgba, e->wellN, e->wellN, s_shown[i].x, s_shown[i].y, lit, alpha);
+        } else if (e->rgba)
+            blend_in_place(fb, pitch, e->rgba, e->w, e->h, s_shown[i].x, s_shown[i].y, lit, alpha);
+    }
+    s_inPlace = 1;
+    s_framed = 1;
+}
+
 void MenuExtras_Present(void)
 {
     extern int g_fadeLevel;
@@ -747,11 +967,13 @@ void MenuExtras_Present(void)
     const uint8_t alpha = (uint8_t)(overA < 255 ? overA : 255);
     const GfxSpace space = Gfx_Space();
     const GfxBlend blend = Gfx_Blend();
+    const int inPlace = s_inPlace;      /* (MenuExtras_InPlace drew its part of them this frame) */
+    s_inPlace = 0;
     Gfx_SetSpace(GFX_SPACE_PICTURE);
     Gfx_SetBlend(GFX_BLEND_ALPHA);
     for (int32_t i = 0; i < s_shownCount; i++) {
         Extra *e = s_shown[i].e;
-        if (!e)
+        if (!e || (inPlace && goes_in_place(e, s_shown[i].well)))
             continue;
         if (s_shown[i].well) {          /* (an icon well: its own picture, pixel for pixel) */
             if (!e->wellRgba)
@@ -819,6 +1041,16 @@ void MenuExtras_Present(void)
             x0 = px + x0 * sx; x1 = px + x1 * sx;
             y0 = py + y0 * sy; y1 = py + y1 * sy;
             Gfx_SetSpace(GFX_SPACE_OUTPUT);
+            if (!Gfx_IsGpu()) {         /* (made its size once, then copied pixel for pixel: fit_texture) */
+                x0 = floorf(x0 + 0.5f); y0 = floorf(y0 + 0.5f);
+                x1 = floorf(x1 + 0.5f); y1 = floorf(y1 + 0.5f);
+                GfxTexture *fit = fit_texture(e, (int)(x1 - x0), (int)(y1 - y0));
+                if (fit) {              /* (a plain copy, SDL's fast one -- not two triangles) */
+                    const SDL_FRect dst = { x0, y0, x1 - x0, y1 - y0 };
+                    Gfx_DrawTextureTint(fit, NULL, &dst, (SDL_Color){ lit, lit, lit, alpha });
+                    continue;
+                }
+            }
         } else
             Gfx_SetSpace(GFX_SPACE_PICTURE);
         const float px[6] = { x0, x1, x0, x1, x1, x0 }, py[6] = { y0, y0, y1, y0, y1, y1 };

@@ -186,13 +186,14 @@ static void modsMenu_OnDraw(void)
  * it cannot (the browser, phones, the Switch), it is the next start's. */
 extern void    Mods_Reload(void);
 extern void    Options_RestartNeeded(void);
+extern void    Options_RestartFor(const char *key, const char *running, const char *now);
 extern int32_t Options_AskRestart(void);
 
 static int32_t apply_change(const ModInfo *m)
 {
     char why[80];
     if (Mods_NeedsRestart(m, why, sizeof why)) {
-        Options_RestartNeeded();        /* (leaving asks RESTART NOW / LATER, as OPTIONS does) */
+        /* (leaving asks RESTART NOW / LATER, as OPTIONS does: the callers say what changed) */
         fprintf(stderr, "[mods] %s: needs the game started again (%s)\n", m->slug, why);
         return 0;
     }
@@ -234,8 +235,12 @@ static void toggle(int32_t i)
             on ? "on" : "off", g_arcadeOpts->mods, g_arcadeOpts->mods_disabled);
     if (apply_change(m))
         note(on && !m->cosmetic ? "ON NOW: ONLINE, SAME MODS ONLY" : on ? "ON NOW" : "OFF NOW");
-    else
+    else {
+        char key[40];                   /* (turned back as it runs: nothing to start again for) */
+        snprintf(key, sizeof key, "mod %s", m->slug);
+        Options_RestartFor(key, on ? "off" : "on", on ? "on" : "off");
         note(on ? "ON FROM THE NEXT START" : "OFF FROM THE NEXT START");
+    }
 }
 
 static void modsMenu_row0_OnSelect(void) { toggle(0); }
@@ -665,7 +670,11 @@ static void pick_row(int32_t i)
         return;
     ModApi_SetSetting(s_page.slug, ps->key, ps->choices[c]);
     fprintf(stderr, "[mods] %s: %s = %s\n", s_page.slug, ps->key, ps->choices[c]);
-    note(Mods_IsOn(s_page.slug) && !apply_change(&s_page) ? "CHANGED: FROM THE NEXT START" : "CHANGED");
+    if (Mods_IsOn(s_page.slug) && !apply_change(&s_page)) {
+        Options_RestartNeeded();        /* (a mod's setting: not told from what runs) */
+        note("CHANGED: FROM THE NEXT START");
+    } else
+        note("CHANGED");
     SetExitMenuFlag();
 }
 
@@ -713,7 +722,11 @@ static void page_cycle(int32_t i)
     const char *next = ps->choices[(at + 1) % ps->choiceCount];
     ModApi_SetSetting(s_page.slug, ps->key, next);
     fprintf(stderr, "[mods] %s: %s = %s\n", s_page.slug, ps->key, next);
-    note(Mods_IsOn(s_page.slug) && !apply_change(&s_page) ? "CHANGED: FROM THE NEXT START" : "CHANGED");
+    if (Mods_IsOn(s_page.slug) && !apply_change(&s_page)) {
+        Options_RestartNeeded();        /* (a mod's setting: not told from what runs) */
+        note("CHANGED: FROM THE NEXT START");
+    } else
+        note("CHANGED");
 }
 
 static void modPageMenu_row0_OnSelect(void) { page_cycle(0); }

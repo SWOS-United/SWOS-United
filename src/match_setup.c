@@ -804,17 +804,22 @@ void StartPenalties(void)
     _playingPenalties = 1;
     _dontShowScorers = 1;
 
-    /* Clear cards/sentaway for both teams */
+    /* Clear cards/sentaway for both teams -- a challenge keeps who was sent off (SWOS 2020's
+     * StartPenalties_44/_60: a scenario's sent-off men take no penalty; NextPenalty skips them) */
     int16_t i;
+    extern int32_t ModMatch_IsChallenge(void);
+    const int32_t keepSentAway = ModMatch_IsChallenge();
     for (i = 10; i >= 0; i--) {
         Sprite *sprite = _team1SpritesTable[i];
         sprite->cards   = 0;
-        sprite->sentAway = 0;
+        if (!keepSentAway)
+            sprite->sentAway = 0;
     }
     for (i = 10; i >= 0; i--) {
         Sprite *sprite = _team2SpritesTable[i];
         sprite->cards   = 0;
-        sprite->sentAway = 0;
+        if (!keepSentAway)
+            sprite->sentAway = 0;
     }
 
     NextPenalty();

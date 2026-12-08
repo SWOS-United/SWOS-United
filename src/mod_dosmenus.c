@@ -209,40 +209,19 @@ static int ensure_layer(int32_t w, int32_t h)
     return s_tex != NULL;
 }
 
-static void frame_drawn(void)
+/* The boxes' shaded pixels into `out` (ARGB, opx a row, lw x lh) wherever the frame `fb` still
+ * has a box's colour; with `tint` as SDL would draw them over what is there (the menus' fade).
+ * 1: something was painted. */
+static int32_t paint_boxes(uint32_t *out, int32_t opx, int32_t lw, int32_t lh, const uint8_t *fb,
+                           int32_t stride, int32_t xoff, int32_t hud, const SDL_Color *tint)
 {
-    const uint8_t *fb;
-    int32_t any = 0, stride, xoff, hud = 0;
-    follow_setting();
-    if (s_amigaLook)
-        return;
-    if (!s_pc.tried)
-        load_pc();
-    if (!s_pc.ok || !s_boxes || ModApi_InReplay())
-        return;
-    if (ModApi_InMatch()) {
-        /* In a match only the ESC screen's boxes (QUIT THE MATCH? RESUME / QUIT: esc_confirm.c),
-         * which it draws on the HUD layer -- the screen's width, centred, colour 0 clear. */
-        if (!EscConfirm_Showing() || !(fb = Platform_HudLayerBuffer()))
-            return;
-        stride = _screen_width;
-        xoff = WIDE_MARGIN;
-        hud = 1;
-    } else {
-        /* The menus, and the screens after a match (REPLAY / EXIT, AFTER THE MATCH). */
-        if (!(fb = Platform_FrameShown()))
-            return;
-        stride = FRONTBUFFER_ROW_STRIDE_BYTES;
-        xoff = _menu_draw_x_offset;
-    }
-    if (!ensure_layer(_screen_width, _screen_height))
-        return;
-    memset(s_layer, 0, (size_t)s_lw * s_lh * 4);
     /* What is the same across a box or a frame worked out once -- the map's column for each x, the
      * shade's row for each y, whether the menu is see-through at all -- not per pixel (as the
      * original Xbox's direct path, b023e931 there). */
     extern int Platform_MenuSeeThrough(void);
     const int seeThrough = !hud && Platform_MenuSeeThrough();
+    const int plainTint = !tint || (tint->r == 255 && tint->g == 255 && tint->b == 255 && tint->a == 255);
+    int32_t any = 0;
     static int16_t mxOf[PITCH_VIEW_MAX_WIDTH + 64];
     for (int32_t b = 0; b < s_boxes; b++) {
         const int32_t c = s_box[b].colour;
@@ -250,7 +229,7 @@ static void frame_drawn(void)
         if (c == 0 && (hud || line))
             continue;                   /* (the HUD layer's clear; a line that clears) */
         int32_t x0 = s_box[b].x < 0 ? 0 : s_box[b].x;
-        int32_t x1 = s_box[b].x + s_box[b].w > s_lw ? s_lw : s_box[b].x + s_box[b].w;
+        int32_t x1 = s_box[b].x + s_box[b].w > lw ? lw : s_box[b].x + s_box[b].w;
         if (x1 - x0 > (int32_t)(sizeof mxOf / sizeof mxOf[0]))
             x1 = x0 + (int32_t)(sizeof mxOf / sizeof mxOf[0]);
         if (x1 <= x0)
@@ -267,13 +246,13 @@ static void frame_drawn(void)
         }
         const int32_t ramp = k_ramp[c];
         for (int32_t y = s_box[b].y; y < s_box[b].y + s_box[b].h; y++) {
-            if (y < 0 || y >= s_lh)
+            if (y < 0 || y >= lh)
                 continue;
             /* the menu's 256 rows onto the map's 200 */
             const int32_t my = y * kMapH / 256 < kMapH ? y * kMapH / 256 : kMapH - 1;
             const uint8_t *shadeRow = s_pc.shade + (size_t)my * kMapW;
             const uint8_t *src = fb + (size_t)y * stride;
-            uint32_t *o = s_layer + (size_t)y * s_lw;
+            uint32_t *o = out + (size_t)y * opx;
             for (int32_t x = x0; x < x1; x++) {
                 if (src[x] != c)
                     continue;           /* (text, a picture, or the box is gone) */
@@ -285,11 +264,89 @@ static void frame_drawn(void)
                     g  = (g  * (uint32_t)a + ((under >> 8) & 255)  * (uint32_t)(255 - a) + 127) / 255;
                     bl = (bl * (uint32_t)a + (under & 255)         * (uint32_t)(255 - a) + 127) / 255;
                 }
+                if (tint && !plainTint) {   /* (as SDL drew the layer: the fade's tint, its alpha over the frame) */
+                    r = r * tint->r / 255u;
+                    g = g * tint->g / 255u;
+                    bl = bl * tint->b / 255u;
+                    if (tint->a < 255) {
+                        const uint32_t d = o[x], ta = tint->a;
+                        r  = (r  * ta + ((d >> 16) & 255) * (255 - ta)) / 255u;
+                        g  = (g  * ta + ((d >> 8) & 255)  * (255 - ta)) / 255u;
+                        bl = (bl * ta + (d & 255)         * (255 - ta)) / 255u;
+                    }
+                }
                 o[x] = 0xFF000000u | (r << 16) | (g << 8) | bl;
                 any = 1;
             }
         }
     }
+    return any;
+}
+
+/* The frame the boxes are in and how it lies (0: nothing to shade now). */
+static int32_t shaded_frame(const uint8_t **fb, int32_t *stride, int32_t *xoff, int32_t *hud)
+{
+    follow_setting();
+    if (s_amigaLook)
+        return 0;
+    if (!s_pc.tried)
+        load_pc();
+    if (!s_pc.ok || !s_boxes || ModApi_InReplay())
+        return 0;
+    *hud = 0;
+    if (ModApi_InMatch()) {
+        /* In a match only the ESC screen's boxes (QUIT THE MATCH? RESUME / QUIT: esc_confirm.c),
+         * which it draws on the HUD layer -- the screen's width, centred, colour 0 clear. */
+        if (!EscConfirm_Showing() || !(*fb = Platform_HudLayerBuffer()))
+            return 0;
+        *stride = _screen_width;
+        *xoff = WIDE_MARGIN;
+        *hud = 1;
+    } else {
+        /* The menus, and the screens after a match (REPLAY / EXIT, AFTER THE MATCH). */
+        if (!(*fb = Platform_FrameShown()))
+            return 0;
+        *stride = FRONTBUFFER_ROW_STRIDE_BYTES;
+        *xoff = _menu_draw_x_offset;
+    }
+    return 1;
+}
+
+/* SDL's software renderer: the shading straight into the frame's pixels before they are shown
+ * (Platform_DirectFrame) -- no layer, no texture, no screen-wide blend a pixel at a time there
+ * (5.1 ms of the main menu's frame; the original Xbox does the same in its own place). Not the
+ * ESC screen's in a match: that is on the HUD's layer, through the layer below as ever. */
+static int32_t s_inPlace;       /* this frame's shading is in the frame: frame_drawn has none to do */
+static void frame_in_place(void)
+{
+    extern uint32_t *Platform_DirectFrame(int *pitch_px);
+    extern SDL_Color Platform_MenuFadeTint(void);
+    const uint8_t *fb;
+    int32_t stride, xoff, hud;
+    int pitch = 0;
+    uint32_t *direct = Platform_DirectFrame(&pitch);
+    s_inPlace = 0;
+    if (!direct || !shaded_frame(&fb, &stride, &xoff, &hud) || hud)
+        return;
+    const SDL_Color tint = Platform_MenuFadeTint();
+    paint_boxes(direct, pitch, _screen_width, _screen_height, fb, stride, xoff, 0, &tint);
+    s_inPlace = 1;
+}
+
+static void frame_drawn(void)
+{
+    const uint8_t *fb;
+    int32_t any, stride, xoff, hud = 0;
+    if (s_inPlace) {            /* (frame_in_place) */
+        s_inPlace = 0;
+        return;
+    }
+    if (!shaded_frame(&fb, &stride, &xoff, &hud))
+        return;
+    if (!ensure_layer(_screen_width, _screen_height))
+        return;
+    memset(s_layer, 0, (size_t)s_lw * s_lh * 4);
+    any = paint_boxes(s_layer, s_lw, s_lw, s_lh, fb, stride, xoff, hud, NULL);
     if (!any)
         return;
     for (int32_t i = 0; i < s_lw * s_lh; i++) {
@@ -315,6 +372,9 @@ const ModDef ModDef_dosmenus = {
     .menuDrawBegin = draw_begin,
     .menuFill      = fill,
     .frameUnder    = frame_drawn,      /* (part of the picture: the other mods draw over it) */
+#ifndef SWOS_OGXBOX_BUILD
+    .frameInPlace  = frame_in_place,   /* (SDL's software renderer: into the frame itself) */
+#endif
 };
 
 #endif /* SWOS_SDL_BUILD */

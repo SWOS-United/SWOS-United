@@ -25,8 +25,16 @@ const char *Build_Date(void);
  * The ONLY place the platform is decided -- don't detect it again elsewhere. */
 const char *Build_Platform(void);
 
-/* One line for a human: "OpenSWOS 401ff14 (2026-09-15, linux x86-64)".
- * Window title, SWOS.log and --version. */
+/* The product's version with its stage: "0.9 beta", a release "0.9" (include/project_identity.h
+ * PROJECT_VERSION, PROJECT_VERSION_STAGE). */
+const char *Build_Product(void);
+
+/* The version alone for the menus' fonts: "V0.9", without the stage -- under the main menu's logo
+ * (a menu file's text "$VERSION", menu_load_json.c). */
+const char *Build_ProductText(void);
+
+/* One line for a human: "SWOS United 0.9 beta 401ff14 (2026-09-15, linux x86-64)".
+ * SWOS.log and --version. */
 const char *Build_Version(void);
 
 /* The same facts for drawing with the in-game font, which has no lowercase

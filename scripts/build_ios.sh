@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# build_ios.sh -- OpenSWOS for iOS (docs/MOBILE.md), built on the Mac mini over ssh (as
-# scripts/build_macos.sh), with packaging/mobile/CMakeLists.txt.
+# build_ios.sh -- SWOS United for iOS (docs/MOBILE.md), built on a Mac with packaging/mobile/CMakeLists.txt:
+# run on a Mac, in this checkout; elsewhere over ssh to MAC_HOST (as scripts/build_macos.sh).
 #
-#   scripts/build_ios.sh               -> dist/OpenSWOS-iOS.ipa: for an iPhone or iPad, UNSIGNED for
+#   scripts/build_ios.sh               -> dist/SWOS-United-iOS.ipa: for an iPhone or iPad, UNSIGNED for
 #                                         sideloading (AltStore, Sideloadly: they sign it with the
 #                                         player's own Apple ID)
 #   scripts/build_ios.sh sim           the simulator's build, on the Mac only (a test: xcrun simctl)
@@ -11,12 +11,19 @@
 #
 # The Mac needs Xcode and Homebrew's cmake and ninja. Its checkout (MAC_PATH) is pulled first and
 # the commit it built is printed, as build_macos.sh does: a stale Mac is invisible otherwise.
-# Overrides: MAC_HOST (default bbaker@192.168.1.200), MAC_PATH (~/Programming/OpenSWOS).
+# Overrides: MAC_HOST (unset on a Mac: build here; required elsewhere), MAC_PATH (~/SWOS-United over ssh).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-MAC_HOST="${MAC_HOST:-bbaker@192.168.1.200}"
-MAC_PATH="${MAC_PATH:-~/Programming/OpenSWOS}"
+MAC_HOST="${MAC_HOST:-}"
+LOCAL=0
+if [ -z "$MAC_HOST" ]; then
+    [ "$(uname -s)" = Darwin ] ||
+        { echo "build_ios: not a Mac -- set MAC_HOST=<user@mac> (and MAC_PATH) to build on one over ssh" >&2; exit 2; }
+    LOCAL=1
+    MAC_PATH="$(pwd)"
+fi
+MAC_PATH="${MAC_PATH:-~/SWOS-United}"
 WHAT=device
 TEST_RULES=ON
 DO_PULL=1
@@ -51,24 +58,30 @@ CMAKE_ARGS="\$CMAKE_ARGS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DSWOS_TEST_RULES=$T
 cmake -S packaging/mobile -B $DIR -G Ninja \$CMAKE_ARGS > $DIR.configure.log 2>&1 || { tail -20 $DIR.configure.log; exit 1; }
 cmake --build $DIR -j8 > $DIR.build.log 2>&1 || { grep -E "error|^ld: " $DIR.build.log | grep -v warning | head -20; exit 1; }
 if [ $WHAT = sim ]; then
-    codesign --force --sign - $DIR/OpenSWOS.app
-    echo "simulator app: \$PWD/$DIR/OpenSWOS.app"
+    codesign --force --sign - $DIR/SWOSU.app
+    echo "simulator app: \$PWD/$DIR/SWOSU.app"
 else
-    rm -rf $DIR/Payload $DIR/OpenSWOS-iOS.ipa
+    rm -rf $DIR/Payload $DIR/SWOS-United-iOS.ipa
     mkdir $DIR/Payload
-    cp -R $DIR/OpenSWOS.app $DIR/Payload/
-    (cd $DIR && /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload OpenSWOS-iOS.ipa)
-    echo "ipa: \$PWD/$DIR/OpenSWOS-iOS.ipa (\$(du -h $DIR/OpenSWOS-iOS.ipa | cut -f1))"
+    cp -R $DIR/SWOSU.app $DIR/Payload/
+    (cd $DIR && /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload SWOS-United-iOS.ipa)
+    echo "ipa: \$PWD/$DIR/SWOS-United-iOS.ipa (\$(du -h $DIR/SWOS-United-iOS.ipa | cut -f1))"
 fi
 EOF
 )
-echo "== iOS build on $MAC_HOST ($WHAT, test rules $TEST_RULES)"
-ssh "$MAC_HOST" "bash -c $(printf %q "$REMOTE")" || { echo "build_ios: FAILED" >&2; exit 1; }
+echo "== iOS build on ${MAC_HOST:-this Mac} ($WHAT, test rules $TEST_RULES)"
+if [ "$LOCAL" = 1 ]; then bash -c "$REMOTE"; else ssh "$MAC_HOST" "bash -c $(printf %q "$REMOTE")"; fi ||
+    { echo "build_ios: FAILED" >&2; exit 1; }
 if [ "$WHAT" = device ]; then
     mkdir -p dist
-    scp -q "$MAC_HOST:$MAC_PATH/$DIR/OpenSWOS-iOS.ipa" dist/OpenSWOS-iOS.ipa || exit 1
     # (the commit it is, for scripts/upload_itch.sh: -dirty never goes out)
+    if [ "$LOCAL" = 1 ]; then
+        cp "$DIR/SWOS-United-iOS.ipa" dist/SWOS-United-iOS.ipa || exit 1
+        echo $(git rev-parse --short=8 HEAD)$(git diff --quiet HEAD || echo -dirty) > dist/SWOS-United-iOS.commit
+    else
+    scp -q "$MAC_HOST:$MAC_PATH/$DIR/SWOS-United-iOS.ipa" dist/SWOS-United-iOS.ipa || exit 1
     ssh "$MAC_HOST" "cd $MAC_PATH && echo \$(git rev-parse --short=8 HEAD)\$(git diff --quiet HEAD || echo -dirty)" \
-        > dist/OpenSWOS-iOS.commit
-    echo "dist/OpenSWOS-iOS.ipa ($(cat dist/OpenSWOS-iOS.commit))"
+        > dist/SWOS-United-iOS.commit
+    fi
+    echo "dist/SWOS-United-iOS.ipa ($(cat dist/SWOS-United-iOS.commit))"
 fi

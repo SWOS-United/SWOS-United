@@ -4,7 +4,7 @@
  * machine does not give the password away. Read each time, never stored, the same as long as the
  * machine is: Windows' MachineGuid (set when Windows is installed), Linux's machine-id, the Mac's
  * hardware UUID, the original Xbox's hard disk key (its own, burned in). Where there is none
- * (the Switch, a Linux without a machine-id), one is made once from the clock and kept beside
+ * (the Switch, iOS -- gethostuuid is macOS's alone -- a Linux without a machine-id), one is made once from the clock and kept beside
  * SWOS.ini as login.key -- the fallback only, never where the hardware has one.
  */
 #ifdef SWOS_SDL_BUILD           /* (no log-in on the Amiga) */
@@ -21,6 +21,7 @@
 #elif defined(_WIN32)
 #include <windows.h>
 #elif defined(__APPLE__)
+#include <TargetConditionals.h>
 #include <unistd.h>
 #endif
 
@@ -92,7 +93,7 @@ int MachineId_Secret(uint8_t secret[16])
     if (RegGetValueA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Cryptography", "MachineGuid",
                      RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, NULL, id, &n) != ERROR_SUCCESS)
         id[0] = 0;
-# elif defined(__APPLE__)
+# elif defined(__APPLE__) && TARGET_OS_OSX
     uuid_t u;
     const struct timespec wait = { 0, 0 };
     if (gethostuuid(u, &wait) == 0)

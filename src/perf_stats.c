@@ -85,6 +85,7 @@ void InputLatency_Report(const char *style, int fps)
     memset(&s_lat, 0, sizeof s_lat);
 }
 
+static SDL_threadID s_markThread;
 static const char *const k_names[PERF_STEPS] = { "game frame", "netplay frame", "menu draw", "present" };
 static struct { Uint64 t0, sum, max; int n; } s_step[PERF_STEPS];
 static double s_toMs;
@@ -92,7 +93,11 @@ static double s_toMs;
 void Perf_Init(void)
 {
     g_perfOn = getenv("SWOS_PERF") != NULL;
+#ifdef SWOS_OGXBOX_BUILD
+    g_perfOn = 1;                   /* (no environment on the Xbox, and its speed is the question) */
+#endif
     s_toMs = 1000.0 / (double)SDL_GetPerformanceFrequency();
+    s_markThread = SDL_ThreadID();
     if (g_perfOn)
         fprintf(stderr, "[perf] on: each step's average and longest, every 250 of it\n");
 }
@@ -113,12 +118,135 @@ void Perf_End(int step)
     if (d > s_step[step].max)
         s_step[step].max = d;
     if (++s_step[step].n >= 250) {
+#ifdef SWOS_OGXBOX_BUILD
+        {   /* (nxdk's printf has no %f) */
+            const long avg = (long)((double)s_step[step].sum * s_toMs * 1000.0 / s_step[step].n);
+            const long mx = (long)((double)s_step[step].max * s_toMs * 1000.0);
+            fprintf(stderr, "[perf] %-13s avg %4ld.%03ld ms  max %4ld.%03ld ms  (%d)\n", k_names[step],
+                    avg / 1000, avg % 1000, mx / 1000, mx % 1000, s_step[step].n);
+        }
+#else
         fprintf(stderr, "[perf] %-13s avg %7.3f ms  max %7.3f ms  (%d)\n", k_names[step],
                 (double)s_step[step].sum * s_toMs / s_step[step].n, (double)s_step[step].max * s_toMs,
                 s_step[step].n);
+#endif
         s_step[step].sum = s_step[step].max = 0;
         s_step[step].n = 0;
     }
 }
+
+
+/* ---- the frame's marks ---- */
+enum { MARKS = 96 };
+static struct { const char *label, *part; Uint64 sum, max; } s_mark[MARKS];
+static int s_marks, s_markFrames;
+static const char *s_curLabel = "(before the first mark)", *s_curPart;
+static Uint64 s_markT;
+
+static void mark_close(Uint64 now)
+{
+    int i;
+    if (!s_markT) {
+        s_markT = now;
+        return;
+    }
+    for (i = 0; i < s_marks; i++)
+        if (s_mark[i].label == s_curLabel && s_mark[i].part == s_curPart)
+            break;
+    if (i == s_marks) {
+        if (s_marks >= MARKS)
+            return;
+        s_mark[i].label = s_curLabel;
+        s_mark[i].part = s_curPart;
+        s_mark[i].sum = s_mark[i].max = 0;
+        s_marks++;
+    }
+    {
+        const Uint64 d = now - s_markT;
+        s_mark[i].sum += d;
+        if (d > s_mark[i].max)
+            s_mark[i].max = d;
+    }
+}
+
+static void (*s_markFlush)(void);
+void Perf_SetMarkFlush(void (*flush)(void)) { s_markFlush = flush; }
+
+void Perf_Mark2(const char *label, const char *part)
+{
+    if (!s_toMs || SDL_ThreadID() != s_markThread)      /* (always: perf_stats.h) */
+        return;
+    if (g_perfOn && s_markFlush)
+        s_markFlush();
+    {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        mark_close(now);
+        s_markT = now;
+        s_curLabel = label;
+        s_curPart = part;
+    }
+}
+
+void Perf_Mark(const char *label) { Perf_Mark2(label, NULL); }
+
+static void mark_report(const char *what)
+{
+    {
+        Uint64 total = 0;
+        char line[1024];
+        int len, used[MARKS] = { 0 };
+        for (int i = 0; i < s_marks; i++)
+            total += s_mark[i].sum;
+        len = snprintf(line, sizeof line, "[perf] frame %ld us (%d frames%s%s):",
+                       (long)((double)total * s_toMs * 1000.0 / s_markFrames), s_markFrames,
+                       what ? ", " : "", what ? what : "");
+        for (;;) {      /* the most first */
+            int best = -1;
+            for (int i = 0; i < s_marks; i++)
+                if (!used[i] && (best < 0 || s_mark[i].sum > s_mark[best].sum))
+                    best = i;
+            if (best < 0)
+                break;
+            used[best] = 1;
+            {
+                const long us = (long)((double)s_mark[best].sum * s_toMs * 1000.0 / s_markFrames);
+                const long mx = (long)((double)s_mark[best].max * s_toMs * 1000.0);
+                if (us < 100)
+                    break;
+                if (len > (int)sizeof line - 160) {
+                    fprintf(stderr, "%s\n", line);
+                    len = snprintf(line, sizeof line, "[perf]   ...");
+                }
+                len += snprintf(line + len, sizeof line - (size_t)len, " %s%s%s %ld (max %ld);",
+                                s_mark[best].label, s_mark[best].part ? " " : "",
+                                s_mark[best].part ? s_mark[best].part : "", us, mx);
+            }
+        }
+        fprintf(stderr, "%s\n", line);
+        s_marks = 0;
+        s_markFrames = 0;
+    }
+}
+
+void Perf_MarkFrame(void)
+{
+    if (!s_toMs || SDL_ThreadID() != s_markThread)
+        return;
+    if (++s_markFrames >= (g_perfOn ? 250 : 3000))
+        mark_report(NULL);
+}
+
+/* What was measured since the last line, now: a match's end, so its frames are not mixed with
+ * the menus' after it. Nothing for a handful of frames. */
+void Perf_MarkReport(const char *what)
+{
+    if (!s_toMs || SDL_ThreadID() != s_markThread)
+        return;
+    if (s_markFrames >= 100)
+        mark_report(what);
+    else
+        s_marks = s_markFrames = 0;
+}
+
 
 #endif /* SWOS_SDL_BUILD */

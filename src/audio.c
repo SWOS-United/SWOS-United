@@ -812,6 +812,35 @@ retry:
 /* ================================================================
  * TryPlayMusic  (SWOS2.s line 11189)
  * ================================================================ */
+#ifdef SWOS_SDL_BUILD
+#include <string.h>
+#include "mods.h"
+/* MENU MUSIC: PC with PC MENU MUSIC: MP3 -- which MP3. SWOS United's own menu track,
+ * sound_dos/united_menu.mp3 (D4XX Remixes', laid in by the installer as united_title.mp3 is);
+ * a mod that replaces the menu music (its "slot": "menu_music", its file sound_dos/menu.mp3)
+ * goes before it; without United's, sound_dos/menu.mp3 from the player's own data (SWOS 2020's
+ * recording of the PC game's). 1: one of them plays. */
+static int menu_mp3_start(void)
+{
+    extern int AudioSDL_StreamStart(const char *name, int loop);
+    static const char *s_said;
+    const char *plays = NULL;
+    int modded = 0;
+    for (int32_t i = 0; i < Mods_Count(); i++)
+        if (strcmp(Mods_Slot(i), "menu_music") == 0)
+            modded = 1;
+    if (!modded && AudioSDL_StreamStart("united_menu", 1) == 0)
+        plays = "sound_dos/united_menu.mp3";
+    else if (AudioSDL_StreamStart("menu", 1) == 0)
+        plays = modded ? "sound_dos/menu.mp3 (a mod's)" : "sound_dos/menu.mp3";
+    if (plays && plays != s_said)
+        fprintf(stderr, "[music] menu music: %s\n", plays);
+    if (plays)
+        s_said = plays;
+    return plays != NULL;
+}
+#endif
+
 __attribute__((used, externally_visible))
 void TryPlayMusic(void)
 {
@@ -840,16 +869,16 @@ void TryPlayMusic(void)
         extern int AudioSDL_PcMusicStart(void);
         /* [audio] music = pc: the PC game's menu.xmi (src/dos_music.c). */
         extern int AudioSDL_StreamStart(const char *name, int loop);
-        if (DosMusic_Style() && DosMusic_MenuRecording() && AudioSDL_StreamStart("menu", 1) == 0) {
-            /* [audio] menu_music = mp3: a recording of it, sound_dos/menu.mp3 */
+        if (DosMusic_Style() && DosMusic_MenuRecording() && menu_mp3_start()) {
+            /* [audio] menu_music = mp3: SWOS United's menu track, a mod's, or the recording */
         } else
         if (DosMusic_Style() && AudioSDL_PcMusicStart() == 0) {
         } else
-        if (DosMusic_Style() && !DosMusic_MenuRecording() && AudioSDL_StreamStart("menu", 1) == 0) {
-            /* no menu.xmi or sample.ad (data made from SWOS 2020: tools/swosdata): the recording */
+        if (DosMusic_Style() && !DosMusic_MenuRecording() && menu_mp3_start()) {
+            /* no menu.xmi or sample.ad (data made from SWOS 2020: tools/swosdata): an MP3 */
             static int s_said;
             if (!s_said++)
-                fprintf(stderr, "[music] no PC menu.xmi: the menus play sound_dos/menu.mp3\n");
+                fprintf(stderr, "[music] no PC menu.xmi: the menus play an MP3\n");
         } else
         if (AudioSDL_StartSong(_menuSongData, MENU_SONG_DATA_BYTES,
                                _menuInsBank,  MENU_INS_BANK_BYTES, 1) != 0) {

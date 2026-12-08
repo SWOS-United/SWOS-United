@@ -49,6 +49,14 @@ static struct {
     sg_sampler    nearest, linear;
     sg_image      index, argb, hudImage, palette;
     sg_view       indexView, argbView, hudView, paletteView;
+    sg_image      spritesImage;         /* (smooth motion's atlas) */
+    sg_view       spritesView;
+    sg_image      overImage;            /* (... and its layer over the figures) */
+    sg_view       overView;
+    uint32_t      overSerial;
+    int           overUp;
+    uint32_t      spritesSerial;
+    int           spritesUp;
     int           imgW, imgH, imgK;     /* (imgK: the argb image is imgK times the frame, a pixel filter's) */
     uint8_t      *stage;                /* the packed frame / HUD (sokol takes whole images) */
     uint32_t     *palStage;
@@ -110,7 +118,119 @@ int32_t GpuPresent_Active(void) { return G.up; }
 int32_t GpuPresent_PictureShaded(void) { return G.up && G.toOff != 0; }
 int32_t GpuPresent_Vsync(void) { return G.vsync; }
 
+/* ---- The screen's clock, where the backend has none of its own (OpenGL, Metal) ----
+ * With vsync the present waits until the screen takes the frame (a free buffer: one at a refresh),
+ * so the moments it comes back are refreshes -- not every one (a present that found a free buffer
+ * at once comes back early), so a moment counts only where it lies on the beat kept so far, within
+ * a quarter refresh, and then pulls the beat a tenth of the way towards it. The beat's length: the
+ * display mode's rate, then measured over at least sixty refreshes between two such moments. */
+static struct {
+    Uint64 freq;
+    double period;                      /* a refresh, in counter ticks (0: not known) */
+    Uint64 anchor;                      /* a refresh, on the beat */
+    Uint64 spanStart;                   /* where the measuring of the length began */
+    double spanBeats;
+} C;
+
+static void clock_period_from_mode(void)
+{
+    SDL_DisplayMode dm;
+    const int d = G.window ? SDL_GetWindowDisplayIndex(G.window) : -1;
+    if (d >= 0 && SDL_GetCurrentDisplayMode(d, &dm) == 0 && dm.refresh_rate >= 20 && dm.refresh_rate <= 500)
+        C.period = (double)C.freq / (double)dm.refresh_rate;
+}
+
+static void clock_presented(void)
+{
+    Uint64 now = SDL_GetPerformanceCounter();
+    if (!G.vsync)
+        return;
+#if defined(SOKOL_METAL)
+    {
+        /* Metal says when a drawable was on the screen: that moment is a refresh exactly (the
+         * present itself comes back at once, three drawables deep). On SDL's clock: both count
+         * mach_absolute_time. */
+        static double seen;
+        const double at = GpuNative_LastPresented();
+        if (at <= 0.0 || at == seen)
+            return;
+        seen = at;
+        now = (Uint64)(at * (double)SDL_GetPerformanceFrequency());
+    }
+#endif
+    if (!C.freq) {
+        C.freq = SDL_GetPerformanceFrequency();
+        clock_period_from_mode();
+    }
+    if (C.period <= 0.0)
+        return;
+    if (!C.anchor || now < C.anchor) {
+        C.anchor = C.spanStart = now;
+        C.spanBeats = 0.0;
+        return;
+    }
+    {
+        const double since = (double)(now - C.anchor), beats = floor(since / C.period + 0.5);
+        const double off = since - beats * C.period;
+        if (beats > (double)C.freq / C.period * 2.0) {          /* (two seconds without a present: start again) */
+            C.anchor = C.spanStart = now;
+            C.spanBeats = 0.0;
+            return;
+        }
+        if (off > C.period * 0.25 || off < -C.period * 0.25)
+            return;                                             /* (came back off the beat: not a refresh) */
+        C.anchor += (Uint64)(beats * C.period + off * 0.1);
+        C.spanBeats += beats;
+        if (C.spanBeats >= 60.0) {
+            const double p = (double)(now - C.spanStart) / C.spanBeats;
+            if (p > (double)C.freq / 500.0 && p < (double)C.freq / 20.0 && p > C.period * 0.9 && p < C.period * 1.1) {
+                static double logged;
+                const double hz = (double)C.freq / p;
+                if (logged == 0.0 || hz - logged > 0.05 || logged - hz > 0.05) {
+                    fprintf(stderr, "[gpu] the screen's clock: %.3f Hz, measured\n", hz);
+                    logged = hz;
+                }
+                C.period = p;
+            }
+            C.spanStart = now;
+            C.spanBeats = 0.0;
+        }
+    }
+}
+
 #include "gpu_native.h"     /* (Metal, Direct3D 11: src/sokol_impl_metal.m, src/sokol_impl_d3d11.c) */
+
+/* (Below gpu_native.h, which says whether this is Direct3D 11's presenter: above it the question
+ *  was never true, and Direct3D 11 was given the other presenters' clock, which it does not keep
+ *  -- smooth motion never had the screen's clock there, 2026-12-07.) */
+double GpuPresent_UntilRefresh(void)
+{
+    if (!G.up)
+        return -1.0;
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    return GpuNative_UntilVblank();
+#else
+    if (!G.vsync || !C.anchor || C.period <= 0.0)
+        return -1.0;
+    {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double since = (double)(now - C.anchor);
+        if (since < 0.0)
+            return -since / (double)C.freq;
+        return ((floor(since / C.period) + 1.0) * C.period - since) / (double)C.freq;
+    }
+#endif
+}
+
+int32_t GpuPresent_ClockNeedsVsync(void)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    return 0;
+#else
+    return 1;
+#endif
+}
+
 #if defined(GPU_NATIVE)
 #define SokolGl_Renderer GpuNative_Renderer
 #define SWAP_FORMAT GpuNative_SwapFormat()
@@ -211,6 +331,19 @@ static sg_view make_view(sg_image img)
 GpuTex *GpuGfx_CreateTexture(int w, int h, int linear);
 void    GpuGfx_UpdateTexture(GpuTex *t, const void *rgba, int pitch);
 
+/* The last GpuPresent_Init found only a GPU API that draws on the CPU and left it (Windows'
+ * Basic Render Driver): SDL's software renderer is the quicker one there. */
+static int32_t s_onCpuOnly;
+int32_t GpuPresent_OnCpuOnly(void) { return s_onCpuOnly; }
+void GpuPresent_AllowOnCpu(int32_t allow)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    GpuNative_AllowOnCpu(allow);
+#else
+    (void)allow;
+#endif
+}
+
 int32_t GpuPresent_Init(SDL_Window *window, int vsync)
 {
     memset(&G, 0, sizeof G);
@@ -220,7 +353,11 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
 #if defined(GPU_NATIVE)
     {
         int32_t vs = 0;
-        if (GpuNative_Init(window, vsync, &vs, &desc.environment) != 0) {
+        const int32_t up = GpuNative_Init(window, vsync, &vs, &desc.environment);
+        s_onCpuOnly = up == -2;
+        if (up == -2)
+            return -1;                  /* (said by the device's code and by the platform) */
+        if (up != 0) {
             fprintf(stderr, "[gpu] no %s device: SDL's renderer instead\n",
 #if defined(SOKOL_METAL)
                     "Metal"
@@ -429,6 +566,8 @@ static int ensure_images(int w, int h, int k)
         sg_destroy_view(G.indexView); sg_destroy_image(G.index);
         sg_destroy_view(G.argbView);  sg_destroy_image(G.argb);
         sg_destroy_view(G.hudView);   sg_destroy_image(G.hudImage);
+        sg_destroy_view(G.spritesView); sg_destroy_image(G.spritesImage);
+        sg_destroy_view(G.overView); sg_destroy_image(G.overImage);
     }
     free(G.stage);
     G.stage = (uint8_t *)malloc((size_t)w * h * 4);
@@ -438,6 +577,12 @@ static int ensure_images(int w, int h, int k)
     G.indexView = make_view(G.index);
     G.argbView = make_view(G.argb);
     G.hudView = make_view(G.hudImage);
+    G.spritesImage = make_image(w, GPU_SPRITE_ATLAS_H, SG_PIXELFORMAT_R8, "sprites");
+    G.spritesView = make_view(G.spritesImage);
+    G.spritesUp = 0;
+    G.overImage = make_image(w, h, SG_PIXELFORMAT_R8, "over");
+    G.overView = make_view(G.overImage);
+    G.overUp = 0;
     G.imgW = w;
     G.imgH = h;
     G.imgK = k;
@@ -575,6 +720,16 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
         }
         if (f->hud)
             upload_r8(G.hudImage, f->hud, f->hudPitch, f->w, f->h);
+        if (f->sprites && (!G.spritesUp || G.spritesSerial != f->spritesSerial)) {
+            upload_r8(G.spritesImage, f->sprites, f->hudPitch, f->w, GPU_SPRITE_ATLAS_H);
+            G.spritesSerial = f->spritesSerial;
+            G.spritesUp = 1;
+        }
+        if (f->over && (!G.overUp || G.overSerial != f->spritesSerial)) {
+            upload_r8(G.overImage, f->over, f->hudPitch, f->w, f->h);
+            G.overSerial = f->spritesSerial;
+            G.overUp = 1;
+        }
     }
 
     s_clear[0] = clear ? clear[0] / 255.0f : 0.0f;
@@ -643,9 +798,10 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     float qx = 0.0f, qy = 0.0f;
     if (G.toOff == 2)
         n = nHud = 0.0f;                /* (Original is the picture at its own size: no scaling) */
-    if (G.toOff != 2 && f->subpixel && (f->fracX || f->fracY)) {
+    if (G.toOff != 2 && f->subpixel && (f->fracX || f->fracY || f->shiftOn)) {
         /* (in the source's pixels: a filtered frame's are fk to the frame's one) */
-        const float fx = (float)f->fracX / 65536.0f * (float)fk, fy = (float)f->fracY / 65536.0f * (float)fk;
+        const float fx = (f->shiftOn ? f->shiftX : (float)f->fracX / 65536.0f) * (float)fk,
+                    fy = (f->shiftOn ? f->shiftY : (float)f->fracY / 65536.0f) * (float)fk;
         if (n > 0.0f) {
             qx = floorf(fx * n + 0.5f) / n;
             qy = floorf(fy * n + 0.5f) / n;
@@ -716,6 +872,55 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     draw_picture(s_key > 0.0f ? G.hud : G.world, f->argb ? G.argbView : G.indexView, world, n, 0,
                  f->argb != NULL);
     s_texK = 1.0f;
+    if (f->sprites && !f->argb && G.spritesUp)      /* (smooth motion's figures, one by one, in the game's order) */
+        for (int i = 0; i < f->spriteCount; i++) {
+            const GpuSprite *sp = &f->spriteList[i];
+            float x = sp->x, y = sp->y;
+            vs_present_params_t vp;
+            fs_present_params_t fp;
+            sg_bindings b;
+            if (n > 0.0f) {
+                x = floorf(x * n + 0.5f) / n;
+                y = floorf(y * n + 0.5f) / n;
+            } else {
+                x = sx >= 2.0f ? floorf(x * sx + 0.5f) / sx : floorf(x + 0.5f);
+                y = sy >= 2.0f ? floorf(y * sy + 0.5f) / sy : floorf(y + 0.5f);
+            }
+            vp.dst[0] = x / (float)f->w * 2.0f - 1.0f;
+            vp.dst[1] = 1.0f - y / (float)f->h * 2.0f;
+            vp.dst[2] = (x + (float)sp->w) / (float)f->w * 2.0f - 1.0f;
+            vp.dst[3] = 1.0f - (y + (float)sp->h) / (float)f->h * 2.0f;
+            if (s_flipDst) {
+                vp.dst[1] = -vp.dst[1];
+                vp.dst[3] = -vp.dst[3];
+            }
+            vp.src[0] = (float)sp->cx;
+            vp.src[1] = (float)sp->cy;
+            vp.src[2] = (float)(sp->cx + sp->w);
+            vp.src[3] = (float)(sp->cy + sp->h);
+            memset(&fp, 0, sizeof fp);
+            fp.size[0] = (float)f->w;
+            fp.size[1] = (float)GPU_SPRITE_ATLAS_H;
+            fp.mode[0] = n;
+            fp.mode[1] = 1.0f;          /* (index 0 clear, as the HUD's) */
+            memset(&b, 0, sizeof b);
+            b.views[VIEW_idx_tex] = G.spritesView;
+            b.views[VIEW_pal_tex] = G.paletteView;
+            b.samplers[SMP_idx_smp] = G.nearest;
+            b.samplers[SMP_pal_smp] = G.nearest;
+            sg_apply_pipeline(G.hud);
+            sg_apply_bindings(&b);
+            sg_apply_uniforms(UB_vs_present_params, &(sg_range){ &vp, sizeof vp });
+            sg_apply_uniforms(UB_fs_present_params, &(sg_range){ &fp, sizeof fp });
+            sg_draw(0, 4, 1);
+        }
+    if (f->over && !f->argb && G.overUp) {      /* (what the game drew over the figures: over them) */
+        const float flat[4] = { 0.0f, 0.0f, (float)f->w, (float)f->h };
+        const float key = s_key;
+        s_key = (float)f->overKey + 1.0f;
+        draw_picture(G.hud, G.overView, flat, nHud, 0, 0);
+        s_key = key;
+    }
     if (f->hud) {
         const float flat[4] = { 0.0f, 0.0f, (float)f->w, (float)f->h };
         draw_picture(G.hud, G.hudView, flat, nHud, 1, 0);
@@ -917,9 +1122,13 @@ void GpuPresent_End(void)
         sg_commit();
     s_committed = 0;
     GpuNative_FrameEnd();               /* (Metal: sokol presented the drawable; D3D11: Present) */
+#if !defined(SOKOL_D3D11)
+    clock_presented();                  /* (Metal: the next drawable is waited for at the next frame's start; see there) */
+#endif
 #else
     sg_commit();
     SDL_GL_SwapWindow(G.window);
+    clock_presented();
 #endif
 }
 
@@ -929,10 +1138,14 @@ int32_t GpuPresent_Compiled(void) { return 0; }
 void    GpuPresent_ConfigureWindow(void) {}
 uint32_t GpuPresent_WindowFlags(void) { return 0; }
 int32_t GpuPresent_Init(SDL_Window *window, int vsync) { (void)window; (void)vsync; return -1; }
+int32_t GpuPresent_OnCpuOnly(void) { return 0; }
+void    GpuPresent_AllowOnCpu(int32_t allow) { (void)allow; }
 void    GpuPresent_Shutdown(void) {}
 int32_t GpuPresent_Active(void) { return 0; }
 int32_t GpuPresent_PictureShaded(void) { return 0; }
 int32_t GpuPresent_Vsync(void) { return 0; }
+double  GpuPresent_UntilRefresh(void) { return -1.0; }
+int32_t GpuPresent_ClockNeedsVsync(void) { return 0; }
 int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3]) { (void)f; (void)clear; return 0; }
 void    GpuPresent_End(void) {}
 void    GpuPresent_EndPass(void) {}

@@ -1121,6 +1121,7 @@ macos-app: macos-universal
 	  fi; \
 	  echo "    copying $$(scripts/stage_runtime.sh $$APP/Contents/Resources \
 	        data grafs grafs_aga grafs_dos grafs_2020 grafs_arcade grafs_jag sound sound_dos data_json setup mods)"; \
+	  cp $(BINDIR)/cacert.pem $$APP/Contents/Resources/; \
 	  if   [ -f SWOS.icns ];           then cp SWOS.icns           $$APP/Contents/Resources/; \
 	  elif [ -f $(BINDIR)/SWOS.icns ]; then cp $(BINDIR)/SWOS.icns $$APP/Contents/Resources/; \
 	  else echo "    (no SWOS.icns — Finder will use the default app icon)"; fi; \

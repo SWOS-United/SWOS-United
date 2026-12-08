@@ -1420,7 +1420,7 @@ player can move it or switch it off in SWOS.ini -- `[mod.<slug>] hotkey = F7` / 
 
 - **Which keys:** only the ones the game leaves alone -- F1, F4, F5, F6, F7, F8, F10, Insert, Home,
   End, Page Up/Down, Scroll Lock, Pause. Refused: F2 (the arcade's service menu), F3 (the match
-  chat), F9/F11/F12 (screenshots), the letters and digits (play, the menus, typing), and a key
+  chat), F12 (screenshots), the letters and digits (play, the menus, typing), and a key
   another mod already has (the first to ask keeps it; the log says who).
 - **When:** pressed alone (no Ctrl/Alt/Shift/GUI), not repeating, and not while a name is typed;
   anywhere -- menus or match. The game never sees a mod's key (platform_sdl.c asks
@@ -1618,7 +1618,7 @@ upscaled clips"), all `on` by default.
 
 **Never played** (`ModApi_CutsceneBlocked`): under the career autopilot (the golden careers), a rig
 (`--replay-test`, `--srp-resim`, `--career-golden`), online, in a match, with no sound, with the
-intro skipped (the PC game's `skipIntro`: `SWOS_SKIP_INTRO`, `[general] skip_intro`), or with no
+intro skipped (the PC game's `skipIntro`: `SWOS_SKIP_INTRO`, `--no-intro`), or with no
 window. The counters still count (the PC game counts before it looks at `skipIntro`). Each moment
 logs one line: `[dosvideos] <clip>: <why> (...)`, `... -- not played (<rule>)`, or the count.
 

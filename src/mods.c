@@ -261,6 +261,16 @@ static int slug_listed(const char *list, const char *slug)
 /* A canonical mod PROJECT_HIDDEN_MODS names: not in this game -- never listed, never on. */
 static int32_t slug_hidden(const char *slug) { return slug_listed(PROJECT_HIDDEN_MODS, slug); }
 
+#ifndef PROJECT_UNLISTED_MODS
+#define PROJECT_UNLISTED_MODS ""        /* (a fork's: include/project_identity.h) */
+#endif
+/* A canonical mod PROJECT_UNLISTED_MODS names: in the game, but the game's own to turn on -- never
+ * listed, and [mods] enabled does not turn it on. The arcade cabinet does (Mods_SetCabinet: main.c
+ * puts its mod first in the list for that run). */
+static int32_t s_cabinet;
+void Mods_SetCabinet(int32_t on) { s_cabinet = on; }
+static int32_t slug_unlisted(const char *slug) { return slug_listed(PROJECT_UNLISTED_MODS, slug); }
+
 /* A canonical mod's default in this game: off when PROJECT_OFF_MODS names it, on when
  * PROJECT_DEFAULT_MODS does, else its manifest's "default". */
 static int fork_default(const char *slug, int manifest)
@@ -672,7 +682,7 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
                 continue;
             if ((pass == 0 && (Mods_SlugIsStatic(e->d_name) || retired_folder(e->d_name, NULL))) ||
-                slug_hidden(e->d_name))
+                slug_hidden(e->d_name) || slug_unlisted(e->d_name))
                 continue;                           /* (part of the game, or not in it -- from either
                                                        folder, as Mods_Init loads neither: never listed) */
             snprintf(dir, sizeof dir, "%s/%s", pass == 0 ? MODS_CANONICAL_DIR : s_root, e->d_name);
@@ -681,6 +691,9 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             const char *why = read_manifest(dir, pass == 0, &out[n]);
             if (why[0] && strcmp(why, "no folder") == 0)
                 continue;                           /* (a file, not a mod's folder) */
+            if (pass == 1 && strcmp(why, "its uuid is a canonical mod's") == 0)
+                continue;                           /* (a download of a mod that now comes with the
+                                                       game: listed once, as the game's own) */
             snprintf(out[n].problem, sizeof out[n].problem, "%s", why);
             out[n].on = (uint8_t)known(e->d_name);
             n++;
@@ -697,6 +710,15 @@ static int32_t s_legacyBoard;
 int32_t Mods_LegacyScoreboard(void) { return s_legacyBoard; }
 
 static char s_season[MODS_ID_MAX];       /* Mods_SetSeason's: a folder in MODS_SEASONS_DIR */
+/* A canonical mod of that slug, beside the game (Mods_Init's list). */
+static int canon_has(const char *id)
+{
+    for (int32_t c = 0; c < s_canonCount; c++)
+        if (strcmp(s_canon[c].id, id) == 0)
+            return 1;
+    return 0;
+}
+
 void Mods_SetSeason(const char *slug) { snprintf(s_season, sizeof s_season, "%s", slug ? slug : ""); }
 
 void Mods_Init(const char *enabled, const char *disabled)
@@ -791,10 +813,17 @@ void Mods_Init(const char *enabled, const char *disabled)
             fprintf(stderr, "[mods] %s: left out -- not in this game (PROJECT_HIDDEN_MODS)\n", id);
             continue;
         }
+        if (slug_unlisted(id) && !s_cabinet) {
+            fprintf(stderr, "[mods] %s: left out -- the game's own to turn on (PROJECT_UNLISTED_MODS)\n", id);
+            continue;
+        }
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);
         if (!root_is_canonical() && stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
             load_one(id, dir, 0);
-            continue;
+            /* (refused as a copy of a canonical mod -- a DLC that now comes with the game, still in
+             * the player's folder from its download: the game's own, below) */
+            if (known(id) || !canon_has(id))
+                continue;
         }
         int32_t c;
         for (c = 0; c < s_canonCount && strcmp(s_canon[c].id, id) != 0; c++)

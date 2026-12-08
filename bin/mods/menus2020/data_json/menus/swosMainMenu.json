@@ -251,9 +251,9 @@
       "name": "exit",
       "coords": {
         "x": 0,
-        "y": 191,
+        "y": 195,
         "w": 31,
-        "h": 17
+        "h": 18
       },
       "commands": [
         {
@@ -358,7 +358,7 @@
         {
           "op": "text",
           "flags": "0x7",
-          "literal": "BETA"
+          "literal": "$VERSION"
         }
       ],
       "name": "beta"
@@ -514,7 +514,7 @@
       "name": "credits",
       "coords": {
         "x": 273,
-        "y": 192,
+        "y": 195,
         "w": 31,
         "h": 18
       },

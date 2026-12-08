@@ -11,6 +11,8 @@
  */
 
 #include <stdint.h>
+#include "swos_io.h"
+#include "chat_font.h"
 #include "project_identity.h"
 #include "platform_sdl.h"
 #include "perf_stats.h"
@@ -29,6 +31,7 @@
 #include "pixel_filter.h"    /* [video] pixel_filter (launcher options, agent B) */
 #include "match_setup.h"     /* [video] improved_pitch_palette */
 #include "gpu_slang.h"       /* (a shader preset is a filter of its own) */
+#include "gpu_native.h"      /* (Direct3D 11: SWOS_PRESENT_STATS' latency, GpuNative_InputRead) */
 
 #include <SDL.h>
 #include <stdio.h>
@@ -40,6 +43,11 @@
 #endif
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>            /* (a screenshot's name: its date) */
+#include <sys/stat.h>        /* (mkdir: the screenshots folder) */
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 #ifdef SWOS_WASM_BUILD
 /* SDL_GetTicks has to be monotonic in the browser too. SDL asks clock_gettime for
@@ -165,7 +173,27 @@ static uint32_t     *s_frame_rgba;
  * block; a full second 336x272 upload every frame is exactly the kind of cost
  * that made the D3D path crawl before the single-bulk-upload rework. */
 static int           s_subpixel_scroll = 1;   /* [video] subpixel_scroll — see present_frame_copy */
+/* SDL's software renderer draws the pixels on the CPU: no SMOOTH SCROLLING there. The picture
+ * shifted by part of a pixel is a clipped, scaled copy, and the HUD -- kept out of the frame so
+ * that it stays put -- a second one with alpha, which SDL does a pixel at a time: 2.6 ms of
+ * drawing a frame against 1.1 ms without, at 2x in a match (measured 2026-12-07; 9 ms of a
+ * 20 ms frame in a larger window on a PC without a graphics card). Without it the HUD is in the
+ * frame and the picture one plain copy. The option keeps its value for the other renderers. */
+static int           s_sw_draw;               /* the renderer is SDL's software one */
+static int           s_subpixel_wanted = 1;   /* the option, whatever the renderer */
 static int           s_cut_on;                /* a cutscene is up (Platform_CutsceneShow) */
+/* (smooth motion, an experiment: below, before Platform_Present) */
+static int           s_smooth_motion;         /* 0 off, 1 the camera alone, 2 the camera and the figures (the atlas) */
+static Uint64        s_smooth_frame_perf;     /* when the frame on screen was made (Platform_Present) */
+static int           s_smooth_deferred;       /* this frame is shown by the refreshes' loop, not at once */
+static double        s_smooth_stood;          /* how long the picture before this one stood (s): this one's way takes as long */
+static uint32_t      s_frame_serial;          /* the frames of the game shown (Platform_FrameSerial) */
+uint32_t Platform_FrameSerial(void) { return s_frame_serial; }
+static int  smooth_motion_on(void);
+static int  smooth_motion_shift(float *sx, float *sy);
+static int  smooth_motion_sprites(float camX, float camY);
+static int  smooth_motion_alpha(double *alpha);
+static void sprite_atlas_pair(void);
 
 Uint64 Platform_NowMs(void);           /* defined below; used by the freshness stamp */
 static uint8_t      *s_hud_layer;      /* 8bpp, same geometry as the frontbuffer */
@@ -184,6 +212,8 @@ uint8_t *Platform_HudLayerBuffer(void)
 
 /* Called once per frame before the sprites are drawn. Clears only what was
  * dirtied last frame. */
+static void sprite_atlas_keep(void);
+
 void Platform_HudLayerReset(void)
 {
     if (!s_hud_layer) return;
@@ -232,6 +262,7 @@ void Platform_KeepFrameFresh(void)
     extern void Render_KeepScrollSubpixel(void);
     if (s_hud_stamp)
         s_hud_stamp = Platform_NowMs();
+    sprite_atlas_keep();                /* (smooth motion's figures: the frame's, kept with it) */
     Render_KeepScrollSubpixel();
     ModHooks_FrameKept();               /* (a mod's drawing that keeps the frame's age) */
 }
@@ -244,6 +275,267 @@ static int hud_layer_pending(void)
     return s_hud_layer && s_subpixel_scroll && s_hud_stamp && !s_cut_on &&
            (Platform_NowMs() - s_hud_stamp) <= 100 &&
            s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0;
+}
+
+/* ---- The sprite atlas: smooth motion's (an experiment; the notes before Platform_Present) ----
+ * While smooth motion is on, every figure of the match -- players, the ball and its shadow, the
+ * referee, the goals -- is drawn into a cell of this atlas in place of the frame
+ * (sprites.c DrawQueuedSprites, as the HUD is into its layer), in the game's order, with its
+ * place in the world this frame; where it was the frame before is kept by the sprite. The
+ * presenter draws the cells over the frame's picture one by one, each where the figure is at the
+ * refresh the picture is for. A row of the atlas is a row of the frame buffer (_screen_width):
+ * the blit writes to it as it does to the frame. */
+enum { kAtlasSprites = 128 };
+static struct {
+    uint8_t  *buf;
+    int       shelfX, shelfY, shelfH;   /* the next cell: shelves of cells, a pixel apart */
+    int       count, prevCount;
+    uint32_t  serial;
+    Uint64    stamp, prevStamp;         /* when (ms) this frame's figures were drawn, and the last frame's */
+    struct {
+        const void *id;
+        int      cx, cy, w, h;          /* the cell */
+        int      x, y;                  /* where its top left was drawn, on the screen */
+        int32_t  worldX, worldY;        /* its place in the world, 16.16 */
+        int      drawnX, drawnY;        /* ... and that place's whole pixels, which it was drawn at */
+        int32_t  prevX, prevY;          /* its place the frame before */
+        int      moved;                 /* it was there the frame before */
+        int      kind;                  /* a replay's: its image + 1 (Platform_SpriteCellKind), 0 none */
+    } s[kAtlasSprites];
+    struct { const void *id; int32_t x, y; int w, h, kind; } prev[kAtlasSprites];
+    int       paired;                   /* a replay's figures (no id) have been paired with the last frame's */
+    GpuSprite list[kAtlasSprites];
+    int       undoX, undoY, undoH, undoCount;   /* the atlas before the last cell (Platform_SpriteCellUndo) */
+} s_atlas;
+
+/* A figure about to be drawn: its cell, as the frame buffer's base to draw it with (the figure's
+ * place on the screen, x, y, taken off: the blit then lands in the cell). NULL: no cell -- smooth
+ * motion is not showing figures, the figure is off the screen, or there is no room. */
+uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t worldX, int32_t worldY,
+                             int drawnX, int drawnY)
+{
+    if (!smooth_motion_on() || s_smooth_motion != 2 || w <= 0 || h <= 0 || w > _screen_width ||
+        s_atlas.count >= kAtlasSprites)
+        return NULL;        /* (2: with the figures; 1: the camera alone, to compare) */
+    if (x >= _screen_width || y >= _screen_height || x + w <= 0 || y + h <= 0)
+        return NULL;
+    if (!s_atlas.buf) {
+        /* (64 rows to spare past the last: a mod's drawing bigger than its cell lands there, not outside) */
+        s_atlas.buf = (uint8_t *)SDL_calloc(1, (size_t)PITCH_VIEW_MAX_WIDTH * (GPU_SPRITE_ATLAS_H + 64));
+        if (!s_atlas.buf)
+            return NULL;
+    }
+    s_atlas.undoX = s_atlas.shelfX;
+    s_atlas.undoY = s_atlas.shelfY;
+    s_atlas.undoH = s_atlas.shelfH;
+    s_atlas.undoCount = s_atlas.count;
+    if (s_atlas.shelfX + w > _screen_width) {
+        s_atlas.shelfY += s_atlas.shelfH + 1;
+        s_atlas.shelfX = 0;
+        s_atlas.shelfH = 0;
+    }
+    if (s_atlas.shelfY + h > GPU_SPRITE_ATLAS_H)
+        return NULL;
+    {
+        const int i = s_atlas.count++;
+        s_atlas.s[i].id = id;
+        s_atlas.s[i].cx = s_atlas.shelfX;
+        s_atlas.s[i].cy = s_atlas.shelfY;
+        s_atlas.s[i].w = w;
+        s_atlas.s[i].h = h;
+        s_atlas.s[i].x = x;
+        s_atlas.s[i].y = y;
+        s_atlas.s[i].worldX = worldX;
+        s_atlas.s[i].worldY = worldY;
+        s_atlas.s[i].drawnX = drawnX;
+        s_atlas.s[i].drawnY = drawnY;
+        s_atlas.s[i].moved = 0;
+        s_atlas.s[i].kind = 0;
+        for (int k = 0; id && k < s_atlas.prevCount; k++)
+            if (s_atlas.prev[k].id == id) {
+                s_atlas.s[i].prevX = s_atlas.prev[k].x;
+                s_atlas.s[i].prevY = s_atlas.prev[k].y;
+                s_atlas.s[i].moved = 1;
+                break;
+            }
+        s_atlas.shelfX += w + 1;
+        if (h > s_atlas.shelfH)
+            s_atlas.shelfH = h;
+        s_atlas.stamp = Platform_NowMs();
+        return s_atlas.buf + ((intptr_t)s_atlas.s[i].cy - y) * (intptr_t)_screen_width + (s_atlas.s[i].cx - x);
+    }
+}
+
+/* The match's (or a replay's) figures are drawn into cells, not the frame. */
+int32_t Platform_SmoothFigures(void)
+{
+    return smooth_motion_on() && s_smooth_motion == 2;
+}
+
+/* The cell just given is a replay's figure with this image: the same image is paired first. */
+void Platform_SpriteCellKind(int kind)
+{
+    if (s_atlas.count > 0)
+        s_atlas.s[s_atlas.count - 1].kind = kind;
+}
+
+/* The cell just given was not drawn into: the atlas as it was before it. */
+void Platform_SpriteCellUndo(void)
+{
+    if (s_atlas.count != s_atlas.undoCount + 1)
+        return;
+    s_atlas.count = s_atlas.undoCount;
+    s_atlas.shelfX = s_atlas.undoX;
+    s_atlas.shelfY = s_atlas.undoY;
+    s_atlas.shelfH = s_atlas.undoH;
+}
+
+/* Once a frame, before its figures are drawn (a match's: DrawSprites; a replay's: DrawReplayFrame):
+ * the cells cleared, this frame's figures become the last frame's. */
+void Platform_SpriteAtlasReset(void)
+{
+    if (!s_atlas.buf)
+        return;
+    if (s_atlas.count) {
+        const int rows = s_atlas.shelfY + s_atlas.shelfH;
+        SDL_memset(s_atlas.buf, 0, (size_t)(rows < GPU_SPRITE_ATLAS_H ? rows : GPU_SPRITE_ATLAS_H) * (size_t)_screen_width);
+        for (int i = 0; i < s_atlas.count; i++) {
+            s_atlas.prev[i].id = s_atlas.s[i].id;
+            s_atlas.prev[i].x = s_atlas.s[i].worldX;
+            s_atlas.prev[i].y = s_atlas.s[i].worldY;
+            s_atlas.prev[i].w = s_atlas.s[i].w;
+            s_atlas.prev[i].h = s_atlas.s[i].h;
+            s_atlas.prev[i].kind = s_atlas.s[i].kind;
+        }
+        s_atlas.prevCount = s_atlas.count;
+        s_atlas.prevStamp = s_atlas.stamp;
+    } else {
+        s_atlas.prevCount = 0;
+    }
+    s_atlas.count = 0;
+    s_atlas.paired = 0;
+    s_atlas.shelfX = s_atlas.shelfY = s_atlas.shelfH = 0;
+    s_atlas.serial++;
+}
+
+/* The layer over the figures: what the game draws after them in a frame (the bench, the
+ * statistics, a mod's drawing over the match) -- into the frame it would be under the figures, which
+ * are drawn over the frame's picture. From Platform_OverLayerBegin to Platform_OverLayerEnd the
+ * frame buffer's base is this layer, cleared to kOverKey (an index the game's drawing is not
+ * expected to use: the presenter leaves it clear). Only in a frame whose figures went to the atlas. */
+enum { kOverKey = 255 };
+static uint8_t *s_over;
+static uint32_t s_over_serial;          /* the atlas's serial of the frame it was drawn in */
+extern volatile uintptr_t _frontbufferBasePtr;
+
+uintptr_t Platform_OverLayerBegin(void)
+{
+    uintptr_t frame;
+    if (!smooth_motion_on() || s_smooth_motion != 2 || !s_atlas.count)
+        return 0;
+    if (!s_over) {
+        s_over = (uint8_t *)SDL_malloc((size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        if (!s_over)
+            return 0;
+    }
+    SDL_memset(s_over, kOverKey, (size_t)_screen_width * (size_t)_screen_height);
+    s_over_serial = s_atlas.serial;
+    frame = _frontbufferBasePtr;
+    _frontbufferBasePtr = (uintptr_t)s_over;
+    return frame;
+}
+
+void Platform_OverLayerEnd(uintptr_t frame)
+{
+    if (frame)
+        _frontbufferBasePtr = frame;
+}
+
+/* The layer over the figures, 8 bits, _screen_width a row, kOverKey where nothing is: its address
+ * (what the game drew into while it was the frame buffer's base), and whether this present shows
+ * it -- as on the Xbox (branch ogxbox), for what looks for its own drawing there: the statistics'
+ * text, display2020's band behind it. */
+static int sprite_atlas_pending(void);
+uintptr_t Platform_OverLayerBuffer(void)
+{
+    return (uintptr_t)s_over;
+}
+
+const uint8_t *Platform_OverLayerShown(void)
+{
+    return s_over && smooth_motion_on() && sprite_atlas_pending() && s_over_serial == s_atlas.serial ? s_over : NULL;
+}
+
+#ifndef SWOS_OGXBOX_BUILD
+/* (The Xbox's HUD layer for overlays with alpha, and its pinned rectangles: not here -- an overlay
+ *  goes over the presented picture, which is where it stays.) */
+uint32_t *Platform_OverlayLayer(int *pitch_px) { (void)pitch_px; return NULL; }
+void Platform_LayerRect(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
+#endif
+
+/* A replay's figures come without a name: a recording says what was drawn where, not which figure
+ * it is. Each is paired with the nearest of the last frame's figures of about its size -- those
+ * with its own image before any other -- the closest pairs first, none further than 24 pixels -- as the swos.eu replayer pairs them. Once a
+ * frame, before its figures are first shown. */
+static void sprite_atlas_pair(void)
+{
+    static struct { int32_t d; int16_t i, k; } pairs[kAtlasSprites * 8];
+    static uint8_t usedPrev[kAtlasSprites];
+    int n = 0;
+    if (s_atlas.paired)
+        return;
+    s_atlas.paired = 1;
+    for (int i = 0; i < s_atlas.count; i++) {
+        if (s_atlas.s[i].id)
+            continue;
+        for (int k = 0; k < s_atlas.prevCount && n < (int)(sizeof pairs / sizeof pairs[0]); k++) {
+            const int32_t dx = (s_atlas.s[i].worldX - s_atlas.prev[k].x) >> 8, dy = (s_atlas.s[i].worldY - s_atlas.prev[k].y) >> 8;
+            const int dw = s_atlas.s[i].w - s_atlas.prev[k].w, dh = s_atlas.s[i].h - s_atlas.prev[k].h;
+            if (s_atlas.prev[k].id || dw > 8 || dw < -8 || dh > 8 || dh < -8 ||
+                dx > 24 * 256 || dx < -24 * 256 || dy > 24 * 256 || dy < -24 * 256)
+                continue;
+            /* (the same image first: the ball's shadow is a pixel from the ball, and nearer to
+             *  where the ball was than the ball is once it has moved -- paired by nearness alone the two
+             *  took each other's way, and the shadow slid about under the ball) */
+            pairs[n].d = (dx >> 4) * (dx >> 4) + (dy >> 4) * (dy >> 4) +
+                         (s_atlas.s[i].kind && s_atlas.s[i].kind == s_atlas.prev[k].kind ? 0 : 1 << 28);
+            pairs[n].i = (int16_t)i;
+            pairs[n].k = (int16_t)k;
+            n++;
+        }
+    }
+    for (int a = 1; a < n; a++) {       /* (the closest first: an insertion sort, a few hundred pairs) */
+        const int32_t d = pairs[a].d;
+        const int16_t i = pairs[a].i, k = pairs[a].k;
+        int b = a - 1;
+        for (; b >= 0 && pairs[b].d > d; b--)
+            pairs[b + 1] = pairs[b];
+        pairs[b + 1].d = d;
+        pairs[b + 1].i = i;
+        pairs[b + 1].k = k;
+    }
+    SDL_memset(usedPrev, 0, sizeof usedPrev);
+    for (int a = 0; a < n; a++) {
+        const int i = pairs[a].i, k = pairs[a].k;
+        if (s_atlas.s[i].moved || usedPrev[k])
+            continue;
+        usedPrev[k] = 1;
+        s_atlas.s[i].prevX = s_atlas.prev[k].x;
+        s_atlas.s[i].prevY = s_atlas.prev[k].y;
+        s_atlas.s[i].moved = 1;
+    }
+}
+
+static void sprite_atlas_keep(void)
+{
+    if (s_atlas.count && s_atlas.stamp)
+        s_atlas.stamp = Platform_NowMs();
+}
+
+/* Figures to show: drawn in this frame (100 ms, as the HUD's). */
+static int sprite_atlas_pending(void)
+{
+    return s_atlas.buf && s_atlas.count && s_atlas.stamp && !s_cut_on && Platform_NowMs() - s_atlas.stamp <= 100;
 }
 
 /* ---- Two-pass scaling -----------------------------------------------------
@@ -306,10 +598,13 @@ static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
 static volatile Uint32 s_last_main_render_ms;
 
 /* Screenshot triggers:
- *   - Hotkeys F9 / F11 / F12 / PrintScreen — set s_screenshot_request from
- *     pump_events_any_thread on KEYDOWN. F12 is the historical default but
- *     gets intercepted by some window managers (WSL, GNOME); F9/F11/PrtSc
- *     are alternates that survive most setups.
+ *   - F12, Shift+F12 or PrintScreen — set s_screenshot_key from
+ *     pump_events_any_thread on KEYDOWN: the window's finished picture
+ *     (capture_presented_frame). Where that cannot be read — s_screenshot_request 2: the
+ *     game's own pixels, the menu's pictures put in. Both written to the
+ *     player's folder, screenshots/,
+ *     named by date and time (2026-12-07: it was the frame alone, into the
+ *     working directory as swos_shotNNN.png, and F9 / F11 took one too).
  *   - Env var SWOS_SCREENSHOT_INTERVAL=N — write every Nth rendered frame
  *     to swos_shotNNN.png, capped at 200 files. Useful when no hotkey
  *     reaches the app (in-match focus, screen recorder grabbing all
@@ -317,6 +612,12 @@ static volatile Uint32 s_last_main_render_ms;
  * In all cases the request is processed inside Platform_RenderFrame while
  * the render mutex is held, so the captured ARGB buffer is consistent. */
 static volatile int s_screenshot_request;
+/* The player's screenshot keys (F12, Shift+F12, PrintScreen; F9 is the match's spinning big S):
+ * the window's finished picture (capture_presented_frame), menu pictures drawn over the frame
+ * included -- the frame alone had no main-menu logo (Playa, 2026-12-07). s_screenshot_request
+ * stays the frame's: the career autopilot's test shots (1), and the player's (2) where the
+ * window's picture could not be read. */
+static volatile int s_screenshot_key;
 
 /* A screenshot at the next full render, as F12 takes one (the career autopilot's test
  * switch SWOS_GOLDEN_SHOT_COMP, career_autopilot.c). */
@@ -426,12 +727,16 @@ static int           s_frame_count;
  * hardware (D3D / GL / Metal) contexts are thread-bound. */
 static int           s_renderer_is_hw;
 static int           s_vsync_enabled;
+static int           s_vsync_asked;           /* the GPU presenter was asked for vsync at its start */
 /* SWOS_FRAME_SKIP=1: for a screen that holds every present to its own refresh, whatever
  * vsync says (the PortMaster handhelds' 60 Hz panels). DOS gameplay paces at 70 Hz, so
  * there the presents held the whole game to 60 and it played 14% slow. A frame that
  * starts past its deadline runs in full and only isn't shown, so the match keeps its
- * rate, never two in a row. Nothing here touches the simulation. */
-static int           s_frame_skip;
+ * rate, never two in a row. Nothing here touches the simulation.
+ * On by itself where vsync is on and the game paces faster than the monitor refreshes (DOS
+ * gameplay's 70 on a 60 Hz screen: frame_skip_on) with a presenter whose present waits for a
+ * refresh (OpenGL, Metal, SDL's renderer): the same 14% there. Direct3D 11's does not wait. */
+static int           s_frame_skip;       /* SWOS_FRAME_SKIP */
 static int           s_frame_skip_now;   /* this frame is not shown */
 static int           s_frames_skipped;   /* for SWOS_PRESENT_STATS */
 
@@ -467,6 +772,24 @@ extern void _Int3TimerHandler(void);   /* the real Amiga VBlank ISR body */
 
 static void pump_quit_only(void);      /* defined below; used by tick_timer_cb */
 static void render_frame_impl(int pump_full);   /* below; pump_full=0 on the SDL timer thread */
+#ifndef SWOS_OGXBOX_BUILD
+/* The frame's own pixels (ARGB, opaque) before SDL's software renderer takes them, while the
+ * mods' frameInPlace and the menu's pictures run (ModHooks_FrameInPlace): what they would have
+ * SDL draw over the picture -- a screen-wide layer with alpha, pictures as triangles, each a
+ * pixel at a time there: 5.1 and 2.5 ms of the main menu's frame, 2026-12-07 -- written straight
+ * into it. NULL at any other time and with any other renderer. (The original Xbox has its own.) */
+static uint32_t *s_directFrame;
+static int       s_directPitch;
+uint32_t *Platform_DirectFrame(int *pitch_px)
+{
+    if (pitch_px)
+        *pitch_px = s_directPitch;
+    return s_directFrame;
+}
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 10)
+static void perf_flush_drawing(void) { if (s_renderer) SDL_RenderFlush(s_renderer); }
+#endif
 
 static SDL_TimerID s_tick_timer;
 static SDL_mutex  *s_isr_mtx;          /* serialises _Int3TimerHandler */
@@ -497,6 +820,20 @@ static int Platform_ActivePacingFps(void)
             return 60;
     }
     return DosGameplay_TargetFps();
+}
+
+/* Frames that start late are not shown (s_frame_skip's note): asked for, or vsync holding a
+ * game that paces faster than the monitor. Read live -- the gameplay style and a replay's own
+ * rate change the pace. */
+static int frame_skip_on(void)
+{
+    int waits = s_vsync_enabled;        /* (the present waits for a refresh) */
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_gpu)
+        waits = 0;                      /* (Direct3D 11's never does: src/sokol_impl_d3d11.c's head) */
+#endif
+    return s_frame_skip ||
+           (waits && s_display_hz > 0 && Platform_ActivePacingFps() > s_display_hz);
 }
 
 /* Run the Amiga Level-3 VBlank ISR body, throttled to ~50 Hz max and
@@ -813,6 +1150,12 @@ int Platform_Init(const PlatformInitOptions *opts)
 
     /* The GPU presenter wants an OpenGL window, its context's attributes set first. If it
      * cannot start on it after all, SDL's renderer takes the same window. */
+    /* AUTO: as the GPU by choice, but a Direct3D that draws on the CPU is left for SDL's software
+     * renderer (platform_sdl.h). */
+    const int renderer_auto = renderer_mode == PLATFORM_RENDERER_AUTO;
+    if (renderer_auto)
+        renderer_mode = PLATFORM_RENDERER_ACCEL;
+    GpuPresent_AllowOnCpu(!renderer_auto);
     int gpu_wanted = renderer_mode == PLATFORM_RENDERER_ACCEL && GpuPresent_Compiled();
     if (gpu_wanted) {
         GpuPresent_ConfigureWindow();
@@ -824,7 +1167,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     /* The build goes in the title bar as well as on the main menu: a windowed
      * screenshot then carries it even when the shot crops to the game area. */
     static char s_title[96];
-    snprintf(s_title, sizeof s_title, PROJECT_NAME " %s (%s)", Build_Id(), Build_Platform());
+    snprintf(s_title, sizeof s_title, PROJECT_NAME " %s %s (%s)", Build_Product(), Build_Id(), Build_Platform());
 
     /* [video] resolution is the picture's SHAPE (VIDEO OPTIONS' PICTURE SHAPE: 21:9 is written
      * 2560x1080), never the window's size: the window is the picture times a whole number, so
@@ -945,10 +1288,16 @@ int Platform_Init(const PlatformInitOptions *opts)
     if (gpu_wanted && GpuPresent_Init(s_window, vsync) == 0) {
         s_gpu = 1;
         s_renderer_is_hw = 1;
+        s_vsync_asked = vsync;
         s_vsync_enabled = GpuPresent_Vsync();
         s_scale_targets_ok = 1;
     } else {
-    if (gpu_wanted)
+    if (gpu_wanted && GpuPresent_OnCpuOnly()) {
+        /* (no graphics card's driver: SDL's accelerated renderer would be the same Direct3D on
+         *  the CPU -- its software renderer, several times quicker there, gpu_present.h) */
+        fprintf(stderr, "[gpu] no graphics card's driver on this machine: SDL's software renderer instead\n");
+        renderer_mode = PLATFORM_RENDERER_SOFTWARE;
+    } else if (gpu_wanted)
         fprintf(stderr, "[gpu] no GPU presenter on this machine: SDL's renderer instead\n");
     if (gpu_wanted && GpuPresent_WindowFlags() && (SDL_GetWindowFlags(s_window) & GpuPresent_WindowFlags())) {
         /* The window was made for the presenter: its OpenGL (Metal) flag, and the context
@@ -1016,7 +1365,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     }   /* (SDL's renderer) */
     Gfx_BindSdl(s_renderer, s_window);
 
-    s_subpixel_scroll = opts ? opts->subpixel_scroll : 1;
+    s_subpixel_wanted = s_subpixel_scroll = opts ? opts->subpixel_scroll : 1;
     s_scaling_smooth  = opts ? opts->scaling_smooth  : 1;
     if (opts)
         Platform_SetDisplayOptions(opts);   /* (launcher options, agent B: DISPLAY OPTIONS) */
@@ -1052,6 +1401,15 @@ int Platform_Init(const PlatformInitOptions *opts)
              * exotic backends can't, so ask before relying on it rather than
              * failing per-frame. */
             s_scale_targets_ok = (info.flags & SDL_RENDERER_TARGETTEXTURE) ? 1 : 0;
+#ifndef SWOS_OGXBOX_BUILD   /* (the Xbox draws its picture itself: src/ogxbox_present.c) */
+            s_sw_draw = !s_renderer_is_hw || (info.flags & SDL_RENDERER_SOFTWARE) != 0;
+            if (s_sw_draw)
+                s_subpixel_scroll = 0;
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 10)
+            if (s_sw_draw)                  /* (with SWOS_PERF: each span its own drawing, perf_stats.h) */
+                Perf_SetMarkFlush(perf_flush_drawing);
+#endif
             fprintf(stderr, "[render] driver=%s flags=0x%x hw=%d vsync: requested=%s actual=%s\n",
                     info.name ? info.name : "?", info.flags, s_renderer_is_hw,
                     s_vsync_enabled ? "on" : "off",
@@ -1083,11 +1441,14 @@ int Platform_Init(const PlatformInitOptions *opts)
                     : !s_renderer_is_hw   ? " (inactive — hardware renderer only)"
                     : !s_scale_targets_ok ? " (inactive — backend has no render-to-texture)"
                     : "",
-                s_subpixel_scroll ? "on" : "off",
+                s_subpixel_scroll ? "on" : s_sw_draw && s_subpixel_wanted ? "off (the software renderer: not there)" : "off",
                 (s_vsync_enabled && s_display_hz > 0 &&
                  s_display_hz == Platform_ActivePacingFps())
                     ? "vsync alone (timer disabled — rates match)"
                     : "software timer");
+        if (frame_skip_on())
+            fprintf(stderr, "[render] frame skip: on (vsync, and the game paces faster than the monitor) -- "
+                            "a frame that starts late is not shown\n");
 
 #ifndef SWOS_WASM_BUILD   /* the browser paces a WASM frame; SDL_Delay there only busy-waits */
         /* What a 1 ms sleep really costs on this machine. The software timer
@@ -1193,6 +1554,13 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     s_present_stats = (getenv("SWOS_PRESENT_STATS") != NULL);
+    s_smooth_motion = (opts && opts->smooth_motion) || getenv("SWOS_SMOOTH") ? 2 : 0;
+    if (s_smooth_motion)
+        fprintf(stderr, "[render] smooth motion: on ([video] smooth_motion)\n");
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_present_stats && s_gpu)
+        GpuNative_LatencyOn();
+#endif
     s_frame_skip    = (getenv("SWOS_FRAME_SKIP") != NULL);
     {
         const char *pc = getenv("SWOS_PRESENT_CAPTURE");
@@ -1210,7 +1578,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     fprintf(stderr,
-        "[screenshot] hotkeys: F9 / F11 / F12 / PrintScreen "
+        "[screenshot] hotkeys: F12 / Shift+F12 / PrintScreen "
         "(env SWOS_SCREENSHOT_INTERVAL=N for auto-capture every N frames, "
         "SWOS_PRESENT_CAPTURE=N for the presented output)\n");
 
@@ -1326,15 +1694,28 @@ void Platform_ToggleFullscreen(void)
         (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0;
 
     if (currently_fullscreen) {
+        const int d = SDL_GetWindowDisplayIndex(s_window);     /* (asked while it still covers it) */
         SDL_SetWindowFullscreen(s_window, 0);
         /* Back to the size the window actually had: the one [video] resolution
          * named, or the scale when it said 'auto'. */
         if (s_pinned_w > 0 && s_pinned_h > 0)
             SDL_SetWindowSize(s_window, s_pinned_w, s_pinned_h);
-        else
+        else {
+            /* (AUTO's scale for this monitor, a chosen one no bigger than fits: a game started in
+             *  fullscreen had never sized a window, and AUTO stood at the most there is -- a window
+             *  of 8x, larger than the screen and stuck there, 2026-12-07) */
+            const int most = Platform_WindowScaleMax();
+            if (s_win_scale_auto || s_win_scale_current > most)
+                s_win_scale_current = most;
             SDL_SetWindowSize(s_window,
                 window_w(s_win_scale_current),
                 _screen_height * s_win_scale_current);
+        }
+        /* The window in the middle of the monitor it covered: where SDL puts it back is where a
+         * window stood before the fullscreen -- for a game started in fullscreen nowhere it ever
+         * was, and it came out beyond the screen's edge (2026-12-07). */
+        if (d >= 0)
+            SDL_SetWindowPosition(s_window, SDL_WINDOWPOS_CENTERED_DISPLAY(d), SDL_WINDOWPOS_CENTERED_DISPLAY(d));
         SDL_ShowCursor(SDL_ENABLE);
     } else {
         /* Toggle into the flavour the user launched with. If they
@@ -1463,7 +1844,17 @@ int Platform_GetWindowScale(void)
 int Platform_WindowScaleAuto(void) { return s_win_scale_auto; }
 
 /* SMOOTH SCROLLING and SCALING at once: both are read at every frame presented. */
-void Platform_SetSubpixelScroll(int on) { s_subpixel_scroll = on ? 1 : 0; }
+int Platform_RendererInUse(void)
+{
+    return s_gpu ? PLATFORM_RENDERER_ACCEL : s_renderer_is_hw && !s_sw_draw ? PLATFORM_RENDERER_SDL
+                                                                            : PLATFORM_RENDERER_SOFTWARE;
+}
+
+void Platform_SetSubpixelScroll(int on)
+{
+    s_subpixel_wanted = on ? 1 : 0;
+    s_subpixel_scroll = s_subpixel_wanted && !s_sw_draw;   /* (not on SDL's software renderer: s_sw_draw) */
+}
 void Platform_SetScalingSmooth(int on)  { s_scaling_smooth = on ? 1 : 0; apply_picture_scaling(); }
 
 int Platform_DisplayCount(void)
@@ -2414,11 +2805,120 @@ static int bytes_nonzero(const uint8_t *p, int n)
 
 /* F12 screenshot writer. Called from Platform_RenderFrame while the
  * render mutex is held, so the ARGB buffer is guaranteed consistent.
- * Writes to `swos_shotNNN.png` in the current working directory.
+ * The player's go to screenshots/ in their folder; a test's (the interval, the
+ * autopilot, SWOS_SCREENSHOT_DIR) to `swos_shotNNN.png` in the working directory.
  * PNG (via stb_image_write) is used rather than BMP so review tools
  * can read the file directly without an external converter step. */
 extern int stbi_write_png(char const *filename, int w, int h, int comp,
                           const void *data, int stride_in_bytes);
+
+/* A player's screenshot said for three seconds: where it was saved. Over the picture in the
+ * window's own pixels (draw_overlays), so no screenshot or recording carries it. */
+static char     s_shot_note[1200];
+static char     s_note_lead[32];        /* what stands before it ("Screenshot saved: "; "" a note of its own) */
+static uint32_t s_shot_noted;           /* SDL_GetTicks() when it was written, 0 none */
+static int      s_note_drawn;           /* this picture has it: a screenshot waits for the next one */
+
+/* Shift is held (a key of the game's that has a second meaning with it: F8). */
+/* (not Ctrl as well: Ctrl is the keyboard's fire) */
+int32_t Platform_ShiftHeld(void) { return (SDL_GetModState() & KMOD_SHIFT) != 0; }
+
+/* A line said the same way, for something the game did by itself (a world's mod turned on). */
+void Platform_ShowNote(const char *text)
+{
+    snprintf(s_shot_note, sizeof s_shot_note, "%s", text ? text : "");
+    s_note_lead[0] = '\0';
+    s_shot_noted = SDL_GetTicks() | 1u;
+}
+
+static void draw_shot_note(void)
+{
+    extern int32_t MatchChat_DrawnPx(void);
+    char line[1300];
+    s_note_drawn = 0;
+    if (!s_shot_noted || s_screenshot_key)     /* (a screenshot is due: its picture without the note) */
+        return;
+    const uint32_t age = SDL_GetTicks() - s_shot_noted;
+    if (age > 3000) {
+        s_shot_noted = 0;
+        return;
+    }
+    const GfxSpace space = Gfx_Space();
+    const GfxBlend blend = Gfx_Blend();
+    Gfx_SetSpace(GFX_SPACE_OUTPUT);
+    Gfx_SetBlend(GFX_BLEND_ALPHA);
+    int ow, oh;
+    Gfx_SpaceSize(&ow, &oh);
+    int32_t px = oh / 38;
+    if (px < 12) px = 12;
+    if (px > 48) px = 48;
+    if (MatchChat_DrawnPx())            /* (the chat is up: its size, the glyphs made once) */
+        px = MatchChat_DrawnPx();
+    if (ChatFont_Prepare(px) == 0) {
+        const float alpha = age > 2500 ? 1.0f - (float)(age - 2500) / 500.0f : 1.0f;
+        const float pad = SDL_floorf(px * 0.5f);
+        const char *path = s_shot_note;
+        snprintf(line, sizeof line, "%s%s", s_note_lead, path);
+        /* (too long for the window: the path's end, from a folder on) */
+        while (s_note_lead[0] && ChatFont_Measure(line, -1) > ow - 4 * pad && path[0]) {
+            const char *next = strpbrk(path + 1, "/\\");
+            if (!next)
+                break;
+            path = next;
+            snprintf(line, sizeof line, "%s...%s", s_note_lead, path);
+        }
+        const float w = ChatFont_Measure(line, -1), h = (float)ChatFont_LineHeight();
+        const SDL_FRect box = { SDL_floorf((ow - w) / 2) - pad, oh - h - 3 * pad, w + 2 * pad, h + pad };
+        s_note_drawn = 1;
+        Gfx_FillRect(&box, (SDL_Color){ 0, 0, 0, (Uint8)(170 * alpha) });
+        ChatFont_Draw(box.x + pad, box.y + pad / 2, line, -1, (SDL_Color){ 255, 255, 255, (Uint8)(255 * alpha) });
+    }
+    Gfx_SetBlend(blend);
+    Gfx_SetSpace(space);
+}
+
+/* Where a screenshot goes. The player's (a key): <player's folder>/screenshots/2026-08-10
+ * 12_08_33.png, a second one of the same second numbered. A test's, or with SWOS_SCREENSHOT_DIR
+ * (tests running side by side: each its own): swos_shotNNN.png. */
+static void shot_path(char *path, size_t cap, int player)
+{
+    const char *dir = getenv("SWOS_SCREENSHOT_DIR");
+    const char *user = swos_user_dir();
+    if (player && !dir && user && user[0]) {
+        char folder[1100], stamp[32];
+        const time_t now = time(NULL);
+        const struct tm *tm = localtime(&now);
+        snprintf(folder, sizeof folder, "%s/screenshots", user);
+#ifdef _WIN32
+        _mkdir(folder);
+#else
+        mkdir(folder, 0755);
+#endif
+        if (!tm || !strftime(stamp, sizeof stamp, "%Y-%m-%d %H_%M_%S", tm))
+            snprintf(stamp, sizeof stamp, "screenshot");
+        snprintf(path, cap, "%s/%s.png", folder, stamp);
+        for (int n = 2; n < 100; n++) {
+            FILE *f = fopen(path, "rb");
+            if (!f)
+                break;
+            fclose(f);
+            snprintf(path, cap, "%s/%s (%d).png", folder, stamp, n);
+        }
+    } else
+        snprintf(path, cap, "%s%sswos_shot%03d.png", dir ? dir : "", dir ? "/" : "", s_screenshot_index++);
+}
+
+/* The player's screenshot is said on the screen: where it went. */
+static void shot_noted(const char *path)
+{
+    snprintf(s_shot_note, sizeof s_shot_note, "%s", path);
+#ifdef _WIN32
+    for (char *c = s_shot_note; *c; c++)
+        if (*c == '/') *c = '\\';
+#endif
+    snprintf(s_note_lead, sizeof s_note_lead, "Screenshot saved: ");
+    s_shot_noted = SDL_GetTicks() | 1u;
+}
 
 static void write_screenshot(const uint32_t *argb)
 {
@@ -2431,6 +2931,16 @@ static void write_screenshot(const uint32_t *argb)
         fprintf(stderr, "[screenshot] malloc failed\n");
         return;
     }
+    /* The player's where the window cannot be read: the game's own pixels, with the menu's pictures -- the logo, the
+     * buttons' icons -- put in as their pixel versions; they are drawn over the frame. A test's
+     * shot stays the frame alone. */
+    uint32_t *with = NULL;
+    if (s_screenshot_request == 2 && (with = (uint32_t *)malloc((size_t)N * 4)) != NULL) {
+        extern void MenuExtras_IntoShot(uint32_t *fb, int pitch, int hd);
+        memcpy(with, argb, (size_t)N * 4);
+        MenuExtras_IntoShot(with, _screen_width, 1);    /* (the HD copies: below, at the shot's size) */
+        argb = with;
+    }
     for (int i = 0; i < N; ++i) {
         uint32_t p = argb[i];
         rgba[i * 4 + 0] = (uint8_t)(p >> 16); /* R */
@@ -2438,15 +2948,43 @@ static void write_screenshot(const uint32_t *argb)
         rgba[i * 4 + 2] = (uint8_t)(p >>  0); /* B */
         rgba[i * 4 + 3] = 0xFF;               /* A (opaque) */
     }
-    char path[512];
-    const char *dir = getenv("SWOS_SCREENSHOT_DIR");     /* (tests running side by side: each its own) */
-    snprintf(path, sizeof(path), "%s%sswos_shot%03d.png", dir ? dir : "", dir ? "/" : "", s_screenshot_index++);
-    if (stbi_write_png(path, _screen_width, _screen_height, 4,
-                       rgba, _screen_width * 4))
-        fprintf(stderr, "[screenshot] wrote %s\n", path);
+    /* The player's: each pixel three times each way (kShotScale), so the picture is a size to
+     * look at and still the game's pixels exactly -- 484 x 272 becomes 1452 x 816. */
+    enum { kShotScale = 3 };
+    int ow = _screen_width, oh = _screen_height;
+    uint8_t *out = rgba;
+    if (s_screenshot_request == 2) {
+        uint8_t *big = (uint8_t *)malloc((size_t)N * 4 * kShotScale * kShotScale);
+        if (big) {
+            ow *= kShotScale;
+            oh *= kShotScale;
+            for (int y = 0; y < oh; y++) {
+                const uint8_t *src = rgba + (size_t)(y / kShotScale) * _screen_width * 4;
+                uint8_t *dst = big + (size_t)y * ow * 4;
+                for (int x = 0; x < ow; x++)
+                    memcpy(dst + (size_t)x * 4, src + (size_t)(x / kShotScale) * 4, 4);
+            }
+            out = big;
+            {   /* the pictures shown as their HD copies, at this size: the logo as the window has it */
+                extern void MenuExtras_IntoShotHD(uint8_t *rgba, int w, int h, int scale);
+                MenuExtras_IntoShotHD(big, ow, oh, kShotScale);
+            }
+        }       /* (no memory for that size: the picture at 1x, without the HD copies) */
+    }
+    char path[1200];
+    shot_path(path, sizeof path, s_screenshot_request == 2);
+    if (stbi_write_png(path, ow, oh, 4, out, ow * 4)) {
+        fprintf(stderr, "[screenshot] wrote %s (%dx%d%s)\n", path, ow, oh,
+                out != rgba ? ", the game's pixels x3" : "");
+        if (s_screenshot_request == 2)
+            shot_noted(path);
+    }
     else
         fprintf(stderr, "[screenshot] stbi_write_png %s failed\n", path);
+    if (out != rgba)
+        free(out);
     free(rgba);
+    free(with);
 }
 
 /* ---- SWOS 2020's in-match volume keys and their two seconds on screen ---- */
@@ -2505,6 +3043,32 @@ void Platform_DrawVolumes(void)
 static void capture_presented_frame(void)
 {
     static int mod, count, presented;
+    if (s_screenshot_key && !s_note_drawn) {    /* (the key came after the note was drawn: the next picture) */
+        s_screenshot_key = 0;
+        int ow = 0, oh = 0;
+        if (s_gpu)
+            GpuPresent_OutputSize(&ow, &oh);
+        else if (SDL_GetRendererOutputSize(s_renderer, &ow, &oh) != 0)
+            ow = oh = 0;
+        uint8_t *px = ow > 0 && oh > 0 ? (uint8_t *)malloc((size_t)ow * oh * 4) : NULL;
+        if (px && (s_gpu ? GpuPresent_ReadPixels(px, ow, oh) == 0
+                         : SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4) == 0)) {
+            for (size_t i = 0; i < (size_t)ow * oh; i++)
+                px[i * 4 + 3] = 0xFF;            /* (opaque: the bars' alpha is not the picture's) */
+            char path[1200];
+            shot_path(path, sizeof path, 1);    /* (the player's folder, named by its date) */
+            if (stbi_write_png(path, ow, oh, 4, px, ow * 4)) {
+                fprintf(stderr, "[screenshot] wrote %s (%dx%d, as the window shows it)\n", path, ow, oh);
+                shot_noted(path);
+            } else
+                fprintf(stderr, "[screenshot] stbi_write_png %s failed\n", path);
+        } else {
+            /* (no picture to read back -- a renderer without it: the frame alone, as before) */
+            fprintf(stderr, "[screenshot] could not read the window's picture: the frame instead\n");
+            s_screenshot_request = 2;
+        }
+        free(px);
+    }
     if (s_present_capture <= 0 || count >= 60) return;
     /* SWOS_PRESENT_CAPTURE_FROM=F: start at the F-th presented frame, so the 60 files
      * can be spent late in a run (after a match, say) rather than on the boot. */
@@ -2718,6 +3282,16 @@ static void pump_events_any_thread(void)
                 if (ReplayV2_ViewerKey((int32_t)ev.key.keysym.sym))
                     continue;
             }
+            /* The screenshot keys that work everywhere: PrintScreen and Shift+F12 -- the window's
+             * picture, as F12 (below). Before a mod's match keys, and the key goes no further.
+             * (F12 alone: below, after them -- it is TEAM TRAINING's kick-off again, and its other
+             * drills are F1-F11. No key with Ctrl: Ctrl is the keyboard's fire.) */
+            if (ev.key.repeat == 0 &&
+                (ev.key.keysym.sym == SDLK_PRINTSCREEN ||
+                 (ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)))) {
+                s_screenshot_key = 1;           /* (the player's: the window's picture, to screenshots/) */
+                continue;
+            }
             /* A key for a mod during a match (ModDef.matchKey: SWOS 2020's training drills,
              * F1-F12, ALT, 9, 0, - and =), before the game's and the window's own. */
             if (ev.key.repeat == 0 && !_gTextInputActive) {
@@ -2726,14 +3300,11 @@ static void pump_events_any_thread(void)
                 if (ModApi_InMatch() && ModHooks_MatchKey(SDL_GetKeyName(ev.key.keysym.sym)))
                     continue;
             }
-            /* The screenshot keys -- after a mod's match keys: TEAM TRAINING's drills are F9, F11
-             * and F12 too, and each wrote a screenshot as it set its kick (Playa, 2026-11-13). */
-            if (ev.key.repeat == 0 &&
-                (ev.key.keysym.sym == SDLK_F9 ||
-                 ev.key.keysym.sym == SDLK_F11 ||
-                 ev.key.keysym.sym == SDLK_F12 ||
-                 ev.key.keysym.sym == SDLK_PRINTSCREEN)) {
-                s_screenshot_request = 1;
+            /* F12 alone: a screenshot wherever a mod's match has not taken the key (TEAM
+             * TRAINING: Shift+F12 or PrintScreen there). */
+            if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12) {
+                s_screenshot_key = 1;
+                continue;
             }
             /* +/- keys: cycle the windowed scale 1..4. Both the typing-
              * row keys and the keypad ones work. SDLK_EQUALS is the
@@ -3144,9 +3715,18 @@ static void draw_overlays(void)
         ModHooks_FrameDrawn();
     /* CRT effects go on LAST, over the finished frame and its HUD, so the
      * grille and the glass edge sit on the picture rather than under it. */
+    Perf_Mark("present: CRT, chat, FPS, the lobby's and CREDITS' overlays");
     CrtEffects_Apply();
     MatchChat_Draw();                /* (an online match's chat: over the CRT, to be read) */
+    draw_shot_note();                /* (F12: where the screenshot went) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
+    if (s_smooth_motion && g_perfOn) {      /* (only while measuring, SWOS_PERF -- the mark, top left: green the camera and the figures, blue the camera alone, yellow it cannot here) */
+        const SDL_FRect mark = { 2.0f, 2.0f, 4.0f, 4.0f };
+        /* (yellow too where there is nothing for it to do: the game at the screen's own rate with
+         *  vsync, every frame shown once as it is -- as on the Xbox) */
+        Gfx_FillRect(&mark, !smooth_motion_on() || !s_smooth_deferred ? (SDL_Color){ 255, 220, 0, 255 } :
+                            s_smooth_motion == 2 ? (SDL_Color){ 0, 255, 0, 255 } : (SDL_Color){ 0, 160, 255, 255 });
+    }
     if (!s_cut_on) {
         { extern void OnlineMenus_DrawOverlay(void); OnlineMenus_DrawOverlay(); }   /* (the lobby's chat) */
         { extern void CreditsMenu_DrawOverlay(void); CreditsMenu_DrawOverlay(); }   /* (FULL CREDITS' scrolling text) */
@@ -3166,6 +3746,7 @@ static void render_frame_gpu(int pump_full)
 {
     SDL_LockMutex(s_render_mtx);
     Perf_Begin(PERF_PRESENT);
+    Perf_Mark("present: palette, fade");
     refresh_palette_from_copper();
     menu_fade_over_backdrop();
 
@@ -3184,6 +3765,7 @@ static void render_frame_gpu(int pump_full)
     const int menuAlpha = menu_alpha_now();
     const int cpuAlpha = menuAlpha < 255 && !slang && !backdrop_shown();
     if (_gArcadeMode || frame_captures_wanted(pump_full) || filter || cpuAlpha) {
+        Perf_Mark("present: the frame's 8 bits to 32 on the CPU (chunky_to_rgba), captures");
         fb = s_frame_rgba;
         int arcade_full = 0;
         if (_gArcadeMode) {
@@ -3207,6 +3789,7 @@ static void render_frame_gpu(int pump_full)
         }
     }
     if (filter && f.argb) {
+        Perf_Mark("present: the pixel filter");
         const int k = PixelFilter_Factor(filter);
         const size_t need = (size_t)_screen_width * k * _screen_height * k;
         if (need > s_filter_cap) {
@@ -3220,6 +3803,7 @@ static void render_frame_gpu(int pump_full)
             f.argbScale = k;
         }
     }
+    Perf_Mark("present: the frame's layers, smooth motion's figures");
     {   /* the menus' opacity over a backdrop picture: the palette's alpha (the shader blends) */
         static uint8_t alphas[256];
         if ((menuAlpha < 255 || s_fadeA < 255) && backdrop_shown()) {   /* (and its fade's: s_fadeA) */
@@ -3239,6 +3823,19 @@ static void render_frame_gpu(int pump_full)
     if (!s_subpixel_scroll || s_cut_on || !Render_ScrollSubpixel(&f.fracX, &f.fracY))
         f.fracX = f.fracY = 0;
     f.subpixel = s_subpixel_scroll;
+    f.shiftOn = smooth_motion_shift(&f.shiftX, &f.shiftY);     /* (smooth motion, an experiment) */
+    if (smooth_motion_on() && sprite_atlas_pending()) {
+        f.sprites = s_atlas.buf;
+        f.spritesSerial = s_atlas.serial;
+        f.hudPitch = _screen_width;
+        f.spriteCount = smooth_motion_sprites(f.shiftOn ? f.shiftX : (float)f.fracX / 65536.0f,
+                                              f.shiftOn ? f.shiftY : (float)f.fracY / 65536.0f);
+        f.spriteList = s_atlas.list;
+        if (s_over && s_over_serial == s_atlas.serial) {
+            f.over = s_over;
+            f.overKey = kOverKey;
+        }
+    }
     f.smooth = s_scaling_smooth;
     f.stretch = s_stretch;
     if ((f.index || (f.argb && f.argbScale > 1)) && backdrop_shown()) {
@@ -3251,13 +3848,31 @@ static void render_frame_gpu(int pump_full)
         f.backdropTint = s_bdTint;
     }
 
+    Perf_Mark("present: to the GPU (the uploads, the picture drawn)");
     if ((f.index || f.argb) && GpuPresent_Begin(&f, NULL)) {
+        Perf_Mark("present: the overlays (draw_overlays)");
         Gfx_BeginFrame();
         draw_overlays();
         Gfx_EndFrame();
         capture_presented_frame();
         Perf_End(PERF_PRESENT);         /* (not the present itself: the wait for the screen) */
+        Perf_Mark("present: the GPU's present");
         GpuPresent_End();
+        Perf_Mark("present: after the GPU's present");
+        if (s_present_stats) {          /* (how many pictures a second reach the presenter) */
+            static Uint64 since;
+            static int32_t count;
+            const Uint64 now = SDL_GetPerformanceCounter();
+            if (!since)
+                since = now;
+            if (++count >= 300) {
+                fprintf(stderr, "[present] %.1f pictures a second handed over%s\n",
+                        (double)count * (double)s_perf_freq / (double)(now - since),
+                        smooth_motion_on() ? " (smooth motion)" : "");
+                count = 0;
+                since = now;
+            }
+        }
     }
     Perf_End(PERF_PRESENT);
     SDL_UnlockMutex(s_render_mtx);
@@ -3351,6 +3966,7 @@ static void render_frame_impl(int pump_full)
 
     SDL_LockMutex(s_render_mtx);
     Perf_Begin(PERF_PRESENT);
+    Perf_Mark("present: palette, fade");
 
     /* Upload into the next texture in the ring (not the one the GPU is still
      * sampling from a recent frame) — see the s_textures[] comment. */
@@ -3375,7 +3991,9 @@ static void render_frame_impl(int pump_full)
       if (_gArcadeMode)
           arcade_full = Arcade_RenderFullScreen(fb, fbpx, _screen_width, _screen_height); }
     if (!arcade_full) {
+        Perf_Mark("present: the frame's 8 bits to 32 (chunky_to_rgba)");
         chunky_to_rgba(fb, fbpx);
+        Perf_Mark("present: captures, the HUD layer, the pixel filter");
         { extern int _gArcadeMode;
           extern void Arcade_CompositeOverlay(uint32_t *, int, int, int);
           if (_gArcadeMode)
@@ -3384,6 +4002,16 @@ static void render_frame_impl(int pump_full)
 
     frame_captures(fb, pump_full);
 
+#ifndef SWOS_OGXBOX_BUILD
+    if (s_sw_draw && !arcade_full && !s_cut_on) {   /* (Platform_DirectFrame) */
+        s_directFrame = fb;
+        s_directPitch = fbpx;
+        ModHooks_FrameInPlace();
+        s_directFrame = NULL;
+        Perf_Mark("present: captures, the HUD layer, the pixel filter");
+    }
+#endif
+
     /* Compose the HUD overlay into the scratch strip of the SAME buffer, then
      * hand frame + overlay to the GPU in ONE bulk upload from cached RAM. The
      * rect covers only the rows actually used, so a frame with a small HUD
@@ -3391,7 +4019,9 @@ static void render_frame_impl(int pump_full)
     {
         int stripRows = compose_hud_strip(fb, _screen_width);
         SDL_Rect up = { 0, 0, _screen_width, PLATFORM_SCREEN_H + stripRows };
+        Perf_Mark("present: the frame into SDL's texture (SDL_UpdateTexture)");
         SDL_UpdateTexture(tex, &up, fb, _screen_width * 4);
+        Perf_Mark("present: SDL's drawing of the picture (scaling)");
     }
 
     if (s_stretch)
@@ -3417,12 +4047,15 @@ static void render_frame_impl(int pump_full)
     }
     /* The built-in mods' drawing over the frame (src/mod_hooks.c: the weather), before the
      * CRT effects so the grille and the glass sit on top of it too. */
+    Perf_Mark("present: the overlays (draw_overlays)");
     Gfx_BeginFrame();
     draw_overlays();
     Gfx_EndFrame();
     capture_presented_frame();     /* after every draw, before the swap */
     Perf_End(PERF_PRESENT);
+    Perf_Mark("present: SDL's present (SDL_RenderPresent)");
     SDL_RenderPresent(s_renderer);
+    Perf_Mark("present: after SDL's present");
 
     SDL_UnlockMutex(s_render_mtx);
 }
@@ -3445,7 +4078,7 @@ void Platform_SetFrameHook(void (*hook)(void))
 /* SWOS_KEY_SCRIPT="<frame>:<key> <frame>:<key> ..." (or comma-separated) -- press each key on that frame of
  * Platform_VBlank and release it three frames later. Key names are SDL's (Return,
  * Escape, Up, Down, Left, Right, Space ...). For driving a menu with nobody at the
- * keyboard: pair it with SWOS_PRESENT_CAPTURE to see what the keys did. Frame counts
+ * keyboard: pair it with SWOS_PRESENT_CAPTURE to see what the keys did. "Shift+<key>" and "Ctrl+<key>" hold that key. Frame counts
  * depend on load times, so leave generous gaps. */
 enum { kKeyScriptMax = 256 };
 /* typed: a character as a real keyboard types it (`type=`): the key's KEYDOWN -- with SHIFT held
@@ -3473,12 +4106,18 @@ static uint32_t s_key_script_frame;
 
 static void push_key(SDL_Keycode key, int down)
 {
+    static int shift, ctrl;             /* a pushed SHIFT or CTRL is held: the keys after it say so */
     SDL_Event ev;
     memset(&ev, 0, sizeof ev);
+    if (key == SDLK_LSHIFT)
+        shift = down;
+    if (key == SDLK_LCTRL)
+        ctrl = down;
     ev.type = down ? SDL_KEYDOWN : SDL_KEYUP;
     ev.key.state = down ? SDL_PRESSED : SDL_RELEASED;
     ev.key.keysym.sym = key;
     ev.key.keysym.scancode = SDL_GetScancodeFromKey(key);
+    ev.key.keysym.mod = (Uint16)((shift ? KMOD_LSHIFT : 0) | (ctrl ? KMOD_LCTRL : 0));
     SDL_PushEvent(&ev);
 }
 
@@ -3535,7 +4174,11 @@ static void key_script_tick(void)
                         *t = ' ';
                 s_key_script[s_key_script_len].key = SDLK_UNKNOWN;
                 s_key_script_len++;
-            } else if ((s_key_script[s_key_script_len].key = SDL_GetKeyFromName(name)) == SDLK_UNKNOWN)
+            } else if ((s_key_script[s_key_script_len].shift = strncmp(name, "Shift+", 6) == 0 ? 1 :
+                                                               strncmp(name, "Ctrl+", 5) == 0 ? 2 : 0),
+                       (s_key_script[s_key_script_len].key =
+                            SDL_GetKeyFromName(name + (s_key_script[s_key_script_len].shift == 1 ? 6 :
+                                                       s_key_script[s_key_script_len].shift == 2 ? 5 : 0))) == SDLK_UNKNOWN)
                 fprintf(stderr, "[keys] SWOS_KEY_SCRIPT: unknown key '%s'\n", name);
             else
                 s_key_script_len++;
@@ -3580,12 +4223,18 @@ static void key_script_tick(void)
             continue;
         }
         if (s_key_script[i].frame == s_key_script_frame) {
+            if (s_key_script[i].shift)          /* ("Shift+F12", "Ctrl+F12") */
+                push_key(s_key_script[i].shift == 2 ? SDLK_LCTRL : SDLK_LSHIFT, 1);
             push_key(s_key_script[i].key, 1);
-            fprintf(stderr, "[keys] frame %u: %s\n", (unsigned)s_key_script_frame,
+            fprintf(stderr, "[keys] frame %u: %s%s\n", (unsigned)s_key_script_frame,
+                    s_key_script[i].shift == 2 ? "Ctrl+" : s_key_script[i].shift ? "Shift+" : "",
                     SDL_GetKeyName(s_key_script[i].key));
         }
-        if (s_key_script[i].frame + 3 == s_key_script_frame)
+        if (s_key_script[i].frame + 3 == s_key_script_frame) {
             push_key(s_key_script[i].key, 0);
+            if (s_key_script[i].shift)
+                push_key(s_key_script[i].shift == 2 ? SDLK_LCTRL : SDLK_LSHIFT, 0);
+        }
     }
     s_key_script_frame++;
 }
@@ -3652,7 +4301,7 @@ static void present_interval_stats(void)
                             "(%d Hz): %d long (>1.5x), %d short (<0.5x) of %d\n",
                     (double)s_sum / s_n * ms, (double)s_min * ms, (double)s_max * ms,
                     period * ms, Platform_ActivePacingFps(), s_long, s_short, s_n);
-            if (s_frame_skip)
+            if (frame_skip_on())
                 fprintf(stderr, "[present] frame skip: %d of %d not shown\n",
                         s_frames_skipped, s_n);
             s_frames_skipped = 0;
@@ -3670,7 +4319,202 @@ static int frame_is_late(void)
     return s_next_frame_perf && SDL_GetPerformanceCounter() > s_next_frame_perf + period;
 }
 
+/* The controls were just read for the frame about to run (SWOS_PRESENT_STATS on Direct3D 11:
+ * the clock its latency is measured from, src/sokol_impl_d3d11.c). */
+static void latency_input_read(void)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_present_stats && s_gpu)
+        GpuNative_InputRead();
+#endif
+}
+
+/* ---- Smooth motion: an EXPERIMENT (every GPU presenter; OpenGL and Metal only with vsync, which is
+ * where they read the screen's clock -- GpuPresent_UntilRefresh. SCROLL LOCK or INSERT switches it, or SWOS_SMOOTH=1;
+ * a green mark top left while it is on) ----
+ * The game makes 50 or 70 frames a second and the screen shows 60: the pitch scrolls in uneven
+ * steps. Here the frame on screen is shown again for every refresh of the screen, shifted as far
+ * towards its own camera as the time since it was made says -- from the camera of the frame
+ * before it at the frame's start to its own a frame later (the swos.eu replayer's "smooth
+ * motion", the camera's half of it). The picture is the finished frame, moved as a whole: the
+ * pitch scrolls evenly, a figure keeps the game's steps over it. The HUD does not move (its
+ * layer). Nothing of the match is touched; what is shown is a frame behind at the most.
+ * Needs [video] subpixel_scroll (the shift is its). */
+void Platform_SetSmoothMotion(int on)
+{
+    s_smooth_motion = on ? 2 : 0;
+    fprintf(stderr, "[render] smooth motion: %s (VIDEO OPTIONS)\n", on ? "on" : "off");
+}
+
+int Platform_SmoothMotionNoVsync(void)
+{
+    return s_gpu && GpuPresent_ClockNeedsVsync() && s_vsync_asked && !GpuPresent_Vsync();
+}
+
+/* The screen's clock is known (GpuPresent_UntilRefresh): asked once a frame, in Platform_Present
+ * -- smooth_motion_on is asked for every figure drawn. */
+static int s_smooth_clock;
+
+static int smooth_motion_on(void)
+{
+    return s_smooth_motion && s_gpu && s_subpixel_scroll && s_smooth_clock;
+}
+
+/* How far the picture handed over now is between the frame before the one on screen (0) and that
+ * frame (1): it is on the screen at the next refresh. 0 where that is not known. */
+static int smooth_motion_alpha(double *alpha)
+{
+    double until, a;
+    if (!smooth_motion_on() || s_cut_on || !s_smooth_frame_perf)
+        return 0;
+    until = GpuPresent_UntilRefresh();
+    if (until < 0.0)
+        return 0;
+    a = ((double)(SDL_GetPerformanceCounter() - s_smooth_frame_perf) / (double)s_perf_freq + until) /
+        (s_smooth_stood > 0.0 ? s_smooth_stood : 1.0 / (double)Platform_ActivePacingFps());
+    /* (a little past the frame: a refresh just after the next is due. A frame that stands -- the
+     *  match paused, a menu over it -- is where the game has it: no further) */
+    *alpha = a < 0.0 ? 0.0 : a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
+    return 1;
+}
+
+/* The picture's shift: the camera shown, from the camera the frame was drawn at, in its pixels. */
+static int smooth_motion_shift(float *sx, float *sy)
+{
+    extern int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY);
+    int32_t cx, cy, px, py;
+    double dx, dy, a;
+    if (!smooth_motion_alpha(&a) || !Render_ScrollMotion(&cx, &cy, &px, &py))
+        return 0;
+    dx = (double)(cx - px) / 65536.0;
+    dy = (double)(cy - py) / 65536.0;
+    if (dx > 24.0 || dx < -24.0 || dy > 24.0 || dy < -24.0)
+        return 0;                       /* (a cut, not a move: the frame where it is) */
+    *sx = (float)((double)((uint32_t)cx & 0xFFFFu) / 65536.0 - (1.0 - a) * dx);
+    *sy = (float)((double)((uint32_t)cy & 0xFFFFu) / 65536.0 - (1.0 - a) * dy);
+    return 1;
+}
+
+/* Where each of the frame's figures is shown now: where it was drawn, less the picture's shift
+ * (`camX`, `camY`: the camera moves under it), and on its way from the last frame's place -- from
+ * the whole pixels it was drawn at to where it is by the refresh. A figure that was not there the
+ * frame before, or is more than 24 pixels from where it was, is where the frame has it. */
+static int smooth_motion_sprites(float camX, float camY)
+{
+    double a = 1.0;
+    const int moving = smooth_motion_alpha(&a) && s_atlas.prevStamp && s_atlas.stamp - s_atlas.prevStamp <= 100;
+    sprite_atlas_pair();
+    for (int i = 0; i < s_atlas.count; i++) {
+        double x = (double)s_atlas.s[i].worldX / 65536.0, y = (double)s_atlas.s[i].worldY / 65536.0;
+        const double dx = (double)(s_atlas.s[i].worldX - s_atlas.s[i].prevX) / 65536.0,
+                     dy = (double)(s_atlas.s[i].worldY - s_atlas.s[i].prevY) / 65536.0;
+        if (moving && s_atlas.s[i].moved && dx <= 24.0 && dx >= -24.0 && dy <= 24.0 && dy >= -24.0) {
+            x -= (1.0 - a) * dx;
+            y -= (1.0 - a) * dy;
+        }
+        s_atlas.list[i].cx = (int16_t)s_atlas.s[i].cx;
+        s_atlas.list[i].cy = (int16_t)s_atlas.s[i].cy;
+        s_atlas.list[i].w = (int16_t)s_atlas.s[i].w;
+        s_atlas.list[i].h = (int16_t)s_atlas.s[i].h;
+        s_atlas.list[i].x = (float)((double)s_atlas.s[i].x - (double)camX + (x - (double)s_atlas.s[i].drawnX));
+        s_atlas.list[i].y = (float)((double)s_atlas.s[i].y - (double)camY + (y - (double)s_atlas.s[i].drawnY));
+    }
+    return s_atlas.count;
+}
+
+static void smooth_wait_until(Uint64 t)
+{
+    const Uint64 margin = (Uint64)((double)s_perf_freq * 0.002);
+    Uint64 now = SDL_GetPerformanceCounter();
+    if (t > now + margin) {
+        const Uint32 ms = (Uint32)((double)(t - now - margin) * 1000.0 / (double)s_perf_freq);
+        if (ms > 0)
+            SDL_Delay(ms);
+    }
+    while (SDL_GetPerformanceCounter() < t) {
+    }
+}
+
+/* Between two frames of the game: the frame on screen handed over once for EVERY refresh of the
+ * screen -- three milliseconds before it (SWOS_SMOOTH_LEAD), or at once when it is nearer. A
+ * refresh that comes just after the next frame of the game is due (`deadline`) is this frame's
+ * too, handed over before the game runs: the next frame would not be ready for it. (Leaving those
+ * out, and the ones nearer than the lead, showed one refresh in six the picture before -- 50
+ * pictures a second on a 60 Hz screen.) Returns with time left for the caller's wait. */
+static void smooth_motion_show_again(Uint64 deadline)
+{
+    static double leadMs = -1.0;
+    static Uint64 shownFor;             /* the refresh the last picture was handed over for */
+    if (leadMs < 0.0) {
+        const char *v = getenv("SWOS_SMOOTH_LEAD");
+        leadMs = v && atof(v) > 0.0 ? atof(v) : 3.0;
+    }
+    const Uint64 ms = (Uint64)((double)s_perf_freq / 1000.0);
+    const Uint64 lead = (Uint64)((double)s_perf_freq * leadMs / 1000.0), past = ms / 3;
+    if (!smooth_motion_on())
+        return;
+    for (int32_t i = 0; i < 8; i++) {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double until = GpuPresent_UntilRefresh();
+        Uint64 refresh, at;
+        if (until < 0.0)
+            return;
+        refresh = now + (Uint64)(until * (double)s_perf_freq);
+        if (refresh >= deadline + lead + 2 * ms)
+            return;                     /* (the next frame of the game is in time for it) */
+        if (shownFor && (refresh > shownFor ? refresh - shownFor : shownFor - refresh) < 4 * ms) {
+            /* (this refresh has its picture: handed over before the last frame of the game ran) */
+            if (refresh + past >= deadline)
+                return;
+            smooth_wait_until(refresh + past);
+            continue;
+        }
+        at = refresh > lead ? refresh - lead : now;
+        if (at + 2 * ms > deadline)
+            at = deadline > 2 * ms ? deadline - 2 * ms : now;   /* (before the game runs) */
+        if (at > now)
+            smooth_wait_until(at);
+        render_frame_impl(1);
+        shownFor = refresh;
+        if (refresh + past >= deadline)
+            return;
+        smooth_wait_until(refresh + past);
+    }
+
+}
+
+/* Vsync, and the game paces at the screen's own rate: was this frame paced by the screen? The
+ * other presenters' present waited for the refresh already. Direct3D 11's does not (its frames are
+ * handed over without a queue, src/sokol_impl_d3d11.c's head): the wait for the refresh comes
+ * here, after the frame was handed over and before the controls are read for the next. 0 where
+ * the screen cannot be waited for, or the wait came back in under half a frame (a screen that is
+ * off): the timer paces the frame then. */
+static int paced_by_screen(void)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    if (s_gpu) {
+        const Uint64 prev = s_next_frame_perf;
+        if (!GpuNative_WaitFrame())
+            return 0;
+        return !prev || (SDL_GetPerformanceCounter() - prev) * 2 >=
+                        (Uint64)s_perf_freq / (Uint64)Platform_ActivePacingFps();
+    }
+#endif
+    return 1;
+}
+
+static int platform_present(void);
 int Platform_Present(void)
+{
+    /* (where the frame's time goes, perf_stats.h: the frame ends here) */
+    Perf_Mark("present: Platform_Present");
+    const int r = platform_present();
+    Perf_Mark("game: after the present");
+    Perf_MarkFrame();
+    return r;
+}
+
+static int platform_present(void)
 {
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
@@ -3682,9 +4526,50 @@ int Platform_Present(void)
     key_script_tick();
     if (s_present_stats)
         present_interval_stats();
-    s_frame_skip_now = s_frame_skip && !s_frame_skip_now && frame_is_late();
+    s_frame_skip_now = frame_skip_on() && !s_frame_skip_now && frame_is_late();
     s_frames_skipped += s_frame_skip_now;
-    Platform_RenderFrame();
+    {   /* Smooth motion: when the picture on screen was drawn, and how long the one before it stood.
+         * A replay's slow motion shows each frame for three ticks (highlight.c): its figures take
+         * that long from the last frame's place to this one's -- counted from the tick again each
+         * time, they went there and jumped back twice a frame. A frame is new when its figures
+         * were drawn (the atlas's serial); with none (a menu) each tick is one. */
+        static uint32_t drawn;
+        const Uint64 now = SDL_GetPerformanceCounter();
+        const double tick = 1.0 / (double)Platform_ActivePacingFps();
+        if (s_atlas.serial != drawn || !s_atlas.count) {
+            double stood = s_smooth_frame_perf ? (double)(now - s_smooth_frame_perf) / (double)s_perf_freq : tick;
+            if (stood < tick * 0.5 || stood > tick * 8.0)
+                stood = tick;
+            s_smooth_stood = stood;
+            s_smooth_frame_perf = now;
+            drawn = s_atlas.serial;
+        }
+    }
+    s_frame_serial++;
+    /* Smooth motion shows a frame once for each refresh of the screen (smooth_motion_show_again,
+     * below) and not here as well -- where the game does not pace at the screen's own rate, and
+     * the screen's refreshes are known. */
+    s_smooth_deferred = 0;
+    s_smooth_clock = s_smooth_motion && s_gpu && GpuPresent_UntilRefresh() >= 0.0;
+    if (s_smooth_motion) {              /* (what it has, said when that changes and a second on) */
+        static int was = -1, frames;
+        const int now_on = smooth_motion_on();
+        if (now_on != was || ++frames == 60) {
+            if (now_on != was)
+                frames = 0;
+            was = now_on;
+            fprintf(stderr, "[render] smooth motion %s: the GPU presenter %d, subpixel_scroll %d, the screen's clock %d "
+                            "(%.2f ms to the refresh), vsync %d, the screen %d Hz, the game %d\n",
+                    now_on ? "works" : "cannot work", s_gpu ? 1 : 0, s_subpixel_scroll ? 1 : 0, s_smooth_clock,
+                    GpuPresent_UntilRefresh() * 1000.0, s_vsync_enabled ? 1 : 0, s_display_hz,
+                    Platform_ActivePacingFps());
+        }
+    }
+    s_smooth_deferred = smooth_motion_on() && !s_harness_turbo &&
+                        !(s_vsync_enabled && s_display_hz > 0 && s_display_hz == Platform_ActivePacingFps());
+    if (!s_smooth_deferred)
+        Platform_RenderFrame();
+    Perf_Mark("present: pacing (the wait for the frame's time, the screen's refresh)");
 
 #ifdef SWOS_WASM_BUILD
     /* The browser owns the event loop, so a C program must hand control back
@@ -3780,9 +4665,10 @@ int Platform_Present(void)
      * The deadline is kept fresh so a later mode change (a DOS-gameplay
      * toggle, a replay at another rate) does not resume against a stale one. */
     if (s_vsync_enabled && s_display_hz > 0 &&
-        s_display_hz == Platform_ActivePacingFps()) {
+        s_display_hz == Platform_ActivePacingFps() && paced_by_screen()) {
         s_next_frame_perf = SDL_GetPerformanceCounter();
         pump_events_any_thread();       /* (after the present's own wait: see below) */
+        latency_input_read();
         return _quitToDos ? 1 : 0;
     }
 
@@ -3795,11 +4681,16 @@ int Platform_Present(void)
     {
     const Sint64 frame_perf = (Sint64)((double)s_perf_freq * k_frame_secs);
     /* Skipping is how the frames catch up, so they must be allowed to fall behind. */
-    if ((Sint64)(now - s_next_frame_perf) > frame_perf * (s_frame_skip ? 3 : s_catchup_frames)) {
+    if ((Sint64)(now - s_next_frame_perf) > frame_perf * (frame_skip_on() ? 3 : s_catchup_frames)) {
         /* Further behind than we catch up on (s_catchup_frames: one frame) — drop the
          * rest, and run what is left back to back. */
         s_next_frame_perf = now - (Uint64)(frame_perf * (s_catchup_frames - 1));
+        if (s_smooth_deferred)
+            Platform_RenderFrame();     /* (no time for the refreshes' loop: shown now) */
     } else {
+        smooth_motion_show_again(s_next_frame_perf);    /* (an experiment: the frame again for each refresh) */
+        Perf_Mark("present: pacing (the wait for the frame's time, the screen's refresh)");
+        now = SDL_GetPerformanceCounter();
         /* Sleep almost-to-deadline, leaving a 2 ms margin for the spin. */
         const Uint64 spin_margin = (Uint64)((double)s_perf_freq * 0.002);
         if (s_next_frame_perf > now + spin_margin) {
@@ -3824,6 +4715,7 @@ int Platform_Present(void)
      * ~40 ms more than a plain SDL game, by a 240 fps camera). Pumped again here, the
      * frame about to run reads what was pressed up to now. */
     pump_events_any_thread();
+    latency_input_read();
     return _quitToDos ? 1 : 0;
 }
 

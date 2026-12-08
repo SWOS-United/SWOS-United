@@ -11,6 +11,9 @@
 # Staging from `git ls-files` rather than the folder means a local copy of that
 # data, a save, a log or a test zip can never ride along into a release.
 #
+# A mod the game hides (include/project_identity.h PROJECT_HIDDEN_MODS: never listed, never turned
+# on) is left out of every drop: files no player could use. Its folder stays in the tree.
+#
 # Paths keep their place under bin/ (bin/grafs_aga/X -> DEST/grafs_aga/X). A DIR
 # with nothing tracked is skipped and named on stderr. Prints the DIRs staged.
 set -euo pipefail
@@ -20,6 +23,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="$1"; shift
 case "$DEST" in /*) ;; *) DEST="$PWD/$DEST" ;; esac
 mkdir -p "$DEST"
+
+# (read through the C preprocessor, as build_installer.sh reads the identity)
+HIDDEN="$(printf '#include "project_identity.h"\nV=%s\n' PROJECT_HIDDEN_MODS | cpp -P -w -I "$ROOT/include" - 2>/dev/null |
+          sed -n 's/^V= *"\(.*\)" *$/\1/p' | head -1 | tr ',' ' ')"
+EXCLUDE=(':(exclude)data_json/worlds/*/mod/*')
+for m in $HIDDEN; do
+    EXCLUDE+=(":(exclude)mods/$m/*")
+done
 
 cd "$ROOT/bin"
 STAGED=""
@@ -32,7 +43,7 @@ for d in "$@"; do
     # (a world's sources -- the importer's, not the game's -- left out. Anchored at data_json/worlds/:
     #  the old ':!:*/worlds/*/mod/*' also dropped every file of a nested DIR such as
     #  data_json/menus/openswos, so the Amiga drawer went out without its MODES menu.)
-    done < <(git ls-files -z -- "$d" ':(exclude)data_json/worlds/*/mod/*')
+    done < <(git ls-files -z -- "$d" "${EXCLUDE[@]}")
     if [ "$n" -gt 0 ]; then STAGED="$STAGED $d"
     else echo "stage_runtime: nothing tracked in bin/$d" >&2; fi
 done

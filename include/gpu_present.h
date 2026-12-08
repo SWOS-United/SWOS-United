@@ -26,9 +26,29 @@ uint32_t GpuPresent_WindowFlags(void);
 
 /* The context and sokol on `window`; 0 when it is up (else the caller falls back). */
 int32_t GpuPresent_Init(SDL_Window *window, int vsync);
+/* 1 when that failed because the machine's GPU API only draws on the CPU (not taken). */
+int32_t GpuPresent_OnCpuOnly(void);
+/* Before GpuPresent_Init: 1 takes such a GPU API all the same (RENDERER GPU by choice), 0 (AUTO)
+ * leaves it. */
+void    GpuPresent_AllowOnCpu(int32_t allow);
 void    GpuPresent_Shutdown(void);
 int32_t GpuPresent_Active(void);
 int32_t GpuPresent_Vsync(void);                 /* what the driver gave */
+/* The screen's clock (smooth motion): seconds until the screen's next refresh, below 0 when it is
+ * not known. Direct3D 11 reads it from the swapchain's statistics; OpenGL and Metal from when the
+ * present came back with vsync on -- it waits for a refresh there, so those moments are the
+ * screen's refreshes -- at the length of one measured, the display mode's until then. */
+double  GpuPresent_UntilRefresh(void);
+/* 1 where that clock is read from the presents themselves (OpenGL, Metal): only with vsync. 0 where
+ * the backend has the screen's clock (Direct3D 11), and without a presenter. */
+int32_t GpuPresent_ClockNeedsVsync(void);
+
+/* A figure in smooth motion's atlas: its cell, and where its top left is shown, in the picture's pixels. */
+enum { GPU_SPRITE_ATLAS_H = 512 };
+typedef struct GpuSprite {
+    int16_t cx, cy, w, h;
+    float   x, y;
+} GpuSprite;
 
 /* One frame of the picture. */
 typedef struct {
@@ -41,6 +61,19 @@ typedef struct {
     int             hudPitch;
     uint16_t        fracX, fracY;   /* the camera's sub-pixel remainder, 16.16 (0: none) */
     int             subpixel;   /* [video] subpixel_scroll */
+    int             shiftOn;    /* smooth motion (an experiment): shiftX, shiftY in place of the remainder -- */
+    float           shiftX, shiftY;     /* how far the camera shown is from the one the frame was drawn at, in its pixels */
+    /* smooth motion's sprites (an experiment): the match's figures, each drawn into a cell of an
+     * atlas of its own (w wide, `hudPitch` a row, GPU_SPRITE_ATLAS_H rows, index 0 clear) in place
+     * of the frame, and shown over the picture one by one, in this order */
+    const uint8_t  *sprites;
+    uint32_t        spritesSerial;      /* changes when the atlas does */
+    const struct GpuSprite *spriteList;
+    int             spriteCount;
+    /* ... and what the game drew after the figures (the bench, the statistics): a layer over them,
+     * w x h, `hudPitch` a row, `overKey` its clear index; changes with spritesSerial */
+    const uint8_t  *over;
+    int             overKey;
     int             smooth;     /* [video] scaling = smooth */
     int             stretch;    /* the picture fills the window (widescreen = stretch) */
     /* the menus' true-colour backdrop (Platform_SetMenuBackdrop): drawn covering the window, and

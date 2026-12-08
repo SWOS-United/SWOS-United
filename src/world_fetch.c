@@ -1,0 +1,510 @@
+/*
+ * world_fetch.c -- a world's data made ready from inside the game (SWOS United, 2026-12-07).
+ *
+ * A world is a mod in the player's mods folder (mods/world<tag>/, docs/MODS.md §17), installed
+ * until now by the setup alone: the game said "download the package, add it in the setup, click
+ * Install" -- also when the mod was there and only turned off, which reads as not installed
+ * (every read goes through the mods that are on). Here:
+ *
+ *   - installed but off: turned on, nothing asked (WorldFetch_Ready);
+ *   - not installed: DOWNLOAD NOW -- the package fetched from the project's server
+ *     (PROJECT_WORLD_PACKAGE_URL, include/project_identity.h), unpacked into the mods folder as
+ *     the setup lays it out (tools/swosdata SwosData_InstallWorldMod), turned on;
+ *   - installed, of other data than this build's: the start's notice offers the same download
+ *     (WorldFetch_Update, src/assets_check.c).
+ *
+ * The package: <any folder>/mod.json, WORLD.ini, teams/, competitions/ (the PC game's) and data/
+ * (the Amiga's team files). As a mod:
+ *
+ *   mods/world<tag>/mod.json
+ *   mods/world<tag>/data_json/worlds/<tag>/   WORLD.ini, teams/, competitions/
+ *   mods/world<tag>/amiga/data/               data/'s files, and WORLD naming the world
+ *
+ * SDL builds with worlds; the download where the build has HTTPS (native netplay builds).
+ */
+#include "game_types.h"
+#include "world.h"
+
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#define world_mkdir(path) _mkdir(path)
+#else
+#define world_mkdir(path) mkdir((path), 0755)
+#endif
+
+#include "menu_dialog.h"
+#include "mods.h"
+#include "platform_sdl.h"
+#include "project_identity.h"
+#include "swos_settings.h"
+#include "world_fetch.h"
+
+extern PlatformInitOptions *g_arcadeOpts;
+extern const char *g_arcadeIniPath;
+extern void Mods_Reload(void);
+
+static const char *world_name(int32_t w)
+{
+    return w == WORLD_2627 ? "World 2026-27" : w == WORLD_8485 ? "Europe 1984-85" : "the world";
+}
+
+static const char *world_url(int32_t w)
+{
+    return w == WORLD_2627 ? PROJECT_WORLD_PACKAGE_URL : w == WORLD_8485 ? PROJECT_WORLD8485_PACKAGE_URL : "";
+}
+
+/* The world's mod: its slug, and its folder in the player's mods folder. */
+static void world_slug(int32_t w, char *out, uint32_t cap)
+{
+    snprintf(out, cap, "world%s", World_TagOf((WorldId)w));
+}
+
+static void world_dir(int32_t w, char *out, uint32_t cap)
+{
+    char slug[MODS_ID_MAX];
+    world_slug(w, slug, sizeof slug);
+    snprintf(out, cap, "%s/%s", Mods_Root(), slug);
+}
+
+static int32_t file_there(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0;
+}
+
+int32_t WorldFetch_State(int32_t w)
+{
+    char slug[MODS_ID_MAX], dir[1024], ini[1200];
+    if (w == WORLD_9697)
+        return WORLD_FETCH_ON;
+    if (!World_TagOf((WorldId)w))
+        return WORLD_FETCH_MISSING;
+    world_slug(w, slug, sizeof slug);
+    world_dir(w, dir, sizeof dir);
+    snprintf(ini, sizeof ini, "%s/data_json/worlds/%s/WORLD.ini", dir, World_TagOf((WorldId)w));
+    if (!file_there(ini))
+        return World_Installed(w) ? WORLD_FETCH_ON : WORLD_FETCH_MISSING;   /* (an older setup's copy in the assets) */
+    return Mods_IsOn(slug) ? WORLD_FETCH_ON : WORLD_FETCH_OFF;
+}
+
+/* The world's mod named in [mods] enabled, SWOS.ini saved, the mods read again. */
+static void turn_on(int32_t w)
+{
+    char slug[MODS_ID_MAX];
+    world_slug(w, slug, sizeof slug);
+    if (!g_arcadeOpts)
+        return;
+    {
+        const size_t n = strlen(slug);
+        const char *list = g_arcadeOpts->mods, *p;
+        int there = 0;
+        for (p = list; (p = strstr(p, slug)) != NULL; p += n)
+            if ((p == list || p[-1] == ',' || p[-1] == ' ') && (p[n] == '\0' || p[n] == ',' || p[n] == ' '))
+                there = 1;
+        if (!there) {
+            const size_t used = strlen(list);
+            if (used + n + 3 < sizeof g_arcadeOpts->mods)
+                snprintf(g_arcadeOpts->mods + used, sizeof g_arcadeOpts->mods - used, "%s%s", used ? ", " : "", slug);
+        }
+    }
+    if (g_arcadeIniPath)
+        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
+    Mods_Reload();
+    fprintf(stderr, "[world] %s: its mod %s turned on ([mods] enabled = %s)\n", World_TagOf((WorldId)w), slug,
+            g_arcadeOpts->mods);
+}
+
+/* ---- the download ------------------------------------------------------------------------ */
+
+#if defined(SWOS_HTTPS) && !defined(SWOS_WASM_BUILD)
+
+#include "https_client.h"
+#include "miniz_swos.h"
+
+static void make_dirs(const char *file)         /* every folder on the way to `file` */
+{
+    char tmp[1400];
+    snprintf(tmp, sizeof tmp, "%s", file);
+    for (char *p = tmp + 1; *p; p++)
+        if (*p == '/' && p[-1] != ':') {
+            *p = '\0';
+            world_mkdir(tmp);
+            *p = '/';
+        }
+}
+
+static int32_t write_file(const char *path, const void *data, size_t size)
+{
+    FILE *f;
+    make_dirs(path);
+    f = fopen(path, "wb");
+    if (!f)
+        return -1;
+    const size_t n = size ? fwrite(data, 1, size, f) : 0;
+    return fclose(f) == 0 && n == size ? 0 : -1;
+}
+
+/* A name inside the package, safe to write under the mod's folder: no way up or out of it. */
+static int32_t safe_name(const char *name)
+{
+    if (!name[0] || name[0] == '/' || strchr(name, '\\') || strchr(name, ':') || strstr(name, ".."))
+        return 0;
+    return 1;
+}
+
+/* Where a file of the package goes in the mod's folder `dir`, 1; a file that is none of the
+ * world's, 0. `rel`: its name without the package's own folder. */
+static int32_t place(const char *dir, const char *tag, const char *rel, char *path, uint32_t cap)
+{
+    if (!safe_name(rel))
+        return 0;
+    if (strcmp(rel, "mod.json") == 0)
+        snprintf(path, cap, "%s/mod.json", dir);
+    else if (strcmp(rel, "WORLD.ini") == 0 || strncmp(rel, "teams/", 6) == 0 || strncmp(rel, "competitions/", 13) == 0)
+        snprintf(path, cap, "%s/data_json/worlds/%s/%s", dir, tag, rel);
+    else if (strncmp(rel, "data/", 5) == 0)
+        snprintf(path, cap, "%s/amiga/%s", dir, rel);
+    else
+        return 0;
+    return 1;
+}
+
+static const char *rel_name(const char *name)   /* (the package's own folder left out) */
+{
+    const char *rel = strchr(name, '/');
+    return rel ? rel + 1 : name;
+}
+
+/* The files under `path` that this install did not write (kept[n]: their paths), removed -- an
+ * older package's that the new one no longer has. */
+static void prune(const char *path, char **kept, int32_t n)
+{
+    DIR *d = opendir(path);
+    struct dirent *e;
+    if (!d)
+        return;
+    while ((e = readdir(d)) != NULL) {
+        char sub[1400];
+        struct stat st;
+        int32_t k;
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
+        if (stat(sub, &st) != 0)
+            continue;
+        if (S_ISDIR(st.st_mode)) {
+            prune(sub, kept, n);
+            rmdir(sub);                 /* (goes only when it is empty) */
+            continue;
+        }
+        for (k = 0; k < n; k++)
+            if (strcmp(kept[k], sub) == 0)
+                break;
+        if (k == n)
+            remove(sub);
+    }
+    closedir(d);
+}
+
+/* The package `zip[size]` unpacked as the world `w`'s mod, over the one there. 0, or -1 with
+ * why[cap].
+ *
+ * Checked whole first, nothing written: a download that is no world's package leaves the one
+ * installed as it is. Then file by file over the mod's folder, and what the new package no longer
+ * has removed. Not the folder moved aside and a new one put in its place: Windows moves no folder
+ * the game has a file open in, and an update of the world that is being played has (2026-12-07). */
+static int32_t install(int32_t w, const void *zip, size_t size, char *why, uint32_t cap)
+{
+    const char *tag = World_TagOf((WorldId)w);
+    char dir[1024], path[1400], tagLine[32];
+    mz_zip_archive z;
+    int32_t files = 0, haveIni = 0, haveLeagues = 0, rightTag = 0, bad = 0, n = 0;
+    char **kept;
+    memset(&z, 0, sizeof z);
+    if (!mz_zip_reader_init_mem(&z, zip, size, 0)) {
+        snprintf(why, cap, "THE DOWNLOAD IS NOT A PACKAGE");
+        return -1;
+    }
+    world_dir(w, dir, sizeof dir);
+    snprintf(tagLine, sizeof tagLine, "tag = %s", tag);
+    const mz_uint count = mz_zip_reader_get_num_files(&z);
+    for (mz_uint i = 0; i < count; i++) {           /* the check */
+        mz_zip_archive_file_stat st;
+        const char *rel;
+        if (!mz_zip_reader_file_stat(&z, i, &st) || mz_zip_reader_is_file_a_directory(&z, i))
+            continue;
+        rel = rel_name(st.m_filename);
+        if (strcmp(rel, "competitions/leagues.json") == 0)
+            haveLeagues = 1;
+        if (strcmp(rel, "WORLD.ini") == 0) {
+            size_t got = 0;
+            char *data = (char *)mz_zip_reader_extract_to_heap(&z, i, &got, 0);
+            haveIni = data != NULL;
+            for (size_t k = 0; data && k + strlen(tagLine) <= got; k++)
+                if (memcmp(data + k, tagLine, strlen(tagLine)) == 0)
+                    rightTag = 1;
+            mz_free(data);
+        }
+    }
+    if (!haveIni || !haveLeagues || !rightTag) {
+        snprintf(why, cap, "%s", haveIni && !rightTag ? "THE PACKAGE IS FOR ANOTHER WORLD" : "THE DOWNLOAD IS NOT A WORLD PACKAGE");
+        mz_zip_reader_end(&z);
+        return -1;
+    }
+    kept = (char **)calloc((size_t)count + 2, sizeof *kept);
+    for (mz_uint i = 0; kept && i < count && !bad; i++) {       /* the files */
+        mz_zip_archive_file_stat st;
+        size_t got = 0;
+        void *data;
+        if (!mz_zip_reader_file_stat(&z, i, &st) || mz_zip_reader_is_file_a_directory(&z, i))
+            continue;
+        if (!place(dir, tag, rel_name(st.m_filename), path, (uint32_t)sizeof path))
+            continue;
+        data = mz_zip_reader_extract_to_heap(&z, i, &got, 0);
+        if (!data && st.m_uncomp_size)
+            bad = 1;
+        else if (write_file(path, data, got) != 0) {
+            fprintf(stderr, "[world] %s: cannot write %s\n", tag, path);
+            bad = 2;
+        }
+        mz_free(data);
+        if (!bad && (kept[n] = strdup(path)) != NULL)
+            n++;
+        files++;
+    }
+    mz_zip_reader_end(&z);
+    if (kept && !bad) {
+        snprintf(path, sizeof path, "%s/amiga/data", dir);     /* (the Amiga's: which world its files are) */
+        if (file_there(path)) {
+            snprintf(path, sizeof path, "%s/amiga/data/WORLD", dir);
+            if (write_file(path, tag, strlen(tag)) == 0 && (kept[n] = strdup(path)) != NULL)
+                n++;
+        }
+        prune(dir, kept, n);
+    }
+    for (int32_t k = 0; kept && k < n; k++)
+        free(kept[k]);
+    if (!kept || bad) {
+        free(kept);
+        snprintf(why, cap, "%s", !kept ? "OUT OF MEMORY" : bad == 2 ? "COULD NOT WRITE TO THE MODS FOLDER" : "THE DOWNLOAD IS DAMAGED");
+        return -1;
+    }
+    free(kept);
+    fprintf(stderr, "[world] %s: its package installed as a mod, %d files in %s\n", tag, files, dir);
+    return 0;
+}
+
+/* The dialog's step (MenuDialog_Progress): the request started, watched, then unpacked. */
+static struct {
+    int32_t w, phase;                   /* 0 to start, 1 downloading, 2 to unpack, 4 to read the world again, 3 done */
+    char    why[64];
+    HttpsReply reply;
+} F;
+static int32_t s_abandoned;             /* a download left running (CANCEL): its reply is dropped when it comes */
+
+static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap)
+{
+    (void)user;
+    if (F.phase == 0) {
+        if (s_abandoned) {              /* (the one cancelled before: let it end, drop what it brought) */
+            HttpsReply stale;
+            if (Https_PollAsync(&stale)) {
+                Https_Free(&stale);
+                s_abandoned = 0;
+            }
+        }
+        if (!s_abandoned && Https_RequestAsync(world_url(F.w), NULL) == 0)
+            F.phase = 1;
+        *percent = 0;
+        snprintf(line, cap, "CONNECTING TO THE SERVER");
+        return 0;
+    }
+    if (F.phase == 1) {
+        uint32_t got = 0, total = 0;
+        Https_Progress(&got, &total);
+        if (total)
+            *percent = (int32_t)((uint64_t)got * 100 / total);
+        if (total)
+            snprintf(line, cap, "DOWNLOADING %u.%u OF %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20),
+                     (unsigned)(total >> 20), (unsigned)((total & 0xFFFFF) * 10 >> 20));
+        else if (got)
+            snprintf(line, cap, "DOWNLOADING %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20));
+        else
+            snprintf(line, cap, "CONNECTING TO THE SERVER");
+        if (!Https_PollAsync(&F.reply))
+            return 0;
+        if (F.reply.status != 200 || !F.reply.body || !F.reply.length) {
+            fprintf(stderr, "[world] %s: the download failed (%d) from %s\n", World_TagOf((WorldId)F.w),
+                    (int)F.reply.status, world_url(F.w));
+            snprintf(F.why, sizeof F.why, F.reply.status < 0 ? "NO CONNECTION TO THE SERVER" : "THE SERVER DID NOT SEND IT (%d)",
+                     (int)F.reply.status);
+            Https_Free(&F.reply);
+            return -1;
+        }
+        F.phase = 2;
+        *percent = 100;
+        snprintf(line, cap, "INSTALLING");
+        return 0;                       /* (INSTALLING is on the screen before the unpacking holds the frame) */
+    }
+    if (F.phase == 2) {
+        const int32_t rc = install(F.w, F.reply.body, F.reply.length, F.why, (uint32_t)sizeof F.why);
+        Https_Free(&F.reply);
+        if (rc != 0)
+            return -1;
+        if ((int32_t)World_Current() == F.w) {      /* (the world that is played: read again, said first) */
+            F.phase = 4;
+            snprintf(line, cap, "LOADING %s", world_name(F.w));
+            return 0;
+        }
+        F.phase = 3;
+        *percent = 100;
+        snprintf(line, cap, "DOWNLOADED AND INSTALLED");
+        return 1;
+    }
+    if (F.phase == 4) {
+        /* The new data in place of what the game holds of the old: away from the world, then to
+         * it (a few seconds: under the dialog's line, not after it has gone). */
+        extern int32_t WorldSwitch_To(const char *world, const char *season);
+        char tag[16];
+        snprintf(tag, sizeof tag, "%s", World_TagOf((WorldId)F.w));
+        WorldSwitch_To("9697", g_arcadeOpts ? g_arcadeOpts->season : "");
+        WorldSwitch_To(tag, NULL);
+        F.phase = 3;
+        *percent = 100;
+        snprintf(line, cap, "DOWNLOADED AND INSTALLED");
+        return 1;
+    }
+    return 1;
+}
+
+/* The world's package downloaded and installed, its progress shown. 1 installed; 0 cancelled or failed
+ * (said). */
+static int32_t download(int32_t w)
+{
+    char title[48], text[200];
+    memset(&F, 0, sizeof F);
+    F.w = w;
+    snprintf(title, sizeof title, "%s", world_name(w));
+    snprintf(text, sizeof text, "%s from the " PROJECT_NAME " server.", world_name(w));
+    const int32_t rc = MenuDialog_Progress(title, text, fetch_step, NULL);
+    if (rc == 0 && F.phase == 1)
+        s_abandoned = 1;                /* (cancelled while it ran: the request ends by itself) */
+    if (rc < 0) {
+        static const char *const ok[] = { "OK" };
+        snprintf(text, sizeof text, "%s could not be downloaded.|%s.", world_name(w), F.why[0] ? F.why : "IT FAILED");
+        MenuDialog_Show(title, text, ok, 1, 0);
+    }
+    return rc > 0;
+}
+
+static int32_t can_download(int32_t w) { return world_url(w)[0] != '\0'; }
+
+#else
+static int32_t download(int32_t w) { (void)w; return 0; }
+static int32_t can_download(int32_t w) { (void)w; return 0; }
+#endif
+
+/* ---- what the menus ask ------------------------------------------------------------------ */
+
+/* The installed world's data is the one this build was made for (or nothing says otherwise). */
+static int32_t up_to_date(int32_t w)
+{
+    extern const char *WorldData2627_DataFingerprint(void);
+    extern const char *WorldData8485_DataFingerprint(void);
+    const char *want = w == WORLD_2627 ? WorldData2627_DataFingerprint() : w == WORLD_8485 ? WorldData8485_DataFingerprint() : "";
+    char dir[1024], ini[1200], line[160], have[40] = "";
+    FILE *f;
+    if (!want || !want[0])
+        return 1;
+    world_dir(w, dir, sizeof dir);
+    snprintf(ini, sizeof ini, "%s/data_json/worlds/%s/WORLD.ini", dir, World_TagOf((WorldId)w));
+    f = fopen(ini, "r");
+    if (!f)
+        return 1;                       /* (an older setup's copy in the assets: the setup's to update) */
+    while (fgets(line, sizeof line, f))
+        sscanf(line, " fingerprint = %39s", have);
+    fclose(f);
+    return strcmp(have, want) == 0;
+}
+
+/* The world is on and wanted, its data another version's: the update offered, once a run. */
+static void offer_update(int32_t w)
+{
+    static uint8_t asked[WORLD_COUNT];
+    static const char *const buttons[] = { "DOWNLOAD NOW", "LATER" };
+    char title[64], text[320];
+    if (w <= 0 || w >= WORLD_COUNT || asked[w] || !can_download(w) || up_to_date(w))
+        return;
+    asked[w] = 1;
+    snprintf(title, sizeof title, "Update %s", world_name(w));
+    snprintf(text, sizeof text, "Your %s data is not the one this version of the game was made for.|"
+             "The game can download and install it now. Until then a career in it may not play correctly.", world_name(w));
+    if (MenuDialog_Show(title, text, buttons, 2, 0) == 0)
+        download(w);
+}
+
+int32_t WorldFetch_Ready(int32_t w)
+{
+    const int32_t state = WorldFetch_State(w);
+    char title[64], text[320];
+    if (state == WORLD_FETCH_ON) {
+        offer_update(w);
+        return 1;
+    }
+    if (state == WORLD_FETCH_OFF) {
+        /* There, its mod turned off by the player: asked, and only here, where the world is
+         * wanted -- not at the start, and no word of updates while it is off (2026-12-07). */
+        static const char *const buttons[] = { "TURN ON", "CANCEL" };
+        snprintf(title, sizeof title, "%s is turned off", world_name(w));
+        snprintf(text, sizeof text, "%s is installed, but turned off in MODS.|Turn it on to play it?", world_name(w));
+        if (MenuDialog_Show(title, text, buttons, 2, 0) != 0)
+            return 0;
+        turn_on(w);
+        if (WorldFetch_State(w) != WORLD_FETCH_ON)
+            return 0;
+        offer_update(w);
+        return 1;
+    }
+    snprintf(title, sizeof title, "%s is not installed", world_name(w));
+    if (!can_download(w)) {
+        extern int32_t AssetsCheck_LaunchSetup(void);
+        static const char *const buttons[] = { "LAUNCH SETUP", "OK" };
+        snprintf(text, sizeof text, "Its data is not installed. Download the %s package, then add it in "
+                 PROJECT_SETUP_NAME " and click Install.", world_name(w));
+        if (MenuDialog_Show(title, text, buttons, 2, 1) == 0)
+            AssetsCheck_LaunchSetup();
+        return 0;
+    }
+    {
+        static const char *const buttons[] = { "DOWNLOAD NOW", "CANCEL" };
+        snprintf(text, sizeof text, "%s is a download of its own: its countries, leagues, cups and squads.|"
+                 "The game can download and install it now. It takes a moment.", world_name(w));
+        if (MenuDialog_Show(title, text, buttons, 2, 0) != 0)
+            return 0;
+    }
+    if (!download(w))
+        return 0;
+    turn_on(w);
+    return WorldFetch_State(w) == WORLD_FETCH_ON;
+}
+
+int32_t WorldFetch_CanUpdate(int32_t w) { return w != WORLD_9697 && can_download(w); }
+
+int32_t WorldFetch_Update(int32_t w)
+{
+    if (!WorldFetch_CanUpdate(w) || !download(w))
+        return 0;
+    if (WorldFetch_State(w) != WORLD_FETCH_ON)
+        turn_on(w);
+    return 1;
+}
+
+#endif /* SWOS_SDL_BUILD && SWOS_WORLDS */

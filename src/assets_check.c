@@ -32,6 +32,8 @@
 #include "swos_io.h"            /* swos_assets_dir */
 #include "swos_settings.h"      /* Settings_Save */
 #include "menu_dialog.h"        /* MenuDialog_Show */
+#include "world.h"
+#include "world_fetch.h"
 #include <spawn.h>
 #include <unistd.h>
 
@@ -356,10 +358,20 @@ int32_t AssetsCheck_LaunchSetupHeadless(void) { return launch_setup(1); }
 int32_t AssetsCheck_ShowNotice(void)
 {
     char setup[1024], text[sizeof s_noticeText];
-    const char *buttons[3];
-    int32_t n = 0, iSetup = -1, iNever = -1;
+    const char *buttons[4];
+    int32_t n = 0, iSetup = -1, iNever = -1, iFetch = -1;
+    int32_t world = -1;
     if (s_notice == NOTICE_NONE)
         return 0;
+#if SWOS_WORLDS
+    /* The world asked for is there, its mod turned off by the player: nothing said, 96/97 played.
+     * It is asked about where the world is wanted (WORLD CAREER, WORLD: src/world_fetch.c). */
+    if (s_notice == NOTICE_WORLD && s_worldState == 1 && World_FromTag(s_worldTag) > 0 &&
+        WorldFetch_State(World_FromTag(s_worldTag)) == WORLD_FETCH_OFF) {
+        s_notice = NOTICE_NONE;
+        return 0;
+    }
+#endif
     const int32_t haveSetup = AssetsCheck_FindSetup(setup, sizeof setup);
     if (s_notice == NOTICE_ASSETS)
         snprintf(text, sizeof text,
@@ -371,10 +383,33 @@ int32_t AssetsCheck_ShowNotice(void)
                      : "Run " PROJECT_SETUP_NAME " and click Update.");
     else
         snprintf(text, sizeof text, "%s", s_noticeText);
-    if (haveSetup) { iSetup = n; buttons[n++] = s_notice == NOTICE_ASSETS ? "UPDATE NOW" : "LAUNCH SETUP"; }
+#if SWOS_WORLDS
+    if (s_notice == NOTICE_WORLD) {     /* the game fetches the package itself (src/world_fetch.c) */
+        world = World_FromTag(s_worldTag);
+        if (world > 0 && WorldFetch_CanUpdate(world)) {
+            iFetch = n;
+            buttons[n++] = "DOWNLOAD NOW";
+            snprintf(text, sizeof text, s_worldState == 1
+                     ? "SWOS.ini asks for World 2026-27, but its data is not installed.|The game can download "
+                       "and install it now."
+                     : "Your World 2026-27 data is not the one this version was made for: yours is %s, this "
+                       "version of the game needs %s.|The game can download and install it now. Until then a "
+                       "World 2026-27 career may not play correctly.", s_worldHave, s_worldWant);
+        }
+    }
+#endif
+    if (haveSetup && iFetch < 0) { iSetup = n; buttons[n++] = s_notice == NOTICE_ASSETS ? "UPDATE NOW" : "LAUNCH SETUP"; }
     buttons[n++] = "CONTINUE";
     if (s_notice == NOTICE_ASSETS) { iNever = n; buttons[n++] = "DO NOT REMIND ME"; }
     const int32_t chosen = MenuDialog_Show(s_noticeTitle, text, buttons, n, 0);
+#if SWOS_WORLDS
+    if (chosen >= 0 && chosen == iFetch && WorldFetch_Update(world) && (int32_t)World_Current() != world) {
+        /* (it was not installed and 96/97 is played: to the world now. One that is played was
+         *  read again under the download's dialog, src/world_fetch.c) */
+        extern int32_t WorldSwitch_To(const char *world, const char *season);
+        WorldSwitch_To(s_worldTag, NULL);
+    }
+#endif
     /* (the data update: --headless updates it from the sources it was made from and starts the
      * game again, the setup's window only if it needs the player) */
     if (chosen >= 0 && chosen == iSetup &&

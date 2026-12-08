@@ -1744,6 +1744,7 @@ void DrawMenu(void)
 {
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_Begin(int); Perf_Begin(2 /* PERF_MENU */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("menu: DrawMenu"); }
 #endif
     Menu *menu = (Menu *)_currentMenu;
     MenuEntry *entry;
@@ -1843,6 +1844,7 @@ void DrawMenu(void)
     SeasonLoop_Draw();          /* (the season loop's caption, over the screen just drawn: season_loop.c) */
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_End(int); Perf_End(2 /* PERF_MENU */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("menu: after DrawMenu"); }
 #endif
     WaitForVSync();
     BlitterCopyOverlayToScreen();
@@ -2140,6 +2142,7 @@ void MenuProc(void)
     { extern void KitArt_DumpTick(void); KitArt_DumpTick(); }            /* SWOS_DUMP_KITS (kit_art.c) */
     { extern void ModMatch_TestFriendlyTick(void); ModMatch_TestFriendlyTick(); }  /* SWOS_TEST_FRIENDLY */
     { extern void SettingsMenus_MenuFrame(void); SettingsMenus_MenuFrame(); }  /* F6 quick save (settings_menus.c) */
+    { extern void Update_MenuFrame(void); Update_MenuFrame(); }          /* a newer version, offered (united_update.c) */
 #endif
     {   /* a shirt number's box, while lit: the controls are its (shirt_edit.c: EDIT CUSTOM TEAMS,
          * a career's squad screen) */

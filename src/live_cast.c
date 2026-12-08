@@ -87,6 +87,7 @@ static uint32_t s_given, s_givenAudio;
 static int32_t  s_seeked, s_ended, s_viewing;
 static uint32_t s_lastPump;             /* when LiveCast_Pump last ran (SDL_GetTicks) */
 static int32_t  s_wasPaused;            /* the viewer was paused at the last pump */
+static int32_t  s_buffering;            /* the viewer waits for the stream to be its lag ahead again */
 
 int32_t LiveCast_Request(const char *spec, int32_t list)
 {
@@ -178,12 +179,31 @@ static int ask(int s, uint8_t type, uint64_t id)
 }
 
 /* One message: 0 read, -1 the stream is over. `buf` grows as needed. */
+/* recv, waited for a quarter of a second at a time so stop() ends the reader by s_stopReader: a
+ * shutdown() from another thread does not wake a recv() everywhere (the original Xbox's stack left
+ * the reader in it, and the viewer's way out waiting for the reader for ever). */
+static volatile int32_t s_stopReader;
+static ssize_t live_recv(int s, uint8_t *to, size_t n)
+{
+    for (;;) {
+        struct pollfd pf = { .fd = s, .events = POLLIN };
+        const int r = poll(&pf, 1, 250);
+        if (s_stopReader)
+            return -1;
+        if (r > 0)
+            break;
+        if (r < 0 && errno != EINTR)
+            return -1;
+    }
+    return recv(s, to, n, 0);
+}
+
 static int read_message(int s, uint8_t *type, uint8_t **buf, uint32_t *cap, uint32_t *len)
 {
     uint8_t h[RECORD_HEADER_LEN];
     uint32_t got = 0;
     while (got < RECORD_HEADER_LEN) {
-        const ssize_t k = recv(s, h + got, RECORD_HEADER_LEN - got, 0);
+        const ssize_t k = live_recv(s, h + got, RECORD_HEADER_LEN - got);
         if (k <= 0)
             return -1;
         got += (uint32_t)k;
@@ -200,7 +220,7 @@ static int read_message(int s, uint8_t *type, uint8_t **buf, uint32_t *cap, uint
         *cap = *len + 1;
     }
     for (got = 0; got < *len;) {
-        const ssize_t k = recv(s, *buf + got, *len - got, 0);
+        const ssize_t k = live_recv(s, *buf + got, *len - got);
         if (k <= 0)
             return -1;
         got += (uint32_t)k;
@@ -453,6 +473,7 @@ static int32_t start(void)
     s_seeked = 0;
     s_lastPump = 0;
     s_wasPaused = 0;
+    s_buffering = 1;                    /* (from the start: not the first few frames, then a wait) */
     s_ended = 0;
     s_viewing = 1;
     fprintf(stderr, "[live] watching %s:%u from frame %u\n", s_host, (unsigned)s_port, (unsigned)s_given);
@@ -462,6 +483,7 @@ static int32_t start(void)
 /* The connection closed, the reader joined, every buffer freed: ready for the next match. */
 static void stop(void)
 {
+    s_stopReader = 1;
     if (s_sock >= 0) {
         shutdown(s_sock, SHUT_RDWR);
         close(s_sock);
@@ -471,6 +493,7 @@ static void stop(void)
         SDL_WaitThread(s_thread, NULL);
         s_thread = NULL;
     }
+    s_stopReader = 0;
     if (live_cast_fork())
         live_cast_fork()->stop();       /* (its own, if it was one of its matches) */
     free(s_meta); free(s_frms); free(s_offsets); free(s_audio); free(s_chap);
@@ -543,16 +566,36 @@ void LiveCast_Pump(void)
             const int32_t edge = (int32_t)s_given - (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
             if (edge > ReplayV2_PlayerFrame())
                 ReplayV2_PlayerSeek(edge);
-        } else if (lost > 250 && !paused) {
+        } else if (lost > 250 && !paused && !s_buffering) {
             const int32_t tick = (int32_t)(s_tick ? s_tick : 50);
             const int32_t edge = (int32_t)s_given - tick * (s_forkLag ? s_forkLag : kLag);
             const int32_t at = ReplayV2_PlayerFrame();
             int32_t to = at + (int32_t)((uint64_t)lost * (uint32_t)tick / 1000u);
             if (to > edge)
                 to = edge;
-            if (to > at)
+            if (to > at) {
                 ReplayV2_PlayerSeek(to);
+                /* (the jump's own frame is not time lost: the viewer sets the camera and the
+                 *  pitch up again for it, which on a slow machine takes longer than the 250 ms
+                 *  -- the original Xbox jumped again at every frame, a few pictures a second
+                 *  for as long as the stream's edge was ahead) */
+                s_lastPump = 0;
+            }
         }
+    }
+    {   /* The viewer at the stream's edge with the match still on: it showed each frame as it
+         * came, in the bursts the network brings them -- a slide show until the stalls had put
+         * it far enough behind (the original Xbox, at a match's start: Redhair, 2026-12-07). It
+         * waits once instead, the frame standing, until the stream is its lag ahead again. */
+        const int32_t want = (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
+        const int32_t ahead = (int32_t)s_given - ReplayV2_PlayerFrame();
+        if (s_buffering) {
+            if (over || ahead >= want)
+                s_buffering = 0;
+        } else if (!over && ahead <= 1) {
+            s_buffering = 1;
+        }
+        ReplayV2_PlayerHold(s_buffering);
     }
     if (over && !s_ended && ReplayV2_PlayerFrame() >= (int32_t)s_given - 1) {
         extern volatile uint16_t _playHighlightFlag;

@@ -76,6 +76,9 @@ void Audio_DosEvent(uint8_t event, uint16_t arg);
 void    DosSound_SetStyle(int32_t style);
 int32_t DosSound_Style(void);           /* the setting: DOS_SOUND_AMIGA, _PC or _AUTO */
 void    DosSound_SetCommentary(int32_t on);
+/* F8 in a match, as in the PC game: the commentary off / on until the match ends. 1 on now, 0 off
+ * now, -1 no commentary in this match. */
+int32_t DosSound_ToggleCommentary(void);
 /* [audio] commentary_dir: the folder of commentary categories, relative to the game's
  * data or absolute. NULL or "" is sound_dos/commentary. Before DosSound_SetStyle. */
 void    DosSound_SetCommentaryDir(const char *dir);

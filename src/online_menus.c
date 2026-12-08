@@ -2773,6 +2773,10 @@ static void lineup_end(void)
  * Both say what this player plays with (the fork's "USING ..."). */
 static void become_ready(void)
 {
+    if (Account_ResultPending()) {      /* (the last match's score first: united_matches.c) */
+        NetplayLobby_ChatNotice("NO NEW MATCH UNTIL THE LAST SCORE IS CONFIRMED");
+        return;
+    }
     if (FORK_HOOK(readying))
         online_menus_fork()->readying();
     NetplayLobby_SetReady(1);
@@ -3896,6 +3900,10 @@ int32_t OnlineMenus_ShowStartMenu(void)
         snprintf(slug, sizeof slug, "%.*s", colon ? (int)(colon - rest) : 0, rest);
         if (!colon || !ModsMenu_ShowChoices(slug, colon + 1))
             OnlineMenus_Show(MODS_MENU_NAME);
+    }
+    else if (!strcmp(name, "openswos/settingsPage")) {   /* (as one of its screens: settings_menus.c) */
+        extern void SettingsMenus_ShowPageFor(const char *which);
+        SettingsMenus_ShowPageFor(getenv("SWOS_SETTINGS_FAKE"));
     }
     else
         OnlineMenus_Show(name);

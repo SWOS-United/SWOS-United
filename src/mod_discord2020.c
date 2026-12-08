@@ -9,7 +9,8 @@
  * netFrame (a frame played, again after a rollback), matchMoment (an injury, a substitution:
  * every run), soundEvent (the PC sound events: goals, cards, the woodwork, ...) and netConfirmed.
  * The lobby (online_menus.c) says who plays whom and how the match ended: LiveTicker_Begin/End.
- * Its settings: [mod.discord2020] post = on|off, webhook = a test channel's (SWOS.ini).
+ * Its setting: [mod.discord2020] webhook = a test channel's (SWOS.ini). There is no switch for the
+ * posts since 2026-12-08: an older SWOS.ini's post = off is passed over.
  */
 #include "live_ticker.h"
 
@@ -69,12 +70,12 @@ static const char *const k_pitchNames[7] = { "FROZEN", "MUDDY", "WET", "SOFT", "
 static int32_t s_cfgOn = 1;
 static char    s_webhook[256];
 
-/* [mod.discord2020] post / webhook (SWOS_DISCORD=0 and SWOS_DISCORD_WEBHOOK for a run); the mod
+/* [mod.discord2020] webhook (SWOS_DISCORD=0 and SWOS_DISCORD_WEBHOOK for a run); the mod
  * off (a rig's), nothing. Read at each match's start, in the lobby -- never inside a frame. */
 static void read_settings(void)
 {
     const char *env = getenv("SWOS_DISCORD_WEBHOOK");
-    s_cfgOn = Mods_IsOn(SLUG) && ModApi_SettingInt(SLUG, "post", 1);
+    s_cfgOn = Mods_IsOn(SLUG);          /* (no setting: it posts, always -- the owner, 2026-12-08) */
     snprintf(s_webhook, sizeof s_webhook, "%s", env && env[0] ? env : ModApi_Setting(SLUG, "webhook", ""));
     env = getenv("SWOS_DISCORD");
     if (env && env[0])
@@ -853,7 +854,7 @@ static void ticker_test_frame(void)
 /* "discord": another mod's post on SWOS 2020's Discord (SWOS United's challenge wins and shared
  * scenarios: online-records, challenges2020), by the same settings, thread and relay as the match's.
  *   post  {"type": a channel of the relay's ("live_stats_scenario"), "content"}
- * 0 queued; -1 posting is off ([mod.discord2020] post = off) or the call is not one. */
+ * 0 queued; -1 posting is off (the mod off, SWOS_DISCORD=0) or the call is not one. */
 static int32_t discord_service(const char *method, const char *args, char *out, uint32_t cap)
 {
     static char type[32], content[2000];

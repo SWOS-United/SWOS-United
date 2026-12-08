@@ -58,6 +58,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include "mjson.h"              /* the game options' self-test: a mod's manifest */
 #include "dos_music.h"     /* DOSMUSIC_TITLE_* ([audio] title_music) */
 
 static int eqi(const char *a, const char *b)
@@ -153,10 +154,10 @@ static int handler_launcher(PlatformInitOptions *opts, const char *section, cons
 {
     int b;
     if (eqi(section, "general")) {
-        if (eqi(name, "skip_intro") && parse_bool(value, &b))
-            opts->skip_intro = b;
-        else if (eqi(name, "skip_image_reels") && parse_bool(value, &b))
-            opts->skip_image_reels = b;
+        if (eqi(name, "skip_intro"))
+            ;       /* (a setting until 2026-12-07: the intro always plays; --no-intro is one run's) */
+        else if (eqi(name, "skip_image_reels"))
+            ;                           /* (an older file's: the intro has no such pictures any more) */
         else if (eqi(name, "no_load_pause") && parse_bool(value, &b))
             opts->no_load_pause = b;
         else
@@ -225,12 +226,18 @@ static int handler(void *user, const char *section,
     if (eqi(section, "video")) {
         if (eqi(name, "renderer")) {
             if      (eqi(value, "software")) opts->renderer = PLATFORM_RENDERER_SOFTWARE;
-            else if (eqi(value, "accel"))    opts->renderer = PLATFORM_RENDERER_ACCEL;
+            else if (eqi(value, "auto"))     opts->renderer = PLATFORM_RENDERER_AUTO;
+            /* ("accel" was the default every INI got, and meant what AUTO now says: the GPU
+             *  presenter, else SDL's. The GPU by choice is written "gpu".) */
+            else if (eqi(value, "accel"))    opts->renderer = PLATFORM_RENDERER_AUTO;
             else if (eqi(value, "gpu"))      opts->renderer = PLATFORM_RENDERER_ACCEL;
             else if (eqi(value, "sdl"))      opts->renderer = PLATFORM_RENDERER_SDL;
         } else if (eqi(name, "vsync")) {
             int b;
             if (parse_bool(value, &b)) opts->vsync = b;
+        } else if (eqi(name, "smooth_motion")) {
+            int b;
+            if (parse_bool(value, &b)) opts->smooth_motion = b;
         } else if (eqi(name, "subpixel_scroll")) {
             int b;
             if (parse_bool(value, &b)) opts->subpixel_scroll = b;
@@ -631,7 +638,8 @@ void Settings_Load(PlatformInitOptions *opts, const char *path)
 
 static const char *renderer_str(PlatformRendererMode m)
 {
-    return m == PLATFORM_RENDERER_SOFTWARE ? "software" : m == PLATFORM_RENDERER_SDL ? "sdl" : "accel";
+    return m == PLATFORM_RENDERER_SOFTWARE ? "software" : m == PLATFORM_RENDERER_SDL ? "sdl"
+         : m == PLATFORM_RENDERER_ACCEL ? "gpu" : "auto";
 }
 
 static const char *fullscreen_str(PlatformFullscreenMode m)
@@ -711,9 +719,15 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
      * happily emits a longer line and the READER then reports "parse error at
      * line N" on our own generated file. Cost me one round-trip to notice. */
     int n = 0;
-    SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: accel (the GPU presenter, else SDL's) | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
+    SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: auto (what runs best here: the GPU presenter, else SDL's, software without a graphics driver) | gpu | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "video",  "smooth_motion", /* (lines under 200 characters: the reader's limit, include/ini.h INI_MAX_LINE -- this comment in one
+         *  line of 282 was "parse error at line 38" at every start, 2026-12-08) */
+        "; smooth_motion: true | false. A gameplay style makes 50, 60 or 70 frames a second, the screen shows\n"
+        "; its own rate: with it the camera and the figures are drawn where they are at each of the screen's\n"
+        "; refreshes, so the pitch scrolls evenly. The GPU renderer with subpixel_scroll only (OpenGL and\n"
+        "; Metal: with vsync too).", opts->smooth_motion ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"
         "; square and as big as the next -- a window or screen it does not fill leaves a border.\n"
         "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft", opts->scaling_smooth ? "smooth" : "sharp" };
@@ -745,9 +759,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; music is [audio] music. It changes nothing in a match: online, each hears their own.\n",
         opts->sound_style == 2 ? "auto" : opts->sound_style ? "pc" : "amiga" };
     SETTING(n) = (IniEntry){ "audio",  "music",
-        "; music: amiga | pc. The music: the Amiga's, or the PC game's -- the CD\n"
-        "; release's title song in the intro, and menu.xmi on an emulated AdLib card with\n"
-        "; the game's own instruments in the menus.\n",
+        "; music: pc | amiga. The menus' music: the PC side's (what menu_music says: SWOS\n"
+        "; United's menu track, or menu.xmi on an emulated AdLib card with the game's own\n"
+        "; instruments), or the Amiga's.\n",
         opts->music_style ? "pc" : "amiga" };
     SETTING(n) = (IniEntry){ "audio",  "commentary_dir",
         "; commentary_dir: a folder of your own commentary, one sub-folder per category\n"
@@ -756,9 +770,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; game's lines.\n",
         opts->commentary_dir };
     SETTING(n) = (IniEntry){ "audio",  "menu_music",
-        "; menu_music: midi | mp3. With music = pc, the menus' music is the game's\n"
-        "; menu.xmi played live on the emulated card (midi), or a recording of it,\n"
-        "; sound_dos/menu.mp3 (mp3).\n",
+        "; menu_music: mp3 | midi. With music = pc, the menus' music is SWOS United's menu\n"
+        "; track, sound_dos/united_menu.mp3 (mp3; without it sound_dos/menu.mp3, which a\n"
+        "; music mod replaces), or the game's menu.xmi played live on the emulated card (midi).\n",
         opts->menu_recording ? "mp3" : "midi" };
     SETTING(n) = (IniEntry){ "audio",  "title_music",
         "; title_music: united | amiga | midi | cd | off. The intro's music: SWOS United's\n"
@@ -1199,14 +1213,6 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         (opts->tweaks & TWEAK_FIVE_SUBSTITUTES) ? "true" : "false" };
 #endif
     /* ---- launcher options (agent A) ---- */
-    SETTING(n) = (IniEntry){ "general", "skip_intro",
-        "; skip_intro: true | false -- straight to the menus, no intro (SWOS 2020's --no-intro;\n"
-        "; GAMEPLAY OPTIONS' SKIP INTRO).",
-        opts->skip_intro ? "true" : "false" };
-    SETTING(n) = (IniEntry){ "general", "skip_image_reels",
-        "; skip_image_reels: true | false -- the intro is its title picture and tune alone, without\n"
-        "; the pictures before and after it (SWOS 2020's --no-image-reels).",
-        opts->skip_image_reels ? "true" : "false" };
     SETTING(n) = (IniEntry){ "general", "no_load_pause",
         "; no_load_pause: true | false -- the stadium screen before a match goes at once instead of\n"
         "; after its 3 seconds (SWOS 2020's --no-load-pause). Off line only.",
@@ -1329,6 +1335,11 @@ static void io_printf(IniOut *o, const char *fmt, ...)
 /* SWOS.ini written whole, then put in place in one step (rename): a reader -- another copy of the
  * game, one starting again (Main_Relaunch) -- never sees a half-written file. The old way wrote it
  * in place, and a reader of a part filled the missing keys from its own memory, stale. */
+#ifdef SWOS_SDL_BUILD
+#include <SDL.h>
+static Uint64 s_commitClosed;           /* when the last commit had closed its file (save_time_report) */
+#endif
+
 static IniOut *ini_open_write(const char *path)
 {
     IniOut *o = (IniOut *)calloc(1, sizeof *o);
@@ -1356,6 +1367,9 @@ static int ini_commit(IniOut *o)
     const int wrote = !o->oom && (o->len == 0 || fwrite(o->buf, 1, o->len, o->f) == o->len);
     const int closed = fclose(o->f) == 0;
     int rc = 0;
+#ifdef SWOS_SDL_BUILD
+    s_commitClosed = SDL_GetPerformanceCounter();   /* (the save's time: closing, and putting in place, apart) */
+#endif
     if (!wrote || !closed) {
         fprintf(stderr, "[settings] cannot write %s: %s\n", o->tmp, wrote ? strerror(errno) : "out of memory");
 #ifdef SETTINGS_ATOMIC
@@ -1568,10 +1582,10 @@ static void save_time_report(void)
     const double ms = 1000.0 / (double)SDL_GetPerformanceFrequency();
     const double all = (double)(s_saveT[5] - s_saveT[0]) * ms;
     if (all >= 30.0)
-        fprintf(stderr, "[settings] saving took %d ms: read %d, compare %d, open %d, write %d, close+rename %d\n",
+        fprintf(stderr, "[settings] saving took %d ms: read %d, compare %d, open %d, write %d, close %d, put in place %d\n",
                 (int)all, (int)((s_saveT[1] - s_saveT[0]) * ms), (int)((s_saveT[2] - s_saveT[1]) * ms),
                 (int)((s_saveT[3] - s_saveT[2]) * ms), (int)((s_saveT[4] - s_saveT[3]) * ms),
-                (int)((s_saveT[5] - s_saveT[4]) * ms));
+                (int)((s_commitClosed - s_saveT[4]) * ms), (int)((s_saveT[5] - s_commitClosed) * ms));
 }
 #else
 #define SAVE_MARK(i) ((void)0)
@@ -1807,7 +1821,45 @@ int Settings_GameOptionsSelfTest(void)
             fclose(f);
             memset(&opts, 0, sizeof opts);
             Settings_Load(&opts, in);
-            if (!strcmp(o->section, "video") && !strcmp(o->key, "fullscreen")) {
+            if (!strncmp(o->section, "mod.", 4)) {
+                /* (a mod's setting -- not Settings_Load's: SWOS.ini's [mod.<slug>] is the mod's,
+                 *  src/mod_api.c. The value is right when the mod's manifest offers it for that
+                 *  key: mods/<slug>/mod.json, "settings": key, choices.) */
+                char path[256], *json = NULL;
+                long len = 0;
+                FILE *m;
+                snprintf(path, sizeof path, "mods/%s/mod.json", o->section + 4);
+                if ((m = fopen(path, "rb")) != NULL) {
+                    fseek(m, 0, SEEK_END);
+                    len = ftell(m);
+                    fseek(m, 0, SEEK_SET);
+                    if (len > 0 && (json = (char *)malloc((size_t)len + 1)) != NULL)
+                        len = (long)fread(json, 1, (size_t)len, m);
+                    fclose(m);
+                }
+                if (json) {
+                    const char *arr;
+                    int arrl = 0, off = 0, ko, kl, vo, vl, vt;
+                    if (mjson_find(json, (int)len, "$.settings", &arr, &arrl) == MJSON_TOK_ARRAY)
+                        while ((off = mjson_next(arr, arrl, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                            char key[48] = "", want[80];
+                            const char *ch;
+                            int chl = 0;
+                            mjson_get_string(arr + vo, vl, "$.key", key, (int)sizeof key);
+                            snprintf(want, sizeof want, "\"%s\"", o->values[k].value);
+                            if (!strcmp(key, o->key) &&
+                                mjson_find(arr + vo, vl, "$.choices", &ch, &chl) == MJSON_TOK_ARRAY &&
+                                chl < 400) {
+                                char list[401];
+                                memcpy(list, ch, (size_t)chl);
+                                list[chl] = '\0';
+                                if (strstr(list, want))
+                                    snprintf(got, sizeof got, "%s", o->values[k].value);
+                            }
+                        }
+                    free(json);
+                }
+            } else if (!strcmp(o->section, "video") && !strcmp(o->key, "fullscreen")) {
                 /* (written from the window's own state, not the setting: read it as loaded) */
                 snprintf(got, sizeof got, "%s", opts.fullscreen == PLATFORM_FULLSCREEN_DESKTOP ? "desktop"
                                                 : opts.fullscreen == PLATFORM_FULLSCREEN_EXCLUSIVE ? "exclusive" : "off");
@@ -1941,8 +1993,6 @@ int Settings_ChangeSelfTest(void)
 int Settings_LauncherSelfTest(void)
 {
     static const struct { const char *section, *key, *values[3]; } k[] = {
-        { "general",  "skip_intro",       { "true", "false" } },
-        { "general",  "skip_image_reels", { "true", "false" } },
         { "general",  "no_load_pause",    { "true", "false" } },
         { "video",    "auto_centering",   { "true", "false" } },
         { "video",    "show_fps",         { "true", "false" } },

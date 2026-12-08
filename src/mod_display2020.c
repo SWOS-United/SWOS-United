@@ -64,9 +64,9 @@ enum { BAND_SMOOTH, BAND_GAME, BAND_OFF };
 
 static int32_t s_test, s_testBand, s_testKits;     /* SWOS_DISPLAY2020_TEST (below) */
 
-static int32_t kits_on(void) { return ModApi_SettingInt(SLUG, "kits", 1); }
+static int32_t kits_on(void) { return ModApi_SettingInt(SLUG, "kits", 0); }
 static HudBox s_styleBox;              /* the game style on the result (style_drawn) */
-static int32_t style_on(void) { return ModApi_SettingInt(SLUG, "style", 1); }
+static int32_t style_on(void) { return ModApi_SettingInt(SLUG, "style", 0); }
 
 /* the scoreboard (src/mod_scoreboard.c: the scoreboard mod's until 2026-12-04) */
 extern int32_t Scoreboard2020_Sprite(const Sprite *sprite, const SpriteGraphics *gfx, int16_t *x, int16_t *y);
@@ -171,19 +171,31 @@ typedef struct {
     int32_t   y0, y1;               /* the rows they cover, y1 exclusive; y1 <= y0: none */
     uint8_t  *snap;                 /* the frame buffer's pixels there before the text */
 } Band;
-static Band s_band[2];
+static Band s_band[3];              /* (the frame's two buffers, and the Xbox's layer over the figures:
+                                     *  the statistics there with smooth motion, Platform_OverLayerBegin) */
+extern uintptr_t Platform_OverLayerBuffer(void);
+extern const uint8_t *Platform_OverLayerShown(void);
 
 static int32_t wide_layout(void) { return _screen_width >= 400; }
 
 static Band *band_for(uintptr_t fb, int32_t take)
 {
     int32_t i;
-    for (i = 0; i < 2; i++)
+    if (!fb)
+        return NULL;
+    for (i = 0; i < 3; i++)
         if (s_band[i].fb == fb)
             return &s_band[i];
     if (!take)
         return NULL;
-    i = s_band[0].fb && !s_band[1].fb ? 1 : (s_band[0].fb ? (s_band[0].y1 > s_band[1].y1 ? 1 : 0) : 0);
+    {   /* (a free one, or the one covering the fewest rows) */
+        int32_t k = 0;
+        for (i = 0; i < 3 && s_band[i].fb; i++)
+            if (s_band[i].y1 - s_band[i].y0 < s_band[k].y1 - s_band[k].y0)
+                k = i;
+        if (i == 3)
+            i = k;
+    }
     s_band[i].fb = fb;
     s_band[i].y0 = s_band[i].y1 = 0;
     s_band[i].n = 0;
@@ -246,11 +258,21 @@ static int32_t band_grid(int16_t y, int32_t h)
 /* The band of the frame shown: black at half alpha (a colour halved) on every pixel the result's
  * text did not draw -- the frame buffer's, against the snapshot, and the HUD layer's (the text is
  * there with the sub-pixel scroll on). */
+static int32_t draw_band_on(const uint8_t *fb8, const uint8_t *hud);
+
 static int32_t draw_band(void)
 {
-    const uint8_t *fb8 = Platform_FrameShown();
     const uint8_t *hud = Platform_HudLayerBuffer();
-    const Band *b = fresh() && fb8 ? band_for((uintptr_t)fb8, 0) : NULL;
+    if (!fresh())
+        return 0;
+    /* (the frame, and the layer over its figures where the statistics are with smooth motion) */
+    const int32_t frame = draw_band_on(Platform_FrameShown(), hud);
+    return draw_band_on(Platform_OverLayerShown(), hud) | frame;
+}
+
+static int32_t draw_band_on(const uint8_t *fb8, const uint8_t *hud)
+{
+    const Band *b = fb8 ? band_for((uintptr_t)fb8, 0) : NULL;
     if (!b || !b->n)
         return 0;
     for (int32_t i = 0; i < b->n; i++)
@@ -341,6 +363,10 @@ static void sprites_begin(void)
     Band *b = band_for(_frontbufferBasePtr, 1);
     b->y0 = b->y1 = 0;
     b->n = 0;
+    if ((b = band_for(Platform_OverLayerBuffer(), 0)) != NULL) {     /* (cleared for this frame too) */
+        b->y0 = b->y1 = 0;
+        b->n = 0;
+    }
     s_drawnMs = _playGame ? Platform_NowMs() : 0;
 }
 
@@ -409,6 +435,35 @@ static void frame_under_layer(void)
     s_dirty |= draw_kits();
     if (!s_dirty)
         return;
+    {   /* The Xbox with the picture moving under the HUD (smooth motion): into the HUD's layer, with
+         * its alpha, under what is there -- the band is only where the HUD's text is not, the kits
+         * are opaque -- so it stays where the HUD is, as a PC draws it over the presented picture. */
+        extern uint32_t *Platform_OverlayLayer(int *pitch_px);
+        extern void Platform_LayerRect(int x, int y, int w, int h);
+        int lp = 0;
+        uint32_t *L = Platform_OverlayLayer(&lp);
+        if (L) {
+            int32_t bx0 = s_layerW, by0 = s_layerH, bx1 = 0, by1 = 0;
+            for (int32_t y = 0; y < s_layerH; y++) {
+                const uint32_t *src = s_layer + (size_t)y * s_layerW;
+                uint32_t *dst = L + (size_t)y * lp;
+                for (int32_t x = 0; x < s_layerW; x++) {
+                    const uint32_t v = src[x], a = v >> 24;
+                    if (!a)
+                        continue;
+                    dst[x] = a == 255 ? v : (a << 24) | ((((v >> 16) & 0xFF) * a / 255) << 16) |
+                                            ((((v >> 8) & 0xFF) * a / 255) << 8) | ((v & 0xFF) * a / 255);
+                    if (x < bx0) bx0 = x;
+                    if (x >= bx1) bx1 = x + 1;
+                    if (y < by0) by0 = y;
+                    by1 = y + 1;
+                }
+            }
+            if (bx1 > bx0)
+                Platform_LayerRect(bx0, by0, bx1 - bx0, by1 - by0);
+            return;
+        }
+    }
     if (!s_tex || s_texW != s_layerW || s_texH != s_layerH) {
         if (s_tex)
             Gfx_DestroyTexture(s_tex);

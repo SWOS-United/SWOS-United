@@ -53,7 +53,7 @@ values and comments are never rewritten or reordered.
 renderer=accel        ; accel (the GPU presenter, else SDL's) | sdl | software
 vsync=off             ; on | off — accel renderer only
 subpixel_scroll=on    ; on | off — smooth sub-pixel scrolling (see below)
-scaling=smooth        ; sharp | smooth — how the frame is scaled (see below)
+scaling=sharp         ; sharp | smooth — how the frame is scaled (see below)
 crt_mask=off          ; off | aperture | slot | scanlines — synthetic CRT
                       ; shadow mask over the finished frame (see below)
 crt_mask_strength=45  ; 0-100 — how dark the grille's off-phase gets
@@ -181,7 +181,7 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           inactive at 1x window scale, where there is no
                           sub-pixel resolution to use. Turn off to compare.
 --scaling=<sharp|smooth>  How the frame is scaled to the window. Default:
-                          smooth. A fullscreen scale is rarely a whole number
+                          sharp. A fullscreen scale is rarely a whole number
                           (1080/272 = 3.97), so a plain nearest copy gives one
                           source pixel 4 output pixels and its neighbour 3 —
                           uneven text, clock digits and shirt numbers. 'smooth'
@@ -195,7 +195,7 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           --renderer=accel. Turn on if you see screen
                           tearing; the manual 50 Hz game-tick pace
                           runs as a backstop regardless.
---audio=<mono|mixed|stereo> The Amiga sound: one, half wide, hard left/right. Default: mono.
+--audio=<mono|mixed|stereo> The Amiga sound: one, half wide, hard left/right. Default: mixed.
                           The Amiga's 4 audio channels are hard-panned
                           (1,2 → left, 0,3 → right) by Paula, which
                           sounds lopsided on most modern speakers /
@@ -269,14 +269,15 @@ simulation, so it is safe to leave on for replays and recordings.
 272 rows, and a monitor is almost never a whole multiple of that — 1080/272 =
 3.97 — so scaling the frame with a plain nearest copy hands one source pixel 4
 output pixels and its neighbour 3. Nothing moves, but text, clock digits and
-shirt numbers look subtly wrong. `scaling=smooth` (the default) fixes it without
+shirt numbers look subtly wrong. `scaling=smooth` fixes it without
 black bars or cropped rows: the frame is first blown up by a *whole* number with
 nearest — exact NxN blocks, no error — and only the leftover fraction (3.97/4 =
 0.99) is resampled. Both passes run on the GPU off the same single upload, so
 the cost is one extra blit; measured at 3440x1440 it is 0.33 ms of a 20 ms
 frame, and it drops the edge-placement error from 0.42 to 0.10 output pixels.
-`SWOS.log` reports the factor it chose. `--scaling=sharp` restores the old
-single copy to compare.
+`SWOS.log` reports the factor it chose. `scaling=sharp`, the default since 2026-12-08, is the
+single nearest copy: hard pixels, exact in a window that is a whole number of times the game's
+picture. The setup writes `smooth` with a full screen and `sharp` with a window.
 
 ### The launcher's options (launcher options, agent A)
 
@@ -309,9 +310,9 @@ border, the menus' backdrop behind it. SMOOTH fills the window, resampled evenly
 
 Taken at once: SMOOTH SCROLLING, SCALING and OUTPUT (each read at every frame or audio tick).
 Only at a start: VSYNC (the pacing is set up by it), WIDESCREEN (the picture's width), RENDERER,
-GAME GRAPHICS (the artwork) -- and SKIP INTRO, which is about the start itself, so it asks for no
-restart. AUTO SAVE REPLAYS is taken at once too. PC TITLE MUSIC and INTRO PICTURES, like SKIP INTRO, are
-about the start itself: the next start's, no restart asked for. A change "from the next start"
+GAME GRAPHICS (the artwork). AUTO SAVE REPLAYS is taken at once too. PC TITLE MUSIC is
+about the start itself: the next start's, no restart asked for. (SKIP INTRO had a row on GENERAL
+until 2026-12-07; the intro is too short for a setting, so it always plays. `[general] skip_intro` is read past; `--no-intro` skips it for one run.) A change "from the next start"
 (the note says FROM THE NEXT START) -- here, OPTIONS' LANGUAGE and WORLD, a mod in MODS -- is
 remembered: leaving that screen by its EXIT then asks RESTART NOW / LATER, the same question
 everywhere, and RESTART NOW starts the game again at once
@@ -332,8 +333,6 @@ nothing is asked.
 | Background image | `[mod.backgrounds] image = auto \| random \| off \| <file>` | the Menu backgrounds mod's page | `auto` the mod's own first picture, `random` one of every picture it lists, once a start. The launcher's "PC DOS" and "Amiga" were SWOS 2020's bg-images, not shipped: put them in `backgrounds/` |
 | Stronger goalkeeper AI | `[tweaks] stronger_goalkeeper_ai` | GAMEPLAY: STRONGER KEEPERS | off line only; built with `PROJECT_TWEAK_STRONGER_GK` (project_identity.h) even when `PROJECT_TWEAKS` is 0 |
 | Improved CPU tactics | `[gameplay] cpu_tactics = normal \| expert` | GAMEPLAY: CPU TACTICS | off line only (below) |
-| Skip intro | `[general] skip_intro` | GENERAL: SKIP INTRO | from the next start |
-| Skip image reels | `[general] skip_image_reels` | GENERAL: INTRO PICTURES (ALL / TITLE ONLY) | the intro is its title picture and tune alone, until fire |
 | No pause while loading | `[general] no_load_pause` | GENERAL: PRE-MATCH PAUSE | the stadium screen's 3 seconds before a match left out; off line only |
 | Game style, VSync, window mode, monitor, menu cursor | as before | VIDEO / GAMEPLAY / APPEARANCE (menu cursor) | (they were there already) |
 | PC DOS screen / Amiga screen | none of its own | GAMEPLAY: GAME STYLE | the 320 x 200 view is part of the PC DOS style (below) |
@@ -369,7 +368,8 @@ shows a value).
 ### APPEARANCE OPTIONS (DISPLAY until 2026-11-25): the SWOS United Launcher's look options (launcher options, agent B)
 
 The launcher set these with SWOS 2020's command-line flags; they are now in the game:
-OPTIONS -> SETTINGS -> **APPEARANCE** (`src/settings_menus.c`, `k_displayRows`), each saved to
+OPTIONS -> SETTINGS -> **MATCH APPEARANCE** and **MENU APPEARANCE** (two pages since 2026-12-08;
+`src/settings_menus.c`, `k_displayRows` and `k_menuLookRows`), each saved to
 `SWOS.ini` at once and in force at once (`Platform_SetDisplayOptions`). All of them are drawing
 only: no match state, no recording, no replay changes (`scripts/check_netplay_compat.sh`
 unchanged), and an online match plays the same whatever either player has set. KIT COLOURS,

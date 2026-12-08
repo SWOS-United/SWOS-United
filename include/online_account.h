@@ -99,6 +99,9 @@ void        Account_LobbyClosed(void);              /* the player has left the l
 /* 0 holds the host's START (greyed): the service is still deciding what the match is -- a
  * ranked match's ratings not in yet, a league match not selected. */
 int32_t     Account_LobbyCanStart(void);
+/* 1 while the last match's result is not confirmed by the service yet (being sent, or sent
+ * again): no new match until then -- a player does not become ready, the host's START is held. */
+int32_t     Account_ResultPending(void);
 /* The lobby's MATCH row: what this match is for ("(NO MATCH INFO)"), NULL hides the row and
  * its SELECT MATCH button. */
 const char *Account_MatchText(void);

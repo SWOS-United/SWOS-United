@@ -215,6 +215,9 @@ int16_t Sim_DrawCameraY(void)
 #ifdef SWOS_SDL_BUILD
 static uint16_t s_scroll_frac_x, s_scroll_frac_y;
 static uint64_t s_scroll_frac_ms;
+/* (smooth motion, an experiment: this frame's render camera and the frame's before it, 16.16) */
+static int32_t  s_scroll_cur_x, s_scroll_cur_y, s_scroll_prev_x, s_scroll_prev_y;
+static uint64_t s_scroll_prev_ms;
 
 void Render_PublishScrollSubpixel(void)
 {
@@ -238,10 +241,35 @@ void Render_PublishScrollSubpixel(void)
      * harmless, a constant sub-pixel offset that self-corrects once the camera moves. */
     s_scroll_frac_y = (uint16_t)((uint32_t)Render_CameraY16() & 0xFFFFu);
 
+    {   /* (the frame before's camera: a replay pans in steps, a publish each -- the first of a frame counts) */
+        extern uint32_t Platform_FrameSerial(void);
+        static uint32_t serial;
+        if (Platform_FrameSerial() != serial) {
+            serial = Platform_FrameSerial();
+            s_scroll_prev_x = s_scroll_cur_x;
+            s_scroll_prev_y = s_scroll_cur_y;
+            s_scroll_prev_ms = s_scroll_frac_ms;
+        }
+    }
+    s_scroll_cur_x = truex;
+    s_scroll_cur_y = Render_CameraY16();
+
     s_scroll_frac_ms = Platform_NowMs();
 }
 
 /* Returns 0 (and leaves *fx/*fy at 0) unless a match frame published recently. */
+/* Smooth motion (an experiment, platform_sdl.c): the render camera of the frame on screen and of
+ * the frame before it, 16.16. 0 when either is not a match frame's (stale, or the first one). */
+int Render_ScrollMotion(int32_t *curX, int32_t *curY, int32_t *prevX, int32_t *prevY)
+{
+    extern uint64_t Platform_NowMs(void);
+    if (!s_scroll_frac_ms || !s_scroll_prev_ms || Platform_NowMs() - s_scroll_frac_ms > 100 ||
+        s_scroll_frac_ms - s_scroll_prev_ms > 100)
+        return 0;
+    *curX = s_scroll_cur_x; *curY = s_scroll_cur_y; *prevX = s_scroll_prev_x; *prevY = s_scroll_prev_y;
+    return 1;
+}
+
 int Render_ScrollSubpixel(uint16_t *fx, uint16_t *fy)
 {
     extern uint64_t Platform_NowMs(void);
@@ -259,8 +287,16 @@ int Render_ScrollSubpixel(uint16_t *fx, uint16_t *fy)
 void Render_KeepScrollSubpixel(void)
 {
     extern uint64_t Platform_NowMs(void);
-    if (s_scroll_frac_ms)
-        s_scroll_frac_ms = Platform_NowMs();
+    if (s_scroll_frac_ms) {
+        /* (the frame before's time with it: Render_ScrollMotion asks the two be a frame apart --
+         *  only this one kept, the camera was not known after 100 ms of a pause or the statistics
+         *  (S, the pad's BACK), and the picture lost its sub-pixel shift: a jump of a pixel right
+         *  and down, 2026-12-04) */
+        const uint64_t now = Platform_NowMs();
+        if (s_scroll_prev_ms)
+            s_scroll_prev_ms += now - s_scroll_frac_ms;
+        s_scroll_frac_ms = now;
+    }
 }
 #endif
 

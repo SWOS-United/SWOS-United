@@ -45,6 +45,7 @@
 #ifdef SWOS_SDL_BUILD
 #include <SDL.h>              /* OPTIONS -> WORLD: its messages */
 #include "project_identity.h"
+#include "world_fetch.h"
 #include "swos_io.h"            /* swos_data_path */
 #endif
 #include "frontend.h"
@@ -2419,36 +2420,34 @@ void ChangeWorld(MenuEntry *entry)
     extern uint16_t _worldOption;
     extern PlatformInitOptions *g_arcadeOpts;
     extern const char *g_arcadeIniPath;
-    int32_t want = WORLD_9697;
+    int32_t want = WORLD_9697, asked = 0;
     for (int32_t i = 1; i < WORLD_COUNT; i++) {     /* the next installed world, 96/97 after the last */
         const int32_t w = (_worldOption + i) % WORLD_COUNT;
-        if (World_Installed(w)) {
-            want = w;
-            break;
+        /* (one whose mod is there but off counts: WorldFetch_Ready asks to turn it on) */
+        if (WorldFetch_State(w) != WORLD_FETCH_MISSING) {
+            asked |= WorldFetch_State(w) == WORLD_FETCH_OFF;
+            if (WorldFetch_Ready(w)) {
+                want = w;
+                break;
+            }
         }
     }
-    if (want == WORLD_9697 && _worldOption == WORLD_9697) {   /* (none but 96/97) */
-        extern int32_t AssetsCheck_FindSetup(char *out, uint32_t cap);
-        extern int32_t AssetsCheck_LaunchSetup(void);
-        char setup[1024];
-        const char *buttons[2];
-        int32_t n = 0, iSetup = -1;
-        if (AssetsCheck_FindSetup(setup, (uint32_t)sizeof setup)) { iSetup = n; buttons[n++] = "LAUNCH SETUP"; }
-        buttons[n++] = "OK";
-        if (MenuDialog_Show("Worlds",
-#ifdef SWOS_WASM_BUILD
-                /* (the page's data is built in: nothing installs a world here -- GitHub issue 20) */
-                "The browser version plays SWOS 96/97 only.|World 2026-27 and Europe 1984-85 are "
-                "installed by " PROJECT_SETUP_NAME " for the downloaded game: Windows, Mac, Linux, "
-                "Android and iPhone.", buttons, n, 0) == iSetup &&
-#else
-                "No other world is installed.|Open " PROJECT_SETUP_NAME ": its Worlds row has the links to "
-                "download World 2026-27 and Europe 1984-85, then click Install. On a phone: do that "
-                "on your computer, then copy the assets folder over again.", buttons, n, 0) == iSetup &&
+#ifndef SWOS_WASM_BUILD
+    /* (none but 96/97: World 2026-27 offered as a download, src/world_fetch.c) */
+    if (want == WORLD_9697 && _worldOption == WORLD_9697 && WorldFetch_State(WORLD_2627) == WORLD_FETCH_MISSING &&
+        WorldFetch_Ready(WORLD_2627)) {
+        want = WORLD_2627;
+        asked = 1;
+    }
 #endif
-            iSetup >= 0)
-            AssetsCheck_LaunchSetup();
-        return;
+    if (want == WORLD_9697 && _worldOption == WORLD_9697) {   /* (none but 96/97) */
+#ifdef SWOS_WASM_BUILD
+        /* (the page's data is built in: nothing installs a world here -- GitHub issue 20) */
+        static const char *const buttons[] = { "OK" };
+        MenuDialog_Show("Worlds", "The browser version plays SWOS 96/97 only.|World 2026-27 and Europe 1984-85 "
+                        "are for the downloaded game: Windows, Mac, Linux, Android and iPhone.", buttons, 1, 0);
+#endif
+        return;                         /* (elsewhere said, or cancelled, by WorldFetch_Ready) */
     }
     _worldOption = (uint16_t)want;
     if (entry == &_menuEntries[17] && Menu_IsMainMenu())
@@ -2458,13 +2457,16 @@ void ChangeWorld(MenuEntry *entry)
         if (g_arcadeIniPath)
             Settings_Save(g_arcadeOpts, g_arcadeIniPath);
     }
-    CallDrawMenuItem(entry);
-    if ((int32_t)World_Current() != want) {
-        /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting;
-         *  saves stay in the world they were made in) */
-        extern void Options_RestartNeeded(void);
-        Options_RestartNeeded();
-        fprintf(stderr, "[world] %s from the next start\n", kWorldNames[want]);
+    if (asked)
+        DrawMenu();             /* (the download's dialog was up: the menu whole, not the entry over the dialog's last picture) */
+    else
+        CallDrawMenuItem(entry);
+    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting --
+         *  unless it is set back to the world that runs; saves stay in the world they were made in) */
+        extern void Options_RestartFor(const char *key, const char *running, const char *now);
+        Options_RestartFor("world", World_TagOf(World_Current()), World_TagOf((WorldId)want));
+        if ((int32_t)World_Current() != want)
+            fprintf(stderr, "[world] %s from the next start\n", kWorldNames[want]);
     }
 #else
     (void)entry;
@@ -2501,6 +2503,7 @@ void ChangeLanguage(MenuEntry *entry)
     extern PlatformInitOptions *g_arcadeOpts;
     extern const char *g_arcadeIniPath;
     const int32_t n = (int32_t)(sizeof kLanguageCodes / sizeof kLanguageCodes[0]);
+    const int32_t languageWas = _languageOption;
     _languageOption = (uint16_t)((_languageOption + 1) % n);
     if (g_arcadeOpts) {
         snprintf(g_arcadeOpts->language, sizeof g_arcadeOpts->language, "%s", kLanguageCodes[_languageOption]);
@@ -2508,9 +2511,10 @@ void ChangeLanguage(MenuEntry *entry)
             Settings_Save(g_arcadeOpts, g_arcadeIniPath);
     }
     CallDrawMenuItem(entry);
-    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting) */
-        extern void Options_RestartNeeded(void);
-        Options_RestartNeeded();
+    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting --
+         *  unless it comes round to the language that runs) */
+        extern void Options_RestartFor(const char *key, const char *running, const char *now);
+        Options_RestartFor("language", kLanguageCodes[languageWas % n], kLanguageCodes[_languageOption]);
     }
 #else
     (void)entry;
@@ -2724,10 +2728,6 @@ void ChangeGameplayStyle(MenuEntry *entry)
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = (next + 1) % GAMEPLAY_STYLES;
     GameplayStyle_Set(next, 1);
-    {   /* (VSYNC on and the style faster than the monitor: VSYNC off? settings_menus.c) */
-        extern void Options_StyleAgainstVsync(void);
-        Options_StyleAgainstVsync();
-    }
 #else
     extern void ApplyGameStyle(void);
 
@@ -6349,11 +6349,19 @@ void ExitOptions(void)
         SetExitMenuFlag();
         return;
     }
-    if (_controlMask == 0x30) {
+    if (_controlMask == 0x30) {         /* (fire pressed with DOWN held) */
+        /* The original's easter egg: the fifteenth such press shows the version under EXIT -- its
+         * "SWOS VERSION 152", here the project's own (include/project_identity.h). The line is the
+         * entry after EXIT: the original's 14, 20 since GAMEPLAY, CONTROLS and PITCHES came in
+         * above it -- 14 stayed here until 2026-12-07 and un-hid GAMEPLAY's value, which was not
+         * hidden: the egg showed nothing. */
+        enum { kVersionEntry = 20 };
+        static char version[] = PROJECT_NAME_UPPER " V" PROJECT_VERSION;
         _showPrereleaseCounter++;
         if (_showPrereleaseCounter == 15) {
-            _menuEntries[14].isInvisible = 0;
-            CallDrawMenuItem(&_menuEntries[14]);
+            _menuEntries[kVersionEntry].fg = (uintptr_t)version;
+            _menuEntries[kVersionEntry].isInvisible = 0;
+            CallDrawMenuItem(&_menuEntries[kVersionEntry]);
         }
     }
 }

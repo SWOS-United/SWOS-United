@@ -9,8 +9,8 @@ original `SWOS2.s`. **One** source tree builds **both** targets:
 |---|---|---|---|
 | SDL (Linux/Windows/macOS/WASM/ARM) | `make` | `bin/SWOS*` | the day-to-day dev target |
 | Amiga m68k (A1200/AGA) | `make -f Makefile.amiga` | `bin/SWOS2` | runs under FS-UAE/WinUAE or real hardware |
-| Android (arm64, x86_64) | `scripts/build_android.sh` | `dist/OpenSWOS-Android.apk` | a flavour of the SDL build: Gradle + `packaging/mobile/CMakeLists.txt` (mirrors the Makefile -- keep in step); signed with the key in `~/.openswos-keys` (never lose it). See `docs/MOBILE.md` |
-| iOS (arm64) | `scripts/build_ios.sh` | `dist/OpenSWOS-iOS.ipa` | built on the Mac mini over ssh; unsigned, for sideloading (AltStore/Sideloadly). See `docs/MOBILE.md` |
+| Android (arm64, x86_64) | `scripts/build_android.sh` | `dist/SWOS-United-Android.apk` | a flavour of the SDL build: Gradle + `packaging/mobile/CMakeLists.txt` (mirrors the Makefile -- keep in step); signed with the key in `~/.openswos-keys` (never lose it). See `docs/MOBILE.md` |
+| iOS (arm64) | `scripts/build_ios.sh` | `dist/SWOS-United-iOS.ipa` | built on a Mac (in place, or over ssh with `MAC_HOST`); unsigned, for sideloading (AltStore/Sideloadly). See `docs/MOBILE.md` |
 | Nintendo Switch (NX-NXFP2-a64) | `scripts/build_switch.sh` | `bin/SWOS.nss` | a flavour of the SDL build; needs the NDA SDK + SDL fork, neither in this tree. **Not yet linked or run** — see `docs/SWITCH.md` |
 
 `src/` and `include/` are **shared**. Platform divergence is expressed with
@@ -538,9 +538,10 @@ the binaries are not the commit you think they are.
 
 ### macOS — `scripts/build_macos.sh`
 
-macOS cannot be built here (`make macos-universal` / `make macos-app` hard-fail
-unless `uname -s` is Darwin, and there is no cross-compile path), so this script
-drives the Mac mini over ssh and brings the bundle back:
+`make macos-universal` / `make macos-app` hard-fail unless `uname -s` is Darwin, and
+there is no cross-compile path. On a Mac this script builds in the checkout itself;
+from Linux/WSL it drives a Mac over ssh (`MAC_HOST`, required there) and brings the
+bundle back:
 
 ```bash
 scripts/build_macos.sh             # tester build -> both archives below
@@ -552,7 +553,7 @@ What comes back:
 
 | archive | ~size | contents |
 |---|---|---|
-| `dist/OpenSWOS-macOS.dmg` | 50 MB | **the Mac download** (2026-11-14): ONE app, `SWOS.app`, with OpenSWOS Setup inside (`Contents/Helpers`), the data in `Contents/Resources` (never `Contents/MacOS`: code only there), SDL2.framework and the PortMaster port; drag to Applications, the first start's Make Game Data runs the setup `--headless`. Signed (Developer ID, hardened runtime), notarized and stapled when the Mac has the keychain `scripts/macos_signing_setup.sh` made -- else ad-hoc, said in the summary (docs/MACOS_BUILD.md) |
+| `dist/OpenSWOS-macOS.dmg` | 50 MB | **the Mac download** (2026-11-14): ONE app, `SWOS.app`, with OpenSWOS Setup inside (`Contents/Helpers`), the data in `Contents/Resources` (never `Contents/MacOS`: code only there), SDL2.framework, the PortMaster port, daXX's title track (`bin/sound_dos/united_title.mp3`, untracked like on Windows) and the classic seasons (`dist/SWOS-United-Seasons.zip` -> `Contents/Resources/seasons/`, as the Windows installer lays them beside SWOS.exe); drag to Applications, the first start's Make Game Data runs the setup `--headless`. Signed (Developer ID, hardened runtime), notarized and stapled when the Mac has the keychain `scripts/macos_signing_setup.sh` made -- else ad-hoc, said in the summary (docs/MACOS_BUILD.md) |
 | `dist/SWOS-macOS-app.zip` | 48 MB | the same signed app, zipped (itch.io's `mac-app` channel) |
 | `dist/SWOS-macOS.zip` | 1.4 MB | the universal binary alone — **needs SDL2 installed system-wide**, since the framework only ships inside the `.app` |
 
@@ -560,8 +561,8 @@ They are packed into the **Mac's** `dist/` too, not its `bin/` — the Mac is a
 checkout of this same repo and follows the same split.
 
 Defaults match `build_dist.sh` so a drop is uniform. Overrides: `MAC_HOST`
-(default `bbaker@192.168.1.200`), `MAC_PATH` (`~/Programming/OpenSWOS`),
-`MAC_ZIP`.
+(no default: unset on a Mac builds locally), `MAC_PATH` (`~/SWOS-United` over ssh;
+locally the checkout), `MAC_ZIP`.
 
 - It `git pull --ff-only`s and **prints the commit it built**, because a stale
   remote checkout is invisible otherwise — a tester once reported a fixed bug as

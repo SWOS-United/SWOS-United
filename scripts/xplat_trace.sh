@@ -8,6 +8,9 @@
 # RECORDING identically; what is compared here is mac against win, not either against the
 # corpus, and SWOS_REPLAY_ALLOW_FLAGS=1 is what lets the rig run at all.
 set -u
+# The Mac to compare against, over ssh (no default: name yours). MAC_PATH is its checkout.
+MAC_HOST="${MAC_HOST:?set MAC_HOST=<user@mac> -- the Mac to run the macOS side on}"
+MAC_PATH="${MAC_PATH:-~/SWOS-United}"
 export SWOS_WORLD="${SWOS_WORLD:-9697}"   # (its corpus / careers are 96/97's, whatever SWOS.ini says)
 SCR="${SWOS_HUNT_OUT:-$(cd "$(dirname "$0")/.." && pwd)/tests/hunt}"; mkdir -p "$SCR"
 ROOT=/mnt/c/Projects/AI/SWOS/OpenSWOS
@@ -17,11 +20,11 @@ recs="${1:-$(ls "$ROOT"/tests/replay/*-scalars.swr | xargs -n1 basename)}"
 
 for r in $recs; do
     base="${r%.swr}"
-    ssh bbaker@192.168.1.200 "cd ~/Programming/OpenSWOS/bin && SWOS_NO_LOG=1 SWOS_REPLAY_ALLOW_FLAGS=1 \
+    ssh "$MAC_HOST" "cd $MAC_PATH/bin && SWOS_NO_LOG=1 SWOS_REPLAY_ALLOW_FLAGS=1 \
         ./SWOS.macos --replay-test=../tests/replay/$r --dos-gameplay=${GAMEPLAY:-on} --rollback=trace \
         --rollback-trace=/tmp/$base.$GP.mac.trace > /tmp/$base.mac.log 2>&1" </dev/null >/dev/null 2>&1
     cmd.exe /c "cd /d C:\\Projects\\AI\\SWOS\\OpenSWOS\\bin && set SWOS_NO_LOG=1&& set SWOS_REPLAY_ALLOW_FLAGS=1&& SWOS.exe --replay-test=C:/Projects/AI/SWOS/OpenSWOS/tests/replay/$r --dos-gameplay=${GAMEPLAY:-on} --rollback=trace --rollback-trace=C:\\Temp\\$base.$GP.win.trace > C:\\Temp\\$base.win.log 2>&1" </dev/null >/dev/null 2>&1
-    scp -q "bbaker@192.168.1.200:/tmp/$base.$GP.mac.trace" "$SCR/trace/" 2>/dev/null
+    scp -q "$MAC_HOST:/tmp/$base.$GP.mac.trace" "$SCR/trace/" 2>/dev/null
     cp "/mnt/c/Temp/$base.$GP.win.trace" "$SCR/trace/" 2>/dev/null
     m="$SCR/trace/$base.$GP.mac.trace"; w="$SCR/trace/$base.$GP.win.trace"
     if [ -s "$m" ] && [ -s "$w" ]; then

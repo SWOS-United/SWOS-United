@@ -44,6 +44,12 @@ typedef enum {
     PLATFORM_RENDERER_SOFTWARE = 0,
     PLATFORM_RENDERER_ACCEL    = 1,
     PLATFORM_RENDERER_SDL      = 2,
+    /* The default: whatever runs best here -- the GPU presenter; SDL's accelerated renderer where
+     * it cannot start; SDL's software renderer where the machine has no graphics card's driver
+     * (its Direct3D draws on the CPU, several times slower) or no accelerated renderer at all.
+     * The three above are a choice, taken as far as the machine can: _ACCEL takes the GPU
+     * presenter on such a Direct3D too. */
+    PLATFORM_RENDERER_AUTO     = 3,
 } PlatformRendererMode;
 
 /* Fullscreen mode selector.
@@ -72,6 +78,9 @@ typedef struct {
     PlatformFullscreenMode fullscreen;       /* none / desktop / exclusive */
     PlatformRendererMode   renderer;         /* software / accelerated */
     int                    vsync;            /* 0 = off (default), 1 = on (accel only) */
+    int                    smooth_motion;    /* [video] smooth_motion: 1 = between the game's frames the camera
+                                              * and the figures where they are at each refresh of the screen
+                                              * (the GPU presenter, with subpixel_scroll); 0 (default) off */
     int                    subpixel_scroll;  /* 1 = shift the presented frame by the camera's sub-pixel
                                               * remainder so scrolling is continuous instead of stepping
                                               * 1,2,1,2 px (default 1). Quantised to whole output pixels,
@@ -232,7 +241,6 @@ typedef struct {
     /* ---- launcher options (agent A): the SWOS United Launcher's, in SWOS.ini and on the settings
      * pages (src/settings_menus.c, docs/SETTINGS.md "The launcher's options") ---- */
     int                    skip_intro;           /* [general] skip_intro: no intro at start (--no-intro) */
-    int                    skip_image_reels;     /* [general] skip_image_reels: the intro's title only (--no-image-reels) */
     int                    no_load_pause;        /* [general] no_load_pause: no 3 s on the stadium screen (--no-load-pause) */
     int                    auto_centering;       /* [video] auto_centering: the window kept centred (--auto-centering) */
     int                    show_fps;             /* [video] show_fps: the frames a second, top right (--show-fps) */
@@ -289,6 +297,15 @@ void Platform_SetStretchShape(int w, int h);  /* PICTURE SHAPE (0 x 0: AUTO): ST
 int  Platform_WindowScaleAuto(void);
 /* VIDEO OPTIONS' SMOOTH SCROLLING and SCALING, taken at once (read at every frame). */
 void Platform_SetSubpixelScroll(int on);
+/* The renderer that draws now, whatever [video] renderer asks for (a machine without a graphics
+ * card's driver gets SDL's software one): PLATFORM_RENDERER_SOFTWARE, _ACCEL (the GPU presenter)
+ * or _SDL (SDL's accelerated one). VIDEO OPTIONS greys the rows that do nothing with it. */
+int Platform_RendererInUse(void);
+/* VIDEO OPTIONS' SMOOTH MOTION ([video] smooth_motion), at once. */
+void Platform_SetSmoothMotion(int on);
+/* What SMOOTH MOTION lacks with this presenter: 0 nothing, 1 vsync is asked for but the driver
+ * gave none (OpenGL and Metal read the screen's clock from their presents: only with vsync). */
+int  Platform_SmoothMotionNoVsync(void);
 void Platform_SetScalingSmooth(int on);
 /* The most whole times the picture fits the window's monitor, framed (1 at least). */
 int  Platform_WindowScaleMax(void);

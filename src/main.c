@@ -173,7 +173,7 @@ static void print_usage(const char *argv0)
         "                            whole output pixels, so it never blurs. Turn it off\n"
         "                            to compare.\n"
         "  --scaling=<sharp|smooth>  How the frame is scaled to the window (default\n"
-        "                            smooth). A fullscreen scale is rarely a whole\n"
+        "                            sharp). A fullscreen scale is rarely a whole\n"
         "                            number (1080/272 = 3.97), so a plain nearest copy\n"
         "                            gives one source pixel 4 output pixels and its\n"
         "                            neighbour 3 — uneven text and shirt numbers.\n"
@@ -186,7 +186,7 @@ static void print_usage(const char *argv0)
         "                            Turn on if you see screen tearing; the manual\n"
         "                            50 Hz game-tick pace runs as a backstop\n"
         "                            regardless.\n"
-        "  --audio=<mono|mixed|stereo> The Amiga sound: one, half wide, hard left/right. Default: mono.\n"
+        "  --audio=<mono|mixed|stereo> The Amiga sound: one, half wide, hard left/right. Default: mixed.\n"
         "                            The Amiga's 4 audio channels are hard-panned\n"
         "                            (1,2 → left, 0,3 → right) which sounds\n"
         "                            lopsided on most modern playback setups.\n"
@@ -300,21 +300,22 @@ static void print_usage(const char *argv0)
         "  --commentary=auto|on|off  The PC game's commentary: auto (default) with\n"
         "                            --sound-style=pc only; on also over the Amiga's\n"
         "                            sounds ([audio] commentary).\n"
-        "  --music=amiga|pc          The music: the Amiga's (default) or the PC game's --\n"
+        "  --music=pc|amiga          The music: the PC side's (default) or the Amiga's --\n"
         "                            the CD's title song in the intro, menu.xmi on an\n"
         "                            emulated AdLib card in the menus ([audio] music).\n"
         "  --commentary-dir=<dir>    A folder of your own commentary, one sub-folder per\n"
         "                            category ([audio] commentary_dir; docs/DOS_SOUND.md).\n"
-        "  --menu-music=midi|mp3     With --music=pc: the menus play menu.xmi live on the\n"
-        "                            emulated card (default) or a recording of it,\n"
-        "                            sound_dos/menu.mp3 ([audio] menu_music).\n"
+        "  --menu-music=mp3|midi     With --music=pc: the menus play SWOS United's menu\n"
+        "                            track, sound_dos/united_menu.mp3 (default; without it\n"
+        "                            sound_dos/menu.mp3), or menu.xmi live on the emulated\n"
+        "                            card ([audio] menu_music).\n"
         "  --title-music=united|amiga|midi|cd|off  The intro's music: SWOS United's\n"
         "                            (default), the Amiga's, title.xmi on the emulated\n"
         "                            card, title.mp3, none ([audio] title_music).\n"
         "  --no-intro, --no-image-reels, --no-load-pause, --auto-centering=0|1,\n"
         "  --show-fps=0|1, --mouse-cursor=0|1|2, --improved-cpu-tactics=0|1\n"
         "                            SWOS 2020's flags, as its launcher passed them: [general]\n"
-        "                            skip_intro, skip_image_reels, no_load_pause; [video]\n"
+        "                            no_load_pause (--no-intro: this run only); [video]\n"
         "                            auto_centering, show_fps; [input] mouse_cursor;\n"
         "                            [gameplay] cpu_tactics (docs/SETTINGS.md).\n"
         "  --input-selftest          Check the redefined keys and the press latch\n"
@@ -517,6 +518,7 @@ static void mods_start(const PlatformInitOptions *o)
     Mods_SetRig(s_rigRun);      /* (a rig proves the original: the gameplay mods stay off) */
     /* The arcade cabinet plays by the arcade mod's rules (src/mod_arcade.c): it is on for the
      * run whatever the lists say -- never written to SWOS.ini. */
+    Mods_SetCabinet(o->arcade && !s_rigRun);
     if (o->arcade && !s_rigRun) {
         snprintf(withArcade, sizeof withArcade, "arcade%s%s", list && list[0] ? ", " : "", list ? list : "");
         list = withArcade;
@@ -639,6 +641,20 @@ static void note_self(char **argv)
 
 int32_t Main_CanRelaunch(void) { return s_selfPath[0] != 0; }
 
+/* The folder the program is in (the game's own files beside it: src/united_update.c); "" unknown. */
+const char *Main_SelfDir(void)
+{
+    static char dir[sizeof s_selfPath];
+    char *slash;
+    snprintf(dir, sizeof dir, "%s", s_selfPath);
+    slash = strrchr(dir, '/');
+    if (slash)
+        *slash = '\0';
+    else
+        dir[0] = '\0';
+    return dir;
+}
+
 /* The game started again by itself (Main_Relaunch): the one that started it closes as this one
  * starts, and saved SWOS.ini on its way out -- read too soon, this one had another moment's
  * settings, and wrote them back (2026-11-25: MOON and KIT COLOURS ORIGINAL, chosen in no run).
@@ -684,6 +700,7 @@ int32_t Main_Relaunch(void)
 static void note_self(char **argv) { (void)argv; }
 static void wait_for_parent(void) {}
 int32_t Main_CanRelaunch(void) { return 0; }
+const char *Main_SelfDir(void) { return ""; }
 int32_t Main_Relaunch(void) { return 0; }
 #endif
 
@@ -821,10 +838,11 @@ int main(int argc, char **argv)
     memset(&opts, 0, sizeof opts);
     opts.win_scale  = WIN_SCALE;
     opts.fullscreen = PLATFORM_FULLSCREEN_NONE;
-    opts.renderer   = PLATFORM_RENDERER_ACCEL;
+    opts.renderer   = PLATFORM_RENDERER_AUTO;
     opts.vsync      = 0;          /* default off — opt-in only */
     opts.subpixel_scroll = 1;     /* default on — smooth sub-pixel scrolling */
-    opts.scaling_smooth  = 1;     /* default on — even pixels at a non-integer scale */
+    opts.scaling_smooth  = 0;     /* default SHARP: hard pixels (SMOOTH until 2026-12-08) */
+    opts.auto_centering  = 1;     /* default on (off until 2026-12-08): a moved window goes back to the middle */
     opts.clash_kits      = 1;     /* default on, as SWOS 2020's GK/REF CLASH KITS */
     opts.kit_colours     = 1;     /* default extended (kit_variants.h) */
     opts.crt_mask = 0;            /* CRT effects all default OFF — opt-in */
@@ -834,11 +852,11 @@ int main(int argc, char **argv)
     opts.render_driver[0] = '\0'; /* "" = auto (SDL default backend) */
     opts.res_w = 0; opts.res_h = 0;  /* 0,0 = auto (fill the desktop aspect) */
     opts.screen = 0;                 /* target display index (0 = primary) */
-    opts.audio_mono = 1;
+    opts.audio_mono = 2;          /* the Amiga mix: MIXED (mono until 2026-12-08) */
     opts.sound_style = 2;         /* auto: the PC's for a PC DOS or XBLA match, else the Amiga's */
-    opts.music_style = 0;         /* the Amiga's menu music */
+    opts.music_style = 1;         /* the menus' music: PC, which with menu_recording is SWOS United's menu track (0: the Amiga's) */
     opts.title_music = DOSMUSIC_TITLE_UNITED;   /* the intro: united_title.mp3 */
-    opts.menu_recording = 0;      /* with the PC's music: menu.xmi on the emulated chip */
+    opts.menu_recording = 1;      /* with the PC's music: SWOS United's menu track, sound_dos/united_menu.mp3 (0: menu.xmi on the emulated chip) */
     opts.commentary_dir[0] = '\0';
     opts.commentary = 2;          /* auto: with the PC's sounds */
     opts.dos_graphics = 0;        /* default Amiga graphics */
@@ -856,7 +874,7 @@ int main(int argc, char **argv)
     opts.hair_shading = 1;
     opts.shade_step = 2;
     opts.dos_gameplay = 0;        /* default Amiga gameplay */
-    opts.stick_deadzone = 25;     /* percent: about what the old per-axis threshold was */
+    opts.stick_deadzone = 50;     /* percent (25, about the old per-axis threshold, until 2026-12-08) */
     opts.latch_presses = 1;       /* a short fire press is never lost between two reads */
     /* SWOS 2020's CONTROLS MENU, menu look and MULTIPLAYER SETTINGS (agent A): as before them */
     opts.auto_detect_pads = 1;
@@ -866,8 +884,8 @@ int main(int argc, char **argv)
     opts.p2_keyboard = 0;         /* P1 AND P2 ON KEYBOARD: not chosen */
     memset(opts.p2_key_bind, 0, sizeof opts.p2_key_bind);   /* (player 2's: the defaults) */
     opts.fire_hold_lockout = 0;   /* default: the original's fire-hold bug is FIXED */
-    /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: the contest fix, SWOS 2020's
-     * league rules), of those this build has; [tweaks] in SWOS.ini then says otherwise. */
+    /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: SWOS 2020's league rules but
+     * its five substitutes), of those this build has; [tweaks] in SWOS.ini then says otherwise. */
     opts.tweaks = Tweaks_Built(TWEAKS_DEFAULT_ON);
     opts.live_cast = 1;           /* (LIVE CAST: viewers may watch, as SWOS 2020's ON) */
     opts.replay_auto_save = 0;    /* default: LATEST.SRP only, no dated copy per match */
@@ -989,10 +1007,11 @@ int main(int argc, char **argv)
             snprintf(opts.language, sizeof opts.language, "%s", v);    /* en de fr es it nl */
         } else if ((v = match_kv(a, "renderer")) != NULL) {
             if (strcmp(v, "software") == 0)      opts.renderer = PLATFORM_RENDERER_SOFTWARE;
-            else if (strcmp(v, "accel") == 0 || strcmp(v, "gpu") == 0) opts.renderer = PLATFORM_RENDERER_ACCEL;
+            else if (strcmp(v, "auto") == 0 || strcmp(v, "accel") == 0) opts.renderer = PLATFORM_RENDERER_AUTO;   /* ("accel": the default's old name) */
+            else if (strcmp(v, "gpu") == 0)      opts.renderer = PLATFORM_RENDERER_ACCEL;
             else if (strcmp(v, "sdl") == 0)      opts.renderer = PLATFORM_RENDERER_SDL;
             else {
-                fprintf(stderr, "Invalid --renderer value '%s' (expected accel|sdl|software)\n", v);
+                fprintf(stderr, "Invalid --renderer value '%s' (expected auto|gpu|sdl|software)\n", v);
                 return 1;
             }
         } else if ((v = match_kv(a, "vsync")) != NULL) {
@@ -1163,7 +1182,7 @@ int main(int argc, char **argv)
         } else if (strcmp(a, "--no-intro") == 0) {
             opts.skip_intro = 1;
         } else if (strcmp(a, "--no-image-reels") == 0) {
-            opts.skip_image_reels = 1;
+            ;                           /* (taken and ignored: the intro has no such pictures any more) */
         } else if (strcmp(a, "--no-load-pause") == 0) {
             opts.no_load_pause = 1;
         } else if ((v = match_kv(a, "auto-centering")) != NULL) {
@@ -1890,9 +1909,12 @@ int main(int argc, char **argv)
         if (opts.skip_intro)
             _skipLoaderIntro = 1;
         s_relaunchSkip = getenv("SWOS_RELAUNCHED") && !opts.skip_intro;
-        _skipLoaderReels = (uint8_t)(opts.skip_image_reels != 0);
         _gNoLoadPause = opts.no_load_pause;
         FpsOverlay_Set(opts.show_fps);
+        {   /* the game's own update: its list read, the server asked in the background */
+            extern void Update_Start(int32_t quiet);
+            Update_Start(s_rigRun);
+        }
         if (opts.cpu_tactics || getenv("SWOS_CPU_TACTICS_TEST"))
             TacticsExpert_Set(opts.cpu_tactics && !s_rigRun);
         if (getenv("SWOS_LAUNCHER_SETTINGS_TEST")) {
