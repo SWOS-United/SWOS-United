@@ -649,8 +649,16 @@ void CupD_RestoreSlot(void)
      * the career club's Coppa Italia Serie D tie crashed on LOAD (GitHub issue 30, 2026-11-21), as
      * the Super Cup's did (SuperCup_RestoreSlot). Only when no play-off took the slot first
      * (career_init.c, before this) and the season's list has a slot-4 game. */
+    /* ... and the same when the tie was WON and the cup went on in slot 2 (the game's cup of 64):
+     * CupD_DecidedWeek says 0 then (the slot-2 cup is the one under way), so the slot stayed
+     * empty and the load crashed on the played tie's row all the same (a player's log, 0.9,
+     * 2026-12-09: Reggina, Serie D girone I, saved after the first tie). Asked here of the tie
+     * itself: one of this season's, decided. */
+    const WorldCupDState *s = &g_worldCupD;
+    const int32_t tieThisSeason = !s->built && s->teamA && s->teamB &&
+                                  s->season == (uint8_t)(g_worldCups.seasons + 1);
     if (!g_worldCupD.built &&
-        (_diyCompetitionPtr || !CupD_DecidedWeek() || !Career_SlotInCalendar(4)))
+        (_diyCompetitionPtr || !tieThisSeason || !Career_SlotInCalendar(4)))
         return;
     make_record(c);
     _diyCompetitionPtr = (uint8_t *)&s_rec;
