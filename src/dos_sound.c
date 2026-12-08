@@ -762,16 +762,26 @@ static void chant_tick(void)
 
 static void match_start(uint16_t arg)
 {
-    int32_t i, colour = arg & 0x0F;
+    int32_t i, colour = arg & 0x0F, whole = 1;
 
     DosSound_Stop();
     if (!pc_sound() && !commentary_wanted())
         return;
     preload();
     if (s_loadDone && s_loadGot != DOS_SOUND_FILES) {
+        /* No PC game (the Amiga's data alone, or SWOS 2020's): its effects, crowd and lines are
+         * not there. A commentary pack's own files are (a mod, [audio] commentary_dir): they are
+         * spoken over the Amiga's sound, as commentary ON is over it with the PC's files. Until
+         * 0.9b the match's PC sound was given up whole here and a pack stayed silent. */
+        int32_t lines = 0;
+        for (i = 0; i < CATEGORIES; i++)
+            lines += s_custom[i].count;
         fprintf(stderr, "[sound] the PC sounds are incomplete (%d of %d files in sound_dos/): "
-                "the Amiga's are used\n", (int)s_loadGot, DOS_SOUND_FILES);
-        return;
+                "the Amiga's are used%s\n", (int)s_loadGot, DOS_SOUND_FILES,
+                lines && commentary_wanted() ? ", with the commentary of your own files" : "");
+        if (!lines || !commentary_wanted())
+            return;
+        whole = 0;
     }
     memset(&s, 0, sizeof s);
     s.yellowTimer = s.redTimer = s.goodPassTimer = s.deletedTimer = -1;
@@ -792,7 +802,7 @@ static void match_start(uint16_t arg)
     }
     s_muteCommentary = 0;
     s_live = 1;
-    s_full = pc_sound();
+    s_full = whole && pc_sound();
     if (s_full) {
         /* The Amiga's own crowd is already running: the match starts it (presets 1 and
          * 6, PlaySample1IfNotTraining and its neighbours) before this event, while the
@@ -806,7 +816,7 @@ static void match_start(uint16_t arg)
     if (s_full && !s_training)
         play(VOICE_CROWD, k_dosEffects[FX_CROWD], 100, -1);     /* PlayCrowdNoiseSample */
     fprintf(stderr, "[sound] %s%s\n", s_full ? "PC sounds" : "Amiga sounds",
-            commentary_wanted() ? " with the PC commentary" : ", no commentary");
+            !commentary_wanted() ? ", no commentary" : whole ? " with the PC commentary" : " with your commentary");
 }
 
 /* PlayEnqueuedSamples: at most one waiting line a frame, in the PC game's order. */
