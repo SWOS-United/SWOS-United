@@ -2773,6 +2773,10 @@ static void lineup_end(void)
  * Both say what this player plays with (the fork's "USING ..."). */
 static void become_ready(void)
 {
+    if (Account_ResultPending()) {      /* (the last match's score first: united_matches.c) */
+        NetplayLobby_ChatNotice("NO NEW MATCH UNTIL THE LAST SCORE IS CONFIRMED");
+        return;
+    }
     if (FORK_HOOK(readying))
         online_menus_fork()->readying();
     NetplayLobby_SetReady(1);

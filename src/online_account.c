@@ -62,6 +62,7 @@ void        Account_LobbyOpened(int32_t host)  { if (P(lobbyOpened)) s_provider.
 void        Account_LobbyPeer(const char *name) { if (P(lobbyPeer)) s_provider.lobbyPeer(name); }
 void        Account_LobbyPoll(void)            { if (P(lobbyPoll)) s_provider.lobbyPoll(); }
 int32_t     Account_LobbyCanStart(void)        { return P(lobbyCanStart) ? s_provider.lobbyCanStart() : 1; }
+int32_t     Account_ResultPending(void)        { return 0; }
 const char *Account_MatchText(void)            { return P(matchText) ? s_provider.matchText() : 0; }
 void        Account_SelectMatch(void)          { if (P(selectMatch)) s_provider.selectMatch(); }
 void        Account_UserSelected(const char *name) { if (P(userSelected)) s_provider.userSelected(name); }
@@ -120,6 +121,7 @@ int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, in
 int32_t     Account_CupLocked(void)            { return 0; }
 void        Account_LobbyClosed(void)          {}
 int32_t     Account_LobbyCanStart(void)        { return 1; }
+int32_t     Account_ResultPending(void)        { return 0; }
 const char *Account_MatchText(void)            { return 0; }
 const char *Account_MatchTournament(void)      { return 0; }
 void        Account_ShowPlayer(const char *name) { (void)name; }
