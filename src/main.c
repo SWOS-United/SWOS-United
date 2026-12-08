@@ -641,6 +641,20 @@ static void note_self(char **argv)
 
 int32_t Main_CanRelaunch(void) { return s_selfPath[0] != 0; }
 
+/* The folder the program is in (the game's own files beside it: src/united_update.c); "" unknown. */
+const char *Main_SelfDir(void)
+{
+    static char dir[sizeof s_selfPath];
+    char *slash;
+    snprintf(dir, sizeof dir, "%s", s_selfPath);
+    slash = strrchr(dir, '/');
+    if (slash)
+        *slash = '\0';
+    else
+        dir[0] = '\0';
+    return dir;
+}
+
 /* The game started again by itself (Main_Relaunch): the one that started it closes as this one
  * starts, and saved SWOS.ini on its way out -- read too soon, this one had another moment's
  * settings, and wrote them back (2026-11-25: MOON and KIT COLOURS ORIGINAL, chosen in no run).
@@ -686,6 +700,7 @@ int32_t Main_Relaunch(void)
 static void note_self(char **argv) { (void)argv; }
 static void wait_for_parent(void) {}
 int32_t Main_CanRelaunch(void) { return 0; }
+const char *Main_SelfDir(void) { return ""; }
 int32_t Main_Relaunch(void) { return 0; }
 #endif
 
@@ -1896,6 +1911,10 @@ int main(int argc, char **argv)
         s_relaunchSkip = getenv("SWOS_RELAUNCHED") && !opts.skip_intro;
         _gNoLoadPause = opts.no_load_pause;
         FpsOverlay_Set(opts.show_fps);
+        {   /* the game's own update: its list read, the server asked in the background */
+            extern void Update_Start(int32_t quiet);
+            Update_Start(s_rigRun);
+        }
         if (opts.cpu_tactics || getenv("SWOS_CPU_TACTICS_TEST"))
             TacticsExpert_Set(opts.cpu_tactics && !s_rigRun);
         if (getenv("SWOS_LAUNCHER_SETTINGS_TEST")) {

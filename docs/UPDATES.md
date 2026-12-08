@@ -1,0 +1,74 @@
+# The game's own updates
+
+SWOS United brings itself up to date: at each start it asks the project's server for the newest
+version's list of files, offers a newer one on the main menu (UPDATE NOW / LATER), downloads only
+the files that differ, and starts again as the new version. `src/united_update.c` has the details;
+this page is how a release is put out.
+
+## What a copy needs
+
+- **`update.json` beside the program.** The installer ships it (`scripts/build_installer.sh` calls
+  `scripts/make_update.py` on the staged tree). A copy without it — a developer's tree, a zip
+  unpacked by hand — never asks and never updates.
+- **A folder it can write.** The installer installs per user (`%LocalAppData%\Programs`), without
+  elevation. A copy under Program Files is told that a newer version exists and that its setup
+  installs it.
+- **A build with HTTPS** (the native netplay builds).
+
+Windows only for now: the other platforms have no list on the server.
+
+## On the server
+
+`PROJECT_UPDATE_URL` (`include/project_identity.h`):
+
+```
+https://www.sensiblesoccer.de/swos2020/dlc/swosutd/update/
+    windows.json        the newest version's list of files
+    files/<sha256>      every file, once, under its content's SHA-256
+```
+
+A file's name is its content, so `files/` only ever grows, and a file two versions share is there
+once. Nothing a player sees changes until `windows.json` is replaced.
+
+## Putting a release out
+
+1. Build the game and the installer as always (`scripts/build_dist.sh`). What is new, for the
+   game's question: `UPDATE_NOTES="A line|another" scripts/build_dist.sh`.
+2. `dist/update/` now holds `windows.json` and `files/`.
+3. Upload `dist/update/files/` — only the files the server does not have yet (skip existing).
+4. Upload `dist/update/windows.json` last. From that moment the game offers the version.
+
+To take a release back, upload the `windows.json` of the one before with a new, higher `serial`
+(`scripts/make_update.py STAGE --serial N`): the game only moves to a higher serial.
+
+## The list
+
+```json
+{ "format": 1, "platform": "windows", "version": "0.9.1", "serial": 202612081530,
+  "notes": "A line|another", "base": "https://.../update/files/",
+  "files": [ { "path": "SWOS.exe", "size": 123, "sha256": "...", "first": true, "exec": true },
+             { "path": "data_json/x.json", "size": 45, "sha256": "..." } ] }
+```
+
+- **serial:** when the list was made (UTC, YYYYMMDDHHMM). A higher one is a newer version; the
+  version number is only what the player reads.
+- **first:** the program and the libraries beside it. They are replaced before the game starts
+  again; everything else is put in place by the new program.
+- Everything the installer lays down is in the list: the game, the setup program, the DLC
+  Manager, the data, the mods, the classic seasons.
+
+## What an update does and does not touch
+
+- It writes and removes only files the lists name. A file the old list had and the new one has
+  not is removed; anything else beside the game stays.
+- The player's folder (`Documents\SWOSU`: settings, saves, mods, the game data made by the setup)
+  is not part of it.
+- Every download is checked against its SHA-256. Nothing of the game changes until all files of
+  an update are down; an update that stops is taken up at the next start.
+
+## Testing
+
+- `SWOS_NO_UPDATE=1`: the game does not ask.
+- `SWOS_UPDATE_URL=<address of a list>`: that list in place of the server's; it and its `base`
+  may be `file:///...`. With `scripts/make_update.py --platform linux --base file:///.../files/`
+  the whole update can be run on a copy of the game on Linux.

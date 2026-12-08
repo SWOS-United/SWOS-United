@@ -250,6 +250,14 @@ fi
 find "$STAGE_DIR" -name .DS_Store -delete 2>/dev/null
 find "$STAGE_DIR" -name '*.uaem' -delete 2>/dev/null
 
+# The game's own updates (src/united_update.c, docs/UPDATES.md): the stage's list of files goes
+# with it as update.json -- a copy without one never updates -- and the same stage as an update
+# for the server, dist/update/ (windows.json and files/). UPDATE_NOTES: what the game says is new
+# ('|' between lines).
+rm -f "$STAGE_DIR/update.json" "$STAGE_DIR/update.pending.json"
+scripts/make_update.py "$STAGE_DIR" --platform windows --out dist/update ${VERSION:+--version "$VERSION"} \
+    --notes "${UPDATE_NOTES:-}" || die "cannot make the update's list of files"
+
 echo "-- runtime: SWOS.exe$DLL_OK"
 echo "-- data: $STAGED_DIRS"
 echo "-- setup: $SETUP_NAME"

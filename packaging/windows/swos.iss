@@ -110,11 +110,12 @@ SolidCompression=yes
 ; bin\SWOS.exe is PE32+ x86-64. There is no 32-bit Windows build in this tree.
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Admin by default so it lands in Program Files for every account, but the
-; wizard offers a per-user install that needs no elevation -- which matters on a
-; machine the player does not administer. Saves are per-user either way.
-PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=dialog commandline
+; Per user, no elevation (2026-12-08; admin and Program Files before): {autopf} is then the
+; user's own programs folder (%LocalAppData%\Programs). The game updates itself
+; (src/united_update.c, docs/UPDATES.md) and has to be able to write its own folder -- under
+; Program Files it cannot. No choice of "for all users": that copy could never update.
+; Saves and settings are per-user either way.
+PrivilegesRequired=lowest
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -227,3 +228,10 @@ Type: filesandordirs; Name: "{app}\mods"
 Type: filesandordirs; Name: "{app}\seasons"
 Type: filesandordirs; Name: "{app}\setup"
 Type: filesandordirs; Name: "{app}\portmaster"
+; The game's own updates (src/united_update.c): its list of files, what an update left half
+; done, the program before an update, and libraries an update added.
+Type: files; Name: "{app}\update.json"
+Type: files; Name: "{app}\update.pending.json"
+Type: filesandordirs; Name: "{app}\update.tmp"
+Type: files; Name: "{app}\*.old"
+Type: files; Name: "{app}\*.dll"

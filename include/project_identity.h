@@ -204,6 +204,11 @@
 /* (2026-12-08, for 0.9: autoplay, hair and the retro palettes are not in the game either.) */
 #define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection, autoplay, hair, paletteq"
 
+/* The game's own updates (src/united_update.c, docs/UPDATES.md): the folder on the project's
+ * server with <platform>.json, the newest version's list of files, and files/, every file under
+ * its SHA-256. Not defined: the game never asks. OpenSWOS: not defined. */
+#define PROJECT_UPDATE_URL      "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/update/"
+
 /* UNLISTED MODS: canonical mods that come with the game but are the game's own to turn on --
  * never on the MODS screen, and not turned on by SWOS.ini's [mods] enabled. Slugs. OpenSWOS: none. */
 /* SWOS United (2026-12-08, for 0.9): the arcade mod -- only the arcade cabinet ([arcade] enabled)
