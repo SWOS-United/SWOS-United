@@ -451,11 +451,15 @@ static void job_done(const Job *j, const HttpsReply *r)
         UnitedJson all = { r->body, (int32_t)r->length };
         char status[40];
         United_JsonText(all, "$.status", status, sizeof status);
-        if (strcmp(status, "applied") == 0 || strcmp(status, "waiting") == 0 || strcmp(status, "not_found") == 0) {
-            s_lastApplied = status[0] == 'a';
+        /* (already_recorded: the leg has its result -- a report sent again after its answer was
+         * lost; the site's status for it since 2026-12-08, not_found before) */
+        if (strcmp(status, "applied") == 0 || strcmp(status, "waiting") == 0 || strcmp(status, "not_found") == 0 ||
+            strcmp(status, "already_recorded") == 0) {
+            s_lastApplied = strcmp(status, "applied") == 0;
             s_retryTold = 0;
-            NetplayLobby_ChatNotice(status[0] == 'w' ? "MATCH SCORE SENT, WAITING FOR THE OTHER PLAYER"
-                                                     : "MATCH SCORE CONFIRMED");
+            NetplayLobby_ChatNotice(status[0] == 'w' ? "MATCH SCORE SENT, WAITING FOR THE OTHER PLAYER" :
+                                    strcmp(status, "already_recorded") == 0 ? "MATCH SCORE ALREADY RECORDED"
+                                                                             : "MATCH SCORE CONFIRMED");
             if (s_doneCount < (int32_t)(sizeof s_done / sizeof s_done[0]))
                 s_done[s_doneCount++] = j->legId;
         } else if ((no_answer(r) || (r->status == 200 && !status[0])) && retry_later(j, (int32_t)r->status)) {
