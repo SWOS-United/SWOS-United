@@ -49,7 +49,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 12
         },
         {
           "op": "nav",
@@ -82,7 +82,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 3
         },
         {
           "op": "nav",
