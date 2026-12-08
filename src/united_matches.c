@@ -995,8 +995,7 @@ void Account_LobbyPeer(const char *name)
 void Account_LobbyClosed(void)
 {
     const uint32_t session = s_sessionId ? s_sessionId : NetplayLobby_Rules()->matchId;
-    const int32_t closes = United_NewSite() && session && s_lastApplied &&
-                           NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED;
+    int32_t closes;
     uint32_t waited = 0;
     /* The results first, the close after them: closing deletes each leg of the session that has
      * no report yet, so a close that overtook a report would lose that match. What waited to be
@@ -1008,6 +1007,8 @@ void Account_LobbyClosed(void)
         SDL_Delay(10);
         waited += 10;
     }
+    /* (asked after the results went: the report sent just now may be the one that applied its leg) */
+    closes = United_NewSite() && session && s_lastApplied && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED;
     if (closes && !s_laterCount && !s_jobCount && !s_running) {
         char key[96], form[200];
         json_escape(United_ApiKey(), key, sizeof key);
