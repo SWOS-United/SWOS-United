@@ -1942,11 +1942,32 @@ static void page_show(const Page *page)
     ShowMenu(menu);
 }
 
-enum { Hub_header, Hub_subTitle, Hub_controls, Hub_video, Hub_audio, Hub_gameplay, Hub_note, Hub_exit };
+enum { Hub_header, Hub_subTitle, Hub_controls, Hub_video, Hub_audio, Hub_gameplay, Hub_note, Hub_exit,
+       Hub_display, Hub_rules, Hub_general, Hub_menulook, Hub_kNumEntries };
 static char s_hubNote[64];
 
-static void settingsMenu_OnInit(void) { entry_at(Hub_note)->fg = (uintptr_t)s_hubNote; }
-static void settingsMenu_OnDraw(void) { entry_at(Hub_note)->fg = (uintptr_t)s_hubNote; }
+/* The line above EXIT, as a page has it: what the selected screen is for. */
+static void hub_tip(void)
+{
+    static const char *const kTips[Hub_kNumEntries] = {
+        [Hub_gameplay] = "HOW THE GAME PLAYS: AMIGA, PC OR XBLA STYLE, CPU",
+        [Hub_rules]    = "LEAGUE RULES, SUBSTITUTES, KITS, FIXES",
+        [Hub_display]  = "THE MATCH'S LOOK: GRAPHICS, PITCH, SCOREBOARD",
+        [Hub_general]  = "SAVED REPLAYS AND HIGHLIGHTS",
+        [Hub_video]    = "WINDOW, SCREEN SHAPE, SCALING, VSYNC",
+        [Hub_audio]    = "VOLUMES, MUSIC, MATCH SOUNDS, COMMENTARY",
+        [Hub_controls] = "KEYBOARD, JOYPADS AND WHO PLAYS WITH WHAT",
+        [Hub_menulook] = "THE MENUS' LOOK: BUTTONS, BACKGROUND, CURSOR",
+        [Hub_exit]     = "BACK TO THE MAIN MENU",
+    };
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+    const char *tip = sel && sel->ordinal < Hub_kNumEntries ? kTips[sel->ordinal] : NULL;
+    snprintf(s_hubNote, sizeof s_hubNote, "%s", tip ? tip : "");
+    entry_at(Hub_note)->fg = (uintptr_t)s_hubNote;
+}
+static void settingsMenu_OnInit(void) { hub_tip(); }
+static void settingsMenu_OnDraw(void) { hub_tip(); }
 static void settingsMenu_controls_OnSelect(void) { page_show(&k_controlsPage); }
 static void settingsMenu_video_OnSelect(void)    { page_show(&k_videoPage); }
 static void settingsMenu_audio_OnSelect(void)    { page_show(&k_audioPage); }
@@ -2389,6 +2410,14 @@ int SettingsMenus_SelfTest(void)
         }
         for (int32_t i = 0; i < pages[p]->count; i++) {
             char v[kValueLen];
+            {   /* (its label as the page draws it: a row's own, or its function's) */
+                const Row *r = &pages[p]->rows[i];
+                const char *l = r->name ? r->name() : r->label;
+                if (!l || !l[0] || strncmp(l, r->label, strlen(r->label))) {
+                    fprintf(stderr, "[settings-selftest] FAIL: %s / %s has no such label\n", pages[p]->title, r->label);
+                    fails++;
+                }
+            }
             pages[p]->rows[i].show(v, kValueLen);
             if (!v[0] || strlen(v) > 21) {
                 fprintf(stderr, "[settings-selftest] FAIL: %s / %s shows \"%s\"\n", pages[p]->title, pages[p]->rows[i].label, v);
