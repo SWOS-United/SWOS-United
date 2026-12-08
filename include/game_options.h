@@ -93,8 +93,10 @@ static const GameOption kGameOptions[] = {
      *  the self-test and for a day it is asked again.) */
     { "graphics", "style",          "Match graphics", "The pitch and the players: the Amiga 500's, the PC's and the A1200's, or SWOS 2020's",
       0, 0, "amiga", kGoGraphics, GAME_OPTION_COUNT(kGoGraphics) },
+    /* (not asked since 2026-12-08 -- where 0: the Jaguar's players are not offered; the row
+     *  stays, as the Jaguar's code does) */
     { "graphics", "sprites",        "Players",     "The players' look",
-      GAME_OPTION_ALL, 0, "amiga", kGoSprites, GAME_OPTION_COUNT(kGoSprites) },
+      0, 0, "amiga", kGoSprites, GAME_OPTION_COUNT(kGoSprites) },
     { "audio",    "style",          "Sound",       "The sounds of a match: Auto: the PC's for PC DOS and XBLA gameplay, or always the Amiga's or the PC game's",
       GAME_OPTION_ALL, 0, "auto", kGoSound, GAME_OPTION_COUNT(kGoSound) },
     { "audio",    "music",          "Music",       "The Amiga's music, or the PC game's",
