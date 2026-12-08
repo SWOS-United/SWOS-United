@@ -916,8 +916,23 @@ static int rows_renderer(void)
 static int sw_off(void)  { return rows_renderer() == PLATFORM_RENDERER_SOFTWARE; }
 static int gpu_off(void) { return rows_renderer() != PLATFORM_RENDERER_ACCEL; }
 /* SMOOTH MOTION ([video] smooth_motion): the GPU presenter's, with SMOOTH SCROLLING (the shift is its). */
-static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll; }
-static const char *motion_why(void) { return gpu_off() ? "THE GPU RENDERER ONLY" : "NEEDS SMOOTH SCROLLING ON"; }
+/* OpenGL and Metal read the screen's clock from their presents, which only vsync makes refreshes
+ * (GpuPresent_ClockNeedsVsync; Direct3D 11 has the clock itself): without VSYNC the row did
+ * nothing there and said ON -- greyed since 2026-12-08. By the setting, as VSYNC's own change is
+ * the next start's; a driver that gave none though asked is said as well. */
+static int motion_vsync(void)       /* 0 fine, 1 VSYNC is off, 2 on but the driver gave none */
+{
+    extern int32_t GpuPresent_ClockNeedsVsync(void);
+    if (!GpuPresent_ClockNeedsVsync())
+        return 0;
+    return !O()->vsync ? 1 : Platform_SmoothMotionNoVsync() ? 2 : 0;
+}
+static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll || motion_vsync(); }
+static const char *motion_why(void)
+{
+    return gpu_off() ? "THE GPU RENDERER ONLY" : !O()->subpixel_scroll ? "NEEDS SMOOTH SCROLLING ON" :
+           motion_vsync() == 1 ? "NEEDS VSYNC ON" : "NO VSYNC FROM THE DRIVER";
+}
 static void motion_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->smooth_motion)); }
 static void motion_change(int32_t dir)
 {

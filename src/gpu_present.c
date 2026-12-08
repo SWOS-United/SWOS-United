@@ -222,6 +222,15 @@ double GpuPresent_UntilRefresh(void)
 #endif
 }
 
+int32_t GpuPresent_ClockNeedsVsync(void)
+{
+#if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
+    return 0;
+#else
+    return 1;
+#endif
+}
+
 #if defined(GPU_NATIVE)
 #define SokolGl_Renderer GpuNative_Renderer
 #define SWAP_FORMAT GpuNative_SwapFormat()
@@ -1136,6 +1145,7 @@ int32_t GpuPresent_Active(void) { return 0; }
 int32_t GpuPresent_PictureShaded(void) { return 0; }
 int32_t GpuPresent_Vsync(void) { return 0; }
 double  GpuPresent_UntilRefresh(void) { return -1.0; }
+int32_t GpuPresent_ClockNeedsVsync(void) { return 0; }
 int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3]) { (void)f; (void)clear; return 0; }
 void    GpuPresent_End(void) {}
 void    GpuPresent_EndPass(void) {}

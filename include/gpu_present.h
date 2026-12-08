@@ -39,6 +39,9 @@ int32_t GpuPresent_Vsync(void);                 /* what the driver gave */
  * present came back with vsync on -- it waits for a refresh there, so those moments are the
  * screen's refreshes -- at the length of one measured, the display mode's until then. */
 double  GpuPresent_UntilRefresh(void);
+/* 1 where that clock is read from the presents themselves (OpenGL, Metal): only with vsync. 0 where
+ * the backend has the screen's clock (Direct3D 11), and without a presenter. */
+int32_t GpuPresent_ClockNeedsVsync(void);
 
 /* A figure in smooth motion's atlas: its cell, and where its top left is shown, in the picture's pixels. */
 enum { GPU_SPRITE_ATLAS_H = 512 };

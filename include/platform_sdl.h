@@ -303,6 +303,9 @@ void Platform_SetSubpixelScroll(int on);
 int Platform_RendererInUse(void);
 /* VIDEO OPTIONS' SMOOTH MOTION ([video] smooth_motion), at once. */
 void Platform_SetSmoothMotion(int on);
+/* What SMOOTH MOTION lacks with this presenter: 0 nothing, 1 vsync is asked for but the driver
+ * gave none (OpenGL and Metal read the screen's clock from their presents: only with vsync). */
+int  Platform_SmoothMotionNoVsync(void);
 void Platform_SetScalingSmooth(int on);
 /* The most whole times the picture fits the window's monitor, framed (1 at least). */
 int  Platform_WindowScaleMax(void);

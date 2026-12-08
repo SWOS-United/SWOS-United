@@ -727,6 +727,7 @@ static int           s_frame_count;
  * hardware (D3D / GL / Metal) contexts are thread-bound. */
 static int           s_renderer_is_hw;
 static int           s_vsync_enabled;
+static int           s_vsync_asked;           /* the GPU presenter was asked for vsync at its start */
 /* SWOS_FRAME_SKIP=1: for a screen that holds every present to its own refresh, whatever
  * vsync says (the PortMaster handhelds' 60 Hz panels). DOS gameplay paces at 70 Hz, so
  * there the presents held the whole game to 60 and it played 14% slow. A frame that
@@ -1287,6 +1288,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     if (gpu_wanted && GpuPresent_Init(s_window, vsync) == 0) {
         s_gpu = 1;
         s_renderer_is_hw = 1;
+        s_vsync_asked = vsync;
         s_vsync_enabled = GpuPresent_Vsync();
         s_scale_targets_ok = 1;
     } else {
@@ -4327,7 +4329,8 @@ static void latency_input_read(void)
 #endif
 }
 
-/* ---- Smooth motion: an EXPERIMENT (Direct3D 11 only; SCROLL LOCK or INSERT switches it, or SWOS_SMOOTH=1;
+/* ---- Smooth motion: an EXPERIMENT (every GPU presenter; OpenGL and Metal only with vsync, which is
+ * where they read the screen's clock -- GpuPresent_UntilRefresh. SCROLL LOCK or INSERT switches it, or SWOS_SMOOTH=1;
  * a green mark top left while it is on) ----
  * The game makes 50 or 70 frames a second and the screen shows 60: the pitch scrolls in uneven
  * steps. Here the frame on screen is shown again for every refresh of the screen, shifted as far
@@ -4341,6 +4344,11 @@ void Platform_SetSmoothMotion(int on)
 {
     s_smooth_motion = on ? 2 : 0;
     fprintf(stderr, "[render] smooth motion: %s (VIDEO OPTIONS)\n", on ? "on" : "off");
+}
+
+int Platform_SmoothMotionNoVsync(void)
+{
+    return s_gpu && GpuPresent_ClockNeedsVsync() && s_vsync_asked && !GpuPresent_Vsync();
 }
 
 /* The screen's clock is known (GpuPresent_UntilRefresh): asked once a frame, in Platform_Present
