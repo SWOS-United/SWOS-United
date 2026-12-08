@@ -1825,23 +1825,6 @@ static const Row k_gameplayRows[] = {
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
 
-static const Row k_displayRows[] = {
-    { "MATCH GRAPHICS",     art_show,      art_change, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
-    { "PITCH PALETTE",      pitchpal_show, pitchpal_change, .help = "IMPROVED: TRUER WET AND SOFT PITCH COLOURS" },
-    { "CROWD COLOURS",      crowd_show,    crowd_change, .help = "WHICH KIT'S COLOURS THE FANS WEAR" },      /* (KIT COLOURS is RULES': which kits clash) */
-    { "SCOREBOARD",         board_show,    board_change, .help = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },
-    { "HUD BANDS",          resband_show,  resband_change, .help = "THE BAND BEHIND SCORE, RESULT AND STATISTICS" },   /* (the scoreboard's, the result's, the statistics') */
-    { "KITS ON THE RESULT", reskits_show,  reskits_change, .help = "THE TEAMS' KITS BESIDE THE RESULT" },
-    { "STYLE ON THE RESULT", resstyle_show, resstyle_change, .help = "THE GAME STYLE PLAYED, WITH THE RESULT" },
-    { "MENU BUTTON LOOK",   look_show,     look_change, .help = "BUTTONS PLAIN AS THE AMIGA'S OR SHADED AS THE PC'S" },     /* (the buttons' shading; MENU BACKGROUND below) */
-    { "MENU BUTTON ICONS",  icons_show,    icons_change, .help = "SMALL PICTURES ON THE MAIN MENU'S BUTTONS" },    /* (2026-11-27; MENU CURSOR went to GENERAL for its row) */
-    { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off, menubg_why },
-    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS", .wide = 1, .edge = opacity_edge },
-    { "MENU LOGO",          logo_show,     logo_change, .help = "THE LOGO AS PIXELS, OR SMOOTH AT THE WINDOW'S SIZE" },
-};
-static const Page k_displayPage = { "APPEARANCE OPTIONS", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]),
-                                    1u << 7 };   /* the match's, then the menus' (from MENU BUTTON LOOK) */
-_Static_assert(sizeof k_displayRows / sizeof k_displayRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 static const Row k_rulesRows[] = {
 #if SWOS_TWEAK_FIXES
@@ -1870,13 +1853,40 @@ static const Row k_generalRows[] = {
     { "AUTO SAVE REPLAYS",       autosave_show, autosave_change, .help = "KEEPS A DATED COPY OF EVERY MATCH'S REPLAY" },
     { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change, .help = "THE SPEED HIGHLIGHTS START AT" },
     { "FRAME INFO OVERLAY",      overlay_show,  overlay_change, .help = "A REPLAY'S FRAME BOX SHOWN FROM THE START (I)" },
-    { "MOUSE POINTER",           pointer_show,  pointer_change },   /* (APPEARANCE's till 2026-11-25: MENU LOGO took its row) */
-    { "MENU CURSOR",             cursor_show,   cursor_change, .help = "THE SELECTED BUTTON'S FRAME: FLASHING OR STEADY" },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
-    { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change, .help = "THE NEWS LINE ON THE MAIN MENU" },    /* (2026-11-28) */
-    { "TRAINING RADAR",          radar_show,    radar_change, .help = "THE SMALL PITCH MAP IN TEAM TRAINING" },     /* (2026-12-08) */
     { "SHOW FPS",                fps_show,      fps_change, .help = "THE FRAMES SHOWN A SECOND, TOP RIGHT" },       /* (VIDEO's till 2026-12-07: its page is full) */
 };
 static const Page k_generalPage = { "GENERAL OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
+
+/* APPEARANCE is two pages since 2026-12-08 (it was full at 12 rows): MATCH APPEARANCE, how a match
+ * looks, and MENU APPEARANCE, how the menus do -- with it GENERAL's MOUSE POINTER, MENU CURSOR and
+ * NEWS AND TIPS TICKER, and the practice mod's radar with the match's. (Here, below GENERAL's
+ * rows: their functions are above.) */
+static const Row k_displayRows[] = {
+    { "MATCH GRAPHICS",     art_show,      art_change, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
+    { "PITCH PALETTE",      pitchpal_show, pitchpal_change, .help = "IMPROVED: TRUER WET AND SOFT PITCH COLOURS" },
+    { "CROWD COLOURS",      crowd_show,    crowd_change, .help = "WHICH KIT'S COLOURS THE FANS WEAR" },      /* (KIT COLOURS is RULES': which kits clash) */
+    { "SCOREBOARD",         board_show,    board_change, .help = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },
+    { "HUD BANDS",          resband_show,  resband_change, .help = "THE BAND BEHIND SCORE, RESULT AND STATISTICS" },
+    { "KITS ON THE RESULT", reskits_show,  reskits_change, .help = "THE TEAMS' KITS BESIDE THE RESULT" },
+    { "STYLE ON THE RESULT", resstyle_show, resstyle_change, .help = "THE GAME STYLE PLAYED, WITH THE RESULT" },
+    { "TRAINING RADAR",          radar_show,    radar_change, .help = "THE SMALL PITCH MAP IN TEAM TRAINING" },     /* (2026-12-08) */
+};
+static const Page k_displayPage = { "MATCH APPEARANCE", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]) };
+_Static_assert(sizeof k_displayRows / sizeof k_displayRows[0] <= kRows, "a settings page holds kRows rows at most");
+
+static const Row k_menuLookRows[] = {
+    { "MENU BUTTON LOOK",   look_show,     look_change, .help = "BUTTONS PLAIN AS THE AMIGA'S OR SHADED AS THE PC'S" },
+    { "MENU BUTTON ICONS",  icons_show,    icons_change, .help = "SMALL PICTURES ON THE MAIN MENU'S BUTTONS" },
+    { "MENU BACKGROUND",    menubg_show,   menubg_change, 0, menubg_off, menubg_why },
+    { "MENU OPACITY",       opacity_show,  opacity_change, .help = "HOW MUCH THE BACKDROP SHOWS THROUGH THE BUTTONS", .wide = 1, .edge = opacity_edge },
+    { "MENU LOGO",          logo_show,     logo_change, .help = "THE LOGO AS PIXELS, OR SMOOTH AT THE WINDOW'S SIZE" },
+    { "MENU CURSOR",             cursor_show,   cursor_change, .help = "THE SELECTED BUTTON'S FRAME: FLASHING OR STEADY" },    /* (APPEARANCE's till 2026-11-27: MENU BUTTON ICONS took its row) */
+    { "MOUSE POINTER",           pointer_show,  pointer_change },   /* (APPEARANCE's till 2026-11-25: MENU LOGO took its row) */
+    { "NEWS AND TIPS TICKER",    ticker_show,   ticker_change, .help = "THE NEWS LINE ON THE MAIN MENU" },    /* (2026-11-28) */
+};
+static const Page k_menuLookPage = { "MENU APPEARANCE", k_menuLookRows, (int32_t)(sizeof k_menuLookRows / sizeof k_menuLookRows[0]) };
+_Static_assert(sizeof k_menuLookRows / sizeof k_menuLookRows[0] <= kRows, "a settings page holds kRows rows at most");
+
 _Static_assert(sizeof k_generalRows / sizeof k_generalRows[0] <= kRows, "a settings page holds kRows rows at most");
 
 /* ===================================================================== SETTINGS (the hub) */
@@ -1903,7 +1913,8 @@ static void settingsMenu_controls_OnSelect(void) { page_show(&k_controlsPage); }
 static void settingsMenu_video_OnSelect(void)    { page_show(&k_videoPage); }
 static void settingsMenu_audio_OnSelect(void)    { page_show(&k_audioPage); }
 static void settingsMenu_gameplay_OnSelect(void) { page_show(&k_gameplayPage); }
-static void settingsMenu_display_OnSelect(void)  { page_show(&k_displayPage); }   /* (launcher options, agent B) */
+static void settingsMenu_display_OnSelect(void)  { page_show(&k_displayPage); }   /* (MATCH APPEARANCE) */
+static void settingsMenu_menulook_OnSelect(void) { page_show(&k_menuLookPage); }  /* (MENU APPEARANCE) */
 static void settingsMenu_rules_OnSelect(void)    { page_show(&k_rulesPage); }     /* (the tweaks on by default) */
 static void settingsMenu_general_OnSelect(void)  { page_show(&k_generalPage); }   /* (replays, start-up) */
 /* A change made that needs the game started again: RESTART NOW / LATER, once per such change. 1
@@ -2212,6 +2223,7 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(settingsMenu_audio_OnSelect),
     HANDLER(settingsMenu_gameplay_OnSelect),
     HANDLER(settingsMenu_display_OnSelect),
+    HANDLER(settingsMenu_menulook_OnSelect),
     HANDLER(settingsMenu_rules_OnSelect),
     HANDLER(settingsMenu_general_OnSelect),
     HANDLER(settingsMenu_exit_OnSelect),
@@ -2302,12 +2314,12 @@ static int DisplayOptions_SelfTest(void)
 }
 
 /* --menu=openswos/settingsPage: the page as one of the settings screens, for the menu editor --
- * SWOS_SETTINGS_FAKE=controls|video|audio|gameplay|appearance|rules|general (the title's first
+ * SWOS_SETTINGS_FAKE=controls|video|audio|gameplay|match|menu|rules|general (the title's first
  * word; VIDEO without it). On its own the page is a frame without rows. */
 void SettingsMenus_ShowPageFor(const char *which)
 {
     static const Page *const pages[] = { &k_videoPage, &k_controlsPage, &k_audioPage, &k_gameplayPage,
-                                         &k_displayPage, &k_rulesPage, &k_generalPage };
+                                         &k_displayPage, &k_menuLookPage, &k_rulesPage, &k_generalPage };
     const Page *page = pages[0];
     for (size_t p = 0; which && which[0] && p < sizeof pages / sizeof pages[0]; p++) {
         size_t n = 0;
@@ -2324,7 +2336,7 @@ void SettingsMenus_ShowPageFor(const char *which)
 int SettingsMenus_SelfTest(void)
 {
     static const Page *const pages[] = { &k_controlsPage, &k_videoPage, &k_audioPage, &k_gameplayPage,
-                                         &k_displayPage, &k_rulesPage, &k_generalPage };
+                                         &k_displayPage, &k_menuLookPage, &k_rulesPage, &k_generalPage };
     int fails = 0;
     SettingsMenus_Init();
     for (size_t p = 0; p < sizeof pages / sizeof pages[0]; p++) {
