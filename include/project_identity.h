@@ -176,16 +176,16 @@
  * its main menu, its challenge and speedrun screens, SWOS Galore, the news ticker, and the
  * records read from SWOS 2020's servers. And the PC menu shading (dosmenus, 2026-11-25): APPEARANCE
  * OPTIONS' MENU BUTTON LOOK = PC is its, so it is the game's, not a mod to turn off. */
-/* (challenges, 2026-12-08: the mode itself, OpenSWOS's -- the three are one thing to a player, and
- *  the 2020 screens and the 73 challenges do nothing without it.) */
-#define PROJECT_STATIC_MODS     "menus2020, challenges, challenges2020, swos2020-challenges, speedrun2020, galore2020, ticker, online-records, discord2020, teamimport2020, dosmenus, pitchdecals, onlineteams2020"
+/* (2026-12-08, for 0.9: the modes themselves, OpenSWOS's -- challenges, speedrun, practice: the
+ *  main menu's buttons and the 2020 screens lead to them, and do nothing without them; and
+ *  display2020: four rows of APPEARANCE OPTIONS are its settings.) */
+#define PROJECT_STATIC_MODS     "menus2020, challenges, challenges2020, swos2020-challenges, speedrun, speedrun2020, practice, display2020, galore2020, ticker, online-records, discord2020, teamimport2020, dosmenus, pitchdecals, onlineteams2020"
 
 /* DEFAULT MODS: canonical mods this game turns ON by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them off ([mods] disabled), unlike a static one.
  * Slugs, separated by commas or spaces. OpenSWOS: none (each mod.json's "default" decides). A
  * fork lists the ones its look is built on (SWOS United: display2020). */
-#define PROJECT_DEFAULT_MODS    "display2020"   /* (OpenSWOS's since 2026-11-10, off there; the scoreboard
-                                                 *  mod is its since 2026-12-04) */
+#define PROJECT_DEFAULT_MODS    ""              /* (display2020 until 2026-12-08: static now, above) */
 
 /* OFF MODS: canonical mods this game turns OFF by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them on ([mods] enabled). Slugs, separated by commas
@@ -193,14 +193,16 @@
  * challenge packs that are not SWOS 2020's). */
 /* SWOS United: SWOS 2020's challenges alone, as its SELECT CATEGORY had them (Playaveli, 2026-11-12):
  * OpenSWOS's CLASSICS and petarku's COLLECTION are there for a player who turns them on. */
-#define PROJECT_OFF_MODS        "challenge-classics, challenge-collection"
+/* (2026-12-08, for 0.9: the network quality strip and the flags are there to turn on, not on.) */
+#define PROJECT_OFF_MODS        "challenge-classics, challenge-collection, netstats, flags"
 
 /* HIDDEN MODS: canonical mods this game leaves out altogether -- never listed on the MODS screen
  * and never turned on, even by an older SWOS.ini's [mods] enabled. Slugs, separated by commas or
  * spaces. OpenSWOS: none. */
 /* SWOS United: the challenge packs that are not SWOS 2020's -- its CHALLENGES alone (Playaveli,
  * 2026-12-02). A hidden mod is not in a drop either (scripts/stage_runtime.sh, 2026-12-08). */
-#define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection"
+/* (2026-12-08, for 0.9: autoplay, hair and the retro palettes are not in the game either.) */
+#define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection, autoplay, hair, paletteq"
 
 /* The menu shading mod's (dosmenus) look at start-up: 0 the PC's shading, 1 the Amiga's flat
  * menus (F5 switches it while the game runs). Both OpenSWOS and SWOS United: 1 (the owner, 2026-11-09). */
