@@ -96,7 +96,7 @@ const char *Build_Product(void)
 
 const char *Build_ProductText(void)
 {
-    return "V" PROJECT_VERSION;
+    return "V" PROJECT_VERSION_UPPER;      /* (the menus' text: capitals) */
 }
 
 const char *Build_Version(void)

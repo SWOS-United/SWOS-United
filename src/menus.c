@@ -6356,7 +6356,7 @@ void ExitOptions(void)
          * above it -- 14 stayed here until 2026-12-07 and un-hid GAMEPLAY's value, which was not
          * hidden: the egg showed nothing. */
         enum { kVersionEntry = 20 };
-        static char version[] = PROJECT_NAME_UPPER " V" PROJECT_VERSION;
+        static char version[] = PROJECT_NAME_UPPER " V" PROJECT_VERSION_UPPER;
         _showPrereleaseCounter++;
         if (_showPrereleaseCounter == 15) {
             _menuEntries[kVersionEntry].fg = (uintptr_t)version;
