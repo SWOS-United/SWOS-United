@@ -623,10 +623,26 @@ LDFLAGS += -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
            --pre-js wasm/pre.js --shell-file $(WASM_SHELL) \
            $(foreach d,$(WASM_DATA_DIRS),$(foreach r,bin $(SWOS_ASSETS),\
                $(if $(wildcard $(r)/$(d)),--preload-file $(r)/$(d)@/$(d)))) \
-           --exclude-file '*data_json/worlds*'
-# (Never a world's data: World 2026-27's is its authors' and never goes out with OpenSWOS --
-# a player installs its package with OpenSWOS Setup. A developer's bin/ has it, gitignored, and
-# until 2026-11-01 this took its teams and competitions into SWOS.data: caught before a deploy.)
+           $(foreach r,bin $(SWOS_ASSETS),--exclude-file '$(r)/data_json/worlds*') \
+           --exclude-file '*data_json/worldgen*' \
+           $(if $(WORLD_MOD_DIR),--preload-file $(WORLD_MOD_DIR)@/mods/world2627 \
+               --exclude-file '$(WORLD_MOD_DIR)/amiga*')
+# (Never a developer's world data from bin/ or the assets folder: World 2026-27's squads are its
+# authors' -- a developer's bin/ has them, gitignored, and until 2026-11-01 this took its teams
+# and competitions into SWOS.data, caught before a deploy. Nor the world-building tools' data:
+# bin/data_json/worldgen*, ~215 MB of caches, went into SWOS.data until 2026-12-08, caught before
+# a deploy. SWOS United's browser game carries the world as the installer does (Playa,
+# 2026-12-08: mods/world2627, on by default -- PROJECT_DEFAULT_MODS): WORLD_MOD_DIR, an installed
+# world's mod folder, its data the build's (checked below), without its Amiga part.)
+ifneq ($(WORLD_MOD_DIR),)
+WORLD_FP_HAVE := $(shell tr -d '\r' < '$(WORLD_MOD_DIR)/data_json/worlds/2627/WORLD.ini' 2>/dev/null | \
+                   sed -n 's/^ *fingerprint *= *\([0-9a-f]*\).*/\1/p' | head -1)
+WORLD_FP_WANT := $(shell sed -n '/WorldData2627_DataFingerprint/,/default:/s/.*return "\([0-9a-f][0-9a-f]*\)";.*/\1/p' \
+                   src/world_data.c | head -1)
+ifneq ($(WORLD_FP_HAVE),$(WORLD_FP_WANT))
+$(error WORLD_MOD_DIR: its data is '$(WORLD_FP_HAVE)', this build's is '$(WORLD_FP_WANT)' (src/world_data.c))
+endif
+endif
 # Re-link when the pre-js or shell HTML changes (both embedded at link time).
 WASM_LINK_DEPS := wasm/pre.js $(WASM_SHELL)
 # The --preload-file dirs are baked into SWOS.data AT LINK TIME, but nothing above
@@ -640,6 +656,9 @@ WASM_PRELOAD_FILES := $(wildcard $(foreach r,bin $(SWOS_ASSETS),\
                                  $(r)/data_json/*.json $(r)/data_json/*/*.json \
                                  $(r)/data_json/*/*/*.json))
 WASM_LINK_DEPS += $(WASM_PRELOAD_FILES)
+ifneq ($(WORLD_MOD_DIR),)
+WASM_LINK_DEPS += $(shell find '$(WORLD_MOD_DIR)/data_json' '$(WORLD_MOD_DIR)/mod.json' -type f 2>/dev/null)
+endif
 endif
 
 LDLIBS  := $(SDL2_LIBS) -lm
