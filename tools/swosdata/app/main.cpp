@@ -2168,17 +2168,26 @@ struct App {
   // (by its size and time): ModsScan did it for every zip there each time it ran -- several times
   // at the start, for the WORLD row --, and a Downloads folder with thousands of zips held the
   // window up for minutes before it was shown (Redhair, 2026-11-28: 3335 zips).
+  // The zips not opened yet are opened on a thread of their own, and the screen is made again when
+  // one of them is a mod: opening them here, on the window's thread, kept the window from answering
+  // from the first time the Mods screen was shown until every zip was through (2026-12-08: 3393
+  // zips, "not responding" for minutes on the step before it).
   std::map<std::string, std::pair<std::pair<uint64_t, int64_t>, bool>> modZipLooked;
+  std::thread zipWorker;
+  bool zipLooking = false;
   void ModsFindZips() {
     modZipsFound.clear();
     const std::string dl = !watchDir.empty() ? watchDir : sd::DownloadsDir();
     if (dl.empty()) return;
+    std::vector<std::pair<std::string, std::pair<uint64_t, int64_t>>> todo;
     for (const sd::DirEntry& e : sd::ListDir(dl)) {
       if (e.dir || !EndsWith(Lower(e.path), ".zip")) continue;
       const std::pair<uint64_t, int64_t> stamp{e.size, e.mtime};
       auto at = modZipLooked.find(e.path);
-      if (at == modZipLooked.end() || at->second.first != stamp)
-        at = modZipLooked.insert_or_assign(e.path, std::make_pair(stamp, !ModZip(e.path).empty())).first;
+      if (at == modZipLooked.end() || at->second.first != stamp) {
+        todo.push_back({e.path, stamp});
+        continue;
+      }
       if (!at->second.second) continue;
       const std::string stem = Lower(e.path.substr(e.path.find_last_of("/\\") + 1));
       bool have = false;
@@ -2186,6 +2195,25 @@ struct App {
         if (stem == Lower(m.slug) + ".zip") have = true;
       if (!have) modZipsFound.push_back(e.path);
     }
+    if (todo.empty() || zipLooking) return;
+    zipLooking = true;
+    if (zipWorker.joinable()) zipWorker.join();   // (an earlier look's, long finished)
+    zipWorker = std::thread([this, todo] {
+      auto out = std::make_shared<std::vector<std::pair<std::string, std::pair<std::pair<uint64_t, int64_t>, bool>>>>();
+      for (const auto& t : todo) {
+        if (stopLooking.load()) break;
+        out->push_back({t.first, {t.second, !ModZip(t.first).empty()}});
+      }
+      slint::invoke_from_event_loop([this, out] {
+        bool mods = false;
+        for (const auto& l : *out) {
+          modZipLooked.insert_or_assign(l.first, l.second);
+          mods = mods || l.second.second;
+        }
+        zipLooking = false;
+        if (mods) ModsRefresh();
+      });
+    });
   }
 
   void ModsRefresh() {
@@ -3553,6 +3581,7 @@ int main(int argc, char** argv) {
   if (app.worker.joinable()) app.worker.join();
   app.stopLooking = true;   // (the Downloads folder's look: stops after the file it is in)
   if (app.lookWorker.joinable()) app.lookWorker.join();
+  if (app.zipWorker.joinable()) app.zipWorker.join();
   sd::PhoneServerStop();
   return app.exitCode;
 }
