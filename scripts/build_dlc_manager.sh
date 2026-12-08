@@ -159,7 +159,9 @@ build_windows() {
 check_windows() {
     [ -f "$WIN_EXE" ] || { say "check-windows: no $WIN_EXE"; return 2; }
     local sys todo="$WIN_EXE" seen=" " bad="" f d
-    sys=" $(ls /mnt/c/Windows/System32 2>/dev/null | tr 'A-Z' 'a-z' | tr '\n' ' ') "
+    local s32=/mnt/c/Windows/System32
+    [ -d "$s32" ] || s32=/cygdrive/c/Windows/System32      # (run inside Cygwin)
+    sys=" $(ls "$s32" 2>/dev/null | tr 'A-Z' 'a-z' | tr '\n' ' ') "
     while [ -n "$todo" ]; do
         set -- $todo; f="$1"; shift; todo="$*"
         for d in $(objdump -p "$f" 2>/dev/null | sed -n 's/^\s*DLL Name: //p'); do

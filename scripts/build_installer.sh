@@ -222,8 +222,14 @@ fi
 # The classic seasons, for CLASSIC CAREER's SEASON START (scripts/make_seasons_package.py ->
 # dist/SWOS-United-Seasons.zip): seasons/<slug>/ beside the game (include/mods.h MODS_SEASONS_DIR).
 # Not git-tracked -- their teams are their authors' -- so staged from the package, as the port is.
+# SEASONS_DIR: the same folder already unpacked (seasons/<slug>/ in it), for a machine without the
+# package or without unzip -- an installed game's seasons folder is one.
 rm -rf "$STAGE_DIR/seasons"
-if [ -f dist/SWOS-United-Seasons.zip ]; then
+if [ -n "${SEASONS_DIR:-}" ]; then
+    [ -d "$SEASONS_DIR" ] || die "SEASONS_DIR: no folder $SEASONS_DIR"
+    cp -r "$SEASONS_DIR" "$STAGE_DIR/seasons" || die "cannot stage $SEASONS_DIR"
+    echo "-- seasons: $(find "$STAGE_DIR/seasons" -mindepth 1 -maxdepth 1 -type d | wc -l) ($SEASONS_DIR)"
+elif [ -f dist/SWOS-United-Seasons.zip ]; then
     unzip -q dist/SWOS-United-Seasons.zip "seasons/*" -d "$STAGE_DIR" || die "cannot stage dist/SWOS-United-Seasons.zip"
     echo "-- seasons: $(find "$STAGE_DIR/seasons" -mindepth 1 -maxdepth 1 -type d | wc -l) (dist/SWOS-United-Seasons.zip)"
 else
@@ -270,11 +276,14 @@ echo "-- staged $(du -sh "$STAGE_DIR" 2>/dev/null | cut -f1) in $STAGE_DIR"
 # ISCC.exe is a Windows program; from WSL it is reached through interop, which
 # means every path handed to it must be a WINDOWS path (wslpath -w). Inside
 # Cygwin/MSYS it is just an exe on a normal path.
+# Any drive (an Inno Setup on D: was not found until 2026-12-08), as WSL (/mnt/c), Cygwin
+# (/cygdrive/c) and MSYS (/c) name it.
 if [ -z "$ISCC" ]; then
-    for pf in "/mnt/c/Program Files" "/mnt/c/Program Files (x86)" \
-              "/c/Program Files" "/c/Program Files (x86)"; do
-        for v in 6 7; do   # newest last so 7 wins
-            [ -x "$pf/Inno Setup $v/ISCC.exe" ] && ISCC="$pf/Inno Setup $v/ISCC.exe"
+    for drv in /mnt/[a-z] /cygdrive/[a-z] /[a-z]; do
+        for pf in "$drv/Program Files" "$drv/Program Files (x86)"; do
+            for v in 6 7; do   # newest last so 7 wins
+                [ -x "$pf/Inno Setup $v/ISCC.exe" ] && ISCC="$pf/Inno Setup $v/ISCC.exe"
+            done
         done
     done
 fi

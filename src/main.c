@@ -173,7 +173,7 @@ static void print_usage(const char *argv0)
         "                            whole output pixels, so it never blurs. Turn it off\n"
         "                            to compare.\n"
         "  --scaling=<sharp|smooth>  How the frame is scaled to the window (default\n"
-        "                            smooth). A fullscreen scale is rarely a whole\n"
+        "                            sharp). A fullscreen scale is rarely a whole\n"
         "                            number (1080/272 = 3.97), so a plain nearest copy\n"
         "                            gives one source pixel 4 output pixels and its\n"
         "                            neighbour 3 — uneven text and shirt numbers.\n"

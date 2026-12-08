@@ -53,7 +53,7 @@ values and comments are never rewritten or reordered.
 renderer=accel        ; accel (the GPU presenter, else SDL's) | sdl | software
 vsync=off             ; on | off — accel renderer only
 subpixel_scroll=on    ; on | off — smooth sub-pixel scrolling (see below)
-scaling=smooth        ; sharp | smooth — how the frame is scaled (see below)
+scaling=sharp         ; sharp | smooth — how the frame is scaled (see below)
 crt_mask=off          ; off | aperture | slot | scanlines — synthetic CRT
                       ; shadow mask over the finished frame (see below)
 crt_mask_strength=45  ; 0-100 — how dark the grille's off-phase gets
@@ -181,7 +181,7 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           inactive at 1x window scale, where there is no
                           sub-pixel resolution to use. Turn off to compare.
 --scaling=<sharp|smooth>  How the frame is scaled to the window. Default:
-                          smooth. A fullscreen scale is rarely a whole number
+                          sharp. A fullscreen scale is rarely a whole number
                           (1080/272 = 3.97), so a plain nearest copy gives one
                           source pixel 4 output pixels and its neighbour 3 —
                           uneven text, clock digits and shirt numbers. 'smooth'
@@ -269,14 +269,15 @@ simulation, so it is safe to leave on for replays and recordings.
 272 rows, and a monitor is almost never a whole multiple of that — 1080/272 =
 3.97 — so scaling the frame with a plain nearest copy hands one source pixel 4
 output pixels and its neighbour 3. Nothing moves, but text, clock digits and
-shirt numbers look subtly wrong. `scaling=smooth` (the default) fixes it without
+shirt numbers look subtly wrong. `scaling=smooth` fixes it without
 black bars or cropped rows: the frame is first blown up by a *whole* number with
 nearest — exact NxN blocks, no error — and only the leftover fraction (3.97/4 =
 0.99) is resampled. Both passes run on the GPU off the same single upload, so
 the cost is one extra blit; measured at 3440x1440 it is 0.33 ms of a 20 ms
 frame, and it drops the edge-placement error from 0.42 to 0.10 output pixels.
-`SWOS.log` reports the factor it chose. `--scaling=sharp` restores the old
-single copy to compare.
+`SWOS.log` reports the factor it chose. `scaling=sharp`, the default since 2026-12-08, is the
+single nearest copy: hard pixels, exact in a window that is a whole number of times the game's
+picture. The setup writes `smooth` with a full screen and `sharp` with a window.
 
 ### The launcher's options (launcher options, agent A)
 
