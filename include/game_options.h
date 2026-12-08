@@ -88,8 +88,11 @@ static const GameOption kGameOptions[] = {
       GAME_OPTION_ALL, GAME_OPTION_NEEDS_WORLD, "9697", kGoWorld, GAME_OPTION_COUNT(kGoWorld) },
     { "gameplay", "style",          "Gameplay",    "How a match plays: the Amiga's 50 fps, the PC's 70, or SWOS 2020's Xbox mode",
       GAME_OPTION_ALL, 0, "amiga", kGoGameplay, GAME_OPTION_COUNT(kGoGameplay) },
+    /* (not asked since 2026-12-08 -- where 0, so no target shows the row: every new installation
+     *  starts with PC/AGA, the game's default; MATCH APPEARANCE has the choice. The row stays for
+     *  the self-test and for a day it is asked again.) */
     { "graphics", "style",          "Match graphics", "The pitch and the players: the Amiga 500's, the PC's and the A1200's, or SWOS 2020's",
-      GAME_OPTION_ALL, 0, "amiga", kGoGraphics, GAME_OPTION_COUNT(kGoGraphics) },
+      0, 0, "amiga", kGoGraphics, GAME_OPTION_COUNT(kGoGraphics) },
     { "graphics", "sprites",        "Players",     "The players' look",
       GAME_OPTION_ALL, 0, "amiga", kGoSprites, GAME_OPTION_COUNT(kGoSprites) },
     { "audio",    "style",          "Sound",       "The sounds of a match: Auto: the PC's for PC DOS and XBLA gameplay, or always the Amiga's or the PC game's",

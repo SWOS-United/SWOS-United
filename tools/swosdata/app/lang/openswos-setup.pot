@@ -723,7 +723,7 @@ msgstr ""
 msgid "No commentary on it."
 msgstr ""
 
-#: app/main.cpp:609 app/main.cpp:1028 app/main.cpp:2631
+#: app/main.cpp:609 app/main.cpp:1028 app/main.cpp:2638
 msgid "SWOS 2020"
 msgstr ""
 
@@ -839,11 +839,11 @@ msgstr ""
 msgid "Ready to make the package."
 msgstr ""
 
-#: app/main.cpp:957 app/main.cpp:3099
+#: app/main.cpp:957 app/main.cpp:3106
 msgid "Searching... {0} folders: {1}"
 msgstr ""
 
-#: app/main.cpp:969 app/main.cpp:2738
+#: app/main.cpp:969 app/main.cpp:2745
 msgid "Searching {0} ..."
 msgstr ""
 
@@ -851,7 +851,7 @@ msgstr ""
 msgid "No drives to look in."
 msgstr ""
 
-#: app/main.cpp:992 app/main.cpp:3142
+#: app/main.cpp:992 app/main.cpp:3149
 msgid "Searching your drives ..."
 msgstr ""
 
@@ -895,7 +895,7 @@ msgstr ""
 msgid "The game needs the PC game or the Amiga version: Search a folder where yours is."
 msgstr ""
 
-#: app/main.cpp:1050 app/main.cpp:2537 app/main.cpp:2764 app/main.cpp:2777
+#: app/main.cpp:1050 app/main.cpp:2544 app/main.cpp:2771 app/main.cpp:2784
 msgid "Found {0} in {1}."
 msgstr ""
 
@@ -943,263 +943,263 @@ msgstr ""
 msgid "handheld"
 msgstr ""
 
-#: app/main.cpp:1620
+#: app/main.cpp:1627
 msgid "Could not write {0}."
 msgstr ""
 
-#: app/main.cpp:1749
+#: app/main.cpp:1756
 msgid "No handheld card found. Put its SD card in this computer, or choose its ports folder."
 msgstr ""
 
-#: app/main.cpp:1752
+#: app/main.cpp:1759
 msgid "{0} for PortMaster is not on this card, and this setup has no copy of it: download swos.zip ({0} for PortMaster) and drop it on this window."
 msgstr ""
 
-#: app/main.cpp:1756
+#: app/main.cpp:1763
 msgid "Ready to copy the game's data to the card."
 msgstr ""
 
-#: app/main.cpp:1757
+#: app/main.cpp:1764
 msgid "Ready: the game on the card is updated from {0}, and its data copied."
 msgstr ""
 
-#: app/main.cpp:1758
+#: app/main.cpp:1765
 msgid "Ready: {0} is installed on the card from {1}, with the game's data."
 msgstr ""
 
-#: app/main.cpp:1771
+#: app/main.cpp:1778
 msgid "No ports folder in {0}: choose the card itself, or its ports folder."
 msgstr ""
 
-#: app/main.cpp:1789
+#: app/main.cpp:1796
 msgid "Copying to the card..."
 msgstr ""
 
-#: app/main.cpp:1804 app/main.cpp:2218
+#: app/main.cpp:1811 app/main.cpp:2225
 msgid "could not unpack {0}"
 msgstr ""
 
-#: app/main.cpp:1805
+#: app/main.cpp:1812
 msgid "could not copy the port: {0}"
 msgstr ""
 
-#: app/main.cpp:1811
+#: app/main.cpp:1818
 msgid "could not write {0} on the card"
 msgstr ""
 
-#: app/main.cpp:1816
+#: app/main.cpp:1823
 msgid "{0} for PortMaster is not on the card"
 msgstr ""
 
-#: app/main.cpp:1834
+#: app/main.cpp:1841
 msgid "could not put the game's data in place on the card"
 msgstr ""
 
-#: app/main.cpp:1854
+#: app/main.cpp:1861
 msgid "could not copy the mods: {0}"
 msgstr ""
 
-#: app/main.cpp:1860
+#: app/main.cpp:1867
 msgid "could not write the game's settings on the card"
 msgstr ""
 
-#: app/main.cpp:1868
+#: app/main.cpp:1875
 msgid "Copied. Eject the card safely, put it back in the handheld, and start Sensible World of Soccer from Ports (refresh the games list if it is not there)."
 msgstr ""
 
-#: app/main.cpp:1873
+#: app/main.cpp:1880
 msgid "The copy did not work: {0}."
 msgstr ""
 
-#: app/main.cpp:1900
+#: app/main.cpp:1907
 msgid "cosmetic"
 msgstr ""
 
-#: app/main.cpp:1900
+#: app/main.cpp:1907
 msgid "gameplay"
 msgstr ""
 
-#: app/main.cpp:1900
+#: app/main.cpp:1907
 msgid "career"
 msgstr ""
 
-#: app/main.cpp:1900
+#: app/main.cpp:1907
 msgid "data"
 msgstr ""
 
-#: app/main.cpp:1901
+#: app/main.cpp:1908
 msgid "modes"
 msgstr ""
 
-#: app/main.cpp:1976
+#: app/main.cpp:1983
 msgid "data {0}"
 msgstr ""
 
-#: app/main.cpp:1996
+#: app/main.cpp:2003
 msgid "To install: {0}."
 msgstr ""
 
-#: app/main.cpp:1997
+#: app/main.cpp:2004
 msgid "Installed: {0}."
 msgstr ""
 
-#: app/main.cpp:2055
+#: app/main.cpp:2062
 msgid "no mod.json in its folder"
 msgstr ""
 
-#: app/main.cpp:2072
+#: app/main.cpp:2079
 msgid "its mod.json has no uuid"
 msgstr ""
 
-#: app/main.cpp:2073
+#: app/main.cpp:2080
 msgid "not made for this game (no \"sdl\" or \"amiga\" in its targets)"
 msgstr ""
 
-#: app/main.cpp:2152 app/main.cpp:2229
+#: app/main.cpp:2159 app/main.cpp:2236
 msgid "its uuid is the game's own mod's"
 msgstr ""
 
-#: app/main.cpp:2190
+#: app/main.cpp:2197
 msgid "{0}, {1}{2}"
 msgstr ""
 
-#: app/main.cpp:2190
+#: app/main.cpp:2197
 msgid "part of the game"
 msgstr ""
 
-#: app/main.cpp:2190
+#: app/main.cpp:2197
 msgid "downloaded"
 msgstr ""
 
-#: app/main.cpp:2191
+#: app/main.cpp:2198
 msgid ", also on the Amiga"
 msgstr ""
 
-#: app/main.cpp:2191
+#: app/main.cpp:2198
 msgid ", Amiga only"
 msgstr ""
 
-#: app/main.cpp:2215
+#: app/main.cpp:2222
 msgid "{0} is not a mod (no mod.json in it)"
 msgstr ""
 
-#: app/main.cpp:2238
+#: app/main.cpp:2245
 msgid "could not install it: {0}"
 msgstr ""
 
-#: app/main.cpp:2249
+#: app/main.cpp:2256
 msgid "Installed {0}: it is on from the next time the game starts."
 msgstr ""
 
-#: app/main.cpp:2250
+#: app/main.cpp:2257
 msgid "Not installed: {0}."
 msgstr ""
 
-#: app/main.cpp:2272
+#: app/main.cpp:2279
 msgid "{0} is on from the next time the game starts."
 msgstr ""
 
-#: app/main.cpp:2273
+#: app/main.cpp:2280
 msgid "{0} is off from the next time the game starts."
 msgstr ""
 
-#: app/main.cpp:2284
+#: app/main.cpp:2291
 msgid "Removed {0}."
 msgstr ""
 
-#: app/main.cpp:2496
+#: app/main.cpp:2503
 msgid "Copied to the phone ({0} files). {1} on it is ready to play."
 msgstr ""
 
-#: app/main.cpp:2500
+#: app/main.cpp:2507
 msgid "Copying to the phone: {0}% ({1} of {2} files)"
 msgstr ""
 
-#: app/main.cpp:2503
+#: app/main.cpp:2510
 msgid "The phone found this computer ({0}). Tap Open in {1} on it."
 msgstr ""
 
-#: app/main.cpp:2505
+#: app/main.cpp:2512
 msgid "Waiting for the phone..."
 msgstr ""
 
-#: app/main.cpp:2526
+#: app/main.cpp:2533
 msgid "Found {0} for PortMaster in {1}."
 msgstr ""
 
-#: app/main.cpp:2532 app/main.cpp:2833
+#: app/main.cpp:2539 app/main.cpp:2840
 msgid "Found the Amiga program in {0}."
 msgstr ""
 
-#: app/main.cpp:2544
+#: app/main.cpp:2551
 msgid "{0} is not one of the game's files."
 msgstr ""
 
-#: app/main.cpp:2610 app/main.cpp:2819 lib/swosdata.c:72 lib/swosdata.c:76
+#: app/main.cpp:2617 app/main.cpp:2826 lib/swosdata.c:72 lib/swosdata.c:76
 msgid "the PC game"
 msgstr ""
 
-#: app/main.cpp:2617
+#: app/main.cpp:2624
 msgid "the PC game (its two floppies)"
 msgstr ""
 
-#: app/main.cpp:2620
+#: app/main.cpp:2627
 msgid "the PC game's floppies, which cannot be used: {0}"
 msgstr ""
 
-#: app/main.cpp:2621
+#: app/main.cpp:2628
 msgid "disk 1 of the PC game's floppies (add disk 2)"
 msgstr ""
 
-#: app/main.cpp:2622
+#: app/main.cpp:2629
 msgid "disk 2 of the PC game's floppies (add disk 1)"
 msgstr ""
 
-#: app/main.cpp:2628 app/main.cpp:2819
+#: app/main.cpp:2635 app/main.cpp:2826
 msgid "the PC game's CD"
 msgstr ""
 
-#: app/main.cpp:2630
+#: app/main.cpp:2637
 msgid "the Jaguar cartridge"
 msgstr ""
 
-#: app/main.cpp:2632
+#: app/main.cpp:2639
 msgid "a world's package"
 msgstr ""
 
-#: app/main.cpp:2653
+#: app/main.cpp:2660
 msgid "a copy of the Amiga version that cannot be used ({0})"
 msgstr ""
 
-#: app/main.cpp:2656
+#: app/main.cpp:2663
 msgid "the Amiga version"
 msgstr ""
 
-#: app/main.cpp:2880
+#: app/main.cpp:2887
 msgid "What you download is not looked for (no Downloads folder): search the folder you saved it in."
 msgstr ""
 
-#: app/main.cpp:2881
+#: app/main.cpp:2888
 msgid "Watching {0}: what you download from the links above is found by itself."
 msgstr ""
 
-#: app/main.cpp:2925
+#: app/main.cpp:2932
 msgid "Your copy of Sensible World of Soccer was not found, on your drives either: point to it here, then click Install."
 msgstr ""
 
-#: app/main.cpp:2928
+#: app/main.cpp:2935
 msgid "The search of your drives was stopped before it found your copy of Sensible World of Soccer: point to it here, then click Install."
 msgstr ""
 
-#: app/main.cpp:2930
+#: app/main.cpp:2937
 msgid "Making the game's data failed ({0}). Check your copy of the game here, then click Install."
 msgstr ""
 
-#: app/main.cpp:3434
+#: app/main.cpp:3441
 msgid "The game's own files (setup/glyphs.txt) were not found beside this program. Start it with --res DIR, or install the game first."
 msgstr ""
 
-#: app/main.cpp:3439
+#: app/main.cpp:3446
 msgid "This build has no folder picker (built without dbus); start it with --scan DIR."
 msgstr ""
 
@@ -1251,91 +1251,91 @@ msgstr ""
 msgid "the World 2026-27 package"
 msgstr ""
 
-#: include/game_options.h:85
+#: include/game_options.h:87
 msgid "World"
 msgstr ""
 
-#: include/game_options.h:85
+#: include/game_options.h:87
 msgid "The football the game plays: 96/97, or today's"
 msgstr ""
 
-#: include/game_options.h:87
+#: include/game_options.h:89
 msgid "Gameplay"
 msgstr ""
 
-#: include/game_options.h:87
+#: include/game_options.h:89
 msgid "How a match plays: the Amiga's 50 fps, the PC's 70, or SWOS 2020's Xbox mode"
 msgstr ""
 
-#: include/game_options.h:89
+#: include/game_options.h:94
 msgid "Match graphics"
 msgstr ""
 
-#: include/game_options.h:89
+#: include/game_options.h:94
 msgid "The pitch and the players: the Amiga 500's, the PC's and the A1200's, or SWOS 2020's"
 msgstr ""
 
-#: include/game_options.h:91
+#: include/game_options.h:96
 msgid "Players"
 msgstr ""
 
-#: include/game_options.h:91
+#: include/game_options.h:96
 msgid "The players' look"
 msgstr ""
 
-#: include/game_options.h:93
+#: include/game_options.h:98
 msgid "Sound"
 msgstr ""
 
-#: include/game_options.h:93
+#: include/game_options.h:98
 msgid "The sounds of a match: Auto: the PC's for PC DOS and XBLA gameplay, or always the Amiga's or the PC game's"
 msgstr ""
 
-#: include/game_options.h:95
+#: include/game_options.h:100
 msgid "Music"
 msgstr ""
 
-#: include/game_options.h:95
+#: include/game_options.h:100
 msgid "The Amiga's music, or the PC game's"
 msgstr ""
 
-#: include/game_options.h:99
+#: include/game_options.h:104
 msgid "Menus"
 msgstr ""
 
-#: include/game_options.h:99
+#: include/game_options.h:104
 msgid "The menus' buttons: plain as the Amiga's, or shaded as the PC game's"
 msgstr ""
 
-#: include/game_options.h:101
+#: include/game_options.h:106
 msgid "Screen"
 msgstr ""
 
-#: include/game_options.h:101
+#: include/game_options.h:106
 msgid "Full screen, or in a window"
 msgstr ""
 
-#: include/game_options.h:103
+#: include/game_options.h:108
 msgid "Shape"
 msgstr ""
 
-#: include/game_options.h:103
+#: include/game_options.h:108
 msgid "Widescreen shows more of the pitch; 4:3 draws it as the original did"
 msgstr ""
 
-#: include/game_options.h:105
+#: include/game_options.h:110
 msgid "On-screen controls"
 msgstr ""
 
-#: include/game_options.h:105
+#: include/game_options.h:110
 msgid "The stick and buttons drawn on a phone's screen: Never, for a handheld with its own"
 msgstr ""
 
-#: include/game_options.h:107
+#: include/game_options.h:112
 msgid "Language"
 msgstr ""
 
-#: include/game_options.h:107
+#: include/game_options.h:112
 msgid "The game's menus"
 msgstr ""
 
@@ -1371,7 +1371,7 @@ msgstr ""
 msgid "Atari Jaguar"
 msgstr ""
 
-#: include/game_options.h:69 include/game_options.h:76
+#: include/game_options.h:69 include/game_options.h:78
 msgid "Auto"
 msgstr ""
 
@@ -1379,50 +1379,50 @@ msgstr ""
 msgid "PC"
 msgstr ""
 
-#: include/game_options.h:74
+#: include/game_options.h:76
 msgid "In a window"
 msgstr ""
 
-#: include/game_options.h:74
+#: include/game_options.h:76
 msgid "Full screen"
 msgstr ""
 
-#: include/game_options.h:75
+#: include/game_options.h:77
 msgid "Widescreen"
 msgstr ""
 
-#: include/game_options.h:75
+#: include/game_options.h:77
 msgid "4:3, as the original"
 msgstr ""
 
-#: include/game_options.h:76
+#: include/game_options.h:78
 msgid "Always"
 msgstr ""
 
-#: include/game_options.h:76
+#: include/game_options.h:78
 msgid "Never"
 msgstr ""
 
-#: include/game_options.h:77
+#: include/game_options.h:79
 msgid "English"
 msgstr ""
 
-#: include/game_options.h:77
+#: include/game_options.h:79
 msgid "Deutsch"
 msgstr ""
 
-#: include/game_options.h:77
+#: include/game_options.h:79
 msgid "Français"
 msgstr ""
 
-#: include/game_options.h:78
+#: include/game_options.h:80
 msgid "Español"
 msgstr ""
 
-#: include/game_options.h:78
+#: include/game_options.h:80
 msgid "Italiano"
 msgstr ""
 
-#: include/game_options.h:78
+#: include/game_options.h:80
 msgid "Nederlands"
 msgstr ""
