@@ -783,7 +783,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         opts->title_music == DOSMUSIC_TITLE_CD ? "cd" : opts->title_music == DOSMUSIC_TITLE_OFF ? "off" : "united" };
     SETTING(n) = (IniEntry){ "audio",  "commentary",
         "; commentary: auto | true | false. The PC game's commentary. auto (the\n"
-        "; default): with style = pc only. true: always, over the Amiga's sounds too.\n",
+        "; default): with style = pc only, and not in an XBLA match (the XBLA game\n"
+        "; has none). true: always, over the Amiga's sounds too.\n",
         opts->commentary == 2 ? "auto" : opts->commentary ? "true" : "false" };
     snprintf(vbuf[7], 24, "%d", opts->stick_deadzone);
     SETTING(n) = (IniEntry){ "input", "stick_deadzone",

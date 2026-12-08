@@ -59,7 +59,7 @@ enum { FX_CROWD, FX_BOUNCE, FX_HOMEGOAL, FX_KICK, FX_WHISTLE, FX_MISSGOAL, FX_EN
        FX_CHANT4L, FX_CHANT10L, FX_CHANT8L };
 
 static int32_t s_style;                 /* the setting: DOS_SOUND_AMIGA, _PC or _AUTO */
-static int32_t s_commentary = 2;        /* 0 off, 1 on, 2 with the PC's sound only */
+static int32_t s_commentary = 2;        /* 0 off, 1 on, 2 with the PC's sound only (never XBLA's) */
 static int32_t s_live;                  /* a match is on with something of the PC's to play */
 static int32_t s_full;                  /* ... its effects, crowd and chants: the Amiga's are not started */
 static int32_t s_training;
@@ -573,9 +573,13 @@ static int32_t pc_sound(void)
     return s_style == DOS_SOUND_PC;
 }
 
+/* AUTO: with the PC's sound, as the PC game has it -- but not in an XBLA match: the XBLA
+ * game has no commentary (its sound is the PC's effects and crowd), so AUTO keeps it silent
+ * there. ON speaks in any match. */
 static int32_t commentary_wanted(void)
 {
-    return s_commentary == 1 || (s_commentary == 2 && pc_sound());
+    extern int _gGameplayStyle;
+    return s_commentary == 1 || (s_commentary == 2 && pc_sound() && _gGameplayStyle != 2 /* GAMEPLAY_XBLA */);
 }
 
 static int32_t commentary_on(void)
