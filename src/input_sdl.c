@@ -1004,17 +1004,15 @@ int InputSDL_PadButton(int d, int bench)
 }
 
 /* What a button is called on this device: SDL's name for a mapped pad's, a number for a
- * plain joystick's; the default when b is -1. */
+ * plain joystick's. b -1, the default: the button that is (cfg_button -- A and B, or a plain
+ * joystick's first and second), NONE when the device has no such button. */
 void InputSDL_PadButtonName(int d, int bench, int b, char *out, int cap)
 {
     const char *n;
-    if (b < 0 && InputSDL_DeviceOpen(d) && s_dev_gc[d])
-        b = cfg_button(d, dev_cfg(d), bench);   /* (a mapped pad's default has a name: A, B) */
+    if (b < 0 && InputSDL_DeviceOpen(d))
+        b = cfg_button(d, dev_cfg(d), bench);
     if (b < 0) {
-        if (InputSDL_DeviceOpen(d) && s_dev_gc[d])
-            snprintf(out, (size_t)cap, "%s", "NONE");
-        else
-            snprintf(out, (size_t)cap, "%s", bench ? "NONE" : "ANY");
+        snprintf(out, (size_t)cap, "%s", "NONE");
         return;
     }
     n = InputSDL_DeviceOpen(d) && s_dev_gc[d] ? SDL_GameControllerGetStringForButton((SDL_GameControllerButton)b) : NULL;
