@@ -548,9 +548,12 @@ int swos_io_save(const uint8_t *name, const uint8_t *buf, uint32_t size)
 
 /* ---- Data root + save durability (see swos_io.h) -------------------- */
 
-#if !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD)
+/* (The browser too: its mods are in MEMFS, under mods/ -- WASM_DATA_DIRS -- and until 2026-12-08
+ * it never looked in them, so it showed the original menus, not menus2020's, and played no world.) */
+#if !defined(SWOS_SWITCH_BUILD)
 #include <dirent.h>
 #include <strings.h>
+#include <sys/stat.h>
 
 /* Find `rel` under `root` matching every component without regard to case,
  * writing the real path to out. 0 when it is there. An exact stat first: that
@@ -590,7 +593,7 @@ static int find_nocase(const char *root, const char *rel, char *out, uint32_t ca
 }
 #endif
 
-#if !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_WASM_BUILD)
+#if !defined(SWOS_SWITCH_BUILD)
 /* Every file and folder of an enabled mod, read once: its path in lower case (the key) and as it
  * is on disk, sorted by the key. swos_data_path asked each mod's folder for every file the game
  * read -- a stat and a directory read per mod, some twenty mods, for files no mod has: seconds
@@ -743,9 +746,11 @@ static const char *ocs_remap(const char *rel, char *tmp, uint32_t cap)
 
 const char *swos_data_path(const char *rel, char *buf, uint32_t buf_sz)
 {
-#if !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_WASM_BUILD)
+#if !defined(SWOS_SWITCH_BUILD)
+#ifndef SWOS_WASM_BUILD
     char ocsRel[256];
     rel = ocs_remap(rel, ocsRel, (uint32_t)sizeof ocsRel);
+#endif
     /* The enabled mods first, in their order (include/mods.h): a file a mod has is read
      * from it. Writes go through swos_data_path_base, which never looks there. Each mod's
      * files from its index (mod_index_find), the disk only where it has none. */
