@@ -13,6 +13,8 @@
 #ifndef BUILD_INFO_H
 #define BUILD_INFO_H
 
+#include <stdint.h>
+
 /* "401ff14", or "401ff14-dirty" when tracked source differed from that commit
  * -- meaning the binary is NOT that commit. Lowercase, as git prints it. */
 const char *Build_Id(void);
@@ -25,15 +27,19 @@ const char *Build_Date(void);
  * The ONLY place the platform is decided -- don't detect it again elsewhere. */
 const char *Build_Platform(void);
 
-/* The product's version with its stage: "0.9 beta", a release "0.9" (include/project_identity.h
- * PROJECT_VERSION, PROJECT_VERSION_STAGE). */
+/* A version in numbers ("0.9.1", include/project_identity.h PROJECT_VERSION; an update list's) as
+ * the player reads it: "0.9B" -- the third part a letter, none for 0. */
+void Build_ShownVersion(const char *numbers, char *out, uint32_t cap);
+
+/* The product's version as shown, with its stage: "0.9B beta", a release "0.9B"
+ * (PROJECT_VERSION, PROJECT_VERSION_STAGE). */
 const char *Build_Product(void);
 
-/* The version alone for the menus' fonts: "V0.9", without the stage -- under the main menu's logo
+/* The version alone for the menus' fonts: "V0.9B", without the stage -- under the main menu's logo
  * (a menu file's text "$VERSION", menu_load_json.c). */
 const char *Build_ProductText(void);
 
-/* One line for a human: "SWOS United 0.9 beta 401ff14 (2026-09-15, linux x86-64)".
+/* One line for a human: "SWOS United 0.9B beta 401ff14 (2026-09-15, linux x86-64, version 0.9.1)".
  * SWOS.log and --version. */
 const char *Build_Version(void);
 

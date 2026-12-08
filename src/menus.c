@@ -29,6 +29,7 @@
  * m68k build has no idea about — and there is no SWOS.ini on the Amiga. */
 #include "swos_settings.h"
 #include <string.h>
+#include "build_info.h"         /* Build_ProductText: the version line */
 #endif
 #include "translations.h"
 #include "comp_identity.h"
@@ -6356,7 +6357,9 @@ void ExitOptions(void)
          * above it -- 14 stayed here until 2026-12-07 and un-hid GAMEPLAY's value, which was not
          * hidden: the egg showed nothing. */
         enum { kVersionEntry = 20 };
-        static char version[] = PROJECT_NAME_UPPER " V" PROJECT_VERSION_UPPER;
+        static char version[48];
+        if (!version[0])
+            snprintf(version, sizeof version, PROJECT_NAME_UPPER " %s", Build_ProductText());
         _showPrereleaseCounter++;
         if (_showPrereleaseCounter == 15) {
             _menuEntries[kVersionEntry].fg = (uintptr_t)version;

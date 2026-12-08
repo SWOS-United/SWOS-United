@@ -52,6 +52,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "build_info.h"         /* Build_ShownVersion */
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -96,6 +97,14 @@ typedef struct {
 static char    s_dir[1024];     /* the game's folder */
 static UList   s_have;          /* this copy's list */
 static UList   s_next;          /* the newer one (the server's, or the pending one) */
+
+/* The newer one's version as the player reads it ("0.9.1" in the list: "0.9B", build_info.c). */
+static const char *shown_next(void)
+{
+    static char text[32];
+    Build_ShownVersion(s_next.version, text, (uint32_t)sizeof text);
+    return text;
+}
 static int32_t s_on, s_pending, s_asked;
 static SDL_atomic_t s_found;    /* the background check: 1 a newer list is in s_next */
 
@@ -651,15 +660,15 @@ void Update_MenuFrame(void)
     busy = 1;
     if (!can_write()) {
         snprintf(text, sizeof text, "Version %s is available.|This copy cannot update itself: its folder cannot be written. "
-                 "Install the new version with its setup.", s_next.version);
+                 "Install the new version with its setup.", shown_next());
         MenuDialog_Show(PROJECT_NAME_UPPER " UPDATE", text, ok, 1, 0);
         fprintf(stderr, "[update] %s cannot be written: the update is the setup's\n", s_dir);
     } else {
-        snprintf(text, sizeof text, "Version %s is available.%s%s", s_next.version, s_next.notes[0] ? "|" : "", s_next.notes);
+        snprintf(text, sizeof text, "Version %s is available.%s%s", shown_next(), s_next.notes[0] ? "|" : "", s_next.notes);
         if (MenuDialog_Show(PROJECT_NAME_UPPER " UPDATE", text, ask, 2, 0) == 0) {
             int32_t rc;
             memset(&D, 0, sizeof D);
-            snprintf(text, sizeof text, "Version %s from the " PROJECT_NAME " server.", s_next.version);
+            snprintf(text, sizeof text, "Version %s from the " PROJECT_NAME " server.", shown_next());
             rc = MenuDialog_Progress(PROJECT_NAME_UPPER " UPDATE", text, download_step, NULL);
             if (rc == 0 && D.phase == 1)
                 SDL_AtomicSet(&W.cancel, 1);    /* (it ends after the file it is on; what is down is kept) */
@@ -786,7 +795,7 @@ static int32_t finish_step(void *user, int32_t *percent, char *line, uint32_t ca
                 (int)P.placed, (int)P.removed);
         P.phase = 2;
         *percent = 100;
-        snprintf(line, cap, "UPDATED TO VERSION %s", s_next.version);
+        snprintf(line, cap, "UPDATED TO VERSION %s", shown_next());
         return 1;
     }
     return 1;
@@ -801,7 +810,7 @@ int32_t Update_FinishPending(void)
         return 0;
     s_pending = 0;
     memset(&P, 0, sizeof P);
-    snprintf(text, sizeof text, "Version %s is being installed.", s_next.version);
+    snprintf(text, sizeof text, "Version %s is being installed.", shown_next());
     rc = MenuDialog_Progress(PROJECT_NAME_UPPER " UPDATE", text, finish_step, NULL);
     if (rc == 0 && P.phase != 2) {
         /* (CANCEL: what is done is done, the rest at the next start) */

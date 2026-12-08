@@ -89,22 +89,84 @@ const char *Build_Platform(void)
 #define SWOS_BUILD_RULES ""
 #endif
 
+/* A version in numbers as the player reads it: the third part a letter, in capitals (the game's
+ * fonts have no small ones) -- "0.9.0" and "0.9" are "0.9", "0.9.1" is "0.9B", "0.9.2" "0.9C".
+ * Anything else (a third part past Z's 25, more parts, no numbers) is given as it is. */
+void Build_ShownVersion(const char *numbers, char *out, uint32_t cap)
+{
+    const char *p = numbers ? numbers : "", *dot2 = 0;
+    int dots = 0, patch = 0, plain = *p != '\0';
+
+    if (!out || !cap)
+        return;
+    for (; *p; p++) {
+        if (*p == '.') {
+            if (++dots == 2)
+                dot2 = p;
+            if (p[1] < '0' || p[1] > '9')
+                plain = 0;
+        } else if (*p < '0' || *p > '9') {
+            plain = 0;
+        } else if (dots == 2 && patch < 100) {
+            patch = patch * 10 + (*p - '0');
+        }
+    }
+    {
+        /* (by hand: this file is the Amiga's too) */
+        const int turn = plain && dots == 2 && patch <= 25;
+        const char *end = turn ? dot2 : p;
+        uint32_t n = 0;
+        for (p = numbers ? numbers : ""; p < end && n + 1 < cap; p++)
+            out[n++] = *p;
+        if (turn && patch > 0 && n + 1 < cap)
+            out[n++] = (char)('A' + patch);
+        out[n] = '\0';
+    }
+}
+
+static char *put(char *dst, const char *end, const char *src)
+{
+    while (*src && dst < end)
+        *dst++ = *src++;
+    *dst = '\0';
+    return dst;
+}
+
+static const char *shown(void)
+{
+    static char text[24];
+    if (!text[0])
+        Build_ShownVersion(PROJECT_VERSION, text, (uint32_t)sizeof text);
+    return text;
+}
+
 const char *Build_Product(void)
 {
-    return PROJECT_VERSION_STAGE[0] ? PROJECT_VERSION " " PROJECT_VERSION_STAGE : PROJECT_VERSION;
+    static char text[40];
+    if (!text[0]) {
+        char *q = put(text, text + sizeof text - 1, shown());
+        if (PROJECT_VERSION_STAGE[0]) {
+            q = put(q, text + sizeof text - 1, " ");
+            put(q, text + sizeof text - 1, PROJECT_VERSION_STAGE);
+        }
+    }
+    return text;
 }
 
 const char *Build_ProductText(void)
 {
-    return "V" PROJECT_VERSION_UPPER;      /* (the menus' text: capitals) */
+    static char text[28];
+    if (!text[0])
+        put(put(text, text + sizeof text - 1, "V"), text + sizeof text - 1, shown());
+    return text;
 }
 
 const char *Build_Version(void)
 {
     static char line[160];
     if (!line[0])
-        snprintf(line, sizeof line, PROJECT_NAME " %s " SWOS_BUILD_ID " (" SWOS_BUILD_DATE ", " SWOS_PLATFORM SWOS_BUILD_RULES ")",
-                 Build_Product());
+        snprintf(line, sizeof line, PROJECT_NAME " %s " SWOS_BUILD_ID " (" SWOS_BUILD_DATE ", " SWOS_PLATFORM SWOS_BUILD_RULES
+                 ", version " PROJECT_VERSION ")", Build_Product());
     return line;
 }
 
