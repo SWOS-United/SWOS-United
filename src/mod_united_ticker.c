@@ -91,7 +91,9 @@ int32_t UnitedTicker_News(void (*add)(const char *text, const char *link, void *
     int32_t given = 0;
     char *json = (char *)ModApi_LoadFile(SLUG, "news.json", &size);
     if (json) {
-        given = each_item(json, (int)size, add, ctx);
+        /* (a web page kept as news, from before keep_feed refused one: the mod's own instead) */
+        if (!strstr(json, "\"items\": [\n  { \"text\": \"<"))
+            given = each_item(json, (int)size, add, ctx);
         free(json);
     }
     if (!given) {
@@ -149,6 +151,13 @@ static int32_t keep_feed(const char *body, uint32_t length)
     size_t len = 0;
     int32_t items = 0;
     const char *p = body, *end = body + length;
+    /* A web page is no news: a server that answers every address with its front page (status 200)
+     * had its page's lines gliding through the ticker. tips.txt is plain lines. */
+    while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
+        p++;
+    if (p < end && *p == '<')
+        return 0;
+    p = body;
     len += (size_t)snprintf(json, sizeof json,
                             "{\n \"format\": \"openswos-news\",\n \"version\": 1,\n"
                             " \"source\": \"%s\",\n \"items\": [", FEED_URL);
