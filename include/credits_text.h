@@ -40,7 +40,7 @@ static const char *const k_creditsLines[] = {
     CREDITS_GAP,
     "BETA TESTERS: BRUMMIE, CROM1, ELSHEIMY, EMPI, GATIFUN,",
     "INSANE, MLADEN, MOZG, PETARKU, PREDICADOR, REBEL,",
-    "THD79, UMTYTM, YASHALKOK",
+    "RUI COSTA, THD79, UMTYTM, YASHALKOK",
 };
 #else
 static const char *const k_creditsLines[] = {
