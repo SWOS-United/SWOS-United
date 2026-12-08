@@ -212,10 +212,45 @@ static void list_free(UList *l)
 }
 
 /* `json` (kept by the list from here, freed with it) read into *l. 0, or -1 with `why`. */
+/* The array's next object, from *at on (0 at first; the array begins at its '['): its span, 1 --
+ * 0 at the array's end. One walk over the text for the whole list: mjson_next reads the array
+ * from its start at every call, and a list of 3913 files (the classic seasons with it) took six
+ * seconds of every start so (2026-12-08). */
+static int32_t next_object(const char *s, int32_t n, int32_t *at, int32_t *start, int32_t *len)
+{
+    int32_t depth = *at > 0 ? 1 : 0, inStr = 0, b = -1;
+    for (int32_t i = *at; i < n; i++) {
+        const char c = s[i];
+        if (inStr) {
+            if (c == '\\')
+                i++;
+            else if (c == '"')
+                inStr = 0;
+        } else if (c == '"') {
+            inStr = 1;
+        } else if (c == '{' || c == '[') {
+            if (c == '{' && depth == 1)
+                b = i;
+            depth++;
+        } else if (c == '}' || c == ']') {
+            depth--;
+            if (c == '}' && depth == 1 && b >= 0) {
+                *start = b;
+                *len = i - b + 1;
+                *at = i + 1;
+                return 1;
+            }
+            if (depth <= 0)
+                break;
+        }
+    }
+    return 0;
+}
+
 static int32_t list_read(UList *l, char *json, int32_t len, const char **why)
 {
     const char *arr;
-    int arrl = 0, off = 0, ko, kl, vo, vl, vt, n = 0;
+    int32_t arrl = 0, off = 0, vo = 0, vl = 0, n = 0;
     double format = 0;
     memset(l, 0, sizeof *l);
     l->json = json;
@@ -235,7 +270,7 @@ static int32_t list_read(UList *l, char *json, int32_t len, const char **why)
     mjson_get_string(json, len, "$.platform", l->platform, (int)sizeof l->platform);
     mjson_get_string(json, len, "$.notes", l->notes, (int)sizeof l->notes);
     mjson_get_string(json, len, "$.base", l->base, (int)sizeof l->base);
-    while ((off = mjson_next(arr, arrl, off, &ko, &kl, &vo, &vl, &vt)) != 0)
+    while (next_object(arr, arrl, &off, &vo, &vl))
         n++;
     l->files = (UFile *)calloc((size_t)(n ? n : 1), sizeof *l->files);
     if (!l->files) {
@@ -244,12 +279,10 @@ static int32_t list_read(UList *l, char *json, int32_t len, const char **why)
         return -1;
     }
     off = 0;
-    while ((off = mjson_next(arr, arrl, off, &ko, &kl, &vo, &vl, &vt)) != 0 && l->count < n) {
+    while (l->count < n && next_object(arr, arrl, &off, &vo, &vl)) {
         UFile *f = &l->files[l->count];
         double size = -1;
         int b = 0;
-        if (vt != MJSON_TOK_OBJECT)
-            continue;
         mjson_get_string(arr + vo, vl, "$.path", f->path, (int)sizeof f->path);
         mjson_get_string(arr + vo, vl, "$.sha256", f->sha, (int)sizeof f->sha);
         mjson_get_number(arr + vo, vl, "$.size", &size);

@@ -722,7 +722,12 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: auto (what runs best here: the GPU presenter, else SDL's, software without a graphics driver) | gpu | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
-    SETTING(n) = (IniEntry){ "video",  "smooth_motion", "; smooth_motion: true | false. A gameplay style makes 50, 60 or 70 frames a second, the screen shows its own rate: with it the camera and the figures are drawn where they are at each of the screen's refreshes, so the pitch scrolls evenly. The GPU renderer with subpixel_scroll only.", opts->smooth_motion ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "video",  "smooth_motion", /* (lines under 200 characters: the reader's limit, include/ini.h INI_MAX_LINE -- this comment in one
+         *  line of 282 was "parse error at line 38" at every start, 2026-12-08) */
+        "; smooth_motion: true | false. A gameplay style makes 50, 60 or 70 frames a second, the screen shows\n"
+        "; its own rate: with it the camera and the figures are drawn where they are at each of the screen's\n"
+        "; refreshes, so the pitch scrolls evenly. The GPU renderer with subpixel_scroll only (OpenGL and\n"
+        "; Metal: with vsync too).", opts->smooth_motion ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"
         "; square and as big as the next -- a window or screen it does not fill leaves a border.\n"
         "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft", opts->scaling_smooth ? "smooth" : "sharp" };
