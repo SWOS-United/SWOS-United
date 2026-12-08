@@ -600,7 +600,7 @@ static volatile Uint32 s_last_main_render_ms;
 /* Screenshot triggers:
  *   - F12, Shift+F12 or PrintScreen — set s_screenshot_key from
  *     pump_events_any_thread on KEYDOWN: the window's finished picture
- *     (capture_presented_frame). Ctrl+F12 — s_screenshot_request 2: the
+ *     (capture_presented_frame). Where that cannot be read — s_screenshot_request 2: the
  *     game's own pixels, the menu's pictures put in. Both written to the
  *     player's folder, screenshots/,
  *     named by date and time (2026-12-07: it was the frame alone, into the
@@ -1576,7 +1576,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     fprintf(stderr,
-        "[screenshot] hotkeys: F12 / Shift+F12 / PrintScreen, Ctrl+F12 in the game's pixels "
+        "[screenshot] hotkeys: F12 / Shift+F12 / PrintScreen "
         "(env SWOS_SCREENSHOT_INTERVAL=N for auto-capture every N frames, "
         "SWOS_PRESENT_CAPTURE=N for the presented output)\n");
 
@@ -2815,10 +2815,11 @@ extern int stbi_write_png(char const *filename, int w, int h, int comp,
 static char     s_shot_note[1200];
 static char     s_note_lead[32];        /* what stands before it ("Screenshot saved: "; "" a note of its own) */
 static uint32_t s_shot_noted;           /* SDL_GetTicks() when it was written, 0 none */
+static int      s_note_drawn;           /* this picture has it: a screenshot waits for the next one */
 
 /* Shift is held (a key of the game's that has a second meaning with it: F8). */
-/* (Shift or Ctrl: a hotkey's second meaning takes either -- Ctrl+F8 as Shift+F8, 2026-12-08) */
-int32_t Platform_ShiftHeld(void) { return (SDL_GetModState() & (KMOD_SHIFT | KMOD_CTRL)) != 0; }
+/* (not Ctrl as well: Ctrl is the keyboard's fire) */
+int32_t Platform_ShiftHeld(void) { return (SDL_GetModState() & KMOD_SHIFT) != 0; }
 
 /* A line said the same way, for something the game did by itself (a world's mod turned on). */
 void Platform_ShowNote(const char *text)
@@ -2832,7 +2833,8 @@ static void draw_shot_note(void)
 {
     extern int32_t MatchChat_DrawnPx(void);
     char line[1300];
-    if (!s_shot_noted)
+    s_note_drawn = 0;
+    if (!s_shot_noted || s_screenshot_key)     /* (a screenshot is due: its picture without the note) */
         return;
     const uint32_t age = SDL_GetTicks() - s_shot_noted;
     if (age > 3000) {
@@ -2865,6 +2867,7 @@ static void draw_shot_note(void)
         }
         const float w = ChatFont_Measure(line, -1), h = (float)ChatFont_LineHeight();
         const SDL_FRect box = { SDL_floorf((ow - w) / 2) - pad, oh - h - 3 * pad, w + 2 * pad, h + pad };
+        s_note_drawn = 1;
         Gfx_FillRect(&box, (SDL_Color){ 0, 0, 0, (Uint8)(170 * alpha) });
         ChatFont_Draw(box.x + pad, box.y + pad / 2, line, -1, (SDL_Color){ 255, 255, 255, (Uint8)(255 * alpha) });
     }
@@ -2926,7 +2929,7 @@ static void write_screenshot(const uint32_t *argb)
         fprintf(stderr, "[screenshot] malloc failed\n");
         return;
     }
-    /* The player's (Ctrl+F12): the game's own pixels, with the menu's pictures -- the logo, the
+    /* The player's where the window cannot be read: the game's own pixels, with the menu's pictures -- the logo, the
      * buttons' icons -- put in as their pixel versions; they are drawn over the frame. A test's
      * shot stays the frame alone. */
     uint32_t *with = NULL;
@@ -3038,7 +3041,7 @@ void Platform_DrawVolumes(void)
 static void capture_presented_frame(void)
 {
     static int mod, count, presented;
-    if (s_screenshot_key) {
+    if (s_screenshot_key && !s_note_drawn) {    /* (the key came after the note was drawn: the next picture) */
         s_screenshot_key = 0;
         int ow = 0, oh = 0;
         if (s_gpu)
@@ -3261,8 +3264,8 @@ static void pump_events_any_thread(void)
             }
             /* SWOS 2020's volume keys in a match: Shift+1 / 2 the crowd chants down / up, 3 / 4
              * the commentary, 5 / 6 the ball and whistle; shown for two seconds, kept in
-             * SWOS.ini ([audio] *_volume). With Ctrl as well (2026-12-08). */
-            if (ev.key.repeat == 0 && !_gTextInputActive && (ev.key.keysym.mod & (KMOD_SHIFT | KMOD_CTRL)) &&
+             * SWOS.ini ([audio] *_volume). */
+            if (ev.key.repeat == 0 && !_gTextInputActive && (ev.key.keysym.mod & KMOD_SHIFT) &&
                 ev.key.keysym.sym >= SDLK_1 && ev.key.keysym.sym <= SDLK_6) {
                 extern int32_t ModApi_InMatch(void);
                 if (ModApi_InMatch()) {
@@ -3277,15 +3280,10 @@ static void pump_events_any_thread(void)
                 if (ReplayV2_ViewerKey((int32_t)ev.key.keysym.sym))
                     continue;
             }
-            /* The screenshot keys that work everywhere: PrintScreen and Shift+F12, the window's
-             * picture as F12 (below), and Ctrl+F12, the game's own pixels -- the picture before it
-             * is scaled to the window, the menu's logo and icons in it (write_screenshot). Before a
-             * mod's match keys, and the key goes no further. (F12 alone: below, after them -- it is
-             * TEAM TRAINING's kick-off again, and its other drills are F1-F11.) */
-            if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_CTRL)) {
-                s_screenshot_request = 2;       /* (the player's, in the game's pixels) */
-                continue;
-            }
+            /* The screenshot keys that work everywhere: PrintScreen and Shift+F12 -- the window's
+             * picture, as F12 (below). Before a mod's match keys, and the key goes no further.
+             * (F12 alone: below, after them -- it is TEAM TRAINING's kick-off again, and its other
+             * drills are F1-F11. No key with Ctrl: Ctrl is the keyboard's fire.) */
             if (ev.key.repeat == 0 &&
                 (ev.key.keysym.sym == SDLK_PRINTSCREEN ||
                  (ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)))) {

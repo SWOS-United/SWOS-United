@@ -74,9 +74,8 @@ says which is which.
 | Alt + Enter  | Toggle fullscreen / windowed (uses the launch `--fullscreen` flavour) |
 | `+` / `-`    | Increase / decrease windowed scale (1× → 2× → 3× → 4×). Ignored while fullscreen. |
 | F12                          | Save a screenshot, as the window shows it, to `screenshots/` in your game folder, named by date and time. In TEAM TRAINING F12 is the kick-off again: Shift + F12 or PrintScreen there (they work everywhere) |
-| Ctrl + F12                   | Save a screenshot in the game's own pixels, each three times each way: the picture before it is scaled to the window, pixel for pixel, at a size to look at |
-| F8 / Shift + F8 (or Ctrl)    | In a match with commentary: F8 turns the commentary off and on, Shift + F8 or Ctrl + F8 moves the player indicator. Without commentary F8 moves the indicator |
-| Shift + 1 .. 6 (or Ctrl)     | In a match: the crowd chants (1 / 2), the commentary (3 / 4), the ball and whistle (5 / 6) quieter / louder |
+| F8 / Shift + F8              | In a match with commentary: F8 turns the commentary off and on, Shift + F8 moves the player indicator. Without commentary F8 moves the indicator |
+| Shift + 1 .. 6               | In a match: the crowd chants (1 / 2), the commentary (3 / 4), the ball and whistle (5 / 6) quieter / louder |
 
 ### Chat in an online match
 
