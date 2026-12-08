@@ -143,10 +143,51 @@ static void nav_lr(int32_t ordinal, int32_t left, int32_t right)
     e->directionLeft = e->directionRight = -1;
 }
 
+/* Where a slug stands in a comma list (its offset), -1 when it is not there. */
+static int32_t list_at(const char *list, const char *slug)
+{
+    const size_t n = strlen(slug);
+    for (const char *p = list; (p = strstr(p, slug)) != NULL; p += n)
+        if ((p == list || p[-1] == ',' || p[-1] == ' ') && (p[n] == '\0' || p[n] == ',' || p[n] == ' '))
+            return (int32_t)(p - list);
+    return -1;
+}
+
+/* A SWOS.ini with several mods of one slot enabled (made by this screen before 0.9B, or by
+ * hand): the first in [mods] enabled is the one that runs, the others are left out at every
+ * start -- and stood here as ON. They are set off, so the list says what is on. */
+static void one_a_slot(void)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    extern const char *g_arcadeIniPath;
+    int32_t changed = 0;
+    if (!g_arcadeOpts)
+        return;
+    for (int32_t a = 0; a < s_count; a++) {
+        const ModInfo *m = &s_mods[a];
+        const int32_t at = list_at(g_arcadeOpts->mods, m->slug);
+        if (!m->slot[0] || at < 0)
+            continue;
+        for (int32_t b = 0; b < s_count; b++) {
+            const int32_t other = list_at(g_arcadeOpts->mods, s_mods[b].slug);
+            if (b != a && other >= 0 && other < at && strcmp(s_mods[b].slot, m->slot) == 0 && !s_mods[b].problem[0]) {
+                fprintf(stderr, "[mods] %s set off: the slot \"%s\" is %s's (the first in [mods] enabled)\n",
+                        m->slug, m->slot, s_mods[b].slug);
+                list_set(g_arcadeOpts->mods, sizeof g_arcadeOpts->mods, m->slug, 0);
+                changed = 1;
+                break;
+            }
+        }
+    }
+    if (changed && g_arcadeIniPath)
+        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
+}
+
 static void modsMenu_OnInit(void)
 {
     int32_t i;
     s_count = Mods_Scan(s_mods, kMaxMods);
+    one_a_slot();
     const int32_t rows = s_count < kRows ? s_count : kRows, scroll = s_count > kRows;
     if (s_top > s_count - rows)         /* (back from a mod's page: the same place) */
         s_top = s_count - rows;
@@ -229,12 +270,37 @@ static void toggle(int32_t i)
     } else {
         list_set(g_arcadeOpts->mods, sizeof g_arcadeOpts->mods, m->slug, on);
     }
+    /* One mod of a slot is on at a time (commentary, pitch, ...: Mods_Init keeps the first in
+     * [mods] enabled and leaves the others out). Turned on here, the others of its slot are set
+     * off with it -- until 0.9B they stayed ON in this list, and the one just chosen was the
+     * one left out when another stood before it. */
+    int32_t others = 0;
+    if (on && m->slot[0])
+        for (int32_t k = 0; k < s_count; k++) {
+            const ModInfo *o = &s_mods[k];
+            char why[80];
+            if (k == i || strcmp(o->slot, m->slot) != 0 || o->problem[0] || !set_on(g_arcadeOpts, o))
+                continue;
+            if (o->canonical && o->byDefault)
+                list_set(g_arcadeOpts->mods_disabled, sizeof g_arcadeOpts->mods_disabled, o->slug, 1);
+            list_set(g_arcadeOpts->mods, sizeof g_arcadeOpts->mods, o->slug, 0);
+            fprintf(stderr, "[mods] %s set off: %s takes the slot \"%s\"\n", o->slug, m->slug, m->slot);
+            if (Mods_NeedsRestart(o, why, sizeof why)) {
+                char key[40];
+                snprintf(key, sizeof key, "mod %s", o->slug);
+                Options_RestartFor(key, "on", "off");
+            }
+            others++;
+        }
     if (g_arcadeIniPath)
         Settings_Save(g_arcadeOpts, g_arcadeIniPath);
     fprintf(stderr, "[mods] %s set %s ([mods] enabled = %s; disabled = %s)\n", m->slug,
             on ? "on" : "off", g_arcadeOpts->mods, g_arcadeOpts->mods_disabled);
-    if (apply_change(m))
-        note(on && !m->cosmetic ? "ON NOW: ONLINE, SAME MODS ONLY" : on ? "ON NOW" : "OFF NOW");
+    if (apply_change(m)) {
+        char text[64];
+        snprintf(text, sizeof text, "ON NOW: THE OTHER %s IS OFF", m->slot);
+        note(others ? text : on && !m->cosmetic ? "ON NOW: ONLINE, SAME MODS ONLY" : on ? "ON NOW" : "OFF NOW");
+    }
     else {
         char key[40];                   /* (turned back as it runs: nothing to start again for) */
         snprintf(key, sizeof key, "mod %s", m->slug);
