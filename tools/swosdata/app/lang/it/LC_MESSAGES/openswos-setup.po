@@ -1453,5 +1453,5 @@ msgid "Menus"
 msgstr "Menu"
 
 #: include/game_options.h
-msgid "The menus' buttons: plain as the Amiga's, or shaded as the PC game's"
-msgstr "I pulsanti dei menu: semplici come su Amiga o ombreggiati come nel gioco per PC"
+msgid "The menus' look: the Amiga's purple with plain buttons, or the PC's blue with shaded buttons"
+msgstr "L'aspetto dei menu: il viola dell'Amiga con pulsanti semplici o il blu del PC con pulsanti ombreggiati"

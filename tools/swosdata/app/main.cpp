@@ -1618,11 +1618,16 @@ struct App {
       const bool screen = !std::strcmp(o.section, "video") && !std::strcmp(o.key, "fullscreen");
       const char* scaling = std::strcmp(value, "off") ? "smooth" : "sharp";
       if (screen) text = IniSet(text, "video", "scaling", scaling);
+      // Menus is the whole look: the picture behind the menus with the buttons (MENU APPEARANCE:
+      // MENU BACKGROUND, [graphics] menu_background -- the same two values, amiga | pc).
+      const bool menus = !std::strcmp(o.section, "mod.dosmenus") && !std::strcmp(o.key, "look");
+      if (menus) text = IniSet(text, "graphics", "menu_background", value);
       if (FILE* f = sd::OpenFile(path, "wb")) {
         std::fwrite(text.data(), 1, text.size(), f);
         std::fclose(f);
         FileLog("game options: " + Shown(path) + ": [" + o.section + "] " + o.key + "=" + value +
-                (screen ? std::string(", scaling=") + scaling : std::string()));
+                (screen ? std::string(", scaling=") + scaling : std::string()) +
+                (menus ? std::string(", menu_background=") + value : std::string()));
       } else
         Notice(Tf("Could not write {0}.", Shown(path)), true);
     }
