@@ -133,7 +133,8 @@ static int32_t retry_later(const Job *j, int32_t status)
  * 200 that is not the site's -- a page -- is told by its caller, which reads it.) */
 static int32_t no_answer(const HttpsReply *r)
 {
-    return r->status == 0 || r->status >= 500 || r->status == 429 || r->status == 408;
+    /* (<= 0: https_client.h's HTTPS_E..., no connection or no reply understood) */
+    return r->status <= 0 || r->status >= 500 || r->status == 429 || r->status == 408;
 }
 
 /* The jobs whose time has come, back into the queue (now == 0: all of them, the lobby is closing). */
