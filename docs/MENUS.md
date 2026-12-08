@@ -916,15 +916,20 @@ All in the loader and `UnpackMenu`. None occurs in the 47 compiled menus, and
   - GAMEPLAY OPTIONS (how a match plays): GAME STYLE (`GameplayStyle_Set`), BALL CONTEST, STRONGER
     KEEPERS, CPU TACTICS -- the rest of SWOS 2020's gameplayOptions screen is
     OPTIONS' own rows, or other features (pitch selection, clash kits).
-  - APPEARANCE OPTIONS (how the game and its menus look; DISPLAY until 2026-11-25): MATCH GRAPHICS (GAME GRAPHICS until 2026-11-28) (`[graphics] style`), MENU
-    BUTTON LOOK, MENU BUTTON ICONS (2026-11-27: the buttons' icons in their wells, or none --
-    `[mod.menus2020] icons`), MENU BACKGROUND, MENU OPACITY, MENU LOGO, KIT COLOURS (RULES' too), GK/REF CLASH KITS,
-    PITCH PALETTE, KITS ON THE RESULT, RESULT BAND, SCOREBOARD.
+  - MATCH APPEARANCE (how a match looks; one page APPEARANCE OPTIONS with the menus' until
+    2026-12-08, DISPLAY until 2026-11-25): MATCH GRAPHICS (`[graphics] style`), PITCH PALETTE,
+    CROWD COLOURS, SCOREBOARD, HUD BANDS, KITS ON THE RESULT, STYLE ON THE RESULT, TRAINING RADAR
+    (the practice mod's `radar`), SHOW FPS.
+  - MENU APPEARANCE (how the menus look): MENU BUTTON LOOK, MENU BUTTON ICONS
+    (`[mod.menus2020] icons`), MENU BACKGROUND, MENU OPACITY, MENU LOGO, MENU CURSOR, MOUSE
+    POINTER, NEWS AND TIPS TICKER.
   - RULES OPTIONS: KIT COLOURS (which kits clash; APPEARANCE's too, the same setting), LEAGUE RULES, POINTS FOR A WIN, SUBSTITUTES,
     LEAGUE CRASH FIXES, CAREER EXACT LOADS.
-  - GENERAL OPTIONS: AUTO SAVE REPLAYS (next start), HIGHLIGHT DEFAULT SPEED and FRAME INFO
-    OVERLAY (`ReplayV2_ViewerConfigure`, now), PRE-MATCH PAUSE, MOUSE
-    POINTER, MENU CURSOR (below; APPEARANCE's until 2026-11-27).
+  - REPLAY OPTIONS (GENERAL OPTIONS until 2026-12-08): AUTO SAVE REPLAYS (next start), HIGHLIGHT
+    DEFAULT SPEED and FRAME INFO OVERLAY (`ReplayV2_ViewerConfigure`, now). PRE-MATCH PAUSE is
+    GAMEPLAY's since then.
+  The hub (settingsMenu) is two columns of four since 2026-12-08: GAMEPLAY, RULES, MATCH
+  APPEARANCE, REPLAYS on the left; VIDEO, AUDIO, CONTROLS, MENU APPEARANCE on the right.
   The pages were sorted by topic on 2026-11-24 (ARTWORK became GAME GRAPHICS); SWOS.ini's keys
   are as they were.
 - **F6 in a menu** (SWOS 2020's controls.cpp:2202): with a game in progress, the main menu's SAVE

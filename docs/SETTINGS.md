@@ -367,7 +367,8 @@ shows a value).
 ### APPEARANCE OPTIONS (DISPLAY until 2026-11-25): the SWOS United Launcher's look options (launcher options, agent B)
 
 The launcher set these with SWOS 2020's command-line flags; they are now in the game:
-OPTIONS -> SETTINGS -> **APPEARANCE** (`src/settings_menus.c`, `k_displayRows`), each saved to
+OPTIONS -> SETTINGS -> **MATCH APPEARANCE** and **MENU APPEARANCE** (two pages since 2026-12-08;
+`src/settings_menus.c`, `k_displayRows` and `k_menuLookRows`), each saved to
 `SWOS.ini` at once and in force at once (`Platform_SetDisplayOptions`). All of them are drawing
 only: no match state, no recording, no replay changes (`scripts/check_netplay_compat.sh`
 unchanged), and an online match plays the same whatever either player has set. KIT COLOURS,

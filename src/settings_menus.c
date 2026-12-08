@@ -1821,6 +1821,7 @@ static const Row k_gameplayRows[] = {
     { "STRONGER KEEPERS",        keepers_show,  keepers_change, .help = "KEEPERS REACH A STEP FURTHER, OFFLINE ONLY" },
 #endif
     { "CPU TACTICS",             tactics_show,  tactics_change, .help = "EXPERT: SWOS 2020'S FORMATIONS, OFFLINE ONLY" },
+    { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
 };
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
@@ -1849,13 +1850,12 @@ static void radar_show(char *o, int32_t c)  { mod_setting_show("practice", "rada
 static void radar_change(int32_t d)         { mod_setting_change("practice", "radar", "on", NULL, 0, d); }
 
 static const Row k_generalRows[] = {
-    { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
     { "AUTO SAVE REPLAYS",       autosave_show, autosave_change, .help = "KEEPS A DATED COPY OF EVERY MATCH'S REPLAY" },
     { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change, .help = "THE SPEED HIGHLIGHTS START AT" },
     { "FRAME INFO OVERLAY",      overlay_show,  overlay_change, .help = "A REPLAY'S FRAME BOX SHOWN FROM THE START (I)" },
-    { "SHOW FPS",                fps_show,      fps_change, .help = "THE FRAMES SHOWN A SECOND, TOP RIGHT" },       /* (VIDEO's till 2026-12-07: its page is full) */
 };
-static const Page k_generalPage = { "GENERAL OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
+/* (REPLAY OPTIONS since 2026-12-08, GENERAL before: only the recordings' rows are left on it) */
+static const Page k_generalPage = { "REPLAY OPTIONS", k_generalRows, (int32_t)(sizeof k_generalRows / sizeof k_generalRows[0]) };
 
 /* APPEARANCE is two pages since 2026-12-08 (it was full at 12 rows): MATCH APPEARANCE, how a match
  * looks, and MENU APPEARANCE, how the menus do -- with it GENERAL's MOUSE POINTER, MENU CURSOR and
@@ -1870,6 +1870,7 @@ static const Row k_displayRows[] = {
     { "KITS ON THE RESULT", reskits_show,  reskits_change, .help = "THE TEAMS' KITS BESIDE THE RESULT" },
     { "STYLE ON THE RESULT", resstyle_show, resstyle_change, .help = "THE GAME STYLE PLAYED, WITH THE RESULT" },
     { "TRAINING RADAR",          radar_show,    radar_change, .help = "THE SMALL PITCH MAP IN TEAM TRAINING" },     /* (2026-12-08) */
+    { "SHOW FPS",                fps_show,      fps_change, .help = "THE FRAMES SHOWN A SECOND, TOP RIGHT" },       /* (VIDEO's till 2026-12-07: its page is full) */
 };
 static const Page k_displayPage = { "MATCH APPEARANCE", k_displayRows, (int32_t)(sizeof k_displayRows / sizeof k_displayRows[0]) };
 _Static_assert(sizeof k_displayRows / sizeof k_displayRows[0] <= kRows, "a settings page holds kRows rows at most");
@@ -2314,7 +2315,7 @@ static int DisplayOptions_SelfTest(void)
 }
 
 /* --menu=openswos/settingsPage: the page as one of the settings screens, for the menu editor --
- * SWOS_SETTINGS_FAKE=controls|video|audio|gameplay|match|menu|rules|general (the title's first
+ * SWOS_SETTINGS_FAKE=controls|video|audio|gameplay|match|menu|rules|replay (the title's first
  * word; VIDEO without it). On its own the page is a frame without rows. */
 void SettingsMenus_ShowPageFor(const char *which)
 {
