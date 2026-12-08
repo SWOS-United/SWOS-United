@@ -691,6 +691,9 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             const char *why = read_manifest(dir, pass == 0, &out[n]);
             if (why[0] && strcmp(why, "no folder") == 0)
                 continue;                           /* (a file, not a mod's folder) */
+            if (pass == 1 && strcmp(why, "its uuid is a canonical mod's") == 0)
+                continue;                           /* (a download of a mod that now comes with the
+                                                       game: listed once, as the game's own) */
             snprintf(out[n].problem, sizeof out[n].problem, "%s", why);
             out[n].on = (uint8_t)known(e->d_name);
             n++;
