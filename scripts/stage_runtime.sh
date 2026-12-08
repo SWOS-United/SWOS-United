@@ -25,8 +25,15 @@ case "$DEST" in /*) ;; *) DEST="$PWD/$DEST" ;; esac
 mkdir -p "$DEST"
 
 # (read through the C preprocessor, as build_installer.sh reads the identity)
-HIDDEN="$(printf '#include "project_identity.h"\nV=%s\n' PROJECT_HIDDEN_MODS | cpp -P -w -I "$ROOT/include" - 2>/dev/null |
-          sed -n 's/^V= *"\(.*\)" *$/\1/p' | head -1 | tr ',' ' ')"
+# (Read from the #define itself, no compiler: macOS's cpp took no stdin `-` and, under set -e with
+#  its errors hidden, stopped this script before it copied anything -- SWOS.app shipped without
+#  its data, 2026-12-08.)
+HIDDEN="$(sed -n 's/^#define[[:space:]]*PROJECT_HIDDEN_MODS[[:space:]]*"\([^"]*\)".*/\1/p' \
+          "$ROOT/include/project_identity.h" | head -1 | tr ',' ' ')"
+if [ -z "$HIDDEN" ] && grep -q 'PROJECT_HIDDEN_MODS[[:space:]]*"[^"]' "$ROOT/include/project_identity.h"; then
+    echo "stage_runtime: cannot read PROJECT_HIDDEN_MODS from include/project_identity.h" >&2
+    exit 1
+fi
 EXCLUDE=(':(exclude)data_json/worlds/*/mod/*')
 for m in $HIDDEN; do
     EXCLUDE+=(":(exclude)mods/$m/*")
