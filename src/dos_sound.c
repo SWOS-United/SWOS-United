@@ -70,6 +70,7 @@ static int32_t s_muteCommentary;        /* the PC game's F8 */
 static struct { uint8_t *volatile data; uint32_t len; int32_t rate; int8_t is16, tried; } s_file[DOS_SOUND_FILES];
 static SDL_Thread  *s_loader;           /* reads the files while the game starts */
 static volatile int s_loadDone, s_loadGot;
+static volatile int s_loadAbort;        /* the loader ends at its next file (DosSound_ModsChanged) */
 
 /* What the PC game keeps between its sound calls. */
 static struct {
@@ -426,10 +427,12 @@ static void custom_scan(void)
         int32_t n = 0, total = 0;
 
         snprintf(dir, sizeof dir, "%s/%s", base, k_category[c]);
+        if (s_loadAbort)
+            return;
         d = opendir(dir);
         if (!d)
             continue;
-        while ((e = readdir(d)) != NULL && n < CUSTOM_PER_CATEGORY) {
+        while ((e = readdir(d)) != NULL && n < CUSTOM_PER_CATEGORY && !s_loadAbort) {
             CustomLine line;
             if (e->d_name[0] == '.')
                 continue;
@@ -483,8 +486,10 @@ static int load_all(void *unused)
 {
     int32_t i, got = 0;
     (void)unused;
-    for (i = 0; i < DOS_SOUND_FILES; i++)
+    for (i = 0; i < DOS_SOUND_FILES && !s_loadAbort; i++)
         got += file_load(i);
+    if (s_loadAbort)
+        return 0;
     s_loadGot = got;
     s_loadDone = 1;
     custom_scan();
@@ -982,6 +987,44 @@ void DosSound_SetStyle(int32_t style)
 int32_t DosSound_Style(void)
 {
     return s_style;
+}
+
+/* The mods on are known, or have changed (main.c mods_start: the start, and the MODS screen's
+ * Mods_Reload). A mod's sounds and its commentary folders are found through the mods on
+ * (swos_data_path, file_load_mod), and the files are read once -- from the moment the settings
+ * ask for the PC's sound, which at the start is before any mod is known. Read then, a commentary
+ * pack's folders were never seen and the PC game's lines were spoken. So what was read is given
+ * up and read again, on the loader's thread as before. Only from the menus: no match is on. */
+void DosSound_ModsChanged(void)
+{
+    const int wanted = s_loader != NULL || s_loadDone;
+    int32_t i, j;
+
+    DosSound_Stop();                    /* (nothing of ours is playing while it is freed) */
+    if (s_loader) {
+        s_loadAbort = 1;                /* (it ends at its next file: a moment) */
+        SDL_WaitThread(s_loader, NULL);
+        s_loader = NULL;
+        s_loadAbort = 0;
+    }
+    for (i = 0; i < DOS_SOUND_FILES; i++) {
+        uint8_t *data = s_file[i].data;
+        memset(&s_file[i], 0, sizeof s_file[i]);
+        free(data);
+    }
+    for (i = 0; i < CATEGORIES; i++) {
+        s_custom[i].count = 0;
+        for (j = 0; j < CUSTOM_PER_CATEGORY; j++)      /* (all: an ended scan's lines are not counted yet) */
+            free(s_custom[i].line[j].data);
+        memset(s_custom[i].line, 0, sizeof s_custom[i].line);
+        s_custom[i].total = 0;
+        s_custom[i].last = -1;
+    }
+    s_customBytes = 0;
+    s_loadDone = 0;
+    s_loadGot = 0;
+    if (wanted)
+        preload();
 }
 
 void DosSound_SetCommentaryDir(const char *dir)

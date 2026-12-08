@@ -82,6 +82,9 @@ int32_t DosSound_ToggleCommentary(void);
 /* [audio] commentary_dir: the folder of commentary categories, relative to the game's
  * data or absolute. NULL or "" is sound_dos/commentary. Before DosSound_SetStyle. */
 void    DosSound_SetCommentaryDir(const char *dir);
+/* The mods on are known, or have changed: the sounds and the commentary folders are read again,
+ * a mod's among them. From the menus only. */
+void    DosSound_ModsChanged(void);
 
 /* The PC's effects, crowd and chants have this match: the Amiga's effects are not
  * started. (Commentary alone, over the Amiga's sound, does not count.) */

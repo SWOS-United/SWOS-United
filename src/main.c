@@ -537,6 +537,7 @@ static void mods_start(const PlatformInitOptions *o)
         Mods_SetSeason(classic && rigOk && !s_modsArgSet && !env ? o->season : "");
     }
     Mods_Init(list, o->mods_disabled);
+    DosSound_ModsChanged();     /* (a mod's sounds and commentary: read with the mods on, not before) */
 }
 
 /* The MODS screen's changes, now (2026-11-17: "changing mods no longer requires a restart"). The
