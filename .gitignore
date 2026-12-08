@@ -237,3 +237,6 @@ bin/mods/*/classic/*/INDEX.BIN
 
 # The classic seasons (scripts/make_seasons_package.py): their authors' teams, never committed
 bin/seasons/
+# World 2026-27 as the game's own mod: staged by the installer's script (WORLD_MOD_DIR), its
+# squads are their authors' -- never committed.
+bin/mods/world2627/

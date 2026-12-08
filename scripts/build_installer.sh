@@ -235,6 +235,25 @@ elif [ -f dist/SWOS-United-Seasons.zip ]; then
 else
     echo "build_installer: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
 fi
+# World 2026-27, as a mod of the game's folder (mods/world2627: include/project_identity.h
+# PROJECT_DEFAULT_MODS). Not git-tracked -- its squads are their authors', shipped with their
+# leave -- so staged from WORLD_MOD_DIR, an installed world's mod folder (the setup's, from the
+# world's package: mod.json, data_json/worlds/2627/, amiga/). Its data must be the build's
+# (src/world_data.c: the fingerprint the game checks).
+if [ -n "${WORLD_MOD_DIR:-}" ]; then
+    [ -f "$WORLD_MOD_DIR/mod.json" ] && [ -f "$WORLD_MOD_DIR/data_json/worlds/2627/WORLD.ini" ] ||
+        die "WORLD_MOD_DIR: $WORLD_MOD_DIR is not World 2026-27's mod (mod.json, data_json/worlds/2627/WORLD.ini)"
+    grep -q '"id": *"world2627"' "$WORLD_MOD_DIR/mod.json" || die "WORLD_MOD_DIR: its mod.json is not world2627's"
+    FP_HAVE="$(tr -d '\r' < "$WORLD_MOD_DIR/data_json/worlds/2627/WORLD.ini" | sed -n 's/^ *fingerprint *= *\([0-9a-f]*\).*/\1/p' | head -1)"
+    FP_WANT="$(sed -n '/WorldData2627_DataFingerprint/,/default:/s/.*return "\([0-9a-f][0-9a-f]*\)";.*/\1/p' src/world_data.c | head -1)"
+    [ -n "$FP_WANT" ] && [ "$FP_HAVE" = "$FP_WANT" ] ||
+        die "WORLD_MOD_DIR: its data is ${FP_HAVE:-unknown}, this build's is ${FP_WANT:-unknown} (src/world_data.c)"
+    rm -rf "$STAGE_DIR/mods/world2627"
+    mkdir -p "$STAGE_DIR/mods" && cp -r "$WORLD_MOD_DIR" "$STAGE_DIR/mods/world2627" || die "cannot stage $WORLD_MOD_DIR"
+    echo "-- world: World 2026-27, data $FP_HAVE ($WORLD_MOD_DIR)"
+else
+    echo "build_installer: NOTE no WORLD_MOD_DIR: World 2026-27 is not in the installer (the setup asks for its package)" >&2
+fi
 # SWOS United's title track (src/loader_intro.c: the intro plays it first), by D4XX Remixes, with
 # their permission: bin/sound_dos/united_title.mp3 (git-tracked since 2026-12-07).
 if [ -f bin/sound_dos/united_title.mp3 ]; then
@@ -279,9 +298,10 @@ echo "-- staged $(du -sh "$STAGE_DIR" 2>/dev/null | cut -f1) in $STAGE_DIR"
 # Any drive (an Inno Setup on D: was not found until 2026-12-08), as WSL (/mnt/c), Cygwin
 # (/cygdrive/c) and MSYS (/c) name it.
 if [ -z "$ISCC" ]; then
-    for drv in /mnt/[a-z] /cygdrive/[a-z] /[a-z]; do
-        for pf in "$drv/Program Files" "$drv/Program Files (x86)"; do
-            for v in 6 7; do   # newest last so 7 wins
+    for v in 6 7; do   # the newest version last, so 7 wins wherever it is (an old 6 beside it
+                       # under "Program Files (x86)" was taken, and cannot read the .iss: 2026-12-08)
+        for drv in /mnt/[a-z] /cygdrive/[a-z] /[a-z]; do
+            for pf in "$drv/Program Files" "$drv/Program Files (x86)"; do
                 [ -x "$pf/Inno Setup $v/ISCC.exe" ] && ISCC="$pf/Inno Setup $v/ISCC.exe"
             done
         done

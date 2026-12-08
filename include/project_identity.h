@@ -185,7 +185,10 @@
  * says -- still listed, and a player may turn them off ([mods] disabled), unlike a static one.
  * Slugs, separated by commas or spaces. OpenSWOS: none (each mod.json's "default" decides). A
  * fork lists the ones its look is built on (SWOS United: display2020). */
-#define PROJECT_DEFAULT_MODS    ""              /* (display2020 until 2026-12-08: static now, above) */
+/* (world2627: World 2026-27 comes with the game since 2026-12-08, with its authors' leave -- a mod
+ *  of the game's folder, staged by the installer's script, never in the repo. On, so the world is
+ *  there to choose; 96/97 is played until it is chosen.) */
+#define PROJECT_DEFAULT_MODS    "world2627"              /* (display2020 until 2026-12-08: static now, above) */
 
 /* OFF MODS: canonical mods this game turns OFF by default whatever their manifest's "default"
  * says -- still listed, and a player may turn them on ([mods] enabled). Slugs, separated by commas

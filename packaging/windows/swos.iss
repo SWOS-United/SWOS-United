@@ -141,7 +141,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 ; Not the game: without the player's data it has nothing to show. Two boxes on the last page:
-;  - the data made with no window (--headless, tools/swosdata/app/main.cpp App::Headless):
+;  - the game set up (--headless, tools/swosdata/app/main.cpp App::Headless). A first
+;    installation -- none of the game's data there yet -- opens the setup's window: the player's
+;    choices (GAME OPTIONS, each preset), then Install. Otherwise the data is made with no window:
 ;    nothing when it is up to date; an update from the sources the last install used when a
 ;    part is out of date (an upgrade); else from the copy of the game found where the window
 ;    looks at its start (GOG, the installed SWOS programs, the CD, Downloads), else on every
@@ -153,7 +155,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 ; The automatic pass also starts the game when there is enough to play (so there is no "Launch
 ; the game" box of Inno's); with the window ticked too, it passes --no-play (HeadlessParams) and the
 ; window follows it.
-Filename: "{app}\{#SetupExeName}"; Parameters: "{code:HeadlessParams}"; Description: "Make the game data automatically from your copy of Sensible World of Soccer"; StatusMsg: "Making the game data from your copy of Sensible World of Soccer..."; Flags: postinstall waituntilterminated runasoriginaluser skipifsilent
+Filename: "{app}\{#SetupExeName}"; Parameters: "{code:HeadlessParams}"; Description: "Set up the game: make its data from your copy of Sensible World of Soccer"; StatusMsg: "Setting up the game from your copy of Sensible World of Soccer..."; Flags: postinstall waituntilterminated runasoriginaluser skipifsilent
 Filename: "{app}\{#SetupExeName}"; Description: "Open {#SetupName}"; Flags: postinstall nowait runasoriginaluser skipifsilent unchecked
 
 [Code]

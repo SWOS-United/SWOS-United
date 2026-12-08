@@ -579,7 +579,12 @@ struct App {
                           "package is a download of its own; tick it below to play it on the Amiga."));
         {
           std::vector<std::pair<std::string, std::string>> links;
-          if (kWorld2627Url[0]) {
+          if (ShipsWorld("2627")) {             // (in the game's folder already: nothing to download)
+            row.placeholder = "OpenSWOS-World-8485.zip";
+            row.about_pc = Str(T("World 2026-27 (today's clubs, players and competitions) comes with the game. "
+                           "Europe 1984-85 (32 countries of that season) is a download of its own; "
+                           "the game's WORLD button chooses the one played."));
+          } else if (kWorld2627Url[0]) {
             links.push_back({"OpenSWOS-World-2627.zip", kWorld2627Url});
             if (kWorld2627Credits[0]) links.push_back({T("credits"), kWorld2627Credits});
           }
@@ -868,7 +873,7 @@ struct App {
     have2020Data = info[SD_STEP_SWOS2020].ready || Has(SD_STEP_SWOS2020);
     haveJagData = info[SD_STEP_JAGUAR].ready || Has(SD_STEP_JAGUAR);
     haveAmigaData = info[SD_STEP_AMIGA_FILES].ready || Has(SD_STEP_AMIGA_FILES);
-    haveWorldData = info[SD_STEP_WORLD].ready || Has(SD_STEP_WORLD);
+    haveWorldData = info[SD_STEP_WORLD].ready || Has(SD_STEP_WORLD) || HaveWorldMod();   // (a world's mod: the game's own, or installed)
     w().set_can_install(any && !outDir.empty());
     RefreshAmiga(info);
   }
@@ -1932,6 +1937,14 @@ struct App {
         }
     }
   }
+  // The world `tag` comes with the game: its mod is in the game's own mods folder (SWOS United
+  // ships World 2026-27 so, since 2026-12-08). Its package is then neither asked for nor taken.
+  bool ShipsWorld(const std::string& tag) {
+    ModsScan();
+    for (const ModFile& m : modList)
+      if (m.canonical && m.slug == "world" + tag && IsWorldMod(m) && m.problem.empty()) return true;
+    return false;
+  }
   bool HaveWorldMod() {
     ModsScan();
     for (const ModFile& m : modList)
@@ -2669,6 +2682,10 @@ struct App {
     }
     if (found.jagRom[0] && !src.jagRom[0]) { take(src.jagRom, found.jagRom); unusable[ROW_JAG].clear(); what = N_("the Jaguar cartridge"); }
     if (found.s2020Dir[0] && !src.s2020Dir[0]) { take(src.s2020Dir, found.s2020Dir); unusable[ROW_2020].clear(); what = N_("SWOS 2020"); }
+    if (found.world[0]) {                       // (a world the game comes with: its package is not taken)
+      SdWorldInfo wi{};
+      if (SdSources_OpenWorld(found.world, &wi, nullptr, 0) == 0 && ShipsWorld(wi.tag)) found.world[0] = '\0';
+    }
     if (kWorldUrl[0] && found.world[0] && !src.world[0]) { take(src.world, found.world); unusable[ROW_WORLD].clear(); what = N_("a world's package"); }
     else if (found.world[0] && src.world[0]) SdSources_AddWorld(&src, found.world);   // (another world's: beside it)
     if (found.adf1[0] || found.adf2[0] || found.hdf[0] || found.lha[0]) {
@@ -2934,6 +2951,8 @@ struct App {
   // game's data with no window when that needs nothing from the player, the window only when it
   // does. Runs before the window exists, so it touches nothing of it.
   //
+  //   0. Nothing of the data there at all, a first installation: the window, for the player's
+  //      choices (since 2026-12-08; until then steps 2-5 ran, and nobody saw GAME OPTIONS).
   //   1. The data in the assets folder is up to date -- every part there complete and at this
   //      setup's data version (ASSETS.ini), enough to play, and every source ASSETS.ini names
   //      still where it was: nothing to do.
@@ -3019,6 +3038,15 @@ struct App {
     }
     FileLog("headless: installed: " + (parts.empty() ? std::string("nothing") : parts) +
             (complete ? "; up to date" : ""));
+    // 0. Nothing of the game's data yet -- a first installation: the window opens, for the
+    //    player's choices (GAME OPTIONS, each with the game's default: Next is enough) and then
+    //    Install. No notice: nothing went wrong. With --no-play the caller opens the window next
+    //    (the installer's second box): nothing here.
+    if (parts.empty()) {
+      FileLog(headlessPlay ? "headless: nothing installed yet, a first installation: the window opens"
+                           : "headless: nothing installed yet, a first installation: the window is the caller's (--no-play)");
+      return headlessPlay ? 0 : 1;
+    }
     bool moved = false;
     for (const auto& [key, path] : RecordedSources())
       if (!sd::IsFile(path) && !sd::IsDir(path)) {

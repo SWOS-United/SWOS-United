@@ -139,7 +139,7 @@ msgstr ""
 msgid "Either one is enough. With both, {0} plays the Amiga's music and sounds on the PC game's data. Not sure? Pick the PC game: it is the one you can buy today."
 msgstr ""
 
-#: app/ui/app.slint:473 app/main.cpp:1022
+#: app/ui/app.slint:473 app/main.cpp:1027
 msgid "The PC game"
 msgstr ""
 
@@ -147,7 +147,7 @@ msgstr ""
 msgid "Sensible World of Soccer 96/97: GOG's, the CD or the floppy version"
 msgstr ""
 
-#: app/ui/app.slint:483 app/main.cpp:1024 app/main.cpp:1025
+#: app/ui/app.slint:483 app/main.cpp:1029 app/main.cpp:1030
 msgid "The Amiga version"
 msgstr ""
 
@@ -591,11 +591,11 @@ msgstr ""
 msgid "The AGA version takes its pitches, backdrops and pictures from the PC game. Buy it on GOG and install it: its folder is found by itself."
 msgstr ""
 
-#: app/main.cpp:499 app/main.cpp:602
+#: app/main.cpp:499 app/main.cpp:607
 msgid "CD version (archive.org)"
 msgstr ""
 
-#: app/main.cpp:500 app/main.cpp:603
+#: app/main.cpp:500 app/main.cpp:608
 msgid "CD image (files.swos.eu)"
 msgstr ""
 
@@ -699,507 +699,511 @@ msgstr ""
 msgid "The SWOS 96/97 Mod's World 2026-27: today's clubs, players and competitions. Its package is a download of its own; tick it below to play it on the Amiga."
 msgstr ""
 
-#: app/main.cpp:584 app/main.cpp:588
+#: app/main.cpp:584
+msgid "World 2026-27 (today's clubs, players and competitions) comes with the game. Europe 1984-85 (32 countries of that season) is a download of its own; the game's WORLD button chooses the one played."
+msgstr ""
+
+#: app/main.cpp:589 app/main.cpp:593
 msgid "credits"
 msgstr ""
 
-#: app/main.cpp:597
+#: app/main.cpp:602
 msgid "PC game CD"
 msgstr ""
 
-#: app/main.cpp:598
+#: app/main.cpp:603
 msgid "the CD's drive, a copy of the CD, or its image (.iso, .bin or .cue)"
 msgstr ""
 
-#: app/main.cpp:600
+#: app/main.cpp:605
 msgid "The PC game's commentary and crowd sounds. The CD version leaves them on the CD when it installs (GOG's game has them already); the floppy version has none."
 msgstr ""
 
-#: app/main.cpp:606
+#: app/main.cpp:611
 msgid "The commentary is on it."
 msgstr ""
 
-#: app/main.cpp:606
+#: app/main.cpp:611
 msgid "No commentary on it."
 msgstr ""
 
-#: app/main.cpp:609 app/main.cpp:1028 app/main.cpp:2643
+#: app/main.cpp:614 app/main.cpp:1033 app/main.cpp:2684
 msgid "SWOS 2020"
 msgstr ""
 
-#: app/main.cpp:610
+#: app/main.cpp:615
 msgid "the SWOS 2020 install folder"
 msgstr ""
 
-#: app/main.cpp:613 app/main.cpp:614
+#: app/main.cpp:618 app/main.cpp:619
 msgid "SWOS 2020's pitches, the set its launcher picked."
 msgstr ""
 
-#: app/main.cpp:666 app/main.cpp:678
+#: app/main.cpp:671 app/main.cpp:683
 msgid "That is disk 2: add disk 1 too."
 msgstr ""
 
-#: app/main.cpp:667 app/main.cpp:678
+#: app/main.cpp:672 app/main.cpp:683
 msgid "That is disk 1: add disk 2 too."
 msgstr ""
 
-#: app/main.cpp:701
+#: app/main.cpp:706
 msgid "Not the PC game's CD: it is the one with the SFX folder, and the commentary in SFX/PIERCE."
 msgstr ""
 
-#: app/main.cpp:710
+#: app/main.cpp:715
 msgid "That is disk 1 of the PC game's floppies: add disk 2 too."
 msgstr ""
 
-#: app/main.cpp:711
+#: app/main.cpp:716
 msgid "That is disk 2 of the PC game's floppies: add disk 1 too."
 msgstr ""
 
-#: app/main.cpp:715
+#: app/main.cpp:720
 msgid "That is SWOS 2020, not the PC game: it goes in the SWOS 2020 row."
 msgstr ""
 
-#: app/main.cpp:716
+#: app/main.cpp:721
 msgid "Not the PC game's folder: it is the one with SPRITE.DAT and DATA in it."
 msgstr ""
 
-#: app/main.cpp:720
+#: app/main.cpp:725
 msgid "Not the Amiga version of Sensible World of Soccer: its floppies (.adf), a hard disk image (.hdf) or a WHDLoad .lha with the game on it."
 msgstr ""
 
-#: app/main.cpp:726
+#: app/main.cpp:731
 msgid "Not the Sensible Soccer Jaguar cartridge (a 2 MB .jag, .j64, .rom or .bin)."
 msgstr ""
 
-#: app/main.cpp:741
+#: app/main.cpp:746
 msgid "Not a world's package: OpenSWOS-World-2627.zip or OpenSWOS-World-8485.zip, or the folder it was unpacked to."
 msgstr ""
 
-#: app/main.cpp:746
+#: app/main.cpp:751
 msgid "Not a SWOS 2020 install: it is the folder with gameLauncher.exe and the swos folder in it."
 msgstr ""
 
-#: app/main.cpp:827
+#: app/main.cpp:832
 msgid "Some of the game's data in {0} was made by an older {1}."
 msgstr ""
 
-#: app/main.cpp:828
+#: app/main.cpp:833
 msgid "Click Update to make it again from your copy."
 msgstr ""
 
-#: app/main.cpp:829
+#: app/main.cpp:834
 msgid "Choose the folder your copy is in, then click Update."
 msgstr ""
 
-#: app/main.cpp:832
+#: app/main.cpp:837
 msgid "The game's data is already installed in {0}. Install again from your copy to add to it."
 msgstr ""
 
-#: app/main.cpp:833
+#: app/main.cpp:838
 msgid "The game's data is already installed in {0}. Play, or install again from your copy to add to it."
 msgstr ""
 
-#: app/main.cpp:835
+#: app/main.cpp:840
 msgid "Some of the game's data is in {0}, but not enough to play: install from your copy."
 msgstr ""
 
-#: app/main.cpp:837
+#: app/main.cpp:842
 msgid "Ready."
 msgstr ""
 
-#: app/main.cpp:845
+#: app/main.cpp:850
 msgid "This is the folder the game reads its data from."
 msgstr ""
 
-#: app/main.cpp:846
+#: app/main.cpp:851
 msgid "The game reads {0} — to use this folder instead, start the game with SWOS_ASSETS set to it."
 msgstr ""
 
-#: app/main.cpp:896
+#: app/main.cpp:901
 msgid "Choose the Amiga program first: SWOS-Amiga.zip, from the same place as this setup."
 msgstr ""
 
-#: app/main.cpp:899
+#: app/main.cpp:904
 msgid "It needs the Amiga version and the PC game first."
 msgstr ""
 
-#: app/main.cpp:900
+#: app/main.cpp:905
 msgid "It needs the Amiga version too."
 msgstr ""
 
-#: app/main.cpp:901
+#: app/main.cpp:906
 msgid "It needs the PC game too."
 msgstr ""
 
-#: app/main.cpp:903
+#: app/main.cpp:908
 msgid "Ready to make the drawer."
 msgstr ""
 
-#: app/main.cpp:903
+#: app/main.cpp:908
 msgid "Ready to make the package."
 msgstr ""
 
-#: app/main.cpp:957 app/main.cpp:3111
+#: app/main.cpp:962 app/main.cpp:3167
 msgid "Searching... {0} folders: {1}"
 msgstr ""
 
-#: app/main.cpp:969 app/main.cpp:2750
+#: app/main.cpp:974 app/main.cpp:2795
 msgid "Searching {0} ..."
 msgstr ""
 
-#: app/main.cpp:988
+#: app/main.cpp:993
 msgid "No drives to look in."
 msgstr ""
 
-#: app/main.cpp:992 app/main.cpp:3154
+#: app/main.cpp:997 app/main.cpp:3210
 msgid "Searching your drives ..."
 msgstr ""
 
-#: app/main.cpp:1020
+#: app/main.cpp:1025
 msgid "{0}: {1}."
 msgstr ""
 
-#: app/main.cpp:1023
+#: app/main.cpp:1028
 msgid "The PC game's CD"
 msgstr ""
 
-#: app/main.cpp:1026
+#: app/main.cpp:1031
 msgid "Amiga disk 1"
 msgstr ""
 
-#: app/main.cpp:1027
+#: app/main.cpp:1032
 msgid "Amiga disk 2"
 msgstr ""
 
-#: app/main.cpp:1029
+#: app/main.cpp:1034
 msgid "The Jaguar cartridge"
 msgstr ""
 
-#: app/main.cpp:1030
+#: app/main.cpp:1035
 msgid "A world's package"
 msgstr ""
 
-#: app/main.cpp:1031
+#: app/main.cpp:1036
 msgid "Nothing new on your drives."
 msgstr ""
 
-#: app/main.cpp:1031
+#: app/main.cpp:1036
 msgid "Found on your drives -- {0}"
 msgstr ""
 
-#: app/main.cpp:1032 app/main.cpp:1055
+#: app/main.cpp:1037 app/main.cpp:1060
 msgid "(Stopped before the end.)"
 msgstr ""
 
-#: app/main.cpp:1034
+#: app/main.cpp:1039
 msgid "The game needs the PC game or the Amiga version: Search a folder where yours is."
 msgstr ""
 
-#: app/main.cpp:1050 app/main.cpp:2549 app/main.cpp:2776 app/main.cpp:2789
+#: app/main.cpp:1055 app/main.cpp:2590 app/main.cpp:2821 app/main.cpp:2834
 msgid "Found {0} in {1}."
 msgstr ""
 
-#: app/main.cpp:1052
+#: app/main.cpp:1057
 msgid "Nothing new in {0} or the folders inside it."
 msgstr ""
 
-#: app/main.cpp:1136
+#: app/main.cpp:1141
 msgid "Installing to {0} ..."
 msgstr ""
 
-#: app/main.cpp:1174
+#: app/main.cpp:1179
 msgid "Done. The game's data is in {0}."
 msgstr ""
 
-#: app/main.cpp:1179 app/main.cpp:1401
+#: app/main.cpp:1184 app/main.cpp:1406
 msgid "Failed: {0}"
 msgstr ""
 
-#: app/main.cpp:1204
+#: app/main.cpp:1209
 msgid "Could not start {0}."
 msgstr ""
 
-#: app/main.cpp:1337
+#: app/main.cpp:1342
 msgid "Installing the game's data to {0} ..."
 msgstr ""
 
-#: app/main.cpp:1398
+#: app/main.cpp:1403
 msgid "Done: the SWOS drawer is in {0}. Copy it, with SWOS.info, to your Amiga and double-click SWOS."
 msgstr ""
 
-#: app/main.cpp:1399
+#: app/main.cpp:1404
 msgid "Done: {0}. Unpack it on your Amiga (lha x SWOSUnitedAGA-WHDL.lha), open the SWOSUnitedAGA-NE drawer and double-click SWOSUnited."
 msgstr ""
 
-#: app/main.cpp:1586
+#: app/main.cpp:1591
 msgid "this computer"
 msgstr ""
 
-#: app/main.cpp:1586
+#: app/main.cpp:1591
 msgid "phone"
 msgstr ""
 
-#: app/main.cpp:1586
+#: app/main.cpp:1591
 msgid "handheld"
 msgstr ""
 
-#: app/main.cpp:1632
+#: app/main.cpp:1637
 msgid "Could not write {0}."
 msgstr ""
 
-#: app/main.cpp:1761
+#: app/main.cpp:1766
 msgid "No handheld card found. Put its SD card in this computer, or choose its ports folder."
 msgstr ""
 
-#: app/main.cpp:1764
+#: app/main.cpp:1769
 msgid "{0} for PortMaster is not on this card, and this setup has no copy of it: download swos.zip ({0} for PortMaster) and drop it on this window."
 msgstr ""
 
-#: app/main.cpp:1768
+#: app/main.cpp:1773
 msgid "Ready to copy the game's data to the card."
 msgstr ""
 
-#: app/main.cpp:1769
+#: app/main.cpp:1774
 msgid "Ready: the game on the card is updated from {0}, and its data copied."
 msgstr ""
 
-#: app/main.cpp:1770
+#: app/main.cpp:1775
 msgid "Ready: {0} is installed on the card from {1}, with the game's data."
 msgstr ""
 
-#: app/main.cpp:1783
+#: app/main.cpp:1788
 msgid "No ports folder in {0}: choose the card itself, or its ports folder."
 msgstr ""
 
-#: app/main.cpp:1801
+#: app/main.cpp:1806
 msgid "Copying to the card..."
 msgstr ""
 
-#: app/main.cpp:1816 app/main.cpp:2230
+#: app/main.cpp:1821 app/main.cpp:2271
 msgid "could not unpack {0}"
 msgstr ""
 
-#: app/main.cpp:1817
+#: app/main.cpp:1822
 msgid "could not copy the port: {0}"
 msgstr ""
 
-#: app/main.cpp:1823
+#: app/main.cpp:1828
 msgid "could not write {0} on the card"
 msgstr ""
 
-#: app/main.cpp:1828
+#: app/main.cpp:1833
 msgid "{0} for PortMaster is not on the card"
 msgstr ""
 
-#: app/main.cpp:1846
+#: app/main.cpp:1851
 msgid "could not put the game's data in place on the card"
 msgstr ""
 
-#: app/main.cpp:1866
+#: app/main.cpp:1871
 msgid "could not copy the mods: {0}"
 msgstr ""
 
-#: app/main.cpp:1872
+#: app/main.cpp:1877
 msgid "could not write the game's settings on the card"
 msgstr ""
 
-#: app/main.cpp:1880
+#: app/main.cpp:1885
 msgid "Copied. Eject the card safely, put it back in the handheld, and start Sensible World of Soccer from Ports (refresh the games list if it is not there)."
 msgstr ""
 
-#: app/main.cpp:1885
+#: app/main.cpp:1890
 msgid "The copy did not work: {0}."
 msgstr ""
 
-#: app/main.cpp:1912
+#: app/main.cpp:1917
 msgid "cosmetic"
 msgstr ""
 
-#: app/main.cpp:1912
+#: app/main.cpp:1917
 msgid "gameplay"
 msgstr ""
 
-#: app/main.cpp:1912
+#: app/main.cpp:1917
 msgid "career"
 msgstr ""
 
-#: app/main.cpp:1912
+#: app/main.cpp:1917
 msgid "data"
 msgstr ""
 
-#: app/main.cpp:1913
+#: app/main.cpp:1918
 msgid "modes"
 msgstr ""
 
-#: app/main.cpp:1988
+#: app/main.cpp:2001
 msgid "data {0}"
 msgstr ""
 
-#: app/main.cpp:2008
+#: app/main.cpp:2021
 msgid "To install: {0}."
 msgstr ""
 
-#: app/main.cpp:2009
+#: app/main.cpp:2022
 msgid "Installed: {0}."
 msgstr ""
 
-#: app/main.cpp:2067
+#: app/main.cpp:2080
 msgid "no mod.json in its folder"
 msgstr ""
 
-#: app/main.cpp:2084
+#: app/main.cpp:2097
 msgid "its mod.json has no uuid"
 msgstr ""
 
-#: app/main.cpp:2085
+#: app/main.cpp:2098
 msgid "not made for this game (no \"sdl\" or \"amiga\" in its targets)"
 msgstr ""
 
-#: app/main.cpp:2164 app/main.cpp:2241
+#: app/main.cpp:2177 app/main.cpp:2282
 msgid "its uuid is the game's own mod's"
 msgstr ""
 
-#: app/main.cpp:2202
+#: app/main.cpp:2243
 msgid "{0}, {1}{2}"
 msgstr ""
 
-#: app/main.cpp:2202
+#: app/main.cpp:2243
 msgid "part of the game"
 msgstr ""
 
-#: app/main.cpp:2202
+#: app/main.cpp:2243
 msgid "downloaded"
 msgstr ""
 
-#: app/main.cpp:2203
+#: app/main.cpp:2244
 msgid ", also on the Amiga"
 msgstr ""
 
-#: app/main.cpp:2203
+#: app/main.cpp:2244
 msgid ", Amiga only"
 msgstr ""
 
-#: app/main.cpp:2227
+#: app/main.cpp:2268
 msgid "{0} is not a mod (no mod.json in it)"
 msgstr ""
 
-#: app/main.cpp:2250
+#: app/main.cpp:2291
 msgid "could not install it: {0}"
 msgstr ""
 
-#: app/main.cpp:2261
+#: app/main.cpp:2302
 msgid "Installed {0}: it is on from the next time the game starts."
 msgstr ""
 
-#: app/main.cpp:2262
+#: app/main.cpp:2303
 msgid "Not installed: {0}."
 msgstr ""
 
-#: app/main.cpp:2284
+#: app/main.cpp:2325
 msgid "{0} is on from the next time the game starts."
 msgstr ""
 
-#: app/main.cpp:2285
+#: app/main.cpp:2326
 msgid "{0} is off from the next time the game starts."
 msgstr ""
 
-#: app/main.cpp:2296
+#: app/main.cpp:2337
 msgid "Removed {0}."
 msgstr ""
 
-#: app/main.cpp:2508
+#: app/main.cpp:2549
 msgid "Copied to the phone ({0} files). {1} on it is ready to play."
 msgstr ""
 
-#: app/main.cpp:2512
+#: app/main.cpp:2553
 msgid "Copying to the phone: {0}% ({1} of {2} files)"
 msgstr ""
 
-#: app/main.cpp:2515
+#: app/main.cpp:2556
 msgid "The phone found this computer ({0}). Tap Open in {1} on it."
 msgstr ""
 
-#: app/main.cpp:2517
+#: app/main.cpp:2558
 msgid "Waiting for the phone..."
 msgstr ""
 
-#: app/main.cpp:2538
+#: app/main.cpp:2579
 msgid "Found {0} for PortMaster in {1}."
 msgstr ""
 
-#: app/main.cpp:2544 app/main.cpp:2845
+#: app/main.cpp:2585 app/main.cpp:2890
 msgid "Found the Amiga program in {0}."
 msgstr ""
 
-#: app/main.cpp:2556
+#: app/main.cpp:2597
 msgid "{0} is not one of the game's files."
 msgstr ""
 
-#: app/main.cpp:2622 app/main.cpp:2831 lib/swosdata.c:72 lib/swosdata.c:76
+#: app/main.cpp:2663 app/main.cpp:2876 lib/swosdata.c:72 lib/swosdata.c:76
 msgid "the PC game"
 msgstr ""
 
-#: app/main.cpp:2629
+#: app/main.cpp:2670
 msgid "the PC game (its two floppies)"
 msgstr ""
 
-#: app/main.cpp:2632
+#: app/main.cpp:2673
 msgid "the PC game's floppies, which cannot be used: {0}"
 msgstr ""
 
-#: app/main.cpp:2633
+#: app/main.cpp:2674
 msgid "disk 1 of the PC game's floppies (add disk 2)"
 msgstr ""
 
-#: app/main.cpp:2634
+#: app/main.cpp:2675
 msgid "disk 2 of the PC game's floppies (add disk 1)"
 msgstr ""
 
-#: app/main.cpp:2640 app/main.cpp:2831
+#: app/main.cpp:2681 app/main.cpp:2876
 msgid "the PC game's CD"
 msgstr ""
 
-#: app/main.cpp:2642
+#: app/main.cpp:2683
 msgid "the Jaguar cartridge"
 msgstr ""
 
-#: app/main.cpp:2644
+#: app/main.cpp:2689
 msgid "a world's package"
 msgstr ""
 
-#: app/main.cpp:2665
+#: app/main.cpp:2710
 msgid "a copy of the Amiga version that cannot be used ({0})"
 msgstr ""
 
-#: app/main.cpp:2668
+#: app/main.cpp:2713
 msgid "the Amiga version"
 msgstr ""
 
-#: app/main.cpp:2892
+#: app/main.cpp:2937
 msgid "What you download is not looked for (no Downloads folder): search the folder you saved it in."
 msgstr ""
 
-#: app/main.cpp:2893
+#: app/main.cpp:2938
 msgid "Watching {0}: what you download from the links above is found by itself."
 msgstr ""
 
-#: app/main.cpp:2937
+#: app/main.cpp:2984
 msgid "Your copy of Sensible World of Soccer was not found, on your drives either: point to it here, then click Install."
 msgstr ""
 
-#: app/main.cpp:2940
+#: app/main.cpp:2987
 msgid "The search of your drives was stopped before it found your copy of Sensible World of Soccer: point to it here, then click Install."
 msgstr ""
 
-#: app/main.cpp:2942
+#: app/main.cpp:2989
 msgid "Making the game's data failed ({0}). Check your copy of the game here, then click Install."
 msgstr ""
 
-#: app/main.cpp:3446
+#: app/main.cpp:3502
 msgid "The game's own files (setup/glyphs.txt) were not found beside this program. Start it with --res DIR, or install the game first."
 msgstr ""
 
-#: app/main.cpp:3451
+#: app/main.cpp:3507
 msgid "This build has no folder picker (built without dbus); start it with --scan DIR."
 msgstr ""
 

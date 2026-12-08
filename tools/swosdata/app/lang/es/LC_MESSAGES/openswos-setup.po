@@ -1455,3 +1455,7 @@ msgstr "Menús"
 #: include/game_options.h
 msgid "The menus' look: the Amiga's purple with plain buttons, or the PC's blue with shaded buttons"
 msgstr "El aspecto de los menús: el morado del Amiga con botones lisos o el azul del PC con botones sombreados"
+
+#: app/main.cpp
+msgid "World 2026-27 (today's clubs, players and competitions) comes with the game. Europe 1984-85 (32 countries of that season) is a download of its own; the game's WORLD button chooses the one played."
+msgstr "World 2026-27 (los clubes, jugadores y competiciones de hoy) viene con el juego. Europe 1984-85 (32 países de aquella temporada) es una descarga aparte; el botón WORLD del juego elige el mundo que se juega."
