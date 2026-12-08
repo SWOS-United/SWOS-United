@@ -1447,3 +1447,11 @@ msgstr "Moon Soccer"
 msgid "It needs an AGA Amiga (A1200 or A4000, 68020 or better) with at least 8 MB of fast RAM: with less, the game does not start. In WinUAE or FS-UAE, add 8 MB of fast RAM -- the standard A1200 has none."
 msgstr "Vereist een AGA-Amiga (A1200 of A4000, 68020 of beter) met minstens 8 MB fast RAM: met minder start het spel niet. Voeg in WinUAE of FS-UAE 8 MB fast RAM toe -- de standaard-A1200 heeft er geen."
 
+
+#: include/game_options.h
+msgid "Menus"
+msgstr "Menu's"
+
+#: include/game_options.h
+msgid "The menus' buttons: plain as the Amiga's, or shaded as the PC game's"
+msgstr "De knoppen van de menu's: vlak zoals op de Amiga, of met schaduw zoals in het pc-spel"

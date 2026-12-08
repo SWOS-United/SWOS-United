@@ -66,6 +66,9 @@ static const GameOptionValue kGoGraphics[] = { { "ocs", "OCS/ECS (Amiga 500)", G
 static const GameOptionValue kGoSprites[]  = { { "amiga", "Amiga", 0 }, { "jaguar", "Atari Jaguar", GAME_OPTION_VALUE_JAGUAR } };
 static const GameOptionValue kGoSound[]    = { { "auto", "Auto", 0 }, { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
 static const GameOptionValue kGoMusic[]    = { { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
+/* The menus' buttons (the dosmenus mod's look, APPEARANCE: MENU BUTTON LOOK): the PC's shading
+ * comes from the PC game's files. */
+static const GameOptionValue kGoMenus[]    = { { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
 static const GameOptionValue kGoFull[]     = { { "off", "In a window", 0 }, { "desktop", "Full screen", 0 } };
 static const GameOptionValue kGoWide[]     = { { "true", "Widescreen", 0 }, { "false", "4:3, as the original", 0 } };
 static const GameOptionValue kGoTouch[]    = { { "auto", "Auto", 0 }, { "always", "Always", 0 }, { "never", "Never", 0 } };
@@ -89,6 +92,10 @@ static const GameOption kGameOptions[] = {
       GAME_OPTION_ALL, 0, "auto", kGoSound, GAME_OPTION_COUNT(kGoSound) },
     { "audio",    "music",          "Music",       "The Amiga's music, or the PC game's",
       GAME_OPTION_ALL, 0, "amiga", kGoMusic, GAME_OPTION_COUNT(kGoMusic) },
+    /* (a mod's setting: [mod.<slug>] is the mod's section of SWOS.ini -- the self-test checks its
+     *  values against the mod's own manifest) */
+    { "mod.dosmenus", "look",       "Menus",       "The menus' buttons: plain as the Amiga's, or shaded as the PC game's",
+      GAME_OPTION_ALL, 0, "amiga", kGoMenus, GAME_OPTION_COUNT(kGoMenus) },
     { "video",    "fullscreen",     "Screen",      "Full screen, or in a window",
       GAME_OPTION_COMPUTER, 0, "off", kGoFull, GAME_OPTION_COUNT(kGoFull) },
     { "video",    "widescreen",     "Shape",       "Widescreen shows more of the pitch; 4:3 draws it as the original did",

@@ -58,6 +58,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include "mjson.h"              /* the game options' self-test: a mod's manifest */
 #include "dos_music.h"     /* DOSMUSIC_TITLE_* ([audio] title_music) */
 
 static int eqi(const char *a, const char *b)
@@ -1815,7 +1816,45 @@ int Settings_GameOptionsSelfTest(void)
             fclose(f);
             memset(&opts, 0, sizeof opts);
             Settings_Load(&opts, in);
-            if (!strcmp(o->section, "video") && !strcmp(o->key, "fullscreen")) {
+            if (!strncmp(o->section, "mod.", 4)) {
+                /* (a mod's setting -- not Settings_Load's: SWOS.ini's [mod.<slug>] is the mod's,
+                 *  src/mod_api.c. The value is right when the mod's manifest offers it for that
+                 *  key: mods/<slug>/mod.json, "settings": key, choices.) */
+                char path[256], *json = NULL;
+                long len = 0;
+                FILE *m;
+                snprintf(path, sizeof path, "mods/%s/mod.json", o->section + 4);
+                if ((m = fopen(path, "rb")) != NULL) {
+                    fseek(m, 0, SEEK_END);
+                    len = ftell(m);
+                    fseek(m, 0, SEEK_SET);
+                    if (len > 0 && (json = (char *)malloc((size_t)len + 1)) != NULL)
+                        len = (long)fread(json, 1, (size_t)len, m);
+                    fclose(m);
+                }
+                if (json) {
+                    const char *arr;
+                    int arrl = 0, off = 0, ko, kl, vo, vl, vt;
+                    if (mjson_find(json, (int)len, "$.settings", &arr, &arrl) == MJSON_TOK_ARRAY)
+                        while ((off = mjson_next(arr, arrl, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                            char key[48] = "", want[80];
+                            const char *ch;
+                            int chl = 0;
+                            mjson_get_string(arr + vo, vl, "$.key", key, (int)sizeof key);
+                            snprintf(want, sizeof want, "\"%s\"", o->values[k].value);
+                            if (!strcmp(key, o->key) &&
+                                mjson_find(arr + vo, vl, "$.choices", &ch, &chl) == MJSON_TOK_ARRAY &&
+                                chl < 400) {
+                                char list[401];
+                                memcpy(list, ch, (size_t)chl);
+                                list[chl] = '\0';
+                                if (strstr(list, want))
+                                    snprintf(got, sizeof got, "%s", o->values[k].value);
+                            }
+                        }
+                    free(json);
+                }
+            } else if (!strcmp(o->section, "video") && !strcmp(o->key, "fullscreen")) {
                 /* (written from the window's own state, not the setting: read it as loaded) */
                 snprintf(got, sizeof got, "%s", opts.fullscreen == PLATFORM_FULLSCREEN_DESKTOP ? "desktop"
                                                 : opts.fullscreen == PLATFORM_FULLSCREEN_EXCLUSIVE ? "exclusive" : "off");
