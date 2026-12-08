@@ -167,7 +167,6 @@ typedef struct {
     void (*show)(char *out, int32_t cap);
     void (*change)(int32_t dir);            /* +1: fire (the only press that changes a row; -1 is not asked for) */
     uint16_t    labelColor;                 /* its label's background, kLabel* (0: the page's grey) */
-    const char *(*name)(void);              /* its label when it is not always the same (NULL: label) */
     int       (*off)(void);                 /* non-zero: greyed out, nothing to choose (NULL: never) */
     const char *(*offNote)(void);           /* why, shown when it is pressed all the same (NULL: a plain line) */
     const char *help;                       /* what it is, in the note line while the row is the selected one
@@ -181,6 +180,7 @@ typedef struct {
                                              * and does nothing */
     void      (*field)(void);               /* a wide row's value itself, fired: AUTO or the player's own
                                              * (NULL: nothing, the buttons change it) */
+    const char *(*name)(void);              /* its label when it is not always the same (NULL: label) */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -846,11 +846,11 @@ static void ticker_change(int32_t dir)
 }
 
 static const Row k_controlRows[] = {
-    { "PLAYER 1",                 p1_show,         p1_change,     kLabelPlayer1, p1_name },
+    { "PLAYER 1",                 p1_show,         p1_change,     kLabelPlayer1, .name = p1_name },
     { "P1 SELECT JOYPAD",         select_show,     p1_select,     kLabelPlayer1 },
     { "P1 CONTROLLER SETUP",      p1_setup_show,   p1_setup,      kLabelPlayer1 },
     { "P1 CALL BENCH",            bench1_show,     bench1_change, kLabelPlayer1, .help = "WHICH PRESS CALLS THE BENCH IN A MATCH" },
-    { "PLAYER 2",                 p2_show,         p2_change,     kLabelPlayer2, p2_name },
+    { "PLAYER 2",                 p2_show,         p2_change,     kLabelPlayer2, .name = p2_name },
     { "P2 SELECT JOYPAD",         select_show,     p2_select,     kLabelPlayer2 },
     { "P2 CONTROLLER SETUP",      p2_setup_show,   p2_setup,      kLabelPlayer2 },
     { "P2 CALL BENCH",            bench2_show,     bench2_change, kLabelPlayer2, .help = "WHICH PRESS CALLS THE BENCH IN A MATCH" },
