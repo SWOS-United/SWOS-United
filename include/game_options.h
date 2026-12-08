@@ -97,10 +97,11 @@ static const GameOption kGameOptions[] = {
      *  stays, as the Jaguar's code does) */
     { "graphics", "sprites",        "Players",     "The players' look",
       0, 0, "amiga", kGoSprites, GAME_OPTION_COUNT(kGoSprites) },
+    /* (not asked since 2026-12-08 -- where 0: the game's defaults; AUDIO OPTIONS has both) */
     { "audio",    "style",          "Sound",       "The sounds of a match: Auto: the PC's for PC DOS and XBLA gameplay, or always the Amiga's or the PC game's",
-      GAME_OPTION_ALL, 0, "auto", kGoSound, GAME_OPTION_COUNT(kGoSound) },
+      0, 0, "auto", kGoSound, GAME_OPTION_COUNT(kGoSound) },
     { "audio",    "music",          "Music",       "The Amiga's music, or the PC game's",
-      GAME_OPTION_ALL, 0, "amiga", kGoMusic, GAME_OPTION_COUNT(kGoMusic) },
+      0, 0, "amiga", kGoMusic, GAME_OPTION_COUNT(kGoMusic) },
     /* (a mod's setting: [mod.<slug>] is the mod's section of SWOS.ini -- the self-test checks its
      *  values against the mod's own manifest) */
     { "mod.dosmenus", "look",       "Menus",       "The menus' buttons: plain as the Amiga's, or shaded as the PC game's",
