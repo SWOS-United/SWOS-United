@@ -1842,6 +1842,8 @@ int main(int argc, char **argv)
      * does not have, and the log they actually send us is the thing that has to
      * answer "which build is this?" on its own. */
     fprintf(stderr, "[build] %s\n", Build_Version());
+    if (swos_user_dir_note()[0])        /* (a portable copy, userdata.txt: said before the log was open) */
+        fprintf(stderr, "[settings] %s\n", swos_user_dir_note());
     {   /* (what SWOS.ini gave, in the log: the lines that say so come before it is open) */
         static const char *const kStyle[] = { "amiga", "dos", "xbla", "amiga60", "moon" };
         fprintf(stderr, "[settings] read: [gameplay] style %s, [graphics] kit_colours %s, [video] screen %d, "
