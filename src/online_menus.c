@@ -1570,6 +1570,23 @@ const char *OnlineMenus_MatchStatus(void)
  * ====================================================================== */
 static char s_waitLine[80];
 
+/* SWOS 2020's menu has ACCEPT and DENY and an empty header, all without a handler there too (its
+ * own OnInit is empty): here they stood as two buttons nothing could press over a wait that
+ * did not end, which read as a question nobody could answer (reported 2026-12-09). The header
+ * says what the screen is; the two buttons are not shown. */
+static char s_waitLine2[64];
+
+static void mpWaitingMenu_OnInit(void)
+{
+    s_waitLine2[0] = '\0';
+    set_text(MpWaitingMenu_message2, s_waitLine2);
+    set_text(MpWaitingMenu_header, "CONNECTING");
+    set_visible(MpWaitingMenu_mpAccept, 0);
+    set_visible(MpWaitingMenu_mpDeny, 0);
+    entry_at(MpWaitingMenu_mpAccept)->isDisabled = 1;
+    entry_at(MpWaitingMenu_mpDeny)->isDisabled = 1;
+}
+
 /* Connected and the input delay agreed: into the lobby. It returns when the match has
  * been played or somebody has left, and either way this menu is done too. */
 static void mpWaitingMenu_OnDraw(void)
@@ -1610,13 +1627,17 @@ static void mpWaitingMenu_OnDraw(void)
         const char *line1, *line2;
         P2PLink_FailureText(P2PLink_Failure(), &line1, &line2);
         snprintf(s_waitLine, sizeof s_waitLine, "%s", line1[0] ? line1 : "CONNECTION FAILED");
+        snprintf(s_waitLine2, sizeof s_waitLine2, "%s", line2);    /* (what to do about it) */
         break;
     }
     default:
         snprintf(s_waitLine, sizeof s_waitLine, "%s", s_matchStatus);
         break;
     }
+    if (st != P2P_FAILED)
+        s_waitLine2[0] = '\0';
     set_text(MpWaitingMenu_message1, s_waitLine);
+    set_text(MpWaitingMenu_message2, s_waitLine2);
 }
 
 static void mpWaiting_menuExit_OnSelect(void)
@@ -3717,6 +3738,7 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(hostGameMessageMenu_button2_OnSelect),
     HANDLER(hostGameMessageMenu_button3_OnSelect),
 
+    HANDLER(mpWaitingMenu_OnInit),
     HANDLER(mpWaitingMenu_OnDraw),
     HANDLER(mpWaiting_menuExit_OnSelect),
 

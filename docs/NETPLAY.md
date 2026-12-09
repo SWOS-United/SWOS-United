@@ -1069,10 +1069,12 @@ ignores it. So it needs no `NETPLAY_COMPAT` raise.
 | 1 .. 0 | sends a quick message (`[chat] quick1 .. quick0` in SWOS.ini) |
 
 While the chat is on the game still plays, as SWOS 2020's does (its `controls.cpp` registers every
-key while the box types; the box ignores the arrows): the arrows, Ctrl (fire) and the player's own
-keys (`[input] key_*`) steer and shoot and type nothing (`InputSDL_MatchControlKey`; a bound letter's
-character is dropped), every release reaches the controls, and pads and touch play on. ENTER, fire
-too, sends the line instead; every other key types. DISABLE CONTROLLER IN CHAT (`[chat]
+key while the box types; the box ignores the arrows): the arrows, Ctrl (fire) and those of the
+player's own keys (`[input] key_*`) that type nothing -- a Shift, say -- steer and shoot
+(`InputSDL_MatchControlKey`), every release reaches the controls, and pads and touch play on. A key
+that types a character types it, a bound one too (I J K L, WASD, SPACE): they played on and typed
+nothing before 0.9B, so a player steering with letters could not write them. TAB closes the line to
+play with them again. ENTER, fire too, sends the line instead; every other key types. DISABLE CONTROLLER IN CHAT (`[chat]
 controller_off`) makes it 2020's `getLocalInput` 0: nothing of the player's steers while the chat is on.
 
 **On a phone:**

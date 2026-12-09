@@ -104,7 +104,7 @@ enum {
     kQuietTimeoutMs  = 6000,    /* connected, then nothing heard */
     kMaxReadsPerPoll = 32,      /* a frame's worth; the rest waits for the next poll */
     kJoinPortTries   = 10,      /* two peers on one machine need different local ports */
-    kMaxCandidates   = 8,       /* what the matchmaker hands over (MM_MAX_PEER_ADDRS) */
+    kMaxCandidates   = 16,      /* what the matchmaker hands over (MM_MAX_PEER_ADDRS) */
     kDelayIntervalMs = 250,     /* re-send the proposal until the peer's is known (UDP) */
     kDelayMax        = 8,       /* more input lag than this is worse than the rollback */
 
@@ -1103,7 +1103,9 @@ static void punch_send(P2PLink *l)
     for (i = 0; i < l->numCandidates; i++)
         send_setup_packet(l, &l->candidates[i], PKT_HELLO);
     l->punchRounds++;
-    if (link_log_on() && (l->punchRounds == 1 || (l->punchRounds % 10) == 0)) {
+    /* The first round always (one line a connection: which addresses were tried, what a
+     * "cannot connect" report needs), every tenth with SWOS_P2P_LOG. */
+    if (l->punchRounds == 1 || (link_log_on() && (l->punchRounds % 10) == 0)) {
         char buf[64];
         fprintf(stderr, "[p2p] punch round %d from :%u to %d candidate(s)",
                 (int)l->punchRounds, (unsigned)l->localPort, (int)l->numCandidates);
@@ -1517,7 +1519,8 @@ static void link_poll(P2PLink *l, uint32_t now)
 
     if (l->state == P2P_JOINING) {
         if (now - l->openedMs >= (uint32_t)l->joinTimeoutMs) {
-            if (link_log_on()) {
+            {   /* (always: once a failed connection, and the one thing that tells a firewall
+                 *  from a wrong address in a player's log) */
                 char b[64];
                 int32_t h;
                 fprintf(stderr, "[p2p] giving up after %u ms: %d punch round(s) to %d "

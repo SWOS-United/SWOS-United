@@ -471,10 +471,11 @@ static void scale_key(int32_t up)       /* (wraps round, as SWOS 2020's keys do)
     }
 }
 
-/* A key that plays, held while the match's chat is on, types nothing: the character it makes
- * (a letter the player bound, a keypad digit) comes as the next SDL_TEXTINPUT, at once. */
-static int32_t  s_eatText;
-static uint32_t s_eatAt;
+/* With the match's line open, the keys that play and type NOTHING still play: the arrows, Ctrl,
+ * a Shift the player bound. A key that types a character types it, the player's own keys too
+ * (I J K L, WASD, SPACE for fire, the keypad): bound letters played on and could not be typed
+ * at all -- a player steering with letters had no chat (reported 2026-12-09). TAB closes the
+ * line to play with them again. */
 
 static int32_t types_text(SDL_Keycode k)
 {
@@ -496,11 +497,6 @@ int32_t MatchChat_Event(const SDL_Event *e)
     if (L.open) {
         switch (e->type) {
         case SDL_TEXTINPUT:
-            if (s_eatText && e->text.timestamp - s_eatAt < 100u) {
-                s_eatText = 0;                      /* (a key that plays made it) */
-                return 1;
-            }
-            s_eatText = 0;
             input_append(e->text.text);
             return 1;
         case SDL_TEXTEDITING:
@@ -536,15 +532,13 @@ int32_t MatchChat_Event(const SDL_Event *e)
                     line_close();
             } else if (k == SDLK_BACKSPACE) {
                 input_backspace();
-            } else if (C.typing && InputSDL_MatchControlKey(&e->key.keysym)) {
+            } else if (C.typing && !types_text(k) && InputSDL_MatchControlKey(&e->key.keysym)) {
                 /* SWOS 2020's: the chat on, the arrows and fire still play (controls.cpp
                  * processEvent registers every key; its box ignores the arrows) -- Playa,
-                 * 2026-11-16. ENTER, fire too, sends the line instead (above). */
-                s_eatText = types_text(k);
-                s_eatAt = e->key.timestamp;
+                 * 2026-11-16. ENTER, fire too, sends the line instead (above). Only keys that
+                 * type nothing: a bound letter is a letter here, as in every text field. */
                 return 0;
             }
-            s_eatText = 0;
             return 1;
         }
         default:
@@ -916,6 +910,33 @@ int32_t MatchChat_SelfTest(void)
             plays &= MatchChat_Event(&e) == 0;
             plays &= L.len == 0 && C.typing;
         }
+        /* the player's own keys: a bound letter is typed (and steers nothing), a bound Shift plays */
+        int32_t own = 1;
+        {
+            extern int InputSDL_SetKeyBinding(int which, const char *name);
+            extern const char *InputSDL_KeyBindingName(int which);
+            char wasUp[32], wasFire[32];
+            snprintf(wasUp, sizeof wasUp, "%s", InputSDL_KeyBindingName(0));
+            snprintf(wasFire, sizeof wasFire, "%s", InputSDL_KeyBindingName(4));
+            InputSDL_SetKeyBinding(0, "I");
+            InputSDL_SetKeyBinding(4, "Left Shift");
+            memset(&e, 0, sizeof e);
+            e.type = SDL_KEYDOWN;
+            e.key.keysym.sym = SDLK_i;
+            e.key.keysym.scancode = SDL_SCANCODE_I;
+            own &= MatchChat_Event(&e) == 1;        /* (the game never sees it) */
+            CHAT_TEXT("i");
+            own &= L.len == 1 && L.text[0] == 'i';
+            memset(&e, 0, sizeof e);
+            e.type = SDL_KEYDOWN;
+            e.key.keysym.sym = SDLK_LSHIFT;
+            e.key.keysym.scancode = SDL_SCANCODE_LSHIFT;
+            own &= MatchChat_Event(&e) == 0;        /* (plays) */
+            CHAT_KEY(SDLK_BACKSPACE);
+            own &= L.len == 0;
+            InputSDL_SetKeyBinding(0, wasUp);
+            InputSDL_SetKeyBinding(4, wasFire);
+        }
         CHAT_TEXT("hi");
         CHAT_KEY(SDLK_RETURN);
         const int32_t sentOpen = C.count == 1 && !strcmp(C.lines[0].text, "hi") && C.typing && L.open && !L.len;
@@ -930,9 +951,9 @@ int32_t MatchChat_SelfTest(void)
         const int32_t emptyOff = !C.typing && !L.open && C.closed && C.count == 2;
 #undef CHAT_KEY
 #undef CHAT_TEXT
-        if (!on || !plays || !sentOpen || !off || !shown || !emptyOff) {
-            fprintf(stderr, "[chat-selftest] FAIL: TAB toggle: on %d, keys play %d, sent+open %d, off %d, shown %d, empty ENTER off %d\n",
-                    (int)on, (int)plays, (int)sentOpen, (int)off, (int)shown, (int)emptyOff);
+        if (!on || !plays || !own || !sentOpen || !off || !shown || !emptyOff) {
+            fprintf(stderr, "[chat-selftest] FAIL: TAB toggle: on %d, keys play %d, own keys %d, sent+open %d, off %d, shown %d, empty ENTER off %d\n",
+                    (int)on, (int)plays, (int)own, (int)sentOpen, (int)off, (int)shown, (int)emptyOff);
             fails++;
         }
         s_selftestLive = 0;
