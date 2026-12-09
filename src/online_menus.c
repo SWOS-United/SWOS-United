@@ -93,6 +93,7 @@ typedef struct {
     void        (*liveMatchStart)(void);            /* a live match's kick-off (the lobby's rules in force) */
     void        (*liveMatchEnd)(int32_t finished, const char *why);
     void        (*settingsDraw)(void);              /* MULTIPLAYER SETTINGS, each frame */
+    const char *(*userAt)(int32_t row);             /* the player on MATCH MAKING's users row, NULL none */
 } OnlineMenusFork;
 static const OnlineMenusFork *online_menus_fork(void);
 #define FORK_HOOK(h) (online_menus_fork() && online_menus_fork()->h)
@@ -3407,7 +3408,18 @@ static void matchMaking_host_onSelect(void)
 static void matchMaking_users_onSelect(void)
 {
     const int32_t row = current_ordinal() - MatchMakingMenu_users_00;
-    if (row >= 0 && row < MatchMakingMenu_kGS_MaxRows2 && s_userRow[row][0])
+    const OnlineMenusFork *f = online_menus_fork();
+    if (row < 0 || row >= MatchMakingMenu_kGS_MaxRows2)
+        return;
+    if (f && f->ownsMatchMaking && f->userAt) {
+        /* (the fork's table has its own list, paged: until 2026-12-09 this read s_userRow, which
+         *  only OpenSWOS's table fills, and a click on a name did nothing -- Playa) */
+        const char *name = f->userAt(row);
+        if (name && name[0])
+            Account_UserSelected(name);
+        return;
+    }
+    if (s_userRow[row][0])
         Account_UserSelected(s_userRow[row]);
 }
 

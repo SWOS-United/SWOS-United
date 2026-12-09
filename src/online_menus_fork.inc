@@ -331,6 +331,17 @@ static void mm2_buttons(MmMenuMode mode)
     entry_at(MatchMakingMenu_matchLogs)->isInvisible = Account_Has(ACCOUNT_HAS_MATCH_LOGS) ? 0 : 1;
 }
 
+/* The player on the users list's row `row` (this page), their whole name: NULL none. */
+static const char *fork_user_at(int32_t row)
+{
+    int32_t numUsers = 0;
+    const MmUser *users = MmClient_Users(&numUsers);
+    const int32_t idx = row + s_usersPage * MM_USERS;
+    if (mm2_mode() == MMM_X || !users || row < 0 || row >= MM_USERS || idx < 0 || idx >= numUsers)
+        return NULL;
+    return users[idx].name;
+}
+
 static void mm2_draw(void)
 {
     const MmMenuMode mode = mm2_mode();
@@ -1124,6 +1135,7 @@ static const OnlineMenusFork *online_menus_fork(void)
 #if PROJECT_SWOS2020_MATCHMAKING
         .ownsMatchMaking = 1,
         .matchMakingDraw = fork_matchmaking_draw,
+        .userAt          = fork_user_at,
         .joinRequested   = fork_join_requested,
         .autoJoining     = fork_auto_joining,
         .hostStyleLayout = fork_host_style_layout,
