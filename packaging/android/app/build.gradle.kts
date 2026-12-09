@@ -126,6 +126,10 @@ abstract class StageGameData : DefaultTask() {
             .directory(root).redirectErrorStream(true).start()
         val log = p.inputStream.bufferedReader().readText()
         if (p.waitFor() != 0) throw GradleException("stage_runtime.sh failed:\n$log")
+        // The CA list every HTTPS request checks its server against (a fork's log-in: fork.cmake),
+        // beside the game's data as on the desktops. OpenSWOS has none.
+        val ca = root.resolve("bin/cacert.pem")
+        if (ca.isFile) ca.copyTo(out.resolve("cacert.pem"), overwrite = true)
         val lines = mutableListOf<String>()
         val digest = MessageDigest.getInstance("SHA-256")
         out.walkTopDown().filter { it.isFile }.sortedBy { it.relativeTo(out).invariantSeparatorsPath }.forEach { f ->

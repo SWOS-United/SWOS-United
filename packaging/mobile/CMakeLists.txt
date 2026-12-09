@@ -143,6 +143,11 @@ else()
         COMMAND bash ${REPO}/scripts/stage_runtime.sh $<TARGET_BUNDLE_DIR:${GAME}>
                 data grafs grafs_aga grafs_dos grafs_2020 grafs_arcade grafs_jag sound sound_dos data_json mods
         WORKING_DIRECTORY ${REPO} VERBATIM)
+    # The CA list every HTTPS request checks its server against (a fork's log-in: fork.cmake).
+    if(EXISTS ${REPO}/bin/cacert.pem)
+        add_custom_command(TARGET ${GAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy ${REPO}/bin/cacert.pem $<TARGET_BUNDLE_DIR:${GAME}>/cacert.pem VERBATIM)
+    endif()
     # The packed structs (game_types.h, the Amiga's layouts) hold pointers at unaligned offsets.
     # iOS 15's chained fixups cannot express those ("pointer not aligned in _cupWinnersCup+0x1C"),
     # and the classic linker the Makefile's macOS link uses is gone from current Xcode; the older
