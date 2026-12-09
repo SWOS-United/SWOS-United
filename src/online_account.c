@@ -6,6 +6,7 @@
  */
 #include "online_account.h"
 #include "project_identity.h"
+#include <string.h>
 
 #ifndef PROJECT_ACCOUNTS
 #define PROJECT_ACCOUNTS 0
@@ -71,6 +72,7 @@ void        Account_MatchPlayed(const AccountResult *result)
     if (P(matchPlayed))
         s_provider.matchPlayed(result);
 }
+void        Account_MatchInfo(AccountMatchInfo *info) { memset(info, 0, sizeof *info); }
 int32_t     Account_ChosenStyle(void)          { return P(chosenStyle) ? s_provider.chosenStyle() : -1; }
 int32_t     Account_JoinAllowed(const char *name) { return P(joinAllowed) ? s_provider.joinAllowed(name) : 1; }
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn)
@@ -128,6 +130,7 @@ void        Account_ShowPlayer(const char *name) { (void)name; }
 void        Account_SelectMatch(void)          {}
 void        Account_UserSelected(const char *name) { (void)name; }
 void        Account_MatchPlayed(const AccountResult *result) { (void)result; }
+void        Account_MatchInfo(AccountMatchInfo *info) { memset(info, 0, sizeof *info); }
 
 #endif  /* SWOS_SDL_BUILD */
 

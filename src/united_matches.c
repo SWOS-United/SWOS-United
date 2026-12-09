@@ -171,6 +171,7 @@ static int32_t  s_host, s_srnTold, s_testSelected;
 
 /* A ranked match: the host's, between these two players in this lobby */
 static uint32_t s_rankedMatchId;
+static int32_t  s_rankedLegs;           /* ranked legs played to the end in this lobby: the next is +1 */
 static int32_t  s_haveRules;            /* host: s_rulesMatch / s_rulesLeg to put in the rules */
 static uint32_t s_rulesMatch, s_rulesLeg;
 static int32_t  s_rulesNext;            /* (s_haveRules after a leg: the chat says NEXT MATCH SELECTED) */
@@ -267,6 +268,7 @@ static void parse_legs(const char *xml, uint32_t len)
             for (i = 0; name[i] && i < sizeof l->tournament - 1; i++)
                 l->tournament[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 'a' + 'A' : name[i]);
             l->tournament[i] = 0;
+            snprintf(l->title, sizeof l->title, "%s", name);
             United_XmlText(b, bEnd, "home_user", l->home, sizeof l->home);
             United_XmlText(b, bEnd, "away_user", l->away, sizeof l->away);
             m = bEnd;
@@ -329,6 +331,7 @@ static void parse_legs_json(const char *body, uint32_t len)
             for (i = 0; name[i] && i < sizeof l->tournament - 1; i++)
                 l->tournament[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 'a' + 'A' : name[i]);
             l->tournament[i] = 0;
+            snprintf(l->title, sizeof l->title, "%s", name);
             United_JsonText(m, "$.home_username", l->home, sizeof l->home);
             United_JsonText(m, "$.away_username", l->away, sizeof l->away);
         }
@@ -959,6 +962,7 @@ void Account_LobbyOpened(int32_t host)
     s_guestWaiting = 0;
     s_hostPending = 0;
     s_rankedMatchId = 0;
+    s_rankedLegs = 0;
     s_sessionId = 0;
     s_lastApplied = s_rankingsAsked = 0;
     memset(&s_peer, 0, sizeof s_peer);
@@ -1177,6 +1181,37 @@ const char *Account_MatchTournament(void)
     return l && l->tournament[0] ? l->tournament : 0;
 }
 
+/* What the match about to kick off counts for, for its recording: SWOS 2020's livestream
+ * metadata (tournaId, matchId, matchLegId, tournaName, isCupMode, rankedLegCount, the home
+ * player). A ranked leg's ids are not here: the site makes the leg when its result is reported,
+ * after the match (matchId is the series', from its second leg). No round name: the site does not
+ * give it with a leg. */
+void Account_MatchInfo(AccountMatchInfo *info)
+{
+    const LobbyRules *rules = NetplayLobby_Rules();
+    memset(info, 0, sizeof *info);
+    info->mode = rules->mode;
+    if (rules->mode == LOBBY_MODE_RANKED) {
+        info->rankingId = style_ranking();
+        info->rankedLeg = s_rankedLegs + 1;
+        info->matchId = rules->matchId;
+    } else if (rules->mode == LOBBY_MODE_LEAGUE) {
+        const OpenLeg *l = current_leg();
+        const char *host = s_host ? United_UserName() : s_peer.name;
+        info->matchId = rules->matchId;
+        info->legId = rules->legId;
+        info->cup = -1;
+        if (l) {
+            info->rankingId = l->rankingId;
+            info->tournaId = l->tournaId;
+            info->cup = l->group < 0 ? -1 : !l->group;
+            snprintf(info->tournament, sizeof info->tournament, "%s", l->title[0] ? l->title : l->tournament);
+            if (l->home[0] && host[0])
+                info->homePlayer = SDL_strcasecmp(l->home, host) == 0 ? 1 : 2;
+        }
+    }
+}
+
 /* This leg's result has been taken -- or is on its way: queued or being sent (a rematch can end
  * before the last report has gone). */
 static int32_t done(uint32_t legId)
@@ -1327,6 +1362,7 @@ void Account_MatchPlayed(const AccountResult *r)
     }
     if (r->mode != LOBBY_MODE_RANKED)
         return;
+    s_rankedLegs++;
     if (r->host && United_NewSite()) {
         char key[96], opp[64], form[384];
         if (!s_peer.name[0])
@@ -1664,6 +1700,8 @@ void UnitedMatches_Register(void)
 
 #else
 
+#include <string.h>
+
 int32_t     Account_ChooseMode(void)            { return 0; }
 void        Account_LobbyOpened(int32_t host)   { (void)host; }
 void        Account_LobbyPeer(const char *name) { (void)name; }
@@ -1682,6 +1720,7 @@ void        Account_ShowPlayer(const char *name) { (void)name; }
 void        Account_SelectMatch(void)           {}
 void        Account_UserSelected(const char *name) { (void)name; }
 void        Account_MatchPlayed(const AccountResult *result) { (void)result; }
+void        Account_MatchInfo(AccountMatchInfo *info) { memset(info, 0, sizeof *info); }
 void        UnitedMatches_Register(void)        {}
 
 #endif

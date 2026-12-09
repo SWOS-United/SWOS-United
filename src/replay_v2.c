@@ -77,6 +77,15 @@ extern uint16_t _pitchNumberAndType;   /* low byte: the pitch condition 0-6 */
  * (kit_palette.c); a viewer without it shows the base colours META has. */
 #define META_KITS           FOURCC('K', 'V', 'A', 'R')
 #define KITS_BYTES          (1 + 2 * 5 + 2)
+/* Then, for an online match, "MTCH": what it counts for (ReplayRec_SetMatch) -- a u16 length of
+ * what follows, then version (1), mode (0 friendly, 1 league / cup, 2 ranked), cup (1 a knockout
+ * leg, 0 a group one, 0xFF not known), the home player (1 or 2, PLYR's; 0 none), u16 the ranking,
+ * u16 the ranked leg, u32 the tournament, match and leg ids (0: not known -- at these offsets, so
+ * an id learnt after the match can be written in), then the tournament's and the round's names
+ * (a length byte, the bytes). Readers skip what they do not know: the length says where it ends. */
+#define META_MATCH          FOURCC('M', 'T', 'C', 'H')
+#define MATCH_FIXED_BYTES   (1 + 1 + 1 + 1 + 2 + 2 + 4 + 4 + 4)
+#define MATCH_NAME_MAX      63
 #define MAX_FRAME_SPRITES   78      /* _sortedSprites */
 
 /* Sprites at z >= this are the screen-pinned HUD (sprites.c HUD_LAYER_Z_MIN): placed
@@ -418,6 +427,44 @@ void ReplayRec_SetHash(uint32_t frame, uint64_t hash)
 
 static void ckpt_join(void);    /* ReplayRec_Checkpoint's thread, below */
 
+/* An online match's MTCH, from the lobby: pending until MatchStart takes it (build_meta). */
+static uint8_t  s_match[4 + 2 + MATCH_FIXED_BYTES + 2 * (1 + MATCH_NAME_MAX)];
+static uint32_t s_matchLen, s_matchPending;
+
+static uint8_t *match_name(uint8_t *q, const char *s)
+{
+    size_t n = s ? strlen(s) : 0;
+    if (n > MATCH_NAME_MAX)
+        n = MATCH_NAME_MAX;
+    *q++ = (uint8_t)n;
+    if (n)
+        memcpy(q, s, n);
+    return q + n;
+}
+
+void ReplayRec_SetMatch(const ReplayMatch *m)
+{
+    uint8_t *q = s_match;
+    s_matchPending = 0;
+    if (!m)
+        return;
+    BE_WRITE_U32(q, META_MATCH);                                  q += 6;  /* (the length below) */
+    *q++ = 1;
+    *q++ = (uint8_t)m->mode;
+    *q++ = m->cup < 0 ? 0xFF : (uint8_t)(m->cup != 0);
+    *q++ = (uint8_t)m->homePlayer;
+    BE_WRITE_U16(q, (uint16_t)m->rankingId);                      q += 2;
+    BE_WRITE_U16(q, (uint16_t)m->rankedLeg);                      q += 2;
+    BE_WRITE_U32(q, m->tournaId);                                 q += 4;
+    BE_WRITE_U32(q, m->matchId);                                  q += 4;
+    BE_WRITE_U32(q, m->legId);                                    q += 4;
+    q = match_name(q, m->tournament);
+    q = match_name(q, m->round);
+    s_matchLen = (uint32_t)(q - s_match);
+    BE_WRITE_U16(s_match + 4, (uint16_t)(s_matchLen - 6));
+    s_matchPending = 1;
+}
+
 void ReplayRec_MatchStart(void)
 {
     ckpt_join();
@@ -437,8 +484,10 @@ void ReplayRec_MatchStart(void)
 
     /* Not training, not the arcade cabinet, and not the replay rig's corpus runs -- a
      * test that wants a recording says so (--record-replay). */
-    if (_trainingGame != 0 || _gArcadeMode || (ReplayTest_Armed() && !s_rec.path) || s_rec.suppressed)
+    if (_trainingGame != 0 || _gArcadeMode || (ReplayTest_Armed() && !s_rec.path) || s_rec.suppressed) {
+        s_matchPending = 0;             /* (the lobby's MTCH is this match's, not a later one's) */
         return;
+    }
 
     rec_free();
     s_rec.on = 1;
@@ -721,8 +770,11 @@ static uint8_t *build_meta(void)
     const uint32_t benchLen = LongBench_ReplayWrite(bench);
     uint8_t kits[KITS_BYTES];
     const uint32_t kitsLen = kits_write(kits);
-    uint8_t *m = (uint8_t *)calloc(1, META_BYTES + (benchLen ? 4 + benchLen : 0) + (kitsLen ? 4 + kitsLen : 0));
+    const uint32_t matchLen = s_matchPending ? s_matchLen : 0;
+    uint8_t *m = (uint8_t *)calloc(1, META_BYTES + (benchLen ? 4 + benchLen : 0) + (kitsLen ? 4 + kitsLen : 0) +
+                                      matchLen);
     uint8_t *q = m;
+    s_matchPending = 0;                 /* (this match's: the next one's comes from its own lobby) */
     if (!m)
         return NULL;
     s_rec.metaLen = META_BYTES;
@@ -735,6 +787,10 @@ static uint8_t *build_meta(void)
         BE_WRITE_U32(m + s_rec.metaLen, META_KITS);
         memcpy(m + s_rec.metaLen + 4, kits, kitsLen);
         s_rec.metaLen += 4 + kitsLen;
+    }
+    if (matchLen) {
+        memcpy(m + s_rec.metaLen, s_match, matchLen);
+        s_rec.metaLen += matchLen;
     }
     BE_WRITE_U16(q, 1);                                           q += 2;  /* meta version */
     BE_WRITE_U16(q, (uint16_t)_screen_width);                     q += 2;

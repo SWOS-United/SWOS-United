@@ -61,6 +61,7 @@
 #include "p2p_link.h"
 #include "sim_state.h"
 #include "state_wire.h"
+#include "online_account.h"  /* Account_MatchInfo: what a match counts for, for its recording */
 #include "replay_v2.h"     /* ReplayRec_SetSetup: the resumable recording */
 #include "custom_team.h"   /* CustomTeam_Allowed: what a team from the other player may be */
 #include "team_packs.h"    /* TeamPacks_Memory: the fun cup's teams */
@@ -1844,8 +1845,24 @@ int32_t NetplayLobby_ApplyMatch(void)
     rc = NetplaySetup_Apply(s_lobby.setup, s_lobby.setupLen);
     /* The recording keeps it: with the kick-off state and every frame's input it plays
      * this match again exactly (replay_v2.h). */
-    if (rc == 0)
+    if (rc == 0) {
+        AccountMatchInfo info;
+        ReplayMatch match;
         ReplayRec_SetSetup(s_lobby.setup, s_lobby.setupLen);
+        /* ... and what the match counts for (MTCH): the service's ranking, league or cup ids. */
+        Account_MatchInfo(&info);
+        match.mode = info.mode;
+        match.rankingId = info.rankingId;
+        match.rankedLeg = info.rankedLeg;
+        match.cup = info.cup;
+        match.homePlayer = info.homePlayer;
+        match.tournaId = info.tournaId;
+        match.matchId = info.matchId;
+        match.legId = info.legId;
+        match.tournament = info.tournament;
+        match.round = info.round;
+        ReplayRec_SetMatch(&match);
+    }
     free(s_lobby.setup);
     s_lobby.setup = NULL;
     s_lobby.setupLen = 0;

@@ -139,4 +139,18 @@ typedef struct {
 } AccountResult;
 void        Account_MatchPlayed(const AccountResult *result);
 
+/* What the match about to kick off counts for, for its recording (replay_v2.h ReplayRec_SetMatch;
+ * SWOS 2020's livestream metadata). An id is 0 when it is not known: a ranked leg is made on the
+ * site only when its result is reported, after the match. A service without them: a friendly. */
+typedef struct {
+    int32_t  mode;                  /* LOBBY_MODE_* */
+    int32_t  rankingId;             /* the service's ranking: 5 Amiga, 13 PC, 8 XBLA; 0 none */
+    int32_t  rankedLeg;             /* a ranked match: its leg in this series, 1..; 0 otherwise */
+    int32_t  cup;                   /* a league or cup match: 1 a knockout leg, 0 a group one, -1 not known */
+    int32_t  homePlayer;            /* the fixture's home player: 1 the host, 2 the other; 0 none */
+    uint32_t tournaId, matchId, legId;
+    char     tournament[64], round[48];
+} AccountMatchInfo;
+void        Account_MatchInfo(AccountMatchInfo *info);
+
 #endif /* ONLINE_ACCOUNT_H */
