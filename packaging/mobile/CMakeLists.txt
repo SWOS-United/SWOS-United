@@ -27,6 +27,8 @@ string(REGEX MATCH "#define PROJECT_NAME +\"([^\"]+)\"" _ "${IDENTITY}")
 set(APP_NAME ${CMAKE_MATCH_1})
 string(REGEX MATCH "#define PROJECT_URL_SCHEME +\"([^\"]+)\"" _ "${IDENTITY}")
 set(SWOS_URL_SCHEME ${CMAKE_MATCH_1})          # (packaging/ios/Info.plist.in: the setup's link)
+string(REGEX MATCH "#define PROJECT_VERSION +\"([^\"]+)\"" _ "${IDENTITY}")
+set(APP_VERSION ${CMAKE_MATCH_1})              # (the version iOS shows: 0.9, as the game says)
 
 # ---- SDL2 ----
 include(FetchContent)
@@ -136,7 +138,7 @@ else()
         MACOSX_BUNDLE_INFO_PLIST ${REPO}/packaging/ios/Info.plist.in
         MACOSX_BUNDLE_BUNDLE_NAME ${APP_NAME}
         MACOSX_BUNDLE_GUI_IDENTIFIER ${APP_ID}
-        MACOSX_BUNDLE_SHORT_VERSION_STRING 1.0.${APP_BUILD}
+        MACOSX_BUNDLE_SHORT_VERSION_STRING ${APP_VERSION}
         MACOSX_BUNDLE_BUNDLE_VERSION ${APP_BUILD}
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
     add_custom_command(TARGET ${GAME} POST_BUILD
