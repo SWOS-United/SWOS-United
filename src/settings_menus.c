@@ -973,6 +973,10 @@ static void motion_change(int32_t dir)
     O()->smooth_motion = !O()->smooth_motion;
     Platform_SetSmoothMotion(O()->smooth_motion);
     save();
+    /* Turned on with VSYNC off (Direct3D 11: the row is open there, the screen's clock is its own):
+     * it works, but frames shown out of step with the screen can still jolt -- the hint, where the
+     * player looks next. */
+    note(O()->smooth_motion && !O()->vsync ? "NOT SMOOTH? TRY IT WITH VSYNC ON" : "");
 }
 static const char *sw_why(void)  { return "NOT WITH THE SOFTWARE RENDERER"; }
 static const char *gpu_why(void) { return "THE GPU RENDERER ONLY"; }
