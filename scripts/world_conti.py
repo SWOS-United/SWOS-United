@@ -538,6 +538,12 @@ def load(confs, files=None, words=None, s1=None):
         grp = next(j for j, r in enumerate(cups[acl2][1]['rounds']) if r['kind'] in ('groups', 'league_stage'))
         holders.append((acgl, acl2, grp | 0x10, 0))
         holders.append((0x80 | acgl, acl2, 0 | 0x10, 0))
+        # The ACL Two's winner to the next ACL Elite's preliminary stage, as the AFC (its winner on to the league
+        # stage, its loser to the ACL Two's group stage, as the round's own targets say; Playa, 2026-12-08: a
+        # Chinese Taipei club that won the ACL Two went back to the Challenge League): HOLD_UP as above.
+        acle = _cup_named('AFC CHAMPIONS LEAGUE ELITE')
+        lst = next(j for j, r in enumerate(cups[acle][1]['rounds']) if r['kind'] in ('groups', 'league_stage'))
+        holders.append((acl2, acle, (0 if lst > 0 else lst) | 0x10, 0))
     spec = bytes((len(cups), len(assocs)) + force) + body
     spec += struct.pack('<H', len(access)) + b''.join(bytes(x) for x in access)
     spec += bytes((len(holders),)) + b''.join(bytes(x) for x in holders)     # (src, dst, round | flags, slot)
