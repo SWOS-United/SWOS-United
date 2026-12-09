@@ -949,11 +949,22 @@ static int motion_vsync(void)       /* 0 fine, 1 VSYNC is off, 2 on but the driv
         return 0;
     return !O()->vsync ? 1 : Platform_SmoothMotionNoVsync() ? 2 : 0;
 }
-static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll || motion_vsync(); }
+/* A shader (a slang preset: Retro TV) takes the picture at the game's own size and filters it
+ * itself: neither SMOOTH MOTION nor PIXEL FILTER does anything with one, and both said so little
+ * -- the rows are greyed while one is on, with the reason. */
+static int shader_on(void)
+{
+    extern int32_t GpuSlang_Active(void);
+    return GpuSlang_Active() != 0;
+}
+static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll || motion_vsync() || shader_on(); }
+static int filter_off(void) { return gpu_off() || shader_on(); }
+static const char *filter_why(void) { return gpu_off() ? "THE GPU RENDERER ONLY" : "NOT WITH A SHADER (RETRO TV)"; }
 static const char *motion_why(void)
 {
     return gpu_off() ? "THE GPU RENDERER ONLY" : !O()->subpixel_scroll ? "NEEDS SMOOTH SCROLLING ON" :
-           motion_vsync() == 1 ? "NEEDS VSYNC ON" : "NO VSYNC FROM THE DRIVER";
+           motion_vsync() == 1 ? "NEEDS VSYNC ON" : motion_vsync() ? "NO VSYNC FROM THE DRIVER" :
+           "NOT WITH A SHADER (RETRO TV)";
 }
 static void motion_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->smooth_motion)); }
 static void motion_change(int32_t dir)
@@ -1220,7 +1231,7 @@ static const Row k_videoRows[] = {
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
-    { "PIXEL FILTER",       filter_show,   filter_change, 0, gpu_off, gpu_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+    { "PIXEL FILTER",       filter_show,   filter_change, 0, filter_off, filter_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
     { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },

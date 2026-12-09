@@ -4355,9 +4355,13 @@ int Platform_SmoothMotionNoVsync(void)
  * -- smooth_motion_on is asked for every figure drawn. */
 static int s_smooth_clock;
 
+/* Not with a shader (a slang preset, Retro TV's): its picture is the game's at its own size, where
+ * the camera's shift between two frames could only go in whole pixels and the figures by another
+ * rule than the pitch -- it was tried and looked wrong (figures a pixel off the pitch, or the
+ * scrolling in jolts). With a shader the game shows its frames as without smooth motion. */
 static int smooth_motion_on(void)
 {
-    return s_smooth_motion && s_gpu && s_subpixel_scroll && s_smooth_clock;
+    return s_smooth_motion && s_gpu && s_subpixel_scroll && s_smooth_clock && !GpuSlang_Active();
 }
 
 /* How far the picture handed over now is between the frame before the one on screen (0) and that
@@ -4558,9 +4562,10 @@ static int platform_present(void)
             if (now_on != was)
                 frames = 0;
             was = now_on;
-            fprintf(stderr, "[render] smooth motion %s: the GPU presenter %d, subpixel_scroll %d, the screen's clock %d "
-                            "(%.2f ms to the refresh), vsync %d, the screen %d Hz, the game %d\n",
-                    now_on ? "works" : "cannot work", s_gpu ? 1 : 0, s_subpixel_scroll ? 1 : 0, s_smooth_clock,
+            fprintf(stderr, "[render] smooth motion %s: the GPU presenter %d, subpixel_scroll %d, a shader %d (off with one), "
+                            "the screen's clock %d (%.2f ms to the refresh), vsync %d, the screen %d Hz, the game %d\n",
+                    now_on ? "works" : "cannot work", s_gpu ? 1 : 0, s_subpixel_scroll ? 1 : 0, (int)GpuSlang_Active(),
+                    s_smooth_clock,
                     GpuPresent_UntilRefresh() * 1000.0, s_vsync_enabled ? 1 : 0, s_display_hz,
                     Platform_ActivePacingFps());
         }
