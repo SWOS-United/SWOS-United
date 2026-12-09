@@ -63,6 +63,8 @@
 #include "state_wire.h"
 #include "online_account.h"  /* Account_MatchInfo: what a match counts for, for its recording */
 #include "replay_v2.h"     /* ReplayRec_SetSetup: the resumable recording */
+#include "match_record.h"   /* MatchRecord_Lobby: the lobby announced to LIVE CAST's viewers */
+#include "record_proto.h"   /* Record_MatchId */
 #include "custom_team.h"   /* CustomTeam_Allowed: what a team from the other player may be */
 #include "team_packs.h"    /* TeamPacks_Memory: the fun cup's teams */
 #include "team_proto.h"    /* the server's word on both teams */
@@ -110,7 +112,7 @@ enum {
 
 /* STATE: magic, version, player, ready, activity, hasTeam, tactic, rulesGen, the ten
  * rules, the name, the team, the USER tactic, the extra delay frames, the CALL BENCH, the
- * KIT COLOURS, whether the kit was chosen; then the features (LOBBY_FEATURES), which a build
+ * KIT COLOURS, whether the kit was chosen; then the features (my_features), which a build
  * from before them neither sends nor reads -- one STATE_BASE_BYTES long is read with none. */
 enum { RULE_WORDS = 15 };            /* (the last five: the mode, the match id and the leg id) */
 enum { CHAT_WINDOW = 8, CHAT_MAGIC = 0x43484154 /* "CHAT" */ };
@@ -153,6 +155,10 @@ static struct {
     uint8_t    *kickoff;                /* the host's state it was offered from, both sides */
     uint32_t    kickoffLen;
     uint8_t     packetKey[KEY_BYTES];   /* ...and the key its GGPO packets are checksummed with */
+    int32_t     keyMade;                /* host: packetKey made for the next START already, so the
+                                         * match id is known in the lobby (lobby_cast) */
+    uint32_t    readySince;             /* host: when one of the two was last seen ready (ms), 0 never */
+    int32_t     cast;                   /* host: the lobby is announced (MatchRecord_Lobby) */
 
     char        notice[64];
 
@@ -184,6 +190,12 @@ static uint8_t *tactic_slot(int32_t i)
 enum { kLegPlayers = 16 };
 static LobbyPlayer *mine(void)   { return &s_lobby.players[s_lobby.me - 1]; }
 static LobbyPlayer *theirs(void) { return &s_lobby.players[2 - s_lobby.me]; }
+
+/* What this build does beyond LOBBY_VERSION (LOBBY_FEATURE_*), for the STATE's last byte. */
+static int32_t my_features(void)
+{
+    return LOBBY_FEATURE_RANKED_LEG_FIRST | (MatchRecord_LiveCast() ? LOBBY_FEATURE_LOBBY_CAST : 0);
+}
 
 static void set_notice(const char *text)
 {
@@ -486,7 +498,7 @@ static int32_t encode_state(uint8_t *out)
     *q++ = (uint8_t)p->callBench;
     *q++ = (uint8_t)p->kitRule;                   /* (version 9) */
     *q++ = (uint8_t)(p->kitChosen ? 1 : 0);       /* (version 10) */
-    *q++ = (uint8_t)LOBBY_FEATURES;               /* (after version 10's: an older build leaves it) */
+    *q++ = (uint8_t)my_features();                /* (after version 10's: an older build leaves it) */
     return (int32_t)(q - out);
 }
 
@@ -757,6 +769,68 @@ void NetplayLobby_RestoreTactics(void)
  * forged packet with the disconnect bit set ended a match. It crosses the link in the
  * clear, so it is no defence against somebody who can see this traffic; but they can
  * drop packets anyway, which no checksum prevents. */
+static void make_packet_key(uint8_t *key);
+
+/* The host's lobby, announced to LIVE CAST's viewers before its START (record_proto.h
+ * RECORD_LOBBY; swos.eu lists it as an upcoming match, as SWOS 2020 did): once one of the two is
+ * ready, while both let viewers watch them (LOBBY_FEATURE_LOBBY_CAST) and the matches are
+ * recorded; the match id is the next START's (its key made now). Withdrawn when nobody has been
+ * ready for a minute, or the lobby goes without a match; at the kick-off NetplayLobby_End lets the
+ * players' recordings take over. */
+enum { LOBBY_CAST_IDLE_MS = 60000 };
+
+static void team_text(char *out, size_t cap, const LobbyPlayer *p)
+{
+    size_t i = 0;
+    if (p->hasTeam)
+        for (; i + 1 < cap && i < sizeof p->team.team.teamName && p->team.team.teamName[i]; i++)
+            out[i] = (char)p->team.team.teamName[i];
+    out[i] = '\0';
+}
+
+static void lobby_cast(void)
+{
+    const LobbyPlayer *host = &s_lobby.players[0], *guest = &s_lobby.players[1];
+    const uint32_t now = SDL_GetTicks() | 1;
+    MatchRecordLobby l;
+    char team1[20], team2[20];
+    int32_t want;
+
+    if (s_lobby.me != 1)
+        return;
+    if (s_lobby.state == LOBBY_OPEN && (host->ready || (guest->known && guest->ready)))
+        s_lobby.readySince = now;
+    want = (s_lobby.state == LOBBY_OPEN || s_lobby.state == LOBBY_STARTING) && guest->known &&
+           s_lobby.readySince && now - s_lobby.readySince < LOBBY_CAST_IDLE_MS &&
+           NetplayLobby_BothHave(LOBBY_FEATURE_LOBBY_CAST) && MatchRecord_Target()[0];
+    if (!want) {
+        if (s_lobby.cast && s_lobby.state != LOBBY_KICKOFF) {   /* (at the kick-off: NetplayLobby_End) */
+            MatchRecord_LobbyEnd(1);
+            s_lobby.cast = 0;
+            /* a new id for whatever comes next: an archive that saw this one end (swos.eu) takes
+             * it for a match that is over, and would not show it again */
+            if (s_lobby.state == LOBBY_OPEN)
+                s_lobby.keyMade = 0;
+        }
+        return;
+    }
+    if (!s_lobby.keyMade) {
+        make_packet_key(s_lobby.packetKey);
+        s_lobby.keyMade = 1;
+    }
+    team_text(team1, sizeof team1, host);
+    team_text(team2, sizeof team2, guest);
+    memset(&l, 0, sizeof l);
+    l.matchId = Record_MatchId(s_lobby.packetKey);
+    l.ready = (host->ready ? 1 : 0) | (guest->ready ? 2 : 0);
+    l.hostName = host->name;
+    l.guestName = guest->name;
+    l.team1 = team1;
+    l.team2 = team2;
+    MatchRecord_Lobby(&l);
+    s_lobby.cast = 1;
+}
+
 static void make_packet_key(uint8_t *key)
 {
     FILE *f = fopen("/dev/urandom", "rb");      /* Linux, macOS, and Cygwin all have it */
@@ -1035,6 +1109,10 @@ void NetplayLobby_Begin(int32_t localPlayer, const char *localName)
 
 void NetplayLobby_End(void)
 {
+    /* The announcement: its match kicks off now (its HELLOs take over), or it never will */
+    if (s_lobby.cast)
+        MatchRecord_LobbyEnd(s_lobby.state != LOBBY_KICKOFF);
+    s_lobby.cast = 0;
     s_lobby.state = LOBBY_CLOSED;
 }
 
@@ -1200,6 +1278,7 @@ void NetplayLobby_Poll(void)
 
     if (s_fake)                         /* (SWOS_LOBBY_FAKE: a picture, no link) */
         return;
+    lobby_cast();
     if (st == LOBBY_CLOSED || st == LOBBY_FAILED || st == LOBBY_KICKOFF)
         return;
     P2PLink_Poll();
@@ -1296,7 +1375,7 @@ const LobbyPlayer *NetplayLobby_Player(int32_t player)
 
 int32_t NetplayLobby_BothHave(int32_t feature)
 {
-    return (LOBBY_FEATURES & feature) && theirs()->known && (theirs()->features & feature) == feature;
+    return (my_features() & feature) == feature && theirs()->known && (theirs()->features & feature) == feature;
 }
 
 void NetplayLobby_SetTeam(const TeamFileEx *team)
@@ -1792,7 +1871,9 @@ int32_t NetplayLobby_Start(void)
     NetplaySetup_SetKitRule(NetplayLobby_KitRule());
     /* Who chose a kit on the UNIFORM screen: how both games dress the match (game_init.c). */
     NetplaySetup_SetKitChosen(s_lobby.players[0].kitChosen, s_lobby.players[1].kitChosen);
-    make_packet_key(s_lobby.packetKey);
+    if (!s_lobby.keyMade)               /* (made in the lobby already: its id is announced) */
+        make_packet_key(s_lobby.packetKey);
+    s_lobby.keyMade = 1;
     BE_WRITE_U32(buf, START_MAGIC);
     BE_WRITE_U16(buf + 4, LOBBY_VERSION);
     BE_WRITE_U16(buf + 6, s_lobby.peerStateGen);
@@ -1893,6 +1974,7 @@ int32_t NetplayLobby_ApplyMatch(void)
     if (rc != 0)
         return rc;
     NetplayMatch_SetPacketKey(s_lobby.packetKey);
+    s_lobby.keyMade = 0;                /* (the next match's key, its id, is made in the next lobby) */
     InitTeams();            /* as the friendly menu does before PlayFriendly (ChooseTeamsMenu) */
     NetplaySetup_ArmTieRules(1);    /* the friendly init clears them; it takes these back */
     return 0;

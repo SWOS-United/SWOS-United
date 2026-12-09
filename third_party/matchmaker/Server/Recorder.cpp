@@ -28,6 +28,12 @@ namespace
     const uint32_t kLoneSideGraceMs = 15000;
     // Nothing from anyone for this long: over, whatever state it is in.
     const uint32_t kIdleTimeoutMs = 120000;
+    // A lobby whose connection closed without withdrawing (its START went) waits this long for
+    // the players' HELLOs; one still open but silent this long is let go (the host's game says
+    // something whenever it changes, and nothing while nobody does).
+    const uint32_t kLobbyGraceMs = 60000;
+    const uint32_t kLobbyIdleMs = 2 * 60 * 60 * 1000;
+    const size_t kLobbiesMax = 512;
     // A full recording is written to disk as it goes, every this many frames (a
     // minute or so), so a server that dies mid-match keeps most of it.
     const uint32_t kCheckpointFrames = 3000;
@@ -208,6 +214,59 @@ void Recorder::Update()
     }
     for (Match* m : done)
         Finish(*m, "over");
+    std::vector<uint64_t> gone;
+    for (auto& entry : m_lobbies)
+    {
+        const Lobby& l = entry.second;
+        if (now - l.lastMs > (l.open ? kLobbyIdleMs : kLobbyGraceMs))
+            gone.push_back(entry.first);
+    }
+    for (uint64_t id : gone)
+        DropLobby(id, "not kicked off");
+}
+
+bool Recorder::OnLobby(Connection& c, const uint8_t* p, uint32_t len)
+{
+    if (len < RECORD_LOBBY_FIXED || memcmp(p, RECORD_MAGIC, 4) != 0 || p[4] != RECORD_PROTOCOL)
+        return false;
+    uint64_t id = Record_Get64(p + 8);
+    if (id == 0)
+        return false;
+    if (c.lobbyId && c.lobbyId != id)               // the next match's id (a rematch): the last is gone
+        DropLobby(c.lobbyId, "replaced");
+    c.lobbyId = id;
+    if (p[5] & RECORD_LOBBY_WITHDRAWN)
+    {
+        DropLobby(id, "withdrawn");
+        return true;
+    }
+    if (m_matches.count(id))
+        return true;                                // (kicked off already: the match is listed)
+    if (!m_lobbies.count(id) && m_lobbies.size() >= kLobbiesMax)
+        return false;
+    Lobby l;
+    l.id = id;
+    l.ready = p[6] & 3;
+    l.lastMs = ServerTime::NowMs();
+    uint32_t at = RECORD_LOBBY_FIXED;
+    if (!TakeString(p, len, &at, &l.build) || !TakeString(p, len, &at, &l.platform) ||
+        !TakeString(p, len, &at, &l.host) || !TakeString(p, len, &at, &l.guest) ||
+        !TakeString(p, len, &at, &l.team1) || !TakeString(p, len, &at, &l.team2))
+        return false;
+    const bool fresh = !m_lobbies.count(id);
+    m_lobbies[id] = l;
+    if (fresh)
+        std::cout << Tag() << Hex64(id) << " lobby announced from " << c.address << ": " << l.host
+                  << " v " << l.guest << " (" << l.build << ", " << l.platform << ")\n";
+    return true;
+}
+
+void Recorder::DropLobby(uint64_t id, const char* why)
+{
+    if (!m_lobbies.erase(id))
+        return;
+    std::cout << Tag() << Hex64(id) << " lobby " << why << "\n";
+    // (a viewer waiting for it is told there is no such match at its next pass: ServeViewer)
 }
 
 bool Recorder::Read(Connection& c)
@@ -257,6 +316,10 @@ bool Recorder::Handle(Connection& c, uint8_t type, const uint8_t* p, uint32_t le
         return OnWatch(c, type, p, len);
     if (c.player == 0 && !c.viewer && type == RECORD_ARCHIVED)
         return OnArchived(c, p, len);
+    if (c.player == 0 && !c.viewer && type == RECORD_LOBBY)
+        return OnLobby(c, p, len);
+    if (c.lobbyId)
+        return true;                                // (anything else on a lobby's connection: skipped)
     if (c.viewer)
         return true;                                // a viewer says nothing more
     if (type == RECORD_HELLO)
@@ -319,6 +382,8 @@ bool Recorder::OnHello(Connection& c, const uint8_t* p, uint32_t len)
     }
     s.present = s.open = true;
     s.address = c.address;
+    if (m_lobbies.count(id))
+        DropLobby(id, "kicked off");                // the match itself is listed from now on
     s.mode = p[6];
     s.gameplay = p[7];
     s.relayToken = Record_Get64(p + 16);
@@ -741,6 +806,16 @@ void Recorder::CloseConnection(Connection& c, const char* why)
     if (c.fd >= 0)
         close(c.fd);
     c.fd = -1;
+    if (c.lobbyId)
+    {
+        auto it = m_lobbies.find(c.lobbyId);
+        if (it != m_lobbies.end())
+        {
+            it->second.open = false;                // (kept a while for the HELLOs: kLobbyGraceMs)
+            it->second.lastMs = ServerTime::NowMs();
+        }
+        c.lobbyId = 0;
+    }
     if (!c.match)
         return;
     Side& s = c.match->side[c.player - 1];
@@ -1140,6 +1215,21 @@ bool Recorder::OnWatch(Connection& c, uint8_t type, const uint8_t* p, uint32_t l
             PutString(v, s->team2);
             count++;
         }
+        for (auto& entry : m_lobbies)               // the lobbies announced, not kicked off yet
+        {
+            const Lobby& l = entry.second;
+            if (!announced || count == 255 || m_matches.count(l.id))
+                continue;
+            uint8_t b[12];
+            Record_Put64(b, l.id);
+            Record_Put32(b + 8, 0);
+            v.insert(v.end(), b, b + 12);
+            PutString(v, l.host);
+            PutString(v, l.guest);
+            PutString(v, l.team1);
+            PutString(v, l.team2);
+            count++;
+        }
         Record_Put16(v.data(), count);
         Queue(c, RECORD_WATCH_MATCHES, v);
         c.closing = true;
@@ -1182,6 +1272,8 @@ void Recorder::ServeViewer(Connection& c)
         else if ((s = WatchedSide(*it->second, &which)) != nullptr)
             c.watchSide = which;
     }
+    if (it == m_matches.end() && m_lobbies.count(c.watchId))
+        return;                                     // an announced lobby: wait for its kick-off
     if (it == m_matches.end() || (!s && c.metaSent))
     {
         std::vector<uint8_t> end(13, 0);

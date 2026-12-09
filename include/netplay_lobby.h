@@ -31,7 +31,9 @@
  * do together is done only when both say it (NetplayLobby_BothHave). */
 #define LOBBY_FEATURE_RANKED_LEG_FIRST 0x01   /* a ranked match's leg made before its kick-off, its ids
                                                * in the rules then (united_matches.c) */
-#define LOBBY_FEATURES   LOBBY_FEATURE_RANKED_LEG_FIRST
+#define LOBBY_FEATURE_LOBBY_CAST       0x02   /* this player lets the lobby be announced to LIVE CAST's
+                                               * viewers before its START: [netplay] live_cast on, and a
+                                               * build that knows the announcement (match_record.h) */
 
 typedef enum {
     LOBBY_ACTIVITY_NONE,

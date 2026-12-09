@@ -1655,6 +1655,16 @@ same anywhere), and it never touches the players or the match.
   ON) sets HELLO's `RECORD_HELLO_NO_WATCH`; the recorder never lists or sends a match either player
   keeps from viewers. Recording it for the desync checks goes on as before.
   `JOIN_INI='[netplay]\nlive_cast=false' RECORD=1 scripts/relay_test.sh` checks it.
+- **Before the kick-off** (swos.eu's "Upcoming Match", as SWOS 2020 listed a match from its
+  lobby): the host's game announces its lobby to the recorder once one of the two is ready
+  (`RECORD_LOBBY`, `netplay_lobby.c lobby_cast`), with the match id the next START will have (the
+  host makes its packet key in the lobby). Only when both players allow it: each says so in the
+  lobby STATE's features byte (`LOBBY_FEATURE_LOBBY_CAST`: `live_cast` on, and a build that knows
+  the announcement -- an older build says nothing, and nothing is announced). The recorder lists it
+  for a list request with `RECORD_WATCH_ANNOUNCED` only (swos.eu's; LIVE CAST's own list never
+  shows it), and a viewer of it waits; at the kick-off the players' HELLOs with that id take over.
+  Nobody ready for a minute, or the lobby left: withdrawn (the next announcement gets a new id). An
+  older recorder closes the announcement's connection and nothing else happens.
 - **The server must be rebuilt and redeployed** for viewers (an older one closes a viewer's
   connection). Checked: `RECORD=1 FRAMES=4000 scripts/relay_test.sh` with a viewer attached
   mid-match -- the viewer played on for 40 s, and the recorder's copy was still the host's
