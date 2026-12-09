@@ -1142,6 +1142,10 @@ static void link_connected(P2PLink *l, const struct sockaddr_in *from, const Set
     l->peerEcho = 0;
     l->lastDelaySentMs = 0;
     set_peer(l, from);
+    /* (always, once a connection: WHICH of the addresses tried answered -- a LAN address, the
+     *  router's public one or this machine's own -- the one thing the punch's line cannot say) */
+    fprintf(stderr, "[p2p] connected to %s%s\n", l->peerText,
+            l->numCandidates > 1 ? " (the first of the addresses tried to answer)" : "");
     l->state       = P2P_CONNECTED;
     l->notice      = P2P_FAIL_NONE;
     l->lastHeardMs = now;
@@ -1267,7 +1271,7 @@ static void handle_packet(P2PLink *l, const uint8_t *buf, int32_t len,
                  * WELCOMEs go to EVERY candidate for a moment after the link is up, and
                  * following those made player 2 hop between addresses packet by packet. */
                 if (l->punchPlayer == 2 && type != PKT_HELLO && type != PKT_WELCOME) {
-                    if (link_log_on()) {
+                    {   /* (always: the address the match is then played over) */
                         char was[64], now_[64];
                         fprintf(stderr, "[p2p] player 1 is sending from %s, not %s: following it\n",
                                 addr_text(from, now_, sizeof now_), addr_text(&l->peer, was, sizeof was));
