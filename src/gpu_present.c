@@ -879,7 +879,13 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
             vs_present_params_t vp;
             fs_present_params_t fp;
             sg_bindings b;
-            if (n > 0.0f) {
+            if (G.toOff == 2) {
+                /* (a slang chain's Original is the picture at its own size: a figure between two
+                 * of its pixels lost rows and columns there -- smooth motion with a shader drew
+                 * broken figures. On its whole pixels, as the pitch under it is: no qx / qy.) */
+                x = floorf(x + 0.5f);
+                y = floorf(y + 0.5f);
+            } else if (n > 0.0f) {
                 x = floorf(x * n + 0.5f) / n;
                 y = floorf(y * n + 0.5f) / n;
             } else {
