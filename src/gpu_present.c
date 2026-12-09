@@ -879,17 +879,7 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
             vs_present_params_t vp;
             fs_present_params_t fp;
             sg_bindings b;
-            if (G.toOff == 2) {
-                /* A slang chain's Original is the picture at its own size, and the pitch goes into
-                 * it where the frame has it: no sub-pixel shift (qx, qy are 0 here). The figures'
-                 * places have that shift taken off (platform_sdl.c smooth_motion_sprites: the
-                 * camera moves under them) -- so it is put back, and the figure lands on a whole
-                 * pixel. Without it a figure stood up to a pixel off the pitch, by where the
-                 * camera was: a goal net's front (the pitch decals', drawn as a figure) a pixel
-                 * off the net behind it, the two dither patterns closing to a dark net. */
-                x = floorf(x + (f->shiftOn ? f->shiftX : (float)f->fracX / 65536.0f) + 0.5f);
-                y = floorf(y + (f->shiftOn ? f->shiftY : (float)f->fracY / 65536.0f) + 0.5f);
-            } else if (n > 0.0f) {
+            if (n > 0.0f) {
                 x = floorf(x * n + 0.5f) / n;
                 y = floorf(y * n + 0.5f) / n;
             } else {

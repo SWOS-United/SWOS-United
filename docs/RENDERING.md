@@ -139,12 +139,7 @@ not logged, its errors are.
 Choosing one: the **retrotv** mod (`src/mod_retrotv.c`, off by default) -- `[mod.retrotv] preset`
 from its `shaders/` or the player's `Documents\SWOS\shaders` (a preset with its `.slang` files and
 textures beside it, as RetroArch keeps them), `curvature` / `ntsc` setting the parameters of those
-names. A shader pack is another mod with a `shaders/` of its own: `[mod.retrotv] folder` names the
-subfolder of `shaders/` the preset is in, and the MODS page offers it in two steps -- the folders that
-hold presets, then the chosen one's (`mod.json`: `"choices_ext": "/"` with `"choices_with": ".slangp"`
-for the folders, `"choices_under": "folder"` for the presets; a list holds 256). The RetroArch
-Shaders DLC is one: libretro's collection whole in `retroarch/`, and in `shaders/<kind>/` a one-line
-preset (`#reference`) for each that compiles. Its default, `openswos-tv.slangp`, is the tube's glass and our own composite-signal model
+names. Its default, `openswos-tv.slangp`, is the tube's glass and our own composite-signal model
 (no filter's code). For a run: `SWOS_SHADER=<preset>`; `SWOS_SHADER_PASSES=k` stops the chain at
 pass k; `--slang-selftest=<preset>` compiles one for every backend. Until 2026-11-08 the curvature
 and signal were a built-in pass (`[video] crt_curvature`, `crt_ntsc`): gone, the mod is it. The

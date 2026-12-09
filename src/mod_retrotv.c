@@ -4,9 +4,7 @@
  * the engine's side is src/slang.c + src/gpu_slang.c). The GPU presenter only: SDL's renderer has
  * no shader stage.
  *
- * [mod.retrotv] preset = a .slangp in the mod's shaders/, another enabled mod's shaders/ (a
- * shader pack) or the player's game folder's shaders/; folder = the subfolder of those it is in
- * (a pack's hundreds, by kind: the MODS page lists the folders, then the chosen one's presets)
+ * [mod.retrotv] preset = a .slangp in the mod's shaders/ or the player's game folder's shaders/
  * (Documents\SWOS\shaders on Windows) -- any of RetroArch's, with its .slang files and textures
  * beside it as RetroArch keeps them -- or off. The default is OpenSWOS's own, openswos-tv.slangp:
  * the tube's glass and a composite signal. curvature and ntsc set its CURVATURE and NTSC
@@ -22,7 +20,6 @@
 
 #include "mod_api.h"
 #include "swos_io.h"            /* swos_user_dir */
-#include "mods.h"               /* the other enabled mods: a shader pack's shaders/ */
 
 #define SLUG "retrotv"
 
@@ -49,26 +46,15 @@ static void init(void)
     static const char *const k_ntsc[4] = { "off", "low", "medium", "full" };
     static const float k_ntscV[4] = { 0.0f, 0.33f, 0.66f, 1.0f };
     const char *preset = ModApi_Setting(SLUG, "preset", "openswos-tv.slangp");
-    const char *folder = ModApi_Setting(SLUG, "folder", "off");    /* (a shader pack's: shaders/<folder>/) */
-    char path[1200], name[200];
+    char path[1200];
 
     if (!preset[0] || SDL_strcasecmp(preset, "off") == 0)
         return;
-    if (!folder[0] || SDL_strcasecmp(folder, "off") == 0 || strchr(folder, '/') || strchr(folder, '\\') || folder[0] == '.')
-        snprintf(name, sizeof name, "%s", preset);
-    else
-        snprintf(name, sizeof name, "%s/%s", folder, preset);
-    preset = name;
     snprintf(path, sizeof path, "%s/shaders/%s", ModApi_ModDir(SLUG), preset);
-    /* ... or another enabled mod's shaders/ (a shader pack: the MODS page lists theirs with this
-     * mod's own, src/mods_menu.c choices_from_files -- so they have to be found here too) */
-    for (int32_t i = 0; i < Mods_Count() && !file_exists(path); i++)
-        if (strcmp(Mods_Id(i), SLUG) != 0)
-            snprintf(path, sizeof path, "%s/shaders/%s", Mods_Dir(i), preset);
     if (!file_exists(path))
         snprintf(path, sizeof path, "%s/shaders/%s", swos_user_dir(), preset);
     if (!file_exists(path)) {
-        fprintf(stderr, "[retrotv] %s: not in a mod's shaders/ nor %s/shaders -- no preset\n", preset, swos_user_dir());
+        fprintf(stderr, "[retrotv] %s: not in the mod's shaders/ nor %s/shaders -- no preset\n", preset, swos_user_dir());
         return;
     }
     if (!ModApi_SetShaderPreset(path)) {
