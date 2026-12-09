@@ -1030,9 +1030,13 @@ void Account_LobbyOpened(int32_t host)
 
 void Account_LobbyPeer(const char *name)
 {
+    char *c;
     snprintf(s_peer.name, sizeof s_peer.name, "%s", name);
+    for (c = s_peer.name; *c; c++)      /* (the lobby shows the account's spelling; the site's is small) */
+        if (*c >= 'A' && *c <= 'Z')
+            *c = (char)(*c - 'A' + 'a');
     if (!United_NewSite()) {
-        ask_user(JOB_PEER_DETAIL, name);
+        ask_user(JOB_PEER_DETAIL, s_peer.name);
     } else if (!s_rankingsAsked) {
         s_rankingsAsked = 1;
         ask_rankings();

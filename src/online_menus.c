@@ -1609,7 +1609,11 @@ static void mpWaitingMenu_OnDraw(void)
     st = P2PLink_State();
 
     if (st == P2P_CONNECTED && P2PLink_AgreedDelay() >= 0) {
-        OnlineMenus_EnterLobby(s_matchPlayer, s_myName);
+        /* the lobby (its player column, the match chat, the other player's screen) shows the name as
+         * the account spells it; the matchmaker's is in small letters (login_connect) */
+        const char *shown = Account_ShownName();
+        OnlineMenus_EnterLobby(s_matchPlayer,
+                               shown && shown[0] && SDL_strcasecmp(shown, s_myName) == 0 ? shown : s_myName);
         SetExitMenuFlag();
         return;
     }
