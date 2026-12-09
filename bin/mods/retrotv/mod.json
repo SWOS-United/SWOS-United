@@ -4,7 +4,7 @@
  "name": "Retro TV",
  "version": "1.0",
  "author": "OpenSWOS (RetroArch's slang shader format)",
- "about": "The picture as a TV shows it: OpenSWOS's own, or any RetroArch slang preset in Documents/SWOS/shaders.",
+ "about": "The picture as a TV shows it: OpenSWOS's own, a shader pack's, or any RetroArch slang preset in the game folder's shaders.",
  "targets": [
   "sdl"
  ],
@@ -12,12 +12,23 @@
  "default": false,
  "settings": [
   {
+   "key": "folder",
+   "label": "Shader folder",
+   "choices_from": "shaders",
+   "user_folder": "shaders",
+   "choices_ext": "/",
+   "choices_with": ".slangp",
+   "off_label": "Retro TV's own",
+   "default": "off"
+  },
+  {
    "key": "preset",
    "label": "Shader",
    "choices_from": "shaders",
    "user_folder": "shaders",
    "choices_ext": ".slangp",
-   "default": "openswos-tv.slangp"
+   "default": "openswos-tv.slangp",
+   "choices_under": "folder"
   },
   {
    "key": "curvature",

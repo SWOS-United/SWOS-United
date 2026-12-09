@@ -358,6 +358,8 @@ typedef struct {
     char labels[kMaxChoices][40];       /* what is shown for a choice ("": the choice itself) -- a
                                          * folder's package.json "name" for a pitch map's uuid */
     int32_t choiceCount;
+    char under[32];                     /* "choices_under": the setting whose value is this list's
+                                         * subfolder ("": none) -- re-read when that one changes */
 } PageSetting;
 
 /* What the page shows for a setting's value: its label, else the value. */
@@ -379,7 +381,16 @@ static char        s_pageName[48], s_pageAbout[64], s_pageAuthor[64], s_pageLabe
  * mod, of every enabled mod (a gallery DLC's images/: docs/MODS.md §25b) and of the player's game
  * folder (swos_user_dir(); "user_folder" when its name is another), each name once, up to
  * kMaxChoices. */
-typedef struct { PageSetting *ps; const char *ext; const char *dir; const char *labelFile; } ChoicesCtx;
+typedef struct { PageSetting *ps; const char *ext; const char *dir; const char *labelFile; const char *with; } ChoicesCtx;
+/* (a folder holds a file of an extension: "choices_with") */
+typedef struct { const char *ext; int32_t found; } HasExt;
+static int32_t has_ext(const char *name, void *ctx)
+{
+    HasExt *h = (HasExt *)ctx;
+    const char *dot = strrchr(name, '.');
+    h->found = dot && SDL_strcasecmp(dot, h->ext) == 0;
+    return h->found;                    /* (1: found, stop) */
+}
 static int32_t choices_add(const char *name, void *ctx)
 {
     PageSetting *ps = ((ChoicesCtx *)ctx)->ps;
@@ -401,6 +412,13 @@ static int32_t choices_add(const char *name, void *ctx)
         for (int32_t c = 0; c < ps->choiceCount; c++)
             if (SDL_strcasecmp(ps->choices[c], name) == 0)
                 return 0;
+        {   /* "choices_with": ".ext" -- only a folder with such a file in it (a shader pack's
+             * folders of presets, not the ones its presets' sources are in) */
+            const char *with = ((ChoicesCtx *)ctx)->with;
+            HasExt h = { with, 0 };
+            if (with && with[0] && (ModApi_ListFiles(path, has_ext, &h), !h.found))
+                return 0;
+        }
         {   /* its name, from the folder's manifest ("label_file": a Tile Map Editor package's -- the
              * pitch maps, docs/PITCH_MAPS.md); none: the folder's own name */
             char json[4096];
@@ -440,10 +458,10 @@ static int32_t choices_add(const char *name, void *ctx)
 static int choice_cmp(const void *a, const void *b) { return SDL_strcasecmp((const char *)a, (const char *)b); }
 
 static void choices_from_files(const ModInfo *m, const char *folder, const char *userFolder, const char *ext,
-                               const char *labelFile, PageSetting *ps)
+                               const char *labelFile, const char *with, PageSetting *ps)
 {
     char dir[1100];
-    ChoicesCtx ctx = { ps, ext, dir, labelFile };
+    ChoicesCtx ctx = { ps, ext, dir, labelFile, with };
     snprintf(ps->choices[0], sizeof ps->choices[0], "off");
     ps->choiceCount = 1;
     snprintf(dir, sizeof dir, "%s/%s", ModApi_ModDir(m->slug), folder);
@@ -470,6 +488,12 @@ static void choices_from_files(const ModInfo *m, const char *folder, const char 
             }
     } else if (ps->choiceCount > 2)                     /* (by name, "off" first: a gallery's years in order) */
         SDL_qsort(ps->choices[1], (size_t)(ps->choiceCount - 1), sizeof ps->choices[0], choice_cmp);
+    if (ext[0] && strcmp(ext, "/") != 0)                /* (files of one kind: shown without the ending) */
+        for (int32_t c = 1; c < ps->choiceCount; c++) {
+            const char *dot = strrchr(ps->choices[c], '.');
+            const size_t n = dot ? (size_t)(dot - ps->choices[c]) : strlen(ps->choices[c]);
+            snprintf(ps->labels[c], sizeof ps->labels[c], "%.*s", (int)(n < sizeof ps->labels[c] - 1 ? n : sizeof ps->labels[c] - 1), ps->choices[c]);
+        }
 }
 
 /* mod.json's "settings": [{ "key", "label", "choices": [..] or "choices_from": "<folder>",
@@ -546,6 +570,7 @@ static void read_page_settings(const ModInfo *m)
             snprintf(t, sizeof t, "%s", ps->key);
         upper(ps->label, sizeof ps->label, t);
         ps->choiceCount = 0;
+        ps->under[0] = '\0';
         memset(ps->labels, 0, sizeof ps->labels);
         for (int32_t c = 0; c < kMaxChoices; c++) {
             snprintf(q, sizeof q, "$.settings[%d].choices[%d]", (int)i, (int)c);
@@ -563,7 +588,28 @@ static void read_page_settings(const ModInfo *m)
             char labelFile[64] = "";            /* (folders: the manifest whose "name" is shown) */
             snprintf(q, sizeof q, "$.settings[%d].label_file", (int)i);
             mjson_get_string(json, len, q, labelFile, (int)sizeof labelFile);
-            choices_from_files(m, t, user, ext, labelFile, ps);    /* "off" and the files of a folder */
+            /* "choices_with": ".ext" (folders: only those with such a file); "choices_under":
+             * "<key>" -- the list is of the SUBFOLDER that setting names (off: the folder itself):
+             * a list in two steps, the folder then its files (the Retro TV mod's shaders, a pack's
+             * hundreds: a list holds kMaxChoices). "off_label": what "off" reads as. */
+            char with[16] = "", from[160], userFrom[160], offLabel[40] = "";
+            snprintf(q, sizeof q, "$.settings[%d].choices_with", (int)i);
+            mjson_get_string(json, len, q, with, (int)sizeof with);
+            snprintf(q, sizeof q, "$.settings[%d].choices_under", (int)i);
+            mjson_get_string(json, len, q, ps->under, (int)sizeof ps->under);
+            snprintf(from, sizeof from, "%s", t);
+            snprintf(userFrom, sizeof userFrom, "%s", user);
+            if (ps->under[0]) {
+                const char *sub = ModApi_Setting(m->slug, ps->under, "off");
+                if (sub[0] && SDL_strcasecmp(sub, "off") != 0 && !strchr(sub, '/') && !strchr(sub, '\\') && sub[0] != '.') {
+                    snprintf(from, sizeof from, "%s/%s", t, sub);
+                    snprintf(userFrom, sizeof userFrom, "%s/%s", user[0] ? user : t, sub);
+                }
+            }
+            choices_from_files(m, from, userFrom, ext, labelFile, with, ps);    /* "off" and the files of a folder */
+            snprintf(q, sizeof q, "$.settings[%d].off_label", (int)i);
+            if (mjson_get_string(json, len, q, offLabel, (int)sizeof offLabel) > 0)
+                snprintf(ps->labels[0], sizeof ps->labels[0], "%s", offLabel);
             /* "choices_first": [..] -- names of the mod's own offered after "off", before the
              * files (the backgrounds mod's "auto" and "random"; launcher options, agent A) */
             for (int32_t k = 0; k < 8 && ps->choiceCount < kMaxChoices; k++) {
@@ -728,6 +774,36 @@ static void choiceMenu_OnInit(void)
 
 static void choiceMenu_OnDraw(void) { pick_refresh(); }
 
+/* A setting changed that another's list is under ("choices_under"): the page's lists read again,
+ * and a value its new list does not have gives way to the list's first file (none: off). */
+static void lists_under(const char *changedKey)
+{
+    char key[32];
+    int32_t any = 0;
+    snprintf(key, sizeof key, "%s", changedKey);    /* (changedKey is in what is read again) */
+    for (int32_t k = 0; k < s_pageCount; k++)
+        any |= strcmp(s_pageSettings[k].under, key) == 0;
+    if (!any)
+        return;
+    read_page_settings(&s_page);
+    for (int32_t k = 0; k < s_pageCount; k++) {
+        const PageSetting *ps = &s_pageSettings[k];
+        if (strcmp(ps->under, key) != 0)
+            continue;
+        const char *now = ModApi_Setting(s_page.slug, ps->key, "");
+        int32_t has = 0;
+        for (int32_t c = 0; c < ps->choiceCount; c++)
+            has |= SDL_strcasecmp(ps->choices[c], now) == 0;
+        if (!has) {
+            int32_t first = 0;      /* (the first that is not "off": the default goes first, so either) */
+            if (SDL_strcasecmp(ps->choices[0], "off") == 0 && ps->choiceCount > 1)
+                first = 1;
+            ModApi_SetSetting(s_page.slug, ps->key, ps->choices[first]);
+            fprintf(stderr, "[mods] %s: %s = %s (its list changed)\n", s_page.slug, ps->key, ps->choices[first]);
+        }
+    }
+}
+
 static void pick_row(int32_t i)
 {
     const PageSetting *ps = &s_pageSettings[s_pick];
@@ -736,6 +812,7 @@ static void pick_row(int32_t i)
         return;
     ModApi_SetSetting(s_page.slug, ps->key, ps->choices[c]);
     fprintf(stderr, "[mods] %s: %s = %s\n", s_page.slug, ps->key, ps->choices[c]);
+    lists_under(ps->key);
     if (Mods_IsOn(s_page.slug) && !apply_change(&s_page)) {
         Options_RestartNeeded();        /* (a mod's setting: not told from what runs) */
         note("CHANGED: FROM THE NEXT START");
@@ -788,6 +865,7 @@ static void page_cycle(int32_t i)
     const char *next = ps->choices[(at + 1) % ps->choiceCount];
     ModApi_SetSetting(s_page.slug, ps->key, next);
     fprintf(stderr, "[mods] %s: %s = %s\n", s_page.slug, ps->key, next);
+    lists_under(ps->key);
     if (Mods_IsOn(s_page.slug) && !apply_change(&s_page)) {
         Options_RestartNeeded();        /* (a mod's setting: not told from what runs) */
         note("CHANGED: FROM THE NEXT START");
