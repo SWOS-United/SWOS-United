@@ -104,15 +104,19 @@ enum {
                                CALL BENCH (STATE), which the host puts in the setup; 9: each player's
                                KIT COLOURS (STATE): the setup's rule is EXTENDED only if both are;
                                10: whether each player chose his kit on the UNIFORM screen (STATE),
-                               which the host puts in the setup */
+                               which the host puts in the setup. (Not a version: the STATE's byte
+                               of LOBBY_FEATURE_*, after the rest -- a version 10 build without it
+                               reads up to its own end and leaves it.) */
 
 /* STATE: magic, version, player, ready, activity, hasTeam, tactic, rulesGen, the ten
  * rules, the name, the team, the USER tactic, the extra delay frames, the CALL BENCH, the
- * KIT COLOURS, whether the kit was chosen. */
+ * KIT COLOURS, whether the kit was chosen; then the features (LOBBY_FEATURES), which a build
+ * from before them neither sends nor reads -- one STATE_BASE_BYTES long is read with none. */
 enum { RULE_WORDS = 15 };            /* (the last five: the mode, the match id and the leg id) */
 enum { CHAT_WINDOW = 8, CHAT_MAGIC = 0x43484154 /* "CHAT" */ };
-enum { STATE_BYTES = 4 + 2 + 4 + 2 + 2 + RULE_WORDS * 2 + LOBBY_NAME_MAX + NETPLAY_TEAM_BYTES +
-                     TACTIC_BYTES + 1 + 1 + 1 + 1 };
+enum { STATE_BASE_BYTES = 4 + 2 + 4 + 2 + 2 + RULE_WORDS * 2 + LOBBY_NAME_MAX + NETPLAY_TEAM_BYTES +
+                          TACTIC_BYTES + 1 + 1 + 1 + 1,
+       STATE_BYTES = STATE_BASE_BYTES + 1 };
 /* START: magic, version, the joiner STATE generation it was built on, rulesGen, the
  * packet key, the match's input delay; then the setup's length and the setup; then the host's state to kick off
  * from (a state_wire packet, the rest of the message -- see NetplayLobby_ApplyMatch). */
@@ -482,6 +486,7 @@ static int32_t encode_state(uint8_t *out)
     *q++ = (uint8_t)p->callBench;
     *q++ = (uint8_t)p->kitRule;                   /* (version 9) */
     *q++ = (uint8_t)(p->kitChosen ? 1 : 0);       /* (version 10) */
+    *q++ = (uint8_t)LOBBY_FEATURES;               /* (after version 10's: an older build leaves it) */
     return (int32_t)(q - out);
 }
 
@@ -537,7 +542,7 @@ static void read_peer_state(void)
     if (!m || gen == s_lobby.peerStateGen)
         return;
     s_lobby.peerStateGen = gen;
-    if (len < (uint32_t)STATE_BYTES || BE_READ_U32(m) != STATE_MAGIC ||
+    if (len < (uint32_t)STATE_BASE_BYTES || BE_READ_U32(m) != STATE_MAGIC ||
         BE_READ_U16(m + 4) != LOBBY_VERSION || m[6] != (uint8_t)(3 - s_lobby.me))
         return;                                 /* not the other player's, in our format */
 
@@ -573,6 +578,7 @@ static void read_peer_state(void)
     got.kitRule    = *q == KIT_RULE_EXTENDED ? KIT_RULE_EXTENDED : KIT_RULE_ORIGINAL;
     q++;
     got.kitChosen  = *q ? 1 : 0;
+    got.features   = len > (uint32_t)STATE_BASE_BYTES ? q[1] : 0;  /* (none from a build before them) */
     if (got.tactic < 0 || got.tactic > LOBBY_TACTIC_MAX)
         got.tactic = 0;
     /* A team is a team of the database, with at most its names, faces, kits and line-up
@@ -1288,6 +1294,11 @@ const LobbyPlayer *NetplayLobby_Player(int32_t player)
     return &s_lobby.players[player - 1];
 }
 
+int32_t NetplayLobby_BothHave(int32_t feature)
+{
+    return (LOBBY_FEATURES & feature) && theirs()->known && (theirs()->features & feature) == feature;
+}
+
 void NetplayLobby_SetTeam(const TeamFileEx *team)
 {
     LobbyPlayer *p = mine();
@@ -1916,6 +1927,7 @@ int32_t            NetplayLobby_Rematch(const char *notice) { (void)notice; retu
 LobbyState         NetplayLobby_State(void) { return LOBBY_CLOSED; }
 int32_t            NetplayLobby_LocalPlayer(void) { return 0; }
 const LobbyPlayer *NetplayLobby_Player(int32_t player) { (void)player; return NULL; }
+int32_t            NetplayLobby_BothHave(int32_t feature) { (void)feature; return 0; }
 const LobbyRules  *NetplayLobby_Rules(void) { return &s_noRules; }
 const char        *NetplayLobby_Notice(void) { return ""; }
 void               NetplayLobby_SetTeam(const TeamFileEx *team) { (void)team; }

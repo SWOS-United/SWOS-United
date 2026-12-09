@@ -26,6 +26,12 @@
 
 #define LOBBY_NAME_MAX   16
 #define LOBBY_TACTIC_MAX 17         /* TACTIC_USER_F: the built-in 12, then USER A-F */
+/* What a player's build does beyond its LOBBY_VERSION, said in a byte after the STATE that an
+ * older build of the same version neither sends nor reads (netplay_lobby.c): a thing two players
+ * do together is done only when both say it (NetplayLobby_BothHave). */
+#define LOBBY_FEATURE_RANKED_LEG_FIRST 0x01   /* a ranked match's leg made before its kick-off, its ids
+                                               * in the rules then (united_matches.c) */
+#define LOBBY_FEATURES   LOBBY_FEATURE_RANKED_LEG_FIRST
 
 typedef enum {
     LOBBY_ACTIVITY_NONE,
@@ -56,6 +62,7 @@ typedef struct {
     int32_t    callBench;           /* his CALL BENCH (0 button or taps, 1 taps, 2 button): into the setup */
     int32_t    kitRule;             /* his KIT COLOURS (KIT_RULE_*, kit_variants.h): EXTENDED only if both */
     int32_t    kitChosen;           /* he chose his kit on the UNIFORM screen: into the setup (game_init.c) */
+    int32_t    features;            /* LOBBY_FEATURE_*: what his build does (0 from an older one) */
     TeamFileEx team;
     TeamTactics userTactic;         /* the tactic itself when it is a USER one */
     char       name[LOBBY_NAME_MAX + 1];
@@ -106,6 +113,7 @@ int32_t            NetplayLobby_IsOpen(void);    /* from Begin to End: an online
 LobbyState         NetplayLobby_State(void);
 int32_t            NetplayLobby_LocalPlayer(void);
 const LobbyPlayer *NetplayLobby_Player(int32_t player);     /* 1 or 2 */
+int32_t            NetplayLobby_BothHave(int32_t feature);  /* this build and the other player's do it */
 const LobbyRules  *NetplayLobby_Rules(void);
 /* "" or one line for the player: why a start did not happen, why the lobby failed. */
 const char        *NetplayLobby_Notice(void);

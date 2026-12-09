@@ -140,8 +140,9 @@ typedef struct {
 void        Account_MatchPlayed(const AccountResult *result);
 
 /* What the match about to kick off counts for, for its recording (replay_v2.h ReplayRec_SetMatch;
- * SWOS 2020's livestream metadata). An id is 0 when it is not known: a ranked leg is made on the
- * site only when its result is reported, after the match. A service without them: a friendly. */
+ * SWOS 2020's livestream metadata). An id is 0 when it is not known: a ranked leg is made before
+ * the kick-off only when both players' builds can (united_matches.c leg_first), else when its
+ * result is reported, after the match. A service without them: a friendly. */
 typedef struct {
     int32_t  mode;                  /* LOBBY_MODE_* */
     int32_t  rankingId;             /* the service's ranking: 5 Amiga, 13 PC, 8 XBLA; 0 none */
