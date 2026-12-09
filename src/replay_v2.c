@@ -17,6 +17,7 @@
  */
 #ifdef SWOS_SDL_BUILD
 
+#include "goal_ring.h"
 #include "team_colors.h"
 #include "kit_palette.h"
 #include "kit_variants.h"
@@ -1514,7 +1515,7 @@ static void apply_meta(const uint8_t *m)
     memcpy(_hilGameName, q, 40);                q += 40;
     memcpy(_hilGameRound, q, 40);               q += 40;
     BE_WRITE_U32(_hilFileBuffer, 0x0000000Cu);
-    BE_WRITE_U32(_hilFileBuffer + 4, 192254u);
+    BE_WRITE_U32(_hilFileBuffer + 4, HIL_FILE_BYTES);
     memcpy(_hilFileBuffer + 8, q, TEAM_BYTES);
     memcpy(_hilFileBuffer + 8 + TEAM_BYTES, q + TEAM_BYTES, TEAM_BYTES);
     _hilNumGoals = 1;
@@ -2731,7 +2732,7 @@ void ReplayV2_ViewTestRun(void)
                 if (re && *re) {
                     extern int16_t DoSaveHighlights(uint8_t *filename);
                     extern uint16_t _hilNumGoals;
-                    const uint32_t n = 2254u + (uint32_t)_hilNumGoals * 19000u;
+                    const uint32_t n = HIL_HEADER_BYTES + (uint32_t)_hilNumGoals * GOAL_SCENE_BYTES;
                     uint8_t *before = (uint8_t *)malloc(n);
                     uint32_t diff = 0, first = 0;
                     memcpy(before, _hilFileBuffer, n);

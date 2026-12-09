@@ -17,6 +17,7 @@
  * See SAVE_FORMAT_JSON.md for the migration history.
  */
 
+#include "goal_ring.h"
 #include "kit_variants.h"
 #include "player_looks.h"
 #include "save_format_json.h"
@@ -11094,7 +11095,7 @@ int16_t SaveJson_LoadDIYData(const uint8_t *src, uint32_t src_size)
  *   +2248   team2Goals        u16
  *   +2250   pitchNumber       u16
  *   +2252   _maxSubstitutes    u16
- *   +2254   scenes[numGoals]  each scene = 19000-byte ring of frames
+ *   +2254   scenes[numGoals]  each scene = a GOAL_SCENE_BYTES ring of frames (19000 in older files)
  *
  * Scene format (per SaveCoordinatesForHighlights / DrawReplayFrame):
  *   - Sequence of u32-aligned entries, BE on disk.
@@ -11139,7 +11140,9 @@ typedef struct __attribute__((packed)) HilFileHeader {
 typedef char _hilheader_size_check[(sizeof(HilFileHeader) == 2254) ? 1 : -1];
 
 #define HIL_HEADER_SIZE  ((uint32_t)sizeof(HilFileHeader))
-#define HIL_SCENE_SIZE   19000u
+#define HIL_SCENE_SIZE   GOAL_SCENE_BYTES   /* (goal_ring.h: 61000 on SDL, SWOS 2020's; 19000 on the
+                                             * Amiga. A scene is its frames to its end marker, so a
+                                             * file of 19000-byte scenes loads into either) */
 
 /* ---------- TeamGame emit/load ----------
  *
@@ -11337,7 +11340,7 @@ static void load_team_game(const char *buf, int buflen,
 
 /* ---------- scene emit/load ----------
  *
- * A scene is 19000 bytes of 4-byte BE entries. Parse into a list of
+ * A scene is GOAL_SCENE_BYTES of 4-byte BE entries. Parse into a list of
  * frames + sprites; emit any bytes after the end-of-segment sentinel
  * as a trailing byte array so we round-trip bit-exactly. */
 static void emit_scene(mjson_print_fn_t fn, void *fnd,
