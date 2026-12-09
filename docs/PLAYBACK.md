@@ -64,6 +64,18 @@ recording's own name is accepted. The admin page's **Clear all recordings** is s
 for everything at once. `scripts/serve_playback.py` answers the same request locally, without
 a login, for trying it on this machine.
 
+## Recordings swos.eu holds
+
+A server that hands its recordings to swos.eu (docs/NETPLAY_SETUP.md, "Keeping the recordings
+in bounds") lets a recording's `.SRP` go once swos.eu has said it holds it whole. Its card
+stays, marked `"archived": true` and `"gone": true` in `index.json`, so the list still shows
+the match (with "at swos.eu" where the size was), and the player fetches it from
+`https://swos.eu:2020/recordings/united/<match id>.srp` -- the match id from the card -- when
+the server's folder no longer has it (`?archive=` names another archive). swos.eu's copy is the
+recorder's own file, every chunk, so it plays, scrubs and shows what each player saw exactly as
+the server's did. **delete** on such a row takes the card and its mark off the server; swos.eu
+keeps its copy.
+
 ## A recording is shown in the view it was played in
 
 The DOS view draws 200 lines, the Amiga view 272. A DOS-view match shown 272 lines tall shows

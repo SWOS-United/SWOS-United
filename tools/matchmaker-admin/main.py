@@ -390,6 +390,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400, "not a recording name")
             return
         removed = delete_file(os.path.join(RECORDINGS_DIR, name))
+        # (a card stays listed while its .archived mark is there: swos.eu holds the match)
+        removed = delete_file(os.path.join(RECORDINGS_DIR, name[:-4] + ".archived")) or removed
         delete_file(os.path.join(RECORDINGS_DIR, name[:-4] + ".json"))
         refresh_recordings_index()
         ts = time.strftime("%Y-%m-%d %H:%M:%S")
