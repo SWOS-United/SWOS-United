@@ -164,9 +164,13 @@ const char *Build_ProductText(void)
 const char *Build_Version(void)
 {
     static char line[160];
-    if (!line[0])
-        snprintf(line, sizeof line, PROJECT_NAME " %s " SWOS_BUILD_ID " (" SWOS_BUILD_DATE ", " SWOS_PLATFORM SWOS_BUILD_RULES
-                 ", version " PROJECT_VERSION ")", Build_Product());
+    if (!line[0]) {
+        char *const end = line + sizeof line - 1;
+        char *q = put(line, end, PROJECT_NAME " ");
+        q = put(q, end, Build_Product());
+        put(q, end, " " SWOS_BUILD_ID " (" SWOS_BUILD_DATE ", " SWOS_PLATFORM SWOS_BUILD_RULES
+                    ", version " PROJECT_VERSION ")");
+    }
     return line;
 }
 

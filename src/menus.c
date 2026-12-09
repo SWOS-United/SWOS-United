@@ -29,8 +29,10 @@
  * m68k build has no idea about — and there is no SWOS.ini on the Amiga. */
 #include "swos_settings.h"
 #include <string.h>
-#include "build_info.h"         /* Build_ProductText: the version line */
 #endif
+#include <stdio.h>              /* the version line, on the Amiga too (include/amiga_libc) */
+#include "build_info.h"         /* Build_ProductText: the version line */
+#include "project_identity.h"   /* PROJECT_NAME_UPPER: the version line */
 #include "translations.h"
 #include "comp_identity.h"
 #include "endian_helpers.h"
