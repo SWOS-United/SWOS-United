@@ -321,9 +321,15 @@ if [ -d "$DLCM_APP" ]; then
     sign "$DLCM_APP"
 fi
 codesign --verify --deep --strict "$APP" || { echo "!! the signed app does not verify"; exit 1; }
+# The setup beside SWOS.app too (in the DMG and the zip), where a player sees it: the signed copy
+# from Helpers, which finds the game's data in the SWOS.app next to it (tools/swosdata/app/main.cpp,
+# GameAppDir "beside SWOS.app"). The game still runs the one inside itself.
+ditto "$APP/Contents/Helpers/$SETUP.app" "$DMGROOT/$SETUP.app" &&
+    codesign --verify --deep --strict "$DMGROOT/$SETUP.app" ||
+    { echo "!! the setup beside the app does not verify"; exit 1; }
 echo "== SIGNED_AS=$ID"
 
-# The DMG: the app and a link to /Applications, to drag it onto.
+# The DMG: the app, the setup, the DLC Manager and a link to /Applications, to drag the app onto.
 DMG="${PNAME// /-}-macOS.dmg"
 ln -s /Applications "$DMGROOT/Applications"
 rm -f "dist/$DMG"
@@ -343,7 +349,8 @@ if [ "$NOTARY" = 1 ]; then
     fi
     # The ticket covers every signature the DMG holds: the DMG, the app and the setup inside it.
     xcrun stapler staple "dist/$DMG" >/dev/null && xcrun stapler staple "$APP" >/dev/null &&
-        xcrun stapler staple "$APP/Contents/Helpers/$SETUP.app" >/dev/null ||
+        xcrun stapler staple "$APP/Contents/Helpers/$SETUP.app" >/dev/null &&
+        xcrun stapler staple "$DMGROOT/$SETUP.app" >/dev/null ||
         { echo "!! stapling failed"; exit 1; }
     spctl -a -t open --context context:primary-signature -v "dist/$DMG" 2>&1 | sed 's/^/   /'
     spctl -a -t exec -v "$APP" 2>&1 | sed 's/^/   /'

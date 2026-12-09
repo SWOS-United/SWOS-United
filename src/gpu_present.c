@@ -26,6 +26,8 @@
 #if SWOS_GPU
 #include "shaders/present.glsl.h"
 #include "gpu_slang.h"      /* a slang preset's passes (the toOff == 2 frames) */
+#include "gpu_native.h"     /* (Metal, Direct3D 11: src/sokol_impl_metal.m, src/sokol_impl_d3d11.c;
+                             *  above clock_presented, which asks Metal: undeclared below it on macOS) */
 
 extern int  SokolGl_Load(void);                          /* sokol_impl.c */
 extern void SokolGl_ReadPixels(int w, int h, void *rgba);
@@ -198,7 +200,6 @@ static void clock_presented(void)
     }
 }
 
-#include "gpu_native.h"     /* (Metal, Direct3D 11: src/sokol_impl_metal.m, src/sokol_impl_d3d11.c) */
 
 /* (Below gpu_native.h, which says whether this is Direct3D 11's presenter: above it the question
  *  was never true, and Direct3D 11 was given the other presenters' clock, which it does not keep

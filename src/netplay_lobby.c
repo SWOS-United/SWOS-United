@@ -417,10 +417,22 @@ static void clamp_rules(LobbyRules *r)
 }
 
 /* Whether this build can play the host's rules: a release cannot play without cards and
- * injuries (a tester build's host switch, test_rules.h). */
+ * injuries (a tester build's host switch, test_rules.h); the browser plays friendlies only
+ * (Playa, 2026-12-08: a desktop host's RANKED MATCH or LEAGUE / CUP game is refused, as its
+ * OPEN offers neither -- online_account_united.c). */
+#ifdef __EMSCRIPTEN__
+#define NOT_IN_YOUR_BUILD (s_lobby.rules.mode != LOBBY_MODE_FRIENDLY ? \
+                           "RANKED AND LEAGUE MATCHES: NOT IN THE BROWSER" : \
+                           "HOST PLAYS WITHOUT CARDS: NOT IN YOUR BUILD")
+#else
 #define NOT_IN_YOUR_BUILD "HOST PLAYS WITHOUT CARDS: NOT IN YOUR BUILD"
+#endif
 static int32_t rules_playable(const LobbyRules *r)
 {
+#ifdef __EMSCRIPTEN__
+    if (r->mode != LOBBY_MODE_FRIENDLY)
+        return 0;
+#endif
 #ifdef SWOS_TEST_RULES
     (void)r;
     return 1;
@@ -627,8 +639,9 @@ static void read_peer_state(void)
             if (!rules_playable(&rules)) {
                 drop_my_ready();
                 set_notice(NOT_IN_YOUR_BUILD);
-                fprintf(stderr, "[lobby] the host's rules have cards and injuries off, which this "
-                        "release build cannot play: not ready until the host turns them on\n");
+                fprintf(stderr, "[lobby] the host's rules (mode %u, switches %X) are not this build's to "
+                        "play: %s -- not ready\n", (unsigned)rules.mode, (unsigned)rules.switches,
+                        NOT_IN_YOUR_BUILD);
             }
         }
     } else {

@@ -27,7 +27,7 @@
 #define PROJECT_VERSION         "0.9.1"
 /* What a build that is not a release says after it in the window title, SWOS.log and --version
  * ("" for a release); the menu shows the number alone. */
-#define PROJECT_VERSION_STAGE   "beta"
+#define PROJECT_VERSION_STAGE   ""
 /* Where it lives (the setup's About window). */
 #define PROJECT_URL             "github.com/SWOS-United/SWOS-United"
 /* Its data setup (tools/swosdata): the window, and what messages tell the player to run. */
