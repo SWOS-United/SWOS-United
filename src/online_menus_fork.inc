@@ -152,6 +152,8 @@ static int32_t mm2_allowed(const MmGameInfo *gi, int32_t *idx)
 /* The game this player asked to join, while waiting: told apart when it ends, the host's game
  * still open (refused: SWOS 2020's YOU ARE NOT ALLOWED TO JOIN) or gone (THE HOST LEFT). */
 static char s_mm2AskedOwner[MM_NAME_MAX];
+static char s_mm2NotAllowed[64];        /* (a league or cup match for another: mm_may_join) */
+static uint32_t s_mm2NotAllowedUntil;
 
 static int32_t mm2_still_open(const char *owner)
 {
@@ -489,6 +491,15 @@ static void matchMaking_action_onSelect(void)
     } else if (mode == MMM_0_DEFAULT) {
         const int32_t idx = r + s_gamesPage * MM_ROWS;
         if (idx < numGames && !is_me(games[idx].owner)) {
+            char allowed[MM_GAME_DATA_MAX];
+            if (!mm_may_join(&games[idx], allowed, sizeof allowed)) {
+                /* (SWOS 2020's YOU ARE NOT ALLOWED TO JOIN / ALLOWED PLAYER: on the line, for a
+                 *  while, as the host's refusal is: a dialog would leave the link unserved) */
+                snprintf(s_mm2NotAllowed, sizeof s_mm2NotAllowed, "NOT ALLOWED: ONLY %s MAY JOIN", allowed);
+                s_mm2NotAllowedUntil = SDL_GetTicks() + 4000;
+                fprintf(stderr, "[mm] not joining %s's game: a league or cup match for %s\n", games[idx].owner, allowed);
+                return;
+            }
             snprintf(s_mm2AskedOwner, sizeof s_mm2AskedOwner, "%s", games[idx].owner);
             MmClient_JoinGame(games[idx].owner);
         }
@@ -1035,6 +1046,8 @@ static void fork_matchmaking_draw(void)
     mm2_draw();
     if (removedUntil && SDL_GetTicks() < removedUntil)
         set_entry(MatchMakingMenu_desc, refused ? "YOU ARE NOT ALLOWED TO JOIN" : "THE HOST LEFT THE GAME", 0, 0);
+    else if (s_mm2NotAllowedUntil && SDL_GetTicks() < s_mm2NotAllowedUntil)
+        set_entry(MatchMakingMenu_desc, s_mm2NotAllowed, 0, 0);
 }
 
 static void fork_lobby_layout(void)

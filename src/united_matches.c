@@ -71,7 +71,7 @@ enum { UNRANKED = -5000, MAX_LEGS = 96, MAX_JOBS = 8 };
 
 typedef enum { JOB_LIMITS, JOB_MY_DETAIL, JOB_PEER_DETAIL, JOB_MY_MATCHES, JOB_CREATE, JOB_SUBMIT, JOB_TOURNA,
                /* the new site's (swos.swosunited.com) */
-               JOB_RANKING, JOB_N_CREATE, JOB_N_ADDLEG, JOB_N_REPORT, JOB_N_CLOSE, JOB_N_OPEN } JobKind;
+               JOB_RANKING, JOB_N_CREATE, JOB_N_ADDLEG, JOB_N_REPORT, JOB_N_CLOSE, JOB_N_OPEN, JOB_N_TOURNA } JobKind;
 typedef struct {
     JobKind  kind;
     char     url[384];
@@ -308,6 +308,7 @@ static void parse_ranking(const char *body, uint32_t len, int32_t rid)
 
 /* api/open-matches: {"league_matches":[{"match_id","leg_id","duel_ranking_id","context_name",
  * "home_username","away_username",...}]} -- this player's open league and cup legs. */
+static void ask_tourna(int32_t from);
 static void parse_legs_json(const char *body, uint32_t len)
 {
     UnitedJson all = { body, (int32_t)len }, list, m;
@@ -332,6 +333,29 @@ static void parse_legs_json(const char *body, uint32_t len)
             United_JsonText(m, "$.home_username", l->home, sizeof l->home);
             United_JsonText(m, "$.away_username", l->away, sizeof l->away);
         }
+    ask_tourna(0);
+}
+
+/* A league or cup leg's style is its TOURNAMENT's ranking (api/tournament: details.ranking_id, 13
+ * the PC League's PCL1 / PCL2): open-matches' duel_ranking_id is not it -- a PC League leg came
+ * as an Amiga one and its game was hosted AMIGA (Playa, 2026-12-09). The legs' tournaments are
+ * asked one after the other, each once, from leg `from` on; the legs are ready when the last
+ * has answered (one that does not keeps duel_ranking_id). */
+static void ask_tourna(int32_t from)
+{
+    int32_t i, k;
+    for (i = from; i < s_legCount; i++) {
+        char query[32];
+        if (!s_legs[i].tournaId)
+            continue;
+        for (k = 0; k < i && s_legs[k].tournaId != s_legs[i].tournaId; k++)
+            ;
+        if (k < i)
+            continue;                   /* (asked already) */
+        snprintf(query, sizeof query, "id=%u", (unsigned)s_legs[i].tournaId);
+        job_add(JOB_N_TOURNA, United_NewApiUrl("tournament", query), NULL, s_legs[i].tournaId);
+        return;
+    }
     s_legsLoaded = 1;
 }
 
@@ -527,6 +551,25 @@ static void job_done(const Job *j, const HttpsReply *r)
         else
             s_legsLoaded = -1;
         break;
+    case JOB_N_TOURNA: {
+        UnitedJson all = { ok ? r->body : NULL, ok ? (int32_t)r->length : 0 };
+        const int32_t rid = ok ? United_JsonInt(all, "$.details.ranking_id") : 0;
+        int32_t i, next = s_legCount;
+        for (i = 0; i < s_legCount; i++)
+            if (s_legs[i].tournaId == j->legId) {
+                if (rid > 0 && s_legs[i].rankingId != rid) {
+                    fprintf(stderr, "[united] leg %u: ranking %d (its tournament's), not %d\n",
+                            (unsigned)s_legs[i].legId, (int)rid, (int)s_legs[i].rankingId);
+                    s_legs[i].rankingId = rid;
+                }
+                if (next == s_legCount)
+                    next = i + 1;       /* (after its first leg: the order they are asked in) */
+            }
+        if (rid <= 0)
+            fprintf(stderr, "[united] tournament %u: no ranking (%d)\n", (unsigned)j->legId, (int)r->status);
+        ask_tourna(next);
+        break;
+    }
     case JOB_N_CLOSE: {
         UnitedJson all = { r->body, (int32_t)r->length };
         char status[40];
@@ -920,6 +963,13 @@ int32_t Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_
     snprintf(country, cap, "%s", p->country);
     *srn = srn_in(p, style_ranking());
     return 1;
+}
+
+const char *Account_MatchOpponent(void)
+{
+    if (s_choice != LOBBY_MODE_LEAGUE || !s_havePicked)
+        return 0;
+    return SDL_strcasecmp(s_picked.home, United_UserName()) == 0 ? s_picked.away : s_picked.home;
 }
 
 int32_t Account_JoinAllowed(const char *name)
@@ -1678,6 +1728,7 @@ int32_t     Account_LobbyCanStart(void)         { return 1; }
 int32_t     Account_ResultPending(void)         { return 0; }
 const char *Account_MatchText(void)             { return 0; }
 const char *Account_MatchTournament(void)       { return 0; }
+const char *Account_MatchOpponent(void)         { return 0; }
 void        Account_ShowPlayer(const char *name) { (void)name; }
 void        Account_SelectMatch(void)           {}
 void        Account_UserSelected(const char *name) { (void)name; }

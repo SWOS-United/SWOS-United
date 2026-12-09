@@ -1394,8 +1394,36 @@ static int32_t s_openMode;          /* (defined with OPEN's game below: what it 
 static void mm_open_game(void)
 {
     char data[MM_GAME_DATA_MAX];
-    snprintf(data, sizeof data, "U1;%d;%d", (int)_gGameplayStyle, (int)s_openMode);
+    const char *opp = s_openMode == LOBBY_MODE_LEAGUE ? Account_MatchOpponent() : NULL;
+    if (opp && opp[0])                  /* (";<the one player it is for>": mm_may_join; cut at the data's end) */
+        snprintf(data, sizeof data, "U1;%d;%d;%s", (int)_gGameplayStyle, (int)s_openMode, opp);
+    else
+        snprintf(data, sizeof data, "U1;%d;%d", (int)_gGameplayStyle, (int)s_openMode);
     MmClient_CreateGame(data);
+}
+
+/* Whether this player may ask to join a game (SWOS 2020's check at JOIN): a league or cup match
+ * names the one player it is for ("U1;<style>;<mode>;<player>", mm_open_game), and anyone else is
+ * not let in -- whatever the host's game would say. The name may have been cut at the data's
+ * end: then as far as it goes. A game without one (any other, or an older host's): yes.
+ * `allowed` gets the player it is for. */
+static int32_t mm_may_join(const MmGame *g, char *allowed, uint32_t cap)
+{
+    const char *me = MmClient_UserName(), *p = g->data;
+    int32_t semis = 0;
+    uint32_t n;
+    allowed[0] = '\0';
+    if (strncmp(p, "U1;", 3) != 0)
+        return 1;
+    for (; *p && semis < 3; p++)
+        semis += *p == ';';
+    if (semis < 3 || !*p)
+        return 1;
+    snprintf(allowed, cap, "%s", p);
+    n = (uint32_t)strlen(p);
+    if (!me || SDL_strcasecmp(me, p) == 0)
+        return 1;
+    return strlen(g->data) >= MM_GAME_DATA_MAX - 1 && SDL_strncasecmp(me, p, n) == 0;
 }
 
 static void host_in_style(int style)
@@ -3400,6 +3428,15 @@ static void matchMaking_host_onSelect(void)
         return;
     if (s_rowGame[row] < 0 || s_rowGame[row] >= numGames)
         return;
+    {
+        char allowed[MM_GAME_DATA_MAX];
+        if (!mm_may_join(&games[s_rowGame[row]], allowed, sizeof allowed)) {
+            fprintf(stderr, "[mm] not joining %s's game: a league or cup match for %s\n",
+                    games[s_rowGame[row]].owner, allowed);
+            set_entry(MatchMakingMenu_desc, "YOU ARE NOT ALLOWED TO JOIN", 0, 0);
+            return;
+        }
+    }
     MmClient_JoinGame(games[s_rowGame[row]].owner);
 }
 

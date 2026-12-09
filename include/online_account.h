@@ -108,6 +108,9 @@ const char *Account_MatchText(void);
 /* A league or cup match's tournament, its whole name (a fork's Discord posts: SWOS United's discord2020 mod); 0 when
  * the match is not one, or none is picked yet. */
 const char *Account_MatchTournament(void);
+/* While hosting a league or cup match: the one player it is for (sent with the game, so another
+ * player's game can refuse to join it: SWOS 2020's ALLOWED PLAYER); 0 for any other game. */
+const char *Account_MatchOpponent(void);
 void        Account_SelectMatch(void);              /* SELECT MATCH */
 /* A player's row chosen in the matchmaking list (SWOS 2020 opens MATCH INFO / PLAYER INFO
  * there): the service shows what it has about them, or nothing. */
