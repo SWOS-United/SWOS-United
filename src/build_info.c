@@ -21,6 +21,8 @@
 #include "project_identity.h"
 #include "swos_build.h"
 
+#include <stdio.h>      /* (snprintf: Build_Version; amiga_libc.c on the m68k) */
+
 /* ---- which platform is this binary for? ----------------------------------
  * The Amiga target is the one that defines no OS macro at all (-nostdlib m68k),
  * so it is recognised by the absence of SWOS_SDL_BUILD rather than by a macro
