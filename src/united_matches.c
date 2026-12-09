@@ -1079,6 +1079,9 @@ void Account_LobbyClosed(void)
     s_lastApplied = 0;
 }
 
+static int32_t open_legs_of(uint32_t matchId);
+static uint32_t first_open_leg(uint32_t matchId);
+
 void Account_LobbyPoll(void)
 {
     const LobbyRules *rules = NetplayLobby_Rules();
@@ -1104,6 +1107,19 @@ void Account_LobbyPoll(void)
             r.legs = 0;
             NetplayLobby_SetRules(&r);
             fprintf(stderr, "[united] a group match: the cup is off\n");
+        }
+        /* A knockout tie of two legs (one match, two legs on the site: ISL WINTER CUP's), both still
+         * open: the lobby's two legs, so the first leg's score goes into the second's aggregate
+         * (NetplayLobby_MatchPlayed; Playa, 2026-12-09). The first leg is the lower leg id. */
+        if (s_host && NetplayLobby_State() == LOBBY_OPEN && l && l->group == 0 && rules->legs != 2 &&
+            open_legs_of(l->matchId) == 2 && first_open_leg(l->matchId) == l->legId) {
+            LobbyRules r = *rules;
+            r.legs = 2;
+            r.leg = 1;
+            r.firstLeg1 = r.firstLeg2 = 0;
+            NetplayLobby_SetRules(&r);
+            fprintf(stderr, "[united] a two-legged tie: match %u, its first leg %u\n", (unsigned)l->matchId,
+                    (unsigned)l->legId);
         }
     }
     /* SWOS_UNITED_TEST_SELECT: a test's host presses SELECT MATCH once it can */
@@ -1244,6 +1260,25 @@ static int32_t done(uint32_t legId)
     return s_running && (s_current.kind == JOB_SUBMIT || s_current.kind == JOB_N_REPORT) && s_current.legId == legId;
 }
 
+/* A match's legs still to play here (open on the site, not done), and the first of them. */
+static int32_t open_legs_of(uint32_t matchId)
+{
+    int32_t i, n = 0;
+    for (i = 0; i < s_legCount; i++)
+        if (s_legs[i].matchId == matchId && !done(s_legs[i].legId))
+            n++;
+    return n;
+}
+static uint32_t first_open_leg(uint32_t matchId)
+{
+    uint32_t first = 0;
+    int32_t i;
+    for (i = 0; i < s_legCount; i++)
+        if (s_legs[i].matchId == matchId && !done(s_legs[i].legId) && (!first || s_legs[i].legId < first))
+            first = s_legs[i].legId;
+    return first;
+}
+
 /* A player's row in the matchmaking list: their MATCH INFO, as SWOS 2020 opens it there
  * (mpgame.cpp:10648; src/united_matchinfo.c). */
 void Account_UserSelected(const char *name)
@@ -1341,16 +1376,24 @@ static void submit(uint32_t legId, const AccountResult *r)
 static void next_leg(uint32_t matchId, uint32_t playedLeg)
 {
     const int32_t rid = style_ranking();
-    const OpenLeg *pick = NULL;
-    int32_t i;
-    for (i = 0; i < s_legCount && !pick; i++) {
+    const OpenLeg *pick = NULL, *played = leg_by_id(playedLeg);
+    const uint32_t tourna = played ? played->tournaId : s_picked.legId == playedLeg ? s_picked.tournaId : 0;
+    int32_t i, pass;
+    /* SWOS 2020's: the same match's next leg. The new site makes each meeting of a league its own
+     * match (PCL1: matchday 1 and matchday 10, two match ids), so then the next open meeting of the
+     * two of us in the same tournament (Playa, 2026-12-09: the 2nd and 3rd legs). */
+    for (pass = 0; pass < 2 && !pick; pass++)
+        for (i = 0; i < s_legCount && !(pick && pass == 0); i++) {
             const OpenLeg *l = &s_legs[i];
             const int32_t ours = (SDL_strcasecmp(l->home, United_UserName()) == 0 && SDL_strcasecmp(l->away, s_peer.name) == 0) ||
                                  (SDL_strcasecmp(l->away, United_UserName()) == 0 && SDL_strcasecmp(l->home, s_peer.name) == 0);
-            if (!ours || l->matchId != matchId || l->legId == playedLeg || done(l->legId) || l->rankingId != rid)
+            if (!ours || l->legId == playedLeg || done(l->legId) || l->rankingId != rid)
                 continue;
-            pick = l;
-    }
+            if (pass == 0 ? l->matchId != matchId : !tourna || l->tournaId != tourna)
+                continue;
+            if (!pick || l->legId < pick->legId)   /* (the earliest meeting: leg ids by matchday) */
+                pick = l;
+        }
     s_rulesMatch = pick ? pick->matchId : 0;
     s_rulesLeg = pick ? pick->legId : 0;
     s_haveRules = 1;                    /* (into the rules when the lobby is open again) */
