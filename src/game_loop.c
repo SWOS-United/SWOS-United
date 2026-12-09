@@ -1108,6 +1108,9 @@ end_of_match_flow:
     FadeOutToBlack();
     /* nullsub_3 — no-op */
     SetHilFileHeader();
+#ifdef SWOS_SDL_BUILD
+    { extern void ReplayRec_SaveHighlights(void); ReplayRec_SaveHighlights(); }   /* (the header has the goals now) */
+#endif
     AudioFadeCrowdDownThenPulseMusic();
     ClearAudioActiveFlag();
 
