@@ -93,6 +93,8 @@
     var srp = q.get('srp');
     // The recordings folder: the server's /recordings/, beside this page's /playback/.
     var base = q.get('base') || '../recordings/';
+    // swos.eu's copy of a recording the server has let go: <archive><match id>.srp
+    var archive = q.get('archive') || 'https://swos.eu:2020/recordings/united/';
     var startFrame = parseInt(q.get('f') || '', 10);
     var startScreen = parseInt(q.get('screen') || '', 10);      // 1 | 2: that player's screen
     var statusEl = document.getElementById('status');
@@ -106,9 +108,35 @@
       // Not Module.keyboardListeningElement -- that is SDL1's, and Emscripten 4+ aborts on
       // a Module property it does not use (INCOMING_MODULE_JS_API).
       arguments: ['--replay-player=/in/' + srp],
+      // The recording from the server's folder; once the server has let it go because swos.eu
+      // holds it (docs/PLAYBACK.md, "Recordings swos.eu holds"), from swos.eu by its match id,
+      // which its card -- kept on the server -- names.
       preRun: [function () {
         try { FS.mkdir('/in'); } catch (e) { /* already there */ }
-        FS.createPreloadedFile('/in', srp, base + encodeURIComponent(srp), true, false);
+        // (both exported for this page: Makefile, EXPORTED_RUNTIME_METHODS)
+        var addDep = Module.addRunDependency, removeDep = Module.removeRunDependency;
+        addDep('srp');
+        function bytes(url) {
+          return fetch(url).then(function (r) {
+            if (!r.ok) throw new Error(url + ': ' + r.status);
+            return r.arrayBuffer();
+          });
+        }
+        bytes(base + encodeURIComponent(srp)).catch(function (local) {
+          return fetch(base + encodeURIComponent(srp.replace(/\.SRP$/i, '.json')), { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (c) {
+              if (!c || !/^[0-9a-f]{16}$/.test(c.match || '')) throw local;
+              Module.setStatus('downloading from swos.eu…');
+              return bytes(archive + c.match + '.srp');
+            });
+        }).then(function (b) {
+          FS.writeFile('/in/' + srp, new Uint8Array(b));
+          removeDep('srp');
+        }).catch(function (e) {
+          console.error(e);
+          Module.setStatus('the recording is neither on this server nor on swos.eu');
+        });
       }],
       // The controls call into the game only once its runtime is up.
       onRuntimeInitialized: function () { window.swosReady = true; },

@@ -619,7 +619,7 @@ endif
 LDFLAGS += -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
            -sEMULATE_FUNCTION_POINTER_CASTS=1 \
            -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 \
-           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS -lidbfs.js \
+           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,addRunDependency,removeRunDependency -lidbfs.js \
            --pre-js wasm/pre.js --shell-file $(WASM_SHELL) \
            $(foreach d,$(WASM_DATA_DIRS),$(foreach r,bin $(SWOS_ASSETS),\
                $(if $(wildcard $(r)/$(d)),--preload-file $(r)/$(d)@/$(d)))) \
@@ -643,6 +643,8 @@ ifneq ($(WORLD_FP_HAVE),$(WORLD_FP_WANT))
 $(error WORLD_MOD_DIR: its data is '$(WORLD_FP_HAVE)', this build's is '$(WORLD_FP_WANT)' (src/world_data.c))
 endif
 endif
+# (addRunDependency / removeRunDependency: the player page holds the start until the recording
+# has come -- from the server, or from swos.eu once the server has let it go: wasm/player.html.)
 # Re-link when the pre-js or shell HTML changes (both embedded at link time).
 WASM_LINK_DEPS := wasm/pre.js $(WASM_SHELL)
 # The --preload-file dirs are baked into SWOS.data AT LINK TIME, but nothing above

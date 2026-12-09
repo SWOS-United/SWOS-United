@@ -15,6 +15,14 @@ BINARY="${DEPLOY_DIR}/bin/swos-matchmaker"
 # The group nginx runs as: it serves recordings/, reports/ and playback/, and nothing else.
 WEB_GROUP="${WEB_GROUP:-www-data}"
 PORT=19602
+# A server whose recordings an archive takes (swos.eu: docs/NETPLAY_SETUP.md, "Keeping the
+# recordings in bounds") has the archive's key here, one line, the service user's alone. With it the
+# unit lets recordings go: the archive's an hour after it said it holds them, the rest after a
+# week, and match reports after a week. Without it everything is kept, as before.
+ARCHIVE_KEY="${DEPLOY_DIR}/archive.key"
+KEEP_ARCHIVED_HOURS="${KEEP_ARCHIVED_HOURS:-1}"
+KEEP_UNARCHIVED_HOURS="${KEEP_UNARCHIVED_HOURS:-168}"
+KEEP_REPORT_HOURS="${KEEP_REPORT_HOURS:-168}"
 
 usage() {
     echo "Usage: $0 {install|restart|remove|status}" >&2
@@ -40,7 +48,7 @@ srv_permissions() {
     for d in tls bin admin; do
         [ -d "${DEPLOY_DIR}/$d" ] && sudo chmod 700 "${DEPLOY_DIR}/$d"
     done
-    for f in matches.jsonl prune.log tls/privkey.pem; do
+    for f in matches.jsonl prune.log tls/privkey.pem archive.key; do
         [ -f "${DEPLOY_DIR}/$f" ] && sudo chmod 600 "${DEPLOY_DIR}/$f"
     done
     for d in recordings reports playback; do
@@ -197,6 +205,15 @@ install_service() {
     deploy_playback
 
     echo "Writing ${SERVICE_FILE} ..."
+    local retention=""
+    if [ -f "$ARCHIVE_KEY" ]; then
+        retention=" \\
+    --archive-key-file ${ARCHIVE_KEY} \\
+    --keep-archived-hours ${KEEP_ARCHIVED_HOURS} \\
+    --keep-unarchived-hours ${KEEP_UNARCHIVED_HOURS} \\
+    --keep-report-hours ${KEEP_REPORT_HOURS}"
+        echo "  ${ARCHIVE_KEY} is there: recordings go ${KEEP_ARCHIVED_HOURS} h after the archive has them, the rest after ${KEEP_UNARCHIVED_HOURS} h"
+    fi
     # One argument per line. In this unquoted heredoc "\\" writes the single backslash
     # systemd reads as a line continuation (a lone "\" would join the lines here).
     sudo tee "$SERVICE_FILE" > /dev/null <<EOF
@@ -217,7 +234,7 @@ ExecStart=${BINARY} ${PORT} \\
     --record \\
     --recordings ${DEPLOY_DIR}/recordings \\
     --reports ${DEPLOY_DIR}/reports \\
-    --ledger ${DEPLOY_DIR}/matches.jsonl
+    --ledger ${DEPLOY_DIR}/matches.jsonl${retention}
 Restart=always
 RestartSec=2
 # SIGTERM is a clean stop: relay sessions close and write their ledger lines.

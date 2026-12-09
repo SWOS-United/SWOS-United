@@ -27,6 +27,9 @@ void ReportDesk::Update() {}
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <dirent.h>
+#include <ctime>
+#include <vector>
 
 namespace
 {
@@ -121,6 +124,62 @@ void ReportDesk::Update()
         else
             i++;
     }
+    if ((int32_t)(now - m_nextSweepMs) >= 0)
+    {
+        m_nextSweepMs = now + 10 * 60 * 1000;
+        Sweep();
+    }
+}
+
+// DIR/<match id>/ holds a match's reports, files only (Keep). It goes once the newest of them
+// is older than the hours kept -- the second player's report may come a while after the first.
+void ReportDesk::Sweep()
+{
+    if (m_keepHours < 0 || m_dir.empty())
+        return;
+    DIR* d = opendir(m_dir.c_str());
+    if (!d)
+        return;
+    std::vector<std::string> dirs;
+    while (dirent* e = readdir(d))
+    {
+        std::string n = e->d_name;
+        if (n.size() == 16 && n.find_first_not_of("0123456789abcdef") == std::string::npos)
+            dirs.push_back(m_dir + "/" + n);
+    }
+    closedir(d);
+    const long long now = (long long)std::time(nullptr), keep = (long long)m_keepHours * 3600;
+    uint32_t gone = 0;
+    for (const std::string& dir : dirs)
+    {
+        struct stat st;
+        if (stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+            continue;
+        std::vector<std::string> files;
+        long long newest = (long long)st.st_mtime;
+        if (DIR* m = opendir(dir.c_str()))
+        {
+            while (dirent* e = readdir(m))
+            {
+                std::string n = e->d_name;
+                if (n == "." || n == "..")
+                    continue;
+                files.push_back(dir + "/" + n);
+                if (stat(files.back().c_str(), &st) == 0 && (long long)st.st_mtime > newest)
+                    newest = (long long)st.st_mtime;
+            }
+            closedir(m);
+        }
+        if (now - newest < keep)
+            continue;
+        for (const std::string& f : files)
+            remove(f.c_str());
+        if (rmdir(dir.c_str()) == 0)
+            gone++;
+    }
+    if (gone)
+        std::cout << Tag() << "let go of " << gone << " match(es)' reports older than "
+                  << m_keepHours << " h\n";
 }
 
 bool ReportDesk::Read(Connection& c)
