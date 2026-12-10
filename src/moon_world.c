@@ -101,6 +101,24 @@ const char *Moon_MenuMusic(void)
     return Moon_Active() && swos_data_exists(kFile) ? kFile : NULL;
 }
 
+/* VENUS's leagues, Scotland's: the record has no names of its own (it takes the ones every such
+ * country shares: PREMIER DIVISION, DIVISION 1), so a translation cannot give them. The demo's
+ * VENUS LEAGUE for its first, VENUS LEAGUE 2 for its second (Redhair, 2026-12-10), set on the
+ * record while MOON is played; a world switch brings the record back as compiled (world_switch.c),
+ * and leaving MOON clears them here too. */
+static void venus_leagues(int32_t moon)
+{
+    extern CompetitionLeague _scottishLeague;
+    static char kFirst[] = "VENUS LEAGUE", kSecond[] = "VENUS LEAGUE 2";
+    char **n = _scottishLeague.name;
+    if (moon) {
+        n[0] = n[1] = kFirst;
+        n[2] = n[3] = kSecond;
+    } else if (n[0] == kFirst) {
+        n[0] = n[1] = n[2] = n[3] = NULL;
+    }
+}
+
 /* The menus' music again when MOON is chosen or left (not at the start: nothing plays yet). */
 static void music_follows(void)
 {
@@ -129,6 +147,7 @@ void Moon_ApplyStyle(void)
     menu_colours(Moon_Active());
     MenuBackgrounds_Refresh();          /* (the backdrop: MOON's blues, or back) */
     music_follows();
+    venus_leagues(Moon_Active());
     extern void GameplayStyle_Set(int style, int persist);
     extern int _gGameplayStyle;
     extern PlatformInitOptions *g_arcadeOpts;
