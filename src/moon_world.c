@@ -110,6 +110,7 @@ static void music_follows(void)
     extern void TryPlayMusic(void);
     const int32_t now = Moon_MenuMusic() != NULL;
     if (s_was >= 0 && now != s_was && _menuMusic) {
+        fprintf(stderr, "[moon] the menus' music again: %s\n", now ? "MOON's" : "the player's");
         StopMusic();
         TryPlayMusic();
     }

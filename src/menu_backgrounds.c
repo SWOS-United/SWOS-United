@@ -82,6 +82,14 @@ static void take(void)
     s_mb.next = NULL;
 }
 
+static int mod_backdrop_shown(void)     /* (a mod's picture: ours is not the one shown) */
+{
+    extern int32_t ModHooks_MenuBackdrop(const uint8_t **rgba, int32_t *w, int32_t *h);
+    const uint8_t *rgba = NULL;
+    int32_t w = 0, h = 0;
+    return ModHooks_MenuBackdrop(&rgba, &w, &h) && rgba;
+}
+
 /* MENU BACKGROUND `which` (0 amiga, 1 pc): decoded on its own thread unless it is the one there.
  * The amiga one is MOON's while MOON is played; MenuBackgrounds_Refresh asks again after a switch. */
 static int s_asked = -1;
@@ -105,10 +113,29 @@ void MenuBackgrounds_Choose(int which)
         decode_thread(NULL);            /* (no thread: here, now) */
 }
 
+/* After a world switch (MOON chosen or left): the backdrop again -- and, a menu being up, shown at
+ * once, as F5 does it (mod_dosmenus.c background_follows): the presenter lets the picture it shows
+ * go before the new one is taken (take() frees the old one), then gets the new one. */
+int MenuBackdrop_Pick(const uint8_t **rgba, int32_t *w, int32_t *h, int *rule);
 void MenuBackgrounds_Refresh(void)
 {
-    if (s_asked >= 0)
-        MenuBackgrounds_Choose(s_asked);
+    extern int32_t Moon_Active(void);
+    extern int Platform_MenuBackdropOn(void);
+    extern void Platform_SetMenuBackdrop(const uint8_t *rgba, int w, int h);
+    extern void Platform_SetMenuBackdropRule(int rule);
+    const uint8_t *rgba = NULL;
+    int32_t w = 0, h = 0;
+    int rule = 0, shown;
+    if (s_asked < 0 || s_mb.which == (s_asked == 1 ? 1 : Moon_Active() ? kMoon : 0))
+        return;
+    shown = Platform_MenuBackdropOn() && !mod_backdrop_shown();
+    if (shown)
+        Platform_SetMenuBackdrop(NULL, 0, 0);
+    MenuBackgrounds_Choose(s_asked);
+    if (shown && MenuBackdrop_Pick(&rgba, &w, &h, &rule) && rgba) {
+        Platform_SetMenuBackdropRule(rule);
+        Platform_SetMenuBackdrop(rgba, w, h);
+    }
 }
 
 /* The menus' backdrop to show and the rule it is drawn by (0: covering the window, a mod's
