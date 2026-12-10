@@ -238,8 +238,9 @@ static void layout(void)
         const Item *it = &s_items[k];
         snprintf(s_rows[r], sizeof s_rows[r], "%s", it->text);
         row->fg = (uintptr_t)s_rows[r];
-        /* (frame 0; the groups' names grey, the one chosen red, the rest dark: Redhair, 2026-12-10) */
-        row->bgColor = (uint16_t)(it->kind == kHeading ? 7 : k == s_current ? 10 : 3);
+        /* (frame 0; the groups' names grey, the one chosen red, the DLC's row -- its own list behind
+         * it -- 13, the rest dark: Redhair, 2026-12-10) */
+        row->bgColor = (uint16_t)(it->kind == kHeading ? 7 : k == s_current ? 10 : it->kind == kGroup ? 13 : 3);
         if (it->kind != kHeading) {
             if (first < 0)
                 first = r;
