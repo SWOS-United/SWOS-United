@@ -923,7 +923,14 @@ static void ticker_begin(void)
         int32_t srn, i, o = 0;
         if (!lp)
             continue;
-        snprintf(m.name[p], sizeof m.name[p], "%s", lp->name);
+        {   /* (the name as the account spells it where it is known: our own, a league or cup leg's
+             *  opponent from the site's fixtures -- the lobby's may be in small letters, as an older
+             *  build sends it: Playa, 2026-12-09) */
+            const char *shown = Account_ShownName(), *opp = Account_MatchOpponent();
+            const char *best = shown && shown[0] && SDL_strcasecmp(shown, lp->name) == 0 ? shown
+                             : opp && opp[0] && SDL_strcasecmp(opp, lp->name) == 0 ? opp : lp->name;
+            snprintf(m.name[p], sizeof m.name[p], "%s", best);
+        }
         for (i = 0; i < 17 && lp->team.team.teamName[i] && o + 1 < (int32_t)sizeof m.team[p]; i++)
             if (o || lp->team.team.teamName[i] != ' ')
                 m.team[p][o++] = (char)lp->team.team.teamName[i];
