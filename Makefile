@@ -645,6 +645,8 @@ ifneq ($(WORLD_FP_HAVE),$(WORLD_FP_WANT))
 $(error WORLD_MOD_DIR: its data is '$(WORLD_FP_HAVE)', this build's is '$(WORLD_FP_WANT)' (src/world_data.c))
 endif
 endif
+# (addRunDependency / removeRunDependency: the player page holds the start until the recording
+# has come -- from the server, or from swos.eu once the server has let it go: wasm/player.html.)
 # Re-link when the pre-js or shell HTML changes (both embedded at link time).
 WASM_LINK_DEPS := wasm/pre.js $(WASM_SHELL)
 # The --preload-file dirs are baked into SWOS.data AT LINK TIME, but nothing above
