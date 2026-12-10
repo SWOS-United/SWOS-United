@@ -44,12 +44,13 @@ int32_t Moon_Opens(uint8_t entry)
 }
 
 /* The demo's blues for SWOS United's purples (the owner's idea, 2026-12-10): a colour with no green
- * and more blue than red, (r, 0, b), becomes (0, r / 2, b) -- the backdrop's ball and lines, the
- * menus' purple frames --; everything else stays. 8-bit components (menu_backgrounds.c). */
+ * and more blue than red, (r, 0, b), takes the hue of #001166 at its own blue -- (0, b / 6, b) --:
+ * the backdrop's ball and lines, the menus' purple frames; everything else stays. 8-bit
+ * components (menu_backgrounds.c). */
 void Moon_Rgb(uint8_t *rgb)
 {
     if (rgb[2] > rgb[0] && rgb[1] <= rgb[0] / 8 + 2) {
-        rgb[1] = (uint8_t)(rgb[1] + rgb[0] / 2);
+        rgb[1] = (uint8_t)((rgb[2] + 3) / 6);
         rgb[0] = 0;
     }
 }
@@ -69,7 +70,7 @@ static void menu_colours(int32_t moon)
             const int32_t r = (v >> 8) & 15, g = (v >> 4) & 15, b = v & 15;
             kept[i] = v;
             if (b > r && g == 0 && r)
-                _menuPalette[i] = (uint16_t)(((r / 2) << 4) | b);
+                _menuPalette[i] = (uint16_t)((((b + 3) / 6) << 4) | b);
         } else {
             _menuPalette[i] = kept[i];
         }
