@@ -1531,10 +1531,18 @@ static int32_t art_index(void)
         return O()->ocs_graphics ? 0 : 1;
     return strcmp(O()->dos_dir, "grafs_2020") == 0 ? 2 : 1;
 }
+/* MOON played: the Amiga 500's, for the run (moon_world.c graphics_follows) -- grey, nothing to choose */
+static int art_off(void)
+{
+    extern int32_t Moon_Active(void);
+    return Moon_Active();
+}
+static const char *art_why(void) { return "MOON IS PLAYED WITH THE AMIGA'S GRAPHICS"; }
 static void art_show(char *o, int32_t c)
 {
     static const char *const k[3] = { "OCS/ECS", "PC/AGA", "2020/DLC" };
-    snprintf(o, (size_t)c, "%s", k[art_index()]);
+    extern int _gOcsGraphics;
+    snprintf(o, (size_t)c, "%s", art_off() ? k[_gOcsGraphics ? 0 : 1] : k[art_index()]);
 }
 static void art_change(int32_t dir)
 {
@@ -1917,7 +1925,7 @@ static const Page k_generalPage = { "REPLAY OPTIONS", k_generalRows, (int32_t)(s
  * NEWS AND TIPS TICKER, and the practice mod's radar with the match's. (Here, below GENERAL's
  * rows: their functions are above.) */
 static const Row k_displayRows[] = {
-    { "MATCH GRAPHICS",     art_show,      art_change, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
+    { "MATCH GRAPHICS",     art_show,      art_change, 0, art_off, art_why, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
     { "PITCH PALETTE",      pitchpal_show, pitchpal_change, .help = "IMPROVED: TRUER WET AND SOFT PITCH COLOURS" },
     { "CROWD COLOURS",      crowd_show,    crowd_change, .help = "WHICH KIT'S COLOURS THE FANS WEAR" },      /* (KIT COLOURS is RULES': which kits clash) */
     { "SCOREBOARD",         board_show,    board_change, .help = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },

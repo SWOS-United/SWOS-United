@@ -120,6 +120,32 @@ static void venus_leagues(int32_t moon)
     }
 }
 
+/* MATCH GRAPHICS while MOON is played: the Amiga 500's (OCS/ECS, its files there; else the AGA's) --
+ * the demo's crater pitch is an Amiga map, and the demo an Amiga 500's game (Redhair, 2026-12-10).
+ * For the run, nothing written: left, the player's tier again. (The match's art is taken at each
+ * match's start: pitch.c, color_sprites.c, swos_io.c's OCS redirect -- no restart needed.) */
+static void graphics_follows(int32_t moon)
+{
+    extern int _gDosGraphics, _gOcsGraphics;
+    extern int swos_data_exists(const char *rel);
+    static int32_t forced;
+    static int keptDos, keptOcs;
+    if (moon == forced)
+        return;
+    forced = moon;
+    if (moon) {
+        keptDos = _gDosGraphics;
+        keptOcs = _gOcsGraphics;
+        _gDosGraphics = 0;
+        _gOcsGraphics = swos_data_exists("grafs/swcpich1.map");
+    } else {
+        _gDosGraphics = keptDos;
+        _gOcsGraphics = keptOcs;
+    }
+    fprintf(stderr, "[moon] match graphics: %s (%s)\n",
+            _gDosGraphics ? "the PC's" : _gOcsGraphics ? "OCS/ECS" : "PC/AGA", moon ? "MOON's" : "MOON left");
+}
+
 /* The menus' music again when MOON is chosen or left (not at the start: nothing plays yet). */
 static void music_follows(void)
 {
@@ -148,6 +174,7 @@ void Moon_ApplyStyle(void)
     extern void DosMenus_AmigaWhile(int on);
     DosMenus_AmigaWhile(Moon_Active());   /* (the Amiga's menus first: the backdrop then MOON's blues) */
     menu_colours(Moon_Active());
+    graphics_follows(Moon_Active());
     MenuBackgrounds_Refresh();          /* (the backdrop: MOON's blues, or back) */
     music_follows();
     venus_leagues(Moon_Active());
