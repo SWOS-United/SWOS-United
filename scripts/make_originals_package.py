@@ -140,6 +140,69 @@ def moon_translations(game_translations):
     return files
 
 
+# MOON's pitch and menu music, the demo's own (src/moon_world.c): from its disk, an ADF (Amiga
+# OFS) or a zip holding one -- --moon-demo. In the package as originals/orig-moon/moon/<file>,
+# unpacked (RNC).
+kMoonDemoFiles = [("grafs", "SWCPITCH.MAP"), ("sound", "MENMUSIC.MOD")]
+
+
+def adf_files(adf, wanted):
+    """{(dir, name): bytes} of `wanted` from an Amiga OFS floppy image (case-blind)."""
+    import struct
+    blk = lambda n: adf[n * 512:(n + 1) * 512]
+    be = lambda b, o: struct.unpack(">I", b[o:o + 4])[0]
+    name = lambda b: b[433:433 + b[432]].decode("latin-1").upper()
+    if adf[:3] != b"DOS" or adf[3] & 1:
+        raise ValueError("not an OFS disk (%r)" % adf[:4])
+
+    def entries(n):                         # a directory's blocks, through its hash chains
+        d = blk(n)
+        for k in range(72):
+            e = be(d, 24 + 4 * k)
+            while e:
+                b = blk(e)
+                yield name(b), e, struct.unpack(">i", b[508:512])[0]
+                e = be(b, 496)
+
+    def read(n):                            # a file's bytes: its data blocks, 488 bytes each
+        h = blk(n)
+        size, out, d = be(h, 324), bytearray(), be(h, 16)
+        while d and len(out) < size:
+            b = blk(d)
+            out += b[24:24 + be(b, 12)]
+            d = be(b, 16)
+        return bytes(out[:size])
+
+    found = {}
+    for dname, dn, dtype in entries(880):
+        for want_dir, want in wanted:
+            if dtype == 2 and dname == want_dir.upper():
+                for fname, fn, ftype in entries(dn):
+                    if ftype == -3 and fname == want.upper():
+                        found[(want_dir, want)] = read(fn)
+    return found
+
+
+def moon_demo_files(path):
+    """The demo's pitch and music, unpacked: {name: bytes}."""
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    from swos_team_file import rnc_unpack
+    if zipfile.is_zipfile(path):
+        z = zipfile.ZipFile(path)
+        adfs = [n for n in z.namelist() if n.lower().endswith(".adf")]
+        if not adfs:
+            raise ValueError("%s holds no .adf" % path)
+        adf = z.read(adfs[0])
+    else:
+        with open(path, "rb") as f:
+            adf = f.read()
+    got = adf_files(adf, kMoonDemoFiles)
+    missing = [n for d, n in kMoonDemoFiles if (d, n) not in got]
+    if missing:
+        raise ValueError("%s: no %s -- not the Moon demo's disk?" % (path, ", ".join(missing)))
+    return {n: (rnc_unpack(b) if b[:3] == b"RNC" else b) for (d, n), b in got.items()}
+
+
 def whole(path):
     """True when `path` is a package with every original in it."""
     try:
@@ -233,6 +296,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", help="the releases' data folders (v0.9, v1.0, ... xbla, 9697); "
                                    "default: swos.eu's")
+    ap.add_argument("--moon-demo", default=os.environ.get("SWOS_MOON_DEMO"),
+                    help="the Moon demo's disk (Amiga Action's cover disk, 1996): its .adf, or a zip "
+                         "with it -- MOON's crater pitch and menu music (default $SWOS_MOON_DEMO; "
+                         "without it MOON plays on the normal pitch to the normal music)")
     ap.add_argument("--teams", help="the game's 96/97 team JSON (default: made from the release 9697)")
     ap.add_argument("--out", default=os.path.join(REPO, "dist", "SWOS-United-Originals.zip"))
     ap.add_argument("--fetch", action="store_true",
@@ -311,6 +378,12 @@ def main():
                               "season_sort": sort, "season_title": title})
                     body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
                 entries["originals/%s/%s" % (slug, info.filename)] = body
+            if slug == "orig-moon" and a.moon_demo:
+                for fname, body in sorted(moon_demo_files(a.moon_demo).items()):
+                    entries["originals/orig-moon/moon/%s" % fname] = body
+            elif slug == "orig-moon":
+                print("make_originals_package: no --moon-demo: MOON without its pitch and music",
+                      file=sys.stderr)
             if slug == "orig-moon":
                 for lang, body in moon_translations(os.path.join(REPO, "bin", "data_json",
                                                                  "translations")).items():
