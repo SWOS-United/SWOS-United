@@ -1045,6 +1045,55 @@ static uint8_t *crowd_file(const char *name, uint32_t *size)
     return out;
 }
 
+/* Pixels of an Amiga pitch map file `rel` (SWCPICHn.MAP, packed or not), not the one loaded: the
+ * palette entry at each of the `n` world positions xy[i] (x, y; the pitch's 672 x 880). 1 when
+ * read. For MOON's benches (mod_pitchdecals.c): the training ground's bench colours, the crater
+ * pitch having none of its own. */
+int32_t Pitch_MapFilePixels(const char *rel, const int16_t (*xy)[2], int32_t n, uint8_t *out)
+{
+    uint32_t size = 0;
+    uint8_t *buf = crowd_file(rel, &size);
+    int32_t ok = 1;
+    if (!buf)
+        return 0;
+    if (size <= PITCH_POINTER_COUNT * 4u) {
+        free(buf);
+        return 0;
+    }
+    {
+        static uint32_t rel32[PITCH_POINTER_COUNT];
+        const uint32_t region = size - PITCH_POINTER_COUNT * 4u, baseLow = 0x10000u;
+        const uint8_t *tiles = buf + PITCH_POINTER_COUNT * 4u;
+        uint32_t planes, rowBytes;
+        for (int32_t k = 0; k < (int32_t)PITCH_POINTER_COUNT; k++)
+            rel32[k] = BE_READ_U32(buf + 4 * k) + baseLow;
+        planes = pitchTilePlanes(rel32, baseLow, region);
+        if (planes > PITCH_NUM_PLANES)
+            planes = PITCH_NUM_PLANES;
+        rowBytes = planes * 2u;
+        for (int32_t i = 0; i < n; i++) {
+            const int32_t x = xy[i][0], y = xy[i][1];
+            const int32_t slot = (y / 16) * PITCH_GRID_COLS + x / 16;
+            const uint32_t off = slot >= 0 && slot < (int32_t)PITCH_POINTER_COUNT ? rel32[slot] - baseLow : region;
+            if (x < 0 || y < 0 || off + rowBytes * TILE_HEIGHT > region) {
+                ok = 0;
+                out[i] = 0;
+                continue;
+            }
+            const uint8_t *row = tiles + off + (uint32_t)(y % 16) * rowBytes;
+            const int bit = 15 - (x % 16);
+            uint8_t idx = 0;
+            for (uint32_t pl = 0; pl < planes; pl++) {
+                const uint16_t w = (uint16_t)((row[pl * 2] << 8) | row[pl * 2 + 1]);
+                idx |= (uint8_t)(((w >> bit) & 1u) << pl);
+            }
+            out[i] = idx;
+        }
+    }
+    free(buf);
+    return ok;
+}
+
 int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS])
 {
     uint32_t size = 0;
