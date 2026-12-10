@@ -43,13 +43,51 @@ int32_t Moon_Opens(uint8_t entry)
     return entry == MOON_COUNTRY_MOON || entry == MOON_COUNTRY_MERCURY || entry == MOON_COUNTRY_VENUS;
 }
 
-/* The match's physics: MOON's while MOON is played -- the moon's gravity, the Amiga's game
+/* The demo's blues for SWOS United's purples (the owner's idea, 2026-12-10): a colour with no green
+ * and more blue than red, (r, 0, b), becomes (0, r / 2, b) -- the backdrop's ball and lines, the
+ * menus' purple frames --; everything else stays. 8-bit components (menu_backgrounds.c). */
+void Moon_Rgb(uint8_t *rgb)
+{
+    if (rgb[2] > rgb[0] && rgb[1] <= rgb[0] / 8 + 2) {
+        rgb[1] = (uint8_t)(rgb[1] + rgb[0] / 2);
+        rgb[0] = 0;
+    }
+}
+
+/* The menus' own sixteen colours (_menuPalette 0-15, 12-bit) in MOON's blues, or back: the same
+ * rule, the kits' entries above them untouched. */
+static void menu_colours(int32_t moon)
+{
+    extern uint16_t _menuPalette[];
+    static uint16_t kept[16];
+    static int32_t shown;               /* (MOON's in the palette now) */
+    if (moon == shown)
+        return;
+    for (int32_t i = 0; i < 16; i++) {
+        if (moon) {
+            const uint16_t v = _menuPalette[i];
+            const int32_t r = (v >> 8) & 15, g = (v >> 4) & 15, b = v & 15;
+            kept[i] = v;
+            if (b > r && g == 0 && r)
+                _menuPalette[i] = (uint16_t)(((r / 2) << 4) | b);
+        } else {
+            _menuPalette[i] = kept[i];
+        }
+    }
+    shown = moon;
+}
+
+/* MOON's look and physics: the menus' blues (above), the backdrop's (menu_backgrounds.c), and the
+ * match's physics: MOON's while MOON is played -- the moon's gravity, the Amiga's game
  * (dos_gameplay.c GAMEPLAY_MOON) -- whatever OPTIONS -> GAMEPLAY says, which no longer offers it;
  * the player's style again when another world is chosen. Borrowed, as the online lobby borrows the
  * host's: SWOS.ini keeps the player's. After every install of the world and its mods (frontend.c
  * at the start, world_switch.c install_all). */
 void Moon_ApplyStyle(void)
 {
+    extern void MenuBackgrounds_Refresh(void);
+    menu_colours(Moon_Active());
+    MenuBackgrounds_Refresh();          /* (the backdrop: MOON's blues, or back) */
     extern void GameplayStyle_Set(int style, int persist);
     extern int _gGameplayStyle;
     extern PlatformInitOptions *g_arcadeOpts;
