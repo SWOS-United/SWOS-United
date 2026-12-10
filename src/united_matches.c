@@ -65,7 +65,10 @@
 #define UNITED_RANKED_ADDLEG_KEY ""
 #endif
 
-enum { UNRANKED = -5000, MAX_LEGS = 96, MAX_JOBS = 8 };
+/* MAX_LEGS: a player's open league and cup legs, every tournament's together. It was 96, and a
+ * player in a 100-leg league (gatifun: Butcher's League season 3, 150 open legs in all) had the
+ * list filled by it, the others (ASL2, APL, La Liga) never shown (Playa, 2026-12-10). */
+enum { UNRANKED = -5000, MAX_LEGS = 1024, MAX_JOBS = 8 };
 
 /* ---- the requests: one at a time, in order ---- */
 
