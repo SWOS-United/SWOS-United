@@ -147,15 +147,22 @@ static struct {
 
 /* 0 = not taken: the other player's game would refuse it (CustomTeam_Allowed), and say
  * so only there, so this one says so here. */
-static int32_t lobby_pick_team(const TeamFileEx *team)
+static int32_t lobby_pick_team(const TeamFileEx *picked)
 {
     extern void ShowErrorMenu(uint8_t *errorTextStr);
     static char notDatabase[] = "ONLY TEAMS OF THE DATABASE CAN BE PLAYED ONLINE";
+    static TeamFileEx copy;
+    const TeamFileEx *team = &copy;
 
-    if (!CustomTeam_Allowed(team)) {
+    if (!CustomTeam_Allowed(picked)) {
         ShowErrorMenu((uint8_t *)notDatabase);
         return 0;
     }
+    /* Online a team is 96/97's, numbered 1..16: an edited number past them (EDIT CUSTOM TEAMS
+     * gives 1..99) goes back to the database's (Playa, 2026-12-10). On this side only, before
+     * the team is sent, so both games play the same record. */
+    copy = *picked;
+    CustomTeam_OnlineNumbers(&copy);
     s_picked.valid = 1;
     s_picked.country = team->team.countryNumber;
     s_picked.ordinal = team->team.teamOrdinal;

@@ -2926,9 +2926,10 @@ void MultiplayerMenuSelected(void)
 {
 #ifdef SWOS_NETPLAY
 #ifdef SWOS_SDL_BUILD
-    /* Mods that say "online": false (a team database, SEASON START's season) are set aside for
-     * online play and come back after it: MULTIPLAYER is 96/97 as it comes, whatever is on
-     * offline (Playa, 2026-11-21; it used to refuse with "turn them off, then restart"). */
+    /* Mods that say "online": false (a team database, SEASON START's season) and mods that change
+     * the match (gameplay, data) are set aside for online play and come back after it: MULTIPLAYER
+     * is 96/97 as it comes, whatever is on offline (Playa, 2026-11-21; it used to refuse with "turn
+     * them off, then restart"; the match-changing mods since 2026-12-10, "YOUR MODS ARE DIFFERENT"). */
     const int32_t switched = WorldSwitch_OnlineBegin();
 #endif
     {   /* Mods that change the game play online against a player with the same ones: the
