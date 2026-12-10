@@ -32,6 +32,7 @@ char _seasonStartText[24] = "1996/97";
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 
 #include "mjson.h"
@@ -297,15 +298,36 @@ void CareerSeasons_CareerMenuInit(void)
 
 /* ---- the career screen's SEASON START ----------------------------------------------------- */
 
+/* SEASON START's text: the season, short, and the release in brackets (Redhair, 2026-12-10) --
+ * a title "1994/95 V0.9" (mod.json "season_title") is "94/95 (V0.9)", "1995/96 ECE" "95/96 (ECE)",
+ * "1996/97" "96/97". A title that does not start with its years (MOON) as it is. */
+static void season_start_text(char *out, size_t size, const char *title)
+{
+    const char *t = title;
+    const int years = strlen(t) >= 7 && isdigit((unsigned char)t[0]) && isdigit((unsigned char)t[1]) &&
+                      isdigit((unsigned char)t[2]) && isdigit((unsigned char)t[3]) && t[4] == '/' &&
+                      isdigit((unsigned char)t[5]) && isdigit((unsigned char)t[6]) &&
+                      (t[7] == 0 || t[7] == ' ');
+    if (!years) {
+        snprintf(out, size, "%s", t);
+        return;
+    }
+    const char *rest = t + 7;
+    while (*rest == ' ')
+        rest++;
+    if (*rest)
+        snprintf(out, size, "%.2s/%.2s (%s)", t + 2, t + 5, rest);
+    else
+        snprintf(out, size, "%.2s/%.2s", t + 2, t + 5);
+}
+
 /* Its text, and the rows shown only in 96/97's world (else CAREER YEARS goes to CHOOSE TEAM). */
 void SeasonStart_SetField(void)
 {
     scan();
     if (s_pick < 0 || s_pick >= s_count)
         s_pick = 0;
-    /* (the season with its years -- "1994/95 V0.9", mod.json "season_title" --: SEASON START asks
-     *  when, and "V0.9" alone is no year (Redhair, 2026-12-10); without a title, the label) */
-    snprintf(_seasonStartText, sizeof _seasonStartText, "%s", s_seasons[s_pick].title);
+    season_start_text(_seasonStartText, sizeof _seasonStartText, s_seasons[s_pick].title);
     const int32_t shown = World_Current() == WORLD_9697;
     MenuEntry *label = CalcMenuEntryAddress(kSeasonEntries), *toggle = CalcMenuEntryAddress(kSeasonEntries + 1),
               *info = CalcMenuEntryAddress(kSeasonEntries + 2);
