@@ -204,12 +204,18 @@ def moon_demo_files(path):
 
 
 def whole(path):
-    """True when `path` is a package with every original in it."""
+    """True when `path` is a package with every original in it -- and MOON whole: its translations
+    and the demo's pitch and music (kMoonDemoFiles). A package made before those (2026-12-10) is
+    no package any more: --fetch takes the server's again, so a build never ships MOON without its
+    names, pitch and music."""
     try:
         names = set(zipfile.ZipFile(path).namelist())
     except (OSError, zipfile.BadZipFile):
         return False
-    return all("originals/%s/mod.json" % o[1] in names for o in kOriginals + [BASE])
+    moon = ["originals/orig-moon/data_json/translations/en.json"] + \
+           ["originals/orig-moon/moon/%s" % f for d, f in kMoonDemoFiles]
+    return all("originals/%s/mod.json" % o[1] in names for o in kOriginals + [BASE]) and \
+        all(m in names for m in moon)
 
 
 def download(url, dest, timeout=60):
