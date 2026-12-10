@@ -31,6 +31,7 @@
  *     sub-screens never nest anything.
  */
 #include "mod_api.h"
+#include "moon_world.h"
 
 #ifdef SWOS_SDL_BUILD
 
@@ -181,6 +182,16 @@ static void icons_as_chosen(void)
     }
 }
 
+/* MOON played (OPTIONS -> WORLD's last ORIGINAL, src/moon_world.c): CLASSIC CAREER plays the
+ * season chosen, MOON's -- so it says MOON CAREER, its icon a moon. */
+static void moon_button(void)
+{
+    const int32_t moon = Moon_Active();
+    ModApi_MenuText(Main_classicCareer, moon ? "MOON CAREER" : "CLASSIC CAREER");
+    if (moon && strcmp(ModApi_Setting(SLUG, "icons", "off"), "off") != 0)
+        ModApi_SetMenuImage(Main_classicCareer, "grafs_2020/menus2020/moon_career.png");
+}
+
 static void main_refresh(void)
 {
     MenuEntry *cont = entry(Main_continue), *load = entry(Main_load);
@@ -190,6 +201,7 @@ static void main_refresh(void)
     show(Main_worldCareer, 1);
     world_button();
     icons_as_chosen();
+    moon_button();
     /* The columns (2026-11-28), as the original's: the tools on the left -- MULTIPLAYER, REPLAYS,
      * OPTIONS, EXTRAS -- and the play on the right: PRACTICE, COMPETE, CLASSIC CAREER, WORLD CAREER. */
     nav(Main_classicCareer, Main_options, -1, Main_compete, Main_worldCareer);
