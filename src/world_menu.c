@@ -9,14 +9,14 @@
  * a DLC was turned on as a mod: laid over 96/97 at every start, and nothing at all in World 2026-27.
  *
  * The list, kept short: ORIGINAL and its databases, then (from OPTIONS) WORLDS -- EUROPE 1984-85,
- * WORLD 2026-27 --, then a row CLASSIC SEASONS and a row DLC (when one is installed), each opening
- * a list of its own (EXIT there: back). The one chosen now is marked ("> ", green): a classic
- * season or a DLC on its group's row too.
+ * WORLD 2026-27 --, then a row DLC opening a list of its own (EXIT there: back): the classic
+ * seasons the game ships (preinstalled DLC) and the DLC Manager's downloads, by their years. The
+ * one chosen now is marked ("> ", green): a DLC on the DLC row too.
  *   - OPTIONS: the choice is SWOS.ini's [general] world and season, played from the next start as
  *     the WORLD row always was (leaving OPTIONS asks RESTART NOW / LATER: Options_RestartFor).
  *   - SEASON START (the classic career): only the team databases; the choice is the career's, taken
  *     at CHOOSE TEAM (CareerSeasons_StartOther).
- * The WORLD row shows the choice: "ORIGINAL: 96/97", "CLASSIC: 2008/09", "DLC: ...", a world's name.
+ * The WORLD row shows the choice: "ORIGINAL: 96/97", "DLC: 2008/09", a world's name.
  *
  * The menu is JSON only (bin/data_json/menus/openswos/worldMenu.json, docs/MENUS.md section 10).
  */
@@ -77,14 +77,14 @@ static const char *world_name(int32_t w)
 
 static const char *group_name(int32_t g)
 {
-    return g == CAREER_SEASON_ORIGINAL ? "ORIGINAL" : g == CAREER_SEASON_SEASON ? "CLASSIC" : "DLC";
+    return g == CAREER_SEASON_ORIGINAL ? "ORIGINAL" : "DLC";
 }
 
 /* ---- the WORLD row's text ------------------------------------------------------------------- */
 
 static char s_field[56];
 
-/* What SWOS.ini says is played (from the next start): "ORIGINAL: 96/97", "CLASSIC: 2008/09",
+/* What SWOS.ini says is played (from the next start): "ORIGINAL: 96/97", "DLC: 2008/09",
  * "DLC: WORLD CUP 1998", "WORLD 2026-27", "EUROPE 1984-85". */
 const char *WorldMenu_FieldText(void)
 {
@@ -111,7 +111,14 @@ static void add(int32_t kind, int32_t index, const char *text)
     s_n++;
 }
 
-static const char *const kGroupNames[CAREER_SEASON_GROUPS] = { "ORIGINAL", "CLASSIC SEASONS", "DLC" };
+static const char *const kGroupNames[CAREER_SEASON_GROUPS] = { "ORIGINAL", "DLC", "DLC" };
+
+/* The lists: ORIGINAL, and DLC -- the classic seasons the game ships (preinstalled DLC) and those
+ * the DLC Manager downloaded, in one list by their years. */
+static int32_t list_of(int32_t group)
+{
+    return group == CAREER_SEASON_ORIGINAL ? CAREER_SEASON_ORIGINAL : CAREER_SEASON_SEASON;
+}
 
 static void build(void)
 {
@@ -120,10 +127,10 @@ static void build(void)
     CareerSeasons_Rescan();             /* (a DLC installed since: in the list) */
     for (int32_t i = 0; i < CareerSeasons_Count() && n < 160; i++)
         order[n++] = i;
-    for (int32_t a = 1; a < n; a++)     /* (by group, then each one's order: 96/97's own among the originals) */
+    for (int32_t a = 1; a < n; a++)     /* (by list, then each one's order: 96/97's own among the originals) */
         for (int32_t b = a; b > 0; b--) {
             const int32_t x = order[b - 1], y = order[b];
-            const int32_t gx = CareerSeasons_Group(x), gy = CareerSeasons_Group(y);
+            const int32_t gx = list_of(CareerSeasons_Group(x)), gy = list_of(CareerSeasons_Group(y));
             if (gx < gy || (gx == gy && strcmp(CareerSeasons_Sort(x), CareerSeasons_Sort(y)) <= 0))
                 break;
             order[b - 1] = y;
@@ -140,7 +147,7 @@ static void build(void)
     if (s_group < 0)                    /* (a group's own list: its name the header's) */
         add(kHeading, g0, kGroupNames[g0]);
     for (int32_t k = 0; k < n; k++)
-        if (CareerSeasons_Group(order[k]) == g0) {
+        if (list_of(CareerSeasons_Group(order[k])) == g0) {
             if (order[k] == pick)
                 s_current = s_n;
             add(kSeason, order[k], CareerSeasons_Label(order[k]));
@@ -160,24 +167,21 @@ static void build(void)
         add(kWorld, WORLD_2627, world_name(WORLD_2627));   /* (not there: offered as a download) */
 #endif
     }
-    /* the classic seasons, the DLC: a row each, its own list behind it */
-    int32_t first = 1;
-    for (int32_t g = CAREER_SEASON_SEASON; g < CAREER_SEASON_GROUPS; g++) {
+    /* the DLC: a row, its own list behind it */
+    {
+        const int32_t g = CAREER_SEASON_SEASON;
         int32_t any = 0;
         for (int32_t k = 0; k < n; k++)
-            any += CareerSeasons_Group(order[k]) == g;
+            any += list_of(CareerSeasons_Group(order[k])) == g;
         if (!any)
-            continue;
-        if (first) {
-            add(kHeading, -1, "MORE TEAM DATABASES");
-            first = 0;
-        }
+            return;
+        add(kHeading, -1, "DLC");
         char text[48];
-        if (pick >= 0 && CareerSeasons_Group(pick) == g) {
+        if (pick >= 0 && list_of(CareerSeasons_Group(pick)) == g) {
             s_current = s_n;
-            snprintf(text, sizeof text, "%s: %s", kGroupNames[g], CareerSeasons_Label(pick));
+            snprintf(text, sizeof text, "%s", CareerSeasons_Label(pick));
         } else {
-            snprintf(text, sizeof text, "%s (%d)", kGroupNames[g], (int)any);
+            snprintf(text, sizeof text, "%d TEAM DATABASES", (int)any);
         }
         add(kGroup, g, text);
     }

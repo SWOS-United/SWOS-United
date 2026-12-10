@@ -332,13 +332,14 @@ The databases are in three groups (src/career_seasons.c, include/career_seasons.
   `originals/orig-9697/`, which is the game's data: read before the setup's copy from the player's
   game (src/swos_io.c swos_data_path: `data/`, `data_json/teams/`), so every game plays the same
   96/97 (its JSON the setup's byte for byte, its binaries the same unpacked);
-- **CLASSIC SEASONS** -- the other `seasons/<slug>/` folders (scripts/make_seasons_package.py: SWOS
-  2020's catalogue, its own copies of the releases among them, edited), shipped with the game;
-- **DLC** -- a team database in the player's mods folder (the DLC Manager's), unless the game ships
-  the same one (its uuid, or its folder name).
+- **DLC** -- the classic seasons the game ships, `seasons/<slug>/` (scripts/make_seasons_package.py:
+  SWOS 2020's catalogue, its own copies of some releases among them, edited) -- preinstalled DLC,
+  each on the DLC server too -- and a team database the DLC Manager downloaded into the player's
+  mods folder, unless the game ships the same one (its uuid, or its folder name); the DLC Manager
+  shows the game's own as "Preinstalled".
 
 The list keeps short: the originals and the other worlds (EUROPE 1984-85, WORLD 2026-27) are chosen
-in it at once; CLASSIC SEASONS and DLC are a row each, opening a list of their own.
+in it at once; DLC is one row, opening a list of its own, by the databases' years.
 
 A season folder's mod.json names its `"season_label"` (the list's text: `V0.9`, `2008/09`), its
 `"season_sort"` (its place in its group) and, when the label has no years, `"season_title"`
