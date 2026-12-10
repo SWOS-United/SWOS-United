@@ -12,7 +12,8 @@ seasons/<slug>/..., each mod.json given the label SEASON START shows ("season_la
 in the list ("season_sort"):
 
   - every season of the catalogue but the SPECIAL EDITIONs (not seasons: a World Cup, legends,
-    fantasy teams) and SWOS's own releases (SKIP_TITLES: the originals' package has them);
+    fantasy teams), and "1996_97 - Original Amiga _ PC DOS" (the game's own 96/97, SEASON START's
+    first choice);
   - the game's own 96/97's readme.txt as seasons/ORIGINAL-9697.TXT (SEASON START's INFO: each
     season's own readme.txt is in its folder);
   - YYYY/YY when the season has one database; with several, the Amiga's releases by their version
@@ -32,12 +33,8 @@ import zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# SWOS's own releases, and the packs that are not seasons. The originals (V0.9 .. 96/97, XBLA) ship
-# in a package of their own, from the releases themselves: the catalogue's copies of them are not
-# the same data (teams left out of the lower divisions, cup lists rewritten, 95/96 the PC DOS one).
-SKIP_TITLES = {"1994_95 - Original Amiga 0.9 (Dec '94)", "1994_95 - Original Amiga 1.0 (Jan '95)",
-               "1994_95 - Original Amiga 1.1 (Mar '95)", "1995_96 - PC DOS 1.0",
-               "1995_96 - European Championship Edition", "1996_97 - Original Amiga _ PC DOS"}
+# The game's own 96/97 (SEASON START's "1996/97"), and the packs that are not seasons.
+SKIP_TITLES = {"1996_97 - Original Amiga _ PC DOS"}
 SKIP_PREFIX = "SPECIAL EDITION"
 # A season with several databases: the word each other one is known by (the main one has none).
 TAGS = [("Winter Transfer", "WINTER"), ("Revised", "REVISED"), ("European Championship", "EURO 96"),
@@ -92,7 +89,7 @@ def main():
         z = zipfile.ZipFile(os.path.join(a.mods, name))
         manifest = json.loads(z.read("mod.json"))
         title = manifest.get("title", "")
-        if title == "1996_97 - Original Amiga _ PC DOS" and "readme.txt" in z.namelist():
+        if title in SKIP_TITLES and "readme.txt" in z.namelist():
             original = z.read("readme.txt")     # (96/97's own notes: SEASON START's INFO)
         if title.startswith(SKIP_PREFIX) or title in SKIP_TITLES or not season_of(title):
             continue
