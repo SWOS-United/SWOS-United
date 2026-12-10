@@ -73,20 +73,15 @@ static MenuEntry *entry_at(int32_t ordinal) { return CalcMenuEntryAddress((uint1
 
 static const char *world_name(int32_t w)
 {
-    return w == WORLD_2627 ? "WORLD 2026-27" : w == WORLD_8485 ? "EUROPE 1984-85" : "WORLD 96/97";
-}
-
-static const char *group_name(int32_t g)
-{
-    return g == CAREER_SEASON_ORIGINAL ? "ORIGINAL" : "DLC";
+    return w == WORLD_2627 ? "WORLD 26/27" : w == WORLD_8485 ? "EUROPE 84/85" : "WORLD 96/97";
 }
 
 /* ---- the WORLD row's text ------------------------------------------------------------------- */
 
 static char s_field[56];
 
-/* What SWOS.ini says is played (from the next start): "ORIGINAL: 96/97", "DLC: 2008/09",
- * "DLC: WORLD CUP 1998", "WORLD 2026-27", "EUROPE 1984-85". */
+/* What SWOS.ini says is played (from the next start), short -- the field has little room:
+ * "96/97", "V0.9", "95/96 ECE", "XBLA", "2008/09", "WORLD 26/27" (Redhair, 2026-12-10). */
 const char *WorldMenu_FieldText(void)
 {
     const char *tag = g_arcadeOpts && g_arcadeOpts->world[0] ? g_arcadeOpts->world : "9697";
@@ -96,11 +91,13 @@ const char *WorldMenu_FieldText(void)
         return s_field;
     }
     const int32_t i = CareerSeasons_IndexOf(g_arcadeOpts ? g_arcadeOpts->season : "");
-    snprintf(s_field, sizeof s_field, "%s: %s", group_name(CareerSeasons_Group(i)), CareerSeasons_Label(i));
+    snprintf(s_field, sizeof s_field, "%s", CareerSeasons_Label(i));
     return s_field;
 }
 
 /* ---- the list --------------------------------------------------------------------------------- */
+
+static void row_text(char *out, size_t size, int32_t kind, int32_t index, const char *label);
 
 static void add(int32_t kind, int32_t index, const char *text)
 {
@@ -108,11 +105,26 @@ static void add(int32_t kind, int32_t index, const char *text)
         return;
     s_items[s_n].kind = kind;
     s_items[s_n].index = index;
-    snprintf(s_items[s_n].text, sizeof s_items[s_n].text, "%s", text);
+    row_text(s_items[s_n].text, sizeof s_items[s_n].text, kind, index, text);
     s_n++;
 }
 
-static const char *const kGroupNames[CAREER_SEASON_GROUPS] = { "ORIGINAL", "DLC", "DLC" };
+static const char *const kGroupNames[CAREER_SEASON_GROUPS] = {
+    "ORIGINAL", "DLC AND CLASSIC SEASONS", "DLC AND CLASSIC SEASONS" };
+
+/* A row's text in the list (Redhair, 2026-12-10): a team database by its long name -- "SWOS 96/97",
+ * "SWOS (XBLA)", "MOON SOCCER": mod.json "season_long" --, the worlds with their years whole
+ * ("WORLD 2026/2027"). The WORLD row in OPTIONS keeps the short ones (WorldMenu_FieldText). */
+static void row_text(char *out, size_t size, int32_t kind, int32_t index, const char *label)
+{
+    if (kind == kWorld)
+        snprintf(out, size, "%s", index == WORLD_2627 ? "WORLD 2026/2027" :
+                                  index == WORLD_8485 ? "EUROPE 1984/1985" : world_name(index));
+    else if (kind == kSeason)
+        snprintf(out, size, "%s", CareerSeasons_LongLabel(index));
+    else
+        snprintf(out, size, "%s", label);
+}
 
 /* The lists: ORIGINAL, and DLC -- the classic seasons the game ships (preinstalled DLC) and those
  * the DLC Manager downloaded, in one list by their years. */
@@ -157,7 +169,7 @@ static void build(void)
         return;
     if (!s_seasonMode) {
 #ifndef SWOS_WASM_BUILD
-        add(kHeading, -1, "WORLDS");
+        add(kHeading, -1, "WORLD DATA");
         if (WorldFetch_State(WORLD_8485) != WORLD_FETCH_MISSING) {
             if (w == WORLD_8485)
                 s_current = s_n;
@@ -176,7 +188,7 @@ static void build(void)
             any += list_of(CareerSeasons_Group(order[k])) == g;
         if (!any)
             return;
-        add(kHeading, -1, "DLC");
+        add(kHeading, -1, kGroupNames[CAREER_SEASON_SEASON]);
         char text[48];
         if (pick >= 0 && list_of(CareerSeasons_Group(pick)) == g) {
             s_current = s_n;
@@ -224,13 +236,10 @@ static void layout(void)
         if (k >= s_n)
             continue;
         const Item *it = &s_items[k];
-        if (it->kind == kHeading)
-            snprintf(s_rows[r], sizeof s_rows[r], "%s", it->text);
-        else
-            snprintf(s_rows[r], sizeof s_rows[r], "%s%s", k == s_current ? "> " : "  ", it->text);
+        snprintf(s_rows[r], sizeof s_rows[r], "%s", it->text);
         row->fg = (uintptr_t)s_rows[r];
-        /* (frame 0; the groups' names blue as OPTIONS' values, the one chosen green, the rest grey) */
-        row->bgColor = (uint16_t)(it->kind == kHeading ? 13 : k == s_current ? 14 : 7);
+        /* (frame 0; the groups' names grey, the one chosen red, the rest dark: Redhair, 2026-12-10) */
+        row->bgColor = (uint16_t)(it->kind == kHeading ? 7 : k == s_current ? 10 : 3);
         if (it->kind != kHeading) {
             if (first < 0)
                 first = r;

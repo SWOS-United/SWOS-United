@@ -61,7 +61,7 @@ enum { kMaxSeasons = 96, kSeasonEntries = 14 };   /* (SEASON START: entries 14 l
  * seasons/ folders, the community's -- and DLC -- a team database the DLC Manager put in the
  * player's mods folder ("slot": "teamdb"), unless the game ships the same one (its uuid). */
 typedef struct {
-    char slug[MODS_ID_MAX], label[40], sort[16], title[40], uuid[40];
+    char slug[MODS_ID_MAX], label[40], longLabel[48], sort[16], title[40], uuid[40];
     char dir[1100];                     /* its folder ("" for 96/97's own) */
     int32_t group;                      /* CAREER_SEASON_ORIGINAL / _SEASON / _DLC */
 } Season;
@@ -146,6 +146,11 @@ static int32_t add_from(const char *slug, const char *dir, int32_t group)
         snprintf(s->label, sizeof s->label, "%s", text);
     else
         upper_copy(s->label, sizeof s->label, text);
+    /* (its long name, "season_long", for the lists with room: "SWOS V0.9" for "V0.9") */
+    if (mjson_get_string(json, len, "$.season_long", text, (int)sizeof text) > 0)
+        upper_copy(s->longLabel, sizeof s->longLabel, text);
+    else
+        snprintf(s->longLabel, sizeof s->longLabel, "%s", s->label);
     if (mjson_get_string(json, len, "$.season_sort", s->sort, (int)sizeof s->sort) <= 0)
         snprintf(s->sort, sizeof s->sort, "%s", s->label);
     /* (PRESET COMPETITION's CLASSIC shows a season by its years: an original's own title says
@@ -182,6 +187,7 @@ static void scan(void)
         return;
     memset(s_seasons, 0, sizeof s_seasons);
     snprintf(s_seasons[0].label, sizeof s_seasons[0].label, "96/97");
+    snprintf(s_seasons[0].longLabel, sizeof s_seasons[0].longLabel, "SWOS 96/97");
     snprintf(s_seasons[0].title, sizeof s_seasons[0].title, "1996/97");
     snprintf(s_seasons[0].sort, sizeof s_seasons[0].sort, "1996-00");
     s_seasons[0].group = CAREER_SEASON_ORIGINAL;
@@ -402,6 +408,7 @@ void CareerSeasons_World(void)
  * another world than 96/97). */
 int32_t     CareerSeasons_Count(void)        { scan(); return s_count; }
 const char *CareerSeasons_Label(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].label : ""; }
+const char *CareerSeasons_LongLabel(int32_t i) { scan(); return i >= 0 && i < s_count ? s_seasons[i].longLabel : ""; }
 const char *CareerSeasons_Slug(int32_t i)    { scan(); return i > 0 && i < s_count ? s_seasons[i].slug : ""; }
 const char *CareerSeasons_Sort(int32_t i)    { scan(); return i >= 0 && i < s_count ? s_seasons[i].sort : ""; }
 const char *CareerSeasons_Title(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].title : ""; }

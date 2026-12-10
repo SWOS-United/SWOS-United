@@ -65,6 +65,15 @@ kOriginals = [
      "MOON",          "1996_97 - SWOS MOON",      "1111111",
      "the 1996 demo's moon soccer: England, Italy and Scotland, their names as the demo had them"),
 ]
+
+
+def long_label(label):
+    """An original's long name, for the lists that have room (OPTIONS -> WORLD): the release's
+    name. The short one, "season_label", stays where it is tight (the WORLD row, SEASON START's
+    field): "V0.9" there, "SWOS V0.9" here."""
+    return {"MOON": "MOON SOCCER", "XBLA": "SWOS (XBLA)"}.get(label, "SWOS %s" % label)
+
+
 BASE = ("9697", "orig-9697", "96/97", "1996-00", "1996/97", "Amiga and PC DOS, 1996")
 
 
@@ -292,7 +301,8 @@ def base_9697(data, entries):
     entries[root + "mod.json"] = (json.dumps({
         "id": slug, "name": "SWOS %s" % label, "title": "SWOS %s" % label, "author": "Sensible Software",
         "about": "SWOS %s's team database (%s), as released: the game's own data." % (label, about),
-        "season_label": label, "season_sort": sort, "season_title": title}, indent=1) + "\n").encode("utf-8")
+        "season_label": label, "season_long": long_label(label), "season_sort": sort,
+        "season_title": title}, indent=1) + "\n").encode("utf-8")
     entries[root + "readme.txt"] = ("Sensible World of Soccer %s\n\n%s.\n\nThe team database as Sensible "
                                     "Software released it: the game's own 96/97.\n" % (label, about)).encode("utf-8")
     print("  %-10s %-14s %4d file(s)" % (label, slug, n))
@@ -380,7 +390,7 @@ def main():
                     m["title"] = "SWOS %s" % label
                     m["about"] = "SWOS %s's team database (%s), as released." % (label, about)
                     m.pop("swos2020", None)
-                    m.update({"season_label": label,
+                    m.update({"season_label": label, "season_long": long_label(label),
                               "season_sort": sort, "season_title": title})
                     body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
                 entries["originals/%s/%s" % (slug, info.filename)] = body
