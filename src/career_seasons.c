@@ -300,7 +300,8 @@ void CareerSeasons_CareerMenuInit(void)
 
 /* SEASON START's text: the season, short, and the release in brackets (Redhair, 2026-12-10) --
  * a title "1994/95 V0.9" (mod.json "season_title") is "94/95 (V0.9)", "1995/96 ECE" "95/96 (ECE)",
- * "1996/97" "96/97". A title that does not start with its years (MOON) as it is. */
+ * "1996/97" "96/97"; a title of one year, "2001 MOON" (MOON's, 2001: A Space Odyssey's year),
+ * "2001 (MOON)". Any other title as it is. */
 static void season_start_text(char *out, size_t size, const char *title)
 {
     const char *t = title;
@@ -308,6 +309,12 @@ static void season_start_text(char *out, size_t size, const char *title)
                       isdigit((unsigned char)t[2]) && isdigit((unsigned char)t[3]) && t[4] == '/' &&
                       isdigit((unsigned char)t[5]) && isdigit((unsigned char)t[6]) &&
                       (t[7] == 0 || t[7] == ' ');
+    const int year = strlen(t) > 5 && isdigit((unsigned char)t[0]) && isdigit((unsigned char)t[1]) &&
+                     isdigit((unsigned char)t[2]) && isdigit((unsigned char)t[3]) && t[4] == ' ';
+    if (year) {
+        snprintf(out, size, "%.4s (%s)", t, t + 5);
+        return;
+    }
     if (!years) {
         snprintf(out, size, "%s", t);
         return;
