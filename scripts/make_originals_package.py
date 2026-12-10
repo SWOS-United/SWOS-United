@@ -61,7 +61,7 @@ kOriginals = [
     ("xbla",    "orig-xbla",    "6f1c2a50-94d1-4c3e-9a01-5305a0002008", "XBLA",      "1996-50",
      "1996/97 XBLA",  "1996_97 - SWOS XBLA",      "1111111",
      "Xbox Live Arcade, 2008: 96/97's teams under made-up names"),
-    ("moon",    "orig-moon",    "6f1c2a50-94d1-4c3e-9a01-5305a000600e", "MOON",      "1996-70",
+    ("moon",    "orig-moon",    "6f1c2a50-94d1-4c3e-9a01-5305a000600e", "MOON",      "2001-00",
      "2001 AD MOON",  "1996_97 - SWOS MOON",      "1111111",
      "the 1996 demo's moon soccer: England, Italy and Scotland, their names as the demo had them"),
 ]
