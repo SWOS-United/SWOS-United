@@ -77,6 +77,20 @@ static void menu_colours(int32_t moon)
     shown = moon;
 }
 
+/* MOON's crater pitch, the demo's SWCPITCH.MAP (scripts/make_originals_package.py: originals/
+ * orig-moon/moon/, read through the season's mod), while MOON is played and the file is there; else
+ * NULL, the pitch the game would play (pitch.c, match_setup.c: its colours). The Amiga tiers draw it
+ * (OCS/ECS and PC/AGA: pitch.c finds a map's depth itself, the demo's is 4bpp). */
+const char *Moon_PitchFile(void)
+{
+    extern int swos_data_exists(const char *rel);
+    extern int _gDosGraphics;
+    static const char kFile[] = "moon/SWCPITCH.MAP";
+    /* (MATCH GRAPHICS 2020/DLC, or a SWOS.ini's dos: the PC's pitch renderer, which draws the PC's
+     * PITCHn.DAT/.BLK, not an Amiga map -- its own pitch, till the crater one is made for it) */
+    return Moon_Active() && !_gDosGraphics && swos_data_exists(kFile) ? kFile : NULL;
+}
+
 /* MOON's look and physics: the menus' blues (above), the backdrop's (menu_backgrounds.c), and the
  * match's physics: MOON's while MOON is played -- the moon's gravity, the Amiga's game
  * (dos_gameplay.c GAMEPLAY_MOON) -- whatever OPTIONS -> GAMEPLAY says, which no longer offers it;
