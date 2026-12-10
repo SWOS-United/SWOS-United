@@ -12,8 +12,9 @@
  * WORLD 2026-27 --, then a row DLC opening a list of its own (EXIT there: back): the classic
  * seasons the game ships (preinstalled DLC) and the DLC Manager's downloads, by their years. The
  * one chosen now is marked ("> ", green): a DLC on the DLC row too.
- *   - OPTIONS: the choice is SWOS.ini's [general] world and season, played from the next start as
- *     the WORLD row always was (leaving OPTIONS asks RESTART NOW / LATER: Options_RestartFor).
+ *   - OPTIONS: the choice is played at once (world_switch.c, as CLASSIC CAREER switches; a contest
+ *     that is on asked about first) and saved as SWOS.ini's [general] world and season. Until
+ *     2026-12-10 it was played from the next start (RESTART NOW / LATER).
  *   - SEASON START (the classic career): only the team databases; the choice is the career's, taken
  *     at CHOOSE TEAM (CareerSeasons_StartOther).
  * The WORLD row shows the choice: "ORIGINAL: 96/97", "DLC: 2008/09", a world's name.
@@ -35,12 +36,12 @@
 #include "platform_sdl.h"
 #include "swos_settings.h"
 #include "world_fetch.h"
+#include <SDL.h>              /* SDL_FlushEvents: the keys pressed during the switch */
 
 extern PlatformInitOptions *g_arcadeOpts;
 extern const char *g_arcadeIniPath;
 extern uint16_t _worldOption;
 extern void SetExitMenuFlag(void);
-extern void Options_RestartFor(const char *key, const char *running, const char *now);
 
 #define WORLD_MENU_NAME "openswos/worldMenu"
 
@@ -291,10 +292,34 @@ static void worldMenu_OnInit(void)
 
 static void worldMenu_OnDraw(void) { layout(); }
 
-/* SWOS.ini's world and season as a key ("9697/td-2008-09-...", "2627/") -- what a start plays. */
-static void key_of(char *out, size_t cap, const char *tag, const char *season)
+/* The world or season, now (world_switch.c: no restart, as CLASSIC CAREER and PRESET COMPETITION
+ * switch) -- a contest that is on asked about first (CONTINUE keeps it, and the world). The key
+ * that chose is released during the switch's few seconds: that, and anything pressed meanwhile, is
+ * not the next menu's. WorldSwitch_To saves SWOS.ini's world and season. */
+static void switch_now(const char *world, const char *season, const char *what)
 {
-    snprintf(out, cap, "%s/%s", tag, strcmp(tag, "9697") == 0 && season ? season : "");
+    extern int32_t WorldSwitch_To(const char *world, const char *season);
+    extern int16_t CheckContinueAbortPrompt(uint8_t *header);
+    extern void InputSDL_ClearKeyState(void);
+    extern uint16_t _fireResetFlag;
+    const char *running = CareerSeasons_RunningSlug();
+    if (strcmp(World_Tag(), world) == 0 && strcmp(running ? running : "", season) == 0) {
+        SetExitMenuFlag();              /* (played already) */
+        return;
+    }
+    if (CheckContinueAbortPrompt((uint8_t *)"WORLD") != 0) {
+        DrawMenu();                     /* (the contest kept: the list stays) */
+        return;
+    }
+    WorldSwitch_To(world, season);
+    SDL_PumpEvents();
+    SDL_FlushEvents(SDL_KEYDOWN, SDL_TEXTINPUT);
+    SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEWHEEL);
+    SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_CONTROLLERDEVICEREMAPPED);
+    InputSDL_ClearKeyState();
+    _fireResetFlag = 1;
+    fprintf(stderr, "[world] %s chosen: world %s, season %s, now\n", what, world, season[0] ? season : "-");
+    SetExitMenuFlag();
 }
 
 static void choose(int32_t r)
@@ -313,28 +338,15 @@ static void choose(int32_t r)
         SetExitMenuFlag();
         return;
     }
-    char running[64], now[64];
-    key_of(running, sizeof running, World_Tag(), CareerSeasons_RunningSlug());
     if (it->kind == kWorld) {
         if (!WorldFetch_Ready(it->index)) {     /* (said, or declined: the list stays) */
             DrawMenu();
             return;
         }
-        snprintf(g_arcadeOpts->world, sizeof g_arcadeOpts->world, "%s", World_TagOf((WorldId)it->index));
-        _worldOption = (uint16_t)it->index;
+        switch_now(World_TagOf((WorldId)it->index), "", it->text);
     } else {
-        snprintf(g_arcadeOpts->world, sizeof g_arcadeOpts->world, "%s", "9697");
-        snprintf(g_arcadeOpts->season, sizeof g_arcadeOpts->season, "%s", CareerSeasons_Slug(it->index));
-        _worldOption = WORLD_9697;
+        switch_now("9697", CareerSeasons_Slug(it->index), it->text);
     }
-    if (g_arcadeIniPath)
-        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
-    key_of(now, sizeof now, g_arcadeOpts->world, g_arcadeOpts->season);
-    Options_RestartFor("world", running, now);
-    fprintf(stderr, "[world] %s chosen (world %s, season %s)%s\n", it->text, g_arcadeOpts->world,
-            g_arcadeOpts->season[0] ? g_arcadeOpts->season : "-",
-            strcmp(running, now) ? ": from the next start" : ": as it runs");
-    SetExitMenuFlag();
 }
 
 static void scroll(int32_t by)

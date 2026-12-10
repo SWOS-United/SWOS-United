@@ -2384,9 +2384,9 @@ void ChangePitchStyle(MenuEntry *entry)
 
 /* OPTIONS -> WORLD: a list (src/world_menu.c, since 2026-12-10) -- the team databases 96/97's world
  * is played with (ORIGINAL, SEASONS, DLC) and the other worlds installed (EUROPE 1984-85, WORLD
- * 2026-27, include/world.h) -- [general] world and season in SWOS.ini, played from the NEXT start:
- * the row shows the choice, and leaving OPTIONS asks RESTART NOW / LATER. Until then a press stepped
- * to the next world, and the seasons were SEASON START's alone. */
+ * 2026-27, include/world.h) -- played at once (src/world_switch.c, as CLASSIC CAREER switches) and
+ * saved as [general] world and season in SWOS.ini; the row shows it. Until then a press stepped to
+ * the next world, played from the next start, and the seasons were SEASON START's alone. */
 /* The main menu's WORLD button (entry 17; the SWOS 96/97 Mod 4.1's world selector): the world
  * chosen, as OPTIONS -> WORLD's row -- the same choice, played from the next start. */
 /* [general] original_main_menu (the Mod 4.1's "Original main menu", Marco's idea; src/main.c): 96/97's
