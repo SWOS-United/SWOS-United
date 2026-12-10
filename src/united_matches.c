@@ -444,6 +444,31 @@ static void job_done(const Job *j, const HttpsReply *r)
             else if (United_JsonFind(all, "$.open_leg_ids", &legs) && United_JsonNext(legs, &pos, NULL, &first))
                 lid = (uint32_t)atol(first.p);
         }
+        /* The session is closed (the other player's game closed it on leaving, or it was ended on
+         * the site) or gone: no leg is added to it any more (session_closed / not_found). The
+         * next leg starts a new session, made with create -- the leg before the kick-off at the
+         * next poll, the leg of a match just played (its result kept) now. */
+        if ((j->kind == JOB_N_ADDLEG || j->kind == JOB_N_FIRST_ADDLEG) && (!mid || !lid)) {
+            char status[40];
+            United_JsonText(all, "$.status", status, sizeof status);
+            if (strcmp(status, "session_closed") == 0 || strcmp(status, "not_found") == 0) {
+                fprintf(stderr, "[united] ranked session %u is closed (%s): the next leg makes a new one\n",
+                        (unsigned)s_rankedMatchId, status);
+                s_rankedMatchId = s_sessionId = 0;
+                if (before) {
+                    s_firstAsking = 0;
+                } else if (s_hostPending && s_peer.name[0]) {
+                    char key[96], opp[64], form[384];
+                    json_escape(United_ApiKey(), key, sizeof key);
+                    json_escape(s_peer.name, opp, sizeof opp);
+                    snprintf(form, sizeof form,
+                             "{\"api_key\":\"%s\",\"ranking_id\":%d,\"opponent_username\":\"%s\",\"leg_count\":1}",
+                             key, (int)ranking_for_style(s_hostResult.style), opp);
+                    job_add(JOB_N_CREATE, United_NewApiUrl("swos-matches/create", NULL), form, 0);
+                }
+                break;
+            }
+        }
         if (before) {
             /* the leg for the next kick-off: into the rules (the joiner's), START waits for it */
             s_firstAsking = 0;
