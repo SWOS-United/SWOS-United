@@ -276,7 +276,7 @@ static void enter(int32_t cursor)
 {
     build();
     snprintf(s_header, sizeof s_header, "%s", s_group >= 0 ? kGroupNames[s_group] :
-                                              s_seasonMode ? "SEASON START" : "WORLD");
+                                              s_seasonMode ? "SEASON START" : "CHOOSE UNIVERSE");
     if (cursor < 0)
         cursor = s_current;
     /* the one chosen now in view, its group's name above it when it fits */
