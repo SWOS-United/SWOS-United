@@ -143,11 +143,32 @@
  * RECORD_REPLAY_FRAMES (frames, sounds, chapters; no inputs) from frame 0, then each new batch
  * as it arrives, RECORD_REPLAY_SCORE and RECORD_END at the end -- or RECORD_END at once
  * (outcome 2: no such match). A viewer sends nothing more; the stream is the recorder's copy,
- * so it never touches the players or the match. */
+ * so it never touches the players or the match.
+ *
+ * A list request may carry one more byte after RECORD_PROTOCOL, flags: RECORD_WATCH_ANNOUNCED
+ * asks for the matches that have not kicked off yet as well -- a player's HELLO has come (the
+ * two are linked, the pre-match screens are on), no frame yet. They are listed with 0 frames;
+ * a RECORD_WATCH for one waits for its META. A list request without the byte (every LIVE CAST
+ * build) gets only the matches being played, as before.
+ *
+ * RECORD_ARCHIVED: an archive (swos.eu) says it holds these matches' recordings whole -- the
+ * recorder's own .SRP, every chunk -- so the recorder may let its copy go
+ * (third_party/matchmaker/Server, --keep-archived-hours). The first message, then nothing:
+ *   0  4  "SWRA"
+ *   4  1  RECORD_PROTOCOL
+ *   5  1  key length, then the key (the server's --archive-key-file; nothing without one)
+ *      2  count, then count match ids (8 each)
+ * The answer, RECORD_ARCHIVED_OK: marked u16 (recordings it now holds marked, or had marked
+ * already), count u16 (the request's), and the recorder closes the connection. A wrong key, or
+ * a recorder from before this, closes it with no answer. */
 #define RECORD_WATCH_LIST    10
 #define RECORD_WATCH_MATCHES 11
 #define RECORD_WATCH         12
+#define RECORD_ARCHIVED      13
+#define RECORD_ARCHIVED_OK   14
 #define RECORD_VIEWER_MAGIC  "SWRV"
+#define RECORD_ARCHIVE_MAGIC "SWRA"
+#define RECORD_WATCH_ANNOUNCED 0x01 /* a list request's flags byte */
 
 #define RECORD_MODE_HASHES   0     /* the frames' hashes: enough to find a desync */
 #define RECORD_MODE_FULL     1     /* ... and the match itself, as a .SRP */

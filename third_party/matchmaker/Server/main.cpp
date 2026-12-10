@@ -17,6 +17,7 @@
 #include "ReportDesk.h"
 #include "WebGate.h"
 #include <csignal>
+#include <fstream>
 
 // OpenSWOS: a clean stop on SIGINT/SIGTERM, so the relay can close its
 // sessions and write their ledger lines. Upstream's loop never ended.
@@ -47,11 +48,15 @@ int main(int argc, char** argv)
     std::string ledgerPath;
     std::string teamsFile;
     std::string tlsCert, tlsKey;
+    std::string archiveKeyFile;
+    int keepArchivedHours = -1, keepUnarchivedHours = -1, keepReportHours = -1;
     auto usage = [&]() {
         std::cerr << "usage: " << argv[0] << " [port] [--relay] [--netem PROFILE|cycle]"
                      " [--netem-seed N] [--record] [--recordings DIR] [--ledger FILE]\n"
                      "       [--reports DIR] [--websocket [--tls-cert FILE --tls-key FILE]]\n"
                      "       [--teams FILE] [--relay-fallback]\n"
+                     "       [--archive-key-file FILE] [--keep-archived-hours N]\n"
+                     "       [--keep-unarchived-hours N] [--keep-report-hours N]\n"
                      "  port        UDP, 1-65535, default 19602\n"
                      "  --relay     OpenSWOS pairs play through this server\n"
                      "  --relay-fallback  a pair whose direct connection fails plays through\n"
@@ -69,8 +74,17 @@ int main(int argc, char** argv)
                      "              compared and a desync is reported the moment it happens;\n"
                      "              a full recording is kept as a .SRP\n"
                      "  --recordings  where those go (default: recordings/)\n"
+                     "  --archive-key-file  the key an archive (swos.eu) gives when it says it\n"
+                     "              holds a recording whole (one line; keep the file private)\n"
+                     "  --keep-archived-hours  a recording the archive holds goes N hours after\n"
+                     "              it said so; its card stays, and the playback page fetches it\n"
+                     "              from the archive (default: kept for good)\n"
+                     "  --keep-unarchived-hours  one it never took goes N hours after it was\n"
+                     "              written, card and all (default: kept for good)\n"
                      "  --reports   keep the match reports players send after an online match\n"
                      "              (both players' logs and ratings, a zip each) in DIR/<match id>/\n"
+                     "  --keep-report-hours  a match's reports go N hours after the last came\n"
+                     "              (default: kept for good)\n"
                      "  --teams     more canonical teams than the ones compiled in, one\n"
                      "              \"uuid checksum name\" a line (the team check, TeamDesk.h)\n"
                      "  --ledger    append a JSON line per relay session, recorded match, desync\n"
@@ -113,6 +127,16 @@ int main(int argc, char** argv)
             teamsFile = argv[++i];
         } else if (a == "--ledger" && i + 1 < argc) {
             ledgerPath = argv[++i];
+        } else if (a == "--archive-key-file" && i + 1 < argc) {
+            archiveKeyFile = argv[++i];
+        } else if ((a == "--keep-archived-hours" || a == "--keep-unarchived-hours" ||
+                    a == "--keep-report-hours") && i + 1 < argc) {
+            char* end = nullptr;
+            long h = strtol(argv[++i], &end, 10);
+            if (!end || *end || h < 0 || h > 100000)
+                return usage();
+            (a == "--keep-archived-hours" ? keepArchivedHours
+             : a == "--keep-unarchived-hours" ? keepUnarchivedHours : keepReportHours) = (int)h;
         } else {
             int requested = atoi(a.c_str());
             if (requested <= 0 || requested > 65535)
@@ -151,10 +175,28 @@ int main(int argc, char** argv)
         return Relay::Intercept(host, event);
     };
     Recorder recorder(record, (uint16_t)port, ledger, recordings);
+    {
+        std::string key;
+        if (!archiveKeyFile.empty())
+        {
+            std::ifstream in(archiveKeyFile);
+            std::getline(in, key);
+            while (!key.empty() && (key.back() == '\r' || key.back() == ' ' || key.back() == '\t'))
+                key.pop_back();
+            if (key.empty() || key.size() > 255)
+            {
+                std::cerr << "--archive-key-file: no key (one line, 1-255 characters) in "
+                          << archiveKeyFile << "\n";
+                return 2;
+            }
+        }
+        recorder.SetRetention(key, keepArchivedHours, keepUnarchivedHours);
+    }
     // Both take TCP on the port number the game uses for UDP: a browser's WebSocket
     // arrives there, because the browser build sends its datagrams to that port.
     WebGate web(websocket, (uint16_t)port, tlsCert, tlsKey);
     ReportDesk reports(!reportsDir.empty(), ledger, reportsDir);
+    reports.SetKeepHours(keepReportHours);
     TcpGate tcp((uint16_t)port, web.Enabled() ? &web : nullptr, recorder.Enabled() ? &recorder : nullptr,
                 reports.Enabled() ? &reports : nullptr);
     std::signal(SIGINT, OnStopSignal);

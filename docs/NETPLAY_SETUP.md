@@ -124,6 +124,10 @@ the game picks from it -- far above what the same two get directly (2026-09-25).
 | `--reports DIR` | keep the match reports players send after each online match: `DIR/<match id>/player1.zip` and `player2.zip`, each holding both players' `SWOS.log` and ratings, and a `"report"` ledger line each. Opens TCP on the port. A report is a few KB; nothing prunes them (§12) |
 | `--ledger FILE` | append one JSON line per relay session, recorded match, desync and match report |
 | `--recordings DIR` | where recorded `.SRP`s go. **Default `recordings/`, relative to the working directory** |
+| `--archive-key-file FILE` | the key an archive (swos.eu) gives when it says it holds a recording whole: one line, the service user's alone, never in `recordings/` (nginx serves that). Without it no archive can say so |
+| `--keep-archived-hours N` | a recording the archive holds goes N hours after it said so; its card stays, and `/playback/` fetches it from the archive. Default: kept for good |
+| `--keep-unarchived-hours N` | one no archive took goes N hours after it was written, card and all. Default: kept for good |
+| `--keep-report-hours N` | a match's reports go N hours after the last of them came. Default: kept for good |
 | `--netem P` | **testing only.** Puts a misbehaving network (`wifi`, `awful`, `cycle`...) in the middle of every relayed match. Never on a server real players use |
 | `--netem-seed N` | **testing only.** The seed for `--netem`, to replay one run |
 
@@ -706,6 +710,26 @@ list `/playback/` shows; each run is a line in `/srv/swos-matchmaker/prune.log`.
 (`swos-prune-recordings.timer`, 04:30, as the checkout's owner); `--remove` takes it away.
 A recording is checked for a desync while it is being recorded, so deleting old ones loses
 nothing but the replay.
+
+**With an archive (online.swos.eu and swos.eu).** swos.eu copies every live match into its
+archive -- the recorder's own `.SRP`, every chunk, so `--srp-resim` works on its copy too --
+and says so to the recorder (`include/record_proto.h`, `RECORD_ARCHIVED`, with the key from
+`--archive-key-file`). The recorder writes `<name>.archived` beside the recording and lets the
+`.SRP` go `--keep-archived-hours` later; the card stays, marked `"archived"` and `"gone"` in
+`index.json`, and `/playback/` fetches that one from swos.eu (docs/PLAYBACK.md, "Recordings
+swos.eu holds"). What swos.eu never took -- too short to archive, kept from viewers
+(`[netplay] live_cast = off`), or swos.eu down for longer than the window -- goes
+`--keep-unarchived-hours` after it was written, card and all. swos.eu asks every hour
+(`importUnitedRecordings`), and the recorder's first sweep after a start waits 90 minutes, so a
+server started with these flags for the first time keeps every recording swos.eu has until
+swos.eu has said so. Recordings still being written are never touched; the sweep runs every
+ten minutes and says what it let go in the service log.
+
+`scripts/swos-matchmaker-service.sh install` adds the flags when `/srv/swos-matchmaker/archive.key`
+exists: 1 hour for what swos.eu holds, a week for the rest and for match reports
+(`KEEP_ARCHIVED_HOURS`, `KEEP_UNARCHIVED_HOURS`, `KEEP_REPORT_HOURS` to change them). The same
+key goes into swos.eu's config (`unitedArchiveKeyFile`). With these, the prune timer above is
+not needed.
 
 ### The recordings player: /playback/
 

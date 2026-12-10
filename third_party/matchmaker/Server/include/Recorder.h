@@ -40,6 +40,14 @@ public:
     // A recording stream is open (TCP, which the server polls).
     bool Busy() const { return !m_connections.empty(); }
 
+    // How long the .SRP files stay (docs/NETPLAY_SETUP.md, "Keeping the recordings in bounds").
+    // An archive that holds a match whole says so (record_proto.h RECORD_ARCHIVED, with `key`;
+    // no key, no such message is taken), and the recording goes `archivedHours` after that --
+    // its card stays, marked, so the playback page still lists it and fetches it from the
+    // archive. One no archive took goes, card and all, `unarchivedHours` after it was written.
+    // -1 = never, as before.
+    void SetRetention(const std::string& key, int archivedHours, int unarchivedHours);
+
 private:
     struct Side
     {
@@ -116,6 +124,9 @@ private:
         uint32_t sentFrames = 0, sentAudio = 0, sentChapters = 0;
         std::vector<uint8_t> out;
     };
+    // A list entry for a match not kicked off yet (RECORD_WATCH_ANNOUNCED): the side whose
+    // HELLO says who plays, or null -- none yet, or one keeps the match from viewers.
+    static const Side* AnnouncedSide(const Match& m);
 
     bool Read(Connection& c);                       // false = close it
     bool OnWatch(Connection& c, uint8_t type, const uint8_t* p, uint32_t len);
@@ -140,6 +151,10 @@ private:
     // the playback page lists (docs/PLAYBACK.md, "Who played whom").
     void WriteMatchCard(const Match& m, const std::string& why);
     void WriteIndex();
+    // RECORD_ARCHIVED (an archive's word, record_proto.h) and what follows from it.
+    bool OnArchived(Connection& c, const uint8_t* p, uint32_t len);
+    bool MarkArchived(uint64_t id);                 // the match's <name>.archived beside it
+    void SweepFiles();                              // the recordings whose time is up
     void Compare(Match& m, int from, uint32_t frame);
     void CloseConnection(Connection& c, const char* why);
     void Finish(Match& m, const char* why);
@@ -151,4 +166,7 @@ private:
     std::vector<std::unique_ptr<Connection>> m_connections;
     std::map<uint64_t, std::unique_ptr<Match>> m_matches;   // by match id
     uint32_t m_lastSweepMs = 0;
+    std::string m_archiveKey;
+    int m_keepArchivedHours = -1, m_keepUnarchivedHours = -1;
+    uint32_t m_nextFileSweepMs = 0;
 };

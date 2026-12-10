@@ -19,6 +19,7 @@
 #include <sstream>
 #endif
 #include <ctime>
+#include <cstdlib>
 
 namespace
 {
@@ -30,6 +31,34 @@ namespace
     // A full recording is written to disk as it goes, every this many frames (a
     // minute or so), so a server that dies mid-match keeps most of it.
     const uint32_t kCheckpointFrames = 3000;
+    // How often the recordings folder is looked through for files whose time is up -- the
+    // first time only this long after the server starts, so that an archive asking every hour
+    // (swos.eu) has said what it holds before anything it never could say goes.
+    const uint32_t kFileSweepMs = 10 * 60 * 1000;
+    const uint32_t kFirstFileSweepMs = 90 * 60 * 1000;
+
+    bool EndsWith(const std::string& s, const char* tail)
+    {
+        size_t n = strlen(tail);
+        return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+    }
+
+    // A file's age in seconds, or -1 when it is not there.
+    long long AgeSeconds(const std::string& path)
+    {
+        struct stat st;
+        if (stat(path.c_str(), &st) != 0)
+            return -1;
+        return (long long)std::time(nullptr) - (long long)st.st_mtime;
+    }
+
+    std::string ReadWhole(const std::string& path)
+    {
+        std::ifstream in(path, std::ios::binary);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        return ss.str();
+    }
 
     std::string CompactStamp()
     {
@@ -70,6 +99,7 @@ Recorder::Recorder(bool enabled, uint16_t, Ledger& ledger, const std::string& di
 Recorder::~Recorder() {}
 void Recorder::Adopt(int, const std::string&) {}
 void Recorder::Update() {}
+void Recorder::SetRetention(const std::string&, int, int) {}
 
 #else
 
@@ -80,8 +110,23 @@ Recorder::Recorder(bool enabled, uint16_t port, Ledger& ledger, const std::strin
         return;
     if (!m_dir.empty())
         mkdir(m_dir.c_str(), 0755);             // one level; EEXIST is the usual answer
+    // (SWOS_RECORDER_SWEEP_AT_ONCE=1: the first sweep at once -- for a test, never on a server)
+    m_nextFileSweepMs = ServerTime::NowMs() + (getenv("SWOS_RECORDER_SWEEP_AT_ONCE") ? 0 : kFirstFileSweepMs);
     std::cout << "[record] on: players stream their matches to TCP " << port
               << ", full recordings kept in " << m_dir << "/\n";
+}
+
+void Recorder::SetRetention(const std::string& key, int archivedHours, int unarchivedHours)
+{
+    m_archiveKey = key;
+    m_keepArchivedHours = archivedHours;
+    m_keepUnarchivedHours = unarchivedHours;
+    if (!m_enabled)
+        return;
+    auto hours = [](int h) { return h < 0 ? std::string("for good") : std::to_string(h) + " h"; };
+    std::cout << "[record] recordings an archive holds are kept " << hours(archivedHours)
+              << " after it says so" << (key.empty() ? " (no archive key: none can say so)" : "")
+              << ", the others " << hours(unarchivedHours) << "\n";
 }
 
 Recorder::~Recorder()
@@ -142,6 +187,11 @@ void Recorder::Update()
     }
 
     uint32_t now = ServerTime::NowMs();
+    if ((int32_t)(now - m_nextFileSweepMs) >= 0)
+    {
+        m_nextFileSweepMs = now + kFileSweepMs;
+        SweepFiles();
+    }
     if (now - m_lastSweepMs < 1000)
         return;
     m_lastSweepMs = now;
@@ -205,6 +255,8 @@ bool Recorder::Handle(Connection& c, uint8_t type, const uint8_t* p, uint32_t le
 {
     if (c.player == 0 && !c.viewer && (type == RECORD_WATCH_LIST || type == RECORD_WATCH))
         return OnWatch(c, type, p, len);
+    if (c.player == 0 && !c.viewer && type == RECORD_ARCHIVED)
+        return OnArchived(c, p, len);
     if (c.viewer)
         return true;                                // a viewer says nothing more
     if (type == RECORD_HELLO)
@@ -679,7 +731,15 @@ void Recorder::WriteReplay(Match& m, bool last)
     }
     else
     {
-        std::cout << Tag() << Hex64(m.id) << " cannot write " << path << "\n";
+        // Counted as written all the same: the next try is the next checkpoint's, 3000 frames
+        // on. Left behind, every batch of the writer's stream retried it -- the whole file
+        // rebuilt and deflated on the main loop many times a second for the rest of the match
+        // (a full disk, a folder it may not write): the matchmaker stopped answering, logins
+        // timed out (2026-12-10, online.swos.eu).
+        const int err = errno;
+        s->writtenFrames = c.frameCount;
+        std::cout << Tag() << Hex64(m.id) << " cannot write " << path << ": " << strerror(err)
+                  << (last ? "" : " (again at the next checkpoint)") << "\n";
         remove(tmp.c_str());
     }
 }
@@ -803,6 +863,8 @@ void Recorder::WriteMatchCard(const Match& m, const std::string& why)
         + ",\"relayed\":" + (any.relayToken ? "true" : "false")
         + ",\"desync\":" + (m.desyncFrame < 0 ? std::string("null") : std::to_string(m.desyncFrame))
         + ",\"why\":" + JsonString(why)
+        // A player kept it from viewers ([netplay] live_cast = off): an archive leaves it out.
+        + ((a.present && a.noWatch) || (b.present && b.noWatch) ? ",\"noWatch\":true" : "")
         + "}\n";
     std::string path = m.recording.substr(0, m.recording.size() - 4) + ".json";
     std::string tmp = path + ".part";
@@ -820,7 +882,9 @@ void Recorder::WriteMatchCard(const Match& m, const std::string& why)
 }
 
 // index.json: every card in the folder, newest first -- the cards' own bytes, so no
-// JSON is parsed here. A card whose .SRP has gone is left out.
+// JSON is parsed here. A card whose .SRP has gone is left out, unless an archive holds the
+// match (<name>.archived): then it stays, with "archived":true, and "gone":true once the
+// .SRP is no longer here -- the playback page fetches that one from the archive.
 void Recorder::WriteIndex()
 {
     DIR* d = opendir(m_dir.c_str());
@@ -840,17 +904,18 @@ void Recorder::WriteIndex()
     for (const std::string& n : names)
     {
         struct stat st;
-        std::string srp = m_dir + "/" + n.substr(0, n.size() - 5) + ".SRP";
-        if (stat(srp.c_str(), &st) != 0)
+        std::string base = m_dir + "/" + n.substr(0, n.size() - 5);
+        bool here = stat((base + ".SRP").c_str(), &st) == 0;
+        bool archived = stat((base + ".archived").c_str(), &st) == 0;
+        if (!here && !archived)
             continue;
-        std::ifstream in(m_dir + "/" + n, std::ios::binary);
-        std::stringstream ss;
-        ss << in.rdbuf();
-        std::string card = ss.str();
+        std::string card = ReadWhole(m_dir + "/" + n);
         while (!card.empty() && (card.back() == '\n' || card.back() == '\r' || card.back() == ' '))
             card.pop_back();
         if (card.empty() || card[0] != '{')
             continue;
+        if (archived)
+            card.insert(1, std::string("\"archived\":true,") + (here ? "" : "\"gone\":true,"));
         out += (first ? "" : ",\n") + card;
         first = false;
     }
@@ -862,6 +927,135 @@ void Recorder::WriteIndex()
         ok = (fclose(f) == 0) && ok;
     if (!ok || rename(tmp.c_str(), path.c_str()) != 0)
         remove(tmp.c_str());
+}
+
+// ---- an archive's word (record_proto.h RECORD_ARCHIVED) and the folder's sweep ----
+
+bool Recorder::OnArchived(Connection& c, const uint8_t* p, uint32_t len)
+{
+    if (len < 6 || memcmp(p, RECORD_ARCHIVE_MAGIC, 4) != 0 || p[4] != RECORD_PROTOCOL)
+        return false;
+    uint32_t at = 5;
+    std::string key;
+    if (!TakeString(p, len, &at, &key) || at + 2 > len)
+        return false;
+    // The key compared in full whatever the first difference, so its length and bytes are not
+    // read off the time an answer takes.
+    unsigned diff = m_archiveKey.empty() || key.size() != m_archiveKey.size() ? 1u : 0u;
+    for (size_t i = 0; i < key.size() && i < m_archiveKey.size(); i++)
+        diff |= (unsigned)(key[i] ^ m_archiveKey[i]);
+    if (diff)
+    {
+        std::cout << Tag() << "an archive's word from " << c.address << " with a wrong key: ignored\n";
+        return false;
+    }
+    uint32_t count = Record_Get16(p + at);
+    at += 2;
+    if (at + count * 8 > len)
+        return false;
+    uint32_t marked = 0;
+    for (uint32_t i = 0; i < count; i++)
+        if (MarkArchived(Record_Get64(p + at + i * 8)))
+            marked++;
+    if (count)
+        WriteIndex();
+    std::vector<uint8_t> v(4);
+    Record_Put16(v.data(), marked);
+    Record_Put16(v.data() + 2, count);
+    c.viewer = true;                                // (served and closed as a viewer is)
+    c.closing = true;
+    Queue(c, RECORD_ARCHIVED_OK, v);
+    std::cout << Tag() << "the archive (" << c.address << ") holds " << marked << " of " << count
+              << " named recording(s)\n";
+    return true;
+}
+
+// <stamp>-<first 8 hex digits of the id>.SRP is the recording; its card, when it has one, names
+// the whole id, so a second match sharing those 8 digits is not taken for it.
+bool Recorder::MarkArchived(uint64_t id)
+{
+    if (m_dir.empty() || id == 0)
+        return false;
+    const std::string hex = Hex64(id);
+    const std::string tail = "-" + hex.substr(0, 8) + ".SRP";
+    DIR* d = opendir(m_dir.c_str());
+    if (!d)
+        return false;
+    std::vector<std::string> bases;
+    while (dirent* e = readdir(d))
+    {
+        std::string n = e->d_name;
+        if (EndsWith(n, tail.c_str()))
+            bases.push_back(m_dir + "/" + n.substr(0, n.size() - 4));
+    }
+    closedir(d);
+    bool any = false;
+    for (const std::string& base : bases)
+    {
+        std::string card = ReadWhole(base + ".json");
+        if (!card.empty() && card.find("\"match\":\"" + hex + "\"") == std::string::npos)
+            continue;                               // another match with the same 8 digits
+        any = true;
+        if (AgeSeconds(base + ".archived") >= 0)
+            continue;                               // said before: its time runs from then
+        FILE* f = fopen((base + ".archived").c_str(), "wb");
+        if (!f)
+        {
+            any = false;
+            continue;
+        }
+        std::string line = ServerTime::WallClock() + "\n";
+        fwrite(line.data(), 1, line.size(), f);
+        fclose(f);
+    }
+    return any;
+}
+
+void Recorder::SweepFiles()
+{
+    if (m_dir.empty() || (m_keepArchivedHours < 0 && m_keepUnarchivedHours < 0))
+        return;
+    DIR* d = opendir(m_dir.c_str());
+    if (!d)
+        return;
+    std::vector<std::string> bases;
+    while (dirent* e = readdir(d))
+    {
+        std::string n = e->d_name;
+        if (EndsWith(n, ".SRP"))
+            bases.push_back(m_dir + "/" + n.substr(0, n.size() - 4));
+    }
+    closedir(d);
+    uint32_t archivedGone = 0, unarchivedGone = 0;
+    for (const std::string& base : bases)
+    {
+        bool live = false;                          // a match still being recorded: never
+        for (auto& entry : m_matches)
+            if (entry.second->recording == base + ".SRP")
+                live = true;
+        if (live)
+            continue;
+        long long archivedFor = AgeSeconds(base + ".archived");
+        if (archivedFor >= 0)
+        {
+            if (m_keepArchivedHours >= 0 && archivedFor >= (long long)m_keepArchivedHours * 3600 &&
+                remove((base + ".SRP").c_str()) == 0)
+                archivedGone++;                     // (the card and the mark stay: it is listed)
+        }
+        else if (m_keepUnarchivedHours >= 0 &&
+                 AgeSeconds(base + ".SRP") >= (long long)m_keepUnarchivedHours * 3600 &&
+                 remove((base + ".SRP").c_str()) == 0)
+        {
+            remove((base + ".json").c_str());
+            unarchivedGone++;
+        }
+    }
+    if (archivedGone || unarchivedGone)
+    {
+        std::cout << Tag() << "let go of " << archivedGone << " recording(s) the archive holds and "
+                  << unarchivedGone << " it never took\n";
+        WriteIndex();
+    }
 }
 
 // ---- LIVE CAST: viewers (record_proto.h RECORD_WATCH_LIST, RECORD_WATCH) ----
@@ -886,6 +1080,16 @@ const Recorder::Side* Recorder::WatchedSide(const Match& m, int* which)
             *which = i;
             return &m.side[i];
         }
+    return nullptr;
+}
+
+const Recorder::Side* Recorder::AnnouncedSide(const Match& m)
+{
+    if ((m.side[0].present && m.side[0].noWatch) || (m.side[1].present && m.side[1].noWatch))
+        return nullptr;
+    for (int i = 0; i < 2; i++)
+        if (m.side[i].present && m.side[i].mode == RECORD_MODE_FULL && !m.side[i].ended)
+            return &m.side[i];
     return nullptr;
 }
 
@@ -921,6 +1125,8 @@ bool Recorder::OnWatch(Connection& c, uint8_t type, const uint8_t* p, uint32_t l
     c.viewer = true;
     if (type == RECORD_WATCH_LIST)
     {
+        // (byte 5, when there is one: flags -- RECORD_WATCH_ANNOUNCED, the ones before kick-off too)
+        const bool announced = len >= 6 && (p[5] & RECORD_WATCH_ANNOUNCED);
         std::vector<uint8_t> v(2, 0);
         uint32_t count = 0;
         for (auto& entry : m_matches)
@@ -928,6 +1134,8 @@ bool Recorder::OnWatch(Connection& c, uint8_t type, const uint8_t* p, uint32_t l
             const Match& m = *entry.second;
             int which = 0;
             const Side* s = WatchedSide(m, &which);
+            if (!s && announced)
+                s = AnnouncedSide(m);
             if (!s || s->ended || count == 255)
                 continue;
             uint8_t b[12];

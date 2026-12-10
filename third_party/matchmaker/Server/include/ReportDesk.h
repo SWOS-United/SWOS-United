@@ -34,6 +34,9 @@ public:
     void Update();
     bool Busy() const { return !m_connections.empty(); }    // an upload under way (TCP)
 
+    // A match's reports go this long after they came (--keep-report-hours); -1 = never.
+    void SetKeepHours(int hours) { m_keepHours = hours; }
+
 private:
     struct Connection
     {
@@ -47,9 +50,12 @@ private:
     bool Read(Connection& c);       // false = done with it
     bool Keep(Connection& c);       // the whole message is in: file it
     void Answer(Connection& c, uint8_t status);
+    void Sweep();                   // the matches whose reports' time is up
 
     bool m_enabled = false;
     Ledger& m_ledger;
     std::string m_dir;
     std::vector<std::unique_ptr<Connection>> m_connections;
+    int m_keepHours = -1;
+    uint32_t m_nextSweepMs = 0;
 };
