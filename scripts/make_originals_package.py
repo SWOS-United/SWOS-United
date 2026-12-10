@@ -73,6 +73,72 @@ ORIGINALS_URL = os.environ.get("SWOS_ORIGINALS_URL",
                                "http://www.sensiblesoccer.de/swos2020/dlc/swosutd/vanilla/SWOS-United-Originals.zip")
 REFERENCE = "9697"                  # 96/97: which teams of the others are 96/97's own
 
+# ---- MOON: the demo's names (Sensible World of Moon Soccer, Amiga Action's cover disk, 1996) ----
+#
+# The demo kept 96/97's world and renamed three of its countries planets -- England MOON, Italy
+# MERCURY, Scotland VENUS --, Europe the MILKY WAY and the world the UNIVERSE; every other country
+# and continent it showed scrambled (each letter seven on, A never shown: ALBANIA HSIHUPH) and
+# would not open. Its names are the moon's translations (data_json/translations/<lang>.json, a team
+# database's renames: src/translations.c), the same in every language but the transfer market's
+# sentences, English as the demo had them. The scrambled names are made here; which countries open
+# is the game's (src/moon_world.c).
+kMoonCountries = {                      # (symbol: name, adjective)
+    "_aEngland": ("MOON", "MOON"), "_aEngland_0": ("MOON", "MOON"),
+    "_aItaly": ("MERCURY", "MERCURY"), "_aScotland": ("VENUS", "VENUS"),
+    "_aEurope": ("MILKY WAY", "EUROPEAN"),
+}
+kMoonStrings = {                        # (the leagues and cups of the three, the world's)
+    "_aPremierLeague": "MOON PREMIER", "_aPremier": "MOON PREMIER",
+    "_aDivisionOne": "MOON LEAGUE", "_aDivisionTwo": "PLUTO LEAGUE",
+    "_aDivisionThree": "SATURN LEAGUE",
+    "_aCup_4": "SUN CUP", "_aCup_5": "SUN CUP", "_aLeagueCup": "JUPITER CUP",
+    "_aLeagueCup_0": "JUPITER CUP",
+    "_aSerieA": "MERCURY A", "_aSerieB": "MERCURY B", "_aCoppaItalia": "MERCURY CUP",
+    "_aCoppa": "MERCURY CUP",
+    "_aCup_6": "VENUS CUP", "_aCup_7": "VENUS CUP",
+    "_aEuropeanChampi_1": "MILKY WAY CUP", "_aWorldCup": "UNIVERSE CHAMPIONSHIP",
+    "_aWorld": "UNIVERSE", "_aWorld_0": "UNIVERSE", "_aWorld_1": "\u00ffUNIVERSE",
+}
+kMoonMarket = {                         # (English only: the other languages keep their sentences)
+    "_aPlayersOnDomes": "PLAYERS ON MOON MARKET", "_aPlayersOnForei": "PLAYERS ON UNIVERSE MARKET",
+    "_aViewDomesticPl": "VIEW MOON TRANSFER MARKET", "_aViewForeignPla": "VIEW UNIVERSE PLAYER MARKET",
+    "_aBuyOtherDomest": "BUY MOON PLAYER", "_aBuyOtherForeig": "BUY ALIEN PLAYER",
+}
+kLanguages = ("en", "de", "es", "fr", "it", "nl")
+
+
+def moon_scramble(text):
+    """The demo's cipher: each letter seven on, past Z from B (A is never shown)."""
+    out = []
+    for ch in text:
+        if "A" <= ch <= "Z":
+            n = ord(ch) - 65 + 7
+            out.append(chr(65 + (n if n < 26 else n - 25)))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def moon_translations(game_translations):
+    """{lang: json bytes}: the planets, the demo's names, every other country scrambled."""
+    files = {}
+    for lang in kLanguages:
+        with open(os.path.join(game_translations, lang + ".json"), encoding="utf-8") as f:
+            game = json.load(f)
+        countries = {}
+        for sym, pair in sorted(game.get("countries", {}).items()):
+            if sym in kMoonCountries:
+                countries[sym] = list(kMoonCountries[sym])
+            elif isinstance(pair, list) and len(pair) == 2 and len(pair[0]) > 1 and \
+                    "LOSE" not in pair[0] and sym not in ("_aCustom", "_aEditedCustoms"):
+                countries[sym] = [moon_scramble(pair[0]), moon_scramble(pair[1])]
+        strings = {k: v.replace("\\u00ff", "\u00ff") for k, v in kMoonStrings.items()}
+        if lang == "en":
+            strings.update(kMoonMarket)
+        files[lang] = (json.dumps({"strings": strings, "countries": countries}, indent=1,
+                                  ensure_ascii=False) + "\n").encode("utf-8")
+    return files
+
 
 def whole(path):
     """True when `path` is a package with every original in it."""
@@ -245,6 +311,10 @@ def main():
                               "season_sort": sort, "season_title": title})
                     body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
                 entries["originals/%s/%s" % (slug, info.filename)] = body
+            if slug == "orig-moon":
+                for lang, body in moon_translations(os.path.join(REPO, "bin", "data_json",
+                                                                 "translations")).items():
+                    entries["originals/orig-moon/data_json/translations/%s.json" % lang] = body
             print("  %-10s %-14s %4d file(s)%s" % (label, slug, placed,
                                                    (", " + ", ".join(notes)) if notes else ""))
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:

@@ -1,0 +1,20 @@
+/*
+ * moon_world.h -- MOON, the 1996 demo's moon soccer as a world (src/moon_world.c). SDL builds.
+ */
+#ifndef MOON_WORLD_H
+#define MOON_WORLD_H
+
+#include "swos_types.h"
+
+#define MOON_SLUG "orig-moon"           /* (its folder in originals/: OPTIONS -> WORLD's MOON) */
+
+enum {                                  /* (the planets: 96/97's countries they took) */
+    MOON_COUNTRY_MOON    = 8,           /* England */
+    MOON_COUNTRY_MERCURY = 20,          /* Italy */
+    MOON_COUNTRY_VENUS   = 33,          /* Scotland */
+};
+
+int32_t Moon_Active(void);              /* MOON is the world played */
+int32_t Moon_Opens(uint8_t entry);      /* a team list's country or continent opens (1), or not */
+
+#endif

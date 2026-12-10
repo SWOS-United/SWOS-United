@@ -9,6 +9,7 @@
 #include "squad_extras.h"
 #include "teams.h"
 #include "world.h"
+#include "moon_world.h"
 #include "career_teams.h"
 #include "comp_identity.h"
 #include "nat_comps.h"         /* NatComps_On: World 2026-27's national records in VIEW WORLD */
@@ -4040,6 +4041,14 @@ loc_E2D0:
     goto loc_E50A;
 
 loc_E3DC:
+#ifdef SWOS_SDL_BUILD
+    /* MOON (src/moon_world.c): only the planets and the MILKY WAY open, as in the demo -- a press
+     * on another country or continent does nothing, the list stays. */
+    if (!Moon_Opens(((uint8_t *)a5)[d7])) {
+        d7 = d6;
+        goto loc_E012;
+    }
+#endif
     PushLastSelectedTeam();
 
     if (_showCupsAndOther != 0 || _playSeason != 0 || _teamsType != 0) {
