@@ -5,7 +5,7 @@
 #
 #   scripts/build_dlc_manager.sh linux            # -> tools/dlc-manager/build-dist-linux-x86_64/bin/swos-dlc-manager
 #   scripts/build_dlc_manager.sh windows          # -> tools/dlc-manager/build_win_static/bin/Release/swos-dlc-manager.exe
-#   scripts/build_dlc_manager.sh macos            # -> tools/dlc-manager/build-dist-macos/bin/swos-dlc-manager.app (on the Mac)
+#   scripts/build_dlc_manager.sh macos            # -> tools/dlc-manager/build-dist-macos/bin/swos-dlc-manager.app (on the Mac: arm64 or Intel)
 #   scripts/build_dlc_manager.sh amiga            # -> tools/dlc-manager/amiga/dlc_manager/out/SWOS-DLC (+ .info)
 #   scripts/build_dlc_manager.sh stage-portable DEST   # what SWOS-portable.zip carries, into DEST
 #   scripts/build_dlc_manager.sh stage-windows DEST    # what the Windows installer carries, into DEST
@@ -34,7 +34,7 @@
 #   Windows  scripts/build_dlc_manager.bat through cmd.exe: MSVC + vcpkg (x64-windows-static) + the
 #            static Slint the setup uses -- ONE .exe, no DLLs, no VC++ redistributable, like
 #            the data setup's window (tools/swosdata/build.bat static). No vcpkg (VCPKG_ROOT) or no static Slint is a SKIP.
-#   macOS    `macos` and `stage-macos`, run on the Mac by scripts/build_macos.sh: an arm64 .app
+#   macOS    `macos` and `stage-macos`, run on the Mac by scripts/build_macos.sh: a .app for the Mac's own arch
 #            beside SWOS.app in SWOS-macOS-app.zip (see build_macos below).
 #   Amiga    amiga/dlc_manager's Makefile with the game's m68k toolchain and the Roadshow SDK's
 #            netinclude (ROADSHOW_SDK). It goes INSIDE the SWOS drawer beside SWOS2 (it reads and
@@ -68,7 +68,7 @@ LINUX_LIBDIR="${LINUX_LIBDIR:-/usr/lib}"
 LINUX_SHARED_LIBS="libSDL2-2.0.so.0 libdecor-0.so.0"
 WIN_DIR="$DLCM/build_win_static/bin/Release"
 WIN_EXE="$WIN_DIR/swos-dlc-manager.exe"
-SLINT_MAC="$DLCM/build-slint-darwin-arm64"
+SLINT_MAC="$DLCM/build-slint-darwin-arm64"   # (build_macos: the Mac's own architecture)
 MAC_BUILD="$DLCM/build-dist-macos"
 AMIGA_TOOLCHAIN="${AMIGA_TOOLCHAIN:-/mnt/c/Users/headk/.vscode/extensions/bartmanabyss.amiga-debug-1.8.2/bin/linux}"
 ROADSHOW_SDK="${ROADSHOW_SDK:-/mnt/c/Projects/Amiga/Roadshow/Roadshow-SDK-1.8}"
@@ -179,21 +179,88 @@ check_windows() {
     say "check-windows: all $(echo $seen | wc -w) DLLs are shipped or Windows' own"
 }
 
-# macOS: run ON the Mac by scripts/build_macos.sh. arm64 only (Slint publishes no Darwin-x86_64
-# SDK, and Homebrew's libarchive is arm64). SDL2 is the game's: the official SDL2.framework in
-# /Library/Frameworks (a real SDL2, not Homebrew's sdl2-compat, which dlopens SDL3), bundled into
-# the .app beside libslint_cpp.dylib (the project's CMake puts that one there); every other
-# non-system dylib (libarchive and its xz/zstd/lz4/b2 from Homebrew) is copied into
+# macOS: run ON the Mac by scripts/build_macos.sh, for the Mac's own architecture (arm64 or x86_64).
+# SDL2 is the game's: the official SDL2.framework in /Library/Frameworks or ~/Library/Frameworks (a
+# real SDL2, not Homebrew's sdl2-compat, which dlopens SDL3), bundled into the .app beside
+# libslint_cpp.dylib (the project's CMake puts that one there); every other non-system dylib
+# (libarchive and its xz/zstd/lz4/b2 from Homebrew, or our own libarchive, below) is copied into
 # Contents/Frameworks and pointed at through @rpath, then the bundle is signed ad hoc again
 # (install_name_tool breaks an arm64 signature). curl is the SDK's. No SDL2_mixer, as on Linux.
+# A Mac WITHOUT Homebrew (or an Intel one) needs no admin password: macos_deps builds libarchive
+# (with a static xz inside) into $MAC_DEPS, ninja comes from pip --user, and on Intel -- Slint
+# publishes no Darwin-x86_64 SDK -- Slint itself is built from its release tag (Rust; ~20 min once).
+MAC_ARCH="$(uname -m 2>/dev/null)"
+MAC_DEPS="$ROOT/$DLCM/build-deps-darwin-$MAC_ARCH"
+XZ_VERSION=5.8.1
+LIBARCHIVE_VERSION=3.8.1
+macos_deps() {
+    local src="$MAC_DEPS/src" jobs; jobs="$(sysctl -n hw.ncpu)"
+    mkdir -p "$src" || die "cannot make $src"
+    if [ ! -f "$MAC_DEPS/lib/liblzma.a" ]; then
+        say "building xz $XZ_VERSION (static) into $MAC_DEPS"
+        [ -d "$src/xz-$XZ_VERSION" ] || curl -fsSL "https://github.com/tukaani-project/xz/releases/download/v$XZ_VERSION/xz-$XZ_VERSION.tar.gz" |
+            tar -xz -C "$src" || die "cannot fetch xz $XZ_VERSION"
+        cmake -S "$src/xz-$XZ_VERSION" -B "$src/xz-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DXZ_TOOL_XZ=OFF \
+              -DXZ_TOOL_XZDEC=OFF -DXZ_TOOL_LZMADEC=OFF -DXZ_TOOL_LZMAINFO=OFF -DXZ_TOOL_SCRIPTS=OFF -DXZ_DOC=OFF \
+              -DXZ_NLS=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_INSTALL_PREFIX="$MAC_DEPS" >/dev/null &&
+            cmake --build "$src/xz-build" && cmake --install "$src/xz-build" >/dev/null || die "xz build failed"
+    fi
+    if [ ! -f "$MAC_DEPS/lib/libarchive.dylib" ]; then
+        say "building libarchive $LIBARCHIVE_VERSION into $MAC_DEPS"
+        [ -d "$src/libarchive-$LIBARCHIVE_VERSION" ] || curl -fsSL "https://github.com/libarchive/libarchive/releases/download/v$LIBARCHIVE_VERSION/libarchive-$LIBARCHIVE_VERSION.tar.gz" |
+            tar -xz -C "$src" || die "cannot fetch libarchive $LIBARCHIVE_VERSION"
+        cmake -S "$src/libarchive-$LIBARCHIVE_VERSION" -B "$src/libarchive-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_PREFIX_PATH="$MAC_DEPS" -DCMAKE_INSTALL_PREFIX="$MAC_DEPS" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+              -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_INCLUDEDIR=include -DCMAKE_INSTALL_BINDIR=bin \
+              -DENABLE_OPENSSL=OFF -DENABLE_MBEDTLS=OFF -DENABLE_NETTLE=OFF -DENABLE_LZ4=OFF -DENABLE_ZSTD=OFF \
+              -DENABLE_LZO=OFF -DENABLE_LIBB2=OFF -DENABLE_LIBXML2=OFF -DENABLE_EXPAT=OFF -DENABLE_PCREPOSIX=OFF \
+              -DENABLE_PCRE2POSIX=OFF -DENABLE_ACL=OFF -DENABLE_XATTR=OFF -DENABLE_TAR=OFF -DENABLE_CPIO=OFF \
+              -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_TEST=OFF -DENABLE_INSTALL=ON >/dev/null &&
+            cmake --build "$src/libarchive-build" && cmake --install "$src/libarchive-build" >/dev/null ||
+            die "libarchive build failed"
+        rm -f "$MAC_DEPS/lib/libarchive.a"
+    fi
+}
+macos_slint_from_source() {   # (Intel: Slint publishes no Darwin-x86_64 SDK)
+    export PATH="$HOME/.cargo/bin:$PATH"
+    command -v cargo >/dev/null || skip "no Rust to build Slint for macOS $MAC_ARCH (https://rustup.rs)"
+    local src="$DLCM/build-slint-src-$SLINT_VERSION"
+    say "building Slint $SLINT_VERSION from source for $MAC_ARCH (once; ~20 minutes)"
+    [ -d "$src" ] || git clone -q --depth 1 --branch "v$SLINT_VERSION" https://github.com/slint-ui/slint.git "$src" ||
+        die "cannot fetch Slint $SLINT_VERSION's source"
+    cmake -S "$src" -B "$src/build-$MAC_ARCH" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_OSX_ARCHITECTURES="$MAC_ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+          -DSLINT_FEATURE_RENDERER_SOFTWARE=ON -DSLINT_FEATURE_RENDERER_SKIA=OFF \
+          -DSLINT_FEATURE_INTERPRETER=OFF -DSLINT_FEATURE_TESTING=OFF \
+          -DSLINT_BUILD_EXAMPLES=OFF -DSLINT_BUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$ROOT/$SLINT_MAC" >/dev/null &&
+        cmake --build "$src/build-$MAC_ARCH" && cmake --install "$src/build-$MAC_ARCH" >/dev/null ||
+        { rm -rf "$SLINT_MAC"; die "Slint build failed"; }
+}
 build_macos() {
     [ "$(uname -s)" = Darwin ] || skip "the macOS build runs on a Mac (scripts/build_macos.sh)"
-    [ "$(uname -m)" = arm64 ] || skip "no prebuilt Slint for macOS $(uname -m)"
-    export PATH="/opt/homebrew/bin:$PATH"
-    command -v cmake >/dev/null && command -v ninja >/dev/null || skip "no cmake/ninja (brew install cmake ninja)"
+    case "$MAC_ARCH" in arm64|x86_64) ;; *) skip "macOS $MAC_ARCH" ;; esac
+    SLINT_MAC="$DLCM/build-slint-darwin-$MAC_ARCH"
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    command -v cmake >/dev/null || skip "no cmake (brew install cmake, or https://cmake.org)"
+    if ! command -v ninja >/dev/null; then
+        PATH="$(python3 -m site --user-base 2>/dev/null)/bin:$PATH"
+        command -v ninja >/dev/null || { say "installing ninja (pip --user)"; python3 -m pip install -q --user ninja; } ||
+            skip "no ninja (brew install ninja, or python3 -m pip install --user ninja)"
+    fi
     local fw=/Library/Frameworks/SDL2.framework
-    [ -f "$fw/Resources/CMake/sdl2-config.cmake" ] || skip "no $fw (with its CMake files): the game's SDL2"
-    if [ ! -f "$SLINT_MAC/lib/cmake/Slint/SlintConfig.cmake" ]; then
+    [ -f "$fw/Resources/CMake/sdl2-config.cmake" ] || fw="$HOME/Library/Frameworks/SDL2.framework"
+    [ -f "$fw/Resources/CMake/sdl2-config.cmake" ] ||
+        skip "no SDL2.framework (with its CMake files) in /Library/Frameworks or ~/Library/Frameworks: the game's SDL2"
+    local prefix=""
+    if command -v brew >/dev/null && brew --prefix libarchive >/dev/null 2>&1; then
+        :   # (the project's CMake finds Homebrew's)
+    else
+        macos_deps; prefix="$MAC_DEPS"
+    fi
+    if [ ! -f "$SLINT_MAC/lib/cmake/Slint/SlintConfig.cmake" ] && [ "$MAC_ARCH" = x86_64 ]; then
+        macos_slint_from_source
+    elif [ ! -f "$SLINT_MAC/lib/cmake/Slint/SlintConfig.cmake" ]; then
         local url="https://github.com/slint-ui/slint/releases/download/v$SLINT_VERSION/Slint-cpp-$SLINT_VERSION-Darwin-arm64.tar.gz"
         say "fetching $url"
         mkdir -p "$SLINT_MAC" &&
@@ -201,10 +268,11 @@ build_macos() {
             { rm -rf "$SLINT_MAC"; die "cannot fetch Slint $SLINT_VERSION"; }
     fi
     build_sdl2_mixer_static "$ROOT/$MAC_BUILD-mixer" -DSDL2_DIR="$fw/Resources/CMake" \
-        -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+        -DCMAKE_OSX_ARCHITECTURES="$MAC_ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
     cmake -S "$DLCM" -B "$MAC_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
           -DSWOS_SLINT_ROOT="$ROOT/$SLINT_MAC" -DSDL2_DIR="$fw/Resources/CMake" \
-          -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+          ${prefix:+-DCMAKE_PREFIX_PATH="$prefix"} \
+          -DCMAKE_OSX_ARCHITECTURES="$MAC_ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
           -DSWOS_USER_DIR="$USER_DIR" -DSWOS_USER_DOT_DIR="$USER_DOT_DIR" -DSWOS_USER_DIR_OLD="$USER_DIR_OLD" \
           -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON \
           -DSDL2_mixer_DIR="$ROOT/$MAC_BUILD-mixer/lib/cmake/SDL2_mixer" >/dev/null ||
@@ -218,7 +286,7 @@ build_macos() {
     local todo="$app/Contents/MacOS/swos-dlc-manager" f d n
     while [ -n "$todo" ]; do
         set -- $todo; f="$1"; shift; todo="$*"
-        for d in $(otool -L "$f" | awk 'NR > 1 { print $1 }' | grep -E '^(/opt/homebrew|/usr/local)/'); do
+        for d in $(otool -L "$f" | awk 'NR > 1 { print $1 }' | grep -E "^(/opt/homebrew|/usr/local|$MAC_DEPS)/"); do
             n="$(basename "$d")"
             if [ ! -f "$fws/$n" ]; then
                 cp -L "$d" "$fws/$n" && chmod u+w "$fws/$n" &&
@@ -228,11 +296,26 @@ build_macos() {
             install_name_tool -change "$d" "@rpath/$n" "$f" 2>/dev/null || die "cannot repoint $d in $f"
         done
     done
+    # Our own libarchive (macos_deps) is named @rpath/...: copy it in too.
+    local exe="$app/Contents/MacOS/swos-dlc-manager" r
+    for d in $(otool -L "$exe" | awk 'NR > 1 { print $1 }' | grep '^@rpath/lib'); do
+        n="${d#@rpath/}"
+        [ -f "$fws/$n" ] || [ ! -f "$MAC_DEPS/lib/$n" ] || { cp -L "$MAC_DEPS/lib/$n" "$fws/$n" && chmod u+w "$fws/$n"; } ||
+            die "cannot bundle $n"
+    done
+    # The build Mac's own folders (Slint's lib, the SDL2.framework's parent, $MAC_DEPS) leave the rpath:
+    # on another Mac they are not there, and here they would hide a library missing from the bundle.
+    for r in $(otool -l "$exe" | awk '$1 == "path" { print $2 }' | grep '^/'); do
+        install_name_tool -delete_rpath "$r" "$exe" 2>/dev/null || die "cannot drop the rpath $r"
+    done
+    for d in $(otool -L "$exe" | awk 'NR > 1 { print $1 }' | grep '^@rpath/'); do
+        [ -e "$fws/${d#@rpath/}" ] || die "$app needs $d, which is not in Contents/Frameworks"
+    done
     # (a dylib in Frameworks finds its siblings through the executable's rpath, ../Frameworks)
     codesign --force --deep -s - "$app" >/dev/null 2>&1 || die "codesign failed"
     if find "$app" -type f \( -perm -u+x -o -name '*.dylib' \) -exec otool -L {} \; 2>/dev/null |
-           grep -E '^\s+(/opt/homebrew|/usr/local)/'; then
-        die "$app still needs Homebrew (above)"
+           grep -E "^\s+(/opt/homebrew|/usr/local|$MAC_DEPS)/"; then
+        die "$app still needs Homebrew or $MAC_DEPS (above)"
     fi
     say "OK: $app ($(lipo -archs "$app/Contents/MacOS/swos-dlc-manager"))"
 }
