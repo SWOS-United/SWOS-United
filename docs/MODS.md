@@ -327,7 +327,7 @@ OPTIONS -> WORLD (and the main menu's WORLD), or the classic career's SEASON STA
 The databases are in three groups (src/career_seasons.c, include/career_seasons.h):
 
 - **ORIGINAL** -- what SWOS itself shipped, as released, swos.eu's list: V0.9, V1.0, V1.1, 95/96,
-  95/96 ECE, 96/97, XBLA, MOON (the 1996 demo's). Folders of their own beside the game,
+  95/96 ECE, 96/97, XBLA, MOON (the demo of late 1994). Folders of their own beside the game,
   `originals/<slug>/` (scripts/make_originals_package.py, from the releases' data folders; include/
   mods.h MODS_ORIGINALS_DIR), each a team database laid over 96/97 when chosen -- but 96/97's own,
   `originals/orig-9697/`, which is the game's data: read before the setup's copy from the player's

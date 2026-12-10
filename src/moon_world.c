@@ -1,8 +1,8 @@
 /*
- * moon_world.c -- MOON: the 1996 demo's moon soccer as a world of its own (SWOS United).
+ * moon_world.c -- MOON: the moon soccer demo of late 1994 as a world of its own (SWOS United).
  *
- * Sensible World of Moon Soccer (Amiga Action's cover disk, 1996) was 96/97's game with three of
- * its countries made planets: England MOON, Italy MERCURY, Scotland VENUS, their clubs the demo's
+ * Sensible World of Moon Soccer (an Amiga demo of late 1994, a few weeks before SWOS) was the game
+ * with three of its countries made planets: England MOON, Italy MERCURY, Scotland VENUS, their clubs the demo's
  * (scrambled names), Europe the MILKY WAY, the world the UNIVERSE. Every other country and
  * continent stood in the lists as before, its name scrambled, and would not open.
  *

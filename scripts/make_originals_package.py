@@ -5,7 +5,7 @@
     python3 -I scripts/make_originals_package.py --fetch [--out FILE]
 
 OPTIONS -> WORLD's ORIGINAL is what SWOS itself shipped: V0.9, V1.0, V1.1, 95/96, 95/96 ECE, 96/97,
-XBLA and MOON (the 1996 demo's) -- swos.eu's list, the tactics editor's. This makes them, each from
+XBLA and MOON (the demo of late 1994's) -- swos.eu's list, the tactics editor's. This makes them, each from
 the release's data folder (DIR/<folder>: TEAM.NNN, the cups' TMDs, POOLPLYR.DAT, as on the disks):
 
     originals/orig-9697/           96/97's own: not a season but the game's data, read before the
@@ -63,7 +63,8 @@ kOriginals = [
      "Xbox Live Arcade, 2008: 96/97's teams under made-up names"),
     ("moon",    "orig-moon",    "6f1c2a50-94d1-4c3e-9a01-5305a000600e", "MOON",      "2001-00",
      "2001 AD MOON",  "1996_97 - SWOS MOON",      "1111111",
-     "the 1996 demo's moon soccer: England, Italy and Scotland, their names as the demo had them"),
+     "Sensible World of Moon Soccer, the Amiga demo of late 1994, a few weeks before SWOS: "
+     "England, Italy and Scotland, their names as the demo had them"),
 ]
 
 
@@ -98,7 +99,7 @@ ORIGINALS_URL = os.environ.get("SWOS_ORIGINALS_URL",
                                "http://www.sensiblesoccer.de/swos2020/dlc/swosutd/vanilla/SWOS-United-Originals.zip")
 REFERENCE = "9697"                  # 96/97: which teams of the others are 96/97's own
 
-# ---- MOON: the demo's names (Sensible World of Moon Soccer, Amiga Action's cover disk, 1996) ----
+# ---- MOON: the demo's names (Sensible World of Moon Soccer, the Amiga demo of late 1994) ----
 #
 # The demo kept 96/97's world and renamed three of its countries planets -- England MOON, Italy
 # MERCURY, Scotland VENUS --, Europe the MILKY WAY and the world the UNIVERSE; every other country
@@ -329,7 +330,7 @@ def main():
     ap.add_argument("--data", help="the releases' data folders (v0.9, v1.0, ... xbla, 9697); "
                                    "default: swos.eu's")
     ap.add_argument("--moon-demo", default=os.environ.get("SWOS_MOON_DEMO"),
-                    help="the Moon demo's disk (Amiga Action's cover disk, 1996): its .adf, or a zip "
+                    help="the Moon demo's disk (Amiga, late 1994): its .adf, or a zip "
                          "with it -- MOON's crater pitch and menu music (default $SWOS_MOON_DEMO; "
                          "without it MOON plays on the normal pitch to the normal music)")
     ap.add_argument("--teams", help="the game's 96/97 team JSON (default: made from the release 9697)")
