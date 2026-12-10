@@ -1,5 +1,5 @@
 /*
- * moon_world.h -- MOON, the moon soccer demo of late 1994 as a world (src/moon_world.c). SDL builds.
+ * moon_world.h -- MOON, Sensible World of Moon Soccer, the 1994 demo, as a world (src/moon_world.c). SDL builds.
  */
 #ifndef MOON_WORLD_H
 #define MOON_WORLD_H
