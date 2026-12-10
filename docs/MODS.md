@@ -320,6 +320,25 @@ SWOS 2020's dead Taiwan / San Marino / Spain cases, and its five substitutes for
 
 ---
 
+**How one is played (SWOS United, 2026-12-10).** A team database is never turned on as a mod: it
+is the *season* 96/97's world is played with, `[general] season` in SWOS.ini, chosen in a list --
+OPTIONS -> WORLD (and the main menu's WORLD), or the classic career's SEASON START (src/world_menu.c).
+The list has three groups (src/career_seasons.c, include/career_seasons.h):
+
+- **ORIGINAL** -- what SWOS itself shipped: 96/97's own (the game's data, the default) and each
+  `seasons/<slug>/` whose mod.json says `"season_group": "original"`;
+- **SEASONS** -- the other `seasons/<slug>/` folders (the community's), shipped with the game;
+- **DLC** -- a team database in the player's mods folder (the DLC Manager's), unless the game ships
+  the same one (its uuid, or its folder name).
+
+A season folder's mod.json names its `"season_label"` (the list's text: `V0.9`, `2008/09`), its
+`"season_sort"` (its place in its group) and, when the label has no years, `"season_title"`
+(`1994/95 V0.9`: PRESET COMPETITION's CLASSIC). `Mods_Init` loads the season from `seasons/`, else
+from the player's mods folder. A team database in `[mods] enabled` -- the DLC Manager put it there
+until 0.9B, which laid it over 96/97 at every start and did nothing in World 2026-27 -- is moved to
+`[general] season` once (the first, when none is chosen) and left out of `[mods] enabled` after
+(main.c `teamdb_dlc_to_season`); the MODS screen no longer lists team databases.
+
 ### 10.5 Pitch decals: a data mod's pictures on the game's own pitches (SWOS United, 2026-11-26)
 
 A DLC can carry no code, so what it adds to a pitch it says in its mod.json, and the static mod

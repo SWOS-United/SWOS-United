@@ -1,0 +1,377 @@
+/*
+ * world_menu.c -- OPTIONS -> WORLD (and the main menu's WORLD button) as a list, and SEASON START's
+ * choice in the same list (SWOS United, Redhair 2026-12-10). SDL builds.
+ *
+ * What 96/97's world is played with is a team database (src/career_seasons.c, include/career_seasons.h):
+ * ORIGINAL -- what SWOS itself shipped, 96/97's own the default --, SEASONS -- the community's,
+ * shipped with the game -- and DLC -- a team database the DLC Manager put in the player's mods
+ * folder. Until now the seasons were stepped through one at a time at SEASON START (about 40), and
+ * a DLC was turned on as a mod: laid over 96/97 at every start, and nothing at all in World 2026-27.
+ *
+ * The list: a group's name, then its databases, each group in its order; from OPTIONS also the
+ * other worlds (EUROPE 1984-85, WORLD 2026-27). The one chosen now is marked ("> ", green).
+ *   - OPTIONS: the choice is SWOS.ini's [general] world and season, played from the next start as
+ *     the WORLD row always was (leaving OPTIONS asks RESTART NOW / LATER: Options_RestartFor).
+ *   - SEASON START (the classic career): only the team databases; the choice is the career's, taken
+ *     at CHOOSE TEAM (CareerSeasons_StartOther).
+ * The WORLD row shows the choice: "ORIGINAL: 96/97", "SEASON: 2008/09", "DLC: ...", a world's name.
+ *
+ * The menu is JSON only (bin/data_json/menus/openswos/worldMenu.json, docs/MENUS.md section 10).
+ */
+#include "game_types.h"
+#include "world.h"
+
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+
+#include <stdio.h>
+#include <string.h>
+
+#include "career_seasons.h"
+#include "menu_load_json.h"
+#include "menu_symbols.h"
+#include "menu_system.h"
+#include "platform_sdl.h"
+#include "swos_settings.h"
+#include "world_fetch.h"
+
+extern PlatformInitOptions *g_arcadeOpts;
+extern const char *g_arcadeIniPath;
+extern uint16_t _worldOption;
+extern void SetExitMenuFlag(void);
+extern void Options_RestartFor(const char *key, const char *running, const char *now);
+
+#define WORLD_MENU_NAME "openswos/worldMenu"
+
+enum { kRows = 11, kMaxItems = 160 };
+enum {
+    Wm_header,
+    Wm_row0,                            /* row<i> = row0 + i */
+    Wm_note = Wm_row0 + kRows,
+    Wm_exit,
+    Wm_scrollUp,
+    Wm_scrollDown,
+};
+enum { kHeading, kSeason, kWorld };     /* an item: a group's name, a team database, a world */
+
+typedef struct {
+    int32_t kind;
+    int32_t index;                      /* kSeason: CareerSeasons_*'s; kWorld: the WorldId */
+    char    text[40];
+} Item;
+
+static Item    s_items[kMaxItems];
+static int32_t s_n, s_top, s_current;   /* s_current: the item chosen now (-1 none) */
+static int32_t s_seasonMode;            /* SEASON START's list (no worlds; the career's choice) */
+static int32_t s_seasonPick;            /* SEASON START: what it showed, and what was chosen */
+static char    s_rows[kRows][44], s_header[32], s_note[64];
+
+static MenuEntry *entry_at(int32_t ordinal) { return CalcMenuEntryAddress((uint16_t)ordinal); }
+
+static const char *world_name(int32_t w)
+{
+    return w == WORLD_2627 ? "WORLD 2026-27" : w == WORLD_8485 ? "EUROPE 1984-85" : "WORLD 96/97";
+}
+
+static const char *group_name(int32_t g)
+{
+    return g == CAREER_SEASON_ORIGINAL ? "ORIGINAL" : g == CAREER_SEASON_SEASON ? "SEASON" : "DLC";
+}
+
+/* ---- the WORLD row's text ------------------------------------------------------------------- */
+
+static char s_field[48];
+
+/* What SWOS.ini says is played (from the next start): "ORIGINAL: 96/97", "SEASON: 2008/09",
+ * "DLC: WORLD CUP 1998", "WORLD 2026-27", "EUROPE 1984-85". */
+const char *WorldMenu_FieldText(void)
+{
+    const char *tag = g_arcadeOpts && g_arcadeOpts->world[0] ? g_arcadeOpts->world : "9697";
+    const int32_t w = World_FromTag(tag);
+    if (w > 0) {
+        snprintf(s_field, sizeof s_field, "%s", world_name(w));
+        return s_field;
+    }
+    const int32_t i = CareerSeasons_IndexOf(g_arcadeOpts ? g_arcadeOpts->season : "");
+    snprintf(s_field, sizeof s_field, "%s: %s", group_name(CareerSeasons_Group(i)), CareerSeasons_Label(i));
+    return s_field;
+}
+
+/* ---- the list --------------------------------------------------------------------------------- */
+
+static void add(int32_t kind, int32_t index, const char *text)
+{
+    if (s_n >= kMaxItems)
+        return;
+    s_items[s_n].kind = kind;
+    s_items[s_n].index = index;
+    snprintf(s_items[s_n].text, sizeof s_items[s_n].text, "%s", text);
+    s_n++;
+}
+
+static void build(void)
+{
+    int32_t order[160], n = 0;
+    s_n = 0;
+    CareerSeasons_Rescan();             /* (a DLC installed since: in the list) */
+    for (int32_t i = 0; i < CareerSeasons_Count() && n < 160; i++)
+        order[n++] = i;
+    for (int32_t a = 1; a < n; a++)     /* (by group, then each one's order: 96/97's own among the originals) */
+        for (int32_t b = a; b > 0; b--) {
+            const int32_t x = order[b - 1], y = order[b];
+            const int32_t gx = CareerSeasons_Group(x), gy = CareerSeasons_Group(y);
+            if (gx < gy || (gx == gy && strcmp(CareerSeasons_Sort(x), CareerSeasons_Sort(y)) <= 0))
+                break;
+            order[b - 1] = y;
+            order[b] = x;
+        }
+    static const char *const kHeadings[CAREER_SEASON_GROUPS] = { "ORIGINAL", "SEASONS", "DLC" };
+    for (int32_t g = 0; g < CAREER_SEASON_GROUPS; g++) {
+        int32_t any = 0;
+        for (int32_t k = 0; k < n; k++)
+            if (CareerSeasons_Group(order[k]) == g) {
+                if (!any++)
+                    add(kHeading, g, kHeadings[g]);
+                add(kSeason, order[k], CareerSeasons_Label(order[k]));
+            }
+    }
+    if (!s_seasonMode) {
+#ifndef SWOS_WASM_BUILD
+        add(kHeading, -1, "WORLDS");
+        if (WorldFetch_State(WORLD_8485) != WORLD_FETCH_MISSING)
+            add(kWorld, WORLD_8485, world_name(WORLD_8485));
+        add(kWorld, WORLD_2627, world_name(WORLD_2627));   /* (not there: offered as a download) */
+#endif
+    }
+    /* the one chosen now */
+    s_current = -1;
+    const char *tag = g_arcadeOpts && g_arcadeOpts->world[0] ? g_arcadeOpts->world : "9697";
+    const int32_t w = s_seasonMode ? WORLD_9697 : World_FromTag(tag);
+    const int32_t pick = s_seasonMode ? s_seasonPick : CareerSeasons_IndexOf(g_arcadeOpts ? g_arcadeOpts->season : "");
+    for (int32_t k = 0; k < s_n; k++)
+        if ((w > 0 && s_items[k].kind == kWorld && s_items[k].index == w) ||
+            (w <= 0 && s_items[k].kind == kSeason && s_items[k].index == pick))
+            s_current = k;
+}
+
+static void note(const char *text) { snprintf(s_note, sizeof s_note, "%s", text); }
+
+static void nav(int32_t ordinal, int32_t up, int32_t down)
+{
+    MenuEntry *e = entry_at(ordinal);
+    e->upEntry = (int8_t)up;
+    e->downEntry = (int8_t)down;
+    e->directionUp = e->directionDown = -1;
+}
+
+static void nav_lr(int32_t ordinal, int32_t left, int32_t right)
+{
+    MenuEntry *e = entry_at(ordinal);
+    e->leftEntry = (int8_t)left;
+    e->rightEntry = (int8_t)right;
+    e->directionLeft = e->directionRight = -1;
+}
+
+/* A row that can be chosen: shown and not a group's name. */
+static int32_t choosable(int32_t row)
+{
+    const int32_t k = s_top + row;
+    return row >= 0 && row < kRows && k < s_n && s_items[k].kind != kHeading;
+}
+
+/* The page's rows, their colours and the cursor's steps (over the groups' names). */
+static void layout(void)
+{
+    const int32_t scroll = s_n > kRows;
+    int32_t first = -1, last = -1;
+    entry_at(Wm_header)->fg = (uintptr_t)s_header;
+    for (int32_t r = 0; r < kRows; r++) {
+        MenuEntry *row = entry_at(Wm_row0 + r);
+        const int32_t k = s_top + r;
+        row->isInvisible = k >= s_n;
+        if (k >= s_n)
+            continue;
+        const Item *it = &s_items[k];
+        if (it->kind == kHeading)
+            snprintf(s_rows[r], sizeof s_rows[r], "%s", it->text);
+        else
+            snprintf(s_rows[r], sizeof s_rows[r], "%s%s", k == s_current ? "> " : "  ", it->text);
+        row->fg = (uintptr_t)s_rows[r];
+        /* (frame 0; the groups' names blue as OPTIONS' values, the one chosen green, the rest grey) */
+        row->bgColor = (uint16_t)(it->kind == kHeading ? 13 : k == s_current ? 14 : 7);
+        if (it->kind != kHeading) {
+            if (first < 0)
+                first = r;
+            last = r;
+        }
+    }
+    for (int32_t r = 0; r < kRows; r++) {
+        if (!choosable(r)) {
+            nav(Wm_row0 + r, -1, -1);
+            continue;
+        }
+        int32_t up = r - 1, down = r + 1;
+        while (up >= 0 && !choosable(up))
+            up--;
+        while (down < kRows && !choosable(down))
+            down++;
+        nav(Wm_row0 + r, up >= 0 ? Wm_row0 + up : (scroll ? Wm_scrollUp : -1),
+            down < kRows ? Wm_row0 + down : Wm_exit);
+        nav_lr(Wm_row0 + r, -1, scroll ? (r < kRows / 2 ? Wm_scrollUp : Wm_scrollDown) : -1);
+    }
+    entry_at(Wm_scrollUp)->isInvisible = entry_at(Wm_scrollDown)->isInvisible = !scroll;
+    if (scroll) {
+        nav(Wm_scrollUp, -1, Wm_scrollDown);
+        nav_lr(Wm_scrollUp, first >= 0 ? Wm_row0 + first : -1, -1);
+        nav(Wm_scrollDown, Wm_scrollUp, Wm_exit);
+        nav_lr(Wm_scrollDown, last >= 0 ? Wm_row0 + last : -1, -1);
+    }
+    nav(Wm_exit, last >= 0 ? Wm_row0 + last : (scroll ? Wm_scrollDown : -1), -1);
+    entry_at(Wm_note)->fg = (uintptr_t)s_note;
+}
+
+static void worldMenu_OnInit(void)
+{
+    build();
+    snprintf(s_header, sizeof s_header, "%s", s_seasonMode ? "SEASON START" : "WORLD");
+    /* the one chosen now in view, its group's name above it when it fits */
+    s_top = s_current > 0 ? s_current - 1 : 0;
+    if (s_top > s_n - kRows)
+        s_top = s_n - kRows;
+    if (s_top < 0)
+        s_top = 0;
+    note(s_seasonMode ? "THE CAREER STARTS IN IT" : "FIRE CHOOSES; THE ARROWS SCROLL");
+    layout();
+    /* the cursor on the one chosen now */
+    if (s_current >= s_top && s_current < s_top + kRows)
+        SetCurrentEntry((uint16_t)(Wm_row0 + s_current - s_top));
+}
+
+static void worldMenu_OnDraw(void) { layout(); }
+
+/* SWOS.ini's world and season as a key ("9697/td-2008-09-...", "2627/") -- what a start plays. */
+static void key_of(char *out, size_t cap, const char *tag, const char *season)
+{
+    snprintf(out, cap, "%s/%s", tag, strcmp(tag, "9697") == 0 && season ? season : "");
+}
+
+static void choose(int32_t r)
+{
+    const int32_t k = s_top + r;
+    if (!choosable(r) || !g_arcadeOpts)
+        return;
+    const Item *it = &s_items[k];
+    if (s_seasonMode) {                 /* (SEASON START: the career's, taken at CHOOSE TEAM) */
+        s_seasonPick = it->index;
+        SetExitMenuFlag();
+        return;
+    }
+    char running[64], now[64];
+    key_of(running, sizeof running, World_Tag(), CareerSeasons_RunningSlug());
+    if (it->kind == kWorld) {
+        if (!WorldFetch_Ready(it->index)) {     /* (said, or declined: the list stays) */
+            DrawMenu();
+            return;
+        }
+        snprintf(g_arcadeOpts->world, sizeof g_arcadeOpts->world, "%s", World_TagOf((WorldId)it->index));
+        _worldOption = (uint16_t)it->index;
+    } else {
+        snprintf(g_arcadeOpts->world, sizeof g_arcadeOpts->world, "%s", "9697");
+        snprintf(g_arcadeOpts->season, sizeof g_arcadeOpts->season, "%s", CareerSeasons_Slug(it->index));
+        _worldOption = WORLD_9697;
+    }
+    if (g_arcadeIniPath)
+        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
+    key_of(now, sizeof now, g_arcadeOpts->world, g_arcadeOpts->season);
+    Options_RestartFor("world", running, now);
+    fprintf(stderr, "[world] %s chosen (world %s, season %s)%s\n", it->text, g_arcadeOpts->world,
+            g_arcadeOpts->season[0] ? g_arcadeOpts->season : "-",
+            strcmp(running, now) ? ": from the next start" : ": as it runs");
+    SetExitMenuFlag();
+}
+
+static void scroll(int32_t by)
+{
+    const int32_t last = s_n - kRows, top = s_top + by * (kRows - 1);   /* (a page, one row kept) */
+    s_top = top < 0 ? 0 : top > last ? (last > 0 ? last : 0) : top;
+    layout();
+    {   /* the cursor on a row that is now a group's name: on the nearest one that can be chosen */
+        extern uint8_t _currentMenu[];
+        const MenuEntry *cur = ((Menu *)_currentMenu)->selectedEntry;
+        const int32_t r = cur ? (int32_t)cur->ordinal - Wm_row0 : -1;
+        if (r >= 0 && r < kRows && !choosable(r))
+            for (int32_t d = 1; d < kRows; d++) {
+                const int32_t a = by < 0 ? r + d : r - d, b = by < 0 ? r - d : r + d;
+                if (choosable(a)) { SetCurrentEntry((uint16_t)(Wm_row0 + a)); break; }
+                if (choosable(b)) { SetCurrentEntry((uint16_t)(Wm_row0 + b)); break; }
+            }
+    }
+}
+
+static void worldMenu_row0_OnSelect(void) { choose(0); }
+static void worldMenu_row1_OnSelect(void) { choose(1); }
+static void worldMenu_row2_OnSelect(void) { choose(2); }
+static void worldMenu_row3_OnSelect(void) { choose(3); }
+static void worldMenu_row4_OnSelect(void) { choose(4); }
+static void worldMenu_row5_OnSelect(void) { choose(5); }
+static void worldMenu_row6_OnSelect(void) { choose(6); }
+static void worldMenu_row7_OnSelect(void) { choose(7); }
+static void worldMenu_row8_OnSelect(void) { choose(8); }
+static void worldMenu_row9_OnSelect(void) { choose(9); }
+static void worldMenu_row10_OnSelect(void) { choose(10); }
+static void worldMenu_scrollUp_OnSelect(void) { scroll(-1); }
+static void worldMenu_scrollDown_OnSelect(void) { scroll(1); }
+static void worldMenu_exit_OnSelect(void) { SetExitMenuFlag(); }
+
+#define HANDLER(fn) { #fn, (void *)fn, SYM_FUNC }
+static const MenuSymbol k_handlers[] = {
+    HANDLER(worldMenu_OnInit),
+    HANDLER(worldMenu_OnDraw),
+    HANDLER(worldMenu_row0_OnSelect),
+    HANDLER(worldMenu_row1_OnSelect),
+    HANDLER(worldMenu_row2_OnSelect),
+    HANDLER(worldMenu_row3_OnSelect),
+    HANDLER(worldMenu_row4_OnSelect),
+    HANDLER(worldMenu_row5_OnSelect),
+    HANDLER(worldMenu_row6_OnSelect),
+    HANDLER(worldMenu_row7_OnSelect),
+    HANDLER(worldMenu_row8_OnSelect),
+    HANDLER(worldMenu_row9_OnSelect),
+    HANDLER(worldMenu_row10_OnSelect),
+    HANDLER(worldMenu_scrollUp_OnSelect),
+    HANDLER(worldMenu_scrollDown_OnSelect),
+    HANDLER(worldMenu_exit_OnSelect),
+};
+#undef HANDLER
+
+static void show(void)
+{
+    static int32_t registered;
+    if (!registered++)
+        MenuJson_RegisterSymbols(k_handlers, (int)(sizeof k_handlers / sizeof k_handlers[0]));
+    uint8_t *menu = MenuJson_Load(WORLD_MENU_NAME);
+    if (!menu) {
+        fprintf(stderr, "[world-menu] cannot show %s\n", WORLD_MENU_NAME);
+        return;
+    }
+    ShowMenu(menu);
+}
+
+/* OPTIONS -> WORLD, the main menu's WORLD: the list; SWOS.ini's world and season chosen in it. */
+void WorldMenu_Show(void)
+{
+    s_seasonMode = 0;
+    show();
+}
+
+/* SEASON START: the list of team databases, `pick` (an index of CareerSeasons_*) marked; the one
+ * chosen, or `pick` when none was. */
+int32_t WorldMenu_ChooseSeason(int32_t pick)
+{
+    s_seasonMode = 1;
+    s_seasonPick = pick;
+    show();
+    s_seasonMode = 0;
+    return s_seasonPick;
+}
+
+#endif /* SWOS_SDL_BUILD && SWOS_WORLDS */

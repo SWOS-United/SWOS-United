@@ -44,6 +44,7 @@ char _seasonStartText[24] = "1996/97";
 #include "assets_check.h"
 #include "swos_io.h"
 #include "project_identity.h"
+#include "career_seasons.h"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -52,9 +53,18 @@ extern void CareerMenu(void);
 extern PlatformInitOptions *g_arcadeOpts;
 extern const char *g_arcadeIniPath;
 
-enum { kMaxSeasons = 64, kSeasonEntries = 14 };   /* (SEASON START: entries 14 label, 15 toggle, 16 INFO) */
+enum { kMaxSeasons = 96, kSeasonEntries = 14 };   /* (SEASON START: entries 14 label, 15 toggle, 16 INFO) */
 
-typedef struct { char slug[MODS_ID_MAX], label[24], sort[16]; } Season;
+/* A team database to play 96/97's world with, in three groups (OPTIONS -> WORLD's list,
+ * src/world_menu.c): ORIGINAL -- what SWOS itself shipped, 96/97's own (index 0, the game's data) and
+ * the seasons/ folders whose mod.json says "season_group": "original" --, SEASON -- the other
+ * seasons/ folders, the community's -- and DLC -- a team database the DLC Manager put in the
+ * player's mods folder ("slot": "teamdb"), unless the game ships the same one (its uuid). */
+typedef struct {
+    char slug[MODS_ID_MAX], label[24], sort[16], title[24], uuid[40];
+    char dir[1100];                     /* its folder ("" for 96/97's own) */
+    int32_t group;                      /* CAREER_SEASON_ORIGINAL / _SEASON / _DLC */
+} Season;
 #define ORIGINAL_README MODS_SEASONS_DIR "/ORIGINAL-9697.TXT"     /* (96/97's own: make_seasons_package.py) */
 static Season  s_seasons[kMaxSeasons];
 static int32_t s_count = -1;            /* (-1: not scanned yet) */
@@ -84,46 +94,139 @@ static char *slurp(const char *path, int *len)
 static int by_sort(const void *a, const void *b)
 {
     const Season *x = (const Season *)a, *y = (const Season *)b;
+    if (x->group != y->group)
+        return x->group - y->group;
     const int c = strcmp(x->sort, y->sort);
     return c ? c : strcmp(x->label, y->label);
 }
 
-/* The seasons: 96/97's own first, then every folder of seasons/ with a "season_label". */
+static void upper_copy(char *dst, size_t cap, const char *src)
+{
+    size_t i;
+    for (i = 0; src[i] && i + 1 < cap; i++)
+        dst[i] = (char)(src[i] >= 'a' && src[i] <= 'z' ? src[i] - 32 : src[i]);
+    dst[i] = 0;
+}
+
+/* The folder `dir`'s mod.json as the next season of `group` (DLC: any team database, labelled by
+ * its "season_label", else its title). 1 when taken. */
+static int32_t add_from(const char *slug, const char *dir, int32_t group)
+{
+    char path[1200], text[128] = "";
+    int len = 0;
+    if (s_count >= kMaxSeasons)
+        return 0;
+    snprintf(path, sizeof path, "%s/mod.json", dir);
+    char *json = slurp(path, &len);
+    if (!json)
+        return 0;
+    Season *s = &s_seasons[s_count];
+    memset(s, 0, sizeof *s);
+    if (group == CAREER_SEASON_DLC) {
+        char slot[16] = "";
+        mjson_get_string(json, len, "$.slot", slot, (int)sizeof slot);
+        if (strcmp(slot, "teamdb") != 0) {
+            free(json);
+            return 0;
+        }
+        if (mjson_get_string(json, len, "$.season_label", text, (int)sizeof text) <= 0 &&
+            mjson_get_string(json, len, "$.title", text, (int)sizeof text) <= 0 &&
+            mjson_get_string(json, len, "$.name", text, (int)sizeof text) <= 0)
+            snprintf(text, sizeof text, "%s", slug);
+        for (char *c = text; *c; c++)   /* (SWOS 2020's names: 2019_20 for 2019/20) */
+            if (*c == '_')
+                *c = c > text && c[-1] >= '0' && c[-1] <= '9' && c[1] >= '0' && c[1] <= '9' ? '/' : ' ';
+    } else if (mjson_get_string(json, len, "$.season_label", text, (int)sizeof text) <= 0) {
+        free(json);
+        return 0;                       /* (a folder that is no season) */
+    } else {
+        char g[16] = "";
+        mjson_get_string(json, len, "$.season_group", g, (int)sizeof g);
+        group = strcmp(g, "original") == 0 ? CAREER_SEASON_ORIGINAL : CAREER_SEASON_SEASON;
+    }
+    upper_copy(s->label, sizeof s->label, text);
+    if (mjson_get_string(json, len, "$.season_sort", s->sort, (int)sizeof s->sort) <= 0)
+        snprintf(s->sort, sizeof s->sort, "%s", s->label);
+    /* (PRESET COMPETITION's CLASSIC shows a season by its years: an original's own title says
+     *  them, "1994/95 V0.9" for V0.9) */
+    if (mjson_get_string(json, len, "$.season_title", text, (int)sizeof text) > 0)
+        upper_copy(s->title, sizeof s->title, text);
+    else
+        snprintf(s->title, sizeof s->title, "%s", s->label);
+    if (mjson_get_string(json, len, "$.uuid", s->uuid, (int)sizeof s->uuid) <= 0)
+        s->uuid[0] = 0;
+    free(json);
+    snprintf(s->slug, sizeof s->slug, "%s", slug);
+    snprintf(s->dir, sizeof s->dir, "%s", dir);
+    s->group = group;
+    s_count++;
+    return 1;
+}
+
+/* A DLC that is one of the game's own seasons (the same uuid, or the same folder name). */
+static int32_t shipped(const char *slug, const char *uuid)
+{
+    for (int32_t i = 1; i < s_count; i++)
+        if (s_seasons[i].group != CAREER_SEASON_DLC &&
+            (strcmp(s_seasons[i].slug, slug) == 0 || (uuid[0] && strcmp(s_seasons[i].uuid, uuid) == 0)))
+            return 1;
+    return 0;
+}
+
+/* The seasons: 96/97's own first, then every folder of seasons/ with a "season_label", then the
+ * team database DLC -- each group in its own order. */
 static void scan(void)
 {
     if (s_count >= 0)
         return;
     memset(s_seasons, 0, sizeof s_seasons);
-    snprintf(s_seasons[0].label, sizeof s_seasons[0].label, "1996/97");
+    snprintf(s_seasons[0].label, sizeof s_seasons[0].label, "96/97");
+    snprintf(s_seasons[0].title, sizeof s_seasons[0].title, "1996/97");
     snprintf(s_seasons[0].sort, sizeof s_seasons[0].sort, "1996-00");
+    s_seasons[0].group = CAREER_SEASON_ORIGINAL;
     s_count = 1;
+    int32_t dlc = 0;
     DIR *d = opendir(MODS_SEASONS_DIR);
     if (d) {
         struct dirent *e;
-        while ((e = readdir(d)) != NULL && s_count < kMaxSeasons) {
-            char path[1200];
-            int len = 0;
+        while ((e = readdir(d)) != NULL) {
+            char dir[1100];
             if (e->d_name[0] == '.' || strlen(e->d_name) >= MODS_ID_MAX)
                 continue;
-            snprintf(path, sizeof path, "%s/%.31s/mod.json", MODS_SEASONS_DIR, e->d_name);
-            char *json = slurp(path, &len);
-            if (!json)
+            snprintf(dir, sizeof dir, "%s/%s", MODS_SEASONS_DIR, e->d_name);
+            add_from(e->d_name, dir, CAREER_SEASON_SEASON);
+        }
+        closedir(d);
+    }
+    const int32_t shippedCount = s_count;
+    if (Mods_Root()[0] && (d = opendir(Mods_Root())) != NULL) {
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL) {
+            char dir[1100];
+            if (e->d_name[0] == '.' || strlen(e->d_name) >= MODS_ID_MAX)
                 continue;
-            Season *s = &s_seasons[s_count];
-            if (mjson_get_string(json, len, "$.season_label", s->label, (int)sizeof s->label) > 0) {
-                snprintf(s->slug, sizeof s->slug, "%.31s", e->d_name);
-                if (mjson_get_string(json, len, "$.season_sort", s->sort, (int)sizeof s->sort) <= 0) {
-                    memcpy(s->sort, s->label, sizeof s->sort - 1);
-                    s->sort[sizeof s->sort - 1] = 0;
-                }
-                s_count++;
-            }
-            free(json);
+            snprintf(dir, sizeof dir, "%s/%s", Mods_Root(), e->d_name);
+            if (!add_from(e->d_name, dir, CAREER_SEASON_DLC))
+                continue;
+            if (shipped(e->d_name, s_seasons[s_count - 1].uuid)) {
+                fprintf(stderr, "[seasons] DLC %s: the game's own season already (left out of the list)\n",
+                        e->d_name);
+                s_count--;
+            } else
+                dlc++;
         }
         closedir(d);
     }
     qsort(s_seasons + 1, (size_t)(s_count - 1), sizeof s_seasons[0], by_sort);
-    fprintf(stderr, "[seasons] %d in %s/ (and 96/97's own)\n", (int)s_count - 1, MODS_SEASONS_DIR);
+    fprintf(stderr, "[seasons] %d in %s/ (and 96/97's own), %d team database DLC in %s\n",
+            (int)shippedCount - 1, MODS_SEASONS_DIR, (int)dlc, Mods_Root());
+}
+
+/* The list read again (a DLC installed while the game runs: OPTIONS -> WORLD opened anew). */
+void CareerSeasons_Rescan(void)
+{
+    s_count = -1;
+    scan();
 }
 
 /* The season this run plays: the season mod that is on, else 96/97's own (index 0). */
@@ -185,13 +288,17 @@ void SeasonStart_SetField(void)
     CalcMenuEntryAddress(10)->upEntry = (int8_t)(shown ? kSeasonEntries + 1 : 13);
 }
 
-/* Fire: the next season (as CAREER YEARS), round to 96/97's own after the last. */
+/* Fire: the list of team databases -- ORIGINAL, SEASONS, DLC (src/world_menu.c) --, this one
+ * marked; the one chosen is the career's (CHOOSE TEAM). Until 0.9B a press was the next season,
+ * one at a time through about 40. */
 void SeasonStartToggle(MenuEntry *entry)
 {
+    extern int32_t WorldMenu_ChooseSeason(int32_t pick);
+    (void)entry;
     scan();
-    s_pick = (s_pick + 1) % s_count;
+    s_pick = WorldMenu_ChooseSeason(s_pick);
+    scan();                             /* (the list read the folders again) */
     SeasonStart_SetField();
-    CallDrawMenuItem(entry);
 }
 
 /* INFO: the chosen season's readme.txt (its authors' notes), else what its mod.json says. */
@@ -207,12 +314,12 @@ void SeasonInfo(void)
     if (s_pick == 0)
         snprintf(path, sizeof path, "%s", ORIGINAL_README);
     else
-        snprintf(path, sizeof path, "%s/%s/readme.txt", MODS_SEASONS_DIR, s->slug);
+        snprintf(path, sizeof path, "%s/readme.txt", s->dir);
     char *text = slurp(path, &len);
     if (!text && s_pick > 0) {          /* (no readme: the database's name, authors and version) */
         char manifest[1200], name[128] = "", author[128] = "", version[32] = "", about[512] = "";
         int mlen = 0;
-        snprintf(manifest, sizeof manifest, "%s/%s/mod.json", MODS_SEASONS_DIR, s->slug);
+        snprintf(manifest, sizeof manifest, "%s/mod.json", s->dir);
         char *json = slurp(manifest, &mlen);
         if (json) {
             mjson_get_string(json, mlen, "$.title", name, (int)sizeof name);
@@ -279,6 +386,9 @@ int32_t     CareerSeasons_Count(void)        { scan(); return s_count; }
 const char *CareerSeasons_Label(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].label : ""; }
 const char *CareerSeasons_Slug(int32_t i)    { scan(); return i > 0 && i < s_count ? s_seasons[i].slug : ""; }
 const char *CareerSeasons_Sort(int32_t i)    { scan(); return i >= 0 && i < s_count ? s_seasons[i].sort : ""; }
+const char *CareerSeasons_Title(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].title : ""; }
+int32_t     CareerSeasons_Group(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].group : -1; }
+int32_t     CareerSeasons_IndexOf(const char *slug) { return slug && slug[0] ? index_of(slug) : 0; }
 int32_t     CareerSeasons_Running(void)      { return World_Current() == WORLD_9697 ? running() : 0; }
 
 /* The season a career save is made in (save_format_json.c "season"): its label, "" for 96/97's own

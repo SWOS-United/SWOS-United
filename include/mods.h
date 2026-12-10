@@ -48,9 +48,14 @@ int32_t Mods_LegacyScoreboard(void);
  * after the settings and before any data is read. The Amiga's list (both kinds) comes from
  * data/MODS, which src/resload.c reads at its first file read; `disabled` is unused there. */
 void        Mods_Init(const char *enabled, const char *disabled);
-/* Before Mods_Init: the season to play (a folder in MODS_SEASONS_DIR), or "" for none -- main.c,
- * from [general] season while 96/97 is the world played. SDL. */
+/* Before Mods_Init: the season to play (a folder in MODS_SEASONS_DIR, else a team database DLC in
+ * the player's mods folder), or "" for none -- main.c, from [general] season while 96/97 is the
+ * world played. SDL. */
 void        Mods_SetSeason(const char *slug);
+/* (SDL) A team database DLC ("slot": "teamdb") in the player's mods folder: 1. Such a mod is never
+ * turned on from [mods] enabled -- it is chosen as a season, under OPTIONS -> WORLD
+ * (src/world_menu.c) or SEASON START. */
+int32_t     Mods_IsTeamDbDlc(const char *slug);
 /* Online play: the mods with "online": false and the season left out by the next Mods_Init
  * (MULTIPLAYER: src/world_switch.c WorldSwitch_OnlineBegin). SDL. */
 void        Mods_SetOnlinePlay(int32_t on);

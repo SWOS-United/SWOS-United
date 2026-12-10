@@ -187,6 +187,14 @@ static void modsMenu_OnInit(void)
 {
     int32_t i;
     s_count = Mods_Scan(s_mods, kMaxMods);
+    {   /* (a team database is chosen under OPTIONS -> WORLD -- src/world_menu.c --, never turned on
+         *  here: until 0.9B it stood here ON and did nothing outside 96/97) */
+        int32_t kept = 0;
+        for (int32_t i = 0; i < s_count; i++)
+            if (strcmp(s_mods[i].slot, "teamdb") != 0)
+                s_mods[kept++] = s_mods[i];
+        s_count = kept;
+    }
     one_a_slot();
     const int32_t rows = s_count < kRows ? s_count : kRows, scroll = s_count > kRows;
     if (s_top > s_count - rows)         /* (back from a mod's page: the same place) */

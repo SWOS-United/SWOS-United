@@ -249,6 +249,13 @@ int32_t WorldSwitch_To(const char *world, const char *season)
     const int32_t w = World_FromTag(world && world[0] ? world : "9697");
     if (w < 0 || !g_arcadeOpts)
         return -1;
+    /* (copied first: CLASSIC CAREER passes SWOS.ini's own season, and a copy of it into itself
+     *  below -- snprintf over its own source -- left it empty on Linux: the season chosen lost) */
+    char seasonCopy[sizeof g_arcadeOpts->season];
+    if (season) {
+        snprintf(seasonCopy, sizeof seasonCopy, "%s", season);
+        season = seasonCopy;
+    }
     const char *s = w == (int32_t)WORLD_9697 && season ? season : "";
     const int32_t same = w == (int32_t)World_Current() && strcmp(s, CareerSeasons_RunningSlug()) == 0;
     snprintf(g_arcadeOpts->world, sizeof g_arcadeOpts->world, "%s", World_TagOf((WorldId)w));

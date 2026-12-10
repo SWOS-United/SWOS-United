@@ -305,6 +305,18 @@ static char s_dirs[MODS_MAX][1100];
 const char *Mods_Dir(int32_t i) { return i >= 0 && i < s_count ? s_dirs[i] : ""; }
 const char *Mods_Root(void) { return s_root; }
 
+/* The player's mods folder: SWOS_MODS, else the user folder's mods/, else mods/ (Mods_Init). */
+static void set_root(void)
+{
+    const char *env = getenv("SWOS_MODS");
+    if (env && env[0])
+        snprintf(s_root, sizeof s_root, "%s", env);
+    else if (swos_user_dir()[0])
+        snprintf(s_root, sizeof s_root, "%s/mods", swos_user_dir());
+    else
+        snprintf(s_root, sizeof s_root, "mods");
+}
+
 /* The player's folder is the canonical mods' own: the user folder is the game's (the original
  * Xbox: "."), so "./mods" is "mods". A mod there is one mod, canonical -- read once, not a second
  * time as a DLC whose uuid is then "a canonical mod's" (its own) and left out. */
@@ -721,16 +733,30 @@ static int canon_has(const char *id)
 
 void Mods_SetSeason(const char *slug) { snprintf(s_season, sizeof s_season, "%s", slug ? slug : ""); }
 
+/* A team database DLC: a folder of the player's mods folder whose mod.json says "slot": "teamdb". */
+int32_t Mods_IsTeamDbDlc(const char *slug)
+{
+    char path[1200], slot[16] = "";
+    int len = 0;
+    if (!slug || !slug[0] || strchr(slug, '/') || strchr(slug, '\\') || slug[0] == '.')
+        return 0;
+    if (!s_root[0])
+        set_root();
+    if (root_is_canonical())
+        return 0;
+    snprintf(path, sizeof path, "%s/%s/mod.json", s_root, slug);
+    char *json = slurp(path, &len);
+    if (!json)
+        return 0;
+    mjson_get_string(json, len, "$.slot", slot, (int)sizeof slot);
+    free(json);
+    return strcmp(slot, "teamdb") == 0;
+}
+
 void Mods_Init(const char *enabled, const char *disabled)
 {
-    const char *env = getenv("SWOS_MODS");
     s_count = s_canonCount = 0;
-    if (env && env[0])
-        snprintf(s_root, sizeof s_root, "%s", env);
-    else if (swos_user_dir()[0])
-        snprintf(s_root, sizeof s_root, "%s/mods", swos_user_dir());
-    else
-        snprintf(s_root, sizeof s_root, "mods");
+    set_root();
 
     remove_retired();
 
@@ -780,9 +806,12 @@ void Mods_Init(const char *enabled, const char *disabled)
         snprintf(dir, sizeof dir, "%s/%s", MODS_SEASONS_DIR, s_season);
         if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode))
             load_one(s_season, dir, 0);
-        else
-            fprintf(stderr, "[mods] season %s: left out -- no folder %s (the seasons come with the game)\n",
-                    s_season, dir);
+        else if (Mods_IsTeamDbDlc(s_season)) {      /* (a team database DLC, chosen as the season) */
+            snprintf(dir, sizeof dir, "%s/%s", s_root, s_season);
+            load_one(s_season, dir, 0);
+        } else
+            fprintf(stderr, "[mods] season %s: left out -- no folder %s (the seasons come with the game) "
+                    "nor a team database in %s\n", s_season, dir, s_root);
     }
     {   /* The scoreboard mod is the display2020 mod's since 2026-12-04: a SWOS.ini from before that
          * names it in [mods] says what was on (Mods_LegacyScoreboard). On before -- the old mod
@@ -809,6 +838,10 @@ void Mods_Init(const char *enabled, const char *disabled)
             continue;                       /* (above) */
         if (known(id))
             continue;
+        if (Mods_IsTeamDbDlc(id)) {         /* (main.c moved it to [general] season once) */
+            fprintf(stderr, "[mods] %s: left out -- a team database is chosen under WORLD, not turned on\n", id);
+            continue;
+        }
         if (slug_hidden(id)) {
             fprintf(stderr, "[mods] %s: left out -- not in this game (PROJECT_HIDDEN_MODS)\n", id);
             continue;

@@ -510,8 +510,11 @@ static int32_t s_worldSet;    /* the start's world is set (mods_start then asks 
 
 /* The mods on (include/mods.h): --mods, else SWOS_MODS_ENABLED, else SWOS.ini's [mods] enabled
  * -- at start, and again when the MODS screen changes them (Mods_Reload). */
-static void mods_start(const PlatformInitOptions *o)
+static void teamdb_dlc_to_season(PlatformInitOptions *o);
+
+static void mods_start(PlatformInitOptions *o)
 {
+    teamdb_dlc_to_season(o);
     const char *env = getenv("SWOS_MODS_ENABLED");
     const char *list = s_modsArgSet ? s_modsArg : env ? env : o->mods;
     static char withArcade[sizeof o->mods + 16];
@@ -537,7 +540,46 @@ static void mods_start(const PlatformInitOptions *o)
         Mods_SetSeason(classic && rigOk && !s_modsArgSet && !env ? o->season : "");
     }
     Mods_Init(list, o->mods_disabled);
-    DosSound_ModsChanged();     /* (a mod's sounds and commentary: read with the mods on, not before) */
+    DosSound_ModsChanged();
+}
+
+/* A team database DLC in [mods] enabled -- the DLC Manager turned them on until 0.9B, which laid
+ * it over 96/97 at every start and did nothing in another world (Insane's report, 2026-12-10) --
+ * is a season now, chosen under OPTIONS -> WORLD: the first is moved to [general] season when no
+ * season is chosen, every one out of [mods] enabled, and SWOS.ini written. Not with a test's own
+ * list (--mods, SWOS_MODS_ENABLED). */
+static void teamdb_dlc_to_season(PlatformInitOptions *o)
+{
+    extern const char *g_arcadeIniPath;
+    char kept[sizeof o->mods] = "", id[MODS_ID_MAX];
+    uint32_t used = 0;
+    int32_t moved = 0;
+    if (s_modsArgSet || s_rigRun || getenv("SWOS_MODS_ENABLED"))
+        return;
+    for (const char *p = o->mods; *p;) {
+        uint32_t k = 0;
+        while (*p == ',' || *p == ' ')
+            p++;
+        while (*p && *p != ',' && *p != ' ' && k + 1 < sizeof id)
+            id[k++] = *p++;
+        id[k] = '\0';
+        if (!k)
+            continue;
+        if (Mods_IsTeamDbDlc(id)) {
+            if (!o->season[0] && !moved)
+                snprintf(o->season, sizeof o->season, "%s", id);
+            fprintf(stderr, "[mods] %s: a team database -- out of [mods] enabled%s\n", id,
+                    strcmp(o->season, id) == 0 ? ", the season now (OPTIONS -> WORLD)" : "");
+            moved++;
+            continue;
+        }
+        used += (uint32_t)snprintf(kept + used, sizeof kept - used, "%s%s", used ? ", " : "", id);
+    }
+    if (!moved)
+        return;
+    snprintf(o->mods, sizeof o->mods, "%s", kept);
+    if (g_arcadeIniPath)
+        Settings_Save(o, g_arcadeIniPath);     /* (a mod's sounds and commentary: read with the mods on, not before) */
 }
 
 /* The MODS screen's changes, now (2026-11-17: "changing mods no longer requires a restart"). The

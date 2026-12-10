@@ -2259,6 +2259,16 @@ void OptionsMenuBeforeDraw(void)
     _menuEntries[21].isInvisible = 1;
     _menuEntries[22].isInvisible = 1;
 #endif
+#if SWOS_WORLDS
+    {   /* WORLD (21/22): what its list chose (src/world_menu.c) -- a team database of 96/97's world
+         * or another world -- as text, no more the three worlds' string table */
+        extern const char *WorldMenu_FieldText(void);
+        static char world[48];
+        snprintf(world, sizeof world, "%s", WorldMenu_FieldText());
+        _menuEntries[22].content = ENTRY_STRING;
+        _menuEntries[22].fg = (uintptr_t)world;
+    }
+#endif
     {   /* MODS (23/24, src/mods_menu.c): how many are on */
         static char modsOn[16];
         if (Mods_CountListed())        /* (a static mod is the game's own: not counted) */
@@ -2372,12 +2382,11 @@ void ChangePitchStyle(MenuEntry *entry)
     CallDrawMenuItem(entry);
 }
 
-/* OPTIONS -> WORLD: 96/97, 2026-27, Europe 1984-85 -- [general] world in SWOS.ini (include/world.h).
- * A world goes over 96/97's tables when the menus start (World_InstallBaked), and nothing keeps
- * 96/97's to go back to, so the choice is played from the NEXT start: the row shows it, SWOS.ini
- * keeps it, and a message says so. Each press goes to the next world whose data is installed
- * (OpenSWOS Setup: its package, data_json/worlds/<tag>/WORLD.ini; 96/97 always); none but 96/97:
- * the message says where to get them. */
+/* OPTIONS -> WORLD: a list (src/world_menu.c, since 2026-12-10) -- the team databases 96/97's world
+ * is played with (ORIGINAL, SEASONS, DLC) and the other worlds installed (EUROPE 1984-85, WORLD
+ * 2026-27, include/world.h) -- [general] world and season in SWOS.ini, played from the NEXT start:
+ * the row shows the choice, and leaving OPTIONS asks RESTART NOW / LATER. Until then a press stepped
+ * to the next world, and the seasons were SEASON START's alone. */
 /* The main menu's WORLD button (entry 17; the SWOS 96/97 Mod 4.1's world selector): the world
  * chosen, as OPTIONS -> WORLD's row -- the same choice, played from the next start. */
 /* [general] original_main_menu (the Mod 4.1's "Original main menu", Marco's idea; src/main.c): 96/97's
@@ -2385,10 +2394,20 @@ void ChangePitchStyle(MenuEntry *entry)
 int32_t g_originalMainMenu;
 
 static const char *const kWorldLabels[WORLD_COUNT] = { "WORLD: 1996-97", "WORLD: 2026-27", "EUROPE 1984-85" };
-static const char *const kWorldNames[WORLD_COUNT] = { "96-97", "World 2026-27", "Europe 1984-85" };
 
 static void main_menu_world_label(MenuEntry *e)
 {
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+    /* (what OPTIONS -> WORLD's list chose: "ORIGINAL: 96/97", "SEASON: 2008/09", a world's name --
+     *  src/world_menu.c; the entry's own buffer is the original's, sized for its label) */
+    extern const char *WorldMenu_FieldText(void);
+    static char text[48];
+    if (!e)
+        return;
+    snprintf(text, sizeof text, "%s", WorldMenu_FieldText());
+    e->fg = (uintptr_t)text;
+    return;
+#endif
     extern uint16_t _worldOption;
     const char *t = kWorldLabels[_worldOption < WORLD_COUNT ? _worldOption : 0];
     uint8_t *d = (uint8_t *)e->fg;
@@ -2420,57 +2439,13 @@ __attribute__((used, externally_visible))
 void ChangeWorld(MenuEntry *entry)
 {
 #if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
-    extern uint16_t _worldOption;
-    extern PlatformInitOptions *g_arcadeOpts;
-    extern const char *g_arcadeIniPath;
-    int32_t want = WORLD_9697, asked = 0;
-    for (int32_t i = 1; i < WORLD_COUNT; i++) {     /* the next installed world, 96/97 after the last */
-        const int32_t w = (_worldOption + i) % WORLD_COUNT;
-        /* (one whose mod is there but off counts: WorldFetch_Ready asks to turn it on) */
-        if (WorldFetch_State(w) != WORLD_FETCH_MISSING) {
-            asked |= WorldFetch_State(w) == WORLD_FETCH_OFF;
-            if (WorldFetch_Ready(w)) {
-                want = w;
-                break;
-            }
-        }
-    }
-#ifndef SWOS_WASM_BUILD
-    /* (none but 96/97: World 2026-27 offered as a download, src/world_fetch.c) */
-    if (want == WORLD_9697 && _worldOption == WORLD_9697 && WorldFetch_State(WORLD_2627) == WORLD_FETCH_MISSING &&
-        WorldFetch_Ready(WORLD_2627)) {
-        want = WORLD_2627;
-        asked = 1;
-    }
-#endif
-    if (want == WORLD_9697 && _worldOption == WORLD_9697) {   /* (none but 96/97) */
-#ifdef SWOS_WASM_BUILD
-        /* (the page's data is built in: nothing installs a world here -- GitHub issue 20) */
-        static const char *const buttons[] = { "OK" };
-        MenuDialog_Show("Worlds", "The browser version plays SWOS 96/97 only.|World 2026-27 and Europe 1984-85 "
-                        "are for the downloaded game: Windows, Mac, Linux, Android and iPhone.", buttons, 1, 0);
-#endif
-        return;                         /* (elsewhere said, or cancelled, by WorldFetch_Ready) */
-    }
-    _worldOption = (uint16_t)want;
+    /* The list (src/world_menu.c): the team databases of 96/97's world -- ORIGINAL, SEASONS, DLC --
+     * and the other worlds; SWOS.ini's world and season, played from the next start (leaving
+     * OPTIONS asks RESTART NOW / LATER). Coming back, the screen's init shows the choice. */
+    extern void WorldMenu_Show(void);
+    WorldMenu_Show();
     if (entry == &_menuEntries[17] && Menu_IsMainMenu())
         main_menu_world_label(entry);
-    if (g_arcadeOpts) {
-        snprintf(g_arcadeOpts->world, sizeof g_arcadeOpts->world, "%s", World_TagOf((WorldId)want));
-        if (g_arcadeIniPath)
-            Settings_Save(g_arcadeOpts, g_arcadeIniPath);
-    }
-    if (asked)
-        DrawMenu();             /* (the download's dialog was up: the menu whole, not the entry over the dialog's last picture) */
-    else
-        CallDrawMenuItem(entry);
-    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting --
-         *  unless it is set back to the world that runs; saves stay in the world they were made in) */
-        extern void Options_RestartFor(const char *key, const char *running, const char *now);
-        Options_RestartFor("world", World_TagOf(World_Current()), World_TagOf((WorldId)want));
-        if ((int32_t)World_Current() != want)
-            fprintf(stderr, "[world] %s from the next start\n", kWorldNames[want]);
-    }
 #else
     (void)entry;
 #endif

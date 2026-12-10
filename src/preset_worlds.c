@@ -39,12 +39,7 @@ extern void SetExitMenuFlag(void);
 extern volatile uint16_t _currentKey;
 extern uint8_t _currentMenu[];
 
-extern int32_t     CareerSeasons_Count(void);
-extern const char *CareerSeasons_Label(int32_t i);
-extern const char *CareerSeasons_Slug(int32_t i);
-extern const char *CareerSeasons_Sort(int32_t i);
-extern int32_t     CareerSeasons_Running(void);
-extern const char *CareerSeasons_RunningSlug(void);
+#include "career_seasons.h"
 extern int32_t     CareerSeasons_World2627Installed(void);
 extern int32_t     WorldSwitch_To(const char *world, const char *season);
 extern const char *ModComps_RowLabel(void);     /* (src/mod_comps.c) */
@@ -204,14 +199,14 @@ static void years_list(void)
 {
     s_years = 0;
     for (int32_t i = 0; i < CareerSeasons_Count(); i++) {
-        int32_t out = 0;
+        int32_t out = CareerSeasons_Group(i) == CAREER_SEASON_DLC;   /* (the game's own seasons only) */
         for (uint32_t k = 0; k < sizeof kLeftOut / sizeof kLeftOut[0]; k++)
             out |= strcmp(CareerSeasons_Slug(i), kLeftOut[k]) == 0;
         if (out)
             continue;
         if (s_years == kYears) {
             fprintf(stderr, "[presets] more than %d seasons: %s and after left out of CLASSIC\n", kYears,
-                    CareerSeasons_Label(i));
+                    CareerSeasons_Title(i));
             break;
         }
         s_year[s_years++] = i;
@@ -227,7 +222,7 @@ static void years_list(void)
     static const char *const kShort[][2] = { { " EURO 96", " EURO" } };
     for (int32_t r = 0; r < s_years; r++) {
         char *l = s_yearLabel[r];
-        snprintf(l, sizeof s_yearLabel[0], "%s", CareerSeasons_Label(s_year[r]));
+        snprintf(l, sizeof s_yearLabel[0], "%s", CareerSeasons_Title(s_year[r]));
         for (uint32_t k = 0; k < sizeof kShort / sizeof kShort[0]; k++) {
             char *at = strstr(l, kShort[k][0]);
             if (at && at[strlen(kShort[k][0])] == '\0')
@@ -366,7 +361,7 @@ int32_t PresetWorlds_Choose(void)
              * to 1996/97 -- not 1990/91 to 1992/93, nor 1997/98 on (Playa, 2026-12-02). By the
              * year the label starts with. */
             {
-                const int32_t y = atoi(CareerSeasons_Label(year));
+                const int32_t y = atoi(CareerSeasons_Title(year));
                 s_noWorldCup = y < 1994 || y > 1996;
             }
             return 0;
