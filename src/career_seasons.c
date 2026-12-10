@@ -303,7 +303,9 @@ void SeasonStart_SetField(void)
     scan();
     if (s_pick < 0 || s_pick >= s_count)
         s_pick = 0;
-    snprintf(_seasonStartText, sizeof _seasonStartText, "%s", s_seasons[s_pick].label);
+    /* (the season with its years -- "1994/95 V0.9", mod.json "season_title" --: SEASON START asks
+     *  when, and "V0.9" alone is no year (Redhair, 2026-12-10); without a title, the label) */
+    snprintf(_seasonStartText, sizeof _seasonStartText, "%s", s_seasons[s_pick].title);
     const int32_t shown = World_Current() == WORLD_9697;
     MenuEntry *label = CalcMenuEntryAddress(kSeasonEntries), *toggle = CalcMenuEntryAddress(kSeasonEntries + 1),
               *info = CalcMenuEntryAddress(kSeasonEntries + 2);
