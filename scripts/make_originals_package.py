@@ -84,6 +84,11 @@ def moon_united(body):
     sys.exit("make_originals_package: no %s in MOON's %s" % (kMoonUnited[2], kMoonUnited[0]))
 
 
+def release_name(label):
+    """The readme's first line: the release's full name -- MOON's is the demo's own."""
+    return "Sensible World of Moon Soccer" if label == "MOON" else "Sensible World of Soccer %s" % label
+
+
 def long_label(label):
     """An original's long name, for the lists that have room (OPTIONS -> WORLD): the release's
     name. The short one, "season_label", stays where it is tight (the WORLD row, SEASON START's
@@ -389,8 +394,8 @@ def main():
                 f.write(fixes + "\n")
             readme = os.path.join(work, folder + ".txt")
             with open(readme, "w", encoding="utf-8") as f:
-                f.write("Sensible World of Soccer %s\n\n%s.\n\nThe team database as Sensible "
-                        "Software released it.\n" % (label, about))
+                f.write("%s\n\n%s.\n\nThe team database as Sensible Software released it.\n" %
+                        (release_name(label), about))
             row = {"title": ctitle, "author": "Sensible Software", "version": "1.0", "desc": ""}
             registry = {"teamdb/" + ctitle: {"uuid": uid, "slug": slug}}
             conv_out = os.path.join(work, "out-" + folder)
