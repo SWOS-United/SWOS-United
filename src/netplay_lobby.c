@@ -63,6 +63,7 @@
 #include "state_wire.h"
 #include "online_account.h"  /* Account_MatchInfo: what a match counts for, for its recording */
 #include "replay_v2.h"     /* ReplayRec_SetSetup: the resumable recording */
+#include "teams.h"          /* TeamName_Copy */
 #include "match_record.h"   /* MatchRecord_Lobby: the lobby announced to LIVE CAST's viewers */
 #include "record_proto.h"   /* Record_MatchId */
 #include "custom_team.h"   /* CustomTeam_Allowed: what a team from the other player may be */
@@ -781,11 +782,10 @@ enum { LOBBY_CAST_IDLE_MS = 60000 };
 
 static void team_text(char *out, size_t cap, const LobbyPlayer *p)
 {
-    size_t i = 0;
     if (p->hasTeam)
-        for (; i + 1 < cap && i < sizeof p->team.team.teamName && p->team.team.teamName[i]; i++)
-            out[i] = (char)p->team.team.teamName[i];
-    out[i] = '\0';
+        TeamName_Copy(out, cap, p->team.team.teamName, sizeof p->team.team.teamName);
+    else if (cap)
+        out[0] = '\0';
 }
 
 static void lobby_cast(void)

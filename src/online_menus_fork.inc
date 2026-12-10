@@ -858,7 +858,9 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
         set_text(MpGameSetupMenu_teams_01 + row, "-");
         set_text(MpGameSetupMenu_tactics_01 + row, "-");
     } else if (p->hasTeam) {
-        snprintf(s_rowTeam2[row], sizeof s_rowTeam2[row], " %.17s", (char *)p->team.team.teamName);
+        s_rowTeam2[row][0] = ' ';                                  /* (the cell's margin) */
+        TeamName_Copy(s_rowTeam2[row] + 1, sizeof s_rowTeam2[row] - 1, p->team.team.teamName,
+                      sizeof p->team.team.teamName);
         set_text(MpGameSetupMenu_teams_01 + row, s_rowTeam2[row]);
     }
     /* (the other player's TEAMS, TACTICS and GO cannot be used: "other" / "otherready", grey,
@@ -898,14 +900,11 @@ static void ticker_begin(void)
     for (p = 0; p < 2; p++) {
         const LobbyPlayer *lp = NetplayLobby_Player(p + 1);
         char country[40] = "", tactic[24];
-        int32_t srn, i, o = 0;
+        int32_t srn, i;
         if (!lp)
             continue;
         snprintf(m.name[p], sizeof m.name[p], "%s", lp->name);
-        for (i = 0; i < 17 && lp->team.team.teamName[i] && o + 1 < (int32_t)sizeof m.team[p]; i++)
-            if (o || lp->team.team.teamName[i] != ' ')
-                m.team[p][o++] = (char)lp->team.team.teamName[i];
-        m.team[p][o] = 0;
+        TeamName_Copy(m.team[p], sizeof m.team[p], lp->team.team.teamName, sizeof lp->team.team.teamName);
         snprintf(m.tactic[p], sizeof m.tactic[p], "%s", tactic_name(lp, tactic, sizeof tactic));
         if (Account_PlayerInfo(lp->name, country, sizeof country, &srn)) {
             const char *iso2 = country_iso2(country);

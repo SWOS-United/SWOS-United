@@ -258,6 +258,25 @@ static void setLoadedTeamsGlobalNumbers(void)
     SetTeamGlobalNumbers(count, _teamFileBuffer + 2);
 }
 
+/* TeamName_Copy (include/teams.h) */
+void TeamName_Copy(char *out, size_t cap, const int8_t *name, size_t len)
+{
+    size_t start = 0, n = 0;
+    while (n < len && name[n])
+        n++;
+    while (start < n && name[start] == ' ')
+        start++;
+    while (n > start && name[n - 1] == ' ')
+        n--;
+    n -= start;
+    if (!cap)
+        return;
+    if (n > cap - 1)
+        n = cap - 1;
+    memcpy(out, name + start, n);
+    out[n] = '\0';
+}
+
 /* TeamFile_PutAside / PutBack (include/teams.h): the buffer, then the file's number and
  * whether one is loaded. */
 void *TeamFile_PutAside(void)

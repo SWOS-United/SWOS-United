@@ -18,6 +18,10 @@ void TeamFile_PutBack(void *aside);
 /* A club outside its country's league (was league == 4; teams.c). */
 int32_t Team_IsOutsideLeague(const TeamFile *t);
 void SetTeamGlobalNumbers(uint16_t numTeams, uint8_t *firstTeam);
+/* A team name as it is shown or sent: without the spaces some edited teams' names start or end
+ * with, NUL-terminated, at most cap - 1 bytes. (The records keep them: the other game, the team
+ * database and a fun cup's file hold the same bytes, and the match's state is hashed.) */
+void TeamName_Copy(char *out, size_t cap, const int8_t *name, size_t len);
 
 /* ---- Team identification ---- */
 void CheckIsTeamNational(void);
