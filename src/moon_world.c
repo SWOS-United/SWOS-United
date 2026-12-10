@@ -145,6 +145,8 @@ static void music_follows(void)
 void Moon_ApplyStyle(void)
 {
     extern void MenuBackgrounds_Refresh(void);
+    extern void DosMenus_AmigaWhile(int on);
+    DosMenus_AmigaWhile(Moon_Active());   /* (the Amiga's menus first: the backdrop then MOON's blues) */
     menu_colours(Moon_Active());
     MenuBackgrounds_Refresh();          /* (the backdrop: MOON's blues, or back) */
     music_follows();

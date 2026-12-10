@@ -39,6 +39,12 @@
 #include "swos_io.h"   /* swos_save_commit — Switch save durability */
 #include "ini.h"
 #include "dos_mode.h"   /* GAMEPLAY_*: [gameplay] style */
+#include "moon_world.h" /* MOON_SLUG: MOON is never written as the world played */
+
+/* MOON is chosen by hand each time and never written (Redhair, 2026-12-10): while it is played the
+ * file keeps the world and season played before it -- as read, or the last ones written that were
+ * not MOON's (the WORLD list switches without a restart). */
+static char s_worldKept[16] = "9697", s_seasonKept[64];
 #include "touch_controls.h" /* TOUCH_CONTROLS_*: [input] touch_controls */
 #include "pixel_filter.h"   /* [video] pixel_filter (launcher options, agent B) */
 
@@ -550,10 +556,17 @@ static int handler(void *user, const char *section,
             snprintf(opts->currency, sizeof opts->currency, "%s", value);
         else if (eqi(name, "assets_reminder_off"))
             snprintf(opts->assets_reminder_off, sizeof opts->assets_reminder_off, "%s", value ? value : "");
-        else if (eqi(name, "world") && value && value[0])
+        else if (eqi(name, "world") && value && value[0]) {
             snprintf(opts->world, sizeof opts->world, "%s", value);
+            snprintf(s_worldKept, sizeof s_worldKept, "%s", value);
+        }
         else if (eqi(name, "season"))
-            snprintf(opts->season, sizeof opts->season, "%s", value ? value : "");
+            /* (MOON is chosen by hand, each time: an ini from before that rule starts in 96/97's own) */
+        {
+            snprintf(opts->season, sizeof opts->season, "%s",
+                     value && strcmp(value, MOON_SLUG) != 0 ? value : "");
+            snprintf(s_seasonKept, sizeof s_seasonKept, "%s", opts->season);
+        }
         else if (eqi(name, "original_main_menu"))
             opts->original_main_menu = value && (eqi(value, "true") || eqi(value, "on") || eqi(value, "1"));
         else if (eqi(name, "file_sort") && value && (eqi(value, "name") || eqi(value, "date")))
@@ -662,6 +675,21 @@ static const char *fullscreen_str(PlatformFullscreenMode m)
 
 typedef struct { const char *section, *key, *comment, *value; } IniEntry;
 
+/* (s_worldKept, s_seasonKept: at the top, the reader fills them) */
+
+static void world_season_to_write(const PlatformInitOptions *opts, const char **world, const char **season)
+{
+    if (strcmp(opts->season, MOON_SLUG) == 0) {
+        *world = s_worldKept;
+        *season = s_seasonKept;
+        return;
+    }
+    snprintf(s_worldKept, sizeof s_worldKept, "%s", opts->world[0] ? opts->world : "9697");
+    snprintf(s_seasonKept, sizeof s_seasonKept, "%s", opts->season);
+    *world = s_worldKept;
+    *season = s_seasonKept;
+}
+
 static const char *crt_mask_str(int m)
 {
     switch (m) {
@@ -700,6 +728,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     int scale_now = !live ? opts->win_scale : Platform_WindowScaleAuto() ? 0 : Platform_GetWindowScale();
     PlatformFullscreenMode fs_now = live ? Platform_GetFullscreenMode() : opts->fullscreen;
     if (scale_now < 0 || scale_now > 8) scale_now = opts->win_scale;
+    const char *worldOut, *seasonOut;   /* (never MOON's: world_season_to_write) */
+    world_season_to_write(opts, &worldOut, &seasonOut);
 
     if (opts->res_w > 0 && opts->res_h > 0)
         snprintf(vbuf[0], 24, "%dx%d", opts->res_w, opts->res_h);
@@ -1102,11 +1132,12 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; world: 9697 | 2627 | 8485 -- the football world: its countries, clubs and competitions\n"
         "; (docs/WORLD_2026_27.md): SWOS 96/97, World 2026-27 or Europe 1984-85 once " PROJECT_SETUP_NAME "\n"
         "; has imported its data. A save is played in the world it was made in.",
-        opts->world[0] ? opts->world : "9697" };
+        worldOut };
     SETTING(n) = (IniEntry){ "general","season",
         "; season: the season CLASSIC CAREER plays in 96/97's world (SEASON START): empty for\n"
-        "; 96/97's own, else a season's folder in seasons/ beside the game (1994/95 v0.9, 2024/25 ...).",
-        opts->season };
+        "; 96/97's own, else a season's folder in seasons/ beside the game (1994/95 v0.9, 2024/25 ...).\n"
+        "; Never MOON: it is chosen by hand each time (OPTIONS -> WORLD), the file keeps what was before.",
+        seasonOut };
     SETTING(n) = (IniEntry){ "general","original_main_menu",
         "; original_main_menu: true | false -- the main menu as 96/97's (no WORLD button, CAREER in\n"
         "; the middle) and 96/97 the world played, whatever world says (the SWOS 96/97 Mod 4.1's\n"
