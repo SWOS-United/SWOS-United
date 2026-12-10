@@ -157,6 +157,18 @@ else
     [ "$LOCAL" = 1 ] || ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/SWOS-United-Seasons.zip"
     echo "build_macos: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
 fi
+# SWOS's own team databases (scripts/make_originals_package.py -> dist/SWOS-United-Originals.zip),
+# into the same seasons/ folder: OPTIONS -> WORLD's ORIGINAL.
+if [ -f dist/SWOS-United-Originals.zip ]; then
+    if [ "$LOCAL" != 1 ]; then
+        ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/SWOS-United-Originals.zip "$MAC_HOST:$MAC_PATH/dist/SWOS-United-Originals.zip" ||
+            { echo "-- FAIL: sending dist/SWOS-United-Originals.zip to the Mac"; exit 1; }
+    fi
+    echo "-- originals: dist/SWOS-United-Originals.zip"
+else
+    [ "$LOCAL" = 1 ] || ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/SWOS-United-Originals.zip"
+    echo "build_macos: NOTE no dist/SWOS-United-Originals.zip (scripts/make_originals_package.py): WORLD's ORIGINAL offers 96/97 alone" >&2
+fi
 
 # SWOS United's title track (src/loader_intro.c: the intro plays it first): daXX's remix of
 # Goalscoring Superstar Hero, from SWOS 2020's music DLC (tmusic), kept at bin/sound_dos/united_title.mp3
@@ -271,6 +283,8 @@ mkdir -p "$DMGROOT" &&
     rm -rf "$APP/Contents/Resources/seasons" &&
     { [ ! -f dist/SWOS-United-Seasons.zip ] ||
       unzip -q dist/SWOS-United-Seasons.zip 'seasons/*' -d "$APP/Contents/Resources"; } &&
+    { [ ! -f dist/SWOS-United-Originals.zip ] ||
+      unzip -q -o dist/SWOS-United-Originals.zip 'seasons/*' -d "$APP/Contents/Resources"; } &&
     { [ ! -f bin/sound_dos/united_title.mp3 ] ||
       { mkdir -p "$APP/Contents/Resources/sound_dos" &&
         cp bin/sound_dos/united_title.mp3 "$APP/Contents/Resources/sound_dos/"; }; } &&

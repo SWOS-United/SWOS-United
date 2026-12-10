@@ -323,13 +323,18 @@ SWOS 2020's dead Taiwan / San Marino / Spain cases, and its five substitutes for
 **How one is played (SWOS United, 2026-12-10).** A team database is never turned on as a mod: it
 is the *season* 96/97's world is played with, `[general] season` in SWOS.ini, chosen in a list --
 OPTIONS -> WORLD (and the main menu's WORLD), or the classic career's SEASON START (src/world_menu.c).
-The list has three groups (src/career_seasons.c, include/career_seasons.h):
+The databases are in three groups (src/career_seasons.c, include/career_seasons.h):
 
-- **ORIGINAL** -- what SWOS itself shipped: 96/97's own (the game's data, the default) and each
-  `seasons/<slug>/` whose mod.json says `"season_group": "original"`;
-- **SEASONS** -- the other `seasons/<slug>/` folders (the community's), shipped with the game;
+- **ORIGINAL** -- what SWOS itself shipped, as released: 96/97's own (the game's data, the default)
+  and each `seasons/<slug>/` whose mod.json says `"season_group": "original"` -- V0.9, V1.0, V1.1,
+  95/96, 95/96 ECE, XBLA (scripts/make_originals_package.py, from the releases' data folders);
+- **CLASSIC SEASONS** -- the other `seasons/<slug>/` folders (scripts/make_seasons_package.py: SWOS
+  2020's catalogue, its own copies of the releases among them, edited), shipped with the game;
 - **DLC** -- a team database in the player's mods folder (the DLC Manager's), unless the game ships
   the same one (its uuid, or its folder name).
+
+The list keeps short: the originals and the other worlds (EUROPE 1984-85, WORLD 2026-27) are chosen
+in it at once; CLASSIC SEASONS and DLC are a row each, opening a list of their own.
 
 A season folder's mod.json names its `"season_label"` (the list's text: `V0.9`, `2008/09`), its
 `"season_sort"` (its place in its group) and, when the label has no years, `"season_title"`
