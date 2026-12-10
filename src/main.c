@@ -1118,7 +1118,7 @@ int main(int argc, char **argv)
             else if (strcmp(v, "xbla") == 0 || strcmp(v, "xbox") == 0)   /* (xbox: its old name) */
                 opts.dos_gameplay = GAMEPLAY_XBLA;
             else if (strcmp(v, "amiga60") == 0) opts.dos_gameplay = GAMEPLAY_AMIGA60;
-            else if (strcmp(v, "moon") == 0)  opts.dos_gameplay = GAMEPLAY_MOON;
+            else if (strcmp(v, "moon") == 0)  opts.dos_gameplay = GAMEPLAY_AMIGA;  /* (MOON's now: moon_world.c) */
             else {
                 fprintf(stderr, "Invalid --gameplay value '%s' (expected amiga|dos|xbla|amiga60|moon)\n", v);
                 return 1;

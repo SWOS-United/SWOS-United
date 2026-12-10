@@ -2701,7 +2701,10 @@ void GameplayStyle_GiveBack(void)
 void ChangeGameplayStyle(MenuEntry *entry)
 {
 #ifdef SWOS_SDL_BUILD
-    /* The switch, the view and SWOS.ini: GameplayStyle_Set. */
+    /* The switch, the view and SWOS.ini: GameplayStyle_Set. MOON played: the moon's, kept. */
+    extern int32_t Moon_Active(void);
+    if (Moon_Active())
+        return;
     int next = (_gGameplayStyle + 1) % GAMEPLAY_STYLES;
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = (next + 1) % GAMEPLAY_STYLES;

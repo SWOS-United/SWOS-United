@@ -215,6 +215,7 @@ static void install_all(void)
     TeamDb_ApplyLeagueTweaks();
     World_SnapshotWorld();
     Career_InstallCopaLibertadoresPresetEntry();
+    { extern void Moon_ApplyStyle(void); Moon_ApplyStyle(); }   /* (MOON's physics: moon_world.c) */
 }
 
 /* Each installer's own state back to before the start's install. */

@@ -1465,6 +1465,9 @@ static void style_show(char *o, int32_t c)
 static void style_change(int32_t dir)
 {
     extern void GameplayStyle_Set(int style, int persist);  /* OPTIONS' GAMEPLAY row (menus.c) */
+    extern int32_t Moon_Active(void);
+    if (Moon_Active())                  /* (MOON's physics while MOON is played: moon_world.c) */
+        return;
     int32_t next = step(_gGameplayStyle, dir, GAMEPLAY_STYLES);
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = step(next, dir, GAMEPLAY_STYLES);

@@ -347,7 +347,7 @@ static int handler(void *user, const char *section,
             else if (eqi(value, "xbla") || eqi(value, "xbox"))      /* (xbox: its old name) */
                 opts->dos_gameplay = GAMEPLAY_XBLA;
             else if (eqi(value, "amiga60")) opts->dos_gameplay = GAMEPLAY_AMIGA60;
-            else if (eqi(value, "moon"))  opts->dos_gameplay = GAMEPLAY_MOON;
+            else if (eqi(value, "moon"))  opts->dos_gameplay = GAMEPLAY_AMIGA;  /* (MOON's now: moon_world.c) */
         }
         /* `view` is gone (2026-09-29): the view is part of the style, one setting.
          * An old line is ignored rather than honoured -- a view that differs from the
@@ -875,9 +875,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; plays (what is on screen decides which players the game picks), so the\n"
         "; style sets both; xbla is the Xbox 360 game (XBLA, 2007) as it plays, 60 FPS --\n"
         "; it took the place of the XBOX style, and xbox is still read as its name;\n"
-        "; amiga60 is SWOS 2020's AMIGA (60FPS): the Amiga's game at 60 FPS; moon is its\n"
-        "; MOON SOCCER: the Amiga's, with a moon's gravity. Online, the game plays the\n"
-        "; HOST's style.\n",
+        "; amiga60 is SWOS 2020's AMIGA (60FPS): the Amiga's game at 60 FPS. The moon's\n"
+        "; gravity is MOON's (OPTIONS -> WORLD), whatever this says. Online, the game plays\n"
+        "; the HOST's style.\n",
         opts->dos_gameplay == GAMEPLAY_DOS ? "dos" : opts->dos_gameplay == GAMEPLAY_XBLA ? "xbla"
         : opts->dos_gameplay == GAMEPLAY_AMIGA60 ? "amiga60" : opts->dos_gameplay == GAMEPLAY_MOON ? "moon"
         : "amiga" };

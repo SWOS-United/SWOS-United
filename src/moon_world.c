@@ -16,10 +16,13 @@
 
 #ifdef SWOS_SDL_BUILD
 
+#include <stdio.h>
 #include <string.h>
 
 #include "career_seasons.h"
+#include "dos_mode.h"
 #include "moon_world.h"
+#include "platform_sdl.h"
 
 int32_t Moon_Active(void)
 {
@@ -38,6 +41,28 @@ int32_t Moon_Opens(uint8_t entry)
     if (entry >= CN_EUROPE)                 /* (the world, the custom teams: not countries) */
         return 1;
     return entry == MOON_COUNTRY_MOON || entry == MOON_COUNTRY_MERCURY || entry == MOON_COUNTRY_VENUS;
+}
+
+/* The match's physics: MOON's while MOON is played -- the moon's gravity, the Amiga's game
+ * (dos_gameplay.c GAMEPLAY_MOON) -- whatever OPTIONS -> GAMEPLAY says, which no longer offers it;
+ * the player's style again when another world is chosen. Borrowed, as the online lobby borrows the
+ * host's: SWOS.ini keeps the player's. After every install of the world and its mods (frontend.c
+ * at the start, world_switch.c install_all). */
+void Moon_ApplyStyle(void)
+{
+    extern void GameplayStyle_Set(int style, int persist);
+    extern int _gGameplayStyle;
+    extern PlatformInitOptions *g_arcadeOpts;
+    if (Moon_Active()) {
+        if (_gGameplayStyle != GAMEPLAY_MOON) {
+            GameplayStyle_Set(GAMEPLAY_MOON, 0);
+            fprintf(stderr, "[moon] the moon's physics (GAMEPLAY MOON) while MOON is played\n");
+        }
+    } else if (_gGameplayStyle == GAMEPLAY_MOON && g_arcadeOpts) {
+        GameplayStyle_Set(g_arcadeOpts->dos_gameplay != GAMEPLAY_MOON ? g_arcadeOpts->dos_gameplay
+                                                                      : GAMEPLAY_AMIGA, 0);
+        fprintf(stderr, "[moon] MOON left: the player's style again\n");
+    }
 }
 
 #endif
