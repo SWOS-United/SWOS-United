@@ -144,7 +144,12 @@ static int32_t add_from(const char *slug, const char *dir, int32_t group)
         mjson_get_string(json, len, "$.season_group", g, (int)sizeof g);
         group = strcmp(g, "original") == 0 ? CAREER_SEASON_ORIGINAL : CAREER_SEASON_SEASON;
     }
-    upper_copy(s->label, sizeof s->label, text);
+    /* (a classic season's label as its mod.json gives it, as SEASON START always showed it; a
+     *  DLC's title, free text, upper case like the menus') */
+    if (group == CAREER_SEASON_SEASON)
+        snprintf(s->label, sizeof s->label, "%s", text);
+    else
+        upper_copy(s->label, sizeof s->label, text);
     if (mjson_get_string(json, len, "$.season_sort", s->sort, (int)sizeof s->sort) <= 0)
         snprintf(s->sort, sizeof s->sort, "%s", s->label);
     /* (PRESET COMPETITION's CLASSIC shows a season by its years: an original's own title says
