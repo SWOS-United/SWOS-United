@@ -333,6 +333,12 @@ The databases are in three groups (src/career_seasons.c, include/career_seasons.
   `originals/orig-9697/`, which is the game's data: read before the setup's copy from the player's
   game (src/swos_io.c swos_data_path: `data/`, `data_json/teams/`), so every game plays the same
   96/97 (its JSON the setup's byte for byte, its binaries the same unpacked);
+  MOON is a world of its own while chosen (src/moon_world.c): the demo's names (its translations:
+  England MOON, Italy MERCURY, Scotland VENUS, Europe MILKY WAY, the others scrambled as the demo
+  had them, and not to be chosen), CLASSIC CAREER as MOON CAREER, the moon's physics (GAMEPLAY
+  MOON, borrowed), the menus and backdrop in the demo's blues, and -- from the demo's disk, `moon/`
+  in its folder (make_originals_package.py --moon-demo) -- its crater pitch (the Amiga tiers) and
+  its menu music (a ProTracker module, src/mod_player.c);
 - **DLC** -- the classic seasons the game ships, `seasons/<slug>/` (scripts/make_seasons_package.py:
   SWOS 2020's catalogue, its own copies of some releases among them, edited) -- preinstalled DLC,
   each on the DLC server too -- and a team database the DLC Manager downloaded into the player's
