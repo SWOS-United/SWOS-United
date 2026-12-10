@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """make_originals_package.py -- SWOS's own team databases, as released, in one package.
 
-    python3 -I scripts/make_originals_package.py --data DIR [--teams DIR] [--out FILE]
+    python3 -I scripts/make_originals_package.py [--data DIR] [--teams DIR] [--out FILE]
+    python3 -I scripts/make_originals_package.py --fetch [--out FILE]
 
 OPTIONS -> WORLD lists the team databases in three groups (src/world_menu.c, docs/MODS.md §10.4):
 ORIGINAL, SEASONS, DLC. ORIGINAL is what SWOS itself shipped -- V0.9, V1.0, V1.1, 95/96, 95/96 ECE,
@@ -18,8 +19,13 @@ The classic seasons' package (make_seasons_package.py) is another thing and stay
 95/96 the PC DOS one), and they stay among the SEASONS.
 
 Each original keeps its uuid for ever (kOriginals): its teams' ids derive from it. A team the same
-as 96/97's at its place keeps 96/97's ids, as in any team database. --teams is the game's 96/97
-team JSON (default: the player folder's assets, ~/.swosunited/assets/data_json/teams).
+as 96/97's at its place keeps 96/97's ids, as in any team database; 96/97's teams are the release's
+own (the folder 9697), or --teams, the game's 96/97 team JSON. Without --data the releases are read
+from swos.eu (SWOS_EU_DATA, https://swos.eu/data/amiga: the tactics editor's), the same files.
+The zip is the same bytes for the same data (fixed dates, sorted).
+
+--fetch: for the build scripts. Keeps --out when it is a whole package; else downloads it
+(SWOS_ORIGINALS_URL, default the DLC server's), else makes it from swos.eu.
 
 The installer (scripts/build_installer.sh) unpacks it into the game's folder beside the seasons.
 The teams are Sensible Software's: the package is never committed.
@@ -56,57 +62,152 @@ kOriginals = [
 ]
 
 
+SWOS_EU = os.environ.get("SWOS_EU_DATA", "https://swos.eu/data/amiga")
+ORIGINALS_URL = os.environ.get("SWOS_ORIGINALS_URL",
+                               "http://www.sensiblesoccer.de/swos2020/dlc/swosutd/vanilla/SWOS-United-Originals.zip")
+REFERENCE = "9697"                  # 96/97: which teams of the others are 96/97's own
+
+
+def whole(path):
+    """True when `path` is a package with every original in it."""
+    try:
+        names = set(zipfile.ZipFile(path).namelist())
+    except (OSError, zipfile.BadZipFile):
+        return False
+    return all("seasons/%s/mod.json" % o[1] in names for o in kOriginals)
+
+
+def download(url, dest, timeout=60):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "swos-united-build"})
+    with urllib.request.urlopen(req, timeout=timeout) as r, open(dest, "wb") as f:
+        shutil.copyfileobj(r, f)
+
+
+def fetch_release(folder, dest):
+    """A release's data folder from swos.eu (its index page lists the files)."""
+    import re
+    import urllib.request
+    base = "%s/%s/" % (SWOS_EU.rstrip("/"), folder)
+    req = urllib.request.Request(base, headers={"User-Agent": "swos-united-build"})
+    page = urllib.request.urlopen(req, timeout=60).read().decode("latin-1")
+    files = sorted(set(f for f in re.findall(r'href="([^"/?]+)"', page)
+                       if re.fullmatch(r"(TEAM\.\d{3}|[A-Z]+\.TMD|POOLPLYR\.DAT)", f, re.I)))
+    if not any(f.upper().startswith("TEAM.") for f in files):
+        raise ValueError("%s lists no TEAM.NNN" % base)
+    os.makedirs(dest)
+    for f in files:
+        download(base + f, os.path.join(dest, f))
+
+
+def reference_teams(data_9697, out_dir):
+    """96/97's teams as the converter compares with: a country's file by the game's name, each team
+    its country, ordinal and checksum (scripts/assign_team_uuids.py's)."""
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    import swos_team_file as tf
+    from assign_team_uuids import checksum
+    os.makedirs(out_dir)
+    for f in sorted(os.listdir(data_9697)):
+        if not (f.upper().startswith("TEAM.") and f[5:].isdigit()):
+            continue
+        d = tf.file_to_dict(os.path.join(data_9697, f))
+        c = int(f[5:])
+        teams = [{"checksum": checksum(t["players"]),
+                  "team": {"country_number": t["team"]["country_number"],
+                           "team_ordinal": t["team"]["team_ordinal"]}} for t in d.get("teams", [])]
+        with open(os.path.join(out_dir, tf.country_name(c) + ".json"), "w") as o:
+            json.dump({"type": "team", "country": c, "teams": teams}, o)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--data", required=True, help="the releases' data folders (v0.9, v1.0, ... xbla)")
-    ap.add_argument("--teams", default=os.path.expanduser("~/.swosunited/assets/data_json/teams"),
-                    help="the game's 96/97 team JSON")
+    ap.add_argument("--data", help="the releases' data folders (v0.9, v1.0, ... xbla, 9697); "
+                                   "default: swos.eu's")
+    ap.add_argument("--teams", help="the game's 96/97 team JSON (default: made from the release 9697)")
     ap.add_argument("--out", default=os.path.join(REPO, "dist", "SWOS-United-Originals.zip"))
+    ap.add_argument("--fetch", action="store_true",
+                    help="keep --out when whole, else download it, else make it from swos.eu")
     a = ap.parse_args()
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+
+    if a.fetch:
+        if whole(a.out):
+            print("originals: %s" % os.path.relpath(a.out, REPO))
+            return
+        try:
+            download(ORIGINALS_URL, a.out + ".part")
+            if whole(a.out + ".part"):
+                os.replace(a.out + ".part", a.out)
+                print("originals: %s (from %s)" % (os.path.relpath(a.out, REPO), ORIGINALS_URL))
+                return
+            print("make_originals_package: %s is no package of the originals" % ORIGINALS_URL, file=sys.stderr)
+        except Exception as e:      # (not there yet, or the server down: made from swos.eu)
+            print("make_originals_package: %s: %s -- made from swos.eu" % (ORIGINALS_URL, e), file=sys.stderr)
+        if os.path.exists(a.out + ".part"):
+            os.remove(a.out + ".part")
+        a.data = None
 
     sys.path.insert(0, CONVERTER)
     import dlc2020_to_mods as conv              # (its convert_teamdb, as for any team database)
-    conv.SHIPPED_TEAMS = a.teams
 
-    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     work = tempfile.mkdtemp(prefix="originals-")
     tmp = a.out + ".part"
     try:
+        releases = a.data
+        if not releases:                        # (swos.eu's: the tactics editor's)
+            releases = os.path.join(work, "releases")
+            for folder in [o[0] for o in kOriginals] + ([] if a.teams else [REFERENCE]):
+                print("  %s/%s/" % (SWOS_EU, folder))
+                fetch_release(folder, os.path.join(releases, folder))
+        if a.teams:
+            conv.SHIPPED_TEAMS = a.teams
+        else:
+            if not os.path.isdir(os.path.join(releases, REFERENCE)):
+                sys.exit("make_originals_package: no %s (96/97's teams) -- or give --teams" %
+                         os.path.join(releases, REFERENCE))
+            conv.SHIPPED_TEAMS = os.path.join(work, "reference")
+            reference_teams(os.path.join(releases, REFERENCE), conv.SHIPPED_TEAMS)
+        entries = {}
+        for folder, slug, uid, label, sort, title, ctitle, fixes, about in kOriginals:
+            src = os.path.join(releases, folder)
+            if not os.path.isdir(src):
+                sys.exit("make_originals_package: no %s" % src)
+            data = os.path.join(work, folder)
+            shutil.copytree(src, data)
+            with open(os.path.join(data, "career.opt"), "w") as f:
+                f.write(fixes + "\n")
+            readme = os.path.join(work, folder + ".txt")
+            with open(readme, "w", encoding="utf-8") as f:
+                f.write("Sensible World of Soccer %s\n\n%s.\n\nThe team database as Sensible "
+                        "Software released it.\n" % (label, about))
+            row = {"title": ctitle, "author": "Sensible Software", "version": "1.0", "desc": ""}
+            registry = {"teamdb/" + ctitle: {"uuid": uid, "slug": slug}}
+            conv_out = os.path.join(work, "out-" + folder)
+            entry, placed, notes = conv.convert_teamdb(row, data, conv_out, registry, None,
+                                                       "https://localhost", REPO, readme=readme)
+            z = zipfile.ZipFile(os.path.join(conv_out, "teamdb", slug + ".zip"))
+            for info in z.infolist():
+                if info.is_dir():
+                    continue
+                body = z.read(info.filename)
+                if info.filename == "mod.json":
+                    m = json.loads(body)
+                    m["name"] = "SWOS %s" % label
+                    m["title"] = "SWOS %s" % label
+                    m["about"] = "SWOS %s's team database (%s), as released." % (label, about)
+                    m.pop("swos2020", None)
+                    m.update({"season_group": "original", "season_label": label,
+                              "season_sort": sort, "season_title": title})
+                    body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+                entries["seasons/%s/%s" % (slug, info.filename)] = body
+            print("  %-10s %-14s %4d file(s)%s" % (label, slug, placed,
+                                                   (", " + ", ".join(notes)) if notes else ""))
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
-            for folder, slug, uid, label, sort, title, ctitle, fixes, about in kOriginals:
-                src = os.path.join(a.data, folder)
-                if not os.path.isdir(src):
-                    sys.exit("make_originals_package: no %s" % src)
-                data = os.path.join(work, folder)
-                shutil.copytree(src, data)
-                with open(os.path.join(data, "career.opt"), "w") as f:
-                    f.write(fixes + "\n")
-                readme = os.path.join(work, folder + ".txt")
-                with open(readme, "w", encoding="utf-8") as f:
-                    f.write("Sensible World of Soccer %s\n\n%s.\n\nThe team database as Sensible "
-                            "Software released it.\n" % (label, about))
-                row = {"title": ctitle, "author": "Sensible Software", "version": "1.0", "desc": ""}
-                registry = {"teamdb/" + ctitle: {"uuid": uid, "slug": slug}}
-                conv_out = os.path.join(work, "out-" + folder)
-                entry, placed, notes = conv.convert_teamdb(row, data, conv_out, registry, None,
-                                                           "https://localhost", REPO, readme=readme)
-                z = zipfile.ZipFile(os.path.join(conv_out, "teamdb", slug + ".zip"))
-                for info in z.infolist():
-                    if info.is_dir():
-                        continue
-                    body = z.read(info.filename)
-                    if info.filename == "mod.json":
-                        m = json.loads(body)
-                        m["name"] = "SWOS %s" % label
-                        m["title"] = "SWOS %s" % label
-                        m["about"] = "SWOS %s's team database (%s), as released." % (label, about)
-                        m.pop("swos2020", None)
-                        m.update({"season_group": "original", "season_label": label,
-                                  "season_sort": sort, "season_title": title})
-                        body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
-                    out.writestr("seasons/%s/%s" % (slug, info.filename), body)
-                print("  %-10s %-14s %4d file(s)%s" % (label, slug, placed,
-                                                       (", " + ", ".join(notes)) if notes else ""))
+            for name in sorted(entries):        # (the same bytes for the same data)
+                info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                out.writestr(info, entries[name], compresslevel=9)
         os.replace(tmp, a.out)
     finally:
         shutil.rmtree(work, ignore_errors=True)

@@ -158,7 +158,10 @@ else
     echo "build_macos: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
 fi
 # SWOS's own team databases (scripts/make_originals_package.py -> dist/SWOS-United-Originals.zip),
-# into the same seasons/ folder: OPTIONS -> WORLD's ORIGINAL.
+# into the same seasons/ folder: OPTIONS -> WORLD's ORIGINAL. --fetch keeps dist's, or downloads
+# it, or makes it from swos.eu.
+python3 -I scripts/make_originals_package.py --fetch ||
+    echo "build_macos: make_originals_package.py --fetch failed" >&2
 if [ -f dist/SWOS-United-Originals.zip ]; then
     if [ "$LOCAL" != 1 ]; then
         ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/SWOS-United-Originals.zip "$MAC_HOST:$MAC_PATH/dist/SWOS-United-Originals.zip" ||

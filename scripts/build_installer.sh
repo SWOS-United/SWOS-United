@@ -237,12 +237,16 @@ else
 fi
 # SWOS's own team databases, as released (scripts/make_originals_package.py ->
 # dist/SWOS-United-Originals.zip): seasons/orig-<release>/ in the same folder, OPTIONS -> WORLD's
-# ORIGINAL. Not git-tracked either (Sensible Software's teams).
-if [ -f dist/SWOS-United-Originals.zip ]; then
-    unzip -q -o dist/SWOS-United-Originals.zip "seasons/*" -d "$STAGE_DIR" || die "cannot stage dist/SWOS-United-Originals.zip"
-    echo "-- originals: $(unzip -Z1 dist/SWOS-United-Originals.zip | grep -c '^seasons/[^/]*/mod\.json$') (dist/SWOS-United-Originals.zip)"
+# ORIGINAL. Not git-tracked either (Sensible Software's teams): a seasons folder that has them
+# (SEASONS_DIR, an installed game's) brings them; else the package -- --fetch keeps dist's, or
+# downloads it, or makes it from swos.eu. Unpacked by Python (Cygwin has no unzip).
+if ls -d "$STAGE_DIR"/seasons/orig-* >/dev/null 2>&1; then
+    echo "-- originals: $(ls -d "$STAGE_DIR"/seasons/orig-* | wc -l) (with the seasons)"
+elif python3 -I scripts/make_originals_package.py --fetch; then
+    python3 -I -m zipfile -e dist/SWOS-United-Originals.zip "$STAGE_DIR" || die "cannot stage dist/SWOS-United-Originals.zip"
+    echo "-- originals: $(ls -d "$STAGE_DIR"/seasons/orig-* | wc -l) (dist/SWOS-United-Originals.zip)"
 else
-    echo "build_installer: NOTE no dist/SWOS-United-Originals.zip (scripts/make_originals_package.py): WORLD's ORIGINAL offers 96/97 alone" >&2
+    echo "build_installer: NOTE no originals (scripts/make_originals_package.py --fetch failed): WORLD's ORIGINAL offers 96/97 alone" >&2
 fi
 # World 2026-27, as a mod of the game's folder (mods/world2627: include/project_identity.h
 # PROJECT_DEFAULT_MODS). Not git-tracked -- its squads are their authors', shipped with their
