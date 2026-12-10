@@ -61,7 +61,7 @@ enum { kMaxSeasons = 96, kSeasonEntries = 14 };   /* (SEASON START: entries 14 l
  * seasons/ folders, the community's -- and DLC -- a team database the DLC Manager put in the
  * player's mods folder ("slot": "teamdb"), unless the game ships the same one (its uuid). */
 typedef struct {
-    char slug[MODS_ID_MAX], label[24], sort[16], title[24], uuid[40];
+    char slug[MODS_ID_MAX], label[40], sort[16], title[40], uuid[40];
     char dir[1100];                     /* its folder ("" for 96/97's own) */
     int32_t group;                      /* CAREER_SEASON_ORIGINAL / _SEASON / _DLC */
 } Season;

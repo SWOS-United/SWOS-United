@@ -1,6 +1,6 @@
 {
   "name": "worldMenu",
-  "comment": "SWOS United: OPTIONS -> WORLD's list (and SEASON START's): the team databases 96/97's world is played with -- ORIGINAL, SEASONS, DLC -- and the other worlds. JSON-only (docs/MENUS.md section 10); handlers in src/world_menu.c.",
+  "comment": "SWOS United: OPTIONS -> WORLD's list (and SEASON START's): the team databases 96/97's world is played with -- ORIGINAL and the other worlds chosen at once, the CLASSIC SEASONS and DLC each in a list of its own. JSON-only (docs/MENUS.md section 10); handlers in src/world_menu.c.",
   "menu_flags": {
     "dos_redraw": true
   },
@@ -35,9 +35,9 @@
       "name": "row0",
       "coords": {
         "x": 12,
-        "y": 20,
+        "y": 19,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -67,9 +67,9 @@
       "name": "row1",
       "coords": {
         "x": 12,
-        "y": 33,
+        "y": 30,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -99,9 +99,9 @@
       "name": "row2",
       "coords": {
         "x": 12,
-        "y": 46,
+        "y": 41,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -131,9 +131,9 @@
       "name": "row3",
       "coords": {
         "x": 12,
-        "y": 59,
+        "y": 52,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -163,9 +163,9 @@
       "name": "row4",
       "coords": {
         "x": 12,
-        "y": 72,
+        "y": 63,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -195,9 +195,9 @@
       "name": "row5",
       "coords": {
         "x": 12,
-        "y": 85,
+        "y": 74,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -227,9 +227,9 @@
       "name": "row6",
       "coords": {
         "x": 12,
-        "y": 98,
+        "y": 85,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -259,9 +259,9 @@
       "name": "row7",
       "coords": {
         "x": 12,
-        "y": 111,
+        "y": 96,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -291,9 +291,9 @@
       "name": "row8",
       "coords": {
         "x": 12,
-        "y": 124,
+        "y": 107,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -323,9 +323,9 @@
       "name": "row9",
       "coords": {
         "x": 12,
-        "y": 137,
+        "y": 118,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -355,9 +355,9 @@
       "name": "row10",
       "coords": {
         "x": 12,
-        "y": 150,
+        "y": 129,
         "w": 284,
-        "h": 11
+        "h": 10
       },
       "commands": [
         {
@@ -384,17 +384,97 @@
     },
     {
       "kind": "entry",
-      "name": "note",
+      "name": "row11",
       "coords": {
         "x": 12,
-        "y": 165,
-        "w": 296,
-        "h": 12
+        "y": 140,
+        "w": 284,
+        "h": 10
       },
       "commands": [
         {
           "op": "text_no_ptr",
           "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "worldMenu_row11_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row12",
+      "coords": {
+        "x": 12,
+        "y": 151,
+        "w": 284,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "worldMenu_row12_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row13",
+      "coords": {
+        "x": 12,
+        "y": 162,
+        "w": 284,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "worldMenu_row13_OnSelect"
         }
       ]
     },
@@ -468,7 +548,7 @@
       "name": "scrollDown",
       "coords": {
         "x": 300,
-        "y": 149,
+        "y": 159,
         "w": 8,
         "h": 14
       },
