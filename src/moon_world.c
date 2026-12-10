@@ -91,8 +91,33 @@ const char *Moon_PitchFile(void)
     return Moon_Active() && !_gDosGraphics && swos_data_exists(kFile) ? kFile : NULL;
 }
 
+/* MOON's menu music, the demo's MENMUSIC.MOD (originals/orig-moon/moon/), while MOON is played and
+ * the file is there, whatever MENU MUSIC says but OFF (audio.c TryPlayMusic, src/mod_player.c);
+ * else NULL. */
+const char *Moon_MenuMusic(void)
+{
+    extern int swos_data_exists(const char *rel);
+    static const char kFile[] = "moon/MENMUSIC.MOD";
+    return Moon_Active() && swos_data_exists(kFile) ? kFile : NULL;
+}
+
+/* The menus' music again when MOON is chosen or left (not at the start: nothing plays yet). */
+static void music_follows(void)
+{
+    static int32_t s_was = -1;
+    extern uint16_t _menuMusic;
+    extern void StopMusic(void);
+    extern void TryPlayMusic(void);
+    const int32_t now = Moon_MenuMusic() != NULL;
+    if (s_was >= 0 && now != s_was && _menuMusic) {
+        StopMusic();
+        TryPlayMusic();
+    }
+    s_was = now;
+}
+
 /* MOON's look and physics: the menus' blues (above), the backdrop's (menu_backgrounds.c), and the
- * match's physics: MOON's while MOON is played -- the moon's gravity, the Amiga's game
+ * menu music (above), and the match's physics: MOON's while MOON is played -- the moon's gravity, the Amiga's game
  * (dos_gameplay.c GAMEPLAY_MOON) -- whatever OPTIONS -> GAMEPLAY says, which no longer offers it;
  * the player's style again when another world is chosen. Borrowed, as the online lobby borrows the
  * host's: SWOS.ini keeps the player's. After every install of the world and its mods (frontend.c
@@ -102,6 +127,7 @@ void Moon_ApplyStyle(void)
     extern void MenuBackgrounds_Refresh(void);
     menu_colours(Moon_Active());
     MenuBackgrounds_Refresh();          /* (the backdrop: MOON's blues, or back) */
+    music_follows();
     extern void GameplayStyle_Set(int style, int persist);
     extern int _gGameplayStyle;
     extern PlatformInitOptions *g_arcadeOpts;

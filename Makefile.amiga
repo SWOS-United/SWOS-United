@@ -74,6 +74,7 @@ SDL_ONLY_SRCS := \
     dos_music.c           \
     dos_music_impl.c      \
     music_stream.c        \
+    mod_player.c          \
     team_db.c             \
     kit_art.c             \
     uniform_menu.c        \
