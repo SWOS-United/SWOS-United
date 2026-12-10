@@ -803,8 +803,12 @@ void Mods_Init(const char *enabled, const char *disabled)
         fprintf(stderr, "[mods] season %s: left out while playing online\n", s_season);
     else if (s_season[0]) {
         struct stat st;
-        snprintf(dir, sizeof dir, "%s/%s", MODS_SEASONS_DIR, s_season);
-        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode))
+        snprintf(dir, sizeof dir, "%s/%s", MODS_ORIGINALS_DIR, s_season);   /* (an original: V0.9 ...) */
+        if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode))
+            snprintf(dir, sizeof dir, "%s/%s", MODS_SEASONS_DIR, s_season);
+        if (strcmp(s_season, MODS_BASE_9697) == 0)
+            ;                           /* (96/97's own: the game's data, no season) */
+        else if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode))
             load_one(s_season, dir, 0);
         else if (Mods_IsTeamDbDlc(s_season)) {      /* (a team database DLC, chosen as the season) */
             snprintf(dir, sizeof dir, "%s/%s", s_root, s_season);

@@ -4,19 +4,20 @@
     python3 -I scripts/make_originals_package.py [--data DIR] [--teams DIR] [--out FILE]
     python3 -I scripts/make_originals_package.py --fetch [--out FILE]
 
-OPTIONS -> WORLD lists the team databases in three groups (src/world_menu.c, docs/MODS.md §10.4):
-ORIGINAL, SEASONS, DLC. ORIGINAL is what SWOS itself shipped -- V0.9, V1.0, V1.1, 95/96, 95/96 ECE,
-96/97 (the game's own data, not in this package) and XBLA -- and this makes it: each release's data
-folder (DIR/<folder>: TEAM.NNN, the cups' TMDs, POOLPLYR.DAT, as on the disks) converted the way
-tools/dlc-manager/scripts/dlc2020_to_mods.py converts a team database, written as
+OPTIONS -> WORLD's ORIGINAL is what SWOS itself shipped: V0.9, V1.0, V1.1, 95/96, 95/96 ECE, 96/97,
+XBLA and MOON (the 1996 demo's) -- swos.eu's list, the tactics editor's. This makes them, each from
+the release's data folder (DIR/<folder>: TEAM.NNN, the cups' TMDs, POOLPLYR.DAT, as on the disks):
 
-    seasons/orig-<release>/        mod.json "season_group": "original", "season_label" (the list's
-                                   text), "season_sort" (its place), "season_title" (its years,
-                                   PRESET COMPETITION's CLASSIC)
+    originals/orig-9697/           96/97's own: not a season but the game's data, read before the
+                                   setup's copy (src/swos_io.c swos_data_path): data/ the release's
+                                   files, data_json/teams/ the setup's JSON of them, byte for byte
+    originals/orig-<release>/      the others, converted the way tools/dlc-manager/scripts/
+                                   dlc2020_to_mods.py converts a team database: laid over 96/97 when
+                                   chosen; mod.json "season_label" (the list's text), "season_sort"
+                                   (its place), "season_title" (its years, PRESET COMPETITION)
 
 The classic seasons' package (make_seasons_package.py) is another thing and stays as it is: SWOS
-2020's catalogue has its own copies of these releases, edited (teams left out, cup lists changed,
-95/96 the PC DOS one), and they stay among the SEASONS.
+2020's catalogue has its own copies of some releases, edited, and they stay among the SEASONS.
 
 Each original keeps its uuid for ever (kOriginals): its teams' ids derive from it. A team the same
 as 96/97's at its place keeps 96/97's ids, as in any team database; 96/97's teams are the release's
@@ -33,6 +34,7 @@ The teams are Sensible Software's: the package is never committed.
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -59,7 +61,11 @@ kOriginals = [
     ("xbla",    "orig-xbla",    "6f1c2a50-94d1-4c3e-9a01-5305a0002008", "XBLA",      "1996-50",
      "1996/97 XBLA",  "1996_97 - SWOS XBLA",      "1111111",
      "Xbox Live Arcade, 2008: 96/97's teams under made-up names"),
+    ("moon",    "orig-moon",    "6f1c2a50-94d1-4c3e-9a01-5305a000600e", "MOON",      "1996-70",
+     "MOON",          "1996_97 - SWOS MOON",      "1111111",
+     "the 1996 demo's moon soccer: England, Italy and Scotland, their names as the demo had them"),
 ]
+BASE = ("9697", "orig-9697", "96/97", "1996-00", "1996/97", "Amiga and PC DOS, 1996")
 
 
 SWOS_EU = os.environ.get("SWOS_EU_DATA", "https://swos.eu/data/amiga")
@@ -74,7 +80,7 @@ def whole(path):
         names = set(zipfile.ZipFile(path).namelist())
     except (OSError, zipfile.BadZipFile):
         return False
-    return all("seasons/%s/mod.json" % o[1] in names for o in kOriginals)
+    return all("originals/%s/mod.json" % o[1] in names for o in kOriginals + [BASE])
 
 
 def download(url, dest, timeout=60):
@@ -119,6 +125,44 @@ def reference_teams(data_9697, out_dir):
             json.dump({"type": "team", "country": c, "teams": teams}, o)
 
 
+def base_9697(data, entries):
+    """96/97's own: the release's files, and the setup's JSON of them byte for byte (the country's
+    name, derived ids and checksums first: scripts/assign_team_uuids.py, json indent 2, no newline)."""
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    import swos_team_file as tf
+    from assign_team_uuids import team_uuid, player_uuid, checksum, with_checksum, with_uuid_first
+    folder, slug, label, sort, title, about = BASE
+    root = "originals/%s/" % slug
+    n = 0
+    for f in sorted(os.listdir(data)):
+        u = f.upper()
+        if not (re.fullmatch(r"TEAM\.\d{3}", u) or u.endswith(".TMD") or u == "POOLPLYR.DAT"):
+            continue
+        path = os.path.join(data, f)
+        entries[root + "data/" + u] = open(path, "rb").read()
+        d = tf.file_to_dict(path)
+        if d.get("type") == "team":
+            d["country_name"] = tf.country_name(d["country"])
+            name = d["country_name"] + ".json"
+            for i, e in enumerate(d["teams"]):
+                c, o = e["team"]["country_number"], e["team"]["team_ordinal"]
+                for p, pl in enumerate(e["players"]):
+                    e["players"][p] = with_uuid_first(pl, player_uuid(c, o, p))
+                e = with_uuid_first(e, team_uuid(c, o))
+                d["teams"][i] = with_checksum(e, checksum(e["players"]))
+        else:
+            name = os.path.splitext(u)[0] + ".json"
+        entries[root + "data_json/teams/" + name] = json.dumps(d, indent=2).encode("utf-8")
+        n += 1
+    entries[root + "mod.json"] = (json.dumps({
+        "id": slug, "name": "SWOS %s" % label, "title": "SWOS %s" % label, "author": "Sensible Software",
+        "about": "SWOS %s's team database (%s), as released: the game's own data." % (label, about),
+        "season_label": label, "season_sort": sort, "season_title": title}, indent=1) + "\n").encode("utf-8")
+    entries[root + "readme.txt"] = ("Sensible World of Soccer %s\n\n%s.\n\nThe team database as Sensible "
+                                    "Software released it: the game's own 96/97.\n" % (label, about)).encode("utf-8")
+    print("  %-10s %-14s %4d file(s)" % (label, slug, n))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", help="the releases' data folders (v0.9, v1.0, ... xbla, 9697); "
@@ -156,7 +200,7 @@ def main():
         releases = a.data
         if not releases:                        # (swos.eu's: the tactics editor's)
             releases = os.path.join(work, "releases")
-            for folder in [o[0] for o in kOriginals] + ([] if a.teams else [REFERENCE]):
+            for folder in [o[0] for o in kOriginals] + [REFERENCE]:
                 print("  %s/%s/" % (SWOS_EU, folder))
                 fetch_release(folder, os.path.join(releases, folder))
         if a.teams:
@@ -168,6 +212,7 @@ def main():
             conv.SHIPPED_TEAMS = os.path.join(work, "reference")
             reference_teams(os.path.join(releases, REFERENCE), conv.SHIPPED_TEAMS)
         entries = {}
+        base_9697(os.path.join(releases, REFERENCE), entries)
         for folder, slug, uid, label, sort, title, ctitle, fixes, about in kOriginals:
             src = os.path.join(releases, folder)
             if not os.path.isdir(src):
@@ -196,10 +241,10 @@ def main():
                     m["title"] = "SWOS %s" % label
                     m["about"] = "SWOS %s's team database (%s), as released." % (label, about)
                     m.pop("swos2020", None)
-                    m.update({"season_group": "original", "season_label": label,
+                    m.update({"season_label": label,
                               "season_sort": sort, "season_title": title})
                     body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
-                entries["seasons/%s/%s" % (slug, info.filename)] = body
+                entries["originals/%s/%s" % (slug, info.filename)] = body
             print("  %-10s %-14s %4d file(s)%s" % (label, slug, placed,
                                                    (", " + ", ".join(notes)) if notes else ""))
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
@@ -213,7 +258,7 @@ def main():
         shutil.rmtree(work, ignore_errors=True)
         if os.path.exists(tmp):
             os.remove(tmp)
-    print("%d originals -> %s (%.1f MB)" % (len(kOriginals), os.path.relpath(a.out, REPO),
+    print("%d originals -> %s (%.1f MB)" % (len(kOriginals) + 1, os.path.relpath(a.out, REPO),
                                             os.path.getsize(a.out) / 1048576))
 
 

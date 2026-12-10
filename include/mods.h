@@ -41,6 +41,11 @@
 /* (SDL) a SWOS.ini from before the scoreboard mod was display2020's: 4 | 1 it was on | 2 display2020 was */
 int32_t Mods_LegacyScoreboard(void);
 #define MODS_SEASONS_DIR "seasons"
+/* SWOS's own team databases as released (scripts/make_originals_package.py): a folder each, beside
+ * the game like the seasons -- OPTIONS -> WORLD's ORIGINAL. MODS_BASE_9697 is 96/97's own: not a
+ * season but the game's data, read before the setup's (swos_data_path: data/, data_json/teams/). */
+#define MODS_ORIGINALS_DIR "originals"
+#define MODS_BASE_9697 "orig-9697"
 
 /* The mods on, from `enabled` ("a, b c"; slugs are letters, digits, '-' and '_') -- in that
  * order, then the canonical defaults not in `disabled`. SDL: each needs a folder and a mod.json

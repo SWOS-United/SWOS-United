@@ -864,6 +864,20 @@ const char *swos_data_path(const char *rel, char *buf, uint32_t buf_sz)
             if (r == 0 || (r == -2 && find_nocase(Mods_Dir(i), rel, buf, buf_sz) == 0))
                 return buf;
         }
+#ifndef SWOS_WASM_BUILD
+    /* 96/97's teams as released, shipped beside the game (include/mods.h MODS_BASE_9697): before
+     * the setup's copy from the player's own game, so every game plays the same 96/97 -- the
+     * same data (the setup's JSON byte for byte, its binaries the same unpacked). Reads only:
+     * the folder may be the installed game's, not to be written. */
+    if (rel && buf && buf_sz && (ocs_same(rel, "data/", 5) || ocs_same(rel, "data_json/teams/", 16)) &&
+        find_nocase(MODS_ORIGINALS_DIR "/" MODS_BASE_9697, rel, buf, buf_sz) == 0) {
+        static int said;
+        if (!said++)
+            fprintf(stderr, "[data] 96/97's teams from %s/%s (first: %s)\n", MODS_ORIGINALS_DIR,
+                    MODS_BASE_9697, rel);
+        return buf;
+    }
+#endif
 #endif
     return swos_data_path_base(rel, buf, buf_sz);
 }

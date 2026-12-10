@@ -139,10 +139,6 @@ static int32_t add_from(const char *slug, const char *dir, int32_t group)
     } else if (mjson_get_string(json, len, "$.season_label", text, (int)sizeof text) <= 0) {
         free(json);
         return 0;                       /* (a folder that is no season) */
-    } else {
-        char g[16] = "";
-        mjson_get_string(json, len, "$.season_group", g, (int)sizeof g);
-        group = strcmp(g, "original") == 0 ? CAREER_SEASON_ORIGINAL : CAREER_SEASON_SEASON;
     }
     /* (a classic season's label as its mod.json gives it, as SEASON START always showed it; a
      *  DLC's title, free text, upper case like the menus') */
@@ -190,8 +186,24 @@ static void scan(void)
     snprintf(s_seasons[0].sort, sizeof s_seasons[0].sort, "1996-00");
     s_seasons[0].group = CAREER_SEASON_ORIGINAL;
     s_count = 1;
-    int32_t dlc = 0;
-    DIR *d = opendir(MODS_SEASONS_DIR);
+    int32_t dlc = 0, originals = 0;
+    DIR *d = opendir(MODS_ORIGINALS_DIR);   /* SWOS's own releases (96/97's own: index 0, the game's data) */
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL) {
+            char dir[1100];
+            if (e->d_name[0] == '.' || strlen(e->d_name) >= MODS_ID_MAX)
+                continue;
+            snprintf(dir, sizeof dir, "%s/%s", MODS_ORIGINALS_DIR, e->d_name);
+            if (strcmp(e->d_name, MODS_BASE_9697) == 0) {
+                snprintf(s_seasons[0].dir, sizeof s_seasons[0].dir, "%s", dir);   /* (its readme) */
+                continue;
+            }
+            originals += add_from(e->d_name, dir, CAREER_SEASON_ORIGINAL);
+        }
+        closedir(d);
+    }
+    d = opendir(MODS_SEASONS_DIR);
     if (d) {
         struct dirent *e;
         while ((e = readdir(d)) != NULL) {
@@ -223,8 +235,9 @@ static void scan(void)
         closedir(d);
     }
     qsort(s_seasons + 1, (size_t)(s_count - 1), sizeof s_seasons[0], by_sort);
-    fprintf(stderr, "[seasons] %d in %s/ (and 96/97's own), %d team database DLC in %s\n",
-            (int)shippedCount - 1, MODS_SEASONS_DIR, (int)dlc, Mods_Root());
+    fprintf(stderr, "[seasons] %d originals in %s/ (and 96/97's own), %d in %s/, %d team database DLC in %s\n",
+            (int)originals, MODS_ORIGINALS_DIR, (int)(shippedCount - 1 - originals), MODS_SEASONS_DIR,
+            (int)dlc, Mods_Root());
 }
 
 /* The list read again (a DLC installed while the game runs: OPTIONS -> WORLD opened anew). */

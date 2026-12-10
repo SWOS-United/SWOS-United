@@ -158,7 +158,7 @@ else
     echo "build_macos: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
 fi
 # SWOS's own team databases (scripts/make_originals_package.py -> dist/SWOS-United-Originals.zip),
-# into the same seasons/ folder: OPTIONS -> WORLD's ORIGINAL. --fetch keeps dist's, or downloads
+# into SWOS.app/Contents/Resources/originals/: OPTIONS -> WORLD's ORIGINAL, 96/97's own among them. --fetch keeps dist's, or downloads
 # it, or makes it from swos.eu.
 python3 -I scripts/make_originals_package.py --fetch ||
     echo "build_macos: make_originals_package.py --fetch failed" >&2
@@ -170,7 +170,7 @@ if [ -f dist/SWOS-United-Originals.zip ]; then
     echo "-- originals: dist/SWOS-United-Originals.zip"
 else
     [ "$LOCAL" = 1 ] || ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/SWOS-United-Originals.zip"
-    echo "build_macos: NOTE no dist/SWOS-United-Originals.zip (scripts/make_originals_package.py): WORLD's ORIGINAL offers 96/97 alone" >&2
+    echo "build_macos: NOTE no dist/SWOS-United-Originals.zip (scripts/make_originals_package.py): 96/97 from the setup alone" >&2
 fi
 
 # SWOS United's title track (src/loader_intro.c: the intro plays it first): daXX's remix of
@@ -286,8 +286,9 @@ mkdir -p "$DMGROOT" &&
     rm -rf "$APP/Contents/Resources/seasons" &&
     { [ ! -f dist/SWOS-United-Seasons.zip ] ||
       unzip -q dist/SWOS-United-Seasons.zip 'seasons/*' -d "$APP/Contents/Resources"; } &&
+    rm -rf "$APP/Contents/Resources/originals" &&
     { [ ! -f dist/SWOS-United-Originals.zip ] ||
-      unzip -q -o dist/SWOS-United-Originals.zip 'seasons/*' -d "$APP/Contents/Resources"; } &&
+      unzip -q dist/SWOS-United-Originals.zip 'originals/*' -d "$APP/Contents/Resources"; } &&
     { [ ! -f bin/sound_dos/united_title.mp3 ] ||
       { mkdir -p "$APP/Contents/Resources/sound_dos" &&
         cp bin/sound_dos/united_title.mp3 "$APP/Contents/Resources/sound_dos/"; }; } &&

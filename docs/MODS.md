@@ -325,9 +325,13 @@ is the *season* 96/97's world is played with, `[general] season` in SWOS.ini, ch
 OPTIONS -> WORLD (and the main menu's WORLD), or the classic career's SEASON START (src/world_menu.c).
 The databases are in three groups (src/career_seasons.c, include/career_seasons.h):
 
-- **ORIGINAL** -- what SWOS itself shipped, as released: 96/97's own (the game's data, the default)
-  and each `seasons/<slug>/` whose mod.json says `"season_group": "original"` -- V0.9, V1.0, V1.1,
-  95/96, 95/96 ECE, XBLA (scripts/make_originals_package.py, from the releases' data folders);
+- **ORIGINAL** -- what SWOS itself shipped, as released, swos.eu's list: V0.9, V1.0, V1.1, 95/96,
+  95/96 ECE, 96/97, XBLA, MOON (the 1996 demo's). Folders of their own beside the game,
+  `originals/<slug>/` (scripts/make_originals_package.py, from the releases' data folders; include/
+  mods.h MODS_ORIGINALS_DIR), each a team database laid over 96/97 when chosen -- but 96/97's own,
+  `originals/orig-9697/`, which is the game's data: read before the setup's copy from the player's
+  game (src/swos_io.c swos_data_path: `data/`, `data_json/teams/`), so every game plays the same
+  96/97 (its JSON the setup's byte for byte, its binaries the same unpacked);
 - **CLASSIC SEASONS** -- the other `seasons/<slug>/` folders (scripts/make_seasons_package.py: SWOS
   2020's catalogue, its own copies of the releases among them, edited), shipped with the game;
 - **DLC** -- a team database in the player's mods folder (the DLC Manager's), unless the game ships
