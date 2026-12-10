@@ -175,6 +175,9 @@ void FrontEndPreLoopSetup(void)
     extern void TeamDb_ApplyLeagueTweaks(void);
     TeamDb_ApplyLeagueTweaks();         /* ([tweaks] SWOS 2020's league rules, on by default: 96/97 only) */
 #ifdef SWOS_SDL_BUILD
+    { extern void Moon_ApplyStyle(void); Moon_ApplyStyle(); }   /* (MOON's physics: moon_world.c) */
+#endif
+#ifdef SWOS_SDL_BUILD
     { extern void Startup_Mark(const char *what); Startup_Mark("teams, leagues"); }
 #endif
     /* SWOS_MENU_JSON: load every menu from bin/data_json/menus/*.json and overwrite

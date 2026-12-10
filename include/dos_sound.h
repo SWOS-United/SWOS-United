@@ -69,7 +69,7 @@ void Audio_DosEvent(uint8_t event, uint16_t arg);
  * match plays the PC DOS or XBLA gameplay style (offline the GAMEPLAY OPTIONS one, online the lobby
  * host's, which the joiner borrows), the Amiga's for every other style. Decided at kick-off.
  * [audio] commentary: the PC game's commentary -- 0 off, 1 on (over the Amiga's sound
- * too), 2 auto: with the PC's sound only. */
+ * too), 2 auto: with the PC's sound only, and not in an XBLA match (the XBLA game has none). */
 #define DOS_SOUND_AMIGA 0
 #define DOS_SOUND_PC    1
 #define DOS_SOUND_AUTO  2
@@ -82,6 +82,9 @@ int32_t DosSound_ToggleCommentary(void);
 /* [audio] commentary_dir: the folder of commentary categories, relative to the game's
  * data or absolute. NULL or "" is sound_dos/commentary. Before DosSound_SetStyle. */
 void    DosSound_SetCommentaryDir(const char *dir);
+/* The mods on are known, or have changed: the sounds and the commentary folders are read again,
+ * a mod's among them. From the menus only. */
+void    DosSound_ModsChanged(void);
 
 /* The PC's effects, crowd and chants have this match: the Amiga's effects are not
  * started. (Commentary alone, over the Amiga's sound, does not count.) */

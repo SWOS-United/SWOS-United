@@ -235,6 +235,18 @@ elif [ -f dist/SWOS-United-Seasons.zip ]; then
 else
     echo "build_installer: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
 fi
+# SWOS's own team databases, as released (scripts/make_originals_package.py ->
+# dist/SWOS-United-Originals.zip): originals/<slug>/ beside the game, OPTIONS -> WORLD's ORIGINAL,
+# 96/97's own among them (the game's data: src/swos_io.c). Not git-tracked (Sensible Software's
+# teams): --fetch keeps dist's, or downloads it, or makes it from swos.eu. Unpacked by Python
+# (Cygwin has no unzip).
+rm -rf "$STAGE_DIR/originals"
+if python3 -I scripts/make_originals_package.py --fetch; then
+    python3 -I -m zipfile -e dist/SWOS-United-Originals.zip "$STAGE_DIR" || die "cannot stage dist/SWOS-United-Originals.zip"
+    echo "-- originals: $(ls -d "$STAGE_DIR"/originals/*/ | wc -l) (dist/SWOS-United-Originals.zip)"
+else
+    echo "build_installer: NOTE no originals (scripts/make_originals_package.py --fetch failed): 96/97 from the setup alone" >&2
+fi
 # World 2026-27, as a mod of the game's folder (mods/world2627: include/project_identity.h
 # PROJECT_DEFAULT_MODS). Not git-tracked -- its squads are their authors', shipped with their
 # leave -- so staged from WORLD_MOD_DIR, an installed world's mod folder (the setup's, from the

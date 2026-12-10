@@ -10,6 +10,7 @@
 #ifdef SWOS_SDL_BUILD
 
 #include <stdint.h>
+#include "goal_ring.h"
 #include "project_identity.h"
 #include <stddef.h>
 #include <stdio.h>
@@ -290,12 +291,13 @@ static int arc_load_reel(const char *name)
     if (dr >= 0)
         return dr;
     struct stat st;
-    if (stat(path, &st) != 0 || st.st_size > 192254)   /* our .HIL's most: 2254 + 10 x 19000 */
+    if (stat(path, &st) != 0 || st.st_size > HIL_FILE_BYTES)   /* our .HIL's most (goal_ring.h) */
         return 1;
     uint32_t size = 0;
     CAssetSys_DispatchGetSize(ARC_ASSET_INIT, 0, path, _hilFileBuffer, &size);
     if (size == 0)
         return 1;
+    { extern void HilFile_SpreadScenes(uint32_t fileSize); HilFile_SpreadScenes(size); }   /* (19000-byte scenes) */
     /* native Amiga HIL: already in our layout — accept if the signature matches */
     return 0;
 }

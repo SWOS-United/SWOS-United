@@ -598,7 +598,7 @@ static double        k_frame_secs = 1.0 / 50.0;  /* refreshed per frame from the
 static volatile Uint32 s_last_main_render_ms;
 
 /* Screenshot triggers:
- *   - F12, Shift+F12 or PrintScreen — set s_screenshot_key from
+ *   - F12 or Shift+F12 — set s_screenshot_key from
  *     pump_events_any_thread on KEYDOWN: the window's finished picture
  *     (capture_presented_frame). Where that cannot be read — s_screenshot_request 2: the
  *     game's own pixels, the menu's pictures put in. Both written to the
@@ -612,7 +612,7 @@ static volatile Uint32 s_last_main_render_ms;
  * In all cases the request is processed inside Platform_RenderFrame while
  * the render mutex is held, so the captured ARGB buffer is consistent. */
 static volatile int s_screenshot_request;
-/* The player's screenshot keys (F12, Shift+F12, PrintScreen; F9 is the match's spinning big S):
+/* The player's screenshot keys (F12, Shift+F12; F9 is the match's spinning big S):
  * the window's finished picture (capture_presented_frame), menu pictures drawn over the frame
  * included -- the frame alone had no main-menu logo (Playa, 2026-12-07). s_screenshot_request
  * stays the frame's: the career autopilot's test shots (1), and the player's (2) where the
@@ -1578,7 +1578,7 @@ int Platform_Init(const PlatformInitOptions *opts)
         }
     }
     fprintf(stderr,
-        "[screenshot] hotkeys: F12 / Shift+F12 / PrintScreen "
+        "[screenshot] hotkeys: F12 / Shift+F12 "
         "(env SWOS_SCREENSHOT_INTERVAL=N for auto-capture every N frames, "
         "SWOS_PRESENT_CAPTURE=N for the presented output)\n");
 
@@ -3282,13 +3282,12 @@ static void pump_events_any_thread(void)
                 if (ReplayV2_ViewerKey((int32_t)ev.key.keysym.sym))
                     continue;
             }
-            /* The screenshot keys that work everywhere: PrintScreen and Shift+F12 -- the window's
-             * picture, as F12 (below). Before a mod's match keys, and the key goes no further.
-             * (F12 alone: below, after them -- it is TEAM TRAINING's kick-off again, and its other
-             * drills are F1-F11. No key with Ctrl: Ctrl is the keyboard's fire.) */
-            if (ev.key.repeat == 0 &&
-                (ev.key.keysym.sym == SDLK_PRINTSCREEN ||
-                 (ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)))) {
+            /* The screenshot key that works everywhere: Shift+F12 -- the window's picture, as F12
+             * (below). Before a mod's match keys, and the key goes no further. (F12 alone: below,
+             * after them -- it is TEAM TRAINING's kick-off again, and its other drills are F1-F11.
+             * No key with Ctrl: Ctrl is the keyboard's fire. Not PrintScreen: the system's own
+             * screenshot tools take that key as well, and their picture caught this one's note.) */
+            if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)) {
                 s_screenshot_key = 1;           /* (the player's: the window's picture, to screenshots/) */
                 continue;
             }
@@ -3301,7 +3300,7 @@ static void pump_events_any_thread(void)
                     continue;
             }
             /* F12 alone: a screenshot wherever a mod's match has not taken the key (TEAM
-             * TRAINING: Shift+F12 or PrintScreen there). */
+             * TRAINING: Shift+F12 there). */
             if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12) {
                 s_screenshot_key = 1;
                 continue;
@@ -4355,9 +4354,13 @@ int Platform_SmoothMotionNoVsync(void)
  * -- smooth_motion_on is asked for every figure drawn. */
 static int s_smooth_clock;
 
+/* Not with a shader (a slang preset, Retro TV's): its picture is the game's at its own size, where
+ * the camera's shift between two frames could only go in whole pixels and the figures by another
+ * rule than the pitch -- it was tried and looked wrong (figures a pixel off the pitch, or the
+ * scrolling in jolts). With a shader the game shows its frames as without smooth motion. */
 static int smooth_motion_on(void)
 {
-    return s_smooth_motion && s_gpu && s_subpixel_scroll && s_smooth_clock;
+    return s_smooth_motion && s_gpu && s_subpixel_scroll && s_smooth_clock && !GpuSlang_Active();
 }
 
 /* How far the picture handed over now is between the frame before the one on screen (0) and that
@@ -4558,9 +4561,10 @@ static int platform_present(void)
             if (now_on != was)
                 frames = 0;
             was = now_on;
-            fprintf(stderr, "[render] smooth motion %s: the GPU presenter %d, subpixel_scroll %d, the screen's clock %d "
-                            "(%.2f ms to the refresh), vsync %d, the screen %d Hz, the game %d\n",
-                    now_on ? "works" : "cannot work", s_gpu ? 1 : 0, s_subpixel_scroll ? 1 : 0, s_smooth_clock,
+            fprintf(stderr, "[render] smooth motion %s: the GPU presenter %d, subpixel_scroll %d, a shader %d (off with one), "
+                            "the screen's clock %d (%.2f ms to the refresh), vsync %d, the screen %d Hz, the game %d\n",
+                    now_on ? "works" : "cannot work", s_gpu ? 1 : 0, s_subpixel_scroll ? 1 : 0, (int)GpuSlang_Active(),
+                    s_smooth_clock,
                     GpuPresent_UntilRefresh() * 1000.0, s_vsync_enabled ? 1 : 0, s_display_hz,
                     Platform_ActivePacingFps());
         }

@@ -74,6 +74,7 @@
 #include "mjson.h"
 #include "mod_api.h"
 #include "mods.h"               /* Mods_Count, Mods_Id, Mods_Dir */
+#include "moon_world.h"         /* Moon_Active: no decals on the moon, the original's benches */
 #include "swos_io.h"            /* swos_data_path, swos_data_path_base */
 
 #include "../third_party/stb_image/stb_image.h"
@@ -702,6 +703,8 @@ static const char *why_not(int32_t pitch)
 /* The decal is for this pitch, this kind of game, and its setting is on. */
 static int32_t decal_on(const Decal *d)
 {
+    if (Moon_Active())
+        return 0;               /* (on the moon: no stands, trees or nets -- moon_benches) */
     if (!(d->pitches & (1u << s_pitch)) || !(d->modes & (_trainingGame ? 2 : 1)))
         return 0;
     return !d->setting[0] || ModApi_SettingInt(d->slug, d->setting, d->def) != 0;
@@ -753,6 +756,7 @@ static const char *const k_bench[BENCH_H] = {
 static const char k_benchRoles[4] = { 'k', 's', 'g', 'w' };
 static const uint8_t k_benchRef[4][2] = { { 2, 52 }, { 3, 1 }, { 3, 0 }, { 2, 0 } };  /* x, y in it */
 static int32_t s_benches;       /* drawing the two on this pitch */
+static int32_t s_moonBench;     /* MOON's training game: its one bench (moon_benches) */
 static int32_t s_benchClear;    /* grass where the old bench is */
 static uint8_t s_benchIdx[4];   /* the old bench's entry for each role */
 
@@ -843,6 +847,47 @@ static void benches_work_out(int32_t pitch, int32_t decalsOn)
                 s_benches ? "two benches (a match there)" : "grass for the old bench (a mod's benches)");
 }
 
+/* MOON (src/moon_world.c): no decals there (decal_on), and the demo's crater pitch -- every pitch
+ * on the moon, the training ground too -- has the original's two dugouts of its own (x 11-47,
+ * y 368 and 464: cells 0-1 of rows 23-27 and 29-33, the same tiles twice, grass at row 22). A
+ * match keeps them, a match on the training ground too (the practice mod's TEAM TRAINING: two
+ * teams, as the Component System's benches_match). The career's training game has one bench in
+ * the middle (as its bench_training, the training ground's): the upper dugout's tiles three rows
+ * down (rows 26-30, y 416: where that game seats the squad), the rest of both grass. */
+enum { MOON_DUG_TOP = 23, MOON_DUG_ROWS = 5, MOON_DUG_GAP = 6, MOON_GRASS_ROW = 22, MOON_BENCH_TOP = 26 };
+
+static const uint8_t *moon_source(int32_t cell)
+{
+    const int32_t row = cell / COLS, col = cell % COLS;
+    if (row >= MOON_BENCH_TOP && row < MOON_BENCH_TOP + MOON_DUG_ROWS)
+        return _s_pitchFullPtrs[(MOON_DUG_TOP + row - MOON_BENCH_TOP) * COLS + col];
+    return _s_pitchFullPtrs[MOON_GRASS_ROW * COLS + col];
+}
+
+static void moon_benches(void)
+{
+    if (!_trainingGame) {
+        if (test_on())
+            fprintf(stderr, "[pitchdecals] MOON: the crater pitch's own two dugouts\n");
+        return;
+    }
+    for (int32_t r = 0; r < MOON_DUG_ROWS; r++)
+        for (int32_t c = 0; c < 2; c++) {
+            const uint8_t *up = _s_pitchFullPtrs[(MOON_DUG_TOP + r) * COLS + c];
+            if (!up || up != _s_pitchFullPtrs[(MOON_DUG_TOP + MOON_DUG_GAP + r) * COLS + c] ||
+                up == _s_pitchFullPtrs[MOON_GRASS_ROW * COLS + c]) {
+                fprintf(stderr, "[pitchdecals] MOON: not the demo's dugouts where they were: the pitch as it is\n");
+                return;
+            }
+        }
+    for (int32_t row = MOON_DUG_TOP; row < MOON_DUG_TOP + MOON_DUG_GAP + MOON_DUG_ROWS; row++)
+        for (int32_t c = 0; c < 2; c++)
+            s_cover[row * COLS + c] = 1;
+    s_moonBench = 1;
+    s_on = 1;
+    fprintf(stderr, "[pitchdecals] MOON: a training game -- one bench, in the middle\n");
+}
+
 /* A cell of the bench's: grass where the old bench was, then the two (s_benches). */
 static void bench_cell(uint8_t *t, int32_t cell)
 {
@@ -876,10 +921,10 @@ static void work_out(void)
     memset(s_cover, 0, sizeof s_cover);
     memset(s_key, 0, sizeof s_key);
     s_useSprite[0] = s_useSprite[1] = 0;
-    s_benches = s_benchClear = 0;
+    s_benches = s_benchClear = s_moonBench = 0;
     if (!s_read)
         read_all();
-    why = s_decals ? why_not(pitch) : "no mod's decals";
+    why = Moon_Active() ? "MOON (its pitch's own benches)" : s_decals ? why_not(pitch) : "no mod's decals";
     if (why[0] && test_on())
         fprintf(stderr, "[pitchdecals] pitch %d: nothing drawn -- %s\n", (int)pitch, why);
     for (int32_t i = 0; i < s_decals && !why[0]; i++) {
@@ -907,7 +952,10 @@ static void work_out(void)
         }
         s_on = 1;
     }
-    benches_work_out(pitch, !why[0]);  /* (the training ground's: before the mod's pictures) */
+    if (Moon_Active())
+        moon_benches();
+    else
+        benches_work_out(pitch, !why[0]);  /* (the training ground's: before the mod's pictures) */
     s_cells = 0;
     for (int32_t c = 0; c < CELLS; c++)
         s_cells += s_cover[c];
@@ -928,8 +976,8 @@ static const uint8_t *cell_tile(int32_t cell, const uint8_t *engineTile)
     {
         uint8_t *t = s_tile[cell];
         const int32_t x0 = (cell % COLS) * TILE, y0 = (cell / COLS) * TILE;
-        memcpy(t, engineTile, TILE_BYTES);
-        if (s_benchClear)       /* (the pitch's own entries: nothing to remap) */
+        memcpy(t, s_moonBench ? moon_source(cell) : engineTile, TILE_BYTES);
+        if (s_benchClear || s_benches)   /* (the pitch's own entries: nothing to remap) */
             bench_cell(t, cell);
         for (int32_t i = 0; i < s_decals; i++) {
             const Decal *d = &s_decal[i];
@@ -960,6 +1008,15 @@ static void dump_pitch(void)
     if (!path || !path[0] || !(rgb = (uint8_t *)malloc((size_t)PITCH_W * PITCH_H * 3)))
         return;
     DosGfx_BuildPalette((int)(_pitchNumberAndType & 0xFF), pal);
+    if (!_gDosGraphics) {       /* (the Amiga tiers: the match's own sixteen, 12-bit -- MOON's greys too) */
+        extern uint16_t _gamePalette[];
+        for (int32_t i = 0; i < 16; i++) {
+            const uint16_t v = _gamePalette[i];
+            pal[i * 3] = (uint8_t)(((v >> 8) & 15) * 17);
+            pal[i * 3 + 1] = (uint8_t)(((v >> 4) & 15) * 17);
+            pal[i * 3 + 2] = (uint8_t)((v & 15) * 17);
+        }
+    }
     for (int32_t c = 0; c < CELLS; c++) {
         const uint8_t *t = _s_pitchFullPtrs[c];
         const int32_t x0 = (c % COLS) * TILE, y0 = (c / COLS) * TILE;
@@ -1092,8 +1149,8 @@ static void match_frame(void)
         if (!so->event && (so->pitches & (1u << pitch)) && !so->failed && sound_volume(so) > 0)
             want = i;
     }
-    if (pitch != 6)
-        want = -1;          /* only the training ground: the one place with no crowd to hear */
+    if (pitch != 6 || Moon_Active())
+        want = -1;          /* only the training ground: the one place with no crowd to hear (not the moon's) */
     if (want < 0) {
         sound_stop();
         return;
@@ -1122,6 +1179,8 @@ static void sound_event(uint8_t event, uint16_t arg)
     (void)arg;
     if (event != 20 /* DOS_EV_GOAL */ && event != 21 /* DOS_EV_OWN_GOAL */)
         return;
+    if (Moon_Active())
+        return;                 /* (no mod's sounds on the moon) */
     if ((_pitchNumberAndType >> 8) != 5 && !getenv("SWOS_PITCHDECALS_ANY_PITCH"))   /* (the test: any) */
         return;
     if (s_last && now - s_last < 2000)

@@ -20,6 +20,21 @@ wrong: saves would be lost on reinstall and can break a signed bundle.
 `SWOS.ini` sits in the parent of that folder (e.g. `Documents\SWOS\SWOS.ini`,
 `swos_ini_path()`); the Switch uses the flat `save:/` mount for both.
 
+**Portable (Windows, Linux):** a folder `userdata` beside the game is used instead of the
+per-user place above -- `SWOS.ini`, `save`, `mods`, `assets` and `shaders` all in it. The folder is the
+flag: the unzipped `SWOS-portable.zip` brings it, an installed game has none. The DLC Manager and
+the setup follow the same rule (they sit beside the game).
+
+**A folder of your own choosing (Windows, Linux):** a text file `userdata.txt` beside the game, its
+first line the folder's path -- `D:\Games\SWOS data`, or a path from the game's folder such as
+`data\mine` (a stick whose drive letter changes). It comes before the folder `userdata`. Empty
+lines and lines starting with `#` or `;` are passed over; quotes around the path are fine. The folder
+is made if it is not there; if it cannot be made, `SWOS.log` says so and the game goes on as if the
+file were not there. Nothing is moved: copy what you have (`Documents\SWOSU`) into the new folder
+yourself. Save the file as UTF-8 if the path has letters beyond a-z. The game has no setting for
+it -- `SWOS.ini` is in the player's folder itself -- and the DLC Manager and the setup read the same
+file.
+
 The directory is created automatically on first launch (including any missing
 parent folders). If the per-user location can't be determined or created, SWOS
 falls back to a relative `save/` folder next to the binary — this keeps a

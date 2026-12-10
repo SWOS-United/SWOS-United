@@ -7583,7 +7583,7 @@ show_match_entries:
                 _menuEntries[7].isInvisible = 1;
                 /* Copy x coordinate from entry 6 to entry 8 */
                 _menuEntries[8].x = _menuEntries[6].x;
-                _menuEntries[8].dwHeight = 0xCA;
+                _menuEntries[8].dwWidth = 0xCA;
             }
             SetCurrentEntry((uint16_t)a1s->slotStateC);  /* 0x42 */
         } else {

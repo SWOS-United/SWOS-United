@@ -121,9 +121,12 @@ uint16_t MmClient_DefaultPort(void)
  * local addresses are no use to a peer -- it only ever talks to the server. */
 #if (defined(__unix__) || defined(__APPLE__) || defined(__CYGWIN__)) && !defined(__EMSCRIPTEN__)
 #  include <sys/types.h>
+#  include <sys/socket.h>
 #  include <ifaddrs.h>
+#  include <net/if.h>
 #  include <netinet/in.h>
 #  include <arpa/inet.h>
+#  include <unistd.h>
 #  define MM_HAVE_IFADDRS 1
 #endif
 
@@ -598,7 +601,58 @@ static void parse_relay(const char *p, size_t len)
  * START. What it cannot know is our address on a LAN, which is what lets two
  * players behind the same router reach each other directly. That is what this
  * reports. Loopback is included deliberately: two instances on one machine is
- * exactly the local-server case this was built for. */
+ * exactly the local-server case this was built for.
+ *
+ * IN AN ORDER, the likeliest first, because the other player takes only the first
+ * MM_MAX_PEER_ADDRS of what the server hands over (the address the server sees, then these)
+ * and a game before 0.9B only eight: the address this machine reaches the server from (its
+ * real network, whatever virtual adapters it has), then the other private ones, then any
+ * other, link-local ones (169.254: an adapter without a network) and loopback last. Adapters
+ * that are down and addresses listed twice are left out. They went in the system's order
+ * before, loopback and virtual adapters often ahead of the real one. */
+#ifdef MM_HAVE_IFADDRS
+/* The address this machine reaches the server from: a UDP socket connected there (nothing is
+ * sent) knows it. 0 if it cannot be told. */
+static uint32_t route_address(void)
+{
+    uint32_t out = 0;
+    struct sockaddr_in to, me;
+    socklen_t len = (socklen_t)sizeof me;
+    int s;
+
+    if (!s_mm.server)
+        return 0;
+    s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0)
+        return 0;
+    memset(&to, 0, sizeof to);
+    to.sin_family = AF_INET;
+    to.sin_addr.s_addr = s_mm.server->address.host;
+    to.sin_port = htons(s_mm.server->address.port);
+    if (connect(s, (struct sockaddr *)(void *)&to, (socklen_t)sizeof to) == 0 &&
+        getsockname(s, (struct sockaddr *)(void *)&me, &len) == 0)
+        memcpy(&out, &me.sin_addr, sizeof out);
+    close(s);
+    return out;
+}
+
+/* 0 the route's own, 1 private (10/8, 172.16/12, 192.168/16), 2 any other, 3 link-local, 4 loopback. */
+static int32_t address_rank(uint32_t hostBE, uint32_t routeBE)
+{
+    uint8_t o[4];
+    memcpy(o, &hostBE, sizeof o);
+    if (o[0] == 127)
+        return 4;
+    if (routeBE && hostBE == routeBE)
+        return 0;
+    if (o[0] == 10 || (o[0] == 192 && o[1] == 168) || (o[0] == 172 && o[1] >= 16 && o[1] <= 31))
+        return 1;
+    if (o[0] == 169 && o[1] == 254)
+        return 3;
+    return 2;
+}
+#endif
+
 static void send_local_addresses(void)
 {
     char msg[512];
@@ -614,23 +668,44 @@ static void send_local_addresses(void)
 #ifdef MM_HAVE_IFADDRS
     {
         struct ifaddrs *addrs = NULL, *ifa;
+        uint32_t found[32];
+        int32_t  rank[32], count = 0, r, i;
+        const uint32_t route = route_address();
+        char said[400];
+        size_t saidLen = 0;
+
+        said[0] = '\0';
         if (getifaddrs(&addrs) == 0) {
-            for (ifa = addrs; ifa; ifa = ifa->ifa_next) {
-                char text[32];
+            for (ifa = addrs; ifa && count < (int32_t)(sizeof found / sizeof found[0]); ifa = ifa->ifa_next) {
                 struct sockaddr_in *in;
                 uint32_t hostBE;
-                int n;
 
-                if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET)
+                if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET || !(ifa->ifa_flags & IFF_UP))
                     continue;
                 in = (struct sockaddr_in *)(void *)ifa->ifa_addr;
+                memcpy(&hostBE, &in->sin_addr, sizeof hostBE);
+                if (!hostBE)
+                    continue;
+                for (i = 0; i < count && found[i] != hostBE; i++) {}
+                if (i < count)
+                    continue;                   /* (listed twice) */
+                found[count] = hostBE;
+                rank[count++] = address_rank(hostBE, route);
+            }
+            freeifaddrs(addrs);
+        }
+        for (r = 0; r <= 4; r++) {
+            for (i = 0; i < count; i++) {
+                char text[32], dotted[16];
+                int n;
+
+                if (rank[i] != r)
+                    continue;
                 /* s_addr is already the four octets in network byte order --
                  * exactly what ENetAddress.host holds and what the server's
                  * ToString prints. Send that number, NOT a dotted quad: the
                  * server atoi's this field (see addr_wire_to_text). */
-                memcpy(&hostBE, &in->sin_addr, sizeof hostBE);
-                n = snprintf(text, sizeof text, "%lu:%u",
-                             (unsigned long)hostBE, (unsigned)port);
+                n = snprintf(text, sizeof text, "%lu:%u", (unsigned long)found[i], (unsigned)port);
                 if (n < 0 || n >= (int)sizeof text)
                     continue;
                 if (used + strlen(text) + 2 >= sizeof msg)
@@ -640,9 +715,15 @@ static void send_local_addresses(void)
                 memcpy(msg + used, text, strlen(text));
                 used += strlen(text);
                 msg[used] = '\0';
+                addr_u32_to_dotted(found[i], dotted, (int32_t)sizeof dotted);
+                if (saidLen + strlen(dotted) + 2 < sizeof said)
+                    saidLen += (size_t)snprintf(said + saidLen, sizeof said - saidLen, " %s", dotted);
             }
-            freeifaddrs(addrs);
         }
+        /* (one line a log-in: which of this machine's addresses the other player is given, in
+         *  the order tried -- what a "cannot connect on a LAN" report needs first) */
+        fprintf(stderr, "[matchmaker] this machine's addresses for the other player, port %u:%s\n",
+                (unsigned)port, said[0] ? said : " none");
     }
 #endif
 

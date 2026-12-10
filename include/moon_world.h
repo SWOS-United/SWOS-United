@@ -1,0 +1,23 @@
+/*
+ * moon_world.h -- MOON, Sensible World of Moon Soccer, the 1994 demo, as a world (src/moon_world.c). SDL builds.
+ */
+#ifndef MOON_WORLD_H
+#define MOON_WORLD_H
+
+#include "swos_types.h"
+
+#define MOON_SLUG "orig-moon"           /* (its folder in originals/: OPTIONS -> WORLD's MOON) */
+
+enum {                                  /* (the planets: 96/97's countries they took) */
+    MOON_COUNTRY_MOON    = 8,           /* England */
+    MOON_COUNTRY_MERCURY = 20,          /* Italy */
+    MOON_COUNTRY_VENUS   = 33,          /* Scotland */
+};
+
+int32_t Moon_Active(void);              /* MOON is the world played */
+int32_t Moon_Opens(uint8_t entry);      /* a team list's country or continent opens (1), or not */
+const char *Moon_PitchFile(void);       /* the crater pitch's map while MOON is played, else NULL */
+const char *Moon_MenuMusic(void);       /* the demo's menu music while MOON is played, else NULL */
+void    Moon_ApplyStyle(void);          /* the moon's physics while MOON is played, else the player's */
+
+#endif

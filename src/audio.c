@@ -869,6 +869,12 @@ void TryPlayMusic(void)
         extern int AudioSDL_PcMusicStart(void);
         /* [audio] music = pc: the PC game's menu.xmi (src/dos_music.c). */
         extern int AudioSDL_StreamStart(const char *name, int loop);
+        extern int AudioSDL_ModStart(const char *rel);
+        extern const char *Moon_MenuMusic(void);
+        if (Moon_MenuMusic() && AudioSDL_ModStart(Moon_MenuMusic()) == 0) {
+            /* MOON (src/moon_world.c): the Moon demo's own menu music, whatever MENU MUSIC says */
+            fprintf(stderr, "[music] menu music: %s (MOON's)\n", Moon_MenuMusic());
+        } else
         if (DosMusic_Style() && DosMusic_MenuRecording() && menu_mp3_start()) {
             /* [audio] menu_music = mp3: SWOS United's menu track, a mod's, or the recording */
         } else

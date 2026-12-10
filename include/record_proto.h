@@ -160,12 +160,35 @@
  *      2  count, then count match ids (8 each)
  * The answer, RECORD_ARCHIVED_OK: marked u16 (recordings it now holds marked, or had marked
  * already), count u16 (the request's), and the recorder closes the connection. A wrong key, or
- * a recorder from before this, closes it with no answer. */
+ * a recorder from before this, closes it with no answer.
+ *
+ * RECORD_LOBBY: a host's lobby, announced before its START (SWOS 2020 listed a match as soon as
+ * a player was ready). The host's game opens a connection of its own for it, once one of the two
+ * is ready and both let LIVE CAST's viewers watch them (netplay_lobby.c), and sends it first and
+ * again whenever it changes:
+ *   0  4  "SWRC"
+ *   4  1  RECORD_PROTOCOL
+ *   5  1  flags: RECORD_LOBBY_WITHDRAWN (1) the lobby is gone or nobody is ready any more -- no
+ *         match will come of it (the last message)
+ *   6  1  who is ready: 1 the host, 2 the other player
+ *   7  1  0
+ *   8  8  the match id the next match will have (Record_MatchId of the packet key the host has
+ *         made already, which its START will carry)
+ *  16     strings, as HELLO's: build id, platform, the host's name, the other player's name,
+ *         team 1, team 2 (empty while a player has none)
+ * The recorder lists it like a match not kicked off yet (RECORD_WATCH_ANNOUNCED, 0 frames), and
+ * a RECORD_WATCH for it waits; the players' HELLOs with that id take over at the kick-off. A
+ * connection that closes without WITHDRAWN (the START went: the host closes it then) is kept a
+ * minute for the HELLOs. A recorder from before this closes the connection at the message, and
+ * nothing else happens: no recording is touched. */
 #define RECORD_WATCH_LIST    10
 #define RECORD_WATCH_MATCHES 11
 #define RECORD_WATCH         12
 #define RECORD_ARCHIVED      13
 #define RECORD_ARCHIVED_OK   14
+#define RECORD_LOBBY         15
+#define RECORD_LOBBY_WITHDRAWN 0x01 /* RECORD_LOBBY byte 5 */
+#define RECORD_LOBBY_FIXED   16    /* before the strings */
 #define RECORD_VIEWER_MAGIC  "SWRV"
 #define RECORD_ARCHIVE_MAGIC "SWRA"
 #define RECORD_WATCH_ANNOUNCED 0x01 /* a list request's flags byte */

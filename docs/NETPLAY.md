@@ -1069,10 +1069,12 @@ ignores it. So it needs no `NETPLAY_COMPAT` raise.
 | 1 .. 0 | sends a quick message (`[chat] quick1 .. quick0` in SWOS.ini) |
 
 While the chat is on the game still plays, as SWOS 2020's does (its `controls.cpp` registers every
-key while the box types; the box ignores the arrows): the arrows, Ctrl (fire) and the player's own
-keys (`[input] key_*`) steer and shoot and type nothing (`InputSDL_MatchControlKey`; a bound letter's
-character is dropped), every release reaches the controls, and pads and touch play on. ENTER, fire
-too, sends the line instead; every other key types. DISABLE CONTROLLER IN CHAT (`[chat]
+key while the box types; the box ignores the arrows): the arrows, Ctrl (fire) and those of the
+player's own keys (`[input] key_*`) that type nothing -- a Shift, say -- steer and shoot
+(`InputSDL_MatchControlKey`), every release reaches the controls, and pads and touch play on. A key
+that types a character types it, a bound one too (I J K L, WASD, SPACE): they played on and typed
+nothing before 0.9B, so a player steering with letters could not write them. TAB closes the line to
+play with them again. ENTER, fire too, sends the line instead; every other key types. DISABLE CONTROLLER IN CHAT (`[chat]
 controller_off`) makes it 2020's `getLocalInput` 0: nothing of the player's steers while the chat is on.
 
 **On a phone:**
@@ -1653,6 +1655,16 @@ same anywhere), and it never touches the players or the match.
   ON) sets HELLO's `RECORD_HELLO_NO_WATCH`; the recorder never lists or sends a match either player
   keeps from viewers. Recording it for the desync checks goes on as before.
   `JOIN_INI='[netplay]\nlive_cast=false' RECORD=1 scripts/relay_test.sh` checks it.
+- **Before the kick-off** (swos.eu's "Upcoming Match", as SWOS 2020 listed a match from its
+  lobby): the host's game announces its lobby to the recorder once one of the two is ready
+  (`RECORD_LOBBY`, `netplay_lobby.c lobby_cast`), with the match id the next START will have (the
+  host makes its packet key in the lobby). Only when both players allow it: each says so in the
+  lobby STATE's features byte (`LOBBY_FEATURE_LOBBY_CAST`: `live_cast` on, and a build that knows
+  the announcement -- an older build says nothing, and nothing is announced). The recorder lists it
+  for a list request with `RECORD_WATCH_ANNOUNCED` only (swos.eu's; LIVE CAST's own list never
+  shows it), and a viewer of it waits; at the kick-off the players' HELLOs with that id take over.
+  Nobody ready for a minute, or the lobby left: withdrawn (the next announcement gets a new id). An
+  older recorder closes the announcement's connection and nothing else happens.
 - **The server must be rebuilt and redeployed** for viewers (an older one closes a viewer's
   connection). Checked: `RECORD=1 FRAMES=4000 scripts/relay_test.sh` with a viewer attached
   mid-match -- the viewer played on for 40 s, and the recorder's copy was still the host's

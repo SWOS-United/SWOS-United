@@ -949,11 +949,22 @@ static int motion_vsync(void)       /* 0 fine, 1 VSYNC is off, 2 on but the driv
         return 0;
     return !O()->vsync ? 1 : Platform_SmoothMotionNoVsync() ? 2 : 0;
 }
-static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll || motion_vsync(); }
+/* A shader (a slang preset: Retro TV) takes the picture at the game's own size and filters it
+ * itself: neither SMOOTH MOTION nor PIXEL FILTER does anything with one, and both said so little
+ * -- the rows are greyed while one is on, with the reason. */
+static int shader_on(void)
+{
+    extern int32_t GpuSlang_Active(void);
+    return GpuSlang_Active() != 0;
+}
+static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll || motion_vsync() || shader_on(); }
+static int filter_off(void) { return gpu_off() || shader_on(); }
+static const char *filter_why(void) { return gpu_off() ? "THE GPU RENDERER ONLY" : "NOT WITH A SHADER (RETRO TV)"; }
 static const char *motion_why(void)
 {
     return gpu_off() ? "THE GPU RENDERER ONLY" : !O()->subpixel_scroll ? "NEEDS SMOOTH SCROLLING ON" :
-           motion_vsync() == 1 ? "NEEDS VSYNC ON" : "NO VSYNC FROM THE DRIVER";
+           motion_vsync() == 1 ? "NEEDS VSYNC ON" : motion_vsync() ? "NO VSYNC FROM THE DRIVER" :
+           "NOT WITH A SHADER (RETRO TV)";
 }
 static void motion_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->smooth_motion)); }
 static void motion_change(int32_t dir)
@@ -962,6 +973,10 @@ static void motion_change(int32_t dir)
     O()->smooth_motion = !O()->smooth_motion;
     Platform_SetSmoothMotion(O()->smooth_motion);
     save();
+    /* Turned on with VSYNC off (Direct3D 11: the row is open there, the screen's clock is its own):
+     * it works, but frames shown out of step with the screen can still jolt -- the hint, where the
+     * player looks next. */
+    note(O()->smooth_motion && !O()->vsync ? "NOT SMOOTH? TRY IT WITH VSYNC ON" : "");
 }
 static const char *sw_why(void)  { return "NOT WITH THE SOFTWARE RENDERER"; }
 static const char *gpu_why(void) { return "THE GPU RENDERER ONLY"; }
@@ -1220,7 +1235,7 @@ static const Row k_videoRows[] = {
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
     { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
-    { "PIXEL FILTER",       filter_show,   filter_change, 0, gpu_off, gpu_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+    { "PIXEL FILTER",       filter_show,   filter_change, 0, filter_off, filter_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
     { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },
@@ -1450,6 +1465,9 @@ static void style_show(char *o, int32_t c)
 static void style_change(int32_t dir)
 {
     extern void GameplayStyle_Set(int style, int persist);  /* OPTIONS' GAMEPLAY row (menus.c) */
+    extern int32_t Moon_Active(void);
+    if (Moon_Active())                  /* (MOON's physics while MOON is played: moon_world.c) */
+        return;
     int32_t next = step(_gGameplayStyle, dir, GAMEPLAY_STYLES);
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = step(next, dir, GAMEPLAY_STYLES);
@@ -1513,10 +1531,18 @@ static int32_t art_index(void)
         return O()->ocs_graphics ? 0 : 1;
     return strcmp(O()->dos_dir, "grafs_2020") == 0 ? 2 : 1;
 }
+/* MOON played: the Amiga 500's, for the run (moon_world.c graphics_follows) -- grey, nothing to choose */
+static int art_off(void)
+{
+    extern int32_t Moon_Active(void);
+    return Moon_Active();
+}
+static const char *art_why(void) { return "MOON IS PLAYED WITH THE AMIGA'S GRAPHICS"; }
 static void art_show(char *o, int32_t c)
 {
     static const char *const k[3] = { "OCS/ECS", "PC/AGA", "2020/DLC" };
-    snprintf(o, (size_t)c, "%s", k[art_index()]);
+    extern int _gOcsGraphics;
+    snprintf(o, (size_t)c, "%s", art_off() ? k[_gOcsGraphics ? 0 : 1] : k[art_index()]);
 }
 static void art_change(int32_t dir)
 {
@@ -1899,7 +1925,7 @@ static const Page k_generalPage = { "REPLAY OPTIONS", k_generalRows, (int32_t)(s
  * NEWS AND TIPS TICKER, and the practice mod's radar with the match's. (Here, below GENERAL's
  * rows: their functions are above.) */
 static const Row k_displayRows[] = {
-    { "MATCH GRAPHICS",     art_show,      art_change, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
+    { "MATCH GRAPHICS",     art_show,      art_change, 0, art_off, art_why, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
     { "PITCH PALETTE",      pitchpal_show, pitchpal_change, .help = "IMPROVED: TRUER WET AND SOFT PITCH COLOURS" },
     { "CROWD COLOURS",      crowd_show,    crowd_change, .help = "WHICH KIT'S COLOURS THE FANS WEAR" },      /* (KIT COLOURS is RULES': which kits clash) */
     { "SCOREBOARD",         board_show,    board_change, .help = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },

@@ -152,6 +152,8 @@ static int32_t mm2_allowed(const MmGameInfo *gi, int32_t *idx)
 /* The game this player asked to join, while waiting: told apart when it ends, the host's game
  * still open (refused: SWOS 2020's YOU ARE NOT ALLOWED TO JOIN) or gone (THE HOST LEFT). */
 static char s_mm2AskedOwner[MM_NAME_MAX];
+static char s_mm2NotAllowed[64];        /* (a league or cup match for another: mm_may_join) */
+static uint32_t s_mm2NotAllowedUntil;
 
 static int32_t mm2_still_open(const char *owner)
 {
@@ -331,6 +333,17 @@ static void mm2_buttons(MmMenuMode mode)
     entry_at(MatchMakingMenu_matchLogs)->isInvisible = Account_Has(ACCOUNT_HAS_MATCH_LOGS) ? 0 : 1;
 }
 
+/* The player on the users list's row `row` (this page), their whole name: NULL none. */
+static const char *fork_user_at(int32_t row)
+{
+    int32_t numUsers = 0;
+    const MmUser *users = MmClient_Users(&numUsers);
+    const int32_t idx = row + s_usersPage * MM_USERS;
+    if (mm2_mode() == MMM_X || !users || row < 0 || row >= MM_USERS || idx < 0 || idx >= numUsers)
+        return NULL;
+    return users[idx].name;
+}
+
 static void mm2_draw(void)
 {
     const MmMenuMode mode = mm2_mode();
@@ -478,6 +491,15 @@ static void matchMaking_action_onSelect(void)
     } else if (mode == MMM_0_DEFAULT) {
         const int32_t idx = r + s_gamesPage * MM_ROWS;
         if (idx < numGames && !is_me(games[idx].owner)) {
+            char allowed[MM_GAME_DATA_MAX];
+            if (!mm_may_join(&games[idx], allowed, sizeof allowed)) {
+                /* (SWOS 2020's YOU ARE NOT ALLOWED TO JOIN / ALLOWED PLAYER: on the line, for a
+                 *  while, as the host's refusal is: a dialog would leave the link unserved) */
+                snprintf(s_mm2NotAllowed, sizeof s_mm2NotAllowed, "NOT ALLOWED: ONLY %s MAY JOIN", allowed);
+                s_mm2NotAllowedUntil = SDL_GetTicks() + 4000;
+                fprintf(stderr, "[mm] not joining %s's game: a league or cup match for %s\n", games[idx].owner, allowed);
+                return;
+            }
             snprintf(s_mm2AskedOwner, sizeof s_mm2AskedOwner, "%s", games[idx].owner);
             MmClient_JoinGame(games[idx].owner);
         }
@@ -858,7 +880,9 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
         set_text(MpGameSetupMenu_teams_01 + row, "-");
         set_text(MpGameSetupMenu_tactics_01 + row, "-");
     } else if (p->hasTeam) {
-        snprintf(s_rowTeam2[row], sizeof s_rowTeam2[row], " %.17s", (char *)p->team.team.teamName);
+        s_rowTeam2[row][0] = ' ';                                  /* (the cell's margin) */
+        TeamName_Copy(s_rowTeam2[row] + 1, sizeof s_rowTeam2[row] - 1, p->team.team.teamName,
+                      sizeof p->team.team.teamName);
         set_text(MpGameSetupMenu_teams_01 + row, s_rowTeam2[row]);
     }
     /* (the other player's TEAMS, TACTICS and GO cannot be used: "other" / "otherready", grey,
@@ -898,14 +922,18 @@ static void ticker_begin(void)
     for (p = 0; p < 2; p++) {
         const LobbyPlayer *lp = NetplayLobby_Player(p + 1);
         char country[40] = "", tactic[24];
-        int32_t srn, i, o = 0;
+        int32_t srn, i;
         if (!lp)
             continue;
-        snprintf(m.name[p], sizeof m.name[p], "%s", lp->name);
-        for (i = 0; i < 17 && lp->team.team.teamName[i] && o + 1 < (int32_t)sizeof m.team[p]; i++)
-            if (o || lp->team.team.teamName[i] != ' ')
-                m.team[p][o++] = (char)lp->team.team.teamName[i];
-        m.team[p][o] = 0;
+        {   /* (the name as the account spells it where it is known: our own, a league or cup leg's
+             *  opponent from the site's fixtures -- the lobby's may be in small letters, as an older
+             *  build sends it: Playa, 2026-12-09) */
+            const char *shown = Account_ShownName(), *opp = Account_MatchOpponent();
+            const char *best = shown && shown[0] && SDL_strcasecmp(shown, lp->name) == 0 ? shown
+                             : opp && opp[0] && SDL_strcasecmp(opp, lp->name) == 0 ? opp : lp->name;
+            snprintf(m.name[p], sizeof m.name[p], "%s", best);
+        }
+        TeamName_Copy(m.team[p], sizeof m.team[p], lp->team.team.teamName, sizeof lp->team.team.teamName);
         snprintf(m.tactic[p], sizeof m.tactic[p], "%s", tactic_name(lp, tactic, sizeof tactic));
         if (Account_PlayerInfo(lp->name, country, sizeof country, &srn)) {
             const char *iso2 = country_iso2(country);
@@ -1024,6 +1052,8 @@ static void fork_matchmaking_draw(void)
     mm2_draw();
     if (removedUntil && SDL_GetTicks() < removedUntil)
         set_entry(MatchMakingMenu_desc, refused ? "YOU ARE NOT ALLOWED TO JOIN" : "THE HOST LEFT THE GAME", 0, 0);
+    else if (s_mm2NotAllowedUntil && SDL_GetTicks() < s_mm2NotAllowedUntil)
+        set_entry(MatchMakingMenu_desc, s_mm2NotAllowed, 0, 0);
 }
 
 static void fork_lobby_layout(void)
@@ -1124,6 +1154,7 @@ static const OnlineMenusFork *online_menus_fork(void)
 #if PROJECT_SWOS2020_MATCHMAKING
         .ownsMatchMaking = 1,
         .matchMakingDraw = fork_matchmaking_draw,
+        .userAt          = fork_user_at,
         .joinRequested   = fork_join_requested,
         .autoJoining     = fork_auto_joining,
         .hostStyleLayout = fork_host_style_layout,

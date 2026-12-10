@@ -31,6 +31,7 @@
  *     sub-screens never nest anything.
  */
 #include "mod_api.h"
+#include "moon_world.h"
 
 #ifdef SWOS_SDL_BUILD
 
@@ -181,6 +182,16 @@ static void icons_as_chosen(void)
     }
 }
 
+/* MOON played (OPTIONS -> WORLD's last ORIGINAL, src/moon_world.c): CLASSIC CAREER plays the
+ * season chosen, MOON's -- so it says MOON CAREER, its icon a moon. */
+static void moon_button(void)
+{
+    const int32_t moon = Moon_Active();
+    ModApi_MenuText(Main_classicCareer, moon ? "MOON CAREER" : "CLASSIC CAREER");
+    if (moon && strcmp(ModApi_Setting(SLUG, "icons", "off"), "off") != 0)
+        ModApi_SetMenuImage(Main_classicCareer, "grafs_2020/menus2020/moon_career.png");
+}
+
 static void main_refresh(void)
 {
     MenuEntry *cont = entry(Main_continue), *load = entry(Main_load);
@@ -190,6 +201,7 @@ static void main_refresh(void)
     show(Main_worldCareer, 1);
     world_button();
     icons_as_chosen();
+    moon_button();
     /* The columns (2026-11-28), as the original's: the tools on the left -- MULTIPLAYER, REPLAYS,
      * OPTIONS, EXTRAS -- and the play on the right: PRACTICE, COMPETE, CLASSIC CAREER, WORLD CAREER. */
     nav(Main_classicCareer, Main_options, -1, Main_compete, Main_worldCareer);
@@ -1359,20 +1371,31 @@ static void streams(void) { tick_list(2); }
  * ModApi_LiveWatch, docs/NETPLAY.md §7). Ordinals: menus2020/liveMenu.json.
  * ====================================================================================== */
 #ifdef SWOS_NETPLAY
-enum { kLiveRows = 8 };
-enum { Live_header, Live_first, Live_status = Live_first + kLiveRows, Live_refresh, Live_exit };
+enum { kLiveRows = 8, kLiveMax = 32 };  /* the rows shown; the matches held (the list scrolls) */
+enum { Live_header, Live_first, Live_status = Live_first + kLiveRows, Live_refresh, Live_exit,
+       Live_up, Live_down };            /* (the arrows: appended, the entries before keep their numbers) */
 
-static ModLiveMatch s_live[kLiveRows];
+static ModLiveMatch s_live[kLiveMax];
 static int32_t      s_liveCount;
+static int32_t      s_liveTop;          /* the first match shown */
 static int32_t      s_liveAction;       /* what the list chose: 0 leave, 1 watch, 2 refresh */
 static uint64_t     s_watchId;
 static char         s_liveRow[kLiveRows][80];
+static char         s_liveStatus[48];
 
-static void liveInit(void)
+/* The rows as the list stands at s_liveTop, and the ways between them. More matches than rows:
+ * the MODS screen's red arrows right of the first and the last row move the list by one. */
+static void live_show(void)
 {
+    const int32_t count = s_liveCount > 0 ? s_liveCount : 0;
+    const int32_t rows = count < kLiveRows ? count : kLiveRows, scroll = count > kLiveRows;
+    if (s_liveTop > count - rows)
+        s_liveTop = count - rows;
+    if (s_liveTop < 0)
+        s_liveTop = 0;
     for (int32_t i = 0; i < kLiveRows; i++) {
-        if (i < s_liveCount) {
-            const ModLiveMatch *m = &s_live[i];
+        if (i < rows) {
+            const ModLiveMatch *m = &s_live[s_liveTop + i];
             /* The players, the score and the minute, as the scoreboard shows them -- no team names
              * (Playa, 2026-12-03); the score and minute when the server says them. */
             if (m->minute >= 0)
@@ -1382,23 +1405,50 @@ static void liveInit(void)
                 snprintf(s_liveRow[i], sizeof s_liveRow[i], "%s V %s", m->players[0], m->players[1]);
             ModApi_MenuText(Live_first + i, s_liveRow[i]);
         }
-        ModApi_MenuVisible(Live_first + i, i < s_liveCount);
-        ModApi_MenuNav(Live_first + i, i ? Live_first + i - 1 : -1,
-                       i + 1 < s_liveCount ? Live_first + i + 1 : Live_refresh);
+        ModApi_MenuVisible(Live_first + i, i < rows);
+        ModApi_MenuNav4(Live_first + i, -1,
+                        scroll && i == 0 ? Live_up : scroll && i == rows - 1 ? Live_down : -1,
+                        i ? Live_first + i - 1 : -1, i + 1 < rows ? Live_first + i + 1 : Live_refresh);
     }
+    if (scroll)
+        snprintf(s_liveStatus, sizeof s_liveStatus, "MATCHES %d-%d OF %d: FIRE TO WATCH", (int)s_liveTop + 1,
+                 (int)(s_liveTop + rows), (int)count);
     ModApi_MenuText(Live_status, s_liveCount < 0 ? "THE SERVER CANNOT BE REACHED"
                                  : s_liveCount == 0 ? "NO MATCHES ARE LIVE RIGHT NOW"
-                                 : "FIRE ON A MATCH TO WATCH IT");
-    const int32_t last = s_liveCount > 0 ? Live_first + s_liveCount - 1 : -1;
+                                 : scroll ? s_liveStatus : "FIRE ON A MATCH TO WATCH IT");
+    ModApi_MenuVisible(Live_up, scroll);
+    ModApi_MenuVisible(Live_down, scroll);
+    ModApi_MenuNav4(Live_up, Live_first, -1, -1, Live_down);
+    ModApi_MenuNav4(Live_down, Live_first + kLiveRows - 1, -1, Live_up, Live_refresh);
+    const int32_t last = rows > 0 ? Live_first + rows - 1 : -1;
     ModApi_MenuNav4(Live_refresh, -1, Live_exit, last, -1);
     ModApi_MenuNav4(Live_exit, Live_refresh, -1, last, -1);
+}
+
+static void liveInit(void)
+{
+    live_show();
     ModApi_MenuSelect(s_liveCount > 0 ? Live_first : Live_refresh);
 }
 
+static void liveDraw(void) { live_show(); }
+
+static void live_scroll(int32_t by)
+{
+    s_liveTop += by;
+    live_show();
+    for (int32_t i = 0; i < kLiveRows; i++)
+        ModApi_MenuRedraw(Live_first + i);
+    ModApi_MenuRedraw(Live_status);
+}
+
+static void liveUp(void)   { live_scroll(-1); }
+static void liveDown(void) { live_scroll(1); }
+
 static void liveWatch(void)
 {
-    const int32_t i = ModApi_MenuCurrentEntry() - Live_first;
-    if (i < 0 || i >= s_liveCount)
+    const int32_t i = s_liveTop + ModApi_MenuCurrentEntry() - Live_first;
+    if (i < s_liveTop || i >= s_liveCount)
         return;
     s_watchId = s_live[i].id;
     s_liveAction = 1;
@@ -1410,7 +1460,7 @@ static void liveRefresh(void) { s_liveAction = 2; SetExitMenuFlag(); }
 static void liveCast(void)
 {
     for (;;) {
-        s_liveCount = ModApi_LiveList(s_live, kLiveRows);
+        s_liveCount = ModApi_LiveList(s_live, kLiveMax);
         s_liveAction = 0;
         if (ModApi_ShowMenu(SLUG "/liveMenu") != 0)
             break;
@@ -1426,6 +1476,9 @@ static void liveCast(void)
 }
 #else
 static void liveInit(void) {}
+static void liveDraw(void) {}
+static void liveUp(void) {}
+static void liveDown(void) {}
 static void liveWatch(void) {}
 static void liveRefresh(void) {}
 static void liveCast(void) {}
@@ -1436,7 +1489,7 @@ static void init(void)
     static const ModHandler handlers[] = {
         { "mainInit", mainInit }, { "mainDrawn", mainDrawn }, { "mainDraw", mainDraw },
         { "liveCast", liveCast }, { "liveInit", liveInit }, { "liveWatch", liveWatch },
-        { "liveRefresh", liveRefresh },
+        { "liveRefresh", liveRefresh }, { "liveDraw", liveDraw }, { "liveUp", liveUp }, { "liveDown", liveDown },
         { "compete", compete }, { "practice", practice }, { "replays", replays },
         { "options", options }, { "editing", editing }, { "extras", extras },
         { "continueContest", continueContest }, { "saveContest", saveContest },

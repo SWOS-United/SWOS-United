@@ -304,7 +304,8 @@ start-up while the mod is on. The mod carries:
   "promoted_po", "relegated", "relegated_po"}]}}}`.
 
 What it does, as SWOS 2020's init.cpp fixupLeague did per database: each country's league
-(team files 0..79) sized by its teams' `league` byte; when a division grew, the season a month
+(team files 0..79) sized by its teams' `league` byte (bottom divisions with none of its clubs not
+played: the league ends at its last with clubs, which relegates no one); when a division grew, the season a month
 longer and, past 12 clubs, played twice; the Greek / Israeli / Italian / Scottish rules by the
 `fixes` switches (career.opt's first line: team, month, each-match, greek, israel, italia, scotch);
 El Salvador without moves from 2021; `points_for_win`; then `leagues`, explicit overrides by
@@ -319,6 +320,41 @@ SWOS 2020's dead Taiwan / San Marino / Spain cases, and its five substitutes for
 `[teamdb]` log lines name every league it changed.
 
 ---
+
+**How one is played (SWOS United, 2026-12-10).** A team database is never turned on as a mod: it
+is the *season* 96/97's world is played with, `[general] season` in SWOS.ini, chosen in a list --
+OPTIONS -> WORLD (and the main menu's WORLD), or the classic career's SEASON START (src/world_menu.c).
+The databases are in three groups (src/career_seasons.c, include/career_seasons.h):
+
+- **ORIGINAL** -- what SWOS itself shipped, as released, swos.eu's list: V0.9, V1.0, V1.1, 95/96,
+  95/96 ECE, 96/97, XBLA, MOON (Sensible World of Moon Soccer, Amiga Action 65's cover disk, 1994). Folders of their own beside the game,
+  `originals/<slug>/` (scripts/make_originals_package.py, from the releases' data folders; include/
+  mods.h MODS_ORIGINALS_DIR), each a team database laid over 96/97 when chosen -- but 96/97's own,
+  `originals/orig-9697/`, which is the game's data: read before the setup's copy from the player's
+  game (src/swos_io.c swos_data_path: `data/`, `data_json/teams/`), so every game plays the same
+  96/97 (its JSON the setup's byte for byte, its binaries the same unpacked);
+  MOON is a world of its own while chosen (src/moon_world.c): the demo's names (its translations:
+  England MOON, Italy MERCURY, Scotland VENUS, Europe MILKY WAY, the others scrambled as the demo
+  had them, and not to be chosen), CLASSIC CAREER as MOON CAREER, the moon's physics (GAMEPLAY
+  MOON, borrowed), the menus and backdrop in the demo's blues, and -- from the demo's disk, `moon/`
+  in its folder (make_originals_package.py --moon-demo) -- its crater pitch (the Amiga tiers) and
+  its menu music (a ProTracker module, src/mod_player.c);
+- **DLC** -- the classic seasons the game ships, `seasons/<slug>/` (scripts/make_seasons_package.py:
+  SWOS 2020's catalogue, its own copies of some releases among them, edited) -- preinstalled DLC,
+  each on the DLC server too -- and a team database the DLC Manager downloaded into the player's
+  mods folder, unless the game ships the same one (its uuid, or its folder name); the DLC Manager
+  shows the game's own as "Preinstalled".
+
+The list keeps short: the originals and the other worlds (EUROPE 1984-85, WORLD 2026-27) are chosen
+in it at once; DLC is one row, opening a list of its own, by the databases' years.
+
+A season folder's mod.json names its `"season_label"` (the list's text: `V0.9`, `2008/09`), its
+`"season_sort"` (its place in its group) and, when the label has no years, `"season_title"`
+(`1994/95 V0.9`: PRESET COMPETITION's CLASSIC). `Mods_Init` loads the season from `seasons/`, else
+from the player's mods folder. A team database in `[mods] enabled` -- the DLC Manager put it there
+until 0.9B, which laid it over 96/97 at every start and did nothing in World 2026-27 -- is moved to
+`[general] season` once (the first, when none is chosen) and left out of `[mods] enabled` after
+(main.c `teamdb_dlc_to_season`); the MODS screen no longer lists team databases.
 
 ### 10.5 Pitch decals: a data mod's pictures on the game's own pitches (SWOS United, 2026-11-26)
 
@@ -743,8 +779,15 @@ mod, and the setup's fixed tag (`SD_AMIGA_WORLD`) taken from the mod.
 | `cosmetic` | how the game looks or sounds | never matters |
 | `modes` | matches and screens of its own; a normal match untouched (practice, challenges) | never matters |
 | `career` | careers and their saves | never matters |
-| `gameplay` | how a match plays | both players need it alike |
-| `data` | what a match plays with: teams, a world | both players need it alike |
+| `gameplay` | how a match plays | set aside online (since 2026-12-10) |
+| `data` | what a match plays with: teams, a world | set aside online (a world: swapped for 96/97) |
+
+**Online is SWOS 96/97 original, whatever mods either player has on** (Playa, 2026-12-10: "YOUR
+MODS ARE DIFFERENT" should never happen). MULTIPLAYER sets every `gameplay` and `data` mod aside
+for online play and brings it back after, as it does an `"online": false` mod
+(`WorldSwitch_OnlineBegin`, `Mods_OfflineOnly`, `load_one` in `src/mods.c`); a world's own mod is
+`src/world_online.c`'s. So a current build's signature is 0 online. The check below stays, for
+older builds that still play with such a mod on.
 
 A mod that says nothing counts as `gameplay`; canonical mods are no exception (one game can
 have a canonical mod on and the other off). `Mods_OnlineSignature` hashes, in uuid order, each

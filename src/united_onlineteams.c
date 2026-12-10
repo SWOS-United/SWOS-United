@@ -35,6 +35,7 @@
 #include "team_packs.h"
 #include "united_scn.h"         /* United7z_Each */
 #include "world_packs.h"
+#include "teams.h"          /* Name_*: names without spaces at either end */
 #if defined(SWOS_NETPLAY)
 #include "netplay_lobby.h"
 #endif
@@ -151,6 +152,7 @@ static void make_pack(TeamPackMemory *pack, File *f, int32_t number, int32_t hid
         end_string(team->team.coachName, sizeof team->team.coachName);
         for (int32_t p = 0; p < TEAM_PLAYERS; p++)
             end_string(team->players[p].playerName, sizeof team->players[p].playerName);
+        TeamFile_TrimNames(1, (uint8_t *)team);         /* (include/teams.h: names) */
     }
     pack->number = number;
     pack->name = f->name;

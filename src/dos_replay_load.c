@@ -18,6 +18,7 @@
  *
  * SDL-only: the DOS replays are a PC-extras feature.
  */
+#include "goal_ring.h"
 #include "game_types.h"     /* provides uintN_t on both SDL and Amiga (no <stdint.h>:
                              * the m68k toolchain can't resolve it and swos_platform.h
                              * deliberately keeps it out to avoid typedef conflicts) */
@@ -51,13 +52,13 @@ extern uint8_t  _hilGameRound[];
 #define OUR_TEAM2_OFF       1026     /* 8 + 1018 */
 #define OUR_TEAM_SIZE       1018
 #define OUR_SCENE_OFF       2254     /* header size; scenes follow */
-#define OUR_SCENE_BYTES     19000
+#define OUR_SCENE_BYTES     GOAL_SCENE_BYTES   /* (goal_ring.h: SWOS 2020's 61000) */
 #define TEAM_HDR_INT16S     11       /* kit/marker fields, byteswapped */
 #define TEAM_NAME_OFF       22       /* team + player name region (byte-sized) */
 
 #define DOS_TO_AMIGA_SPR    114
 #define K_HIL_SIG           0x0000000Cu
-#define K_HIL_MAXSZ         192254u
+#define K_HIL_MAXSZ         HIL_FILE_BYTES
 
 /* Detect a DOS/2020 replay: first u32 is the constant 8 (LE), unlike our
  * big-endian sig (0x0C at byte 3). */

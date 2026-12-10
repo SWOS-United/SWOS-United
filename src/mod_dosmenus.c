@@ -139,6 +139,31 @@ static void toggle_look(void)
     background_follows();
 }
 
+/* MOON (src/moon_world.c) is the Amiga's: chosen, its menus go flat for as long as it is played, as
+ * F5 would switch them -- for the run, nothing written; left, the look before it again (Redhair,
+ * 2026-12-10). F5 still switches meanwhile. */
+void DosMenus_AmigaWhile(int on)
+{
+    static int forced, before;
+    follow_setting();
+    if (on == forced)
+        return;
+    forced = on;
+    if (on) {
+        before = s_amigaLook;
+        if (s_amigaLook)
+            return;
+        s_amigaLook = 1;
+    } else {
+        if (s_amigaLook == before)
+            return;
+        s_amigaLook = before;
+    }
+    fprintf(stderr, "[dosmenus] menus: %s (%s)\n", s_amigaLook ? "Amiga (flat)" : "PC (shaded)",
+            on ? "MOON's" : "MOON left");
+    background_follows();
+}
+
 /* The PC look is in force (and the PC game's data there): SetUpTacticsButtons' PC colours. */
 int DosMenus_PcLook(void)
 {

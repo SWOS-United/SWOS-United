@@ -1,9 +1,9 @@
 {
   "name": "liveMenu",
-  "comment": "SWOS United's LIVE CAST list (bin/mods/menus2020, src/mod_menus2020.c): the live online matches from the matchmaking server (ModApi_LiveList); a row watches one (ModApi_LiveWatch). Ordinals: 0 header, 1-8 matches, 9 status, 10 REFRESH, 11 EXIT.",
+  "comment": "SWOS United's LIVE CAST list (bin/mods/menus2020, src/mod_menus2020.c): the live online matches from the matchmaking server (ModApi_LiveList); a row watches one (ModApi_LiveWatch). Ordinals: 0 header, 1-8 matches, 9 status, 10 REFRESH, 11 EXIT, 12 and 13 the arrows that scroll the list (more than 8 matches: up to 32 are held).",
   "onInit": "menus2020.liveInit",
   "onReturn": null,
-  "onDraw": null,
+  "onDraw": "menus2020.liveDraw",
   "defaultEntry": 1,
   "items": [
     {
@@ -381,6 +381,70 @@
         {
           "op": "onselect_fire",
           "func": "SetExitMenuFlag"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "scrollUp",
+      "coords": {
+        "x": 300,
+        "y": 21,
+        "w": 8,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "sprite_fg",
+          "index": 183
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.liveUp"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "scrollDown",
+      "coords": {
+        "x": 300,
+        "y": 133,
+        "w": 8,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "sprite_fg",
+          "index": 184
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.liveDown"
         }
       ]
     }

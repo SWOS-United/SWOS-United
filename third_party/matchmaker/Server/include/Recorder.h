@@ -123,7 +123,23 @@ private:
         bool metaSent = false;
         uint32_t sentFrames = 0, sentAudio = 0, sentChapters = 0;
         std::vector<uint8_t> out;
+
+        // A host's LOBBY announcement (record_proto.h RECORD_LOBBY): the match id it announces.
+        uint64_t lobbyId = 0;
     };
+    // A lobby announced before its START (RECORD_LOBBY): listed as a match not kicked off yet
+    // until the players' HELLOs with its id come, or it is withdrawn, or its connection has been
+    // closed a while.
+    struct Lobby
+    {
+        uint64_t id = 0;
+        std::string build, platform, host, guest, team1, team2;
+        int ready = 0;              // 1 the host, 2 the other player
+        bool open = true;           // its connection is still up
+        uint32_t lastMs = 0;        // its last message, or when its connection closed
+    };
+    bool OnLobby(Connection& c, const uint8_t* p, uint32_t len);
+    void DropLobby(uint64_t id, const char* why);
     // A list entry for a match not kicked off yet (RECORD_WATCH_ANNOUNCED): the side whose
     // HELLO says who plays, or null -- none yet, or one keeps the match from viewers.
     static const Side* AnnouncedSide(const Match& m);
@@ -165,6 +181,7 @@ private:
     std::string m_dir;
     std::vector<std::unique_ptr<Connection>> m_connections;
     std::map<uint64_t, std::unique_ptr<Match>> m_matches;   // by match id
+    std::map<uint64_t, Lobby> m_lobbies;                    // by the match id they announce
     uint32_t m_lastSweepMs = 0;
     std::string m_archiveKey;
     int m_keepArchivedHours = -1, m_keepUnarchivedHours = -1;

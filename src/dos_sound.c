@@ -59,7 +59,7 @@ enum { FX_CROWD, FX_BOUNCE, FX_HOMEGOAL, FX_KICK, FX_WHISTLE, FX_MISSGOAL, FX_EN
        FX_CHANT4L, FX_CHANT10L, FX_CHANT8L };
 
 static int32_t s_style;                 /* the setting: DOS_SOUND_AMIGA, _PC or _AUTO */
-static int32_t s_commentary = 2;        /* 0 off, 1 on, 2 with the PC's sound only */
+static int32_t s_commentary = 2;        /* 0 off, 1 on, 2 with the PC's sound only (never XBLA's) */
 static int32_t s_live;                  /* a match is on with something of the PC's to play */
 static int32_t s_full;                  /* ... its effects, crowd and chants: the Amiga's are not started */
 static int32_t s_training;
@@ -70,6 +70,7 @@ static int32_t s_muteCommentary;        /* the PC game's F8 */
 static struct { uint8_t *volatile data; uint32_t len; int32_t rate; int8_t is16, tried; } s_file[DOS_SOUND_FILES];
 static SDL_Thread  *s_loader;           /* reads the files while the game starts */
 static volatile int s_loadDone, s_loadGot;
+static volatile int s_loadAbort;        /* the loader ends at its next file (DosSound_ModsChanged) */
 
 /* What the PC game keeps between its sound calls. */
 static struct {
@@ -116,9 +117,7 @@ static const char *const k_category[CATEGORIES] = {
     "yellow_card",
 };
 
-#define CUSTOM_PER_CATEGORY 64
-#define CUSTOM_MAX_BYTES    (96u * 1024u * 1024u)   /* of decoded sound, all categories together */
-
+/* A sound decoded: custom_load's. */
 typedef struct CustomLine {
     void    *data;              /* uint8_t (.raw) or int16_t samples, mono */
     uint32_t frames;
@@ -127,14 +126,23 @@ typedef struct CustomLine {
     int32_t  chance;
 } CustomLine;
 
+/* A commentary file of a category's folder: where it is and how likely. Its sound is decoded
+ * when the line is spoken, on a thread of its own (speak_request) -- not when the folders are
+ * read. Decoded at the start, a pack was held whole in memory, under a limit of 96 MB and 64
+ * files a category: SWOS 2020's John Motson v2.0 (1563 .ogg files, 72 minutes, 364 MB decoded)
+ * got 8 of its 26 categories in, and the PC game's own voice spoke the other 18. */
+typedef struct PackLine {
+    char   *path;
+    int32_t chance;
+} PackLine;
+
 static struct {
-    CustomLine   line[CUSTOM_PER_CATEGORY];
-    volatile int count;         /* set last: the game reads it while the loader works */
+    PackLine *volatile line;    /* set whole, before count: the game reads them while the loader works */
+    volatile int count;
     int32_t      total;         /* of the chances */
     int32_t      last;
 } s_custom[CATEGORIES];
 static char     s_customDir[512];
-static uint32_t s_customBytes;
 
 /* ---- files ---- */
 
@@ -423,14 +431,16 @@ static void custom_scan(void)
     for (c = 0; c < CATEGORIES; c++) {
         DIR *d;
         struct dirent *e;
-        int32_t n = 0, total = 0;
+        PackLine *list = NULL;
+        int32_t n = 0, cap = 0, total = 0;
 
+        if (s_loadAbort)
+            return;
         snprintf(dir, sizeof dir, "%s/%s", base, k_category[c]);
         d = opendir(dir);
         if (!d)
             continue;
-        while ((e = readdir(d)) != NULL && n < CUSTOM_PER_CATEGORY) {
-            CustomLine line;
+        while ((e = readdir(d)) != NULL && !s_loadAbort) {
             if (e->d_name[0] == '.')
                 continue;
             snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
@@ -441,31 +451,31 @@ static void custom_scan(void)
                             k_category[c], e->d_name);
                 continue;
             }
-            if (!custom_load(path, &line)) {
-                fprintf(stderr, "[sound] commentary/%s/%s could not be read\n", k_category[c], e->d_name);
-                continue;
+            if (n == cap) {
+                PackLine *more = (PackLine *)realloc(list, (size_t)(cap ? cap * 2 : 32) * sizeof *list);
+                if (!more)
+                    break;
+                list = more;
+                cap = cap ? cap * 2 : 32;
             }
-            s_customBytes += line.frames * (line.is16 ? 2u : 1u);
-            if (s_customBytes > CUSTOM_MAX_BYTES) {
-                fprintf(stderr, "[sound] commentary: more than %u MB of sound; the rest is left out\n",
-                        CUSTOM_MAX_BYTES >> 20);
-                free(line.data);
-                closedir(d);
-                goto done;
-            }
-            s_custom[c].line[n++] = line;
-            total += line.chance;
+            if (!(list[n].path = SDL_strdup(path)))
+                break;
+            list[n].chance = chance_of(e->d_name);
+            total += list[n].chance;
+            n++;
         }
         closedir(d);
+        if (!n) {
+            free(list);
+            continue;
+        }
         s_custom[c].total = total;
         s_custom[c].last = -1;
+        s_custom[c].line = list;        /* (whole: nothing is added to it after this) */
         s_custom[c].count = n;
-        if (n) {
-            lines += n;
-            cats++;
-        }
+        lines += n;
+        cats++;
     }
-done:
     if (lines)
         fprintf(stderr, "[sound] your commentary: %d files in %d of %d categories (%s)\n", lines, cats,
                 CATEGORIES, base);
@@ -483,8 +493,10 @@ static int load_all(void *unused)
 {
     int32_t i, got = 0;
     (void)unused;
-    for (i = 0; i < DOS_SOUND_FILES; i++)
+    for (i = 0; i < DOS_SOUND_FILES && !s_loadAbort; i++)
         got += file_load(i);
+    if (s_loadAbort)
+        return 0;
     s_loadGot = got;
     s_loadDone = 1;
     custom_scan();
@@ -561,9 +573,13 @@ static int32_t pc_sound(void)
     return s_style == DOS_SOUND_PC;
 }
 
+/* AUTO: with the PC's sound, as the PC game has it -- but not in an XBLA match: the XBLA
+ * game has no commentary (its sound is the PC's effects and crowd), so AUTO keeps it silent
+ * there. ON speaks in any match. */
 static int32_t commentary_wanted(void)
 {
-    return s_commentary == 1 || (s_commentary == 2 && pc_sound());
+    extern int _gGameplayStyle;
+    return s_commentary == 1 || (s_commentary == 2 && pc_sound() && _gGameplayStyle != 2 /* GAMEPLAY_XBLA */);
 }
 
 static int32_t commentary_on(void)
@@ -573,31 +589,141 @@ static int32_t commentary_on(void)
 
 /* PlayCommentarySample: a line of an (offset, size) table, never the last one played
  * from it. It replaces the line being spoken. */
+/* ---- a pack's line, spoken ----
+ *
+ * The file is decoded when its line is due, on a thread of its own, and starts when that is
+ * done -- a moment after the event (an .ogg of a few seconds: some milliseconds; the game never
+ * waits for it). One request waits at most: a newer one, or a line of the PC game's, takes its
+ * place, as a line replaces the one being spoken. The sound played is kept until the next
+ * replaces it on the voice. */
+static SDL_Thread  *s_speaker;
+static SDL_sem     *s_speakSem;
+static SDL_mutex   *s_speakMtx;
+static char         s_speakPath[1600];
+static uint32_t     s_speakSeq;         /* counts requests and cancels: a decoded line older than it is dropped */
+static uint32_t     s_speakWant;        /* the request waiting (its s_speakSeq), 0 none */
+static volatile int s_speakPending;     /* a line is on its way to the voice */
+static void        *s_speakData;        /* the sound on the voice, or the last that was */
+static volatile int s_speakFailed;      /* files that were not sound (the self-test's count) */
+
+static void speak_now(const char *path, uint32_t mine)
+{
+    CustomLine line;
+    void *old = NULL;
+    const uint32_t t0 = SDL_GetTicks();
+    const int32_t ok = custom_load(path, &line);
+
+    if (s_speakMtx)
+        SDL_LockMutex(s_speakMtx);
+    if (s_speakSeq != mine) {           /* (cancelled, or a newer line is due) */
+        if (ok)
+            free(line.data);
+    } else {
+        s_speakPending = 0;
+        s_speakWant = 0;
+        if (!ok) {
+            s_speakFailed++;
+            fprintf(stderr, "[sound] commentary: %s could not be read\n", path);
+        } else {
+            if (line.is16)
+                AudioSDL_PcmPlay16(VOICE_COMMENT, (const int16_t *)line.data, line.frames, line.rate, 127, 0);
+            else
+                AudioSDL_PcmPlay(VOICE_COMMENT, (const uint8_t *)line.data, line.frames, line.rate, 127, 0);
+            old = s_speakData;          /* (off the voice now: the call above replaced it) */
+            s_speakData = line.data;
+            if (trace_on())
+                fprintf(stderr, "[dos-sound] voice %d: %s, %u frames at %d Hz, read in %u ms\n", VOICE_COMMENT, path,
+                        (unsigned)line.frames, (int)line.rate, (unsigned)(SDL_GetTicks() - t0));
+        }
+    }
+    if (s_speakMtx)
+        SDL_UnlockMutex(s_speakMtx);
+    free(old);
+}
+
+static int speak_thread(void *unused)
+{
+    char path[sizeof s_speakPath];
+    (void)unused;
+    for (;;) {
+        uint32_t mine;
+        SDL_SemWait(s_speakSem);
+        SDL_LockMutex(s_speakMtx);
+        mine = s_speakWant;
+        if (mine)
+            memcpy(path, s_speakPath, sizeof path);
+        SDL_UnlockMutex(s_speakMtx);
+        if (mine)
+            speak_now(path, mine);
+    }
+    return 0;
+}
+
+/* Nothing of a pack's is on its way any more: a line of the PC game's starts, the commentary
+ * is turned off, the match ends. */
+static void speak_cancel(void)
+{
+    if (!s_speakMtx)
+        return;
+    SDL_LockMutex(s_speakMtx);
+    s_speakSeq++;
+    s_speakWant = 0;
+    s_speakPending = 0;
+    SDL_UnlockMutex(s_speakMtx);
+}
+
+static void speak_request(const char *path)
+{
+#ifndef SWOS_WASM_BUILD
+    if (!s_speaker) {
+        if (!s_speakMtx)
+            s_speakMtx = SDL_CreateMutex();
+        if (!s_speakSem)
+            s_speakSem = SDL_CreateSemaphore(0);
+        if (s_speakMtx && s_speakSem)
+            s_speaker = SDL_CreateThread(speak_thread, "dos-comment", NULL);
+    }
+    if (s_speaker) {
+        SDL_LockMutex(s_speakMtx);
+        s_speakWant = ++s_speakSeq;
+        snprintf(s_speakPath, sizeof s_speakPath, "%s", path);
+        s_speakPending = 1;
+        SDL_UnlockMutex(s_speakMtx);
+        SDL_SemPost(s_speakSem);
+        return;
+    }
+#endif
+    speak_now(path, ++s_speakSeq);      /* (no threads: read here) */
+}
+
+/* A line is being spoken, or a pack's is about to be. */
+static int32_t comment_busy(void)
+{
+    return s_speakPending || AudioSDL_PcmPlaying(VOICE_COMMENT);
+}
+
 /* A line of the category's folder, by its files' chances, never the one just played
  * from it. 0 when the folder has none: the PC game's lines are used. */
 static int32_t custom(int32_t cat)
 {
-    int32_t n = s_custom[cat].count, roll, i;
-    const CustomLine *line;
+    const int32_t n = s_custom[cat].count;
+    const PackLine *list = s_custom[cat].line;
+    int32_t roll, i;
 
-    if (n <= 0)
+    if (n <= 0 || !list)
         return 0;
     roll = (int32_t)(rnd() % (uint32_t)s_custom[cat].total);
     for (i = 0; i < n - 1; i++) {
-        roll -= s_custom[cat].line[i].chance;
+        roll -= list[i].chance;
         if (roll < 0)
             break;
     }
     if (i == s_custom[cat].last && n > 1)
         i = (i + 1) % n;
     s_custom[cat].last = i;
-    line = &s_custom[cat].line[i];
     if (trace_on())
         fprintf(stderr, "[dos-sound] voice %d: commentary/%s, file %d of %d\n", VOICE_COMMENT, k_category[cat], i + 1, n);
-    if (line->is16)
-        AudioSDL_PcmPlay16(VOICE_COMMENT, (const int16_t *)line->data, line->frames, line->rate, 127, 0);
-    else
-        AudioSDL_PcmPlay(VOICE_COMMENT, (const uint8_t *)line->data, line->frames, line->rate, 127, 0);
+    speak_request(list[i].path);
     return 1;
 }
 
@@ -618,6 +744,7 @@ static void comment(int32_t cat, const uint8_t *table, int32_t mask, int32_t slo
     if (pick == s.last[slot])
         pick = (pick + 1) & mask;
     s.last[slot] = (int16_t)pick;
+    speak_cancel();
     play(VOICE_COMMENT, table[pick], 127, 0);
 }
 
@@ -626,6 +753,7 @@ static void comment_file(int32_t cat, const uint8_t *table, int32_t mask)
 {
     if (!commentary_on() || custom(cat))
         return;
+    speak_cancel();
     play(VOICE_COMMENT, table[(int32_t)rnd() & mask], 127, 0);
 }
 
@@ -757,16 +885,26 @@ static void chant_tick(void)
 
 static void match_start(uint16_t arg)
 {
-    int32_t i, colour = arg & 0x0F;
+    int32_t i, colour = arg & 0x0F, whole = 1;
 
     DosSound_Stop();
     if (!pc_sound() && !commentary_wanted())
         return;
     preload();
     if (s_loadDone && s_loadGot != DOS_SOUND_FILES) {
+        /* No PC game (the Amiga's data alone, or SWOS 2020's): its effects, crowd and lines are
+         * not there. A commentary pack's own files are (a mod, [audio] commentary_dir): they are
+         * spoken over the Amiga's sound, as commentary ON is over it with the PC's files. Until
+         * 0.9b the match's PC sound was given up whole here and a pack stayed silent. */
+        int32_t lines = 0;
+        for (i = 0; i < CATEGORIES; i++)
+            lines += s_custom[i].count;
         fprintf(stderr, "[sound] the PC sounds are incomplete (%d of %d files in sound_dos/): "
-                "the Amiga's are used\n", (int)s_loadGot, DOS_SOUND_FILES);
-        return;
+                "the Amiga's are used%s\n", (int)s_loadGot, DOS_SOUND_FILES,
+                lines && commentary_wanted() ? ", with the commentary of your own files" : "");
+        if (!lines || !commentary_wanted())
+            return;
+        whole = 0;
     }
     memset(&s, 0, sizeof s);
     s.yellowTimer = s.redTimer = s.goodPassTimer = s.deletedTimer = -1;
@@ -787,7 +925,7 @@ static void match_start(uint16_t arg)
     }
     s_muteCommentary = 0;
     s_live = 1;
-    s_full = pc_sound();
+    s_full = whole && pc_sound();
     if (s_full) {
         /* The Amiga's own crowd is already running: the match starts it (presets 1 and
          * 6, PlaySample1IfNotTraining and its neighbours) before this event, while the
@@ -801,7 +939,7 @@ static void match_start(uint16_t arg)
     if (s_full && !s_training)
         play(VOICE_CROWD, k_dosEffects[FX_CROWD], 100, -1);     /* PlayCrowdNoiseSample */
     fprintf(stderr, "[sound] %s%s\n", s_full ? "PC sounds" : "Amiga sounds",
-            commentary_wanted() ? " with the PC commentary" : ", no commentary");
+            !commentary_wanted() ? ", no commentary" : whole ? " with the PC commentary" : " with your commentary");
 }
 
 /* PlayEnqueuedSamples: at most one waiting line a frame, in the PC game's order. */
@@ -823,7 +961,7 @@ static void tick(uint16_t arg)
     else if (due(&s.redTimer))
         comment_file(C_RED_CARD, k_dos_redCardSamplesTable, 15);
     else if (due(&s.goodPassTimer)) {
-        if (!AudioSDL_PcmPlaying(VOICE_COMMENT))        /* never over another line */
+        if (!comment_busy())        /* never over another line */
             comment(C_GOOD_PLAY, k_dos_goodPassSamples, 3, L_PASS);
     } else if (due(&s.deletedTimer))
         ;
@@ -925,7 +1063,7 @@ void DosSound_Event(uint8_t event, uint16_t arg)
     case DOS_EV_FOUL:           comment(C_FREE_KICK, k_dos_foulSamples, 7, L_FOUL); break;
     case DOS_EV_DANGEROUS_PLAY: comment(C_DIRTY_TACKLE, k_dos_dangerousPlaySamples, 3, L_DANGEROUS); break;
     case DOS_EV_GOOD_TACKLE:
-        if (!AudioSDL_PcmPlaying(VOICE_COMMENT))
+        if (!comment_busy())
             comment(C_GOOD_TACKLE, k_dos_goodTackleSamples, 3, L_TACKLE);
         break;
     case DOS_EV_PASS:
@@ -944,7 +1082,7 @@ void DosSound_Event(uint8_t event, uint16_t arg)
     case DOS_EV_TACTICS:        s.tacticsTimer = 70; break;
     case DOS_EV_HEADER:
         /* SWOS 2020: a header by a human's player, and never over another line. */
-        if (arg && !AudioSDL_PcmPlaying(VOICE_COMMENT))
+        if (arg && !comment_busy())
             comment_custom(C_HEADER);
         break;
     case DOS_EV_INJURY:
@@ -959,6 +1097,7 @@ void DosSound_Event(uint8_t event, uint16_t arg)
 
 void DosSound_Stop(void)
 {
+    speak_cancel();
     if (s_live)
         AudioSDL_PcmStop(-1);
     s_live = 0;
@@ -984,6 +1123,53 @@ int32_t DosSound_Style(void)
     return s_style;
 }
 
+/* The mods on are known, or have changed (main.c mods_start: the start, and the MODS screen's
+ * Mods_Reload). A mod's sounds and its commentary folders are found through the mods on
+ * (swos_data_path, file_load_mod), and the files are read once -- from the moment the settings
+ * ask for the PC's sound, which at the start is before any mod is known. Read then, a commentary
+ * pack's folders were never seen and the PC game's lines were spoken. So what was read is given
+ * up and read again, on the loader's thread as before. Only from the menus: no match is on. */
+void DosSound_ModsChanged(void)
+{
+    const int wanted = s_loader != NULL || s_loadDone;
+    int32_t i, j;
+
+    DosSound_Stop();                    /* (nothing of ours is playing while it is freed) */
+    if (s_loader) {
+        s_loadAbort = 1;                /* (it ends at its next file: a moment) */
+        SDL_WaitThread(s_loader, NULL);
+        s_loader = NULL;
+        s_loadAbort = 0;
+    }
+    for (i = 0; i < DOS_SOUND_FILES; i++) {
+        uint8_t *data = s_file[i].data;
+        memset(&s_file[i], 0, sizeof s_file[i]);
+        free(data);
+    }
+    AudioSDL_PcmStop(VOICE_COMMENT);    /* (a pack's line: its sound and its file's name go) */
+    if (s_speakMtx)
+        SDL_LockMutex(s_speakMtx);
+    free(s_speakData);
+    s_speakData = NULL;
+    if (s_speakMtx)
+        SDL_UnlockMutex(s_speakMtx);
+    for (i = 0; i < CATEGORIES; i++) {
+        PackLine *list = s_custom[i].line;
+        const int n = s_custom[i].count;
+        s_custom[i].count = 0;
+        s_custom[i].line = NULL;
+        for (j = 0; j < n; j++)
+            free(list[j].path);
+        free(list);
+        s_custom[i].total = 0;
+        s_custom[i].last = -1;
+    }
+    s_loadDone = 0;
+    s_loadGot = 0;
+    if (wanted)
+        preload();
+}
+
 void DosSound_SetCommentaryDir(const char *dir)
 {
     snprintf(s_customDir, sizeof s_customDir, "%s", dir ? dir : "");
@@ -996,8 +1182,10 @@ int32_t DosSound_ToggleCommentary(void)
     if (!s_live || s_training || !commentary_wanted())
         return -1;
     s_muteCommentary = !s_muteCommentary;
-    if (s_muteCommentary)
+    if (s_muteCommentary) {
+        speak_cancel();
         AudioSDL_PcmStop(VOICE_COMMENT);        /* (the line being spoken ends with it) */
+    }
     fprintf(stderr, "[sound] F8: the commentary %s\n", s_muteCommentary ? "off" : "on");
     return !s_muteCommentary;
 }
@@ -1073,6 +1261,30 @@ int32_t DosSound_SelfTest(void)
         }
         fprintf(stderr, "[dos-sound] %d of the files from a mod in another format; commentary: %d lines in %d "
                         "categories\n", (int)mods, (int)lines, (int)cats);
+        if (lines) {
+            /* Every line of the pack as a match speaks it: asked of the speaker, which reads the
+             * file on its thread. Each must be sound, and none may keep the voice waiting long. */
+            uint32_t worst = 0, sum = 0;
+            int32_t stuck = 0;
+            for (i = 0; i < CATEGORIES; i++)
+                for (j = 0; j < s_custom[i].count; j++) {
+                    const uint32_t t0 = SDL_GetTicks();
+                    uint32_t took;
+                    speak_request(s_custom[i].line[j].path);
+                    while (s_speakPending && SDL_GetTicks() - t0 < 10000)
+                        SDL_Delay(1);
+                    took = SDL_GetTicks() - t0;
+                    stuck += s_speakPending != 0;
+                    sum += took;
+                    if (took > worst)
+                        worst = took;
+                }
+            speak_cancel();
+            fprintf(stderr, "[dos-sound] commentary spoken through the speaker: %d lines, %d not sound, %d stuck; "
+                            "read in %u ms on average, %u ms at most\n", (int)lines, (int)s_speakFailed, (int)stuck,
+                    (unsigned)(sum / (uint32_t)lines), (unsigned)worst);
+            failures += s_speakFailed + stuck;
+        }
     }
     if (notIn2020)
         fprintf(stderr, "[dos-sound] %d of the files not in SWOS 2020 (made from it): not there, as expected\n",

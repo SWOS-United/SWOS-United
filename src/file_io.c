@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "goal_ring.h"
 #include "swos_types.h"
 #ifdef SWOS_SDL_BUILD
 #include <stdio.h>          /* (LoadFileEx: a file that cannot be loaded, named in the log) */
@@ -700,6 +701,29 @@ int16_t WriteTacticsFile(uint8_t *filename, uint8_t *buffer)
     return 1;
 }
 
+#ifdef SWOS_SDL_BUILD
+/* The original's binary .HIL (the Amiga's, an older SDL build's, an attract reel) read whole into
+ * _hilFileBuffer: its scenes are 19000 bytes, ours SWOS 2020's 61000 (goal_ring.h) -- each moved
+ * to its slot, the last first, where it plays to its own end marker. Told by the file's size
+ * (2254 + n x 19000; no n of 1..10 makes a multiple of 61000). */
+void HilFile_SpreadScenes(uint32_t fileSize)
+{
+    uint32_t n;
+    int32_t i;
+    if (GOAL_SCENE_BYTES == GOAL_REPLAY_BYTES || fileSize <= HIL_HEADER_BYTES ||
+        (fileSize - HIL_HEADER_BYTES) % GOAL_REPLAY_BYTES != 0 || (fileSize - HIL_HEADER_BYTES) % GOAL_SCENE_BYTES == 0)
+        return;
+    n = (fileSize - HIL_HEADER_BYTES) / GOAL_REPLAY_BYTES;
+    if (n > HIL_MAX_SCENES)
+        return;
+    for (i = (int32_t)n - 1; i >= 0; i--) {
+        uint8_t *slot = _hilFileBuffer + HIL_HEADER_BYTES + (uint32_t)i * GOAL_SCENE_BYTES;
+        memmove(slot, _hilFileBuffer + HIL_HEADER_BYTES + (uint32_t)i * GOAL_REPLAY_BYTES, GOAL_REPLAY_BYTES);
+        memset(slot + GOAL_REPLAY_BYTES, 0, GOAL_SCENE_BYTES - GOAL_REPLAY_BYTES);
+    }
+}
+#endif
+
 /* ================================================================
  * LoadHilFile  (SWOS2.s line 121273)
  *
@@ -769,6 +793,9 @@ int16_t LoadHilFile(uint8_t *filename)
         _hilTeam2Goals     = BE16_TO_HOST(_hilTeam2Goals);
         _hilPitchNumber    = BE16_TO_HOST(_hilPitchNumber);
         _hilMaxSubstitutes = BE16_TO_HOST(_hilMaxSubstitutes);
+#ifdef SWOS_SDL_BUILD
+        HilFile_SpreadScenes(hilSize);
+#endif
         return 0;
     }
 
@@ -780,7 +807,7 @@ int16_t LoadHilFile(uint8_t *filename)
 /* ================================================================
  * DoSaveHighlights  (SWOS2.s line 121287)
  *
- * Saves highlights data. Size = hilNumGoals * 19000 + 2254 (header).
+ * Saves highlights data. Size = hilNumGoals * GOAL_SCENE_BYTES + 2254 (header).
  *
  * Asm register convention:
  *   in:  a0 = filename
@@ -801,7 +828,7 @@ int16_t DoSaveHighlights(uint8_t *filename)
     }
 #endif
 
-    size = (uint32_t)_hilNumGoals * 19000u + 2254u;
+    size = (uint32_t)_hilNumGoals * GOAL_SCENE_BYTES + HIL_HEADER_BYTES;   /* (goal_ring.h) */
 
     /* HIL file header is big-endian on disk for Amiga compatibility.
      * Swap the 5 uint16 header fields host→BE for the duration of the

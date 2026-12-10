@@ -108,6 +108,9 @@ const char *Account_MatchText(void);
 /* A league or cup match's tournament, its whole name (a fork's Discord posts: SWOS United's discord2020 mod); 0 when
  * the match is not one, or none is picked yet. */
 const char *Account_MatchTournament(void);
+/* While hosting a league or cup match: the one player it is for (sent with the game, so another
+ * player's game can refuse to join it: SWOS 2020's ALLOWED PLAYER); 0 for any other game. */
+const char *Account_MatchOpponent(void);
 void        Account_SelectMatch(void);              /* SELECT MATCH */
 /* A player's row chosen in the matchmaking list (SWOS 2020 opens MATCH INFO / PLAYER INFO
  * there): the service shows what it has about them, or nothing. */
@@ -138,5 +141,20 @@ typedef struct {
     char     opponent[24];
 } AccountResult;
 void        Account_MatchPlayed(const AccountResult *result);
+
+/* What the match about to kick off counts for, for its recording (replay_v2.h ReplayRec_SetMatch;
+ * SWOS 2020's livestream metadata). An id is 0 when it is not known: a ranked leg is made before
+ * the kick-off only when both players' builds can (united_matches.c leg_first), else when its
+ * result is reported, after the match. A service without them: a friendly. */
+typedef struct {
+    int32_t  mode;                  /* LOBBY_MODE_* */
+    int32_t  rankingId;             /* the service's ranking: 5 Amiga, 13 PC, 8 XBLA; 0 none */
+    int32_t  rankedLeg;             /* a ranked match: its leg in this series, 1..; 0 otherwise */
+    int32_t  cup;                   /* a league or cup match: 1 a knockout leg, 0 a group one, -1 not known */
+    int32_t  homePlayer;            /* the fixture's home player: 1 the host, 2 the other; 0 none */
+    uint32_t tournaId, matchId, legId;
+    char     tournament[64], round[48];
+} AccountMatchInfo;
+void        Account_MatchInfo(AccountMatchInfo *info);
 
 #endif /* ONLINE_ACCOUNT_H */

@@ -9,6 +9,7 @@
 #include "squad_extras.h"
 #include "teams.h"
 #include "world.h"
+#include "moon_world.h"
 #include "career_teams.h"
 #include "comp_identity.h"
 #include "nat_comps.h"         /* NatComps_On: World 2026-27's national records in VIEW WORLD */
@@ -256,6 +257,69 @@ static void setLoadedTeamsGlobalNumbers(void)
 {
     uint16_t count = *((uint16_t *)_teamFileBuffer);
     SetTeamGlobalNumbers(count, _teamFileBuffer + 2);
+    TeamFile_TrimNames(count, _teamFileBuffer + 2);     /* (include/teams.h: names) */
+}
+
+/* ---- Names (include/teams.h) ---- */
+
+/* The name's letters without the spaces at either end: from *start, the count returned. */
+static size_t nameSpan(const int8_t *name, size_t len, size_t *start)
+{
+    size_t a = 0, n = 0;
+    while (n < len && name[n])
+        n++;
+    while (a < n && name[a] == ' ')
+        a++;
+    while (n > a && name[n - 1] == ' ')
+        n--;
+    *start = a;
+    return n - a;
+}
+
+void Name_Trim(int8_t *name, size_t len)
+{
+    size_t start, end = 0, n = nameSpan(name, len, &start);
+    while (end < len && name[end])
+        end++;
+    if (start)
+        memmove(name, name + start, n);
+    if (n < end)
+        memset(name + n, 0, end - n);
+}
+
+int32_t Name_Same(const int8_t *a, const int8_t *b, size_t len)
+{
+    size_t as, bs, an = nameSpan(a, len, &as), bn = nameSpan(b, len, &bs);
+    return an == bn && memcmp(a + as, b + bs, an) == 0;
+}
+
+int32_t Name_Is(const int8_t *name, size_t len, const char *text)
+{
+    size_t start, n = nameSpan(name, len, &start), ts, tn, tl = strlen(text);
+    tn = nameSpan((const int8_t *)text, tl, &ts);
+    return n == tn && memcmp(name + start, text + ts, n) == 0;
+}
+
+void TeamFile_TrimNames(uint16_t numTeams, uint8_t *firstTeam)
+{
+    TeamFileEx *t = (TeamFileEx *)firstTeam;
+    for (uint16_t i = 0; i < numTeams; i++, t++) {
+        Name_Trim(t->team.teamName, sizeof t->team.teamName);
+        Name_Trim(t->team.coachName, sizeof t->team.coachName);
+        for (int32_t p = 0; p < (int32_t)(sizeof t->players / sizeof t->players[0]); p++)
+            Name_Trim(t->players[p].playerName, sizeof t->players[p].playerName);
+    }
+}
+
+void TeamName_Copy(char *out, size_t cap, const int8_t *name, size_t len)
+{
+    size_t start, n = nameSpan(name, len, &start);
+    if (!cap)
+        return;
+    if (n > cap - 1)
+        n = cap - 1;
+    memcpy(out, name + start, n);
+    out[n] = '\0';
 }
 
 /* TeamFile_PutAside / PutBack (include/teams.h): the buffer, then the file's number and
@@ -533,6 +597,7 @@ static uint8_t *loadSecondFile(uint8_t file)
     }
 #endif
     SetTeamGlobalNumbers(*(uint16_t *)s_secondFile, s_secondFile + 2);
+    TeamFile_TrimNames(*(uint16_t *)s_secondFile, s_secondFile + 2);
     TeamPool_ApplyToFile(file, s_secondFile);
     if (_gameType == GAME_TYPE_CAREER && _skipLeagueNumbers == 0)
         setLeagueNumbersOf(s_secondFile);
@@ -3087,6 +3152,8 @@ void SetTeamsCoordinates(void)
 
 static void style_marker_rows(void);   /* (below, with the world list's markers) */
 
+static void moon_rows(void);     /* (below, by the list it greys) */
+
 __attribute__((used, externally_visible))
 void SelectTeamsReinit(void)
 {
@@ -3174,6 +3241,7 @@ void SelectTeamsReinit(void)
     SetLeagueNames();
     style_marker_rows();
     SetCountryNames();
+    moon_rows();
 
     /* Set cursor to previous selection if valid */
     uint16_t prevEntry = _prevSelectedTeamEntry;
@@ -3405,6 +3473,33 @@ static uint8_t     k_contiMarker[16];  /* VIEW WORLD's rows of a world's other c
 static uint8_t     k_noticeMarker;
 static const char *const k_noPresets[2] = { "NO PRESET COMPETITIONS FOR", "THIS WORLD AT THE MOMENT" };
 #define MODS_ROW_COLOR 11   /* (BLUE_TO_PURPLE: the Mod's HISTORIC box, historic.py MENU_COLOR) */
+
+/* The countries or continents the list shows now (a5's bytes, in its order), NULL for a list of
+ * anything else: MOON greys out those it does not open (moon_rows below). */
+static const uint8_t *s_listCountries;
+
+/* SelectTeamsReinit, after SetCountryNames: in MOON the countries and continents that do not open
+ * (Moon_Opens) grey and passed over, as the demo's lists have them (Redhair, 2026-12-10) -- only
+ * the MILKY WAY, MOON, MERCURY and VENUS can be chosen. (The entries come fresh from the menu's
+ * template every time it is shown.) */
+static void moon_rows(void)
+{
+#ifdef SWOS_SDL_BUILD
+    if (!s_listCountries || !Moon_Active())
+        return;
+    uint16_t k = _startingTeamIndex;
+    for (uint16_t o = 21; o < 87 && k < _chooseTeamsNumTeams; o++) {
+        MenuEntry *e = &_menuEntries[o];
+        if (e->isInvisible)
+            continue;
+        if (!Moon_Opens(s_listCountries[k])) {
+            e->isDisabled = 1;
+            e->bgColor = (uint16_t)((e->bgColor & 0xFFF0) | PINK_TO_BROWN_7);
+        }
+        k++;
+    }
+#endif
+}
 
 /* SelectTeamsReinit, after SetLeagueNames: the notice rows text on the menu's background, the
  * mods' row purple in a world that is not 96/97. */
@@ -3840,6 +3935,7 @@ loc_E2D0:
     /* Build country names list */
     countryNamesPtr = _countryNames;
     cnCount = 0;
+    s_listCountries = NULL;
 
     if (d7 == 254 || (d7 >= CN_EUROPE && d7 <= CN_OCEANIA)) {
         /* loc_13E2F4: enumerate countries from the QualifyingGroup's countries[]
@@ -3874,6 +3970,7 @@ loc_E2D0:
             a5 = (void **)s_regions;
         }
         cPtr = (uint8_t *)a5;
+        s_listCountries = cPtr;
         for (;;) {
             cByte = *cPtr++;
             if (cByte == 255)
@@ -3976,6 +4073,14 @@ loc_E2D0:
     goto loc_E50A;
 
 loc_E3DC:
+#ifdef SWOS_SDL_BUILD
+    /* MOON (src/moon_world.c): only the planets and the MILKY WAY open, as in the demo -- a press
+     * on another country or continent does nothing, the list stays. */
+    if (!Moon_Opens(((uint8_t *)a5)[d7])) {
+        d7 = d6;
+        goto loc_E012;
+    }
+#endif
     PushLastSelectedTeam();
 
     if (_showCupsAndOther != 0 || _playSeason != 0 || _teamsType != 0) {

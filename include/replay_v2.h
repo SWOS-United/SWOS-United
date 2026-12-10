@@ -85,6 +85,18 @@ void    ReplayRec_SetPredictionKept(int32_t on);
 /* Who played an online match (PLYR), player 1 (the host) first: from the lobby, as the
  * match starts; written into its .SRP from kick-off. */
 void    ReplayRec_SetPlayers(const char *player1, const char *player2);
+/* What an online match counts for ("MTCH" in its META: SWOS 2020's livestream metadata), from
+ * the lobby BEFORE MatchStart; a match without it is a friendly. Ids 0: not known. */
+typedef struct {
+    int32_t     mode;               /* 0 a friendly, 1 a league or cup match, 2 a ranked one */
+    int32_t     rankingId;          /* 5 Amiga, 13 PC, 8 XBLA; 0 none */
+    int32_t     rankedLeg;          /* a ranked match's leg in its series, 1..; 0 */
+    int32_t     cup;                /* 1 a knockout leg, 0 a group one, -1 not known */
+    int32_t     homePlayer;         /* the fixture's home player: 1 or 2 (PLYR's), 0 none */
+    uint32_t    tournaId, matchId, legId;
+    const char *tournament, *round;
+} ReplayMatch;
+void    ReplayRec_SetMatch(const ReplayMatch *match);
 int32_t ReplayRec_PredictionKept(void);
 int32_t ReplayRec_AddPeerPrediction(const struct SrpPrediction *peer);
 

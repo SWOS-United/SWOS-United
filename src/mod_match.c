@@ -1608,6 +1608,7 @@ static void test_friendly(const char *ids)
 {
     extern uint16_t _gameType, _numSelectedTeams;
     extern void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2);
+    { extern void WorldSwitch_Test(void); WorldSwitch_Test(); }   /* (SWOS_TEST_SWITCH: in a world or season) */
     const uint16_t a = (uint16_t)strtoul(ids, NULL, 16);
     const char *comma = strchr(ids, ',');
     const uint16_t b = comma ? (uint16_t)strtoul(comma + 1, NULL, 16) : 0;

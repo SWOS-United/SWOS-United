@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""make_originals_package.py -- SWOS's own team databases, as released, in one package.
+
+    python3 -I scripts/make_originals_package.py [--data DIR] [--teams DIR] [--out FILE]
+    python3 -I scripts/make_originals_package.py --fetch [--out FILE]
+
+OPTIONS -> WORLD's ORIGINAL is what SWOS itself shipped: V0.9, V1.0, V1.1, 95/96, 95/96 ECE, 96/97,
+XBLA and MOON (Amiga Action 65's demo, 1994) -- swos.eu's list, the tactics editor's. This makes them, each from
+the release's data folder (DIR/<folder>: TEAM.NNN, the cups' TMDs, POOLPLYR.DAT, as on the disks):
+
+    originals/orig-9697/           96/97's own: not a season but the game's data, read before the
+                                   setup's copy (src/swos_io.c swos_data_path): data/ the release's
+                                   files, data_json/teams/ the setup's JSON of them, byte for byte
+    originals/orig-<release>/      the others, converted the way tools/dlc-manager/scripts/
+                                   dlc2020_to_mods.py converts a team database: laid over 96/97 when
+                                   chosen; mod.json "season_label" (the list's text), "season_sort"
+                                   (its place), "season_title" (its years, PRESET COMPETITION)
+
+The classic seasons' package (make_seasons_package.py) is another thing and stays as it is: SWOS
+2020's catalogue has its own copies of some releases, edited, and they stay among the SEASONS.
+
+Each original keeps its uuid for ever (kOriginals): its teams' ids derive from it. A team the same
+as 96/97's at its place keeps 96/97's ids, as in any team database; 96/97's teams are the release's
+own (the folder 9697), or --teams, the game's 96/97 team JSON. Without --data the releases are read
+from swos.eu (SWOS_EU_DATA, https://swos.eu/data/amiga: the tactics editor's), the same files.
+The zip is the same bytes for the same data (fixed dates, sorted).
+
+--fetch: for the build scripts. Keeps --out when it is a whole package; else downloads it
+(SWOS_ORIGINALS_URL, default the DLC server's), else makes it from swos.eu.
+
+The installer (scripts/build_installer.sh) unpacks it into the game's folder beside the seasons.
+The teams are Sensible Software's: the package is never committed.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import zipfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CONVERTER = os.path.join(REPO, "tools", "dlc-manager", "scripts")
+
+# (folder in --data, slug, uuid, label, sort, title (its years), catalogue-style title (the
+#  converter's: its first year is the career's), SWOS 2020's career.opt fixes for the release
+#  (docs/MODS.md §10.4 "fixes"), what the readme says)
+kOriginals = [
+    ("v0.9",    "orig-v09",     "6f1c2a50-94d1-4c3e-9a01-5305a0000009", "V0.9",      "1994-09",
+     "1994/95 V0.9",  "1994_95 - SWOS V0.9",      "1111100", "Amiga, December 1994"),
+    ("v1.0",    "orig-v10",     "6f1c2a50-94d1-4c3e-9a01-5305a0000010", "V1.0",      "1994-10",
+     "1994/95 V1.0",  "1994_95 - SWOS V1.0",      "1111000", "Amiga, January 1995"),
+    ("v1.1",    "orig-v11",     "6f1c2a50-94d1-4c3e-9a01-5305a0000011", "V1.1",      "1994-11",
+     "1994/95 V1.1",  "1994_95 - SWOS V1.1",      "1111100", "Amiga, March 1995"),
+    ("9596",    "orig-9596",    "6f1c2a50-94d1-4c3e-9a01-5305a0009596", "95/96",     "1995-00",
+     "1995/96",       "1995_96 - SWOS 95_96",     "1111100", "Amiga, 1995"),
+    ("9596ece", "orig-9596ece", "6f1c2a50-94d1-4c3e-9a01-5305a0959600", "95/96 ECE", "1995-01",
+     "1995/96 ECE",   "1995_96 - SWOS 95_96 European Championship Edition", "1111100",
+     "European Championship Edition, Amiga, 1996"),
+    ("xbla",    "orig-xbla",    "6f1c2a50-94d1-4c3e-9a01-5305a0002008", "XBLA",      "1996-50",
+     "1996/97 XBLA",  "1996_97 - SWOS XBLA",      "1111111",
+     "Xbox Live Arcade, 2008: 96/97's teams under made-up names"),
+    ("moon",    "orig-moon",    "6f1c2a50-94d1-4c3e-9a01-5305a000600e", "MOON",      "2001-00",
+     "2001 AD MOON",  "1996_97 - SWOS MOON",      "1111111",
+     "Sensible World of Moon Soccer, the demo on Amiga Action's cover disk, issue 65, 1994: "
+     "England, Italy and Scotland, their names as the demo had them"),
+]
+
+
+# The demo's own club: MOON's file holds it scrambled (GRRH XQCNHG, England's 24th, MOON LEAGUE),
+# the demo names it MOON UNITED when the player takes it over -- its squad screen and its
+# welcome say so. The package names it so.
+kMoonUnited = ("data_json/teams/ENGLAND.json", 23, "GRRH XQCNHG", "MOON UNITED")
+
+
+def moon_united(body):
+    """MOON's England file with the demo's club named MOON UNITED (kMoonUnited)."""
+    d = json.loads(body)
+    for t in d["teams"]:
+        if t["team"]["team_ordinal"] == kMoonUnited[1] and t["team"]["team_name"] == kMoonUnited[2]:
+            t["team"]["team_name"] = kMoonUnited[3]
+            return json.dumps(d, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    sys.exit("make_originals_package: no %s in MOON's %s" % (kMoonUnited[2], kMoonUnited[0]))
+
+
+def release_name(label):
+    """The readme's first line: the release's full name -- MOON's is the demo's own."""
+    return "Sensible World of Moon Soccer" if label == "MOON" else "Sensible World of Soccer %s" % label
+
+
+def long_label(label):
+    """An original's long name, for the lists that have room (OPTIONS -> WORLD): the release's
+    name. The short one, "season_label", stays where it is tight (the WORLD row, SEASON START's
+    field): "V0.9" there, "SWOS V0.9" here."""
+    return {"MOON": "MOON SOCCER", "XBLA": "SWOS (XBLA)"}.get(label, "SWOS %s" % label)
+
+
+BASE = ("9697", "orig-9697", "96/97", "1996-00", "1996/97", "Amiga and PC DOS, 1996")
+
+
+SWOS_EU = os.environ.get("SWOS_EU_DATA", "https://swos.eu/data/amiga")
+ORIGINALS_URL = os.environ.get("SWOS_ORIGINALS_URL",
+                               "http://www.sensiblesoccer.de/swos2020/dlc/swosutd/vanilla/SWOS-United-Originals.zip")
+REFERENCE = "9697"                  # 96/97: which teams of the others are 96/97's own
+
+# ---- MOON: the demo's names (Sensible World of Moon Soccer, Amiga Action 65's cover disk, 1994) ----
+#
+# The demo kept 96/97's world and renamed three of its countries planets -- England MOON, Italy
+# MERCURY, Scotland VENUS --, Europe the MILKY WAY and the world the UNIVERSE; every other country
+# and continent it showed scrambled (each letter seven on, A never shown: ALBANIA HSIHUPH) and
+# would not open. Its names are the moon's translations (data_json/translations/<lang>.json, a team
+# database's renames: src/translations.c), the same in every language but the transfer market's
+# sentences, English as the demo had them. The scrambled names are made here; which countries open
+# is the game's (src/moon_world.c).
+kMoonCountries = {                      # (symbol: name, adjective)
+    "_aEngland": ("MOON", "MOON"), "_aEngland_0": ("MOON", "MOON"),
+    "_aItaly": ("MERCURY", "MERCURY"), "_aScotland": ("VENUS", "VENUS"),
+    "_aEurope": ("MILKY WAY", "EUROPEAN"),
+}
+kMoonStrings = {                        # (the leagues and cups of the three, the world's)
+    "_aPremierLeague": "MOON PREMIER", "_aPremier": "MOON PREMIER",
+    "_aDivisionOne": "MOON LEAGUE", "_aDivisionTwo": "PLUTO LEAGUE",
+    "_aDivisionThree": "SATURN LEAGUE",
+    "_aCup_4": "SUN CUP", "_aCup_5": "SUN CUP", "_aLeagueCup": "JUPITER CUP",
+    "_aLeagueCup_0": "JUPITER CUP",
+    "_aSerieA": "MERCURY A", "_aSerieB": "MERCURY B", "_aCoppaItalia": "MERCURY CUP",
+    "_aCoppa": "MERCURY CUP",
+    "_aCup_6": "VENUS CUP", "_aCup_7": "VENUS CUP",
+    "_aEuropeanChampi_1": "MILKY WAY CUP", "_aWorldCup": "UNIVERSE CHAMPIONSHIP",
+    "_aWorld": "UNIVERSE", "_aWorld_0": "UNIVERSE", "_aWorld_1": "\u00ffUNIVERSE",
+}
+kMoonMarket = {                         # (English only: the other languages keep their sentences)
+    "_aPlayersOnDomes": "PLAYERS ON MOON MARKET", "_aPlayersOnForei": "PLAYERS ON UNIVERSE MARKET",
+    "_aViewDomesticPl": "VIEW MOON TRANSFER MARKET", "_aViewForeignPla": "VIEW UNIVERSE PLAYER MARKET",
+    "_aBuyOtherDomest": "BUY MOON PLAYER", "_aBuyOtherForeig": "BUY ALIEN PLAYER",
+}
+kLanguages = ("en", "de", "es", "fr", "it", "nl")
+
+
+def moon_scramble(text):
+    """The demo's cipher: each letter seven on, past Z from B (A is never shown)."""
+    out = []
+    for ch in text:
+        if "A" <= ch <= "Z":
+            n = ord(ch) - 65 + 7
+            out.append(chr(65 + (n if n < 26 else n - 25)))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def moon_translations(game_translations):
+    """{lang: json bytes}: the planets, the demo's names, every other country scrambled."""
+    files = {}
+    for lang in kLanguages:
+        with open(os.path.join(game_translations, lang + ".json"), encoding="utf-8") as f:
+            game = json.load(f)
+        countries = {}
+        for sym, pair in sorted(game.get("countries", {}).items()):
+            if sym in kMoonCountries:
+                countries[sym] = list(kMoonCountries[sym])
+            elif isinstance(pair, list) and len(pair) == 2 and len(pair[0]) > 1 and \
+                    "LOSE" not in pair[0] and sym not in ("_aCustom", "_aEditedCustoms"):
+                countries[sym] = [moon_scramble(pair[0]), moon_scramble(pair[1])]
+        strings = {k: v.replace("\\u00ff", "\u00ff") for k, v in kMoonStrings.items()}
+        if lang == "en":
+            strings.update(kMoonMarket)
+        files[lang] = (json.dumps({"strings": strings, "countries": countries}, indent=1,
+                                  ensure_ascii=False) + "\n").encode("utf-8")
+    return files
+
+
+# MOON's pitch and menu music, the demo's own (src/moon_world.c): from its disk, an ADF (Amiga
+# OFS) or a zip holding one -- --moon-demo. In the package as originals/orig-moon/moon/<file>,
+# unpacked (RNC).
+kMoonDemoFiles = [("grafs", "SWCPITCH.MAP"), ("sound", "MENMUSIC.MOD")]
+
+
+def adf_files(adf, wanted):
+    """{(dir, name): bytes} of `wanted` from an Amiga OFS floppy image (case-blind)."""
+    import struct
+    blk = lambda n: adf[n * 512:(n + 1) * 512]
+    be = lambda b, o: struct.unpack(">I", b[o:o + 4])[0]
+    name = lambda b: b[433:433 + b[432]].decode("latin-1").upper()
+    if adf[:3] != b"DOS" or adf[3] & 1:
+        raise ValueError("not an OFS disk (%r)" % adf[:4])
+
+    def entries(n):                         # a directory's blocks, through its hash chains
+        d = blk(n)
+        for k in range(72):
+            e = be(d, 24 + 4 * k)
+            while e:
+                b = blk(e)
+                yield name(b), e, struct.unpack(">i", b[508:512])[0]
+                e = be(b, 496)
+
+    def read(n):                            # a file's bytes: its data blocks, 488 bytes each
+        h = blk(n)
+        size, out, d = be(h, 324), bytearray(), be(h, 16)
+        while d and len(out) < size:
+            b = blk(d)
+            out += b[24:24 + be(b, 12)]
+            d = be(b, 16)
+        return bytes(out[:size])
+
+    found = {}
+    for dname, dn, dtype in entries(880):
+        for want_dir, want in wanted:
+            if dtype == 2 and dname == want_dir.upper():
+                for fname, fn, ftype in entries(dn):
+                    if ftype == -3 and fname == want.upper():
+                        found[(want_dir, want)] = read(fn)
+    return found
+
+
+def moon_demo_files(path):
+    """The demo's pitch and music, unpacked: {name: bytes}."""
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    from swos_team_file import rnc_unpack
+    if zipfile.is_zipfile(path):
+        z = zipfile.ZipFile(path)
+        adfs = [n for n in z.namelist() if n.lower().endswith(".adf")]
+        if not adfs:
+            raise ValueError("%s holds no .adf" % path)
+        adf = z.read(adfs[0])
+    else:
+        with open(path, "rb") as f:
+            adf = f.read()
+    got = adf_files(adf, kMoonDemoFiles)
+    missing = [n for d, n in kMoonDemoFiles if (d, n) not in got]
+    if missing:
+        raise ValueError("%s: no %s -- not the Moon demo's disk?" % (path, ", ".join(missing)))
+    return {n: (rnc_unpack(b) if b[:3] == b"RNC" else b) for (d, n), b in got.items()}
+
+
+def whole(path):
+    """True when `path` is a package with every original in it -- and MOON whole: its translations
+    and the demo's pitch and music (kMoonDemoFiles). A package made before those (2026-12-10) is
+    no package any more: --fetch takes the server's again, so a build never ships MOON without its
+    names, pitch and music."""
+    try:
+        names = set(zipfile.ZipFile(path).namelist())
+    except (OSError, zipfile.BadZipFile):
+        return False
+    moon = ["originals/orig-moon/data_json/translations/en.json"] + \
+           ["originals/orig-moon/moon/%s" % f for d, f in kMoonDemoFiles]
+    return all("originals/%s/mod.json" % o[1] in names for o in kOriginals + [BASE]) and \
+        all(m in names for m in moon)
+
+
+def download(url, dest, timeout=60):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "swos-united-build"})
+    with urllib.request.urlopen(req, timeout=timeout) as r, open(dest, "wb") as f:
+        shutil.copyfileobj(r, f)
+
+
+def fetch_release(folder, dest):
+    """A release's data folder from swos.eu (its index page lists the files)."""
+    import re
+    import urllib.request
+    base = "%s/%s/" % (SWOS_EU.rstrip("/"), folder)
+    req = urllib.request.Request(base, headers={"User-Agent": "swos-united-build"})
+    page = urllib.request.urlopen(req, timeout=60).read().decode("latin-1")
+    files = sorted(set(f for f in re.findall(r'href="([^"/?]+)"', page)
+                       if re.fullmatch(r"(TEAM\.\d{3}|[A-Z]+\.TMD|POOLPLYR\.DAT)", f, re.I)))
+    if not any(f.upper().startswith("TEAM.") for f in files):
+        raise ValueError("%s lists no TEAM.NNN" % base)
+    os.makedirs(dest)
+    for f in files:
+        download(base + f, os.path.join(dest, f))
+
+
+def reference_teams(data_9697, out_dir):
+    """96/97's teams as the converter compares with: a country's file by the game's name, each team
+    its country, ordinal and checksum (scripts/assign_team_uuids.py's)."""
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    import swos_team_file as tf
+    from assign_team_uuids import checksum
+    os.makedirs(out_dir)
+    for f in sorted(os.listdir(data_9697)):
+        if not (f.upper().startswith("TEAM.") and f[5:].isdigit()):
+            continue
+        d = tf.file_to_dict(os.path.join(data_9697, f))
+        c = int(f[5:])
+        teams = [{"checksum": checksum(t["players"]),
+                  "team": {"country_number": t["team"]["country_number"],
+                           "team_ordinal": t["team"]["team_ordinal"]}} for t in d.get("teams", [])]
+        with open(os.path.join(out_dir, tf.country_name(c) + ".json"), "w") as o:
+            json.dump({"type": "team", "country": c, "teams": teams}, o)
+
+
+def base_9697(data, entries):
+    """96/97's own: the release's files, and the setup's JSON of them byte for byte (the country's
+    name, derived ids and checksums first: scripts/assign_team_uuids.py, json indent 2, no newline)."""
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    import swos_team_file as tf
+    from assign_team_uuids import team_uuid, player_uuid, checksum, with_checksum, with_uuid_first
+    folder, slug, label, sort, title, about = BASE
+    root = "originals/%s/" % slug
+    n = 0
+    for f in sorted(os.listdir(data)):
+        u = f.upper()
+        if not (re.fullmatch(r"TEAM\.\d{3}", u) or u.endswith(".TMD") or u == "POOLPLYR.DAT"):
+            continue
+        path = os.path.join(data, f)
+        entries[root + "data/" + u] = open(path, "rb").read()
+        d = tf.file_to_dict(path)
+        if d.get("type") == "team":
+            d["country_name"] = tf.country_name(d["country"])
+            name = d["country_name"] + ".json"
+            for i, e in enumerate(d["teams"]):
+                c, o = e["team"]["country_number"], e["team"]["team_ordinal"]
+                for p, pl in enumerate(e["players"]):
+                    e["players"][p] = with_uuid_first(pl, player_uuid(c, o, p))
+                e = with_uuid_first(e, team_uuid(c, o))
+                d["teams"][i] = with_checksum(e, checksum(e["players"]))
+        else:
+            name = os.path.splitext(u)[0] + ".json"
+        entries[root + "data_json/teams/" + name] = json.dumps(d, indent=2).encode("utf-8")
+        n += 1
+    entries[root + "mod.json"] = (json.dumps({
+        "id": slug, "name": "SWOS %s" % label, "title": "SWOS %s" % label, "author": "Sensible Software",
+        "about": "SWOS %s's team database (%s), as released: the game's own data." % (label, about),
+        "season_label": label, "season_long": long_label(label), "season_sort": sort,
+        "season_title": title}, indent=1) + "\n").encode("utf-8")
+    entries[root + "readme.txt"] = ("Sensible World of Soccer %s\n\n%s.\n\nThe team database as Sensible "
+                                    "Software released it: the game's own 96/97.\n" % (label, about)).encode("utf-8")
+    print("  %-10s %-14s %4d file(s)" % (label, slug, n))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--data", help="the releases' data folders (v0.9, v1.0, ... xbla, 9697); "
+                                   "default: swos.eu's")
+    ap.add_argument("--moon-demo", default=os.environ.get("SWOS_MOON_DEMO"),
+                    help="the Moon demo's disk (Amiga Action 65's cover disk, 1994): its .adf, or a zip "
+                         "with it -- MOON's crater pitch and menu music (default $SWOS_MOON_DEMO; "
+                         "without it MOON plays on the normal pitch to the normal music)")
+    ap.add_argument("--teams", help="the game's 96/97 team JSON (default: made from the release 9697)")
+    ap.add_argument("--out", default=os.path.join(REPO, "dist", "SWOS-United-Originals.zip"))
+    ap.add_argument("--fetch", action="store_true",
+                    help="keep --out when whole, else download it, else make it from swos.eu")
+    a = ap.parse_args()
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+
+    if a.fetch:
+        if whole(a.out):
+            print("originals: %s" % os.path.relpath(a.out, REPO))
+            return
+        try:
+            download(ORIGINALS_URL, a.out + ".part")
+            if whole(a.out + ".part"):
+                os.replace(a.out + ".part", a.out)
+                print("originals: %s (from %s)" % (os.path.relpath(a.out, REPO), ORIGINALS_URL))
+                return
+            print("make_originals_package: %s is no package of the originals" % ORIGINALS_URL, file=sys.stderr)
+        except Exception as e:      # (not there yet, or the server down: made from swos.eu)
+            print("make_originals_package: %s: %s -- made from swos.eu" % (ORIGINALS_URL, e), file=sys.stderr)
+        if os.path.exists(a.out + ".part"):
+            os.remove(a.out + ".part")
+        a.data = None
+
+    sys.path.insert(0, CONVERTER)
+    import dlc2020_to_mods as conv              # (its convert_teamdb, as for any team database)
+
+    work = tempfile.mkdtemp(prefix="originals-")
+    tmp = a.out + ".part"
+    try:
+        releases = a.data
+        if not releases:                        # (swos.eu's: the tactics editor's)
+            releases = os.path.join(work, "releases")
+            for folder in [o[0] for o in kOriginals] + [REFERENCE]:
+                print("  %s/%s/" % (SWOS_EU, folder))
+                fetch_release(folder, os.path.join(releases, folder))
+        if a.teams:
+            conv.SHIPPED_TEAMS = a.teams
+        else:
+            if not os.path.isdir(os.path.join(releases, REFERENCE)):
+                sys.exit("make_originals_package: no %s (96/97's teams) -- or give --teams" %
+                         os.path.join(releases, REFERENCE))
+            conv.SHIPPED_TEAMS = os.path.join(work, "reference")
+            reference_teams(os.path.join(releases, REFERENCE), conv.SHIPPED_TEAMS)
+        entries = {}
+        base_9697(os.path.join(releases, REFERENCE), entries)
+        for folder, slug, uid, label, sort, title, ctitle, fixes, about in kOriginals:
+            src = os.path.join(releases, folder)
+            if not os.path.isdir(src):
+                sys.exit("make_originals_package: no %s" % src)
+            data = os.path.join(work, folder)
+            shutil.copytree(src, data)
+            with open(os.path.join(data, "career.opt"), "w") as f:
+                f.write(fixes + "\n")
+            readme = os.path.join(work, folder + ".txt")
+            with open(readme, "w", encoding="utf-8") as f:
+                f.write("%s\n\n%s.\n\nThe team database as Sensible Software released it.\n" %
+                        (release_name(label), about))
+            row = {"title": ctitle, "author": "Sensible Software", "version": "1.0", "desc": ""}
+            registry = {"teamdb/" + ctitle: {"uuid": uid, "slug": slug}}
+            conv_out = os.path.join(work, "out-" + folder)
+            entry, placed, notes = conv.convert_teamdb(row, data, conv_out, registry, None,
+                                                       "https://localhost", REPO, readme=readme)
+            z = zipfile.ZipFile(os.path.join(conv_out, "teamdb", slug + ".zip"))
+            for info in z.infolist():
+                if info.is_dir():
+                    continue
+                body = z.read(info.filename)
+                if info.filename == "mod.json":
+                    m = json.loads(body)
+                    m["name"] = "SWOS %s" % label
+                    m["title"] = "SWOS %s" % label
+                    m["about"] = "SWOS %s's team database (%s), as released." % (label, about)
+                    m.pop("swos2020", None)
+                    m.update({"season_label": label, "season_long": long_label(label),
+                              "season_sort": sort, "season_title": title})
+                    body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+                if slug == "orig-moon" and info.filename == kMoonUnited[0]:
+                    body = moon_united(body)
+                entries["originals/%s/%s" % (slug, info.filename)] = body
+            if slug == "orig-moon" and a.moon_demo:
+                for fname, body in sorted(moon_demo_files(a.moon_demo).items()):
+                    entries["originals/orig-moon/moon/%s" % fname] = body
+            elif slug == "orig-moon":
+                print("make_originals_package: no --moon-demo: MOON without its pitch and music",
+                      file=sys.stderr)
+            if slug == "orig-moon":
+                for lang, body in moon_translations(os.path.join(REPO, "bin", "data_json",
+                                                                 "translations")).items():
+                    entries["originals/orig-moon/data_json/translations/%s.json" % lang] = body
+            print("  %-10s %-14s %4d file(s)%s" % (label, slug, placed,
+                                                   (", " + ", ".join(notes)) if notes else ""))
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+            for name in sorted(entries):        # (the same bytes for the same data)
+                info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                out.writestr(info, entries[name], compresslevel=9)
+        os.replace(tmp, a.out)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    print("%d originals -> %s (%.1f MB)" % (len(kOriginals) + 1, os.path.relpath(a.out, REPO),
+                                            os.path.getsize(a.out) / 1048576))
+
+
+if __name__ == "__main__":
+    main()

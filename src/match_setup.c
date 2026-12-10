@@ -876,6 +876,18 @@ void ApplyPitchPaletteAndFactors(void)
         }
 #endif
 
+#ifdef SWOS_SDL_BUILD
+        {   /* MOON's crater pitch (src/moon_world.c): the demo's moon for the grass, colours 0, 7
+             * and 9 -- the demo's own (its SWOS2, before the normal pitch's), whatever the pitch's
+             * type */
+            extern const char *Moon_PitchFile(void);
+            if (Moon_PitchFile()) {
+                ((uint16_t *)_gamePalette)[0] = 0x0798;
+                ((uint16_t *)_gamePalette)[7] = 0x097A;
+                ((uint16_t *)_gamePalette)[9] = 0x099A;
+            }
+        }
+#endif
         /* The Jaguar sprites' shadow is the PITCH in shade, so it is re-made from
          * the grass this match is played on (jag_graphics.c). No-op otherwise. */
         JagGfx_PitchApplied();

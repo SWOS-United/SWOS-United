@@ -36,7 +36,7 @@
 #include "online_menus.h"
 #include "swos2020_menus.h"
 
-enum { MI_RANKS = 3, MI_LEGS = 128, MI_OOO = 64, MI_TOURNAS = 8, OOO_ROWS = 8 };
+enum { MI_RANKS = 3, MI_LEGS = 1024, MI_OOO = 64, MI_TOURNAS = 32, OOO_ROWS = 8 };   /* (MI_LEGS, MI_TOURNAS: as united_matches.c's MAX_LEGS) */
 enum { kGreen = 14, kGray = 7, kOrange = 4, kDarkBlue = 3, kRed = 10 };
 
 typedef struct {

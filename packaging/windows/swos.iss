@@ -210,6 +210,8 @@ end;
 [InstallDelete]
 ; The classic seasons are laid down whole each time (an upgrade's package may have fewer).
 Type: filesandordirs; Name: "{app}\seasons"
+; SWOS's own team databases (originals\<slug>\, dist\SWOS-United-Originals.zip): the same.
+Type: filesandordirs; Name: "{app}\originals"
 
 [UninstallDelete]
 ; The data trees are installed wholesale by one wildcard, so remove them
@@ -228,6 +230,7 @@ Type: filesandordirs; Name: "{app}\grafs_jag"
 Type: filesandordirs; Name: "{app}\mods"
 ; The classic seasons (SEASON START): seasons\<slug>\, from dist\SWOS-United-Seasons.zip.
 Type: filesandordirs; Name: "{app}\seasons"
+Type: filesandordirs; Name: "{app}\originals"
 Type: filesandordirs; Name: "{app}\setup"
 Type: filesandordirs; Name: "{app}\portmaster"
 ; The game's own updates (src/united_update.c): its list of files, what an update left half

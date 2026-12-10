@@ -22,7 +22,11 @@
  * issue 4, JSON with the log-in's api_key): the SRNs from api/rankings/users (both rankings,
  * every player: the lobby knows the other player by name, not id); the host makes the session
  * after the first match (swos-matches/create, ranking + opponent's name) and a leg after each
- * later one (add-leg), and the ids go to the joiner in the rules as before; each player reports
+ * later one (add-leg), and the ids go to the joiner in the rules as before. When both players'
+ * builds can (LOBBY_FEATURE_RANKED_LEG_FIRST), the host makes the leg in the lobby instead, before
+ * the kick-off, and START waits for it: its ids are in the rules at the kick-off, so both
+ * recordings say which leg they are (MTCH), and each player reports on it at once -- a site that
+ * does not answer, and the leg is made after the match as before. Each player reports
  * their own score (swos-matches/report: waiting until both have, then applied; conflict when the
  * two differ). Elo counts a session only once it is CLOSED, and closing deletes every leg not
  * yet applied -- so a player closes it on leaving the lobby only when their last report was the
@@ -65,13 +69,17 @@
 #define UNITED_RANKED_ADDLEG_KEY ""
 #endif
 
-enum { UNRANKED = -5000, MAX_LEGS = 96, MAX_JOBS = 8 };
+/* MAX_LEGS: a player's open league and cup legs, every tournament's together. It was 96, and a
+ * player in a 100-leg league (gatifun: Butcher's League season 3, 150 open legs in all) had the
+ * list filled by it, the others (ASL2, APL, La Liga) never shown (Playa, 2026-12-10). */
+enum { UNRANKED = -5000, MAX_LEGS = 1024, MAX_JOBS = 8 };
 
 /* ---- the requests: one at a time, in order ---- */
 
 typedef enum { JOB_LIMITS, JOB_MY_DETAIL, JOB_PEER_DETAIL, JOB_MY_MATCHES, JOB_CREATE, JOB_SUBMIT, JOB_TOURNA,
                /* the new site's (swos.swosunited.com) */
-               JOB_RANKING, JOB_N_CREATE, JOB_N_ADDLEG, JOB_N_REPORT, JOB_N_CLOSE, JOB_N_OPEN } JobKind;
+               JOB_RANKING, JOB_N_CREATE, JOB_N_ADDLEG, JOB_N_REPORT, JOB_N_CLOSE, JOB_N_OPEN,
+               JOB_N_FIRST_CREATE, JOB_N_FIRST_ADDLEG, JOB_N_TOURNA /* (FIRST_*: a leg before its kick-off: leg_first) */ } JobKind;
 typedef struct {
     JobKind  kind;
     char     url[384];
@@ -171,6 +179,7 @@ static int32_t  s_host, s_srnTold, s_testSelected;
 
 /* A ranked match: the host's, between these two players in this lobby */
 static uint32_t s_rankedMatchId;
+static int32_t  s_rankedLegs;           /* ranked legs played to the end in this lobby: the next is +1 */
 static int32_t  s_haveRules;            /* host: s_rulesMatch / s_rulesLeg to put in the rules */
 static uint32_t s_rulesMatch, s_rulesLeg;
 static int32_t  s_rulesNext;            /* (s_haveRules after a leg: the chat says NEXT MATCH SELECTED) */
@@ -180,6 +189,13 @@ static int32_t  s_guestWaiting;
 static uint32_t s_guestSince;           /* ... since when (Account_ResultPending waits three minutes for the host's leg) */
 static uint32_t s_guestLegBefore;
 static AccountResult s_hostResult;      /* host: its own ranked result, waiting for the leg */
+/* A ranked leg made before its kick-off (leg_first): the host's, for the next kick-off, and
+ * whether it is being asked for or the site did not make it (this kick-off goes without: its
+ * leg is made after the match); and on both sides the leg the match being played was made for. */
+static uint32_t s_firstLeg;
+static int32_t  s_firstAsking, s_firstFailed;
+static char     s_firstFor[LOBBY_NAME_MAX + 1];     /* (the opponent it was made against) */
+static uint32_t s_kickLeg;
 static int32_t  s_hostPending;
 /* the new site: the session this lobby's ranked matches are in, and whether this player's last
  * report was the one that applied its leg (then this player closes the session on leaving) */
@@ -267,6 +283,7 @@ static void parse_legs(const char *xml, uint32_t len)
             for (i = 0; name[i] && i < sizeof l->tournament - 1; i++)
                 l->tournament[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 'a' + 'A' : name[i]);
             l->tournament[i] = 0;
+            snprintf(l->title, sizeof l->title, "%s", name);
             United_XmlText(b, bEnd, "home_user", l->home, sizeof l->home);
             United_XmlText(b, bEnd, "away_user", l->away, sizeof l->away);
             m = bEnd;
@@ -308,6 +325,7 @@ static void parse_ranking(const char *body, uint32_t len, int32_t rid)
 
 /* api/open-matches: {"league_matches":[{"match_id","leg_id","duel_ranking_id","context_name",
  * "home_username","away_username",...}]} -- this player's open league and cup legs. */
+static void ask_tourna(int32_t from);
 static void parse_legs_json(const char *body, uint32_t len)
 {
     UnitedJson all = { body, (int32_t)len }, list, m;
@@ -329,14 +347,39 @@ static void parse_legs_json(const char *body, uint32_t len)
             for (i = 0; name[i] && i < sizeof l->tournament - 1; i++)
                 l->tournament[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 'a' + 'A' : name[i]);
             l->tournament[i] = 0;
+            snprintf(l->title, sizeof l->title, "%s", name);
             United_JsonText(m, "$.home_username", l->home, sizeof l->home);
             United_JsonText(m, "$.away_username", l->away, sizeof l->away);
         }
+    ask_tourna(0);
+}
+
+/* A league or cup leg's style is its TOURNAMENT's ranking (api/tournament: details.ranking_id, 13
+ * the PC League's PCL1 / PCL2): open-matches' duel_ranking_id is not it -- a PC League leg came
+ * as an Amiga one and its game was hosted AMIGA (Playa, 2026-12-09). The legs' tournaments are
+ * asked one after the other, each once, from leg `from` on; the legs are ready when the last
+ * has answered (one that does not keeps duel_ranking_id). */
+static void ask_tourna(int32_t from)
+{
+    int32_t i, k;
+    for (i = from; i < s_legCount; i++) {
+        char query[32];
+        if (!s_legs[i].tournaId)
+            continue;
+        for (k = 0; k < i && s_legs[k].tournaId != s_legs[i].tournaId; k++)
+            ;
+        if (k < i)
+            continue;                   /* (asked already) */
+        snprintf(query, sizeof query, "id=%u", (unsigned)s_legs[i].tournaId);
+        job_add(JOB_N_TOURNA, United_NewApiUrl("tournament", query), NULL, s_legs[i].tournaId);
+        return;
+    }
     s_legsLoaded = 1;
 }
 
 static void srn_lines(void);
 static void submit(uint32_t legId, const AccountResult *r);
+static void close_session(uint32_t session);
 
 /* A JSON string's contents: quotes and backslashes escaped, control characters dropped. */
 static void json_escape(const char *in, char *out, uint32_t cap)
@@ -414,16 +457,68 @@ static void job_done(const Job *j, const HttpsReply *r)
         srn_lines();
         break;
     case JOB_N_CREATE:
-    case JOB_N_ADDLEG: {
+    case JOB_N_ADDLEG:
+    case JOB_N_FIRST_CREATE:
+    case JOB_N_FIRST_ADDLEG: {
         UnitedJson all = { r->body, (int32_t)r->length }, legs, first;
+        const int32_t before = j->kind == JOB_N_FIRST_CREATE || j->kind == JOB_N_FIRST_ADDLEG;
         int32_t pos = 0;
         uint32_t mid = 0, lid = 0;
         if (ok) {
             mid = (uint32_t)United_JsonInt(all, "$.match_id");
-            if (j->kind == JOB_N_ADDLEG)
+            if (j->kind == JOB_N_ADDLEG || j->kind == JOB_N_FIRST_ADDLEG)
                 lid = (uint32_t)United_JsonInt(all, "$.leg_id");
             else if (United_JsonFind(all, "$.open_leg_ids", &legs) && United_JsonNext(legs, &pos, NULL, &first))
                 lid = (uint32_t)atol(first.p);
+        }
+        /* The session is closed (the other player's game closed it on leaving, or it was ended on
+         * the site) or gone: no leg is added to it any more (session_closed / not_found). The
+         * next leg starts a new session, made with create -- the leg before the kick-off at the
+         * next poll, the leg of a match just played (its result kept) now. */
+        if ((j->kind == JOB_N_ADDLEG || j->kind == JOB_N_FIRST_ADDLEG) && (!mid || !lid)) {
+            char status[40];
+            United_JsonText(all, "$.status", status, sizeof status);
+            if (strcmp(status, "session_closed") == 0 || strcmp(status, "not_found") == 0) {
+                fprintf(stderr, "[united] ranked session %u is closed (%s): the next leg makes a new one\n",
+                        (unsigned)s_rankedMatchId, status);
+                s_rankedMatchId = s_sessionId = 0;
+                if (before) {
+                    s_firstAsking = 0;
+                } else if (s_hostPending && s_peer.name[0]) {
+                    char key[96], opp[64], form[384];
+                    json_escape(United_ApiKey(), key, sizeof key);
+                    json_escape(s_peer.name, opp, sizeof opp);
+                    snprintf(form, sizeof form,
+                             "{\"api_key\":\"%s\",\"ranking_id\":%d,\"opponent_username\":\"%s\",\"leg_count\":1}",
+                             key, (int)ranking_for_style(s_hostResult.style), opp);
+                    job_add(JOB_N_CREATE, United_NewApiUrl("swos-matches/create", NULL), form, 0);
+                }
+                break;
+            }
+        }
+        if (before) {
+            /* the leg for the next kick-off: into the rules (the joiner's), START waits for it */
+            s_firstAsking = 0;
+            if (mid && lid && SDL_strcasecmp(s_firstFor, s_peer.name) == 0 &&
+                NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED) {
+                s_rankedMatchId = s_sessionId = mid;
+                s_firstLeg = lid;
+                s_rulesMatch = mid;
+                s_rulesLeg = lid;
+                s_haveRules = 1;
+                fprintf(stderr, "[united] ranked leg made before the kick-off: match %u leg %u\n", (unsigned)mid,
+                        (unsigned)lid);
+            } else if (!mid || !lid) {
+                char status[40];
+                United_JsonText(all, "$.status", status, sizeof status);
+                s_firstFailed = 1;          /* (made after the match instead, as before) */
+                s_rulesMatch = s_rankedMatchId;
+                s_rulesLeg = 0;
+                s_haveRules = 1;
+                fprintf(stderr, "[united] ranked leg not made before the kick-off (%d %s): after the match then\n",
+                        (int)r->status, status);
+            }
+            break;
         }
         if (mid && lid) {
             s_rankedMatchId = s_sessionId = mid;
@@ -527,6 +622,25 @@ static void job_done(const Job *j, const HttpsReply *r)
         else
             s_legsLoaded = -1;
         break;
+    case JOB_N_TOURNA: {
+        UnitedJson all = { ok ? r->body : NULL, ok ? (int32_t)r->length : 0 };
+        const int32_t rid = ok ? United_JsonInt(all, "$.details.ranking_id") : 0;
+        int32_t i, next = s_legCount;
+        for (i = 0; i < s_legCount; i++)
+            if (s_legs[i].tournaId == j->legId) {
+                if (rid > 0 && s_legs[i].rankingId != rid) {
+                    fprintf(stderr, "[united] leg %u: ranking %d (its tournament's), not %d\n",
+                            (unsigned)s_legs[i].legId, (int)rid, (int)s_legs[i].rankingId);
+                    s_legs[i].rankingId = rid;
+                }
+                if (next == s_legCount)
+                    next = i + 1;       /* (after its first leg: the order they are asked in) */
+            }
+        if (rid <= 0)
+            fprintf(stderr, "[united] tournament %u: no ranking (%d)\n", (unsigned)j->legId, (int)r->status);
+        ask_tourna(next);
+        break;
+    }
     case JOB_N_CLOSE: {
         UnitedJson all = { r->body, (int32_t)r->length };
         char status[40];
@@ -572,24 +686,26 @@ static void jobs_pump(void)
         return;
     s_current = s_jobs[0];
     if (getenv("SWOS_UNITED_DRY_RUN") && (s_current.kind == JOB_N_CREATE || s_current.kind == JOB_N_ADDLEG ||
+                                          s_current.kind == JOB_N_FIRST_CREATE || s_current.kind == JOB_N_FIRST_ADDLEG ||
                                           s_current.kind == JOB_N_REPORT || s_current.kind == JOB_N_CLOSE)) {
         /* The same for the new site: the body without its api_key, and a made-up answer. */
         static uint32_t dryNewLeg = 800000;
         const char *body = strchr(s_current.form, ',');
         char reply[160];
         fprintf(stderr, "[united] dry run: %s {%s\n", strrchr(s_current.url, '/') + 1, body ? body + 1 : "}");
-        if (s_current.kind == JOB_N_CREATE)
+        if (s_current.kind == JOB_N_CREATE || s_current.kind == JOB_N_FIRST_CREATE)
             snprintf(reply, sizeof reply, "{\"status\":\"ok\",\"match_id\":700001,\"leg_ids\":[%u],"
                      "\"open_leg_ids\":[%u],\"created\":true,\"legs_added\":1}", (unsigned)(dryNewLeg + 1),
                      (unsigned)(dryNewLeg + 1));
-        else if (s_current.kind == JOB_N_ADDLEG)
+        else if (s_current.kind == JOB_N_ADDLEG || s_current.kind == JOB_N_FIRST_ADDLEG)
             snprintf(reply, sizeof reply, "{\"status\":\"ok\",\"match_id\":700001,\"leg_id\":%u}",
                      (unsigned)(dryNewLeg + 1));
         else if (s_current.kind == JOB_N_REPORT)
             snprintf(reply, sizeof reply, "{\"status\":\"%s\"}", s_host ? "waiting" : "applied");
         else
             snprintf(reply, sizeof reply, "{\"status\":\"closed\",\"match_id\":700001}");
-        if (s_current.kind == JOB_N_CREATE || s_current.kind == JOB_N_ADDLEG)
+        if (s_current.kind == JOB_N_CREATE || s_current.kind == JOB_N_ADDLEG ||
+            s_current.kind == JOB_N_FIRST_CREATE || s_current.kind == JOB_N_FIRST_ADDLEG)
             dryNewLeg++;
         r.status = 200;
         r.body = reply;
@@ -922,6 +1038,13 @@ int32_t Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_
     return 1;
 }
 
+const char *Account_MatchOpponent(void)
+{
+    if (s_choice != LOBBY_MODE_LEAGUE || !s_havePicked)
+        return 0;
+    return SDL_strcasecmp(s_picked.home, United_UserName()) == 0 ? s_picked.away : s_picked.home;
+}
+
 int32_t Account_JoinAllowed(const char *name)
 {
     const char *opp;
@@ -958,7 +1081,12 @@ void Account_LobbyOpened(int32_t host)
     s_haveRules = 0;
     s_guestWaiting = 0;
     s_hostPending = 0;
+    s_firstLeg = 0;
+    s_firstAsking = s_firstFailed = 0;
+    s_firstFor[0] = 0;
+    s_kickLeg = 0;
     s_rankedMatchId = 0;
+    s_rankedLegs = 0;
     s_sessionId = 0;
     s_lastApplied = s_rankingsAsked = 0;
     memset(&s_peer, 0, sizeof s_peer);
@@ -980,13 +1108,39 @@ void Account_LobbyOpened(int32_t host)
 
 void Account_LobbyPeer(const char *name)
 {
+    char *c;
+    if ((s_firstLeg || s_firstAsking) && !s_rankedLegs && SDL_strcasecmp(name, s_firstFor) != 0) {
+        /* another opponent before anything was played: the session made against the last one is
+         * not theirs -- closed (it has nothing to lose), and one made against them instead */
+        if (s_host && s_rankedMatchId)
+            close_session(s_rankedMatchId);
+        s_firstLeg = 0;
+        s_firstAsking = s_firstFailed = 0;
+        s_rankedMatchId = s_sessionId = 0;
+        if (s_host) {
+            s_rulesMatch = s_rulesLeg = 0;
+            s_haveRules = 1;
+        }
+    }
     snprintf(s_peer.name, sizeof s_peer.name, "%s", name);
+    for (c = s_peer.name; *c; c++)      /* (the lobby shows the account's spelling; the site's is small) */
+        if (*c >= 'A' && *c <= 'Z')
+            *c = (char)(*c - 'A' + 'a');
     if (!United_NewSite()) {
-        ask_user(JOB_PEER_DETAIL, name);
+        ask_user(JOB_PEER_DETAIL, s_peer.name);
     } else if (!s_rankingsAsked) {
         s_rankingsAsked = 1;
         ask_rankings();
     }
+}
+
+/* The new site's ranked session closed: its Elo counted, each leg without a result deleted. */
+static void close_session(uint32_t session)
+{
+    char key[96], form[200];
+    json_escape(United_ApiKey(), key, sizeof key);
+    snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"match_id\":%u}", key, (unsigned)session);
+    job_add(JOB_N_CLOSE, United_NewApiUrl("swos-matches/close", NULL), form, 0);
 }
 
 /* Leaving the lobby: the new site's ranked session closed (its Elo is counted only then) by the
@@ -1008,12 +1162,11 @@ void Account_LobbyClosed(void)
         waited += 10;
     }
     /* (asked after the results went: the report sent just now may be the one that applied its leg) */
-    closes = United_NewSite() && session && s_lastApplied && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED;
+    /* (or by the host whose session has only the leg made for a kick-off that never came) */
+    closes = United_NewSite() && session && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED &&
+             (s_lastApplied || (s_host && s_firstLeg && !s_rankedLegs));
     if (closes && !s_laterCount && !s_jobCount && !s_running) {
-        char key[96], form[200];
-        json_escape(United_ApiKey(), key, sizeof key);
-        snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"match_id\":%u}", key, (unsigned)session);
-        job_add(JOB_N_CLOSE, United_NewApiUrl("swos-matches/close", NULL), form, 0);
+        close_session(session);
         while ((s_jobCount || s_running) && waited < 8000) {
             jobs_pump();
             SDL_Delay(10);
@@ -1029,10 +1182,54 @@ void Account_LobbyClosed(void)
     s_lastApplied = 0;
 }
 
+/* A ranked match's leg made before its kick-off: the new site's, when both players' builds can
+ * (an older one takes a leg id in the rules after a match for the match just played). */
+static int32_t leg_first(void)
+{
+    return United_NewSite() && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED &&
+           NetplayLobby_BothHave(LOBBY_FEATURE_RANKED_LEG_FIRST);
+}
+
+/* host: the leg for the next kick-off, once the ranked match may be played (the SRNs) and the
+ * last one's result is in -- the session made with the first, a leg added to it for each after */
+static void ask_leg_first(void)
+{
+    char key[96], opp[64], form[384];
+    if (!s_host || !leg_first() || NetplayLobby_State() != LOBBY_OPEN)
+        return;
+    if (s_firstLeg) {
+        /* made already: back into the rules if they lost it (LEAGUE / CUP picked in between) */
+        if (NetplayLobby_Rules()->legId != s_firstLeg && !s_haveRules) {
+            s_rulesMatch = s_rankedMatchId;
+            s_rulesLeg = s_firstLeg;
+            s_haveRules = 1;
+        }
+        return;
+    }
+    if (!s_srnTold || !s_peer.name[0] || s_firstAsking || s_firstFailed || Account_ResultPending())
+        return;
+    json_escape(United_ApiKey(), key, sizeof key);
+    json_escape(s_peer.name, opp, sizeof opp);
+    snprintf(s_firstFor, sizeof s_firstFor, "%s", s_peer.name);
+    if (!s_rankedMatchId) {
+        snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"ranking_id\":%d,\"opponent_username\":\"%s\",\"leg_count\":1}",
+                 key, (int)style_ranking(), opp);
+        job_add(JOB_N_FIRST_CREATE, United_NewApiUrl("swos-matches/create", NULL), form, 0);
+    } else {
+        snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"match_id\":%u}", key, (unsigned)s_rankedMatchId);
+        job_add(JOB_N_FIRST_ADDLEG, United_NewApiUrl("swos-matches/add-leg", NULL), form, 0);
+    }
+    s_firstAsking = 1;
+}
+
+static int32_t open_legs_of(uint32_t matchId);
+static uint32_t first_open_leg(uint32_t matchId);
+
 void Account_LobbyPoll(void)
 {
     const LobbyRules *rules = NetplayLobby_Rules();
     jobs_pump();
+    ask_leg_first();
     /* a league / cup leg: whether it is a group match, from its tournament (the old site's
      * legs do not say), once a tournament; then a group match plays no cup */
     {
@@ -1054,6 +1251,19 @@ void Account_LobbyPoll(void)
             r.legs = 0;
             NetplayLobby_SetRules(&r);
             fprintf(stderr, "[united] a group match: the cup is off\n");
+        }
+        /* A knockout tie of two legs (one match, two legs on the site: ISL WINTER CUP's), both still
+         * open: the lobby's two legs, so the first leg's score goes into the second's aggregate
+         * (NetplayLobby_MatchPlayed; Playa, 2026-12-09). The first leg is the lower leg id. */
+        if (s_host && NetplayLobby_State() == LOBBY_OPEN && l && l->group == 0 && rules->legs != 2 &&
+            open_legs_of(l->matchId) == 2 && first_open_leg(l->matchId) == l->legId) {
+            LobbyRules r = *rules;
+            r.legs = 2;
+            r.leg = 1;
+            r.firstLeg1 = r.firstLeg2 = 0;
+            NetplayLobby_SetRules(&r);
+            fprintf(stderr, "[united] a two-legged tie: match %u, its first leg %u\n", (unsigned)l->matchId,
+                    (unsigned)l->legId);
         }
     }
     /* SWOS_UNITED_TEST_SELECT: a test's host presses SELECT MATCH once it can */
@@ -1123,8 +1333,12 @@ int32_t Account_LobbyCanStart(void)
         return 0;
     }
     s_gateTold = 0;
-    if (rules->mode == LOBBY_MODE_RANKED)
+    if (rules->mode == LOBBY_MODE_RANKED) {
+        /* (the leg made before the kick-off: in the rules, or the site did not make it) */
+        if (s_host && s_srnTold && leg_first() && !s_firstFailed && (!s_firstLeg || rules->legId != s_firstLeg))
+            return 0;
         return s_srnTold;
+    }
     if (rules->mode == LOBBY_MODE_LEAGUE) {
         /* the match picked before opening is between this host and one player: anyone else
          * waits (SELECT MATCH can still pick one of ours against them) */
@@ -1177,6 +1391,41 @@ const char *Account_MatchTournament(void)
     return l && l->tournament[0] ? l->tournament : 0;
 }
 
+/* What the match about to kick off counts for, for its recording: SWOS 2020's livestream
+ * metadata (tournaId, matchId, matchLegId, tournaName, isCupMode, rankedLegCount, the home
+ * player). A ranked leg's ids are here when it was made before the kick-off (leg_first: both
+ * players' builds); else the site makes the leg when its result is reported, after the match
+ * (matchId is the series', from its second leg). No round name: the site does not give it with
+ * a leg. */
+void Account_MatchInfo(AccountMatchInfo *info)
+{
+    const LobbyRules *rules = NetplayLobby_Rules();
+    memset(info, 0, sizeof *info);
+    info->mode = rules->mode;
+    if (rules->mode == LOBBY_MODE_RANKED) {
+        info->rankingId = style_ranking();
+        info->rankedLeg = s_rankedLegs + 1;
+        info->matchId = rules->matchId;
+        /* (called at the kick-off: the leg this match was made for, reported on when it is over) */
+        s_kickLeg = leg_first() ? rules->legId : 0;
+        info->legId = s_kickLeg;
+    } else if (rules->mode == LOBBY_MODE_LEAGUE) {
+        const OpenLeg *l = current_leg();
+        const char *host = s_host ? United_UserName() : s_peer.name;
+        info->matchId = rules->matchId;
+        info->legId = rules->legId;
+        info->cup = -1;
+        if (l) {
+            info->rankingId = l->rankingId;
+            info->tournaId = l->tournaId;
+            info->cup = l->group < 0 ? -1 : !l->group;
+            snprintf(info->tournament, sizeof info->tournament, "%s", l->title[0] ? l->title : l->tournament);
+            if (l->home[0] && host[0])
+                info->homePlayer = SDL_strcasecmp(l->home, host) == 0 ? 1 : 2;
+        }
+    }
+}
+
 /* This leg's result has been taken -- or is on its way: queued or being sent (a rematch can end
  * before the last report has gone). */
 static int32_t done(uint32_t legId)
@@ -1192,6 +1441,25 @@ static int32_t done(uint32_t legId)
         if ((s_later[i].job.kind == JOB_SUBMIT || s_later[i].job.kind == JOB_N_REPORT) && s_later[i].job.legId == legId)
             return 1;
     return s_running && (s_current.kind == JOB_SUBMIT || s_current.kind == JOB_N_REPORT) && s_current.legId == legId;
+}
+
+/* A match's legs still to play here (open on the site, not done), and the first of them. */
+static int32_t open_legs_of(uint32_t matchId)
+{
+    int32_t i, n = 0;
+    for (i = 0; i < s_legCount; i++)
+        if (s_legs[i].matchId == matchId && !done(s_legs[i].legId))
+            n++;
+    return n;
+}
+static uint32_t first_open_leg(uint32_t matchId)
+{
+    uint32_t first = 0;
+    int32_t i;
+    for (i = 0; i < s_legCount; i++)
+        if (s_legs[i].matchId == matchId && !done(s_legs[i].legId) && (!first || s_legs[i].legId < first))
+            first = s_legs[i].legId;
+    return first;
 }
 
 /* A player's row in the matchmaking list: their MATCH INFO, as SWOS 2020 opens it there
@@ -1291,16 +1559,24 @@ static void submit(uint32_t legId, const AccountResult *r)
 static void next_leg(uint32_t matchId, uint32_t playedLeg)
 {
     const int32_t rid = style_ranking();
-    const OpenLeg *pick = NULL;
-    int32_t i;
-    for (i = 0; i < s_legCount && !pick; i++) {
+    const OpenLeg *pick = NULL, *played = leg_by_id(playedLeg);
+    const uint32_t tourna = played ? played->tournaId : s_picked.legId == playedLeg ? s_picked.tournaId : 0;
+    int32_t i, pass;
+    /* SWOS 2020's: the same match's next leg. The new site makes each meeting of a league its own
+     * match (PCL1: matchday 1 and matchday 10, two match ids), so then the next open meeting of the
+     * two of us in the same tournament (Playa, 2026-12-09: the 2nd and 3rd legs). */
+    for (pass = 0; pass < 2 && !pick; pass++)
+        for (i = 0; i < s_legCount && !(pick && pass == 0); i++) {
             const OpenLeg *l = &s_legs[i];
             const int32_t ours = (SDL_strcasecmp(l->home, United_UserName()) == 0 && SDL_strcasecmp(l->away, s_peer.name) == 0) ||
                                  (SDL_strcasecmp(l->away, United_UserName()) == 0 && SDL_strcasecmp(l->home, s_peer.name) == 0);
-            if (!ours || l->matchId != matchId || l->legId == playedLeg || done(l->legId) || l->rankingId != rid)
+            if (!ours || l->legId == playedLeg || done(l->legId) || l->rankingId != rid)
                 continue;
-            pick = l;
-    }
+            if (pass == 0 ? l->matchId != matchId : !tourna || l->tournaId != tourna)
+                continue;
+            if (!pick || l->legId < pick->legId)   /* (the earliest meeting: leg ids by matchday) */
+                pick = l;
+        }
     s_rulesMatch = pick ? pick->matchId : 0;
     s_rulesLeg = pick ? pick->legId : 0;
     s_haveRules = 1;                    /* (into the rules when the lobby is open again) */
@@ -1327,6 +1603,27 @@ void Account_MatchPlayed(const AccountResult *r)
     }
     if (r->mode != LOBBY_MODE_RANKED)
         return;
+    s_rankedLegs++;
+    if (s_kickLeg && United_NewSite()) {
+        /* its leg was made before the kick-off: both report on it now; the host's rules lose it,
+         * and the next kick-off's leg is asked for once this result is in (ask_leg_first) */
+        const uint32_t leg = s_kickLeg;
+        s_kickLeg = 0;
+        if (r->host) {
+            s_firstLeg = 0;
+            s_firstFailed = 0;
+            s_rulesMatch = s_rankedMatchId;
+            s_rulesLeg = 0;
+            s_haveRules = 1;
+        } else if (r->matchId) {
+            s_sessionId = r->matchId;
+        }
+        if (!done(leg))
+            submit(leg, r);
+        return;
+    }
+    if (r->host)
+        s_firstFailed = 0;              /* (this one went without: the next is asked for again) */
     if (r->host && United_NewSite()) {
         char key[96], opp[64], form[384];
         if (!s_peer.name[0])
@@ -1664,6 +1961,8 @@ void UnitedMatches_Register(void)
 
 #else
 
+#include <string.h>
+
 int32_t     Account_ChooseMode(void)            { return 0; }
 void        Account_LobbyOpened(int32_t host)   { (void)host; }
 void        Account_LobbyPeer(const char *name) { (void)name; }
@@ -1678,10 +1977,12 @@ int32_t     Account_LobbyCanStart(void)         { return 1; }
 int32_t     Account_ResultPending(void)         { return 0; }
 const char *Account_MatchText(void)             { return 0; }
 const char *Account_MatchTournament(void)       { return 0; }
+const char *Account_MatchOpponent(void)         { return 0; }
 void        Account_ShowPlayer(const char *name) { (void)name; }
 void        Account_SelectMatch(void)           {}
 void        Account_UserSelected(const char *name) { (void)name; }
 void        Account_MatchPlayed(const AccountResult *result) { (void)result; }
+void        Account_MatchInfo(AccountMatchInfo *info) { memset(info, 0, sizeof *info); }
 void        UnitedMatches_Register(void)        {}
 
 #endif

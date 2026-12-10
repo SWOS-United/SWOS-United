@@ -18,12 +18,13 @@
 /* The name, as the player reads it (window title, build line, messages). */
 #define PROJECT_NAME            "SWOS United"
 #define PROJECT_NAME_UPPER      "SWOS UNITED"         /* (the game's menus: capitals) */
-/* The version, as the player reads it and as an updater compares it: MAJOR.MINOR, a third part
- * for a release that only fixes (0.9.1). The first is 0.9 -- a nod to the game's own numbering,
- * and honest about what is not ripe yet. Under the main menu's logo, in the window title,
- * SWOS.log and --version (src/build_info.c). One git tag v<it> per release.
+/* The version in numbers, MAJOR.MINOR.PATCH -- what the tools, the update lists and a comparison
+ * work with. The player reads the third part as a letter, a release that only fixes: 0.9.0 is
+ * "0.9", 0.9.1 "0.9B", 0.9.2 "0.9C" (src/build_info.c Build_ShownVersion, the one place that
+ * turns it) -- under the main menu's logo, in the window title, SWOS.log and --version. The
+ * first is 0.9 -- a nod to the game's own numbering, and honest about what is not ripe yet.
  * Not the online tag: who can play whom is include/netplay_compat.h's alone. */
-#define PROJECT_VERSION         "0.9"
+#define PROJECT_VERSION         "0.9.1"
 /* What a build that is not a release says after it in the window title, SWOS.log and --version
  * ("" for a release); the menu shows the number alone. */
 #define PROJECT_VERSION_STAGE   ""

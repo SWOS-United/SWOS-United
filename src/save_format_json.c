@@ -17,7 +17,9 @@
  * See SAVE_FORMAT_JSON.md for the migration history.
  */
 
+#include "goal_ring.h"
 #include "kit_variants.h"
+#include "teams.h"          /* Name_Trim: names without spaces at either end */
 #include "player_looks.h"
 #include "save_format_json.h"
 #include "team_packs.h"
@@ -2877,6 +2879,7 @@ static void load_bytes_at(const char *buf, int buflen, const char *path,
 /* Emit a single PlayerFile (38 B) as a JSON object body. Used by the
  * TeamFileEx players[] loop and by typed market-player encoders. */
 
+static void trim_player_name(uint8_t *p);
 static void jb_player(JB *j, const uint8_t *p)
 {
     jb_room(j, 640);
@@ -2886,6 +2889,7 @@ static void jb_player(JB *j, const uint8_t *p)
     jb_key_long (j, "shirt_number",       (int32_t)(int8_t)p[offsetof(PlayerFile, shirtNumber)]);       jb_c(j, ',');
     /* (22: byte 25, the name's terminator, is also the SWOS 96/97 Mod's look -- "looks", next --
      *  when the name is shorter; jb_key_str clears what follows the name up to its length) */
+    trim_player_name((uint8_t *)p);
     jb_key_str  (j, "player_name", p, offsetof(PlayerFile, playerName), 22);                         jb_c(j, ',');
     if (p[offsetof(PlayerFile, playerName) + 21] == 0 && (p[offsetof(PlayerFile, playerName) + 22] & LOOKS_BITS)) {
         jb_key_ulong(j, "looks", (uint32_t)(p[offsetof(PlayerFile, playerName) + 22] & LOOKS_BITS));  jb_c(j, ',');
@@ -3313,6 +3317,19 @@ static void emit_struct_object(mjson_print_fn_t fn, void *fnd,
     fn("}", 1, fnd);
 }
 
+/* Names are read and written without spaces at either end (include/teams.h): a player's, a
+ * team's and its coach's -- in place, so what is written is what is held (the verify's reload). */
+static void trim_player_name(uint8_t *p)
+{
+    Name_Trim((int8_t *)p + offsetof(PlayerFile, playerName), sizeof ((PlayerFile *)0)->playerName);
+}
+
+static void trim_team_names(uint8_t *team)
+{
+    Name_Trim((int8_t *)team + offsetof(TeamFile, teamName), sizeof ((TeamFile *)0)->teamName);
+    Name_Trim((int8_t *)team + offsetof(TeamFile, coachName), sizeof ((TeamFile *)0)->coachName);
+}
+
 /* PlayerFile field table — keys must match emit_player_file_body. */
 static const StructFieldDesc s_player_fields[] = {
     { "nationality",          offsetof(PlayerFile, nationality),         0, FLD_U8 },
@@ -3432,6 +3449,7 @@ static const StructFieldDesc s_job_offer_fields[] = {
 static void load_player_file_body(const char *buf, int buflen, uint8_t *p)
 {
     load_struct_object(buf, buflen, p, s_player_fields);
+    trim_player_name(p);
 }
 
 /* Emit a single MarketPlayer (42 B = 4 B header + PlayerFile) as a
@@ -3502,6 +3520,7 @@ static void emit_team_file_ex_body(mjson_print_fn_t fn, void *fnd,
     jb_key_ulong(&j, "team_ordinal",       team[offsetof(TeamFile, teamOrdinal)]);    jb_c(&j, ',');
     jb_key_long (&j, "global_team_number", (int32_t)gtn);                                jb_c(&j, ',');
     jb_key_ulong(&j, "team_controls",      team[offsetof(TeamFile, teamControls)]);   jb_c(&j, ',');
+    trim_team_names((uint8_t *)team);
     jb_key_str  (&j, "team_name", team, offsetof(TeamFile, teamName), 17);            jb_c(&j, ',');
     jb_key_ulong(&j, "writes_zero_here",   team[offsetof(TeamFile, writesZeroHere)]); jb_c(&j, ',');
     jb_key_ulong(&j, "and_with_0xfe",      team[offsetof(TeamFile, andWith0xFE)]);    jb_c(&j, ',');
@@ -3660,6 +3679,7 @@ static int decode_team_file_ex_at(const char *s, int n, int i, uint8_t *base)
                 if (i >= n) { ok = 0; break; }
                 if (kl == 4 && memcmp(s + ks, "team", 4) == 0 && s[i] == '{') {
                     if ((i = decode_struct_at(s, n, i, team, s_team_file_fields)) < 0) { ok = 0; break; }
+                    trim_team_names(team);
                     KitVariants_NormaliseTeam((struct TeamFile *)team);   /* (10: purple's variant) */
                 } else if (kl == 7 && memcmp(s + ks, "players", 7) == 0 && s[i] == '[') {
                     int k = 0;
@@ -3672,6 +3692,7 @@ static int decode_team_file_ex_at(const char *s, int n, int i, uint8_t *base)
                             uint8_t *p = base + offsetof(TeamFileEx, players)
                                               + (size_t)k * sizeof(PlayerFile);
                             if ((i = decode_struct_at(s, n, i, p, s_player_fields)) < 0) { ok = 0; break; }
+                            trim_player_name(p);
                         } else if ((i = skip_json_value(s, n, i)) < 0) { ok = 0; break; }
                         k++;
                     }
@@ -3743,6 +3764,7 @@ static void load_team_file_ex_slice(const char *buf, int buflen,
         if (kl == 4 && vt == MJSON_TOK_OBJECT &&
             memcmp(k, "team", 4) == 0) {
             load_struct_object(vs, vl, team, s_team_file_fields);
+            trim_team_names(team);
             KitVariants_NormaliseTeam((struct TeamFile *)team);   /* (10: purple's variant) */
         } else if (kl == 7 && vt == MJSON_TOK_ARRAY &&
                    memcmp(k, "players", 7) == 0) {
@@ -11094,7 +11116,7 @@ int16_t SaveJson_LoadDIYData(const uint8_t *src, uint32_t src_size)
  *   +2248   team2Goals        u16
  *   +2250   pitchNumber       u16
  *   +2252   _maxSubstitutes    u16
- *   +2254   scenes[numGoals]  each scene = 19000-byte ring of frames
+ *   +2254   scenes[numGoals]  each scene = a GOAL_SCENE_BYTES ring of frames (19000 in older files)
  *
  * Scene format (per SaveCoordinatesForHighlights / DrawReplayFrame):
  *   - Sequence of u32-aligned entries, BE on disk.
@@ -11139,7 +11161,9 @@ typedef struct __attribute__((packed)) HilFileHeader {
 typedef char _hilheader_size_check[(sizeof(HilFileHeader) == 2254) ? 1 : -1];
 
 #define HIL_HEADER_SIZE  ((uint32_t)sizeof(HilFileHeader))
-#define HIL_SCENE_SIZE   19000u
+#define HIL_SCENE_SIZE   GOAL_SCENE_BYTES   /* (goal_ring.h: 61000 on SDL, SWOS 2020's; 19000 on the
+                                             * Amiga. A scene is its frames to its end marker, so a
+                                             * file of 19000-byte scenes loads into either) */
 
 /* ---------- TeamGame emit/load ----------
  *
@@ -11337,7 +11361,7 @@ static void load_team_game(const char *buf, int buflen,
 
 /* ---------- scene emit/load ----------
  *
- * A scene is 19000 bytes of 4-byte BE entries. Parse into a list of
+ * A scene is GOAL_SCENE_BYTES of 4-byte BE entries. Parse into a list of
  * frames + sprites; emit any bytes after the end-of-segment sentinel
  * as a trailing byte array so we round-trip bit-exactly. */
 static void emit_scene(mjson_print_fn_t fn, void *fnd,

@@ -296,6 +296,102 @@ static int swos_make_dirs(const char *path)
 }
 #endif  /* !SWOS_WASM_BUILD */
 
+#if !defined(SWOS_WASM_BUILD) && !defined(SWOS_SWITCH_BUILD) && !defined(SWOS_ANDROID_BUILD) && \
+    !defined(SWOS_IOS_BUILD) && !defined(SWOS_OGXBOX_BUILD) && !defined(__APPLE__)
+#include <sys/stat.h>
+#define SWOS_PORTABLE_DIR "userdata"
+/* A portable copy (Windows, Linux): a folder `userdata` beside the game is the player's folder --
+ * SWOS.ini, save/, mods/, assets/, shaders/ in it, nothing on the machine. The folder is the
+ * flag: there, it is used; not there, the per-user place as ever (an installed game). A folder
+ * of its own and not the game's: the game's folder holds the mods that come with it, and an
+ * update's files. The DLC Manager (tools/dlc-manager/core/src/paths.cpp) and the setup
+ * (tools/swosdata/lib/swosdata.c) look for the same folder beside themselves.
+ *
+ * A folder of the player's own choosing: a text file `userdata.txt` beside the game, its first
+ * line the folder's path (docs/SAVE.md) -- before the folder `userdata`. By a file and not a
+ * setting: SWOS.ini is IN the player's folder, and the DLC Manager and the setup have to find
+ * the same place. Lines that are empty or start with # or ; are passed over; a UTF-8 mark, blanks
+ * and quotes around the path are dropped; a path that is not absolute is from the game's folder
+ * (a stick whose drive letter changes). A folder that cannot be made is said and not used. */
+#define SWOS_PORTABLE_FILE "userdata.txt"
+static char s_user_dir_note[700];       /* (said again once SWOS.log is open: swos_user_dir_note) */
+
+static int user_dir_from_file(const char *base, char *user, size_t cap)
+{
+    char path[1100], line[600], *p = NULL;
+    snprintf(path, sizeof path, "%s" SWOS_PORTABLE_FILE, base);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return 0;
+    while (fgets(line, sizeof line, f)) {
+        p = line;
+        if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF)
+            p += 3;
+        while (*p == ' ' || *p == '\t' || *p == '"')
+            p++;
+        char *e = p + strlen(p);
+        while (e > p && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' ' || e[-1] == '\t' || e[-1] == '"'))
+            *--e = '\0';
+        for (char *q = p; *q; q++)
+            if (*q == '\\') *q = '/';
+        while (e - p > 3 && e[-1] == '/')       /* (not "/" nor "C:/" themselves) */
+            *--e = '\0';
+        if (*p && *p != '#' && *p != ';')
+            break;
+        p = NULL;
+    }
+    fclose(f);
+    if (!p)
+        return 0;                               /* (no path in it: as if it were not there) */
+    const int absolute = p[0] == '/' || (p[0] && p[1] == ':');
+    snprintf(user, cap, "%s%s", absolute ? "" : base, p);
+    for (char *q = user; *q; q++)
+        if (*q == '\\') *q = '/';
+    if (swos_make_dirs(user) != 0) {
+        snprintf(s_user_dir_note, sizeof s_user_dir_note,
+                 SWOS_PORTABLE_FILE " names %s, which cannot be made (%s): not used", user, strerror(errno));
+        fprintf(stderr, "[settings] %s\n", s_user_dir_note);
+        return 0;
+    }
+    snprintf(s_user_dir_note, sizeof s_user_dir_note, "the player's folder is %s (" SWOS_PORTABLE_FILE
+             " beside the game)", user);
+    return 1;
+}
+
+static int portable_user_dir(char *user, size_t cap)
+{
+    char *base = SDL_GetBasePath();
+    struct stat st;
+    int found = 0;
+    if (base && *base) {
+        found = user_dir_from_file(base, user, cap);
+        if (!found) {
+            snprintf(user, cap, "%s" SWOS_PORTABLE_DIR, base);     /* (the base path ends in a separator) */
+            for (char *p = user; *p; p++)
+                if (*p == '\\') *p = '/';
+            found = stat(user, &st) == 0 && S_ISDIR(st.st_mode);
+            if (found && !s_user_dir_note[0])
+                snprintf(s_user_dir_note, sizeof s_user_dir_note,
+                         "portable: the player's folder is %s (beside the game)", user);
+        }
+    }
+    if (base)
+        SDL_free(base);
+    return found;
+}
+#endif
+
+/* What chose the player's folder, where that was not the per-user place -- or why userdata.txt's
+ * was not taken; "" otherwise. For SWOS.log's first lines: it is said before the log is open. */
+const char *swos_user_dir_note(void)
+{
+#ifdef SWOS_PORTABLE_DIR
+    return s_user_dir_note;
+#else
+    return "";
+#endif
+}
+
 void swos_save_dir_init(void)
 {
 #if defined(SWOS_SWITCH_BUILD)
@@ -358,6 +454,13 @@ void swos_save_dir_init(void)
      * truncation (a home path this long can't happen in practice). */
     char user[512];
 
+# ifdef SWOS_PORTABLE_DIR
+    const int portable = portable_user_dir(user, sizeof user);
+    if (portable)
+        fprintf(stderr, "[settings] %s\n", s_user_dir_note);
+    else
+# endif
+    {
 # if defined(SWOS_ANDROID_BUILD)
     /* Android: the app's own folder on shared storage, Android/data/<app id>/files -- a PC
      * reaches it over USB, so it is where the player copies the assets folder OpenSWOS Setup
@@ -451,6 +554,7 @@ void swos_save_dir_init(void)
                         "path: %s\n", user);
     }
 # endif
+    }   /* (not portable) */
 
     char save[1024];
     snprintf(save, sizeof save, "%s/save", user);
@@ -760,6 +864,20 @@ const char *swos_data_path(const char *rel, char *buf, uint32_t buf_sz)
             if (r == 0 || (r == -2 && find_nocase(Mods_Dir(i), rel, buf, buf_sz) == 0))
                 return buf;
         }
+#ifndef SWOS_WASM_BUILD
+    /* 96/97's teams as released, shipped beside the game (include/mods.h MODS_BASE_9697): before
+     * the setup's copy from the player's own game, so every game plays the same 96/97 -- the
+     * same data (the setup's JSON byte for byte, its binaries the same unpacked). Reads only:
+     * the folder may be the installed game's, not to be written. */
+    if (rel && buf && buf_sz && (ocs_same(rel, "data/", 5) || ocs_same(rel, "data_json/teams/", 16)) &&
+        find_nocase(MODS_ORIGINALS_DIR "/" MODS_BASE_9697, rel, buf, buf_sz) == 0) {
+        static int said;
+        if (!said++)
+            fprintf(stderr, "[data] 96/97's teams from %s/%s (first: %s)\n", MODS_ORIGINALS_DIR,
+                    MODS_BASE_9697, rel);
+        return buf;
+    }
+#endif
 #endif
     return swos_data_path_base(rel, buf, buf_sz);
 }

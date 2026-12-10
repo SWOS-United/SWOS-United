@@ -208,6 +208,47 @@ int32_t CustomTeam_Allowed(const TeamFileEx *team)
     return answer;
 }
 
+int32_t CustomTeam_OnlineNumbers(TeamFileEx *team)
+{
+    uint8_t is[kPlayers];
+    const TeamDbEntry *base;
+    uint32_t worn = 0;
+    int32_t i, n, changed = 0;
+
+    for (i = 0; i < kPlayers; i++) {
+        n = team->players[i].shirtNumber;
+        if (n >= 1 && n <= kPlayers && !(worn & (1u << n)))
+            worn |= 1u << n;
+        else
+            changed = 1;
+    }
+    if (!changed)
+        return 0;
+    base = base_with_players(team, is, 0);
+    worn = 0;
+    for (i = 0; i < kPlayers; i++) {    /* (the numbers 1..16 kept, the first wearer of a number keeps it) */
+        n = team->players[i].shirtNumber;
+        if (n >= 1 && n <= kPlayers && !(worn & (1u << n)))
+            worn |= 1u << n;
+        else
+            team->players[i].shirtNumber = 0;
+    }
+    for (i = 0; i < kPlayers; i++) {
+        if (team->players[i].shirtNumber)
+            continue;
+        n = base ? base->team.players[is[i]].shirtNumber : 0;   /* his own, if nobody wears it */
+        if (n < 1 || n > kPlayers || (worn & (1u << n)))
+            for (n = 1; worn & (1u << n); n++)
+                ;
+        team->players[i].shirtNumber = (int8_t)n;
+        worn |= 1u << n;
+    }
+    if (!g_customTeamQuiet)
+        fprintf(stderr, "[custom-team] %.16s: a shirt number past 16, numbered 1..16 for online\n",
+                (const char *)team->team.teamName);
+    return 1;
+}
+
 static int32_t is_custom(const TeamFileEx *team, int32_t kits);
 
 int32_t CustomTeam_IsCustom(const TeamFileEx *team)
@@ -234,8 +275,8 @@ static int32_t is_custom(const TeamFileEx *team, int32_t kits)
     if (!base)
         return 0;                   /* not a database team at all: the screen says what it always did */
     b = &base->team.team;
-    if (strncmp((const char *)a->teamName, (const char *)b->teamName, sizeof a->teamName) != 0 ||
-        strncmp((const char *)a->coachName, (const char *)b->coachName, sizeof a->coachName) != 0)
+    if (!Name_Same(a->teamName, b->teamName, sizeof a->teamName) ||
+        !Name_Same(a->coachName, b->coachName, sizeof a->coachName))
         return 1;
     for (kit = 0; kit < 2 && kits; kit++) {
         KitArt_FromTeam(a, kit, &mine);
@@ -245,7 +286,7 @@ static int32_t is_custom(const TeamFileEx *team, int32_t kits)
     }
     for (i = 0; i < kPlayers; i++) {
         const PlayerFile *p = &team->players[i], *q = &base->team.players[is[i]];
-        if (strncmp((const char *)p->playerName, (const char *)q->playerName, sizeof p->playerName) != 0 ||
+        if (!Name_Same(p->playerName, q->playerName, sizeof p->playerName) ||
             p->nationality != q->nationality ||
             (p->positionAndFace & PF_FACE_MASK) != (q->positionAndFace & PF_FACE_MASK) ||
             PlayerLooks_FromBits(PlayerLooks_Room(p) ? (uint8_t)p->playerName[22] : 0) !=
@@ -314,9 +355,11 @@ static void clean_name(int8_t *to, int32_t size, const char *from)
         unsigned char c = (unsigned char)*from;
         if (c >= 'a' && c <= 'z')
             c = (unsigned char)(c - 'a' + 'A');
-        if (c >= 0x20)
+        if (c >= 0x20 && (c != ' ' || n > 0))       /* (no spaces before the name...) */
             to[n++] = (int8_t)c;
     }
+    while (n > 0 && to[n - 1] == ' ')               /* (...nor after it: include/teams.h) */
+        n--;
     while (n < size)
         to[n++] = 0;
 }
@@ -507,11 +550,13 @@ static void put(Text *t, const char *format, ...)
     }
 }
 
-static void put_string(Text *t, const int8_t *text, int32_t size)
+static void put_string(Text *t, const int8_t *name, int32_t size)
 {
+    char text[32];
     int32_t i;
+    TeamName_Copy(text, sizeof text, name, (size_t)size);     /* (a name: include/teams.h) */
     put(t, "\"");
-    for (i = 0; i < size && text[i]; i++) {
+    for (i = 0; text[i]; i++) {
         unsigned char c = (unsigned char)text[i];
         if (c == '"' || c == '\\')  put(t, "\\%c", c);
         else if (c < 0x20 || c >= 0x7F) put(t, "\\u%04x", c);
@@ -1040,6 +1085,28 @@ int32_t CustomTeam_SelfTest(void)
             team.team.andWith0xFE |= SHIRT_NUMBERS_KEPT;
             if (!CustomTeam_Allowed(&team))
                 bad |= 4;
+            /* Online its numbers are 1..16, each once (the 77 is past 16): the 77 changed, the
+             * swapped numbers left as they are; a team already within 1..16 is left alone. */
+            {
+                TeamFileEx online = team;
+                uint32_t seen = 0;
+                int32_t p;
+                g_customTeamQuiet = 1;
+                if (!CustomTeam_OnlineNumbers(&online) || CustomTeam_OnlineNumbers(&online) ||
+                    !CustomTeam_Allowed(&online))
+                    bad |= 4096;
+                for (p = 0; p < kPlayers; p++)  /* (only the 77 changed: swaps within 1..16 stay) */
+                    if (p != 4 && online.players[p].shirtNumber != team.players[p].shirtNumber)
+                        bad |= 4096;
+                for (p = 0; p < kPlayers; p++)
+                    if (online.players[p].shirtNumber >= 1 && online.players[p].shirtNumber <= kPlayers)
+                        seen |= 1u << online.players[p].shirtNumber;
+                    else
+                        bad |= 4096;
+                if (seen != 0x1FFFEu)
+                    bad |= 4096;
+                g_customTeamQuiet = 0;
+            }
 
             if (!CustomTeam_FromTeam(&team, &custom) || !write_json(&custom, json, sizeof json) ||
                 !read_json(json, (int32_t)strlen(json), &read) || !CustomTeam_Resolve(&read, &back) ||
