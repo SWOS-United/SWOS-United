@@ -49,7 +49,12 @@ static uint16_t amiga_colour(uint8_t c, int32_t european)
 {
     switch (c) {
     case 0x0D: return european ? 14 : 13;   /* CL: green (0x380) / UP etc.: light blue (0x88F) */
-    case 0x0E: return european ? 13 : 1;    /* EL: light blue / a play-off: gray (0xAAB) */
+    case 0x0E: {                        /* EL: light blue / a play-off: gray (0xAAB) -- in the PC look its
+                                         *  light gray shades as the rows' own grays do, unreadable:
+                                         *  maroon there (Playa, 2026-12-09) */
+        extern int DosMenus_PcLook(void);
+        return european ? 13 : DosMenus_PcLook() ? 12 : 1;
+    }
     case 0x08: return 11;               /* CONF: blue (0x00F; the PC look's purple ramp -- 15, yellow,
                                          *  was too bright on the Amiga and the PC drew it CL's green) */
     case 0x0C: return 5;                /* P.OUT: light brown (0xA40) */
@@ -164,7 +169,9 @@ int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
     s_cur = NULL;
     s_euOn = 0;
     s_afcOn = 0;
-    if (_gameType != 4 || World_Current() == WORLD_9697 || !_currentCompetitionPtr)
+    /* (any world league's table, a career's or not: a season, a preset competition, VIEW WORLD --
+     *  Playa, 2026-12-09; it was a career's only) */
+    if (World_Current() == WORLD_9697)
         return 0;
     load();
     const uint8_t compId = (uint8_t)_diyCompetitionStart.base.field_2E;
@@ -172,8 +179,9 @@ int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
         return 0;
     /* The league on screen: the career's own, or -- the season loop runs through every league of
      * the world (Playa, 2026-12-04) -- any other, found by its id. */
-    const uint8_t *league = comp_id(_currentCompetitionPtr) == compId ? _currentCompetitionPtr : NULL;
-    if (!league) {                      /* (the loop's country: Career_ProcessCompetitionForNextSeason) */
+    const uint8_t *league = _currentCompetitionPtr && comp_id(_currentCompetitionPtr) == compId ? _currentCompetitionPtr
+                                                                                              : NULL;
+    if (!league && _gameType == 4) {    /* (the loop's country: Career_ProcessCompetitionForNextSeason) */
         extern void *_competitionsTable[];
         extern uint8_t _currentCompetitionIndex;
         void **entry = (void **)_competitionsTable[_currentCompetitionIndex];

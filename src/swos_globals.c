@@ -19,6 +19,7 @@
 #include "swos_platform.h"
 #include "swos_sections.h"   /* SWOS_CHIP_BSS — chip-RAM placement for DMA */
 #include "display.h"
+#include "goal_ring.h"         /* the .HIL buffer's scene size (HIL_FILE_BYTES) */
 #include "game_types.h"
 #include "menu_system.h"     /* MENU_HEADER_SIZE — used by menuEntries alias */
 
@@ -661,7 +662,8 @@ __attribute__((used, aligned(2))) EditTeamsSpriteCopy _editTeamsSecondarySocks  
  *   hilStartOfGoalsBuffer: $4A38 bytes (19000 — one "goal" scene slot)
  *   inGameHilBuffer:       $29BF8 bytes (171000 — 9 additional slots)
  *
- * Total = 2254 + 19000 + 171000 = 192254 bytes (= K_HIL_FILE_MAXSZ).
+ * Total = 2254 + 19000 + 171000 = 192254 bytes (= K_HIL_FILE_MAXSZ). The SDL build's scenes are
+ * SWOS 2020's 61000 bytes (goal_ring.h): 2254 + 10 x 61000 = 612254 (HIL_FILE_BYTES).
  *
  * `LoadHilFile` calls `LoadFileEx(hilFileBuffer, …)` which writes the
  * entire HIL file starting at `hilFileBuffer`. The first 8 bytes are the
@@ -674,8 +676,8 @@ __attribute__((used, aligned(2))) EditTeamsSpriteCopy _editTeamsSecondarySocks  
  *
  * The highlight system also addresses hilStartOfGoalsBuffer/inGameHilBuffer
  * as one combined pool:
- *   SaveHighlightScene writes 19000-byte scenes at
- *     `hilStartOfGoalsBuffer + N * 19000` for N in 0..HIL_MAX_SCENES-1, and
+ *   SaveHighlightScene writes GOAL_SCENE_BYTES scenes at
+ *     `hilStartOfGoalsBuffer + N * GOAL_SCENE_BYTES` for N in 0..HIL_MAX_SCENES-1, and
  *   game_loop.c:1003 sets goalBasePtr to the same offset for replay. */
 #define HIL_BACKING_BUF_SIZE 192254
 /* Emit storage + labels via inline asm so each alias is a real BSS
@@ -729,14 +731,14 @@ __asm__(
     ".skip 2\n"
     ".globl " _ASM_PFX "_hilStartOfGoalsBuffer\n"
     _ASM_PFX "_hilStartOfGoalsBuffer:\n"
-    ".skip 19000\n"               /* 0x4A38 */
+    ".skip 61000\n"               /* (goal_ring.h GOAL_SCENE_BYTES: the Mac is the SDL build's) */
     ".globl " _ASM_PFX "_inGameHilBuffer\n"
     _ASM_PFX "_inGameHilBuffer:\n"
-    ".skip 171000\n"              /* 192254 - 21254 */
+    ".skip 549000\n"              /* 9 more scenes */
     ".text\n"
 );
 #else
-uint8_t _hilFileBuffer[192254] __attribute__((used, aligned(4)));
+uint8_t _hilFileBuffer[HIL_FILE_BYTES] __attribute__((used, aligned(4)));   /* (goal_ring.h) */
 __asm__(
     ".globl " _ASM_PFX "_hilGameName\n"
     ".equ   " _ASM_PFX "_hilGameName, "          _ASM_PFX "_hilFileBuffer + 2044\n"
@@ -755,7 +757,11 @@ __asm__(
     ".globl " _ASM_PFX "_hilStartOfGoalsBuffer\n"
     ".equ   " _ASM_PFX "_hilStartOfGoalsBuffer, " _ASM_PFX "_hilFileBuffer + 2254\n"
     ".globl " _ASM_PFX "_inGameHilBuffer\n"
-    ".equ   " _ASM_PFX "_inGameHilBuffer, "      _ASM_PFX "_hilFileBuffer + 21254\n"
+#ifdef SWOS_SDL_BUILD
+    ".equ   " _ASM_PFX "_inGameHilBuffer, "      _ASM_PFX "_hilFileBuffer + 63254\n"   /* 2254 + 61000 */
+#else
+    ".equ   " _ASM_PFX "_inGameHilBuffer, "      _ASM_PFX "_hilFileBuffer + 21254\n"   /* 2254 + 19000 */
+#endif
 );
 #endif
 #undef HIL_BACKING_BUF_SIZE

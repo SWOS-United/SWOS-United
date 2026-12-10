@@ -208,6 +208,47 @@ int32_t CustomTeam_Allowed(const TeamFileEx *team)
     return answer;
 }
 
+int32_t CustomTeam_OnlineNumbers(TeamFileEx *team)
+{
+    uint8_t is[kPlayers];
+    const TeamDbEntry *base;
+    uint32_t worn = 0;
+    int32_t i, n, changed = 0;
+
+    for (i = 0; i < kPlayers; i++) {
+        n = team->players[i].shirtNumber;
+        if (n >= 1 && n <= kPlayers && !(worn & (1u << n)))
+            worn |= 1u << n;
+        else
+            changed = 1;
+    }
+    if (!changed)
+        return 0;
+    base = base_with_players(team, is, 0);
+    worn = 0;
+    for (i = 0; i < kPlayers; i++) {    /* (the numbers 1..16 kept, the first wearer of a number keeps it) */
+        n = team->players[i].shirtNumber;
+        if (n >= 1 && n <= kPlayers && !(worn & (1u << n)))
+            worn |= 1u << n;
+        else
+            team->players[i].shirtNumber = 0;
+    }
+    for (i = 0; i < kPlayers; i++) {
+        if (team->players[i].shirtNumber)
+            continue;
+        n = base ? base->team.players[is[i]].shirtNumber : 0;   /* his own, if nobody wears it */
+        if (n < 1 || n > kPlayers || (worn & (1u << n)))
+            for (n = 1; worn & (1u << n); n++)
+                ;
+        team->players[i].shirtNumber = (int8_t)n;
+        worn |= 1u << n;
+    }
+    if (!g_customTeamQuiet)
+        fprintf(stderr, "[custom-team] %.16s: a shirt number past 16, numbered 1..16 for online\n",
+                (const char *)team->team.teamName);
+    return 1;
+}
+
 static int32_t is_custom(const TeamFileEx *team, int32_t kits);
 
 int32_t CustomTeam_IsCustom(const TeamFileEx *team)
@@ -1044,6 +1085,28 @@ int32_t CustomTeam_SelfTest(void)
             team.team.andWith0xFE |= SHIRT_NUMBERS_KEPT;
             if (!CustomTeam_Allowed(&team))
                 bad |= 4;
+            /* Online its numbers are 1..16, each once (the 77 is past 16): the 77 changed, the
+             * swapped numbers left as they are; a team already within 1..16 is left alone. */
+            {
+                TeamFileEx online = team;
+                uint32_t seen = 0;
+                int32_t p;
+                g_customTeamQuiet = 1;
+                if (!CustomTeam_OnlineNumbers(&online) || CustomTeam_OnlineNumbers(&online) ||
+                    !CustomTeam_Allowed(&online))
+                    bad |= 4096;
+                for (p = 0; p < kPlayers; p++)  /* (only the 77 changed: swaps within 1..16 stay) */
+                    if (p != 4 && online.players[p].shirtNumber != team.players[p].shirtNumber)
+                        bad |= 4096;
+                for (p = 0; p < kPlayers; p++)
+                    if (online.players[p].shirtNumber >= 1 && online.players[p].shirtNumber <= kPlayers)
+                        seen |= 1u << online.players[p].shirtNumber;
+                    else
+                        bad |= 4096;
+                if (seen != 0x1FFFEu)
+                    bad |= 4096;
+                g_customTeamQuiet = 0;
+            }
 
             if (!CustomTeam_FromTeam(&team, &custom) || !write_json(&custom, json, sizeof json) ||
                 !read_json(json, (int32_t)strlen(json), &read) || !CustomTeam_Resolve(&read, &back) ||

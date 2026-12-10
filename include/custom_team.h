@@ -55,6 +55,12 @@ int32_t CustomTeam_Save(int32_t slot, const TeamFileEx *team);
  * buffer of its own), so it is safe from the lobby's polling. */
 int32_t CustomTeam_Allowed(const TeamFileEx *team);
 
+/* Online every team is 96/97's, numbered 1..16 (EDIT CUSTOM TEAMS gives 1..99, shirt_edit.c):
+ * numbers swapped around within 1..16 stay; a number past 16 (or one worn twice) becomes the
+ * player's database number if nobody wears it, else the lowest free one. Returns 1 when it
+ * changed the team. */
+int32_t CustomTeam_OnlineNumbers(TeamFileEx *team);
+
 /* Has this team been made someone's own -- a database team under another name, with
  * another coach, other kits, or players renamed, refaced, given another look or nationality,
  * or its numbers edited (shirt_edit.c)?

@@ -2328,7 +2328,7 @@ no_event_or_done:
  * it first, menu_mouse.c): on the row beside a list's scroll arrow -- its last row going down, its
  * first going up -- the direction presses the arrow instead, while that still moves the list; once
  * it no longer does, the cursor goes on as ever (to EXIT, say). So a stick or the cursor keys scroll
- * a list, not only the arrows themselves. */
+ * a list, not only the arrows themselves. On an arrow, only fire presses it. */
 static uint32_t menu_shown_hash(void)
 {
     const Menu *menu = (const Menu *)_currentMenu;
@@ -2367,8 +2367,11 @@ int MenuSystem_ScrollAtEdge(int down)
     const Menu *menu = (const Menu *)_currentMenu;
     const MenuEntry *cur = menu->selectedEntry;
     MenuEntry *a = scroll_arrow(down);
-    if (!a || !cur || !(cur == a || ((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
-                                     (int)a->y < (int)cur->y + (int)cur->dwHeight)))
+    /* (not on the arrow itself: there a direction moves the cursor and fire scrolls -- from the
+     *  management record's arrow, down went through every season before it reached EXIT: Playa,
+     *  2026-12-09) */
+    if (!a || !cur || cur == a || !((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
+                                     (int)a->y < (int)cur->y + (int)cur->dwHeight))
         return 0;
     const uint32_t before = menu_shown_hash();
     const uint16_t mask = _controlMask;

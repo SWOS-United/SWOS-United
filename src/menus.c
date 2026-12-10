@@ -45,9 +45,9 @@
 #include "conti_view.h"        /* VIEW COMPETITIONS' CONTINENTAL CUPS */
 #include "nat_rank_view.h"     /* VIEW COMPETITIONS' FIFA RANKING */
 #include "world_supercup.h"   /* ... and slot 4's Super Cup */
+#include "project_identity.h"   /* (the version egg, both targets) */
 #ifdef SWOS_SDL_BUILD
 #include <SDL.h>              /* OPTIONS -> WORLD: its messages */
-#include "project_identity.h"
 #include "world_fetch.h"
 #include "swos_io.h"            /* swos_data_path */
 #endif
@@ -2919,9 +2919,10 @@ void MultiplayerMenuSelected(void)
 {
 #ifdef SWOS_NETPLAY
 #ifdef SWOS_SDL_BUILD
-    /* Mods that say "online": false (a team database, SEASON START's season) are set aside for
-     * online play and come back after it: MULTIPLAYER is 96/97 as it comes, whatever is on
-     * offline (Playa, 2026-11-21; it used to refuse with "turn them off, then restart"). */
+    /* Mods that say "online": false (a team database, SEASON START's season) and mods that change
+     * the match (gameplay, data) are set aside for online play and come back after it: MULTIPLAYER
+     * is 96/97 as it comes, whatever is on offline (Playa, 2026-11-21; it used to refuse with "turn
+     * them off, then restart"; the match-changing mods since 2026-12-10, "YOUR MODS ARE DIFFERENT"). */
     const int32_t switched = WorldSwitch_OnlineBegin();
 #endif
     {   /* Mods that change the game play online against a player with the same ones: the
@@ -5885,7 +5886,8 @@ void CareerMenuInit(void)
  * ChangeNationality  (SWOS2.s line 55889)
  *
  * Menu callback for left/right on the nationality field.
- * Cycles through nationalities and redraws.
+ * Cycles through nationalities and redraws. A single fire press (0x20, the press's frame:
+ * input.c) steps forward too, as RIGHT does (Playa, 2026-12-09; its mask 0x3E1).
  * ================================================================ */
 __attribute__((used, externally_visible))
 void ChangeNationality(MenuEntry *entry)
@@ -5895,8 +5897,8 @@ void ChangeNationality(MenuEntry *entry)
     int32_t count;
     const uint8_t *table = career_nationalities(&count);
 
-    /* Right or Down → increment */
-    if (ctrl == 0x81 || ctrl == 0x101)
+    /* Right or Down, or fire alone pressed → increment */
+    if (ctrl == 0x81 || ctrl == 0x101 || ctrl == 0x21 || ctrl == 0x20)
     {
         ord = (int16_t)_nationalityOrdinal;
         ord++;

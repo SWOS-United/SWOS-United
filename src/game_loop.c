@@ -8,6 +8,7 @@
  * Chunk 41: 10 functions (7 exported + 2 static + 1 helper)
  */
 
+#include "goal_ring.h"
 #include "dos_mode.h"
 #include "raster_bars.h"     /* -DRASTER_BARS: the frame's phases as colour bands */
 #include "game_loop.h"
@@ -1108,6 +1109,9 @@ end_of_match_flow:
     FadeOutToBlack();
     /* nullsub_3 — no-op */
     SetHilFileHeader();
+#ifdef SWOS_SDL_BUILD
+    { extern void ReplayRec_SaveHighlights(void); ReplayRec_SaveHighlights(); }   /* (the header has the goals now) */
+#endif
     AudioFadeCrowdDownThenPulseMusic();
     ClearAudioActiveFlag();
 
@@ -1689,14 +1693,14 @@ advance_to_next_highlight:
 #endif
 
     {
-        uint32_t offset = (uint32_t)_hilSceneNumber * 19000u;
+        uint32_t offset = (uint32_t)_hilSceneNumber * GOAL_SCENE_BYTES;   /* (goal_ring.h) */
         /* `hilStartOfGoalsBuffer + offset` is a pointer (8 bytes on 64-bit).
          * Storing into uint32_t truncated the upper 32 bits, then the
          * `(uint8_t *)baseAddr` re-cast produced a half-pointer that
          * SIGSEGVed in HandleInstantReplayStateSwitch's `*p & 0x80`.
          * Carry the value as a real pointer instead. */
         uint8_t *baseAddr = _hilStartOfGoalsBuffer + offset;
-        uint8_t *endAddr  = baseAddr + 19000u;
+        uint8_t *endAddr  = baseAddr + GOAL_SCENE_BYTES;
 #ifdef SWOS_SDL_BUILD
         /* An RPL is a whole match in one ~1 MB scene that can't be addressed by
          * the 19000-B scene math — dos_replay_load.c loaded it into a dedicated

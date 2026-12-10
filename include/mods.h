@@ -112,12 +112,17 @@ int32_t     Mods_NeedsRestart(const ModInfo *m, char *why, uint32_t cap);
  * on and change how a match plays or what it plays with -- "changes": "gameplay" or "data" --
  * each by its uuid, its version and a hash of its files (taken at start-up). 0 when there are
  * none (cosmetic, modes and career mods never matter online). `names`, when given, gets them
- * ("Name 1.0, ..."). The handshake refuses a player whose signature differs. */
+ * ("Name 1.0, ..."). The handshake refuses a player whose signature differs. Online it is 0:
+ * MULTIPLAYER sets every such mod aside (Mods_OfflineOnly) -- an older build with one on is
+ * still refused. */
 uint32_t    Mods_OnlineSignature(char *names, uint32_t cap);
 
-/* The mods that are on and say "online": false in their mod.json (an offline-only team
- * database, say): how many, and their names ("Name, ...") in `names` when given. MULTIPLAYER
- * refuses to start while there are any, saying which (docs/MODS.md §10). */
+/* The mods that are on and are set aside for online play: those that say "online": false in
+ * their mod.json (an offline-only team database, say) and those that change the match
+ * ("changes": gameplay or data; a world's own mod aside, world_online.c swaps the world) --
+ * online is SWOS 96/97 original whatever mods either player has on (Playa, 2026-12-10). How
+ * many, and their names ("Name, ...") in `names` when given. MULTIPLAYER sets them aside and
+ * brings them back after (WorldSwitch_OnlineBegin; docs/MODS.md §10). */
 int32_t     Mods_OfflineOnly(char *names, uint32_t cap);
 
 /* A mod's "slot" ("" none): of the mods enabled in one slot -- pitch, commentary, fx,

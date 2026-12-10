@@ -779,8 +779,15 @@ mod, and the setup's fixed tag (`SD_AMIGA_WORLD`) taken from the mod.
 | `cosmetic` | how the game looks or sounds | never matters |
 | `modes` | matches and screens of its own; a normal match untouched (practice, challenges) | never matters |
 | `career` | careers and their saves | never matters |
-| `gameplay` | how a match plays | both players need it alike |
-| `data` | what a match plays with: teams, a world | both players need it alike |
+| `gameplay` | how a match plays | set aside online (since 2026-12-10) |
+| `data` | what a match plays with: teams, a world | set aside online (a world: swapped for 96/97) |
+
+**Online is SWOS 96/97 original, whatever mods either player has on** (Playa, 2026-12-10: "YOUR
+MODS ARE DIFFERENT" should never happen). MULTIPLAYER sets every `gameplay` and `data` mod aside
+for online play and brings it back after, as it does an `"online": false` mod
+(`WorldSwitch_OnlineBegin`, `Mods_OfflineOnly`, `load_one` in `src/mods.c`); a world's own mod is
+`src/world_online.c`'s. So a current build's signature is 0 online. The check below stays, for
+older builds that still play with such a mod on.
 
 A mod that says nothing counts as `gameplay`; canonical mods are no exception (one game can
 have a canonical mod on and the other off). `Mods_OnlineSignature` hashes, in uuid order, each

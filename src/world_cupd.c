@@ -627,13 +627,20 @@ int32_t CupD_InSlot4(void)
     return _diyCompetitionPtr == (uint8_t *)&s_rec ? (g_worldCupD.built ? 2 : 1) : 0;
 }
 
-int32_t CupD_DecidedWeek(void)
+/* The week the career club's last slot-4 tie of this season was decided (0: none). `cup64`: also
+ * once the cup has gone on in slot 2 -- the tie's played game is still in the season's list. */
+static int32_t decided_week(int32_t cup64)
 {
     const WorldCupDState *s = &g_worldCupD;
-    if (!World_CupD() || s->built || s->slot2 || !s->teamA || !s->teamB ||
+    if (!World_CupD() || s->built || (s->slot2 && !cup64) || !s->teamA || !s->teamB ||
         s->season != (uint8_t)(g_worldCups.seasons + 1))
         return 0;
     return s->legs == 2 ? s->d2 : s->d1;
+}
+
+int32_t CupD_DecidedWeek(void)
+{
+    return decided_week(0);
 }
 
 void CupD_RestoreSlot(void)
@@ -648,17 +655,11 @@ void CupD_RestoreSlot(void)
      * from it. A load left the slot empty and the list's header read NULL: a career saved after
      * the career club's Coppa Italia Serie D tie crashed on LOAD (GitHub issue 30, 2026-11-21), as
      * the Super Cup's did (SuperCup_RestoreSlot). Only when no play-off took the slot first
-     * (career_init.c, before this) and the season's list has a slot-4 game. */
-    /* ... and the same when the tie was WON and the cup went on in slot 2 (the game's cup of 64):
-     * CupD_DecidedWeek says 0 then (the slot-2 cup is the one under way), so the slot stayed
-     * empty and the load crashed on the played tie's row all the same (a player's log, 0.9,
-     * 2026-12-09: Reggina, Serie D girone I, saved after the first tie). Asked here of the tie
-     * itself: one of this season's, decided. */
-    const WorldCupDState *s = &g_worldCupD;
-    const int32_t tieThisSeason = !s->built && s->teamA && s->teamB &&
-                                  s->season == (uint8_t)(g_worldCups.seasons + 1);
+     * (career_init.c, before this) and the season's list has a slot-4 game. Also once the cup has
+     * gone on in slot 2, the cup of 64 (above): the tie before it is still in the list -- a career
+     * saved then crashed on LOAD the same way (Playa's Oltrepo, Serie D, 2026-12-09). */
     if (!g_worldCupD.built &&
-        (_diyCompetitionPtr || !tieThisSeason || !Career_SlotInCalendar(4)))
+        (_diyCompetitionPtr || !decided_week(1) || !Career_SlotInCalendar(4)))
         return;
     make_record(c);
     _diyCompetitionPtr = (uint8_t *)&s_rec;

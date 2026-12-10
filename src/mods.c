@@ -12,7 +12,6 @@
 #include "mods.h"
 #include "mod_api.h"     /* ModDef: a mod that keeps a career's state (Mods_NeedsRestart) */
 #include "project_identity.h"   /* PROJECT_STATIC_MODS */
-#include "world.h"              /* a world's mod only while it is played (online: 96/97) */
 
 #include <string.h>
 
@@ -54,7 +53,7 @@ int32_t Mods_OfflineOnly(char *names, uint32_t cap)
     if (names && cap)
         names[0] = '\0';
     for (int32_t i = 0; i < s_count; i++) {
-        if (!s_offline[i])
+        if (!s_offline[i] && !(s_online[i] && strncmp(s_ids[i], "world", 5) != 0))
             continue;
         if (names && at + 2 < cap) {
             int w = snprintf(names + at, cap - at, "%s%s", n ? ", " : "", s_names[i]);
@@ -105,13 +104,13 @@ uint32_t Mods_OnlineSignature(char *names, uint32_t cap)
 {
     /* in uuid order, so the order the mods are listed in does not matter */
     int32_t order[MODS_MAX], n = 0;
-    char playedWorld[16];
-    snprintf(playedWorld, sizeof playedWorld, "world%s", World_Tag());
     for (int32_t i = 0; i < s_count; i++)
-        /* (a world's own mod -- world2627, world8485 -- only while that world is played: online is
-         *  96/97, menus.c MultiplayerMenuSelected, and one player's World 2026-27 package is no
-         *  reason to refuse another without it) */
-        if (s_online[i] && !(strncmp(s_ids[i], "world", 5) == 0 && strcmp(s_ids[i], playedWorld) != 0)) {
+        /* (never a world's own mod -- world2627, world8485: online is 96/97 original whatever either
+         *  player has (menus.c MultiplayerMenuSelected), and the handshake compares the world played
+         *  on its own. Until 2026-12-10 the world being played counted, so two players whose online
+         *  stayed in World 2026-27 with two versions of its package were refused as "YOUR MODS ARE
+         *  DIFFERENT", Playa) */
+        if (s_online[i] && strncmp(s_ids[i], "world", 5) != 0) {
             int32_t k = n++;
             while (k > 0 && strcmp(s_uuids[order[k - 1]], s_uuids[i]) > 0) {
                 order[k] = order[k - 1];
@@ -468,7 +467,8 @@ static const char *read_manifest(const char *dir, int canonical, ModInfo *info)
 }
 
 /* Online play (MULTIPLAYER, src/world_switch.c WorldSwitch_OnlineBegin): the mods not for it
- * ("online": false: a team database) and SEASON START's season are left out until it ends. */
+ * ("online": false: a team database), the mods that change the match (gameplay, data: a world's
+ * aside, world_online.c) and SEASON START's season are left out until it ends. */
 static int32_t s_onlinePlay;
 void Mods_SetOnlinePlay(int32_t on) { s_onlinePlay = on; }
 
@@ -498,6 +498,13 @@ static void load_one(const char *id, const char *dir, int canonical)
     }
     if (s_onlinePlay && info.offline) {     /* (MULTIPLAYER plays 96/97 as it comes: Mods_SetOnlinePlay) */
         fprintf(stderr, "[mods] %s: left out while playing online (\"online\": false)\n", id);
+        return;
+    }
+    /* Nor a mod that changes the match ("changes": gameplay or data, or nothing said): online is
+     * SWOS 96/97 original whatever mods either player has on (Playa, 2026-12-10: "YOUR MODS ARE
+     * DIFFERENT" should never happen). A world's own mod is world_online.c's: it is set aside there. */
+    if (s_onlinePlay && !info.cosmetic && strncmp(id, "world", 5) != 0) {
+        fprintf(stderr, "[mods] %s: left out while playing online (\"changes\": %s)\n", id, info.changes);
         return;
     }
     s_cosmetic[s_count] = info.cosmetic;

@@ -62,14 +62,19 @@ static int SDLCALL decode_thread(void *unused)
 /* The thread's picture taken (waiting for it, the window's events handled): 1 when there is one. */
 static void take(void)
 {
-    if (!s_mb.thread)
-        return;
-    while (!SDL_AtomicGet(&s_mb.done)) {
-        SDL_PumpEvents();
-        SDL_Delay(2);
+    if (s_mb.thread) {
+        while (!SDL_AtomicGet(&s_mb.done)) {
+            SDL_PumpEvents();
+            SDL_Delay(2);
+        }
+        SDL_WaitThread(s_mb.thread, NULL);
+        s_mb.thread = NULL;
+    } else if (!SDL_AtomicGet(&s_mb.done)) {
+        return;                         /* nothing decoded waiting */
     }
-    SDL_WaitThread(s_mb.thread, NULL);
-    s_mb.thread = NULL;
+    /* (decoded without a thread too -- the browser has none: until 2026-12-09 the picture was
+     *  decoded there and never taken, so the browser showed the game's own backdrop) */
+    SDL_AtomicSet(&s_mb.done, 0);
     if (s_mb.decoding == s_mb.which) {
         stbi_image_free(s_mb.rgba);
         s_mb.rgba = s_mb.next;

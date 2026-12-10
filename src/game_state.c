@@ -323,7 +323,7 @@ void InitCurrentGoalHighlight(void)
 {
     extern char _goalBase[];
     uint32_t *p = (uint32_t *)_goalBasePtr;
-    /* The match's ring whole (goal_ring.h: bigger than a scene on SDL); a scene its 19000. */
+    /* The match's ring whole (goal_ring.h: bigger than a scene on SDL); a scene its own. */
     int32_t i = (int32_t)((_goalBasePtr == (uint8_t *)_goalBase ? GOAL_RING_BYTES : GOAL_SCENE_BYTES) / 4u) - 1;
     for (; i >= 0; i--)
         *p++ = 0;

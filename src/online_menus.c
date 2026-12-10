@@ -93,6 +93,7 @@ typedef struct {
     void        (*liveMatchStart)(void);            /* a live match's kick-off (the lobby's rules in force) */
     void        (*liveMatchEnd)(int32_t finished, const char *why);
     void        (*settingsDraw)(void);              /* MULTIPLAYER SETTINGS, each frame */
+    const char *(*userAt)(int32_t row);             /* the player on MATCH MAKING's users row, NULL none */
 } OnlineMenusFork;
 static const OnlineMenusFork *online_menus_fork(void);
 #define FORK_HOOK(h) (online_menus_fork() && online_menus_fork()->h)
@@ -146,15 +147,22 @@ static struct {
 
 /* 0 = not taken: the other player's game would refuse it (CustomTeam_Allowed), and say
  * so only there, so this one says so here. */
-static int32_t lobby_pick_team(const TeamFileEx *team)
+static int32_t lobby_pick_team(const TeamFileEx *picked)
 {
     extern void ShowErrorMenu(uint8_t *errorTextStr);
     static char notDatabase[] = "ONLY TEAMS OF THE DATABASE CAN BE PLAYED ONLINE";
+    static TeamFileEx copy;
+    const TeamFileEx *team = &copy;
 
-    if (!CustomTeam_Allowed(team)) {
+    if (!CustomTeam_Allowed(picked)) {
         ShowErrorMenu((uint8_t *)notDatabase);
         return 0;
     }
+    /* Online a team is 96/97's, numbered 1..16: an edited number past them (EDIT CUSTOM TEAMS
+     * gives 1..99) goes back to the database's (Playa, 2026-12-10). On this side only, before
+     * the team is sent, so both games play the same record. */
+    copy = *picked;
+    CustomTeam_OnlineNumbers(&copy);
     s_picked.valid = 1;
     s_picked.country = team->team.countryNumber;
     s_picked.ordinal = team->team.teamOrdinal;
@@ -1393,8 +1401,36 @@ static int32_t s_openMode;          /* (defined with OPEN's game below: what it 
 static void mm_open_game(void)
 {
     char data[MM_GAME_DATA_MAX];
-    snprintf(data, sizeof data, "U1;%d;%d", (int)_gGameplayStyle, (int)s_openMode);
+    const char *opp = s_openMode == LOBBY_MODE_LEAGUE ? Account_MatchOpponent() : NULL;
+    if (opp && opp[0])                  /* (";<the one player it is for>": mm_may_join; cut at the data's end) */
+        snprintf(data, sizeof data, "U1;%d;%d;%s", (int)_gGameplayStyle, (int)s_openMode, opp);
+    else
+        snprintf(data, sizeof data, "U1;%d;%d", (int)_gGameplayStyle, (int)s_openMode);
     MmClient_CreateGame(data);
+}
+
+/* Whether this player may ask to join a game (SWOS 2020's check at JOIN): a league or cup match
+ * names the one player it is for ("U1;<style>;<mode>;<player>", mm_open_game), and anyone else is
+ * not let in -- whatever the host's game would say. The name may have been cut at the data's
+ * end: then as far as it goes. A game without one (any other, or an older host's): yes.
+ * `allowed` gets the player it is for. */
+static int32_t mm_may_join(const MmGame *g, char *allowed, uint32_t cap)
+{
+    const char *me = MmClient_UserName(), *p = g->data;
+    int32_t semis = 0;
+    uint32_t n;
+    allowed[0] = '\0';
+    if (strncmp(p, "U1;", 3) != 0)
+        return 1;
+    for (; *p && semis < 3; p++)
+        semis += *p == ';';
+    if (semis < 3 || !*p)
+        return 1;
+    snprintf(allowed, cap, "%s", p);
+    n = (uint32_t)strlen(p);
+    if (!me || SDL_strcasecmp(me, p) == 0)
+        return 1;
+    return strlen(g->data) >= MM_GAME_DATA_MAX - 1 && SDL_strncasecmp(me, p, n) == 0;
 }
 
 static void host_in_style(int style)
@@ -1597,7 +1633,11 @@ static void mpWaitingMenu_OnDraw(void)
     st = P2PLink_State();
 
     if (st == P2P_CONNECTED && P2PLink_AgreedDelay() >= 0) {
-        OnlineMenus_EnterLobby(s_matchPlayer, s_myName);
+        /* the lobby (its player column, the match chat, the other player's screen) shows the name as
+         * the account spells it; the matchmaker's is in small letters (login_connect) */
+        const char *shown = Account_ShownName();
+        OnlineMenus_EnterLobby(s_matchPlayer,
+                               shown && shown[0] && SDL_strcasecmp(shown, s_myName) == 0 ? shown : s_myName);
         SetExitMenuFlag();
         return;
     }
@@ -2664,6 +2704,7 @@ static struct {
 } s_lineup;
 
 enum { kLineupControls = 2 };           /* TEAM_PLAYER_COACH: what the lobby plays a side as */
+enum { kLineupOtherCountry = 0xFE, kLineupOtherOrdinal = 0xFF };  /* (no team file's: lineup_begin) */
 
 /* The two sides where the team screen looks for them; the lobby's own state kept. */
 static void lineup_begin(void)
@@ -2701,6 +2742,17 @@ static void lineup_begin(void)
 
     _selectedTeams[0] = p->team;
     _selectedTeams[1] = other && other->hasTeam ? other->team : p->team;
+    /* The screen finds a side's players by its team NUMBER (GetPlayerAtIndex -> GetTeamPointer,
+     * the first of _selectedTeams with it). Online both sides can be one team -- the same club, a
+     * custom team and the team it was made from, 96/97's BRAZIL and World 26/27's (both 82/2) --
+     * and then VIEW OPPO drew the other side's name over THIS side's players (Playa, 2026-12-10).
+     * The other side's copy gets a number of its own while the screen is open: it is never sent
+     * (lineup_end sends _selectedTeams[0] and puts both slots back), and no team file has it. */
+    if (PACK_BE_U16(_selectedTeams[1].team.countryNumber, _selectedTeams[1].team.teamOrdinal) ==
+        PACK_BE_U16(_selectedTeams[0].team.countryNumber, _selectedTeams[0].team.teamOrdinal)) {
+        _selectedTeams[1].team.countryNumber = kLineupOtherCountry;
+        _selectedTeams[1].team.teamOrdinal = kLineupOtherOrdinal;
+    }
     Uniform_Clear();
     lobby_unbake_kit(&_selectedTeams[0]);   /* its own kits back; what it was sent in is a choice */
     UniformMenu_SetOnline(other && other->hasTeam, NetplayLobby_LocalPlayer() == 1,
@@ -3420,6 +3472,15 @@ static void matchMaking_host_onSelect(void)
         return;
     if (s_rowGame[row] < 0 || s_rowGame[row] >= numGames)
         return;
+    {
+        char allowed[MM_GAME_DATA_MAX];
+        if (!mm_may_join(&games[s_rowGame[row]], allowed, sizeof allowed)) {
+            fprintf(stderr, "[mm] not joining %s's game: a league or cup match for %s\n",
+                    games[s_rowGame[row]].owner, allowed);
+            set_entry(MatchMakingMenu_desc, "YOU ARE NOT ALLOWED TO JOIN", 0, 0);
+            return;
+        }
+    }
     MmClient_JoinGame(games[s_rowGame[row]].owner);
 }
 
@@ -3428,7 +3489,18 @@ static void matchMaking_host_onSelect(void)
 static void matchMaking_users_onSelect(void)
 {
     const int32_t row = current_ordinal() - MatchMakingMenu_users_00;
-    if (row >= 0 && row < MatchMakingMenu_kGS_MaxRows2 && s_userRow[row][0])
+    const OnlineMenusFork *f = online_menus_fork();
+    if (row < 0 || row >= MatchMakingMenu_kGS_MaxRows2)
+        return;
+    if (f && f->ownsMatchMaking && f->userAt) {
+        /* (the fork's table has its own list, paged: until 2026-12-09 this read s_userRow, which
+         *  only OpenSWOS's table fills, and a click on a name did nothing -- Playa) */
+        const char *name = f->userAt(row);
+        if (name && name[0])
+            Account_UserSelected(name);
+        return;
+    }
+    if (s_userRow[row][0])
         Account_UserSelected(s_userRow[row]);
 }
 
