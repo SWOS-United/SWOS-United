@@ -2676,6 +2676,7 @@ static struct {
 } s_lineup;
 
 enum { kLineupControls = 2 };           /* TEAM_PLAYER_COACH: what the lobby plays a side as */
+enum { kLineupOtherCountry = 0xFE, kLineupOtherOrdinal = 0xFF };  /* (no team file's: lineup_begin) */
 
 /* The two sides where the team screen looks for them; the lobby's own state kept. */
 static void lineup_begin(void)
@@ -2713,6 +2714,17 @@ static void lineup_begin(void)
 
     _selectedTeams[0] = p->team;
     _selectedTeams[1] = other && other->hasTeam ? other->team : p->team;
+    /* The screen finds a side's players by its team NUMBER (GetPlayerAtIndex -> GetTeamPointer,
+     * the first of _selectedTeams with it). Online both sides can be one team -- the same club, a
+     * custom team and the team it was made from, 96/97's BRAZIL and World 26/27's (both 82/2) --
+     * and then VIEW OPPO drew the other side's name over THIS side's players (Playa, 2026-12-10).
+     * The other side's copy gets a number of its own while the screen is open: it is never sent
+     * (lineup_end sends _selectedTeams[0] and puts both slots back), and no team file has it. */
+    if (PACK_BE_U16(_selectedTeams[1].team.countryNumber, _selectedTeams[1].team.teamOrdinal) ==
+        PACK_BE_U16(_selectedTeams[0].team.countryNumber, _selectedTeams[0].team.teamOrdinal)) {
+        _selectedTeams[1].team.countryNumber = kLineupOtherCountry;
+        _selectedTeams[1].team.teamOrdinal = kLineupOtherOrdinal;
+    }
     Uniform_Clear();
     lobby_unbake_kit(&_selectedTeams[0]);   /* its own kits back; what it was sent in is a choice */
     UniformMenu_SetOnline(other && other->hasTeam, NetplayLobby_LocalPlayer() == 1,
