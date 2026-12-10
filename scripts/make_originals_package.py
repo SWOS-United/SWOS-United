@@ -67,6 +67,22 @@ kOriginals = [
 ]
 
 
+# The demo's own club: MOON's file holds it scrambled (GRRH XQCNHG, England's 24th, MOON LEAGUE),
+# the demo names it MOON UNITED when the player takes it over -- its squad screen and its
+# welcome say so. The package names it so.
+kMoonUnited = ("data_json/teams/ENGLAND.json", 23, "GRRH XQCNHG", "MOON UNITED")
+
+
+def moon_united(body):
+    """MOON's England file with the demo's club named MOON UNITED (kMoonUnited)."""
+    d = json.loads(body)
+    for t in d["teams"]:
+        if t["team"]["team_ordinal"] == kMoonUnited[1] and t["team"]["team_name"] == kMoonUnited[2]:
+            t["team"]["team_name"] = kMoonUnited[3]
+            return json.dumps(d, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    sys.exit("make_originals_package: no %s in MOON's %s" % (kMoonUnited[2], kMoonUnited[0]))
+
+
 def long_label(label):
     """An original's long name, for the lists that have room (OPTIONS -> WORLD): the release's
     name. The short one, "season_label", stays where it is tight (the WORLD row, SEASON START's
@@ -393,6 +409,8 @@ def main():
                     m.update({"season_label": label, "season_long": long_label(label),
                               "season_sort": sort, "season_title": title})
                     body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+                if slug == "orig-moon" and info.filename == kMoonUnited[0]:
+                    body = moon_united(body)
                 entries["originals/%s/%s" % (slug, info.filename)] = body
             if slug == "orig-moon" and a.moon_demo:
                 for fname, body in sorted(moon_demo_files(a.moon_demo).items()):
