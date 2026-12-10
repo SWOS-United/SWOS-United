@@ -25,6 +25,7 @@
 #include "jag_graphics.h"
 #include "swos_io.h"
 #include "team_colors.h"
+#include "player_face3.h"
 
 extern uint16_t  _menuPalette[256];
 extern uint16_t  _kTeamColorsTable[KIT_COLOURS];
@@ -320,7 +321,8 @@ void KitArt_Draw(int32_t part, const KitLook *look, int32_t x, int32_t y, int32_
 #include <stdlib.h>
 /* SWOS_DUMP_KITS=<file.json> (a tool): the menus' kit art as data -- the shirt, shorts and socks
  * sprites' pixels, the tables that colour the shirt's regions by shirt type, the menu palette (12-bit,
- * 0x0RGB), and every kit colour byte's colour (the base colours and their variants) -- written once
+ * 0x0RGB), every kit colour byte's colour (the base colours and their variants) and the squad screens'
+ * four face icons and ten star ratings ("faces", "stars" in the sprites) and the menus' two fonts ("fonts": scripts/world_browser) -- written once
  * from the first menu frame, then the game ends. scripts/kit_sheet.py draws teams' kits from it. */
 void KitArt_DumpTick(void)
 {
@@ -344,6 +346,50 @@ void KitArt_DumpTick(void)
             for (int32_t c = 0; c < spr->pixWidth; c++)
                 fprintf(f, "%s%u", r || c ? "," : "", (unsigned)spr->sprData[r * pitch + c]);
         fprintf(f, "]}");
+    }
+    /* (the squad screens' player faces: Face_MenuIcon's sprites, faces 0..3; and a player's stars, the
+     *  sprites 0x71..0x7A InitPlayerValueDisplayStruct picks, half a star to five -- the world browser's) */
+    for (int32_t list = 0; list < 2; list++) {
+        const int32_t n = list ? 10 : 4;
+        fprintf(f, ",\n  \"%s\": [", list ? "stars" : "faces");
+        for (int32_t k = 0; k < n; k++) {
+            const SpriteGraphics *spr = sprite(list ? 0x71 + k : Face_MenuIcon((uint16_t)k));
+            const int32_t pitch = spr->wquads * 16;
+            fprintf(f, "%s{\"w\": %d, \"h\": %d, \"px\": [", k ? ", " : "", (int)spr->pixWidth, (int)spr->nlines);
+            for (int32_t r = 0; r < spr->nlines; r++)
+                for (int32_t c = 0; c < spr->pixWidth; c++)
+                    fprintf(f, "%s%u", r || c ? "," : "", (unsigned)spr->sprData[r * pitch + c]);
+            fprintf(f, "]}");
+        }
+        fprintf(f, "]");
+    }
+    fprintf(f, "},\n \"fonts\": {");
+    {   /* (the menus' two fonts, as DrawMenuText draws them: a glyph sprite per character through the
+         *  table's conversion, its body bit 1, its shadow bit 3 -- the world browser draws its text so) */
+        extern uint8_t _smallCharsTable[], _bigCharsTable[];
+        uint8_t *const tables[2] = { _smallCharsTable, _bigCharsTable };
+        static const char *const kFont[2] = { "small", "big" };
+        for (int32_t t = 0; t < 2; t++) {
+            const CharsTableHeader *ct = (const CharsTableHeader *)tables[t];
+            const uint16_t *conv = (const uint16_t *)(ct + 1);
+            fprintf(f, "%s\n  \"%s\": {\"spacing\": %d, \"space\": %d, \"glyphs\": {", t ? "," : "", kFont[t],
+                    (int)ct->charSpacing, (int)ct->spaceWidth);
+            int32_t first = 1;
+            for (int32_t ch = 33; ch < 127; ch++) {
+                const SpriteGraphics *spr = sprite((int32_t)conv[ch - ' '] + ct->spriteIndexOffset);
+                if (!spr || !spr->sprData || spr->pixWidth <= 0 || spr->nlines <= 0)
+                    continue;
+                const int32_t pitch = spr->wquads * 16;
+                fprintf(f, "%s\"%d\": {\"w\": %d, \"h\": %d, \"px\": [", first ? "" : ", ", (int)ch,
+                        (int)spr->pixWidth, (int)spr->nlines);
+                for (int32_t r = 0; r < spr->nlines; r++)
+                    for (int32_t c = 0; c < spr->pixWidth; c++)
+                        fprintf(f, "%s%u", r || c ? "," : "", (unsigned)spr->sprData[r * pitch + c]);
+                fprintf(f, "]}");
+                first = 0;
+            }
+            fprintf(f, "}}");
+        }
     }
     fprintf(f, "},\n \"shirts_index\": [");
     for (int32_t i = 0; i < 8; i++)
