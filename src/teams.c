@@ -256,19 +256,63 @@ static void setLoadedTeamsGlobalNumbers(void)
 {
     uint16_t count = *((uint16_t *)_teamFileBuffer);
     SetTeamGlobalNumbers(count, _teamFileBuffer + 2);
+    TeamFile_TrimNames(count, _teamFileBuffer + 2);     /* (include/teams.h: names) */
 }
 
-/* TeamName_Copy (include/teams.h) */
-void TeamName_Copy(char *out, size_t cap, const int8_t *name, size_t len)
+/* ---- Names (include/teams.h) ---- */
+
+/* The name's letters without the spaces at either end: from *start, the count returned. */
+static size_t nameSpan(const int8_t *name, size_t len, size_t *start)
 {
-    size_t start = 0, n = 0;
+    size_t a = 0, n = 0;
     while (n < len && name[n])
         n++;
-    while (start < n && name[start] == ' ')
-        start++;
-    while (n > start && name[n - 1] == ' ')
+    while (a < n && name[a] == ' ')
+        a++;
+    while (n > a && name[n - 1] == ' ')
         n--;
-    n -= start;
+    *start = a;
+    return n - a;
+}
+
+void Name_Trim(int8_t *name, size_t len)
+{
+    size_t start, end = 0, n = nameSpan(name, len, &start);
+    while (end < len && name[end])
+        end++;
+    if (start)
+        memmove(name, name + start, n);
+    if (n < end)
+        memset(name + n, 0, end - n);
+}
+
+int32_t Name_Same(const int8_t *a, const int8_t *b, size_t len)
+{
+    size_t as, bs, an = nameSpan(a, len, &as), bn = nameSpan(b, len, &bs);
+    return an == bn && memcmp(a + as, b + bs, an) == 0;
+}
+
+int32_t Name_Is(const int8_t *name, size_t len, const char *text)
+{
+    size_t start, n = nameSpan(name, len, &start), ts, tn, tl = strlen(text);
+    tn = nameSpan((const int8_t *)text, tl, &ts);
+    return n == tn && memcmp(name + start, text + ts, n) == 0;
+}
+
+void TeamFile_TrimNames(uint16_t numTeams, uint8_t *firstTeam)
+{
+    TeamFileEx *t = (TeamFileEx *)firstTeam;
+    for (uint16_t i = 0; i < numTeams; i++, t++) {
+        Name_Trim(t->team.teamName, sizeof t->team.teamName);
+        Name_Trim(t->team.coachName, sizeof t->team.coachName);
+        for (int32_t p = 0; p < (int32_t)(sizeof t->players / sizeof t->players[0]); p++)
+            Name_Trim(t->players[p].playerName, sizeof t->players[p].playerName);
+    }
+}
+
+void TeamName_Copy(char *out, size_t cap, const int8_t *name, size_t len)
+{
+    size_t start, n = nameSpan(name, len, &start);
     if (!cap)
         return;
     if (n > cap - 1)
@@ -552,6 +596,7 @@ static uint8_t *loadSecondFile(uint8_t file)
     }
 #endif
     SetTeamGlobalNumbers(*(uint16_t *)s_secondFile, s_secondFile + 2);
+    TeamFile_TrimNames(*(uint16_t *)s_secondFile, s_secondFile + 2);
     TeamPool_ApplyToFile(file, s_secondFile);
     if (_gameType == GAME_TYPE_CAREER && _skipLeagueNumbers == 0)
         setLeagueNumbersOf(s_secondFile);

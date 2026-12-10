@@ -12,6 +12,7 @@
 #include "team_db.h"
 #include "team_packs.h"
 #include "world.h"
+#include "teams.h"          /* Name_*: names without spaces at either end */
 
 #include <SDL.h>
 #include <dirent.h>
@@ -705,7 +706,7 @@ void WorldPacks_DiyTestRun(void)
         const TeamFileEx *t = &_selectedTeams[i];
         const TeamDbEntry *e = TeamDb_Team(t->team.countryNumber, t->team.teamOrdinal);
         const int32_t same = memcmp(t, &before[i], sizeof *t) == 0;
-        const int32_t found = e && strncmp((const char *)e->team.team.teamName, (const char *)t->team.teamName, 16) == 0;
+        const int32_t found = e && Name_Same(e->team.team.teamName, t->team.teamName, sizeof t->team.teamName);
         if (i < 4 || !same || !found)
             printf("  team %2d %3d.%-3d %-16.16s %s, the database: %s\n", (int)i, t->team.countryNumber,
                    t->team.teamOrdinal, (const char *)t->team.teamName, same ? "as saved" : "CHANGED",
@@ -754,7 +755,7 @@ int32_t WorldPacks_SelfTest(void)
                 const TeamDbEntry *e = TeamDb_Team(num, i);
                 int32_t fn = 0, fo = -1;
                 const TeamDbEntry *g = 0;
-                if (!e || strncmp((const char *)e->team.team.teamName, (const char *)t[i].team.teamName, 16) != 0 ||
+                if (!e || !Name_Same(e->team.team.teamName, t[i].team.teamName, sizeof t[i].team.teamName) ||
                     !WorldPacks_FindTeam(e->ids.checksum, &fn, &fo) || !(g = TeamDb_Team(fn, fo)) ||
                     strcmp(g->ids.checksum, e->ids.checksum) != 0) {
                     /* (identical clubs -- SPARE ones, a club in two files -- are each other's) */

@@ -234,8 +234,8 @@ static int32_t is_custom(const TeamFileEx *team, int32_t kits)
     if (!base)
         return 0;                   /* not a database team at all: the screen says what it always did */
     b = &base->team.team;
-    if (strncmp((const char *)a->teamName, (const char *)b->teamName, sizeof a->teamName) != 0 ||
-        strncmp((const char *)a->coachName, (const char *)b->coachName, sizeof a->coachName) != 0)
+    if (!Name_Same(a->teamName, b->teamName, sizeof a->teamName) ||
+        !Name_Same(a->coachName, b->coachName, sizeof a->coachName))
         return 1;
     for (kit = 0; kit < 2 && kits; kit++) {
         KitArt_FromTeam(a, kit, &mine);
@@ -245,7 +245,7 @@ static int32_t is_custom(const TeamFileEx *team, int32_t kits)
     }
     for (i = 0; i < kPlayers; i++) {
         const PlayerFile *p = &team->players[i], *q = &base->team.players[is[i]];
-        if (strncmp((const char *)p->playerName, (const char *)q->playerName, sizeof p->playerName) != 0 ||
+        if (!Name_Same(p->playerName, q->playerName, sizeof p->playerName) ||
             p->nationality != q->nationality ||
             (p->positionAndFace & PF_FACE_MASK) != (q->positionAndFace & PF_FACE_MASK) ||
             PlayerLooks_FromBits(PlayerLooks_Room(p) ? (uint8_t)p->playerName[22] : 0) !=
@@ -314,9 +314,11 @@ static void clean_name(int8_t *to, int32_t size, const char *from)
         unsigned char c = (unsigned char)*from;
         if (c >= 'a' && c <= 'z')
             c = (unsigned char)(c - 'a' + 'A');
-        if (c >= 0x20)
+        if (c >= 0x20 && (c != ' ' || n > 0))       /* (no spaces before the name...) */
             to[n++] = (int8_t)c;
     }
+    while (n > 0 && to[n - 1] == ' ')               /* (...nor after it: include/teams.h) */
+        n--;
     while (n < size)
         to[n++] = 0;
 }
@@ -507,11 +509,13 @@ static void put(Text *t, const char *format, ...)
     }
 }
 
-static void put_string(Text *t, const int8_t *text, int32_t size)
+static void put_string(Text *t, const int8_t *name, int32_t size)
 {
+    char text[32];
     int32_t i;
+    TeamName_Copy(text, sizeof text, name, (size_t)size);     /* (a name: include/teams.h) */
     put(t, "\"");
-    for (i = 0; i < size && text[i]; i++) {
+    for (i = 0; text[i]; i++) {
         unsigned char c = (unsigned char)text[i];
         if (c == '"' || c == '\\')  put(t, "\\%c", c);
         else if (c < 0x20 || c >= 0x7F) put(t, "\\u%04x", c);

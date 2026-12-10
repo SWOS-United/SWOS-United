@@ -28,6 +28,7 @@
 #include "swos_settings.h"
 #include "menu_symbols.h"
 #include "menu_system.h"
+#include "teams.h"          /* Name_*: names without spaces at either end */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -487,7 +488,7 @@ static int32_t club_ordinal(uint8_t country, const char *name)
     }
     const TeamFileEx *t = (const TeamFileEx *)(buf + 2);
     for (int32_t i = 0; i < count; i++)
-        if (strncmp((const char *)t[i].team.teamName, name, sizeof t[i].team.teamName) == 0)
+        if (Name_Is(t[i].team.teamName, sizeof t[i].team.teamName, name))
             return t[i].team.teamOrdinal;
     return -1;
 }

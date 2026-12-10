@@ -2757,6 +2757,7 @@ __attribute__((used, externally_visible))
 void EditTeamsChangePlayerName(MenuEntry *entry)
 {
     InputText(23, (uint8_t *)entry);
+    Name_Trim((int8_t *)entry->fg, sizeof ((PlayerFile *)0)->playerName);  /* (include/teams.h) */
 }
 
 /* EditTeamsSelectTeamName — edit team name via text input */
@@ -2764,6 +2765,7 @@ __attribute__((used, externally_visible))
 void EditTeamsSelectTeamName(MenuEntry *entry)
 {
     InputText(17, (uint8_t *)entry);
+    Name_Trim((int8_t *)entry->fg, sizeof ((TeamFile *)0)->teamName);
 }
 
 /* EditTeamsSelectCoachName — edit coach name via text input */
@@ -2771,6 +2773,7 @@ __attribute__((used, externally_visible))
 void EditTeamsSelectCoachName(MenuEntry *entry)
 {
     InputText(23, (uint8_t *)entry);
+    Name_Trim((int8_t *)entry->fg, sizeof ((TeamFile *)0)->coachName);
 }
 
 /* EditTeamsChangePlayerFace — cycle through player face sprites */

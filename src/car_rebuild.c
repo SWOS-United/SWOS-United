@@ -34,6 +34,7 @@
  * number there may differ); the squad as saved comes with it whatever the database.
  */
 #include "game_types.h"
+#include "teams.h"          /* Name_*: names without spaces at either end */
 #include "endian_helpers.h"
 #include "team_db.h"           /* this_games_team */
 #include <stdio.h>
@@ -193,10 +194,10 @@ static uint16_t this_games_team(uint16_t teamNo, const TeamFileEx *saved)
     want[17] = 0;
     const int32_t country = teamNo >> 8;
     const TeamDbEntry *e = TeamDb_Team(country, teamNo & 0xFF);
-    if (e && strncmp((const char *)e->team.team.teamName, want, 17) == 0)
+    if (e && Name_Is(e->team.team.teamName, sizeof e->team.team.teamName, want))
         return teamNo;
     for (int32_t i = 0; (e = TeamDb_Entry(country, i)) != NULL; i++)
-        if (strncmp((const char *)e->team.team.teamName, want, 17) == 0) {
+        if (Name_Is(e->team.team.teamName, sizeof e->team.team.teamName, want)) {
             const uint16_t found = PACK_BE_U16(e->team.team.countryNumber, e->team.team.teamOrdinal);
             printf("[rebuild]   %s is %04x in this database (%04x in the save's)\n", want,
                    (unsigned)found, (unsigned)teamNo);

@@ -30,6 +30,7 @@
 #include "custom_team.h"
 #include "https_client.h"
 #include "game_types.h"
+#include "teams.h"          /* Name_*: names without spaces at either end */
 
 enum { RECORD = 684, FILES = 3 };
 
@@ -182,7 +183,7 @@ static int32_t plan(int32_t *to)
         to[t] = -1;
         for (slot = 0; slot < CUSTOM_TEAM_SLOTS && to[t] < 0; slot++)
             if (used[slot] == 1 && !s_kept[slot] &&
-                strncmp((const char *)have[slot].team.teamName, (const char *)s_team[t].team.teamName, 16) == 0) {
+                Name_Same(have[slot].team.teamName, s_team[t].team.teamName, sizeof s_team[t].team.teamName)) {
                 to[t] = slot;
                 used[slot] = 2;             /* (this import's: not the next team's) */
                 over++;

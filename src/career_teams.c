@@ -811,6 +811,7 @@ void LoadSomeEuroCup(uint8_t *whichCup)
     _careerFileBuffer += loadedCount;
 
     SetTeamGlobalNumbers(loadedCount, (uint8_t *)dest);
+    TeamFile_TrimNames(loadedCount, (uint8_t *)dest);
 }
 
 /* ================================================================
