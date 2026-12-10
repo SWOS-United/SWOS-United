@@ -3152,6 +3152,8 @@ void SetTeamsCoordinates(void)
 
 static void style_marker_rows(void);   /* (below, with the world list's markers) */
 
+static void moon_rows(void);     /* (below, by the list it greys) */
+
 __attribute__((used, externally_visible))
 void SelectTeamsReinit(void)
 {
@@ -3239,6 +3241,7 @@ void SelectTeamsReinit(void)
     SetLeagueNames();
     style_marker_rows();
     SetCountryNames();
+    moon_rows();
 
     /* Set cursor to previous selection if valid */
     uint16_t prevEntry = _prevSelectedTeamEntry;
@@ -3470,6 +3473,33 @@ static uint8_t     k_contiMarker[16];  /* VIEW WORLD's rows of a world's other c
 static uint8_t     k_noticeMarker;
 static const char *const k_noPresets[2] = { "NO PRESET COMPETITIONS FOR", "THIS WORLD AT THE MOMENT" };
 #define MODS_ROW_COLOR 11   /* (BLUE_TO_PURPLE: the Mod's HISTORIC box, historic.py MENU_COLOR) */
+
+/* The countries or continents the list shows now (a5's bytes, in its order), NULL for a list of
+ * anything else: MOON greys out those it does not open (moon_rows below). */
+static const uint8_t *s_listCountries;
+
+/* SelectTeamsReinit, after SetCountryNames: in MOON the countries and continents that do not open
+ * (Moon_Opens) grey and passed over, as the demo's lists have them (Redhair, 2026-12-10) -- only
+ * the MILKY WAY, MOON, MERCURY and VENUS can be chosen. (The entries come fresh from the menu's
+ * template every time it is shown.) */
+static void moon_rows(void)
+{
+#ifdef SWOS_SDL_BUILD
+    if (!s_listCountries || !Moon_Active())
+        return;
+    uint16_t k = _startingTeamIndex;
+    for (uint16_t o = 21; o < 87 && k < _chooseTeamsNumTeams; o++) {
+        MenuEntry *e = &_menuEntries[o];
+        if (e->isInvisible)
+            continue;
+        if (!Moon_Opens(s_listCountries[k])) {
+            e->isDisabled = 1;
+            e->bgColor = (uint16_t)((e->bgColor & 0xFFF0) | PINK_TO_BROWN_7);
+        }
+        k++;
+    }
+#endif
+}
 
 /* SelectTeamsReinit, after SetLeagueNames: the notice rows text on the menu's background, the
  * mods' row purple in a world that is not 96/97. */
@@ -3905,6 +3935,7 @@ loc_E2D0:
     /* Build country names list */
     countryNamesPtr = _countryNames;
     cnCount = 0;
+    s_listCountries = NULL;
 
     if (d7 == 254 || (d7 >= CN_EUROPE && d7 <= CN_OCEANIA)) {
         /* loc_13E2F4: enumerate countries from the QualifyingGroup's countries[]
@@ -3939,6 +3970,7 @@ loc_E2D0:
             a5 = (void **)s_regions;
         }
         cPtr = (uint8_t *)a5;
+        s_listCountries = cPtr;
         for (;;) {
             cByte = *cPtr++;
             if (cByte == 255)

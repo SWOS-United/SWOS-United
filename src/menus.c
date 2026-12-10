@@ -2251,6 +2251,18 @@ void OptionsMenuBeforeDraw(void)
     _menuEntries[30].isInvisible = 1;
     _menuEntries[31].isInvisible = 1;
     _menuEntries[32].isInvisible = 1;
+    /* GAMEPLAY's value (14) while MOON is played: the moon's, kept (ChangeGameplayStyle) -- grey and
+     * passed over, as a choice that is not there (Redhair, 2026-12-10); back after MOON is left
+     * (this is the onReturn too: the WORLD list switches it). */
+    {
+        extern int32_t Moon_Active(void);
+        static uint16_t ownColour = 0xFFFF;
+        MenuEntry *g = &_menuEntries[14];
+        if (ownColour == 0xFFFF)
+            ownColour = g->bgColor;
+        g->isDisabled = Moon_Active() ? 1 : 0;
+        g->bgColor = Moon_Active() ? (uint16_t)((ownColour & 0xFFF0) | PINK_TO_BROWN_7) : ownColour;
+    }
     /* CONTROLS (15/16) opens SWOS 2020's OPTIONS screens (ShowControlsMenu): its name says so. */
     _menuEntries[15].fg = (uintptr_t)"SETTINGS";
     _menuEntries[16].fg = (uintptr_t)"CONTROLS, VIDEO...";
