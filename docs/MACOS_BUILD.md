@@ -197,7 +197,8 @@ Mac Gatekeeper refuses it. Releases come from `scripts/build_macos.sh`, below.
 ## The release: one app in a DMG, signed and notarized (2026-11-14)
 
 `scripts/build_macos.sh` (run from the Linux/WSL checkout; it drives the Mac over ssh) makes
-**`dist/OpenSWOS-macOS.dmg`**, which holds `SWOS.app` and a link to Applications. The player drags
+**`dist/OpenSWOS-macOS.dmg`**, which holds `SWOS.app`, the setup, **SWOS United DLC Manager.app** (required: no DMG is made
+without it) and a link to Applications. The player drags
 SWOS onto Applications and starts it. OpenSWOS Setup is inside the app, so the first start's
 no-data box (**Make Game Data**) runs it with `--headless`: it finds the player's copy of the game
 and makes the data with no window, and opens its window only when it needs the player. This is

@@ -10,7 +10,8 @@
 #
 # What comes back:
 #   dist/OpenSWOS-macOS.dmg  THE Mac download: SWOS.app with OpenSWOS Setup inside it
-#                            (Contents/Helpers), SDL2.framework, the PortMaster port
+#                            (Contents/Helpers), the setup and SWOS United's DLC Manager
+#                            beside it, SDL2.framework, the PortMaster port
 #                            (this machine's dist/portmaster/swos.zip) and the classic
 #                            seasons (dist/SWOS-United-Seasons.zip) -- drag it to
 #                            Applications; its first start makes the game data. Signed with a
@@ -262,11 +263,13 @@ case "$(lipo -archs "$SETUP_APP/Contents/MacOS/$SETUP" 2>/dev/null)" in
     *) echo "!! $SETUP is not universal"; exit 1 ;;
 esac
 
-# SWOS United's DLC Manager (tools/dlc-manager), beside the game in the app zip: arm64 only, as
-# the Slint SDK and Homebrew are. No toolchain (exit 3) leaves it out, a failure stops the drop.
+# SWOS United's DLC Manager (tools/dlc-manager), beside the game in the DMG and the app zip, for
+# this Mac's own processor (an Intel Mac's runs on Apple Silicon through Rosetta). Required: a
+# missing toolchain (exit 3) stops the drop too -- the DMG of 2026-12-08 went out without it, and
+# only a line in the log said so.
 echo "== DLC Manager (scripts/build_dlc_manager.sh macos)"
 scripts/build_dlc_manager.sh macos; DLCM_RC=$?
-[ "$DLCM_RC" = 0 ] || [ "$DLCM_RC" = 3 ] || { echo "!! DLC Manager failed"; exit 1; }
+[ "$DLCM_RC" = 0 ] || { echo "!! DLC Manager not built (exit $DLCM_RC; 3 = a tool is missing, above): the DMG must have it"; exit 1; }
 
 mkdir -p dist
 # ONE app (2026-11-14): SWOS.app with OpenSWOS Setup inside it, in Contents/Helpers (where a signed
@@ -297,7 +300,8 @@ mkdir -p "$DMGROOT" &&
 # SWOS United's DLC Manager beside SWOS.app (in the DMG and the zip), signed with the rest below.
 scripts/build_dlc_manager.sh stage-macos "$DMGROOT" || { echo "!! staging the DLC Manager failed"; exit 1; }
 DLCM_APP="$DMGROOT/SWOS United DLC Manager.app"
-[ -d "$DLCM_APP" ] && xattr -cr "$DLCM_APP"
+[ -d "$DLCM_APP" ] || { echo "!! no DLC Manager staged: the DMG must have it"; exit 1; }
+xattr -cr "$DLCM_APP"
 
 # Signing (docs/MACOS_BUILD.md, "Signing and notarizing"): with the Developer ID keychain that
 # scripts/macos_signing_setup.sh made on this Mac, every piece is signed from the inside out with
@@ -333,11 +337,11 @@ while IFS= read -r -d '' f; do sign "$f"; done < <(find "$APP" -name '*.dylib' -
 while IFS= read -r -d '' f; do sign "$f"; done < <(find "$APP" -name '*.framework' -type d -prune -print0)
 sign "$APP/Contents/Helpers/$SETUP.app"
 sign "$APP"
-if [ -d "$DLCM_APP" ]; then
-    while IFS= read -r -d '' f; do sign "$f"; done < <(find "$DLCM_APP" -name '*.dylib' -type f -print0)
-    while IFS= read -r -d '' f; do sign "$f"; done < <(find "$DLCM_APP" -name '*.framework' -type d -prune -print0)
-    sign "$DLCM_APP"
-fi
+while IFS= read -r -d '' f; do sign "$f"; done < <(find "$DLCM_APP" -name '*.dylib' -type f -print0)
+while IFS= read -r -d '' f; do sign "$f"; done < <(find "$DLCM_APP" -name '*.framework' -type d -prune -print0)
+sign "$DLCM_APP"
+codesign --verify --deep --strict "$DLCM_APP" || { echo "!! the signed DLC Manager does not verify"; exit 1; }
+echo "== DLCM_ARCHS=$(lipo -archs "$DLCM_APP/Contents/MacOS/swos-dlc-manager" 2>&1)"
 codesign --verify --deep --strict "$APP" || { echo "!! the signed app does not verify"; exit 1; }
 # The setup beside SWOS.app too (in the DMG and the zip), where a player sees it: the signed copy
 # from Helpers, which finds the game's data in the SWOS.app next to it (tools/swosdata/app/main.cpp,
@@ -368,10 +372,12 @@ if [ "$NOTARY" = 1 ]; then
     # The ticket covers every signature the DMG holds: the DMG, the app and the setup inside it.
     xcrun stapler staple "dist/$DMG" >/dev/null && xcrun stapler staple "$APP" >/dev/null &&
         xcrun stapler staple "$APP/Contents/Helpers/$SETUP.app" >/dev/null &&
-        xcrun stapler staple "$DMGROOT/$SETUP.app" >/dev/null ||
+        xcrun stapler staple "$DMGROOT/$SETUP.app" >/dev/null &&
+        xcrun stapler staple "$DLCM_APP" >/dev/null ||
         { echo "!! stapling failed"; exit 1; }
     spctl -a -t open --context context:primary-signature -v "dist/$DMG" 2>&1 | sed 's/^/   /'
     spctl -a -t exec -v "$APP" 2>&1 | sed 's/^/   /'
+    spctl -a -t exec -v "$DLCM_APP" 2>&1 | sed 's/^/   /'
     echo "== NOTARIZED=yes"
 else
     echo "== NOTARIZED=no"
@@ -456,6 +462,7 @@ printf '  flag in build      : %s compile lines with -DSWOS_TEST_RULES=1\n' \
     "$(grep -c -- '-DSWOS_TEST_RULES=1' "$LOG")"
 printf '  slices             : %s\n' "$(grep -m1 '^== lipo:' "$LOG" | sed 's/^== lipo: //')"
 printf '  setup slices       : %s\n' "$(grep -m1 '^== setup lipo:' "$LOG" | sed 's/^== setup lipo: //')"
+printf '  DLC Manager        : %s\n' "$(sed -n 's/.*DLCM_ARCHS=//p' "$LOG" | head -1)"
 printf '  symlinks preserved : %s (0 would mean SDL2.framework is broken)\n' \
     "$(sed -n 's/.*SYMLINKS_IN_ZIP=//p' "$LOG" | head -1)"
 printf '  signed as          : %s\n' "$(sed -n 's/.*SIGNED_AS=//p' "$LOG" | head -1)"
