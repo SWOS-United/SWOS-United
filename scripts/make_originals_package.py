@@ -128,6 +128,10 @@ kMoonStrings = {                        # (the leagues and cups of the three, th
     "_aCoppa": "MERCURY CUP",
     "_aCup_6": "VENUS CUP", "_aCup_7": "VENUS CUP",
     "_aEuropeanChampi_1": "MILKY WAY CUP", "_aEuropeanCup": "GALAXY CUP",
+    "_aLeagueCup_1": "NEPTUNE CUP", "_aLeagueCup_2": "NEPTUNE CUP",
+    "_aEuropeanCupWin": "SATURN CUP", "_aEuroCwCup": "SATURN CUP",
+    "_aEufaCup": "MARS CUP", "_aEufaCup_0": "MARS CUP",
+    "_aDiv1Playoffs": "MOON PLAYOFFS",
     "_aWorldCup": "UNIVERSE CHAMPIONSHIP",
     "_aWorld": "UNIVERSE", "_aWorld_0": "UNIVERSE", "_aWorld_1": "\u00ffUNIVERSE",
 }
