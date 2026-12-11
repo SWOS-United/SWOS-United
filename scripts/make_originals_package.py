@@ -25,8 +25,11 @@ own (the folder 9697), or --teams, the game's 96/97 team JSON. Without --data th
 from swos.eu (SWOS_EU_DATA, https://swos.eu/data/amiga: the tactics editor's), the same files.
 The zip is the same bytes for the same data (fixed dates, sorted).
 
---fetch: for the build scripts. Keeps --out when it is a whole package; else downloads it
-(SWOS_ORIGINALS_URL, default the DLC server's), else makes it from swos.eu.
+--fetch: for the build scripts. Keeps --out when it is a whole package and the server's is the
+same file (its ETag, noted beside the package in <out>.etag on the download), or when --out was made
+here and is newer than the server's (not uploaded yet); else downloads it (SWOS_ORIGINALS_URL,
+default the DLC server's), else makes it from swos.eu. A package uploaded again so reaches every
+builder's next build; with the server unreachable a whole package is kept.
 
 The installer (scripts/build_installer.sh) unpacks it into the game's folder beside the seasons.
 The teams are Sensible Software's: the package is never committed.
@@ -568,6 +571,21 @@ def moon_demo_files(path):
     return {n: (rnc_unpack(b) if b[:3] == b"RNC" else b) for (d, n), b in got.items()}
 
 
+def server_file(url, timeout=30):
+    """(ETag, Last-Modified as a timestamp or None) of the server's package, or None."""
+    import email.utils
+    import urllib.request
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "swos-united-build"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            etag = r.headers.get("ETag") or ""
+            mod = r.headers.get("Last-Modified")
+            when = email.utils.parsedate_to_datetime(mod).timestamp() if mod else None
+            return etag + "|" + (r.headers.get("Content-Length") or ""), when
+    except Exception:
+        return None
+
+
 def whole(path):
     """True when `path` is a package with every original in it -- and MOON whole: its translations
     and the demo's pitch and music (kMoonDemoFiles), its national teams (moon_nationals). A package
@@ -682,13 +700,28 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 
     if a.fetch:
+        etag_file = a.out + ".etag"
         if whole(a.out):
-            print("originals: %s" % os.path.relpath(a.out, REPO))
-            return
+            server = server_file(ORIGINALS_URL)
+            noted = open(etag_file).read().strip() if os.path.exists(etag_file) else None
+            if server is None:
+                print("originals: %s (the server not reached: kept)" % os.path.relpath(a.out, REPO))
+                return
+            if noted == server[0]:
+                print("originals: %s (the server's, unchanged)" % os.path.relpath(a.out, REPO))
+                return
+            if noted is None and server[1] is not None and os.path.getmtime(a.out) >= server[1]:
+                print("originals: %s (made here, newer than the server's)" % os.path.relpath(a.out, REPO))
+                return
+            print("originals: the server's package changed -- downloading it again")
         try:
+            server = server_file(ORIGINALS_URL)
             download(ORIGINALS_URL, a.out + ".part")
             if whole(a.out + ".part"):
                 os.replace(a.out + ".part", a.out)
+                if server:
+                    with open(etag_file, "w") as f:
+                        f.write(server[0] + "\n")
                 print("originals: %s (from %s)" % (os.path.relpath(a.out, REPO), ORIGINALS_URL))
                 return
             print("make_originals_package: %s is no package of the originals" % ORIGINALS_URL, file=sys.stderr)
@@ -696,6 +729,9 @@ def main():
             print("make_originals_package: %s: %s -- made from swos.eu" % (ORIGINALS_URL, e), file=sys.stderr)
         if os.path.exists(a.out + ".part"):
             os.remove(a.out + ".part")
+        if whole(a.out):
+            print("originals: %s (the server's not downloaded: kept)" % os.path.relpath(a.out, REPO))
+            return
         a.data = None
 
     sys.path.insert(0, CONVERTER)
@@ -781,6 +817,8 @@ def main():
                 info.external_attr = 0o644 << 16
                 out.writestr(info, entries[name], compresslevel=9)
         os.replace(tmp, a.out)
+        if os.path.exists(a.out + ".etag"):
+            os.remove(a.out + ".etag")         # (made here: no longer the server's file)
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if os.path.exists(tmp):
