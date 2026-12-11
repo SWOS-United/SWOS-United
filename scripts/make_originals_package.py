@@ -171,6 +171,71 @@ def moon_translations(game_translations):
     return files
 
 
+# MOON's national teams: the demo had none, and a world without its own national files plays
+# 96/97's (src/save_format_json.c world_national_count) -- real squads among the moon's scrambled
+# clubs. MOON's are 96/97's, each planet's (England MOON, Italy MERCURY, Scotland VENUS) picked
+# from its own clubs: for each place of 96/97's squad, its position, the best of the planet's
+# players of that nationality not picked yet (by price, then skills; any position when none is
+# left); every other country's names scrambled as the demo scrambled its countries
+# (moon_scramble), the coaches too. Kits, tactics and the squads' shape are 96/97's.
+kMoonNationals = {"ENGLAND": ("MOON", "ENGLAND.json"), "ITALY": ("MERCURY", "ITALY.json"),
+                  "SCOTLAND": ("VENUS", "SCOTLAND.json")}
+kNationalFiles = ("EUROPE", "AFRICA", "SOUTH_AMERICA", "NORTH_AMERICA", "ASIA", "OCEANIA")
+
+
+def moon_nationals(entries, mod_uuid):
+    """{zip name: json bytes}: MOON's six national files, from 96/97's (entries) and its clubs."""
+    import uuid
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    from assign_team_uuids import checksum, SKILLS
+    ns = uuid.UUID(mod_uuid)
+    out = {}
+    for cont in kNationalFiles:
+        src = "originals/orig-9697/data_json/teams/%s.json" % cont
+        if src not in entries:
+            sys.exit("make_originals_package: no %s for MOON's national teams" % src)
+        doc = json.loads(entries[src])
+        for t in doc["teams"]:
+            team = t["team"]
+            name = team["team_name"].strip()
+            team["coach_name"] = moon_scramble(team["coach_name"])
+            if name not in kMoonNationals:
+                team["team_name"] = moon_scramble(team["team_name"])
+                for pl in t["players"]:
+                    pl["player_name"] = moon_scramble(pl["player_name"])
+                continue
+            planet, clubs = kMoonNationals[name]
+            nat = max(set(p["nationality"] for p in t["players"]),
+                      key=lambda n: sum(p["nationality"] == n for p in t["players"]))
+            club = json.loads(entries["originals/orig-moon/data_json/teams/" + clubs])
+            pool = [p for c in club["teams"] for p in c["players"] if p["nationality"] == nat]
+            pool.sort(key=lambda p: (-p["price"], -sum(p[k] for k in SKILLS), p["player_name"]))
+            if len(pool) < len(t["players"]):
+                sys.exit("make_originals_package: %s has %d players of its own, not %d" %
+                         (planet, len(pool), len(t["players"])))
+            taken = set()
+            squad = []
+            for i, old in enumerate(t["players"]):
+                pick = next((k for k, p in enumerate(pool) if k not in taken and p["position"] == old["position"]),
+                            None)
+                if pick is None:
+                    pick = next(k for k in range(len(pool)) if k not in taken)
+                taken.add(pick)
+                pl = dict(old)                       # (its place's fields: shirt, the season's zeros)
+                for k in ("player_name", "position", "face", "price") + tuple(SKILLS):
+                    pl[k] = pool[pick][k]
+                pl["uuid"] = str(uuid.uuid5(ns, "team/%d/%d/player/%d" % (team["country_number"],
+                                                                          team["team_ordinal"], i)))
+                squad.append(pl)
+            t["players"] = squad
+            team["team_name"] = planet
+            t["uuid"] = str(uuid.uuid5(ns, "team/%d/%d" % (team["country_number"], team["team_ordinal"])))
+            t["checksum"] = checksum(squad)
+        out["originals/orig-moon/data_json/teams/%s.json" % cont] = \
+            json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return out
+
+
 # MOON's pitch and menu music, the demo's own (src/moon_world.c): from its disk, an ADF (Amiga
 # OFS) or a zip holding one -- --moon-demo. In the package as originals/orig-moon/moon/<file>,
 # unpacked (RNC).
@@ -236,15 +301,16 @@ def moon_demo_files(path):
 
 def whole(path):
     """True when `path` is a package with every original in it -- and MOON whole: its translations
-    and the demo's pitch and music (kMoonDemoFiles). A package made before those (2026-12-10) is
-    no package any more: --fetch takes the server's again, so a build never ships MOON without its
-    names, pitch and music."""
+    and the demo's pitch and music (kMoonDemoFiles), its national teams (moon_nationals). A package
+    made before those (2026-12-10, 2026-12-11) is no package any more: --fetch takes the server's
+    again, so a build never ships MOON without its names, pitch, music and national teams."""
     try:
         names = set(zipfile.ZipFile(path).namelist())
     except (OSError, zipfile.BadZipFile):
         return False
     moon = ["originals/orig-moon/data_json/translations/en.json"] + \
-           ["originals/orig-moon/moon/%s" % f for d, f in kMoonDemoFiles]
+           ["originals/orig-moon/moon/%s" % f for d, f in kMoonDemoFiles] + \
+           ["originals/orig-moon/data_json/teams/%s.json" % c for c in kNationalFiles]
     return all("originals/%s/mod.json" % o[1] in names for o in kOriginals + [BASE]) and \
         all(m in names for m in moon)
 
@@ -425,6 +491,7 @@ def main():
                 print("make_originals_package: no --moon-demo: MOON without its pitch and music",
                       file=sys.stderr)
             if slug == "orig-moon":
+                entries.update(moon_nationals(entries, uid))
                 for lang, body in moon_translations(os.path.join(REPO, "bin", "data_json",
                                                                  "translations")).items():
                     entries["originals/orig-moon/data_json/translations/%s.json" % lang] = body
