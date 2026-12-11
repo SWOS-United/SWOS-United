@@ -12,6 +12,24 @@ point SystemParametersInfoForDpi could not be located", reported on Windows 10 1
 time instead, and keep its own default font size where it is missing. A static Slint built
 without the patch builds tools that only start on Windows 10 1607 or later.
 
+## The quick way
+
+In an "x64 Native Tools Command Prompt for VS", in the SWOS United checkout, once:
+
+```bat
+scripts\build_slint_static.bat D:\dev\slint-static
+```
+
+It clones Slint 1.17.1 beside the install folder (`D:\dev\slint-static-src`; a second argument
+names another, or an existing checkout at v1.17.1), applies the patch, configures, builds and
+installs. Running it again is safe. Then set `SLINT_STATIC_ROOT` to the install folder, delete the
+tools' `build_win_static` folders once, and build the tools as always.
+
+The tools' builds check their .exe themselves (`scripts\check_slint_imports.bat`): one that still
+imports `SystemParametersInfoForDpi` is deleted and the build fails, saying what to do.
+
+The rest of this page is what the script does, step by step.
+
 ## What you need (once)
 
 - **Visual Studio** (2022 or 2026) with the "Desktop development with C++" workload.
