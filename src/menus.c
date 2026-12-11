@@ -5887,7 +5887,9 @@ void CareerMenuInit(void)
  *
  * Menu callback for left/right on the nationality field.
  * Cycles through nationalities and redraws. A single fire press (0x20, the press's frame:
- * input.c) steps forward too, as RIGHT does (Playa, 2026-12-09; its mask 0x3E1).
+ * input.c) steps forward too, as RIGHT does (Playa, 2026-12-09; its mask 0x3E1) -- in the SDL
+ * builds it shows the list of them all instead, to choose from (src/world_menu.c; Redhair,
+ * 2026-12-11).
  * ================================================================ */
 __attribute__((used, externally_visible))
 void ChangeNationality(MenuEntry *entry)
@@ -5897,6 +5899,14 @@ void ChangeNationality(MenuEntry *entry)
     int32_t count;
     const uint8_t *table = career_nationalities(&count);
 
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+    if (ctrl == 0x20 || ctrl == 0x21) {   /* fire (0x21: as a press, 0x20: its frame): the list */
+        extern int32_t WorldMenu_ChooseNationality(const uint8_t *table, int32_t count, int32_t pick);
+        ord = (int16_t)WorldMenu_ChooseNationality(table, count, (int32_t)_nationalityOrdinal);
+        if (ord < 0 || ord >= count)
+            ord = 0;
+    } else
+#endif
     /* Right or Down, or fire alone pressed → increment */
     if (ctrl == 0x81 || ctrl == 0x101 || ctrl == 0x21 || ctrl == 0x20)
     {
