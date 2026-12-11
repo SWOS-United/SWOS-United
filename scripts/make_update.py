@@ -5,7 +5,9 @@
                            [--notes "A line|another"] [--version 0.9.1] [--serial N]
                            [--base URL] [--program SWOS.exe]
 
-STAGE is the tree a player gets (dist/windows: scripts/build_installer.sh's stage). Written:
+STAGE is the tree a player gets (dist/windows: scripts/build_installer.sh's stage; with --platform
+portable, SWOS-portable.zip's tree: every program at its top and every library, lib/<arch>/ too, is
+"first" there -- which of its programs runs is the player's machine's). Written:
 
     STAGE/update.json           the copy's own list of files -- shipped with it, so the game
                                 knows what it is and what belongs to it (src/united_update.c)
@@ -48,6 +50,14 @@ def sha256(path):
     return h.hexdigest()
 
 
+def is_program(path):
+    """A program by its first bytes, whatever its name (SWOS.x86_64, SWOS.aarch64 ...) and whatever
+    the bits a zip kept: Linux's ELF, Windows' MZ, the Amiga's hunk file."""
+    with open(path, "rb") as f:
+        head = f.read(4)
+    return head == b"\x7fELF" or head[:2] == b"MZ" or head == b"\x00\x00\x03\xf3"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stage")
@@ -81,17 +91,21 @@ def main():
             rel = os.path.relpath(path, stage).replace(os.sep, "/")
             if rel in OWN or rel.startswith("update.tmp") or rel.endswith(".old"):
                 continue
+            if rel.startswith("userdata/"):
+                continue                # (SWOS-portable.zip's player's folder: never the update's)
             if os.path.islink(path):
                 sys.exit("make_update: %s is a link: the list has files only" % rel)
             top = "/" not in rel
             low = name.lower()
             lib = low.endswith((".dll", ".so", ".dylib")) or ".so." in low
-            prog = low.endswith(".exe") or (not low.endswith((".dll",)) and os.access(path, os.X_OK) and "." not in name)
+            prog = not lib and (low.endswith(".exe") or is_program(path))
             entry = {"path": rel, "size": os.path.getsize(path), "sha256": sha256(path)}
             if prog or lib:
                 entry["exec"] = True
             if top and (rel == program or lib):
                 entry["first"] = True
+            elif a.platform == "portable" and ((top and prog) or lib):
+                entry["first"] = True       # (a mixed tree: whichever program runs, and its lib/<arch>/)
             files.append(entry)
     if not files:
         sys.exit("make_update: %s is empty" % stage)

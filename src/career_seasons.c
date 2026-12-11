@@ -46,6 +46,7 @@ char _seasonStartText[24] = "1996/97";
 #include "swos_io.h"
 #include "project_identity.h"
 #include "career_seasons.h"
+#include "moon_world.h"             /* MOON_SLUG */
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -356,6 +357,10 @@ void SeasonStartToggle(MenuEntry *entry)
     s_pick = WorldMenu_ChooseSeason(s_pick);
     scan();                             /* (the list read the folders again) */
     SeasonStart_SetField();
+    {   /* NATIONALITY: the chosen season's (MOON's planets, its codes) */
+        extern void Career_NationalityRefresh(void);
+        Career_NationalityRefresh();
+    }
 }
 
 /* INFO: the chosen season's readme.txt (its authors' notes), else what its mod.json says. */
@@ -410,6 +415,53 @@ int32_t CareerSeasons_StartOther(void)
         return 0;
     WorldSwitch_To("9697", s_seasons[s_pick].slug);
     return 0;
+}
+
+/* ---- the nationalities the career will have ----------------------------------------------- */
+
+/* The nationality codes of the season SEASON START chose (Redhair, 2026-12-11): it is played only
+ * from CHOOSE TEAM on, but NATIONALITY shows its codes already -- the game's own ones
+ * (_shortCountryNames as it was before any season changed it) with its teamdb.json's
+ * "nationality_codes" over them. The season played: _shortCountryNames itself. */
+const uint8_t *CareerSeasons_Codes(void)
+{
+    extern uint8_t _shortCountryNames[NATIONALITY_CODES * 3];
+    extern const void *Pristine_Of(const void *p);
+    static uint8_t codes[NATIONALITY_CODES * 3];
+    static char made[sizeof s_seasons[0].slug + 1] = "\1";    /* (the season they are of) */
+    scan();
+    if (World_Current() != WORLD_9697 || s_pick < 0 || s_pick >= s_count || s_pick == running())
+        return _shortCountryNames;
+    if (strcmp(made, s_seasons[s_pick].slug) != 0) {
+        char path[1300];
+        int len = 0;
+        memcpy(codes, Pristine_Of(_shortCountryNames), sizeof codes);
+        snprintf(path, sizeof path, "%s/data_json/teamdb.json", s_seasons[s_pick].dir);
+        char *json = slurp(path, &len);
+        const char *o;
+        int ol, pos = 0, ko, kl, vo, vl, vt;
+        if (json && mjson_find(json, len, "$.nationality_codes", &o, &ol) == MJSON_TOK_OBJECT)
+            while ((pos = mjson_next(o, ol, pos, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                const int nat = atoi(o + ko + 1);   /* (as teamdb.c reads them) */
+                if (vt == MJSON_TOK_STRING && vl == 5 && nat >= 0 && nat < NATIONALITY_CODES)
+                    memcpy(codes + nat * 3, o + vo + 1, 3);
+            }
+        free(json);
+        snprintf(made, sizeof made, "%s", s_seasons[s_pick].slug);
+    }
+    return codes;
+}
+
+/* MOON's career: MOON played, or chosen at SEASON START. */
+int32_t CareerSeasons_MoonCareer(void)
+{
+    extern int32_t Moon_Active(void);
+    scan();
+    if (World_Current() != WORLD_9697)
+        return 0;
+    if (s_pick >= 0 && s_pick < s_count && s_pick != running())
+        return strcmp(s_seasons[s_pick].slug, MOON_SLUG) == 0;
+    return Moon_Active();
 }
 
 /* ---- the main menu's two careers ---------------------------------------------------------- */
@@ -467,5 +519,11 @@ const char *CareerSeasons_LabelOf(const char *slug)
 void SeasonStart_SetField(void) {}
 void SeasonStartToggle(MenuEntry *entry) { (void)entry; }
 void SeasonInfo(void) {}
+const uint8_t *CareerSeasons_Codes(void)
+{
+    extern uint8_t _shortCountryNames[];
+    return _shortCountryNames;
+}
+int32_t CareerSeasons_MoonCareer(void) { return 0; }
 
 #endif

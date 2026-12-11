@@ -19,6 +19,10 @@
  *     at CHOOSE TEAM (CareerSeasons_StartOther).
  * The WORLD row shows the choice: "ORIGINAL: 96/97", "DLC: 2008/09", a world's name.
  *
+ * The career's NATIONALITY in the same list too (Redhair, 2026-12-11): fire on its field shows
+ * every nationality the world offers -- its code and its full name (src/nat_full_names.c), by
+ * code, OTHER last --, LEFT / RIGHT still step through them.
+ *
  * The menu is JSON only (bin/data_json/menus/openswos/worldMenu.json, docs/MENUS.md section 10).
  */
 #include "game_types.h"
@@ -45,7 +49,7 @@ extern void SetExitMenuFlag(void);
 
 #define WORLD_MENU_NAME "openswos/worldMenu"
 
-enum { kRows = 14, kMaxItems = 160 };  /* (14: the first list in one page) */
+enum { kRows = 14, kMaxItems = 256 };  /* (14: the first list in one page; 256: the nationalities) */
 enum {
     Wm_header,
     Wm_row0,                            /* row<i> = row0 + i */
@@ -53,8 +57,9 @@ enum {
     Wm_scrollUp,
     Wm_scrollDown,
 };
-enum { kHeading, kSeason, kWorld, kGroup };    /* an item: a group's name, a team database, a world,
-                                                 * a row opening a group's own list */
+enum { kHeading, kSeason, kWorld, kGroup, kNat };  /* an item: a group's name, a team database, a
+                                                    * world, a row opening a group's own list, a
+                                                    * nationality (index: its place in the career's) */
 
 typedef struct {
     int32_t kind;
@@ -67,6 +72,8 @@ static int32_t s_n, s_top, s_current;   /* s_current: the item chosen now (-1 no
 static int32_t s_group = -1;            /* the group whose own list is shown (-1: the first list) */
 static int32_t s_seasonMode;            /* SEASON START's list (no worlds; the career's choice) */
 static int32_t s_seasonPick;            /* SEASON START: what it showed, and what was chosen */
+static const uint8_t *s_nats;           /* NATIONALITY's list (NULL: not it), its length, the choice */
+static int32_t s_natCount, s_natPick;
 static char    s_rows[kRows][52], s_header[32];
 
 static MenuEntry *entry_at(int32_t ordinal) { return CalcMenuEntryAddress((uint16_t)ordinal); }
@@ -133,9 +140,52 @@ static int32_t list_of(int32_t group)
     return group == CAREER_SEASON_ORIGINAL ? CAREER_SEASON_ORIGINAL : CAREER_SEASON_SEASON;
 }
 
+/* NATIONALITY: "BOL  BOLIVIA" -- the name when the code is still its own (nat_full_names.c), MOON's
+ * planets theirs --, by code, OTHER last. The codes are those of the season SEASON START chose,
+ * played from CHOOSE TEAM on (career_seasons.c). */
+static void build_nats(void)
+{
+    extern const char *NatNames_Full(uint8_t nat, const uint8_t *codes);
+    extern const uint8_t *CareerSeasons_Codes(void);
+    extern int32_t CareerSeasons_MoonCareer(void);
+    const uint8_t *codes = CareerSeasons_Codes();
+    const int32_t moon = CareerSeasons_MoonCareer();
+    s_n = 0;
+    s_current = -1;
+    for (int32_t i = 0; i < s_natCount && s_n < kMaxItems; i++) {
+        const uint8_t nat = s_nats[i];
+        char text[48];
+        if (nat == 0xFF) {
+            snprintf(text, sizeof text, "OTHER");
+        } else {
+            const char *name = moon ? (nat == 8 ? "MOON" : nat == 18 ? "MERCURY" : nat == 31 ? "VENUS" : NULL)
+                                    : NatNames_Full(nat, codes);
+            snprintf(text, sizeof text, "%.3s%s%s", (const char *)codes + nat * 3, name ? "  " : "", name ? name : "");
+        }
+        add(kNat, i, text);
+    }
+    for (int32_t a = 1; a < s_n; a++)   /* (by code; OTHER last) */
+        for (int32_t b = a; b > 0; b--) {
+            Item *x = &s_items[b - 1], *y = &s_items[b];
+            const int32_t ox = s_nats[x->index] == 0xFF, oy = s_nats[y->index] == 0xFF;
+            if (ox < oy || (ox == oy && strcmp(x->text, y->text) <= 0))
+                break;
+            const Item t = *x;
+            *x = *y;
+            *y = t;
+        }
+    for (int32_t k = 0; k < s_n; k++)
+        if (s_items[k].index == s_natPick)
+            s_current = k;
+}
+
 static void build(void)
 {
     int32_t order[160], n = 0;
+    if (s_nats) {
+        build_nats();
+        return;
+    }
     s_n = 0;
     CareerSeasons_Rescan();             /* (a DLC installed since: in the list) */
     for (int32_t i = 0; i < CareerSeasons_Count() && n < 160; i++)
@@ -241,6 +291,9 @@ static void layout(void)
         /* (frame 0; the groups' names grey, the one chosen red, the DLC's row -- its own list behind
          * it -- 13, the rest dark: Redhair, 2026-12-10) */
         row->bgColor = (uint16_t)(it->kind == kHeading ? 7 : k == s_current ? 10 : it->kind == kGroup ? 13 : 3);
+        /* (a group's name greyed out for real: the cursor and the mouse pass over it, it does not
+         *  blink -- Redhair, 2026-12-11) */
+        row->isDisabled = (uint16_t)(it->kind == kHeading);
         if (it->kind != kHeading) {
             if (first < 0)
                 first = r;
@@ -277,6 +330,7 @@ static void enter(int32_t cursor)
 {
     build();
     snprintf(s_header, sizeof s_header, "%s", s_group >= 0 ? kGroupNames[s_group] :
+                                              s_nats ? "NATIONALITY" :
                                               s_seasonMode ? "SEASON START" : "CHOOSE A UNIVERSE");
     if (cursor < 0)
         cursor = s_current;
@@ -341,6 +395,11 @@ static void choose(int32_t r)
     if (it->kind == kGroup) {           /* (its own list) */
         s_group = it->index;
         enter(-1);
+        return;
+    }
+    if (s_nats) {                       /* (NATIONALITY: the career menu's) */
+        s_natPick = it->index;
+        SetExitMenuFlag();
         return;
     }
     if (s_seasonMode) {                 /* (SEASON START: the career's, taken at CHOOSE TEAM) */
@@ -462,6 +521,19 @@ int32_t WorldMenu_ChooseSeason(int32_t pick)
     show();
     s_seasonMode = 0;
     return s_seasonPick;
+}
+
+/* NATIONALITY: the career's nationalities (`table`, `count`: menus.c's career_nationalities), the
+ * one at `pick` marked; the place of the one chosen, or `pick` when none was. */
+int32_t WorldMenu_ChooseNationality(const uint8_t *table, int32_t count, int32_t pick)
+{
+    s_nats = table;
+    s_natCount = count;
+    s_natPick = pick;
+    s_seasonMode = 0;
+    show();
+    s_nats = NULL;
+    return s_natPick;
 }
 
 #endif /* SWOS_SDL_BUILD && SWOS_WORLDS */

@@ -1239,7 +1239,7 @@ static const Row k_videoRows[] = {
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
     { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },
-    { "SMOOTH MOTION",      motion_show,   motion_change, 0, motion_off, motion_why, "EVEN MOTION WHEN THE GAME'S RATE IS NOT THE SCREEN'S" },
+    { "SMOOTH MOTION",      motion_show,   motion_change, 0, motion_off, motion_why, "FLUID MOTION WHEN GAME'S FPS AND SCREEN'S HZ DIFFER" },
 };
 static const Page k_videoPage = { "VIDEO OPTIONS", k_videoRows, (int32_t)(sizeof k_videoRows / sizeof k_videoRows[0]),
                                   (1u << 4) | (1u << 8) };   /* the window, the picture, the drawing */

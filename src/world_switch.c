@@ -21,6 +21,7 @@
  */
 #include "game_types.h"
 #include "world.h"
+#include "national_teams.h"
 
 #ifdef SWOS_SDL_BUILD
 
@@ -63,6 +64,15 @@ void Pristine_Keep(void *p, uint32_t n)
     s_kept[s_nKept].n = n;
     s_kept[s_nKept].copy = c;
     s_nKept++;
+}
+
+/* The bytes `p` had before anything changed them (its kept copy), or `p` itself when not kept. */
+const void *Pristine_Of(const void *p)
+{
+    for (int32_t i = 0; i < s_nKept; i++)
+        if (s_kept[i].p == p)
+            return s_kept[i].copy;
+    return p;
 }
 
 static void restore_all(void)
@@ -134,6 +144,17 @@ void WorldSwitch_KeepStart(void)
     Pristine_Keep(_countriesTable, sizeof _countriesTable);
     Pristine_Keep(_competitionsTable, sizeof _competitionsTable);
     Pristine_Keep(_shortCountryNames, sizeof _shortCountryNames);
+    {   /* the national teams' records and their counts (a world's table, a mod's, or the compiled one
+         * fitted to a season's team database: src/nat_team_fit.c -- the next world starts from the
+         * compiled one again) */
+        extern uint8_t  _nationalTeams[], _nationalityOrdinalsArray[];
+        extern uint16_t _numNationalTeams, _nat_teams_rand_limit1, _natTeamsRandLimit2;
+        Pristine_Keep(_nationalTeams, NATIONAL_TEAMS_MAX * 6);
+        Pristine_Keep(_nationalityOrdinalsArray, NATIONALITIES_MAX);
+        Pristine_Keep(&_numNationalTeams, sizeof _numNationalTeams);
+        Pristine_Keep(&_nat_teams_rand_limit1, sizeof _nat_teams_rand_limit1);
+        Pristine_Keep(&_natTeamsRandLimit2, sizeof _natTeamsRandLimit2);
+    }
     Pristine_Keep((void *)_fixtureSchedulePtrTable, sizeof _fixtureSchedulePtrTable);
     for (uint32_t i = 0; i < sizeof regions / sizeof regions[0]; i++)
         Pristine_Keep(regions[i], sizeof *regions[i]);
@@ -378,6 +399,7 @@ void WorldSwitch_Test(void)
 #else
 
 void Pristine_Keep(void *p, uint32_t n) { (void)p; (void)n; }
+const void *Pristine_Of(const void *p) { return p; }
 void WorldSwitch_OnlineTest(void) {}
 
 #endif
