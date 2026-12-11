@@ -4537,6 +4537,66 @@ int Platform_Present(void)
     return r;
 }
 
+/* ---- The web's start-up, its sound (Platform_LoadingYield) ----
+ * From the window to the main menu the game loads for seconds on end without drawing a frame
+ * (the world, the competitions, the teams, the menus: 7.5 s on a desktop, more in a browser) while
+ * the title music plays. A desktop's audio thread keeps it going; a browser has one thread, which
+ * fills the sound only between frames, and plays it only when the game gives the page its turn --
+ * so the music stuttered and broke off all through the loading (2026-12-11). Every file the game
+ * opens comes through here (the web build links fopen to __wrap_fopen, fork.mk): at most every
+ * 50 ms the sound is filled and the browser gets its turn (emscripten_sleep(0)). Only while
+ * starting up, out of the mixer's own code, and not inside itself. */
+static double s_yield_last;
+static int s_yield_loading = 1, s_yield_inside;
+static double yield_now(void) { return SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency(); }
+
+enum { kLoadingQueueMs = 400 };          /* (the sound filled ahead while loading: AudioSDL_SetQueueMs) */
+
+void Platform_LoadingDone(void)
+{
+    extern void AudioSDL_SetQueueMs(int ms);
+    s_yield_loading = 0;
+    AudioSDL_SetQueueMs(0);             /* (back to the usual) */
+}
+
+void Platform_LoadingYield(void)
+{
+    extern int AudioSDL_Busy(void);
+    if (!s_yield_loading || s_yield_inside || !s_window)
+        return;
+    const double now = yield_now();
+    if (now - s_yield_last < 50.0 || AudioSDL_Busy())
+        return;
+    s_yield_inside = 1;
+#ifdef SWOS_WASM_BUILD
+    {
+        extern void AudioSDL_SetQueueMs(int ms);
+        AudioSDL_SetQueueMs(kLoadingQueueMs);
+        for (int i = 0; i < kLoadingQueueMs / 20 + 4; ++i) AudioSDL_Tick();   /* (each a 20 ms tick, up to the target) */
+    }
+    emscripten_sleep(0);
+#endif
+    s_yield_last = yield_now();
+    s_yield_inside = 0;
+}
+
+#ifdef SWOS_FOPEN_WRAP
+FILE *__real_fopen(const char *path, const char *mode);
+FILE *__wrap_fopen(const char *path, const char *mode)
+{
+    Platform_LoadingYield();
+    return __real_fopen(path, mode);
+}
+#ifdef __GLIBC__                        /* (glibc's headers make fopen fopen64: the native test) */
+FILE *__real_fopen64(const char *path, const char *mode);
+FILE *__wrap_fopen64(const char *path, const char *mode)
+{
+    Platform_LoadingYield();
+    return __real_fopen64(path, mode);
+}
+#endif
+#endif
+
 #ifdef SWOS_WASM_BUILD
 /* The web: the canvas draws at the size it is shown, in the screen's own pixels (its CSS size
  * times the device pixel ratio), so the game scales the picture itself as on a desktop -- SCALING
@@ -4563,6 +4623,7 @@ static int platform_present(void)
 #ifdef SWOS_WASM_BUILD
     web_fit_canvas();
 #endif
+    s_yield_last = yield_now();      /* (a frame: the browser has had its turn) */
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
      * firing a concurrent render while we're holding the mutex. */
