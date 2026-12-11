@@ -420,20 +420,23 @@ static void choose(int32_t r)
 
 static void scroll(int32_t by)
 {
-    const int32_t last = s_n - kRows, top = s_top + by * (kRows - 1);   /* (a page, one row kept) */
+    extern uint8_t _currentMenu[];
+    const MenuEntry *cur = ((Menu *)_currentMenu)->selectedEntry;
+    const int32_t r = cur ? (int32_t)cur->ordinal - Wm_row0 : -1;
+    const int32_t was = s_top, last = s_n - kRows, top = s_top + by * (kRows - 1);  /* (a page, one row kept) */
     s_top = top < 0 ? 0 : top > last ? (last > 0 ? last : 0) : top;
     layout();
-    {   /* the cursor on a row that is now a group's name: on the nearest one that can be chosen */
-        extern uint8_t _currentMenu[];
-        const MenuEntry *cur = ((Menu *)_currentMenu)->selectedEntry;
-        const int32_t r = cur ? (int32_t)cur->ordinal - Wm_row0 : -1;
-        if (r >= 0 && r < kRows && !choosable(r))
-            for (int32_t d = 1; d < kRows; d++) {
-                const int32_t a = by < 0 ? r + d : r - d, b = by < 0 ? r - d : r + d;
-                if (choosable(a)) { SetCurrentEntry((uint16_t)(Wm_row0 + a)); break; }
-                if (choosable(b)) { SetCurrentEntry((uint16_t)(Wm_row0 + b)); break; }
-            }
-    }
+    /* the cursor on a row (up or down at the list's edge, menu_system.c MenuSystem_ScrollAtEdge; on
+     * an arrow it stays there): on the next item that can be chosen, not a page further on */
+    if (s_top == was || r < 0 || r >= kRows)
+        return;
+    int32_t to = was + r + by - s_top;
+    while (to >= 0 && to < kRows && !choosable(to))
+        to += by;
+    if (!choosable(to))                 /* (none that way on this page: the item it was on) */
+        to = was + r - s_top;
+    if (choosable(to))
+        SetCurrentEntry((uint16_t)(Wm_row0 + to));
 }
 
 static void worldMenu_row0_OnSelect(void) { choose(0); }
