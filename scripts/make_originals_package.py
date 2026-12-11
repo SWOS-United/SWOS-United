@@ -342,6 +342,40 @@ def v09_nationalities(entries):
     return out
 
 
+# The demo numbers the nationalities its own way too, from 47 on (its SWOS2's list, read from the
+# ADF, below): its planets' clubs' Americans showed as HON, their Brazilians as BAR. Each of the
+# three demo files' players is given the number 96/97 gives the same code (demo_nationalities).
+kDemoCodes = ("ALBAUTBELBULCROCYPTCHDENENGESTFARFINFRAGERGREHUNISLISRITALATLITLUXMLTHOLNIRNORPOLPOR"
+              "ROMRUSSMRSCOSLOSWETURUKRWALYUGBLSSVKESPARMBOSAZBGEOSUIIRLCRCSALGUAHONBHMMEXPANUSABAH"
+              "NICBERJAMTRICANBARELSARGBOLBRACHLCOLECUPARSURURUVNZGUYPERALGSAFBOTBFSBURLESZAIZAMGHA"
+              "SENCIVTUNMLIMDGCMRCHDUGALIBMOZKENSUDSWAANGTOGZIMEGYTANNIGETHGABSIEJAPTAIINDBANBRUIRA"
+              "JORSRISYRKORIRNVIEMLYSAUYEMKUWLAONKROMAPAKPHICHISGPAUSNZLFIJSOLBENCONCOSCUSMAUMYAPAP"
+              "GATSOUSVGGUISRLMARMACSKLVKANARTADUZBMCC")
+kDemoFiles = ("ENGLAND", "ITALY", "SCOTLAND")
+
+
+def demo_nationalities(entries):
+    """{zip name: bytes}: MOON's three demo team files with 96/97's nationality numbers."""
+    codes = moon_codes()
+    game = [codes[i:i + 3] for i in range(0, len(codes), 3)]
+    demo = [kDemoCodes[i:i + 3] for i in range(0, len(kDemoCodes), 3)]
+    out = {}
+    for f in kDemoFiles:
+        name = "originals/orig-moon/data_json/teams/%s.json" % f
+        doc = json.loads(entries[name])
+        for t in doc["teams"]:
+            for pl in t["players"]:
+                n = pl["nationality"] & 255
+                code = demo[n] if n < len(demo) else None
+                if code is None or code not in game:
+                    sys.exit("make_originals_package: %s: nationality %d (%s) not in 96/97's list" %
+                             (f, n, code))
+                to = game.index(code)
+                pl["nationality"] = to - 256 if pl["nationality"] < 0 and to > 127 else to
+        out[name] = json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return out
+
+
 def moon_nationals(entries, mod_uuid):
     """{zip name: json bytes}: MOON's six national files, from V0.9's (entries) and its clubs."""
     import uuid
@@ -724,6 +758,8 @@ def main():
                 entries["originals/%s/%s" % (slug, info.filename)] = body
             if slug == "orig-v09":
                 entries.update(v09_nationalities(entries))
+            if slug == "orig-moon":
+                entries.update(demo_nationalities(entries))
             if slug == "orig-moon" and a.moon_demo:
                 for fname, body in sorted(moon_demo_files(a.moon_demo).items()):
                     entries["originals/orig-moon/moon/%s" % fname] = body
