@@ -594,6 +594,27 @@ void Career_RemoveTeamFromTmdTeamPool(uint16_t teamNo)
     }
 }
 
+/* A club's record without the career's changes to it (_careerForeignMarketPlayers): a player they
+ * put there is not among its sixteen. All or none: the changes' places are the squad's order then. */
+static int32_t lacksCareerChanges(const TeamFileEx *team)
+{
+    extern uint16_t _numForeignMarketPlayers2;
+    extern MarketPlayer _careerForeignMarketPlayers[];
+    for (uint16_t i = 0; i < _numForeignMarketPlayers2; i++) {
+        const MarketPlayer *m = &_careerForeignMarketPlayers[i];
+        const uint8_t *id = (const uint8_t *)&m->teamId;
+        int32_t k = 0;
+        if (id[0] != team->team.countryNumber || id[1] != team->team.teamOrdinal)
+            continue;
+        while (k < 16 && !Name_Same(m->player.playerName, team->players[k].playerName,
+                                    sizeof m->player.playerName))
+            k++;
+        if (k == 16)
+            return 1;
+    }
+    return 0;
+}
+
 /* ================================================================
  * Career_AppendTeamToTmdTeamPool  (SWOS2.s line 38134)
  *
@@ -628,8 +649,11 @@ void Career_AppendTeamToTmdTeamPool(TeamFileEx *team)
      *  added here is often its team file's as it is -- a World season end's standings grids, the
      *  European lists, the first season's league phases -- and without them a player the career
      *  club bought was back at his old club the next season, in two squads at once: Playa's
-     *  Camarda, AC Milan -> Taipei, World 2026-27, 2026-12-08) */
-    Career_PatchTeamWithForeignMarketPlayers(dest);
+     *  Camarda, AC Milan -> Taipei, World 2026-27, 2026-12-08. Only on a record without them: a
+     *  club the manager left has its whole squad in those changes, as it was that day, and they
+     *  put its old goals and form over the season's just played, every year -- 2026-12-11) */
+    if (lacksCareerChanges(dest))
+        Career_PatchTeamWithForeignMarketPlayers(dest);
     _careerFileBuffer++;
 }
 
