@@ -150,6 +150,24 @@ def moon_scramble(text):
     return "".join(out)
 
 
+def moon_codes():
+    """The game's nationality codes (src/swos_data_bulk_imports.c _shortCountryNames), in order."""
+    import re
+    src = open(os.path.join(REPO, "src", "swos_data_bulk_imports.c"), encoding="latin-1").read()
+    body = src[src.index("_shortCountryNames[NATIONALITY_CODES * 3] ="):]
+    body = body[:body.index(";")]
+    return "".join(re.findall(r'"([^"]*)"', body))
+
+
+def moon_teamdb(body):
+    """MOON's teamdb.json with the demo's nationality codes: each one scrambled (ENG LUN, SCO ZJV)."""
+    m = json.loads(body)
+    codes = moon_codes()
+    m["nationality_codes"] = {str(i): moon_scramble(codes[i * 3:i * 3 + 3])
+                              for i in range(len(codes) // 3)}
+    return (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def moon_translations(game_translations):
     """{lang: json bytes}: the planets, the demo's names, every other country scrambled."""
     files = {}
@@ -560,6 +578,8 @@ def main():
                     body = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
                 if slug == "orig-moon" and info.filename == kMoonUnited[0]:
                     body = moon_united(body)
+                if slug == "orig-moon" and info.filename == "data_json/teamdb.json":
+                    body = moon_teamdb(body)
                 entries["originals/%s/%s" % (slug, info.filename)] = body
             if slug == "orig-moon" and a.moon_demo:
                 for fname, body in sorted(moon_demo_files(a.moon_demo).items()):

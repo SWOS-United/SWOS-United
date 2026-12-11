@@ -43,6 +43,22 @@ int32_t Moon_Opens(uint8_t entry)
     return entry == MOON_COUNTRY_MOON || entry == MOON_COUNTRY_MERCURY || entry == MOON_COUNTRY_VENUS;
 }
 
+/* A planet's nationality code (its 3 letters, not terminated: teamdb.json's nationality_codes, the
+ * demo's LUN, ...): in MOON a club's country is shown so, as the demo shows its players' (Redhair,
+ * 2026-12-11). NULL for any other country, or outside MOON. */
+const uint8_t *Moon_CountryCode(uint8_t country)
+{
+    extern uint8_t _shortCountryNames[];
+    if (!Moon_Active())
+        return NULL;
+    switch (country) {
+    case MOON_COUNTRY_MOON:    return _shortCountryNames + 8 * 3;      /* (England's nationality) */
+    case MOON_COUNTRY_MERCURY: return _shortCountryNames + 18 * 3;     /* (Italy's) */
+    case MOON_COUNTRY_VENUS:   return _shortCountryNames + 31 * 3;     /* (Scotland's) */
+    default:                   return NULL;
+    }
+}
+
 /* The demo's blues for SWOS United's purples (the owner's idea, 2026-12-10): a colour with no green
  * and more blue than red, (r, 0, b), takes the hue of #001166 at its own blue -- (0, b / 6, b) --:
  * the backdrop's ball and lines, the menus' purple frames; everything else stays. 8-bit

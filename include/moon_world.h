@@ -15,6 +15,7 @@ enum {                                  /* (the planets: 96/97's countries they 
 };
 
 int32_t Moon_Active(void);              /* MOON is the world played */
+const uint8_t *Moon_CountryCode(uint8_t country);  /* a planet's nationality code (3 letters), or NULL */
 int32_t Moon_Opens(uint8_t entry);      /* a team list's country or continent opens (1), or not */
 const char *Moon_PitchFile(void);       /* the crater pitch's map while MOON is played, else NULL */
 const char *Moon_MenuMusic(void);       /* the demo's menu music while MOON is played, else NULL */
