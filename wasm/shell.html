@@ -239,6 +239,15 @@
         try { localStorage.setItem('SWOS.log', swosLogLines.join('\n') + '\n'); } catch (e) { }
       }, 1000);
     }
+    // F12 is the browser's (its developer tools), never the game's: registered before the game's
+    // own key handling, it stops the key there -- the game took it for a screenshot, which landed
+    // in the page's file system where nobody could get at it.
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'F12' || e.keyCode === 123) e.stopImmediatePropagation();
+    }, true);
+    window.addEventListener('keyup', function (e) {
+      if (e.key === 'F12' || e.keyCode === 123) e.stopImmediatePropagation();
+    }, true);
     var statusEl = document.getElementById('status');
     var Module = {
       canvas: document.getElementById('canvas'),

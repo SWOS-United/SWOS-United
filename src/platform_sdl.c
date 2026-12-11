@@ -3292,10 +3292,13 @@ static void pump_events_any_thread(void)
              * after them -- it is TEAM TRAINING's kick-off again, and its other drills are F1-F11.
              * No key with Ctrl: Ctrl is the keyboard's fire. Not PrintScreen: the system's own
              * screenshot tools take that key as well, and their picture caught this one's note.) */
+#ifndef SWOS_WASM_BUILD                 /* (the web: F12 is the browser's, wasm/shell.html; a picture
+                                         *  would land in the page's own file system, out of reach) */
             if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)) {
                 s_screenshot_key = 1;           /* (the player's: the window's picture, to screenshots/) */
                 continue;
             }
+#endif
             /* A key for a mod during a match (ModDef.matchKey: SWOS 2020's training drills,
              * F1-F12, ALT, 9, 0, - and =), before the game's and the window's own. */
             if (ev.key.repeat == 0 && !_gTextInputActive) {
@@ -3306,10 +3309,12 @@ static void pump_events_any_thread(void)
             }
             /* F12 alone: a screenshot wherever a mod's match has not taken the key (TEAM
              * TRAINING: Shift+F12 there). */
+#ifndef SWOS_WASM_BUILD
             if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12) {
                 s_screenshot_key = 1;
                 continue;
             }
+#endif
             /* +/- keys: cycle the windowed scale 1..4. Both the typing-
              * row keys and the keypad ones work. SDLK_EQUALS is the
              * same physical key as SDLK_PLUS on most layouts (US),
