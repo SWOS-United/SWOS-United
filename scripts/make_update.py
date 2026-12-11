@@ -21,8 +21,8 @@ portable, SWOS-portable.zip's tree: every program at its top and every library, 
 
 The list: format 1, platform, version, serial (a number that only grows: the date and time it
 was made, UTC, YYYYMMDDHHMM), notes ('|' between lines), base (where files/ is), and per file
-path, size, sha256, "exec" (a program or library) and "first" (the program and the libraries
-it starts with: replaced before the game starts again, the rest after).
+path, size, sha256, "gz" (its packed size), "exec" (a program or library) and "first" (the
+program and the libraries it starts with: replaced before the game starts again, the rest after).
 """
 import argparse
 import glob
@@ -155,6 +155,21 @@ def main():
     if not files:
         sys.exit("make_update: %s is empty" % stage)
 
+    if not a.list_only:
+        # Into OUT/files first, each also packed: the list says each one's packed size ("gz"),
+        # which the game needs to cut an order's download apart (src/united_update.c).
+        store = os.path.join(a.out, "files")
+        os.makedirs(store, exist_ok=True)
+        new = 0
+        for e in files:
+            to = os.path.join(store, e["sha256"])
+            if not os.path.isfile(to) or os.path.getsize(to) != e["size"]:
+                shutil.copyfile(os.path.join(stage, e["path"]), to)
+                new += 1
+            if not os.path.isfile(to + ".gz"):
+                pack(to, to + ".gz")
+            e["gz"] = os.path.getsize(to + ".gz")
+
     manifest = {"format": 1, "platform": a.platform, "version": version, "serial": serial, "notes": a.notes,
                 "base": base, "files": files}
     text = json.dumps(manifest, indent=1) + "\n"
@@ -166,14 +181,6 @@ def main():
     if a.list_only:
         return
 
-    store = os.path.join(a.out, "files")
-    os.makedirs(store, exist_ok=True)
-    new = 0
-    for e in files:
-        to = os.path.join(store, e["sha256"])
-        if not os.path.isfile(to) or os.path.getsize(to) != e["size"]:
-            shutil.copyfile(os.path.join(stage, e["path"]), to)
-            new += 1
     with open(os.path.join(a.out, a.platform + ".json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     print("-- update: %s/%s.json and %d files new in %s/files (first: %s)" %

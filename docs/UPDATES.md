@@ -49,9 +49,10 @@ once. Nothing a player sees changes until `windows.json` is replaced.
    place first, each checked against its SHA-256, and the lists last: from that moment the game
    offers the version. A list is only replaced by a newer one (a higher `serial`).
 
-(The server keeps every file once, packed; a game that asks for `files/<sha256>` gets it
-unpacked. `scripts/make_update.py dist/update --zip-only` makes the zip again from what is
-there.)
+(The server keeps every file once, packed. The game orders what it needs in a few downloads of
+about 16 MB of packed files each, unpacks and checks every file; what an order cannot get it
+fetches one by one, as older versions do -- they get `files/<sha256>` unpacked.
+`scripts/make_update.py dist/update --zip-only` makes the zip again from what is there.)
 
 To take a release back, upload the `windows.json` of the one before with a new, higher `serial`
 (`scripts/make_update.py STAGE --serial N`): the game only moves to a higher serial.
