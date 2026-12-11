@@ -715,23 +715,41 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
     (void)user;
     if (D.phase == 0) {                 /* which files differ: a few each frame */
         const uint32_t t0 = SDL_GetTicks();
+        static time_t listTime;         /* (when this copy's list was written: the install's, the last update's) */
+        if (D.at == 0) {
+            char path[1300];
+            struct stat st;
+            in_dir(path, sizeof path, LIST_NAME);
+            listTime = stat(path, &st) == 0 ? st.st_mtime : 0;
+        }
         while (D.at < s_next.count && SDL_GetTicks() - t0 < 12) {
+            const int32_t at = D.at;
             UFile *f = &s_next.files[D.at++];
+            const UFile *had = at < s_have.count && strcmp(s_have.files[at].path, f->path) == 0 ? &s_have.files[at]
+                                                                                           : list_find(&s_have, f->path);
             char path[1300], sha[65];
             struct stat st;
             in_dir(path, sizeof path, f->path);
             f->need = 1;
-            if (stat(path, &st) == 0 && (uint64_t)st.st_size == f->size && sha_of_file(path, sha) == 0 &&
-                strcmp(sha, f->sha) == 0)
-                f->need = 0;
+            if (stat(path, &st) == 0 && (uint64_t)st.st_size == f->size) {
+                /* Not read again when this copy's list has it with the same content, and it has not
+                 * been changed since that list was written (the installer keeps the build's times;
+                 * an update puts its files in place before its list): only what is new, changed or
+                 * touched since is read -- a minute less on Windows, where every file opened is
+                 * scanned. */
+                if (had && strcmp(had->sha, f->sha) == 0 && listTime && st.st_mtime <= listTime)
+                    f->need = 0;
+                else if (sha_of_file(path, sha) == 0 && strcmp(sha, f->sha) == 0)
+                    f->need = 0;
+            }
             if (f->need) {              /* (downloaded before, a run that stopped: not again) */
                 stage_path(path, sizeof path, f->sha);
                 if (sha_of_file(path, sha) == 0 && strcmp(sha, f->sha) == 0)
                     f->need = 2;
             }
         }
-        *percent = 0;
-        snprintf(line, cap, "CHECKING THE FILES");
+        *percent = s_next.count ? (int32_t)((int64_t)D.at * 100 / s_next.count) : 100;
+        snprintf(line, cap, "CHECKING THE FILES: %d OF %d", (int)D.at, (int)s_next.count);
         if (D.at < s_next.count)
             return 0;
         if (SDL_AtomicGet(&W.running))  /* (one cancelled before, still on its last file: wait for it) */
