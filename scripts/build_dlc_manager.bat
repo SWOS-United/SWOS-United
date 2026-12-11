@@ -71,4 +71,6 @@ if not exist %BUILD_DIR%\bin\Release\swos-dlc-manager.exe (
   echo build_dlc_manager: no %BUILD_DIR%\bin\Release\swos-dlc-manager.exe
   exit /b 1
 )
+call "%~dp0check_slint_imports.bat" "%CD%\%BUILD_DIR%\bin\Release\swos-dlc-manager.exe"
+if errorlevel 1 exit /b 1
 echo build_dlc_manager: built tools\dlc-manager\%BUILD_DIR%\bin\Release\swos-dlc-manager.exe

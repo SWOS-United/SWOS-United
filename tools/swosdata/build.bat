@@ -79,6 +79,13 @@ cmake -S . -B %BUILD_DIR% -A %CMAKE_ARCH% %ARGS%
 if errorlevel 1 exit /b 1
 cmake --build %BUILD_DIR% --config Release --parallel
 if errorlevel 1 exit /b 1
+rem The static build ships to players: refuse an .exe that would not start on Windows 10 before 1607.
+if /i "%BUILD_DIR%"=="build_win_static" (
+  for %%E in (%BUILD_DIR%\bin\Release\*.exe) do (
+    call "%~dp0..\..\scripts\check_slint_imports.bat" "%%~fE"
+    if errorlevel 1 exit /b 1
+  )
+)
 
 echo.
 echo Built:
