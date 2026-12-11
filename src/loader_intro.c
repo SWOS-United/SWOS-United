@@ -717,7 +717,7 @@ void ShowLoaderIntroSequence(void)
     s_rampDeferred = 1;                 /* (faded in while POWERED BY is up, not before it) */
     loaderIntroEnsureMenuMusicPlaying();
     if (_quitToDos == 0) {              /* (always, as before the swap: INTRO PICTURES is SWOS 2020's reels) */
-        enum { kPoweredFrames = 75 };               /* 1.5 s at the game's 50 Hz, at least */
+        enum { kPoweredFrames = 100 };              /* 2 s at the game's 50 Hz, at least */
         s_poweredShown = 1;
         loaderIntroLoadFrameToFrontbufferAlt((const uint8_t *)GRAFS "powered.raw");
         FadeIn();
@@ -841,7 +841,7 @@ void LoaderIntro_EndPowered(void)
 
 void LoaderIntro_ShowPowered(void)
 {
-    enum { kPoweredFrames = 75 };       /* 1.5 s at the game's 50 Hz */
+    enum { kPoweredFrames = 100 };      /* 2 s at the game's 50 Hz */
 #ifdef SWOS_SDL_BUILD
     return;                             /* (SDL: up since the start, ShowLoaderIntroSequence) */
 #endif
