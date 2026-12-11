@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # draw_extra_flags.py -- the flags mod's own flags (bin/mods/flags/flags/): those GoSquared's set lacks.
-#   python3 scripts/draw_extra_flags.py bin/mods/flags/flags   (writes 4 BMPs and a preview beside the folder)
+#   python3 scripts/draw_extra_flags.py bin/mods/flags/flags   (writes 5 BMPs and a preview beside the folder)
 # The flags GoSquared's set lacks, drawn here at the set's size: a 24x24 icon, white,
 # with the flag in its 22x16 middle (x 1..22, y 4..19).
 from PIL import Image
@@ -41,11 +41,13 @@ for y in range(H):
         d=(x-10.5)**2+(y-7.5)**2
         if 3.2**2<=d<=4.6**2: cis[y][x]=GOLD
 for x,y in [(10,7),(11,7),(10,8),(11,8)]: put(cis,x,y,GOLD)
+# Yugoslavia (1992-2003, 96/97's): blue, white, red, no emblem -- the set's file wears Croatia's shield
+yu=[[(0,43,138)]*W for _ in range(5)]+[[(255,255,255)]*W for _ in range(6)]+[[(221,0,0)]*W for _ in range(5)]
 import sys
 out=sys.argv[1]
-for name,f in [('Soviet-Union',su),('East-Germany',dd),('Zaire',zr),('CIS',cis)]:
+for name,f in [('Soviet-Union',su),('East-Germany',dd),('Zaire',zr),('CIS',cis),('Yugoslavia',yu)]:
     icon(f).save(f'{out}/{name}.bmp')
-big=Image.new('RGB',(4*22*8+30,16*8),(40,120,40))
-for i,(name,f) in enumerate([('Soviet-Union',su),('East-Germany',dd),('Zaire',zr),('CIS',cis)]):
+big=Image.new('RGB',(5*22*8+40,16*8),(40,120,40))
+for i,(name,f) in enumerate([('Soviet-Union',su),('East-Germany',dd),('Zaire',zr),('CIS',cis),('Yugoslavia',yu)]):
     big.paste(icon(f).crop((1,4,23,20)).resize((176,128),Image.NEAREST),(i*186,0))
 big.save(out+'/../../extra_flags_preview.png') if '--preview' in sys.argv else None
