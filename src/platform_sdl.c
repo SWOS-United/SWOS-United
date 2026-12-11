@@ -4517,8 +4517,32 @@ int Platform_Present(void)
     return r;
 }
 
+#ifdef SWOS_WASM_BUILD
+/* The web: the canvas draws at the size it is shown, in the screen's own pixels (its CSS size
+ * times the device pixel ratio), so the game scales the picture itself as on a desktop -- SCALING
+ * SMOOTH a whole multiple and then evenly resampled, SHARP whole multiples with a border. Until
+ * 2026-12-11 it drew 336x272 and the browser stretched that nearest-neighbour by 3.97 or so: rows
+ * of pixels three and four screen pixels high, whatever SCALING said. Every frame, as SDL puts the
+ * canvas back to the window's size when that changes (a new picture shape). */
+static void web_fit_canvas(void)
+{
+    double cw = 0.0, ch = 0.0;
+    int w = 0, h = 0;
+    if (emscripten_get_element_css_size("#canvas", &cw, &ch) != EMSCRIPTEN_RESULT_SUCCESS || cw < 1.0 || ch < 1.0)
+        return;
+    const double r = emscripten_get_device_pixel_ratio();
+    const int want_w = (int)(cw * (r > 0.0 ? r : 1.0) + 0.5), want_h = (int)(ch * (r > 0.0 ? r : 1.0) + 0.5);
+    if (emscripten_get_canvas_element_size("#canvas", &w, &h) == EMSCRIPTEN_RESULT_SUCCESS &&
+        (w != want_w || h != want_h))
+        emscripten_set_canvas_element_size("#canvas", want_w, want_h);
+}
+#endif
+
 static int platform_present(void)
 {
+#ifdef SWOS_WASM_BUILD
+    web_fit_canvas();
+#endif
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
      * firing a concurrent render while we're holding the mutex. */
