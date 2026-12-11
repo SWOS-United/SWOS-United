@@ -1229,7 +1229,8 @@ static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' secti
 static void filter_change(int32_t dir);
 /* The browser: the page is the window -- its size, its place and its fullscreen are the page's
  * (wasm/shell.html), and the game draws at whatever size that is (platform_sdl.c web_fit_canvas).
- * The four window rows had nothing to do there and said AUTO (1X) (2026-12-11): greyed, BROWSER. */
+ * The four window rows had nothing to do there and said AUTO (1X) (2026-12-11): greyed, BROWSER.
+ * WIDE FILL is always MORE PITCH there (main.c): greyed too, showing it. */
 #ifdef SWOS_WASM_BUILD
 static int web_off(void) { return 1; }
 #define WEB_SHOW(show) static void show##_web(char *o, int32_t c) { (void)show; snprintf(o, (size_t)c, "BROWSER"); }
@@ -1240,6 +1241,7 @@ static int web_off(void) { return 1; }
 #define WEB_WIDE 1
 #endif
 static const char *web_why(void) { return "THE BROWSER DECIDES THE WINDOW HERE"; }
+static const char *web_fill_why(void) { return "IN THE BROWSER ALWAYS MORE PITCH"; }
 WEB_SHOW(monitor_show)
 WEB_SHOW(winmode_show)
 WEB_SHOW(scale_show)
@@ -1251,7 +1253,7 @@ static const Row k_videoRows[] = {
     { "WINDOW SCALE",       scale_show_web,   scale_change, 0, web_off, web_why, "THE WINDOW'S SIZE. FIRE: AUTO OR YOUR OWN", .wide = WEB_WIDE, .edge = scale_edge, .field = scale_field },
     { "AUTO CENTERING",     centre_show_web,  centre_change, 0, web_off, web_why, "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
-    { "WIDE FILL",          fill_show,     fill_change, .help = "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH" },    /* ([video] widescreen=true / stretch) */
+    { "WIDE FILL",          fill_show,     fill_change, 0, web_off, web_fill_why, "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH" },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
     { "PIXEL FILTER",       filter_show,   filter_change, 0, filter_off, filter_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },

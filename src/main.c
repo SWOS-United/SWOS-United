@@ -1016,6 +1016,13 @@ int main(int argc, char **argv)
         if (probe) fclose(probe);
     }
     Settings_Load(&opts, ini_path);
+#ifdef SWOS_WASM_BUILD
+    /* The browser: a wider page always shows more pitch, never the picture stretched (WIDE FILL
+     * greyed there, settings_menus.c) -- STRETCH came out pulled wide on a page of its own shape
+     * (2026-12-11). */
+    if (opts.widescreen == 2)
+        opts.widescreen = 1;
+#endif
 
     /* Expose the live options + ini path to the arcade service menu so its
      * settings (game rules) can be written straight back to SWOS.ini. */
