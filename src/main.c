@@ -993,6 +993,9 @@ int main(int argc, char **argv)
      * GPU — and vsync off (we pace via emscripten_sleep, not SDL vsync). */
     opts.win_scale = 1;
     opts.vsync     = 0;
+    /* SCALING SMOOTH in the browser: a page is any size, rarely a whole multiple of the picture
+     * (platform_sdl.c web_fit_canvas). */
+    opts.scaling_smooth = 1;
 #endif
 
     /* 2) SWOS.ini (in the per-user game folder — swos_ini_path()) overrides
