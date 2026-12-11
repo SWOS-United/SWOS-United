@@ -62,7 +62,7 @@ kOriginals = [
      "1996/97 XBLA",  "1996_97 - SWOS XBLA",      "1111111",
      "Xbox Live Arcade, 2008: 96/97's teams under made-up names"),
     ("moon",    "orig-moon",    "6f1c2a50-94d1-4c3e-9a01-5305a000600e", "MOON",      "2001-00",
-     "2001 AD MOON",  "1996_97 - SWOS MOON",      "1111111",
+     "2001 AD MOON",  "1994_95 - SWOS MOON",      "1111100",
      "Sensible World of Moon Soccer, the demo on Amiga Action's cover disk, issue 65, 1994: "
      "England, Italy and Scotland, their names as the demo had them"),
 ]
@@ -189,27 +189,33 @@ def moon_translations(game_translations):
     return files
 
 
+# MOON's data is 1994/95's (its clubs: V0.9's names scrambled, in V0.9's order, eleven of Italy's
+# squads V0.9's to the player; a state from before V0.9's release, the rest re-rated): every file
+# the demo did not have is made from V0.9's (kMoonBase), as are the season's rules (kOriginals:
+# 1994_95, V0.9's fixes).
+kMoonBase = "originals/orig-v09/"
+
 # MOON's national teams: the demo had none, and a world without its own national files plays
 # 96/97's (src/save_format_json.c world_national_count) -- real squads among the moon's scrambled
-# clubs. MOON's are 96/97's, each planet's (England MOON, Italy MERCURY, Scotland VENUS) picked
-# from its own clubs: for each place of 96/97's squad, its position, the best of the planet's
+# clubs. MOON's are V0.9's, each planet's (England MOON, Italy MERCURY, Scotland VENUS) picked
+# from its own clubs: for each place of V0.9's squad, its position, the best of the planet's
 # players of that nationality not picked yet (by price, then skills; any position when none is
 # left); every other country's names scrambled as the demo scrambled its countries
-# (moon_scramble), the coaches too. Kits, tactics and the squads' shape are 96/97's.
+# (moon_scramble), the coaches too. Kits, tactics and the squads' shape are V0.9's.
 kMoonNationals = {"ENGLAND": ("MOON", "ENGLAND.json"), "ITALY": ("MERCURY", "ITALY.json"),
                   "SCOTLAND": ("VENUS", "SCOTLAND.json")}
 kNationalFiles = ("EUROPE", "AFRICA", "SOUTH_AMERICA", "NORTH_AMERICA", "ASIA", "OCEANIA")
 
 
 def moon_nationals(entries, mod_uuid):
-    """{zip name: json bytes}: MOON's six national files, from 96/97's (entries) and its clubs."""
+    """{zip name: json bytes}: MOON's six national files, from V0.9's (entries) and its clubs."""
     import uuid
     sys.path.insert(0, os.path.join(REPO, "scripts"))
     from assign_team_uuids import checksum, SKILLS
     ns = uuid.UUID(mod_uuid)
     out = {}
     for cont in kNationalFiles:
-        src = "originals/orig-9697/data_json/teams/%s.json" % cont
+        src = kMoonBase + "data_json/teams/%s.json" % cont
         if src not in entries:
             sys.exit("make_originals_package: no %s for MOON's national teams" % src)
         doc = json.loads(entries[src])
@@ -254,22 +260,22 @@ def moon_nationals(entries, mod_uuid):
     return out
 
 
-# MOON's universe: the demo had three countries, and every other plays 96/97's clubs -- real names
-# among the moon's (the MILKY WAY CUP's opponents, the universe market). MOON's own copies of
-# 96/97's other club files, the European cups' draw lists (data/*.TMD) and the pool
+# MOON's universe: the demo had three countries, and every other would play 96/97's clubs -- real
+# names among the moon's (the MILKY WAY CUP's opponents, the universe market). MOON's own copies of
+# V0.9's other club files, the European cups' draw lists (data/*.TMD) and the pool
 # (data/POOLPLYR.DAT), every club's, coach's and player's name scrambled as the demo scrambled its
 # countries (moon_scramble); a planet's club in a cup list is MOON's own of the same place (its
 # name, coach and squad), a pool player of one its club's name. Only names change: the checksums,
-# and so the ids, stay 96/97's.
+# and so the ids, stay V0.9's.
 kMoonClubSkip = ("CUSTOM", "EUROCUP", "EUROCWC", "UEFACUP", "POOLPLYR") + tuple(kNationalFiles)
 
 
 def moon_universe(entries):
-    """{zip name: bytes}: MOON's scrambled copies of 96/97's other clubs, cup lists and pool."""
+    """{zip name: bytes}: MOON's scrambled copies of V0.9's other clubs, cup lists and pool."""
     import tempfile
     sys.path.insert(0, os.path.join(REPO, "scripts"))
     import swos_team_file as tf
-    base, moon = "originals/orig-9697/", "originals/orig-moon/"
+    base, moon = kMoonBase, "originals/orig-moon/"
     planets = {}                                # (country, ordinal): MOON's club
     by_number = {}                              # global team number: MOON's club's name
     for clubs in [v[1] for v in kMoonNationals.values()]:
