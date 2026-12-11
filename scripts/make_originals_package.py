@@ -212,6 +212,136 @@ kMoonNationals = {"ENGLAND": ("MOON", "ENGLAND.json"), "ITALY": ("MERCURY", "ITA
 kNationalFiles = ("EUROPE", "AFRICA", "SOUTH_AMERICA", "NORTH_AMERICA", "ASIA", "OCEANIA")
 
 
+# V0.9 numbers the nationalities its own way from the Americas on (every release after it as 96/97,
+# whose list the game shows): its Brazilians showed as BOL. Each of V0.9's players is given 96/97's
+# number (v09_nationalities) -- in its team files, its cups' .TMD and its pool, so MOON's copies of
+# them too. Found by the national squads (a squad's usual number, V0.9's and 96/97's), the rest by
+# who the players are; the numbers not listed are the same in both.
+kV09Nationalities = {
+     67:  68,   # ARG: ARGENTINA's squad
+     68:  69,   # BOL: BOLIVIA's squad
+     69:  70,   # BRA: BRAZIL's squad
+     70:  71,   # CHL: CHILE's squad
+     71:  72,   # COL: COLOMBIA's squad
+     72:  73,   # ECU: ECUADOR's squad
+     73:  74,   # PAR: PARAGUAY's squad
+     74:  75,   # SUR: SURINAM's squad
+     75:  76,   # URU: PAZ, BARBAT (Uruguayans)
+     76:  77,   # VNZ: the Venezuelan clubs
+     77:  78,   # GUY: GUYANA's squad
+     78:  79,   # PER: PERU's squad
+     79:  80,   # ALG: ALGERIA's squad
+     80:  81,   # SAF: SOUTH AFRICA's squad
+     81:  82,   # BOT: BOTSWANA's squad
+     82:  83,   # BFS: BURKINA FASO's squad
+     83:  84,   # BUR: BURUNDI's squad
+     84:  85,   # LES: LESOTHO's squad
+     85:  86,   # ZAI: BULAYIMA, KAMBALE (Zaire)
+     86:  87,   # ZAM: ZAMBIA's squad
+     87:  88,   # GHA: GHANA's squad
+     88:  89,   # SEN: SENEGAL's squad
+     89:  90,   # CIV: IVORY COAST's squad
+     90:  91,   # TUN: TUNISIA's squad
+     91:  92,   # MLI: MALI's squad
+     93:  94,   # CMR: CAMEROON's squad
+     94:  95,   # CHD: N'DORAM (Chad)
+     95:  96,   # UGA: UGANDA's squad
+     96:  97,   # LIB: LIBERIA's squad
+     97:  98,   # MOZ: MOZAMBIQUE's squad
+     98:  99,   # KEN: KENYA's squad
+     99: 100,   # SUD: SUDAN's squad
+    100: 101,   # SWA: SWAZILAND's squad
+    101: 102,   # ANG: ANGOLA's squad
+    102: 103,   # TOG: TOGO's squad
+    103: 104,   # ZIM: ZIMBABWE's squad
+    104: 105,   # EGY: EGYPT's squad
+    105: 106,   # TAN: TANZANIA's squad
+    106: 107,   # NIG: NIGERIA's squad
+    107: 108,   # ETH: ETHIOPIA's squad
+    108: 109,   # GAB: GABON's squad
+    109: 110,   # SIE: SIERRA LEONE's squad
+    110: 111,   # BEN: BENIN's squad
+    111: 112,   # CON: CONGO's squad
+    112: 113,   # GUI: GUINEA's squad
+    113: 110,   # SIE: WURIE, KANU (Sierra Leone)
+    114: 115,   # MAR: MOROCCO's squad
+    115: 116,   # GAM: CORR (Gambia)
+    116: 118,   # JAP: JAPAN's squad
+    117: 119,   # TAI: TAIWAN's squad
+    118: 120,   # IND: INDONESIA's squad
+    119: 121,   # BAN: BANGLADESH's squad
+    120: 122,   # BRU: BRUNEI's squad
+    121: 123,   # IRA: IRAQ's squad
+    122: 124,   # JOR: JORDAN's squad
+    123: 125,   # SRI: SRI LANKA's squad
+    124: 126,   # SYR: SYRIA's squad
+    125: 127,   # KOR: SOUTH KOREA's squad
+    126: 128,   # IRN: JANFARA (Iran)
+    127: 129,   # VIE: VIETNAM's squad
+    128: 130,   # MLY: MALAYSIA's squad
+    129: 131,   # SAU: SAUDI ARABIA's squad
+    130: 132,   # YEM: YEMEN's squad
+    131: 133,   # KUW: KUWAIT's squad
+    132: 134,   # LAO: LAOS's squad
+    133: 135,   # NKR: NORTH KOREA's squad
+    134: 136,   # OMA: OMAN's squad
+    135: 137,   # PAK: PAKISTAN's squad
+    136: 138,   # PHI: PHILIPPINES's squad
+    137: 139,   # CHI: CHINA's squad
+    138: 140,   # SGP: SINGAPORE's squad
+    139: 141,   # MAU: MAURITIUS's squad
+    140: 142,   # MYA: MYANMAR's squad
+    141: 143,   # PAP: PAPUA NEW GUINEA's squad
+    142: 144,   # TAD: SHIRINBEKOV, MANDREKO (Tajiks)
+    143: 145,   # UZB: SHKVYRIN (Uzbek)
+    144: 148,   # AUS: AUSTRALIA's squad
+    145: 149,   # NZL: NEW ZEALAND's squad
+    146: 150,   # FIJ: FIJI's squad
+    147: 151,   # SOL: SOLOMON ISLANDS's squad
+    148: 113,   # GUI: SIDIBE, in GUINEA's squad
+    149: 117,   # MLW: MALAWI's squad
+    150:  81,   # SAF: SITHOLE, at a South African club
+    151: 118,   # JAP: MIURA (Japan)
+    152:  51,   # CRC: COSTA RICA's squad
+    153: 146,   # QAT: QATAR's squad
+    155:  67,   # SVC: ST. VINCENT's squad
+    156:  77,   # VNZ: VENEZUELA's squad
+    157: 147,   # UAE: UNITED ARAB EMIS's squad
+    158:  39,   # SVK: MOLNAR, in SLOVAKIA's squad
+}
+
+
+def v09_nationalities(entries):
+    """{zip name: bytes}: V0.9's files with its players' nationalities as 96/97 numbers them."""
+    def nat(v):                                 # (the JSON's int8, as the game's byte)
+        to = kV09Nationalities.get(v & 255, v & 255)
+        return to - 256 if v < 0 and to > 127 else to
+    out = {}
+    base = "originals/orig-v09/"
+    for name, body in entries.items():
+        if not name.startswith(base):
+            continue
+        rel = name[len(base):]
+        if rel.startswith("data_json/teams/") and rel.endswith(".json"):
+            doc = json.loads(body)
+            for t in doc.get("teams", []):
+                for pl in t.get("players", []):
+                    pl["nationality"] = nat(pl["nationality"])
+            for pl in doc.get("players", []):
+                pl["nationality"] = nat(pl["nationality"])
+            out[name] = json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        elif rel.startswith("data/") and (rel.endswith(".TMD") or rel == "data/POOLPLYR.DAT"):
+            b = bytearray(body)
+            if rel.endswith(".TMD"):            # (teams of 684 bytes: 76 of the team, 16 players of 38)
+                spots = [t * 684 + 76 + k * 38 for t in range(len(b) // 684) for k in range(16)]
+            else:                               # (58 bytes a player: his team's 20, then his own 38)
+                spots = [r * 58 + 20 for r in range(len(b) // 58)]
+            for at in spots:
+                b[at] = kV09Nationalities.get(b[at], b[at])
+            out[name] = bytes(b)
+    return out
+
+
 def moon_nationals(entries, mod_uuid):
     """{zip name: json bytes}: MOON's six national files, from V0.9's (entries) and its clubs."""
     import uuid
@@ -592,6 +722,8 @@ def main():
                 if slug == "orig-moon" and info.filename == "data_json/teamdb.json":
                     body = moon_teamdb(body)
                 entries["originals/%s/%s" % (slug, info.filename)] = body
+            if slug == "orig-v09":
+                entries.update(v09_nationalities(entries))
             if slug == "orig-moon" and a.moon_demo:
                 for fname, body in sorted(moon_demo_files(a.moon_demo).items()):
                     entries["originals/orig-moon/moon/%s" % fname] = body
