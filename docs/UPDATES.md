@@ -32,7 +32,7 @@ Two kinds of copy, each with its own list -- the platform its `update.json` name
 https://www.sensiblesoccer.de/swos2020/dlc/swosutd/update/
     windows.json        the newest installed version's list of files
     portable.json       the newest portable version's
-    files/<sha256>      every file of both, once, under its content's SHA-256
+    files/<sha256>.gz   every file of both, once, packed, under its content's SHA-256
 ```
 
 A file's name is its content, so `files/` only ever grows, and a file two versions share is there
@@ -43,10 +43,15 @@ once. Nothing a player sees changes until `windows.json` is replaced.
 1. Build the game and the installer as always (`scripts/build_dist.sh`). What is new, for the
    game's question: `UPDATE_NOTES="A line|another" scripts/build_dist.sh`.
 2. `dist/update/` now holds `windows.json` (the installer's), `portable.json` (the portable
-   zip's) and `files/` (both lists' files, shared).
-3. Upload `dist/update/files/` — only the files the server does not have yet (skip existing).
-4. Upload `dist/update/windows.json` and `portable.json` last. From that moment the game offers
-   the version.
+   zip's), `files/` (both lists' files, shared, each also packed as `<sha256>.gz`) and
+   **`update.zip`**: both lists and the packed files, the one upload.
+3. Upload `update.zip` to the server and run the server's install step. It puts the files in
+   place first, each checked against its SHA-256, and the lists last: from that moment the game
+   offers the version. A list is only replaced by a newer one (a higher `serial`).
+
+(The server keeps every file once, packed; a game that asks for `files/<sha256>` gets it
+unpacked. `scripts/make_update.py dist/update --zip-only` makes the zip again from what is
+there.)
 
 To take a release back, upload the `windows.json` of the one before with a new, higher `serial`
 (`scripts/make_update.py STAGE --serial N`): the game only moves to a higher serial.
