@@ -1201,6 +1201,11 @@ int Platform_Init(const PlatformInitOptions *opts)
 
 #ifndef SWOS_WASM_BUILD
     s_display_index = SDL_GetWindowDisplayIndex(s_window);  /* (the one it opened on: check_display) */
+    /* AUTO started in fullscreen: the most whole times the picture fits this monitor, as a window
+     * would have it -- the fit below is the window's only, and VIDEO OPTIONS said AUTO (8X), the
+     * highest there is, on a 1920x1080 screen that takes 3x (2026-12-11). */
+    if (fs_mode != PLATFORM_FULLSCREEN_NONE && s_win_scale_auto)
+        s_win_scale_current = Platform_WindowScaleMax();
     /* Post-creation window fit (windowed only). The pre-creation scale clamp
      * uses SDL_GetDisplayUsableBounds, which can under-shrink (DPI virtualization
      * on Windows, work-area quirks) and CANNOT account for the title bar — that's
