@@ -879,6 +879,10 @@ void DiskMenuRet(void)
 __attribute__((used, externally_visible))
 void ShowInsertDisk2Dialog(uint8_t *header)
 {
+#ifdef SWOS_SDL_BUILD
+    (void)header;                       /* (no disks: the Amiga's alone -- Playa, 2026-12-10) */
+    return;
+#endif
     for (;;) {
         if (AssetSvcLoaderOp2() == 0)
             return; /* disk ready */
@@ -904,6 +908,11 @@ int16_t Asset_PromptInsertSaveDiskDf0(uint8_t *title)
 {
     int16_t result;
 
+#ifdef SWOS_SDL_BUILD
+    /* (no disks: INSERT GAME SAVE DISK IN DF0 is the Amiga's alone -- Playa, 2026-12-10) */
+    (void)title;
+    return CAssetSys_Dispatch(ASSET_OP_OPEN_ANY_SOURCE, 0, (void *)0, (void *)0);
+#endif
     for (;;) {
         result = DoContinueAbortMenu(title, _aInsertGameSave,
                                       _aOk, (uint8_t *)_aAbort, 0);
@@ -1022,6 +1031,17 @@ void ExitDisk(void)
     SetExitMenuFlag();
 }
 
+/* The file list, with the fire that opened it not the list's, nor the one that chose a file the
+ * screen's after it: held a moment (or through the writing of a career), it pressed there again --
+ * a new save's name typed, SAVE was pressed once more (Playa, 2026-12-10). */
+static void showFileList(void)
+{
+    extern uint16_t _fireResetFlag;
+    _fireResetFlag = 1;
+    ShowMenu(_selectFilesMenu);
+    _fireResetFlag = 1;
+}
+
 /* ================================================================
  * SelectFileToSaveDialog  (SWOS2.s line 89141)
  *
@@ -1107,7 +1127,7 @@ int16_t SelectFileToSaveDialog(uint32_t filterExt, uint8_t *defaultFilename,
     }
 
     _savingFile = 1;
-    ShowMenu(_selectFilesMenu);
+    showFileList();
 
     if (_selectedFilename[0] != 0)
         return 0; /* file selected */
@@ -1215,7 +1235,7 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
     }
 
     _savingFile = 0;
-    ShowMenu(_selectFilesMenu);
+    showFileList();
 
     if (_selectedFilename[0] != 0)
         return 0; /* file selected */
