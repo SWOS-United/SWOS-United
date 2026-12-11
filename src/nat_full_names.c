@@ -231,11 +231,11 @@ static const struct { uint8_t nat; char code96[4], fifa[4]; const char *name96, 
     { 222, "COK", "COK", "COOK ISLANDS", "COOK ISLANDS" },
 };
 
-/* `nat`'s full name, as its code now says (_shortCountryNames); NULL when it says another. */
-const char *NatNames_Full(uint8_t nat)
+/* `nat`'s full name, as its code in `codes` (_shortCountryNames, or the career's season's:
+ * career_seasons.c) says; NULL when it says another. */
+const char *NatNames_Full(uint8_t nat, const uint8_t *codes)
 {
-    extern uint8_t _shortCountryNames[];
-    const char *now = (const char *)_shortCountryNames + nat * 3;
+    const char *now = (const char *)codes + nat * 3;
     for (uint32_t i = 0; i < sizeof kNames / sizeof kNames[0]; i++) {
         if (kNames[i].nat != nat)
             continue;

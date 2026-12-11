@@ -140,13 +140,16 @@ static int32_t list_of(int32_t group)
     return group == CAREER_SEASON_ORIGINAL ? CAREER_SEASON_ORIGINAL : CAREER_SEASON_SEASON;
 }
 
-/* NATIONALITY: "BOL  BOLIVIA" -- the name when the code is still its own (nat_full_names.c), a MOON
- * planet's from the countries' table --, by code, OTHER last. */
+/* NATIONALITY: "BOL  BOLIVIA" -- the name when the code is still its own (nat_full_names.c), MOON's
+ * planets theirs --, by code, OTHER last. The codes are those of the season SEASON START chose,
+ * played from CHOOSE TEAM on (career_seasons.c). */
 static void build_nats(void)
 {
-    extern uint8_t _shortCountryNames[];
-    extern const char *NatNames_Full(uint8_t nat);
-    extern void *_countriesTable[];
+    extern const char *NatNames_Full(uint8_t nat, const uint8_t *codes);
+    extern const uint8_t *CareerSeasons_Codes(void);
+    extern int32_t CareerSeasons_MoonCareer(void);
+    const uint8_t *codes = CareerSeasons_Codes();
+    const int32_t moon = CareerSeasons_MoonCareer();
     s_n = 0;
     s_current = -1;
     for (int32_t i = 0; i < s_natCount && s_n < kMaxItems; i++) {
@@ -155,15 +158,9 @@ static void build_nats(void)
         if (nat == 0xFF) {
             snprintf(text, sizeof text, "OTHER");
         } else {
-            const char *name = NatNames_Full(nat);
-            const uint8_t *code = _shortCountryNames + nat * 3;
-            if (!name) {                /* (MOON: a planet's, its country's name: moon_world.c) */
-                extern const uint8_t *Moon_CountryCode(uint8_t country);
-                for (int32_t c = 0; c < 262 && !name; c++)
-                    if (Moon_CountryCode((uint8_t)c) == code && _countriesTable[c])
-                        name = (const char *)_countriesTable[c] + 1;
-            }
-            snprintf(text, sizeof text, "%.3s%s%s", (const char *)code, name ? "  " : "", name ? name : "");
+            const char *name = moon ? (nat == 8 ? "MOON" : nat == 18 ? "MERCURY" : nat == 31 ? "VENUS" : NULL)
+                                    : NatNames_Full(nat, codes);
+            snprintf(text, sizeof text, "%.3s%s%s", (const char *)codes + nat * 3, name ? "  " : "", name ? name : "");
         }
         add(kNat, i, text);
     }

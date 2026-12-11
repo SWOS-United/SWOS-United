@@ -65,6 +65,15 @@ void Pristine_Keep(void *p, uint32_t n)
     s_nKept++;
 }
 
+/* The bytes `p` had before anything changed them (its kept copy), or `p` itself when not kept. */
+const void *Pristine_Of(const void *p)
+{
+    for (int32_t i = 0; i < s_nKept; i++)
+        if (s_kept[i].p == p)
+            return s_kept[i].copy;
+    return p;
+}
+
 static void restore_all(void)
 {
     for (int32_t i = s_nKept - 1; i >= 0; i--)
@@ -378,6 +387,7 @@ void WorldSwitch_Test(void)
 #else
 
 void Pristine_Keep(void *p, uint32_t n) { (void)p; (void)n; }
+const void *Pristine_Of(const void *p) { return p; }
 void WorldSwitch_OnlineTest(void) {}
 
 #endif
