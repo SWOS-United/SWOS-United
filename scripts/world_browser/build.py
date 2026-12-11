@@ -78,7 +78,10 @@ def parse_world_data(path, strings_path):
     for m in re.finditer(r"_shortCountryNames\[(\d+) \* 3\] = '(.)'; _shortCountryNames\[\d+ \* 3 \+ 1\] = '(.)';"
                          r" _shortCountryNames\[\d+ \* 3 \+ 2\] = '(.)';", src):
         codes[int(m.group(1))] = m.group(2) + m.group(3) + m.group(4)
-    return regions, leagues, codes
+    # The countries the world names itself (YUGOSLAVIA.json is SERBIA's), as the game shows them.
+    own = {int(n): name for n, name in
+           re.findall(r'kWorld2627_country(\d+)\[\]\s*=\s*"\\000"\s*"([^"]*)"', src)}
+    return regions, leagues, codes, own
 
 
 def skill(v):
@@ -163,8 +166,8 @@ def main():
     ini = open(os.path.join(a.world, 'WORLD.ini')).read()
     version = (re.search(r'^version\s*=\s*(.+)$', ini, re.M) or [None, ''])[1].strip()
 
-    regions, leagues, codes = parse_world_data(os.path.join(ROOT, 'src', 'world_data.c'),
-                                               os.path.join(ROOT, 'src', 'strings_data.c'))
+    regions, leagues, codes, own = parse_world_data(os.path.join(ROOT, 'src', 'world_data.c'),
+                                                    os.path.join(ROOT, 'src', 'strings_data.c'))
 
     files = {}
     for f in glob.glob(os.path.join(teams_dir, '*.json')):
@@ -214,7 +217,7 @@ def main():
         fh.write('WB.art=%s;\n' % json.dumps(art, separators=(',', ':')))
 
     def country_name(file_no):
-        name = files[file_no][1].get('country_name') or files[file_no][0]
+        name = own.get(file_no) or files[file_no][1].get('country_name') or files[file_no][0]
         return name.replace('_', ' ')
 
     def write_file(file_no):

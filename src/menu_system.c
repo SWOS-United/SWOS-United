@@ -2373,6 +2373,16 @@ int MenuSystem_ScrollAtEdge(int down)
     if (!a || !cur || cur == a || !((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
                                      (int)a->y < (int)cur->y + (int)cur->dwHeight))
         return 0;
+    /* (an arrow is taller than a list's row: beside its last two, or its first two. The cursor goes to
+     *  the edge's own row before the list moves -- the career's NATIONALITY and the DLC's seasons never
+     *  had the cursor on their last row: Playa, 2026-12-11) */
+    for (uint16_t i = 0; i < menu->numEntries; i++) {
+        const MenuEntry *e = CalcMenuEntryAddress(i);
+        if (e != cur && e != a && !e->isInvisible && !e->isDisabled && e->onSelect && e->x == cur->x &&
+            (down ? (int)e->y > (int)cur->y : (int)e->y < (int)cur->y) &&
+            (int)e->y < (int)a->y + (int)a->dwHeight && (int)a->y < (int)e->y + (int)e->dwHeight)
+            return 0;
+    }
     const uint32_t before = menu_shown_hash();
     const uint16_t mask = _controlMask;
     _controlMask = (1u << 5) | 1u;          /* (a fire on it, as a press) */

@@ -4077,12 +4077,13 @@ void Platform_SetFrameHook(void (*hook)(void))
 /* SWOS_KEY_SCRIPT="<frame>:<key> <frame>:<key> ..." (or comma-separated) -- press each key on that frame of
  * Platform_VBlank and release it three frames later. Key names are SDL's (Return,
  * Escape, Up, Down, Left, Right, Space ...). For driving a menu with nobody at the
- * keyboard: pair it with SWOS_PRESENT_CAPTURE to see what the keys did. "Shift+<key>" and "Ctrl+<key>" hold that key. Frame counts
+ * keyboard: pair it with SWOS_PRESENT_CAPTURE to see what the keys did. "Shift+<key>" and "Ctrl+<key>" hold that key;
+ * "<key>@<n>" keeps it down n frames, as a hand does (Return@12). Frame counts
  * depend on load times, so leave generous gaps. */
 enum { kKeyScriptMax = 256 };
 /* typed: a character as a real keyboard types it (`type=`): the key's KEYDOWN -- with SHIFT held
  * for a shifted symbol -- and its SDL_TEXTINPUT, the key let go two frames on. */
-static struct { uint32_t frame; SDL_Keycode key; char text[32]; uint8_t typed, shift; } s_key_script[kKeyScriptMax];
+static struct { uint32_t frame; SDL_Keycode key; char text[32]; uint8_t typed, shift; uint16_t hold; } s_key_script[kKeyScriptMax];
 
 /* The key a US keyboard types `c` with, and whether SHIFT is held for it. */
 static SDL_Keycode typed_key(char c, uint8_t *shift)
@@ -4140,6 +4141,7 @@ static void key_script_tick(void)
                 break;
             s_key_script[s_key_script_len].frame = frame;
             s_key_script[s_key_script_len].text[0] = '\0';
+            s_key_script[s_key_script_len].hold = 3;
             if (strncmp(name, "type=", 5) == 0) {
                 /* typed characters, one every 4 frames, as a real keyboard sends them; %XX for a
                  * character the script cannot hold (%20 a space, %2C a comma) */
@@ -4164,6 +4166,14 @@ static void key_script_tick(void)
                 continue;
             }
             s_key_script[s_key_script_len].typed = 0;
+            {
+                char *at = strchr(name, '@');
+                if (at && at[1] && strncmp(name, "text=", 5) != 0) {
+                    const int n = atoi(at + 1);
+                    s_key_script[s_key_script_len].hold = (uint16_t)(n > 0 ? n : 3);
+                    *at = '\0';
+                }
+            }
             if (strncmp(name, "text=", 5) == 0) {
                 /* typed text (SDL_TEXTINPUT), '_' for a space: the chat (match_chat.c) */
                 char *t = s_key_script[s_key_script_len].text;
@@ -4229,7 +4239,7 @@ static void key_script_tick(void)
                     s_key_script[i].shift == 2 ? "Ctrl+" : s_key_script[i].shift ? "Shift+" : "",
                     SDL_GetKeyName(s_key_script[i].key));
         }
-        if (s_key_script[i].frame + 3 == s_key_script_frame) {
+        if (s_key_script[i].frame + s_key_script[i].hold == s_key_script_frame) {
             push_key(s_key_script[i].key, 0);
             if (s_key_script[i].shift)
                 push_key(s_key_script[i].shift == 2 ? SDLK_LCTRL : SDLK_LSHIFT, 0);
