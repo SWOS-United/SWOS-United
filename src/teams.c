@@ -3488,9 +3488,10 @@ static const char *const k_noPresets[2] = { "NO PRESET COMPETITIONS FOR", "THIS 
 static const uint8_t *s_listCountries;
 
 /* SelectTeamsReinit, after SetCountryNames: in MOON the countries and continents that do not open
- * (Moon_Opens) grey and passed over, as the demo's lists have them (Redhair, 2026-12-10) -- only
- * the MILKY WAY, MOON, MERCURY and VENUS can be chosen. (The entries come fresh from the menu's
- * template every time it is shown.) */
+ * (Moon_Opens) grey, as the demo's lists have them (Redhair, 2026-12-10) -- only the MILKY WAY,
+ * MOON, MERCURY and VENUS open. The cursor still goes to them and they blink, but fire on one does
+ * nothing (SelectTeamsFinalMenu's Moon_Opens): the demo's (Redhair, 2026-12-11; until then they
+ * were passed over). (The entries come fresh from the menu's template every time it is shown.) */
 static void moon_rows(void)
 {
 #ifdef SWOS_SDL_BUILD
@@ -3502,7 +3503,6 @@ static void moon_rows(void)
         if (e->isInvisible)
             continue;
         if (!Moon_Opens(s_listCountries[k])) {
-            e->isDisabled = 1;
             e->bgColor = (uint16_t)((e->bgColor & 0xFFF0) | PINK_TO_BROWN_7);
         }
         k++;
@@ -4084,8 +4084,10 @@ loc_E2D0:
 loc_E3DC:
 #ifdef SWOS_SDL_BUILD
     /* MOON (src/moon_world.c): only the planets and the MILKY WAY open, as in the demo -- a press
-     * on another country or continent does nothing, the list stays. */
+     * on another country or continent does nothing, the list stays, the cursor where it was (the
+     * list shown again puts it on the stack's row: this one). */
     if (!Moon_Opens(((uint8_t *)a5)[d7])) {
+        PushLastSelectedTeam();
         d7 = d6;
         goto loc_E012;
     }

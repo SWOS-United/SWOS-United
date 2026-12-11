@@ -291,6 +291,9 @@ static void layout(void)
         /* (frame 0; the groups' names grey, the one chosen red, the DLC's row -- its own list behind
          * it -- 13, the rest dark: Redhair, 2026-12-10) */
         row->bgColor = (uint16_t)(it->kind == kHeading ? 7 : k == s_current ? 10 : it->kind == kGroup ? 13 : 3);
+        /* (a group's name greyed out for real: the cursor and the mouse pass over it, it does not
+         *  blink -- Redhair, 2026-12-11) */
+        row->isDisabled = (uint16_t)(it->kind == kHeading);
         if (it->kind != kHeading) {
             if (first < 0)
                 first = r;
