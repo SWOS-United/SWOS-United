@@ -127,7 +127,8 @@ kMoonStrings = {                        # (the leagues and cups of the three, th
     "_aSerieA": "MERCURY A", "_aSerieB": "MERCURY B", "_aCoppaItalia": "MERCURY CUP",
     "_aCoppa": "MERCURY CUP",
     "_aCup_6": "VENUS CUP", "_aCup_7": "VENUS CUP",
-    "_aEuropeanChampi_1": "MILKY WAY CUP", "_aWorldCup": "UNIVERSE CHAMPIONSHIP",
+    "_aEuropeanChampi_1": "MILKY WAY CUP", "_aEuropeanCup": "GALAXY CUP",
+    "_aWorldCup": "UNIVERSE CHAMPIONSHIP",
     "_aWorld": "UNIVERSE", "_aWorld_0": "UNIVERSE", "_aWorld_1": "\u00ffUNIVERSE",
 }
 kMoonMarket = {                         # (English only: the other languages keep their sentences)
