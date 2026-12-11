@@ -1112,14 +1112,14 @@ static void auto_shape(char *o, int32_t c)
     snprintf(o, (size_t)c, "AUTO (%d:%d)", dw / a, dh / a);
 }
 
-/* PICTURE SHAPE, then FILL (Playa, 2026-11-26): what WIDESCREEN and ASPECT RATIO were, the shape
+/* PICTURE SHAPE, then WIDE FILL (Playa, 2026-11-26; FILL until 2026-12-11: it only ever fills the sides): what WIDESCREEN and ASPECT RATIO were, the shape
  * chosen first. ASPECT RATIO said AUTO (16:9) with WIDESCREEN OFF, the picture its own shape all
  * the same. SWOS.ini keeps its keys: ORIGINAL is [video] widescreen=false; another shape is
  * [video] resolution (AUTO: the display's), filled with more pitch (widescreen=true) or the
  * original picture stretched over it (widescreen=stretch). Between ORIGINAL and a shape: from the
  * next start, as WIDESCREEN was; from one shape to another at once. */
 static int32_t s_runWide = -1;  /* the widescreen this run started with (the page's first show) */
-static int32_t s_fill;          /* FILL while the shape is ORIGINAL: 1 MORE PITCH, 2 STRETCH */
+static int32_t s_fill;          /* WIDE FILL while the shape is ORIGINAL: 1 MORE PITCH, 2 STRETCH */
 
 static void shape_start(void)
 {
@@ -1233,7 +1233,7 @@ static const Row k_videoRows[] = {
     { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE. FIRE: AUTO OR YOUR OWN", .wide = 1, .edge = scale_edge, .field = scale_field },
     { "AUTO CENTERING",     centre_show,   centre_change, .help = "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
-    { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
+    { "WIDE FILL",          fill_show,     fill_change, .help = "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH" },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
     { "PIXEL FILTER",       filter_show,   filter_change, 0, filter_off, filter_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },

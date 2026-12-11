@@ -321,7 +321,7 @@ nothing is asked.
 
 | launcher option | `SWOS.ini` | in the game | |
 |---|---|---|---|
-| Resolution | `[video] resolution = auto \| WxH` | VIDEO: PICTURE SHAPE (ORIGINAL = widescreen false; AUTO, 4:3, 16:10, 16:9, 21:9, 32:9) | the render's SHAPE, not its size; from one shape to another taken at once (FILL STRETCH: the window's shape) |
+| Resolution | `[video] resolution = auto \| WxH` | VIDEO: PICTURE SHAPE (ORIGINAL = widescreen false; AUTO, 4:3, 16:10, 16:9, 21:9, 32:9) | the render's SHAPE, not its size; from one shape to another taken at once (WIDE FILL STRETCH: the window's shape) |
 | Auto centering | `[video] auto_centering` | VIDEO: AUTO CENTERING | a window resized, maximized or moved goes back to the middle of the display it is on (SWOS 2020's controls.cpp); windowed only |
 | Show FPS | `[video] show_fps` | VIDEO: SHOW FPS | the frames presented a second, top right, drawn over the picture (`src/fps_overlay.c`), never into the game's frame |
 | News ticker | `[mod.ticker] speed = off \| slow \| normal \| fast` | GENERAL: NEWS AND TIPS TICKER (ON = slow, the default; OFF) | SWOS United's news line on the main menu; off hides it (EXTRAS' news lists stay); normal and fast in the ini only |
