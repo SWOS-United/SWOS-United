@@ -236,6 +236,82 @@ def moon_nationals(entries, mod_uuid):
     return out
 
 
+# MOON's universe: the demo had three countries, and every other plays 96/97's clubs -- real names
+# among the moon's (the MILKY WAY CUP's opponents, the universe market). MOON's own copies of
+# 96/97's other club files, the European cups' draw lists (data/*.TMD) and the pool
+# (data/POOLPLYR.DAT), every club's, coach's and player's name scrambled as the demo scrambled its
+# countries (moon_scramble); a planet's club in a cup list is MOON's own of the same place (its
+# name, coach and squad), a pool player of one its club's name. Only names change: the checksums,
+# and so the ids, stay 96/97's.
+kMoonClubSkip = ("CUSTOM", "EUROCUP", "EUROCWC", "UEFACUP", "POOLPLYR") + tuple(kNationalFiles)
+
+
+def moon_universe(entries):
+    """{zip name: bytes}: MOON's scrambled copies of 96/97's other clubs, cup lists and pool."""
+    import tempfile
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    import swos_team_file as tf
+    base, moon = "originals/orig-9697/", "originals/orig-moon/"
+    planets = {}                                # (country, ordinal): MOON's club
+    by_number = {}                              # global team number: MOON's club's name
+    for clubs in [v[1] for v in kMoonNationals.values()]:
+        doc = json.loads(entries[moon + "data_json/teams/" + clubs])
+        for t in doc["teams"]:
+            planets[(t["team"]["country_number"], t["team"]["team_ordinal"])] = t
+            by_number[t["team"]["global_team_number"]] = t["team"]["team_name"]
+    countries = {c for c, o in planets}
+
+    def scramble_team(team):
+        team["team_name"] = moon_scramble(team["team_name"])
+        team["coach_name"] = moon_scramble(team["coach_name"])
+
+    out = {}
+    prefix = base + "data_json/teams/"
+    for name in sorted(n for n in entries if n.startswith(prefix)):
+        stem = os.path.splitext(name[len(prefix):])[0]
+        if stem in kMoonClubSkip or moon + "data_json/teams/" + stem + ".json" in entries:
+            continue
+        doc = json.loads(entries[name])
+        if doc.get("type") != "team" or doc.get("country") in countries:
+            continue
+        for t in doc["teams"]:
+            scramble_team(t["team"])
+            for pl in t["players"]:
+                pl["player_name"] = moon_scramble(pl["player_name"])
+        out[moon + "data_json/teams/" + stem + ".json"] = \
+            json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    work = tempfile.mkdtemp(prefix="moon-")
+    try:
+        for f in ("EUROCUP.TMD", "EUROCWC.TMD", "UEFACUP.TMD", "POOLPLYR.DAT"):
+            path = os.path.join(work, f)
+            with open(path, "wb") as o:
+                o.write(entries[base + "data/" + f])
+            d = tf.file_to_dict(path)
+            if d["type"] == "tmd":
+                for t in d["teams"]:
+                    own = planets.get((t["team"]["country_number"], t["team"]["team_ordinal"]))
+                    if own:
+                        t["team"]["team_name"] = own["team"]["team_name"]
+                        t["team"]["coach_name"] = own["team"]["coach_name"]
+                        for pl, mine in zip(t["players"], own["players"]):
+                            for k in ("player_name", "nationality", "position", "face", "price",
+                                      "passing", "velocity", "heading", "tackling", "control", "speed",
+                                      "finishing"):
+                                pl[k] = mine[k]
+                    else:
+                        scramble_team(t["team"])
+                        for pl in t["players"]:
+                            pl["player_name"] = moon_scramble(pl["player_name"])
+            else:
+                for pp in d["players"]:
+                    pp["team_name"] = by_number.get(pp["team_id"], moon_scramble(pp["team_name"]))
+                    pp["player"]["player_name"] = moon_scramble(pp["player"]["player_name"])
+            out[moon + "data/" + f] = bytes(tf.dict_to_blob(d))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return out
+
+
 # MOON's pitch and menu music, the demo's own (src/moon_world.c): from its disk, an ADF (Amiga
 # OFS) or a zip holding one -- --moon-demo. In the package as originals/orig-moon/moon/<file>,
 # unpacked (RNC).
@@ -310,7 +386,8 @@ def whole(path):
         return False
     moon = ["originals/orig-moon/data_json/translations/en.json"] + \
            ["originals/orig-moon/moon/%s" % f for d, f in kMoonDemoFiles] + \
-           ["originals/orig-moon/data_json/teams/%s.json" % c for c in kNationalFiles]
+           ["originals/orig-moon/data_json/teams/%s.json" % c for c in kNationalFiles] + \
+           ["originals/orig-moon/data_json/teams/GERMANY.json", "originals/orig-moon/data/POOLPLYR.DAT"]
     return all("originals/%s/mod.json" % o[1] in names for o in kOriginals + [BASE]) and \
         all(m in names for m in moon)
 
@@ -492,6 +569,7 @@ def main():
                       file=sys.stderr)
             if slug == "orig-moon":
                 entries.update(moon_nationals(entries, uid))
+                entries.update(moon_universe(entries))
                 for lang, body in moon_translations(os.path.join(REPO, "bin", "data_json",
                                                                  "translations")).items():
                     entries["originals/orig-moon/data_json/translations/%s.json" % lang] = body
