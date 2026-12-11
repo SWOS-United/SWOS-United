@@ -31,7 +31,7 @@ if /i "%~1"=="clean" (
 rem The static Slint needs patches\slint-1.17.1-windows-1511.patch: Slint 1.17 imports
 rem SystemParametersInfoForDpi (Windows 10 1607+), and Windows refuses to start the .exe
 rem before that ("entry point not found", a tester on 1511); patched, it is looked up at run
-rem time. The DLC Manager links the same Slint.
+rem time. The DLC Manager links the same Slint. How to build it: docs\SLINT_STATIC.md.
 rem
 rem Static gets its own tree: Slint_DIR is cached, so a new SLINT_ROOT in a
 rem configured tree would be ignored in silence.
@@ -40,10 +40,8 @@ if /i "%~1"=="static" (
   if "%SLINT_STATIC_ROOT%"=="" set SLINT_STATIC_ROOT=D:\Projects\GitHub\slint\install\windows-x64-static
   if not exist "!SLINT_STATIC_ROOT!\lib\slint_cpp.lib" (
     echo No static Slint at !SLINT_STATIC_ROOT!.
-    echo Build one from a Slint 1.17.1 checkout with BUILD_SHARED_LIBS=OFF ^(see
-    echo StorageAgent's docs\SLINT_STATIC.md^), or set SLINT_STATIC_ROOT.
-    echo Apply patches\slint-1.17.1-windows-1511.patch to it first ^(git apply^): without it
-    echo the .exe does not start before Windows 10 1607.
+    echo Build one from a Slint 1.17.1 checkout, patched: docs\SLINT_STATIC.md.
+    echo Or set SLINT_STATIC_ROOT to where yours is.
     exit /b 1
   )
   set SLINT_ROOT=!SLINT_STATIC_ROOT!
