@@ -3302,6 +3302,15 @@ void ChooseTeamsInit(void)
         _menuEntries[1].y += d7; /* same: y += 2*d7 total */
     }
 
+#ifdef SWOS_SDL_BUILD
+    /* MOON (src/moon_world.c): the demo had no national teams to choose -- NATIONAL TEAMS grey and
+     * passed over, as its closed countries are (moon_rows; Redhair, 2026-12-11) */
+    if (Moon_Active() && !_menuEntries[1].isInvisible) {
+        _menuEntries[1].isDisabled = 1;
+        _menuEntries[1].bgColor = (uint16_t)((_menuEntries[1].bgColor & 0xFFF0) | PINK_TO_BROWN_7);
+    }
+#endif
+
     if (d6 == 1) {
         if (_showClubTeams != 0) {
             ClubTeams();
