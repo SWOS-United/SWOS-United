@@ -1,6 +1,6 @@
 --- a/internal/backends/winit/lib.rs
 +++ b/internal/backends/winit/lib.rs
-@@ -731,24 +731,50 @@
+@@ -731,24 +731,51 @@
          }
          #[cfg(target_os = "windows")]
          if let Some(ctx) = _ctx.upgrade() {
@@ -49,7 +49,7 @@
 +            let ok = !symbol.is_null() && {
 +                let function: SystemParametersInfoForDpiFn =
 +                    unsafe { core::mem::transmute(symbol) };
-+                unsafe {
++                let result = unsafe {
 +                    function(
 +                        SPI_GETNONCLIENTMETRICS.0,
 +                        metrics.cbSize,
@@ -57,7 +57,8 @@
 +                        0,
 +                        96,
 +                    )
-+                } != 0
++                };
++                result != 0
 +            };
              // `lfMessageFont.lfHeight` is in pixels at 96 DPI = Slint logical pixels;
              // negative means em height, positive means cell height — magnitude is fine here.
