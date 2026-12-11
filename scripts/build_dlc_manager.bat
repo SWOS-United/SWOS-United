@@ -11,7 +11,8 @@ rem cmd.exe. Needs Visual Studio 2022, CMake, and:
 rem   VCPKG_ROOT          a vcpkg checkout: sdl2, curl and libarchive are installed into it for the
 rem                       x64-windows-static triplet on the first run
 rem   SLINT_STATIC_ROOT   a static Slint 1.17 with the software renderer (default the setup's,
-rem                       D:\Projects\GitHub\slint\install\windows-x64-static)
+rem                       D:\Projects\GitHub\slint\install\windows-x64-static), patched for
+rem                       Windows 10 before 1607: docs\SLINT_STATIC.md
 rem Exit 3 when one of them is missing (a SKIP for build_dist.sh), 1 when the build fails.
 setlocal enabledelayedexpansion
 cd /d "%~dp0..\tools\dlc-manager" || exit /b 1

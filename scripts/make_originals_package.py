@@ -25,8 +25,11 @@ own (the folder 9697), or --teams, the game's 96/97 team JSON. Without --data th
 from swos.eu (SWOS_EU_DATA, https://swos.eu/data/amiga: the tactics editor's), the same files.
 The zip is the same bytes for the same data (fixed dates, sorted).
 
---fetch: for the build scripts. Keeps --out when it is a whole package; else downloads it
-(SWOS_ORIGINALS_URL, default the DLC server's), else makes it from swos.eu.
+--fetch: for the build scripts. Keeps --out when it is a whole package and the server's is the
+same file (its ETag, noted beside the package in <out>.etag on the download), or when --out was made
+here and is newer than the server's (not uploaded yet); else downloads it (SWOS_ORIGINALS_URL,
+default the DLC server's), else makes it from swos.eu. A package uploaded again so reaches every
+builder's next build; with the server unreachable a whole package is kept.
 
 The installer (scripts/build_installer.sh) unpacks it into the game's folder beside the seasons.
 The teams are Sensible Software's: the package is never committed.
@@ -210,6 +213,170 @@ kMoonBase = "originals/orig-v09/"
 kMoonNationals = {"ENGLAND": ("MOON", "ENGLAND.json"), "ITALY": ("MERCURY", "ITALY.json"),
                   "SCOTLAND": ("VENUS", "SCOTLAND.json")}
 kNationalFiles = ("EUROPE", "AFRICA", "SOUTH_AMERICA", "NORTH_AMERICA", "ASIA", "OCEANIA")
+
+
+# V0.9 numbers the nationalities its own way from the Americas on (every release after it as 96/97,
+# whose list the game shows): its Brazilians showed as BOL. Each of V0.9's players is given 96/97's
+# number (v09_nationalities) -- in its team files, its cups' .TMD and its pool, so MOON's copies of
+# them too. Found by the national squads (a squad's usual number, V0.9's and 96/97's), the rest by
+# who the players are; the numbers not listed are the same in both.
+kV09Nationalities = {
+     67:  68,   # ARG: ARGENTINA's squad
+     68:  69,   # BOL: BOLIVIA's squad
+     69:  70,   # BRA: BRAZIL's squad
+     70:  71,   # CHL: CHILE's squad
+     71:  72,   # COL: COLOMBIA's squad
+     72:  73,   # ECU: ECUADOR's squad
+     73:  74,   # PAR: PARAGUAY's squad
+     74:  75,   # SUR: SURINAM's squad
+     75:  76,   # URU: PAZ, BARBAT (Uruguayans)
+     76:  77,   # VNZ: the Venezuelan clubs
+     77:  78,   # GUY: GUYANA's squad
+     78:  79,   # PER: PERU's squad
+     79:  80,   # ALG: ALGERIA's squad
+     80:  81,   # SAF: SOUTH AFRICA's squad
+     81:  82,   # BOT: BOTSWANA's squad
+     82:  83,   # BFS: BURKINA FASO's squad
+     83:  84,   # BUR: BURUNDI's squad
+     84:  85,   # LES: LESOTHO's squad
+     85:  86,   # ZAI: BULAYIMA, KAMBALE (Zaire)
+     86:  87,   # ZAM: ZAMBIA's squad
+     87:  88,   # GHA: GHANA's squad
+     88:  89,   # SEN: SENEGAL's squad
+     89:  90,   # CIV: IVORY COAST's squad
+     90:  91,   # TUN: TUNISIA's squad
+     91:  92,   # MLI: MALI's squad
+     93:  94,   # CMR: CAMEROON's squad
+     94:  95,   # CHD: N'DORAM (Chad)
+     95:  96,   # UGA: UGANDA's squad
+     96:  97,   # LIB: LIBERIA's squad
+     97:  98,   # MOZ: MOZAMBIQUE's squad
+     98:  99,   # KEN: KENYA's squad
+     99: 100,   # SUD: SUDAN's squad
+    100: 101,   # SWA: SWAZILAND's squad
+    101: 102,   # ANG: ANGOLA's squad
+    102: 103,   # TOG: TOGO's squad
+    103: 104,   # ZIM: ZIMBABWE's squad
+    104: 105,   # EGY: EGYPT's squad
+    105: 106,   # TAN: TANZANIA's squad
+    106: 107,   # NIG: NIGERIA's squad
+    107: 108,   # ETH: ETHIOPIA's squad
+    108: 109,   # GAB: GABON's squad
+    109: 110,   # SIE: SIERRA LEONE's squad
+    110: 111,   # BEN: BENIN's squad
+    111: 112,   # CON: CONGO's squad
+    112: 113,   # GUI: GUINEA's squad
+    113: 110,   # SIE: WURIE, KANU (Sierra Leone)
+    114: 115,   # MAR: MOROCCO's squad
+    115: 116,   # GAM: CORR (Gambia)
+    116: 118,   # JAP: JAPAN's squad
+    117: 119,   # TAI: TAIWAN's squad
+    118: 120,   # IND: INDONESIA's squad
+    119: 121,   # BAN: BANGLADESH's squad
+    120: 122,   # BRU: BRUNEI's squad
+    121: 123,   # IRA: IRAQ's squad
+    122: 124,   # JOR: JORDAN's squad
+    123: 125,   # SRI: SRI LANKA's squad
+    124: 126,   # SYR: SYRIA's squad
+    125: 127,   # KOR: SOUTH KOREA's squad
+    126: 128,   # IRN: JANFARA (Iran)
+    127: 129,   # VIE: VIETNAM's squad
+    128: 130,   # MLY: MALAYSIA's squad
+    129: 131,   # SAU: SAUDI ARABIA's squad
+    130: 132,   # YEM: YEMEN's squad
+    131: 133,   # KUW: KUWAIT's squad
+    132: 134,   # LAO: LAOS's squad
+    133: 135,   # NKR: NORTH KOREA's squad
+    134: 136,   # OMA: OMAN's squad
+    135: 137,   # PAK: PAKISTAN's squad
+    136: 138,   # PHI: PHILIPPINES's squad
+    137: 139,   # CHI: CHINA's squad
+    138: 140,   # SGP: SINGAPORE's squad
+    139: 141,   # MAU: MAURITIUS's squad
+    140: 142,   # MYA: MYANMAR's squad
+    141: 143,   # PAP: PAPUA NEW GUINEA's squad
+    142: 144,   # TAD: SHIRINBEKOV, MANDREKO (Tajiks)
+    143: 145,   # UZB: SHKVYRIN (Uzbek)
+    144: 148,   # AUS: AUSTRALIA's squad
+    145: 149,   # NZL: NEW ZEALAND's squad
+    146: 150,   # FIJ: FIJI's squad
+    147: 151,   # SOL: SOLOMON ISLANDS's squad
+    148: 113,   # GUI: SIDIBE, in GUINEA's squad
+    149: 117,   # MLW: MALAWI's squad
+    150:  81,   # SAF: SITHOLE, at a South African club
+    151: 118,   # JAP: MIURA (Japan)
+    152:  51,   # CRC: COSTA RICA's squad
+    153: 146,   # QAT: QATAR's squad
+    155:  67,   # SVC: ST. VINCENT's squad
+    156:  77,   # VNZ: VENEZUELA's squad
+    157: 147,   # UAE: UNITED ARAB EMIS's squad
+    158:  39,   # SVK: MOLNAR, in SLOVAKIA's squad
+}
+
+
+def v09_nationalities(entries):
+    """{zip name: bytes}: V0.9's files with its players' nationalities as 96/97 numbers them."""
+    def nat(v):                                 # (the JSON's int8, as the game's byte)
+        to = kV09Nationalities.get(v & 255, v & 255)
+        return to - 256 if v < 0 and to > 127 else to
+    out = {}
+    base = "originals/orig-v09/"
+    for name, body in entries.items():
+        if not name.startswith(base):
+            continue
+        rel = name[len(base):]
+        if rel.startswith("data_json/teams/") and rel.endswith(".json"):
+            doc = json.loads(body)
+            for t in doc.get("teams", []):
+                for pl in t.get("players", []):
+                    pl["nationality"] = nat(pl["nationality"])
+            for pl in doc.get("players", []):
+                pl["nationality"] = nat(pl["nationality"])
+            out[name] = json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        elif rel.startswith("data/") and (rel.endswith(".TMD") or rel == "data/POOLPLYR.DAT"):
+            b = bytearray(body)
+            if rel.endswith(".TMD"):            # (teams of 684 bytes: 76 of the team, 16 players of 38)
+                spots = [t * 684 + 76 + k * 38 for t in range(len(b) // 684) for k in range(16)]
+            else:                               # (58 bytes a player: his team's 20, then his own 38)
+                spots = [r * 58 + 20 for r in range(len(b) // 58)]
+            for at in spots:
+                b[at] = kV09Nationalities.get(b[at], b[at])
+            out[name] = bytes(b)
+    return out
+
+
+# The demo numbers the nationalities its own way too, from 47 on (its SWOS2's list, read from the
+# ADF, below): its planets' clubs' Americans showed as HON, their Brazilians as BAR. Each of the
+# three demo files' players is given the number 96/97 gives the same code (demo_nationalities).
+kDemoCodes = ("ALBAUTBELBULCROCYPTCHDENENGESTFARFINFRAGERGREHUNISLISRITALATLITLUXMLTHOLNIRNORPOLPOR"
+              "ROMRUSSMRSCOSLOSWETURUKRWALYUGBLSSVKESPARMBOSAZBGEOSUIIRLCRCSALGUAHONBHMMEXPANUSABAH"
+              "NICBERJAMTRICANBARELSARGBOLBRACHLCOLECUPARSURURUVNZGUYPERALGSAFBOTBFSBURLESZAIZAMGHA"
+              "SENCIVTUNMLIMDGCMRCHDUGALIBMOZKENSUDSWAANGTOGZIMEGYTANNIGETHGABSIEJAPTAIINDBANBRUIRA"
+              "JORSRISYRKORIRNVIEMLYSAUYEMKUWLAONKROMAPAKPHICHISGPAUSNZLFIJSOLBENCONCOSCUSMAUMYAPAP"
+              "GATSOUSVGGUISRLMARMACSKLVKANARTADUZBMCC")
+kDemoFiles = ("ENGLAND", "ITALY", "SCOTLAND")
+
+
+def demo_nationalities(entries):
+    """{zip name: bytes}: MOON's three demo team files with 96/97's nationality numbers."""
+    codes = moon_codes()
+    game = [codes[i:i + 3] for i in range(0, len(codes), 3)]
+    demo = [kDemoCodes[i:i + 3] for i in range(0, len(kDemoCodes), 3)]
+    out = {}
+    for f in kDemoFiles:
+        name = "originals/orig-moon/data_json/teams/%s.json" % f
+        doc = json.loads(entries[name])
+        for t in doc["teams"]:
+            for pl in t["players"]:
+                n = pl["nationality"] & 255
+                code = demo[n] if n < len(demo) else None
+                if code is None or code not in game:
+                    sys.exit("make_originals_package: %s: nationality %d (%s) not in 96/97's list" %
+                             (f, n, code))
+                to = game.index(code)
+                pl["nationality"] = to - 256 if pl["nationality"] < 0 and to > 127 else to
+        out[name] = json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return out
 
 
 def moon_nationals(entries, mod_uuid):
@@ -404,6 +571,21 @@ def moon_demo_files(path):
     return {n: (rnc_unpack(b) if b[:3] == b"RNC" else b) for (d, n), b in got.items()}
 
 
+def server_file(url, timeout=30):
+    """(ETag, Last-Modified as a timestamp or None) of the server's package, or None."""
+    import email.utils
+    import urllib.request
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "swos-united-build"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            etag = r.headers.get("ETag") or ""
+            mod = r.headers.get("Last-Modified")
+            when = email.utils.parsedate_to_datetime(mod).timestamp() if mod else None
+            return etag + "|" + (r.headers.get("Content-Length") or ""), when
+    except Exception:
+        return None
+
+
 def whole(path):
     """True when `path` is a package with every original in it -- and MOON whole: its translations
     and the demo's pitch and music (kMoonDemoFiles), its national teams (moon_nationals). A package
@@ -518,13 +700,28 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 
     if a.fetch:
+        etag_file = a.out + ".etag"
         if whole(a.out):
-            print("originals: %s" % os.path.relpath(a.out, REPO))
-            return
+            server = server_file(ORIGINALS_URL)
+            noted = open(etag_file).read().strip() if os.path.exists(etag_file) else None
+            if server is None:
+                print("originals: %s (the server not reached: kept)" % os.path.relpath(a.out, REPO))
+                return
+            if noted == server[0]:
+                print("originals: %s (the server's, unchanged)" % os.path.relpath(a.out, REPO))
+                return
+            if noted is None and server[1] is not None and os.path.getmtime(a.out) >= server[1]:
+                print("originals: %s (made here, newer than the server's)" % os.path.relpath(a.out, REPO))
+                return
+            print("originals: the server's package changed -- downloading it again")
         try:
+            server = server_file(ORIGINALS_URL)
             download(ORIGINALS_URL, a.out + ".part")
             if whole(a.out + ".part"):
                 os.replace(a.out + ".part", a.out)
+                if server:
+                    with open(etag_file, "w") as f:
+                        f.write(server[0] + "\n")
                 print("originals: %s (from %s)" % (os.path.relpath(a.out, REPO), ORIGINALS_URL))
                 return
             print("make_originals_package: %s is no package of the originals" % ORIGINALS_URL, file=sys.stderr)
@@ -532,6 +729,9 @@ def main():
             print("make_originals_package: %s: %s -- made from swos.eu" % (ORIGINALS_URL, e), file=sys.stderr)
         if os.path.exists(a.out + ".part"):
             os.remove(a.out + ".part")
+        if whole(a.out):
+            print("originals: %s (the server's not downloaded: kept)" % os.path.relpath(a.out, REPO))
+            return
         a.data = None
 
     sys.path.insert(0, CONVERTER)
@@ -592,6 +792,10 @@ def main():
                 if slug == "orig-moon" and info.filename == "data_json/teamdb.json":
                     body = moon_teamdb(body)
                 entries["originals/%s/%s" % (slug, info.filename)] = body
+            if slug == "orig-v09":
+                entries.update(v09_nationalities(entries))
+            if slug == "orig-moon":
+                entries.update(demo_nationalities(entries))
             if slug == "orig-moon" and a.moon_demo:
                 for fname, body in sorted(moon_demo_files(a.moon_demo).items()):
                     entries["originals/orig-moon/moon/%s" % fname] = body
@@ -613,6 +817,8 @@ def main():
                 info.external_attr = 0o644 << 16
                 out.writestr(info, entries[name], compresslevel=9)
         os.replace(tmp, a.out)
+        if os.path.exists(a.out + ".etag"):
+            os.remove(a.out + ".etag")         # (made here: no longer the server's file)
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if os.path.exists(tmp):

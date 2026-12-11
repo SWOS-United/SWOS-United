@@ -24,4 +24,8 @@
 /* SDL: the mod's table, when there is one (frontend.c, at start-up, after the mods). */
 void DataJson_LoadNationalTeams(void);
 
+/* SDL: without one, the compiled records' teams found by name in the team database played -- an
+ * older one orders its national files differently (src/nat_team_fit.c). */
+void NationalTeams_FitData(void);
+
 #endif

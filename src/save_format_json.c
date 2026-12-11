@@ -4110,8 +4110,10 @@ void DataJson_LoadNationalTeams(void)
         path = wpath;
     else
         j = dj_slurp(path, &len);
-    if (!j)
+    if (!j) {
+        NationalTeams_FitData();        /* (the compiled ones: to the team database's order) */
         return;
+    }
     static uint8_t rec[NATIONAL_TEAMS_MAX * 6], nats[NATIONALITIES_MAX];
     uint32_t nRec = 0, nNat = 0;
     const char *why = NULL;

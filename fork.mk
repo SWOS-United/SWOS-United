@@ -1,6 +1,18 @@
 # fork.mk -- SWOS United's own build additions. OpenSWOS's Makefile -include's this file
 # (docs/FORKING.md), so SWOS United never edits the Makefile itself.
 #
+# A Raspberry Pi's 32-bit build cross-made from a PC (make ARM=1 NETPLAY=1, scripts/build_dist.sh):
+# GGPO-X is C++, and the Makefile names no armhf C++ compiler (ARM64's it does) -- the host's g++
+# would build x86 objects into it. Its LINK was taken from CXX before this file is read: both here.
+ifdef ARM
+ifeq ($(NETPLAY),1)
+ifeq (,$(filter arm% aarch64,$(shell uname -m)))
+CXX  := arm-linux-gnueabihf-g++
+LINK := $(CXX)
+endif
+endif
+endif
+
 # mbedTLS (third_party/mbedtls, 3.6.2 -- Apache-2.0 OR GPL-2.0-or-later): HTTPS to
 # sensiblesoccer.de -- the account log-in, the rankings, the leagues and the match results
 # (src/https_client.c). Native netplay builds only; a browser has HTTPS of its own.

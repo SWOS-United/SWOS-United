@@ -5544,6 +5544,15 @@ static const uint8_t *career_nationalities(int32_t *count)
     int32_t n = 0;
     while (n < (int32_t)NATIONALITIES_MAX - 1 && _nationalityOrdinalsArray[n] != 0xFF)
         n++;                                    /* (the nationalities before OTHER: 63 the original's) */
+    {   /* MOON's career (played, or chosen at SEASON START): its planets alone -- MOON, MERCURY,
+         * VENUS, 96/97's England, Italy, Scotland --, OTHER last (Redhair, 2026-12-11) */
+        extern int32_t CareerSeasons_MoonCareer(void);
+        static const uint8_t kMoon[] = { 8, 18, 31, 0xFF };
+        if (CareerSeasons_MoonCareer()) {
+            *count = (int32_t)sizeof kMoon;
+            return kMoon;
+        }
+    }
     if (World_Current() == WORLD_9697) {
         *count = n + 1;
         return _nationalityOrdinalsArray;
@@ -5613,6 +5622,8 @@ extern void SetPlayerCoachFieldColor(void);
  * Sets the nationality 3-char code in the career menu entry.
  * Entry 7 (offset $188/56) fg string pointer is the destination.
  * ================================================================ */
+void Career_NationalityRefresh(void);
+
 static void SetNationalityField(void)
 {
     MenuEntry *e = &_menuEntries[0x188 / 56];
@@ -5626,11 +5637,12 @@ static void SetNationalityField(void)
         return;
     }
 
-    /* Copy 3-char country code from table */
+    /* Copy 3-char country code from table (the season SEASON START chose: its codes already) */
     {
+        extern const uint8_t *CareerSeasons_Codes(void);
         uint16_t idx = (uint16_t)nat;
         uint16_t off = idx * 3;
-        uint8_t *src = _shortCountryNames + off;
+        const uint8_t *src = CareerSeasons_Codes() + off;
         dest[0] = src[0];
         dest[1] = src[1];
         dest[2] = src[2];
@@ -5821,10 +5833,6 @@ void ViewCompetitionsInit(void)
 __attribute__((used, externally_visible))
 void CareerMenuFinish(void)
 {
-    uint8_t nat;
-    uint8_t *table;
-    uint8_t idx;
-
     CheckSex();
     SetPlayerCoachFieldColor();
     {   /* CAREER YEARS (12/13, career_init.c CareerYearsToggle): SDL only -- hidden on the Amiga,
@@ -5845,19 +5853,20 @@ void CareerMenuFinish(void)
 #endif
     }
 
-    /* Find nationalityOrdinal for the current plNationality (one the world's list has not:
-     * OTHER, the last) */
-    int32_t count;
-    nat = _plNationality;
-    table = (uint8_t *)career_nationalities(&count);
-    idx = 0;
-    while (idx < count - 1 && *table != nat)
-    {
-        table++;
-        idx++;
-    }
-    _nationalityOrdinal = idx;
+    Career_NationalityRefresh();
+}
 
+/* NATIONALITY's place in the career's list for plNationality (one the list has not: OTHER, the
+ * last), its field -- at the career menu's start, and after SEASON START chose (its season's
+ * nationalities: career_seasons.c). */
+void Career_NationalityRefresh(void)
+{
+    int32_t count, idx = 0;
+    const uint8_t *table = career_nationalities(&count);
+    while (idx < count - 1 && table[idx] != _plNationality)
+        idx++;
+    _nationalityOrdinal = (uint8_t)idx;
+    _plNationality = table[idx];        /* (not offered -- MOON's career, a BOL before --: OTHER) */
     SetNationalityField();
 }
 
@@ -5887,7 +5896,9 @@ void CareerMenuInit(void)
  *
  * Menu callback for left/right on the nationality field.
  * Cycles through nationalities and redraws. A single fire press (0x20, the press's frame:
- * input.c) steps forward too, as RIGHT does (Playa, 2026-12-09; its mask 0x3E1).
+ * input.c) steps forward too, as RIGHT does (Playa, 2026-12-09; its mask 0x3E1) -- in the SDL
+ * builds it shows the list of them all instead, to choose from (src/world_menu.c; Redhair,
+ * 2026-12-11).
  * ================================================================ */
 __attribute__((used, externally_visible))
 void ChangeNationality(MenuEntry *entry)
@@ -5897,6 +5908,14 @@ void ChangeNationality(MenuEntry *entry)
     int32_t count;
     const uint8_t *table = career_nationalities(&count);
 
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+    if (ctrl == 0x20 || ctrl == 0x21) {   /* fire (0x21: as a press, 0x20: its frame): the list */
+        extern int32_t WorldMenu_ChooseNationality(const uint8_t *table, int32_t count, int32_t pick);
+        ord = (int16_t)WorldMenu_ChooseNationality(table, count, (int32_t)_nationalityOrdinal);
+        if (ord < 0 || ord >= count)
+            ord = 0;
+    } else
+#endif
     /* Right or Down, or fire alone pressed → increment */
     if (ctrl == 0x81 || ctrl == 0x101 || ctrl == 0x21 || ctrl == 0x20)
     {
