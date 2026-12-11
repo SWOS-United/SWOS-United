@@ -13,9 +13,16 @@ this page is how a release is put out.
 - **A folder it can write.** The installer installs per user (`%LocalAppData%\Programs`), without
   elevation. A copy under Program Files is told that a newer version exists and that its setup
   installs it.
-- **A build with HTTPS** (the native netplay builds).
+- **A build with HTTPS** (the native netplay builds: Windows, Linux x86_64, and since 2026-12-11
+  the Raspberry Pis' `SWOS.aarch64` / `SWOS.armhf`, built with `NETPLAY=1`).
 
-Windows only for now: the other platforms have no list on the server.
+Two kinds of copy, each with its own list -- the platform its `update.json` names:
+
+- **windows:** the installed game (the installer's tree).
+- **portable:** `SWOS-portable.zip`'s tree -- Windows, Linux PCs and Raspberry Pis in one folder.
+  One list for all of it, whichever of its programs runs; every program at its top and every
+  library (`lib/<arch>/` too) is replaced before the game starts again. `userdata/`, the
+  player's folder there, is never in it.
 
 ## On the server
 
@@ -23,8 +30,9 @@ Windows only for now: the other platforms have no list on the server.
 
 ```
 https://www.sensiblesoccer.de/swos2020/dlc/swosutd/update/
-    windows.json        the newest version's list of files
-    files/<sha256>      every file, once, under its content's SHA-256
+    windows.json        the newest installed version's list of files
+    portable.json       the newest portable version's
+    files/<sha256>      every file of both, once, under its content's SHA-256
 ```
 
 A file's name is its content, so `files/` only ever grows, and a file two versions share is there
@@ -34,9 +42,11 @@ once. Nothing a player sees changes until `windows.json` is replaced.
 
 1. Build the game and the installer as always (`scripts/build_dist.sh`). What is new, for the
    game's question: `UPDATE_NOTES="A line|another" scripts/build_dist.sh`.
-2. `dist/update/` now holds `windows.json` and `files/`.
+2. `dist/update/` now holds `windows.json` (the installer's), `portable.json` (the portable
+   zip's) and `files/` (both lists' files, shared).
 3. Upload `dist/update/files/` — only the files the server does not have yet (skip existing).
-4. Upload `dist/update/windows.json` last. From that moment the game offers the version.
+4. Upload `dist/update/windows.json` and `portable.json` last. From that moment the game offers
+   the version.
 
 To take a release back, upload the `windows.json` of the one before with a new, higher `serial`
 (`scripts/make_update.py STAGE --serial N`): the game only moves to a higher serial.

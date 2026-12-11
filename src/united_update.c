@@ -3,7 +3,8 @@
  *
  * A copy of the game that came with its list of files -- update.json beside the program, which
  * the installer ships (scripts/make_update.py writes it from the staged tree) -- asks the
- * project's server at each start for the newest list (PROJECT_UPDATE_URL + <platform>.json). A
+ * project's server at each start for the newest list (PROJECT_UPDATE_URL + <platform>.json, the
+ * platform its own list names: "windows", or "portable" for SWOS-portable.zip's tree). A
  * list with a higher serial is a newer version: the main menu offers it, UPDATE NOW or LATER.
  *
  * The lists are the same file, here and on the server:
@@ -356,6 +357,14 @@ static void fetch(const char *url, HttpsReply *r)
     Https_Request(url, NULL, r);
 }
 
+/* The list this copy asks for: its own list's platform -- "windows" for an installed game, "portable"
+ * for SWOS-portable.zip's mixed tree (Windows, Linux PCs, Raspberry Pis: one list, whichever program
+ * of it runs) -- else the program's own (UPDATE_PLATFORM). */
+static const char *channel(void)
+{
+    return s_have.platform[0] ? s_have.platform : UPDATE_PLATFORM;
+}
+
 static int check_main(void *unused)
 {
     char url[400];
@@ -365,7 +374,7 @@ static int check_main(void *unused)
     if (test_url())
         snprintf(url, sizeof url, "%s", test_url());
     else
-        snprintf(url, sizeof url, "%s%s.json", PROJECT_UPDATE_URL, UPDATE_PLATFORM);
+        snprintf(url, sizeof url, "%s%s.json", PROJECT_UPDATE_URL, channel());
     fetch(url, &r);
     if (r.status != 200 || !r.body) {
         fprintf(stderr, "[update] no list from the server (%d): %s\n", (int)r.status, url);
@@ -388,8 +397,8 @@ static int check_main(void *unused)
             return 0;
         }
     }
-    if (strcmp(s_next.platform, UPDATE_PLATFORM) != 0) {
-        fprintf(stderr, "[update] the server's list is for %s, this is %s: left alone\n", s_next.platform, UPDATE_PLATFORM);
+    if (strcmp(s_next.platform, channel()) != 0) {
+        fprintf(stderr, "[update] the server's list is for %s, this is %s: left alone\n", s_next.platform, channel());
         list_free(&s_next);
     } else if (s_next.serial <= s_have.serial) {
         fprintf(stderr, "[update] up to date: %s (%.0f), the server has %s (%.0f)\n", s_have.version, s_have.serial,
