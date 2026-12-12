@@ -681,7 +681,8 @@ static void select_joypad(int32_t p)
     }
     for (; !found;) {
         MenuCheckControls();
-        if (InputSDL_CapturedKey() == SDL_SCANCODE_ESCAPE)
+        extern uint16_t _quitToDos;         /* (the window closed: no more waiting) */
+        if (InputSDL_CapturedKey() == SDL_SCANCODE_ESCAPE || _quitToDos)
             break;
         if (InputSDL_CapturedKey() != SDL_SCANCODE_UNKNOWN)
             InputSDL_CaptureKey(1);         /* (another key: still waiting) */
@@ -2312,7 +2313,8 @@ static void jpc_select(int bench)
     while (!done) {
         const int32_t key = InputSDL_CapturedKey();
         MenuCheckControls();
-        if (!InputSDL_DeviceOpen(s_setupDev))
+        extern uint16_t _quitToDos;
+        if (!InputSDL_DeviceOpen(s_setupDev) || _quitToDos)     /* (_quitToDos: the window closed) */
             break;
         if (key == SDL_SCANCODE_ESCAPE)
             break;
