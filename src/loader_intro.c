@@ -714,8 +714,18 @@ void ShowLoaderIntroSequence(void)
      * after its fire (LoaderIntro_EndPowered). The Amiga keeps the logo first: its tune's samples
      * share memory with the sprites the load brings in (intro_chip_ram.h). */
     loaderIntroLoadHeroAudioBank();
+#ifdef SWOS_WASM_BUILD
+    /* The browser: one thread, the game loading under POWERED BY fed the sound only between its
+     * steps, and the title track broke up. It starts with the logo there, all loaded
+     * (LoaderIntro_EndPowered); POWERED BY still names its author (title_credit_draw). */
+    {
+        extern int32_t DosMusic_TitleMusic(void);
+        s_titleUnited = DosMusic_TitleMusic() == DOSMUSIC_TITLE_UNITED;
+    }
+#else
     s_rampDeferred = 1;                 /* (faded in while POWERED BY is up, not before it) */
     loaderIntroEnsureMenuMusicPlaying();
+#endif
     if (_quitToDos == 0) {              /* (always, as before the swap: INTRO PICTURES is SWOS 2020's reels) */
         enum { kPoweredFrames = 100 };              /* 2 s at the game's 50 Hz, at least */
         s_poweredShown = 1;
@@ -724,8 +734,10 @@ void ShowLoaderIntroSequence(void)
         (void)loaderIntroWaitForFireOrTimeout(kPoweredFrames);   /* (fire: on to the loading) */
     }
     ramp_finish();
+#ifndef SWOS_WASM_BUILD                 /* (the browser: nothing playing yet) */
     if (!s_titleStream)                 /* (no MP3: the Amiga tune, whose samples the load reuses) */
         loaderIntroStopMusicAndResetAudio();
+#endif
     _fireResetFlag = 1;
     _keyCount = 0;
     _currentKey = 0;
@@ -774,6 +786,13 @@ void LoaderIntro_EndPowered(void)
         _paletteIndex = 0;
         SetCameraCoordinates(0, 0);
         loaderIntroLoadFrameToFrontbufferAlt((const uint8_t *)TITLE_PICTURE);
+#ifdef SWOS_WASM_BUILD
+        /* The browser's title track, now (ShowLoaderIntroSequence): the tune's bank read again,
+         * the load having had the buffers since; faded in with the logo. */
+        loaderIntroLoadHeroAudioBank();
+        s_rampDeferred = 1;
+        loaderIntroEnsureMenuMusicPlaying();
+#endif
         FadeIn();
         s_poweredShown = 1;             /* (the picture up: faded out below) */
         InputSDL_SetIntroClaim(1);
