@@ -1,16 +1,18 @@
 /*
- * pixel_filter.h -- SWOS 2020's picture filters, the ones that are ours to write (src/pixel_filter.c;
- * launcher options, agent B; docs/RENDERING.md "Pixel filters").
+ * pixel_filter.h -- VIDEO OPTIONS' FILTER: libretro's slang shaders the game brings (bin/data/shaders,
+ * its libretro/README.md: their authors and licences; the game's own, not a mod's), drawn by the
+ * GPU presenter's slang chain (src/gpu_slang.c). src/pixel_filter.c.
  *
- * [video] pixel_filter = none | simple2x | scale2x | scale3x. The frame, as ARGB, made 2 or 3
- * times bigger before the presenter scales it to the window: simple2x doubles every pixel (SWOS
- * 2020's Simple2x), scale2x / scale3x are Andrea Mazzoleni's published Scale2x / Scale3x rules
- * (AdvMAME2x / 3x), written here from the algorithm's description. SWOS 2020's LQ2x/3x, HQ2x/3x
- * (hqx: LGPL) and 2xBRZ/3xBRZ (xBRZ: GPL 3) are not here: their only implementations are under
- * licences OpenSWOS does not take.
+ * [video] pixel_filter = none | xbrz | super-xbr | scalefx -- the pixels' steps rounded: xBRZ
+ * freescale, Super-xBR or ScaleFX. Until 2026-12-12 the filters were our own, on the CPU (SIMPLE 2X, SCALE 2X, SCALE 3X):
+ * those names now read as xbrz.
+ * [video] crt_shader = off | easymode | lottes | lottes-flat -- a CRT: crt-easymode, crt-lottes,
+ * crt-lottes without the curved glass. ([video] crt_mask, the overlay drawn over any picture, is
+ * apart: VIDEO OPTIONS' FILTER row shows them all as one.)
  *
- * Drawing only: the frame the game drew is read, never changed -- the simulation, the rollback
- * state, replays and recordings never see a filter.
+ * One shader at a time: a pixel filter, else a CRT shader, else the Retro TV mod's (or
+ * SWOS_SHADER) -- PixelFilter_Preset. Drawing only: the frame the game drew is read, never
+ * changed -- the simulation, the rollback state, replays and recordings never see one.
  */
 #ifndef SWOS_PIXEL_FILTER_H
 #define SWOS_PIXEL_FILTER_H
@@ -19,23 +21,32 @@
 
 enum {
     PIXEL_FILTER_NONE,
-    PIXEL_FILTER_SIMPLE2X,
-    PIXEL_FILTER_SCALE2X,
-    PIXEL_FILTER_SCALE3X,
+    PIXEL_FILTER_XBRZ,
+    PIXEL_FILTER_SUPERXBR,
+    PIXEL_FILTER_SCALEFX,
     PIXEL_FILTER_COUNT
 };
 
+enum {
+    CRT_SHADER_OFF,
+    CRT_SHADER_EASYMODE,
+    CRT_SHADER_LOTTES,
+    CRT_SHADER_LOTTES_FLAT,
+    CRT_SHADER_COUNT
+};
+
 int32_t     PixelFilter_Parse(const char *name);        /* PIXEL_FILTER_*, -1 not one */
-const char *PixelFilter_Name(int32_t filter);           /* "none", "simple2x", ... */
-const char *PixelFilter_Label(int32_t filter);          /* "NONE", "SIMPLE 2X", ... (the menu's) */
-int32_t     PixelFilter_Factor(int32_t filter);         /* 1, 2, 2, 3 */
+const char *PixelFilter_Name(int32_t filter);           /* "none", "xbrz", "super-xbr", "scalefx" */
+const char *PixelFilter_Label(int32_t filter);          /* "NONE", "XBRZ", "SUPER-XBR", "SCALEFX" (the menu's) */
 
-/* `src` w x h ARGB (`srcPitch` pixels a row) into `dst`, (w * factor) x (h * factor), tightly
- * packed. A filter of factor 1 copies. */
-void        PixelFilter_Run(int32_t filter, const uint32_t *src, int32_t w, int32_t h, int32_t srcPitch,
-                            uint32_t *dst);
+int32_t     CrtShader_Parse(const char *name);          /* CRT_SHADER_*, -1 not one */
+const char *CrtShader_Name(int32_t crt);                /* "off", "easymode", "lottes", "lottes-flat" */
+const char *CrtShader_Label(int32_t crt);               /* "OFF", "EASYMODE", "LOTTES", "LOTTES FLAT" */
 
-/* --pixel-filter-selftest: each filter on small pictures with known answers. Failures. */
-int32_t     PixelFilter_SelfTest(void);
+/* The preset VIDEO OPTIONS' choice draws with: the pixel filter's, else the CRT shader's -- its
+ * path in the game's own data/shaders -- or "" for none. */
+const char *PixelFilter_Preset(int32_t filter, int32_t crt);
+/* Its preset is there (none needs none): a value whose file is missing is not offered. */
+int32_t     PixelFilter_Installed(int32_t filter, int32_t crt);
 
 #endif

@@ -27,6 +27,8 @@ string(REGEX MATCH "#define PROJECT_NAME +\"([^\"]+)\"" _ "${IDENTITY}")
 set(APP_NAME ${CMAKE_MATCH_1})
 string(REGEX MATCH "#define PROJECT_URL_SCHEME +\"([^\"]+)\"" _ "${IDENTITY}")
 set(SWOS_URL_SCHEME ${CMAKE_MATCH_1})          # (packaging/ios/Info.plist.in: the setup's link)
+string(REGEX MATCH "#define PROJECT_VERSION +\"([^\"]+)\"" _ "${IDENTITY}")
+set(APP_VERSION ${CMAKE_MATCH_1})              # (the version iOS shows: 0.9, as the game says)
 
 # ---- SDL2 ----
 include(FetchContent)
@@ -79,8 +81,8 @@ if(ANDROID)
     add_library(main SHARED ${ALL_SOURCES})
     set(GAME main)
 else()
-    add_executable(OpenSWOS MACOSX_BUNDLE ${ALL_SOURCES})
-    set(GAME OpenSWOS)
+    add_executable(SWOSU MACOSX_BUNDLE ${ALL_SOURCES})   # (SWOSU.app; the home screen shows PROJECT_NAME)
+    set(GAME SWOSU)
 endif()
 
 target_include_directories(${GAME} PRIVATE ${REPO}/src ${REPO}/include ${GGPO_DIR}/include ${ENET_DIR}/include
@@ -136,13 +138,18 @@ else()
         MACOSX_BUNDLE_INFO_PLIST ${REPO}/packaging/ios/Info.plist.in
         MACOSX_BUNDLE_BUNDLE_NAME ${APP_NAME}
         MACOSX_BUNDLE_GUI_IDENTIFIER ${APP_ID}
-        MACOSX_BUNDLE_SHORT_VERSION_STRING 1.0.${APP_BUILD}
+        MACOSX_BUNDLE_SHORT_VERSION_STRING ${APP_VERSION}
         MACOSX_BUNDLE_BUNDLE_VERSION ${APP_BUILD}
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
     add_custom_command(TARGET ${GAME} POST_BUILD
         COMMAND bash ${REPO}/scripts/stage_runtime.sh $<TARGET_BUNDLE_DIR:${GAME}>
                 data grafs grafs_aga grafs_dos grafs_2020 grafs_arcade grafs_jag sound sound_dos data_json mods
         WORKING_DIRECTORY ${REPO} VERBATIM)
+    # The CA list every HTTPS request checks its server against (a fork's log-in: fork.cmake).
+    if(EXISTS ${REPO}/bin/cacert.pem)
+        add_custom_command(TARGET ${GAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy ${REPO}/bin/cacert.pem $<TARGET_BUNDLE_DIR:${GAME}>/cacert.pem VERBATIM)
+    endif()
     # The packed structs (game_types.h, the Amiga's layouts) hold pointers at unaligned offsets.
     # iOS 15's chained fixups cannot express those ("pointer not aligned in _cupWinnersCup+0x1C"),
     # and the classic linker the Makefile's macOS link uses is gone from current Xcode; the older

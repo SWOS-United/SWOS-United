@@ -12,7 +12,7 @@
  *                        dw1 bits 14-24 x, 3-13 y - z (11-bit signed, the sprite's centre)
  *   dw0 bit 29: the end of the scene
  *
- * Our scenes are 19000 bytes at 50 Hz, too small for its ~350 frames, so it does not go
+ * Our scenes (goal_ring.h) are too small for its ~350 frames, so it does not go
  * through the highlights player: it becomes a replay held in memory -- META from the header,
  * FRMS from the scenes one after the other -- that the .SRP viewer
  * plays (replay_v2.c ReplayV2_LoadXblaHil). The same thing as a frame of its port's .XRP:

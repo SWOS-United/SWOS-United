@@ -261,8 +261,8 @@ void CoachOrPlayerCoach(MenuEntry *entry)
 }
 
 /* ================================================================
- * CAREER YEARS (SWOS United, Playa 2026-11-16): the new career's length, 20 (the original's)
- * / 30 / 40 seasons -- _careerParams.num_seasons, which the retirement, the season counter
+ * CAREER YEARS (SWOS United, Playa 2026-11-16; 10 since 2026-12-09): the new career's length, 10 /
+ * 20 (the original's) / 30 / 40 seasons -- _careerParams.num_seasons, which the retirement, the season counter
  * and the transfer quota read, and the career save keeps (career_years). Entries 12 (the grey
  * label) and 13 (the blue toggle) of the career menu, under START CAREER AS; SDL only (the
  * Amiga's careers stay 20: CareerMenuFinish hides them there). A new career starts on
@@ -279,13 +279,13 @@ void CareerYears_SetField(void)
     _careerYearsText[2] = '\0';
 }
 
-/* fire: 20 -> 30 -> 40 -> 20 (from career_params.json's own length: the next of them above it) */
+/* fire: 10 -> 20 -> 30 -> 40 -> 10 (from career_params.json's own length: the next of them above it) */
 __attribute__((used, externally_visible))
 void CareerYearsToggle(MenuEntry *entry)
 {
-    static const uint16_t kYears[3] = { 20, 30, 40 };
+    static const uint16_t kYears[4] = { 10, 20, 30, 40 };
     uint16_t next = kYears[0];
-    for (int32_t i = 0; i < 3; i++)
+    for (int32_t i = 0; i < 4; i++)
         if (kYears[i] > _careerParams.num_seasons) {
             next = kYears[i];
             break;

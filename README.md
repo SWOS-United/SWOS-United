@@ -1,58 +1,62 @@
-<p align="center"><img src="docs/images/openswos-logo.png" alt="OpenSWOS" width="420"></p>
+<p align="center"><img src="docs/images/swosunited-logo.png" alt="SWOS United" width="420"></p>
 
-# OpenSWOS
+# SWOS United
 
-***Sensible World of Soccer*, rebuilt in C from the original Amiga game.** Same game,
-same feel, now on **Windows (10 or later), macOS, Linux, the Raspberry Pi**, the **Amiga 1200**,
-**Android** and **iPhone/iPad**, with **online multiplayer**.
+***Sensible World of Soccer*, rebuilt in C from the Amiga original.** Same game, same feel,
+on **Windows (10 or later), macOS, Linux**, the **Amiga 1200**, **Android**, **iPhone/iPad**
+and **PortMaster handhelds**, with **online play**: ranked matches, leagues and rankings on
+[swos.swosunited.com](https://swos.swosunited.com).
 
-<p align="center"><b><a href="https://baker76.itch.io/openswos">Download OpenSWOS on itch.io</a></b></p>
+<p align="center"><b><a href="https://swos.swosunited.com/download">Download SWOS United</a></b></p>
 
 ## Getting started
 
-**Official downloads: [baker76.itch.io/openswos](https://baker76.itch.io/openswos), linked
-from [openswos.net](https://openswos.net).** Nowhere else is OpenSWOS's own.
+**Official downloads: [swos.swosunited.com/download](https://swos.swosunited.com/download)**
+(the files themselves are on this repository's
+[Releases](https://github.com/SWOS-United/SWOS-United/releases)).
 
-1. **[Download it](https://baker76.itch.io/openswos)** for your computer.
+1. **[Download it](https://swos.swosunited.com/download)** for your computer or phone.
 2. **[Install it](INSTALL.md)**: a step-by-step guide with pictures.
+3. For online play, **[register](https://swos.swosunited.com/register)** an account and log in
+   from MULTIPLAYER.
 
-OpenSWOS needs **your own copy of *Sensible World of Soccer 96/97*** (the PC version from
+SWOS United needs **your own copy of *Sensible World of Soccer 96/97*** (the PC version from
 [GOG](https://www.gog.com/en/game/sensible_world_of_soccer_9697) is the easiest). The
-game's graphics, music and teams aren't included: OpenSWOS Setup makes them from your
-copy, once, and downloads nothing. [INSTALL.md](INSTALL.md) shows you how.
+game's graphics, music and teams aren't included: SWOS United Setup makes them from your
+copy, once. [INSTALL.md](INSTALL.md) shows you how.
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![A goal from the stand camera](docs/images/screenshots/01_match_stand_goal.png) | ![Widescreen (16:9)](docs/images/screenshots/02_match_widescreen.png) |
-| A match from the stand | Widescreen (16:9) |
-| ![Match](docs/images/screenshots/03_match_stand.png) | ![Line-up](docs/images/screenshots/04_lineup.png) |
-| In play | Team line-up |
-| ![Team select](docs/images/screenshots/05_team_select.png) | ![Countries](docs/images/screenshots/06_countries.png) |
-| Choosing teams | Picking a country |
-| ![PC (DOS) graphics](docs/images/screenshots/07_dos_graphics.png) | ![Atari Jaguar sprites](docs/images/screenshots/08_jaguar_sprites.png) |
-| PC (DOS) graphics | Atari Jaguar sprites |
-| ![Credits](docs/images/screenshots/09_credits.png) | ![Amiga pitch](docs/images/screenshots/10_match_amiga_pitch.png) |
-| The credits | The Amiga pitch |
-| ![Amiga 1200 (AGA)](docs/images/screenshots/11_amiga_aga_match.png) | ![Amiga 1200 (AGA)](docs/images/screenshots/12_amiga_aga_corner.png) |
-| The Amiga 1200 (AGA) build in FS-UAE | The Amiga 1200 (AGA) build in FS-UAE |
+| ![Title screen](docs/images/screenshots/united/01_title.png) | ![Main menu](docs/images/screenshots/united/03_main_menu_amiga.png) |
+| The title screen | The main menu |
+| ![Main menu, PC colours](docs/images/screenshots/united/04_main_menu_pc.png) | ![Choosing kits](docs/images/screenshots/united/02_uniforms.png) |
+| The main menu, PC colours | Choosing kits for a match |
+| ![Matchmaking](docs/images/screenshots/united/08_matchmaking.png) | ![Premier League table](docs/images/screenshots/united/05_league_table.png) |
+| Online matchmaking: ranked, leagues, rankings | A World 26/27 league |
+| ![Champions League](docs/images/screenshots/united/09_champions_league.png) | ![FIFA ranking](docs/images/screenshots/united/07_fifa_ranking.png) |
+| The Champions League's league phase | The moving national-team ranking |
+| ![Italy's competitions](docs/images/screenshots/united/10_italy_competitions.png) | ![Bank statement](docs/images/screenshots/united/06_bank_statement.png) |
+| Real leagues and cups, Serie D included | Career finances, FFP and UEFA prizes |
 
 ## What's in it
 
-- **The whole game:** friendlies, leagues, cups, the career mode with transfers and
-  management.
-- **Online multiplayer:** play a friend over the internet (MULTIPLAYER on the main menu).
-- **Widescreen** at any resolution, fullscreen, CRT effects, gamepads, two players on one
-  computer.
-- **The PC and Amiga versions' looks and sounds**, and optionally the Atari Jaguar's
-  sprites and SWOS 2020's pitches.
-- **A real Amiga version** for the A1200/A4000 (AGA), built from the same source code.
-- **Android and iPhone/iPad**, with on-screen controls or a Bluetooth controller.
-- **World 2026-27** (optional): today's clubs, players and competitions, from the
-  [SWOS 96/97 Mod](https://github.com/aminta/swos-9697-mod) -- a download of its own, switched
-  on in OPTIONS → WORLD ([INSTALL.md](INSTALL.md#4a-world-2026-27-optional)).
-- An **arcade (coin-op) mode** for cabinets.
+- **The whole game:** friendlies, leagues, cups and the full career.
+- **Three play styles:** AMIGA, DOS and XBLA, each true to its original.
+- **Online multiplayer:** ranked matches, online leagues and rankings, across all platforms,
+  with a [swos.swosunited.com](https://swos.swosunited.com) account.
+- **Smooth motion** at your monitor's refresh rate, and **widescreen** at any resolution with
+  sharp pixels.
+- **AMIGA or PC look:** graphics, menus, sound and music of your choice.
+- **No more kit clashes:** 50 kit colours; the keeper and the referee always stand out.
+- **Replays and LIVE CAST:** keep your matches, watch live games.
+- **SWOS 2020 features:** speedruns, challenges, Galore and more.
+- **World 26/27 careers:** nearly 2,400 clubs and over 41,000 players, 211 national teams,
+  91 countries with their real leagues and formats, and every continental club competition
+  in its current format.
+- **And more:** gamepads, two players on one screen, mods, a built-in updater, a real Amiga
+  version for the A1200/A4000 (AGA) from the same source code.
 
 ## Documentation
 
@@ -67,10 +71,11 @@ copy, once, and downloads nothing. [INSTALL.md](INSTALL.md) shows you how.
 
 ## Found a bug?
 
-**Please report it: [github.com/benbaker76/OpenSWOS/issues](https://github.com/benbaker76/OpenSWOS/issues).** Every report
-helps, however small. Say which version you have (the bottom line of the main menu), what
-you did and what happened, and attach your `SWOS.log` (where it is:
-[INSTALL.md](INSTALL.md#if-something-goes-wrong)). A screenshot or your save helps too.
+**Please report it: [github.com/SWOS-United/SWOS-United/issues](https://github.com/SWOS-United/SWOS-United/issues)**,
+or on the [Discord](https://discord.gg/jFsBSSw). Every report helps, however small. Say
+which version you have (the bottom line of the main menu), what you did and what happened,
+and attach your `SWOS.log` (where it is: [INSTALL.md](INSTALL.md#if-something-goes-wrong)).
+A screenshot or your save helps too.
 
 ## Contributing
 
@@ -78,14 +83,23 @@ Pull requests are welcome -- small and focused, please, and a big change discuss
 first. AI-assisted work too, if you understand and have tested every line. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Where it comes from
+
+SWOS United is its own game, built on **[OpenSWOS](https://github.com/benbaker76/OpenSWOS)**,
+Ben Baker's C port of the Amiga *Sensible World of Soccer*, with SWOS 2020's online play,
+menus and features brought in. Its online play, servers and accounts are its own: SWOS
+United and OpenSWOS players do not meet online. Please report SWOS United's bugs here, not to
+OpenSWOS.
+
 ## License
 
-Copyright (C) 2025-2026 Ben Baker and the OpenSWOS contributors.
+Copyright (C) 2025-2026 Ben Baker and the OpenSWOS contributors, and the SWOS United
+contributors.
 
-OpenSWOS's own source code is free software: you can redistribute it and/or modify it
+SWOS United's own source code is free software: you can redistribute it and/or modify it
 under the terms of the **GNU General Public License, version 3 or (at your option) any
 later version** (GPL-3.0-or-later). See [LICENSE](LICENSE). In short: anyone who
-distributes a build of OpenSWOS, changed or not, must make its complete source code
+distributes a build of SWOS United, changed or not, must make its complete source code
 available under the same license.
 
 It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
@@ -95,21 +109,20 @@ The license does **not** cover:
 
 - ***Sensible World of Soccer* itself.** The game and its graphics, sound, music, data
   files and code are © Sensible Software and their current rights holders, and nothing
-  here grants any right to them. OpenSWOS is a fan project and is not affiliated with
+  here grants any right to them. SWOS United is a fan project and is not affiliated with
   Sensible Software or its current rights holders.
 - **Third-party code in `third_party/`**, which keeps its own license (see each folder):
-  GGPO-X, ENet, miniz, SimpleMatchmaker, opl_models, qrcodegen, pl_mpeg and C4ppy77's pitch-weather (MIT), Opal (public domain),
-  dr_mp3 (public domain or MIT-0), and Tile Map Editor's runtime.
+  GGPO-X, ENet, miniz, SimpleMatchmaker, opl_models, qrcodegen, pl_mpeg and C4ppy77's pitch-weather (MIT),
+  mbedTLS (Apache-2.0 or GPL-2.0-or-later), Opal (public domain), dr_mp3 (public domain or
+  MIT-0), and Tile Map Editor's runtime.
+- **The season engine's rules in `src/rules/`**, which came under the MIT license
+  (Copyright Davide Lorigliola, [src/rules/LICENSE-MIT](src/rules/LICENSE-MIT)).
 
 ## Support development
 
-If you enjoy OpenSWOS and want to support its development:
+If you enjoy SWOS United and want to support its development:
 
-- Patreon: <https://patreon.com/Baker76>
-- Ko-fi: <https://ko-fi.com/benbaker76>
-- Buy Me a Coffee: <https://buymeacoffee.com/benbaker76>
-- GitHub Sponsors: <https://github.com/sponsors/benbaker76>
-- PayPal: <https://paypal.me/benbaker1976>
+- PayPal: <https://paypal.me/playaveli>
 
 ## Credits
 

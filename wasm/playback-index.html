@@ -152,6 +152,16 @@
         x.send('name=' + encodeURIComponent(it.name));
       }
       document.getElementById('filter').addEventListener('input', render);
+      // A recording the server has let go because swos.eu holds it ("gone" on its card,
+      // Recorder::WriteIndex) is no longer in the folder's listing: listed from its card, and
+      // the player fetches it from swos.eu (player.html).
+      function addGone() {
+        Object.keys(cards).forEach(function (name) {
+          if (!cards[name].gone || items.some(function (i) { return i.name === name; })) return;
+          items.push({ name: name, size: 'at swos.eu' });
+        });
+        items.sort(function (a, b) { return a.name < b.name ? 1 : -1; });   // names start with the date
+      }
       // nginx's autoindex: one <a href="NAME"> per file, then its date and size on the line.
       // The recorder's cards (index.json), if the server has them: the page lists every
       // recording either way, and names the players of those it has a card for.
@@ -159,6 +169,7 @@
         return r.ok ? r.json() : [];
       }).catch(function () { return []; }).then(function (list) {
         (Array.isArray(list) ? list : []).forEach(function (c) { if (c && c.file) cards[c.file] = c; });
+        addGone();
         render();
       });
       fetch(base, { cache: 'no-store' }).then(function (r) {
@@ -168,7 +179,7 @@
         var re = /<a href="([^"]+\.SRP)">[^<]*<\/a>\s*(\S+\s+\S+)?\s*(\S+)?/gi, m;
         while ((m = re.exec(html)) !== null)
           items.push({ name: decodeURIComponent(m[1]), size: sizeText(m[3]) });
-        items.sort(function (a, b) { return a.name < b.name ? 1 : -1; });   // names start with the date
+        addGone();
         render();
       }).catch(function (e) { msg.textContent = 'Could not read ' + base + ': ' + e.message; });
     })();

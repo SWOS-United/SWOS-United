@@ -56,8 +56,10 @@ typedef struct {
 } GameOption;
 
 static const GameOptionValue kGoWorld[]    = { { "9697", "96/97", 0 }, { "2627", "2026-27", 0 } };
-static const GameOptionValue kGoGameplay[] = { { "amiga", "Amiga", 0 }, { "dos", "PC (DOS)", 0 }, { "xbla", "XBLA", 0 },
-                                               { "amiga60", "Amiga 60 fps", 0 }, { "moon", "Moon Soccer", 0 } };
+/* (the three a new player chooses between, since 2026-12-08: Moon Soccer is for fun and is
+ *  GAMEPLAY OPTIONS' in the game; Amiga 60 fps is offered nowhere any more) */
+static const GameOptionValue kGoGameplay[] = { { "amiga", "Amiga", 0 }, { "dos", "PC (DOS)", 0 },
+                                               { "xbla", "XBLA (Xbox 360)", 0 } };
 /* MATCH GRAPHICS' three tiers (src/settings_menus.c art_*): the Amiga 500's, the A1200's (whose
  * pitches are the PC's; made from either copy), SWOS 2020's and a pitch DLC's. */
 static const GameOptionValue kGoGraphics[] = { { "ocs", "OCS/ECS (Amiga 500)", GAME_OPTION_VALUE_AMIGA },
@@ -66,6 +68,13 @@ static const GameOptionValue kGoGraphics[] = { { "ocs", "OCS/ECS (Amiga 500)", G
 static const GameOptionValue kGoSprites[]  = { { "amiga", "Amiga", 0 }, { "jaguar", "Atari Jaguar", GAME_OPTION_VALUE_JAGUAR } };
 static const GameOptionValue kGoSound[]    = { { "auto", "Auto", 0 }, { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
 static const GameOptionValue kGoMusic[]    = { { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
+/* The menus' look: the buttons (the dosmenus mod's look, MENU APPEARANCE: MENU BUTTON LOOK --
+ * the PC's shading comes from the PC game's files) and, written with it by the setup, the
+ * picture behind them ([graphics] menu_background, the same two values: MENU BACKGROUND --
+ * tools/swosdata/app/main.cpp WriteOption). */
+static const GameOptionValue kGoMenus[]    = { { "amiga", "Amiga", 0 }, { "pc", "PC", GAME_OPTION_VALUE_PC } };
+/* (the setup writes [video] scaling with it: sharp in a window, smooth full screen --
+ *  tools/swosdata/app/main.cpp WriteOption) */
 static const GameOptionValue kGoFull[]     = { { "off", "In a window", 0 }, { "desktop", "Full screen", 0 } };
 static const GameOptionValue kGoWide[]     = { { "true", "Widescreen", 0 }, { "false", "4:3, as the original", 0 } };
 static const GameOptionValue kGoTouch[]    = { { "auto", "Auto", 0 }, { "always", "Always", 0 }, { "never", "Never", 0 } };
@@ -81,14 +90,24 @@ static const GameOption kGameOptions[] = {
       GAME_OPTION_ALL, GAME_OPTION_NEEDS_WORLD, "9697", kGoWorld, GAME_OPTION_COUNT(kGoWorld) },
     { "gameplay", "style",          "Gameplay",    "How a match plays: the Amiga's 50 fps, the PC's 70, or SWOS 2020's Xbox mode",
       GAME_OPTION_ALL, 0, "amiga", kGoGameplay, GAME_OPTION_COUNT(kGoGameplay) },
+    /* (not asked since 2026-12-08 -- where 0, so no target shows the row: every new installation
+     *  starts with PC/AGA, the game's default; MATCH APPEARANCE has the choice. The row stays for
+     *  the self-test and for a day it is asked again.) */
     { "graphics", "style",          "Match graphics", "The pitch and the players: the Amiga 500's, the PC's and the A1200's, or SWOS 2020's",
-      GAME_OPTION_ALL, 0, "amiga", kGoGraphics, GAME_OPTION_COUNT(kGoGraphics) },
+      0, 0, "amiga", kGoGraphics, GAME_OPTION_COUNT(kGoGraphics) },
+    /* (not asked since 2026-12-08 -- where 0: the Jaguar's players are not offered; the row
+     *  stays, as the Jaguar's code does) */
     { "graphics", "sprites",        "Players",     "The players' look",
-      GAME_OPTION_ALL, 0, "amiga", kGoSprites, GAME_OPTION_COUNT(kGoSprites) },
+      0, 0, "amiga", kGoSprites, GAME_OPTION_COUNT(kGoSprites) },
+    /* (not asked since 2026-12-08 -- where 0: the game's defaults; AUDIO OPTIONS has both) */
     { "audio",    "style",          "Sound",       "The sounds of a match: Auto: the PC's for PC DOS and XBLA gameplay, or always the Amiga's or the PC game's",
-      GAME_OPTION_ALL, 0, "auto", kGoSound, GAME_OPTION_COUNT(kGoSound) },
+      0, 0, "auto", kGoSound, GAME_OPTION_COUNT(kGoSound) },
     { "audio",    "music",          "Music",       "The Amiga's music, or the PC game's",
-      GAME_OPTION_ALL, 0, "amiga", kGoMusic, GAME_OPTION_COUNT(kGoMusic) },
+      0, 0, "amiga", kGoMusic, GAME_OPTION_COUNT(kGoMusic) },
+    /* (a mod's setting: [mod.<slug>] is the mod's section of SWOS.ini -- the self-test checks its
+     *  values against the mod's own manifest) */
+    { "mod.dosmenus", "look",       "Menus",       "The menus' look: the Amiga's purple with plain buttons, or the PC's blue with shaded buttons",
+      GAME_OPTION_ALL, 0, "amiga", kGoMenus, GAME_OPTION_COUNT(kGoMenus) },
     { "video",    "fullscreen",     "Screen",      "Full screen, or in a window",
       GAME_OPTION_COMPUTER, 0, "off", kGoFull, GAME_OPTION_COUNT(kGoFull) },
     { "video",    "widescreen",     "Shape",       "Widescreen shows more of the pitch; 4:3 draws it as the original did",

@@ -47,6 +47,25 @@ static char                 s_l2Json[4096];             /* the match, as the ser
 static uint8_t              s_l2Players[2][16][kL2PlayerBytes];
 static int32_t              s_l2Width = 480, s_l2Height = 272, s_l2Style = 1;
 
+/* SWOS United's own matches in the server's list: not streams of this fork -- the recorder
+ * lists them, and they are watched there. Listed here too (until 0.9B), each match stood twice
+ * in LIVE CAST: the recorder's row, and a row that looked like a SWOS 2020 stream with a score
+ * and did not open. Kept for what the recorder does not say: the clock and the score. */
+static struct { uint64_t id; int32_t minute, goals[2]; } s_l2United[kL2Max];
+static int32_t s_l2UnitedCount;
+
+static int32_t l2_score(uint64_t recorderId, int32_t *minute, int32_t goals[2])
+{
+    for (int32_t k = 0; k < s_l2UnitedCount; k++)
+        if (s_l2United[k].id == recorderId) {
+            *minute = s_l2United[k].minute;
+            goals[0] = s_l2United[k].goals[0];
+            goals[1] = s_l2United[k].goals[1];
+            return 1;
+        }
+    return 0;
+}
+
 static int32_t l2_list(ModLiveMatch *out, int32_t cap)
 {
     UnitedLive2020 m[kL2Max];
@@ -55,10 +74,19 @@ static int32_t l2_list(ModLiveMatch *out, int32_t cap)
     if (n < 0)
         return -1;
     {   /* (only the matches being played: one still in its lobby streams no frames yet) */
-        int32_t live = 0;
-        for (k = 0; k < n; k++)
-            if (m[k].state == 1)
+        int32_t live = 0, united = 0;
+        for (k = 0; k < n; k++) {
+            if (m[k].unitedMatch) {
+                s_l2United[united].id = m[k].unitedMatch;
+                s_l2United[united].minute = m[k].minute;
+                s_l2United[united].goals[0] = m[k].goals[0];
+                s_l2United[united].goals[1] = m[k].goals[1];
+                united++;
+            } else if (m[k].state == 1) {
                 m[live++] = m[k];
+            }
+        }
+        s_l2UnitedCount = united;
         n = live;
     }
     s_l2Count = n;
@@ -275,7 +303,7 @@ static void l2_stop(void)
 static const LiveCastFork *live_cast_fork(void)
 {
     /* 1 s behind: the stream comes from the live edge, a frame every 20 ms (no backlog to buffer) */
-    static const LiveCastFork fork = { l2_list, l2_owns, l2_start, l2_stop, 1 };
+    static const LiveCastFork fork = { l2_list, l2_owns, l2_score, l2_start, l2_stop, 1 };
     return &fork;
 }
 

@@ -85,7 +85,7 @@ length a **setting** (default 20; allow e.g. 35).
 > `ShowLoaderIntroSequence`), the track stopped, then POWERED BY OpenSWOS -- in the disk pictures'
 > place while the game loads (src/SWOS.c phase 5, `LoaderIntro_ShowPowered`): two seconds at
 > least, up until the main menu is ready, then faded out (src/frontend.c) and the menu faded in.
-> `skip_intro` skips both. The pictures are the project's own, `bin/grafs_aga/SWOSUNTD.RAW` and
+> `--no-intro` skips both, for that run. The pictures are the project's own, `bin/grafs_aga/SWOSUNTD.RAW` and
 > `POWERED.RAW`, made from `packaging/intro/*.png` by `scripts/make_loader_logos.sh` (the DOS menu
 > palette the AGA build shows them in; POWERED BY in the menus' small font, from CHARSET.RAW).
 

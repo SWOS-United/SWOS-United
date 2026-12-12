@@ -20,8 +20,9 @@
 # Three archives and a Windows installer are written:
 #   dist/SWOS.zip       binaries only (~10 MB) — for someone who already has bin/
 #   dist/SWOS-portable.zip  binaries + game data + the Cygwin runtime for SWOS.exe:
-#                       unzip and play. Excludes save/ (per-user dir, and 24 MB
-#                       of test careers here).
+#                       unzip and play. Excludes save/ (24 MB of test careers
+#                       here); brings an empty userdata/, which makes the copy
+#                       keep the player's files in it, not in Documents.
 #   dist/SWOS-Amiga.zip the m68k binary + ONLY the trees it actually opens
 #                       (data grafs grafs_aga sound), as a SWOS drawer with its
 #                       icon: drop it onto a hard drive and double-click SWOS.
@@ -39,11 +40,11 @@
 #
 #   linux-x86      make                 -> bin/SWOS          (32-bit, -m32)
 #   linux-x86_64   make X86_64=1        -> bin/SWOS.x86_64
-#   linux-arm64    make ARM64=1         -> bin/SWOS.aarch64
+#   linux-arm64    make ARM64=1 NETPLAY=1 -> bin/SWOS.aarch64
 #   portmaster     scripts/build_portmaster.sh --no-build -> dist/portmaster/swos.zip (that binary, for
 #                  PortMaster handhelds; also portmaster/swos.zip in SWOS-portable.zip, where
 #                  the setup's Handheld screen finds it)
-#   linux-armhf    make ARM=1           -> bin/SWOS.armhf
+#   linux-armhf    make ARM=1 NETPLAY=1 -> bin/SWOS.armhf
 #   wasm           make WASM=1          -> dist/web/SWOS.html/.js/.wasm/.data
 #   amiga          make -f Makefile.amiga -> bin/SWOS2
 #   windows        make (in Cygwin)     -> bin/SWOS.exe
@@ -496,11 +497,14 @@ wanted linux-x86    && run linux-x86    "linux x86 (32-bit) -> bin/SWOS" \
 wanted linux-x86_64 && run linux-x86_64 "linux x86_64       -> bin/SWOS.x86_64" \
                            make X86_64=1 $MAKE_FLAGS -j"$JOBS"
 
+# The Raspberry Pis' builds with NETPLAY=1 (SWOS United, 2026-12-11): online play, the log-in and the
+# game's own updates (src/united_update.c) need its HTTPS (fork.mk) -- the Makefile turns it on by
+# itself only for Linux x86_64, macOS and Windows. The PortMaster port (built from this one) too.
 if wanted linux-arm64; then
     if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || \
        [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then
         run linux-arm64 "linux arm64        -> bin/SWOS.aarch64" \
-            make ARM64=1 $MAKE_FLAGS -j"$JOBS"
+            make ARM64=1 NETPLAY=1 $MAKE_FLAGS -j"$JOBS"
     else
         record linux-arm64 "SKIP (no aarch64-linux-gnu-gcc)"
     fi
@@ -518,7 +522,7 @@ if wanted linux-armhf; then
     if command -v arm-linux-gnueabihf-gcc >/dev/null 2>&1 || \
        [ "$(uname -m)" = "armv7l" ]; then
         run linux-armhf "linux armhf        -> bin/SWOS.armhf" \
-            make ARM=1 $MAKE_FLAGS -j"$JOBS"
+            make ARM=1 NETPLAY=1 $MAKE_FLAGS -j"$JOBS"
     else
         record linux-armhf "SKIP (no arm-linux-gnueabihf-gcc)"
     fi
@@ -768,6 +772,21 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
         ( cd bin && zip -j -q "$ROOT/$FULL_ZIP_PATH" $ZIPPED ) &&
         ( cd "$FULL_TMP" && zip -r -q "$ROOT/$FULL_ZIP_PATH" $FULL_DIRS -x '*/.DS_Store' ) &&
             echo "-- data:     $FULL_DIRS"
+        # Portable for real: a folder `userdata` beside the game is the player's folder (the game:
+        # src/swos_io.c portable_user_dir; the DLC Manager and the setup look beside themselves
+        # too) -- settings, saves, mods and the game data stay in the unzipped folder, nothing in
+        # Documents. The folder is the flag, so the zip brings it; the installer does not.
+        ( cd "$FULL_TMP" && mkdir -p userdata &&
+          printf '%s\n' "This folder makes the copy portable: the game, the DLC Manager and the setup keep" \
+                        "everything of yours in here -- SWOS.ini, save, mods, assets, shaders -- and nothing" \
+                        "in Documents. Delete the folder (when it is empty of what you want to keep) and" \
+                        "the game uses Documents/SWOSU again, as an installed game does." > userdata/README.txt &&
+          zip -r -q "$ROOT/$FULL_ZIP_PATH" userdata ) && echo "-- portable: userdata/" ||
+            { echo "-- FAIL: userdata/ not added"; exit 1; }
+        # The CA list every HTTPS request checks its server against (log-in, records:
+        # swos-api's https_client.c, beside the game). Without it nothing online works.
+        ( cd bin && zip -q "$ROOT/$FULL_ZIP_PATH" cacert.pem ) && echo "-- certs:    cacert.pem" ||
+            { echo "-- FAIL: bin/cacert.pem not added"; exit 1; }
         # The data setup beside the game: the window on Windows, the command
         # line elsewhere. Without them the drop cannot be played at all.
         SETUP_IN=""
@@ -860,6 +879,22 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
                 echo "-- linux runtime: $(cd "$SDL_TMP" && ls lib | tr '\n' ' ')(libSDL2 + libdecor)"
         fi
         rm -rf "$SDL_TMP"
+        # The game's own updates (src/united_update.c, docs/UPDATES.md): the zip's tree gets its list
+        # of files, update.json with the platform "portable" -- one list for the whole mixed tree,
+        # whichever of its programs runs (Windows, a Linux PC, a Raspberry Pi) -- and the same tree
+        # becomes an update for the server: dist/update/portable.json, its files in the files/ the
+        # installer's windows.json shares (a file's name there is its content). UPDATE_NOTES: what
+        # the game says is new.
+        UPD_TMP="$(mktemp -d)"
+        if unzip -q "$FULL_ZIP_PATH" -d "$UPD_TMP" &&
+           scripts/make_update.py "$UPD_TMP" --platform portable --out dist/update \
+               --notes "${UPDATE_NOTES:-}" &&
+           ( cd "$UPD_TMP" && zip -q "$ROOT/$FULL_ZIP_PATH" update.json ); then
+            echo "-- update:   update.json (portable), dist/update/portable.json"
+        else
+            echo "-- FAIL: the portable update's list" >&2; rm -rf "$UPD_TMP"; exit 1
+        fi
+        rm -rf "$UPD_TMP"
         echo "-- OK: $FULL_ZIP_PATH"
     fi
     rm -rf "$FULL_TMP"

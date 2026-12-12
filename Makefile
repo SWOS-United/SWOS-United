@@ -593,6 +593,9 @@ endif
 # (grafs_dos: the PC game's graphics -- the menus' PC shading (dosmenus, on by default) and the
 #  DOS graphics; 1.4 MB. Not sound_dos (15 MB) nor grafs_2020 (not ours to hand out).)
 WASM_DATA_DIRS := data grafs grafs_aga grafs_dos grafs_jag sound data_json mods
+# SWOS United's own title and menu tracks (git-tracked, laid in by the installer too): sound_dos/
+# is otherwise left out, but without them the browser opened to the Amiga's tune (Playa, 2026-12-09).
+WASM_SOUND_FILES := $(patsubst bin/%,%,$(wildcard bin/sound_dos/united_title.mp3 bin/sound_dos/united_menu.mp3))
 
 # Emscripten link flags. ASYNCIFY lets the blocking game loop yield to the
 # browser at the one Platform_VBlank choke-point (emscripten_sleep — docs/WASM.md
@@ -619,14 +622,35 @@ endif
 LDFLAGS += -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
            -sEMULATE_FUNCTION_POINTER_CASTS=1 \
            -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 \
-           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS -lidbfs.js \
+           -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,addRunDependency,removeRunDependency -lidbfs.js \
            --pre-js wasm/pre.js --shell-file $(WASM_SHELL) \
            $(foreach d,$(WASM_DATA_DIRS),$(foreach r,bin $(SWOS_ASSETS),\
                $(if $(wildcard $(r)/$(d)),--preload-file $(r)/$(d)@/$(d)))) \
-           --exclude-file '*data_json/worlds*'
-# (Never a world's data: World 2026-27's is its authors' and never goes out with OpenSWOS --
-# a player installs its package with OpenSWOS Setup. A developer's bin/ has it, gitignored, and
-# until 2026-11-01 this took its teams and competitions into SWOS.data: caught before a deploy.)
+           $(foreach r,bin $(SWOS_ASSETS),--exclude-file '$(r)/data_json/worlds*') \
+           --exclude-file '*data_json/worldgen*' \
+           $(foreach f,$(WASM_SOUND_FILES),--preload-file bin/$(f)@/$(f)) \
+           $(if $(WORLD_MOD_DIR),--preload-file $(WORLD_MOD_DIR)@/mods/world2627 \
+               --exclude-file '$(WORLD_MOD_DIR)/amiga*')
+# (Never a developer's world data from bin/ or the assets folder: World 2026-27's squads are its
+# authors' -- a developer's bin/ has them, gitignored, and until 2026-11-01 this took its teams
+# and competitions into SWOS.data, caught before a deploy. Nor the world-building tools' data:
+# bin/data_json/worldgen*, ~215 MB of caches, went into SWOS.data until 2026-12-08, caught before
+# a deploy. SWOS United's browser game carries the world as the installer does (Playa,
+# 2026-12-08: mods/world2627, on by default -- PROJECT_DEFAULT_MODS): WORLD_MOD_DIR, an installed
+# world's mod folder, its data the build's (checked below), without its Amiga part.)
+# (addRunDependency / removeRunDependency: the player page holds the start until the recording
+# has come -- from the server, or from swos.eu once the server has let it go: wasm/player.html.)
+ifneq ($(WORLD_MOD_DIR),)
+WORLD_FP_HAVE := $(shell tr -d '\r' < '$(WORLD_MOD_DIR)/data_json/worlds/2627/WORLD.ini' 2>/dev/null | \
+                   sed -n 's/^ *fingerprint *= *\([0-9a-f]*\).*/\1/p' | head -1)
+WORLD_FP_WANT := $(shell sed -n '/WorldData2627_DataFingerprint/,/default:/s/.*return "\([0-9a-f][0-9a-f]*\)";.*/\1/p' \
+                   src/world_data.c | head -1)
+ifneq ($(WORLD_FP_HAVE),$(WORLD_FP_WANT))
+$(error WORLD_MOD_DIR: its data is '$(WORLD_FP_HAVE)', this build's is '$(WORLD_FP_WANT)' (src/world_data.c))
+endif
+endif
+# (addRunDependency / removeRunDependency: the player page holds the start until the recording
+# has come -- from the server, or from swos.eu once the server has let it go: wasm/player.html.)
 # Re-link when the pre-js or shell HTML changes (both embedded at link time).
 WASM_LINK_DEPS := wasm/pre.js $(WASM_SHELL)
 # The --preload-file dirs are baked into SWOS.data AT LINK TIME, but nothing above
@@ -640,6 +664,10 @@ WASM_PRELOAD_FILES := $(wildcard $(foreach r,bin $(SWOS_ASSETS),\
                                  $(r)/data_json/*.json $(r)/data_json/*/*.json \
                                  $(r)/data_json/*/*/*.json))
 WASM_LINK_DEPS += $(WASM_PRELOAD_FILES)
+WASM_LINK_DEPS += $(addprefix bin/,$(WASM_SOUND_FILES))
+ifneq ($(WORLD_MOD_DIR),)
+WASM_LINK_DEPS += $(shell find '$(WORLD_MOD_DIR)/data_json' '$(WORLD_MOD_DIR)/mod.json' -type f 2>/dev/null)
+endif
 endif
 
 LDLIBS  := $(SDL2_LIBS) -lm
@@ -1121,6 +1149,7 @@ macos-app: macos-universal
 	  fi; \
 	  echo "    copying $$(scripts/stage_runtime.sh $$APP/Contents/Resources \
 	        data grafs grafs_aga grafs_dos grafs_2020 grafs_arcade grafs_jag sound sound_dos data_json setup mods)"; \
+	  cp $(BINDIR)/cacert.pem $$APP/Contents/Resources/; \
 	  if   [ -f SWOS.icns ];           then cp SWOS.icns           $$APP/Contents/Resources/; \
 	  elif [ -f $(BINDIR)/SWOS.icns ]; then cp $(BINDIR)/SWOS.icns $$APP/Contents/Resources/; \
 	  else echo "    (no SWOS.icns — Finder will use the default app icon)"; fi; \

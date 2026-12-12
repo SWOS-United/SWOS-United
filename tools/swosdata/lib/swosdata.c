@@ -1051,6 +1051,75 @@ static void user_dir_moved(char *user, uint32_t cap)
 #endif
 }
 
+/* A portable copy (Windows, Linux): a folder `userdata` beside the game -- and so beside this
+ * program -- is the player's folder, as the game has it (src/swos_io.c portable_user_dir). The
+ * folder is the flag. 1 and its path when it is there. Before it: a file `userdata.txt` there,
+ * its first line the path of a folder of the player's own choosing (the game's
+ * user_dir_from_file, the same rules). */
+#ifndef __APPLE__
+static int user_dir_from_file(const char *base, char *user, size_t cap)
+{
+    char path[1100], line[600], *p = NULL;
+    snprintf(path, sizeof path, "%s/userdata.txt", base);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return 0;
+    while (fgets(line, sizeof line, f)) {
+        p = line;
+        if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF)
+            p += 3;
+        while (*p == ' ' || *p == '\t' || *p == '"')
+            p++;
+        char *e = p + strlen(p);
+        while (e > p && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' ' || e[-1] == '\t' || e[-1] == '"'))
+            *--e = '\0';
+        for (char *q = p; *q; q++)
+            if (*q == '\\')
+                *q = '/';
+        while (e - p > 3 && e[-1] == '/')
+            *--e = '\0';
+        if (*p && *p != '#' && *p != ';')
+            break;
+        p = NULL;
+    }
+    fclose(f);
+    if (!p)
+        return 0;
+    if (p[0] == '/' || (p[0] && p[1] == ':'))
+        snprintf(user, cap, "%s", p);
+    else
+        snprintf(user, cap, "%s/%s", base, p);
+    Sg_MakeDirs(user);
+    return Sg_IsDir(user);
+}
+
+static int portable_user_dir(char *user, size_t cap)
+{
+    char exe[1000];             /* (and "/userdata": within the caller's 1024) */
+    size_t n = 0;
+#ifdef _WIN32
+    const DWORD got = GetModuleFileNameA(NULL, exe, (DWORD)sizeof exe);
+    n = got < sizeof exe ? got : 0;
+#else
+    extern long readlink(const char *path, char *buf, unsigned long cap);   /* (unistd.h's, hidden by -std=c99) */
+    const long got = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    n = got > 0 ? (size_t)got : 0;
+#endif
+    exe[n] = 0;
+    for (char *p = exe; *p; p++)
+        if (*p == '\\')
+            *p = '/';
+    char *slash = strrchr(exe, '/');
+    if (!slash)
+        return 0;
+    *slash = 0;
+    if (user_dir_from_file(exe, user, cap))
+        return 1;
+    snprintf(user, cap, "%s/userdata", exe);
+    return Sg_IsDir(user);
+}
+#endif
+
 void SwosData_DefaultAssetsDir(char *out, uint32_t cap)
 {
     const char *env = getenv("SWOS_ASSETS");
@@ -1058,6 +1127,15 @@ void SwosData_DefaultAssetsDir(char *out, uint32_t cap)
         snprintf(out, cap, "%s", env);
         return;
     }
+#ifndef __APPLE__
+    {
+        char portable[1024];
+        if (portable_user_dir(portable, sizeof portable)) {
+            snprintf(out, cap, "%s/assets", portable);
+            return;
+        }
+    }
+#endif
 #ifdef _WIN32
     const char *profile = getenv("USERPROFILE");
     char user[1024];

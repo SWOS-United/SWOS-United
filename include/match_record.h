@@ -34,6 +34,7 @@ void MatchRecord_SetConfigured(const char *spec);
 /* [netplay] live_cast: 1 (the default) lets LIVE CAST's viewers watch this player's matches on the
  * recorder; 0 keeps them off its list (recording for desync checks goes on as before). */
 void MatchRecord_SetLiveCast(int32_t on);
+int32_t MatchRecord_LiveCast(void);
 
 /* The next match was arranged by the matchmaker (its START), or not (the direct-IP menu,
  * a test's loopback pair). "server" records only matches the matchmaker arranged -- to that
@@ -63,5 +64,20 @@ void MatchRecord_Pump(void);
 /* The match is over. Delivers the tail -- waiting at most about a second -- and
  * closes. `finished` 0 = ended early. */
 void MatchRecord_End(int32_t finished, int32_t endFrame, uint64_t finalSimHash, const char *why);
+
+/* The host's lobby, announced before its START (record_proto.h RECORD_LOBBY): sent to the
+ * recorder the match would go to, on a connection of its own, whenever it changes -- call it
+ * each frame while the lobby is to be announced (netplay_lobby.c lobby_cast); nothing is sent
+ * while nothing changes. Never waits but for the end, briefly. */
+typedef struct {
+    uint64_t    matchId;        /* the next START's: Record_MatchId of the key made for it */
+    int32_t     ready;          /* 1 the host, 2 the other player */
+    const char *hostName, *guestName;
+    const char *team1, *team2;  /* "" while a player has none */
+} MatchRecordLobby;
+void MatchRecord_Lobby(const MatchRecordLobby *lobby);
+/* The announcement is over: `withdrawn` no match will come of it (the recorder lists it no
+ * more); 0 its START went (the players' recordings take over). */
+void MatchRecord_LobbyEnd(int32_t withdrawn);
 
 #endif /* MATCH_RECORD_H */

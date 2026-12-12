@@ -222,12 +222,49 @@ fi
 # The classic seasons, for CLASSIC CAREER's SEASON START (scripts/make_seasons_package.py ->
 # dist/SWOS-United-Seasons.zip): seasons/<slug>/ beside the game (include/mods.h MODS_SEASONS_DIR).
 # Not git-tracked -- their teams are their authors' -- so staged from the package, as the port is.
+# SEASONS_DIR: the same folder already unpacked (seasons/<slug>/ in it), for a machine without the
+# package or without unzip -- an installed game's seasons folder is one.
 rm -rf "$STAGE_DIR/seasons"
-if [ -f dist/SWOS-United-Seasons.zip ]; then
+if [ -n "${SEASONS_DIR:-}" ]; then
+    [ -d "$SEASONS_DIR" ] || die "SEASONS_DIR: no folder $SEASONS_DIR"
+    cp -r "$SEASONS_DIR" "$STAGE_DIR/seasons" || die "cannot stage $SEASONS_DIR"
+    echo "-- seasons: $(find "$STAGE_DIR/seasons" -mindepth 1 -maxdepth 1 -type d | wc -l) ($SEASONS_DIR)"
+elif [ -f dist/SWOS-United-Seasons.zip ]; then
     unzip -q dist/SWOS-United-Seasons.zip "seasons/*" -d "$STAGE_DIR" || die "cannot stage dist/SWOS-United-Seasons.zip"
     echo "-- seasons: $(find "$STAGE_DIR/seasons" -mindepth 1 -maxdepth 1 -type d | wc -l) (dist/SWOS-United-Seasons.zip)"
 else
     echo "build_installer: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
+fi
+# SWOS's own team databases, as released (scripts/make_originals_package.py ->
+# dist/SWOS-United-Originals.zip): originals/<slug>/ beside the game, OPTIONS -> WORLD's ORIGINAL,
+# 96/97's own among them (the game's data: src/swos_io.c). Not git-tracked (Sensible Software's
+# teams): --fetch keeps dist's, or downloads it, or makes it from swos.eu. Unpacked by Python
+# (Cygwin has no unzip).
+rm -rf "$STAGE_DIR/originals"
+if python3 -I scripts/make_originals_package.py --fetch; then
+    python3 -I -m zipfile -e dist/SWOS-United-Originals.zip "$STAGE_DIR" || die "cannot stage dist/SWOS-United-Originals.zip"
+    echo "-- originals: $(ls -d "$STAGE_DIR"/originals/*/ | wc -l) (dist/SWOS-United-Originals.zip)"
+else
+    echo "build_installer: NOTE no originals (scripts/make_originals_package.py --fetch failed): 96/97 from the setup alone" >&2
+fi
+# World 2026-27, as a mod of the game's folder (mods/world2627: include/project_identity.h
+# PROJECT_DEFAULT_MODS). Not git-tracked -- its squads are their authors', shipped with their
+# leave -- so staged from WORLD_MOD_DIR, an installed world's mod folder (the setup's, from the
+# world's package: mod.json, data_json/worlds/2627/, amiga/). Its data must be the build's
+# (src/world_data.c: the fingerprint the game checks).
+if [ -n "${WORLD_MOD_DIR:-}" ]; then
+    [ -f "$WORLD_MOD_DIR/mod.json" ] && [ -f "$WORLD_MOD_DIR/data_json/worlds/2627/WORLD.ini" ] ||
+        die "WORLD_MOD_DIR: $WORLD_MOD_DIR is not World 2026-27's mod (mod.json, data_json/worlds/2627/WORLD.ini)"
+    grep -q '"id": *"world2627"' "$WORLD_MOD_DIR/mod.json" || die "WORLD_MOD_DIR: its mod.json is not world2627's"
+    FP_HAVE="$(tr -d '\r' < "$WORLD_MOD_DIR/data_json/worlds/2627/WORLD.ini" | sed -n 's/^ *fingerprint *= *\([0-9a-f]*\).*/\1/p' | head -1)"
+    FP_WANT="$(sed -n '/WorldData2627_DataFingerprint/,/default:/s/.*return "\([0-9a-f][0-9a-f]*\)";.*/\1/p' src/world_data.c | head -1)"
+    [ -n "$FP_WANT" ] && [ "$FP_HAVE" = "$FP_WANT" ] ||
+        die "WORLD_MOD_DIR: its data is ${FP_HAVE:-unknown}, this build's is ${FP_WANT:-unknown} (src/world_data.c)"
+    rm -rf "$STAGE_DIR/mods/world2627"
+    mkdir -p "$STAGE_DIR/mods" && cp -r "$WORLD_MOD_DIR" "$STAGE_DIR/mods/world2627" || die "cannot stage $WORLD_MOD_DIR"
+    echo "-- world: World 2026-27, data $FP_HAVE ($WORLD_MOD_DIR)"
+else
+    echo "build_installer: NOTE no WORLD_MOD_DIR: World 2026-27 is not in the installer (the setup asks for its package)" >&2
 fi
 # SWOS United's title track (src/loader_intro.c: the intro plays it first), by D4XX Remixes, with
 # their permission: bin/sound_dos/united_title.mp3 (git-tracked since 2026-12-07).
@@ -250,6 +287,14 @@ fi
 find "$STAGE_DIR" -name .DS_Store -delete 2>/dev/null
 find "$STAGE_DIR" -name '*.uaem' -delete 2>/dev/null
 
+# The game's own updates (src/united_update.c, docs/UPDATES.md): the stage's list of files goes
+# with it as update.json -- a copy without one never updates -- and the same stage as an update
+# for the server, dist/update/ (windows.json and files/). UPDATE_NOTES: what the game says is new
+# ('|' between lines).
+rm -f "$STAGE_DIR/update.json" "$STAGE_DIR/update.pending.json"
+scripts/make_update.py "$STAGE_DIR" --platform windows --out dist/update ${VERSION:+--version "$VERSION"} \
+    --notes "${UPDATE_NOTES:-}" || die "cannot make the update's list of files"
+
 echo "-- runtime: SWOS.exe$DLL_OK"
 echo "-- data: $STAGED_DIRS"
 echo "-- setup: $SETUP_NAME"
@@ -262,11 +307,15 @@ echo "-- staged $(du -sh "$STAGE_DIR" 2>/dev/null | cut -f1) in $STAGE_DIR"
 # ISCC.exe is a Windows program; from WSL it is reached through interop, which
 # means every path handed to it must be a WINDOWS path (wslpath -w). Inside
 # Cygwin/MSYS it is just an exe on a normal path.
+# Any drive (an Inno Setup on D: was not found until 2026-12-08), as WSL (/mnt/c), Cygwin
+# (/cygdrive/c) and MSYS (/c) name it.
 if [ -z "$ISCC" ]; then
-    for pf in "/mnt/c/Program Files" "/mnt/c/Program Files (x86)" \
-              "/c/Program Files" "/c/Program Files (x86)"; do
-        for v in 6 7; do   # newest last so 7 wins
-            [ -x "$pf/Inno Setup $v/ISCC.exe" ] && ISCC="$pf/Inno Setup $v/ISCC.exe"
+    for v in 6 7; do   # the newest version last, so 7 wins wherever it is (an old 6 beside it
+                       # under "Program Files (x86)" was taken, and cannot read the .iss: 2026-12-08)
+        for drv in /mnt/[a-z] /cygdrive/[a-z] /[a-z]; do
+            for pf in "$drv/Program Files" "$drv/Program Files (x86)"; do
+                [ -x "$pf/Inno Setup $v/ISCC.exe" ] && ISCC="$pf/Inno Setup $v/ISCC.exe"
+            done
         done
     done
 fi

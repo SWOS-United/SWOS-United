@@ -126,6 +126,11 @@ void AnimatedPatterns_SetOwnCell(int32_t slot)
 static int32_t no_crowd_drawn(void)
 {
     extern uint16_t _pitchNumberAndType;
+#ifdef SWOS_SDL_BUILD
+    extern int32_t Moon_Active(void);
+    if (Moon_Active())
+        return 1;       /* (MOON's crater pitch: no stands, no crowd -- src/moon_world.c) */
+#endif
     return (_pitchNumberAndType >> 8) == 5;
 }
 

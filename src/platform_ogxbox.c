@@ -439,6 +439,15 @@ int ogx_mkdir(const char *path, ...)
     return _mkdir(p);
 }
 
+/* (a directory goes only when it is empty, as POSIX has it) */
+int ogx_rmdir(const char *path)
+{
+    char p[MAX_PATH];
+    ogx_path_into(p, sizeof p, path);
+    dc_clear();
+    return RemoveDirectoryA(p) ? 0 : -1;
+}
+
 /* ---- C library functions nxdk's PDCLib/xboxrt lack -------------------- */
 
 #include <stdio.h>

@@ -169,10 +169,15 @@ static void mark_close(Uint64 now)
     }
 }
 
+static void (*s_markFlush)(void);
+void Perf_SetMarkFlush(void (*flush)(void)) { s_markFlush = flush; }
+
 void Perf_Mark2(const char *label, const char *part)
 {
-    if (!g_perfOn || SDL_ThreadID() != s_markThread)
+    if (!s_toMs || SDL_ThreadID() != s_markThread)      /* (always: perf_stats.h) */
         return;
+    if (g_perfOn && s_markFlush)
+        s_markFlush();
     {
         const Uint64 now = SDL_GetPerformanceCounter();
         mark_close(now);
@@ -184,18 +189,17 @@ void Perf_Mark2(const char *label, const char *part)
 
 void Perf_Mark(const char *label) { Perf_Mark2(label, NULL); }
 
-void Perf_MarkFrame(void)
+static void mark_report(const char *what)
 {
-    if (!g_perfOn || SDL_ThreadID() != s_markThread || ++s_markFrames < 250)
-        return;
     {
         Uint64 total = 0;
         char line[1024];
         int len, used[MARKS] = { 0 };
         for (int i = 0; i < s_marks; i++)
             total += s_mark[i].sum;
-        len = snprintf(line, sizeof line, "[perf] frame %ld us (%d frames):",
-                       (long)((double)total * s_toMs * 1000.0 / s_markFrames), s_markFrames);
+        len = snprintf(line, sizeof line, "[perf] frame %ld us (%d frames%s%s):",
+                       (long)((double)total * s_toMs * 1000.0 / s_markFrames), s_markFrames,
+                       what ? ", " : "", what ? what : "");
         for (;;) {      /* the most first */
             int best = -1;
             for (int i = 0; i < s_marks; i++)
@@ -222,6 +226,26 @@ void Perf_MarkFrame(void)
         s_marks = 0;
         s_markFrames = 0;
     }
+}
+
+void Perf_MarkFrame(void)
+{
+    if (!s_toMs || SDL_ThreadID() != s_markThread)
+        return;
+    if (++s_markFrames >= (g_perfOn ? 250 : 3000))
+        mark_report(NULL);
+}
+
+/* What was measured since the last line, now: a match's end, so its frames are not mixed with
+ * the menus' after it. Nothing for a handful of frames. */
+void Perf_MarkReport(const char *what)
+{
+    if (!s_toMs || SDL_ThreadID() != s_markThread)
+        return;
+    if (s_markFrames >= 100)
+        mark_report(what);
+    else
+        s_marks = s_markFrames = 0;
 }
 
 

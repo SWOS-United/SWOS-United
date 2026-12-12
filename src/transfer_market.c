@@ -2468,6 +2468,13 @@ extern uint8_t _offersMenu[];
 __attribute__((used, externally_visible))
 void ViewOffersMenu(void)
 {
+    if (!TransferWindow_Open()) {           /* (World 2026-27: no sale after the deadline -- the bids
+                                             *  made before it lapsed only at the next day's offers,
+                                             *  so one could still be taken: Playa, 2026-12-09) */
+        _numOffers = 0;
+        TransferWindow_ClosedMemo();
+        return;
+    }
     ShowMenu(_offersMenu);
     if (_transferCompleted != 0) {
         SetExitMenuFlag();
@@ -2600,6 +2607,8 @@ void EnableDisableOffers(void)
     /* Entry at offset 0xA8: (8 + 0xA8) = 0xB0 / 0x38 = 3.14... entry 3 */
     MenuEntry *entry = &_menuEntries[3];
 
+    if (!TransferWindow_Open())
+        _numOffers = 0;                     /* (World 2026-27: out of a window the bids lapse: NO OFFERS) */
     if (CheckForTransferOffers() == 0) {
         /* No offers eligible — set bit 13 of stringFlags */
         entry->stringFlags |= (1 << 13);

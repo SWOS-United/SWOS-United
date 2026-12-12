@@ -25,6 +25,7 @@
 #include "menu_system.h"
 #include "display.h"        /* FRONTBUFFER_ROW_STRIDE_BYTES */
 #include "text_render.h"    /* GetTextWidth, DrawMenuTextCentered */
+#include "micro_font.h"
 #include "credits_text.h"
 #include "gfx.h"            /* the full credits: drawn over the picture */
 #include "chat_font.h"      /* ... in the chat's typeface */
@@ -52,7 +53,7 @@ extern void     SetExitMenuFlag(void);
 
 enum {
     kCreditPhoto    = 40,          /* px, square */
-    kCreditStep     = 56,          /* photo + 16 px: six across the 336 px menu (the names stagger) */
+    kCreditStep     = 44,          /* photo + 4 px, as SWOS 2020's row: the names are the micro font's */
     kCreditTextY    = 20,          /* the first line, under the header */
     kCreditPalBase  = 128,         /* the lent block: 128..255 */
     kCreditShadow   = 3,           /* the menu palette's black, for the 1 px drop shadow */
@@ -61,11 +62,11 @@ enum {
 /* The photos shown, in the order drawn: where each is in the strip, and its name. */
 static const struct { uint8_t strip; const char *name; } k_creditPhotos[] = {
     { CREDITS_STRIP_BENBAKER76, "BENBAKER76" },
+    { CREDITS_STRIP_STARWINDZ,  "STARWINDZ"  },
     { CREDITS_STRIP_ZKZ,        "ZKZ"        },
     { CREDITS_STRIP_PLAYAVELI,  "PLAYAVELI"  },
-    { CREDITS_STRIP_STARWINDZ,  "STARWINDZ"  },
-    { CREDITS_STRIP_ELMICHAJ,   "ELMICHAJ"   },     /* (SWOS United's: in THD79's place) */
     { CREDITS_STRIP_REDHAIR,    "REDHAIR"    },
+    { CREDITS_STRIP_ELMICHAJ,   "ELMICHAJ"   },     /* (SWOS United's: in THD79's place) */
 };
 enum { kCreditPhotos = sizeof k_creditPhotos / sizeof k_creditPhotos[0] };
 
@@ -128,18 +129,51 @@ static int32_t credits_load(void)
     return 1;
 }
 
-/* The photos, their tops at y, centred on cx; returns the height they and their names
- * take. When two neighbouring names would run into each other, every other one drops a
- * line. */
+/* A name in the micro font (micro_font.h), centred on cx, its top at y: white with the 1 px
+ * drop shadow. A character it has no glyph for is a gap. */
+static int32_t micro_width(const char *t)
+{
+    int32_t w = 0;
+    for (; *t; t++) {
+        uint32_t g;
+        for (g = 0; g < sizeof k_microFontGlyphs / sizeof k_microFontGlyphs[0]; g++)
+            if (k_microFontGlyphs[g].code == (uint8_t)*t)
+                break;
+        w += g < sizeof k_microFontGlyphs / sizeof k_microFontGlyphs[0] ? k_microFontGlyphs[g].width + MICRO_FONT_GAP
+                                                                         : MICRO_FONT_UNKNOWN;
+    }
+    return w > 0 ? w - MICRO_FONT_GAP : 0;
+}
+static void micro_draw(int32_t cx, int32_t y, const char *t)
+{
+    uint8_t *fb = (uint8_t *)_frontbufferBasePtr + _menu_draw_x_offset;
+    int32_t x = cx - micro_width(t) / 2, pass;
+    for (; *t; t++) {
+        uint32_t g;
+        for (g = 0; g < sizeof k_microFontGlyphs / sizeof k_microFontGlyphs[0]; g++)
+            if (k_microFontGlyphs[g].code == (uint8_t)*t)
+                break;
+        if (g == sizeof k_microFontGlyphs / sizeof k_microFontGlyphs[0]) {
+            x += MICRO_FONT_UNKNOWN;
+            continue;
+        }
+        for (pass = 0; pass < 2; pass++)        /* (the shadow first, the ink over it) */
+            for (int32_t r = 0; r < MICRO_FONT_HEIGHT; r++)
+                for (int32_t c = 0; c < k_microFontGlyphs[g].width; c++)
+                    if (k_microFontRows[r][k_microFontGlyphs[g].x + c] == '2')
+                        fb[(uint32_t)(y + r + !pass) * FRONTBUFFER_ROW_STRIDE_BYTES + x + c + !pass] =
+                            pass ? 2 : kCreditShadow;
+        x += k_microFontGlyphs[g].width + MICRO_FONT_GAP;
+    }
+}
+
+/* The photos, their tops at y, centred on cx, each with its name under it in the micro font;
+ * returns the height they and their names take. */
 static int32_t draw_photos(int32_t cx, int32_t y)
 {
     uint8_t *fb = (uint8_t *)_frontbufferBasePtr + _menu_draw_x_offset;
-    int32_t p, row, x0 = cx - ((kCreditPhotos - 1) * kCreditStep + kCreditPhoto) / 2, stagger = 0;
+    int32_t p, row, x0 = cx - ((kCreditPhotos - 1) * kCreditStep + kCreditPhoto) / 2;
 
-    for (p = 1; p < kCreditPhotos; p++)
-        if ((GetTextWidth((uint8_t *)k_creditPhotos[p - 1].name, (uint8_t *)_charTables[0]) +
-             GetTextWidth((uint8_t *)k_creditPhotos[p].name, (uint8_t *)_charTables[0])) / 2 > kCreditStep - 4)
-            stagger = 1;
     if (credits_load()) {
         for (p = 0; p < kCreditPhotos; p++) {
             int32_t px = x0 + p * kCreditStep;
@@ -175,11 +209,9 @@ static int32_t draw_photos(int32_t cx, int32_t y)
         s_photoMenu = _currentMenuPtr;
     }
     for (p = 0; p < kCreditPhotos; p++)
-        DrawMenuTextCentered((uint16_t)(x0 + p * kCreditStep + kCreditPhoto / 2),
-                             (uint16_t)(y + kCreditPhoto + CREDITS_NAME_DROP +
-                                        (stagger && (p & 1) ? CREDITS_NAME_PITCH : 0)),
-                             2, (uint8_t *)k_creditPhotos[p].name, (uint8_t *)_charTables[0]);
-    return kCreditPhoto + CREDITS_NAME_DROP + CREDITS_NAME_PITCH * (1 + stagger);
+        micro_draw(x0 + p * kCreditStep + kCreditPhoto / 2, y + kCreditPhoto + CREDITS_NAME_DROP,
+                   k_creditPhotos[p].name);
+    return kCreditPhoto + CREDITS_NAME_DROP + CREDITS_NAME_PITCH;
 }
 
 /* Runs every frame, after the background and before the entries (DrawMenu). The

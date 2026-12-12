@@ -175,6 +175,9 @@ void FrontEndPreLoopSetup(void)
     extern void TeamDb_ApplyLeagueTweaks(void);
     TeamDb_ApplyLeagueTweaks();         /* ([tweaks] SWOS 2020's league rules, on by default: 96/97 only) */
 #ifdef SWOS_SDL_BUILD
+    { extern void Moon_ApplyStyle(void); Moon_ApplyStyle(); }   /* (MOON's physics: moon_world.c) */
+#endif
+#ifdef SWOS_SDL_BUILD
     { extern void Startup_Mark(const char *what); Startup_Mark("teams, leagues"); }
 #endif
     /* SWOS_MENU_JSON: load every menu from bin/data_json/menus/*.json and overwrite
@@ -261,6 +264,7 @@ void FrontEndPreLoopSetup(void)
 #ifdef SWOS_OGXBOX_BUILD
     { extern void Ogx_LogMemory(const char *when); Ogx_LogMemory("at the main menu"); }
 #endif
+    { extern void Platform_LoadingDone(void); Platform_LoadingDone(); }   /* (the sound's yields: the start only) */
 #endif
     _menuFade = 1;
 }
@@ -298,6 +302,13 @@ void FrontEndMainLoop(void)
      * rows under MULTIPLAYER. */
     extern int32_t OnlineMenus_ShowStartMenu(void);
     extern int32_t OnlineMenus_QuitAfterStartMenu(void);
+    /* An update the program before this one downloaded, put in place before anything is shown
+     * (src/united_update.c): the game then starts once more. */
+    {
+        extern int32_t Update_FinishPending(void);
+        if (Update_FinishPending())
+            _quitToDos = 1;
+    }
     /* The game data's or the world's notice (src/assets_check.c), once, before anything:
      * its UPDATE NOW started OpenSWOS Setup, and the game closes for it. */
     {

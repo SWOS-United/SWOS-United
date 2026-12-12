@@ -1,0 +1,194 @@
+/* World 2026-27 database browser: the game's menus, at web size. One game pixel = var(--u), a whole
+ * number of screen pixels where it can be (a bitmap font blurs between them).
+ * The text is the game's own two menu fonts, made into colour TrueType fonts by build.py (pixfont.py:
+ * the glyph sprites DrawMenuText draws, the shadow in the menu palette's colour 8): the small font for
+ * every menu, list and name, the big one where the game prints big -- the main menu's buttons and a
+ * team's name over its squad (the menus' text flag 0x10). Their em is 8 game pixels, so a font size of
+ * 8 units draws them 1:1. */
+@font-face { font-family: "SWOS Big"; src: url("fonts/swos-big.ttf") format("truetype"); }
+@font-face { font-family: "SWOS Small"; src: url("fonts/swos-small.ttf") format("truetype"); }
+
+:root {
+  --u: 3px;
+  --tu: 3px;            /* the squad table's game pixel: its 13 columns beside the pitch */
+  --big-font: "SWOS Big", "SWOS Small", "Courier New", monospace;
+  --small-font: "SWOS Small", "SWOS Big", "Courier New", monospace;
+  --brown: #6b2312;
+  --grey: #6b6b7b;
+  --green: #3a8a00;
+  --red: #f00000;
+  --blue: #0000e8;
+  --lav: #8c8cf0;
+  --purple: #5a2890;
+  --orange: #e07000;
+}
+@media (max-width: 1700px) { :root { --u: 2px; --tu: 2px; } }
+@media (max-width: 800px)  { :root { --u: 1.5px; --tu: 1.5px; } }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  color: #fff;
+  font-family: var(--small-font);
+  font-size: calc(var(--u) * 8);
+  background: #06030f url("img/bg-purple.png") center center / cover fixed no-repeat;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+body.bg-blue { background-image: url("img/bg-blue.png"); background-color: #000018; }
+
+#app { min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+       padding: calc(var(--u) * 10) calc(var(--u) * 4) calc(var(--u) * 16); }
+#corner { position: fixed; right: calc(var(--u) * 4); bottom: calc(var(--u) * 4); }
+
+/* (the shadow is the glyphs' own: a second layer in the font. Where the game draws text without
+ *  one -- dark digits on the skill colours -- the palette turns it off) */
+@font-palette-values --noshadow { font-family: "SWOS Small"; override-colors: 0 transparent; }
+.noshadow { font-palette: --noshadow; }
+
+/* The menu's buttons: a coloured bar, white letters with a black shadow. */
+.btn {
+  display: block; border: 0; margin: 0 auto calc(var(--u) * 2);
+  font-family: var(--small-font); font-size: calc(var(--u) * 8); line-height: 1;
+  color: #fff; text-transform: uppercase;
+  background: var(--brown); padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  width: max-content; min-width: calc(var(--u) * 125); max-width: 96vw; cursor: pointer; text-align: center; white-space: nowrap;
+  overflow: hidden; text-overflow: clip; outline: none;
+}
+.btn.big { font-family: var(--big-font); font-size: calc(var(--u) * 8); }
+.btn.green { background: var(--green); }
+.btn.blue  { background: var(--blue); }
+.btn.orange { background: var(--orange); }
+a.btn { text-decoration: none; }
+.btn.wide  { min-width: calc(var(--u) * 180); }
+.btn.abort { background: var(--red); min-width: calc(var(--u) * 77); margin-top: calc(var(--u) * 12); }
+.btn.exit  { margin-top: 0; }
+.btn.small { width: auto; min-width: 0; font-size: calc(var(--tu) * 8); padding: calc(var(--u) * 1.6) calc(var(--u) * 3);
+             background: var(--grey); margin: 0; }
+
+/* The selected entry: its inner frame shining as the game's (DrawSelectedMenuItemFrame: the menu
+ * palette's colours 2 2 1 1 7 7 1 1 of _kColorTableShine, a step every 2 frames at 50 Hz). */
+@keyframes shine {
+  0%   { box-shadow: inset 0 0 0 var(--u) #ffffff; }
+  25%  { box-shadow: inset 0 0 0 var(--u) #aaaabb; }
+  50%  { box-shadow: inset 0 0 0 var(--u) #666677; }
+  75%  { box-shadow: inset 0 0 0 var(--u) #aaaabb; }
+  100% { box-shadow: inset 0 0 0 var(--u) #ffffff; }
+}
+.btn.sel, .tactics div.sel { animation: shine .32s steps(1, end) infinite; }
+
+.title {
+  background: var(--grey); border: var(--u) solid #c8c8d0;
+  font-size: calc(var(--u) * 8); padding: calc(var(--u) * 3) calc(var(--u) * 4);
+  width: min(calc(var(--u) * 300), 96vw); text-align: center; text-transform: uppercase;
+  margin-bottom: calc(var(--u) * 8); white-space: nowrap; overflow: hidden;
+}
+.title.team { background: var(--blue); border: 0; width: auto; min-width: calc(var(--u) * 172);
+              margin-bottom: calc(var(--u) * 2); font-family: var(--big-font); font-size: calc(var(--u) * 8);
+              padding: calc(var(--u) * 2) calc(var(--u) * 8); }
+.sub { text-align: center; margin-bottom: calc(var(--u) * 5); text-transform: uppercase; }
+
+.logo { width: calc(var(--u) * 150); max-width: 80vw; margin: calc(var(--u) * 2) auto calc(var(--u) * 8); display: block;
+        filter: drop-shadow(0 0 calc(var(--u) * 4) rgba(0,0,0,.6)); }
+.version { font-size: calc(var(--tu) * 8); color: #c8c8d0; margin-top: calc(var(--u) * 6); text-align: center; }
+
+/* A long list in columns, as the game's CHOOSE TEAMS pages: entries 8 pixels high, 104 wide. */
+/* A list is as wide as its longest name (every button of a column the same width, as in the game):
+ * one column, or a grid whose every column fits its own longest. */
+.col { display: grid; grid-template-columns: max-content; justify-content: center; }
+.col .btn { width: 100%; }
+.grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(calc(var(--u) * 104), max-content));
+        justify-content: center; gap: 0 calc(var(--u) * 3); }
+.grid .btn { width: 100%; min-width: 0; margin-bottom: var(--u); padding: var(--u) calc(var(--u) * 3); }
+.grid { grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 1), auto); }
+@media (max-width: 1000px) { .grid { --cols: 2 !important; grid-template-rows: repeat(var(--rows2, 1), auto); } }
+@media (max-width: 640px)  { .grid { --cols: 1 !important; grid-auto-flow: row; grid-template-rows: none; } }
+
+/* ---- the team ---- */
+.team { display: flex; gap: calc(var(--u) * 8); align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+table.squad { --u: var(--tu); border-collapse: separate; border-spacing: 0 calc(var(--u) * .8); font-size: calc(var(--tu) * 8); }
+table.squad th { font-weight: normal; color: #ffff40; padding: 0 calc(var(--u) * 1.2) var(--u); text-align: center; white-space: nowrap; }
+table.squad th.l { text-align: left; }
+table.squad td { padding: calc(var(--u) * .75) calc(var(--u) * 1.1); text-align: center; white-space: nowrap; line-height: 1; }
+table.squad td.nr { text-align: right; padding-right: calc(var(--u) * 2); }
+table.squad td.name { text-align: left; min-width: calc(var(--u) * 80); }
+table.squad tr.s1 td.name, table.squad tr.s1 td.face { background: var(--lav); }
+table.squad tr.s2 td.name, table.squad tr.s2 td.face { background: var(--blue); }
+table.squad tr.s3 td.name, table.squad tr.s3 td.face { background: var(--purple); }
+/* every goalkeeper green, his whole row's name and skill cells (GazChap's pages do it so) */
+table.squad tr.gk td.name, table.squad tr.gk td.face, table.squad tr.gk td.sk { background: var(--green); }
+table.squad tr.gap td { padding: calc(var(--u) * 2) 0 0; }
+table.squad td.face { padding: 0 calc(var(--u) * 2); }
+table.squad td.face img, table.squad td.face svg { width: calc(var(--u) * 6.4); height: calc(var(--u) * 6.4); display: block;
+                                                    image-rendering: pixelated; }
+table.squad td.sk { min-width: calc(var(--u) * 7.5); }
+/* GazChap's skill colours (swos.gazchap.com common.css, skill_class0-7): white figures with their
+ * shadow, black ones on the three yellows without */
+.v0 { background: #000000; } .v1 { background: #ff0000; } .v2 { background: #ff6a00; } .v3 { background: #ffb400; }
+.v4 { background: #ffe100; } .v5 { background: #f6fb00; } .v6 { background: #a8d100; } .v7 { background: #338800; }
+.v3, .v4, .v5 { color: #000; font-palette: --noshadow; }
+table.squad td.top { color: #ffff40; text-align: left; }
+table.squad td.val { text-align: right; }
+table.squad td.stars svg { height: calc(var(--u) * 6); width: calc(var(--u) * 27.6); display: block; }
+table.squad td.stars img.starspr { display: block; image-rendering: pixelated; }
+table.squad tfoot td { color: #ffff40; padding-top: calc(var(--u) * 2.4); }
+table.squad tfoot td.lbl { text-align: right; }
+table.squad tfoot tr.first td { border-top: calc(var(--u) * .6) solid #ffffff80; }
+
+.side { display: flex; flex-direction: column; gap: calc(var(--u) * 5); }
+.pitch { position: relative; width: calc(var(--u) * 140); height: calc(var(--u) * 131); background: #3a8a00;
+         border: var(--u) solid #2a6a00; }
+.pitch svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pitch .nm { position: absolute; white-space: nowrap; line-height: 1; font-size: calc(var(--u) * 8); }
+.tactics { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--u); }
+.tactics div { background: var(--brown); text-align: center; padding: calc(var(--u) * 1.6) 0 var(--u); }
+.tactics div.on { background: var(--orange); }
+
+/* The kits, as EDIT TEAM shows them: FIRST KIT, SECOND KIT, a grey box each for the shirt (46 x 33),
+ * the shorts and the socks (46 x 19), the game's own sprites in the team's colours. */
+.kits { display: flex; gap: calc(var(--u) * 20); align-items: flex-start; padding: 0 calc(var(--u) * 10); }
+.kitcol { display: flex; flex-direction: column; align-items: center; width: calc(var(--u) * 46); }
+.kitlbl { white-space: nowrap; margin-bottom: var(--u); }
+.kb { width: calc(var(--u) * 46); display: flex; align-items: center; justify-content: center; background: #666677;
+      border-top: var(--u) solid #aaaabb; border-left: var(--u) solid #aaaabb;
+      border-right: var(--u) solid #444455; border-bottom: var(--u) solid #444455; margin-bottom: var(--u); }
+.kb.shirt { height: calc(var(--u) * 33); } .kb.part { height: calc(var(--u) * 19); }
+.kb canvas { image-rendering: pixelated; display: block; }
+.teamside { display: flex; flex-direction: column; gap: calc(var(--u) * 5); align-items: center; }
+.info { line-height: 1.5; text-transform: uppercase; font-size: calc(var(--u) * 8);
+        display: grid; grid-template-columns: auto auto; gap: 0 calc(var(--u) * 4); }
+.info b { color: #ffff40; font-weight: normal; }
+.loading { margin-top: calc(var(--u) * 30); }
+
+/* ---- the search ---- */
+.sform { width: min(calc(var(--u) * 470), 98vw); background: #00000090; border: var(--u) solid var(--grey);
+         padding: calc(var(--u) * 4); margin-bottom: calc(var(--u) * 6); font-size: calc(var(--u) * 8); }
+.frow { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--u) * 2) calc(var(--u) * 3); margin-bottom: calc(var(--u) * 3); }
+.frow label { color: #ffff40; }
+.frow input, .frow select { font-family: var(--small-font); font-size: calc(var(--u) * 8); background: #101040; color: #fff;
+         border: calc(var(--u) * .6) solid #8c8cf0; padding: var(--u) calc(var(--u) * 1.5); text-transform: uppercase; }
+.frow input { width: calc(var(--u) * 90); }
+.frow.skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 126), 1fr)); column-gap: calc(var(--u) * 6); }
+.frow .sk1 { display: flex; gap: calc(var(--u) * 1.5); align-items: center; }
+.frow .sk1 label { width: calc(var(--u) * 46); flex: none; }
+.frow .btn { width: auto; min-width: 0; margin: 0; font-size: calc(var(--u) * 8); }
+table.squad.results td.tname, table.squad.results td.lg { text-align: left; }
+table.squad.results td.lg { color: #c8c8d0; max-width: calc(var(--u) * 120); overflow: hidden; text-overflow: ellipsis; }
+table.squad.results tr.link { cursor: pointer; }
+table.squad.results tr.link:hover td.name { background: var(--orange); }
+.pager { display: flex; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); }
+.pager .btn { width: calc(var(--u) * 80); }
+.navrow { display: flex; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 8); }
+.navrow .btn { width: calc(var(--u) * 110); margin: 0; }
+
+/* A table wider than the screen (a phone's) scrolls on its own, the names staying in view. */
+.tablewrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.squad td.name { position: sticky; left: 0; z-index: 1; }
+#app > * { max-width: 100%; }
+.team { max-width: 100%; }
+@media (max-width: 640px) { .grid { grid-template-columns: repeat(var(--cols, 1), minmax(calc(var(--u) * 150), max-content)); } }
+@media (max-width: 800px) {
+  .team { flex-direction: column; align-items: center; width: 100%; }
+  .tablewrap { width: 100%; }
+  table.squad td.face, table.squad th.face { display: none; }
+}

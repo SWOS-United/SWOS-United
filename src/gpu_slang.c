@@ -29,6 +29,11 @@
 
 #include "slang.h"
 #include "../third_party/stb_image/stb_image.h"
+#include <SDL.h>                /* (the loading thread; SDL_GetTicks) */
+#if defined(SOKOL_D3D11)
+#include <windows.h>
+#include <d3dcompiler.h>        /* (D3DCompile's types: the DLL is loaded as sokol does) */
+#endif
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -203,6 +208,15 @@ static int make_shader(Pass *p)
     d.vertex_func.entry = p->code.vsEntry;
     d.fragment_func.source = p->code.fs;
     d.fragment_func.entry = p->code.fsEntry;
+#if defined(SOKOL_D3D11)
+    if (p->code.vsBin && p->code.fsBin) {   /* (compiled on the loading thread, or the cache's) */
+        d.vertex_func.source = d.fragment_func.source = NULL;
+        d.vertex_func.bytecode.ptr = p->code.vsBin;
+        d.vertex_func.bytecode.size = p->code.vsBinLen;
+        d.fragment_func.bytecode.ptr = p->code.fsBin;
+        d.fragment_func.bytecode.size = p->code.fsBinLen;
+    }
+#endif
     if (p->code.attrName[0][0])
         d.attrs[0].glsl_name = p->code.attrName[0];
     if (p->code.attrName[1][0])
@@ -360,7 +374,112 @@ void GpuSlang_Unload(void)
     memset(&S, 0, sizeof S);
 }
 
-int32_t GpuSlang_Load(const char *path)
+/* ---- loading. The CPU's part -- the preset read, each pass compiled, on Direct3D 11 to bytecode
+ * as well -- on a thread of its own: a big preset takes seconds (xBRZ: glslang and SPIRV-Cross
+ * half a second, D3DCompile more), and meanwhile the game goes on, drawn through the chain it has.
+ * The GPU's objects are made on the presenter's thread (GpuSlang_Poll). What was compiled once is
+ * read from the shader cache after (Slang_SetCacheDir). The web build has no threads: there it is
+ * all at once, as before. ---- */
+
+typedef struct {
+    char          path[512];
+    uint32_t      gen;
+    int           ok, cached;       /* cached: the passes read from the cache */
+    uint32_t      ms;
+    SlangPreset   preset;
+    SlangPassCode code[SLANG_MAX_PASSES];
+} Job;
+
+static SlangTarget slang_target(void)
+{
+#if defined(SOKOL_GLES3)
+    return SLANG_TARGET_GLES300;
+#elif defined(SOKOL_GLCORE)
+    return SLANG_TARGET_GLSL410;
+#elif defined(SOKOL_METAL)
+    return TARGET_OS_IPHONE ? SLANG_TARGET_MSL_IOS : SLANG_TARGET_MSL_MACOS;
+#else
+    return SLANG_TARGET_HLSL50;
+#endif
+}
+
+#if defined(SOKOL_D3D11)
+/* D3DCompile as sokol calls it (the same DLL, target and flags), but here, so that its bytecode
+ * can be kept in the cache and it runs on the loading thread. */
+typedef HRESULT (WINAPI *D3DCompileFn)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO *, ID3DInclude *, LPCSTR,
+                                       LPCSTR, UINT, UINT, ID3DBlob **, ID3DBlob **);
+
+static void *d3d_compile(const char *src, const char *entry, const char *target, uint32_t *len, const char *what)
+{
+    static D3DCompileFn s_compile;
+    static int s_tried;
+    ID3DBlob *code = NULL, *errs = NULL;
+    void *out = NULL;
+    if (!s_tried) {
+        HMODULE dll = LoadLibraryA("d3dcompiler_47.dll");
+        s_compile = dll ? (D3DCompileFn)(void *)GetProcAddress(dll, "D3DCompile") : NULL;
+        s_tried = 1;
+    }
+    if (!s_compile)
+        return NULL;
+    s_compile(src, strlen(src), NULL, NULL, NULL, entry, target,
+              D3DCOMPILE_PACK_MATRIX_COLUMN_MAJOR | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errs);
+    if (errs) {
+        if (!code)
+            fprintf(stderr, "[shaders] %s: D3DCompile:\n%s\n", what, (const char *)errs->lpVtbl->GetBufferPointer(errs));
+        errs->lpVtbl->Release(errs);
+    }
+    if (code) {
+        *len = (uint32_t)code->lpVtbl->GetBufferSize(code);
+        if ((out = malloc(*len)) != NULL)
+            memcpy(out, code->lpVtbl->GetBufferPointer(code), *len);
+        code->lpVtbl->Release(code);
+    }
+    return out;
+}
+#endif
+
+static void job_free(Job *j)
+{
+    if (!j)
+        return;
+    for (int i = 0; i < SLANG_MAX_PASSES; i++)
+        Slang_FreePass(&j->code[i]);
+    free(j);
+}
+
+static void job_run(Job *j)
+{
+    char err[2048];
+    const uint32_t t0 = SDL_GetTicks();
+    if (!Slang_LoadPreset(j->path, &j->preset, err, (int32_t)sizeof err)) {
+        fprintf(stderr, "[shaders] %s\n", err);
+        return;
+    }
+    for (int i = 0; i < j->preset.npasses; i++) {
+        SlangPassCode *c = &j->code[i];
+        if (!Slang_CompilePass(&j->preset, i, slang_target(), c, err, (int32_t)sizeof err)) {
+            fprintf(stderr, "[shaders] %s: pass %d did not compile:\n%s\n", j->path, i, err);
+            return;
+        }
+        j->cached += c->fromCache;
+#if defined(SOKOL_D3D11)
+        if (!c->vsBin || !c->fsBin) {
+            free(c->vsBin);
+            free(c->fsBin);
+            c->vsBin = d3d_compile(c->vs, c->vsEntry, "vs_4_0", &c->vsBinLen, j->path);
+            c->fsBin = d3d_compile(c->fs, c->fsEntry, "ps_4_0", &c->fsBinLen, j->path);
+            if (c->vsBin && c->fsBin)
+                Slang_CacheStore(c);    /* (else sokol compiles the source, and says why it cannot) */
+        }
+#endif
+    }
+    j->ms = SDL_GetTicks() - t0;
+    j->ok = 1;
+}
+
+/* The GPU's part, on the presenter's thread: the chain before goes, the job's is made. */
+static int32_t job_finish(Job *j)
 {
     static const float k_quad[4 * 6] = {
         0, 0, 0, 1,  0, 0,
@@ -368,35 +487,19 @@ int32_t GpuSlang_Load(const char *path)
         0, 1, 0, 1,  0, 1,
         1, 1, 0, 1,  1, 1,
     };
-    char err[2048];
-#if defined(SOKOL_GLES3)
-    const SlangTarget target = SLANG_TARGET_GLES300;
-#elif defined(SOKOL_GLCORE)
-    const SlangTarget target = SLANG_TARGET_GLSL410;
-#elif defined(SOKOL_METAL)
-    const SlangTarget target = TARGET_OS_IPHONE ? SLANG_TARGET_MSL_IOS : SLANG_TARGET_MSL_MACOS;
-#else
-    const SlangTarget target = SLANG_TARGET_HLSL50;
-#endif
     GpuSlang_Unload();
-    if (!path || !path[0])
+    if (!j->ok)
         return 0;
-    if (!Slang_LoadPreset(path, &S.preset, err, (int32_t)sizeof err)) {
-        fprintf(stderr, "[shaders] %s\n", err);
-        return 0;
-    }
+    S.preset = j->preset;
     S.npasses = S.preset.npasses;
     S.history = 1;
     for (int i = 0; i < S.npasses; i++) {
         Pass *p = &S.pass[i];
-        if (!Slang_CompilePass(&S.preset, i, target, &p->code, err, (int32_t)sizeof err)) {
-            fprintf(stderr, "[shaders] %s: pass %d did not compile:\n%s\n", path, i, err);
-            GpuSlang_Unload();
-            return 0;
-        }
+        p->code = j->code[i];
+        memset(&j->code[i], 0, sizeof j->code[i]);     /* (the pass has it now) */
         p->fmt = format_of(&S.preset.pass[i], p->code.format);
         if (!make_shader(p)) {
-            fprintf(stderr, "[shaders] %s: pass %d: the driver refused its shader (the log above says why)\n", path, i);
+            fprintf(stderr, "[shaders] %s: pass %d: the driver refused its shader (the log above says why)\n", j->path, i);
             GpuSlang_Unload();
             return 0;
         }
@@ -423,9 +526,194 @@ int32_t GpuSlang_Load(const char *path)
     }
     S.on = 1;
     apply_overrides();
-    fprintf(stderr, "[shaders] %s: %d passes, %d textures, %d parameters -- on\n", path, (int)S.npasses,
-            (int)S.preset.nluts, (int)S.preset.nparams);
+    fprintf(stderr, "[shaders] %s: %d passes, %d textures, %d parameters -- on (%u ms, %d of %d from the cache)\n",
+            j->path, (int)S.npasses, (int)S.preset.nluts, (int)S.preset.nparams, (unsigned)j->ms, j->cached,
+            (int)S.npasses);
     return 1;
+}
+
+#ifndef SWOS_WASM_BUILD
+static SDL_mutex  *s_mx;
+static SDL_cond   *s_cv;
+static char        s_want[512];     /* the preset asked for last */
+static uint32_t    s_gen, s_taken;  /* its number; the one the thread took last */
+static uint32_t    s_put;           /* the number GpuSlang_Poll put on last (or none asked) */
+static Job        *s_done;          /* compiled, for GpuSlang_Poll */
+/* GpuSlang_Prewarm's: compiled into the cache when nothing is asked for, from s_warmAt on (a few
+ * seconds after the start: the game's own loading first). */
+enum { kWarmMax = 16, kWarmDelayMs = 4000 };
+static char        s_warm[kWarmMax][512];
+static int         s_nwarm;
+static uint32_t    s_warmAt;
+
+/* One preset into the cache: the CPU's part only, nothing for the GPU. */
+static void warm(const char *path)
+{
+    Job *j = (Job *)calloc(1, sizeof *j);
+    if (!j)
+        return;
+    snprintf(j->path, sizeof j->path, "%s", path);
+    job_run(j);
+    if (j->ok)
+        fprintf(stderr, "[shaders] %s: ready ahead (%u ms, %d of %d from the cache)\n", path, (unsigned)j->ms,
+                j->cached, (int)j->preset.npasses);
+    job_free(j);
+}
+
+static int SDLCALL loader_thread(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        Job *j;
+        SDL_LockMutex(s_mx);
+        while (s_taken == s_gen) {
+            if (s_nwarm > 0 && SDL_TICKS_PASSED(SDL_GetTicks(), s_warmAt)) {
+                char path[512];
+                snprintf(path, sizeof path, "%s", s_warm[--s_nwarm]);
+                SDL_UnlockMutex(s_mx);
+                warm(path);             /* (one asked for meanwhile waits for it: a second or so) */
+                SDL_LockMutex(s_mx);
+            } else if (s_nwarm > 0)
+                SDL_CondWaitTimeout(s_cv, s_mx, 250);
+            else
+                SDL_CondWait(s_cv, s_mx);
+        }
+        SDL_UnlockMutex(s_mx);
+        j = (Job *)calloc(1, sizeof *j);
+        SDL_LockMutex(s_mx);
+        s_taken = s_gen;
+        if (j) {
+            j->gen = s_gen;
+            snprintf(j->path, sizeof j->path, "%s", s_want);
+        }
+        SDL_UnlockMutex(s_mx);
+        if (!j) {
+            SDL_LockMutex(s_mx);
+            s_put = s_taken;            /* (no memory for it: not waited for for ever) */
+            SDL_UnlockMutex(s_mx);
+            continue;
+        }
+        job_run(j);
+        SDL_LockMutex(s_mx);
+        if (j->gen == s_gen) {          /* (one asked for since: that one counts) */
+            job_free(s_done);
+            s_done = j;
+            j = NULL;
+        }
+        SDL_UnlockMutex(s_mx);
+        job_free(j);
+    }
+    return 0;
+}
+#endif
+
+#ifndef SWOS_WASM_BUILD
+static int start_thread(void)
+{
+    if (!s_mx && (s_mx = SDL_CreateMutex()) != NULL) {
+        SDL_Thread *t;
+        s_cv = SDL_CreateCond();
+        t = s_cv ? SDL_CreateThread(loader_thread, "slang", NULL) : NULL;
+        if (t)
+            SDL_DetachThread(t);
+        else {
+            if (s_cv) SDL_DestroyCond(s_cv);
+            SDL_DestroyMutex(s_mx);
+            s_mx = NULL;
+            s_cv = NULL;
+        }
+    }
+    return s_mx != NULL;
+}
+#endif
+
+int32_t GpuSlang_Load(const char *path)
+{
+#ifndef SWOS_WASM_BUILD
+    if (start_thread()) {
+        SDL_LockMutex(s_mx);
+        s_gen++;
+        job_free(s_done);
+        s_done = NULL;
+        if (path && path[0]) {
+            snprintf(s_want, sizeof s_want, "%s", path);
+            SDL_CondSignal(s_cv);
+        } else
+            s_taken = s_put = s_gen;    /* (nothing to compile: none) */
+        SDL_UnlockMutex(s_mx);
+        if (!path || !path[0])
+            GpuSlang_Unload();
+        return path && path[0];
+    }
+#endif
+    {   /* (no thread: at once) */
+        Job *j;
+        int32_t ok;
+        if (!path || !path[0]) {
+            GpuSlang_Unload();
+            return 0;
+        }
+        if (!(j = (Job *)calloc(1, sizeof *j)))
+            return 0;
+        snprintf(j->path, sizeof j->path, "%s", path);
+        job_run(j);
+        ok = job_finish(j);
+        job_free(j);
+        return ok;
+    }
+}
+
+void GpuSlang_Poll(void)
+{
+#ifndef SWOS_WASM_BUILD
+    Job *j = NULL;
+    if (!s_mx)
+        return;
+    SDL_LockMutex(s_mx);
+    j = s_done;
+    s_done = NULL;
+    SDL_UnlockMutex(s_mx);
+    if (j) {
+        job_finish(j);
+        SDL_LockMutex(s_mx);
+        s_put = j->gen;
+        SDL_UnlockMutex(s_mx);
+        job_free(j);
+    }
+#endif
+}
+
+int32_t GpuSlang_Loading(void)
+{
+#ifndef SWOS_WASM_BUILD
+    int32_t busy;
+    if (!s_mx)
+        return 0;
+    SDL_LockMutex(s_mx);
+    busy = s_put != s_gen;
+    SDL_UnlockMutex(s_mx);
+    return busy;
+#else
+    return 0;
+#endif
+}
+
+void GpuSlang_Prewarm(const char *path)
+{
+#ifndef SWOS_WASM_BUILD
+    if (!path || !path[0] || !start_thread())
+        return;
+    SDL_LockMutex(s_mx);
+    if (s_nwarm < kWarmMax) {
+        if (s_nwarm == 0)
+            s_warmAt = SDL_GetTicks() + kWarmDelayMs;
+        snprintf(s_warm[s_nwarm++], sizeof s_warm[0], "%s", path);
+        SDL_CondSignal(s_cv);
+    }
+    SDL_UnlockMutex(s_mx);
+#else
+    (void)path;
+#endif
 }
 
 int32_t GpuSlang_Active(void) { return S.on; }
@@ -741,6 +1029,9 @@ void GpuSlang_Run(float vx, float vy, float vw, float vh, void (*beginScreen)(vo
 #else   /* no slang on this build */
 
 int32_t GpuSlang_Load(const char *path) { (void)path; return 0; }
+void    GpuSlang_Poll(void) {}
+int32_t GpuSlang_Loading(void) { return 0; }
+void    GpuSlang_Prewarm(const char *path) { (void)path; }
 void    GpuSlang_SetParameter(const char *name, float value) { (void)name; (void)value; }
 void    GpuSlang_Unload(void) {}
 int32_t GpuSlang_Active(void) { return 0; }

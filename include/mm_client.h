@@ -37,7 +37,11 @@
 #define MM_MAX_USERS       64
 #define MM_MAX_GAMES       32
 #define MM_MAX_IN_GAME      8
-#define MM_MAX_PEER_ADDRS   8
+/* 16 since 0.9B (8 before): the other player's addresses past the limit were dropped without a
+ * word, and a PC with virtual adapters (Hyper-V, WSL, VirtualBox, VMware, a VPN) has more than
+ * seven of its own -- its real LAN address could be the one left out, and two players on one
+ * LAN then never met ("8 ROUTES", reported 2026-12-09). p2p_link.c's kMaxCandidates is the same. */
+#define MM_MAX_PEER_ADDRS   16
 #define MM_ADDR_TEXT_MAX   24      /* "255.255.255.255:65535" + slack */
 
 #define MM_DEFAULT_PORT    19602   /* third_party/matchmaker/OPENSWOS.md */

@@ -44,11 +44,12 @@ static inline int Gameplay_At60(int style)
 }
 /* AMIGA 60 is not offered (2026-11-28): neither OPTIONS' GAMEPLAY row nor HOST MATCH shows
  * it. It still plays when asked for -- [gameplay] style / --gameplay, a host's style, a
- * recording's. 1 offers it again. */
+ * recording's. 1 offers it again. MOON is not offered either (2026-12-10): it is MOON's, the
+ * world's physics while MOON is played (src/moon_world.c), and a recording's or a host's. */
 #define GAMEPLAY_OFFER_60FPS 0
 static inline int Gameplay_Offered(int style)
 {
-    return GAMEPLAY_OFFER_60FPS || style != GAMEPLAY_AMIGA60;
+    return (GAMEPLAY_OFFER_60FPS || style != GAMEPLAY_AMIGA60) && style != GAMEPLAY_MOON;
 }
 /* The 60 fps style HOST MATCH's third button asks for. */
 static inline int Gameplay_Hosted60(void)

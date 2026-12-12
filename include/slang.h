@@ -130,6 +130,12 @@ typedef struct {
     SlangTexture tex[SLANG_MAX_TEXTURES];
     char         attrName[2][32];   /* GL: the vertex inputs at locations 0 (Position), 1 (TexCoord) */
     uint8_t      format;            /* the pass's #pragma format, SlangFormat */
+    /* Direct3D 11: vs / fs compiled to bytecode (malloc'd; NULL not yet), kept in the cache with
+     * them (Slang_CacheStore) -- D3DCompile of a big pass takes seconds */
+    void        *vsBin, *fsBin;
+    uint32_t     vsBinLen, fsBinLen;
+    uint64_t     cacheKey;          /* its file in the cache (Slang_SetCacheDir); 0 none */
+    uint8_t      fromCache;         /* read from the cache, not compiled */
 } SlangPassCode;
 
 /* A preset and its passes' parameters (their #pragma parameter lines). 0 and err on failure. */
@@ -138,6 +144,14 @@ int32_t Slang_LoadPreset(const char *path, SlangPreset *out, char *err, int32_t 
 int32_t Slang_CompilePass(const SlangPreset *preset, int32_t pass, SlangTarget target, SlangPassCode *out,
                           char *err, int32_t errCap);
 void    Slang_FreePass(SlangPassCode *code);
+
+/* The shader cache: each pass compiled once (glslang and SPIRV-Cross take a second for a big
+ * one) is kept in dir as a file named by a hash of its source, the preset's names it is
+ * reflected against, the target and this build -- Slang_CompilePass reads it from there the next
+ * time. NULL / "" none. */
+void    Slang_SetCacheDir(const char *dir);
+/* The pass's cache file written again, with what was added to it since (the D3D bytecode). */
+void    Slang_CacheStore(const SlangPassCode *code);
 
 /* --slang-selftest=<preset>: every pass for every backend, what each reads; 1 = all compiled. */
 int32_t Slang_SelfTest(const char *preset);

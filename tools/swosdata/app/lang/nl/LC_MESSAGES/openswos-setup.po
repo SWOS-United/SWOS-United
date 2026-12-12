@@ -1447,3 +1447,15 @@ msgstr "Moon Soccer"
 msgid "It needs an AGA Amiga (A1200 or A4000, 68020 or better) with at least 8 MB of fast RAM: with less, the game does not start. In WinUAE or FS-UAE, add 8 MB of fast RAM -- the standard A1200 has none."
 msgstr "Vereist een AGA-Amiga (A1200 of A4000, 68020 of beter) met minstens 8 MB fast RAM: met minder start het spel niet. Voeg in WinUAE of FS-UAE 8 MB fast RAM toe -- de standaard-A1200 heeft er geen."
 
+
+#: include/game_options.h
+msgid "Menus"
+msgstr "Menu's"
+
+#: include/game_options.h
+msgid "The menus' look: the Amiga's purple with plain buttons, or the PC's blue with shaded buttons"
+msgstr "Het uiterlijk van de menu's: het paars van de Amiga met vlakke knoppen, of het blauw van de pc met knoppen met schaduw"
+
+#: app/main.cpp
+msgid "World 2026-27 (today's clubs, players and competitions) comes with the game. Europe 1984-85 (32 countries of that season) is a download of its own; the game's WORLD button chooses the one played."
+msgstr "World 2026-27 (de clubs, spelers en competities van nu) zit bij het spel. Europe 1984-85 (32 landen van dat seizoen) is een aparte download; de knop WORLD in het spel kiest de gespeelde wereld."

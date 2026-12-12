@@ -53,7 +53,7 @@ values and comments are never rewritten or reordered.
 renderer=accel        ; accel (the GPU presenter, else SDL's) | sdl | software
 vsync=off             ; on | off — accel renderer only
 subpixel_scroll=on    ; on | off — smooth sub-pixel scrolling (see below)
-scaling=smooth        ; sharp | smooth — how the frame is scaled (see below)
+scaling=sharp         ; sharp | smooth — how the frame is scaled (see below)
 crt_mask=off          ; off | aperture | slot | scanlines — synthetic CRT
                       ; shadow mask over the finished frame (see below)
 crt_mask_strength=45  ; 0-100 — how dark the grille's off-phase gets
@@ -181,7 +181,7 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           inactive at 1x window scale, where there is no
                           sub-pixel resolution to use. Turn off to compare.
 --scaling=<sharp|smooth>  How the frame is scaled to the window. Default:
-                          smooth. A fullscreen scale is rarely a whole number
+                          sharp. A fullscreen scale is rarely a whole number
                           (1080/272 = 3.97), so a plain nearest copy gives one
                           source pixel 4 output pixels and its neighbour 3 —
                           uneven text, clock digits and shirt numbers. 'smooth'
@@ -195,7 +195,7 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           --renderer=accel. Turn on if you see screen
                           tearing; the manual 50 Hz game-tick pace
                           runs as a backstop regardless.
---audio=<mono|mixed|stereo> The Amiga sound: one, half wide, hard left/right. Default: mono.
+--audio=<mono|mixed|stereo> The Amiga sound: one, half wide, hard left/right. Default: mixed.
                           The Amiga's 4 audio channels are hard-panned
                           (1,2 → left, 0,3 → right) by Paula, which
                           sounds lopsided on most modern speakers /
@@ -269,14 +269,15 @@ simulation, so it is safe to leave on for replays and recordings.
 272 rows, and a monitor is almost never a whole multiple of that — 1080/272 =
 3.97 — so scaling the frame with a plain nearest copy hands one source pixel 4
 output pixels and its neighbour 3. Nothing moves, but text, clock digits and
-shirt numbers look subtly wrong. `scaling=smooth` (the default) fixes it without
+shirt numbers look subtly wrong. `scaling=smooth` fixes it without
 black bars or cropped rows: the frame is first blown up by a *whole* number with
 nearest — exact NxN blocks, no error — and only the leftover fraction (3.97/4 =
 0.99) is resampled. Both passes run on the GPU off the same single upload, so
 the cost is one extra blit; measured at 3440x1440 it is 0.33 ms of a 20 ms
 frame, and it drops the edge-placement error from 0.42 to 0.10 output pixels.
-`SWOS.log` reports the factor it chose. `--scaling=sharp` restores the old
-single copy to compare.
+`SWOS.log` reports the factor it chose. `scaling=sharp`, the default since 2026-12-08, is the
+single nearest copy: hard pixels, exact in a window that is a whole number of times the game's
+picture. The setup writes `smooth` with a full screen and `sharp` with a window.
 
 ### The launcher's options (launcher options, agent A)
 
@@ -309,9 +310,9 @@ border, the menus' backdrop behind it. SMOOTH fills the window, resampled evenly
 
 Taken at once: SMOOTH SCROLLING, SCALING and OUTPUT (each read at every frame or audio tick).
 Only at a start: VSYNC (the pacing is set up by it), WIDESCREEN (the picture's width), RENDERER,
-GAME GRAPHICS (the artwork) -- and SKIP INTRO, which is about the start itself, so it asks for no
-restart. AUTO SAVE REPLAYS is taken at once too. PC TITLE MUSIC and INTRO PICTURES, like SKIP INTRO, are
-about the start itself: the next start's, no restart asked for. A change "from the next start"
+GAME GRAPHICS (the artwork). AUTO SAVE REPLAYS is taken at once too. PC TITLE MUSIC is
+about the start itself: the next start's, no restart asked for. (SKIP INTRO had a row on GENERAL
+until 2026-12-07; the intro is too short for a setting, so it always plays. `[general] skip_intro` is read past; `--no-intro` skips it for one run.) A change "from the next start"
 (the note says FROM THE NEXT START) -- here, OPTIONS' LANGUAGE and WORLD, a mod in MODS -- is
 remembered: leaving that screen by its EXIT then asks RESTART NOW / LATER, the same question
 everywhere, and RESTART NOW starts the game again at once
@@ -320,7 +321,7 @@ nothing is asked.
 
 | launcher option | `SWOS.ini` | in the game | |
 |---|---|---|---|
-| Resolution | `[video] resolution = auto \| WxH` | VIDEO: PICTURE SHAPE (ORIGINAL = widescreen false; AUTO, 4:3, 16:10, 16:9, 21:9, 32:9) | the render's SHAPE, not its size; from one shape to another taken at once (FILL STRETCH: the window's shape) |
+| Resolution | `[video] resolution = auto \| WxH` | VIDEO: PICTURE SHAPE (ORIGINAL = widescreen false; AUTO, 4:3, 16:10, 16:9, 21:9, 32:9) | the render's SHAPE, not its size; from one shape to another taken at once (WIDE FILL STRETCH: the window's shape) |
 | Auto centering | `[video] auto_centering` | VIDEO: AUTO CENTERING | a window resized, maximized or moved goes back to the middle of the display it is on (SWOS 2020's controls.cpp); windowed only |
 | Show FPS | `[video] show_fps` | VIDEO: SHOW FPS | the frames presented a second, top right, drawn over the picture (`src/fps_overlay.c`), never into the game's frame |
 | News ticker | `[mod.ticker] speed = off \| slow \| normal \| fast` | GENERAL: NEWS AND TIPS TICKER (ON = slow, the default; OFF) | SWOS United's news line on the main menu; off hides it (EXTRAS' news lists stay); normal and fast in the ini only |
@@ -332,8 +333,6 @@ nothing is asked.
 | Background image | `[mod.backgrounds] image = auto \| random \| off \| <file>` | the Menu backgrounds mod's page | `auto` the mod's own first picture, `random` one of every picture it lists, once a start. The launcher's "PC DOS" and "Amiga" were SWOS 2020's bg-images, not shipped: put them in `backgrounds/` |
 | Stronger goalkeeper AI | `[tweaks] stronger_goalkeeper_ai` | GAMEPLAY: STRONGER KEEPERS | off line only; built with `PROJECT_TWEAK_STRONGER_GK` (project_identity.h) even when `PROJECT_TWEAKS` is 0 |
 | Improved CPU tactics | `[gameplay] cpu_tactics = normal \| expert` | GAMEPLAY: CPU TACTICS | off line only (below) |
-| Skip intro | `[general] skip_intro` | GENERAL: SKIP INTRO | from the next start |
-| Skip image reels | `[general] skip_image_reels` | GENERAL: INTRO PICTURES (ALL / TITLE ONLY) | the intro is its title picture and tune alone, until fire |
 | No pause while loading | `[general] no_load_pause` | GENERAL: PRE-MATCH PAUSE | the stadium screen's 3 seconds before a match left out; off line only |
 | Game style, VSync, window mode, monitor, menu cursor | as before | VIDEO / GAMEPLAY / APPEARANCE (menu cursor) | (they were there already) |
 | PC DOS screen / Amiga screen | none of its own | GAMEPLAY: GAME STYLE | the 320 x 200 view is part of the PC DOS style (below) |
@@ -369,18 +368,19 @@ shows a value).
 ### APPEARANCE OPTIONS (DISPLAY until 2026-11-25): the SWOS United Launcher's look options (launcher options, agent B)
 
 The launcher set these with SWOS 2020's command-line flags; they are now in the game:
-OPTIONS -> SETTINGS -> **APPEARANCE** (`src/settings_menus.c`, `k_displayRows`), each saved to
+OPTIONS -> SETTINGS -> **MATCH APPEARANCE** and **MENU APPEARANCE** (two pages since 2026-12-08;
+`src/settings_menus.c`, `k_displayRows` and `k_menuLookRows`), each saved to
 `SWOS.ini` at once and in force at once (`Platform_SetDisplayOptions`). All of them are drawing
 only: no match state, no recording, no replay changes (`scripts/check_netplay_compat.sh`
 unchanged), and an online match plays the same whatever either player has set. KIT COLOURS,
 below, is the exception -- it decides which kits clash, and online both players' count -- so it is on
 the RULES page as well (the same setting); GAME GRAPHICS, MENU BUTTON LOOK and MENU CURSOR moved here on
-2026-11-24, PIXEL FILTER to VIDEO (beside SCALING).
+2026-11-24, PIXEL FILTER to VIDEO (beside SCALING; FILTER since 2026-12-12).
 
 | row | SWOS.ini | SWOS 2020 / the launcher | what |
 |---|---|---|---|
 | MENU OPACITY | `[video] menu_opacity = 0-100` (100) | `--alpha-blending-menu=N` | in the menus, the buttons and boxes blended over the backdrop -- the backgrounds mod's picture, else the game's own backdrop -- at that opacity; their text and frames (SWOS 2020's colours 1, 2, 7, 9 and white) stay solid. Never a match. With a picture the GPU presenter blends (the palette's alpha, `src/shaders/present.glsl`); without one, or on SDL's renderer, the frame is blended on the CPU against the mask buffer the menus are drawn from |
-| PIXEL FILTER | `[video] pixel_filter = none \| simple2x \| scale2x \| scale3x` (none) | `--filter=1..3` | the frame 2 or 3 times bigger before it is scaled to the window (`src/pixel_filter.c`): Simple2x doubles pixels, Scale2x/Scale3x are Andrea Mazzoleni's published rules, written from the algorithm. GPU renderer only (`[video] renderer = accel`), and off while the retrotv mod's slang preset is on (a filter of its own). The HUD layer is drawn unfiltered over it. SWOS 2020's LQ2x/3x, HQ2x/3x (hqx: LGPL) and 2xBRZ/3xBRZ (xBRZ: GPL 3) are **not** ported: their implementations' licences are not ones OpenSWOS takes |
+| FILTER | `[video] pixel_filter = none \| xbrz \| super-xbr \| scalefx`, `[video] crt_shader = off \| easymode \| lottes \| lottes-flat`, `[video] crt_mask` (none, off, off) | SWOS 2020's `--filter` (its filters, not these) | one look at a time: the pixels' steps rounded (XBRZ, SUPER-XBR, SCALEFX) or a CRT -- a shader (EASYMODE, LOTTES, LOTTES FLAT: crt-lottes without the curved glass) or a mask over the picture (SCANLINES, APERTURE; a `crt_mask = slot` shows as SLOT). The shaders are libretro's slang shaders the game brings, `bin/data/shaders` (`libretro/README.md`: authors and licences; the game's own, with or without the Retro TV mod), drawn by the GPU presenter's slang chain (`src/pixel_filter.c`, `GpuPresent_SetOptionPreset`). A mod's shader (Retro TV, or `SWOS_SHADER`) wins: while one draws the picture, FILTER offers only NONE and the masks, and a shader chosen before shows as RETRO TV, kept for when the mod is off; GPU renderer only, and a value whose preset is missing is not offered. Each pass is compiled once, on a thread of its own (the game goes on meanwhile), and kept in the player's folder, `shadercache/` (docs/RENDERING.md); a few seconds after the start the thread compiles FILTER's shaders ahead into it, so that the first choice of one is at once too. While one still loads, the row is greyed, shows LOADING... and the note line asks to wait. The masks work on SDL's renderer too. Until 2026-12-12 PIXEL FILTER: our own Simple2x / Scale2x / Scale3x on the CPU, gone (those names in SWOS.ini read as xbrz) |
 | KIT COLOURS | `[graphics] kit_colours = extended \| original` (extended) | — | which kits are too alike, so that one team changes: extended judges by how alike the colours look (CIEDE2000, worked out by `scripts/gen_kit_variants.py`), original by the original's two tables. A net game plays extended only when both players have it on (the lobby; the match setup); a recording from before is played by the original's. From the next match |
 | GK/REF CLASH KITS | `[graphics] clash_kits = true \| false` (true) | SWOS 2020's GK/REF CLASH KITS | with KIT COLOURS extended: the keepers in dark green, and when a team's shirt is too alike (CIEDE2000, as the kits) in the colour that differs most from both teams -- emerald or lime, else silver, else any colour; the referee in black, and when a team's shirt is too alike in the referee colour that differs most from both teams and the keepers (also when the keepers had to change to a colour too like black) (neon yellow, cyan, lilac, light orange; failing those, any colour): `scripts/kit_variants/kit_variants.json` "officials". With original: the keepers in green (grey if a team wears green) and the referee in yellow (light blue if a team wears yellow) when either team wears a dark kit (black, blue, burgundy), as SWOS 2020. `src/clash_kits.c`, as SWOS 2020: only the shirt (colour 8) changes, never the drop shadow. The original referee, black all over, is drawn as SWOS 2020's DLC referee-clashkit (his shirt in colour 8) while it is on; a DLC referee with such a shirt keeps his own. Drawing only, no effect online. From the next match |
 | PITCH PALETTE | `[video] improved_pitch_palette = true \| false` (false) | `--improved-pitch-palette` | the wet and soft pitches' grass has two stripes of one colour in the original; SWOS 2020 lightens the second (its `pitchWetColorTable[7]` 72 -> 79, `pitchSoftColorTable[7]` 56 -> 62): here palette entry 9's green, DOS 36 -> 39 and 28 -> 31 (six bits), Amiga 9 -> 10 and 7 -> 8 (four). A pitch drawn from a map (the pitchmaps mod) keeps the map's colours. From the next match |

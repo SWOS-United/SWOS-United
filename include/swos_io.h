@@ -55,6 +55,9 @@ void swos_set_save_dir(const char *dir);
  * beside the save/ folder in one per-user location). "." until
  * swos_save_dir_init() resolves it. Stable, NUL-terminated, no trailing slash. */
 const char *swos_user_dir(void);
+/* What chose it, where that was not the per-user place (a folder `userdata` or a file
+ * `userdata.txt` beside the game, docs/SAVE.md) -- or why the file's was not taken; "" otherwise. */
+const char *swos_user_dir_note(void);
 
 /* Full path to SWOS.ini in the user's game folder (swos_user_dir() + "/SWOS.ini").
  * Static buffer; the returned pointer is stable for the program's lifetime. */

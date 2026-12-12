@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "goal_ring.h"
 #include "swos_types.h"
 #ifdef SWOS_SDL_BUILD
 #include <stdio.h>          /* (LoadFileEx: a file that cannot be loaded, named in the log) */
@@ -700,6 +701,29 @@ int16_t WriteTacticsFile(uint8_t *filename, uint8_t *buffer)
     return 1;
 }
 
+#ifdef SWOS_SDL_BUILD
+/* The original's binary .HIL (the Amiga's, an older SDL build's, an attract reel) read whole into
+ * _hilFileBuffer: its scenes are 19000 bytes, ours SWOS 2020's 61000 (goal_ring.h) -- each moved
+ * to its slot, the last first, where it plays to its own end marker. Told by the file's size
+ * (2254 + n x 19000; no n of 1..10 makes a multiple of 61000). */
+void HilFile_SpreadScenes(uint32_t fileSize)
+{
+    uint32_t n;
+    int32_t i;
+    if (GOAL_SCENE_BYTES == GOAL_REPLAY_BYTES || fileSize <= HIL_HEADER_BYTES ||
+        (fileSize - HIL_HEADER_BYTES) % GOAL_REPLAY_BYTES != 0 || (fileSize - HIL_HEADER_BYTES) % GOAL_SCENE_BYTES == 0)
+        return;
+    n = (fileSize - HIL_HEADER_BYTES) / GOAL_REPLAY_BYTES;
+    if (n > HIL_MAX_SCENES)
+        return;
+    for (i = (int32_t)n - 1; i >= 0; i--) {
+        uint8_t *slot = _hilFileBuffer + HIL_HEADER_BYTES + (uint32_t)i * GOAL_SCENE_BYTES;
+        memmove(slot, _hilFileBuffer + HIL_HEADER_BYTES + (uint32_t)i * GOAL_REPLAY_BYTES, GOAL_REPLAY_BYTES);
+        memset(slot + GOAL_REPLAY_BYTES, 0, GOAL_SCENE_BYTES - GOAL_REPLAY_BYTES);
+    }
+}
+#endif
+
 /* ================================================================
  * LoadHilFile  (SWOS2.s line 121273)
  *
@@ -769,6 +793,9 @@ int16_t LoadHilFile(uint8_t *filename)
         _hilTeam2Goals     = BE16_TO_HOST(_hilTeam2Goals);
         _hilPitchNumber    = BE16_TO_HOST(_hilPitchNumber);
         _hilMaxSubstitutes = BE16_TO_HOST(_hilMaxSubstitutes);
+#ifdef SWOS_SDL_BUILD
+        HilFile_SpreadScenes(hilSize);
+#endif
         return 0;
     }
 
@@ -780,7 +807,7 @@ int16_t LoadHilFile(uint8_t *filename)
 /* ================================================================
  * DoSaveHighlights  (SWOS2.s line 121287)
  *
- * Saves highlights data. Size = hilNumGoals * 19000 + 2254 (header).
+ * Saves highlights data. Size = hilNumGoals * GOAL_SCENE_BYTES + 2254 (header).
  *
  * Asm register convention:
  *   in:  a0 = filename
@@ -801,7 +828,7 @@ int16_t DoSaveHighlights(uint8_t *filename)
     }
 #endif
 
-    size = (uint32_t)_hilNumGoals * 19000u + 2254u;
+    size = (uint32_t)_hilNumGoals * GOAL_SCENE_BYTES + HIL_HEADER_BYTES;   /* (goal_ring.h) */
 
     /* HIL file header is big-endian on disk for Amiga compatibility.
      * Swap the 5 uint16 header fields host→BE for the duration of the
@@ -852,6 +879,10 @@ void DiskMenuRet(void)
 __attribute__((used, externally_visible))
 void ShowInsertDisk2Dialog(uint8_t *header)
 {
+#ifdef SWOS_SDL_BUILD
+    (void)header;                       /* (no disks: the Amiga's alone -- Playa, 2026-12-10) */
+    return;
+#endif
     for (;;) {
         if (AssetSvcLoaderOp2() == 0)
             return; /* disk ready */
@@ -877,6 +908,11 @@ int16_t Asset_PromptInsertSaveDiskDf0(uint8_t *title)
 {
     int16_t result;
 
+#ifdef SWOS_SDL_BUILD
+    /* (no disks: INSERT GAME SAVE DISK IN DF0 is the Amiga's alone -- Playa, 2026-12-10) */
+    (void)title;
+    return CAssetSys_Dispatch(ASSET_OP_OPEN_ANY_SOURCE, 0, (void *)0, (void *)0);
+#endif
     for (;;) {
         result = DoContinueAbortMenu(title, _aInsertGameSave,
                                       _aOk, (uint8_t *)_aAbort, 0);
@@ -995,6 +1031,17 @@ void ExitDisk(void)
     SetExitMenuFlag();
 }
 
+/* The file list, with the fire that opened it not the list's, nor the one that chose a file the
+ * screen's after it: held a moment (or through the writing of a career), it pressed there again --
+ * a new save's name typed, SAVE was pressed once more (Playa, 2026-12-10). */
+static void showFileList(void)
+{
+    extern uint16_t _fireResetFlag;
+    _fireResetFlag = 1;
+    ShowMenu(_selectFilesMenu);
+    _fireResetFlag = 1;
+}
+
 /* ================================================================
  * SelectFileToSaveDialog  (SWOS2.s line 89141)
  *
@@ -1080,7 +1127,7 @@ int16_t SelectFileToSaveDialog(uint32_t filterExt, uint8_t *defaultFilename,
     }
 
     _savingFile = 1;
-    ShowMenu(_selectFilesMenu);
+    showFileList();
 
     if (_selectedFilename[0] != 0)
         return 0; /* file selected */
@@ -1188,7 +1235,7 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
     }
 
     _savingFile = 0;
-    ShowMenu(_selectFilesMenu);
+    showFileList();
 
     if (_selectedFilename[0] != 0)
         return 0; /* file selected */

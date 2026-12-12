@@ -18,7 +18,7 @@
     "pixel",
     "hd"
    ],
-   "default": "pixel"
+   "default": "hd"
   },
   {
    "key": "icons",
@@ -27,7 +27,7 @@
     "on",
     "off"
    ],
-   "default": "on"
+   "default": "off"
   }
  ]
 }

@@ -257,7 +257,7 @@ referenced but do not exist on the owner's PC; they are on another machine, or g
 
 | location | what |
 |---|---|
-| Mac mini `bbaker@192.168.1.200:~/Programming/OpenSWOS` | a checkout of this repo that builds the macOS archives over ssh (`scripts/build_macos.sh`; `MAC_HOST`, `MAC_PATH`) |
+| a Mac with a checkout of this repo | builds the macOS archives: `scripts/build_macos.sh` run on the Mac builds in place; from Linux/WSL it goes over ssh (`MAC_HOST`, `MAC_PATH`) |
 | `online.openswos.net` (the matchmaking server, the game's default since 2026-10-20) | IONOS VPS 74.208.5.140, Debian 12, `ssh root@...`; checkout `/home/swos/OpenSWOS` (user `swos`, pulled with a read-only GitHub deploy key); deployed to `/srv/swos-matchmaker/` like us.swos.eu below; emsdk in `/home/swos/emsdk`, the player's game data in `/home/swos/.swos/assets` (`swos` only); nginx sites in `packaging/server/nginx/`; Let's Encrypt for both names |
 | `https://online.openswos.net/playback/`, `/recordings/`, `/reports/`, `/cc/` | the recordings player, the recordings and reports, the admin page -- ALL behind the admin login (internal); `scripts/fetch_recordings.py` / `fetch_reports.py` send it and delete what they fetch |
 | `online.openswos.net:19602` (UDP, and TCP for the recorder and the `wss://` gate) | the matchmaker the game logs in to |

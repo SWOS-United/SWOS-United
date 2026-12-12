@@ -9,9 +9,9 @@ Both paths target a **macOS 11 (Big Sur)** minimum by default, so a
 universal build produced on a 2025-era Mac will still run on a 2021 M1
 or a late-Intel iMac on Monterey.
 
-> **Release builds are not made by hand.** From the Linux/WSL dev machine,
-> `scripts/build_macos.sh` (`--release`, `--no-pull`) drives the Mac mini over
-> ssh: it `git pull --ff-only`s and prints the commit it built, runs
+> **Release builds are not made by hand.** `scripts/build_macos.sh` (`--release`,
+> `--no-pull`) builds on a Mac -- in place when run on one, or from Linux/WSL over
+> ssh to `MAC_HOST`: it `git pull --ff-only`s and prints the commit it built, runs
 > `make macos-app`, and brings back `dist/SWOS-macOS-app.zip` (the `.app`,
 > packed with `ditto` so `SDL2.framework`'s symlinks survive) and
 > `dist/SWOS-macOS.zip` (the universal binary alone). Overrides: `MAC_HOST`,
@@ -197,7 +197,8 @@ Mac Gatekeeper refuses it. Releases come from `scripts/build_macos.sh`, below.
 ## The release: one app in a DMG, signed and notarized (2026-11-14)
 
 `scripts/build_macos.sh` (run from the Linux/WSL checkout; it drives the Mac over ssh) makes
-**`dist/OpenSWOS-macOS.dmg`**, which holds `SWOS.app` and a link to Applications. The player drags
+**`dist/OpenSWOS-macOS.dmg`**, which holds `SWOS.app`, the setup, **SWOS United DLC Manager.app** (required: no DMG is made
+without it) and a link to Applications. The player drags
 SWOS onto Applications and starts it. OpenSWOS Setup is inside the app, so the first start's
 no-data box (**Make Game Data**) runs it with `--headless`: it finds the player's copy of the game
 and makes the data with no window, and opens its window only when it needs the player. This is

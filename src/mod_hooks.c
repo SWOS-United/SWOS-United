@@ -140,15 +140,27 @@ void ModHooks_Reload(void)
     EACH(init) (*m_)->init();
 }
 
-#ifdef SWOS_OGXBOX_BUILD
+#ifdef SWOS_SDL_BUILD
 #include "perf_stats.h"
-/* (the original Xbox: each mod's drawing marked -- where the frame's time goes, perf_stats.h) */
+/* (each mod's drawing marked -- where the frame's time goes, perf_stats.h) */
 #define EACH_MARKED(hook, call) EACH(hook) { Perf_Mark2((*m_)->slug, #hook); call; }
 #define MARK(label) Perf_Mark(label)
 #else
 #define EACH_MARKED(hook, call) EACH(hook) call;
 #define MARK(label) ((void)0)
 #endif
+
+void ModHooks_FrameInPlace(void)
+{
+    EACH_MARKED(frameInPlace, (*m_)->frameInPlace())
+#ifdef SWOS_SDL_BUILD
+    {
+        extern void MenuExtras_InPlace(void);
+        MARK("frame: a menu's pictures into the frame (MenuExtras_InPlace)");
+        MenuExtras_InPlace();
+    }
+#endif
+}
 
 void ModHooks_FrameDrawn(void)
 {

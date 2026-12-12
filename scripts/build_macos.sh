@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# build_macos.sh — build the macOS .app on a remote Mac over ssh and bring the
-#                  zip back into this checkout's dist/.
+# build_macos.sh — build the macOS .app and its DMG. On a Mac it builds HERE, in this
+#                  checkout; from Linux/WSL it drives a Mac over ssh (MAC_HOST) and
+#                  brings the archives back into this checkout's dist/.
 #
 #   scripts/build_macos.sh                # tester build -> both archives below
 #   scripts/build_macos.sh --release      # public build (stock injuries + cards)
@@ -9,8 +10,10 @@
 #
 # What comes back:
 #   dist/OpenSWOS-macOS.dmg  THE Mac download: SWOS.app with OpenSWOS Setup inside it
-#                            (Contents/Helpers), SDL2.framework and the PortMaster port
-#                            (this machine's dist/portmaster/swos.zip) -- drag it to
+#                            (Contents/Helpers), the setup and SWOS United's DLC Manager
+#                            beside it, SDL2.framework, the PortMaster port
+#                            (this machine's dist/portmaster/swos.zip) and the classic
+#                            seasons (dist/SWOS-United-Seasons.zip) -- drag it to
 #                            Applications; its first start makes the game data. Signed with a
 #                            Developer ID, notarized and stapled when the Mac has the keychain
 #                            scripts/macos_signing_setup.sh makes (docs/MACOS_BUILD.md)
@@ -47,15 +50,23 @@
 # follows them, which both bloats the archive and produces a bundle that fails
 # to load. ditto preserves symlinks and resource forks.
 #
-# Overrides: MAC_HOST, MAC_PATH, MAC_ZIP.
+# Overrides: MAC_HOST, MAC_PATH, MAC_ZIP. With no MAC_HOST on a Mac, everything runs
+# locally (MAC_PATH is this checkout, nothing is copied); elsewhere MAC_HOST is required.
 
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 
-MAC_HOST="${MAC_HOST:-bbaker@192.168.1.200}"
-MAC_PATH="${MAC_PATH:-~/Programming/OpenSWOS}"
+MAC_HOST="${MAC_HOST:-}"
+LOCAL=0
+if [ -z "$MAC_HOST" ]; then
+    [ "$(uname -s)" = Darwin ] ||
+        { echo "build_macos: not a Mac -- set MAC_HOST=<user@mac> (and MAC_PATH) to build on one over ssh" >&2; exit 2; }
+    LOCAL=1
+    MAC_PATH="$ROOT"
+fi
+MAC_PATH="${MAC_PATH:-~/SWOS-United}"
 MAC_ZIP="${MAC_ZIP:-SWOS-macOS-app.zip}"
 MAC_ZIP_BIN="${MAC_ZIP_BIN:-SWOS-macOS.zip}"
 
@@ -75,8 +86,8 @@ Options:
   -h, --help       this text
 
 Environment:
-  MAC_HOST   ssh target      (default: $MAC_HOST)
-  MAC_PATH   remote checkout (default: $MAC_PATH)
+  MAC_HOST   ssh target      (unset on a Mac: build locally in this checkout)
+  MAC_PATH   remote checkout (default: ~/SWOS-United; locally, this checkout)
   MAC_ZIP    .app archive    (default: $MAC_ZIP)
   MAC_ZIP_BIN binary archive  (default: $MAC_ZIP_BIN)
 EOF
@@ -100,6 +111,9 @@ banner() { echo ""; echo "======================================================
 LOG="$(mktemp -t swos-macos-build.XXXXXX)"
 trap 'rm -f "$LOG"' EXIT
 
+if [ "$LOCAL" = 1 ]; then
+banner "preflight: local build in $MAC_PATH"
+else
 banner "preflight: $MAC_HOST"
 if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "$MAC_HOST" true 2>/dev/null; then
     echo "build_macos: cannot ssh to $MAC_HOST with key auth." >&2
@@ -108,6 +122,7 @@ if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "$MAC_HOST" true 2>/dev/null; the
     exit 1
 fi
 echo "-- ssh OK"
+fi
 
 # The PortMaster port (built HERE: scripts/build_dist.sh's portmaster target, dist/portmaster/swos.zip)
 # goes into the app zip's OpenSWOS/portmaster/, where the setup's Handheld screen finds it
@@ -117,15 +132,64 @@ echo "-- ssh OK"
 if [ -f dist/portmaster/swos.zip ]; then
     unzip -Z1 dist/portmaster/swos.zip | grep -xc "Sensible World of Soccer.sh" >/dev/null ||
         { echo "-- FAIL: dist/portmaster/swos.zip is not the PortMaster port (no launcher)"; exit 1; }
-    ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/portmaster/swos.zip "$MAC_HOST:$MAC_PATH/dist/portmaster-swos.zip" ||
+    if [ "$LOCAL" = 1 ]; then mkdir -p dist && cp dist/portmaster/swos.zip dist/portmaster-swos.zip
+    else ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/portmaster/swos.zip "$MAC_HOST:$MAC_PATH/dist/portmaster-swos.zip"; fi ||
         { echo "-- FAIL: sending dist/portmaster/swos.zip to the Mac"; exit 1; }
     echo "-- PortMaster port: dist/portmaster/swos.zip sent"
 else
-    ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/portmaster-swos.zip"
+    if [ "$LOCAL" = 1 ]; then rm -f dist/portmaster-swos.zip; else ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/portmaster-swos.zip"; fi
     echo "build_macos: NOTE no dist/portmaster/swos.zip (scripts/build_dist.sh --only portmaster): the app zip's setup will ask for it" >&2
 fi
 
-banner "build on $MAC_HOST:$MAC_PATH"
+# The classic seasons, for CLASSIC CAREER's SEASON START (scripts/make_seasons_package.py ->
+# dist/SWOS-United-Seasons.zip), go into SWOS.app/Contents/Resources/seasons/ -- the game's working
+# folder on the Mac (src/main.c), where it looks for them (include/mods.h MODS_SEASONS_DIR), as the
+# Windows installer lays them beside SWOS.exe. Not git-tracked (their teams are their authors'), so
+# sent like the port; with none here, the Mac's old copy is removed and SEASON START offers 96/97 alone.
+if [ -f dist/SWOS-United-Seasons.zip ]; then
+    unzip -Z1 dist/SWOS-United-Seasons.zip | grep -c '^seasons/[^/]*/mod\.json$' >/dev/null ||
+        { echo "-- FAIL: dist/SWOS-United-Seasons.zip holds no seasons/<slug>/mod.json"; exit 1; }
+    if [ "$LOCAL" != 1 ]; then
+        ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/SWOS-United-Seasons.zip "$MAC_HOST:$MAC_PATH/dist/SWOS-United-Seasons.zip" ||
+            { echo "-- FAIL: sending dist/SWOS-United-Seasons.zip to the Mac"; exit 1; }
+    fi
+    echo "-- seasons: dist/SWOS-United-Seasons.zip"
+else
+    [ "$LOCAL" = 1 ] || ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/SWOS-United-Seasons.zip"
+    echo "build_macos: NOTE no dist/SWOS-United-Seasons.zip (scripts/make_seasons_package.py): SEASON START offers 1996/97 alone" >&2
+fi
+# SWOS's own team databases (scripts/make_originals_package.py -> dist/SWOS-United-Originals.zip),
+# into SWOS.app/Contents/Resources/originals/: OPTIONS -> WORLD's ORIGINAL, 96/97's own among them. --fetch keeps dist's, or downloads
+# it, or makes it from swos.eu.
+python3 -I scripts/make_originals_package.py --fetch ||
+    echo "build_macos: make_originals_package.py --fetch failed" >&2
+if [ -f dist/SWOS-United-Originals.zip ]; then
+    if [ "$LOCAL" != 1 ]; then
+        ssh "$MAC_HOST" "mkdir -p $MAC_PATH/dist" && scp -q dist/SWOS-United-Originals.zip "$MAC_HOST:$MAC_PATH/dist/SWOS-United-Originals.zip" ||
+            { echo "-- FAIL: sending dist/SWOS-United-Originals.zip to the Mac"; exit 1; }
+    fi
+    echo "-- originals: dist/SWOS-United-Originals.zip"
+else
+    [ "$LOCAL" = 1 ] || ssh "$MAC_HOST" "rm -f $MAC_PATH/dist/SWOS-United-Originals.zip"
+    echo "build_macos: NOTE no dist/SWOS-United-Originals.zip (scripts/make_originals_package.py): 96/97 from the setup alone" >&2
+fi
+
+# SWOS United's title track (src/loader_intro.c: the intro plays it first): daXX's remix of
+# Goalscoring Superstar Hero, from SWOS 2020's music DLC (tmusic), kept at bin/sound_dos/united_title.mp3
+# -- not git-tracked (it is its author's), so `make macos-app` (git-tracked files only) leaves it out
+# and it is added to the app below, as build_installer.sh stages it for Windows. Sent to a remote Mac's
+# bin/sound_dos like the seasons.
+if [ -f bin/sound_dos/united_title.mp3 ]; then
+    if [ "$LOCAL" != 1 ]; then
+        ssh "$MAC_HOST" "mkdir -p $MAC_PATH/bin/sound_dos" && scp -q bin/sound_dos/united_title.mp3 "$MAC_HOST:$MAC_PATH/bin/sound_dos/united_title.mp3" ||
+            { echo "-- FAIL: sending bin/sound_dos/united_title.mp3 to the Mac"; exit 1; }
+    fi
+    echo "-- title track: bin/sound_dos/united_title.mp3"
+else
+    echo "build_macos: NOTE no bin/sound_dos/united_title.mp3 (SWOS 2020's dlc/tmusic, daXX's Goalscoringsuperstarhero remix): the intro plays the game's own title tune" >&2
+fi
+
+banner "build on ${MAC_HOST:-this Mac}:$MAC_PATH"
 # ssh does NOT preserve argv boundaries: it concatenates its arguments into a
 # single command string that the REMOTE shell re-splits. So "$MAKE_FLAGS" (two
 # words) would arrive as two arguments and shift everything after it — which is
@@ -134,7 +198,12 @@ banner "build on $MAC_HOST:$MAC_PATH"
 # literal (%q escapes it, the remote parser strips the backslash) and is expanded
 # by the `eval cd` below.
 REMOTE_ARGV="$(printf ' %q' "$MAC_PATH" "$MAKE_FLAGS" "$JOBS" "$MAC_ZIP" "$DO_PULL" "$MAC_ZIP_BIN")"
-ssh "$MAC_HOST" "bash -s --$REMOTE_ARGV" 2>&1 <<'REMOTE' | tee "$LOG"
+# Locally the same script runs under bash with the same arguments, no ssh.
+run_build() {
+    if [ "$LOCAL" = 1 ]; then bash -s -- "$MAC_PATH" "$MAKE_FLAGS" "$JOBS" "$MAC_ZIP" "$DO_PULL" "$MAC_ZIP_BIN"
+    else ssh "$MAC_HOST" "bash -s --$REMOTE_ARGV"; fi
+}
+run_build 2>&1 <<'REMOTE' | tee "$LOG"
 set -uo pipefail
 REPO="$1"; FLAGS="$2"; JOBS="$3"; ZIP="$4"; DO_PULL="$5"; ZIPBIN="$6"
 
@@ -194,11 +263,13 @@ case "$(lipo -archs "$SETUP_APP/Contents/MacOS/$SETUP" 2>/dev/null)" in
     *) echo "!! $SETUP is not universal"; exit 1 ;;
 esac
 
-# SWOS United's DLC Manager (tools/dlc-manager), beside the game in the app zip: arm64 only, as
-# the Slint SDK and Homebrew are. No toolchain (exit 3) leaves it out, a failure stops the drop.
+# SWOS United's DLC Manager (tools/dlc-manager), beside the game in the DMG and the app zip, for
+# this Mac's own processor (an Intel Mac's runs on Apple Silicon through Rosetta). Required: a
+# missing toolchain (exit 3) stops the drop too -- the DMG of 2026-12-08 went out without it, and
+# only a line in the log said so.
 echo "== DLC Manager (scripts/build_dlc_manager.sh macos)"
 scripts/build_dlc_manager.sh macos; DLCM_RC=$?
-[ "$DLCM_RC" = 0 ] || [ "$DLCM_RC" = 3 ] || { echo "!! DLC Manager failed"; exit 1; }
+[ "$DLCM_RC" = 0 ] || { echo "!! DLC Manager not built (exit $DLCM_RC; 3 = a tool is missing, above): the DMG must have it"; exit 1; }
 
 mkdir -p dist
 # ONE app (2026-11-14): SWOS.app with OpenSWOS Setup inside it, in Contents/Helpers (where a signed
@@ -215,12 +286,22 @@ mkdir -p "$DMGROOT" &&
     { [ ! -f dist/portmaster-swos.zip ] ||
       { mkdir -p "$APP/Contents/Resources/portmaster" &&
         cp dist/portmaster-swos.zip "$APP/Contents/Resources/portmaster/swos.zip"; }; } &&
+    rm -rf "$APP/Contents/Resources/seasons" &&
+    { [ ! -f dist/SWOS-United-Seasons.zip ] ||
+      unzip -q dist/SWOS-United-Seasons.zip 'seasons/*' -d "$APP/Contents/Resources"; } &&
+    rm -rf "$APP/Contents/Resources/originals" &&
+    { [ ! -f dist/SWOS-United-Originals.zip ] ||
+      unzip -q dist/SWOS-United-Originals.zip 'originals/*' -d "$APP/Contents/Resources"; } &&
+    { [ ! -f bin/sound_dos/united_title.mp3 ] ||
+      { mkdir -p "$APP/Contents/Resources/sound_dos" &&
+        cp bin/sound_dos/united_title.mp3 "$APP/Contents/Resources/sound_dos/"; }; } &&
     xattr -cr "$APP" ||
     { echo "!! assembling the app failed"; exit 1; }
 # SWOS United's DLC Manager beside SWOS.app (in the DMG and the zip), signed with the rest below.
 scripts/build_dlc_manager.sh stage-macos "$DMGROOT" || { echo "!! staging the DLC Manager failed"; exit 1; }
 DLCM_APP="$DMGROOT/SWOS United DLC Manager.app"
-[ -d "$DLCM_APP" ] && xattr -cr "$DLCM_APP"
+[ -d "$DLCM_APP" ] || { echo "!! no DLC Manager staged: the DMG must have it"; exit 1; }
+xattr -cr "$DLCM_APP"
 
 # Signing (docs/MACOS_BUILD.md, "Signing and notarizing"): with the Developer ID keychain that
 # scripts/macos_signing_setup.sh made on this Mac, every piece is signed from the inside out with
@@ -256,15 +337,21 @@ while IFS= read -r -d '' f; do sign "$f"; done < <(find "$APP" -name '*.dylib' -
 while IFS= read -r -d '' f; do sign "$f"; done < <(find "$APP" -name '*.framework' -type d -prune -print0)
 sign "$APP/Contents/Helpers/$SETUP.app"
 sign "$APP"
-if [ -d "$DLCM_APP" ]; then
-    while IFS= read -r -d '' f; do sign "$f"; done < <(find "$DLCM_APP" -name '*.dylib' -type f -print0)
-    while IFS= read -r -d '' f; do sign "$f"; done < <(find "$DLCM_APP" -name '*.framework' -type d -prune -print0)
-    sign "$DLCM_APP"
-fi
+while IFS= read -r -d '' f; do sign "$f"; done < <(find "$DLCM_APP" -name '*.dylib' -type f -print0)
+while IFS= read -r -d '' f; do sign "$f"; done < <(find "$DLCM_APP" -name '*.framework' -type d -prune -print0)
+sign "$DLCM_APP"
+codesign --verify --deep --strict "$DLCM_APP" || { echo "!! the signed DLC Manager does not verify"; exit 1; }
+echo "== DLCM_ARCHS=$(lipo -archs "$DLCM_APP/Contents/MacOS/swos-dlc-manager" 2>&1)"
 codesign --verify --deep --strict "$APP" || { echo "!! the signed app does not verify"; exit 1; }
+# The setup beside SWOS.app too (in the DMG and the zip), where a player sees it: the signed copy
+# from Helpers, which finds the game's data in the SWOS.app next to it (tools/swosdata/app/main.cpp,
+# GameAppDir "beside SWOS.app"). The game still runs the one inside itself.
+ditto "$APP/Contents/Helpers/$SETUP.app" "$DMGROOT/$SETUP.app" &&
+    codesign --verify --deep --strict "$DMGROOT/$SETUP.app" ||
+    { echo "!! the setup beside the app does not verify"; exit 1; }
 echo "== SIGNED_AS=$ID"
 
-# The DMG: the app and a link to /Applications, to drag it onto.
+# The DMG: the app, the setup, the DLC Manager and a link to /Applications, to drag the app onto.
 DMG="${PNAME// /-}-macOS.dmg"
 ln -s /Applications "$DMGROOT/Applications"
 rm -f "dist/$DMG"
@@ -284,10 +371,13 @@ if [ "$NOTARY" = 1 ]; then
     fi
     # The ticket covers every signature the DMG holds: the DMG, the app and the setup inside it.
     xcrun stapler staple "dist/$DMG" >/dev/null && xcrun stapler staple "$APP" >/dev/null &&
-        xcrun stapler staple "$APP/Contents/Helpers/$SETUP.app" >/dev/null ||
+        xcrun stapler staple "$APP/Contents/Helpers/$SETUP.app" >/dev/null &&
+        xcrun stapler staple "$DMGROOT/$SETUP.app" >/dev/null &&
+        xcrun stapler staple "$DLCM_APP" >/dev/null ||
         { echo "!! stapling failed"; exit 1; }
     spctl -a -t open --context context:primary-signature -v "dist/$DMG" 2>&1 | sed 's/^/   /'
     spctl -a -t exec -v "$APP" 2>&1 | sed 's/^/   /'
+    spctl -a -t exec -v "$DLCM_APP" 2>&1 | sed 's/^/   /'
     echo "== NOTARIZED=yes"
 else
     echo "== NOTARIZED=no"
@@ -346,17 +436,21 @@ REMOTE
 
 grep -q "== REMOTE_OK" "$LOG" || { echo ""; echo "-- FAIL: remote build did not complete"; exit 1; }
 
+DMG_NAME="$(sed -n 's/.*DMG_NAME=//p' "$LOG" | head -1)"
+LPFILE="$(sed -n 's/^#define PROJECT_NAME  *"\([^"]*\)".*/\1/p' include/project_identity.h | head -1)"
+LPFILE="${LPFILE// /-}"
+if [ "$LOCAL" = 1 ]; then
+    echo "-- built in place: the archives are already in dist/"
+else
 banner "fetch -> dist/$MAC_ZIP, dist/$MAC_ZIP_BIN"
 mkdir -p dist
-DMG_NAME="$(sed -n 's/.*DMG_NAME=//p' "$LOG" | head -1)"
 scp -q "$MAC_HOST:$MAC_PATH/dist/$DMG_NAME" "dist/$DMG_NAME" || { echo "-- FAIL: scp (.dmg)"; exit 1; }
 scp -q "$MAC_HOST:$MAC_PATH/dist/$MAC_ZIP"     "dist/$MAC_ZIP"     || { echo "-- FAIL: scp (.app)"; exit 1; }
 scp -q "$MAC_HOST:$MAC_PATH/dist/$MAC_ZIP_BIN" "dist/$MAC_ZIP_BIN" || { echo "-- FAIL: scp (binary)"; exit 1; }
 # (named after the project, as the remote side named it: SWOS-United-Setup-macOS.zip)
-LPFILE="$(sed -n 's/^#define PROJECT_NAME  *"\([^"]*\)".*/\1/p' include/project_identity.h | head -1)"
-LPFILE="${LPFILE// /-}"
 scp -q "$MAC_HOST:$MAC_PATH/dist/$LPFILE-Setup-macOS.zip" "dist/$LPFILE-Setup-macOS.zip" ||
     { echo "-- FAIL: scp (setup)"; exit 1; }
+fi
 sed -n 's/.*BUILT_COMMIT=//p' "$LOG" | head -1 > "dist/$LPFILE-Setup-macOS.commit"
 
 banner "SUMMARY"
@@ -368,6 +462,7 @@ printf '  flag in build      : %s compile lines with -DSWOS_TEST_RULES=1\n' \
     "$(grep -c -- '-DSWOS_TEST_RULES=1' "$LOG")"
 printf '  slices             : %s\n' "$(grep -m1 '^== lipo:' "$LOG" | sed 's/^== lipo: //')"
 printf '  setup slices       : %s\n' "$(grep -m1 '^== setup lipo:' "$LOG" | sed 's/^== setup lipo: //')"
+printf '  DLC Manager        : %s\n' "$(sed -n 's/.*DLCM_ARCHS=//p' "$LOG" | head -1)"
 printf '  symlinks preserved : %s (0 would mean SDL2.framework is broken)\n' \
     "$(sed -n 's/.*SYMLINKS_IN_ZIP=//p' "$LOG" | head -1)"
 printf '  signed as          : %s\n' "$(sed -n 's/.*SIGNED_AS=//p' "$LOG" | head -1)"

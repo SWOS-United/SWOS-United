@@ -17,6 +17,7 @@
  */
 #ifdef SWOS_SDL_BUILD
 
+#include "goal_ring.h"
 #include "team_colors.h"
 #include "kit_palette.h"
 #include "kit_variants.h"
@@ -77,6 +78,15 @@ extern uint16_t _pitchNumberAndType;   /* low byte: the pitch condition 0-6 */
  * (kit_palette.c); a viewer without it shows the base colours META has. */
 #define META_KITS           FOURCC('K', 'V', 'A', 'R')
 #define KITS_BYTES          (1 + 2 * 5 + 2)
+/* Then, for an online match, "MTCH": what it counts for (ReplayRec_SetMatch) -- a u16 length of
+ * what follows, then version (1), mode (0 friendly, 1 league / cup, 2 ranked), cup (1 a knockout
+ * leg, 0 a group one, 0xFF not known), the home player (1 or 2, PLYR's; 0 none), u16 the ranking,
+ * u16 the ranked leg, u32 the tournament, match and leg ids (0: not known -- at these offsets, so
+ * an id learnt after the match can be written in), then the tournament's and the round's names
+ * (a length byte, the bytes). Readers skip what they do not know: the length says where it ends. */
+#define META_MATCH          FOURCC('M', 'T', 'C', 'H')
+#define MATCH_FIXED_BYTES   (1 + 1 + 1 + 1 + 2 + 2 + 4 + 4 + 4)
+#define MATCH_NAME_MAX      63
 #define MAX_FRAME_SPRITES   78      /* _sortedSprites */
 
 /* Sprites at z >= this are the screen-pinned HUD (sprites.c HUD_LAYER_Z_MIN): placed
@@ -418,10 +428,51 @@ void ReplayRec_SetHash(uint32_t frame, uint64_t hash)
 
 static void ckpt_join(void);    /* ReplayRec_Checkpoint's thread, below */
 
+/* An online match's MTCH, from the lobby: pending until MatchStart takes it (build_meta). */
+static uint8_t  s_match[4 + 2 + MATCH_FIXED_BYTES + 2 * (1 + MATCH_NAME_MAX)];
+static uint32_t s_matchLen, s_matchPending;
+
+static uint8_t *match_name(uint8_t *q, const char *s)
+{
+    size_t n = s ? strlen(s) : 0;
+    if (n > MATCH_NAME_MAX)
+        n = MATCH_NAME_MAX;
+    *q++ = (uint8_t)n;
+    if (n)
+        memcpy(q, s, n);
+    return q + n;
+}
+
+void ReplayRec_SetMatch(const ReplayMatch *m)
+{
+    uint8_t *q = s_match;
+    s_matchPending = 0;
+    if (!m)
+        return;
+    BE_WRITE_U32(q, META_MATCH);                                  q += 6;  /* (the length below) */
+    *q++ = 1;
+    *q++ = (uint8_t)m->mode;
+    *q++ = m->cup < 0 ? 0xFF : (uint8_t)(m->cup != 0);
+    *q++ = (uint8_t)m->homePlayer;
+    BE_WRITE_U16(q, (uint16_t)m->rankingId);                      q += 2;
+    BE_WRITE_U16(q, (uint16_t)m->rankedLeg);                      q += 2;
+    BE_WRITE_U32(q, m->tournaId);                                 q += 4;
+    BE_WRITE_U32(q, m->matchId);                                  q += 4;
+    BE_WRITE_U32(q, m->legId);                                    q += 4;
+    q = match_name(q, m->tournament);
+    q = match_name(q, m->round);
+    s_matchLen = (uint32_t)(q - s_match);
+    BE_WRITE_U16(s_match + 4, (uint16_t)(s_matchLen - 6));
+    s_matchPending = 1;
+}
+
+static char s_stem[128];            /* (dated_stem, below: this match's, made anew each match) */
+
 void ReplayRec_MatchStart(void)
 {
     ckpt_join();
     ReplayRec_MatchEnd();       /* a match that never reached its end still gets written */
+    s_stem[0] = '\0';
 
     /* This match's setup, if the lobby gave one; a previous match's is gone either way. */
     resume_clear();
@@ -437,8 +488,10 @@ void ReplayRec_MatchStart(void)
 
     /* Not training, not the arcade cabinet, and not the replay rig's corpus runs -- a
      * test that wants a recording says so (--record-replay). */
-    if (_trainingGame != 0 || _gArcadeMode || (ReplayTest_Armed() && !s_rec.path) || s_rec.suppressed)
+    if (_trainingGame != 0 || _gArcadeMode || (ReplayTest_Armed() && !s_rec.path) || s_rec.suppressed) {
+        s_matchPending = 0;             /* (the lobby's MTCH is this match's, not a later one's) */
         return;
+    }
 
     rec_free();
     s_rec.on = 1;
@@ -721,8 +774,11 @@ static uint8_t *build_meta(void)
     const uint32_t benchLen = LongBench_ReplayWrite(bench);
     uint8_t kits[KITS_BYTES];
     const uint32_t kitsLen = kits_write(kits);
-    uint8_t *m = (uint8_t *)calloc(1, META_BYTES + (benchLen ? 4 + benchLen : 0) + (kitsLen ? 4 + kitsLen : 0));
+    const uint32_t matchLen = s_matchPending ? s_matchLen : 0;
+    uint8_t *m = (uint8_t *)calloc(1, META_BYTES + (benchLen ? 4 + benchLen : 0) + (kitsLen ? 4 + kitsLen : 0) +
+                                      matchLen);
     uint8_t *q = m;
+    s_matchPending = 0;                 /* (this match's: the next one's comes from its own lobby) */
     if (!m)
         return NULL;
     s_rec.metaLen = META_BYTES;
@@ -735,6 +791,10 @@ static uint8_t *build_meta(void)
         BE_WRITE_U32(m + s_rec.metaLen, META_KITS);
         memcpy(m + s_rec.metaLen + 4, kits, kitsLen);
         s_rec.metaLen += 4 + kitsLen;
+    }
+    if (matchLen) {
+        memcpy(m + s_rec.metaLen, s_match, matchLen);
+        s_rec.metaLen += matchLen;
     }
     BE_WRITE_U16(q, 1);                                           q += 2;  /* meta version */
     BE_WRITE_U16(q, (uint16_t)_screen_width);                     q += 2;
@@ -871,7 +931,7 @@ static struct {
     int32_t       player;           /* this machine's half: 1 or 2; 0 when there is none */
     SrpPrediction own;
     uint8_t      *ownBuf;           /* own.pred, own.seen, then own.read: one allocation */
-    char          written[2][64];   /* the files this match went to */
+    char          written[2][160];  /* the files this match went to */
     int32_t       nWritten;
 } s_pred;
 
@@ -952,6 +1012,60 @@ int32_t ReplayRec_AddPeerPrediction(const SrpPrediction *peer)
     return rc;
 }
 
+/* A match's dated copies (the replay's, the highlights'), named as SWOS 2020 named its
+ * (replays.cpp autoSaveMultiplayerReplaysFile): "YY-MMDD-HHMM-<PLAYER 1>-<PLAYER 2>-<goals>-<goals>"
+ * online, "YY-MMDD-HHMM-<goals>-<goals>" against the computer or a friend; the time UTC, the names
+ * in capitals -- the names on SWOS Galore's chart. Made once a match, so the two copies agree. */
+
+static const char *dated_stem(void)
+{
+    if (!s_stem[0]) {
+        char names[2][40];
+        const time_t t = time(NULL);
+        const struct tm *tm = gmtime(&t);
+        int32_t p, i, n = 0;
+        for (p = 0; p < 2; p++) {   /* (what a file name cannot hold, as _: "AdamStan*81") */
+            for (i = 0; s_playerNames[p][i] && i + 1 < (int32_t)sizeof names[p]; i++) {
+                const char c = s_playerNames[p][i];
+                names[p][i] = c >= 'a' && c <= 'z' ? (char)(c - 'a' + 'A')
+                            : strchr("\\/:*?\"<>|", c) || (unsigned char)c < 32 ? '_' : c;
+            }
+            names[p][i] = 0;
+        }
+        if (tm)
+            n = snprintf(s_stem, sizeof s_stem, "%02d-%02d%02d-%02d%02d", tm->tm_year % 100, tm->tm_mon + 1,
+                         tm->tm_mday, tm->tm_hour, tm->tm_min);
+        if (names[0][0] && names[1][0])
+            n += snprintf(s_stem + n, sizeof s_stem - n, "-%s-%s", names[0], names[1]);
+        snprintf(s_stem + n, sizeof s_stem - n, "-%d-%d", (int)_statsTeam1Goals, (int)_statsTeam2Goals);
+    }
+    return s_stem;
+}
+
+/* The final whistle: the match's goals as highlights, LATEST.HIL and a dated copy beside it, as
+ * SWOS 2020 kept them (replays.cpp saveCurrentHighlight) -- a recorded match (not training, the
+ * cabinet or a rig) that ended properly, with a goal in it, and AUTO SAVE HIGHLIGHTS on (the goals
+ * are only kept then; an online match plays the host's). Called after ReplayRec_MatchEnd and
+ * SetHilFileHeader (game_loop.c): the stem was made at the match end, with the players' names. */
+static int32_t s_hilDue;            /* ReplayRec_MatchEnd: a recorded match, its highlights to save */
+
+void ReplayRec_SaveHighlights(void)
+{
+    extern uint16_t _hilNumGoals;
+    extern int16_t DoSaveHighlights(uint8_t *filename);
+    char name[160];
+    const int32_t due = s_hilDue;
+    s_hilDue = 0;
+    if (!due || _hilNumGoals == 0)      /* (the count: SetHilFileHeader, after the match end) */
+        return;
+    if (DoSaveHighlights((uint8_t *)"LATEST.HIL") != 0)
+        return;
+    snprintf(name, sizeof name, "%s.HIL", dated_stem());
+    if (DoSaveHighlights((uint8_t *)name) == 0)
+        fprintf(stderr, "[replay] the highlights: LATEST.HIL and %s (%u goal%s)\n", name,
+                (unsigned)_hilNumGoals, _hilNumGoals == 1 ? "" : "s");
+}
+
 static int32_t write_recording(void)
 {
     SrpContent c;
@@ -987,16 +1101,11 @@ static int32_t write_recording(void)
         snprintf(s_pred.written[s_pred.nWritten++], sizeof s_pred.written[0], "%s",
                  s_rec.path ? s_rec.path : REPLAY_V2_LATEST);
     if (!rc && s_rec.autoSave && !s_rec.path) {
-        /* A dated copy: MMDDHHMM.SRP, eight characters as the file menus want. */
-        char name[32];
-        time_t t = time(NULL);
-        struct tm *tm = localtime(&t);
-        if (tm) {
-            snprintf(name, sizeof name, "%02d%02d%02d%02d.SRP", tm->tm_mon + 1,
-                     tm->tm_mday, tm->tm_hour, tm->tm_min);
-            if (write_file(name, file, total) == 0 && own)
-                snprintf(s_pred.written[s_pred.nWritten++], sizeof s_pred.written[0], "%s", name);
-        }
+        /* A dated copy, named as SWOS 2020 named its: dated_stem() */
+        char name[160];
+        snprintf(name, sizeof name, "%s.SRP", dated_stem());
+        if (write_file(name, file, total) == 0 && own)
+            snprintf(s_pred.written[s_pred.nWritten++], sizeof s_pred.written[0], "%s", name);
     }
 #ifdef SWOS_NETPLAY
     /* Ours to the other player; theirs, when it comes, is added to these files -- unless
@@ -1177,6 +1286,8 @@ void ReplayRec_MatchEnd(void)
         BE_WRITE_U16(s_rec.meta + META_SCORE_OFF, _statsTeam1Goals);
         BE_WRITE_U16(s_rec.meta + META_SCORE_OFF + 2, _statsTeam2Goals);
     }
+    dated_stem();               /* (now, with this match's players: the highlights' name too) */
+    s_hilDue = 1;
     if (s_rec.frameCount > 0) {
         fprintf(stderr, "[replay] recorded %u frames, %u sounds, %u chapters\n",
                 s_rec.frameCount, s_rec.audioCount, s_rec.chapterCount);
@@ -1460,7 +1571,7 @@ static void apply_meta(const uint8_t *m)
     memcpy(_hilGameName, q, 40);                q += 40;
     memcpy(_hilGameRound, q, 40);               q += 40;
     BE_WRITE_U32(_hilFileBuffer, 0x0000000Cu);
-    BE_WRITE_U32(_hilFileBuffer + 4, 192254u);
+    BE_WRITE_U32(_hilFileBuffer + 4, HIL_FILE_BYTES);
     memcpy(_hilFileBuffer + 8, q, TEAM_BYTES);
     memcpy(_hilFileBuffer + 8 + TEAM_BYTES, q + TEAM_BYTES, TEAM_BYTES);
     _hilNumGoals = 1;
@@ -2677,7 +2788,7 @@ void ReplayV2_ViewTestRun(void)
                 if (re && *re) {
                     extern int16_t DoSaveHighlights(uint8_t *filename);
                     extern uint16_t _hilNumGoals;
-                    const uint32_t n = 2254u + (uint32_t)_hilNumGoals * 19000u;
+                    const uint32_t n = HIL_HEADER_BYTES + (uint32_t)_hilNumGoals * GOAL_SCENE_BYTES;
                     uint8_t *before = (uint8_t *)malloc(n);
                     uint32_t diff = 0, first = 0;
                     memcpy(before, _hilFileBuffer, n);

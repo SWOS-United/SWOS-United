@@ -43,6 +43,7 @@ static int32_t  s_mSlowest;
 void FpsOverlay_MatchStart(void)
 {
     s_mOn = 1;
+    { extern void Perf_MarkReport(const char *what); Perf_MarkReport("the menus before the match"); }
     s_mStart = s_mSec = SDL_GetPerformanceCounter();
     s_mFrames = s_mSecFrames = 0;
     s_mSlowest = -1;
@@ -55,6 +56,7 @@ void FpsOverlay_MatchEnd(void)
     if (!s_mOn)
         return;
     s_mOn = 0;
+    { extern void Perf_MarkReport(const char *what); Perf_MarkReport("the match"); }   /* (where its frames' time went) */
     if (secs < 1.0)
         return;
     fprintf(stderr, "[match] frames shown: %.1f a second over %.0f s (slowest second %d); the game plays at %d\n",

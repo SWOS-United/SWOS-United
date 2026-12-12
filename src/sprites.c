@@ -442,6 +442,15 @@ void InitDisplaySprites(void)
             break;
         if (spr->visible == 0)
             continue;
+#ifdef SWOS_SDL_BUILD
+        {   /* MOON (src/moon_world.c): no boards on the moon -- the adverts run as ever
+             * (ManageAdvertisements: its Rand() calls, its state), only not drawn */
+            extern Sprite _advertInGameSprites[8];
+            extern int32_t Moon_Active(void);
+            if (spr >= _advertInGameSprites && spr < _advertInGameSprites + 8 && Moon_Active())
+                continue;
+        }
+#endif
         *dst++ = spr;
         count++;
     }
@@ -2132,6 +2141,7 @@ uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more)
     SpriteGraphics **table = (SpriteGraphics **)_spriteGraphicsPtr;
     const SpriteGraphics *g = table ? table[image] : NULL;
     s_replayCell = 0;
+#ifdef SWOS_SDL_BUILD   /* (cells are the PC presenter's: platform_sdl.c; the Amiga draws in place) */
     if (g) {
         const int wx = (int)col + Render_CameraX() + g->centerX, wy = (int)y + Render_CameraY() + g->centerY;
         uint8_t *cell = Platform_SpriteCell(NULL, col, y, g->pixWidth + more, g->nlines + more,
@@ -2143,6 +2153,9 @@ uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more)
             s_replayCell = 1;
         }
     }
+#else
+    (void)g; (void)col; (void)y; (void)more;
+#endif
     return frame;
 }
 
@@ -2150,8 +2163,12 @@ void SmoothReplay_End(uintptr_t frame, int32_t drawn)
 {
     extern void Platform_SpriteCellUndo(void);
     _frontbufferBasePtr = frame;
+#ifdef SWOS_SDL_BUILD
     if (s_replayCell && !drawn)
         Platform_SpriteCellUndo();
+#else
+    (void)drawn;
+#endif
     s_replayCell = 0;
 }
 

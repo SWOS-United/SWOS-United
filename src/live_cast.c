@@ -76,6 +76,8 @@ static int32_t        s_haveScore, s_outcome = -1;
 typedef struct {
     int32_t (*list)(ModLiveMatch *out, int32_t cap);    /* its matches (out NULL: how many); -1 none reached */
     int32_t (*owns)(uint64_t id);                       /* an id of its list */
+    /* the clock and the score its last list had for a match of the recorder's: 1, 0 not there */
+    int32_t (*score)(uint64_t recorderId, int32_t *minute, int32_t goals[2]);
     int32_t (*start)(uint64_t id);                      /* connected, its reader filling the buffers: 0 */
     void    (*stop)(void);                              /* its connection ended, its reader joined */
     int32_t lag;                                        /* seconds behind its live edge (0: kLag) */
@@ -625,6 +627,10 @@ int32_t ModApi_LiveList(ModLiveMatch *out, int32_t cap)
         const int32_t more = live_cast_fork()->list(out ? out + have : NULL, out ? cap - have : 0);
         if (more >= 0)
             n = have + more;
+        /* The recorder names its matches, no more; the fork's server follows the same matches
+         * and knows each one's clock and score (by the recorder's id). */
+        for (int32_t k = 0; out && k < have && k < cap; k++)
+            live_cast_fork()->score(out[k].id, &out[k].minute, out[k].goals);
     }
     return n;
 }

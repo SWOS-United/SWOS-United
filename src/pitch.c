@@ -17,6 +17,7 @@
 #include "mod_api.h"        /* ModPitchTileFn */
 #include "mod_hooks.h"      /* the pitch's picture from a mod (the pitchmaps mod's .tmj) */
 #include "animated_patterns.h"   /* AnimatedPatterns_*OwnCell* */
+#include "moon_world.h"         /* Moon_PitchFile: MOON's crater pitch */
 #include <stdio.h>          /* snprintf for the DOS pitch filenames */
 #include <string.h>
 #include <stdlib.h>         /* getenv */
@@ -121,6 +122,8 @@ int32_t Pitch_FanTileKit(const uint8_t *tile, uint8_t *slot10, uint8_t *slot11)
 
 void AdjustFanColor(uint8_t *destPattern, const uint16_t *convTable)
 {
+    if (!destPattern)       /* a pitch with no crowd at a fan slot (MOON's craters): nothing to dress */
+        return;
 #ifdef SWOS_SDL_BUILD
     {
         extern uint8_t _pitchChunkyBuffer[];
@@ -382,6 +385,22 @@ extern int16_t CAssetSys_DispatchGetSize(uint16_t opcode, uint16_t param,
                                           void *name, void *dest, uint32_t *outFileSize);
 #define PITCH_ASSET_OP_INIT_SOURCE0  2      /* ASSET_OP_INIT_SOURCE0 (asset_loader.c) */
 
+#endif
+
+/* The pitch map to load: the original's SWCPICHn.MAP -- or, while MOON is played
+ * (src/moon_world.c), the demo's crater pitch, SWCPITCH.MAP, whatever the pitch number: its own
+ * tiles and cells (4bpp, as the Amiga's), its grass the moon's (ApplyPitchPaletteAndFactors). The
+ * crowd's table reads the same file (crowd_layout). */
+static const char *pitch_map_file(uint16_t mapIndex)
+{
+#ifdef SWOS_SDL_BUILD
+    if (Moon_PitchFile())
+        return Moon_PitchFile();
+#endif
+    return (const char *)_swcPitchMapFiles[mapIndex];
+}
+
+#if defined(AGA) && !defined(SWOS_SDL_BUILD)
 static int32_t loadPitchMap2020(uint16_t mapIndex)
 {
     static const char *const files[6] = {
@@ -425,7 +444,7 @@ void LoadPitchMap(uint16_t mapIndex)
     if (_pitchStyleOption && loadPitchMap2020(mapIndex))
         return;
 #endif
-    uint8_t *filename = (uint8_t *)_swcPitchMapFiles[mapIndex];
+    uint8_t *filename = (uint8_t *)pitch_map_file(mapIndex);
     uint32_t fileSize = 0;
     int16_t result;
 
@@ -1053,7 +1072,7 @@ int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS])
     }
     /* FixupAndColorPitchFile, Steps 1 and 1b: a slot's tile is its file offset over the
      * file's tile size, the slot's own number for an offset past the tiles. */
-    buf = crowd_file((const char *)_swcPitchMapFiles[mapIndex], &size);
+    buf = crowd_file(pitch_map_file(mapIndex), &size);
     if (!buf)
         return 0;
     if (size <= PITCH_POINTER_COUNT * 4u) {

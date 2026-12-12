@@ -1071,7 +1071,9 @@ void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
         if (ruled) {
             if (rules.slowClock)
                 _gameLength = 3;
-            if (rules.autoReplays >= 0)
+            /* (never in a challenge: SWOS 2020 turns the replays off for its scenarios) */
+            extern int32_t ModMatch_IsChallenge(void);
+            if (rules.autoReplays >= 0 && !ModMatch_IsChallenge())
                 _autoReplays = (uint16_t)rules.autoReplays;
         }
     }
@@ -1296,6 +1298,7 @@ void InitializeInGameTeamsAndStartGame(int16_t randomizePitch, int16_t minSubs,
          * that was sent -- and a live match of those builds -- dressed both in their first. */
         {
             extern int32_t NetplaySetup_KitChosen(int32_t player);
+            extern int32_t ModMatch_IsChallenge(void);
             const int32_t chosen1 = NetplayMatch_Enabled() ? NetplaySetup_KitChosen(1) : -1;
             const int32_t chosen2 = NetplayMatch_Enabled() ? NetplaySetup_KitChosen(2) : -1;
             if (chosen1 >= 0 && chosen2 >= 0) {
@@ -1307,7 +1310,9 @@ void InitializeInGameTeamsAndStartGame(int16_t randomizePitch, int16_t minSubs,
                         _teamKitsSimilarity[1], _teamKitsSimilarity[2],
                         alike ? ": still alike, as the players were told" : "");
             }
-            else if (chosen || NetplayMatch_IsLive())
+            else if (chosen || NetplayMatch_IsLive() || ModMatch_IsChallenge())
+                /* (a challenge: both first kits, a clash or not -- SWOS 2020's g_CustomUniform for
+                 *  every scenario, PlayMatchInit_2; mod_match.c) */
                 SetInGameTeamsFirstKits(&kit1, &kit2);
             else
                 SetInGameTeamsPrimaryColors(&kit1, &kit2);

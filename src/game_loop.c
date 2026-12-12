@@ -8,6 +8,7 @@
  * Chunk 41: 10 functions (7 exported + 2 static + 1 helper)
  */
 
+#include "goal_ring.h"
 #include "dos_mode.h"
 #include "raster_bars.h"     /* -DRASTER_BARS: the frame's phases as colour bands */
 #include "game_loop.h"
@@ -310,6 +311,12 @@ MainKeysCheck(uint16_t key)
             return;
         if (_gameState == ST_RESULT_ON_HALFTIME)
             return;
+        {   /* no replay in a challenge: SWOS 2020's scenarios eat the R key (its 'R' case:
+             * g_SelectedScenario != -1 clears the key) */
+            extern int32_t ModMatch_IsChallenge(void);
+            if (ModMatch_IsChallenge())
+                return;
+        }
         /* The Xbox 360 game's replay on demand (BACK) runs inside the frame it was asked in
          * and leaves the frame counter one further on the next (0x8216BE04, the replay's
          * routine, the same as a goal's); the camera and everything else go on. The replay
@@ -346,8 +353,23 @@ MainKeysCheck(uint16_t key)
         return;
     }
 
-    /* 0x87 — cycle player indicator position */
+    /* 0x87 (F8) — the PC game's: the commentary off / on, where the match has commentary
+     * (swos.asm MainKeysCheck, g_muteCommentary); the Amiga's otherwise, and with Shift
+     * everywhere: cycle player indicator position */
     if (key == 0x87) {
+#ifdef SWOS_SDL_BUILD
+        {
+            extern int32_t DosSound_ToggleCommentary(void);
+            extern void Platform_ShowNote(const char *text);
+            extern int32_t Platform_ShiftHeld(void);
+            /* (with Shift it is the Amiga's key there too: the indicator, below) */
+            const int32_t on = Platform_ShiftHeld() ? -1 : DosSound_ToggleCommentary();
+            if (on >= 0) {
+                Platform_ShowNote(on ? "Commentary on" : "Commentary off");
+                return;
+            }
+        }
+#endif
         _currentPlayerIndicatorPosition += 1;
         if (_currentPlayerIndicatorPosition == 5)
             _currentPlayerIndicatorPosition = 0;
@@ -958,6 +980,7 @@ static GameFrameResult runFrame(void)
 #endif
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_Begin(int); Perf_Begin(0 /* PERF_GAME */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("game: the match's frame (GameLoop_Frame)"); }
 #endif
     r = GameLoop_Frame();
 #ifdef SWOS_SDL_BUILD
@@ -1086,6 +1109,9 @@ end_of_match_flow:
     FadeOutToBlack();
     /* nullsub_3 — no-op */
     SetHilFileHeader();
+#ifdef SWOS_SDL_BUILD
+    { extern void ReplayRec_SaveHighlights(void); ReplayRec_SaveHighlights(); }   /* (the header has the goals now) */
+#endif
     AudioFadeCrowdDownThenPulseMusic();
     ClearAudioActiveFlag();
 
@@ -1738,14 +1764,14 @@ advance_to_next_highlight:
 #endif
 
     {
-        uint32_t offset = (uint32_t)_hilSceneNumber * 19000u;
+        uint32_t offset = (uint32_t)_hilSceneNumber * GOAL_SCENE_BYTES;   /* (goal_ring.h) */
         /* `hilStartOfGoalsBuffer + offset` is a pointer (8 bytes on 64-bit).
          * Storing into uint32_t truncated the upper 32 bits, then the
          * `(uint8_t *)baseAddr` re-cast produced a half-pointer that
          * SIGSEGVed in HandleInstantReplayStateSwitch's `*p & 0x80`.
          * Carry the value as a real pointer instead. */
         uint8_t *baseAddr = _hilStartOfGoalsBuffer + offset;
-        uint8_t *endAddr  = baseAddr + 19000u;
+        uint8_t *endAddr  = baseAddr + GOAL_SCENE_BYTES;
 #ifdef SWOS_SDL_BUILD
         /* An RPL is a whole match in one ~1 MB scene that can't be addressed by
          * the 19000-B scene math — dos_replay_load.c loaded it into a dedicated

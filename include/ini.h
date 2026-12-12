@@ -138,7 +138,10 @@ INI_API int ini_parse_string_length(const char* string, size_t length, ini_handl
 /* Maximum line length for any line in INI file (stack or heap). Note that
    this must be 3 more than the longest line (due to '\r', '\n', and '\0'). */
 #ifndef INI_MAX_LINE
-#define INI_MAX_LINE 200
+/* (512, not inih's 200: a SWOS.ini written with one comment line of 282 characters -- [video]
+ *  smooth_motion's, 2026-12-07 -- was "parse error at line 38" at every start; the files written
+ *  so are read whole now, and the comment is written in short lines since 2026-12-08) */
+#define INI_MAX_LINE 512
 #endif
 
 /* Nonzero to allow heap line buffer to grow via realloc(), zero for a

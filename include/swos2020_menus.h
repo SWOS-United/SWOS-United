@@ -4,6 +4,7 @@
  * EDITED BY HAND since: matchMakingMenu has two rows more than SWOS 2020's (host_08 / _09,
  * mode_08 / _09, action_08 / _09; kGS_MaxRows 10, 59 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
  * mpGameSetupMenu has two chat rows more (chatMsg10 / 11, 72 entries).
+ * customChallengesNewOrLoadMenu has an IMPORT button (importScn, 7 entries; NEW / LOAD moved up).
  * Running the import again would put SWOS 2020's menu and numbers back -- over that menu's
  * and the other menus' JSON as edited here.
  *
@@ -59,7 +60,7 @@
     X(customChallengesMainMenu, "swos2020/customChallengesMainMenu", CustomChallengesMainMenu, 7) \
     X(customChallengesSelectSCNMenu, "swos2020/customChallengesSelectSCNMenu", CustomChallengesSelectSCNMenu, 90) \
     X(customChallengesSortByMenu, "swos2020/customChallengesSortByMenu", CustomChallengesSortByMenu, 7) \
-    X(customChallengesNewOrLoadMenu, "swos2020/customChallengesNewOrLoadMenu", CustomChallengesNewOrLoadMenu, 6) \
+    X(customChallengesNewOrLoadMenu, "swos2020/customChallengesNewOrLoadMenu", CustomChallengesNewOrLoadMenu, 7) \
     X(customChallengesEditMenu, "swos2020/customChallengesEditMenu", CustomChallengesEditMenu, 53) \
     X(customChallengesSentOffInjuryNewMenu, "swos2020/customChallengesSentOffInjuryNewMenu", CustomChallengesSentOffInjuryNewMenu, 203) \
     X(swosGaloreMenu, "swos2020/swosGaloreMenu", SwosGaloreMenu, 7) \
@@ -201,6 +202,7 @@
     X(customChallengesNewOrLoadMenu_OnDraw) \
     X(customChallengesNewOrLoadMenu_OnInit) \
     X(customChallengesNewOrLoadMenu_exit_onSelect) \
+    X(customChallengesNewOrLoadMenu_import_onSelect) \
     X(customChallengesNewOrLoadMenu_load_onSelect) \
     X(customChallengesNewOrLoadMenu_new_onSelect) \
     X(customChallengesNewOrLoadMenu_onBackground) \
@@ -3039,8 +3041,9 @@ enum {
     CustomChallengesNewOrLoadMenu_desc = 3,
     CustomChallengesNewOrLoadMenu_exit = 4,
     CustomChallengesNewOrLoadMenu_dummy = 5,
+    CustomChallengesNewOrLoadMenu_importScn = 6,  /* (OpenSWOS's, by hand: CREATE -> IMPORT, SWOS 2020's .SCN files) */
 };
-#define CustomChallengesNewOrLoadMenu_numEntries 6
+#define CustomChallengesNewOrLoadMenu_numEntries 7
 
 /* ---- customChallengesEditMenu -- src/menus/customChallengesEdit.mnu ---- */
 enum {

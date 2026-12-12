@@ -2,8 +2,8 @@
 # build_android.sh -- OpenSWOS for Android (docs/MOBILE.md): packaging/android's Gradle project,
 # which builds the game with packaging/mobile/CMakeLists.txt.
 #
-#   scripts/build_android.sh              release APK, signed with OpenSWOS's key -> dist/OpenSWOS-Android.apk
-#   scripts/build_android.sh debug        debug APK (the SDK's debug key)        -> dist/OpenSWOS-Android-debug.apk
+#   scripts/build_android.sh              release APK, signed with OpenSWOS's key -> dist/SWOS-United-Android.apk
+#   scripts/build_android.sh debug        debug APK (the SDK's debug key)        -> dist/SWOS-United-Android-debug.apk
 #   scripts/build_android.sh install      the debug APK onto the connected phone or emulator, and start it
 #   scripts/build_android.sh --release    a public build (the testers' rule compiled out), as build_dist.sh --release
 #
@@ -50,23 +50,23 @@ case "$MODE" in
         fi
         set -a; . "$KEYS/android.env"; set +a
         ./gradlew --console=plain assembleRelease
-        cp app/build/outputs/apk/release/app-release.apk ../../dist/OpenSWOS-Android.apk
-        "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs ../../dist/OpenSWOS-Android.apk \
+        cp app/build/outputs/apk/release/app-release.apk ../../dist/SWOS-United-Android.apk
+        "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs ../../dist/SWOS-United-Android.apk \
             | grep -m1 "SHA-256" || { echo "build_android: the APK is not signed" >&2; exit 1; }
         # (the commit it is, for scripts/upload_itch.sh: -dirty never goes out)
         C=$(git -C ../.. rev-parse --short=8 HEAD)
         git -C ../.. diff --quiet HEAD -- . ':!dist' || C="$C-dirty"
-        echo "$C" > ../../dist/OpenSWOS-Android.commit
-        echo "dist/OpenSWOS-Android.apk ($C)"
+        echo "$C" > ../../dist/SWOS-United-Android.commit
+        echo "dist/SWOS-United-Android.apk ($C)"
         ;;
     debug|install)
         ./gradlew --console=plain assembleDebug
-        cp app/build/outputs/apk/debug/app-debug.apk ../../dist/OpenSWOS-Android-debug.apk
-        echo "dist/OpenSWOS-Android-debug.apk"
+        cp app/build/outputs/apk/debug/app-debug.apk ../../dist/SWOS-United-Android-debug.apk
+        echo "dist/SWOS-United-Android-debug.apk"
         if [ "$MODE" = install ]; then
             ADB=${ADB:-$ANDROID_HOME/platform-tools/adb}
             ID=$(sed -n 's/^#define PROJECT_APP_ID *"\(.*\)"/\1/p' ../../include/project_identity.h)
-            "$ADB" install -r ../../dist/OpenSWOS-Android-debug.apk
+            "$ADB" install -r ../../dist/SWOS-United-Android-debug.apk
             "$ADB" shell am start -n "$ID/net.openswos.game.OpenSWOSActivity"
         fi
         ;;

@@ -210,6 +210,15 @@ void AddJobOffer(uint16_t teamNumber, uint32_t initialFunds)
 {
     if (_numNewJobOffers >= jobOffersCapacity())
         return;
+#ifdef SWOS_SDL_BUILD
+    {   /* MOON (src/moon_world.c): the demo had no national teams -- no national offer, and so no
+         * national coach's season, no World Cup or European Championship (only a national coach's
+         * cup pick list has them: career_init.c) (Redhair, 2026-12-11) */
+        extern int32_t Moon_Active(void);
+        if (initialFunds == 0xFFFFFFFFu && Moon_Active())
+            return;
+    }
+#endif
 
     uint16_t count = _numNewJobOffers;
 

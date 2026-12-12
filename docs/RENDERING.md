@@ -145,6 +145,25 @@ pass k; `--slang-selftest=<preset>` compiles one for every backend. Until 2026-1
 and signal were a built-in pass (`[video] crt_curvature`, `crt_ntsc`): gone, the mod is it. The
 mask / vignette / corners overlay (`[video] crt_mask` ...) is unchanged and works on both renderers.
 
+VIDEO OPTIONS' FILTER chooses one of libretro's shaders the game brings in `bin/data/shaders`
+(xBRZ freescale, ScaleFX, crt-easymode, crt-lottes and a flat crt-lottes; `libretro/README.md`
+there: their authors and licences), drawn while no mod's preset is -- the mod's wins, and FILTER
+offers no shader meanwhile (`GpuPresent_SetOptionPreset`, `GpuPresent_ModShader`, `src/pixel_filter.c`). They replaced the CPU pixel filters (Simple2x,
+Scale2x, Scale3x) on 2026-12-12.
+
+Loading a preset: the passes are compiled on a thread of its own (`src/gpu_slang.c`; xBRZ took
+half a second in glslang and SPIRV-Cross, and Direct3D 11's D3DCompile more, all on the presenter's
+thread until 2026-12-12), the chain before drawn until it is done; the GPU's objects are made on the
+presenter's thread (`GpuSlang_Poll`). Each pass compiled is kept in the player's folder,
+`shadercache/<hash>.bin` (`Slang_SetCacheDir`, `src/slang.c`): the backend's code, its reflection
+and on Direct3D 11 the bytecode, named by a hash of the pass's source, the preset's names it is
+reflected against, the target and the build -- the next time it is read from there. A few seconds
+after the start, while nothing is asked for, the thread compiles VIDEO OPTIONS FILTER's presets
+ahead into the cache (`GpuSlang_Prewarm`, from `GpuPresent`'s start): a new build's first choice of
+one is at once too, and once in the cache each is a moment. Meanwhile FILTER's row is greyed and
+shows LOADING... (`GpuPresent_ShaderLoading`, `src/settings_menus.c`). The web build has neither:
+no threads, and no folder that lasts.
+
 ## Captures
 
 With the GPU presenter, F12, `SWOS_SCREENSHOT_INTERVAL` and `SWOS_DUMP_FRAMES` still convert the

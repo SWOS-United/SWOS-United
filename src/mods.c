@@ -12,7 +12,6 @@
 #include "mods.h"
 #include "mod_api.h"     /* ModDef: a mod that keeps a career's state (Mods_NeedsRestart) */
 #include "project_identity.h"   /* PROJECT_STATIC_MODS */
-#include "world.h"              /* a world's mod only while it is played (online: 96/97) */
 
 #include <string.h>
 
@@ -54,7 +53,7 @@ int32_t Mods_OfflineOnly(char *names, uint32_t cap)
     if (names && cap)
         names[0] = '\0';
     for (int32_t i = 0; i < s_count; i++) {
-        if (!s_offline[i])
+        if (!s_offline[i] && !(s_online[i] && strncmp(s_ids[i], "world", 5) != 0))
             continue;
         if (names && at + 2 < cap) {
             int w = snprintf(names + at, cap - at, "%s%s", n ? ", " : "", s_names[i]);
@@ -105,13 +104,13 @@ uint32_t Mods_OnlineSignature(char *names, uint32_t cap)
 {
     /* in uuid order, so the order the mods are listed in does not matter */
     int32_t order[MODS_MAX], n = 0;
-    char playedWorld[16];
-    snprintf(playedWorld, sizeof playedWorld, "world%s", World_Tag());
     for (int32_t i = 0; i < s_count; i++)
-        /* (a world's own mod -- world2627, world8485 -- only while that world is played: online is
-         *  96/97, menus.c MultiplayerMenuSelected, and one player's World 2026-27 package is no
-         *  reason to refuse another without it) */
-        if (s_online[i] && !(strncmp(s_ids[i], "world", 5) == 0 && strcmp(s_ids[i], playedWorld) != 0)) {
+        /* (never a world's own mod -- world2627, world8485: online is 96/97 original whatever either
+         *  player has (menus.c MultiplayerMenuSelected), and the handshake compares the world played
+         *  on its own. Until 2026-12-10 the world being played counted, so two players whose online
+         *  stayed in World 2026-27 with two versions of its package were refused as "YOUR MODS ARE
+         *  DIFFERENT", Playa) */
+        if (s_online[i] && strncmp(s_ids[i], "world", 5) != 0) {
             int32_t k = n++;
             while (k > 0 && strcmp(s_uuids[order[k - 1]], s_uuids[i]) > 0) {
                 order[k] = order[k - 1];
@@ -261,6 +260,16 @@ static int slug_listed(const char *list, const char *slug)
 /* A canonical mod PROJECT_HIDDEN_MODS names: not in this game -- never listed, never on. */
 static int32_t slug_hidden(const char *slug) { return slug_listed(PROJECT_HIDDEN_MODS, slug); }
 
+#ifndef PROJECT_UNLISTED_MODS
+#define PROJECT_UNLISTED_MODS ""        /* (a fork's: include/project_identity.h) */
+#endif
+/* A canonical mod PROJECT_UNLISTED_MODS names: in the game, but the game's own to turn on -- never
+ * listed, and [mods] enabled does not turn it on. The arcade cabinet does (Mods_SetCabinet: main.c
+ * puts its mod first in the list for that run). */
+static int32_t s_cabinet;
+void Mods_SetCabinet(int32_t on) { s_cabinet = on; }
+static int32_t slug_unlisted(const char *slug) { return slug_listed(PROJECT_UNLISTED_MODS, slug); }
+
 /* A canonical mod's default in this game: off when PROJECT_OFF_MODS names it, on when
  * PROJECT_DEFAULT_MODS does, else its manifest's "default". */
 static int fork_default(const char *slug, int manifest)
@@ -294,6 +303,18 @@ static char s_dirs[MODS_MAX][1100];
 
 const char *Mods_Dir(int32_t i) { return i >= 0 && i < s_count ? s_dirs[i] : ""; }
 const char *Mods_Root(void) { return s_root; }
+
+/* The player's mods folder: SWOS_MODS, else the user folder's mods/, else mods/ (Mods_Init). */
+static void set_root(void)
+{
+    const char *env = getenv("SWOS_MODS");
+    if (env && env[0])
+        snprintf(s_root, sizeof s_root, "%s", env);
+    else if (swos_user_dir()[0])
+        snprintf(s_root, sizeof s_root, "%s/mods", swos_user_dir());
+    else
+        snprintf(s_root, sizeof s_root, "mods");
+}
 
 /* The player's folder is the canonical mods' own: the user folder is the game's (the original
  * Xbox: "."), so "./mods" is "mods". A mod there is one mod, canonical -- read once, not a second
@@ -446,7 +467,8 @@ static const char *read_manifest(const char *dir, int canonical, ModInfo *info)
 }
 
 /* Online play (MULTIPLAYER, src/world_switch.c WorldSwitch_OnlineBegin): the mods not for it
- * ("online": false: a team database) and SEASON START's season are left out until it ends. */
+ * ("online": false: a team database), the mods that change the match (gameplay, data: a world's
+ * aside, world_online.c) and SEASON START's season are left out until it ends. */
 static int32_t s_onlinePlay;
 void Mods_SetOnlinePlay(int32_t on) { s_onlinePlay = on; }
 
@@ -476,6 +498,13 @@ static void load_one(const char *id, const char *dir, int canonical)
     }
     if (s_onlinePlay && info.offline) {     /* (MULTIPLAYER plays 96/97 as it comes: Mods_SetOnlinePlay) */
         fprintf(stderr, "[mods] %s: left out while playing online (\"online\": false)\n", id);
+        return;
+    }
+    /* Nor a mod that changes the match ("changes": gameplay or data, or nothing said): online is
+     * SWOS 96/97 original whatever mods either player has on (Playa, 2026-12-10: "YOUR MODS ARE
+     * DIFFERENT" should never happen). A world's own mod is world_online.c's: it is set aside there. */
+    if (s_onlinePlay && !info.cosmetic && strncmp(id, "world", 5) != 0) {
+        fprintf(stderr, "[mods] %s: left out while playing online (\"changes\": %s)\n", id, info.changes);
         return;
     }
     s_cosmetic[s_count] = info.cosmetic;
@@ -672,7 +701,7 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             if (e->d_name[0] == '.' || !next_id(e->d_name, x, sizeof x, &star) || strcmp(x, e->d_name) != 0)
                 continue;
             if ((pass == 0 && (Mods_SlugIsStatic(e->d_name) || retired_folder(e->d_name, NULL))) ||
-                slug_hidden(e->d_name))
+                slug_hidden(e->d_name) || slug_unlisted(e->d_name))
                 continue;                           /* (part of the game, or not in it -- from either
                                                        folder, as Mods_Init loads neither: never listed) */
             snprintf(dir, sizeof dir, "%s/%s", pass == 0 ? MODS_CANONICAL_DIR : s_root, e->d_name);
@@ -681,6 +710,9 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
             const char *why = read_manifest(dir, pass == 0, &out[n]);
             if (why[0] && strcmp(why, "no folder") == 0)
                 continue;                           /* (a file, not a mod's folder) */
+            if (pass == 1 && strcmp(why, "its uuid is a canonical mod's") == 0)
+                continue;                           /* (a download of a mod that now comes with the
+                                                       game: listed once, as the game's own) */
             snprintf(out[n].problem, sizeof out[n].problem, "%s", why);
             out[n].on = (uint8_t)known(e->d_name);
             n++;
@@ -697,18 +729,41 @@ static int32_t s_legacyBoard;
 int32_t Mods_LegacyScoreboard(void) { return s_legacyBoard; }
 
 static char s_season[MODS_ID_MAX];       /* Mods_SetSeason's: a folder in MODS_SEASONS_DIR */
+/* A canonical mod of that slug, beside the game (Mods_Init's list). */
+static int canon_has(const char *id)
+{
+    for (int32_t c = 0; c < s_canonCount; c++)
+        if (strcmp(s_canon[c].id, id) == 0)
+            return 1;
+    return 0;
+}
+
 void Mods_SetSeason(const char *slug) { snprintf(s_season, sizeof s_season, "%s", slug ? slug : ""); }
+
+/* A team database DLC: a folder of the player's mods folder whose mod.json says "slot": "teamdb". */
+int32_t Mods_IsTeamDbDlc(const char *slug)
+{
+    char path[1200], slot[16] = "";
+    int len = 0;
+    if (!slug || !slug[0] || strchr(slug, '/') || strchr(slug, '\\') || slug[0] == '.')
+        return 0;
+    if (!s_root[0])
+        set_root();
+    if (root_is_canonical())
+        return 0;
+    snprintf(path, sizeof path, "%s/%s/mod.json", s_root, slug);
+    char *json = slurp(path, &len);
+    if (!json)
+        return 0;
+    mjson_get_string(json, len, "$.slot", slot, (int)sizeof slot);
+    free(json);
+    return strcmp(slot, "teamdb") == 0;
+}
 
 void Mods_Init(const char *enabled, const char *disabled)
 {
-    const char *env = getenv("SWOS_MODS");
     s_count = s_canonCount = 0;
-    if (env && env[0])
-        snprintf(s_root, sizeof s_root, "%s", env);
-    else if (swos_user_dir()[0])
-        snprintf(s_root, sizeof s_root, "%s/mods", swos_user_dir());
-    else
-        snprintf(s_root, sizeof s_root, "mods");
+    set_root();
 
     remove_retired();
 
@@ -755,12 +810,19 @@ void Mods_Init(const char *enabled, const char *disabled)
         fprintf(stderr, "[mods] season %s: left out while playing online\n", s_season);
     else if (s_season[0]) {
         struct stat st;
-        snprintf(dir, sizeof dir, "%s/%s", MODS_SEASONS_DIR, s_season);
-        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode))
+        snprintf(dir, sizeof dir, "%s/%s", MODS_ORIGINALS_DIR, s_season);   /* (an original: V0.9 ...) */
+        if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode))
+            snprintf(dir, sizeof dir, "%s/%s", MODS_SEASONS_DIR, s_season);
+        if (strcmp(s_season, MODS_BASE_9697) == 0)
+            ;                           /* (96/97's own: the game's data, no season) */
+        else if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode))
             load_one(s_season, dir, 0);
-        else
-            fprintf(stderr, "[mods] season %s: left out -- no folder %s (the seasons come with the game)\n",
-                    s_season, dir);
+        else if (Mods_IsTeamDbDlc(s_season)) {      /* (a team database DLC, chosen as the season) */
+            snprintf(dir, sizeof dir, "%s/%s", s_root, s_season);
+            load_one(s_season, dir, 0);
+        } else
+            fprintf(stderr, "[mods] season %s: left out -- no folder %s (the seasons come with the game) "
+                    "nor a team database in %s\n", s_season, dir, s_root);
     }
     {   /* The scoreboard mod is the display2020 mod's since 2026-12-04: a SWOS.ini from before that
          * names it in [mods] says what was on (Mods_LegacyScoreboard). On before -- the old mod
@@ -787,14 +849,25 @@ void Mods_Init(const char *enabled, const char *disabled)
             continue;                       /* (above) */
         if (known(id))
             continue;
+        if (Mods_IsTeamDbDlc(id)) {         /* (main.c moved it to [general] season once) */
+            fprintf(stderr, "[mods] %s: left out -- a team database is chosen under WORLD, not turned on\n", id);
+            continue;
+        }
         if (slug_hidden(id)) {
             fprintf(stderr, "[mods] %s: left out -- not in this game (PROJECT_HIDDEN_MODS)\n", id);
+            continue;
+        }
+        if (slug_unlisted(id) && !s_cabinet) {
+            fprintf(stderr, "[mods] %s: left out -- the game's own to turn on (PROJECT_UNLISTED_MODS)\n", id);
             continue;
         }
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);
         if (!root_is_canonical() && stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
             load_one(id, dir, 0);
-            continue;
+            /* (refused as a copy of a canonical mod -- a DLC that now comes with the game, still in
+             * the player's folder from its download: the game's own, below) */
+            if (known(id) || !canon_has(id))
+                continue;
         }
         int32_t c;
         for (c = 0; c < s_canonCount && strcmp(s_canon[c].id, id) != 0; c++)

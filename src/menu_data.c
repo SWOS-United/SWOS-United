@@ -5356,7 +5356,7 @@ Menu_Career _careerMenu = {
     { MENU_CMD_NAV, -1, -1, 4, 9 },
     { MENU_CMD_COLORS, 0xB },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },
-    { MENU_CMD_INPUT_FUNC, 0x3C1, ChangeNationality },
+    { MENU_CMD_INPUT_FUNC, 0x3E1, ChangeNationality },
     MENU_CMD_END,
     {
         { 30, 105, 120, 11 },

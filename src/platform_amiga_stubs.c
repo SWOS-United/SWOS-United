@@ -273,3 +273,16 @@ uint32_t _S_VBR = 0;
 static uint8_t s_early_cache[EARLY_CACHE_BYTES] __attribute__((aligned(4)));
 uint8_t *_earlyAllocCacheMem = s_early_cache;
 uint32_t _earlyAllocCacheSize = EARLY_CACHE_BYTES;
+
+#ifndef SWOS_SDL_BUILD
+/* Smooth motion in replays (src/sprites.c SmoothReplay_Begin/End) draws a figure into a cell of the
+ * SDL renderer's atlas: the Amiga has none -- no cell, so each figure is drawn as it always was. */
+uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h, int32_t worldX, int32_t worldY,
+                             int drawnX, int drawnY)
+{
+    (void)id; (void)x; (void)y; (void)w; (void)h; (void)worldX; (void)worldY; (void)drawnX; (void)drawnY;
+    return 0;
+}
+void Platform_SpriteCellKind(int kind) { (void)kind; }
+void Platform_SpriteCellUndo(void) {}
+#endif

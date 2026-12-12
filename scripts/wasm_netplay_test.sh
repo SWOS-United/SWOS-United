@@ -64,8 +64,8 @@ WEBDIR="${WEBDIR:-dist/web}"
 # A Mac player reaches this machine's server over the LAN, and UDP 19602 is the port
 # open here (docs/NETPLAY.md); a local pair can use any.
 case "$PAIR" in *mac*) PORT="${PORT:-19602}" ;; *) PORT="${PORT:-19613}" ;; esac
-MAC_HOST="${MAC_HOST:-bbaker@192.168.1.200}"
-MAC_PATH="${MAC_PATH:-Programming/OpenSWOS}"
+MAC_HOST="${MAC_HOST:-}"          # the Mac for PAIR=*mac*: user@host, no default
+MAC_PATH="${MAC_PATH:-SWOS-United}"     # its checkout, from its home
 MAC_BIN="${MAC_BIN:-SWOS.macos}"
 MAC_CHROME="${MAC_CHROME:-/tmp/swos-chrome/chrome-headless-shell-mac-arm64/chrome-headless-shell}"
 MAC_WEB="${MAC_WEB:-/tmp/swos-web}"
@@ -129,6 +129,7 @@ case "$PAIR" in *native*)
     [ -x "bin/$BIN" ] || { echo "wasm-netplay-test: bin/$BIN not built" >&2; exit 1; } ;;
 esac
 case "$PAIR" in *mac*)
+    [ -n "$MAC_HOST" ] || { echo "wasm-netplay-test: PAIR=$PAIR needs MAC_HOST=<user@mac> (and MAC_PATH)" >&2; exit 1; }
     [ -n "$LAN_IP" ] || { echo "wasm-netplay-test: no LAN address for the Mac to reach (set LAN_IP=)" >&2; exit 1; }
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$MAC_HOST" true 2>/dev/null ||
         { echo "wasm-netplay-test: cannot ssh to $MAC_HOST" >&2; exit 1; } ;;

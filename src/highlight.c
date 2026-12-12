@@ -23,11 +23,11 @@
 #define SPR_BIG_0_ALT        183   /* IDA: SPR_SCROLL_ARROW_UP — actually right-team big digits */
 
 /* ---- Hil buffer size per scene ---- */
-#define HIL_SCENE_LONGS   4750    /* 4750 x 4 = 19000 bytes */
-#define HIL_SCENE_BYTES   19000
-#define HIL_MAX_SCENES    10
+/* (goal_ring.h: 19000 bytes on the Amiga, SWOS 2020's 61000 on SDL; HIL_MAX_SCENES there) */
+#define HIL_SCENE_BYTES   GOAL_SCENE_BYTES
+#define HIL_SCENE_LONGS   (HIL_SCENE_BYTES / 4u)
 #define K_HIL_FILE_SIG    0x0000000Cu
-#define K_HIL_FILE_MAXSZ  192254u
+#define K_HIL_FILE_MAXSZ  HIL_FILE_BYTES
 
 /* ---- External globals ---- */
 extern volatile uint16_t _numScenesInHilFile;
@@ -676,10 +676,10 @@ void SaveHighlightScene(void)
         _numScenesInHilFile--;
     }
 
-    /* Scan forward for a frame-start marker (bit 7 of first byte set), at most 19000 bytes
-     * (4750 longs) -- from a scene's length back from currentHilPtr, the newest frame: the
-     * whole ring on the Amiga, as the original, and the newest 19000 bytes of the SDL build's
-     * bigger one (goal_ring.h), so a scene is the .HIL's 19000 bytes either way. */
+    /* Scan forward for a frame-start marker (bit 7 of first byte set), at most a scene's bytes
+     * -- from a scene's length back from currentHilPtr, the newest frame: the whole ring on the
+     * Amiga, as the original (19000 bytes), and the newest 61000 bytes of the SDL build's bigger
+     * one (goal_ring.h: SWOS 2020's ~7 seconds). */
     uint32_t count = 0;
     uint8_t *p = ring_back(_currentHilPtr, HIL_SCENE_BYTES);
 
@@ -694,7 +694,7 @@ void SaveHighlightScene(void)
             break;  /* Found frame-start marker */
     }
 
-    /* Copy 19000 bytes from ring buffer (starting at p) into goals buffer slot */
+    /* Copy a scene's bytes from ring buffer (starting at p) into goals buffer slot */
     uint32_t *dest = (uint32_t *)(_hilStartOfGoalsBuffer +
                                    (uint32_t)_numScenesInHilFile * HIL_SCENE_BYTES);
     uint16_t i;
@@ -1236,7 +1236,7 @@ static uint8_t *replay_start_as_4_3(uint8_t *oldest)
         if (p == _nextGoalPtr)
             p = _goalBasePtr;
     }
-    while (i + 1 < n && total > GOAL_SCENE_BYTES)
+    while (i + 1 < n && total > GOAL_REPLAY_BYTES)
         total -= cost[i++];
     return n ? start[i] : oldest;
 }

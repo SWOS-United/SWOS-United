@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef SWOS_WASM_BUILD
+#include <emscripten.h>   /* (Startup_Mark: the page's LOADING percentage) */
+#endif
 #include <signal.h>          /* SIGHUP — see main() (Cygwin-under-gdb startup) */
 
 #ifdef _WIN32
@@ -173,7 +176,7 @@ static void print_usage(const char *argv0)
         "                            whole output pixels, so it never blurs. Turn it off\n"
         "                            to compare.\n"
         "  --scaling=<sharp|smooth>  How the frame is scaled to the window (default\n"
-        "                            smooth). A fullscreen scale is rarely a whole\n"
+        "                            sharp). A fullscreen scale is rarely a whole\n"
         "                            number (1080/272 = 3.97), so a plain nearest copy\n"
         "                            gives one source pixel 4 output pixels and its\n"
         "                            neighbour 3 — uneven text and shirt numbers.\n"
@@ -186,7 +189,7 @@ static void print_usage(const char *argv0)
         "                            Turn on if you see screen tearing; the manual\n"
         "                            50 Hz game-tick pace runs as a backstop\n"
         "                            regardless.\n"
-        "  --audio=<mono|mixed|stereo> The Amiga sound: one, half wide, hard left/right. Default: mono.\n"
+        "  --audio=<mono|mixed|stereo> The Amiga sound: one, half wide, hard left/right. Default: mixed.\n"
         "                            The Amiga's 4 audio channels are hard-panned\n"
         "                            (1,2 → left, 0,3 → right) which sounds\n"
         "                            lopsided on most modern playback setups.\n"
@@ -315,7 +318,7 @@ static void print_usage(const char *argv0)
         "  --no-intro, --no-image-reels, --no-load-pause, --auto-centering=0|1,\n"
         "  --show-fps=0|1, --mouse-cursor=0|1|2, --improved-cpu-tactics=0|1\n"
         "                            SWOS 2020's flags, as its launcher passed them: [general]\n"
-        "                            skip_intro, skip_image_reels, no_load_pause; [video]\n"
+        "                            no_load_pause (--no-intro: this run only); [video]\n"
         "                            auto_centering, show_fps; [input] mouse_cursor;\n"
         "                            [gameplay] cpu_tactics (docs/SETTINGS.md).\n"
         "  --input-selftest          Check the redefined keys and the press latch\n"
@@ -496,7 +499,7 @@ int Video_ResolutionChanged(const PlatformInitOptions *o, int dw, int dh)
 }
 
 /* --mods=a,b: the mods for this run, over SWOS.ini (include/mods.h); never saved. */
-static char s_modsArg[256];          /* --mods=, for this run only */
+static char s_modsArg[MODS_LIST_MAX];          /* --mods=, for this run only */
 static int  s_modsArgSet;
 
 static int32_t s_rigRun;      /* --replay-test, --srp-resim, --career-golden (Mods_SetRig) */
@@ -520,14 +523,18 @@ static int32_t s_worldSet;    /* the start's world is set (mods_start then asks 
 
 /* The mods on (include/mods.h): --mods, else SWOS_MODS_ENABLED, else SWOS.ini's [mods] enabled
  * -- at start, and again when the MODS screen changes them (Mods_Reload). */
-static void mods_start(const PlatformInitOptions *o)
+static void teamdb_dlc_to_season(PlatformInitOptions *o);
+
+static void mods_start(PlatformInitOptions *o)
 {
+    teamdb_dlc_to_season(o);
     const char *env = getenv("SWOS_MODS_ENABLED");
     const char *list = s_modsArgSet ? s_modsArg : env ? env : o->mods;
     static char withArcade[sizeof o->mods + 16];
     Mods_SetRig(s_rigRun);      /* (a rig proves the original: the gameplay mods stay off) */
     /* The arcade cabinet plays by the arcade mod's rules (src/mod_arcade.c): it is on for the
      * run whatever the lists say -- never written to SWOS.ini. */
+    Mods_SetCabinet(o->arcade && !s_rigRun);
     if (o->arcade && !s_rigRun) {
         snprintf(withArcade, sizeof withArcade, "arcade%s%s", list && list[0] ? ", " : "", list ? list : "");
         list = withArcade;
@@ -546,6 +553,46 @@ static void mods_start(const PlatformInitOptions *o)
         Mods_SetSeason(classic && rigOk && !s_modsArgSet && !env ? o->season : "");
     }
     Mods_Init(list, o->mods_disabled);
+    DosSound_ModsChanged();
+}
+
+/* A team database DLC in [mods] enabled -- the DLC Manager turned them on until 0.9B, which laid
+ * it over 96/97 at every start and did nothing in another world (Insane's report, 2026-12-10) --
+ * is a season now, chosen under OPTIONS -> WORLD: the first is moved to [general] season when no
+ * season is chosen, every one out of [mods] enabled, and SWOS.ini written. Not with a test's own
+ * list (--mods, SWOS_MODS_ENABLED). */
+static void teamdb_dlc_to_season(PlatformInitOptions *o)
+{
+    extern const char *g_arcadeIniPath;
+    char kept[sizeof o->mods] = "", id[MODS_ID_MAX];
+    uint32_t used = 0;
+    int32_t moved = 0;
+    if (s_modsArgSet || s_rigRun || getenv("SWOS_MODS_ENABLED"))
+        return;
+    for (const char *p = o->mods; *p;) {
+        uint32_t k = 0;
+        while (*p == ',' || *p == ' ')
+            p++;
+        while (*p && *p != ',' && *p != ' ' && k + 1 < sizeof id)
+            id[k++] = *p++;
+        id[k] = '\0';
+        if (!k)
+            continue;
+        if (Mods_IsTeamDbDlc(id)) {
+            if (!o->season[0] && !moved)
+                snprintf(o->season, sizeof o->season, "%s", id);
+            fprintf(stderr, "[mods] %s: a team database -- out of [mods] enabled%s\n", id,
+                    strcmp(o->season, id) == 0 ? ", the season now (OPTIONS -> WORLD)" : "");
+            moved++;
+            continue;
+        }
+        used += (uint32_t)snprintf(kept + used, sizeof kept - used, "%s%s", used ? ", " : "", id);
+    }
+    if (!moved)
+        return;
+    snprintf(o->mods, sizeof o->mods, "%s", kept);
+    if (g_arcadeIniPath)
+        Settings_Save(o, g_arcadeIniPath);     /* (a mod's sounds and commentary: read with the mods on, not before) */
 }
 
 /* The MODS screen's changes, now (2026-11-17: "changing mods no longer requires a restart"). The
@@ -650,6 +697,20 @@ static void note_self(char **argv)
 
 int32_t Main_CanRelaunch(void) { return s_selfPath[0] != 0; }
 
+/* The folder the program is in (the game's own files beside it: src/united_update.c); "" unknown. */
+const char *Main_SelfDir(void)
+{
+    static char dir[sizeof s_selfPath];
+    char *slash;
+    snprintf(dir, sizeof dir, "%s", s_selfPath);
+    slash = strrchr(dir, '/');
+    if (slash)
+        *slash = '\0';
+    else
+        dir[0] = '\0';
+    return dir;
+}
+
 /* The game started again by itself (Main_Relaunch): the one that started it closes as this one
  * starts, and saved SWOS.ini on its way out -- read too soon, this one had another moment's
  * settings, and wrote them back (2026-11-25: MOON and KIT COLOURS ORIGINAL, chosen in no run).
@@ -707,6 +768,7 @@ int32_t Main_Relaunch(void)
 static void note_self(char **argv) { (void)argv; }
 static void wait_for_parent(void) {}
 int32_t Main_CanRelaunch(void) { return 0; }
+const char *Main_SelfDir(void) { return ""; }
 int32_t Main_Relaunch(void) { return 0; }
 #endif
 
@@ -759,6 +821,19 @@ void Startup_Mark(const char *what)
 #ifdef SWOS_OGXBOX_BUILD
     Ogx_IoReport(what);
     { extern void Ogx_LogMemory(const char *when); char w[48]; snprintf(w, sizeof w, "after %s", what); Ogx_LogMemory(w); }
+#endif
+#ifdef SWOS_WASM_BUILD
+    {   /* The page's LOADING percentage (wasm/shell.html): how far the start is at this step, by
+         * the steps' usual times in a browser (2026-12-12, Firefox: ~7 s to the menus). */
+        static const struct { const char *step; int pct; } kSteps[] = {
+            { "mods", 18 }, { "settings, input", 27 }, { "window", 46 }, { "intro", 46 },
+            { "loader", 46 }, { "world", 46 }, { "competitions", 55 }, { "teams, leagues", 70 },
+            { "menus", 99 }, { "tactics", 100 },
+        };
+        for (size_t i = 0; i < sizeof kSteps / sizeof kSteps[0]; i++)
+            if (strcmp(what, kSteps[i].step) == 0)
+                EM_ASM({ if (Module.swosStartup) Module.swosStartup($0); }, kSteps[i].pct);
+    }
 #endif
 }
 
@@ -890,11 +965,15 @@ int main(int argc, char **argv)
     memset(&opts, 0, sizeof opts);
     opts.win_scale  = WIN_SCALE;
     opts.fullscreen = PLATFORM_FULLSCREEN_NONE;
-    opts.renderer   = PLATFORM_RENDERER_ACCEL;
+    opts.renderer   = PLATFORM_RENDERER_AUTO;
     opts.vsync      = 0;          /* default off — opt-in only */
     opts.subpixel_scroll = 1;     /* default on — smooth sub-pixel scrolling */
     opts.ogx_smooth_motion = 2;   /* (the original Xbox: the camera and the figures) */
-    opts.scaling_smooth  = 1;     /* default on — even pixels at a non-integer scale */
+    opts.scaling_smooth  = 0;     /* default SHARP: hard pixels (SMOOTH until 2026-12-08) */
+#ifdef SWOS_OGXBOX_BUILD
+    opts.scaling_smooth  = 1;     /* (the Xbox: SHARP's two passes cost it the menus' 60 frames a second) */
+#endif
+    opts.auto_centering  = 1;     /* default on (off until 2026-12-08): a moved window goes back to the middle */
     opts.clash_kits      = 1;     /* default on, as SWOS 2020's GK/REF CLASH KITS */
     opts.kit_colours     = 1;     /* default extended (kit_variants.h) */
     opts.crt_mask = 0;            /* CRT effects all default OFF — opt-in */
@@ -904,7 +983,7 @@ int main(int argc, char **argv)
     opts.render_driver[0] = '\0'; /* "" = auto (SDL default backend) */
     opts.res_w = 0; opts.res_h = 0;  /* 0,0 = auto (fill the desktop aspect) */
     opts.screen = 0;                 /* target display index (0 = primary) */
-    opts.audio_mono = 1;
+    opts.audio_mono = 2;          /* the Amiga mix: MIXED (mono until 2026-12-08) */
     opts.sound_style = 2;         /* auto: the PC's for a PC DOS or XBLA match, else the Amiga's */
     opts.music_style = 1;         /* the menus' music: PC, which with menu_recording is SWOS United's menu track (0: the Amiga's) */
     opts.title_music = DOSMUSIC_TITLE_UNITED;   /* the intro: united_title.mp3 */
@@ -926,7 +1005,7 @@ int main(int argc, char **argv)
     opts.hair_shading = 1;
     opts.shade_step = 2;
     opts.dos_gameplay = 0;        /* default Amiga gameplay */
-    opts.stick_deadzone = 25;     /* percent: about what the old per-axis threshold was */
+    opts.stick_deadzone = 50;     /* percent (25, about the old per-axis threshold, until 2026-12-08) */
 #ifdef SWOS_OGXBOX_BUILD
     /* Original Xbox: a worn pad's stick rests well off centre -- a tester's stayed at
      * (7062, -8989), 35%, and the menus read up-right for good. Its own games use wide
@@ -942,8 +1021,8 @@ int main(int argc, char **argv)
     opts.p2_keyboard = 0;         /* P1 AND P2 ON KEYBOARD: not chosen */
     memset(opts.p2_key_bind, 0, sizeof opts.p2_key_bind);   /* (player 2's: the defaults) */
     opts.fire_hold_lockout = 0;   /* default: the original's fire-hold bug is FIXED */
-    /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: the contest fix, SWOS 2020's
-     * league rules), of those this build has; [tweaks] in SWOS.ini then says otherwise. */
+    /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: SWOS 2020's league rules but
+     * its five substitutes), of those this build has; [tweaks] in SWOS.ini then says otherwise. */
     opts.tweaks = Tweaks_Built(TWEAKS_DEFAULT_ON);
     opts.live_cast = 1;           /* (LIVE CAST: viewers may watch, as SWOS 2020's ON) */
     opts.replay_auto_save = 0;    /* default: LATEST.SRP only, no dated copy per match */
@@ -1008,6 +1087,9 @@ int main(int argc, char **argv)
      * GPU — and vsync off (we pace via emscripten_sleep, not SDL vsync). */
     opts.win_scale = 1;
     opts.vsync     = 0;
+    /* SCALING SMOOTH in the browser: a page is any size, rarely a whole multiple of the picture
+     * (platform_sdl.c web_fit_canvas). */
+    opts.scaling_smooth = 1;
 #endif
 
     /* 2) SWOS.ini (in the per-user game folder — swos_ini_path()) overrides
@@ -1030,6 +1112,13 @@ int main(int argc, char **argv)
     Settings_Load(&opts, ini_path);
 #ifdef SWOS_OGXBOX_BUILD
     { extern void Ogx_LogMemory(const char *when); Ogx_LogMemory("after SWOS.ini"); }
+#endif
+#ifdef SWOS_WASM_BUILD
+    /* The browser: a wider page always shows more pitch, never the picture stretched (WIDE FILL
+     * greyed there, settings_menus.c) -- STRETCH came out pulled wide on a page of its own shape
+     * (2026-12-11). */
+    if (opts.widescreen == 2)
+        opts.widescreen = 1;
 #endif
 
     /* Expose the live options + ini path to the arcade service menu so its
@@ -1068,10 +1157,11 @@ int main(int argc, char **argv)
             snprintf(opts.language, sizeof opts.language, "%s", v);    /* en de fr es it nl */
         } else if ((v = match_kv(a, "renderer")) != NULL) {
             if (strcmp(v, "software") == 0)      opts.renderer = PLATFORM_RENDERER_SOFTWARE;
-            else if (strcmp(v, "accel") == 0 || strcmp(v, "gpu") == 0) opts.renderer = PLATFORM_RENDERER_ACCEL;
+            else if (strcmp(v, "auto") == 0 || strcmp(v, "accel") == 0) opts.renderer = PLATFORM_RENDERER_AUTO;   /* ("accel": the default's old name) */
+            else if (strcmp(v, "gpu") == 0)      opts.renderer = PLATFORM_RENDERER_ACCEL;
             else if (strcmp(v, "sdl") == 0)      opts.renderer = PLATFORM_RENDERER_SDL;
             else {
-                fprintf(stderr, "Invalid --renderer value '%s' (expected accel|sdl|software)\n", v);
+                fprintf(stderr, "Invalid --renderer value '%s' (expected auto|gpu|sdl|software)\n", v);
                 return 1;
             }
         } else if ((v = match_kv(a, "vsync")) != NULL) {
@@ -1135,7 +1225,7 @@ int main(int argc, char **argv)
             else if (strcmp(v, "xbla") == 0 || strcmp(v, "xbox") == 0)   /* (xbox: its old name) */
                 opts.dos_gameplay = GAMEPLAY_XBLA;
             else if (strcmp(v, "amiga60") == 0) opts.dos_gameplay = GAMEPLAY_AMIGA60;
-            else if (strcmp(v, "moon") == 0)  opts.dos_gameplay = GAMEPLAY_MOON;
+            else if (strcmp(v, "moon") == 0)  opts.dos_gameplay = GAMEPLAY_AMIGA;  /* (MOON's now: moon_world.c) */
             else {
                 fprintf(stderr, "Invalid --gameplay value '%s' (expected amiga|dos|xbla|amiga60|moon)\n", v);
                 return 1;
@@ -1242,7 +1332,7 @@ int main(int argc, char **argv)
         } else if (strcmp(a, "--no-intro") == 0) {
             opts.skip_intro = 1;
         } else if (strcmp(a, "--no-image-reels") == 0) {
-            opts.skip_image_reels = 1;
+            ;                           /* (taken and ignored: the intro has no such pictures any more) */
         } else if (strcmp(a, "--no-load-pause") == 0) {
             opts.no_load_pause = 1;
         } else if ((v = match_kv(a, "auto-centering")) != NULL) {
@@ -1902,6 +1992,8 @@ int main(int argc, char **argv)
      * does not have, and the log they actually send us is the thing that has to
      * answer "which build is this?" on its own. */
     fprintf(stderr, "[build] %s\n", Build_Version());
+    if (swos_user_dir_note()[0])        /* (a portable copy, userdata.txt: said before the log was open) */
+        fprintf(stderr, "[settings] %s\n", swos_user_dir_note());
     {   /* (what SWOS.ini gave, in the log: the lines that say so come before it is open) */
         static const char *const kStyle[] = { "amiga", "dos", "xbla", "amiga60", "moon" };
         fprintf(stderr, "[settings] read: [gameplay] style %s, [graphics] kit_colours %s, [video] screen %d, "
@@ -1970,9 +2062,12 @@ int main(int argc, char **argv)
         if (opts.skip_intro)
             _skipLoaderIntro = 1;
         s_relaunchSkip = main_relaunched() && !opts.skip_intro;
-        _skipLoaderReels = (uint8_t)(opts.skip_image_reels != 0);
         _gNoLoadPause = opts.no_load_pause;
         FpsOverlay_Set(opts.show_fps);
+        {   /* the game's own update: its list read, the server asked in the background */
+            extern void Update_Start(int32_t quiet);
+            Update_Start(s_rigRun);
+        }
         if (opts.cpu_tactics || getenv("SWOS_CPU_TACTICS_TEST"))
             TacticsExpert_Set(opts.cpu_tactics && !s_rigRun);
         if (getenv("SWOS_LAUNCHER_SETTINGS_TEST")) {

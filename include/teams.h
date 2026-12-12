@@ -18,6 +18,21 @@ void TeamFile_PutBack(void *aside);
 /* A club outside its country's league (was league == 4; teams.c). */
 int32_t Team_IsOutsideLeague(const TeamFile *t);
 void SetTeamGlobalNumbers(uint16_t numTeams, uint8_t *firstTeam);
+/* ---- Names: a team's, its coach's, a player's ----
+ * A name never starts or ends with spaces: they are cut where names come in -- the team files and
+ * the database as they are read, a save, a custom team, the editor's input -- and where they go
+ * out (a save, what is shown or sent), and ignored where two names are compared. What comes from
+ * the other game or a recording is left as it is: both games play the same bytes, and the
+ * match's state (names too) is hashed.
+ * Name_Trim: in place, within the name's own bytes -- what follows its NUL is kept (a player's
+ * look, playerName[22]). Name_Same / Name_Is: the same name, spaces at either end aside.
+ * TeamName_Copy: a name NUL-terminated without them, at most cap - 1 bytes. */
+void Name_Trim(int8_t *name, size_t len);
+int32_t Name_Same(const int8_t *a, const int8_t *b, size_t len);
+int32_t Name_Is(const int8_t *name, size_t len, const char *text);
+void TeamName_Copy(char *out, size_t cap, const int8_t *name, size_t len);
+/* The names of the records just read (count records from firstTeam): team, coach, players. */
+void TeamFile_TrimNames(uint16_t numTeams, uint8_t *firstTeam);
 
 /* ---- Team identification ---- */
 void CheckIsTeamNational(void);

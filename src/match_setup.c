@@ -804,17 +804,22 @@ void StartPenalties(void)
     _playingPenalties = 1;
     _dontShowScorers = 1;
 
-    /* Clear cards/sentaway for both teams */
+    /* Clear cards/sentaway for both teams -- a challenge keeps who was sent off (SWOS 2020's
+     * StartPenalties_44/_60: a scenario's sent-off men take no penalty; NextPenalty skips them) */
     int16_t i;
+    extern int32_t ModMatch_IsChallenge(void);
+    const int32_t keepSentAway = ModMatch_IsChallenge();
     for (i = 10; i >= 0; i--) {
         Sprite *sprite = _team1SpritesTable[i];
         sprite->cards   = 0;
-        sprite->sentAway = 0;
+        if (!keepSentAway)
+            sprite->sentAway = 0;
     }
     for (i = 10; i >= 0; i--) {
         Sprite *sprite = _team2SpritesTable[i];
         sprite->cards   = 0;
-        sprite->sentAway = 0;
+        if (!keepSentAway)
+            sprite->sentAway = 0;
     }
 
     NextPenalty();
@@ -871,6 +876,18 @@ void ApplyPitchPaletteAndFactors(void)
         }
 #endif
 
+#ifdef SWOS_SDL_BUILD
+        {   /* MOON's crater pitch (src/moon_world.c): the demo's moon for the grass, colours 0, 7
+             * and 9 -- the demo's own (its SWOS2, before the normal pitch's), whatever the pitch's
+             * type */
+            extern const char *Moon_PitchFile(void);
+            if (Moon_PitchFile()) {
+                ((uint16_t *)_gamePalette)[0] = 0x0798;
+                ((uint16_t *)_gamePalette)[7] = 0x097A;
+                ((uint16_t *)_gamePalette)[9] = 0x099A;
+            }
+        }
+#endif
         /* The Jaguar sprites' shadow is the PITCH in shade, so it is re-made from
          * the grass this match is played on (jag_graphics.c). No-op otherwise. */
         JagGfx_PitchApplied();

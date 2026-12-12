@@ -100,9 +100,25 @@ void GpuNative_FrameBegin(void)
     s_pool = objc_autoreleasePoolPush();
 }
 
+/* When a drawable reached the screen (presentedTime, macOS 10.15.4 / iOS 10.3): written by Metal's
+ * own thread, read on the game's -- one double, written whole. 0 until one has. */
+static volatile double s_presentedAt;
+
+double GpuNative_LastPresented(void)
+{
+    return s_presentedAt;
+}
+
 void GpuNative_Swapchain(sg_swapchain *sc)
 {
     s_drawable = [s_layer nextDrawable];
+    if (s_drawable && [s_drawable respondsToSelector:@selector(addPresentedHandler:)]) {
+        [s_drawable addPresentedHandler:^(id<MTLDrawable> d) {
+            const CFTimeInterval t = d.presentedTime;
+            if (t > 0.0)                /* (0: it was never shown -- dropped for a newer one) */
+                s_presentedAt = t;
+        }];
+    }
     sc->metal.current_drawable = (__bridge const void *)s_drawable;
 }
 

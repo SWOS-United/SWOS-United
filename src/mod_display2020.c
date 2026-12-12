@@ -64,9 +64,9 @@ enum { BAND_SMOOTH, BAND_GAME, BAND_OFF };
 
 static int32_t s_test, s_testBand, s_testKits;     /* SWOS_DISPLAY2020_TEST (below) */
 
-static int32_t kits_on(void) { return ModApi_SettingInt(SLUG, "kits", 1); }
+static int32_t kits_on(void) { return ModApi_SettingInt(SLUG, "kits", 0); }
 static HudBox s_styleBox;              /* the game style on the result (style_drawn) */
-static int32_t style_on(void) { return ModApi_SettingInt(SLUG, "style", 1); }
+static int32_t style_on(void) { return ModApi_SettingInt(SLUG, "style", 0); }
 
 /* the scoreboard (src/mod_scoreboard.c: the scoreboard mod's until 2026-12-04) */
 extern int32_t Scoreboard2020_Sprite(const Sprite *sprite, const SpriteGraphics *gfx, int16_t *x, int16_t *y);

@@ -20,6 +20,8 @@
 #include "7zAlloc.h"
 #include "7zCrc.h"
 #include "mjson.h"
+#include "team_db.h"
+#include "endian_helpers.h"
 
 #include <SDL.h>                   /* SDL_strcasecmp */
 
@@ -367,8 +369,47 @@ static int32_t same_team(const char *a, const char *b)
 }
 
 /* The challenge's JSON object into o; its id into id. 1 done. */
+/* A team of an .SCN that is a database team as it stands -- the same name, the same players by
+ * positions, skills and values (TeamDb_Checksum) -- found: its id and number. 0: none (the team
+ * is SWOS 2020's own or edited: the challenge keeps its record, an .EDT). */
+typedef struct { char uuid[48]; uint16_t number; } DbMatch;
+
+static void trim_name(const char *in, size_t n, char *out, size_t cap)
+{
+    size_t k = 0;
+    for (size_t i = 0; i < n && in[i] && k + 1 < cap; i++)
+        out[k++] = in[i];
+    while (k && out[k - 1] == ' ')
+        k--;
+    out[k] = 0;
+}
+
+static int32_t db_match(const unsigned char *rec, DbMatch *m)
+{
+    TeamFileEx team;
+    char want[TEAM_CHECKSUM_TEXT], name[24], have[24];
+    memcpy(&team, rec, sizeof team);
+    TeamDb_Checksum(&team, want);
+    record_name(rec, name, sizeof name);
+    for (int32_t country = 0; country < 256; country++)
+        for (int32_t i = 0;; i++) {
+            const TeamDbEntry *e = TeamDb_Entry(country, i);
+            if (!e)
+                break;
+            trim_name((const char *)e->team.team.teamName, sizeof e->team.team.teamName, have, sizeof have);
+            if (SDL_strcasecmp(have, name) != 0 || strcmp(e->computed, want) != 0 || !e->ids.uuid[0])
+                continue;
+            snprintf(m->uuid, sizeof m->uuid, "%s", e->ids.uuid);
+            m->number = PACK_BE_U16(e->team.team.countryNumber, e->team.team.teamOrdinal);
+            return 1;
+        }
+    return 0;
+}
+
+/* (`prefix` the id's: "scn" a fetched one, "imp" one of the player's own, imported; `db` NULL or
+ *  each team's database match, uuid "" none) */
 static int32_t challenge_json(const Scn *scn, const char *edt, const char teamNames[2][24], char *id, uint32_t idCap,
-                              Out *o)
+                              Out *o, const char *prefix, const DbMatch *db)
 {
     const char *ini = scn->ini;
     char v[256], e1[300], e2[300];
@@ -376,7 +417,7 @@ static int32_t challenge_json(const Scn *scn, const char *edt, const char teamNa
     ini_get(ini, "SCENARIO NAME", name, sizeof name);
     if (!name[0])
         return 0;
-    snprintf(id, idCap, "scn-%08x", (unsigned)fnv32(name));
+    snprintf(id, idCap, "%s-%08x", prefix, (unsigned)fnv32(name));
     const int32_t cpu = side_team(ini_get(ini, "CPU TEAM", v, sizeof v));
     const int32_t yours = cpu == 1 ? 0 : 1;
     char up[16];
@@ -395,7 +436,9 @@ static int32_t challenge_json(const Scn *scn, const char *edt, const char teamNa
         char by[64] = "";
         const char *b = strstr(name, " BY ");
         if (b)
-            snprintf(by, sizeof by, "SHARED BY %s", b + 4);
+            snprintf(by, sizeof by, "%s BY %s", !strcmp(prefix, "imp") ? "SWOS 2020, MADE" : "SHARED", b + 4);
+        else if (!strcmp(prefix, "imp"))
+            snprintf(by, sizeof by, "SWOS 2020");
         put(o, "    \"about\": \"%s\", \"description\": [", esc(by, e1, sizeof e1));
         for (int32_t k = 1; k <= 5; k++) {
             char key[16];
@@ -404,8 +447,15 @@ static int32_t challenge_json(const Scn *scn, const char *edt, const char teamNa
         }
         put(o, "],\n");
     }
-    put(o, "    \"teams\": [ { \"file\": \"%s\", \"name\": \"%s\" }, ", edt, esc(teamNames[0], e1, sizeof e1));
-    put(o, "{ \"file\": \"%s\", \"name\": \"%s\" } ],\n", edt, esc(teamNames[1], e2, sizeof e2));
+    put(o, "    \"teams\": [ ");
+    for (int32_t t = 0; t < 2; t++) {
+        if (db && db[t].uuid[0])
+            put(o, "%s{ \"uuid\": \"%s\", \"team\": \"%04x\", \"name\": \"%s\" }", t ? ", " : "", db[t].uuid,
+                (unsigned)db[t].number, esc(teamNames[t], e1, sizeof e1));
+        else
+            put(o, "%s{ \"file\": \"%s\", \"name\": \"%s\" }", t ? ", " : "", edt, esc(teamNames[t], e1, sizeof e1));
+    }
+    put(o, " ],\n");
     put(o, "    \"yours\": %d, \"score\": [%d, %d], \"minute\": %d,", (int)yours, (int)ini_num(ini, "TEAM1 SCORE", 0),
         (int)ini_num(ini, "TEAM2 SCORE", 0), (int)ini_num(ini, "INITIAL TIME", 0));
     put(o, " \"extra_time\": %s, \"penalties\": %s,", ini_yes(ini, "EXTRA TIME") ? "true" : "false",
@@ -785,10 +835,17 @@ int32_t UnitedScn_Export(const ChallengeDef *c, const TeamFileEx teams[2], const
 
 /* ---- the import ---- */
 
-int32_t UnitedScn_Import(const unsigned char *data, uint32_t size, char *id, uint32_t idCap)
+/* (own: into custom.json -- the player's own, "imp-" ids, a database team by its id where one
+ *  matches, one already there left as it is: *already 1 -- else into shared.json, as fetched) */
+static int32_t import_scn(const unsigned char *data, uint32_t size, char *id, uint32_t idCap, int32_t own,
+                          int32_t *already)
 {
     Scn scn;
     char edt[48], names[2][24], v[64];
+    DbMatch db[2];
+    memset(db, 0, sizeof db);
+    if (already)
+        *already = 0;
     if (!unpack(data, size, &scn)) {
         fprintf(stderr, "[scn] not a 7z archive SWOS 2020 would open\n");
         return 0;
@@ -830,8 +887,11 @@ int32_t UnitedScn_Import(const unsigned char *data, uint32_t size, char *id, uin
         }
         char sname[96];
         ini_get(scn.ini, "SCENARIO NAME", sname, sizeof sname);
-        snprintf(edt, sizeof edt, "scn-%08x.EDT", (unsigned)fnv32(sname));
-        if (ModApi_SaveFile("challenges", edt, buf, sizeof buf) != 0) {
+        snprintf(edt, sizeof edt, "%s-%08x.EDT", own ? "imp" : "scn", (unsigned)fnv32(sname));
+        if (own)
+            for (int32_t t = 0; t < 2; t++)
+                db_match(buf + 2 + t * kTeamRecord, &db[t]);   /* (the record as in memory: the BE field is not compared) */
+        if ((!own || !db[0].uuid[0] || !db[1].uuid[0]) && ModApi_SaveFile("challenges", edt, buf, sizeof buf) != 0) {
             free(scn.ini);
             return 0;
         }
@@ -840,13 +900,13 @@ int32_t UnitedScn_Import(const unsigned char *data, uint32_t size, char *id, uin
     {
         static char obj[8192];
         Out o = { obj, sizeof obj };
-        if (!challenge_json(&scn, edt, (const char (*)[24])names, id, idCap, &o)) {
+        if (!challenge_json(&scn, edt, (const char (*)[24])names, id, idCap, &o, own ? "imp" : "scn", own ? db : NULL)) {
             free(scn.ini);
             return 0;
         }
         free(scn.ini);
         uint32_t oldSize = 0;
-        char *old = (char *)ModApi_LoadFile("challenges", "shared.json", &oldSize);
+        char *old = (char *)ModApi_LoadFile("challenges", own ? "custom.json" : "shared.json", &oldSize);
         const uint32_t cap = oldSize + sizeof obj + 256;
         char *buf = (char *)malloc(cap);
         if (!buf) {
@@ -854,14 +914,18 @@ int32_t UnitedScn_Import(const unsigned char *data, uint32_t size, char *id, uin
             return 0;
         }
         Out w = { buf, cap };
-        put(&w, "{\n \"format\": \"openswos-challenges\",\n \"version\": 2,\n \"category\": \"CUSTOM\",\n"
-                " \"about\": \"SWOS 2020's shared custom challenges, fetched (SWOS United)\",\n \"challenges\": [\n");
+        if (own)    /* (the header the challenges mod writes custom.json with: write_custom) */
+            put(&w, "{\n \"format\": \"openswos-challenges\",\n \"version\": 2,\n \"category\": \"CUSTOM\",\n"
+                    " \"challenges\": [\n");
+        else
+            put(&w, "{\n \"format\": \"openswos-challenges\",\n \"version\": 2,\n \"category\": \"CUSTOM\",\n"
+                    " \"about\": \"SWOS 2020's shared custom challenges, fetched (SWOS United)\",\n \"challenges\": [\n");
         int32_t count = 0;
         const char *arr;
         int arrLen;
         if (old && mjson_find(old, (int)oldSize, "$.challenges", &arr, &arrLen) == MJSON_TOK_ARRAY) {
             int koff, klen, voff, vlen, vtype, off = 0;
-            int32_t drop = -(kFetchedKept - 1);     /* (the oldest go, past kFetchedKept) */
+            int32_t drop = own ? -0x7FFFFFFF : -(kFetchedKept - 1);     /* (the oldest go, past kFetchedKept; own ones never) */
             while ((off = mjson_next(arr, arrLen, off, &koff, &klen, &voff, &vlen, &vtype)) != 0) {
                 char oid[48] = "";
                 if (vtype == MJSON_TOK_OBJECT) {
@@ -875,8 +939,16 @@ int32_t UnitedScn_Import(const unsigned char *data, uint32_t size, char *id, uin
                 if (vtype != MJSON_TOK_OBJECT)
                     continue;
                 mjson_get_string(arr + voff, vlen, "$.id", oid, (int)sizeof oid);
-                if (!strcmp(oid, id))
+                if (!strcmp(oid, id)) {
+                    if (own) {          /* (imported before: kept as it is, maybe changed since) */
+                        if (already)
+                            *already = 1;
+                        free(old);
+                        free(buf);
+                        return 1;
+                    }
                     continue;
+                }
                 if (drop > 0) {
                     drop--;
                     continue;
@@ -886,13 +958,23 @@ int32_t UnitedScn_Import(const unsigned char *data, uint32_t size, char *id, uin
         }
         put(&w, "%s%s\n ]\n}\n", count ? ",\n" : "", obj);
         free(old);
-        const int32_t ok = ModApi_SaveFile("challenges", "shared.json", buf, (uint32_t)(w.p - buf)) == 0;
+        const int32_t ok = ModApi_SaveFile("challenges", own ? "custom.json" : "shared.json", buf, (uint32_t)(w.p - buf)) == 0;
         free(buf);
         if (!ok)
             return 0;
     }
-    fprintf(stderr, "[scn] imported %s\n", id);
+    fprintf(stderr, "[scn] imported %s%s\n", id, own ? " (the player's own)" : "");
     return 1;
+}
+
+int32_t UnitedScn_Import(const unsigned char *data, uint32_t size, char *id, uint32_t idCap)
+{
+    return import_scn(data, size, id, idCap, 0, NULL);
+}
+
+int32_t UnitedScn_ImportOwn(const unsigned char *data, uint32_t size, char *id, uint32_t idCap, int32_t *already)
+{
+    return import_scn(data, size, id, idCap, 1, already);
 }
 
 #endif

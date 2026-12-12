@@ -227,8 +227,7 @@ int16_t Sim_DrawCameraY(void)
 #ifdef SWOS_SDL_BUILD
 static uint16_t s_scroll_frac_x, s_scroll_frac_y;
 static uint64_t s_scroll_frac_ms;
-/* (smooth motion, an experiment from vsync-experiment: this frame's render camera and the frame's
- *  before it, 16.16) */
+/* (smooth motion, an experiment: this frame's render camera and the frame's before it, 16.16) */
 static int32_t  s_scroll_cur_x, s_scroll_cur_y, s_scroll_prev_x, s_scroll_prev_y;
 static uint64_t s_scroll_prev_ms;
 

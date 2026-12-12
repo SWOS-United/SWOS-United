@@ -22,6 +22,7 @@ static int32_t s_arrangedByServer;
 /* [netplay] live_cast (LIVE CAST, src/live_cast.c): 0 keeps this player's matches from viewers. */
 static int32_t s_noWatch;
 void MatchRecord_SetLiveCast(int32_t on) { s_noWatch = !on; }
+int32_t MatchRecord_LiveCast(void) { return !s_noWatch; }
 
 void MatchRecord_SetConfigured(const char *spec)
 {
@@ -236,14 +237,58 @@ static void flush_batch(void)
     s_rec.batchCount = 0;
 }
 
+/* A non-blocking TCP connection to the recorder, under way; -1 when it cannot be had. Resolving
+ * a name is the one step that can block. */
+static int32_t connect_recorder(const char *host, uint16_t port, const char *target)
+{
+    char portText[8];
+    struct addrinfo hints, *res = NULL;
+    int32_t s, flags;
+
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    snprintf(portText, sizeof portText, "%u", (unsigned)port);
+    if (getaddrinfo(host, portText, &hints, &res) != 0 || !res) {
+        fprintf(stderr, "[record] %s: cannot resolve it -- not recording\n", target);
+        return -1;
+    }
+    s = (int32_t)socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) {
+        freeaddrinfo(res);
+        return -1;
+    }
+    flags = fcntl(s, F_GETFL, 0);
+    if (flags < 0 || fcntl(s, F_SETFL, flags | O_NONBLOCK) < 0) {
+        close(s);
+        freeaddrinfo(res);
+        return -1;
+    }
+    {
+        int one = 1;
+        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
+#ifdef SO_NOSIGPIPE
+        /* macOS has no MSG_NOSIGNAL: a recorder that hangs up must not SIGPIPE us. */
+        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, (const char *)&one, sizeof one);
+#endif
+    }
+    if (connect(s, res->ai_addr, res->ai_addrlen) != 0 && errno != EINPROGRESS) {
+        fprintf(stderr, "[record] %s: %s -- not recording\n", target, strerror(errno));
+        close(s);
+        freeaddrinfo(res);
+        return -1;
+    }
+    freeaddrinfo(res);
+    return s;
+}
+
 void MatchRecord_Begin(const MatchRecordInfo *info)
 {
-    char host[72], portText[8];
+    char host[72];
     uint16_t port;
-    struct addrinfo hints, *res = NULL;
     uint8_t hello[RECORD_HELLO_FIXED + 6 * 256];
     uint32_t n;
-    int32_t s, flags;
+    int32_t s;
 
     if (s_rec.active)                   /* a match that never ended properly */
         drop("a new match started");
@@ -269,40 +314,8 @@ void MatchRecord_Begin(const MatchRecordInfo *info)
 
     /* Resolving is the one step that can block (a DNS name); it happens here, at
      * kick-off, before the first frame is played. */
-    memset(&hints, 0, sizeof hints);
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    snprintf(portText, sizeof portText, "%u", (unsigned)port);
-    if (getaddrinfo(host, portText, &hints, &res) != 0 || !res) {
-        fprintf(stderr, "[record] %s: cannot resolve it -- not recording\n", s_rec.target);
+    if ((s = connect_recorder(host, port, s_rec.target)) < 0)
         return;
-    }
-    s = (int32_t)socket(AF_INET, SOCK_STREAM, 0);
-    if (s < 0) {
-        freeaddrinfo(res);
-        return;
-    }
-    flags = fcntl(s, F_GETFL, 0);
-    if (flags < 0 || fcntl(s, F_SETFL, flags | O_NONBLOCK) < 0) {
-        close(s);
-        freeaddrinfo(res);
-        return;
-    }
-    {
-        int one = 1;
-        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
-#ifdef SO_NOSIGPIPE
-        /* macOS has no MSG_NOSIGNAL: a recorder that hangs up must not SIGPIPE us. */
-        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, (const char *)&one, sizeof one);
-#endif
-    }
-    if (connect(s, res->ai_addr, res->ai_addrlen) != 0 && errno != EINPROGRESS) {
-        fprintf(stderr, "[record] %s: %s -- not recording\n", s_rec.target, strerror(errno));
-        close(s);
-        freeaddrinfo(res);
-        return;
-    }
-    freeaddrinfo(res);
     s_rec.sock = s;
     s_rec.connected = 0;
     s_rec.active = 1;
@@ -593,6 +606,153 @@ void MatchRecord_End(int32_t finished, int32_t endFrame, uint64_t finalSimHash, 
     s_rec.outLen = 0;
 }
 
+/* ---- the lobby's announcement (RECORD_LOBBY) ----
+ *
+ * A connection of its own, beside a match's: the host's game is in its lobby, no match is being
+ * recorded. Small and rare (a message when something changes): what the socket does not take at
+ * once waits in a little buffer; a recorder that does not keep up loses the announcement, nothing
+ * else. One that cannot be reached is tried again after LOBBY_RETRY_MS, not every frame. */
+enum { LOBBY_OUT_MAX = 4096, LOBBY_RETRY_MS = 30000, LOBBY_END_WAIT = 300 };
+
+static struct {
+    int32_t  sock;                  /* -1 when none */
+    int32_t  connected;
+    uint8_t  out[LOBBY_OUT_MAX];
+    uint32_t outLen;
+    uint8_t  last[RECORD_LOBBY_FIXED + 6 * 256];   /* the payload sent last, to send only a change */
+    uint32_t lastLen;
+    uint32_t failedAt;              /* when it last could not be reached (ms), 0 never */
+    char     target[80];
+} s_lob = { -1 };
+
+static void lobby_close(const char *why)
+{
+    if (s_lob.sock >= 0) {
+        if (why)
+            fprintf(stderr, "[record] %s: the lobby's announcement: %s\n", s_lob.target, why);
+        close(s_lob.sock);
+    }
+    s_lob.sock = -1;
+    s_lob.connected = 0;
+    s_lob.outLen = 0;
+    s_lob.lastLen = 0;
+}
+
+static void lobby_flush(void)
+{
+    if (s_lob.sock < 0)
+        return;
+    if (!s_lob.connected) {
+        struct pollfd pfd;
+        int err = 0;
+        socklen_t el = (socklen_t)sizeof err;
+        pfd.fd = s_lob.sock;
+        pfd.events = POLLOUT;
+        pfd.revents = 0;
+        if (poll(&pfd, 1, 0) <= 0)
+            return;
+        if (getsockopt(s_lob.sock, SOL_SOCKET, SO_ERROR, (char *)&err, &el) != 0 || err != 0) {
+            s_lob.failedAt = SDL_GetTicks() | 1;
+            lobby_close(err ? strerror(err) : "cannot connect");
+            return;
+        }
+        s_lob.connected = 1;
+    }
+    while (s_lob.outLen > 0) {
+        ssize_t n = send(s_lob.sock, (const char *)s_lob.out, s_lob.outLen, MSG_NOSIGNAL);
+        if (n < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+                return;
+            s_lob.failedAt = SDL_GetTicks() | 1;
+            lobby_close(strerror(errno));
+            return;
+        }
+        memmove(s_lob.out, s_lob.out + n, s_lob.outLen - (uint32_t)n);
+        s_lob.outLen -= (uint32_t)n;
+    }
+}
+
+static void lobby_queue(const uint8_t *payload, uint32_t len)
+{
+    if (s_lob.outLen + RECORD_HEADER_LEN + len > sizeof s_lob.out) {
+        s_lob.failedAt = SDL_GetTicks() | 1;
+        lobby_close("the recorder does not keep up");
+        return;
+    }
+    Record_PutHeader(s_lob.out + s_lob.outLen, RECORD_LOBBY, len);
+    memcpy(s_lob.out + s_lob.outLen + RECORD_HEADER_LEN, payload, len);
+    s_lob.outLen += RECORD_HEADER_LEN + len;
+}
+
+void MatchRecord_Lobby(const MatchRecordLobby *l)
+{
+    uint8_t p[sizeof s_lob.last];
+    uint32_t n;
+    char host[72];
+    uint16_t port;
+
+    memset(p, 0, RECORD_LOBBY_FIXED);
+    memcpy(p, RECORD_MAGIC, 4);
+    p[4] = RECORD_PROTOCOL;
+    p[6] = (uint8_t)(l->ready & 3);
+    Record_Put64(p + 8, l->matchId);
+    n = RECORD_LOBBY_FIXED;
+    n += put_string(p + n, Build_Id());
+    n += put_string(p + n, Build_Platform());
+    n += put_string(p + n, l->hostName);
+    n += put_string(p + n, l->guestName);
+    n += put_string(p + n, l->team1);
+    n += put_string(p + n, l->team2);
+
+    if (s_lob.sock < 0) {
+        if (s_lob.failedAt && SDL_GetTicks() - s_lob.failedAt < LOBBY_RETRY_MS)
+            return;
+        if (resolve_target(host, sizeof host, &port) != 0)
+            return;
+        snprintf(s_lob.target, sizeof s_lob.target, "%s:%u", host, (unsigned)port);
+        s_lob.failedAt = 0;
+        if ((s_lob.sock = connect_recorder(host, port, s_lob.target)) < 0) {
+            s_lob.failedAt = SDL_GetTicks() | 1;
+            return;
+        }
+        fprintf(stderr, "[record] the lobby announced to %s as match %016llx\n", s_lob.target,
+                (unsigned long long)l->matchId);
+    }
+    if (n != s_lob.lastLen || memcmp(p, s_lob.last, n) != 0) {
+        lobby_queue(p, n);
+        if (s_lob.sock >= 0) {
+            memcpy(s_lob.last, p, n);
+            s_lob.lastLen = n;
+        }
+    }
+    lobby_flush();
+}
+
+void MatchRecord_LobbyEnd(int32_t withdrawn)
+{
+    uint32_t start;
+    if (s_lob.sock < 0)
+        return;
+    if (withdrawn && s_lob.lastLen) {   /* the last message again, WITHDRAWN */
+        s_lob.last[5] |= RECORD_LOBBY_WITHDRAWN;
+        lobby_queue(s_lob.last, s_lob.lastLen);
+    }
+    start = SDL_GetTicks();
+    while (s_lob.sock >= 0 && (s_lob.outLen > 0 || !s_lob.connected) &&
+           SDL_GetTicks() - start < LOBBY_END_WAIT) {
+        struct pollfd pfd;
+        pfd.fd = s_lob.sock;
+        pfd.events = POLLOUT;
+        pfd.revents = 0;
+        poll(&pfd, 1, 20);
+        lobby_flush();
+    }
+    if (s_lob.sock >= 0)
+        shutdown(s_lob.sock, SHUT_WR);
+    lobby_close(NULL);
+    fprintf(stderr, "[record] the lobby's announcement %s\n", withdrawn ? "withdrawn" : "handed to the match");
+}
+
 #else  /* !SWOS_NETPLAY -- no live matches to record */
 
 const char *MatchRecord_Target(void) { return ""; }
@@ -604,6 +764,8 @@ void MatchRecord_End(int32_t finished, int32_t endFrame, uint64_t finalSimHash, 
 {
     (void)finished; (void)endFrame; (void)finalSimHash; (void)why;
 }
+void MatchRecord_Lobby(const MatchRecordLobby *lobby) { (void)lobby; }
+void MatchRecord_LobbyEnd(int32_t withdrawn) { (void)withdrawn; }
 
 #endif /* SWOS_NETPLAY */
 #endif /* SWOS_SDL_BUILD */

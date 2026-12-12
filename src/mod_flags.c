@@ -7,9 +7,10 @@
  * team made from one, keeps its flag), else names[its name] when SWOS spells the country unlike the
  * flag's file (HOLLAND, REPUBLIC IRELAND, WEST GERMANY...), else the file whose name has its name's
  * letters (GREECE: flags/Greece.bmp); a club with none of those takes the flag of the country it
- * plays for, countries[] (World_FileCountry: a world's second file is its country's; World 2026-27's
+ * plays for, by the country's name in the world played (SERBIA: flags/Serbia.bmp), else countries[] (World_FileCountry: a world's second file is its country's; World 2026-27's
  * new countries have their numbers there too).
- * A team with none (SOVIET UNION, a club of a competition's own) gets no flag. The art is
+ * A team with none (a club of a competition's own) gets no flag; aliases also match by their letters
+ * alone (a year, dots and spaces do not count: "HOLLAND 2010", "W. GERMANY 1990"). The art is
  * GoSquared's 24-pixel set (MIT: LICENSE_Flags.txt), each flag the icon's 22 x 16 middle; a mod
  * that wants others puts its own BMP of the same name in its flags/ folder (the overlay).
  *
@@ -118,6 +119,24 @@ static void flag_name(const ModMatchTeam *t, char *out, int cap)
                     return;
                 }
             }
+            /* then by the letters alone, as the files are: a year, dots and spaces don't count
+             * ("HOLLAND 2010", "W. GERMANY 1990", "U.S.S.R." -- the challenges' teams) */
+            char want[kFileName], key[kFileName], have[kFileName];
+            letters(t->name, want, kFileName);
+            off = 0;
+            while (want[0] && (off = mjson_next(obj, olen, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                if (vt != MJSON_TOK_STRING || kl - 2 <= 0 || kl - 2 >= kFileName)
+                    continue;
+                memcpy(key, obj + ko + 1, (size_t)(kl - 2));
+                key[kl - 2] = 0;
+                letters(key, have, kFileName);
+                if (strcmp(have, want) == 0) {
+                    const int n = vl - 2 < cap - 1 ? vl - 2 : cap - 1;
+                    memcpy(out, obj + vo + 1, (size_t)n);
+                    out[n] = 0;
+                    return;
+                }
+            }
         }
     }
     {   /* the file with the name's letters */
@@ -130,6 +149,17 @@ static void flag_name(const ModMatchTeam *t, char *out, int cap)
             }
     }
     if (t->country < 80 || t->country > 85) {   /* a club: the country it plays for */
+        /* (by the name the country has in this world first: World 26/27's 41 is SERBIA, 96/97's
+         *  YUGOSLAVIA -- Playa, 2026-12-11) */
+        extern void *_countriesTable[262];
+        const char *cn = t->country < 262 ? (const char *)_countriesTable[t->country] : NULL;
+        char want[kFileName];
+        letters(cn ? cn + 1 : "", want, kFileName);
+        for (int32_t i = 0; want[0] && i < s_fileCount; i++)
+            if (strcmp(s_letters[i], want) == 0) {
+                snprintf(out, (size_t)cap, "%s", s_files[i]);
+                return;
+            }
         char q[40];
         snprintf(q, sizeof q, "$.countries.%u", (unsigned)t->country);
         mjson_get_string(s_json, (int)s_jsonLen, q, out, cap);

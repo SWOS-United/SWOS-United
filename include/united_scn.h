@@ -14,6 +14,12 @@
  * Its id into id[idCap] ("scn-<hash>"); the challenges service's "reload" then reads it. 1 done. */
 int32_t UnitedScn_Import(const unsigned char *data, uint32_t size, char *id, uint32_t idCap);
 
+/* The same into the player's OWN challenges (custom.json, "imp-<hash>" ids): CREATE -> IMPORT, a
+ * SWOS 2020 scenario file from the player's disk. A team that is a database team as it stands
+ * (its name and checksum) is named by its id -- the challenge can be edited then -- else its
+ * record is kept in "imp-<hash>.EDT". One imported before is left as it is (*already 1). 1 done. */
+int32_t UnitedScn_ImportOwn(const unsigned char *data, uint32_t size, char *id, uint32_t idCap, int32_t *already);
+
 /* One of OpenSWOS's challenges as SWOS 2020's .SCN, the reverse of UnitedScn_Import: its
  * challenge.ini (the section and SCENARIO NAME `name`: "<TEAM1> 1-2 <TEAM2> BY <USER>") and its two
  * teams' records as .TEAM files, in a 7z archive (stored). `teams` as in memory. *out is malloc'd

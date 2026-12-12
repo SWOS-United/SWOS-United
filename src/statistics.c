@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "moon_world.h"
 #include "season_extra.h"      /* a season's competition rows past the record's four */
 #include <string.h>
 #include "swos_fixed_team_name.h"   /* SWOS_TeamNameCopy: a 17-byte name may have no NUL */
@@ -2495,6 +2496,17 @@ void FillManagementRecordInfo(void)
             const uint8_t *cPtr = (const uint8_t *)(_countriesTable[countryCode]);
             countryStr = cPtr + 1; /* skip first byte */
         }
+#ifdef SWOS_SDL_BUILD
+        {   /* MOON: a planet's nationality code, (LUN) for (MOON) -- src/moon_world.c */
+            static uint8_t code[4];
+            const uint8_t *c = Moon_CountryCode(countryCode);
+            if (c) {
+                memcpy(code, c, 3);
+                code[3] = '\0';
+                countryStr = code;
+            }
+        }
+#endif
 
         PrintFormatted(_aA, dest,
                         0, 0, 0, 0, 0, 0, 0,

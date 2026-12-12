@@ -12,3 +12,17 @@ list(APPEND FORK_INCLUDES ${REPO}/third_party/swos-api/client/include)
 file(GLOB LZMA_SOURCES CONFIGURE_DEPENDS ${REPO}/third_party/lzma/*.c)
 list(APPEND FORK_SOURCES ${LZMA_SOURCES})
 list(APPEND FORK_INCLUDES ${REPO}/third_party/lzma)
+
+# mbedTLS (third_party/mbedtls): HTTPS -- the account log-in, the rankings, the leagues, the match
+# results (SWOS-API's https_client.c), as fork.mk has it for every desktop build with online play.
+# Without it a phone had online play but could not log in ("THIS BUILD CANNOT LOG IN (NO HTTPS)").
+# The CA list (bin/cacert.pem) goes into the app with the game's own data: the Android project's
+# stageGameData and this folder's CMakeLists.txt (iOS).
+file(GLOB MBEDTLS_SOURCES CONFIGURE_DEPENDS ${REPO}/third_party/mbedtls/library/*.c)
+if(NOT MBEDTLS_SOURCES)
+    message(FATAL_ERROR "third_party/mbedtls/library is empty")
+endif()
+list(APPEND FORK_SOURCES ${MBEDTLS_SOURCES})
+list(APPEND FORK_INCLUDES ${REPO}/third_party/mbedtls/include)
+set_source_files_properties(${MBEDTLS_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")   # (as upstream ships it)
+add_compile_definitions(SWOS_HTTPS=1)

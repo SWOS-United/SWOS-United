@@ -24,6 +24,7 @@ typedef struct {
     int32_t  rankingId;
     int32_t  group;                     /* 1 a group (league) match, 0 a knockout one, -1 not known yet */
     char     tournament[32], home[24], away[24];
+    char     title[48];                  /* the tournament's name as the site writes it (tournament: upper case, cut) */
 } OpenLeg;
 
 /* tournaInfoMenu to look at a player's open legs, not to pick one (src/united_matches.c). */

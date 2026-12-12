@@ -11,6 +11,8 @@
  *   iOS                       Metal (the same file; packaging/mobile/CMakeLists.txt)
  *   web, Android              OpenGL ES 3.0 / WebGL2, the toolchain's headers
  *   Switch                    none yet (SWOS_GPU 0): SDL's renderer, as before
+ *   original Xbox             none (SWOS_GPU 0): its own presenter, src/ogxbox_present.c -- this one's
+ *                             vertices alone were 1.3 MB of its 64
  *
  * A machine whose driver will not give the context, or lacks a function sokol needs, falls back
  * to SDL's renderer at start-up (platform_sdl.c): the GPU presenter is a choice made per run.
@@ -26,7 +28,7 @@
 #endif
 #endif
 
-#if defined(SWOS_SWITCH_BUILD)
+#if defined(SWOS_SWITCH_BUILD) || defined(SWOS_OGXBOX_BUILD)
 #define SWOS_GPU 0
 #elif defined(SWOS_IOS_BUILD)
 #define SWOS_GPU 1

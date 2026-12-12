@@ -39,6 +39,12 @@
 #include "swos_io.h"   /* swos_save_commit — Switch save durability */
 #include "ini.h"
 #include "dos_mode.h"   /* GAMEPLAY_*: [gameplay] style */
+#include "moon_world.h" /* MOON_SLUG: MOON is never written as the world played */
+
+/* MOON is chosen by hand each time and never written (Redhair, 2026-12-10): while it is played the
+ * file keeps the world and season played before it -- as read, or the last ones written that were
+ * not MOON's (the WORLD list switches without a restart). */
+static char s_worldKept[16] = "9697", s_seasonKept[64];
 #include "touch_controls.h" /* TOUCH_CONTROLS_*: [input] touch_controls */
 #include "pixel_filter.h"   /* [video] pixel_filter (launcher options, agent B) */
 
@@ -58,6 +64,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include "mjson.h"              /* the game options' self-test: a mod's manifest */
 #include "dos_music.h"     /* DOSMUSIC_TITLE_* ([audio] title_music) */
 
 static int eqi(const char *a, const char *b)
@@ -153,10 +160,10 @@ static int handler_launcher(PlatformInitOptions *opts, const char *section, cons
 {
     int b;
     if (eqi(section, "general")) {
-        if (eqi(name, "skip_intro") && parse_bool(value, &b))
-            opts->skip_intro = b;
-        else if (eqi(name, "skip_image_reels") && parse_bool(value, &b))
-            opts->skip_image_reels = b;
+        if (eqi(name, "skip_intro"))
+            ;       /* (a setting until 2026-12-07: the intro always plays; --no-intro is one run's) */
+        else if (eqi(name, "skip_image_reels"))
+            ;                           /* (an older file's: the intro has no such pictures any more) */
         else if (eqi(name, "no_load_pause") && parse_bool(value, &b))
             opts->no_load_pause = b;
         else
@@ -204,6 +211,9 @@ static int handler_launcher_b(PlatformInitOptions *opts, const char *section, co
     } else if (eqi(name, "pixel_filter")) {
         const int f = PixelFilter_Parse(value);
         if (f >= 0) opts->pixel_filter = f;
+    } else if (eqi(name, "crt_shader")) {
+        const int c = CrtShader_Parse(value);
+        if (c >= 0) opts->crt_shader = c;
     } else {
         return 0;
     }
@@ -225,12 +235,18 @@ static int handler(void *user, const char *section,
     if (eqi(section, "video")) {
         if (eqi(name, "renderer")) {
             if      (eqi(value, "software")) opts->renderer = PLATFORM_RENDERER_SOFTWARE;
-            else if (eqi(value, "accel"))    opts->renderer = PLATFORM_RENDERER_ACCEL;
+            else if (eqi(value, "auto"))     opts->renderer = PLATFORM_RENDERER_AUTO;
+            /* ("accel" was the default every INI got, and meant what AUTO now says: the GPU
+             *  presenter, else SDL's. The GPU by choice is written "gpu".) */
+            else if (eqi(value, "accel"))    opts->renderer = PLATFORM_RENDERER_AUTO;
             else if (eqi(value, "gpu"))      opts->renderer = PLATFORM_RENDERER_ACCEL;
             else if (eqi(value, "sdl"))      opts->renderer = PLATFORM_RENDERER_SDL;
         } else if (eqi(name, "vsync")) {
             int b;
             if (parse_bool(value, &b)) opts->vsync = b;
+        } else if (eqi(name, "smooth_motion")) {
+            int b;
+            if (parse_bool(value, &b)) opts->smooth_motion = b;
         } else if (eqi(name, "subpixel_scroll")) {
             int b;
             if (parse_bool(value, &b)) opts->subpixel_scroll = b;
@@ -360,7 +376,7 @@ static int handler(void *user, const char *section,
             else if (eqi(value, "xbla") || eqi(value, "xbox"))      /* (xbox: its old name) */
                 opts->dos_gameplay = GAMEPLAY_XBLA;
             else if (eqi(value, "amiga60")) opts->dos_gameplay = GAMEPLAY_AMIGA60;
-            else if (eqi(value, "moon"))  opts->dos_gameplay = GAMEPLAY_MOON;
+            else if (eqi(value, "moon"))  opts->dos_gameplay = GAMEPLAY_AMIGA;  /* (MOON's now: moon_world.c) */
         }
         /* `view` is gone (2026-09-29): the view is part of the style, one setting.
          * An old line is ignored rather than honoured -- a view that differs from the
@@ -563,10 +579,17 @@ static int handler(void *user, const char *section,
             snprintf(opts->currency, sizeof opts->currency, "%s", value);
         else if (eqi(name, "assets_reminder_off"))
             snprintf(opts->assets_reminder_off, sizeof opts->assets_reminder_off, "%s", value ? value : "");
-        else if (eqi(name, "world") && value && value[0])
+        else if (eqi(name, "world") && value && value[0]) {
             snprintf(opts->world, sizeof opts->world, "%s", value);
+            snprintf(s_worldKept, sizeof s_worldKept, "%s", value);
+        }
         else if (eqi(name, "season"))
-            snprintf(opts->season, sizeof opts->season, "%s", value ? value : "");
+            /* (MOON is chosen by hand, each time: an ini from before that rule starts in 96/97's own) */
+        {
+            snprintf(opts->season, sizeof opts->season, "%s",
+                     value && strcmp(value, MOON_SLUG) != 0 ? value : "");
+            snprintf(s_seasonKept, sizeof s_seasonKept, "%s", opts->season);
+        }
         else if (eqi(name, "original_main_menu"))
             opts->original_main_menu = value && (eqi(value, "true") || eqi(value, "on") || eqi(value, "1"));
         else if (eqi(name, "file_sort") && value && (eqi(value, "name") || eqi(value, "date")))
@@ -607,7 +630,8 @@ static char                s_baselinePath[1024];   /* (it is that file's: a save
  * settings_build's order): the baseline from then on. Compared with the values at the start
  * instead, a setting changed and changed back (AUTO -> 32:9 -> AUTO, AMIGA -> .. MOON -> AMIGA)
  * counted as untouched and the file kept the last value saved in between (2026-11-25). */
-static char                s_savedVal[192][300];   /* (SETTINGS_MAX, below) */
+#define SETTINGS_VALUE_MAX MODS_LIST_MAX   /* (a value as long as [mods] enabled may be) */
+static char                s_savedVal[192][SETTINGS_VALUE_MAX];   /* (SETTINGS_MAX, below) */
 static int                 s_haveSaved;
 
 void Settings_Load(PlatformInitOptions *opts, const char *path)
@@ -651,7 +675,8 @@ void Settings_Load(PlatformInitOptions *opts, const char *path)
 
 static const char *renderer_str(PlatformRendererMode m)
 {
-    return m == PLATFORM_RENDERER_SOFTWARE ? "software" : m == PLATFORM_RENDERER_SDL ? "sdl" : "accel";
+    return m == PLATFORM_RENDERER_SOFTWARE ? "software" : m == PLATFORM_RENDERER_SDL ? "sdl"
+         : m == PLATFORM_RENDERER_ACCEL ? "gpu" : "auto";
 }
 
 static const char *fullscreen_str(PlatformFullscreenMode m)
@@ -673,6 +698,21 @@ static const char *fullscreen_str(PlatformFullscreenMode m)
  * ========================================================================= */
 
 typedef struct { const char *section, *key, *comment, *value; } IniEntry;
+
+/* (s_worldKept, s_seasonKept: at the top, the reader fills them) */
+
+static void world_season_to_write(const PlatformInitOptions *opts, const char **world, const char **season)
+{
+    if (strcmp(opts->season, MOON_SLUG) == 0) {
+        *world = s_worldKept;
+        *season = s_seasonKept;
+        return;
+    }
+    snprintf(s_worldKept, sizeof s_worldKept, "%s", opts->world[0] ? opts->world : "9697");
+    snprintf(s_seasonKept, sizeof s_seasonKept, "%s", opts->season);
+    *world = s_worldKept;
+    *season = s_seasonKept;
+}
 
 static const char *crt_mask_str(int m)
 {
@@ -712,6 +752,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     int scale_now = !live ? opts->win_scale : Platform_WindowScaleAuto() ? 0 : Platform_GetWindowScale();
     PlatformFullscreenMode fs_now = live ? Platform_GetFullscreenMode() : opts->fullscreen;
     if (scale_now < 0 || scale_now > 8) scale_now = opts->win_scale;
+    const char *worldOut, *seasonOut;   /* (never MOON's: world_season_to_write) */
+    world_season_to_write(opts, &worldOut, &seasonOut);
 
     if (opts->res_w > 0 && opts->res_h > 0)
         snprintf(vbuf[0], 24, "%dx%d", opts->res_w, opts->res_h);
@@ -731,7 +773,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
      * happily emits a longer line and the READER then reports "parse error at
      * line N" on our own generated file. Cost me one round-trip to notice. */
     int n = 0;
-    SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: accel (the GPU presenter, else SDL's) | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
+    SETTING(n) = (IniEntry){ "video",  "renderer",   "; renderer: auto (what runs best here: the GPU presenter, else SDL's, software without a graphics driver) | gpu | sdl (SDL's renderer) | software", renderer_str(opts->renderer) };
     SETTING(n) = (IniEntry){ "video",  "vsync",      "; vsync: true | false  (accel renderer only)", opts->vsync ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "subpixel_scroll", "; subpixel_scroll: true | false. Smooths scrolling by shifting the frame by the camera's sub-pixel remainder. Never blurs. Off = compare", opts->subpixel_scroll ? "true" : "false" };
 #ifdef SWOS_OGXBOX_BUILD
@@ -756,6 +798,12 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video",  "match_view", "; match_view: style | 320x240. style: the picture the gameplay style draws (Amiga 336x272, DOS 320x200).\n"
         "; 320x240: a match is a 320x240 picture -- 4:3, exactly twice in 640x480 (the DOS view keeps 320x200);\n"
         "; on the original Xbox the menus are shown as their middle 320x240 as well", opts->match_view_240 ? "320x240" : "style" };
+    SETTING(n) = (IniEntry){ "video",  "smooth_motion", /* (lines under 200 characters: the reader's limit, include/ini.h INI_MAX_LINE -- this comment in one
+         *  line of 282 was "parse error at line 38" at every start, 2026-12-08) */
+        "; smooth_motion: true | false. A gameplay style makes 50, 60 or 70 frames a second, the screen shows\n"
+        "; its own rate: with it the camera and the figures are drawn where they are at each of the screen's\n"
+        "; refreshes, so the pitch scrolls evenly. The GPU renderer with subpixel_scroll only (OpenGL and\n"
+        "; Metal: with vsync too).", opts->smooth_motion ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"
         "; square and as big as the next -- a window or screen it does not fill leaves a border.\n"
         "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft", opts->scaling_smooth ? "smooth" : "sharp" };
@@ -811,7 +859,8 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         opts->title_music == DOSMUSIC_TITLE_CD ? "cd" : opts->title_music == DOSMUSIC_TITLE_OFF ? "off" : "united" };
     SETTING(n) = (IniEntry){ "audio",  "commentary",
         "; commentary: auto | true | false. The PC game's commentary. auto (the\n"
-        "; default): with style = pc only. true: always, over the Amiga's sounds too.\n",
+        "; default): with style = pc only, and not in an XBLA match (the XBLA game\n"
+        "; has none). true: always, over the Amiga's sounds too.\n",
         opts->commentary == 2 ? "auto" : opts->commentary ? "true" : "false" };
     snprintf(vbuf[7], 24, "%d", opts->stick_deadzone);
     SETTING(n) = (IniEntry){ "input", "stick_deadzone",
@@ -902,9 +951,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; plays (what is on screen decides which players the game picks), so the\n"
         "; style sets both; xbla is the Xbox 360 game (XBLA, 2007) as it plays, 60 FPS --\n"
         "; it took the place of the XBOX style, and xbox is still read as its name;\n"
-        "; amiga60 is SWOS 2020's AMIGA (60FPS): the Amiga's game at 60 FPS; moon is its\n"
-        "; MOON SOCCER: the Amiga's, with a moon's gravity. Online, the game plays the\n"
-        "; HOST's style.\n",
+        "; amiga60 is SWOS 2020's AMIGA (60FPS): the Amiga's game at 60 FPS. The moon's\n"
+        "; gravity is MOON's (OPTIONS -> WORLD), whatever this says. Online, the game plays\n"
+        "; the HOST's style.\n",
         opts->dos_gameplay == GAMEPLAY_DOS ? "dos" : opts->dos_gameplay == GAMEPLAY_XBLA ? "xbla"
         : opts->dos_gameplay == GAMEPLAY_AMIGA60 ? "amiga60" : opts->dos_gameplay == GAMEPLAY_MOON ? "moon"
         : "amiga" };
@@ -1129,11 +1178,12 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; world: 9697 | 2627 | 8485 -- the football world: its countries, clubs and competitions\n"
         "; (docs/WORLD_2026_27.md): SWOS 96/97, World 2026-27 or Europe 1984-85 once " PROJECT_SETUP_NAME "\n"
         "; has imported its data. A save is played in the world it was made in.",
-        opts->world[0] ? opts->world : "9697" };
+        worldOut };
     SETTING(n) = (IniEntry){ "general","season",
         "; season: the season CLASSIC CAREER plays in 96/97's world (SEASON START): empty for\n"
-        "; 96/97's own, else a season's folder in seasons/ beside the game (1994/95 v0.9, 2024/25 ...).",
-        opts->season };
+        "; 96/97's own, else a season's folder in seasons/ beside the game (1994/95 v0.9, 2024/25 ...).\n"
+        "; Never MOON: it is chosen by hand each time (OPTIONS -> WORLD), the file keeps what was before.",
+        seasonOut };
     SETTING(n) = (IniEntry){ "general","original_main_menu",
         "; original_main_menu: true | false -- the main menu as 96/97's (no WORLD button, CAREER in\n"
         "; the middle) and 96/97 the world played, whatever world says (the SWOS 96/97 Mod 4.1's\n"
@@ -1170,10 +1220,16 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; (their second grass colour a little lighter). Drawing only.",
         opts->improved_pitch_palette ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video", "pixel_filter",
-        "; pixel_filter: none | simple2x | scale2x | scale3x -- SWOS 2020's filters: the picture made 2 or\n"
-        "; 3 times bigger by the filter before it is scaled to the window. The GPU renderer only, and not\n"
-        "; with a RetroArch shader preset (the retrotv mod), which is a filter of its own.",
+        "; pixel_filter: none | xbrz | super-xbr | scalefx -- the pixels' steps rounded by libretro's xBRZ,\n"
+        "; Super-xBR or ScaleFX"
+        " shader (data/shaders). The GPU renderer only; one shader at a time: with a filter, no\n"
+        "; crt_shader, and a Retro TV preset (a mod's) wins over both.",
         PixelFilter_Name(opts->pixel_filter) };
+    SETTING(n) = (IniEntry){ "video", "crt_shader",
+        "; crt_shader: off | easymode | lottes | lottes-flat -- a CRT by libretro's crt-easymode or\n"
+        "; crt-lottes shader (lottes-flat: without the curved glass). The GPU renderer only; not with a\n"
+        "; pixel_filter. crt_mask is apart and goes with anything.",
+        CrtShader_Name(opts->crt_shader) };
 #if SWOS_TWEAKS   /* (PROJECT_TWEAKS 0: no [tweaks] but the stronger keepers, with PROJECT_TWEAK_STRONGER_GK) */
     SETTING(n) = (IniEntry){ "tweaks", "cpu_cards",
         "; [tweaks]: small changes to the original's behaviour, each off by default and only off line\n"
@@ -1241,14 +1297,6 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         (opts->tweaks & TWEAK_FIVE_SUBSTITUTES) ? "true" : "false" };
 #endif
     /* ---- launcher options (agent A) ---- */
-    SETTING(n) = (IniEntry){ "general", "skip_intro",
-        "; skip_intro: true | false -- straight to the menus, no intro (SWOS 2020's --no-intro;\n"
-        "; GAMEPLAY OPTIONS' SKIP INTRO).",
-        opts->skip_intro ? "true" : "false" };
-    SETTING(n) = (IniEntry){ "general", "skip_image_reels",
-        "; skip_image_reels: true | false -- the intro is its title picture and tune alone, without\n"
-        "; the pictures before and after it (SWOS 2020's --no-image-reels).",
-        opts->skip_image_reels ? "true" : "false" };
     SETTING(n) = (IniEntry){ "general", "no_load_pause",
         "; no_load_pause: true | false -- the stadium screen before a match goes at once instead of\n"
         "; after its 3 seconds (SWOS 2020's --no-load-pause). Off line only.",
@@ -1371,6 +1419,11 @@ static void io_printf(IniOut *o, const char *fmt, ...)
 /* SWOS.ini written whole, then put in place in one step (rename): a reader -- another copy of the
  * game, one starting again (Main_Relaunch) -- never sees a half-written file. The old way wrote it
  * in place, and a reader of a part filled the missing keys from its own memory, stale. */
+#ifdef SWOS_SDL_BUILD
+#include <SDL.h>
+static Uint64 s_commitClosed;           /* when the last commit had closed its file (save_time_report) */
+#endif
+
 static IniOut *ini_open_write(const char *path)
 {
     IniOut *o = (IniOut *)calloc(1, sizeof *o);
@@ -1398,6 +1451,9 @@ static int ini_commit(IniOut *o)
     const int wrote = !o->oom && (o->len == 0 || fwrite(o->buf, 1, o->len, o->f) == o->len);
     const int closed = fclose(o->f) == 0;
     int rc = 0;
+#ifdef SWOS_SDL_BUILD
+    s_commitClosed = SDL_GetPerformanceCounter();   /* (the save's time: closing, and putting in place, apart) */
+#endif
     if (!wrote || !closed) {
         fprintf(stderr, "[settings] cannot write %s: %s\n", o->tmp, wrote ? strerror(errno) : "out of memory");
 #ifdef SETTINGS_ATOMIC
@@ -1610,10 +1666,10 @@ static void save_time_report(void)
     const double ms = 1000.0 / (double)SDL_GetPerformanceFrequency();
     const double all = (double)(s_saveT[5] - s_saveT[0]) * ms;
     if (all >= 30.0)
-        fprintf(stderr, "[settings] saving took %d ms: read %d, compare %d, open %d, write %d, close+rename %d\n",
+        fprintf(stderr, "[settings] saving took %d ms: read %d, compare %d, open %d, write %d, close %d, put in place %d\n",
                 (int)all, (int)((s_saveT[1] - s_saveT[0]) * ms), (int)((s_saveT[2] - s_saveT[1]) * ms),
                 (int)((s_saveT[3] - s_saveT[2]) * ms), (int)((s_saveT[4] - s_saveT[3]) * ms),
-                (int)((s_saveT[5] - s_saveT[4]) * ms));
+                (int)((s_commitClosed - s_saveT[4]) * ms), (int)((s_saveT[5] - s_commitClosed) * ms));
 }
 #else
 #define SAVE_MARK(i) ((void)0)
@@ -1632,7 +1688,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
      * settings_build's static buffers (the volumes, menu_opacity, the replay box, the chat's), and
      * the second build wrote the baseline's into them -- the change then read as none and was
      * never saved (AUDIO OPTIONS' volumes, Playa 2026-11-26). */
-    static char curVal[SETTINGS_MAX][300];
+    static char curVal[SETTINGS_MAX][SETTINGS_VALUE_MAX];
     for (int k = 0; k < n; k++) {
         snprintf(curVal[k], sizeof curVal[k], "%s", items[k].value ? items[k].value : "");
         items[k].value = curVal[k];
@@ -1700,7 +1756,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
                 if (eqi(cur_sec, items[k].section) && eqi(key, items[k].key)) {
                     if (seen[k]) { dirty = 1; break; }  /* duplicate known key -> clean it */
                     seen[k] = 1;
-                    char fileval[300];
+                    char fileval[SETTINGS_VALUE_MAX];
                     copy_value(eq + 1, fileval, sizeof fileval);
                     if (!keep[k] && strcmp(fileval, items[k].value) != 0) dirty = 1;
                     break;
@@ -1713,7 +1769,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         Settings_FreeLines(lines, n_lines);
         return;
     }
-    char (*finalVal)[300] = (char (*)[300])calloc((size_t)SETTINGS_MAX, 300);  /* (each key's, as written) */
+    char (*finalVal)[SETTINGS_VALUE_MAX] = (char (*)[SETTINGS_VALUE_MAX])calloc((size_t)SETTINGS_MAX, SETTINGS_VALUE_MAX);  /* (each key's, as written) */
 
     /* Pass 2: rewrite, updating changed values and preserving everything else. */
     memset(seen, 0, sizeof seen);
@@ -1765,10 +1821,10 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         if (seen[idx]) continue;    /* duplicate of a known key already written -> drop it */
 
         seen[idx] = 1;
-        char fileval[300];
+        char fileval[SETTINGS_VALUE_MAX];
         copy_value(eq + 1, fileval, sizeof fileval);
         if (finalVal)
-            snprintf(finalVal[idx], 300, "%s", keep[idx] ? fileval : items[idx].value);
+            snprintf(finalVal[idx], SETTINGS_VALUE_MAX, "%s", keep[idx] ? fileval : items[idx].value);
         if (keep[idx] || strcmp(fileval, items[idx].value) == 0) {
             io_puts(out, ln);                                /* unchanged (or not ours) -> verbatim */
         } else {
@@ -1849,7 +1905,45 @@ int Settings_GameOptionsSelfTest(void)
             fclose(f);
             memset(&opts, 0, sizeof opts);
             Settings_Load(&opts, in);
-            if (!strcmp(o->section, "video") && !strcmp(o->key, "fullscreen")) {
+            if (!strncmp(o->section, "mod.", 4)) {
+                /* (a mod's setting -- not Settings_Load's: SWOS.ini's [mod.<slug>] is the mod's,
+                 *  src/mod_api.c. The value is right when the mod's manifest offers it for that
+                 *  key: mods/<slug>/mod.json, "settings": key, choices.) */
+                char path[256], *json = NULL;
+                long len = 0;
+                FILE *m;
+                snprintf(path, sizeof path, "mods/%s/mod.json", o->section + 4);
+                if ((m = fopen(path, "rb")) != NULL) {
+                    fseek(m, 0, SEEK_END);
+                    len = ftell(m);
+                    fseek(m, 0, SEEK_SET);
+                    if (len > 0 && (json = (char *)malloc((size_t)len + 1)) != NULL)
+                        len = (long)fread(json, 1, (size_t)len, m);
+                    fclose(m);
+                }
+                if (json) {
+                    const char *arr;
+                    int arrl = 0, off = 0, ko, kl, vo, vl, vt;
+                    if (mjson_find(json, (int)len, "$.settings", &arr, &arrl) == MJSON_TOK_ARRAY)
+                        while ((off = mjson_next(arr, arrl, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                            char key[48] = "", want[80];
+                            const char *ch;
+                            int chl = 0;
+                            mjson_get_string(arr + vo, vl, "$.key", key, (int)sizeof key);
+                            snprintf(want, sizeof want, "\"%s\"", o->values[k].value);
+                            if (!strcmp(key, o->key) &&
+                                mjson_find(arr + vo, vl, "$.choices", &ch, &chl) == MJSON_TOK_ARRAY &&
+                                chl < 400) {
+                                char list[401];
+                                memcpy(list, ch, (size_t)chl);
+                                list[chl] = '\0';
+                                if (strstr(list, want))
+                                    snprintf(got, sizeof got, "%s", o->values[k].value);
+                            }
+                        }
+                    free(json);
+                }
+            } else if (!strcmp(o->section, "video") && !strcmp(o->key, "fullscreen")) {
                 /* (written from the window's own state, not the setting: read it as loaded) */
                 snprintf(got, sizeof got, "%s", opts.fullscreen == PLATFORM_FULLSCREEN_DESKTOP ? "desktop"
                                                 : opts.fullscreen == PLATFORM_FULLSCREEN_EXCLUSIVE ? "exclusive" : "off");
@@ -1983,8 +2077,6 @@ int Settings_ChangeSelfTest(void)
 int Settings_LauncherSelfTest(void)
 {
     static const struct { const char *section, *key, *values[3]; } k[] = {
-        { "general",  "skip_intro",       { "true", "false" } },
-        { "general",  "skip_image_reels", { "true", "false" } },
         { "general",  "no_load_pause",    { "true", "false" } },
         { "video",    "auto_centering",   { "true", "false" } },
         { "video",    "show_fps",         { "true", "false" } },

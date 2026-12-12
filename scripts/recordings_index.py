@@ -244,12 +244,17 @@ def backfill(recordings, ledger, reports):
 
 
 def write_index(recordings):
-    """index.json: every card whose .SRP is still there, newest first. Returns the count."""
+    """index.json: every card whose .SRP is still there, newest first, and every card of a match
+    an archive holds (<name>.archived, written by the recorder): marked "archived", and "gone"
+    once its .SRP has been let go -- the playback page fetches that one from the archive. The
+    same as Recorder::WriteIndex. Returns the count."""
     cards = []
     for name in sorted(os.listdir(recordings), reverse=True):
         if not name.endswith(".json") or name == "index.json":
             continue
-        if not os.path.isfile(os.path.join(recordings, name[:-5] + ".SRP")):
+        here = os.path.isfile(os.path.join(recordings, name[:-5] + ".SRP"))
+        archived = os.path.isfile(os.path.join(recordings, name[:-5] + ".archived"))
+        if not here and not archived:
             continue
         try:
             with open(os.path.join(recordings, name), encoding="utf-8") as f:
@@ -257,16 +262,19 @@ def write_index(recordings):
             json.loads(text)
         except (OSError, ValueError):
             continue
+        if archived and text.startswith("{"):
+            text = '{"archived":true,' + ('' if here else '"gone":true,') + text[1:]
         cards.append(text)
     write(os.path.join(recordings, "index.json"), "[\n" + ",\n".join(cards) + "\n]\n")
     return len(cards)
 
 
 def remove_orphans(recordings):
-    """Cards whose .SRP has been cleared."""
+    """Cards whose .SRP has been cleared -- not those of a match an archive holds."""
     for name in os.listdir(recordings):
         if name.endswith(".json") and name != "index.json" and \
-                not os.path.isfile(os.path.join(recordings, name[:-5] + ".SRP")):
+                not os.path.isfile(os.path.join(recordings, name[:-5] + ".SRP")) and \
+                not os.path.isfile(os.path.join(recordings, name[:-5] + ".archived")):
             try:
                 os.remove(os.path.join(recordings, name))
             except OSError:

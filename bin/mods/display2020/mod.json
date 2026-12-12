@@ -36,12 +36,12 @@
   {
    "key": "kits",
    "label": "Kits on the result",
-   "default": "on"
+   "default": "off"
   },
   {
    "key": "style",
    "label": "Game style on the result",
-   "default": "on"
+   "default": "off"
   }
  ]
 }

@@ -230,7 +230,7 @@
         },
         {
           "op": "input_func",
-          "mask": "0x3C1",
+          "mask": "0x3E1",
           "func": "ChangeNationality"
         }
       ]

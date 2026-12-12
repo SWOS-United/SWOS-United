@@ -127,6 +127,13 @@ void Account_Init(void)
 
 int32_t Account_Has(AccountFeature feature)
 {
+#ifdef __EMSCRIPTEN__
+    /* The browser plays friendlies only (Playa, 2026-12-08): OPEN asks no FRIENDLY / RANKED MATCH /
+     * LEAGUE / CUP question and opens a friendly; the LEAGUES and RANKINGS pages stay (they only show).
+     * Joining a desktop host's ranked or league game: netplay_lobby.c rules_playable. */
+    if (feature == ACCOUNT_HAS_RANKED)
+        return 0;
+#endif
     return feature == ACCOUNT_HAS_RANKINGS || feature == ACCOUNT_HAS_RANKED ||
            feature == ACCOUNT_HAS_LEAGUES || feature == ACCOUNT_HAS_TEAM_IMPORT;      /* (MATCH LOGS: to come) */
 }

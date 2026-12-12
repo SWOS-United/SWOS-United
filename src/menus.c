@@ -30,6 +30,9 @@
 #include "swos_settings.h"
 #include <string.h>
 #endif
+#include <stdio.h>              /* the version line, on the Amiga too (include/amiga_libc) */
+#include "build_info.h"         /* Build_ProductText: the version line */
+#include "project_identity.h"   /* PROJECT_NAME_UPPER: the version line */
 #include "translations.h"
 #include "comp_identity.h"
 #include "endian_helpers.h"
@@ -42,9 +45,10 @@
 #include "conti_view.h"        /* VIEW COMPETITIONS' CONTINENTAL CUPS */
 #include "nat_rank_view.h"     /* VIEW COMPETITIONS' FIFA RANKING */
 #include "world_supercup.h"   /* ... and slot 4's Super Cup */
+#include "project_identity.h"   /* (the version egg, both targets) */
 #ifdef SWOS_SDL_BUILD
 #include <SDL.h>              /* OPTIONS -> WORLD: its messages */
-#include "project_identity.h"
+#include "world_fetch.h"
 #include "swos_io.h"            /* swos_data_path */
 #endif
 #include "frontend.h"
@@ -2255,6 +2259,18 @@ void OptionsMenuBeforeDraw(void)
     _menuEntries[30].isInvisible = 1;
     _menuEntries[31].isInvisible = 1;
     _menuEntries[32].isInvisible = 1;
+    /* GAMEPLAY's value (14) while MOON is played: the moon's, kept (ChangeGameplayStyle) -- grey and
+     * passed over, as a choice that is not there (Redhair, 2026-12-10); back after MOON is left
+     * (this is the onReturn too: the WORLD list switches it). */
+    {
+        extern int32_t Moon_Active(void);
+        static uint16_t ownColour = 0xFFFF;
+        MenuEntry *g = &_menuEntries[14];
+        if (ownColour == 0xFFFF)
+            ownColour = g->bgColor;
+        g->isDisabled = Moon_Active() ? 1 : 0;
+        g->bgColor = Moon_Active() ? (uint16_t)((ownColour & 0xFFF0) | PINK_TO_BROWN_7) : ownColour;
+    }
     /* CONTROLS (15/16) opens SWOS 2020's OPTIONS screens (ShowControlsMenu): its name says so. */
     _menuEntries[15].fg = (uintptr_t)"SETTINGS";
     _menuEntries[16].fg = (uintptr_t)"CONTROLS, VIDEO...";
@@ -2262,6 +2278,16 @@ void OptionsMenuBeforeDraw(void)
     /* (no worlds in this build: no WORLD row; CONTROLS and MODS step to each other) */
     _menuEntries[21].isInvisible = 1;
     _menuEntries[22].isInvisible = 1;
+#endif
+#if SWOS_WORLDS
+    {   /* WORLD (21/22): what its list chose (src/world_menu.c) -- a team database of 96/97's world
+         * or another world -- as text, no more the three worlds' string table */
+        extern const char *WorldMenu_FieldText(void);
+        static char world[48];
+        snprintf(world, sizeof world, "%s", WorldMenu_FieldText());
+        _menuEntries[22].content = ENTRY_STRING;
+        _menuEntries[22].fg = (uintptr_t)world;
+    }
 #endif
     {   /* MODS (23/24, src/mods_menu.c): how many are on */
         static char modsOn[16];
@@ -2376,12 +2402,11 @@ void ChangePitchStyle(MenuEntry *entry)
     CallDrawMenuItem(entry);
 }
 
-/* OPTIONS -> WORLD: 96/97, 2026-27, Europe 1984-85 -- [general] world in SWOS.ini (include/world.h).
- * A world goes over 96/97's tables when the menus start (World_InstallBaked), and nothing keeps
- * 96/97's to go back to, so the choice is played from the NEXT start: the row shows it, SWOS.ini
- * keeps it, and a message says so. Each press goes to the next world whose data is installed
- * (OpenSWOS Setup: its package, data_json/worlds/<tag>/WORLD.ini; 96/97 always); none but 96/97:
- * the message says where to get them. */
+/* OPTIONS -> WORLD: a list (src/world_menu.c, since 2026-12-10) -- the team databases 96/97's world
+ * is played with (ORIGINAL, SEASONS, DLC) and the other worlds installed (EUROPE 1984-85, WORLD
+ * 2026-27, include/world.h) -- played at once (src/world_switch.c, as CLASSIC CAREER switches) and
+ * saved as [general] world and season in SWOS.ini; the row shows it. Until then a press stepped to
+ * the next world, played from the next start, and the seasons were SEASON START's alone. */
 /* The main menu's WORLD button (entry 17; the SWOS 96/97 Mod 4.1's world selector): the world
  * chosen, as OPTIONS -> WORLD's row -- the same choice, played from the next start. */
 /* [general] original_main_menu (the Mod 4.1's "Original main menu", Marco's idea; src/main.c): 96/97's
@@ -2389,10 +2414,20 @@ void ChangePitchStyle(MenuEntry *entry)
 int32_t g_originalMainMenu;
 
 static const char *const kWorldLabels[WORLD_COUNT] = { "WORLD: 1996-97", "WORLD: 2026-27", "EUROPE 1984-85" };
-static const char *const kWorldNames[WORLD_COUNT] = { "96-97", "World 2026-27", "Europe 1984-85" };
 
 static void main_menu_world_label(MenuEntry *e)
 {
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+    /* (what OPTIONS -> WORLD's list chose: "ORIGINAL: 96/97", "SEASON: 2008/09", a world's name --
+     *  src/world_menu.c; the entry's own buffer is the original's, sized for its label) */
+    extern const char *WorldMenu_FieldText(void);
+    static char text[48];
+    if (!e)
+        return;
+    snprintf(text, sizeof text, "%s", WorldMenu_FieldText());
+    e->fg = (uintptr_t)text;
+    return;
+#endif
     extern uint16_t _worldOption;
     const char *t = kWorldLabels[_worldOption < WORLD_COUNT ? _worldOption : 0];
     uint8_t *d = (uint8_t *)e->fg;
@@ -2424,56 +2459,13 @@ __attribute__((used, externally_visible))
 void ChangeWorld(MenuEntry *entry)
 {
 #if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
-    extern uint16_t _worldOption;
-    extern PlatformInitOptions *g_arcadeOpts;
-    extern const char *g_arcadeIniPath;
-    int32_t want = WORLD_9697;
-    for (int32_t i = 1; i < WORLD_COUNT; i++) {     /* the next installed world, 96/97 after the last */
-        const int32_t w = (_worldOption + i) % WORLD_COUNT;
-        if (World_Installed(w)) {
-            want = w;
-            break;
-        }
-    }
-    if (want == WORLD_9697 && _worldOption == WORLD_9697) {   /* (none but 96/97) */
-        extern int32_t AssetsCheck_FindSetup(char *out, uint32_t cap);
-        extern int32_t AssetsCheck_LaunchSetup(void);
-        char setup[1024];
-        const char *buttons[2];
-        int32_t n = 0, iSetup = -1;
-        if (AssetsCheck_FindSetup(setup, (uint32_t)sizeof setup)) { iSetup = n; buttons[n++] = "LAUNCH SETUP"; }
-        buttons[n++] = "OK";
-        if (MenuDialog_Show("Worlds",
-#ifdef SWOS_WASM_BUILD
-                /* (the page's data is built in: nothing installs a world here -- GitHub issue 20) */
-                "The browser version plays SWOS 96/97 only.|World 2026-27 and Europe 1984-85 are "
-                "installed by " PROJECT_SETUP_NAME " for the downloaded game: Windows, Mac, Linux, "
-                "Android and iPhone.", buttons, n, 0) == iSetup &&
-#else
-                "No other world is installed.|Open " PROJECT_SETUP_NAME ": its Worlds row has the links to "
-                "download World 2026-27 and Europe 1984-85, then click Install. On a phone: do that "
-                "on your computer, then copy the assets folder over again.", buttons, n, 0) == iSetup &&
-#endif
-            iSetup >= 0)
-            AssetsCheck_LaunchSetup();
-        return;
-    }
-    _worldOption = (uint16_t)want;
+    /* The list (src/world_menu.c): the team databases of 96/97's world -- ORIGINAL, SEASONS, DLC --
+     * and the other worlds; SWOS.ini's world and season, played from the next start (leaving
+     * OPTIONS asks RESTART NOW / LATER). Coming back, the screen's init shows the choice. */
+    extern void WorldMenu_Show(void);
+    WorldMenu_Show();
     if (entry == &_menuEntries[17] && Menu_IsMainMenu())
         main_menu_world_label(entry);
-    if (g_arcadeOpts) {
-        snprintf(g_arcadeOpts->world, sizeof g_arcadeOpts->world, "%s", World_TagOf((WorldId)want));
-        if (g_arcadeIniPath)
-            Settings_Save(g_arcadeOpts, g_arcadeIniPath);
-    }
-    CallDrawMenuItem(entry);
-    if ((int32_t)World_Current() != want) {
-        /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting;
-         *  saves stay in the world they were made in) */
-        extern void Options_RestartNeeded(void);
-        Options_RestartNeeded();
-        fprintf(stderr, "[world] %s from the next start\n", kWorldNames[want]);
-    }
 #else
     (void)entry;
 #endif
@@ -2509,6 +2501,7 @@ void ChangeLanguage(MenuEntry *entry)
     extern PlatformInitOptions *g_arcadeOpts;
     extern const char *g_arcadeIniPath;
     const int32_t n = (int32_t)(sizeof kLanguageCodes / sizeof kLanguageCodes[0]);
+    const int32_t languageWas = _languageOption;
     _languageOption = (uint16_t)((_languageOption + 1) % n);
     if (g_arcadeOpts) {
         snprintf(g_arcadeOpts->language, sizeof g_arcadeOpts->language, "%s", kLanguageCodes[_languageOption]);
@@ -2516,9 +2509,10 @@ void ChangeLanguage(MenuEntry *entry)
             Settings_Save(g_arcadeOpts, g_arcadeIniPath);
     }
     CallDrawMenuItem(entry);
-    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting) */
-        extern void Options_RestartNeeded(void);
-        Options_RestartNeeded();
+    {   /* (the next start's: leaving OPTIONS asks RESTART NOW / LATER, as every such setting --
+         *  unless it comes round to the language that runs) */
+        extern void Options_RestartFor(const char *key, const char *running, const char *now);
+        Options_RestartFor("language", kLanguageCodes[languageWas % n], kLanguageCodes[_languageOption]);
     }
 #else
     (void)entry;
@@ -2727,15 +2721,14 @@ void GameplayStyle_GiveBack(void)
 void ChangeGameplayStyle(MenuEntry *entry)
 {
 #ifdef SWOS_SDL_BUILD
-    /* The switch, the view and SWOS.ini: GameplayStyle_Set. */
+    /* The switch, the view and SWOS.ini: GameplayStyle_Set. MOON played: the moon's, kept. */
+    extern int32_t Moon_Active(void);
+    if (Moon_Active())
+        return;
     int next = (_gGameplayStyle + 1) % GAMEPLAY_STYLES;
     while (!Gameplay_Offered(next))     /* (AMIGA 60 is not offered: dos_mode.h) */
         next = (next + 1) % GAMEPLAY_STYLES;
     GameplayStyle_Set(next, 1);
-    {   /* (VSYNC on and the style faster than the monitor: VSYNC off? settings_menus.c) */
-        extern void Options_StyleAgainstVsync(void);
-        Options_StyleAgainstVsync();
-    }
 #else
     extern void ApplyGameStyle(void);
 
@@ -2934,9 +2927,10 @@ void MultiplayerMenuSelected(void)
 {
 #ifdef SWOS_NETPLAY
 #ifdef SWOS_SDL_BUILD
-    /* Mods that say "online": false (a team database, SEASON START's season) are set aside for
-     * online play and come back after it: MULTIPLAYER is 96/97 as it comes, whatever is on
-     * offline (Playa, 2026-11-21; it used to refuse with "turn them off, then restart"). */
+    /* Mods that say "online": false (a team database, SEASON START's season) and mods that change
+     * the match (gameplay, data) are set aside for online play and come back after it: MULTIPLAYER
+     * is 96/97 as it comes, whatever is on offline (Playa, 2026-11-21; it used to refuse with "turn
+     * them off, then restart"; the match-changing mods since 2026-12-10, "YOUR MODS ARE DIFFERENT"). */
     const int32_t switched = WorldSwitch_OnlineBegin();
 #endif
     {   /* Mods that change the game play online against a player with the same ones: the
@@ -5570,6 +5564,15 @@ static const uint8_t *career_nationalities(int32_t *count)
     int32_t n = 0;
     while (n < (int32_t)NATIONALITIES_MAX - 1 && _nationalityOrdinalsArray[n] != 0xFF)
         n++;                                    /* (the nationalities before OTHER: 63 the original's) */
+    {   /* MOON's career (played, or chosen at SEASON START): its planets alone -- MOON, MERCURY,
+         * VENUS, 96/97's England, Italy, Scotland --, OTHER last (Redhair, 2026-12-11) */
+        extern int32_t CareerSeasons_MoonCareer(void);
+        static const uint8_t kMoon[] = { 8, 18, 31, 0xFF };
+        if (CareerSeasons_MoonCareer()) {
+            *count = (int32_t)sizeof kMoon;
+            return kMoon;
+        }
+    }
     if (World_Current() == WORLD_9697) {
         *count = n + 1;
         return _nationalityOrdinalsArray;
@@ -5639,6 +5642,8 @@ extern void SetPlayerCoachFieldColor(void);
  * Sets the nationality 3-char code in the career menu entry.
  * Entry 7 (offset $188/56) fg string pointer is the destination.
  * ================================================================ */
+void Career_NationalityRefresh(void);
+
 static void SetNationalityField(void)
 {
     MenuEntry *e = &_menuEntries[0x188 / 56];
@@ -5652,11 +5657,12 @@ static void SetNationalityField(void)
         return;
     }
 
-    /* Copy 3-char country code from table */
+    /* Copy 3-char country code from table (the season SEASON START chose: its codes already) */
     {
+        extern const uint8_t *CareerSeasons_Codes(void);
         uint16_t idx = (uint16_t)nat;
         uint16_t off = idx * 3;
-        uint8_t *src = _shortCountryNames + off;
+        const uint8_t *src = CareerSeasons_Codes() + off;
         dest[0] = src[0];
         dest[1] = src[1];
         dest[2] = src[2];
@@ -5847,10 +5853,6 @@ void ViewCompetitionsInit(void)
 __attribute__((used, externally_visible))
 void CareerMenuFinish(void)
 {
-    uint8_t nat;
-    uint8_t *table;
-    uint8_t idx;
-
     CheckSex();
     SetPlayerCoachFieldColor();
     {   /* CAREER YEARS (12/13, career_init.c CareerYearsToggle): SDL only -- hidden on the Amiga,
@@ -5871,19 +5873,20 @@ void CareerMenuFinish(void)
 #endif
     }
 
-    /* Find nationalityOrdinal for the current plNationality (one the world's list has not:
-     * OTHER, the last) */
-    int32_t count;
-    nat = _plNationality;
-    table = (uint8_t *)career_nationalities(&count);
-    idx = 0;
-    while (idx < count - 1 && *table != nat)
-    {
-        table++;
-        idx++;
-    }
-    _nationalityOrdinal = idx;
+    Career_NationalityRefresh();
+}
 
+/* NATIONALITY's place in the career's list for plNationality (one the list has not: OTHER, the
+ * last), its field -- at the career menu's start, and after SEASON START chose (its season's
+ * nationalities: career_seasons.c). */
+void Career_NationalityRefresh(void)
+{
+    int32_t count, idx = 0;
+    const uint8_t *table = career_nationalities(&count);
+    while (idx < count - 1 && table[idx] != _plNationality)
+        idx++;
+    _nationalityOrdinal = (uint8_t)idx;
+    _plNationality = table[idx];        /* (not offered -- MOON's career, a BOL before --: OTHER) */
     SetNationalityField();
 }
 
@@ -5912,7 +5915,10 @@ void CareerMenuInit(void)
  * ChangeNationality  (SWOS2.s line 55889)
  *
  * Menu callback for left/right on the nationality field.
- * Cycles through nationalities and redraws.
+ * Cycles through nationalities and redraws. A single fire press (0x20, the press's frame:
+ * input.c) steps forward too, as RIGHT does (Playa, 2026-12-09; its mask 0x3E1) -- in the SDL
+ * builds it shows the list of them all instead, to choose from (src/world_menu.c; Redhair,
+ * 2026-12-11).
  * ================================================================ */
 __attribute__((used, externally_visible))
 void ChangeNationality(MenuEntry *entry)
@@ -5922,8 +5928,16 @@ void ChangeNationality(MenuEntry *entry)
     int32_t count;
     const uint8_t *table = career_nationalities(&count);
 
-    /* Right or Down → increment */
-    if (ctrl == 0x81 || ctrl == 0x101)
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+    if (ctrl == 0x20 || ctrl == 0x21) {   /* fire (0x21: as a press, 0x20: its frame): the list */
+        extern int32_t WorldMenu_ChooseNationality(const uint8_t *table, int32_t count, int32_t pick);
+        ord = (int16_t)WorldMenu_ChooseNationality(table, count, (int32_t)_nationalityOrdinal);
+        if (ord < 0 || ord >= count)
+            ord = 0;
+    } else
+#endif
+    /* Right or Down, or fire alone pressed → increment */
+    if (ctrl == 0x81 || ctrl == 0x101 || ctrl == 0x21 || ctrl == 0x20)
     {
         ord = (int16_t)_nationalityOrdinal;
         ord++;
@@ -6369,11 +6383,21 @@ void ExitOptions(void)
         SetExitMenuFlag();
         return;
     }
-    if (_controlMask == 0x30) {
+    if (_controlMask == 0x30) {         /* (fire pressed with DOWN held) */
+        /* The original's easter egg: the fifteenth such press shows the version under EXIT -- its
+         * "SWOS VERSION 152", here the project's own (include/project_identity.h). The line is the
+         * entry after EXIT: the original's 14, 20 since GAMEPLAY, CONTROLS and PITCHES came in
+         * above it -- 14 stayed here until 2026-12-07 and un-hid GAMEPLAY's value, which was not
+         * hidden: the egg showed nothing. */
+        enum { kVersionEntry = 20 };
+        static char version[48];
+        if (!version[0])
+            snprintf(version, sizeof version, PROJECT_NAME_UPPER " %s", Build_ProductText());
         _showPrereleaseCounter++;
         if (_showPrereleaseCounter == 15) {
-            _menuEntries[14].isInvisible = 0;
-            CallDrawMenuItem(&_menuEntries[14]);
+            _menuEntries[kVersionEntry].fg = (uintptr_t)version;
+            _menuEntries[kVersionEntry].isInvisible = 0;
+            CallDrawMenuItem(&_menuEntries[kVersionEntry]);
         }
     }
 }

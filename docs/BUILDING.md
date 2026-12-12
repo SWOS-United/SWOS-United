@@ -276,8 +276,9 @@ circulate are the UPGRADE, which goes over an installed SWOS -- five of the file
 needs are not on them, and it says so rather than install half a game.
 
 The setup's window can do the same with none of it showing: `openswos-setup --headless` (the
-Windows installer's last page, the game's "no game data" box and its UPDATE NOW). Data up to
-date: nothing. A part made by an older setup: remade from the sources ASSETS.ini names. Else the
+Windows installer's last page, the game's "no game data" box and its UPDATE NOW). None of the
+data there yet, a first installation: the window opens, for the player's choices (GAME OPTIONS,
+each preset) and Install. Data up to date: nothing. A part made by an older setup: remade from the sources ASSETS.ini names. Else the
 sources are found where the window looks at its start -- SWOS 2020's install (its Uninstall
 entry, else `C:\Games\SWOS 2020`), GOG's game, the rest of Windows' Uninstall list, the CD,
 Downloads (`--search-first=gog` puts GOG before SWOS 2020, for the window's own start too) --

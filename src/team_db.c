@@ -34,6 +34,7 @@
 #include "endian_helpers.h"
 #include "swos_io.h"
 #include "rnc.h"
+#include "teams.h"          /* Name_*: names without spaces at either end */
 
 extern int     DataJson_LoadTeamFileForCountry(int countryNum, unsigned char *teamFileBuf, int maxTeams);
 extern int     DataJson_LoadTeamIdsForCountry(int countryNum, struct TeamDbIds *out, int maxTeams);
@@ -183,6 +184,7 @@ static struct Country *country_in(int32_t of9697, int32_t country)
     for (i = 0; i < c->count; i++) {
         TeamDbEntry *e = &c->entries[i];
         memcpy(&e->team, records + 2 + (size_t)i * kTeamRecord, sizeof e->team);
+        TeamFile_TrimNames(1, (uint8_t *)&e->team);     /* (include/teams.h: names) */
         e->ids = ids[i];
         e->world = db == 0 ? WORLD_9697 : played;
         /* What the file does not state is the 96/97 database's, by the formula. */

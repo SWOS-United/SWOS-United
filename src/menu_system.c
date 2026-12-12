@@ -1812,6 +1812,7 @@ void DrawMenu(void)
 {
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_Begin(int); Perf_Begin(2 /* PERF_MENU */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("menu: DrawMenu"); }
 #endif
 #ifdef SWOS_OGXBOX_BUILD
     { extern void Perf_Mark(const char *label); Perf_Mark("menu: DrawMenu"); }
@@ -1914,6 +1915,7 @@ void DrawMenu(void)
     SeasonLoop_Draw();          /* (the season loop's caption, over the screen just drawn: season_loop.c) */
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_End(int); Perf_End(2 /* PERF_MENU */); }
+    { extern void Perf_Mark(const char *label); Perf_Mark("menu: after DrawMenu"); }
 #endif
     WaitForVSync();
     BlitterCopyOverlayToScreen();
@@ -2230,6 +2232,7 @@ void MenuProc(void)
     { extern void KitArt_DumpTick(void); KitArt_DumpTick(); }            /* SWOS_DUMP_KITS (kit_art.c) */
     { extern void ModMatch_TestFriendlyTick(void); ModMatch_TestFriendlyTick(); }  /* SWOS_TEST_FRIENDLY */
     { extern void SettingsMenus_MenuFrame(void); SettingsMenus_MenuFrame(); }  /* F6 quick save (settings_menus.c) */
+    { extern void Update_MenuFrame(void); Update_MenuFrame(); }          /* a newer version, offered (united_update.c) */
 #endif
     {   /* a shirt number's box, while lit: the controls are its (shirt_edit.c: EDIT CUSTOM TEAMS,
          * a career's squad screen) */
@@ -2418,7 +2421,7 @@ no_event_or_done:
  * it first, menu_mouse.c): on the row beside a list's scroll arrow -- its last row going down, its
  * first going up -- the direction presses the arrow instead, while that still moves the list; once
  * it no longer does, the cursor goes on as ever (to EXIT, say). So a stick or the cursor keys scroll
- * a list, not only the arrows themselves. */
+ * a list, not only the arrows themselves. On an arrow, only fire presses it. */
 static uint32_t menu_shown_hash(void)
 {
     const Menu *menu = (const Menu *)_currentMenu;
@@ -2457,9 +2460,22 @@ int MenuSystem_ScrollAtEdge(int down)
     const Menu *menu = (const Menu *)_currentMenu;
     const MenuEntry *cur = menu->selectedEntry;
     MenuEntry *a = scroll_arrow(down);
-    if (!a || !cur || !(cur == a || ((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
-                                     (int)a->y < (int)cur->y + (int)cur->dwHeight)))
+    /* (not on the arrow itself: there a direction moves the cursor and fire scrolls -- from the
+     *  management record's arrow, down went through every season before it reached EXIT: Playa,
+     *  2026-12-09) */
+    if (!a || !cur || cur == a || !((int)cur->x < (int)a->x && (int)cur->y < (int)a->y + (int)a->dwHeight &&
+                                     (int)a->y < (int)cur->y + (int)cur->dwHeight))
         return 0;
+    /* (an arrow is taller than a list's row: beside its last two, or its first two. The cursor goes to
+     *  the edge's own row before the list moves -- the career's NATIONALITY and the DLC's seasons never
+     *  had the cursor on their last row: Playa, 2026-12-11) */
+    for (uint16_t i = 0; i < menu->numEntries; i++) {
+        const MenuEntry *e = CalcMenuEntryAddress(i);
+        if (e != cur && e != a && !e->isInvisible && !e->isDisabled && e->onSelect && e->x == cur->x &&
+            (down ? (int)e->y > (int)cur->y : (int)e->y < (int)cur->y) &&
+            (int)e->y < (int)a->y + (int)a->dwHeight && (int)a->y < (int)e->y + (int)e->dwHeight)
+            return 0;
+    }
     const uint32_t before = menu_shown_hash();
     const uint16_t mask = _controlMask;
     _controlMask = (1u << 5) | 1u;          /* (a fire on it, as a press) */

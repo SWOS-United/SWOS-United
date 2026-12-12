@@ -65,7 +65,7 @@ void United_DrawPageArrow(int32_t down, int32_t ox, int32_t oy)
 int32_t United_ButtonIcons(void)
 {
     extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-    const char *v = ModApi_Setting("menus2020", "icons", "on");
+    const char *v = ModApi_Setting("menus2020", "icons", "off");
     return !(v && (v[0] == 'o' || v[0] == 'O') && (v[1] == 'f' || v[1] == 'F'));
 }
 

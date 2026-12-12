@@ -25,4 +25,14 @@ int32_t MenuDialog_Show(const char *title, const char *text, const char *const *
  * characters the menu font has no glyph for are shown as spaces. Returns on EXIT or ESC. */
 void MenuDialog_ShowText(const char *title, const char *text);
 
+/* Work that takes a while (a download), shown with what is going on, its percent and one button, CANCEL. `step` is called
+ * every frame: it does a little of the work, or looks how far a thread has come, says how far
+ * that is (*percent 0..100) and what is going on (line[cap], shown above the number), and returns 0
+ * to go on, 1 when it is done, -1 when it failed. Done, the dialog stays -- 100%, the last
+ * line, OK in place of CANCEL -- until the player closes it: quick work is seen to have happened.
+ * Returns 1 done, -1 failed, 0 cancelled (CANCEL or ESC: the caller stops the work). `text`: as
+ * MenuDialog_Show's, above them. */
+int32_t MenuDialog_Progress(const char *title, const char *text,
+                            int32_t (*step)(void *user, int32_t *percent, char *line, uint32_t cap), void *user);
+
 #endif /* MENU_DIALOG_H */

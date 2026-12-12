@@ -44,6 +44,12 @@ typedef enum {
     PLATFORM_RENDERER_SOFTWARE = 0,
     PLATFORM_RENDERER_ACCEL    = 1,
     PLATFORM_RENDERER_SDL      = 2,
+    /* The default: whatever runs best here -- the GPU presenter; SDL's accelerated renderer where
+     * it cannot start; SDL's software renderer where the machine has no graphics card's driver
+     * (its Direct3D draws on the CPU, several times slower) or no accelerated renderer at all.
+     * The three above are a choice, taken as far as the machine can: _ACCEL takes the GPU
+     * presenter on such a Direct3D too. */
+    PLATFORM_RENDERER_AUTO     = 3,
 } PlatformRendererMode;
 
 /* Fullscreen mode selector.
@@ -67,11 +73,16 @@ typedef enum {
 
 enum { VIEW_STYLE_AUTO = 0, VIEW_STYLE_AMIGA = 1, VIEW_STYLE_DOS = 2 };
 
+#include "mods.h"   /* (MODS_LIST_MAX) */
+
 typedef struct {
     int                    win_scale;        /* 0 auto (the most whole times the monitor takes), 1..8 */
     PlatformFullscreenMode fullscreen;       /* none / desktop / exclusive */
     PlatformRendererMode   renderer;         /* software / accelerated */
     int                    vsync;            /* 0 = off (default), 1 = on (accel only) */
+    int                    smooth_motion;    /* [video] smooth_motion: 1 = between the game's frames the camera
+                                              * and the figures where they are at each refresh of the screen
+                                              * (the GPU presenter, with subpixel_scroll); 0 (default) off */
     int                    subpixel_scroll;  /* 1 = shift the presented frame by the camera's sub-pixel
                                               * remainder so scrolling is continuous instead of stepping
                                               * 1,2,1,2 px (default 1). Quantised to whole output pixels,
@@ -216,8 +227,8 @@ typedef struct {
     char                   world[8];         /* [general] world: the football world (include/world.h), "" = 9697 */
     char                   season[32];       /* [general] season: SEASON START's (a folder in seasons/), "" = 96/97's own */
     int                    original_main_menu; /* [general] original_main_menu: 96/97's main menu, 96/97 the world */
-    char                   mods[256];        /* [mods] enabled: the mods to play with (include/mods.h), "" = none */
-    char                   mods_disabled[256];   /* [mods] disabled: canonical mods turned off, "" = none */
+    char                   mods[MODS_LIST_MAX];          /* [mods] enabled: the mods to play with (include/mods.h), "" = none */
+    char                   mods_disabled[MODS_LIST_MAX]; /* [mods] disabled: canonical mods turned off, "" = none */
     uint32_t               tweaks;           /* [tweaks]: TWEAK_* bits switched on (include/tweaks.h), 0 = none */
     /* [options]: the game's OPTIONS screen (game length, pitch type, auto replays, all player teams
      * equal, auto save highlights, menu music), kept between runs -- the original kept them only in
@@ -246,7 +257,6 @@ typedef struct {
     /* ---- launcher options (agent A): the SWOS United Launcher's, in SWOS.ini and on the settings
      * pages (src/settings_menus.c, docs/SETTINGS.md "The launcher's options") ---- */
     int                    skip_intro;           /* [general] skip_intro: no intro at start (--no-intro) */
-    int                    skip_image_reels;     /* [general] skip_image_reels: the intro's title only (--no-image-reels) */
     int                    no_load_pause;        /* [general] no_load_pause: no 3 s on the stadium screen (--no-load-pause) */
     int                    auto_centering;       /* [video] auto_centering: the window kept centred (--auto-centering) */
     int                    show_fps;             /* [video] show_fps: the frames a second, top right (--show-fps) */
@@ -257,6 +267,7 @@ typedef struct {
                                                   * the backdrop (SWOS 2020's --alpha-blending-menu); 100 opaque */
     int                    improved_pitch_palette; /* [video] improved_pitch_palette: SWOS 2020's wet/soft stripes */
     int                    pixel_filter;         /* [video] pixel_filter: PIXEL_FILTER_* (include/pixel_filter.h) */
+    int                    crt_shader;           /* [video] crt_shader: CRT_SHADER_* (include/pixel_filter.h) */
 } PlatformInitOptions;
 
 int  Platform_Init(const PlatformInitOptions *opts);
@@ -303,6 +314,15 @@ void Platform_SetStretchShape(int w, int h);  /* PICTURE SHAPE (0 x 0: AUTO): ST
 int  Platform_WindowScaleAuto(void);
 /* VIDEO OPTIONS' SMOOTH SCROLLING and SCALING, taken at once (read at every frame). */
 void Platform_SetSubpixelScroll(int on);
+/* The renderer that draws now, whatever [video] renderer asks for (a machine without a graphics
+ * card's driver gets SDL's software one): PLATFORM_RENDERER_SOFTWARE, _ACCEL (the GPU presenter)
+ * or _SDL (SDL's accelerated one). VIDEO OPTIONS greys the rows that do nothing with it. */
+int Platform_RendererInUse(void);
+/* VIDEO OPTIONS' SMOOTH MOTION ([video] smooth_motion), at once. */
+void Platform_SetSmoothMotion(int on);
+/* What SMOOTH MOTION lacks with this presenter: 0 nothing, 1 vsync is asked for but the driver
+ * gave none (OpenGL and Metal read the screen's clock from their presents: only with vsync). */
+int  Platform_SmoothMotionNoVsync(void);
 void Platform_SetScalingSmooth(int on);
 /* The most whole times the picture fits the window's monitor, framed (1 at least). */
 int  Platform_WindowScaleMax(void);

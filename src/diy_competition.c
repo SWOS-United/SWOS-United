@@ -7583,7 +7583,7 @@ show_match_entries:
                 _menuEntries[7].isInvisible = 1;
                 /* Copy x coordinate from entry 6 to entry 8 */
                 _menuEntries[8].x = _menuEntries[6].x;
-                _menuEntries[8].dwHeight = 0xCA;
+                _menuEntries[8].dwWidth = 0xCA;
             }
             SetCurrentEntry((uint16_t)a1s->slotStateC);  /* 0x42 */
         } else {
@@ -7644,6 +7644,9 @@ extern uint16_t _highlightedLeagueTeamId;
 /* Rebuilds title string, adjusts entry heights for >22 teams, computes fixture row count */
 /* The table screen's shape: the league's groups and clubs a group, or a split league's pages
  * (more than 22 clubs: its zones, league_split.c). */
+static uint8_t s_splitHead;    /* a split league's group headings: 0 none, 1 a line each, 2 and an empty line */
+static uint16_t s_head16Bg;    /* entry 16's colour as the menu has it: a group heading's */
+
 static uint16_t table_groups(void)
 {
     uint16_t g, n;
@@ -7656,6 +7659,35 @@ static uint16_t table_per_group(void)
     return LeagueSplit_Pages(&g, &n) ? n : (uint16_t)_diyCompetitionStart.base.totalMatchesInRound;
 }
 
+/* The table's scroll arrows (entries 40 and 41), each only while there is more its way: the up one
+ * on the first page did nothing, and covered the human club's marker on the first row (Playa,
+ * 2026-12-11). Where a table marks that club (league_zones.c's arrow, in the same strip left of
+ * the places), the arrows end above the first row and start under the last one. */
+static void tableScrollArrows(void)
+{
+    extern uint16_t _currentDiyLine;
+    extern uint8_t _currentMenu[];
+    const uint16_t groups = table_groups();
+    MenuEntry *up = &_menuEntries[40], *down = &_menuEntries[41];
+    if (groups <= _numDiyResults || !_numDiyResults)    /* (all on one page: hidden already) */
+        return;
+    up->isInvisible = _currentDiyLine == 0;
+    down->isInvisible = _currentDiyLine + _numDiyResults >= groups;
+    if (LeagueZones_MarkOwn()) {
+        const int16_t rows = (int16_t)(_menuEntries[24].dwHeight + 1);
+        const int16_t first = (int16_t)(_menuEntries[16].y + rows);
+        const int16_t last = (int16_t)(_menuEntries[16 + _numDiyResults - 1].y + rows +
+                                       table_per_group() * _diyLeagueTournament_fixtureRowYStep);
+        if (up->y + (int16_t)up->dwHeight > first - 1)
+            up->y = (int16_t)(first - 1 - up->dwHeight);
+        if (down->y < last)
+            down->y = last;
+    }
+    const MenuEntry *sel = ((const Menu *)_currentMenu)->selectedEntry;
+    if ((sel == up || sel == down) && sel->isInvisible)     /* (the last press of it: on the other) */
+        SetCurrentEntry(sel == up ? 41 : 40);
+}
+
 __attribute__((used, externally_visible))
 void DIYLeagueTournamentOnRestore(void)
 {
@@ -7665,6 +7697,8 @@ void DIYLeagueTournamentOnRestore(void)
     /* If halfTeams == 1, adjust bg color of entry 16 */
     if (table_groups() == 1) {
         MenuEntry *a0 = &_menuEntries[16];
+        if (a0->bgColor & 0x000F)
+            s_head16Bg = a0->bgColor;   /* (a group heading's colour: a split league's, below) */
         a0->bgColor = (a0->bgColor & 0xFFF0) | 0; /* PINK_TO_BROWN_0 = 0 */
     }
 
@@ -7779,6 +7813,28 @@ void DIYLeagueTournamentOnRestore(void)
         d3 *= _diyLeagueTournament_fixtureRowYStep;
         d3 += _menuEntries[16].dwHeight + 1;
 
+        /* A split league's groups, each under its heading (league_split.c: the first group's on
+         * the column headings' line, each later one's on a line of its own, after an empty line
+         * when there is room -- else without it, else no headings: Playa, 2026-12-07). */
+        s_splitHead = 0;
+        {
+            const int32_t g = table_groups() == 1 && !LeaguePhase_Showing() ? LeagueSplit_TableGroups() : 0;
+            const uint16_t step = _diyLeagueTournament_fixtureRowYStep;
+            /* (a later heading's line as the first's: the column headings' height and a line,
+             *  then the rows -- one row's step put its rows straight under it: Playa, 2026-12-07) */
+            const uint16_t headStep = (uint16_t)(_menuEntries[24].dwHeight + 1);
+            /* (room for the zones' legend above the table first, 9 lines: three groups and their
+             *  empty lines squeezed it to half its height -- then without it) */
+            for (int32_t room = 9; g >= 2 && d1 > 0 && !s_splitHead && room >= 0; room -= 9) {
+                if (d3 + (g - 1) * (step + headStep) + room <= d1)
+                    s_splitHead = 2;
+                else if (d3 + (g - 1) * headStep + room <= d1)
+                    s_splitHead = 1;
+            }
+            if (s_splitHead)
+                d3 += (uint16_t)((g - 1) * (headStep + (s_splitHead == 2 ? step : 0)));
+        }
+
         uint16_t d0 = (uint16_t)((uint32_t)(uint16_t)d1 / d3);
         if (d0 > table_groups())
             d0 = table_groups();
@@ -7788,6 +7844,8 @@ void DIYLeagueTournamentOnRestore(void)
         int16_t d5 = d1 - d4;
         int32_t d5ext = (int16_t)d5;
         d5 = (uint16_t)((uint32_t)d5ext / (uint16_t)(_numDiyResults + 1));
+        if (s_splitHead && (int16_t)d5 < 9 && d5ext >= 9)
+            d5 = 9;                     /* (a split's headed groups: the legend's lines above them) */
 
         MenuEntry *a0 = &_menuEntries[16];
         int16_t i;
@@ -7841,6 +7899,7 @@ void DIYLeagueTournamentOnRestore(void)
     DIYLeagueTournament_UpdateMenuEntryVisibilityAndFocus();
     /* nullsub_15 — does nothing */
     DIYLeagueTournament_EnsureCurrentFixtureVisible();
+    tableScrollArrows();
 
     if (isNatFriendly()) {             /* (a national friendly: the fixture alone -- isNatFriendly) */
         if ((int16_t)_diyFixtureViewMode > 0) {     /* (opened on a fixture of two others: played) */
@@ -7975,7 +8034,41 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
         }
     }
 
+    /* A split league's groups (league_split.c), each under its heading -- the first on the column
+     * headings' line, entry 16's own, as a cup's group -- its places counted from 1 (the rows'
+     * zones still by the league's place: Playa, 2026-12-07). */
+    const int32_t heads = s_splitHead && !lpTable && table_groups() == 1 ? LeagueSplit_TableGroups() : 0;
+    int32_t headGroup = -1;
+    uint16_t headFirst = 1;
+
     do {
+        if (heads) {
+            const int32_t g = LeagueSplit_TableGroupOf(teamIdx >> 1);
+            if (g != headGroup && g >= 0) {
+                if (headGroup < 0) {
+                    entry->fg = (uintptr_t)LeagueSplit_TableGroupName(g);
+                    if (s_head16Bg)
+                        entry->bgColor = s_head16Bg;
+                } else {
+                    MenuEntry head = *entry;        /* (a copy: entry 16 draws through this very function) */
+                    head.beforeDraw = NULL;
+                    head.afterDrawCb = NULL;
+                    head.onSelect = NULL;
+                    if (s_splitHead == 2)
+                        d2 += _diyLeagueTournament_fixtureRowYStep;
+                    head.y = d2;
+                    head.dwHeight = _menuEntries[16].dwHeight;
+                    head.fg = (uintptr_t)LeagueSplit_TableGroupName(g);
+                    if (s_head16Bg)
+                        head.bgColor = s_head16Bg;
+                    DrawMultipleItems(1, &head);
+                    d2 += _menuEntries[24].dwHeight + 1;    /* (as the first heading's rows: d2 above) */
+                }
+                headGroup = g;
+                headFirst = d5;
+            }
+        }
+
         /* Standings row for the team at rank (teamIdx>>1). teamEntryOffsets
          * holds 18 * team_index per the sorted-by-standings layout, so
          * the row index is fixtureOff / 18. Use diy_standings_row() so
@@ -7986,7 +8079,8 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
 
         /* Entry for team number */
         a5->y = d2;
-        a5->fgWord = lpTable ? (uint16_t)(d5 + d7 * numTeamsPerGroup) : d5; /* ENTRYTYPE2UNION_NUMBER */
+        a5->fgWord = lpTable ? (uint16_t)(d5 + d7 * numTeamsPerGroup) :
+                     heads ? (uint16_t)(d5 - headFirst + 1) : d5; /* ENTRYTYPE2UNION_NUMBER */
         a5++;
 
         /* Entry for team name */
@@ -8100,7 +8194,8 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
         if (lpTable) {                  /* (its zones; a computer club's name in the zone's colour) */
             const uint16_t zone = LeaguePhase_RowColour(d5 + d7 * numTeamsPerGroup);
             d3 = zone ? zone : 7;
-            if (teamPtr->team.teamControls == 1)
+            if (teamControls == 1)      /* (the marked human club's too: it stayed red, as if out --
+                                         *  Playa, 2026-12-11) */
                 a5->bgColor = zone ? zone : 10;
         } else if (zones) {             /* (a career's table: a zone's row and computer club's name; the
                                          *  human club's name keeps its own colour, as the Mod's) */
@@ -9242,6 +9337,8 @@ uint16_t DIYLeagueTournament_EnsureCurrentFixtureVisible(void)
         changed = 1;
     }
 
+    if (changed)
+        tableScrollArrows();
     return changed;
 }
 
@@ -9264,7 +9361,7 @@ void DIYLeagueTournamentScrollUp(void)
 {
     if (_currentDiyLine == 0) return;
     _currentDiyLine--;
-    /* nullsub_15 omitted (no-op) */
+    tableScrollArrows();
     DrawMenu();
 }
 
@@ -9279,7 +9376,7 @@ void DIYLeagueTournamentScrollDown(void)
     if (bottom >= table_groups())
         return;
     _currentDiyLine++;
-    /* nullsub_15 omitted (no-op) */
+    tableScrollArrows();
     DrawMenu();
 }
 

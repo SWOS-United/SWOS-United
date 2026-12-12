@@ -16,8 +16,11 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "da
 
 
 FIXES = {('conmebol', 'rec'): {'month': 2, 'level': 'et_pens'},   # 4.0.6: the real editions (Recopa 2026: February,
-         ('caf', 'sc'): {'month': 10}}  # extra time then pens; CAF Super Cup 2025: October) - the data's month 8 / 9
+         ('caf', 'sc'): {'month': 10},  # extra time then pens; CAF Super Cup 2025: October) - the data's month 8 / 9
                                         # and 'pens' kept for older branches (the Mod's conti.py)
+         # (ours: the CONCACAF Champions Cup's round one seeded, best half v the rest drawn, clubs of one country
+         #  kept apart -- the data's draw in order paired two Canadian clubs: Playa, 2026-12-09)
+         ('concacaf', 'ccc'): {'draw': {'kind': 'pots2', 'same_assoc': 'no'}}}
 
 
 def _read(conf, kind):
@@ -538,6 +541,12 @@ def load(confs, files=None, words=None, s1=None):
         grp = next(j for j, r in enumerate(cups[acl2][1]['rounds']) if r['kind'] in ('groups', 'league_stage'))
         holders.append((acgl, acl2, grp | 0x10, 0))
         holders.append((0x80 | acgl, acl2, 0 | 0x10, 0))
+        # The ACL Two's winner to the next ACL Elite's preliminary stage, as the AFC (its winner on to the league
+        # stage, its loser to the ACL Two's group stage, as the round's own targets say; Playa, 2026-12-08: a
+        # Chinese Taipei club that won the ACL Two went back to the Challenge League): HOLD_UP as above.
+        acle = _cup_named('AFC CHAMPIONS LEAGUE ELITE')
+        lst = next(j for j, r in enumerate(cups[acle][1]['rounds']) if r['kind'] in ('groups', 'league_stage'))
+        holders.append((acl2, acle, (0 if lst > 0 else lst) | 0x10, 0))
     spec = bytes((len(cups), len(assocs)) + force) + body
     spec += struct.pack('<H', len(access)) + b''.join(bytes(x) for x in access)
     spec += bytes((len(holders),)) + b''.join(bytes(x) for x in holders)     # (src, dst, round | flags, slot)

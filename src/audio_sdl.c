@@ -24,6 +24,7 @@
 #include "sfx_debug.h"
 #include "dos_music.h"
 #include "music_stream.h"
+#include "mod_player.h"
 
 #include <SDL.h>
 #include <stdio.h>
@@ -153,6 +154,20 @@ static int16_t           s_out_buf[48000 * 2 / 50 + 128];
 static SDL_Thread  *s_pump_thread;
 static volatile int s_pump_run;
 static int audio_pump_thread(void *unused);
+
+/* The mixer's lock, counted: Platform_LoadingYield (platform_sdl.c) must not mix in the middle of
+ * the audio code -- a song or a stream being set up opens its file under this lock, and on the web
+ * that open is where the yield comes from (one thread: the lock itself is no lock there). */
+static int s_lockDepth;
+static void audio_lock(void)   { SDL_LockMutex(s_mtx); s_lockDepth++; }
+static void audio_unlock(void) { s_lockDepth--; SDL_UnlockMutex(s_mtx); }
+int AudioSDL_Busy(void) { return s_lockDepth > 0; }
+
+/* How far ahead the queue is filled: QUEUE_TARGET_MS, or more while the web's start-up loads
+ * (Platform_LoadingYield: a stretch of loading can outlast 120 ms; the title music's delay does
+ * not matter there). */
+static int s_queueMs = QUEUE_TARGET_MS;
+void AudioSDL_SetQueueMs(int ms) { s_queueMs = ms > QUEUE_TARGET_MS ? ms : QUEUE_TARGET_MS; }
 
 /* AUDIO OPTIONS' OUTPUT at once: the mixer reads it at every tick. */
 void AudioSDL_SetMono(int mono)
@@ -284,9 +299,9 @@ void AudioSDL_Tick(void)
     const Uint32 out_bytes = (Uint32)samples_per_tick * 2;   /* S16 device bytes to queue */
 
     /* Queue sizes are device (S16) bytes = 4 per stereo frame. */
-    Uint32 target_bytes = (Uint32)freq * 4 * QUEUE_TARGET_MS / 1000;
+    Uint32 target_bytes = (Uint32)freq * 4 * (Uint32)s_queueMs / 1000;
 
-    SDL_LockMutex(s_mtx);
+    audio_lock();
 
     /* Re-check the queue inside the lock — if the other thread just
      * topped it up, we're done. This is what prevents two threads from
@@ -294,7 +309,7 @@ void AudioSDL_Tick(void)
      * double-step the song state). */
     Uint32 queued_bytes = SDL_GetQueuedAudioSize(s_audio_dev);
     if (queued_bytes >= target_bytes) {
-        SDL_UnlockMutex(s_mtx);
+        audio_unlock();
         return;
     }
 
@@ -318,7 +333,7 @@ void AudioSDL_Tick(void)
         }
         SDL_QueueAudio(s_audio_dev, s_out_buf, out_bytes);
         s_pushedBytes += (uint32_t)out_bytes;
-        SDL_UnlockMutex(s_mtx);
+        audio_unlock();
         return;
     }
 
@@ -465,6 +480,9 @@ void AudioSDL_Tick(void)
     /* A streamed track (the PC CD's title song), under the master volume too. */
     if (MusicStream_Playing())
         MusicStream_Render(s_out_buf, samples_per_tick / 2, freq, 256 * s_master_volume / 64 * s_vol_music / 256);
+    /* A module (MOON's menu music, src/mod_player.c), the same way. */
+    if (ModPlayer_Playing())
+        ModPlayer_Render(s_out_buf, samples_per_tick / 2, freq, 256 * s_master_volume / 64 * s_vol_music / 256);
 
     /* Mix the one-shot WAV overlay (coin-insert jingle etc.) on top at full level,
      * independent of the music's master volume. */
@@ -500,7 +518,7 @@ void AudioSDL_Tick(void)
     }
 #endif
 
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* Dedicated pump loop (see s_pump_thread). Polls faster than the queue drains so
@@ -545,13 +563,13 @@ static void apply_player_gains_locked(void)
 void AudioSDL_SetKindVolumes(int music, int chants, int commentary, int effects)
 {
 #define PCT(v) ((v) < 0 ? 0 : (v) > 100 ? 256 : (v) * 256 / 100)
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_vol_music = PCT(music);
     s_vol_chants = PCT(chants);
     s_vol_comment = PCT(commentary);
     s_vol_fx = PCT(effects);
     apply_player_gains_locked();
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 #undef PCT
 }
 
@@ -563,17 +581,18 @@ int AudioSDL_StartSong(const uint8_t *song_data, int song_size,
     (void)song_data; (void)song_size; (void)ins_data; (void)ins_size; (void)subsong;
     return 0;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     fade_finish_locked();
     DosMusic_Stop();
     MusicStream_Stop();
+    ModPlayer_Stop();
 
     int ok = RJP1_Load(&s_player, song_data, song_size, ins_data, ins_size);
     if (!ok) {
         fprintf(stderr, "[audio] RJP1_Load failed (song_size=%d ins_size=%d)\n",
                 song_size, ins_size);
         s_player_active = 0;
-        SDL_UnlockMutex(s_mtx);
+        audio_unlock();
         return -1;
     }
 
@@ -597,7 +616,7 @@ int AudioSDL_StartSong(const uint8_t *song_data, int song_size,
     if (s_audio_dev)
         SDL_ClearQueuedAudio(s_audio_dev);
 
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
     return 0;
 }
 
@@ -605,6 +624,7 @@ static void stop_song_locked(void)
 {
     DosMusic_Stop();
     MusicStream_Stop();
+    ModPlayer_Stop();
     if (s_player_active)
         RJP1_StopAll(&s_player);
     s_player_active = 0;
@@ -616,10 +636,10 @@ void AudioSDL_StopSong(void)
 #if SWOS_AUDIO_DISABLED
     return;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_fade_left = 0;
     stop_song_locked();
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* Fade the song out over `ticks` mixer ticks (50 a second), then stop it: StopMusic's
@@ -630,10 +650,10 @@ void AudioSDL_FadeOutSong(int ticks)
     (void)ticks;
     return;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_fade_from = s_master_volume;
     s_fade_ticks = s_fade_left = ticks > 0 ? ticks : 1;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* Anything else that plays or sets the volume ends a fade at once: the song it was
@@ -658,7 +678,7 @@ int AudioSDL_StreamStart(const char *name, int loop)
     int ok;
     if (!s_audio_dev || !s_mtx)
         return -1;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     fade_finish_locked();
     DosMusic_Stop();
     ok = MusicStream_Start(name, loop);
@@ -669,7 +689,34 @@ int AudioSDL_StreamStart(const char *name, int loop)
         s_loop_song = 0;
         SDL_ClearQueuedAudio(s_audio_dev);
     }
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
+    return ok ? 0 : -1;
+}
+
+/* Start a ProTracker module (a data file, repeating) in place of an Amiga song: MOON's menu music
+ * (src/moon_world.c). 0 when it plays, -1 when it cannot (the caller plays what it would). */
+int AudioSDL_ModStart(const char *rel)
+{
+#if SWOS_AUDIO_DISABLED
+    (void)rel;
+    return -1;
+#endif
+    int ok;
+    if (!s_audio_dev || !s_mtx)
+        return -1;
+    audio_lock();
+    fade_finish_locked();
+    DosMusic_Stop();
+    MusicStream_Stop();
+    ok = ModPlayer_Start(rel);
+    if (ok) {
+        if (s_player_active)
+            RJP1_StopAll(&s_player);
+        s_player_active = 0;
+        s_loop_song = 0;
+        SDL_ClearQueuedAudio(s_audio_dev);
+    }
+    audio_unlock();
     return ok ? 0 : -1;
 }
 
@@ -690,16 +737,17 @@ int AudioSDL_PcSongStart(const char *stem, int loop)
 #endif
     if (!s_audio_dev || !s_mtx || !DosMusic_Load() || !DosMusic_LoadSong(stem))
         return -1;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     fade_finish_locked();
     if (s_player_active)
         RJP1_StopAll(&s_player);
     s_player_active = 0;
     s_loop_song = 0;
     MusicStream_Stop();
+    ModPlayer_Stop();
     DosMusic_StartSong(stem, loop);
     SDL_ClearQueuedAudio(s_audio_dev);
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
     return DosMusic_Playing() ? 0 : -1;
 }
 
@@ -712,9 +760,9 @@ void AudioSDL_SetSfxSecondPlayer(int on)
 #if SWOS_AUDIO_DISABLED
     (void)on; return;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_sfx_use_second = on ? 1 : 0;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* Stop + deactivate the dedicated SFX player (no effect on the music player). */
@@ -723,11 +771,11 @@ void AudioSDL_StopSfx(void)
 #if SWOS_AUDIO_DISABLED
     return;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (s_sfx_active)
         RJP1_StopAll(&s_sfx_player);
     s_sfx_active = 0;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* Every sound effect playing now stops, and the player stays ready for the next one --
@@ -739,10 +787,10 @@ void AudioSDL_SilenceSfx(void)
 #if SWOS_AUDIO_DISABLED
     return;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (sfx_act())
         RJP1_StopAll(sfx_tgt());
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* Enable/disable auto-restart of the current song when it finishes. Used for the
@@ -753,9 +801,9 @@ void AudioSDL_SetSongLoop(int loop)
     (void)loop;
     return;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_loop_song = loop ? 1 : 0;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* The one-shot samples, converted once and kept: a file read and converted on every play
@@ -810,7 +858,7 @@ static int overlay_cached(const char *path)
 
     k = s_ovlNext;
     s_ovlNext = (s_ovlNext + 1) % kOverlayCache;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (s_ovlCache[k].pcm) {
         if (s_ovl_pcm == s_ovlCache[k].pcm) {   /* (the one let go is playing: it stops) */
             s_ovl_pcm = NULL;
@@ -821,7 +869,7 @@ static int overlay_cached(const char *path)
     s_ovlCache[k].pcm = (int16_t *)cvt.buf;
     s_ovlCache[k].len = conv_bytes / (int)sizeof(int16_t);
     snprintf(s_ovlCache[k].path, sizeof s_ovlCache[k].path, "%s", path);
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
     return k;
 }
 
@@ -839,11 +887,11 @@ int AudioSDL_LoadOverlaySample(const char *path)
     const int k = overlay_cached(path);
     if (k < 0)
         return -1;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_ovl_pcm = s_ovlCache[k].pcm;
     s_ovl_len = s_ovlCache[k].len;
     s_ovl_pos = -1;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
     return 0;
 }
 
@@ -853,9 +901,9 @@ void AudioSDL_PlayOverlaySample(void)
 #if SWOS_AUDIO_DISABLED
     return;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (s_ovl_pcm) s_ovl_pos = 0;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* ---- PCM voices (the PC game's sounds, src/dos_sound.c) ---- */
@@ -890,7 +938,7 @@ static void pcm_play(int voice, const uint8_t *data, int is16, uint32_t len, int
 #endif
     if (voice < 0 || voice >= PCM_VOICES || !s_audio_dev || !s_mtx)
         return;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_pcm[voice].data = NULL;
     if (data && len) {
         const int freq = s_audio_spec.freq ? s_audio_spec.freq : AUDIO_SAMPLE_RATE;
@@ -902,7 +950,7 @@ static void pcm_play(int voice, const uint8_t *data, int is16, uint32_t len, int
         s_pcm[voice].is16 = is16;
         s_pcm[voice].data = data;
     }
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 void AudioSDL_PcmVolume(int voice, int volume)
@@ -917,11 +965,11 @@ void AudioSDL_PcmStop(int voice)
     int i;
     if (!s_mtx)
         return;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     for (i = 0; i < PCM_VOICES; i++)
         if (voice < 0 || voice == i)
             s_pcm[i].data = NULL;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 int AudioSDL_PcmPlaying(int voice)
@@ -936,18 +984,18 @@ void AudioSDL_CutsceneSolo(int on)
 {
     if (!s_mtx)
         return;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_cut_solo = on != 0;
     if (!on)
         s_cut.data = NULL;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 void AudioSDL_CutscenePlay(const uint8_t *data, uint32_t len, int rate)
 {
     if (!s_mtx)
         return;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     s_cut.data = NULL;
     if (data && len && rate > 0) {
         const int freq = s_audio_spec.freq ? s_audio_spec.freq : AUDIO_SAMPLE_RATE;
@@ -956,7 +1004,7 @@ void AudioSDL_CutscenePlay(const uint8_t *data, uint32_t len, int rate)
         s_cut.step = (uint32_t)(((uint64_t)rate << 16) / (uint32_t)freq);
         s_cut.data = data;
     }
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 int AudioSDL_CutscenePlaying(void) { return s_cut.data != NULL; }
@@ -991,11 +1039,13 @@ int AudioSDL_LoadSfxBank(const uint8_t *song_data, int song_size,
     (void)song_data; (void)song_size; (void)ins_data; (void)ins_size;
     return 0;
 #endif
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     fade_finish_locked();
 
-    if (!s_sfx_use_second)
+    if (!s_sfx_use_second) {
         MusicStream_Stop();
+        ModPlayer_Stop();
+    }
     if (!s_sfx_use_second)
         DosMusic_Stop();        /* a match's sounds take the menus' music away, as on the Amiga */
     int ok = RJP1_Load(sfx_tgt(), song_data, song_size, ins_data, ins_size);
@@ -1007,7 +1057,7 @@ int AudioSDL_LoadSfxBank(const uint8_t *song_data, int song_size,
         fprintf(stderr, "[audio] SFX RJP1_Load failed (song_size=%d ins_size=%d)\n",
                 song_size, ins_size);
         sfx_set_act(0);
-        SDL_UnlockMutex(s_mtx);
+        audio_unlock();
         return -1;
     }
 
@@ -1027,7 +1077,7 @@ int AudioSDL_LoadSfxBank(const uint8_t *song_data, int song_size,
             SDL_ClearQueuedAudio(s_audio_dev);
     }
 
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
     return 0;
 }
 
@@ -1045,10 +1095,10 @@ void AudioSDL_TriggerSfxByNoteId(int channel, int note_id)
 #endif
     if (_gArcadeSfxSuppressed) return;
     SWOS_SFX_LOG_TRIGGER_NOTE(channel, note_id);
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (sfx_act())
         RJP1_StartSequenceByNoteId(sfx_tgt(), channel, note_id);
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* Trigger an SFX by wave id (the Amiga AudioChannelQueueNextWaveIfEnabled
@@ -1061,10 +1111,10 @@ void AudioSDL_TriggerSfxByWaveId(int channel, int wave_id)
 #endif
     if (_gArcadeSfxSuppressed) return;
     SWOS_SFX_LOG_TRIGGER_WAVE(channel, wave_id);
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (sfx_act())
         RJP1_StartSequenceByWaveId(sfx_tgt(), channel, wave_id);
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 /* A wave started on this channel is still running its script -- what the Amiga's audio
@@ -1078,10 +1128,10 @@ int AudioSDL_SfxChannelBusy(int channel)
 #endif
     if (channel < 0 || channel >= RJP1_NUM_CHANNELS || !s_mtx)
         return 0;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (sfx_act())
         busy = sfx_tgt()->channels[channel].active != 0;
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
     return busy;
 }
 
@@ -1096,7 +1146,7 @@ void AudioSDL_TriggerSfxPreset(int preset_id)
     return;
 #endif
     if (_gArcadeSfxSuppressed) return;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (sfx_act()) {
         RJP1_Player *p = sfx_tgt();
         uint8_t note_ids[4];
@@ -1109,7 +1159,7 @@ void AudioSDL_TriggerSfxPreset(int preset_id)
                 RJP1_StartSequenceByNoteId(p, ch, note_ids[ch]);
         }
     }
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 void AudioSDL_SetMasterVolume(int vol_0_64)
@@ -1117,9 +1167,9 @@ void AudioSDL_SetMasterVolume(int vol_0_64)
     if (vol_0_64 < 0) vol_0_64 = 0;
     if (vol_0_64 > 64) vol_0_64 = 64;
     if (s_fade_left > 0 && s_mtx) {
-        SDL_LockMutex(s_mtx);
+        audio_lock();
         fade_finish_locked();
-        SDL_UnlockMutex(s_mtx);
+        audio_unlock();
     }
     /* int write is atomic enough for a volume gate — no need to lock. */
     s_master_volume = vol_0_64;
@@ -1143,10 +1193,10 @@ void AudioSDL_SetChannelVolume(int channel, int vol_0_64)
      * suppressed; suppress this volume path too. (Off during an arcade match,
      * where the chant is wanted.) */
     if (_gArcadeSfxSuppressed) return;
-    SDL_LockMutex(s_mtx);
+    audio_lock();
     if (sfx_act())
         RJP1_SetChannelAttenuation(sfx_tgt(), channel, vol_0_64);
-    SDL_UnlockMutex(s_mtx);
+    audio_unlock();
 }
 
 void AudioSDL_Stats(uint32_t *queued, uint32_t *pushed)

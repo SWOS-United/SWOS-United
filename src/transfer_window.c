@@ -139,7 +139,7 @@ void TransferWindow_ClosedMemo(void)
 {
     static const char *const kMonth[12] = { "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY",
                                            "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER" };
-    static char l1[] = "THE TRANSFER WINDOW IS CLOSED:";
+    static char l1[] = "THE TRANSFER WINDOW IS CLOSED.";
     static char l2[48];
     int32_t k[4];
     uint8_t md[8];

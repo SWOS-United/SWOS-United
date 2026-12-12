@@ -14,6 +14,7 @@
 
 #include "mod_hooks.h"    /* the mods' hooks */
 #include "netplay_match.h"
+#include "teams.h"          /* TeamName_Copy: the recording's team names */
 #include "audio_sfx_filter.h"
 #include "dos_gameplay.h"   /* DosGameplay_TargetFps: the match's frame rate */
 #include "contest_log.h"    /* --contest-log, while a recording is re-simulated */
@@ -1026,10 +1027,7 @@ int32_t NetplayMatch_Start(void)
  * asks for it; it only ever READS the trace, so it cannot touch the match. */
 static void team_name(char *out, size_t cap, const TeamFileEx *t)
 {
-    size_t i;
-    for (i = 0; i + 1 < cap && i < sizeof t->team.teamName && t->team.teamName[i]; i++)
-        out[i] = (char)t->team.teamName[i];
-    out[i] = '\0';
+    TeamName_Copy(out, cap, t->team.teamName, sizeof t->team.teamName);
 }
 
 static void recordBegin(int32_t localPlayer, int32_t delay, int32_t simWidth)
