@@ -156,7 +156,11 @@ static int      s_arcModalRunOver; /* GAME OVER / name-entry / result modal: coi
 static int      s_arcDebugCycleReq;       /* DEBUG (F10 in attract): show the next arcade screen */
 static uint32_t s_overlayFrame;           /* blink phase for the attract overlay */
 
+#ifdef SWOS_OGXBOX_BUILD
+#define ARC_LOGO_MAXW  PITCH_VIEW_MAX_WIDTH     /* (the widest frame there is: 1 MB less of the Xbox's 64) */
+#else
 #define ARC_LOGO_MAXW  1024
+#endif
 #define ARC_LOGO_SCALE 1     /* the PC game's LOADER1 is already full-size (320x200) */
 #define ARC_LOGO_TRANSPARENT 0   /* LOADER1's black; drawn only where LOADER1_MASK says */
 static uint8_t  s_logoBuf[ARC_LOGO_MAXW * SCREEN_HEIGHT];    /* LOADER1 pixels (indexed) */

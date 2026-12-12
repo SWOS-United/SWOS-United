@@ -2960,8 +2960,16 @@ static const uint32_t *backdrop_small(int w, int h)
     smallTint = s_bdTint;
     smallRule = s_bdRule;
     smallPs = ps;
-    free(s_bdSmall);
-    s_bdSmall = (uint32_t *)malloc((size_t)w * h * 4);
+    {   /* (kept for a smaller frame: freed after a match and asked for again, the original Xbox had
+         *  no room for it and the menus lost their picture, 2026-12-12) */
+        static size_t room;
+        const size_t need = (size_t)w * (size_t)h * 4;
+        if (!s_bdSmall || room < need) {
+            free(s_bdSmall);
+            s_bdSmall = (uint32_t *)malloc(need);
+            room = s_bdSmall ? need : 0;
+        }
+    }
     if (!s_bdSmall)
         return NULL;
     {
