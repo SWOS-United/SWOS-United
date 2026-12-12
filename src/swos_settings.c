@@ -211,6 +211,9 @@ static int handler_launcher_b(PlatformInitOptions *opts, const char *section, co
     } else if (eqi(name, "pixel_filter")) {
         const int f = PixelFilter_Parse(value);
         if (f >= 0) opts->pixel_filter = f;
+    } else if (eqi(name, "crt_shader")) {
+        const int c = CrtShader_Parse(value);
+        if (c >= 0) opts->crt_shader = c;
     } else {
         return 0;
     }
@@ -1175,10 +1178,15 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; (their second grass colour a little lighter). Drawing only.",
         opts->improved_pitch_palette ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video", "pixel_filter",
-        "; pixel_filter: none | simple2x | scale2x | scale3x -- SWOS 2020's filters: the picture made 2 or\n"
-        "; 3 times bigger by the filter before it is scaled to the window. The GPU renderer only, and not\n"
-        "; with a RetroArch shader preset (the retrotv mod), which is a filter of its own.",
+        "; pixel_filter: none | xbrz | scalefx -- the pixels' steps rounded by libretro's xBRZ or ScaleFX\n"
+        "; shader (mods/retrotv/shaders). The GPU renderer only; one shader at a time: with a filter, no\n"
+        "; crt_shader and no Retro TV preset.",
         PixelFilter_Name(opts->pixel_filter) };
+    SETTING(n) = (IniEntry){ "video", "crt_shader",
+        "; crt_shader: off | easymode | lottes | lottes-flat -- a CRT by libretro's crt-easymode or\n"
+        "; crt-lottes shader (lottes-flat: without the curved glass). The GPU renderer only; not with a\n"
+        "; pixel_filter. crt_mask is apart and goes with anything.",
+        CrtShader_Name(opts->crt_shader) };
 #if SWOS_TWEAKS   /* (PROJECT_TWEAKS 0: no [tweaks] but the stronger keepers, with PROJECT_TWEAK_STRONGER_GK) */
     SETTING(n) = (IniEntry){ "tweaks", "cpu_cards",
         "; [tweaks]: small changes to the original's behaviour, each off by default and only off line\n"

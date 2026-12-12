@@ -2552,22 +2552,17 @@ static const uint32_t *backdrop_small(int w, int h)
  * draws it under the frame and the palette's alpha does the rest), else the game's own backdrop
  * from the mask buffer DrawMenu copies it from (here, on the CPU). Never in a match, a replay or
  * the arcade.
- * PIXEL FILTER (include/pixel_filter.h): the GPU presenter's frame made as ARGB on the CPU, through
- * the filter, and handed over 2 or 3 times its size; the backdrop picture's pixels left clear so it
- * is still drawn at the window's size under it. Not on SDL's renderer, and not with a slang preset.
- * Neither reads or changes anything but the picture shown. */
+ * PIXEL FILTER and CRT's shaders (include/pixel_filter.h) are slang presets the GPU presenter draws
+ * (GpuPresent_SetOptionPreset), in place of the Retro TV mod's. It reads or changes nothing but the
+ * picture shown. */
 static int       s_menu_alpha = 255;    /* [video] menu_opacity as 0-255; 255 solid */
-static int       s_pixel_filter;        /* [video] pixel_filter: PIXEL_FILTER_* */
-static int       s_key_clear;           /* chunky_to_rgba: the backdrop picture's pixels clear */
-static uint32_t *s_filter_out;          /* the filtered frame */
-static size_t    s_filter_cap;
 
 void Platform_SetDisplayOptions(const PlatformInitOptions *o)
 {
     int a = o->menu_opacity;
     a = a < 0 ? 0 : a > 100 ? 100 : a;
     s_menu_alpha = (a * 255 + 50) / 100;
-    s_pixel_filter = o->pixel_filter > 0 && o->pixel_filter < PIXEL_FILTER_COUNT ? o->pixel_filter : 0;
+    GpuPresent_SetOptionPreset(PixelFilter_Preset(o->pixel_filter, o->crt_shader));
     _gImprovedPitchPalette = o->improved_pitch_palette ? 1 : 0;
 }
 
@@ -2696,7 +2691,7 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
      * irrelevant to the chunky frontbuffer. */
     (void)_cameraYMod320;
 
-    const uint32_t *bd = backdrop_shown() ? (s_key_clear ? NULL : backdrop_small(_screen_width, _screen_height)) : NULL;
+    const uint32_t *bd = backdrop_shown() ? backdrop_small(_screen_width, _screen_height) : NULL;
     const int keyed = backdrop_shown();
     const int alpha = menu_alpha_now();     /* (launcher options, agent B: the menus' opacity) */
     const uint8_t *under = alpha < 255 && fb != _frontbufferMaskBuffer ? _frontbufferMaskBuffer : NULL;
@@ -2739,7 +2734,7 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
                 continue;
             }
             if (keyed && line[x] == MENU_BACKDROP_KEY) {   /* the menus' true-colour backdrop */
-                out[x] = bd ? bd[(size_t)y * _screen_width + x] : 0u;    /* (s_key_clear: the GPU's) */
+                out[x] = bd ? bd[(size_t)y * _screen_width + x] : 0u;
                 continue;
             }
             if (uline && uline[x] != line[x] && !menu_solid(line[x])) {
@@ -3767,13 +3762,12 @@ static void render_frame_gpu(int pump_full)
 
     extern int _gArcadeMode;
     uint32_t *fb = NULL;
-    /* (launcher options, agent B) a pixel filter, or the menus' opacity over the game's own
-     * backdrop: the frame made on the CPU. Not with a slang preset (a filter of its own). */
+    /* (launcher options, agent B) the menus' opacity over the game's own backdrop: the frame made
+     * on the CPU. Not with a slang preset (a filter of its own). */
     const int slang = GpuSlang_Active();
-    const int filter = slang ? 0 : s_pixel_filter;
     const int menuAlpha = menu_alpha_now();
     const int cpuAlpha = menuAlpha < 255 && !slang && !backdrop_shown();
-    if (_gArcadeMode || frame_captures_wanted(pump_full) || filter || cpuAlpha) {
+    if (_gArcadeMode || frame_captures_wanted(pump_full) || cpuAlpha) {
         Perf_Mark("present: the frame's 8 bits to 32 on the CPU (chunky_to_rgba), captures");
         fb = s_frame_rgba;
         int arcade_full = 0;
@@ -3789,28 +3783,8 @@ static void render_frame_gpu(int pump_full)
             }
         }
         frame_captures(fb, pump_full);
-        if (_gArcadeMode || filter || cpuAlpha)
+        if (_gArcadeMode || cpuAlpha)
             f.argb = fb;
-        if (filter && !arcade_full && !_gArcadeMode && backdrop_shown()) {
-            s_key_clear = 1;            /* (the picture drawn by the GPU, under the filtered frame) */
-            chunky_to_rgba(fb, _screen_width);
-            s_key_clear = 0;
-        }
-    }
-    if (filter && f.argb) {
-        Perf_Mark("present: the pixel filter");
-        const int k = PixelFilter_Factor(filter);
-        const size_t need = (size_t)_screen_width * k * _screen_height * k;
-        if (need > s_filter_cap) {
-            free(s_filter_out);
-            s_filter_out = (uint32_t *)malloc(need * 4);
-            s_filter_cap = s_filter_out ? need : 0;
-        }
-        if (s_filter_out) {
-            PixelFilter_Run(filter, f.argb, _screen_width, _screen_height, _screen_width, s_filter_out);
-            f.argb = s_filter_out;
-            f.argbScale = k;
-        }
     }
     Perf_Mark("present: the frame's layers, smooth motion's figures");
     {   /* the menus' opacity over a backdrop picture: the palette's alpha (the shader blends) */

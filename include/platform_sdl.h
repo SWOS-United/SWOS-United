@@ -253,6 +253,7 @@ typedef struct {
                                                   * the backdrop (SWOS 2020's --alpha-blending-menu); 100 opaque */
     int                    improved_pitch_palette; /* [video] improved_pitch_palette: SWOS 2020's wet/soft stripes */
     int                    pixel_filter;         /* [video] pixel_filter: PIXEL_FILTER_* (include/pixel_filter.h) */
+    int                    crt_shader;           /* [video] crt_shader: CRT_SHADER_* (include/pixel_filter.h) */
 } PlatformInitOptions;
 
 int  Platform_Init(const PlatformInitOptions *opts);

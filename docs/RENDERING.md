@@ -145,6 +145,12 @@ pass k; `--slang-selftest=<preset>` compiles one for every backend. Until 2026-1
 and signal were a built-in pass (`[video] crt_curvature`, `crt_ntsc`): gone, the mod is it. The
 mask / vignette / corners overlay (`[video] crt_mask` ...) is unchanged and works on both renderers.
 
+VIDEO OPTIONS' FILTER chooses four of libretro's shaders the game brings in the mod's `shaders/`
+(xBRZ freescale, ScaleFX, crt-easymode, crt-lottes and a flat crt-lottes; `libretro/README.md`
+there: their authors and licences), drawn in place of the mod's preset while one is chosen
+(`GpuPresent_SetOptionPreset`, `src/pixel_filter.c`). They replaced the CPU pixel filters (Simple2x,
+Scale2x, Scale3x) on 2026-12-12.
+
 ## Captures
 
 With the GPU presenter, F12, `SWOS_SCREENSHOT_INTERVAL` and `SWOS_DUMP_FRAMES` still convert the

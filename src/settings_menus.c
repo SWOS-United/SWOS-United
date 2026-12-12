@@ -38,7 +38,8 @@
 #include "dos_music.h"
 #include "tweaks.h"            /* STRONGER KEEPERS: [tweaks] stronger_goalkeeper_ai */
 #include "project_identity.h"  /* MENU LOOK: PROJECT_MENU_LOOK_AMIGA */
-#include "pixel_filter.h"      /* DISPLAY OPTIONS (launcher options, agent B) */
+#include "pixel_filter.h"
+#include "crt_effects.h"       /* CRT's masks: CrtEffects_Configure */      /* DISPLAY OPTIONS (launcher options, agent B) */
 #include "mod_api.h"           /* ... its mods' settings */
 #include "mods.h"
 #include "team_colors.h"       /* (its self-test) */
@@ -958,8 +959,6 @@ static int shader_on(void)
     return GpuSlang_Active() != 0;
 }
 static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll || motion_vsync() || shader_on(); }
-static int filter_off(void) { return gpu_off() || shader_on(); }
-static const char *filter_why(void) { return gpu_off() ? "THE GPU RENDERER ONLY" : "NOT WITH A SHADER (RETRO TV)"; }
 static const char *motion_why(void)
 {
     return gpu_off() ? "THE GPU RENDERER ONLY" : !O()->subpixel_scroll ? "NEEDS SMOOTH SCROLLING ON" :
@@ -1255,7 +1254,7 @@ static const Row k_videoRows[] = {
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
     { "WIDE FILL",          fill_show,     fill_change, 0, web_off, web_fill_why, "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH" },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
-    { "PIXEL FILTER",       filter_show,   filter_change, 0, filter_off, filter_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+    { "FILTER",             filter_show,   filter_change, .help = "ROUNDED PIXELS OR AN OLD TV'S LOOK, ONE AT A TIME" },   /* (PIXEL FILTER until 2026-12-12) */
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
     { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },
@@ -1660,11 +1659,48 @@ static void opacity_change(int32_t dir)
     display_apply();
 }
 
-static void filter_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", PixelFilter_Label(O()->pixel_filter)); }
+/* FILTER: one of libretro's shaders the game brings (include/pixel_filter.h) -- the pixels' steps
+ * rounded ([video] pixel_filter: XBRZ, SCALEFX) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
+ * LOTTES FLAT) -- or a CRT mask over the picture ([video] crt_mask: SCANLINES, APERTURE, the one
+ * that also works on SDL's renderer). One at a time: choosing one sets the others off. A mask
+ * SWOS.ini has as slot shows as SLOT. */
+enum { kFilterMasks = 2, kFilterValues = PIXEL_FILTER_COUNT + kFilterMasks + CRT_SHADER_COUNT - 1 };
+static int32_t filter_at(void)          /* 0 NONE, 1-2 the filters, 3-4 the masks, 5- the CRT shaders */
+{
+    if (O()->pixel_filter > 0 && O()->pixel_filter < PIXEL_FILTER_COUNT)
+        return O()->pixel_filter;
+    if (O()->crt_shader > 0 && O()->crt_shader < CRT_SHADER_COUNT)
+        return PIXEL_FILTER_COUNT + kFilterMasks - 1 + O()->crt_shader;
+    return O()->crt_mask == 3 ? PIXEL_FILTER_COUNT : O()->crt_mask == 1 ? PIXEL_FILTER_COUNT + 1 : 0;
+}
+static void filter_show(char *o, int32_t c)
+{
+    const int32_t at = filter_at();
+    snprintf(o, (size_t)c, "%s", at > 0 && at < PIXEL_FILTER_COUNT ? PixelFilter_Label(at) :
+                                 at == PIXEL_FILTER_COUNT ? "SCANLINES" : at == PIXEL_FILTER_COUNT + 1 ? "APERTURE" :
+                                 at > 0 ? CrtShader_Label(at - (PIXEL_FILTER_COUNT + kFilterMasks - 1)) :
+                                 O()->crt_mask == 2 ? "SLOT" : "NONE");
+}
+static int filter_ok(int32_t at)        /* (the shaders: the GPU renderer's; NONE and the masks: any) */
+{
+    return !gpu_off() || at == 0 || (at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks);
+}
 static void filter_change(int32_t dir)
 {
-    O()->pixel_filter = (int)step(O()->pixel_filter, dir, PIXEL_FILTER_COUNT);
-    note("NOT WITH A SHADER PRESET (RETRO TV)");
+    int32_t at = filter_at();
+    do
+        at = step(at, dir, kFilterValues);
+    while (!filter_ok(at));
+    O()->pixel_filter = at > 0 && at < PIXEL_FILTER_COUNT ? at : PIXEL_FILTER_NONE;
+    O()->crt_mask = at == PIXEL_FILTER_COUNT ? 3 : at == PIXEL_FILTER_COUNT + 1 ? 1 : 0;
+    O()->crt_shader = at >= PIXEL_FILTER_COUNT + kFilterMasks ? at - (PIXEL_FILTER_COUNT + kFilterMasks - 1) : CRT_SHADER_OFF;
+    {   /* (the mask, at once: as the game's start gives it, platform_sdl.c) */
+        const CrtEffectsConfig cfx = { (CrtMaskKind)O()->crt_mask, O()->crt_mask_strength,
+                                       O()->crt_vignette, O()->crt_corners };
+        CrtEffects_Configure(&cfx);
+    }
+    if (gpu_off())
+        note("THE SHADERS: THE GPU RENDERER ONLY");
     display_apply();
 }
 
@@ -2397,11 +2433,18 @@ void SettingsMenus_Show(void)
     ShowMenu(menu);
 }
 
-/* DISPLAY OPTIONS, checked without a window (launcher options, agent B): the pixel filters'
- * answers and the improved pitch palette's green, each set and back. */
+/* DISPLAY OPTIONS, checked without a window (launcher options, agent B): the pixel filters' and
+ * CRT shaders' names and presets, and the improved pitch palette's green, each set and back. */
 static int DisplayOptions_SelfTest(void)
 {
-    int fails = PixelFilter_SelfTest();
+    int fails = 0;
+    if (PixelFilter_Parse("scale3x") != PIXEL_FILTER_XBRZ || PixelFilter_Parse("scalefx") != PIXEL_FILTER_SCALEFX ||
+        CrtShader_Parse("lottes-flat") != CRT_SHADER_LOTTES_FLAT || PixelFilter_Preset(0, 0)[0] ||
+        !strstr(PixelFilter_Preset(PIXEL_FILTER_XBRZ, CRT_SHADER_LOTTES), "xbrz.slangp") ||
+        !strstr(PixelFilter_Preset(0, CRT_SHADER_EASYMODE), "retrotv/shaders/crt-easymode.slangp")) {
+        fprintf(stdout, "DISPLAY OPTIONS FAIL: the pixel filters' or CRT shaders' names or presets\n");
+        fails++;
+    }
     {
         uint8_t was[768], now[768];
         for (int type = 0; type < 7; type++) {

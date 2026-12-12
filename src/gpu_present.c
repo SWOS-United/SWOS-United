@@ -94,6 +94,18 @@ void GpuPresent_SetShaderPreset(const char *path)
     s_presetPending = 1;
 }
 
+/* VIDEO OPTIONS' PIXEL FILTER or CRT shader (include/pixel_filter.h): drawn in place of the one
+ * above (the Retro TV mod's, SWOS_SHADER) while it is chosen. */
+static char s_optPreset[256];
+
+void GpuPresent_SetOptionPreset(const char *path)
+{
+    if (strcmp(s_optPreset, path ? path : "") == 0)
+        return;
+    snprintf(s_optPreset, sizeof s_optPreset, "%s", path ? path : "");
+    s_presetPending = 1;
+}
+
 /* (toOff 2: a slang chain's Original -- GL draws it first row on top, so upside down: s_flipDst) */
 static int s_flipDst;
 
@@ -743,7 +755,7 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
 #endif
     if (s_presetPending) {
         s_presetPending = 0;
-        GpuSlang_Load(s_preset);
+        GpuSlang_Load(s_optPreset[0] ? s_optPreset : s_preset);
     }
     G.toOff = 0;
     s_flipDst = 0;
@@ -1151,6 +1163,7 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3]) { (void)f; (
 void    GpuPresent_End(void) {}
 void    GpuPresent_EndPass(void) {}
 void    GpuPresent_SetShaderPreset(const char *path) { (void)path; }
+void    GpuPresent_SetOptionPreset(const char *path) { (void)path; }
 void    GpuPresent_OutputSize(int *w, int *h) { *w = *h = 0; }
 void    GpuPresent_PictureRect(float *x, float *y, float *w, float *h) { *x = *y = *w = *h = 0; }
 int32_t GpuPresent_ReadPixels(uint8_t *rgba, int w, int h) { (void)rgba; (void)w; (void)h; return -1; }
