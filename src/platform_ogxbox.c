@@ -780,6 +780,30 @@ static void flush_stream(FILE *f)
         NtFlushBuffersFile(h, &io);
 }
 
+/* Where every thread stands: the return addresses on its stack, innermost first (an address
+ * after a CALL in the game's code; a few are old ones, left there) -- against bin-ogxbox/main.map
+ * they name the functions, scripts/ogxbox_hang.py does it. Read while the threads are stopped in
+ * a hang anyway; this one runs above them all. */
+static int stack_line(char *buf, int size, const KTHREAD *t)
+{
+    const uint32_t *sect = *(const uint32_t *const *)0x10120;   /* (the XBE's first section: .text) */
+    const uint32_t lo = sect[1], hi = lo + sect[2];
+    int n = snprintf(buf, (size_t)size, "[ogxbox-watchdog] thread %p state %d prio %d wait %d:", (const void *)t,
+                     (int)t->State, (int)t->Priority, (int)t->WaitReason), found = 0;
+    const uint32_t *p = (const uint32_t *)t->KernelStack, *end = (const uint32_t *)t->StackBase;
+    for (; p < end && found < 28 && n < size - 12; p++) {
+        if (*p < lo + 8 || *p >= hi)
+            continue;
+        const uint8_t *c = (const uint8_t *)*p;
+        if (c[-5] == 0xE8 || c[-6] == 0xFF || c[-3] == 0xFF || c[-2] == 0xFF) {
+            n += snprintf(buf + n, (size_t)(size - n), " %lx", (unsigned long)*p);
+            found++;
+        }
+    }
+    n += snprintf(buf + n, (size_t)(size - n), "\n");
+    return n;
+}
+
 static void hang_report(const char *what, int secs)
 {
     static HANDLE file = INVALID_HANDLE_VALUE;
@@ -801,6 +825,16 @@ static void hang_report(const char *what, int secs)
         IO_STATUS_BLOCK io;
         DWORD wrote = 0;
         WriteFile(file, buf, (DWORD)n, &wrote, NULL);
+        const PKTHREAD self = KeGetCurrentThread();
+        const LIST_ENTRY *head = &self->ApcState.Process->ThreadListHead;
+        int left = 24;
+        for (const LIST_ENTRY *e = head->Flink; e != head && left--; e = e->Flink) {
+            const KTHREAD *t = CONTAINING_RECORD(e, KTHREAD, ThreadListEntry);
+            static char line[420];
+            if (t == self)
+                continue;
+            WriteFile(file, line, (DWORD)stack_line(line, sizeof line, t), &wrote, NULL);
+        }
         NtFlushBuffersFile(file, &io);
     }
     fputs(buf, stderr);             /* (the log as well, if the game does not hold it) */
