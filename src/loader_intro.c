@@ -14,6 +14,9 @@
 #include <string.h>            /* memcpy/memset — both builds (Amiga loader re-stride) */
 #ifdef SWOS_SDL_BUILD
 #include <stdio.h>             /* (the title track's log line) */
+#ifdef SWOS_WASM_BUILD
+#include <emscripten.h>        /* (the page's CLICK TO START: LoaderIntro_EndPowered) */
+#endif
 #ifdef SWOS_SDL_BUILD
 #include <strings.h>           /* strcasecmp: the intro's own pictures */
 #include "platform_sdl.h"      /* MENU_BACKDROP_KEY, Platform_SetIntroBackdrop */
@@ -713,19 +716,20 @@ void ShowLoaderIntroSequence(void)
      * title track starting with it; the logo and PRESS FIRE TO START last, the main menu straight
      * after its fire (LoaderIntro_EndPowered). The Amiga keeps the logo first: its tune's samples
      * share memory with the sprites the load brings in (intro_chip_ram.h). */
-    loaderIntroLoadHeroAudioBank();
 #ifdef SWOS_WASM_BUILD
-    /* The browser: one thread, the game loading under POWERED BY fed the sound only between its
-     * steps, and the title track broke up. It starts with the logo there, all loaded
-     * (LoaderIntro_EndPowered); POWERED BY still names its author (title_credit_draw). */
-    {
-        extern int32_t DosMusic_TitleMusic(void);
-        s_titleUnited = DosMusic_TitleMusic() == DOSMUSIC_TITLE_UNITED;
-    }
-#else
+    /* The browser: no intro yet -- the game loads under the page's CLICK TO START (wasm/shell.html),
+     * and the whole intro, its music from the first note, follows the click when all is loaded
+     * (LoaderIntro_EndPowered). Played while loading, the browser's one thread fed the sound
+     * only between the load's steps and the title track broke up; and before a click the browser
+     * plays no sound at all. */
+    _fireResetFlag = 1;
+    _keyCount = 0;
+    _currentKey = 0;
+    return;
+#endif
+    loaderIntroLoadHeroAudioBank();
     s_rampDeferred = 1;                 /* (faded in while POWERED BY is up, not before it) */
     loaderIntroEnsureMenuMusicPlaying();
-#endif
     if (_quitToDos == 0) {              /* (always, as before the swap: INTRO PICTURES is SWOS 2020's reels) */
         enum { kPoweredFrames = 100 };              /* 2 s at the game's 50 Hz, at least */
         s_poweredShown = 1;
@@ -734,10 +738,8 @@ void ShowLoaderIntroSequence(void)
         (void)loaderIntroWaitForFireOrTimeout(kPoweredFrames);   /* (fire: on to the loading) */
     }
     ramp_finish();
-#ifndef SWOS_WASM_BUILD                 /* (the browser: nothing playing yet) */
     if (!s_titleStream)                 /* (no MP3: the Amiga tune, whose samples the load reuses) */
         loaderIntroStopMusicAndResetAudio();
-#endif
     _fireResetFlag = 1;
     _keyCount = 0;
     _currentKey = 0;
@@ -771,6 +773,9 @@ int32_t LoaderIntro_PoweredShown(void) { return s_poweredShown; }
  * with it, then stopped -- the menu's own music and picture fade in after. */
 void LoaderIntro_EndPowered(void)
 {
+#ifdef SWOS_WASM_BUILD
+    EM_ASM({ if (Module.swosLoaded) Module.swosLoaded(); });   /* (the page: all loaded, below) */
+#endif
 #ifdef SWOS_SDL_BUILD
     if (s_poweredShown && _fadeState != 0 && _fadeCommand == FADE_SENTINEL)
         _fadeCommand = 0xFFFFu;         /* (the picture's fade started: it runs each vblank) */
@@ -785,14 +790,25 @@ void LoaderIntro_EndPowered(void)
             FadeOutToBlack();
         _paletteIndex = 0;
         SetCameraCoordinates(0, 0);
-        loaderIntroLoadFrameToFrontbufferAlt((const uint8_t *)TITLE_PICTURE);
 #ifdef SWOS_WASM_BUILD
-        /* The browser's title track, now (ShowLoaderIntroSequence): the tune's bank read again,
-         * the load having had the buffers since; faded in with the logo. */
-        loaderIntroLoadHeroAudioBank();
-        s_rampDeferred = 1;
-        loaderIntroEnsureMenuMusicPlaying();
+        {   /* The browser: all loaded -- the page told so, and the intro waits for its click
+             * (wasm/shell.html: CLICK TO START, then LOADING until here). Then as on the desktop:
+             * POWERED BY with the title track faded in and its author named, then the logo. */
+            enum { kPoweredFrames = 100 };
+            while (!EM_ASM_INT({ return Module.swosGo ? 1 : 0; }) && _quitToDos == 0)
+                WaitForVSync();
+            loaderIntroLoadHeroAudioBank();
+            s_rampDeferred = 1;
+            loaderIntroEnsureMenuMusicPlaying();
+            loaderIntroLoadFrameToFrontbufferAlt((const uint8_t *)GRAFS "powered.raw");
+            FadeIn();
+            _fireResetFlag = 1;         /* (the click or key that started it is not a fire here) */
+            (void)loaderIntroWaitForFireOrTimeout(kPoweredFrames);
+            ramp_finish();
+            FadeOutToBlack();
+        }
 #endif
+        loaderIntroLoadFrameToFrontbufferAlt((const uint8_t *)TITLE_PICTURE);
         FadeIn();
         s_poweredShown = 1;             /* (the picture up: faded out below) */
         InputSDL_SetIntroClaim(1);

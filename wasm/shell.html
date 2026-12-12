@@ -24,6 +24,22 @@
       position: fixed; top: 8px; left: 0; right: 0; text-align: center;
       color: #6c6; font: 12px/1.4 monospace; pointer-events: none;
     }
+    /* --- CLICK TO START: over the page while the game loads (src/loader_intro.c). The browser
+       plays no sound before a click, so the intro and its music wait for one; the load goes on
+       underneath, and after the click LOADING shows until it is done. --- */
+    #start {
+      position: fixed; inset: 0; z-index: 5;
+      display: flex; align-items: center; justify-content: center;
+      background: #000; cursor: pointer; user-select: none;
+    }
+    #start span {
+      color: #ccc; font: bold 20px/1 monospace; letter-spacing: 2px;
+      padding: 14px 26px; border: 1px solid #444; border-radius: 4px;
+      background: rgba(255,255,255,0.04);
+    }
+    #start:hover span { color: #fff; border-color: #888; }
+    #start.loading { cursor: default; }
+    #start.loading span { color: #6c6; border-color: transparent; background: none; }
     /* --- Settings (SWOS.ini) panel --- */
     #gear {
       position: fixed; top: 6px; right: 8px; z-index: 10;
@@ -163,6 +179,7 @@
 </head>
 <body>
   <div id="status">loading…</div>
+  <div id="start"><span>CLICK TO START</span></div>
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 
   <div id="gear" title="Settings (SWOS.ini)">&#9881;</div>
@@ -263,6 +280,29 @@
       printErr: function (t) { console.error(t); swosLog(t); },
     };
     Module.setStatus('downloading…');
+    // CLICK TO START (#start, above): the click unlocks the sound and starts the intro once the
+    // game has loaded (Module.swosLoaded, from src/loader_intro.c); it polls Module.swosGo.
+    (function () {
+      var el = document.getElementById('start'), clicked = false, loaded = false;
+      function update() {
+        if (clicked && loaded) { Module.swosGo = 1; el.style.display = 'none'; }
+        else if (clicked) { el.className = 'loading'; el.firstChild.textContent = 'LOADING …'; }
+      }
+      function go() {
+        if (clicked) return;
+        clicked = true;
+        try { var a = Module.SDL2 && Module.SDL2.audioContext; if (a) a.resume(); } catch (e) { }
+        document.getElementById('canvas').focus();
+        update();
+      }
+      el.addEventListener('click', go);
+      window.addEventListener('keydown', function (e) {   // (Enter or Space: the key is the click's, not the game's)
+        if (clicked || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        go();
+      }, true);
+      Module.swosLoaded = function () { loaded = true; update(); };
+    })();
     window.onerror = function () { Module.setStatus('error — see console (F12)'); };
     // Audio is blocked until a user gesture; nudge the canvas into focus on
     // first interaction so keyboard input + audio start promptly.
