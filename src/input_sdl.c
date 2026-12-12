@@ -962,6 +962,9 @@ void InputSDL_DeviceLabel(int d, char *out, int cap)
 }
 
 static void read_device_state(int d, int *_up, int *_down, int *left, int *right, int *_fire, int *skip);
+static int s_oskOn;                     /* the on-screen keyboard is up (src/osk.c): the pads are its own */
+static Uint32 s_oskShiftAt;             /* when its SHIFT, the left trigger, was last seen held */
+static unsigned s_oskTest;              /* its buttons from F13..F23 (SWOS_OSK set: a test's key script) */
 
 /* NAME / GUID / ID / BUTTONS / AXES / POWER / RAW X / RAW Y, and the directions it reads now. */
 void InputSDL_DeviceInfo(int d, char guid[33], int *id, int *buttons, int *axes, const char **power,
@@ -1252,6 +1255,112 @@ EMSCRIPTEN_KEEPALIVE void InputSDL_TouchKey(int32_t akey)
         push_amiga_key((uint8_t)akey);
 }
 
+/* ---- The on-screen keyboard's pad (src/osk.c) ----
+ * While it is up every pad is the keyboard's: read_device_state gives the menus nothing, a button
+ * sends no key (START is ESC on the Xbox: it would cancel the field), and the keyboard asks here
+ * what is held -- the d-pad or the left stick, and the buttons (include/osk.h's bits). */
+void InputSDL_OskOn(int on) { s_oskOn = on; }
+
+/* The last press in the menus was a pad's button, not a key or the mouse: a text field it opened
+ * is typed in with the pad. (A controller SDL knows, s_dev_gc: the keyboard reads no other.) */
+static int s_padPressed;
+int  InputSDL_PadPressed(void) { return s_padPressed; }
+void InputSDL_MousePressed(void) { s_padPressed = 0; }
+
+/* A pad's left trigger is held: SHIFT on the on-screen keyboard. */
+static int osk_shift_held(void)
+{
+    for (int d = 0; d < INPUTSDL_MAX_DEVICES; d++)
+        if (s_dev_gc[d] && SDL_GameControllerGetAxis(s_dev_gc[d], SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 12000)
+            return 1;
+    return 0;
+}
+
+/* What is printed on that trigger: LT on an Xbox controller, L2 on the others and the handhelds. */
+const char *InputSDL_OskShiftName(void)
+{
+#ifdef SWOS_OGXBOX_BUILD
+    return "L";
+#else
+    for (int d = 0; d < INPUTSDL_MAX_DEVICES; d++)
+        if (s_dev_gc[d]) {
+            const SDL_GameControllerType t = SDL_GameControllerGetType(s_dev_gc[d]);
+            if (t == SDL_CONTROLLER_TYPE_XBOX360 || t == SDL_CONTROLLER_TYPE_XBOXONE)
+                return "LT";
+        }
+    return "L2";
+#endif
+}
+
+/* PortMaster's gptokeyb sends ESC for the same trigger (packaging/portmaster/swos/swos.gptk), and
+ * ESC cancels the field: with SHIFT held, or let go a moment ago, it is that one. */
+static int osk_shift_esc(const SDL_Event *e)
+{
+    static const Uint32 kAfterMs = 150;
+    return s_oskOn && e->key.keysym.sym == SDLK_ESCAPE &&
+           (osk_shift_held() || (s_oskShiftAt && SDL_GetTicks() - s_oskShiftAt < kAfterMs));
+}
+
+unsigned InputSDL_OskPad(void)
+{
+    static const struct { SDL_GameControllerButton b; unsigned bit; } kButtons[] = {
+        { SDL_CONTROLLER_BUTTON_DPAD_UP, 1 }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, 2 },
+        { SDL_CONTROLLER_BUTTON_DPAD_LEFT, 4 }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 8 },
+        { SDL_CONTROLLER_BUTTON_A, 16 }, { SDL_CONTROLLER_BUTTON_B, 32 },
+        { SDL_CONTROLLER_BUTTON_X, 64 }, { SDL_CONTROLLER_BUTTON_Y, 128 },
+        { SDL_CONTROLLER_BUTTON_START, 256 },
+        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 512 }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 1024 },
+    };
+    unsigned held = s_oskTest;
+    for (int d = 0; d < INPUTSDL_MAX_DEVICES; d++) {
+        SDL_GameController *pad = s_dev_gc[d];
+        unsigned mine = 0;
+        if (!pad)
+            continue;
+        for (size_t i = 0; i < sizeof kButtons / sizeof kButtons[0]; i++)
+            if (SDL_GameControllerGetButton(pad, kButtons[i].b))
+                mine |= kButtons[i].bit;
+        if (!(mine & 15)) {             /* (the d-pad is what is meant: a worn stick adds nothing to it) */
+            int ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+            int ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+            int up = 0, down = 0, left = 0, right = 0;
+#ifdef SWOS_OGXBOX_BUILD
+            stick_rest(d, pad);         /* (measured from where the stick rests, as in the menus) */
+            if (s_dev_rest_set[d]) {
+                ax = from_rest((Sint16)ax, s_dev_rest[d][0]);
+                ay = from_rest((Sint16)ay, s_dev_rest[d][1]);
+            } else
+                ax = ay = 0;
+#endif
+            stick_directions_cut(dev_cfg(d), ax, ay, &up, &down, &left, &right);
+            mine |= (up ? 1u : 0) | (down ? 2u : 0) | (left ? 4u : 0) | (right ? 8u : 0);
+        }
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 12000)
+            mine |= 2048, s_oskShiftAt = SDL_GetTicks() | 1u;   /* (the left trigger: SHIFT while it is held) */
+        held |= mine;
+    }
+    return held;
+}
+
+/* F13..F24 as the pad's up, down, left, right, A, B, X, Y, START, white, black, left trigger -- only
+ * with SWOS_OSK set: a key script works the keyboard where there is no pad. */
+static void osk_test_key(SDL_Keycode k, int down)
+{
+    static int s_env = -1;
+    if (k < SDLK_F13 || k > SDLK_F24)
+        return;
+    if (s_env < 0) {
+        const char *e = getenv("SWOS_OSK");
+        s_env = e && *e && *e != '0';
+    }
+    if (!s_env)
+        return;
+    if (down)
+        s_oskTest |= 1u << (k - SDLK_F13);
+    else
+        s_oskTest &= ~(1u << (k - SDLK_F13));
+}
+
 /* RAW TEXT (InputText's, for a password): the characters themselves, as typed -- small
  * letters, symbols -- from SDL's text input, where the game's keys only give capitals and
  * digits. A queue the editor empties each frame. */
@@ -1275,6 +1384,9 @@ static void raw_push(int ch)
     s_rawq[s_rawTail] = (uint8_t)ch;
     s_rawTail = (s_rawTail + 1) & 63;
 }
+
+/* A character the on-screen keyboard typed: with a real keyboard's (the queue InputText empties). */
+void InputSDL_OskChar(int ch) { raw_push(ch); }
 
 int InputSDL_RawChar(void)
 {
@@ -1600,6 +1712,10 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         }
         break;
     case SDL_KEYDOWN: {
+        osk_test_key(e->key.keysym.sym, 1);
+        if (osk_shift_esc(e))
+            break;
+        s_padPressed = 0;
         /* The CONTROLS menu is waiting for a key: this is it. */
         if (s_capture) {
             if (e->key.repeat == 0 && e->key.keysym.scancode != SDL_SCANCODE_UNKNOWN) {
@@ -1758,6 +1874,7 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         }
     } break;
     case SDL_KEYUP: {
+        osk_test_key(e->key.keysym.sym, 0);
         /* Released whatever a text field says: a key held when one opened must not stick. */
         {
             int i, act = -1;
@@ -1805,6 +1922,9 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         }
     } break;
     case SDL_CONTROLLERBUTTONDOWN: {
+        if (s_oskOn)
+            break;                      /* (no fire, no ESC or pause key: the keyboard reads the pad) */
+        s_padPressed = 1;
         /* A fire button of player 1's pad went down (the latch and the recording's
          * evidence, above). A plain joystick has no such event and is read as before. */
         const int bd = dev_find_instance(e->cbutton.which);
@@ -1996,6 +2116,8 @@ static void read_device_state(int d,
 
     if (d < 0 || d >= INPUTSDL_MAX_DEVICES)
         return;
+    if (s_oskOn)
+        return;                         /* (the on-screen keyboard's, not the menus': InputSDL_OskPad) */
     pad = s_dev_gc[d];
     raw = s_dev_raw[d];
 
