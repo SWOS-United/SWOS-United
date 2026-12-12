@@ -7,9 +7,12 @@
 
 #include <stdint.h>
 
-/* Load a preset (its passes compiled for this backend, its textures read); 0 and a log line when
- * it cannot be (the game's own picture then). NULL / "" unloads. */
+/* Load a preset (its passes compiled for this backend, its textures read); NULL / "" unloads. The
+ * compile on a thread of its own (not the web build's): the chain before is drawn until
+ * GpuSlang_Poll, called each frame, finds it done; one that cannot be leaves the game's own
+ * picture and a log line. 1 asked for (or loaded), 0 none. */
 int32_t GpuSlang_Load(const char *preset);
+void    GpuSlang_Poll(void);
 void    GpuSlang_Unload(void);
 int32_t GpuSlang_Active(void);
 /* A preset parameter's value (its #pragma parameter name), over the preset's own: kept for presets

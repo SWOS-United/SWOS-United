@@ -15,6 +15,7 @@
  */
 #ifdef SWOS_SDL_BUILD
 #include "gpu_present.h"
+#include "swos_io.h"          /* swos_user_dir: the shader cache */
 #include "gfx.h"
 #include "sokol_config.h"
 
@@ -471,6 +472,14 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
     G.white = GpuGfx_CreateTexture(1, 1, 0);
     G.batchBlend = GFX_BLEND_ALPHA;
     G.batchSpace = GFX_SPACE_PICTURE;
+#if defined(SWOS_SHADERCC) && !defined(SWOS_WASM_BUILD)
+    {   /* the presets' passes compiled once, kept in the player's folder (src/slang.c) */
+        extern void Slang_SetCacheDir(const char *dir);
+        char dir[1100];
+        snprintf(dir, sizeof dir, "%s/shadercache", swos_user_dir());
+        Slang_SetCacheDir(dir);
+    }
+#endif
     if (getenv("SWOS_SHADER"))          /* (a slang preset for this run) */
         GpuPresent_SetShaderPreset(getenv("SWOS_SHADER"));
     fprintf(stderr, "[gpu] presenter up: %s, %s, vsync %s\n",
@@ -753,6 +762,7 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
 #if defined(GPU_NATIVE)
     GpuNative_FrameBegin();             /* (GpuNative_FrameEnd in GpuPresent_End) */
 #endif
+    GpuSlang_Poll();                    /* (a preset compiled meanwhile: on from this frame) */
     if (s_presetPending) {
         s_presetPending = 0;
         GpuSlang_Load(s_optPreset[0] ? s_optPreset : s_preset);

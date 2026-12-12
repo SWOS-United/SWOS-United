@@ -1,6 +1,6 @@
 /*
- * pixel_filter.h -- VIDEO OPTIONS' PIXEL FILTER and CRT: libretro's slang shaders the game brings
- * (bin/mods/retrotv/shaders, its libretro/README.md: their authors and licences), drawn by the
+ * pixel_filter.h -- VIDEO OPTIONS' FILTER: libretro's slang shaders the game brings (bin/data/shaders,
+ * its libretro/README.md: their authors and licences; the game's own, not a mod's), drawn by the
  * GPU presenter's slang chain (src/gpu_slang.c). src/pixel_filter.c.
  *
  * [video] pixel_filter = none | xbrz | scalefx -- the pixels' steps rounded: xBRZ freescale, or
@@ -8,7 +8,7 @@
  * those names now read as xbrz.
  * [video] crt_shader = off | easymode | lottes | lottes-flat -- a CRT: crt-easymode, crt-lottes,
  * crt-lottes without the curved glass. ([video] crt_mask, the overlay drawn over any picture, is
- * apart: VIDEO OPTIONS' CRT row shows the two as one.)
+ * apart: VIDEO OPTIONS' FILTER row shows them all as one.)
  *
  * One shader at a time: a pixel filter, else a CRT shader, else the Retro TV mod's (or
  * SWOS_SHADER) -- PixelFilter_Preset. Drawing only: the frame the game drew is read, never
@@ -43,7 +43,9 @@ const char *CrtShader_Name(int32_t crt);                /* "off", "easymode", "l
 const char *CrtShader_Label(int32_t crt);               /* "OFF", "EASYMODE", "LOTTES", "LOTTES FLAT" */
 
 /* The preset VIDEO OPTIONS' choice draws with: the pixel filter's, else the CRT shader's -- its
- * path under the game's own mods folder -- or "" for none. */
+ * path in the game's own data/shaders -- or "" for none. */
 const char *PixelFilter_Preset(int32_t filter, int32_t crt);
+/* Its preset is there (none needs none): a value whose file is missing is not offered. */
+int32_t     PixelFilter_Installed(int32_t filter, int32_t crt);
 
 #endif

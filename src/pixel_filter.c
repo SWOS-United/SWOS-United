@@ -1,9 +1,9 @@
 /*
- * pixel_filter.c -- VIDEO OPTIONS' PIXEL FILTER and CRT: their names and presets
+ * pixel_filter.c -- VIDEO OPTIONS' FILTER: the shaders' names and presets, bin/data/shaders
  * (include/pixel_filter.h).
  */
 #include "pixel_filter.h"
-#include "mods.h"                       /* MODS_CANONICAL_DIR */
+#include "swos_io.h"                    /* swos_data_path_base */
 
 #include <stdio.h>
 #include <ctype.h>
@@ -57,11 +57,38 @@ const char *CrtShader_Label(int32_t c) { return c > 0 && c < CRT_SHADER_COUNT ? 
 
 const char *PixelFilter_Preset(int32_t filter, int32_t crt)
 {
-    static char path[256];
+    static char path[1100];
+    char rel[128];
     const char *file = filter > 0 && filter < PIXEL_FILTER_COUNT ? k_presets[filter] :
                        crt > 0 && crt < CRT_SHADER_COUNT ? k_crtPresets[crt] : "";
     if (!file[0])
         return "";
-    snprintf(path, sizeof path, "%s/retrotv/shaders/%s", MODS_CANONICAL_DIR, file);
+    snprintf(rel, sizeof rel, "data/shaders/%s", file);
+#ifdef SWOS_SDL_BUILD
+    {   /* (the game's own folder, never a mod's; it may hand back rel itself) */
+        char buf[1100];
+        snprintf(path, sizeof path, "%s", swos_data_path_base(rel, buf, (uint32_t)sizeof buf));
+    }
+#else
+    snprintf(path, sizeof path, "%s", rel);
+#endif
     return path;
+}
+
+int32_t PixelFilter_Installed(int32_t filter, int32_t crt)
+{
+    const char *path = PixelFilter_Preset(filter, crt);
+    if (!path[0])
+        return 1;
+#ifdef SWOS_SDL_BUILD
+    {
+        FILE *f = fopen(path, "rb");
+        if (!f)
+            return 0;
+        fclose(f);
+        return 1;
+    }
+#else
+    return 0;                           /* (no shaders there) */
+#endif
 }

@@ -18,6 +18,14 @@
 #include <glslang/Public/resource_limits_c.h>
 #include <spirv_cross_c.h>
 
+#if defined(_WIN32) && !defined(__CYGWIN__)
+#include <direct.h>
+#define SLANG_MKDIR(d) _mkdir(d)
+#else
+#include <sys/stat.h>
+#define SLANG_MKDIR(d) mkdir((d), 0755)
+#endif
+
 /* ---- small things ---- */
 
 static void set_err(char *err, int32_t cap, const char *fmt, const char *a, const char *b)
@@ -756,10 +764,141 @@ static char *translate(Cross *x, SlangTarget target, SlangPassCode *code, uint8_
     return copy;
 }
 
+/* ---- the cache (Slang_SetCacheDir) ---- */
+
+/* Bumped when what a pass compiles to changes but its inputs do not (this file's own code). The
+ * build's date is in the key as well: a new build compiles each pass once again. */
+#define SLANG_CACHE_VERSION 1
+static const char k_cacheMagic[8] = { 'S', 'W', 'O', 'S', 'S', 'L', 'C', '1' };
+static char s_cacheDir[512];
+
+void Slang_SetCacheDir(const char *dir)
+{
+    snprintf(s_cacheDir, sizeof s_cacheDir, "%s", dir ? dir : "");
+}
+
+static uint64_t fnv(uint64_t h, const void *data, size_t n)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    while (n--)
+        h = (h ^ *p++) * 0x100000001b3ull;
+    return h;
+}
+static uint64_t fnv_str(uint64_t h, const char *s) { return fnv(h, s, strlen(s) + 1); }
+
+/* What the pass's code depends on: its source (with its includes), the target, and the names it is
+ * reflected against -- the passes' aliases, the textures', the parameters' (texture_of,
+ * semantic_of) -- and this build. */
+static uint64_t cache_key(const SlangPreset *pr, int32_t pass, SlangTarget target, const char *src)
+{
+    uint64_t h = 0xcbf29ce484222325ull;
+    const uint32_t head[4] = { SLANG_CACHE_VERSION, (uint32_t)sizeof(SlangPassCode), (uint32_t)target, (uint32_t)pass };
+    h = fnv(h, head, sizeof head);
+    h = fnv_str(h, __DATE__ " " __TIME__);
+    h = fnv_str(h, src);
+    h = fnv(h, &pr->npasses, sizeof pr->npasses);
+    for (int i = 0; i < pr->npasses; i++)
+        h = fnv_str(h, pr->pass[i].alias);
+    h = fnv(h, &pr->nluts, sizeof pr->nluts);
+    for (int i = 0; i < pr->nluts; i++)
+        h = fnv_str(h, pr->lut[i].name);
+    h = fnv(h, &pr->nparams, sizeof pr->nparams);
+    for (int i = 0; i < pr->nparams; i++)
+        h = fnv_str(h, pr->param[i].name);
+    return h ? h : 1;
+}
+
+static void cache_file(char *out, size_t cap, uint64_t key)
+{
+    snprintf(out, cap, "%s/%08x%08x.bin", s_cacheDir, (unsigned)(key >> 32), (unsigned)key);
+}
+
+/* The file: magic, the key, the SlangPassCode (its pointers 0), then vs, fs, vsBin, fsBin each as
+ * a length and its bytes, and the magic again (a file cut short is not one). */
+static int cache_read(uint64_t key, SlangPassCode *out)
+{
+    char path[640], magic[8];
+    uint64_t k = 0;
+    uint32_t len[4];
+    void *part[4] = { NULL, NULL, NULL, NULL };
+    SlangPassCode c;
+    FILE *f;
+    int ok = 0;
+    if (!s_cacheDir[0])
+        return 0;
+    cache_file(path, sizeof path, key);
+    if (!(f = fopen(path, "rb")))
+        return 0;
+    if (fread(magic, 8, 1, f) != 1 || memcmp(magic, k_cacheMagic, 8) || fread(&k, 8, 1, f) != 1 || k != key ||
+        fread(&c, sizeof c, 1, f) != 1)
+        goto done;
+    for (int i = 0; i < 4; i++) {
+        if (fread(&len[i], 4, 1, f) != 1 || len[i] > (64u << 20))
+            goto done;
+        if (!(part[i] = malloc((size_t)len[i] + 1)) || (len[i] && fread(part[i], len[i], 1, f) != 1))
+            goto done;
+        ((char *)part[i])[len[i]] = '\0';
+    }
+    if (fread(magic, 8, 1, f) != 1 || memcmp(magic, k_cacheMagic, 8) || !len[0] || !len[1])
+        goto done;
+    c.vs = (char *)part[0];
+    c.fs = (char *)part[1];
+    c.vsBin = len[2] ? part[2] : NULL;
+    c.fsBin = len[3] ? part[3] : NULL;
+    c.vsBinLen = len[2];
+    c.fsBinLen = len[3];
+    if (!len[2]) free(part[2]);
+    if (!len[3]) free(part[3]);
+    part[0] = part[1] = part[2] = part[3] = NULL;
+    c.cacheKey = key;
+    c.fromCache = 1;
+    *out = c;
+    ok = 1;
+done:
+    fclose(f);
+    for (int i = 0; i < 4; i++)
+        free(part[i]);
+    return ok;
+}
+
+void Slang_CacheStore(const SlangPassCode *code)
+{
+    char path[640], tmp[660];
+    SlangPassCode c;
+    const void *part[4];
+    uint32_t len[4];
+    FILE *f;
+    int ok;
+    if (!s_cacheDir[0] || !code || !code->cacheKey || !code->vs || !code->fs)
+        return;
+    SLANG_MKDIR(s_cacheDir);
+    cache_file(path, sizeof path, code->cacheKey);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    c = *code;
+    c.vs = c.fs = NULL;
+    c.vsBin = c.fsBin = NULL;
+    c.fromCache = 0;
+    part[0] = code->vs;    len[0] = (uint32_t)strlen(code->vs);
+    part[1] = code->fs;    len[1] = (uint32_t)strlen(code->fs);
+    part[2] = code->vsBin; len[2] = code->vsBin ? code->vsBinLen : 0;
+    part[3] = code->fsBin; len[3] = code->fsBin ? code->fsBinLen : 0;
+    if (!(f = fopen(tmp, "wb")))
+        return;
+    ok = fwrite(k_cacheMagic, 8, 1, f) == 1 && fwrite(&c.cacheKey, 8, 1, f) == 1 && fwrite(&c, sizeof c, 1, f) == 1;
+    for (int i = 0; ok && i < 4; i++)
+        ok = fwrite(&len[i], 4, 1, f) == 1 && (!len[i] || fwrite(part[i], len[i], 1, f) == 1);
+    ok = ok && fwrite(k_cacheMagic, 8, 1, f) == 1;
+    ok = fclose(f) == 0 && ok;
+    remove(path);                       /* (Windows' rename does not replace) */
+    if (!ok || rename(tmp, path) != 0)
+        remove(tmp);
+}
+
 int32_t Slang_CompilePass(const SlangPreset *preset, int32_t pass, SlangTarget target, SlangPassCode *out,
                           char *err, int32_t errCap)
 {
     Buf src = { 0 }, vsb = { 0 }, fsb = { 0 };
+    uint64_t key = 0;
     uint32_t *vw = NULL, *fw = NULL;
     size_t vn = 0, fn = 0;
     Cross vx, fx;
@@ -776,6 +915,13 @@ int32_t Slang_CompilePass(const SlangPreset *preset, int32_t pass, SlangTarget t
         return 0;
     if (!load_slang(preset->pass[pass].path, &src, 0, err, errCap))
         goto done;
+    if (s_cacheDir[0]) {
+        key = cache_key(preset, pass, target, src.s);
+        if (cache_read(key, out)) {
+            free(src.s);
+            return 1;
+        }
+    }
     split_stages(src.s, &vsb, &fsb, &out->format);
     snprintf(what, sizeof what, "%s (vertex)", preset->pass[pass].path);
     if (!(vw = to_spirv(vsb.s, GLSLANG_STAGE_VERTEX, &vn, what, err, errCap)))
@@ -795,6 +941,8 @@ int32_t Slang_CompilePass(const SlangPreset *preset, int32_t pass, SlangTarget t
         !(out->fs = translate(&fx, target, out, 2, err, errCap)))
         goto done;
     ok = 1;
+    out->cacheKey = key;
+    Slang_CacheStore(out);
 done:
     if (vx.ctx) spvc_context_destroy(vx.ctx);
     if (fx.ctx) spvc_context_destroy(fx.ctx);
@@ -812,7 +960,10 @@ void Slang_FreePass(SlangPassCode *code)
 {
     free(code->vs);
     free(code->fs);
+    free(code->vsBin);
+    free(code->fsBin);
     code->vs = code->fs = NULL;
+    code->vsBin = code->fsBin = NULL;
 }
 
 /* ---- --slang-selftest ---- */
@@ -871,6 +1022,8 @@ int32_t Slang_CompilePass(const SlangPreset *preset, int32_t pass, SlangTarget t
     return 0;
 }
 void    Slang_FreePass(SlangPassCode *code) { (void)code; }
+void    Slang_SetCacheDir(const char *dir) { (void)dir; }
+void    Slang_CacheStore(const SlangPassCode *code) { (void)code; }
 int32_t Slang_SelfTest(const char *preset) { (void)preset; return 0; }
 
 #endif

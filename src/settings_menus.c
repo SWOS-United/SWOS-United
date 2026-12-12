@@ -1681,16 +1681,20 @@ static void filter_show(char *o, int32_t c)
                                  at > 0 ? CrtShader_Label(at - (PIXEL_FILTER_COUNT + kFilterMasks - 1)) :
                                  O()->crt_mask == 2 ? "SLOT" : "NONE");
 }
-static int filter_ok(int32_t at)        /* (the shaders: the GPU renderer's; NONE and the masks: any) */
+static int filter_mask(int32_t at) { return at == 0 || (at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks); }
+static int filter_there(int32_t at)     /* (its preset in data/shaders) */
 {
-    return !gpu_off() || at == 0 || (at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks);
+    return filter_mask(at) || PixelFilter_Installed(at < PIXEL_FILTER_COUNT ? at : 0,
+                                                    at < PIXEL_FILTER_COUNT ? 0 : at - (PIXEL_FILTER_COUNT + kFilterMasks - 1));
 }
 static void filter_change(int32_t dir)
 {
-    int32_t at = filter_at();
-    do
+    int32_t at = filter_at(), missing = 0;
+    do {                                /* (the shaders: the GPU renderer's, and their files there) */
         at = step(at, dir, kFilterValues);
-    while (!filter_ok(at));
+        if (!gpu_off() && !filter_there(at))
+            missing = 1;
+    } while (!filter_mask(at) && (gpu_off() || !filter_there(at)));
     O()->pixel_filter = at > 0 && at < PIXEL_FILTER_COUNT ? at : PIXEL_FILTER_NONE;
     O()->crt_mask = at == PIXEL_FILTER_COUNT ? 3 : at == PIXEL_FILTER_COUNT + 1 ? 1 : 0;
     O()->crt_shader = at >= PIXEL_FILTER_COUNT + kFilterMasks ? at - (PIXEL_FILTER_COUNT + kFilterMasks - 1) : CRT_SHADER_OFF;
@@ -1701,6 +1705,8 @@ static void filter_change(int32_t dir)
     }
     if (gpu_off())
         note("THE SHADERS: THE GPU RENDERER ONLY");
+    else if (missing)
+        note("A SHADER IS MISSING FROM DATA/SHADERS");
     display_apply();
 }
 
@@ -2441,7 +2447,7 @@ static int DisplayOptions_SelfTest(void)
     if (PixelFilter_Parse("scale3x") != PIXEL_FILTER_XBRZ || PixelFilter_Parse("scalefx") != PIXEL_FILTER_SCALEFX ||
         CrtShader_Parse("lottes-flat") != CRT_SHADER_LOTTES_FLAT || PixelFilter_Preset(0, 0)[0] ||
         !strstr(PixelFilter_Preset(PIXEL_FILTER_XBRZ, CRT_SHADER_LOTTES), "xbrz.slangp") ||
-        !strstr(PixelFilter_Preset(0, CRT_SHADER_EASYMODE), "retrotv/shaders/crt-easymode.slangp")) {
+        !strstr(PixelFilter_Preset(0, CRT_SHADER_EASYMODE), "data/shaders/crt-easymode.slangp")) {
         fprintf(stdout, "DISPLAY OPTIONS FAIL: the pixel filters' or CRT shaders' names or presets\n");
         fails++;
     }

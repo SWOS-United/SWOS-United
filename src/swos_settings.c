@@ -1179,7 +1179,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         opts->improved_pitch_palette ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video", "pixel_filter",
         "; pixel_filter: none | xbrz | scalefx -- the pixels' steps rounded by libretro's xBRZ or ScaleFX\n"
-        "; shader (mods/retrotv/shaders). The GPU renderer only; one shader at a time: with a filter, no\n"
+        "; shader (data/shaders). The GPU renderer only; one shader at a time: with a filter, no\n"
         "; crt_shader and no Retro TV preset.",
         PixelFilter_Name(opts->pixel_filter) };
     SETTING(n) = (IniEntry){ "video", "crt_shader",
