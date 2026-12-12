@@ -1112,6 +1112,7 @@ int main(int argc, char **argv)
     Settings_Load(&opts, ini_path);
 #ifdef SWOS_OGXBOX_BUILD
     { extern void Ogx_LogMemory(const char *when); Ogx_LogMemory("after SWOS.ini"); }
+    opts.arcade = 0;                    /* (no cabinet here: ogxbox_no_arcade.c) */
 #endif
 #ifdef SWOS_WASM_BUILD
     /* The browser: a wider page always shows more pitch, never the picture stretched (WIDE FILL
@@ -1928,6 +1929,9 @@ int main(int argc, char **argv)
     DosMusic_SetMenuRecording(opts.menu_recording);
     DosMusic_SetTitleMusic(opts.title_music);
     DosSound_SetCommentary(opts.commentary);
+#ifdef SWOS_OGXBOX_BUILD
+    opts.arcade = 0;                    /* (--arcade neither) */
+#endif
     { extern int _gArcadeMode; _gArcadeMode = opts.arcade; }
     Gameplay_SetStyle(opts.dos_gameplay);      /* the style, its flags and the OPTIONS row */
     { extern int _gOriginalFireHoldLockout;

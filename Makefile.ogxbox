@@ -25,7 +25,8 @@ GEN_XISO   = $(OUTPUT_DIR)/OpenSWOS.iso
 NXDK_SDL   = y
 NXDK_USB_ENABLE_HID = y     # (a USB keyboard: src/ogxbox_keyboard.c)
 
-SRCS := $(wildcard $(CURDIR)/src/*.c) $(wildcard $(CURDIR)/src/generated/*.c)
+# (no arcade cabinet on the Xbox, it takes 4 MB: src/ogxbox_no_arcade.c in its place)
+SRCS := $(filter-out %/src/arcade.c,$(wildcard $(CURDIR)/src/*.c)) $(wildcard $(CURDIR)/src/generated/*.c)
 # fork.mk's parts: LZMA (plain C) yes; the online API client and mbedTLS not
 # yet -- they assume POSIX sockets (the Windows build is Cygwin), the Xbox has
 # lwIP. Offline first: SWOS_HTTPS stays undefined, so only the API's headers
