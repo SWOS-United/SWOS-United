@@ -1673,9 +1673,18 @@ static int32_t filter_at(void)          /* 0 NONE, 1-2 the filters, 3-4 the mask
         return PIXEL_FILTER_COUNT + kFilterMasks - 1 + O()->crt_shader;
     return O()->crt_mask == 3 ? PIXEL_FILTER_COUNT : O()->crt_mask == 1 ? PIXEL_FILTER_COUNT + 1 : 0;
 }
+static int filter_mod(void)             /* a mod's shader draws the picture: FILTER offers none */
+{
+    extern int32_t GpuPresent_ModShader(void);
+    return !gpu_off() && GpuPresent_ModShader();
+}
 static void filter_show(char *o, int32_t c)
 {
     const int32_t at = filter_at();
+    if (filter_mod() && at > 0 && !(at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks)) {
+        snprintf(o, (size_t)c, "RETRO TV");     /* (the setting kept: on again once the mod is off) */
+        return;
+    }
     snprintf(o, (size_t)c, "%s", at > 0 && at < PIXEL_FILTER_COUNT ? PixelFilter_Label(at) :
                                  at == PIXEL_FILTER_COUNT ? "SCANLINES" : at == PIXEL_FILTER_COUNT + 1 ? "APERTURE" :
                                  at > 0 ? CrtShader_Label(at - (PIXEL_FILTER_COUNT + kFilterMasks - 1)) :
@@ -1690,11 +1699,12 @@ static int filter_there(int32_t at)     /* (its preset in data/shaders) */
 static void filter_change(int32_t dir)
 {
     int32_t at = filter_at(), missing = 0;
-    do {                                /* (the shaders: the GPU renderer's, and their files there) */
+    const int none = gpu_off() || filter_mod();
+    do {                                /* (the shaders: the GPU renderer's, no mod's on, their files there) */
         at = step(at, dir, kFilterValues);
-        if (!gpu_off() && !filter_there(at))
+        if (!none && !filter_there(at))
             missing = 1;
-    } while (!filter_mask(at) && (gpu_off() || !filter_there(at)));
+    } while (!filter_mask(at) && (none || !filter_there(at)));
     O()->pixel_filter = at > 0 && at < PIXEL_FILTER_COUNT ? at : PIXEL_FILTER_NONE;
     O()->crt_mask = at == PIXEL_FILTER_COUNT ? 3 : at == PIXEL_FILTER_COUNT + 1 ? 1 : 0;
     O()->crt_shader = at >= PIXEL_FILTER_COUNT + kFilterMasks ? at - (PIXEL_FILTER_COUNT + kFilterMasks - 1) : CRT_SHADER_OFF;
@@ -1705,6 +1715,8 @@ static void filter_change(int32_t dir)
     }
     if (gpu_off())
         note("THE SHADERS: THE GPU RENDERER ONLY");
+    else if (filter_mod())
+        note("THE RETRO TV MOD DRAWS THE PICTURE");
     else if (missing)
         note("A SHADER IS MISSING FROM DATA/SHADERS");
     display_apply();

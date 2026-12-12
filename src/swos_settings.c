@@ -1180,7 +1180,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "video", "pixel_filter",
         "; pixel_filter: none | xbrz | scalefx -- the pixels' steps rounded by libretro's xBRZ or ScaleFX\n"
         "; shader (data/shaders). The GPU renderer only; one shader at a time: with a filter, no\n"
-        "; crt_shader and no Retro TV preset.",
+        "; crt_shader, and a Retro TV preset (a mod's) wins over both.",
         PixelFilter_Name(opts->pixel_filter) };
     SETTING(n) = (IniEntry){ "video", "crt_shader",
         "; crt_shader: off | easymode | lottes | lottes-flat -- a CRT by libretro's crt-easymode or\n"

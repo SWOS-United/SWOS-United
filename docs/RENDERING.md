@@ -147,8 +147,8 @@ mask / vignette / corners overlay (`[video] crt_mask` ...) is unchanged and work
 
 VIDEO OPTIONS' FILTER chooses one of libretro's shaders the game brings in `bin/data/shaders`
 (xBRZ freescale, ScaleFX, crt-easymode, crt-lottes and a flat crt-lottes; `libretro/README.md`
-there: their authors and licences), drawn in place of the mod's preset while one is chosen
-(`GpuPresent_SetOptionPreset`, `src/pixel_filter.c`). They replaced the CPU pixel filters (Simple2x,
+there: their authors and licences), drawn while no mod's preset is -- the mod's wins, and FILTER
+offers no shader meanwhile (`GpuPresent_SetOptionPreset`, `GpuPresent_ModShader`, `src/pixel_filter.c`). They replaced the CPU pixel filters (Simple2x,
 Scale2x, Scale3x) on 2026-12-12.
 
 Loading a preset: the passes are compiled on a thread of its own (`src/gpu_slang.c`; xBRZ took
