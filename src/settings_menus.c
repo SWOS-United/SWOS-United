@@ -1466,7 +1466,7 @@ static const Row k_audioRows[] = {
     /* the four volumes together, then the music, the match's sounds, the commentary; the Amiga
      * output last (it is the Amiga music's and the Amiga match sounds' both) */
     { "MUSIC VOLUME",           volm_show,       volm_change, .wide = 1, .edge = volm_edge },
-    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1, .edge = volc_edge },
+    { "CROWD CHANTS VOLUME",    volc_show,       volc_change, .wide = 1, .edge = volc_edge, .help = "ALL OF THE CROWD: ITS NOISE, CHEERS AND CHANTS" },
     { "COMMENTARY VOLUME",      volt_show,       volt_change, .wide = 1, .edge = volt_edge },
     { "BALL AND WHISTLE",       vole_show,       vole_change, .wide = 1, .edge = vole_edge },
     { "MENU MUSIC",             music_show,      music_change },
