@@ -1178,8 +1178,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; (their second grass colour a little lighter). Drawing only.",
         opts->improved_pitch_palette ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video", "pixel_filter",
-        "; pixel_filter: none | xbrz | scalefx -- the pixels' steps rounded by libretro's xBRZ or ScaleFX\n"
-        "; shader (data/shaders). The GPU renderer only; one shader at a time: with a filter, no\n"
+        "; pixel_filter: none | xbrz | super-xbr | scalefx -- the pixels' steps rounded by libretro's xBRZ,\n"
+        "; Super-xBR or ScaleFX"
+        " shader (data/shaders). The GPU renderer only; one shader at a time: with a filter, no\n"
         "; crt_shader, and a Retro TV preset (a mod's) wins over both.",
         PixelFilter_Name(opts->pixel_filter) };
     SETTING(n) = (IniEntry){ "video", "crt_shader",

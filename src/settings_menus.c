@@ -1665,7 +1665,7 @@ static void opacity_change(int32_t dir)
 }
 
 /* FILTER: one of libretro's shaders the game brings (include/pixel_filter.h) -- the pixels' steps
- * rounded ([video] pixel_filter: XBRZ, SCALEFX) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
+ * rounded ([video] pixel_filter: XBRZ, SUPER-XBR, SCALEFX) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
  * LOTTES FLAT) -- or a CRT mask over the picture ([video] crt_mask: SCANLINES, APERTURE, the one
  * that also works on SDL's renderer). One at a time: choosing one sets the others off. A mask
  * SWOS.ini has as slot shows as SLOT. */

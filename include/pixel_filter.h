@@ -3,8 +3,8 @@
  * its libretro/README.md: their authors and licences; the game's own, not a mod's), drawn by the
  * GPU presenter's slang chain (src/gpu_slang.c). src/pixel_filter.c.
  *
- * [video] pixel_filter = none | xbrz | scalefx -- the pixels' steps rounded: xBRZ freescale, or
- * ScaleFX. Until 2026-12-12 the filters were our own, on the CPU (SIMPLE 2X, SCALE 2X, SCALE 3X):
+ * [video] pixel_filter = none | xbrz | super-xbr | scalefx -- the pixels' steps rounded: xBRZ
+ * freescale, Super-xBR or ScaleFX. Until 2026-12-12 the filters were our own, on the CPU (SIMPLE 2X, SCALE 2X, SCALE 3X):
  * those names now read as xbrz.
  * [video] crt_shader = off | easymode | lottes | lottes-flat -- a CRT: crt-easymode, crt-lottes,
  * crt-lottes without the curved glass. ([video] crt_mask, the overlay drawn over any picture, is
@@ -22,6 +22,7 @@
 enum {
     PIXEL_FILTER_NONE,
     PIXEL_FILTER_XBRZ,
+    PIXEL_FILTER_SUPERXBR,
     PIXEL_FILTER_SCALEFX,
     PIXEL_FILTER_COUNT
 };
@@ -35,8 +36,8 @@ enum {
 };
 
 int32_t     PixelFilter_Parse(const char *name);        /* PIXEL_FILTER_*, -1 not one */
-const char *PixelFilter_Name(int32_t filter);           /* "none", "xbrz", "scalefx" */
-const char *PixelFilter_Label(int32_t filter);          /* "NONE", "XBRZ", "SCALEFX" (the menu's) */
+const char *PixelFilter_Name(int32_t filter);           /* "none", "xbrz", "super-xbr", "scalefx" */
+const char *PixelFilter_Label(int32_t filter);          /* "NONE", "XBRZ", "SUPER-XBR", "SCALEFX" (the menu's) */
 
 int32_t     CrtShader_Parse(const char *name);          /* CRT_SHADER_*, -1 not one */
 const char *CrtShader_Name(int32_t crt);                /* "off", "easymode", "lottes", "lottes-flat" */
