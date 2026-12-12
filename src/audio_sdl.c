@@ -31,6 +31,11 @@
 
 #define AUDIO_SAMPLE_RATE 44100
 
+/* What the sound took, for the Xbox's [ogxbox-present] line: bytes handed to SDL so far, and
+ * what is still waiting. A sound chip that takes nothing (xemu?) shows 0 a second there. */
+static uint32_t s_pushedBytes;
+void AudioSDL_Stats(uint32_t *queued, uint32_t *pushed);
+
 static SDL_AudioDeviceID s_audio_dev;
 static SDL_AudioSpec     s_audio_spec;
 static SDL_mutex        *s_mtx;
@@ -312,6 +317,7 @@ void AudioSDL_Tick(void)
             s_out_buf[i * 2] = s_out_buf[i * 2 + 1] = (int16_t)(smp < -32768 ? -32768 : smp > 32767 ? 32767 : smp);
         }
         SDL_QueueAudio(s_audio_dev, s_out_buf, out_bytes);
+        s_pushedBytes += (uint32_t)out_bytes;
         SDL_UnlockMutex(s_mtx);
         return;
     }
@@ -474,6 +480,7 @@ void AudioSDL_Tick(void)
     /* Enqueue inside the lock so a concurrent caller's queue re-check sees the
      * new size. SDL_QueueAudio is internally locked; nesting s_mtx is safe. */
     SDL_QueueAudio(s_audio_dev, s_out_buf, out_bytes);
+    s_pushedBytes += (uint32_t)out_bytes;
 
 #if !defined(SWOS_WASM_BUILD) && !defined(SWOS_OGXBOX_BUILD)
     /* (The Xbox does not either: its one processor loads the game while the title track plays, and
@@ -489,6 +496,7 @@ void AudioSDL_Tick(void)
     if (queued_bytes + out_bytes < target_bytes) {
         SDL_memset(s_out_buf, 0, (size_t)out_bytes);
         SDL_QueueAudio(s_audio_dev, s_out_buf, out_bytes);
+        s_pushedBytes += (uint32_t)out_bytes;
     }
 #endif
 
@@ -1139,4 +1147,10 @@ void AudioSDL_SetChannelVolume(int channel, int vol_0_64)
     if (sfx_act())
         RJP1_SetChannelAttenuation(sfx_tgt(), channel, vol_0_64);
     SDL_UnlockMutex(s_mtx);
+}
+
+void AudioSDL_Stats(uint32_t *queued, uint32_t *pushed)
+{
+    *queued = s_audio_dev ? SDL_GetQueuedAudioSize(s_audio_dev) : 0;
+    *pushed = s_pushedBytes;
 }

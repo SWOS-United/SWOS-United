@@ -147,13 +147,20 @@ static void present_stats(void)
     s_st.last = now;
     if (now - s_st.t0 >= 1000) {
         const DWORD vbl = pb_get_vbl_counter();
+        extern void AudioSDL_Stats(uint32_t *queued, uint32_t *pushed);
+        static uint32_t pushedBefore;
+        uint32_t aq = 0, ap = 0;
+        AudioSDL_Stats(&aq, &ap);
         if (s_st.lines++ < 900)
             fprintf(stderr, "[ogxbox-present] %lu ms: %d main + %d timer-thread frames, longest gap %d ms, "
                             "%lu vblanks; ms in SDL drawing %ld, upload %ld, swap wait %ld; "
-                            "%d times the back buffer was on screen (%ld ms waited); %d waits for a ring texture; %lu KB free\n",
+                            "%d times the back buffer was on screen (%ld ms waited); %d waits for a ring texture; "
+                            "sound %lu bytes taken, %lu waiting; %lu KB free\n",
                     (unsigned long)(now - s_st.t0), s_st.main, s_st.worker,
                     s_st.maxGap, (unsigned long)(vbl - s_st.vbl0), (long)(s_st.us[ST_FLUSH] / 1000), (long)(s_st.us[ST_UPLOAD] / 1000),
-                    (long)(s_st.us[ST_SWAP] / 1000), s_st.onScreen, (long)(s_st.us[ST_IDLE] / 1000), s_st.ringWaits, free_kb());
+                    (long)(s_st.us[ST_SWAP] / 1000), s_st.onScreen, (long)(s_st.us[ST_IDLE] / 1000), s_st.ringWaits,
+                    (unsigned long)(ap - pushedBefore), (unsigned long)aq, free_kb());
+        pushedBefore = ap;
         s_st.t0 = now;
         s_st.vbl0 = vbl;
         s_st.main = s_st.worker = s_st.maxGap = s_st.onScreen = s_st.ringWaits = 0;
