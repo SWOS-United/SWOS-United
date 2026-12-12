@@ -114,6 +114,12 @@ void    GpuPresent_EndPass(void);                        /* (before a read of th
 /* A RetroArch slang preset (.slangp) to draw the picture through (src/gpu_slang.c), loaded at the
  * next frame; NULL / "" none. SWOS_SHADER=<preset> sets one for a run. */
 void    GpuPresent_SetShaderPreset(const char *path);
+/* VIDEO OPTIONS' FILTER preset (include/pixel_filter.h): drawn while the one above (a mod's,
+ * SWOS_SHADER) is "" -- GpuPresent_ModShader says when it is not. */
+void    GpuPresent_SetOptionPreset(const char *path);
+int32_t GpuPresent_ModShader(void);
+/* 1 while a preset asked for is still being compiled (the picture before stays meanwhile). */
+int32_t GpuPresent_ShaderLoading(void);
 int32_t GpuPresent_PictureShaded(void);          /* this frame's picture space goes through it still */
 
 #endif

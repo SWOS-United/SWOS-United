@@ -745,8 +745,9 @@ void OnlineMenus_DrawStars(int32_t srn, int32_t x, int32_t y)
 static void player_AfterDraw(MenuEntry *e)
 {
     const int32_t r = lobby_row_of(e, MpGameSetupMenu_cPlayers_01);
+    /* (the map's last 3 columns are empty: the stars 2 in from the frame, as the name is) */
     if (r >= 0 && s_stars[r] >= 0)
-        put_map(&k_starsMap[s_stars[r] * 10], 10, 0, 36, e->x + e->dwWidth - 36 - 2,
+        put_map(&k_starsMap[s_stars[r] * 10], 10, 0, 36, e->x + e->dwWidth - 36 + 2,
                 e->y + e->dwHeight / 2 - 4);            /* (SWOS 2020's drawGoButtonAndStarsGraphics) */
 }
 
@@ -782,6 +783,10 @@ static void lobby2020_layout(void)
         entry_at(MpGameSetupMenu_location_00 + i)->isDisabled = 1;
     }
     set_entry(MpGameSetupMenu_location_00, "LOC.", 0, s_lobbyCol.head[0]);   /* (SWOS 2020 since its flags) */
+    /* (a row is one player, their team and tactic: the headers so) */
+    set_entry(MpGameSetupMenu_cPlayers_00, "PLAYER", 0, s_lobbyCol.head[1]);
+    set_entry(MpGameSetupMenu_teams_00, "TEAM", 0, s_lobbyCol.head[2]);
+    set_entry(MpGameSetupMenu_tactics_00, "TAC.", 0, s_lobbyCol.head[3]);    /* (short: its room is TEAM's, lobby2020_split) */
     /* (Where the columns stand -- LOC. 34 wide, GO 32, the ones between moved along -- is the
      * menu's JSON, swos2020/mpGameSetupMenu.json, not code: the menu editor draws what the game does.) */
     snprintf(s_teamDb1, sizeof s_teamDb1, "%.2s/%.2s", tag, strlen(tag) >= 4 ? tag + 2 : "");
@@ -832,6 +837,90 @@ static void lobby_player_onSelect(MenuEntry *unused)
         NetplayLobby_SetReady(1);
 }
 
+/* H or A before the team in a league or cup match: who is at home in this leg (SWOS 2020's "(H)" /
+ * "(A)" there). The site says it for each leg (api/open-matches' home_username, the old site's
+ * home_user): Account_MatchInfo's home player, 1 the host; 0 -- a friendly, a ranked match, the leg
+ * not chosen yet -- none. */
+static int32_t lobby2020_home(void)
+{
+    AccountMatchInfo info;
+    if (NetplayLobby_Rules()->mode != LOBBY_MODE_LEAGUE)
+        return 0;
+    Account_MatchInfo(&info);
+    if (NetplayLobby_Fake() && !info.homePlayer)
+        return 1;                       /* (SWOS_LOBBY_FAKE=league: the made-up leg, the host at home) */
+    return info.homePlayer == 1 || info.homePlayer == 2 ? info.homePlayer : 0;
+}
+
+/* TEAMS takes the room PLAYERS and TAC. do not need: H / A before a long name ("A LOKOMOTIV
+ * MOSCOW") does not fit TEAMS' 100 pixels. First from TAC. (its header short for it), as far as
+ * both rows' tactics still fit, then the border to PLAYERS moves left as far as the names and
+ * stars of both rows still fit; never past where the menu has them. What still does not fit is
+ * cut with a dot (lobby2020_row). The header cells move with the rows. */
+
+static int32_t lobby2020_text_w(const char *t)
+{
+    extern uint8_t _smallCharsTable[];
+    const int32_t spacing = ((CharsTableHeader *)_smallCharsTable)->charSpacing;
+    int32_t w = 0;
+    for (; *t; t++) {
+        uint8_t one[2] = { (uint8_t)*t, 0 };
+        w += GetTextWidth(one, _smallCharsTable) - spacing;
+    }
+    return w;
+}
+
+static void lobby2020_split(int32_t home)
+{
+    static int32_t s_known;
+    static uint16_t s_px[3], s_pw[3], s_tx[3], s_tw[3], s_cx[3], s_cw[3];
+    int32_t r, needTeam = 0, needPlayer = 0, needTac = lobby2020_text_w("TAC.") + 6, fromTac, fromPlayers, short_;
+    if (!s_known) {
+        for (r = 0; r < 3; r++) {
+            s_px[r] = entry_at(MpGameSetupMenu_cPlayers_00 + r)->x;
+            s_pw[r] = entry_at(MpGameSetupMenu_cPlayers_00 + r)->dwWidth;
+            s_tx[r] = entry_at(MpGameSetupMenu_teams_00 + r)->x;
+            s_tw[r] = entry_at(MpGameSetupMenu_teams_00 + r)->dwWidth;
+            s_cx[r] = entry_at(MpGameSetupMenu_tactics_00 + r)->x;
+            s_cw[r] = entry_at(MpGameSetupMenu_tactics_00 + r)->dwWidth;
+        }
+        s_known = 1;
+    }
+    for (r = 0; r < 2; r++) {
+        const LobbyPlayer *p = NetplayLobby_Player(r + 1);
+        char t[40];
+        int32_t w;
+        if (!p || !p->known || !p->name[0])
+            continue;
+        snprintf(t, sizeof t, "%s", p->name);          /* (the name, the stars and their gap) */
+        w = 2 + lobby2020_text_w(t) + 8 + 34;
+        needPlayer = w > needPlayer ? w : needPlayer;
+        if (p->hasTeam) {
+            TeamName_Copy(t, sizeof t, p->team.team.teamName, sizeof p->team.team.teamName);
+            w = 2 + lobby2020_text_w(t) + (home ? lobby2020_text_w("H ") : 0) + 3;
+            needTeam = w > needTeam ? w : needTeam;
+            {   /* (the tactic as the row shows it: centred, a margin each side) */
+                char tac[32];
+                w = lobby2020_text_w(p->tactic >= TACTIC_USER_A ? "CUSTOM" : tactic_name(p, tac, sizeof tac)) + 6;
+                needTac = w > needTac ? w : needTac;
+            }
+        }
+    }
+    short_ = needTeam - (int32_t)s_tw[1];
+    fromTac = short_ < (int32_t)s_cw[1] - needTac ? short_ : (int32_t)s_cw[1] - needTac;
+    fromTac = fromTac > 0 ? fromTac : 0;
+    short_ -= fromTac;
+    fromPlayers = short_ < (int32_t)s_pw[1] - needPlayer ? short_ : (int32_t)s_pw[1] - needPlayer;
+    fromPlayers = fromPlayers > 0 ? fromPlayers : 0;
+    for (r = 0; r < 3; r++) {
+        entry_at(MpGameSetupMenu_cPlayers_00 + r)->dwWidth = (uint16_t)(s_pw[r] - fromPlayers);
+        entry_at(MpGameSetupMenu_teams_00 + r)->x = (uint16_t)(s_tx[r] - fromPlayers);
+        entry_at(MpGameSetupMenu_teams_00 + r)->dwWidth = (uint16_t)(s_tw[r] + fromPlayers + fromTac);
+        entry_at(MpGameSetupMenu_tactics_00 + r)->x = (uint16_t)(s_cx[r] + fromTac);
+        entry_at(MpGameSetupMenu_tactics_00 + r)->dwWidth = (uint16_t)(s_cw[r] - fromTac);
+    }
+}
+
 static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
 {
     extern uint8_t _smallCharsTable[];
@@ -843,7 +932,11 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
     const int32_t known = !gone && p->known && p->name[0];
     const int32_t info = known && Account_PlayerInfo(p->name, country, sizeof country, &srn);
     const char *iso = info && country[0] ? country_iso2(country) : NULL;
-    MenuEntry *pe = entry_at(MpGameSetupMenu_cPlayers_01 + row);
+    MenuEntry *pe;
+
+    if (row == 0)
+        lobby2020_split(lobby2020_home());
+    pe = entry_at(MpGameSetupMenu_cPlayers_01 + row);
 
     s_locFlag[row] = known ? (iso ? flag_of(iso) : 0) : -1;
     snprintf(s_locText[row], sizeof s_locText[row], known ? "     %.2s" : "-", iso ? iso : "XX");
@@ -857,11 +950,12 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
         s_stars[row] = (int8_t)(getenv("SWOS_LOBBY_FAKE_STARS") ? atoi(getenv("SWOS_LOBBY_FAKE_STARS")) : 9);
 
     /* the name from the left, shortened with a dot clear of the stars (SWOS 2020's shortenName) */
-    snprintf(s_rowName2[row], sizeof s_rowName2[row], gone ? "-" : " %s", known ? p->name : "WAITING...");
+    /* (no space before it: left-aligned text is 2 pixels in from the frame already) */
+    snprintf(s_rowName2[row], sizeof s_rowName2[row], gone ? "-" : "%s", known ? p->name : "WAITING...");
     for (i = 0; s_rowName2[row][i]; i++) {
         uint8_t one[2] = { (uint8_t)s_rowName2[row][i], 0 };
         w += GetTextWidth(one, _smallCharsTable) - ((CharsTableHeader *)_smallCharsTable)->charSpacing;
-        if (s_stars[row] >= 0 && w > (int32_t)pe->dwWidth - 36 - 8) {
+        if (s_stars[row] >= 0 && w > (int32_t)pe->dwWidth - 2 - 34 - 8) {
             s_rowName2[row][i] = '.';
             s_rowName2[row][i + 1] = 0;
             break;
@@ -880,9 +974,25 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
         set_text(MpGameSetupMenu_teams_01 + row, "-");
         set_text(MpGameSetupMenu_tactics_01 + row, "-");
     } else if (p->hasTeam) {
-        s_rowTeam2[row][0] = ' ';                                  /* (the cell's margin) */
-        TeamName_Copy(s_rowTeam2[row] + 1, sizeof s_rowTeam2[row] - 1, p->team.team.teamName,
+        const int32_t home = lobby2020_home();
+        const int32_t pre = home ? 2 : 0;    /* (no margin space: left-aligned text is 2 in already) */
+        int32_t k, tw = 0;
+        if (home) {                                                /* ("H " / "A ") */
+            s_rowTeam2[row][0] = home == row + 1 ? 'H' : 'A';
+            s_rowTeam2[row][1] = ' ';
+        }
+        TeamName_Copy(s_rowTeam2[row] + pre, sizeof s_rowTeam2[row] - pre, p->team.team.teamName,
                       sizeof p->team.team.teamName);
+        /* (still too wide with all PLAYERS could give: the glyph past the cell a dot) */
+        for (k = 0; s_rowTeam2[row][k]; k++) {
+            uint8_t one[2] = { (uint8_t)s_rowTeam2[row][k], 0 };
+            tw += GetTextWidth(one, _smallCharsTable) - ((CharsTableHeader *)_smallCharsTable)->charSpacing;
+            if (tw > (int32_t)entry_at(MpGameSetupMenu_teams_01 + row)->dwWidth - 2 - 3) {
+                s_rowTeam2[row][k] = '.';
+                s_rowTeam2[row][k + 1] = 0;
+                break;
+            }
+        }
         set_text(MpGameSetupMenu_teams_01 + row, s_rowTeam2[row]);
     }
     /* (the other player's TEAMS, TACTICS and GO cannot be used: "other" / "otherready", grey,

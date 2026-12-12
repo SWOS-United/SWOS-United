@@ -906,8 +906,8 @@ All in the loader and `UnpackMenu`. None occurs in the 47 compiled menus, and
     imported as it is from joypadConfig.mnu).
   - VIDEO OPTIONS: WINDOW MODE (windowed / fullscreen / exclusive, now: `Platform_SetFullscreenMode`),
     WINDOW SCALE (now), VSYNC, PICTURE SHAPE (ORIGINAL or AUTO / 4:3 / ... : [video] widescreen=false
-    or resolution) and FILL (MORE PITCH / STRETCH: widescreen=true / stretch; from the next start, as
-    is ORIGINAL to a shape and back), SMOOTH SCROLLING, SCALING, PIXEL FILTER, MONITOR, RENDERER
+    or resolution) and WIDE FILL (MORE PITCH / STRETCH: widescreen=true / stretch; from the next start, as
+    is ORIGINAL to a shape and back), SMOOTH SCROLLING, SCALING, FILTER (docs/SETTINGS.md), MONITOR, RENDERER
     (from the next start, said in the note), AUTO CENTERING, SHOW FPS.
   - AUDIO OPTIONS: the four volumes (`AudioSDL_SetKindVolumes`, 10% a step), MENU MUSIC
     united/amiga/pc midi/off (OPTIONS' on/off row, the music's style and the PC's midi/mp3 in one, only what is there), TITLE MUSIC

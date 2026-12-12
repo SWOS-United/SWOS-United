@@ -1201,6 +1201,11 @@ int Platform_Init(const PlatformInitOptions *opts)
 
 #ifndef SWOS_WASM_BUILD
     s_display_index = SDL_GetWindowDisplayIndex(s_window);  /* (the one it opened on: check_display) */
+    /* AUTO started in fullscreen: the most whole times the picture fits this monitor, as a window
+     * would have it -- the fit below is the window's only, and VIDEO OPTIONS said AUTO (8X), the
+     * highest there is, on a 1920x1080 screen that takes 3x (2026-12-11). */
+    if (fs_mode != PLATFORM_FULLSCREEN_NONE && s_win_scale_auto)
+        s_win_scale_current = Platform_WindowScaleMax();
     /* Post-creation window fit (windowed only). The pre-creation scale clamp
      * uses SDL_GetDisplayUsableBounds, which can under-shrink (DPI virtualization
      * on Windows, work-area quirks) and CANNOT account for the title bar — that's
@@ -2547,22 +2552,17 @@ static const uint32_t *backdrop_small(int w, int h)
  * draws it under the frame and the palette's alpha does the rest), else the game's own backdrop
  * from the mask buffer DrawMenu copies it from (here, on the CPU). Never in a match, a replay or
  * the arcade.
- * PIXEL FILTER (include/pixel_filter.h): the GPU presenter's frame made as ARGB on the CPU, through
- * the filter, and handed over 2 or 3 times its size; the backdrop picture's pixels left clear so it
- * is still drawn at the window's size under it. Not on SDL's renderer, and not with a slang preset.
- * Neither reads or changes anything but the picture shown. */
+ * PIXEL FILTER and CRT's shaders (include/pixel_filter.h) are slang presets the GPU presenter draws
+ * (GpuPresent_SetOptionPreset), in place of the Retro TV mod's. It reads or changes nothing but the
+ * picture shown. */
 static int       s_menu_alpha = 255;    /* [video] menu_opacity as 0-255; 255 solid */
-static int       s_pixel_filter;        /* [video] pixel_filter: PIXEL_FILTER_* */
-static int       s_key_clear;           /* chunky_to_rgba: the backdrop picture's pixels clear */
-static uint32_t *s_filter_out;          /* the filtered frame */
-static size_t    s_filter_cap;
 
 void Platform_SetDisplayOptions(const PlatformInitOptions *o)
 {
     int a = o->menu_opacity;
     a = a < 0 ? 0 : a > 100 ? 100 : a;
     s_menu_alpha = (a * 255 + 50) / 100;
-    s_pixel_filter = o->pixel_filter > 0 && o->pixel_filter < PIXEL_FILTER_COUNT ? o->pixel_filter : 0;
+    GpuPresent_SetOptionPreset(PixelFilter_Preset(o->pixel_filter, o->crt_shader));
     _gImprovedPitchPalette = o->improved_pitch_palette ? 1 : 0;
 }
 
@@ -2691,7 +2691,7 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
      * irrelevant to the chunky frontbuffer. */
     (void)_cameraYMod320;
 
-    const uint32_t *bd = backdrop_shown() ? (s_key_clear ? NULL : backdrop_small(_screen_width, _screen_height)) : NULL;
+    const uint32_t *bd = backdrop_shown() ? backdrop_small(_screen_width, _screen_height) : NULL;
     const int keyed = backdrop_shown();
     const int alpha = menu_alpha_now();     /* (launcher options, agent B: the menus' opacity) */
     const uint8_t *under = alpha < 255 && fb != _frontbufferMaskBuffer ? _frontbufferMaskBuffer : NULL;
@@ -2734,7 +2734,7 @@ static void chunky_to_rgba(uint32_t *dst, int dst_pitch_pixels)
                 continue;
             }
             if (keyed && line[x] == MENU_BACKDROP_KEY) {   /* the menus' true-colour backdrop */
-                out[x] = bd ? bd[(size_t)y * _screen_width + x] : 0u;    /* (s_key_clear: the GPU's) */
+                out[x] = bd ? bd[(size_t)y * _screen_width + x] : 0u;
                 continue;
             }
             if (uline && uline[x] != line[x] && !menu_solid(line[x])) {
@@ -3287,10 +3287,13 @@ static void pump_events_any_thread(void)
              * after them -- it is TEAM TRAINING's kick-off again, and its other drills are F1-F11.
              * No key with Ctrl: Ctrl is the keyboard's fire. Not PrintScreen: the system's own
              * screenshot tools take that key as well, and their picture caught this one's note.) */
+#ifndef SWOS_WASM_BUILD                 /* (the web: F12 is the browser's, wasm/shell.html; a picture
+                                         *  would land in the page's own file system, out of reach) */
             if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12 && (ev.key.keysym.mod & KMOD_SHIFT)) {
                 s_screenshot_key = 1;           /* (the player's: the window's picture, to screenshots/) */
                 continue;
             }
+#endif
             /* A key for a mod during a match (ModDef.matchKey: SWOS 2020's training drills,
              * F1-F12, ALT, 9, 0, - and =), before the game's and the window's own. */
             if (ev.key.repeat == 0 && !_gTextInputActive) {
@@ -3301,10 +3304,12 @@ static void pump_events_any_thread(void)
             }
             /* F12 alone: a screenshot wherever a mod's match has not taken the key (TEAM
              * TRAINING: Shift+F12 there). */
+#ifndef SWOS_WASM_BUILD
             if (ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F12) {
                 s_screenshot_key = 1;
                 continue;
             }
+#endif
             /* +/- keys: cycle the windowed scale 1..4. Both the typing-
              * row keys and the keypad ones work. SDLK_EQUALS is the
              * same physical key as SDLK_PLUS on most layouts (US),
@@ -3757,13 +3762,12 @@ static void render_frame_gpu(int pump_full)
 
     extern int _gArcadeMode;
     uint32_t *fb = NULL;
-    /* (launcher options, agent B) a pixel filter, or the menus' opacity over the game's own
-     * backdrop: the frame made on the CPU. Not with a slang preset (a filter of its own). */
+    /* (launcher options, agent B) the menus' opacity over the game's own backdrop: the frame made
+     * on the CPU. Not with a slang preset (a filter of its own). */
     const int slang = GpuSlang_Active();
-    const int filter = slang ? 0 : s_pixel_filter;
     const int menuAlpha = menu_alpha_now();
     const int cpuAlpha = menuAlpha < 255 && !slang && !backdrop_shown();
-    if (_gArcadeMode || frame_captures_wanted(pump_full) || filter || cpuAlpha) {
+    if (_gArcadeMode || frame_captures_wanted(pump_full) || cpuAlpha) {
         Perf_Mark("present: the frame's 8 bits to 32 on the CPU (chunky_to_rgba), captures");
         fb = s_frame_rgba;
         int arcade_full = 0;
@@ -3779,28 +3783,8 @@ static void render_frame_gpu(int pump_full)
             }
         }
         frame_captures(fb, pump_full);
-        if (_gArcadeMode || filter || cpuAlpha)
+        if (_gArcadeMode || cpuAlpha)
             f.argb = fb;
-        if (filter && !arcade_full && !_gArcadeMode && backdrop_shown()) {
-            s_key_clear = 1;            /* (the picture drawn by the GPU, under the filtered frame) */
-            chunky_to_rgba(fb, _screen_width);
-            s_key_clear = 0;
-        }
-    }
-    if (filter && f.argb) {
-        Perf_Mark("present: the pixel filter");
-        const int k = PixelFilter_Factor(filter);
-        const size_t need = (size_t)_screen_width * k * _screen_height * k;
-        if (need > s_filter_cap) {
-            free(s_filter_out);
-            s_filter_out = (uint32_t *)malloc(need * 4);
-            s_filter_cap = s_filter_out ? need : 0;
-        }
-        if (s_filter_out) {
-            PixelFilter_Run(filter, f.argb, _screen_width, _screen_height, _screen_width, s_filter_out);
-            f.argb = s_filter_out;
-            f.argbScale = k;
-        }
     }
     Perf_Mark("present: the frame's layers, smooth motion's figures");
     {   /* the menus' opacity over a backdrop picture: the palette's alpha (the shader blends) */
@@ -4527,8 +4511,93 @@ int Platform_Present(void)
     return r;
 }
 
+/* ---- The web's start-up, its sound (Platform_LoadingYield) ----
+ * From the window to the main menu the game loads for seconds on end without drawing a frame
+ * (the world, the competitions, the teams, the menus: 7.5 s on a desktop, more in a browser) while
+ * the title music plays. A desktop's audio thread keeps it going; a browser has one thread, which
+ * fills the sound only between frames, and plays it only when the game gives the page its turn --
+ * so the music stuttered and broke off all through the loading (2026-12-11). Every file the game
+ * opens comes through here (the web build links fopen to __wrap_fopen, fork.mk): at most every
+ * 50 ms the sound is filled and the browser gets its turn (emscripten_sleep(0)). Only while
+ * starting up, out of the mixer's own code, and not inside itself. */
+static double s_yield_last;
+static int s_yield_loading = 1, s_yield_inside;
+static double yield_now(void) { return SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency(); }
+
+enum { kLoadingQueueMs = 400 };          /* (the sound filled ahead while loading: AudioSDL_SetQueueMs) */
+
+void Platform_LoadingDone(void)
+{
+    extern void AudioSDL_SetQueueMs(int ms);
+    s_yield_loading = 0;
+    AudioSDL_SetQueueMs(0);             /* (back to the usual) */
+}
+
+void Platform_LoadingYield(void)
+{
+    extern int AudioSDL_Busy(void);
+    if (!s_yield_loading || s_yield_inside || !s_window)
+        return;
+    const double now = yield_now();
+    if (now - s_yield_last < 50.0 || AudioSDL_Busy())
+        return;
+    s_yield_inside = 1;
+#ifdef SWOS_WASM_BUILD
+    {
+        extern void AudioSDL_SetQueueMs(int ms);
+        AudioSDL_SetQueueMs(kLoadingQueueMs);
+        for (int i = 0; i < kLoadingQueueMs / 20 + 4; ++i) AudioSDL_Tick();   /* (each a 20 ms tick, up to the target) */
+    }
+    emscripten_sleep(0);
+#endif
+    s_yield_last = yield_now();
+    s_yield_inside = 0;
+}
+
+#ifdef SWOS_FOPEN_WRAP
+FILE *__real_fopen(const char *path, const char *mode);
+FILE *__wrap_fopen(const char *path, const char *mode)
+{
+    Platform_LoadingYield();
+    return __real_fopen(path, mode);
+}
+#ifdef __GLIBC__                        /* (glibc's headers make fopen fopen64: the native test) */
+FILE *__real_fopen64(const char *path, const char *mode);
+FILE *__wrap_fopen64(const char *path, const char *mode)
+{
+    Platform_LoadingYield();
+    return __real_fopen64(path, mode);
+}
+#endif
+#endif
+
+#ifdef SWOS_WASM_BUILD
+/* The web: the canvas draws at the size it is shown, in the screen's own pixels (its CSS size
+ * times the device pixel ratio), so the game scales the picture itself as on a desktop -- SCALING
+ * SMOOTH a whole multiple and then evenly resampled, SHARP whole multiples with a border. Until
+ * 2026-12-11 it drew 336x272 and the browser stretched that nearest-neighbour by 3.97 or so: rows
+ * of pixels three and four screen pixels high, whatever SCALING said. Every frame, as SDL puts the
+ * canvas back to the window's size when that changes (a new picture shape). */
+static void web_fit_canvas(void)
+{
+    double cw = 0.0, ch = 0.0;
+    int w = 0, h = 0;
+    if (emscripten_get_element_css_size("#canvas", &cw, &ch) != EMSCRIPTEN_RESULT_SUCCESS || cw < 1.0 || ch < 1.0)
+        return;
+    const double r = emscripten_get_device_pixel_ratio();
+    const int want_w = (int)(cw * (r > 0.0 ? r : 1.0) + 0.5), want_h = (int)(ch * (r > 0.0 ? r : 1.0) + 0.5);
+    if (emscripten_get_canvas_element_size("#canvas", &w, &h) == EMSCRIPTEN_RESULT_SUCCESS &&
+        (w != want_w || h != want_h))
+        emscripten_set_canvas_element_size("#canvas", want_w, want_h);
+}
+#endif
+
 static int platform_present(void)
 {
+#ifdef SWOS_WASM_BUILD
+    web_fit_canvas();
+#endif
+    s_yield_last = yield_now();      /* (a frame: the browser has had its turn) */
     /* Stamp first so the async timer callback sees a recent main-thread
      * render as soon as we enter RenderFrame — prevents the timer from
      * firing a concurrent render while we're holding the mutex. */

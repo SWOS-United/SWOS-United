@@ -211,6 +211,9 @@ static int handler_launcher_b(PlatformInitOptions *opts, const char *section, co
     } else if (eqi(name, "pixel_filter")) {
         const int f = PixelFilter_Parse(value);
         if (f >= 0) opts->pixel_filter = f;
+    } else if (eqi(name, "crt_shader")) {
+        const int c = CrtShader_Parse(value);
+        if (c >= 0) opts->crt_shader = c;
     } else {
         return 0;
     }
@@ -607,7 +610,8 @@ static char                s_baselinePath[1024];   /* (it is that file's: a save
  * settings_build's order): the baseline from then on. Compared with the values at the start
  * instead, a setting changed and changed back (AUTO -> 32:9 -> AUTO, AMIGA -> .. MOON -> AMIGA)
  * counted as untouched and the file kept the last value saved in between (2026-11-25). */
-static char                s_savedVal[192][300];   /* (SETTINGS_MAX, below) */
+#define SETTINGS_VALUE_MAX MODS_LIST_MAX   /* (a value as long as [mods] enabled may be) */
+static char                s_savedVal[192][SETTINGS_VALUE_MAX];   /* (SETTINGS_MAX, below) */
 static int                 s_haveSaved;
 
 void Settings_Load(PlatformInitOptions *opts, const char *path)
@@ -1174,10 +1178,16 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; (their second grass colour a little lighter). Drawing only.",
         opts->improved_pitch_palette ? "true" : "false" };
     SETTING(n) = (IniEntry){ "video", "pixel_filter",
-        "; pixel_filter: none | simple2x | scale2x | scale3x -- SWOS 2020's filters: the picture made 2 or\n"
-        "; 3 times bigger by the filter before it is scaled to the window. The GPU renderer only, and not\n"
-        "; with a RetroArch shader preset (the retrotv mod), which is a filter of its own.",
+        "; pixel_filter: none | xbrz | super-xbr | scalefx -- the pixels' steps rounded by libretro's xBRZ,\n"
+        "; Super-xBR or ScaleFX"
+        " shader (data/shaders). The GPU renderer only; one shader at a time: with a filter, no\n"
+        "; crt_shader, and a Retro TV preset (a mod's) wins over both.",
         PixelFilter_Name(opts->pixel_filter) };
+    SETTING(n) = (IniEntry){ "video", "crt_shader",
+        "; crt_shader: off | easymode | lottes | lottes-flat -- a CRT by libretro's crt-easymode or\n"
+        "; crt-lottes shader (lottes-flat: without the curved glass). The GPU renderer only; not with a\n"
+        "; pixel_filter. crt_mask is apart and goes with anything.",
+        CrtShader_Name(opts->crt_shader) };
 #if SWOS_TWEAKS   /* (PROJECT_TWEAKS 0: no [tweaks] but the stronger keepers, with PROJECT_TWEAK_STRONGER_GK) */
     SETTING(n) = (IniEntry){ "tweaks", "cpu_cards",
         "; [tweaks]: small changes to the original's behaviour, each off by default and only off line\n"
@@ -1636,7 +1646,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
      * settings_build's static buffers (the volumes, menu_opacity, the replay box, the chat's), and
      * the second build wrote the baseline's into them -- the change then read as none and was
      * never saved (AUDIO OPTIONS' volumes, Playa 2026-11-26). */
-    static char curVal[SETTINGS_MAX][300];
+    static char curVal[SETTINGS_MAX][SETTINGS_VALUE_MAX];
     for (int k = 0; k < n; k++) {
         snprintf(curVal[k], sizeof curVal[k], "%s", items[k].value ? items[k].value : "");
         items[k].value = curVal[k];
@@ -1704,7 +1714,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
                 if (eqi(cur_sec, items[k].section) && eqi(key, items[k].key)) {
                     if (seen[k]) { dirty = 1; break; }  /* duplicate known key -> clean it */
                     seen[k] = 1;
-                    char fileval[300];
+                    char fileval[SETTINGS_VALUE_MAX];
                     copy_value(eq + 1, fileval, sizeof fileval);
                     if (!keep[k] && strcmp(fileval, items[k].value) != 0) dirty = 1;
                     break;
@@ -1717,7 +1727,7 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         Settings_FreeLines(lines, n_lines);
         return;
     }
-    char (*finalVal)[300] = (char (*)[300])calloc((size_t)SETTINGS_MAX, 300);  /* (each key's, as written) */
+    char (*finalVal)[SETTINGS_VALUE_MAX] = (char (*)[SETTINGS_VALUE_MAX])calloc((size_t)SETTINGS_MAX, SETTINGS_VALUE_MAX);  /* (each key's, as written) */
 
     /* Pass 2: rewrite, updating changed values and preserving everything else. */
     memset(seen, 0, sizeof seen);
@@ -1769,10 +1779,10 @@ void Settings_Save(const PlatformInitOptions *opts, const char *path)
         if (seen[idx]) continue;    /* duplicate of a known key already written -> drop it */
 
         seen[idx] = 1;
-        char fileval[300];
+        char fileval[SETTINGS_VALUE_MAX];
         copy_value(eq + 1, fileval, sizeof fileval);
         if (finalVal)
-            snprintf(finalVal[idx], 300, "%s", keep[idx] ? fileval : items[idx].value);
+            snprintf(finalVal[idx], SETTINGS_VALUE_MAX, "%s", keep[idx] ? fileval : items[idx].value);
         if (keep[idx] || strcmp(fileval, items[idx].value) == 0) {
             io_puts(out, ln);                                /* unchanged (or not ours) -> verbatim */
         } else {

@@ -1,0 +1,6 @@
+# crt-easymode (EasyMode): VIDEO OPTIONS' CRT EASYMODE. libretro's crt/crt-easymode.slangp.
+shaders = 1
+
+shader0 = libretro/crt-easymode.slang
+filter_linear0 = false
+scale_type0 = viewport

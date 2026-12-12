@@ -38,7 +38,8 @@
 #include "dos_music.h"
 #include "tweaks.h"            /* STRONGER KEEPERS: [tweaks] stronger_goalkeeper_ai */
 #include "project_identity.h"  /* MENU LOOK: PROJECT_MENU_LOOK_AMIGA */
-#include "pixel_filter.h"      /* DISPLAY OPTIONS (launcher options, agent B) */
+#include "pixel_filter.h"
+#include "crt_effects.h"       /* CRT's masks: CrtEffects_Configure */      /* DISPLAY OPTIONS (launcher options, agent B) */
 #include "mod_api.h"           /* ... its mods' settings */
 #include "mods.h"
 #include "team_colors.h"       /* (its self-test) */
@@ -425,6 +426,7 @@ static void settingsPage_OnInit(void)
 }
 
 static int32_t s_fireHeld;              /* fire pressed on this page and held since (page_row) */
+static void filter_tick(void);          /* (FILTER's LOADING..., below) */
 
 /* The note line is the selected row's tooltip (Row.help) from when the cursor comes to it, until a
  * press says something else (a change's own note, why a greyed row stays). */
@@ -461,6 +463,7 @@ static void settingsPage_OnDraw(void)
             SetCurrentEntry((uint16_t)row_stop((sel->ordinal - Page_label0) / 2));
     }
     page_tip();
+    filter_tick();
     page_refresh();
 }
 
@@ -958,8 +961,6 @@ static int shader_on(void)
     return GpuSlang_Active() != 0;
 }
 static int motion_off(void) { return gpu_off() || !O()->subpixel_scroll || motion_vsync() || shader_on(); }
-static int filter_off(void) { return gpu_off() || shader_on(); }
-static const char *filter_why(void) { return gpu_off() ? "THE GPU RENDERER ONLY" : "NOT WITH A SHADER (RETRO TV)"; }
 static const char *motion_why(void)
 {
     return gpu_off() ? "THE GPU RENDERER ONLY" : !O()->subpixel_scroll ? "NEEDS SMOOTH SCROLLING ON" :
@@ -1112,14 +1113,14 @@ static void auto_shape(char *o, int32_t c)
     snprintf(o, (size_t)c, "AUTO (%d:%d)", dw / a, dh / a);
 }
 
-/* PICTURE SHAPE, then FILL (Playa, 2026-11-26): what WIDESCREEN and ASPECT RATIO were, the shape
+/* PICTURE SHAPE, then WIDE FILL (Playa, 2026-11-26; FILL until 2026-12-11: it only ever fills the sides): what WIDESCREEN and ASPECT RATIO were, the shape
  * chosen first. ASPECT RATIO said AUTO (16:9) with WIDESCREEN OFF, the picture its own shape all
  * the same. SWOS.ini keeps its keys: ORIGINAL is [video] widescreen=false; another shape is
  * [video] resolution (AUTO: the display's), filled with more pitch (widescreen=true) or the
  * original picture stretched over it (widescreen=stretch). Between ORIGINAL and a shape: from the
  * next start, as WIDESCREEN was; from one shape to another at once. */
 static int32_t s_runWide = -1;  /* the widescreen this run started with (the page's first show) */
-static int32_t s_fill;          /* FILL while the shape is ORIGINAL: 1 MORE PITCH, 2 STRETCH */
+static int32_t s_fill;          /* WIDE FILL while the shape is ORIGINAL: 1 MORE PITCH, 2 STRETCH */
 
 static void shape_start(void)
 {
@@ -1227,15 +1228,38 @@ static void fps_change(int32_t dir)
 
 static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' section, below) */
 static void filter_change(int32_t dir);
+static int32_t filter_loading(void);
+static const char *filter_loading_note(void);
+/* The browser: the page is the window -- its size, its place and its fullscreen are the page's
+ * (wasm/shell.html), and the game draws at whatever size that is (platform_sdl.c web_fit_canvas).
+ * The four window rows had nothing to do there and said AUTO (1X) (2026-12-11): greyed, BROWSER.
+ * WIDE FILL is always MORE PITCH there (main.c): greyed too, showing it. */
+#ifdef SWOS_WASM_BUILD
+static int web_off(void) { return 1; }
+#define WEB_SHOW(show) static void show##_web(char *o, int32_t c) { (void)show; snprintf(o, (size_t)c, "BROWSER"); }
+#define WEB_WIDE 0                      /* (no - and + on a greyed row) */
+#else
+#define web_off NULL
+#define WEB_SHOW(show) static void show##_web(char *o, int32_t c) { show(o, c); }
+#define WEB_WIDE 1
+#endif
+static const char *web_why(void) { return "THE BROWSER DECIDES THE WINDOW HERE"; }
+static const char *web_fill_why(void) { return "IN THE BROWSER ALWAYS MORE PITCH"; }
+WEB_SHOW(monitor_show)
+WEB_SHOW(winmode_show)
+WEB_SHOW(scale_show)
+WEB_SHOW(centre_show)
+
 static const Row k_videoRows[] = {
-    { "MONITOR",            monitor_show,  monitor_change, .help = "THE SCREEN THE GAME OPENS ON" },
-    { "WINDOW MODE",        winmode_show,  winmode_change, .help = "A WINDOW, OR THE WHOLE SCREEN" },
-    { "WINDOW SCALE",       scale_show,    scale_change, .help = "THE WINDOW'S SIZE. FIRE: AUTO OR YOUR OWN", .wide = 1, .edge = scale_edge, .field = scale_field },
-    { "AUTO CENTERING",     centre_show,   centre_change, .help = "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
+    { "MONITOR",            monitor_show_web, monitor_change, 0, web_off, web_why, "THE SCREEN THE GAME OPENS ON" },
+    { "WINDOW MODE",        winmode_show_web, winmode_change, 0, web_off, web_why, "A WINDOW, OR THE WHOLE SCREEN" },
+    { "WINDOW SCALE",       scale_show_web,   scale_change, 0, web_off, web_why, "THE WINDOW'S SIZE. FIRE: AUTO OR YOUR OWN", .wide = WEB_WIDE, .edge = scale_edge, .field = scale_field },
+    { "AUTO CENTERING",     centre_show_web,  centre_change, 0, web_off, web_why, "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
-    { "FILL",               fill_show,     fill_change, .help = "A WIDER PICTURE SHOWS MORE PITCH, OR IS STRETCHED" },    /* ([video] widescreen=true / stretch) */
+    { "WIDE FILL",          fill_show,     fill_change, 0, web_off, web_fill_why, "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH" },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
-    { "PIXEL FILTER",       filter_show,   filter_change, 0, filter_off, filter_why, "ROUNDS THE PIXELS' STEPS (GPU RENDERER ONLY)" },     /* (beside SCALING: APPEARANCE's until 2026-11-24) */
+    { "FILTER",             filter_show,   filter_change, .help = "ROUNDED PIXELS OR AN OLD TV'S LOOK, ONE AT A TIME",
+      .off = filter_loading, .offNote = filter_loading_note },   /* (PIXEL FILTER until 2026-12-12) */
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
     { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },
@@ -1640,12 +1664,100 @@ static void opacity_change(int32_t dir)
     display_apply();
 }
 
-static void filter_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", PixelFilter_Label(O()->pixel_filter)); }
+/* FILTER: one of libretro's shaders the game brings (include/pixel_filter.h) -- the pixels' steps
+ * rounded ([video] pixel_filter: XBRZ, SUPER-XBR, SCALEFX) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
+ * LOTTES FLAT) -- or a CRT mask over the picture ([video] crt_mask: SCANLINES, APERTURE, the one
+ * that also works on SDL's renderer). One at a time: choosing one sets the others off. A mask
+ * SWOS.ini has as slot shows as SLOT. */
+enum { kFilterMasks = 2, kFilterValues = PIXEL_FILTER_COUNT + kFilterMasks + CRT_SHADER_COUNT - 1 };
+static int32_t filter_at(void)          /* 0 NONE, 1-2 the filters, 3-4 the masks, 5- the CRT shaders */
+{
+    if (O()->pixel_filter > 0 && O()->pixel_filter < PIXEL_FILTER_COUNT)
+        return O()->pixel_filter;
+    if (O()->crt_shader > 0 && O()->crt_shader < CRT_SHADER_COUNT)
+        return PIXEL_FILTER_COUNT + kFilterMasks - 1 + O()->crt_shader;
+    return O()->crt_mask == 3 ? PIXEL_FILTER_COUNT : O()->crt_mask == 1 ? PIXEL_FILTER_COUNT + 1 : 0;
+}
+static int filter_mod(void)             /* a mod's shader draws the picture: FILTER offers none */
+{
+    extern int32_t GpuPresent_ModShader(void);
+    return !gpu_off() && GpuPresent_ModShader();
+}
+/* A shader's first compile takes a second or so (on a thread: gpu_slang.c; most are ready ahead
+ * from the cache, gpu_present.c). Meanwhile the row is greyed, says LOADING..., and the note line
+ * asks to wait -- from kLoadingShowMs on, so that one from the cache does not flicker. */
+enum { kLoadingShowMs = 150 };
+static const char k_loadingNote[] = "LOADING THE FILTER, ONE MOMENT";
+static uint32_t s_filterAsked;          /* when FILTER was changed last */
+static int32_t  s_filterWait;           /* the note may say k_loadingNote */
+static int32_t filter_loading(void)
+{
+    extern int32_t GpuPresent_ShaderLoading(void);
+    return !gpu_off() && GpuPresent_ShaderLoading() && SDL_GetTicks() - s_filterAsked >= kLoadingShowMs;
+}
+static const char *filter_loading_note(void) { return k_loadingNote; }
+static void filter_tick(void)
+{
+    extern int32_t GpuPresent_ShaderLoading(void);
+    if (!s_filterWait)
+        return;
+    if (filter_loading()) {
+        if (strcmp(s_note, k_loadingNote) != 0)
+            note(k_loadingNote);
+    } else if (gpu_off() || !GpuPresent_ShaderLoading()) {
+        s_filterWait = 0;
+        if (strcmp(s_note, k_loadingNote) == 0)
+            note(tip_text(s_tipRow));
+    }
+}
+static void filter_show(char *o, int32_t c)
+{
+    const int32_t at = filter_at();
+    if (filter_loading()) {
+        snprintf(o, (size_t)c, "LOADING...");
+        return;
+    }
+    if (filter_mod() && at > 0 && !(at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks)) {
+        snprintf(o, (size_t)c, "RETRO TV");     /* (the setting kept: on again once the mod is off) */
+        return;
+    }
+    snprintf(o, (size_t)c, "%s", at > 0 && at < PIXEL_FILTER_COUNT ? PixelFilter_Label(at) :
+                                 at == PIXEL_FILTER_COUNT ? "SCANLINES" : at == PIXEL_FILTER_COUNT + 1 ? "APERTURE" :
+                                 at > 0 ? CrtShader_Label(at - (PIXEL_FILTER_COUNT + kFilterMasks - 1)) :
+                                 O()->crt_mask == 2 ? "SLOT" : "NONE");
+}
+static int filter_mask(int32_t at) { return at == 0 || (at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks); }
+static int filter_there(int32_t at)     /* (its preset in data/shaders) */
+{
+    return filter_mask(at) || PixelFilter_Installed(at < PIXEL_FILTER_COUNT ? at : 0,
+                                                    at < PIXEL_FILTER_COUNT ? 0 : at - (PIXEL_FILTER_COUNT + kFilterMasks - 1));
+}
 static void filter_change(int32_t dir)
 {
-    O()->pixel_filter = (int)step(O()->pixel_filter, dir, PIXEL_FILTER_COUNT);
-    note("NOT WITH A SHADER PRESET (RETRO TV)");
+    int32_t at = filter_at(), missing = 0;
+    const int none = gpu_off() || filter_mod();
+    do {                                /* (the shaders: the GPU renderer's, no mod's on, their files there) */
+        at = step(at, dir, kFilterValues);
+        if (!none && !filter_there(at))
+            missing = 1;
+    } while (!filter_mask(at) && (none || !filter_there(at)));
+    O()->pixel_filter = at > 0 && at < PIXEL_FILTER_COUNT ? at : PIXEL_FILTER_NONE;
+    O()->crt_mask = at == PIXEL_FILTER_COUNT ? 3 : at == PIXEL_FILTER_COUNT + 1 ? 1 : 0;
+    O()->crt_shader = at >= PIXEL_FILTER_COUNT + kFilterMasks ? at - (PIXEL_FILTER_COUNT + kFilterMasks - 1) : CRT_SHADER_OFF;
+    {   /* (the mask, at once: as the game's start gives it, platform_sdl.c) */
+        const CrtEffectsConfig cfx = { (CrtMaskKind)O()->crt_mask, O()->crt_mask_strength,
+                                       O()->crt_vignette, O()->crt_corners };
+        CrtEffects_Configure(&cfx);
+    }
+    if (gpu_off())
+        note("THE SHADERS: THE GPU RENDERER ONLY");
+    else if (filter_mod())
+        note("THE RETRO TV MOD DRAWS THE PICTURE");
+    else if (missing)
+        note("A SHADER IS MISSING FROM DATA/SHADERS");
     display_apply();
+    s_filterAsked = SDL_GetTicks();
+    s_filterWait = 1;
 }
 
 /* SWOS 2020's GK/REF CLASH KITS ([graphics] clash_kits, clash_kits.c): the keepers and the referee
@@ -2377,11 +2489,18 @@ void SettingsMenus_Show(void)
     ShowMenu(menu);
 }
 
-/* DISPLAY OPTIONS, checked without a window (launcher options, agent B): the pixel filters'
- * answers and the improved pitch palette's green, each set and back. */
+/* DISPLAY OPTIONS, checked without a window (launcher options, agent B): the pixel filters' and
+ * CRT shaders' names and presets, and the improved pitch palette's green, each set and back. */
 static int DisplayOptions_SelfTest(void)
 {
-    int fails = PixelFilter_SelfTest();
+    int fails = 0;
+    if (PixelFilter_Parse("scale3x") != PIXEL_FILTER_XBRZ || PixelFilter_Parse("scalefx") != PIXEL_FILTER_SCALEFX ||
+        CrtShader_Parse("lottes-flat") != CRT_SHADER_LOTTES_FLAT || PixelFilter_Preset(0, 0)[0] ||
+        !strstr(PixelFilter_Preset(PIXEL_FILTER_XBRZ, CRT_SHADER_LOTTES), "xbrz.slangp") ||
+        !strstr(PixelFilter_Preset(0, CRT_SHADER_EASYMODE), "data/shaders/crt-easymode.slangp")) {
+        fprintf(stdout, "DISPLAY OPTIONS FAIL: the pixel filters' or CRT shaders' names or presets\n");
+        fails++;
+    }
     {
         uint8_t was[768], now[768];
         for (int type = 0; type < 7; type++) {
