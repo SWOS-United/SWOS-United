@@ -23,6 +23,7 @@
  *   Escape            quit (handled in platform_sdl.c)
  */
 
+#include "osk.h"                /* the on-screen keyboard's buttons */
 #include "platform_sdl.h"
 #include <SDL.h>
 #include <stdio.h>
@@ -1264,6 +1265,7 @@ void InputSDL_OskOn(int on) { s_oskOn = on; }
 /* The last press in the menus was a pad's button, not a key or the mouse: a text field it opened
  * is typed in with the pad. (A controller SDL knows, s_dev_gc: the keyboard reads no other.) */
 static int s_padPressed;
+static SDL_JoystickID s_padPressedId = -1;      /* (which one: the hints name its buttons) */
 int  InputSDL_PadPressed(void) { return s_padPressed; }
 void InputSDL_MousePressed(void) { s_padPressed = 0; }
 
@@ -1276,20 +1278,48 @@ static int osk_shift_held(void)
     return 0;
 }
 
-/* What is printed on that trigger: LT on an Xbox controller, L2 on the others and the handhelds. */
-const char *InputSDL_OskShiftName(void)
+/* What is printed on a pad's buttons (include/osk.h's OSK_NAMES_*). Only a pad SDL knows the maker of
+ * is sure to have A, B, X and Y where SDL says: a handheld's may be printed the other way round, and
+ * report itself as an Xbox controller, so the PortMaster launcher says SWOS_HANDHELD=1. */
+static int osk_names(SDL_GameController *pad)
 {
 #ifdef SWOS_OGXBOX_BUILD
-    return "L";
+    (void)pad;
+    return OSK_NAMES_OGXBOX;
 #else
-    for (int d = 0; d < INPUTSDL_MAX_DEVICES; d++)
-        if (s_dev_gc[d]) {
-            const SDL_GameControllerType t = SDL_GameControllerGetType(s_dev_gc[d]);
-            if (t == SDL_CONTROLLER_TYPE_XBOX360 || t == SDL_CONTROLLER_TYPE_XBOXONE)
-                return "LT";
-        }
-    return "L2";
+    static int s_handheld = -1;
+    if (s_handheld < 0) {
+        const char *e = getenv("SWOS_HANDHELD");
+        s_handheld = e && *e && *e != '0';
+    }
+    if (s_handheld)
+        return OSK_NAMES_UNKNOWN;
+    switch (SDL_GameControllerGetType(pad)) {
+    case SDL_CONTROLLER_TYPE_XBOX360:
+        return OSK_NAMES_XBOX;
+    case SDL_CONTROLLER_TYPE_XBOXONE:
+        return OSK_NAMES_XBOXONE;
+    case SDL_CONTROLLER_TYPE_PS3:
+        return OSK_NAMES_PS3;
+    case SDL_CONTROLLER_TYPE_PS4:
+    case SDL_CONTROLLER_TYPE_PS5:
+        return OSK_NAMES_PS;
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:   /* (SDL names its buttons by their print) */
+        return OSK_NAMES_NINTENDO;
+    default:
+        return OSK_NAMES_UNKNOWN;
+    }
 #endif
+}
+
+/* The names for the hints: of the pad that opened the field, else of the first there is. */
+int InputSDL_OskNames(void)
+{
+    SDL_GameController *pad = NULL;
+    for (int d = 0; d < INPUTSDL_MAX_DEVICES; d++)
+        if (s_dev_gc[d] && (!pad || s_dev_id[d] == s_padPressedId))
+            pad = s_dev_gc[d];
+    return pad ? osk_names(pad) : OSK_NAMES_XBOX;
 }
 
 /* PortMaster's gptokeyb sends ESC for the same trigger (packaging/portmaster/swos/swos.gptk), and
@@ -1320,6 +1350,18 @@ unsigned InputSDL_OskPad(void)
         for (size_t i = 0; i < sizeof kButtons / sizeof kButtons[0]; i++)
             if (SDL_GameControllerGetButton(pad, kButtons[i].b))
                 mine |= kButtons[i].bit;
+        if (osk_names(pad) == OSK_NAMES_UNKNOWN) {
+            /* (nobody knows which is printed A: either of A and B presses, either of X and Y
+             * deletes, and SELECT, which is called that on nearly all of them, cancels) */
+            const unsigned faces = mine & (OSK_PAD_A | OSK_PAD_B | OSK_PAD_X | OSK_PAD_Y);
+            mine &= ~faces;
+            if (faces & (OSK_PAD_A | OSK_PAD_B))
+                mine |= OSK_PAD_A;
+            if (faces & (OSK_PAD_X | OSK_PAD_Y))
+                mine |= OSK_PAD_X;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK))
+                mine |= OSK_PAD_B;
+        }
         if (!(mine & 15)) {             /* (the d-pad is what is meant: a worn stick adds nothing to it) */
             int ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
             int ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
@@ -1925,6 +1967,7 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         if (s_oskOn)
             break;                      /* (no fire, no ESC or pause key: the keyboard reads the pad) */
         s_padPressed = 1;
+        s_padPressedId = e->cbutton.which;
         /* A fire button of player 1's pad went down (the latch and the recording's
          * evidence, above). A plain joystick has no such event and is read as before. */
         const int bd = dev_find_instance(e->cbutton.which);

@@ -9,7 +9,11 @@
  *      d-pad / stick   the key chosen          A       press it
  *      X               backspace               Y       space
  *      left trigger    SHIFT while it is held  START   done        B   cancel
- *      white / black   the cursor left, right
+ *      white / black   the cursor left, right  (the shoulder buttons elsewhere)
+ *
+ * Those are an Xbox controller's names; the hints under the keys show the pad's own (OSK_NAMES_*). On
+ * a pad whose names are not known A and B both press, X and Y both delete and SELECT cancels, so a
+ * handheld with A and B the other way round does not cancel by mistake.
  *
  * The SHIFT key is for the next character, CAPS stays. The keys are a US keyboard's, and each shows what it
  * types now, in the field's own typeface (field_font.h: the Commodore 64's, small letters too): the
@@ -50,7 +54,7 @@ extern uint8_t _smallCharsTable[];     /* (a CharTable: as everywhere it is draw
 extern unsigned InputSDL_OskPad(void);
 extern void     InputSDL_OskOn(int on);
 extern int      InputSDL_PadPressed(void);
-extern const char *InputSDL_OskShiftName(void);
+extern int      InputSDL_OskNames(void);
 extern void     InputSDL_OskChar(int ch);
 extern int      Platform_VBlank(void);
 
@@ -174,14 +178,95 @@ static void draw_key(int k)
     }
 }
 
+/* A PlayStation pad's signs, 5 x 5, a row to a byte (the font has none). */
+enum { kSignW = 5 };
+static const uint8_t kSigns[4][5] = {
+    { 0x11, 0x0A, 0x04, 0x0A, 0x11 },   /* \001 cross */
+    { 0x0E, 0x11, 0x11, 0x11, 0x0E },   /* \002 circle */
+    { 0x1F, 0x11, 0x11, 0x11, 0x1F },   /* \003 square */
+    { 0x04, 0x0A, 0x0A, 0x11, 0x1F },   /* \004 triangle */
+};
+
+static int name_width(const char *s)
+{
+    return *s < 5 ? kSignW : GetTextWidth((uint8_t *)s, _smallCharsTable);
+}
+
+static void draw_name(int x, int y, uint8_t colour, const char *s)
+{
+    if (*s >= 5) {
+        DrawMenuText((uint16_t)x, (uint16_t)y, colour, (uint8_t *)s, _smallCharsTable);
+        return;
+    }
+    for (int under = 1; under >= 0; under--)        /* (its shadow first, as the font's) */
+        for (int j = 0; j < kSignW; j++)
+            for (int i = 0; i < kSignW; i++)
+                if (kSigns[*s - 1][j] & (0x10 >> i))
+                    fill(x + _menu_draw_x_offset + i + under, y + j + under, 1, 1, under ? kDeep : colour);
+}
+
+/* The hints under the keys, centred: each button as it looks on the pad. An Xbox's A is green, B
+ * red, X blue, Y yellow; a PlayStation's cross light blue, circle red, square pink, triangle green. */
+static void draw_hints(void)
+{
+    enum { kRed = 10, kBlue = 13, kGreen = 14, kYellow = 15, kPink = 124 };     /* (_menuPalette) */
+    typedef struct { const char *button, *does; uint8_t colour; } Hint;
+    static const Hint kXbox[] = {
+        { "A", "PRESS", kGreen }, { "X", "DELETE", kBlue }, { "Y", "SPACE", kYellow },
+        { "LT", "SHIFT", kWhite }, { "START", "DONE", kWhite }, { "B", "CANCEL", kRed }, { NULL, NULL, 0 },
+    };
+    static const Hint kXboxOne[] = {
+        { "A", "PRESS", kGreen }, { "X", "DELETE", kBlue }, { "Y", "SPACE", kYellow },
+        { "LT", "SHIFT", kWhite }, { "MENU", "DONE", kWhite }, { "B", "CANCEL", kRed }, { NULL, NULL, 0 },
+    };
+    static const Hint kOgXbox[] = {
+        { "A", "PRESS", kGreen }, { "X", "DELETE", kBlue }, { "Y", "SPACE", kYellow },
+        { "L", "SHIFT", kWhite }, { "START", "DONE", kWhite }, { "B", "CANCEL", kRed }, { NULL, NULL, 0 },
+    };
+    static const Hint kNintendo[] = {
+        { "A", "PRESS", kWhite }, { "X", "DELETE", kWhite }, { "Y", "SPACE", kWhite },
+        { "ZL", "SHIFT", kWhite }, { "PLUS", "DONE", kWhite }, { "B", "CANCEL", kWhite }, { NULL, NULL, 0 },
+    };
+    static const Hint kPs3[] = {
+        { "\001", "PRESS", kBlue }, { "\003", "DELETE", kPink }, { "\004", "SPACE", kGreen },
+        { "L2", "SHIFT", kWhite }, { "START", "DONE", kWhite }, { "\002", "CANCEL", kRed }, { NULL, NULL, 0 },
+    };
+    static const Hint kPs[] = {
+        { "\001", "PRESS", kBlue }, { "\003", "DELETE", kPink }, { "\004", "SPACE", kGreen },
+        { "L2", "SHIFT", kWhite }, { "OPTIONS", "DONE", kWhite }, { "\002", "CANCEL", kRed }, { NULL, NULL, 0 },
+    };
+    static const Hint kUnknown[] = {
+        { "L2", "SHIFT", kWhite }, { "START", "DONE", kWhite }, { "SELECT", "CANCEL", kWhite }, { NULL, NULL, 0 },
+    };
+    const Hint *hint = kUnknown;
+    switch (InputSDL_OskNames()) {
+    case OSK_NAMES_XBOX:     hint = kXbox; break;
+    case OSK_NAMES_XBOXONE:  hint = kXboxOne; break;
+    case OSK_NAMES_OGXBOX:   hint = kOgXbox; break;
+    case OSK_NAMES_NINTENDO: hint = kNintendo; break;
+    case OSK_NAMES_PS3:      hint = kPs3; break;
+    case OSK_NAMES_PS:       hint = kPs; break;
+    default: break;
+    }
+    enum { kGapIn = 3, kGapOut = 8 };
+    int n = 0, words = 0, gap = kGapOut;
+    for (; hint[n].button; n++)
+        words += name_width(hint[n].button) + kGapIn + name_width(hint[n].does);
+    while (gap > 4 && words + (n - 1) * gap > s_w - 2 * kPad)   /* (a long name: closer together) */
+        gap--;
+    /* (the menu's small font draws from the menu's left edge) */
+    int x = s_x + (s_w - words - (n - 1) * gap) / 2 - _menu_draw_x_offset;
+    const int y = s_y + kPad + kMapH + 3;
+    for (int i = 0; i < n; i++) {
+        draw_name(x, y, hint[i].colour, hint[i].button);
+        x += name_width(hint[i].button) + kGapIn;
+        draw_name(x, y, kGrey, hint[i].does);
+        x += name_width(hint[i].does) + gap;
+    }
+}
+
 static void draw(void)
 {
-    /* the hints: each button in its own colour on the pad (A green, B red, X blue, Y yellow) */
-    const struct { const char *button, *does; uint8_t colour; } kHint[] = {
-        { "A", "PRESS", 14 }, { "X", "DELETE", 13 }, { "Y", "SPACE", 15 }, { InputSDL_OskShiftName(), "SHIFT", kWhite },
-        { "START", "DONE", kWhite }, { "B", "CANCEL", 10 },
-    };
-    enum { kHints = sizeof kHint / sizeof kHint[0], kGapIn = 3, kGapOut = 8 };
     static const uint8_t kPlain[4] = { kLight, kFace, kDark, kDeep };
     fill(s_x, s_y, s_w, s_h, kBack);
     fill(s_x, s_y, s_w, 1, kDark);
@@ -191,19 +276,7 @@ static void draw(void)
     part(0, 0, kMapW, kMapH, kPlain, 0);        /* (what stands between the keys: the step beside CAPS LOCK) */
     for (int k = 0; k < kKeys; k++)
         draw_key(k);
-    /* the hints under the keys, centred (the menu's small font, which draws from the menu's left edge) */
-    int total = -kGapOut;
-    for (int i = 0; i < kHints; i++)
-        total += GetTextWidth((uint8_t *)kHint[i].button, _smallCharsTable) + kGapIn +
-                 GetTextWidth((uint8_t *)kHint[i].does, _smallCharsTable) + kGapOut;
-    int hx = s_x + (s_w - total) / 2 - _menu_draw_x_offset;
-    const uint16_t hy = (uint16_t)(s_y + kPad + kMapH + 3);
-    for (int i = 0; i < kHints; i++) {
-        DrawMenuText((uint16_t)hx, hy, kHint[i].colour, (uint8_t *)kHint[i].button, _smallCharsTable);
-        hx += GetTextWidth((uint8_t *)kHint[i].button, _smallCharsTable) + kGapIn;
-        DrawMenuText((uint16_t)hx, hy, kGrey, (uint8_t *)kHint[i].does, _smallCharsTable);
-        hx += GetTextWidth((uint8_t *)kHint[i].does, _smallCharsTable) + kGapOut;
-    }
+    draw_hints();
 }
 
 /* ---- choosing a key --------------------------------------------------------------------- */

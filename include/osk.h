@@ -16,7 +16,15 @@ enum {
     OSK_PAD_BUTTONS = OSK_PAD_A | OSK_PAD_B | OSK_PAD_X | OSK_PAD_Y | OSK_PAD_START | OSK_PAD_L | OSK_PAD_R
 };
 
-/* A text field opens (InputText): the keyboard comes up, away from the entry, if a pad opened it. From then the pads are the keyboard's, not the menus'. `capitals`: the field takes no small
+/* What the pad's buttons are called (InputSDL_OskNames), for the hints under the keys. UNKNOWN, the
+ * handhelds and pads SDL has no maker for: its A and B both press, X and Y both delete, SELECT cancels. */
+enum {
+    OSK_NAMES_UNKNOWN, OSK_NAMES_XBOX, OSK_NAMES_XBOXONE, OSK_NAMES_OGXBOX, OSK_NAMES_NINTENDO, OSK_NAMES_PS3,
+    OSK_NAMES_PS
+};
+
+/* A text field opens (InputText): the keyboard comes up, away from the entry, if a pad opened it.
+ * From then the pads are the keyboard's, not the menus'. `capitals`: the field takes no small
  * letters, the keys show capitals. */
 void    Osk_Open(const MenuEntry *entry, int32_t capitals);
 /* 1 while it is up. */
