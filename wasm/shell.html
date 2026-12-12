@@ -38,6 +38,10 @@
       background: rgba(255,255,255,0.04);
     }
     #start:hover span { color: #fff; border-color: #888; }
+    #start small {
+      position: absolute; top: calc(50% + 34px); left: 0; right: 0; text-align: center;
+      color: #6c6; font: 12px/1.4 monospace;
+    }
     #start.loading { cursor: default; }
     #start.loading span { color: #6c6; border-color: transparent; background: none; }
     /* --- Settings (SWOS.ini) panel --- */
@@ -179,7 +183,7 @@
 </head>
 <body>
   <div id="status">loading…</div>
-  <div id="start"><span>CLICK TO START</span></div>
+  <div id="start"><span>CLICK TO START</span><small></small></div>
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 
   <div id="gear" title="Settings (SWOS.ini)">&#9881;</div>
@@ -283,11 +287,28 @@
     // CLICK TO START (#start, above): the click unlocks the sound and starts the intro once the
     // game has loaded (Module.swosLoaded, from src/loader_intro.c); it polls Module.swosGo.
     (function () {
+      // LOADING's percentage: the data's download the first half (emscripten's setStatus,
+      // "Downloading data... (got/total)"), the game's start-up steps the second
+      // (Module.swosStartup, from src/main.c Startup_Mark). Between them the page cannot change:
+      // the browser unpacks the data and starts the game in one go (some 5-10 s, at 50 %).
       var el = document.getElementById('start'), clicked = false, loaded = false;
+      var dl = 0, startup = 0, pctEl = el.querySelector('small');
+      function pct() { return Math.min(99, Math.floor(startup ? 50 + startup / 2 : dl * 50)); }
       function update() {
-        if (clicked && loaded) { Module.swosGo = 1; el.style.display = 'none'; }
-        else if (clicked) { el.className = 'loading'; el.firstChild.textContent = 'LOADING …'; }
+        if (clicked && loaded) { Module.swosGo = 1; el.style.display = 'none'; return; }
+        if (clicked) { el.className = 'loading'; el.firstChild.textContent = 'LOADING ' + pct() + ' %'; pctEl.textContent = ''; }
+        else pctEl.textContent = loaded ? '' : 'LOADING ' + pct() + ' %';
       }
+      var setStatus = Module.setStatus;
+      Module.setStatus = function (text) {
+        var m = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(text || '');
+        if (m && +m[2] > 0) dl = Math.min(1, +m[1] / +m[2]);
+        else if (text === '' || /^Running/.test(text || '')) dl = 1;
+        update();
+        setStatus(text);
+      };
+      Module.swosStartup = function (p) { dl = 1; startup = p; update(); };
+      update();
       function go() {
         if (clicked) return;
         clicked = true;
