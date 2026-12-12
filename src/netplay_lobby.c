@@ -1186,7 +1186,7 @@ int32_t NetplayLobby_Fake(void)
         guest->activity = !strcmp(v, "choosing") ? LOBBY_ACTIVITY_CHOOSING_TEAM : LOBBY_ACTIVITY_ARRANGING_TEAM;
         return 1;
     }
-    fake_team(guest, "BORUSSIA DORTMUND");
+    fake_team(guest, "LOKOMOTIV MOSCOW");
     if (!strcmp(v, "refused")) {
         guest->refused = 1;
         guest->hasTeam = 0;
