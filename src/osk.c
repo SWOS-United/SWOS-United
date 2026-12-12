@@ -13,7 +13,8 @@
  *
  * Those are an Xbox controller's names; the hints under the keys show the pad's own (OSK_NAMES_*). On
  * a pad whose names are not known A and B both press, X and Y both delete and SELECT cancels, so a
- * handheld with A and B the other way round does not cancel by mistake.
+ * handheld with A and B the other way round does not cancel by mistake; the hints count its buttons
+ * (BTN1/2). A joystick SDL has no mapping for has FIRE and BENCH: press and delete.
  *
  * The SHIFT key is for the next character, CAPS stays. The keys are a US keyboard's, and each shows what it
  * types now, in the field's own typeface (field_font.h: the Commodore 64's, small letters too): the
@@ -35,6 +36,7 @@
 #ifdef SWOS_SDL_BUILD
 
 #include <SDL.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "display.h"
@@ -54,7 +56,7 @@ extern uint8_t _smallCharsTable[];     /* (a CharTable: as everywhere it is draw
 extern unsigned InputSDL_OskPad(void);
 extern void     InputSDL_OskOn(int on);
 extern int      InputSDL_PadPressed(void);
-extern int      InputSDL_OskNames(void);
+extern int      InputSDL_OskNames(int number[4]);
 extern void     InputSDL_OskChar(int ch);
 extern int      Platform_VBlank(void);
 
@@ -179,7 +181,8 @@ static void draw_key(int k)
 }
 
 /* A PlayStation pad's signs, 5 x 5, a row to a byte (the font has none). */
-enum { kSignW = 5 };
+enum { kSignW = 5, kGapIn = 3, kGapOut = 8, kGapLeast = 4 };
+typedef struct { const char *button, *does; uint8_t colour; } Hint;
 static const uint8_t kSigns[4][5] = {
     { 0x11, 0x0A, 0x04, 0x0A, 0x11 },   /* \001 cross */
     { 0x0E, 0x11, 0x11, 0x11, 0x0E },   /* \002 circle */
@@ -205,12 +208,32 @@ static void draw_name(int x, int y, uint8_t colour, const char *s)
                     fill(x + _menu_draw_x_offset + i + under, y + j + under, 1, 1, under ? kDeep : colour);
 }
 
+/* "BTN1/2", or "" for neither. */
+static void button_numbers(char *out, size_t cap, int a, int b)
+{
+    if (b && (!a || b < a)) {
+        const int t = a;
+        a = b, b = t;
+    }
+    if (a && b)
+        snprintf(out, cap, "BTN%d/%d", a, b);
+    else
+        snprintf(out, cap, a ? "BTN%d" : "", a);
+}
+
+static int hints_width(const Hint *hint, int *n)
+{
+    int w = 0;
+    for (*n = 0; hint[*n].button; ++*n)
+        w += name_width(hint[*n].button) + kGapIn + name_width(hint[*n].does);
+    return w;
+}
+
 /* The hints under the keys, centred: each button as it looks on the pad. An Xbox's A is green, B
  * red, X blue, Y yellow; a PlayStation's cross light blue, circle red, square pink, triangle green. */
 static void draw_hints(void)
 {
     enum { kRed = 10, kBlue = 13, kGreen = 14, kYellow = 15, kPink = 124 };     /* (_menuPalette) */
-    typedef struct { const char *button, *does; uint8_t colour; } Hint;
     static const Hint kXbox[] = {
         { "A", "PRESS", kGreen }, { "X", "DELETE", kBlue }, { "Y", "SPACE", kYellow },
         { "LT", "SHIFT", kWhite }, { "START", "DONE", kWhite }, { "B", "CANCEL", kRed }, { NULL, NULL, 0 },
@@ -239,7 +262,12 @@ static void draw_hints(void)
         { "L2", "SHIFT", kWhite }, { "START", "DONE", kWhite }, { "SELECT", "CANCEL", kWhite }, { NULL, NULL, 0 },
     };
     const Hint *hint = kUnknown;
-    switch (InputSDL_OskNames()) {
+    const int room = s_w - 2 * kPad;
+    int number[4], n, words, gap = kGapOut;
+    char press[16], del[16];
+    Hint numbered[5];
+    const int names = InputSDL_OskNames(number);
+    switch (names) {
     case OSK_NAMES_XBOX:     hint = kXbox; break;
     case OSK_NAMES_XBOXONE:  hint = kXboxOne; break;
     case OSK_NAMES_OGXBOX:   hint = kOgXbox; break;
@@ -248,11 +276,24 @@ static void draw_hints(void)
     case OSK_NAMES_PS:       hint = kPs; break;
     default: break;
     }
-    enum { kGapIn = 3, kGapOut = 8 };
-    int n = 0, words = 0, gap = kGapOut;
-    for (; hint[n].button; n++)
-        words += name_width(hint[n].button) + kGapIn + name_width(hint[n].does);
-    while (gap > 4 && words + (n - 1) * gap > s_w - 2 * kPad)   /* (a long name: closer together) */
+    button_numbers(press, sizeof press, number[0], number[1]);
+    button_numbers(del, sizeof del, number[2], number[3]);
+    if (press[0]) {                     /* (no names: the numbers, and no room for L2 beside them) */
+        n = 0;
+        numbered[n++] = (Hint){ press, "PRESS", kWhite };
+        if (del[0])
+            numbered[n++] = (Hint){ del, "DELETE", kWhite };
+        if (names == OSK_NAMES_UNKNOWN) {
+            numbered[n++] = (Hint){ "START", "DONE", kWhite };
+            numbered[n++] = (Hint){ "SELECT", "CANCEL", kWhite };
+        }
+        numbered[n] = (Hint){ NULL, NULL, 0 };
+        words = hints_width(numbered, &n);
+        if (words + (n - 1) * kGapLeast <= room)
+            hint = numbered;
+    }
+    words = hints_width(hint, &n);
+    while (gap > kGapLeast && words + (n - 1) * gap > room)     /* (a long name: closer together) */
         gap--;
     /* (the menu's small font draws from the menu's left edge) */
     int x = s_x + (s_w - words - (n - 1) * gap) / 2 - _menu_draw_x_offset;

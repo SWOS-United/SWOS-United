@@ -17,10 +17,11 @@ enum {
 };
 
 /* What the pad's buttons are called (InputSDL_OskNames), for the hints under the keys. UNKNOWN, the
- * handhelds and pads SDL has no maker for: its A and B both press, X and Y both delete, SELECT cancels. */
+ * handhelds and pads SDL has no maker for: its A and B both press, X and Y both delete, SELECT cancels.
+ * RAW, a joystick SDL has no mapping for: FIRE presses, BENCH deletes, the keyboard's ENTER is done. */
 enum {
     OSK_NAMES_UNKNOWN, OSK_NAMES_XBOX, OSK_NAMES_XBOXONE, OSK_NAMES_OGXBOX, OSK_NAMES_NINTENDO, OSK_NAMES_PS3,
-    OSK_NAMES_PS
+    OSK_NAMES_PS, OSK_NAMES_RAW
 };
 
 /* A text field opens (InputText): the keyboard comes up, away from the entry, if a pad opened it.

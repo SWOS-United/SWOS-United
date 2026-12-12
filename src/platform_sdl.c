@@ -3360,6 +3360,7 @@ static void pump_events_any_thread(void)
         case SDL_CONTROLLERAXISMOTION:
         case SDL_CONTROLLERDEVICEADDED:
         case SDL_CONTROLLERDEVICEREMOVED:
+        case SDL_JOYBUTTONDOWN:         /* (a joystick without a mapping opened a text field) */
         case SDL_JOYDEVICEADDED:
         case SDL_JOYDEVICEREMOVED:
 #ifdef SWOS_MOBILE_BUILD
