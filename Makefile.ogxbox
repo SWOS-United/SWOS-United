@@ -38,7 +38,8 @@ SRCS += $(LZMA_SRCS)
 NXDK_CXX  = y
 GGPO_DIR := $(CURDIR)/third_party/ggpo-x/src
 ENET_DIR := $(CURDIR)/third_party/enet
-GGPO_SRCS := $(filter-out %/platform_windows.cpp, \
+# (its log.cpp keeps 4 MB for one line of its log, a sixteenth of the Xbox: src/ogxbox_ggpo_log.cpp instead)
+GGPO_SRCS := $(CURDIR)/src/ogxbox_ggpo_log.cpp $(filter-out %/platform_windows.cpp %/ggpo/log.cpp, \
                  $(wildcard $(GGPO_DIR)/lib/ggpo/*.cpp \
                             $(GGPO_DIR)/lib/ggpo/network/*.cpp \
                             $(GGPO_DIR)/lib/ggpo/backends/*.cpp))

@@ -4214,8 +4214,8 @@ static void draw_overlays(void)
     if (s_smooth_motion && Render_ScrollMotion(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, &(int32_t){0})) {
         /* (smooth motion's mark, top left, in a match: green the camera and the figures, blue the
          *  camera alone, yellow it cannot here) -- as in vsync-experiment */
-        extern int Ogx_ShiftPossible(void);
-        const int can = s_subpixel_scroll && Ogx_ShiftPossible() && s_display_hz > 0 &&
+        extern int Ogx_ShiftPossible(void), Ogx_SmoothNoRoom(void);
+        const int can = s_subpixel_scroll && Ogx_ShiftPossible() && !Ogx_SmoothNoRoom() && s_display_hz > 0 &&
                         Platform_ActivePacingFps() != s_display_hz;
         /* (in the frame's pixels, in the corner the TV shows -- as the FPS corner -- and pinned there) */
         extern void Ogx_VisibleRect(int fw, int fh, int *x, int *y, int *w, int *h);

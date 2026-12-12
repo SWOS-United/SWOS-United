@@ -2214,11 +2214,14 @@ int main(int argc, char **argv)
         };
         /* a USB keyboard: its driver must be in before SDL's joystick init enumerates USB */
         { extern void OgxKbd_Init(void); OgxKbd_Init(); }
+        extern volatile const char *g_ogxStartStage;    /* (the watchdog's) */
         for (size_t i = 0; i < sizeof kSub / sizeof kSub[0]; i++) {
+            g_ogxStartStage = kSub[i].name;
             fprintf(stderr, "[ogxbox] SDL_InitSubSystem(%s) ...\n", kSub[i].name);
             if (SDL_InitSubSystem(kSub[i].flag) != 0)
                 fprintf(stderr, "[ogxbox] SDL_InitSubSystem(%s): %s\n", kSub[i].name, SDL_GetError());
         }
+        g_ogxStartStage = NULL;
         fprintf(stderr, "[ogxbox] SDL up\n");
     }
 #else

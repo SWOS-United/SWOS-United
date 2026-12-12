@@ -383,11 +383,14 @@ enum { DYN_VERTS = 8 + 4 * OGX_FIGS };  /* a slot of s_dyn: the picture, the HUD
  * rest of the game -- an online match had 3.6 MB at the kick-off, these took 2.8 and GGPO's
  * next datagram found 40 KB (2026-12-05). Without them the picture just steps. */
 enum { SMOOTH_RESERVE_KB = 2048 };
+static int s_smoothNoRoom;
+int Ogx_SmoothNoRoom(void) { return s_smoothNoRoom; }      /* (the mark is yellow then: platform_sdl.c) */
 static int smooth_fits(size_t bytes, const char *what)
 {
     const unsigned long freeKb = free_kb(), needKb = (unsigned long)(bytes / 1024);
     static const char *s_said;          /* (asked every frame: said once a kind) */
-    if (freeKb >= needKb + SMOOTH_RESERVE_KB)
+    s_smoothNoRoom = freeKb < needKb + SMOOTH_RESERVE_KB;
+    if (!s_smoothNoRoom)
         return 1;
     if (s_said == what)
         return 0;

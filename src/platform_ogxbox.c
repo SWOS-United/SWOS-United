@@ -765,6 +765,7 @@ extern volatile const char *g_ogxPresentStage;
 volatile const char        *g_ogxGameStage = "none yet";   /* (set where the game's frame goes: menu_system.c) */
 volatile const char        *g_ogxTimerStage = "none yet";  /* (the 50/60 Hz timer thread's: platform_sdl.c) */
 extern volatile LONG        g_ogxPresents;
+volatile const char        *g_ogxStartStage;              /* (the start's, before any picture: main.c) */
 extern volatile const char *g_ogxSmoothStage;
 extern volatile long        g_ogxSmoothBeat;
 extern volatile long        g_ogxSmoothSleepMs;
@@ -845,12 +846,26 @@ static DWORD WINAPI watchdog(LPVOID arg)
     LONG seen = -1;
     long beatSeen = -1;
     uint32_t frameSeen = 0;
-    int still = 0, beatStill = 0, frameStill = 0;
+    int still = 0, beatStill = 0, frameStill = 0, startStill = 0;
+    const char *startSeen = NULL;
     (void)arg;
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     for (;;) {
         Sleep(1000);
         const LONG n = g_ogxPresents;
+        /* Before the first picture nothing below counts: a start that stood still in the USB
+         * devices' init left a log that just ended (2026-12-12). */
+        const char *st = n > 0 ? NULL : (const char *)g_ogxStartStage;
+        if (st != startSeen) {
+            if (startStill >= 4)
+                fprintf(stderr, "[ogxbox-watchdog] the start goes on after %d s at \"%s\"\n", startStill, startSeen);
+            startSeen = st;
+            startStill = 0;
+        } else if (st && (++startStill == 4 || startStill == 8 || startStill == 20)) {
+            char what[96];
+            snprintf(what, sizeof what, "the start at \"%s\"", st);
+            hang_report(what, startStill);
+        }
         if (n != seen) {
             if (still >= 3)
                 fprintf(stderr, "[ogxbox-watchdog] pictures again after %d s\n", still);
