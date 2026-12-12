@@ -426,6 +426,7 @@ static void settingsPage_OnInit(void)
 }
 
 static int32_t s_fireHeld;              /* fire pressed on this page and held since (page_row) */
+static void filter_tick(void);          /* (FILTER's LOADING..., below) */
 
 /* The note line is the selected row's tooltip (Row.help) from when the cursor comes to it, until a
  * press says something else (a change's own note, why a greyed row stays). */
@@ -462,6 +463,7 @@ static void settingsPage_OnDraw(void)
             SetCurrentEntry((uint16_t)row_stop((sel->ordinal - Page_label0) / 2));
     }
     page_tip();
+    filter_tick();
     page_refresh();
 }
 
@@ -1226,6 +1228,8 @@ static void fps_change(int32_t dir)
 
 static void filter_show(char *o, int32_t c);       /* (APPEARANCE OPTIONS' section, below) */
 static void filter_change(int32_t dir);
+static int32_t filter_loading(void);
+static const char *filter_loading_note(void);
 /* The browser: the page is the window -- its size, its place and its fullscreen are the page's
  * (wasm/shell.html), and the game draws at whatever size that is (platform_sdl.c web_fit_canvas).
  * The four window rows had nothing to do there and said AUTO (1X) (2026-12-11): greyed, BROWSER.
@@ -1254,7 +1258,8 @@ static const Row k_videoRows[] = {
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
     { "WIDE FILL",          fill_show,     fill_change, 0, web_off, web_fill_why, "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH" },    /* ([video] widescreen=true / stretch) */
     { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
-    { "FILTER",             filter_show,   filter_change, .help = "ROUNDED PIXELS OR AN OLD TV'S LOOK, ONE AT A TIME" },   /* (PIXEL FILTER until 2026-12-12) */
+    { "FILTER",             filter_show,   filter_change, .help = "ROUNDED PIXELS OR AN OLD TV'S LOOK, ONE AT A TIME",
+      .off = filter_loading, .offNote = filter_loading_note },   /* (PIXEL FILTER until 2026-12-12) */
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
     { "VSYNC",              vsync_show,    vsync_change, 0, sw_off, sw_why, "FRAMES IN STEP WITH THE SCREEN: NO TEARING" },
     { "SMOOTH SCROLLING",   scroll_show,   scroll_change, 0, sw_off, sw_why, "THE PITCH SCROLLS IN STEPS FINER THAN A PIXEL" },
@@ -1678,9 +1683,40 @@ static int filter_mod(void)             /* a mod's shader draws the picture: FIL
     extern int32_t GpuPresent_ModShader(void);
     return !gpu_off() && GpuPresent_ModShader();
 }
+/* A shader's first compile takes a second or so (on a thread: gpu_slang.c; most are ready ahead
+ * from the cache, gpu_present.c). Meanwhile the row is greyed, says LOADING..., and the note line
+ * asks to wait -- from kLoadingShowMs on, so that one from the cache does not flicker. */
+enum { kLoadingShowMs = 150 };
+static const char k_loadingNote[] = "LOADING THE FILTER, ONE MOMENT";
+static uint32_t s_filterAsked;          /* when FILTER was changed last */
+static int32_t  s_filterWait;           /* the note may say k_loadingNote */
+static int32_t filter_loading(void)
+{
+    extern int32_t GpuPresent_ShaderLoading(void);
+    return !gpu_off() && GpuPresent_ShaderLoading() && SDL_GetTicks() - s_filterAsked >= kLoadingShowMs;
+}
+static const char *filter_loading_note(void) { return k_loadingNote; }
+static void filter_tick(void)
+{
+    extern int32_t GpuPresent_ShaderLoading(void);
+    if (!s_filterWait)
+        return;
+    if (filter_loading()) {
+        if (strcmp(s_note, k_loadingNote) != 0)
+            note(k_loadingNote);
+    } else if (gpu_off() || !GpuPresent_ShaderLoading()) {
+        s_filterWait = 0;
+        if (strcmp(s_note, k_loadingNote) == 0)
+            note(tip_text(s_tipRow));
+    }
+}
 static void filter_show(char *o, int32_t c)
 {
     const int32_t at = filter_at();
+    if (filter_loading()) {
+        snprintf(o, (size_t)c, "LOADING...");
+        return;
+    }
     if (filter_mod() && at > 0 && !(at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks)) {
         snprintf(o, (size_t)c, "RETRO TV");     /* (the setting kept: on again once the mod is off) */
         return;
@@ -1720,6 +1756,8 @@ static void filter_change(int32_t dir)
     else if (missing)
         note("A SHADER IS MISSING FROM DATA/SHADERS");
     display_apply();
+    s_filterAsked = SDL_GetTicks();
+    s_filterWait = 1;
 }
 
 /* SWOS 2020's GK/REF CLASH KITS ([graphics] clash_kits, clash_kits.c): the keepers and the referee

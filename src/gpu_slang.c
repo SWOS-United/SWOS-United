@@ -537,24 +537,62 @@ static SDL_mutex  *s_mx;
 static SDL_cond   *s_cv;
 static char        s_want[512];     /* the preset asked for last */
 static uint32_t    s_gen, s_taken;  /* its number; the one the thread took last */
+static uint32_t    s_put;           /* the number GpuSlang_Poll put on last (or none asked) */
 static Job        *s_done;          /* compiled, for GpuSlang_Poll */
+/* GpuSlang_Prewarm's: compiled into the cache when nothing is asked for, from s_warmAt on (a few
+ * seconds after the start: the game's own loading first). */
+enum { kWarmMax = 16, kWarmDelayMs = 4000 };
+static char        s_warm[kWarmMax][512];
+static int         s_nwarm;
+static uint32_t    s_warmAt;
+
+/* One preset into the cache: the CPU's part only, nothing for the GPU. */
+static void warm(const char *path)
+{
+    Job *j = (Job *)calloc(1, sizeof *j);
+    if (!j)
+        return;
+    snprintf(j->path, sizeof j->path, "%s", path);
+    job_run(j);
+    if (j->ok)
+        fprintf(stderr, "[shaders] %s: ready ahead (%u ms, %d of %d from the cache)\n", path, (unsigned)j->ms,
+                j->cached, (int)j->preset.npasses);
+    job_free(j);
+}
 
 static int SDLCALL loader_thread(void *unused)
 {
     (void)unused;
     for (;;) {
-        Job *j = (Job *)calloc(1, sizeof *j);
+        Job *j;
         SDL_LockMutex(s_mx);
-        while (s_taken == s_gen)
-            SDL_CondWait(s_cv, s_mx);
+        while (s_taken == s_gen) {
+            if (s_nwarm > 0 && SDL_TICKS_PASSED(SDL_GetTicks(), s_warmAt)) {
+                char path[512];
+                snprintf(path, sizeof path, "%s", s_warm[--s_nwarm]);
+                SDL_UnlockMutex(s_mx);
+                warm(path);             /* (one asked for meanwhile waits for it: a second or so) */
+                SDL_LockMutex(s_mx);
+            } else if (s_nwarm > 0)
+                SDL_CondWaitTimeout(s_cv, s_mx, 250);
+            else
+                SDL_CondWait(s_cv, s_mx);
+        }
+        SDL_UnlockMutex(s_mx);
+        j = (Job *)calloc(1, sizeof *j);
+        SDL_LockMutex(s_mx);
         s_taken = s_gen;
         if (j) {
             j->gen = s_gen;
             snprintf(j->path, sizeof j->path, "%s", s_want);
         }
         SDL_UnlockMutex(s_mx);
-        if (!j)
+        if (!j) {
+            SDL_LockMutex(s_mx);
+            s_put = s_taken;            /* (no memory for it: not waited for for ever) */
+            SDL_UnlockMutex(s_mx);
             continue;
+        }
         job_run(j);
         SDL_LockMutex(s_mx);
         if (j->gen == s_gen) {          /* (one asked for since: that one counts) */
@@ -569,9 +607,9 @@ static int SDLCALL loader_thread(void *unused)
 }
 #endif
 
-int32_t GpuSlang_Load(const char *path)
-{
 #ifndef SWOS_WASM_BUILD
+static int start_thread(void)
+{
     if (!s_mx && (s_mx = SDL_CreateMutex()) != NULL) {
         SDL_Thread *t;
         s_cv = SDL_CreateCond();
@@ -585,7 +623,14 @@ int32_t GpuSlang_Load(const char *path)
             s_cv = NULL;
         }
     }
-    if (s_mx) {
+    return s_mx != NULL;
+}
+#endif
+
+int32_t GpuSlang_Load(const char *path)
+{
+#ifndef SWOS_WASM_BUILD
+    if (start_thread()) {
         SDL_LockMutex(s_mx);
         s_gen++;
         job_free(s_done);
@@ -594,7 +639,7 @@ int32_t GpuSlang_Load(const char *path)
             snprintf(s_want, sizeof s_want, "%s", path);
             SDL_CondSignal(s_cv);
         } else
-            s_taken = s_gen;            /* (nothing to compile: none) */
+            s_taken = s_put = s_gen;    /* (nothing to compile: none) */
         SDL_UnlockMutex(s_mx);
         if (!path || !path[0])
             GpuSlang_Unload();
@@ -630,8 +675,44 @@ void GpuSlang_Poll(void)
     SDL_UnlockMutex(s_mx);
     if (j) {
         job_finish(j);
+        SDL_LockMutex(s_mx);
+        s_put = j->gen;
+        SDL_UnlockMutex(s_mx);
         job_free(j);
     }
+#endif
+}
+
+int32_t GpuSlang_Loading(void)
+{
+#ifndef SWOS_WASM_BUILD
+    int32_t busy;
+    if (!s_mx)
+        return 0;
+    SDL_LockMutex(s_mx);
+    busy = s_put != s_gen;
+    SDL_UnlockMutex(s_mx);
+    return busy;
+#else
+    return 0;
+#endif
+}
+
+void GpuSlang_Prewarm(const char *path)
+{
+#ifndef SWOS_WASM_BUILD
+    if (!path || !path[0] || !start_thread())
+        return;
+    SDL_LockMutex(s_mx);
+    if (s_nwarm < kWarmMax) {
+        if (s_nwarm == 0)
+            s_warmAt = SDL_GetTicks() + kWarmDelayMs;
+        snprintf(s_warm[s_nwarm++], sizeof s_warm[0], "%s", path);
+        SDL_CondSignal(s_cv);
+    }
+    SDL_UnlockMutex(s_mx);
+#else
+    (void)path;
 #endif
 }
 
@@ -949,6 +1030,8 @@ void GpuSlang_Run(float vx, float vy, float vw, float vh, void (*beginScreen)(vo
 
 int32_t GpuSlang_Load(const char *path) { (void)path; return 0; }
 void    GpuSlang_Poll(void) {}
+int32_t GpuSlang_Loading(void) { return 0; }
+void    GpuSlang_Prewarm(const char *path) { (void)path; }
 void    GpuSlang_SetParameter(const char *name, float value) { (void)name; (void)value; }
 void    GpuSlang_Unload(void) {}
 int32_t GpuSlang_Active(void) { return 0; }

@@ -16,6 +16,7 @@
 #ifdef SWOS_SDL_BUILD
 #include "gpu_present.h"
 #include "swos_io.h"          /* swos_user_dir: the shader cache */
+#include "pixel_filter.h"     /* VIDEO OPTIONS FILTER's presets: compiled ahead */
 #include "gfx.h"
 #include "sokol_config.h"
 
@@ -101,6 +102,7 @@ void GpuPresent_SetShaderPreset(const char *path)
 static char s_optPreset[256];
 
 int32_t GpuPresent_ModShader(void) { return s_preset[0] != 0; }
+int32_t GpuPresent_ShaderLoading(void) { return s_presetPending || GpuSlang_Loading(); }
 
 void GpuPresent_SetOptionPreset(const char *path)
 {
@@ -481,6 +483,16 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
         char dir[1100];
         snprintf(dir, sizeof dir, "%s/shadercache", swos_user_dir());
         Slang_SetCacheDir(dir);
+    }
+    {   /* FILTER's presets into the cache ahead, a few seconds after the start (gpu_slang.c): the
+         * first choice of one is then at once too. Done before (the cache's), each is a moment. */
+        int32_t f, c;
+        for (c = CRT_SHADER_COUNT - 1; c > 0; c--)
+            if (PixelFilter_Installed(PIXEL_FILTER_NONE, c))
+                GpuSlang_Prewarm(PixelFilter_Preset(PIXEL_FILTER_NONE, c));
+        for (f = PIXEL_FILTER_COUNT - 1; f > 0; f--)     /* (the last given, the first taken: XBRZ first) */
+            if (PixelFilter_Installed(f, CRT_SHADER_OFF))
+                GpuSlang_Prewarm(PixelFilter_Preset(f, CRT_SHADER_OFF));
     }
 #endif
     if (getenv("SWOS_SHADER"))          /* (a slang preset for this run) */
@@ -1178,6 +1190,7 @@ void    GpuPresent_EndPass(void) {}
 void    GpuPresent_SetShaderPreset(const char *path) { (void)path; }
 void    GpuPresent_SetOptionPreset(const char *path) { (void)path; }
 int32_t GpuPresent_ModShader(void) { return 0; }
+int32_t GpuPresent_ShaderLoading(void) { return 0; }
 void    GpuPresent_OutputSize(int *w, int *h) { *w = *h = 0; }
 void    GpuPresent_PictureRect(float *x, float *y, float *w, float *h) { *x = *y = *w = *h = 0; }
 int32_t GpuPresent_ReadPixels(uint8_t *rgba, int w, int h) { (void)rgba; (void)w; (void)h; return -1; }

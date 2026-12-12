@@ -14,7 +14,7 @@ static const char *const k_labels[PIXEL_FILTER_COUNT]  = { "NONE", "XBRZ", "SCAL
 static const char *const k_presets[PIXEL_FILTER_COUNT] = { "", "xbrz.slangp", "scalefx.slangp" };
 
 static const char *const k_crtNames[CRT_SHADER_COUNT]   = { "off", "easymode", "lottes", "lottes-flat" };
-static const char *const k_crtLabels[CRT_SHADER_COUNT]  = { "OFF", "EASYMODE", "LOTTES", "LOTTES FLAT" };
+static const char *const k_crtLabels[CRT_SHADER_COUNT]  = { "OFF", "EASYMODE", "LOTTES CURVED", "LOTTES FLAT" };
 static const char *const k_crtPresets[CRT_SHADER_COUNT] = { "", "crt-easymode.slangp", "crt-lottes.slangp",
                                                             "crt-lottes-flat.slangp" };
 
