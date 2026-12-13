@@ -141,7 +141,7 @@ static void dc_lock(void)
         s_dcInit = 2;
     }
     while (s_dcInit != 2)
-        Sleep(0);
+        Sleep(1);        /* (not 0: the one at it may be of a lower priority) */
     EnterCriticalSection(&s_dcLock);
 }
 
