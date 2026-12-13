@@ -1035,6 +1035,13 @@ sent off or injured worse than a knock cannot be confirmed (PLAY MATCH's CONFIRM
 (`NetplayLobby_LegBlocked`). Cleared after the second leg. Test knob, on BOTH games:
 `SWOS_LOBBY_TEST_LEG=<side 1|2>:<player file index>:<status>,...` after the first leg.
 
+**Online results are kept in a file until the site has them** (`src/united_outbox.c`): each result of
+a ranked, league or cup match goes into `online_results.txt` in the user folder before it is sent, and
+out of it when the site has answered. The lobby sends it as before; what it could not deliver is sent
+from any menu once the player is logged in, in the next run too, for 14 days. The file holds no
+password and no key. `SWOS_UNITED_DRY_RUN` sends nothing here either; `SWOS_UNITED_DRY_OUTBOX=<json>`
+is then the site's reply (empty: none).
+
 ### Chat in a match (`src/match_chat.c`, `src/chat_font.c`)
 
 **The lobby's chat is in the same font** (since 2026-11-07):

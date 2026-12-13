@@ -40,6 +40,7 @@
 #if PROJECT_ACCOUNTS && defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS) && defined(SWOS_NETPLAY)
 
 #include "united_api.h"     /* (SWOS-API's client: third_party/swos-api) */
+#include "united_outbox.h"  /* results kept until the site has them */
 #include "united_ui.h"
 
 #include <stdio.h>
@@ -111,7 +112,8 @@ static void job_add(JobKind kind, const char *url, const char *form, uint32_t le
  * 20, 40 and 60 seconds, then given up. What it sends again is safe to repeat (the site's API:
  * a second report replaces the player's first, create gives the open session back, a leg added
  * twice and never played is dropped when the session closes). Until it is answered -- or given
- * up -- no new match starts (result_pending). */
+ * up -- no new match starts (result_pending). A result given up here is still in the results
+ * file and goes from the menus (united_outbox.c). */
 enum { MAX_TRIES = 5 };
 typedef struct { Job job; uint32_t due; } Later;
 static Later    s_later[MAX_JOBS];
@@ -541,10 +543,21 @@ static void job_done(const Job *j, const HttpsReply *r)
         } else {
             char status[40];
             United_JsonText(all, "$.status", status, sizeof status);
-            /* (no answer to go by: asked again, the host's result kept for the leg) */
-            if ((no_answer(r) || (r->status == 200 && !status[0])) && retry_later(j, (int32_t)r->status))
+            /* (no answer to go by: asked again, the host's result kept for the leg -- or, given up
+             * here, made from the menus once the lobby is left: united_outbox.c) */
+            if (no_answer(r) || (r->status == 200 && !status[0]) || strcmp(status, "invalid_api_key") == 0) {
+                if (strcmp(status, "invalid_api_key") != 0 && retry_later(j, (int32_t)r->status))
+                    break;
+                s_hostPending = 0;
+                s_retryTold = 0;
+                s_firstFailed = 1;      /* (the next leg comes after its match: the joiner, waiting for
+                                         *  this one's, would take it for that) */
+                Outbox_Release(0);
+                NetplayLobby_ChatNotice("THE SITE DOES NOT ANSWER: THE MATCH SCORE IS KEPT AND SENT LATER");
                 break;
+            }
             s_hostPending = 0;
+            Outbox_Remove(0);
             NetplayLobby_ChatNotice("THE SITE DID NOT CREATE THE RANKED MATCH");
             fprintf(stderr, "[united] ranked match not created (%d %s)\n", (int)r->status, status);
         }
@@ -574,16 +587,25 @@ static void job_done(const Job *j, const HttpsReply *r)
                 fprintf(stderr, "[united] leg %u is recorded with another score than reported here\n", (unsigned)j->legId);
             if (s_doneCount < (int32_t)(sizeof s_done / sizeof s_done[0]))
                 s_done[s_doneCount++] = j->legId;
-        } else if ((no_answer(r) || (r->status == 200 && !status[0])) && retry_later(j, (int32_t)r->status)) {
-            /* (sent again: retry_later said so) */
+            Outbox_Remove(j->legId);
+        } else if (no_answer(r) || (r->status == 200 && !status[0])) {
+            /* (sent again: retry_later said so -- or, given up here, from the menus: united_outbox.c) */
+            if (!retry_later(j, (int32_t)r->status)) {
+                s_retryTold = 0;
+                Outbox_Release(j->legId);
+                NetplayLobby_ChatNotice("THE SITE DOES NOT ANSWER: THE MATCH SCORE IS KEPT AND SENT LATER");
+            }
         } else {
             s_retryTold = 0;
+            if (strcmp(status, "invalid_api_key") == 0)
+                Outbox_Release(j->legId);       /* (with the next log-in's key) */
+            else
+                Outbox_Remove(j->legId);
             NetplayLobby_ChatNotice(strcmp(status, "conflict") == 0 ? "THE TWO SCORES DIFFER: NOT CONFIRMED" :
                                     strcmp(status, "community_banned") == 0 ? "YOU ARE BANNED: MATCH SCORE NOT TAKEN" :
-                                    strcmp(status, "invalid_api_key") == 0 ? "LOG IN AGAIN: MATCH SCORE NOT TAKEN" :
+                                    strcmp(status, "invalid_api_key") == 0 ? "LOG IN AGAIN: THE MATCH SCORE IS SENT THEN" :
                                     strcmp(status, "not_found") == 0 ? "THE SITE HAS NO SUCH MATCH: SCORE NOT TAKEN" :
-                                    !status[0] ? "MATCH SCORE NOT CONFIRMED: THE SITE DOES NOT ANSWER"
-                                               : "MATCH SCORE NOT CONFIRMED");
+                                                                       "MATCH SCORE NOT CONFIRMED");
             fprintf(stderr, "[united] result for leg %u not taken (%d %s)\n", (unsigned)j->legId, (int)r->status,
                     status);
         }
@@ -1161,7 +1183,8 @@ void Account_LobbyClosed(void)
     /* The results first, the close after them: closing deletes each leg of the session that has
      * no report yet, so a close that overtook a report would lose that match. What waited to be
      * sent again goes once more, now; a report still unanswered after that leaves the session
-     * open (the site closes nothing on its own that has a result to come). */
+     * open (the site closes nothing on its own that has a result to come): united_outbox.c closes it
+     * once it has sent that. */
     later_due(0);
     while ((s_jobCount || s_running) && waited < 8000) {
         jobs_pump();
@@ -1172,7 +1195,7 @@ void Account_LobbyClosed(void)
     /* (or by the host whose session has only the leg made for a kick-off that never came) */
     closes = United_NewSite() && session && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED &&
              (s_lastApplied || (s_host && s_firstLeg && !s_rankedLegs));
-    if (closes && !s_laterCount && !s_jobCount && !s_running) {
+    if (closes && !s_laterCount && !s_jobCount && !s_running && !Outbox_HasSession(session) && !s_hostPending) {
         close_session(session);
         while ((s_jobCount || s_running) && waited < 8000) {
             jobs_pump();
@@ -1183,6 +1206,7 @@ void Account_LobbyClosed(void)
         fprintf(stderr, "[united] session %u not closed: a result is still unanswered\n", (unsigned)session);
     if (s_laterCount || s_jobCount)
         fprintf(stderr, "[united] the lobby is left with %d request(s) unanswered\n", (int)(s_laterCount + s_jobCount));
+    Outbox_ReleaseAll();                /* (a result among them is sent from the menus) */
     s_laterCount = 0;
     s_retryTold = s_gateTold = 0;
     s_sessionId = 0;
@@ -1435,6 +1459,15 @@ void Account_MatchInfo(AccountMatchInfo *info)
 
 /* This leg's result has been taken -- or is on its way: queued or being sent (a rematch can end
  * before the last report has gone). */
+static uint32_t first_open_leg(uint32_t matchId)
+{
+    uint32_t first = 0;
+    int32_t i;
+    for (i = 0; i < s_legCount; i++)
+        if (s_legs[i].matchId == matchId && !done(s_legs[i].legId) && (!first || s_legs[i].legId < first))
+            first = s_legs[i].legId;
+    return first;
+}
 static int32_t done(uint32_t legId)
 {
     int32_t i;
@@ -1447,7 +1480,9 @@ static int32_t done(uint32_t legId)
     for (i = 0; i < s_laterCount; i++)      /* (being sent again) */
         if ((s_later[i].job.kind == JOB_SUBMIT || s_later[i].job.kind == JOB_N_REPORT) && s_later[i].job.legId == legId)
             return 1;
-    return s_running && (s_current.kind == JOB_SUBMIT || s_current.kind == JOB_N_REPORT) && s_current.legId == legId;
+    if (s_running && (s_current.kind == JOB_SUBMIT || s_current.kind == JOB_N_REPORT) && s_current.legId == legId)
+        return 1;
+    return Outbox_Has(legId);               /* (played, its result still to be confirmed) */
 }
 
 /* A match's legs still to play here (open on the site, not done), and the first of them. */
@@ -1458,15 +1493,6 @@ static int32_t open_legs_of(uint32_t matchId)
         if (s_legs[i].matchId == matchId && !done(s_legs[i].legId))
             n++;
     return n;
-}
-static uint32_t first_open_leg(uint32_t matchId)
-{
-    uint32_t first = 0;
-    int32_t i;
-    for (i = 0; i < s_legCount; i++)
-        if (s_legs[i].matchId == matchId && !done(s_legs[i].legId) && (!first || s_legs[i].legId < first))
-            first = s_legs[i].legId;
-    return first;
 }
 
 /* A player's row in the matchmaking list: their MATCH INFO, as SWOS 2020 opens it there
@@ -1511,22 +1537,20 @@ void Account_SelectMatch(void)
 
 /* ---- results ---- */
 
-/* The new site's report: this player's goals and the other's; extra time and penalties only when
- * there were any, by the same rule on both machines (an omitted field and a 0 differ there). */
+/* The new site's report, in the results file first. */
 static void submit_new(uint32_t legId, const AccountResult *r)
 {
-    char key[96], form[384];
-    int32_t n;
-    json_escape(United_ApiKey(), key, sizeof key);
-    n = snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"leg_id\":%u,\"score_own\":%d,\"score_opponent\":%d",
-                 key, (unsigned)legId, (int)r->mine[0], (int)r->theirs[0]);
-    if (r->mine[1] || r->theirs[1] || r->mine[2] || r->theirs[2])
-        n += snprintf(form + n, sizeof form - (uint32_t)n, ",\"extra_time_own\":%d,\"extra_time_opponent\":%d",
-                      (int)r->mine[1], (int)r->theirs[1]);
-    if (r->mine[2] || r->theirs[2])
-        n += snprintf(form + n, sizeof form - (uint32_t)n, ",\"penalties_own\":%d,\"penalties_opponent\":%d",
-                      (int)r->mine[2], (int)r->theirs[2]);
-    snprintf(form + n, sizeof form - (uint32_t)n, "}");
+    char form[384];
+    OutboxResult o;
+    memset(&o, 0, sizeof o);
+    o.legId = legId;
+    o.session = r->mode != LOBBY_MODE_RANKED ? 0 : s_sessionId ? s_sessionId : r->matchId;
+    memcpy(o.mine, r->mine, sizeof o.mine);
+    memcpy(o.theirs, r->theirs, sizeof o.theirs);
+    if (r->mode == LOBBY_MODE_RANKED)
+        Outbox_Remove(0);               /* (written down without a leg: it has one now) */
+    Outbox_Add(&o);
+    Outbox_Form(&o, form, sizeof form);
     job_add(JOB_N_REPORT, United_NewApiUrl("swos-matches/report", NULL), form, legId);
 }
 
@@ -1597,6 +1621,21 @@ static void next_leg(uint32_t matchId, uint32_t playedLeg)
     }
 }
 
+/* A ranked match whose leg is still to be made: in the results file too. */
+static void keep_unmade(const AccountResult *r)
+{
+    OutboxResult o;
+    if (!s_peer.name[0])
+        return;
+    memset(&o, 0, sizeof o);
+    o.kind = r->host ? OUTBOX_TO_MAKE : OUTBOX_TO_FIND;
+    o.rankingId = ranking_for_style(r->style);
+    snprintf(o.opponent, sizeof o.opponent, "%s", s_peer.name);
+    memcpy(o.mine, r->mine, sizeof o.mine);
+    memcpy(o.theirs, r->theirs, sizeof o.theirs);
+    Outbox_Add(&o);
+}
+
 void Account_MatchPlayed(const AccountResult *r)
 {
     if (!r->completed)
@@ -1647,6 +1686,7 @@ void Account_MatchPlayed(const AccountResult *r)
         }
         s_hostResult = *r;              /* (sent once the site has made the leg) */
         s_hostPending = 1;
+        keep_unmade(r);
         return;
     }
     if (r->host) {
@@ -1668,6 +1708,8 @@ void Account_MatchPlayed(const AccountResult *r)
     s_guestWaiting = 1;
     s_guestSince = SDL_GetTicks();
     s_guestLegBefore = NetplayLobby_Rules()->legId;
+    if (United_NewSite())
+        keep_unmade(r);
 }
 
 /* ---- tournaInfoMenu: SELECT A MATCH FOR AUTO RESULT ENTERING ----
