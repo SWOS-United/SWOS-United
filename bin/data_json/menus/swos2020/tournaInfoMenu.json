@@ -718,7 +718,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 3
         },
         {
           "op": "onselect_fire",
