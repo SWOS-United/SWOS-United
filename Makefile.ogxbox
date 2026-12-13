@@ -70,6 +70,10 @@ SRCS += $(PDCLIB_SCAN_OGX)
 # ... and its malloc with a lock that waits instead of spinning (third_party/pdclib_ogxbox/malloc.c).
 PDCLIB_MALLOC_OGX := $(CURDIR)/third_party/pdclib_ogxbox/malloc.c
 SRCS += $(PDCLIB_MALLOC_OGX)
+# The USB stack's enumeration, giving a device that does not answer up after three tries
+# (third_party/usb_ogxbox/ohci.c says what happened without). Replaces nxdk_usb.lib's two.
+USB_OGX := $(CURDIR)/third_party/usb_ogxbox/ohci.c $(CURDIR)/third_party/usb_ogxbox/hub.c
+SRCS += $(USB_OGX)
 
 # The NV2A presenter's shaders (src/ogxbox_present.c): Cg, compiled by nxdk's
 # rules (cgc + vp20compiler / fp20compiler) into .inl files it includes.
@@ -118,7 +122,7 @@ LDFLAGS += -map:$(OUTPUT_DIR)/main.map
 
 include $(NXDK_DIR)/Makefile
 
-$(filter-out $(PBKIT_OGX:.c=.obj) $(PDCLIB_SCAN_OGX:.c=.obj) $(PDCLIB_MALLOC_OGX:.c=.obj) $(ENET_SRCS:.c=.obj) $(MBEDTLS_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)
+$(filter-out $(PBKIT_OGX:.c=.obj) $(PDCLIB_SCAN_OGX:.c=.obj) $(PDCLIB_MALLOC_OGX:.c=.obj) $(USB_OGX:.c=.obj) $(ENET_SRCS:.c=.obj) $(MBEDTLS_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)
 $(MBEDTLS_SRCS:.c=.obj): CFLAGS += -U_WIN32 -D__unix__=1 -O2 -w $(MBEDTLS_DEFS) -I$(CURDIR)/include/ogxbox \
         -include ogx_mbedtls_files.h \
         -I$(MBEDTLS_DIR)/include -I$(MBEDTLS_DIR)/library
@@ -138,6 +142,7 @@ $(GGPO_DIR)/lib/ggpo/backends/p2p.obj: CXXFLAGS += -include $(CURDIR)/include/og
 $(ENET_SRCS:.c=.obj): CFLAGS += -U_WIN32 -O2 -w -I$(CURDIR)/include/ogxbox -I$(ENET_DIR)/include \
         -DHAS_SOCKLEN_T=1 -DHAS_POLL=1 -DHAS_FCNTL=1 -DHAS_INET_PTON=1 -DHAS_INET_NTOP=1
 $(PBKIT_OGX:.c=.obj): CFLAGS += -I$(NXDK_DIR)/lib/pbkit
+$(USB_OGX:.c=.obj): CFLAGS += $(USB_TEST)
 
 # The LZMA SDK treats _WIN32 as desktop Windows (Unicode file API, SSE checks
 # through the OS); built as the portable C it also is. _MSC_VER stays: it

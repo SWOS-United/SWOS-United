@@ -837,9 +837,77 @@ static int stack_line(char *buf, int size, const KTHREAD *t)
     return n;
 }
 
+/* ---- who interrupts the processor ----
+ * The game froze in a menu with every thread ready to run and none running (2026-12-13): the
+ * time went to interrupts, but whose? Each device's interrupt routine is counted: the kernel
+ * calls it through its KINTERRUPT, which the processor's interrupt table points into
+ * (DispatchCode), so one place does for nxdk's USB, sound and network and for pbkit. */
+enum { IRQS = 4 };
+static const struct { int irq; const char *name; } k_irqs[IRQS] = { { 1, "usb" }, { 3, "gpu" }, { 4, "network" }, { 6, "sound" } };
+typedef BOOLEAN (__stdcall *IsrFn)(PKINTERRUPT, PVOID);
+static IsrFn         s_isr[IRQS];
+static volatile LONG s_irqCount[IRQS];
+static LONG          s_irqSeen[IRQS], s_irqLast[IRQS], s_irqMost[IRQS];     /* (the watchdog's: in the last second, the most) */
+#define COUNTED(i) static BOOLEAN __stdcall isr_##i(PKINTERRUPT k, PVOID c) { s_irqCount[i]++; return s_isr[i](k, c); }
+COUNTED(0) COUNTED(1) COUNTED(2) COUNTED(3)
+static const IsrFn k_counted[IRQS] = { isr_0, isr_1, isr_2, isr_3 };
+
+/* (once a second: the network's comes late) */
+static void count_interrupts(void)
+{
+    const uint32_t *sect = *(const uint32_t *const *)0x10120;   /* (the XBE's first section: .text) */
+    struct __attribute__((packed)) { uint16_t limit; uint32_t base; } idt;
+    __asm__ volatile("sidt %0" : "=m"(idt));
+    for (int i = 0; i < IRQS; i++) {
+        const LONG n = s_irqCount[i];
+        s_irqLast[i] = n - s_irqSeen[i];
+        s_irqSeen[i] = n;
+        if (s_irqLast[i] > s_irqMost[i])
+            s_irqMost[i] = s_irqLast[i];
+        if (s_isr[i])
+            continue;
+        KIRQL irql;
+        const ULONG vector = HalGetInterruptVector((ULONG)k_irqs[i].irq, &irql);
+        if (vector * 8 + 7 > idt.limit)
+            continue;
+        const uint16_t *gate = (const uint16_t *)(idt.base + vector * 8);
+        const uint32_t code = gate[0] | (uint32_t)gate[3] << 16;
+        KINTERRUPT *k = CONTAINING_RECORD((ULONG *)code, KINTERRUPT, DispatchCode);
+        if (code < 0x10000 || !MmIsAddressValid(k) || !MmIsAddressValid((char *)(k + 1) - 1) || !k->Connected ||
+            (uint32_t)k->ServiceRoutine < sect[1] || (uint32_t)k->ServiceRoutine >= sect[1] + sect[2])
+            continue;                       /* (not connected yet, or not the game's) */
+        s_isr[i] = (IsrFn)k->ServiceRoutine;
+        k->ServiceRoutine = (PVOID)k_counted[i];
+        fprintf(stderr, "[ogxbox-irq] %s counted\n", k_irqs[i].name);
+    }
+}
+
+static int interrupt_line(char *buf, int size)
+{
+#define REG(a) ((unsigned long)*(volatile uint32_t *)(a))
+    int n = snprintf(buf, (size_t)size, "[ogxbox-irq] interrupts in the last second (the most in one):");
+    for (int i = 0; i < IRQS; i++)
+        n += snprintf(buf + n, (size_t)(size - n), " %s %ld (%ld)%s", k_irqs[i].name, (long)s_irqLast[i],
+                      (long)s_irqMost[i], s_isr[i] ? "" : " not counted");
+    n += snprintf(buf + n, (size_t)(size - n),
+                  "; usb status %08lx enabled %08lx ports %08lx %08lx %08lx %08lx; gpu %08lx graph %08lx fifo %08lx; network %08lx\n",
+                  REG(0xFED0000C), REG(0xFED00010), REG(0xFED00054), REG(0xFED00058), REG(0xFED0005C), REG(0xFED00060),
+                  REG(0xFD000100), REG(0xFD400100), REG(0xFD002100), REG(0xFEF00000));
+#undef REG
+    return n < size ? n : size - 1;
+}
+
+/* A USB device that did not answer (third_party/usb_ogxbox). */
+void Ogx_UsbNote(const char *where, int port, int result, unsigned status, int tries)
+{
+    fprintf(stderr, "[ogxbox-usb] hub %s port %d: no answer from the device (%d, port status %08x), try %d%s\n",
+            where, port, result, status, tries, tries >= 3 ? ": left alone until it is pulled out" : "");
+}
+
 static void hang_report(const char *what, int secs)
 {
     static HANDLE file = INVALID_HANDLE_VALUE;
+    static char irqs[480];
     char buf[800], st[320];
     Ogx_HangState(st, sizeof st);
     int n = snprintf(buf, sizeof buf,
@@ -858,6 +926,7 @@ static void hang_report(const char *what, int secs)
         IO_STATUS_BLOCK io;
         DWORD wrote = 0;
         WriteFile(file, buf, (DWORD)n, &wrote, NULL);
+        WriteFile(file, irqs, (DWORD)interrupt_line(irqs, sizeof irqs), &wrote, NULL);
         const PKTHREAD self = KeGetCurrentThread();
         const LIST_ENTRY *head = &self->ApcState.Process->ThreadListHead;
         int left = 24;
@@ -871,6 +940,7 @@ static void hang_report(const char *what, int secs)
         NtFlushBuffersFile(file, &io);
     }
     fputs(buf, stderr);             /* (the log as well, if the game does not hold it) */
+    fputs(irqs, stderr);
 }
 
 static DWORD WINAPI watchdog(LPVOID arg)
@@ -884,6 +954,7 @@ static DWORD WINAPI watchdog(LPVOID arg)
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     for (;;) {
         Sleep(1000);
+        count_interrupts();
         const LONG n = g_ogxPresents;
         /* Before the first picture nothing below counts: a start that stood still in the USB
          * devices' init left a log that just ended (2026-12-12). */
