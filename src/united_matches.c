@@ -1871,7 +1871,7 @@ void Account_MatchPlayed(const AccountResult *r)
  * leg under the cursor red, its ids below). FIRE on a leg picks it: the game is opened for that
  * leg in its ranking's style (Account_ChosenStyle). EXIT goes back to OPEN's three choices.
  * SWITCH TO FRIENDLY MATCH is hidden here, as SWOS 2020 hides it while a game is being opened. */
-enum { TI_ROWS = 8, TI_MAX = 32, kTiOrange = 4, kTiDarkBlue = 3, kTiGray = 7, kTiRed = 10 };
+enum { TI_ROWS = 8, TI_MAX = 32, kTiDarkBlue = 3, kTiRed = 10 };
 
 typedef struct { char name[32]; int32_t rankingId, first[MAX_LEGS], count; } TiTourna;
 static TiTourna s_ti[TI_MAX];
@@ -1945,12 +1945,20 @@ static void ti_arrow_AfterDraw(MenuEntry *e)
     United_DrawPageArrow(down, e->x + 2, e->y + 1);
 }
 
+/* A table cell: its text, and its colour -- the menu file's (kTiOwn: the headings, empty rows, this
+ * player), or the one for what it shows (an opponent, the row that is selected). */
+enum { kTiOwn = 0xFFFF };
 static void ti_cell(int32_t ordinal, const char *text, uint16_t color)
 {
+    static uint16_t s_own[TournaInfoMenu_mexit + 1];
+    static uint8_t  s_read[TournaInfoMenu_mexit + 1];
     MenuEntry *e = entry_at(ordinal);
+    if (!s_read[ordinal]) {             /* (before anything else is put there) */
+        s_read[ordinal] = 1;
+        s_own[ordinal] = e->bgColor;
+    }
     e->fg = (uintptr_t)text;
-    e->background = ENTRY_FRAME_AND_BACK_COLOR;
-    e->bgColor = color;
+    e->bgColor = color == kTiOwn ? s_own[ordinal] : color;
 }
 
 static void ti_link(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32_t down)
@@ -2033,10 +2041,10 @@ static void tournaInfoMenu_OnDraw(void)
     if (s_tiBrowse)
         entry_at(TournaInfoMenu_header)->fg = (uintptr_t)s_tiPlayer;
     entry_at(TournaInfoMenu_friendlyMatch)->isInvisible = 1;
-    ti_cell(TournaInfoMenu_name_00, "NAME", kTiOrange);
-    ti_cell(TournaInfoMenu_ranking_00, "RANKING", kTiOrange);
-    ti_cell(TournaInfoMenu_home_00, "HOME PLAYER", kTiOrange);
-    ti_cell(TournaInfoMenu_away_00, "AWAY PLAYER", kTiOrange);
+    ti_cell(TournaInfoMenu_name_00, "NAME", kTiOwn);
+    ti_cell(TournaInfoMenu_ranking_00, "RANKING", kTiOwn);
+    ti_cell(TournaInfoMenu_home_00, "HOME PLAYER", kTiOwn);
+    ti_cell(TournaInfoMenu_away_00, "AWAY PLAYER", kTiOwn);
 
     s_tiInfo[0] = 0;
     for (r = 0; r < TI_ROWS; r++) {
@@ -2051,8 +2059,8 @@ static void tournaInfoMenu_OnDraw(void)
             snprintf(s_tiRank[r], sizeof s_tiRank[r], "%s",
                      s_ti[t].rankingId == 13 ? "PC DOS" : s_ti[t].rankingId == 8 ? "XBLA" : "AMIGA");
         }
-        ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r], t == s_tiCur && t < s_tiCount ? kTiRed : kTiGray);
-        ti_cell(TournaInfoMenu_ranking_01 + r, s_tiRank[r], t == s_tiCur && t < s_tiCount ? kTiRed : kTiGray);
+        ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r], t == s_tiCur && t < s_tiCount ? kTiRed : kTiOwn);
+        ti_cell(TournaInfoMenu_ranking_01 + r, s_tiRank[r], t == s_tiCur && t < s_tiCount ? kTiRed : kTiOwn);
         if (l) {
             snprintf(s_tiHome[r], sizeof s_tiHome[r], "%s", l->home);
             snprintf(s_tiAway[r], sizeof s_tiAway[r], "%s", l->away);
@@ -2062,9 +2070,9 @@ static void tournaInfoMenu_OnDraw(void)
                 snprintf(s_tiInfo, sizeof s_tiInfo, "ID: %u-%u", (unsigned)l->matchId, (unsigned)l->legId);
         }
         ti_cell(TournaInfoMenu_home_01 + r, s_tiHome[r],
-                on ? kTiRed : l && SDL_strcasecmp(l->home, me) != 0 ? kTiDarkBlue : kTiGray);
+                on ? kTiRed : l && SDL_strcasecmp(l->home, me) != 0 ? kTiDarkBlue : kTiOwn);
         ti_cell(TournaInfoMenu_away_01 + r, s_tiAway[r],
-                on ? kTiRed : l && SDL_strcasecmp(l->away, me) != 0 ? kTiDarkBlue : kTiGray);
+                on ? kTiRed : l && SDL_strcasecmp(l->away, me) != 0 ? kTiDarkBlue : kTiOwn);
     }
     if (s_tiCount)
         snprintf(s_tiPage1, sizeof s_tiPage1, "(%d / %d)", (int)s_tiPage + 1, (int)ti_pages(s_tiCount));
