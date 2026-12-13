@@ -180,7 +180,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -206,7 +211,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -232,7 +242,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -258,7 +273,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -284,7 +304,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -310,7 +335,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -336,7 +366,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -362,7 +397,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -388,7 +428,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -414,7 +459,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_name_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -466,7 +516,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -492,7 +547,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -518,7 +578,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -544,7 +609,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -570,7 +640,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -596,7 +671,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -622,7 +702,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -648,7 +733,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -674,7 +764,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -700,7 +795,12 @@
           "op": "onselect_fire",
           "func": "tournaInfo_ranking_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "filled": 7,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -822,13 +922,19 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 7
         },
         {
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -854,7 +960,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -880,7 +992,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -906,7 +1024,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -932,7 +1056,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -958,7 +1088,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -984,7 +1120,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1010,7 +1152,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1036,7 +1184,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1062,7 +1216,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1114,7 +1274,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1140,7 +1306,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1166,7 +1338,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1192,7 +1370,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1218,7 +1402,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1244,7 +1434,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1270,7 +1466,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1296,7 +1498,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1322,7 +1530,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",
@@ -1348,7 +1562,13 @@
           "op": "onselect_fire",
           "func": "tournaInfoMenu_AwayUser_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "empty": 7,
+        "own": 7,
+        "other": 3,
+        "selected": 10
+      }
     },
     {
       "kind": "entry",

@@ -1867,8 +1867,8 @@ void Account_MatchPlayed(const AccountResult *r)
  * SWOS 2020's (src/menus/tournaInfo.mnu, tournaInfoMenu_OnDraw and its handlers in mpgame.cpp),
  * shown by LEAGUE / CUP once this player's open legs have come (view=matches or api/open-matches):
  * their tournaments on the left (NAME, STYLE: AMIGA, DOS or XBLA; SWOS 2020 had RANKING, PC DOS), the one under the cursor in red,
- * and its legs on the right (HOME, AWAY: this player grey, the other dark blue, the
- * leg under the cursor red, its ids below). FIRE on a leg picks it: the game is opened for that
+ * and its legs on the right (HOME, AWAY; the leg under the cursor's ids below). The
+ * cells' colours are the menu file's (ti_state). FIRE on a leg picks it: the game is opened for that
  * leg in its ranking's style (Account_ChosenStyle). EXIT goes back to OPEN's three choices.
  * SWITCH TO FRIENDLY MATCH is hidden here, as SWOS 2020 hides it while a game is being opened. */
 enum { TI_ROWS = 10, TI_MAX = 32, kTiRed = 10 };
@@ -1957,6 +1957,17 @@ static uint16_t ti_own(int32_t ordinal)
     return s_own[ordinal];
 }
 
+/* What a list's cell shows has its own colour: the "state_colors" of the column's first row
+ * (`rule`) in the menu file. name / ranking "empty", "filled", "selected"; home / away "empty",
+ * "own" this player, "other" an opponent, "selected". One it does not give: red for the row that is
+ * selected, else the cell's own. */
+static uint16_t ti_state(int32_t rule, int32_t r, const char *state)
+{
+    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+    const uint16_t own = ti_own(rule + r);
+    return (uint16_t)MenuExtras_StateColor(rule, state, strcmp(state, "selected") == 0 ? kTiRed : own);
+}
+
 static void ti_cell(int32_t ordinal, const char *text, uint16_t color)
 {
     MenuEntry *e = entry_at(ordinal);
@@ -2021,7 +2032,6 @@ static void tournaInfoMenu_OnDraw(void)
 {
     MenuEntry *sel = ti_selected();
     const char *me;
-    uint16_t opponent, own;
     int32_t r;
 
     ti_fake();
@@ -2038,7 +2048,7 @@ static void tournaInfoMenu_OnDraw(void)
         }
 
     snprintf(s_tiHead1, sizeof s_tiHead1, "TOURNAMENTS (%d)", (int)s_tiCount);
-    snprintf(s_tiHead2, sizeof s_tiHead2, "MATCHES (%d)", (int)(s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0));
+    snprintf(s_tiHead2, sizeof s_tiHead2, "OPEN MATCHES (%d)", (int)(s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0));
     entry_at(TournaInfoMenu_subHeader1)->fg = (uintptr_t)s_tiHead1;
     entry_at(TournaInfoMenu_subHeader2)->fg = (uintptr_t)s_tiHead2;
     entry_at(TournaInfoMenu_header)->isInvisible = s_tiBrowse ? 0 : 1;
@@ -2051,10 +2061,6 @@ static void tournaInfoMenu_OnDraw(void)
     ti_cell(TournaInfoMenu_home_00, "HOME", ti_own(TournaInfoMenu_home_00));
     ti_cell(TournaInfoMenu_away_00, "AWAY", ti_own(TournaInfoMenu_away_00));
 
-    /* the players' cells: home_01 has an opponent's colour in the menu file, away_01 this player's
-     * and an empty row's, for both columns (so the editor's first row shows the two) */
-    opponent = ti_own(TournaInfoMenu_home_01);
-    own = ti_own(TournaInfoMenu_away_01);
     s_tiInfo[0] = 0;
     for (r = 0; r < TI_ROWS; r++) {
         const int32_t t = r + s_tiPage * TI_ROWS;
@@ -2069,9 +2075,9 @@ static void tournaInfoMenu_OnDraw(void)
                      s_ti[t].rankingId == 13 ? "DOS" : s_ti[t].rankingId == 8 ? "XBLA" : "AMIGA");
         }
         ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r],
-                t == s_tiCur && t < s_tiCount ? kTiRed : ti_own(TournaInfoMenu_name_01 + r));
+                ti_state(TournaInfoMenu_name_01, r, t >= s_tiCount ? "empty" : t == s_tiCur ? "selected" : "filled"));
         ti_cell(TournaInfoMenu_ranking_01 + r, s_tiRank[r],
-                t == s_tiCur && t < s_tiCount ? kTiRed : ti_own(TournaInfoMenu_ranking_01 + r));
+                ti_state(TournaInfoMenu_ranking_01, r, t >= s_tiCount ? "empty" : t == s_tiCur ? "selected" : "filled"));
         if (l) {
             snprintf(s_tiHome[r], sizeof s_tiHome[r], "%s", l->home);
             snprintf(s_tiAway[r], sizeof s_tiAway[r], "%s", l->away);
@@ -2083,9 +2089,11 @@ static void tournaInfoMenu_OnDraw(void)
                 snprintf(s_tiInfo, sizeof s_tiInfo, "ID: %u-%u", (unsigned)l->matchId, (unsigned)l->legId);
         }
         ti_cell(TournaInfoMenu_home_01 + r, s_tiHome[r],
-                on ? kTiRed : l && SDL_strcasecmp(l->home, me) != 0 ? opponent : own);
+                ti_state(TournaInfoMenu_home_01, r, !l ? "empty" : on ? "selected" :
+                         SDL_strcasecmp(l->home, me) != 0 ? "other" : "own"));
         ti_cell(TournaInfoMenu_away_01 + r, s_tiAway[r],
-                on ? kTiRed : l && SDL_strcasecmp(l->away, me) != 0 ? opponent : own);
+                ti_state(TournaInfoMenu_away_01, r, !l ? "empty" : on ? "selected" :
+                         SDL_strcasecmp(l->away, me) != 0 ? "other" : "own"));
     }
     if (s_tiCount)
         snprintf(s_tiPage1, sizeof s_tiPage1, "(%d / %d)", (int)s_tiPage + 1, (int)ti_pages(s_tiCount));
