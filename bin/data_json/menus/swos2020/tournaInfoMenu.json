@@ -126,7 +126,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "TOURNAMENTS"
+          "literal": "COMPETITIONS"
         },
         {
           "op": "colors",
@@ -902,7 +902,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "MATCHES"
+          "literal": "MATCHES TO PLAY"
         },
         {
           "op": "colors",

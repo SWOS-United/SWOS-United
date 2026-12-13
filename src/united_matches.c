@@ -954,7 +954,7 @@ static void srn_lines(void)
 /* ---- OPEN: openLobbyMenu ---- */
 
 static int32_t s_choice, s_notSigned, s_waitLegs, s_noKeys;
-static const char *s_banned;            /* the mode OPEN LOBBY has just refused this player, or NULL */
+static const char *s_banned;            /* the mode HOST A MATCH has just refused this player, or NULL */
 /* LEAGUE / CUP's match, picked on SWOS 2020's tournaInfoMenu before the game is opened */
 static OpenLeg  s_picked;
 static int32_t  s_havePicked, s_pickTold;
@@ -982,7 +982,7 @@ static void openLobbyMenu_layout(void)
         extern uint8_t _currentMenu[];
         Menu *menu = (Menu *)_currentMenu;
         header->fg = (uintptr_t)"LEAGUE / TOURNAMENT";
-        header->dwWidth = 120;                  /* (the title is longer than OPEN LOBBY's box) */
+        header->dwWidth = 120;                  /* (the title is longer than HOST A MATCH's box) */
         header->x = (uint16_t)(headerX + headerW / 2 - 60);
         entry_at(OpenLobbyMenu_friendly)->isInvisible = 1;
         if (menu->selectedEntry == entry_at(OpenLobbyMenu_friendly))
@@ -994,7 +994,7 @@ static void openLobbyMenu_layout(void)
         snprintf(s_desc[2], sizeof s_desc[2], "DO YOU WANT TO JOIN AND COMPETE?");
         snprintf(s_desc[3], sizeof s_desc[3], "HERE ARE SOME LINKS FOR YOU.");
     } else {
-        header->fg = (uintptr_t)"OPEN LOBBY";
+        header->fg = (uintptr_t)"HOST A MATCH";
         header->x = headerX;
         header->dwWidth = headerW;
         entry_at(OpenLobbyMenu_friendly)->isInvisible = 0;
@@ -1017,10 +1017,10 @@ static void openLobbyMenu_layout(void)
         } else {
             int32_t apart, free;
             Srn_Limits(&apart, &free);
-            snprintf(s_desc[0], sizeof s_desc[0], "IN CASE OF RANKED MATCHES,");
-            snprintf(s_desc[1], sizeof s_desc[1], "SRN DIFFERENCE CANNOT EXCEED %d.", (int)apart);
-            snprintf(s_desc[2], sizeof s_desc[2], "OTHER PLAYERS CANNOT JOIN.");
-            snprintf(s_desc[3], sizeof s_desc[3], "EXCEPTION: BOTH PLAYERS HAVE %d SRN OR MORE.", (int)free);
+            snprintf(s_desc[0], sizeof s_desc[0], "RANKED MATCHES:");
+            snprintf(s_desc[1], sizeof s_desc[1], "THE SRN GAP MUST NOT EXCEED %d,", (int)apart);
+            snprintf(s_desc[2], sizeof s_desc[2], "UNLESS BOTH PLAYERS HAVE %d OR MORE.", (int)free);
+            snprintf(s_desc[3], sizeof s_desc[3], "PLAYERS OUTSIDE THIS LIMIT CANNOT JOIN.");
         }
     }
     for (i = 0; i < 4; i++)
@@ -2051,8 +2051,8 @@ static void tournaInfoMenu_OnDraw(void)
             s_tiMatchPage = 0;
         }
 
-    snprintf(s_tiHead1, sizeof s_tiHead1, "TOURNAMENTS (%d)", (int)s_tiCount);
-    snprintf(s_tiHead2, sizeof s_tiHead2, "OPEN MATCHES (%d)", (int)(s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0));
+    snprintf(s_tiHead1, sizeof s_tiHead1, "COMPETITIONS (%d)", (int)s_tiCount);
+    snprintf(s_tiHead2, sizeof s_tiHead2, "MATCHES TO PLAY (%d)", (int)(s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0));
     entry_at(TournaInfoMenu_subHeader1)->fg = (uintptr_t)s_tiHead1;
     entry_at(TournaInfoMenu_subHeader2)->fg = (uintptr_t)s_tiHead2;
     entry_at(TournaInfoMenu_header)->isInvisible = s_tiBrowse ? 0 : 1;
