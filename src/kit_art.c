@@ -353,7 +353,7 @@ void KitArt_DumpTick(void)
         const int32_t n = list ? 10 : 4;
         fprintf(f, ",\n  \"%s\": [", list ? "stars" : "faces");
         for (int32_t k = 0; k < n; k++) {
-            const SpriteGraphics *spr = sprite(list ? 0x71 + k : Face_MenuIcon((uint16_t)k));
+            const SpriteGraphics *spr = sprite(list ? 0x71 + k : k == 3 ? Face3_MenuIcon() : Face_MenuIcon((uint16_t)k));
             const int32_t pitch = spr->wquads * 16;
             fprintf(f, "%s{\"w\": %d, \"h\": %d, \"px\": [", k ? ", " : "", (int)spr->pixWidth, (int)spr->nlines);
             for (int32_t r = 0; r < spr->nlines; r++)

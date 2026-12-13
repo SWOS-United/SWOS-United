@@ -60,6 +60,7 @@
 #include "https_client.h"
 #include "mbedtls/sha256.h"
 #include "menu_dialog.h"
+#include "miniz_swos.h"          /* tinfl: an order's files unpacked */
 #include "mjson.h"
 
 #if defined(_WIN32) || defined(__CYGWIN__)
@@ -82,6 +83,7 @@ typedef struct {
     char     path[192];
     char     sha[65];
     uint32_t size;
+    uint32_t gz;                /* its packed size on the server (files/<sha256>.gz); 0 not said */
     uint8_t  first, exec;
     uint8_t  need;              /* differs here: 1 to download, 2 downloaded (in update.tmp/) */
 } UFile;
@@ -302,6 +304,11 @@ static int32_t list_read(UList *l, char *json, int32_t len, const char **why)
             return -1;
         }
         f->size = (uint32_t)size;
+        {
+            double gz = 0;
+            if (mjson_get_number(arr + vo, vl, "$.gz", &gz) && gz > 0 && gz < 4.0e9)
+                f->gz = (uint32_t)gz;
+        }
         f->first = (uint8_t)(mjson_get_bool(arr + vo, vl, "$.first", &b) && b);
         f->exec = (uint8_t)(mjson_get_bool(arr + vo, vl, "$.exec", &b) && b);
         l->count++;
@@ -445,34 +452,206 @@ void Update_Start(int32_t quiet)
 
 /* ---- the download (this program's half) --------------------------------------------------- */
 
+/* An order: the files that differ fetched from the server's pack.php in one download each
+ * (about PACK_BYTES packed), every one packed (files/<sha256>.gz, its packed size "gz" in the
+ * list), cut apart here, unpacked and checked. What an order cannot get -- no pack.php, a list
+ * without "gz", a reply not as asked -- is fetched one by one, unpacked, as before. */
+enum { PACK_BYTES = 16 << 20, PACK_FILES = 4000 };
+
 static struct {
     int32_t phase;              /* 0 comparing, 1 downloading, 2 put in place, 3 done */
     int32_t at;                 /* comparing: the next file */
-    uint64_t total;             /* bytes to download */
+    uint64_t total;             /* bytes to download (packed ones while orders are on) */
     char    why[80];
 } D;
 
 static struct {                 /* the worker's, read by the menu's thread */
     SDL_atomic_t running, done, failed, cancel;
-    SDL_atomic_t file;          /* the file it is on */
+    SDL_atomic_t packed;        /* orders on: progress in packed bytes */
     uint64_t     bytes;         /* downloaded and checked so far (written by the worker alone) */
+    uint64_t     asked;         /* what the request now being read is worth of D.total */
+    uint32_t     askedRaw;      /* its body's bytes as they come */
     char         why[80];
 } W;
 
 static void stage_path(char *out, size_t cap, const char *sha) { snprintf(out, cap, "%s/" STAGE_NAME "/%s", s_dir, sha); }
 
+/* What a file is worth of D.total. */
+static uint64_t worth(const UFile *f) { return SDL_AtomicGet(&W.packed) ? f->gz : f->size; }
+
+/* pack.php beside files/ ("https://.../update/files/" -> ".../update/pack.php"); 0 when the
+ * base is not like that. */
+static int32_t pack_url(char *out, size_t cap)
+{
+    const size_t n = strlen(s_next.base);
+    if (n < 6 || strcmp(s_next.base + n - 6, "files/") != 0 || n - 6 + 9 > cap)
+        return 0;
+    memcpy(out, s_next.base, n - 6);
+    strcpy(out + n - 6, "pack.php");
+    return 1;
+}
+
+/* A gzip file's content, size bytes (as the list says): *out malloc'd. 0, or -1 when it is not
+ * one, or not of that size. */
+static int32_t gunzip(const uint8_t *src, uint32_t len, uint32_t size, uint8_t **out)
+{
+    uint32_t p = 10;
+    uint8_t flags;
+    *out = NULL;
+    if (len < 18 || src[0] != 0x1f || src[1] != 0x8b || src[2] != 8)
+        return -1;
+    flags = src[3];
+    if (flags & 4)                                  /* FEXTRA */
+        p += 2 + (uint32_t)(src[p] | src[p + 1] << 8);
+    for (int32_t bit = 8; bit <= 16; bit <<= 1)     /* FNAME, FCOMMENT: up to their NUL */
+        if (flags & bit) {
+            while (p < len && src[p])
+                p++;
+            p++;
+        }
+    if (flags & 2)                                  /* FHCRC */
+        p += 2;
+    if (p + 8 > len || (uint32_t)(src[len - 4] | src[len - 3] << 8 | src[len - 2] << 16 | (uint32_t)src[len - 1] << 24) != size)
+        return -1;
+    *out = (uint8_t *)malloc(size ? size : 1);
+    if (!*out)
+        return -1;
+    if (tinfl_decompress_mem_to_mem(*out, size, src + p, len - p - 8, 0) != size) {
+        free(*out);
+        *out = NULL;
+        return -1;
+    }
+    return 0;
+}
+
+/* POST the order to `url` -- or, in a test (SWOS_UPDATE_URL, a file:// base), the same made
+ * from the files on the disk. */
+static void fetch_order(const char *url, const char *form, const int32_t *which, int32_t n, HttpsReply *r)
+{
+    memset(r, 0, sizeof *r);
+    if (test_url() && strncmp(s_next.base, "file://", 7) == 0) {
+        uint32_t at = 0, all = 0;
+        for (int32_t i = 0; i < n; i++)
+            all += s_next.files[which[i]].gz;
+        r->body = (char *)malloc(all + 1);
+        r->status = r->body ? 200 : -1;
+        for (int32_t i = 0; r->body && i < n; i++) {
+            char path[1300];
+            int32_t len;
+            char *gz;
+            snprintf(path, sizeof path, "%s%s.gz", s_next.base + 7, s_next.files[which[i]].sha);
+            gz = slurp(path, &len);
+            if (!gz || at + (uint32_t)len > all) {
+                free(gz);
+                r->status = 404;
+                break;
+            }
+            memcpy(r->body + at, gz, (size_t)len);
+            at += (uint32_t)len;
+            free(gz);
+        }
+        r->length = at;
+        return;
+    }
+    Https_Request(url, form, r);
+}
+
+/* One order: the next files to download, up to PACK_BYTES packed. 1 done (or nothing left),
+ * 0 the order did not work out (what it brought is kept; the rest goes one by one). */
+static int32_t download_order(const char *url, int32_t *from)
+{
+    static int32_t which[PACK_FILES];
+    int32_t n = 0;
+    uint64_t bytes = 0;
+    char *form;
+    HttpsReply r;
+    uint32_t off = 0;
+    while (*from < s_next.count && n < PACK_FILES && (n == 0 || bytes + s_next.files[*from].gz <= PACK_BYTES)) {
+        const UFile *f = &s_next.files[*from];
+        if (f->need == 1) {
+            which[n++] = *from;
+            bytes += f->gz;
+        }
+        (*from)++;
+    }
+    if (n == 0)
+        return 1;
+    form = (char *)malloc(6 + (size_t)n * 65 + 1);
+    if (!form)
+        return 0;
+    {
+        char *p = form + 6;
+        memcpy(form, "files=", 6);
+        for (int32_t i = 0; i < n; i++) {
+            if (i)
+                *p++ = ',';
+            memcpy(p, s_next.files[which[i]].sha, 64);
+            p += 64;
+        }
+        *p = 0;
+    }
+    W.asked = bytes;
+    W.askedRaw = (uint32_t)bytes;
+    fetch_order(url, form, which, n, &r);
+    free(form);
+    if (r.status != 200 || r.length != bytes) {
+        fprintf(stderr, "[update] an order of %d files: %d, %u of %u bytes -- one by one from here\n", (int)n,
+                (int)r.status, (unsigned)r.length, (unsigned)bytes);
+        Https_Free(&r);
+        W.asked = 0;
+        return 0;
+    }
+    for (int32_t i = 0; i < n; i++) {
+        UFile *f = &s_next.files[which[i]];
+        uint8_t *data;
+        char path[1300], sha[65];
+        if (gunzip((const uint8_t *)r.body + off, f->gz, f->size, &data) != 0) {
+            fprintf(stderr, "[update] %s: not unpacked from the order -- one by one from here\n", f->path);
+            break;
+        }
+        sha_of_data(data, f->size, sha);
+        stage_path(path, sizeof path, f->sha);
+        if (strcmp(sha, f->sha) != 0 || write_file(path, data, f->size) != 0) {
+            fprintf(stderr, "[update] %s: %s -- one by one from here\n", f->path,
+                    strcmp(sha, f->sha) ? "what came is not the file" : "cannot be written");
+            free(data);
+            break;
+        }
+        free(data);
+        off += f->gz;
+        f->need = 2;
+        W.bytes += f->gz;
+    }
+    Https_Free(&r);
+    W.asked = 0;
+    return off == bytes;
+}
+
 static int download_main(void *unused)
 {
     (void)unused;
+    if (SDL_AtomicGet(&W.packed)) {
+        char url[400];
+        int32_t from = 0;
+        if (!pack_url(url, sizeof url))
+            SDL_AtomicSet(&W.packed, 0);
+        while (SDL_AtomicGet(&W.packed) && from < s_next.count && !SDL_AtomicGet(&W.cancel))
+            if (!download_order(url, &from)) {
+                /* (the rest one by one: D.total is packed bytes, so what is left is counted so) */
+                break;
+            }
+    }
     for (int32_t i = 0; i < s_next.count && !SDL_AtomicGet(&W.cancel); i++) {
         UFile *f = &s_next.files[i];
         char url[400], path[1300], sha[65];
         HttpsReply r;
         if (f->need != 1)
             continue;
-        SDL_AtomicSet(&W.file, i);
         snprintf(url, sizeof url, "%s%s", s_next.base, f->sha);
+        W.asked = worth(f);
+        W.askedRaw = f->size;
         fetch(url, &r);
+        W.asked = 0;
         if (r.status != 200 || (!r.body && f->size)) {
             fprintf(stderr, "[update] %s: the download failed (%d) from %s\n", f->path, (int)r.status, url);
             snprintf(W.why, sizeof W.why, r.status < 0 ? "NO CONNECTION TO THE SERVER" : "THE SERVER DID NOT SEND A FILE (%d)",
@@ -500,7 +679,7 @@ static int download_main(void *unused)
         }
         Https_Free(&r);
         f->need = 2;
-        W.bytes += f->size;
+        W.bytes += worth(f);
     }
     SDL_AtomicSet(&W.done, 1);
     SDL_AtomicSet(&W.running, 0);
@@ -536,37 +715,63 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
     (void)user;
     if (D.phase == 0) {                 /* which files differ: a few each frame */
         const uint32_t t0 = SDL_GetTicks();
+        static time_t listTime;         /* (when this copy's list was written: the install's, the last update's) */
+        if (D.at == 0) {
+            char path[1300];
+            struct stat st;
+            in_dir(path, sizeof path, LIST_NAME);
+            listTime = stat(path, &st) == 0 ? st.st_mtime : 0;
+        }
         while (D.at < s_next.count && SDL_GetTicks() - t0 < 12) {
+            const int32_t at = D.at;
             UFile *f = &s_next.files[D.at++];
+            const UFile *had = at < s_have.count && strcmp(s_have.files[at].path, f->path) == 0 ? &s_have.files[at]
+                                                                                           : list_find(&s_have, f->path);
             char path[1300], sha[65];
             struct stat st;
             in_dir(path, sizeof path, f->path);
             f->need = 1;
-            if (stat(path, &st) == 0 && (uint64_t)st.st_size == f->size && sha_of_file(path, sha) == 0 &&
-                strcmp(sha, f->sha) == 0)
-                f->need = 0;
+            if (stat(path, &st) == 0 && (uint64_t)st.st_size == f->size) {
+                /* Not read again when this copy's list has it with the same content, and it has not
+                 * been changed since that list was written (the installer keeps the build's times;
+                 * an update puts its files in place before its list): only what is new, changed or
+                 * touched since is read -- a minute less on Windows, where every file opened is
+                 * scanned. */
+                if (had && strcmp(had->sha, f->sha) == 0 && listTime && st.st_mtime <= listTime)
+                    f->need = 0;
+                else if (sha_of_file(path, sha) == 0 && strcmp(sha, f->sha) == 0)
+                    f->need = 0;
+            }
             if (f->need) {              /* (downloaded before, a run that stopped: not again) */
                 stage_path(path, sizeof path, f->sha);
                 if (sha_of_file(path, sha) == 0 && strcmp(sha, f->sha) == 0)
                     f->need = 2;
             }
-            if (f->need == 1)
-                D.total += f->size;
         }
-        *percent = 0;
-        snprintf(line, cap, "CHECKING THE FILES");
+        *percent = s_next.count ? (int32_t)((int64_t)D.at * 100 / s_next.count) : 100;
+        snprintf(line, cap, "CHECKING THE FILES: %d OF %d", (int)D.at, (int)s_next.count);
         if (D.at < s_next.count)
             return 0;
         if (SDL_AtomicGet(&W.running))  /* (one cancelled before, still on its last file: wait for it) */
             return 0;
-        {
-            int32_t n = 0;
-            for (int32_t i = 0; i < s_next.count; i++)
-                n += s_next.files[i].need == 1;
-            fprintf(stderr, "[update] %d files to download, %u.%u MB\n", (int)n, (unsigned)(D.total >> 20),
-                    (unsigned)((D.total & 0xFFFFF) * 10 >> 20));
-        }
         memset(&W, 0, sizeof W);
+        {
+            /* Orders when the list says every packed size and pack.php is beside files/. */
+            char url[400];
+            int32_t n = 0, packed = pack_url(url, sizeof url);
+            for (int32_t i = 0; i < s_next.count; i++)
+                if (s_next.files[i].need == 1) {
+                    n++;
+                    packed = packed && s_next.files[i].gz > 0;
+                }
+            SDL_AtomicSet(&W.packed, packed);
+            D.total = 0;
+            for (int32_t i = 0; i < s_next.count; i++)
+                if (s_next.files[i].need == 1)
+                    D.total += worth(&s_next.files[i]);
+            fprintf(stderr, "[update] %d files to download, %u.%u MB%s\n", (int)n, (unsigned)(D.total >> 20),
+                    (unsigned)((D.total & 0xFFFFF) * 10 >> 20), packed ? " packed, in orders" : "");
+        }
         SDL_AtomicSet(&W.running, 1);
         {
             SDL_Thread *t = SDL_CreateThread(download_main, "update", NULL);
@@ -584,8 +789,8 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
         uint32_t got = 0, all = 0;
         uint64_t have = W.bytes;
         Https_Progress(&got, &all);
-        if (!SDL_AtomicGet(&W.done) && got <= s_next.files[SDL_AtomicGet(&W.file)].size)
-            have += got;
+        if (!SDL_AtomicGet(&W.done) && W.asked && W.askedRaw)   /* (the request being read, so far) */
+            have += (uint64_t)(got < W.askedRaw ? got : W.askedRaw) * W.asked / W.askedRaw;
         *percent = D.total ? (int32_t)(have * 100 / D.total) : 100;
         if (*percent > 100)
             *percent = 100;

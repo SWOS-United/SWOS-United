@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef SWOS_WASM_BUILD
+#include <emscripten.h>   /* (Startup_Mark: the page's LOADING percentage) */
+#endif
 #include <signal.h>          /* SIGHUP — see main() (Cygwin-under-gdb startup) */
 
 #ifdef _WIN32
@@ -496,7 +499,7 @@ int Video_ResolutionChanged(const PlatformInitOptions *o, int dw, int dh)
 }
 
 /* --mods=a,b: the mods for this run, over SWOS.ini (include/mods.h); never saved. */
-static char s_modsArg[256];          /* --mods=, for this run only */
+static char s_modsArg[MODS_LIST_MAX];          /* --mods=, for this run only */
 static int  s_modsArgSet;
 
 static int32_t s_rigRun;      /* --replay-test, --srp-resim, --career-golden (Mods_SetRig) */
@@ -793,6 +796,19 @@ void Startup_Mark(const char *what)
     const Uint32 now = SDL_GetTicks();
     fprintf(stderr, "[startup] %-16s %5u ms (+%u)\n", what, (unsigned)now, (unsigned)(now - last));
     last = now;
+#ifdef SWOS_WASM_BUILD
+    {   /* The page's LOADING percentage (wasm/shell.html): how far the start is at this step, by
+         * the steps' usual times in a browser (2026-12-12, Firefox: ~7 s to the menus). */
+        static const struct { const char *step; int pct; } kSteps[] = {
+            { "mods", 18 }, { "settings, input", 27 }, { "window", 46 }, { "intro", 46 },
+            { "loader", 46 }, { "world", 46 }, { "competitions", 55 }, { "teams, leagues", 70 },
+            { "menus", 99 }, { "tactics", 100 },
+        };
+        for (size_t i = 0; i < sizeof kSteps / sizeof kSteps[0]; i++)
+            if (strcmp(what, kSteps[i].step) == 0)
+                EM_ASM({ if (Module.swosStartup) Module.swosStartup($0); }, kSteps[i].pct);
+    }
+#endif
 }
 
 int main(int argc, char **argv)
@@ -1016,6 +1032,13 @@ int main(int argc, char **argv)
         if (probe) fclose(probe);
     }
     Settings_Load(&opts, ini_path);
+#ifdef SWOS_WASM_BUILD
+    /* The browser: a wider page always shows more pitch, never the picture stretched (WIDE FILL
+     * greyed there, settings_menus.c) -- STRETCH came out pulled wide on a page of its own shape
+     * (2026-12-11). */
+    if (opts.widescreen == 2)
+        opts.widescreen = 1;
+#endif
 
     /* Expose the live options + ini path to the arcade service menu so its
      * settings (game rules) can be written straight back to SWOS.ini. */

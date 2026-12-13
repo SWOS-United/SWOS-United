@@ -185,7 +185,7 @@ MAIN_SLOTS = {
 # and MODES (16), which this menu never shows (COMPETE and PRACTICE have them): the menu replaces
 # the compiled one in place, so it has no more entries. COMPETE's CLASSIC CAREER MODE goes.
 ROW_Y, ROW_H, ROW_STEP = 41, 24, 28
-# Each with an icon (Playa's drawings, 2026-11-26) at a column, the icon and the text centred together
+# Each with an icon (Redhair's drawings, 2026-11-26) at a column, the icon and the text centred together
 # in the box -- left of the text on the left buttons, right of it on the right ones, as the rows
 # above: spaces before or after the text move it (2 px each).
 # .pngs, their own colours, drawn over the buttons' shading (mod_hooks.c ModHooks_FrameDrawn).

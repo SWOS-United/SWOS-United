@@ -65,3 +65,14 @@ CFLAGS    += -I$(LZMA_DIR)
 $(OBJDIR)/lzma/%.o: $(LZMA_DIR)/%.c $(OBJDIR)/.build-flags
 	@mkdir -p $(dir $@)
 	$(CC) $(ARCHFLAGS) -O2 -g -MMD -MP -w -c $< -o $@
+
+# The web's start-up sound (src/platform_sdl.c Platform_LoadingYield): every fopen goes through
+# __wrap_fopen, which lets the browser play the music while the game loads (one thread there).
+# SWOS_FOPEN_WRAP=1 builds it natively as well (it then only counts, for a test).
+ifneq ($(WASM)$(SWOS_FOPEN_WRAP),)
+CFLAGS  += -DSWOS_FOPEN_WRAP=1
+LDFLAGS += -Wl,--wrap=fopen
+ifndef WASM
+LDFLAGS += -Wl,--wrap=fopen64
+endif
+endif

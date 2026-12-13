@@ -2143,6 +2143,7 @@ void MenuProc(void)
     { extern void ModMatch_TestFriendlyTick(void); ModMatch_TestFriendlyTick(); }  /* SWOS_TEST_FRIENDLY */
     { extern void SettingsMenus_MenuFrame(void); SettingsMenus_MenuFrame(); }  /* F6 quick save (settings_menus.c) */
     { extern void Update_MenuFrame(void); Update_MenuFrame(); }          /* a newer version, offered (united_update.c) */
+    { extern void Outbox_MenuFrame(void); Outbox_MenuFrame(); }          /* online results still to send (united_outbox.c) */
 #endif
     {   /* a shirt number's box, while lit: the controls are its (shirt_edit.c: EDIT CUSTOM TEAMS,
          * a career's squad screen) */
