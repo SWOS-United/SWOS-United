@@ -1048,6 +1048,11 @@ from any menu once the player is logged in, in the next run too, for 14 days. Th
 password and no key. `SWOS_UNITED_DRY_RUN` sends nothing here either; `SWOS_UNITED_DRY_OUTBOX=<json>`
 is then the site's reply (empty: none).
 
+**MATCH MAKING's players in yellow** (`src/united_opponents.c`, as in SWOS 2020): a league or cup match
+against them is still to be played. The site's `api/open-matches` is asked in the background when the
+menu opens or is come back to (at most every 20 s), and every 5 minutes while it stays up. A match
+this player has reported or played already does not count, though the other's report may be missing.
+
 ### Chat in a match (`src/match_chat.c`, `src/chat_font.c`)
 
 **The lobby's chat is in the same font** (since 2026-11-07):

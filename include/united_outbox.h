@@ -37,6 +37,8 @@ int32_t Outbox_Has(uint32_t legId);
 int32_t Outbox_HasSession(uint32_t session);
 /* This player's result for a leg played in this run or still in the file, confirmed or not. */
 int32_t Outbox_Played(uint32_t legId, OutboxResult *r);
+/* A text inside a JSON string, escaped. */
+void    Outbox_JsonEscape(const char *in, char *out, uint32_t cap);
 /* The body of the site's report for a result (swos-matches/report), with the session's key. */
 void    Outbox_Form(const OutboxResult *r, char *form, uint32_t cap);
 

@@ -79,6 +79,7 @@ static void mmsAcceptSound(void)
 #endif
 #if PROJECT_SWOS2020_MATCHMAKING
 #include "text_render.h"        /* GetTextWidth: a name too wide for its column */
+#include "united_opponents.h"   /* who there is a league or cup match to play against */
 
 static int32_t s_openMode;          /* (defined with the lobby below: what OPEN's game is for) */
 
@@ -446,14 +447,16 @@ static void mm2_draw(void)
     set_visible(MatchMakingMenu_mode_00, 1);
     set_visible(MatchMakingMenu_action_00, 1);
 
-    /* who is on */
+    /* who is on: yellow, a league or cup match against them is still to be played (SWOS 2020's) */
+    Opponents_Frame();
     for (r = 0; r < MM_USERS; r++) {
         const int32_t idx = r + s_usersPage * MM_USERS;
         snprintf(s_mm2User[r], sizeof s_mm2User[r], "%s", idx < numUsers ? users[idx].name : "-");
         upper_in_place(s_mm2User[r]);
         shorten_dot(s_mm2User[r], 60);
         set_text(MatchMakingMenu_users_00 + r, s_mm2User[r]);
-        text_style(MatchMakingMenu_users_00 + r, kMmWhiteText, kTextLeft);
+        text_style(MatchMakingMenu_users_00 + r, idx < numUsers && Opponents_Open(users[idx].name) ? kMmYellowText : kMmWhiteText,
+                   kTextLeft);
         set_visible(MatchMakingMenu_users_00 + r, 1);
     }
 
