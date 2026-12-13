@@ -1866,7 +1866,7 @@ void Account_MatchPlayed(const AccountResult *r)
  *
  * SWOS 2020's (src/menus/tournaInfo.mnu, tournaInfoMenu_OnDraw and its handlers in mpgame.cpp),
  * shown by LEAGUE / CUP once this player's open legs have come (view=matches or api/open-matches):
- * their tournaments on the left (NAME, RANKING: AMIGA or PC DOS), the one under the cursor in red,
+ * their tournaments on the left (NAME, STYLE: AMIGA, DOS or XBLA; SWOS 2020 had RANKING, PC DOS), the one under the cursor in red,
  * and its legs on the right (HOME PLAYER, AWAY PLAYER: this player grey, the other dark blue, the
  * leg under the cursor red, its ids below). FIRE on a leg picks it: the game is opened for that
  * leg in its ranking's style (Account_ChosenStyle). EXIT goes back to OPEN's three choices.
@@ -2046,7 +2046,7 @@ static void tournaInfoMenu_OnDraw(void)
         entry_at(TournaInfoMenu_header)->fg = (uintptr_t)s_tiPlayer;
     entry_at(TournaInfoMenu_friendlyMatch)->isInvisible = 1;
     ti_cell(TournaInfoMenu_name_00, "NAME", ti_own(TournaInfoMenu_name_00));
-    ti_cell(TournaInfoMenu_ranking_00, "RANKING", ti_own(TournaInfoMenu_ranking_00));
+    ti_cell(TournaInfoMenu_ranking_00, "STYLE", ti_own(TournaInfoMenu_ranking_00));
     ti_cell(TournaInfoMenu_home_00, "HOME PLAYER", ti_own(TournaInfoMenu_home_00));
     ti_cell(TournaInfoMenu_away_00, "AWAY PLAYER", ti_own(TournaInfoMenu_away_00));
 
@@ -2065,7 +2065,7 @@ static void tournaInfoMenu_OnDraw(void)
             ti_upper(s_tiName[r]);
             ti_shorten(s_tiName[r], 70 + 25 - 8 - 8);
             snprintf(s_tiRank[r], sizeof s_tiRank[r], "%s",
-                     s_ti[t].rankingId == 13 ? "PC DOS" : s_ti[t].rankingId == 8 ? "XBLA" : "AMIGA");
+                     s_ti[t].rankingId == 13 ? "DOS" : s_ti[t].rankingId == 8 ? "XBLA" : "AMIGA");
         }
         ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r],
                 t == s_tiCur && t < s_tiCount ? kTiRed : ti_own(TournaInfoMenu_name_01 + r));
