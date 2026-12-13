@@ -1971,12 +1971,48 @@ static const OpenLeg *ti_leg(int32_t r)
     return t && idx < t->count ? &s_tiSrc[t->first[idx]] : NULL;
 }
 
+/* SWOS_TOURNA_FAKE=select|one|info: the menu opened by itself with made-up matches, for a picture of
+ * it (the menu editor's, as SWOS_MM_FAKE is MATCH MAKING's): a list to pick from, with more than a
+ * page on either side; one tournament; MATCH INFO's look. */
+static int32_t s_tiFake;
+static void ti_fake(void)
+{
+    static const char *const k_names[] = { "RETROZOGGA", "SCHAMOLLI", "DROMBI", "BRIXIO", "RUDYLEINRAMONE", "SETH",
+                                           "ELMICHAJ", "NOVEL", "A VERY LONG PLAYER NAME", "JOPS", "STRIKER", "KEEPER" };
+    static const char *const k_cups[] = { "DSL 26/27", "SWOS WORLD CUP 2026 ONLINE", "PC LEAGUE 1", "XBLA CUP", "EURO CUP",
+                                          "AMIGA LEAGUE 2", "WINTER CUP", "SPRING CUP", "SUMMER CUP", "AUTUMN CUP" };
+    static OpenLeg s_made[48];
+    const char *v = getenv("SWOS_TOURNA_FAKE");
+    int32_t t, i, n = 0;
+    if (s_tiSrc || !v || !v[0])
+        return;
+    s_tiFake = 1;
+    snprintf(s_tiPlayer, sizeof s_tiPlayer, "YOUR NAME");
+    for (t = 0; t < (strcmp(v, "one") == 0 ? 1 : 10); t++)
+        for (i = 0; i < (t == 0 ? 12 : 3); i++) {
+            OpenLeg *l = &s_made[n++];
+            const int32_t home = i >= 3 && i != 8;
+            snprintf(l->tournament, sizeof l->tournament, "%s", k_cups[t]);
+            snprintf(l->home, sizeof l->home, "%s", home ? s_tiPlayer : k_names[i]);
+            snprintf(l->away, sizeof l->away, "%s", home ? k_names[i] : s_tiPlayer);
+            l->rankingId = t == 2 ? SRN_PC : t == 3 ? SRN_XBLA : SRN_AMIGA;
+            l->matchId = 1000 + (uint32_t)n;
+            l->legId = 0xF0000000u + (uint32_t)n;
+        }
+    s_tiSrc = s_made;
+    s_tiSrcCount = n;
+    s_tiBrowse = strcmp(v, "info") == 0;
+    ti_group();
+}
+
 static void tournaInfoMenu_OnDraw(void)
 {
     MenuEntry *sel = ti_selected();
-    const char *me = s_tiBrowse ? s_tiPlayer : United_UserName();
+    const char *me;
     int32_t r;
 
+    ti_fake();
+    me = s_tiBrowse || s_tiFake ? s_tiPlayer : United_UserName();
     jobs_pump();
     if (MmClient_State() == MM_CONNECTED)
         MmClient_Poll();
@@ -2093,7 +2129,7 @@ static void ti_pick_row(void)
 {
     MenuEntry *sel = ti_selected();
     int32_t r;
-    if (s_tiBrowse)
+    if (s_tiBrowse || s_tiFake)
         return;                         /* (MATCH INFO: to look at) */
     for (r = 0; r < TI_ROWS; r++)
         if (sel == entry_at(TournaInfoMenu_home_01 + r) || sel == entry_at(TournaInfoMenu_away_01 + r)) {
