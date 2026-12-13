@@ -1993,10 +1993,11 @@ static const OpenLeg *ti_leg(int32_t r)
     return t && idx < t->count ? &s_tiSrc[t->first[idx]] : NULL;
 }
 
-/* SWOS_TOURNA_FAKE=select|one|info: the menu opened by itself with made-up matches, for a picture of
+/* SWOS_TOURNA_FAKE=select|states|one|info: the menu opened by itself with made-up matches, for a picture of
  * it (the menu editor's, as SWOS_MM_FAKE is MATCH MAKING's): a list to pick from, with more than a
- * page on either side; one tournament; MATCH INFO's look. */
-static int32_t s_tiFake;
+ * page on either side; every state of a cell at once (the third match as with the cursor on it); one
+ * tournament; MATCH INFO's look. */
+static int32_t s_tiFake, s_tiFakeRow = -1;
 static void ti_fake(void)
 {
     static const char *const k_names[] = { "RETROZOGGA", "SCHAMOLLI", "DROMBI", "BRIXIO", "RUDYLEINRAMONE", "SETH",
@@ -2006,13 +2007,16 @@ static void ti_fake(void)
                                           "DOS MASTERS", "FRIENDS LEAGUE" };
     static OpenLeg s_made[48];
     const char *v = getenv("SWOS_TOURNA_FAKE");
-    int32_t t, i, n = 0;
+    int32_t t, i, n = 0, states;
     if (s_tiSrc || !v || !v[0])
         return;
+    states = strcmp(v, "states") == 0;
+    if (states)
+        s_tiFakeRow = 2;
     s_tiFake = 1;
     snprintf(s_tiPlayer, sizeof s_tiPlayer, "YOUR NAME");
-    for (t = 0; t < (strcmp(v, "one") == 0 ? 1 : 12); t++)
-        for (i = 0; i < (t == 0 ? 12 : 3); i++) {
+    for (t = 0; t < (strcmp(v, "one") == 0 ? 1 : states ? 5 : 12); t++)
+        for (i = 0; i < (t != 0 ? 3 : states ? 6 : 12); i++) {
             OpenLeg *l = &s_made[n++];
             const int32_t home = i >= 3 && i != 8;
             snprintf(l->tournament, sizeof l->tournament, "%s", k_cups[t]);
@@ -2065,7 +2069,8 @@ static void tournaInfoMenu_OnDraw(void)
     for (r = 0; r < TI_ROWS; r++) {
         const int32_t t = r + s_tiPage * TI_ROWS;
         const OpenLeg *l = ti_leg(r);
-        const int32_t on = l && (sel == entry_at(TournaInfoMenu_home_01 + r) || sel == entry_at(TournaInfoMenu_away_01 + r));
+        const int32_t on = l && (sel == entry_at(TournaInfoMenu_home_01 + r) || sel == entry_at(TournaInfoMenu_away_01 + r) ||
+                                 r == s_tiFakeRow);
         s_tiName[r][0] = s_tiRank[r][0] = s_tiHome[r][0] = s_tiAway[r][0] = 0;
         if (t < s_tiCount) {
             snprintf(s_tiName[r], sizeof s_tiName[r], "%s", s_ti[t].name);
