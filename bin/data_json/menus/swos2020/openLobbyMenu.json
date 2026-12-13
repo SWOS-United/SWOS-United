@@ -182,7 +182,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "OTHERWISE MATCH WILL BE AUTO-FRIENDLY."
+          "literal": "OTHER PLAYERS CANNOT JOIN."
         }
       ]
     },

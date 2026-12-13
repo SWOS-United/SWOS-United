@@ -1048,6 +1048,15 @@ from any menu once the player is logged in, in the next run too, for 14 days. Th
 password and no key. `SWOS_UNITED_DRY_RUN` sends nothing here either; `SWOS_UNITED_DRY_OUTBOX=<json>`
 is then the site's reply (empty: none).
 
+**A ranked match's SRN rule** (`src/united_srn.c`): the two may be 750 apart, or both have 1200 or more
+(the site's `login_check.php` gives both numbers); in the Amiga ranking, with one at 2100 or more the
+other needs 1500; a player without an SRN counts as 1000. MATCH MAKING shows SRN instead of JOIN at a
+ranked game whose host is too far away, and a ranked game's host refuses such a player by itself, an
+older build's too. The rankings come from the site in the background, only for the styles a ranked
+game is listed or hosted in, and are kept for 5 minutes. Without them JOIN stays, and the lobby's own
+check makes the match a friendly as before. A player banned from ranked matches or friendlies sees
+LOCKED there.
+
 **MATCH MAKING's players in yellow** (`src/united_opponents.c`, as in SWOS 2020): a league or cup match
 against them is still to be played. The site's `api/open-matches` is asked in the background when the
 menu opens or is come back to (at most every 20 s), and every 5 minutes while it stays up. A match

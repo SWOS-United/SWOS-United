@@ -79,6 +79,7 @@ static void mmsAcceptSound(void)
 #endif
 #if PROJECT_SWOS2020_MATCHMAKING
 #include "text_render.h"        /* GetTextWidth: a name too wide for its column */
+#include "united_srn.h"         /* ... and who is too far away for a ranked one */
 #include "united_opponents.h"   /* who there is a league or cup match to play against */
 
 static int32_t s_openMode;          /* (defined with the lobby below: what OPEN's game is for) */
@@ -126,10 +127,11 @@ static int32_t mm2_pages(int32_t n, int32_t per) { return n > 0 ? (n + per - 1) 
 /* The players asking to join this host's game that may (Account_JoinAllowed): their indices in
  * gi->requested. Anyone else is refused, once -- a request can arrive in the same poll as
  * another, past the one-shot event. */
+static int32_t s_mm2NumRefused;         /* (0 again once nobody asks: the same player may ask again) */
 static int32_t mm2_allowed(const MmGameInfo *gi, int32_t *idx)
 {
     static char refused[8][MM_NAME_MAX];
-    static int32_t numRefused;
+    int32_t numRefused = s_mm2NumRefused;
     int32_t i, j, n = 0;
     for (i = 0; gi && i < gi->numRequested; i++) {
         const char *name = gi->requested[i].name;
@@ -142,8 +144,8 @@ static int32_t mm2_allowed(const MmGameInfo *gi, int32_t *idx)
                 break;
         if (j == numRefused) {
             snprintf(refused[numRefused % 8], sizeof refused[0], "%s", name);
-            numRefused = numRefused < 8 ? numRefused + 1 : 8;
-            fprintf(stderr, "[mm] refusing '%s': not this match's opponent\n", name);
+            s_mm2NumRefused = numRefused = numRefused < 8 ? numRefused + 1 : 8;
+            fprintf(stderr, "[mm] refusing '%s': not allowed in this game\n", name);
             MmClient_Eject(name);
         }
     }
@@ -226,6 +228,39 @@ static const char *game_mode(const MmGame *g)
         mode < LOBBY_MODE_FRIENDLY || mode > LOBBY_MODE_RANKED)
         return "-";
     return mode_text(text, sizeof text, style, mode);
+}
+
+/* Whether a game is one this player could not play in: banned from its kind (the host's game
+ * refuses them), or too far from its host for a ranked match. NULL: it is not, else what its
+ * ACTION says. */
+static const char *mm2_barred(const MmGame *g)
+{
+    extern int32_t United_Banned(const char *name, const char *mode);   /* (united_ui.h) */
+    extern const char *United_UserName(void);
+    int style, mode;
+    if (sscanf(g->data, "U1;%d;%d", &style, &mode) != 2)
+        return NULL;
+    if ((mode == LOBBY_MODE_RANKED && United_Banned(United_UserName(), "RANKED MATCHES")) ||
+        (mode == LOBBY_MODE_FRIENDLY && United_Banned(United_UserName(), "FRIENDLY MATCHES")))
+        return "LOCKED";
+    return mode == LOBBY_MODE_RANKED && !Srn_MayPlay(g->owner, style) ? "SRN" : NULL;
+}
+
+/* The styles there is a ranked game in to join or to host: whose rankings are needed. */
+static uint32_t mm2_ranked_styles(const MmGame *games, int32_t n)
+{
+    uint32_t styles = 0;
+    int32_t i;
+    for (i = 0; i < n; i++) {
+        int style, mode;
+        if (is_me(games[i].owner)) {
+            if (s_openMode == LOBBY_MODE_RANKED)
+                styles |= 1u << _gGameplayStyle;
+        } else if (sscanf(games[i].data, "U1;%d;%d", &style, &mode) == 2 && mode == LOBBY_MODE_RANKED &&
+                   style >= 0 && style < GAMEPLAY_STYLES)
+            styles |= 1u << style;
+    }
+    return styles;
 }
 
 /* SWOS 2020's drawScrollButtons: the red up and down arrows beside each list, each drawn by
@@ -358,6 +393,9 @@ static void mm2_draw(void)
     const int32_t numRows = accept ? numAllowed : numGames;
     int32_t *page = accept ? &s_joinersPage : &s_gamesPage;
 
+    if (!gi || !gi->numRequested)
+        s_mm2NumRefused = 0;
+    Srn_Frame(mode != MMM_X ? mm2_ranked_styles(games, numGames) : 0);
     if (mode != MMM_X) {
         numUsers = numUsers < 0 ? 0 : numUsers;
     } else {
@@ -411,6 +449,9 @@ static void mm2_draw(void)
             if (mode == MMM_0_DEFAULT && !mine && !mm_may_join(&games[idx], allowedName, sizeof allowedName)) {
                 /* (a league or cup match for another player: no button that only says no once pressed) */
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "LOCKED");
+                actionState = "locked";
+            } else if (mode == MMM_0_DEFAULT && !mine && mm2_barred(&games[idx])) {
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "%s", mm2_barred(&games[idx]));
                 actionState = "locked";
             } else if (mode == MMM_0_DEFAULT && !mine) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
@@ -508,6 +549,8 @@ static void matchMaking_action_onSelect(void)
                 fprintf(stderr, "[mm] not joining %s's game: a league or cup match for %s\n", games[idx].owner, allowed);
                 return;
             }
+            if (mm2_barred(&games[idx]))        /* (known since the menu was drawn) */
+                return;
             snprintf(s_mm2AskedOwner, sizeof s_mm2AskedOwner, "%s", games[idx].owner);
             MmClient_JoinGame(games[idx].owner);
         }

@@ -41,6 +41,7 @@
 
 #include "united_api.h"     /* (SWOS-API's client: third_party/swos-api) */
 #include "united_outbox.h"  /* results kept until the site has them */
+#include "united_srn.h"     /* the SRN rule */
 #include "united_ui.h"
 
 #include <stdio.h>
@@ -173,7 +174,6 @@ typedef struct {
 static Player   s_me, s_peer;
 static OpenLeg  s_picked;               /* (LEAGUE / CUP's picked leg: with tournaInfoMenu below) */
 static int32_t  s_havePicked;
-static int32_t  s_limit = 750, s_limit2 = 1200, s_limitsLoaded;
 static OpenLeg  s_legs[MAX_LEGS];
 static int32_t  s_legCount, s_legsLoaded;
 static uint32_t s_done[32];             /* legs this session submitted */
@@ -209,7 +209,7 @@ static int32_t  s_lastApplied, s_rankingsAsked;
  * ranking: XBLA is its successor), 5 the Amiga's for the rest. */
 static int32_t ranking_for_style(int32_t style)
 {
-    return style == GAMEPLAY_DOS ? 13 : style == GAMEPLAY_XBLA ? 8 : 5;
+    return Srn_RankingForStyle(style);
 }
 
 static int32_t style_ranking(void)
@@ -490,11 +490,8 @@ static void job_done(const Job *j, const HttpsReply *r)
     const int32_t ok = r->status == 200 && r->body;
     switch (j->kind) {
     case JOB_LIMITS:
-        if (ok) {
-            const char *p = strstr(r->body, "[SRN_DIFF_LIMIT]");
-            if (p && sscanf(p + 16, "%d %d", (int *)&s_limit, (int *)&s_limit2) == 2)
-                s_limitsLoaded = 1;
-        }
+        if (ok)
+            Srn_ReadLimits(r->body);
         break;
     case JOB_MY_DETAIL:
         if (ok)
@@ -869,7 +866,7 @@ static void jobs_pump(void)
 
 static void ask_limits(void)
 {
-    if (!s_limitsLoaded)
+    if (!Srn_HaveLimits())
         job_add(JOB_LIMITS, "https://sensiblesoccer.de/swos2020/login_check.php", NULL, 0);
 }
 
@@ -917,14 +914,6 @@ static void ask_rankings(void)
 
 /* ---- the SRN, and whether a ranked match may be played ---- */
 
-static int32_t ranked_allowed(int32_t a, int32_t b, int32_t amiga)
-{
-    int32_t ok = (a >= s_limit2 && b >= s_limit2) || abs(a - b) <= s_limit;
-    if (amiga && (a >= 2100 || b >= 2100))      /* (SWOS 2020's Amiga rule at the top) */
-        ok = (a >= 2100 && b >= 1500) || (b >= 2100 && a >= 1500);
-    return ok;
-}
-
 static void srn_lines(void)
 {
     const LobbyRules *rules = NetplayLobby_Rules();
@@ -950,9 +939,11 @@ static void srn_lines(void)
     snprintf(line, sizeof line, "SRN OF %s : %d", s_peer.name, (int)srn_for_style(&s_peer));
     NetplayLobby_ChatNotice(line);
     if (s_host && rules->mode == LOBBY_MODE_RANKED &&
-        !ranked_allowed(srn_for_style(&s_me), srn_for_style(&s_peer), style_ranking() == 5)) {
+        !Srn_RankedAllowed(srn_for_style(&s_me), srn_for_style(&s_peer), style_ranking())) {
         LobbyRules r = *rules;
-        snprintf(line, sizeof line, "SRN DIFF CANNOT EXCEED %d", (int)s_limit);
+        int32_t apart, free;
+        Srn_Limits(&apart, &free);
+        snprintf(line, sizeof line, "SRN DIFF CANNOT EXCEED %d", (int)apart);
         NetplayLobby_ChatNotice(line);
         NetplayLobby_ChatNotice("CONTINUE TO PLAY FRIENDLY");
         r.mode = LOBBY_MODE_FRIENDLY;
@@ -1024,10 +1015,12 @@ static void openLobbyMenu_layout(void)
             snprintf(s_desc[2], sizeof s_desc[2], "YOU CAN STILL JOIN A RANKED MATCH");
             snprintf(s_desc[3], sizeof s_desc[3], "THAT ANOTHER PLAYER HOSTS.");
         } else {
+            int32_t apart, free;
+            Srn_Limits(&apart, &free);
             snprintf(s_desc[0], sizeof s_desc[0], "IN CASE OF RANKED MATCHES,");
-            snprintf(s_desc[1], sizeof s_desc[1], "SRN DIFFERENCE CANNOT EXCEED %d.", (int)s_limit);
-            snprintf(s_desc[2], sizeof s_desc[2], "OTHERWISE MATCH WILL BE AUTO-FRIENDLY.");
-            snprintf(s_desc[3], sizeof s_desc[3], "EXCEPTION: BOTH PLAYERS HAVE MORE THAN %d SRN.", (int)s_limit2);
+            snprintf(s_desc[1], sizeof s_desc[1], "SRN DIFFERENCE CANNOT EXCEED %d.", (int)apart);
+            snprintf(s_desc[2], sizeof s_desc[2], "OTHER PLAYERS CANNOT JOIN.");
+            snprintf(s_desc[3], sizeof s_desc[3], "EXCEPTION: BOTH PLAYERS HAVE %d SRN OR MORE.", (int)free);
         }
     }
     for (i = 0; i < 4; i++)
@@ -1165,6 +1158,15 @@ int32_t Account_JoinAllowed(const char *name)
     if ((s_choice == LOBBY_MODE_RANKED && United_Banned(name, "RANKED MATCHES")) ||
         (s_choice == LOBBY_MODE_FRIENDLY && United_Banned(name, "FRIENDLY MATCHES"))) {
         fprintf(stderr, "[united] %s is banned from this kind of match\n", name);
+        return 0;
+    }
+    /* (RANKED MATCH in XBLA opens a friendly until its ranking is played for: online_menus.c host_in_style) */
+    if (s_choice == LOBBY_MODE_RANKED && _gGameplayStyle != GAMEPLAY_XBLA && !Srn_MayPlay(name, _gGameplayStyle)) {
+        static char told[40];               /* (asked each frame the request is there) */
+        if (name && strcmp(told, name) != 0) {
+            snprintf(told, sizeof told, "%s", name);
+            fprintf(stderr, "[united] %s is too far away for a ranked match\n", name);
+        }
         return 0;
     }
     if (s_choice != LOBBY_MODE_LEAGUE || !s_havePicked || !name)
