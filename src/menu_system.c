@@ -2367,6 +2367,15 @@ int MenuSystem_ScrollAtEdge(int down)
 {
     const Menu *menu = (const Menu *)_currentMenu;
     const MenuEntry *cur = menu->selectedEntry;
+#ifdef SWOS_SDL_BUILD
+    {   /* (the league and cup matches turn pages, under arrows of their own: united_matches.c) */
+        extern int32_t United_MatchListScroll(int32_t down);
+        if (United_MatchListScroll(down)) {
+            DrawMenu();
+            return 1;
+        }
+    }
+#endif
     MenuEntry *a = scroll_arrow(down);
     /* (not on the arrow itself: there a direction moves the cursor and fire scrolls -- from the
      *  management record's arrow, down went through every season before it reached EXIT: Playa,

@@ -2171,6 +2171,33 @@ static void tournaInfo_scrollDown2_onSelect(void)
     if (s_tiCur < s_tiCount)
         ti_turn(&s_tiMatchPage, s_ti[s_tiCur].count, +1);
 }
+/* Up or down (a stick, the cursor keys, the wheel) at a list's edge: down on a page's last row shows
+ * the next page with the cursor on its first, up on the first row the page before with the cursor on
+ * its last. No further than the list goes -- there the cursor moves on as ever, down to EXIT -- and
+ * only here: the arrows go round. 1 when a page was turned (MenuSystem_ScrollAtEdge). */
+int32_t United_MatchListScroll(int32_t down)
+{
+    extern uint8_t _currentMenu[];
+    extern void SetCurrentEntry(uint16_t ordinal);
+    static const int16_t kColumn[4] = { TournaInfoMenu_name_01, TournaInfoMenu_ranking_01,
+                                        TournaInfoMenu_home_01, TournaInfoMenu_away_01 };
+    const MenuEntry *sel = ti_selected();
+    if (((const Menu *)_currentMenu)->onDraw != (MenuVoidFn)tournaInfoMenu_OnDraw)
+        return 0;
+    for (int32_t c = 0; c < 4; c++) {
+        int32_t *page = c < 2 ? &s_tiPage : &s_tiMatchPage;
+        const int32_t n = c < 2 ? s_tiCount : s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0;
+        if (sel != entry_at(kColumn[c] + (down ? TI_ROWS - 1 : 0)))
+            continue;
+        if (down ? *page + 1 >= ti_pages(n) : *page <= 0)
+            return 0;
+        *page += down ? 1 : -1;
+        SetCurrentEntry((uint16_t)(kColumn[c] + (down ? 0 : TI_ROWS - 1)));
+        return 1;
+    }
+    return 0;
+}
+
 static void tournaInfo_name_onSelect(void)    {}
 static void tournaInfo_ranking_onSelect(void) {}
 static void tournaInfo_friendlyMatch_OnSelect(void) {}
