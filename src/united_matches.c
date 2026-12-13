@@ -1867,7 +1867,7 @@ void Account_MatchPlayed(const AccountResult *r)
  * SWOS 2020's (src/menus/tournaInfo.mnu, tournaInfoMenu_OnDraw and its handlers in mpgame.cpp),
  * shown by LEAGUE / CUP once this player's open legs have come (view=matches or api/open-matches):
  * their tournaments on the left (NAME, STYLE: AMIGA, DOS or XBLA; SWOS 2020 had RANKING, PC DOS), the one under the cursor in red,
- * and its legs on the right (HOME PLAYER, AWAY PLAYER: this player grey, the other dark blue, the
+ * and its legs on the right (HOME, AWAY: this player grey, the other dark blue, the
  * leg under the cursor red, its ids below). FIRE on a leg picks it: the game is opened for that
  * leg in its ranking's style (Account_ChosenStyle). EXIT goes back to OPEN's three choices.
  * SWITCH TO FRIENDLY MATCH is hidden here, as SWOS 2020 hides it while a game is being opened. */
@@ -2047,8 +2047,8 @@ static void tournaInfoMenu_OnDraw(void)
     entry_at(TournaInfoMenu_friendlyMatch)->isInvisible = 1;
     ti_cell(TournaInfoMenu_name_00, "NAME", ti_own(TournaInfoMenu_name_00));
     ti_cell(TournaInfoMenu_ranking_00, "STYLE", ti_own(TournaInfoMenu_ranking_00));
-    ti_cell(TournaInfoMenu_home_00, "HOME PLAYER", ti_own(TournaInfoMenu_home_00));
-    ti_cell(TournaInfoMenu_away_00, "AWAY PLAYER", ti_own(TournaInfoMenu_away_00));
+    ti_cell(TournaInfoMenu_home_00, "HOME", ti_own(TournaInfoMenu_home_00));
+    ti_cell(TournaInfoMenu_away_00, "AWAY", ti_own(TournaInfoMenu_away_00));
 
     /* the players' cells: home_01 has an opponent's colour in the menu file, away_01 this player's
      * and an empty row's, for both columns (so the editor's first row shows the two) */
