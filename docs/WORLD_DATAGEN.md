@@ -93,6 +93,11 @@ The pages come from your own browser session: you open each page and save it. ~4
    Transfermarkt.html"): **a page is recognised by its content** (its canonical link / og:url,
    the browser's "saved from" mark), never its file name. Use transfermarkt.com (English); the
    German site works too (§7).
+   **A club page (`.../startseite/verein/<id>`): scroll down to "Most recent formation" first.**
+   That box (the last match: formation, the XI where they stood, bench, cards, substitutions;
+   `tmpages.py parse` gives it as `formation`, the generator's folder view as `Pages.formations`)
+   is drawn only when it comes into view, so a page saved from the top holds a spinner instead.
+   `check` names such a page `FORMATION NOT LOADED`; save it again after scrolling.
 4. **Check.** At any time:
    ```
    py -3 -I scripts\worldgen\tmpages.py check bin\data_json\worldgen-cache\tm-pages --country eng --division 0 --since 2026-09-01
@@ -106,15 +111,17 @@ The pages come from your own browser session: you open each page and save it. ~4
 A page's date: the date it shows itself ("Last update: ..."), else a Wayback capture's, else the
 file's (its save date). Save a league's pages within a few days: values and squads move.
 
-**No automated browser.** The owner asked (2026-11-14) for a `fetch-with-browser` command: a
-visible browser window, the human solving the verification, then the script loading the ~3,100
-pages one by one in that session. It is **not built**: the verification is Transfermarkt's
-control against automated access, and a script that loads thousands of pages through a session
-a human unlocked is that automated access — the check passed by a person on the script's behalf.
-That is the line this generator does not cross (§14, decision 1), whoever solves the check. What
-it offers instead: the clickable list (step 1), the check (step 4), and any page saved by hand
-works. If Transfermarkt gives written consent or a data feed (the Mod's own notes advise asking:
-its `notes/world-2025-26-squads.md`, open question 2), automating the fetch becomes a different
+**Saving through Claude in Chrome (2026-12-12).** The pages may also be saved by Claude, driving
+the person's own Chrome (the Claude in Chrome extension) at their request: it opens each page of
+one league, scrolls to what loads late (a club page's "Most recent formation"), and saves it as the
+page stands, with a pause of some seconds between pages -- one league per request, not a run over
+the whole world. **A verification ends the run**: when Transfermarkt shows its Human Verification,
+Claude stops there, does not solve it, and does not go on after a person solves it (the check
+passed by a person for the tool is still the tool getting past it); the pages left are saved by
+hand (steps 1-4). The script side is unchanged: worldgen itself never fetches Transfermarkt, has no
+`fetch-with-browser` command (asked 2026-11-14, not built), and reads only the saved pages. If
+Transfermarkt gives written consent or a data feed (the Mod's own notes advise asking: its
+`notes/world-2025-26-squads.md`, open question 2), automating the fetch becomes a different
 question and the parser takes its pages unchanged.
 
 ## 5. The commands
@@ -127,6 +134,7 @@ All take `--help`. `py -3 -I` on Windows, `python3 -I` elsewhere.
 | `tmpages.py check DIR` | present / stale / missing / unknown (§4.4) | the same + `--since YYYY-MM-DD` |
 | `tmpages.py parse FILE...` | what a saved page holds, as JSON | `--brief` (counts + first rows) |
 | `tmpages.py sample DIR` | a division's sample rows from its saved clubs + table pages (a club not in the previous table gets `?` for its previous level: promoted / relegated, fill in by hand) | `--country`, `--division`, `--comp` (Transfermarkt code; default from the country / division), `--season` |
+| `tmpages.py extract DIR...` | each saved page -> its data, `<name>.tm.json` beside it (what `parse` gives, the file's date as `mtime`), then the HTML deleted; a page not recognised, a verification page or a club page whose formation box did not load stays as HTML (save it again). `scan()`/`Pages` read the `.tm.json` files like pages. A club page: ~770 KB -> ~17 KB. A club page's data includes its `stadium` and `seats` (the header) and each player's `photo` (portrait address; none for Transfermarkt's default picture) | `--keep` (keep the HTML too) |
 | `test_tmpages.py` | the parser's tests: our invented fixtures in `tests/worldgen/`, and with `--wayback DIR` real archived pages (field coverage) | `--wayback DIR` |
 | `tmdata.py` | fetch / summarise the open dataset (once) | |
 | `ea.py` | fetch / summarise EA's feed (once, ~10 min) | |
@@ -397,7 +405,9 @@ data: it stays in the ignored `bin/data_json/worldgen/`.
    (c) ask Transfermarkt for written consent / a data feed. **Decided 2026-11-14: both sources** —
    (a) through `tmpages.py` and `--tm both`, the dataset (b) filling what has no page (§3, §4). A
    script driving the browser through the pages after a human passed the check is not (a): that is
-   the automated access the check exists to stop (§4, "No automated browser"); with (c) it would be.
+   the automated access the check exists to stop; with (c) it would be. Claude saving one league's
+   pages in the owner's Chrome, stopping at any verification, is (a) (§4, "Saving through Claude
+   in Chrome", 2026-12-12).
 2. **Squads**: Wikipedia (current, CC BY-SA, every club with an article: 108 of 111 here) or
    Transfermarkt (as the Mod). Lower divisions and non-English countries need the other language
    Wikipedias, whose squad templates differ (it: `{{Calciatore in rosa}}`, de, es ...): one parser
