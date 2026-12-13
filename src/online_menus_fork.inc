@@ -558,8 +558,8 @@ static void matchMaking_scrollDown2_onSelect(void)
  * (swos-2020's mpGameSetupMenu_OnDraw / drawGoButtonAndStarsGraphics, game.cpp): LOCATIONS -- a
  * flag and the ISO2 code -- the stars of each player's SRN right of their name, TEAMS and TACTICS
  * light brown, GO a red box with a tick (ready) or a cross, the TEAM DB line and row, the red
- * chat arrows. The country and SRN are the account's (Account_PlayerInfo: the site's nation or
- * flag code), never sent between the games: no change to what the two of them say. */
+ * chat arrows. The country and SRN are the account's (Account_PlayerInfo: where the player lives,
+ * else the nationality), never sent between the games: no change to what the two of them say. */
 #include "swos2020_lobby_art.h"
 #include "world.h"            /* World_Tag: TEAM DB */
 #include "kit_art.h"          /* the little players in each team's kits */

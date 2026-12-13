@@ -164,7 +164,8 @@ static void later_due(uint32_t now)
 typedef struct {
     int32_t have, failed, uid, srnAmiga, srnPC, srnXbla;
     char    name[24];
-    char    country[32];                /* the old site's nation (a name), the new one's flag code */
+    char    country[32];                /* the old site's nation (a name), the new one's country of
+                                         * residence or flag code */
 } Player;
 
 static Player   s_me, s_peer;
@@ -303,7 +304,7 @@ static void parse_ranking(const char *body, uint32_t len, int32_t rid)
     if (!United_JsonFind(all, "$.users", &users))
         return;
     while (United_JsonNext(users, &pos, NULL, &u)) {
-        char name[40];
+        char name[40], home[8];
         Player *p = NULL;
         United_JsonText(u, "$.name", name, sizeof name);
         if (SDL_strcasecmp(name, United_UserName()) == 0)
@@ -320,6 +321,12 @@ static void parse_ranking(const char *body, uint32_t len, int32_t rid)
             p->srnAmiga = United_JsonInt(u, "$.rating");
         if (!p->country[0])
             United_JsonText(u, "$.flag_code", p->country, sizeof p->country);
+        /* the country they live in, when their profile shows it: before the nationality (a site
+         * without the field: the nationality, as before). It is an ISO2 code, so one living in GB
+         * keeps the flag of a home nation */
+        United_JsonText(u, "$.residence_country", home, sizeof home);
+        if (home[0] && !(strcmp(home, "GB") == 0 && SDL_strncasecmp(p->country, "GB-", 3) == 0))
+            snprintf(p->country, sizeof p->country, "%s", home);
     }
 }
 
