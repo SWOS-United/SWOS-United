@@ -1047,6 +1047,20 @@ int32_t ReplayRec_AddPeerPrediction(const SrpPrediction *peer)
  * online, "YY-MMDD-HHMM-<goals>-<goals>" against the computer or a friend; the time UTC, the names
  * in capitals -- the names on SWOS Galore's chart. Made once a match, so the two copies agree. */
 
+#ifdef SWOS_OGXBOX_BUILD
+/* The Xbox's file system takes names of 42 characters at most, the extension with them: two long
+ * player names went past it and the highlights' copy was not written (46 of them, 2026-12-13).
+ * The longer name gives way, a character at a time, until the two fit in `room`. */
+static void fit_names(char *a, char *b, int32_t room)
+{
+    size_t la = strlen(a), lb = strlen(b);
+    while ((int32_t)(la + lb) > room && la + lb > 0) {
+        if (la >= lb) a[--la] = 0;
+        else          b[--lb] = 0;
+    }
+}
+#endif
+
 static const char *dated_stem(void)
 {
     if (!s_stem[0]) {
@@ -1065,6 +1079,13 @@ static const char *dated_stem(void)
         if (tm)
             n = snprintf(s_stem, sizeof s_stem, "%02d-%02d%02d-%02d%02d", tm->tm_year % 100, tm->tm_mon + 1,
                          tm->tm_mday, tm->tm_hour, tm->tm_min);
+#ifdef SWOS_OGXBOX_BUILD
+        {
+            char goals[16];
+            const int32_t g = snprintf(goals, sizeof goals, "-%d-%d", (int)_statsTeam1Goals, (int)_statsTeam2Goals);
+            fit_names(names[0], names[1], 42 - 4 - n - 2 - g);      /* (".HIL", the two dashes) */
+        }
+#endif
         if (names[0][0] && names[1][0])
             n += snprintf(s_stem + n, sizeof s_stem - n, "-%s-%s", names[0], names[1]);
         snprintf(s_stem + n, sizeof s_stem - n, "-%d-%d", (int)_statsTeam1Goals, (int)_statsTeam2Goals);
