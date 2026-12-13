@@ -162,41 +162,56 @@ uint32_t Mods_OnlineSignature(char *names, uint32_t cap)
  * signature's; a copy edited by hand, or half updated, is another mod). */
 static int name_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
-static uint32_t hash_tree(const char *root, const char *rel, uint32_t h)
+/* (the paths and the file's bytes in one buffer of their own, not on the stack: a folder within a
+ * folder took 14 KB each, and a world's mod, five deep, was more than the original Xbox's 64 KB --
+ * the start crashed. `path`: the mod's folder and what is below it, `at` where that begins.) */
+enum { HASH_PATH = 1300, HASH_BUF = 8192 };
+
+static uint32_t hash_below(char *path, uint32_t at, uint8_t *buf, uint32_t h)
 {
-    char dir[1300];
-    snprintf(dir, sizeof dir, "%s%s%s", root, rel[0] ? "/" : "", rel);
-    DIR *d = opendir(dir);
+    const uint32_t len = (uint32_t)strlen(path);
+    DIR *d = opendir(path);
     if (!d)
         return h;
-    char *names[512];
+    char **names = (char **)malloc(512 * sizeof *names);
     int32_t n = 0;
     struct dirent *e;
-    while ((e = readdir(d)) != NULL && n < 512)
-        if (e->d_name[0] != '.')
-            names[n++] = strdup(e->d_name);
+    while (names && (e = readdir(d)) != NULL && n < 512)
+        if (e->d_name[0] != '.' && (names[n] = strdup(e->d_name)) != NULL)
+            n++;
     closedir(d);
-    qsort(names, (size_t)n, sizeof names[0], name_cmp);
+    if (n)
+        qsort(names, (size_t)n, sizeof names[0], name_cmp);
     for (int32_t i = 0; i < n; i++) {
-        char sub[1300], full[1300];
         struct stat st;
-        snprintf(sub, sizeof sub, "%s%s%s", rel, rel[0] ? "/" : "", names[i]);
-        snprintf(full, sizeof full, "%s/%s", root, sub);
-        if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) {
-            h = hash_tree(root, sub, h);
+        snprintf(path + len, HASH_PATH - len, "/%s", names[i]);
+        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+            h = hash_below(path, at, buf, h);
         } else {
-            FILE *f = fopen(full, "rb");
-            h = fnv(h, sub, (uint32_t)strlen(sub) + 1);
+            FILE *f = fopen(path, "rb");
+            h = fnv(h, path + at, (uint32_t)strlen(path + at) + 1);
             if (f) {
-                uint8_t buf[8192];
                 size_t got;
-                while ((got = fread(buf, 1, sizeof buf, f)) > 0)
+                while ((got = fread(buf, 1, HASH_BUF, f)) > 0)
                     h = fnv(h, buf, (uint32_t)got);
                 fclose(f);
             }
         }
         free(names[i]);
     }
+    free(names);
+    path[len] = '\0';
+    return h;
+}
+
+static uint32_t hash_tree(const char *root, uint32_t h)
+{
+    char *path = (char *)malloc(HASH_PATH + HASH_BUF);
+    if (!path)
+        return h;
+    snprintf(path, HASH_PATH, "%s", root);
+    h = hash_below(path, (uint32_t)strlen(path) + 1, (uint8_t *)path + HASH_PATH, h);
+    free(path);
     return h;
 }
 #endif
@@ -513,7 +528,7 @@ static void load_one(const char *id, const char *dir, int canonical)
     snprintf(s_slots[s_count], sizeof s_slots[0], "%s", info.slot);
     s_offline[s_count] = info.offline;
     snprintf(s_versions[s_count], sizeof s_versions[0], "%s", info.version);
-    s_fileHash[s_count] = s_online[s_count] ? hash_tree(dir, "", 2166136261u) : 0;
+    s_fileHash[s_count] = s_online[s_count] ? hash_tree(dir, 2166136261u) : 0;
     s_canonical[s_count] = (uint8_t)canonical;
     s_static[s_count] = (uint8_t)(canonical && Mods_SlugIsStatic(id));
     snprintf(s_names[s_count], sizeof s_names[0], "%s", info.name);
