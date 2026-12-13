@@ -1035,14 +1035,9 @@ static void ticker_begin(void)
         int32_t srn, i;
         if (!lp)
             continue;
-        {   /* (the name as the account spells it where it is known: our own, a league or cup leg's
-             *  opponent from the site's fixtures -- the lobby's may be in small letters, as an older
-             *  build sends it: Playa, 2026-12-09) */
-            const char *shown = Account_ShownName(), *opp = Account_MatchOpponent();
-            const char *best = shown && shown[0] && SDL_strcasecmp(shown, lp->name) == 0 ? shown
-                             : opp && opp[0] && SDL_strcasecmp(opp, lp->name) == 0 ? opp : lp->name;
-            snprintf(m.name[p], sizeof m.name[p], "%s", best);
-        }
+        /* (in capitals, as SWOS 2020 posted them, however the lobby's name is spelled) */
+        for (i = 0; lp->name[i] && i < (int32_t)sizeof m.name[p] - 1; i++)
+            m.name[p][i] = (char)SDL_toupper((unsigned char)lp->name[i]);
         TeamName_Copy(m.team[p], sizeof m.team[p], lp->team.team.teamName, sizeof lp->team.team.teamName);
         snprintf(m.tactic[p], sizeof m.tactic[p], "%s", tactic_name(lp, tactic, sizeof tactic));
         if (Account_PlayerInfo(lp->name, country, sizeof country, &srn)) {
