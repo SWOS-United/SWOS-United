@@ -282,8 +282,7 @@ static uint8_t        s_ready[2];
  * says; his look stays in the record for when the mod is on. */
 static int32_t looks_shown(void)
 {
-    extern int32_t Mods_IsOn(const char *slug);
-    return Mods_IsOn("hair");
+    return Hair_Shown();
 }
 
 void PlayerLooks_CopySets(void)
@@ -507,7 +506,7 @@ static uint16_t little_receding(uint16_t srcSprite)
 
 uint16_t PlayerLooks_LittlePlayer(int32_t look, uint16_t srcSprite, uint16_t *colTable)
 {
-    if (JagGfx_Enabled())
+    if (JagGfx_Enabled() || !looks_shown())
         return srcSprite;
     if (look == LOOK_WHITE) {
         colTable[13] = colTable[9] = 2;                 /* white, its darkest shade grey */
@@ -656,6 +655,8 @@ const SpriteGraphics *PlayerLooks_Graphics(const Sprite *s, const SpriteGraphics
     extern Sprite  **_team1SpritesTable, **_team2SpritesTable;
     extern TeamGame *_topTeamPtr, *_bottomTeamPtr;
     extern uint16_t  _useIndividualPlayerSkinColor;
+    if (!Hair_Shown())                                  /* (the hair mod's, which the Amiga has not) */
+        return g;
     if (!s || !g || !_useIndividualPlayerSkinColor || !_team1SpritesTable || !_team2SpritesTable)
         return g;
     int32_t t = -1, slot = -1;
@@ -743,6 +744,8 @@ int16_t PlayerLooks_MenuIcon(uint16_t face, int32_t look)
 
 uint16_t PlayerLooks_LittlePlayer(int32_t look, uint16_t srcSprite, uint16_t *colTable)
 {
+    if (!Hair_Shown())
+        return srcSprite;
     if (look == LOOK_WHITE) {
         colTable[13] = colTable[9] = 2;
         colTable[12] = 1;
@@ -758,9 +761,7 @@ uint16_t PlayerLooks_LittlePlayer(int32_t look, uint16_t srcSprite, uint16_t *co
 int16_t PlayerLooks_PlayerMenuIcon(const PlayerFile *pf)
 {
     const uint16_t face = (uint16_t)((pf->positionAndFace & PF_FACE_MASK) >> 3);
-#ifdef SWOS_SDL_BUILD
-    if (!looks_shown())                 /* (the hair mod's: off, the face as the original has it) */
+    if (!Hair_Shown())                  /* (the hair mod's: off, the face as the original has it) */
         return Face_MenuIcon(face);
-#endif
     return PlayerLooks_MenuIcon(face, PlayerLooks_Of(pf));
 }

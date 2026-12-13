@@ -723,6 +723,9 @@ its own generator.
 - SDL only (`"targets": ["sdl"]`): neither hook exists on the Amiga.
 
 **`hair`** (off by default; `src/mod_hair.c`; inspired by crom1): players with more than one head of hair.
+- Everything the original's three heads are not is drawn with this mod alone (`Hair_Shown`,
+  2026-12-13): face 3's blond hair and the looks of the players' records too, and EDIT TEAMS
+  offers them only then. Drawing only: two players online may differ in it.
 - At PlayerSetsRaw the raw frames are kept, with where each one's hair is (raw 9, 12, 13). At
   PlayerDrawn an outfield player's frame is made again for his look, in raw colours, and every
   pixel that changed is written through his face's colour table, only where the frame still
