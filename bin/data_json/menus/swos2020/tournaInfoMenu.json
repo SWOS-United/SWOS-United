@@ -152,10 +152,6 @@
           "literal": ""
         },
         {
-          "op": "onselect_fire",
-          "func": "tournaInfo_name_onSelect"
-        },
-        {
           "op": "colors",
           "frame_color": 0,
           "background_color": 0
@@ -497,10 +493,6 @@
           "op": "text",
           "flags": "0x0",
           "literal": ""
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
         },
         {
           "op": "colors",
@@ -928,10 +920,6 @@
           "literal": ""
         },
         {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_HomeUser_OnSelect"
-        },
-        {
           "op": "colors",
           "frame_color": 0,
           "background_color": 0
@@ -1283,10 +1271,6 @@
           "op": "text",
           "flags": "0x0",
           "literal": ""
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
         },
         {
           "op": "colors",
