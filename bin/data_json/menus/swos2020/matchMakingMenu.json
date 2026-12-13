@@ -660,6 +660,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -667,6 +668,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true
@@ -700,6 +702,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -707,6 +710,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true
@@ -740,6 +744,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -747,6 +752,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true
@@ -780,6 +786,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -787,6 +794,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true
@@ -820,6 +828,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -827,6 +836,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true
@@ -860,6 +870,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -867,6 +878,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true
@@ -900,6 +912,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -907,6 +920,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true
@@ -940,6 +954,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -947,6 +962,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true
@@ -980,6 +996,7 @@
       "state_colors": {
         "empty": 13,
         "game": 13,
+        "locked": 13,
         "asked": 13,
         "join": 14,
         "accept": 14
@@ -987,6 +1004,7 @@
       "state_flat": {
         "empty": true,
         "game": true,
+        "locked": true,
         "asked": true,
         "join": true,
         "accept": true

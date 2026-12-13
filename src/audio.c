@@ -82,6 +82,19 @@ void Audio_SetSfxObserver(AudioSfxObserver observer)
     s_sfxObserver = observer;
 }
 
+/* The Amiga's sounds that are its crowd's: the presets the game leaves out of a training game, and
+ * the waves -- the background, the cheers, the sighs, the chants. The training ground goes without
+ * them (below), and the player's crowd volume is theirs (src/audio_sdl.c). */
+int32_t Audio_IsCrowd(uint8_t kind, uint16_t id)
+{
+    if (kind == AUDIO_SFX_PRESET)
+        return id == 1 || id == 3 || id == 4 || id == 6 || id == 7;
+    if (kind == AUDIO_SFX_WAVE)
+        return id == 0x01 || id == 0x02 || id == 0x05 || id == 0x06 || id == 0x08 || id == 0x09 ||
+               id == 0x0F || id == 0x12 || id == 0x14 || id == 0x37 || id == 0x38 || id == 0x3A || id == 0x3E;
+    return 0;
+}
+
 /* The Amiga's crowd on the training ground: not heard (its presets the game leaves out of a
  * training game itself -- PlaySample*IfNotTraining -- and the crowd's waves: the background, the
  * cheers, the sighs, the chants). Practice's team training and a match on pitch 6 are matches to
@@ -90,14 +103,7 @@ void Audio_SetSfxObserver(AudioSfxObserver observer)
 static int32_t training_ground_crowd(uint8_t kind, uint16_t id)
 {
     extern uint16_t _pitchNumberAndType;
-    if ((_pitchNumberAndType >> 8) != 5)
-        return 0;
-    if (kind == AUDIO_SFX_PRESET)
-        return id == 1 || id == 3 || id == 4 || id == 6 || id == 7;
-    if (kind == AUDIO_SFX_WAVE)
-        return id == 0x01 || id == 0x02 || id == 0x05 || id == 0x06 || id == 0x08 || id == 0x09 ||
-               id == 0x0F || id == 0x12 || id == 0x14 || id == 0x37 || id == 0x38 || id == 0x3A || id == 0x3E;
-    return 0;
+    return (_pitchNumberAndType >> 8) == 5 && Audio_IsCrowd(kind, id);
 }
 
 /* dos_sound.h: something the PC game has a sound for. Kept by a recording and held

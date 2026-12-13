@@ -24,7 +24,7 @@
  * turns it) -- under the main menu's logo, in the window title, SWOS.log and --version. The
  * first is 0.9 -- a nod to the game's own numbering, and honest about what is not ripe yet.
  * Not the online tag: who can play whom is include/netplay_compat.h's alone. */
-#define PROJECT_VERSION         "0.9.1"
+#define PROJECT_VERSION         "0.9.2"
 /* What a build that is not a release says after it in the window title, SWOS.log and --version
  * ("" for a release); the menu shows the number alone. */
 #define PROJECT_VERSION_STAGE   ""
@@ -205,8 +205,9 @@
  * spaces. OpenSWOS: none. */
 /* SWOS United: the challenge packs that are not SWOS 2020's -- its CHALLENGES alone (Playaveli,
  * 2026-12-02). A hidden mod is not in a drop either (scripts/stage_runtime.sh, 2026-12-08). */
-/* (2026-12-08, for 0.9: autoplay, hair and the retro palettes are not in the game either.) */
-#define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection, autoplay, hair, paletteq"
+/* (2026-12-08, for 0.9: autoplay and the retro palettes are not in the game either. The hair mod is
+ *  back, off until a player turns it on: face 3 and the looks are drawn with it alone, 2026-12-13.) */
+#define PROJECT_HIDDEN_MODS     "challenge-classics, challenge-collection, autoplay, paletteq"
 
 /* The game's own updates (src/united_update.c, docs/UPDATES.md): the folder on the project's
  * server with <platform>.json, the newest version's list of files, and files/, every file under

@@ -36,6 +36,7 @@
 #include "display.h"            /* _screen_width, _screen_height, FRONTBUFFER_ROW_STRIDE_BYTES */
 #include "swos_io.h"            /* swos_data_path */
 #include "project_identity.h"   /* PROJECT_MENU_LOOK_AMIGA */
+#include "osk.h"                /* Osk_Panel */
 
 #define SLUG "dosmenus"
 
@@ -248,6 +249,8 @@ static int32_t paint_boxes(uint32_t *out, int32_t opx, int32_t lw, int32_t lh, c
     const int plainTint = !tint || (tint->r == 255 && tint->g == 255 && tint->b == 255 && tint->a == 255);
     int32_t any = 0;
     static int16_t mxOf[PITCH_VIEW_MAX_WIDTH + 64];
+    int32_t kx, ky, kw, kh;             /* the on-screen keyboard: it covers the boxes under it */
+    const int32_t keys = Osk_Panel(&kx, &ky, &kw, &kh) && !hud;
     for (int32_t b = 0; b < s_boxes; b++) {
         const int32_t c = s_box[b].colour;
         const int32_t line = s_box[b].w == 1 || s_box[b].h == 1;
@@ -278,7 +281,10 @@ static int32_t paint_boxes(uint32_t *out, int32_t opx, int32_t lw, int32_t lh, c
             const uint8_t *shadeRow = s_pc.shade + (size_t)my * kMapW;
             const uint8_t *src = fb + (size_t)y * stride;
             uint32_t *o = out + (size_t)y * opx;
+            const int32_t covered = keys && y >= ky && y < ky + kh;
             for (int32_t x = x0; x < x1; x++) {
+                if (covered && x >= kx && x < kx + kw)
+                    continue;
                 if (src[x] != c)
                     continue;           /* (text, a picture, or the box is gone) */
                 const uint8_t *rgb = line ? s_pc.rgb[c] : s_pc.rgb[(ramp + shadeRow[mxOf[x - x0]]) & 255];

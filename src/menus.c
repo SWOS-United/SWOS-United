@@ -603,6 +603,11 @@ void RestoreOptions(void)
     }
 }
 
+/* Up while the game saves something by itself, with nobody asking (the highlights after a match,
+ * replay_v2.c): what goes wrong is in the log then, not a message to be answered -- one was, with
+ * the picture faded out: a black screen that waited for fire (an original Xbox, 2026-12-13). */
+int32_t _gErrorMenuQuiet;
+
 /* ================================================================
  * ShowErrorMenu  (SWOS2.s line 90693)
  *
@@ -611,6 +616,12 @@ void RestoreOptions(void)
 __attribute__((used, externally_visible))
 void ShowErrorMenu(uint8_t *errorTextStr)
 {
+    if (_gErrorMenuQuiet) {
+#ifdef SWOS_SDL_BUILD
+        fprintf(stderr, "[save] %s\n", (const char *)errorTextStr);
+#endif
+        return;
+    }
     _errorPromptsEnabled = 1;
     _errorText = (uintptr_t)errorTextStr;
     ShowMenu(_continueMenu);

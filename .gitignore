@@ -182,6 +182,7 @@ bin/data/*
 !bin/data/credits_icons.png
 !bin/data/CREDITS.txt
 !bin/data/backgrounds/
+!bin/data/shaders/
 bin/grafs/*
 !bin/grafs/LOADER76.RAW
 bin/grafs_aga/*

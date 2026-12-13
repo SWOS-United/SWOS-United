@@ -1,0 +1,4 @@
+# crt-lottes without the curved glass (warpX, warpY 0): VIDEO OPTIONS' CRT LOTTES FLAT.
+#reference "crt-lottes.slangp"
+warpX = "0.0"
+warpY = "0.0"

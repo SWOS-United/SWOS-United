@@ -371,13 +371,14 @@ static void convertSpriteRange(uint16_t start, uint16_t end, uint16_t *colorTabl
     }
 }
 
-/* A team's face 3 copy recoloured as its sets are (player_face3.c), the table left face 2's. */
+/* A team's face 3 copy recoloured as its sets are (player_face3.c), the table left face 2's. Without
+ * the hair mod as face 2: the same frames, so nothing but the colours depends on it. */
 static void convert_face3(int32_t team, uint16_t *colorTable)
 {
     const int16_t first = Face3_Set(team);
     if (first < 0)
         return;
-    ConvertColorTableToSkinColor(3, colorTable);
+    ConvertColorTableToSkinColor(Hair_Shown() ? 3 : 2, colorTable);
     convertSpriteRange((uint16_t)first, (uint16_t)(first + 101), colorTable);
     ConvertColorTableToSkinColor(2, colorTable);
 }

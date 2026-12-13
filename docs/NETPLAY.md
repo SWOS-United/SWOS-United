@@ -1035,6 +1035,24 @@ sent off or injured worse than a knock cannot be confirmed (PLAY MATCH's CONFIRM
 (`NetplayLobby_LegBlocked`). Cleared after the second leg. Test knob, on BOTH games:
 `SWOS_LOBBY_TEST_LEG=<side 1|2>:<player file index>:<status>,...` after the first leg.
 
+**A knockout match of the site sets the CUP row itself** (the host's game, `cup_rules` in
+`src/united_matches.c`; `games_per_opponent` of its round in `api/tournament`): one leg goes to extra
+time and penalties when level; of two, the second goes to the aggregate, whichever of the two the
+players pick first and whether it is played in the same lobby or on another day. The first leg's
+score is the site's, or this player's own while the site waits for the other's report.
+
+**Online results are kept in a file until the site has them** (`src/united_outbox.c`): each result of
+a ranked, league or cup match goes into `online_results.txt` in the user folder before it is sent, and
+out of it when the site has answered. The lobby sends it as before; what it could not deliver is sent
+from any menu once the player is logged in, in the next run too, for 14 days. The file holds no
+password and no key. `SWOS_UNITED_DRY_RUN` sends nothing here either; `SWOS_UNITED_DRY_OUTBOX=<json>`
+is then the site's reply (empty: none).
+
+**MATCH MAKING's players in yellow** (`src/united_opponents.c`, as in SWOS 2020): a league or cup match
+against them is still to be played. The site's `api/open-matches` is asked in the background when the
+menu opens or is come back to (at most every 20 s), and every 5 minutes while it stays up. A match
+this player has reported or played already does not count, though the other's report may be missing.
+
 ### Chat in a match (`src/match_chat.c`, `src/chat_font.c`)
 
 **The lobby's chat is in the same font** (since 2026-11-07):

@@ -638,6 +638,8 @@ void FillSkinColorConversionTable(uint16_t skinColor, uint16_t *convertTable)
      * the garbage walk didn't touch their palette index). */
     if (idx < 0)
         return;
+    if (idx == 3 && !Hair_Shown())      /* (the hair mod's blond: a black player without it) */
+        idx = 2;
     int16_t *subtable = (int16_t *)_skinAndHairColorConversionTable[idx];
 
     for (;;) {
@@ -2783,6 +2785,18 @@ void EditTeamsChangePlayerFace(MenuEntry *entry)
     PlayerFile *pf = EditTeamsGetPlayerFileC(entry);
     uint8_t posAndFace = pf->positionAndFace;
     uint16_t faceIdx = (posAndFace & PF_FACE_MASK) >> 3;
+
+    /* Without the hair mod the original's three faces, as they are drawn: face 3 counts as the black
+     * one, and a player given another face loses a look the menu did not show. */
+    if (!Hair_Shown()) {
+        faceIdx = faceIdx >= 2 ? 0 : (uint16_t)(faceIdx + 1);
+        if (PlayerLooks_Room(pf))
+            PlayerLooks_Set(pf, LOOK_NONE);
+        pf->positionAndFace = (posAndFace & (uint8_t)~PF_FACE_MASK) | (uint8_t)(faceIdx << PF_FACE_SHIFT);
+        entry->fgWord = (uint16_t)PlayerLooks_PlayerMenuIcon(pf);
+        CallDrawMenuItem(entry);
+        return;
+    }
 
     /* The SWOS 96/97 Mod 4.1's ten looks (Marco; its edteam.py): white, ginger, black, dark blond,
      * then receding, shaved and white hair, each light and dark (player_looks.c). A 22-letter

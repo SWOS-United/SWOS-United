@@ -261,6 +261,7 @@ void FrontEndPreLoopSetup(void)
 
 #ifdef SWOS_SDL_BUILD
     { extern void Startup_Mark(const char *what); Startup_Mark("main menu"); }
+    { extern void Platform_LoadingDone(void); Platform_LoadingDone(); }   /* (the sound's yields: the start only) */
 #endif
     _menuFade = 1;
 }
