@@ -391,6 +391,7 @@ static void mm2_draw(void)
         const char *name = NULL;
         uint16_t actionColor = s_mmActionIdle;
         const char *actionState = "empty";     /* ("state_colors" / "state_flat" of the ACTION cell) */
+        char allowedName[MM_GAME_DATA_MAX];
         snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "-");
         snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "-");
         snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "-");
@@ -406,7 +407,11 @@ static void mm2_draw(void)
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
             snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", mine ? own_mode() : game_mode(&games[idx]));
             actionState = "game";               /* (a game, not one to join: this player's own, or busy) */
-            if (mode == MMM_0_DEFAULT && !mine) {
+            if (mode == MMM_0_DEFAULT && !mine && !mm_may_join(&games[idx], allowedName, sizeof allowedName)) {
+                /* (a league or cup match for another player: no button that only says no once pressed) */
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "LOCKED");
+                actionState = "locked";
+            } else if (mode == MMM_0_DEFAULT && !mine) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
                 actionColor = kGreen;
                 actionState = "join";
@@ -432,7 +437,7 @@ static void mm2_draw(void)
             if (flat >= 0)
                 MenuExtras_SetFlat(MatchMakingMenu_action_00 + 1 + r, flat);
         }
-        set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], 1, actionColor);
+        set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], strcmp(actionState, "locked") != 0, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_action_00 + 1 + r, 1);
