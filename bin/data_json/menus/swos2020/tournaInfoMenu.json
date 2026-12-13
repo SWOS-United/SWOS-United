@@ -120,7 +120,7 @@
         "x": -3,
         "y": 27,
         "w": 120,
-        "h": 10
+        "h": 12
       },
       "commands": [
         {
@@ -130,8 +130,8 @@
         },
         {
           "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
+          "frame_color": 7,
+          "background_color": 9
         }
       ],
       "flat": true
@@ -538,7 +538,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -570,7 +570,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -602,7 +602,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -634,7 +634,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -666,7 +666,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -698,7 +698,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -730,7 +730,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -762,7 +762,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -794,7 +794,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -826,7 +826,7 @@
       "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 9,
+        "filled": 7,
         "selected": 10
       }
     },
@@ -896,7 +896,7 @@
         "x": 127,
         "y": 27,
         "w": 165,
-        "h": 10
+        "h": 12
       },
       "commands": [
         {
@@ -906,8 +906,8 @@
         },
         {
           "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
+          "frame_color": 7,
+          "background_color": 9
         }
       ],
       "flat": true
