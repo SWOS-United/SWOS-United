@@ -1016,6 +1016,8 @@ static int32_t mm_fake(void)
         snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[0]);
     for (i = 1; i <= (strcmp(v, "full") ? 3 : 10); i++) {
         snprintf(s_mm.games[n].data, MM_GAME_DATA_MAX, "U1;%d;%d", (int)(i % 3), (int)(i % 2 ? 0 : 2));
+        if (i == 3)     /* (a league or cup match for another player: LOCKED) */
+            snprintf(s_mm.games[n].data, MM_GAME_DATA_MAX, "U1;%d;%d;%s", (int)(i % 3), (int)(i % 2 ? 0 : 2), kUsers[8]);
         snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[i]);   /* (with a MODE: online_menus_fork.inc) */
     }
     s_mm.numGames = n;

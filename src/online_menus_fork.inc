@@ -79,6 +79,7 @@ static void mmsAcceptSound(void)
 #endif
 #if PROJECT_SWOS2020_MATCHMAKING
 #include "text_render.h"        /* GetTextWidth: a name too wide for its column */
+#include "united_opponents.h"   /* who there is a league or cup match to play against */
 
 static int32_t s_openMode;          /* (defined with the lobby below: what OPEN's game is for) */
 
@@ -391,6 +392,7 @@ static void mm2_draw(void)
         const char *name = NULL;
         uint16_t actionColor = s_mmActionIdle;
         const char *actionState = "empty";     /* ("state_colors" / "state_flat" of the ACTION cell) */
+        char allowedName[MM_GAME_DATA_MAX];
         snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "-");
         snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "-");
         snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "-");
@@ -406,7 +408,11 @@ static void mm2_draw(void)
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
             snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", mine ? own_mode() : game_mode(&games[idx]));
             actionState = "game";               /* (a game, not one to join: this player's own, or busy) */
-            if (mode == MMM_0_DEFAULT && !mine) {
+            if (mode == MMM_0_DEFAULT && !mine && !mm_may_join(&games[idx], allowedName, sizeof allowedName)) {
+                /* (a league or cup match for another player: no button that only says no once pressed) */
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "LOCKED");
+                actionState = "locked";
+            } else if (mode == MMM_0_DEFAULT && !mine) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
                 actionColor = kGreen;
                 actionState = "join";
@@ -432,7 +438,7 @@ static void mm2_draw(void)
             if (flat >= 0)
                 MenuExtras_SetFlat(MatchMakingMenu_action_00 + 1 + r, flat);
         }
-        set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], 1, actionColor);
+        set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], strcmp(actionState, "locked") != 0, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_action_00 + 1 + r, 1);
@@ -441,14 +447,16 @@ static void mm2_draw(void)
     set_visible(MatchMakingMenu_mode_00, 1);
     set_visible(MatchMakingMenu_action_00, 1);
 
-    /* who is on */
+    /* who is on: yellow, a league or cup match against them is still to be played (SWOS 2020's) */
+    Opponents_Frame();
     for (r = 0; r < MM_USERS; r++) {
         const int32_t idx = r + s_usersPage * MM_USERS;
         snprintf(s_mm2User[r], sizeof s_mm2User[r], "%s", idx < numUsers ? users[idx].name : "-");
         upper_in_place(s_mm2User[r]);
         shorten_dot(s_mm2User[r], 60);
         set_text(MatchMakingMenu_users_00 + r, s_mm2User[r]);
-        text_style(MatchMakingMenu_users_00 + r, kMmWhiteText, kTextLeft);
+        text_style(MatchMakingMenu_users_00 + r, idx < numUsers && Opponents_Open(users[idx].name) ? kMmYellowText : kMmWhiteText,
+                   kTextLeft);
         set_visible(MatchMakingMenu_users_00 + r, 1);
     }
 
