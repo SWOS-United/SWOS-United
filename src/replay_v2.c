@@ -1054,14 +1054,19 @@ void ReplayRec_SaveHighlights(void)
     extern uint16_t _hilNumGoals;
     extern int16_t DoSaveHighlights(uint8_t *filename);
     char name[160];
+    extern int32_t _gErrorMenuQuiet;
     const int32_t due = s_hilDue;
+    int32_t failed;
     s_hilDue = 0;
     if (!due || _hilNumGoals == 0)      /* (the count: SetHilFileHeader, after the match end) */
         return;
-    if (DoSaveHighlights((uint8_t *)"LATEST.HIL") != 0)
-        return;
     snprintf(name, sizeof name, "%s.HIL", dated_stem());
-    if (DoSaveHighlights((uint8_t *)name) == 0)
+    _gErrorMenuQuiet = 1;               /* (the picture is faded out: no message to answer) */
+    failed = DoSaveHighlights((uint8_t *)"LATEST.HIL") != 0 || DoSaveHighlights((uint8_t *)name) != 0;
+    _gErrorMenuQuiet = 0;
+    if (failed)
+        fprintf(stderr, "[replay] the highlights could not be saved (%s)\n", name);
+    else
         fprintf(stderr, "[replay] the highlights: LATEST.HIL and %s (%u goal%s)\n", name,
                 (unsigned)_hilNumGoals, _hilNumGoals == 1 ? "" : "s");
 }
