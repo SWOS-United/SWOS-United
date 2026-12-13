@@ -860,7 +860,8 @@ int main(int argc, char **argv)
     if (freopen("SWOS.log", "w", stderr))
         setvbuf(stderr, NULL, _IOFBF, 32768);
     if (freopen("SWOS_stdout.log", "w", stdout))
-        setvbuf(stdout, NULL, _IONBF, 0);
+        setvbuf(stdout, NULL, _IOFBF, 8192);    /* (written out by the watchdog too: a line was 12 ms
+                                                 *  of the game's -- every 100th frame online) */
     fprintf(stderr, "[ogxbox] main reached\n");
     {   /* (a test's command line: SWOS.env's SWOS_ARGS, split at its spaces -- platform_ogxbox.c) */
         static char *s_args[16];

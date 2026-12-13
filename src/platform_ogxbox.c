@@ -23,6 +23,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
+#include <threads.h>
 #include "ogxbox/dirent.h"
 #include "ogxbox/sys/stat.h"
 
@@ -781,6 +782,37 @@ static void flush_stream(FILE *f)
         NtFlushBuffersFile(h, &io);
 }
 
+/* What a log has waiting, onto the disk, without holding the log's lock meanwhile: PDCLib's fflush
+ * keeps it for the whole write, and the game's next line waited for the disk -- frames of 50 to
+ * 70 ms in an online match (2026-12-13). The stream gets the spare buffer, its own is written. */
+static void write_out(FILE *f, char **spare)
+{
+    char *full;
+    size_t n, done = 0;
+    if (!*spare && !(*spare = (char *)malloc(f->bufsize)))
+        return;
+    mtx_lock(&f->mtx);
+    n = f->bufidx;
+    if (n && (f->status & _PDCLIB_FWRITE)) {
+        full = f->buffer;
+        f->buffer = *spare;
+        f->bufidx = 0;
+        f->pos.offset += n;
+        *spare = full;
+    } else {
+        n = 0;
+    }
+    mtx_unlock(&f->mtx);
+    while (done < n) {
+        DWORD w = 0;
+        if (!WriteFile(*(HANDLE *)f, *spare + done, (DWORD)(n - done), &w, NULL) || !w)
+            break;
+        done += w;
+    }
+    if (n)
+        flush_stream(f);
+}
+
 /* Where every thread stands: the return addresses on its stack, innermost first (an address
  * after a CALL in the game's code; a few are old ones, left there) -- against bin-ogxbox/main.map
  * they name the functions, scripts/ogxbox_hang.py does it. Read while the threads are stopped in
@@ -892,8 +924,11 @@ static DWORD WINAPI watchdog(LPVOID arg)
         } else if (f > 0 && (++frameStill == 5 || frameStill == 15)) {
             hang_report("no frame from the game", frameStill);
         }
-        fflush(stderr);             /* (buffered: main.c) */
-        flush_stream(stderr);
+        {   /* (both buffered: main.c) */
+            static char *spareErr, *spareOut;
+            write_out(stderr, &spareErr);
+            write_out(stdout, &spareOut);
+        }
     }
     return 0;
 }
@@ -982,6 +1017,7 @@ int Ogx_Relaunch(void)
      *  through the reboot) */
     XAudioPause();
     fprintf(stderr, "[ogxbox] starting again: %s\n", page->Header.szLaunchPath);
+    fflush(stdout);
     fflush(stderr);
     flush_stream(stderr);
     HalReturnToFirmware(HalQuickRebootRoutine);
@@ -995,6 +1031,7 @@ void Ogx_QuitToDashboard(void)
 {
     XAudioPause();                      /* (as for starting again: no last buffer looping) */
     fprintf(stderr, "[ogxbox] quit to the dashboard\n");
+    fflush(stdout);
     fflush(stderr);
     flush_stream(stderr);
     XLaunchXBE(NULL);

@@ -2291,7 +2291,9 @@ prepared:
         printf("[live] frame %u  hash %016llx  (rollbacks %u)\n",
                s_np.frames, (unsigned long long)SimState_Hash(SIM_TIER_ALL),
                s_np.resimulated);
+#ifndef SWOS_OGXBOX_BUILD               /* (the disk, on the game's thread: its watchdog writes it out) */
         fflush(stdout);
+#endif
     }
     /* SWOS_LIVE_DUMP_FRAME=N[,N...] with SWOS_LIVE_DUMP=<dir>: the state at those frames,
      * on both peers, for --netplay-state-diff. The kick-off dump answers "did we start the
