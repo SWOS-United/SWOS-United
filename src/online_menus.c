@@ -3304,20 +3304,23 @@ static int32_t extra_time_goals(const ScorerInfo *list)
 /* A match is over: how it ended, from this player's side, to the service (online_account.h). */
 static void tell_service(int32_t completed)
 {
-    extern uint16_t _statsTeam1Goals, _statsTeam2Goals, _team1PenaltyGoals, _team2PenaltyGoals;
+    extern uint16_t _statsTeam1Goals, _statsTeam2Goals, _team1PenaltyGoals, _team2PenaltyGoals, _penaltiesState;
     extern ScorerInfo _team1Scorers[], _team2Scorers[];
+    /* (the shoot-out's goals stay from an earlier match: this one's only when it had one) */
+    const int32_t shootout = (int16_t)_penaltiesState == -1;
     const LobbyRules *rules = NetplayLobby_Rules();
     const int32_t me = NetplayLobby_LocalPlayer();
     const LobbyPlayer *other = NetplayLobby_Player(3 - me);
     int32_t goals[2][3];
     AccountResult r;
 
-    goals[0][2] = _team1PenaltyGoals;
-    goals[1][2] = _team2PenaltyGoals;
+    goals[0][2] = shootout ? _team1PenaltyGoals : 0;
+    goals[1][2] = shootout ? _team2PenaltyGoals : 0;
     goals[0][1] = extra_time_goals(_team1Scorers);
     goals[1][1] = extra_time_goals(_team2Scorers);
-    goals[0][0] = (int32_t)_statsTeam1Goals - goals[0][2] - goals[0][1];
-    goals[1][0] = (int32_t)_statsTeam2Goals - goals[1][2] - goals[1][1];
+    /* (the score after a shoot-out is the one before it again: goalkeeper.c end_shootout) */
+    goals[0][0] = (int32_t)_statsTeam1Goals - goals[0][1];
+    goals[1][0] = (int32_t)_statsTeam2Goals - goals[1][1];
     memset(&r, 0, sizeof r);
     r.mode      = rules->mode;
     r.matchId   = rules->matchId;

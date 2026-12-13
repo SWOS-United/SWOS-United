@@ -41,7 +41,7 @@ extern Sprite    _goalie1Sprite, _goalie2Sprite;
 extern uint16_t  _ingameTeamPlayerOffsets[];
 extern uint16_t  _statsTeam1Goals, _statsTeam2Goals, _team1PenaltyGoals, _team2PenaltyGoals;
 extern uint16_t  _gameState, _penalty, _cameraDirection, _pitchNumberAndType;
-extern uint16_t  _penaltiesState[1];
+extern uint16_t  _penaltiesState[1], _savedTeam1Goals[1], _savedTeam2Goals[1];
 extern Sprite   *_penaltyShooterSprite;
 extern uint16_t  _team1PenaltyAttempts, _team2PenaltyAttempts, _playingPenalties;
 extern uint8_t   _gameTime[];
@@ -330,10 +330,19 @@ static const char *team_name(int32_t team)
     return team == 1 || team == 2 ? s_m.team[team - 1] : "?";
 }
 
-/* "**1 - 0**": the ninety minutes and extra time (the shoot-out's are apart). */
+/* "**1 - 0**": the ninety minutes and extra time (the shoot-out's are apart: while it is on, the
+ * score counts its goals alone, and after it is the one before it again). */
 static int32_t goals(int32_t team)
 {
-    return team == 1 ? (int32_t)_statsTeam1Goals - _team1PenaltyGoals : (int32_t)_statsTeam2Goals - _team2PenaltyGoals;
+    if (_playingPenalties)
+        return team == 1 ? _savedTeam1Goals[0] : _savedTeam2Goals[0];
+    return team == 1 ? _statsTeam1Goals : _statsTeam2Goals;
+}
+
+/* This match had a shoot-out (its goals stay in their counters into the next match). */
+static int32_t had_shootout(void)
+{
+    return (int16_t)_penaltiesState[0] == -1;
 }
 
 /* "`[A vs. B]`" */
@@ -697,7 +706,7 @@ static void score_str(char *out, uint32_t cap)
     char agg[48] = "", pens[48] = "";
     if (s_m.legs == 2 && s_m.leg == 2)
         snprintf(agg, sizeof agg, "**%d - %d** ON AGG, ", s_m.firstLeg1 + goals(1), s_m.firstLeg2 + goals(2));
-    if (_team1PenaltyGoals || _team2PenaltyGoals)
+    if (had_shootout())
         snprintf(pens, sizeof pens, ", **%d - %d** ON PENS%s", (int)_team1PenaltyGoals, (int)_team2PenaltyGoals,
                  minute() > 90 ? " AET" : "");
     snprintf(out, cap, "%s**%d - %d**%s", agg, goals(1), goals(2), pens);
@@ -715,7 +724,7 @@ static void won_str(char *out, uint32_t cap)
         a += s_m.firstLeg1;
         b += s_m.firstLeg2;
     }
-    if (a == b) {
+    if (a == b && had_shootout()) {
         a = _team1PenaltyGoals;
         b = _team2PenaltyGoals;
     }
@@ -766,7 +775,7 @@ static void score_board(void)
     if (s_m.legs == 2 && s_m.leg == 2)
         LINE("Score        :  %2d  -  %d (AGG.)\n", s_m.firstLeg1 + goals(1), s_m.firstLeg2 + goals(2));
     LINE("Score        :  %2d  -  %d%s\n", goals(1), goals(2), leg);
-    if (_team1PenaltyGoals || _team2PenaltyGoals)
+    if (had_shootout())
         LINE("Score        :  %2d  -  %d (PENS.)\n", (int)_team1PenaltyGoals, (int)_team2PenaltyGoals);
     LINE("Possession   : %2d%%  -  %d%%\n", total ? poss : 0, total ? 100 - poss : 0);
     LINE("Attempts     :  %2d  -  %d\n", t1->goalAttempts, t2->goalAttempts);
