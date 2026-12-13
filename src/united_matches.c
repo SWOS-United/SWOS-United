@@ -1871,7 +1871,7 @@ void Account_MatchPlayed(const AccountResult *r)
  * leg under the cursor red, its ids below). FIRE on a leg picks it: the game is opened for that
  * leg in its ranking's style (Account_ChosenStyle). EXIT goes back to OPEN's three choices.
  * SWITCH TO FRIENDLY MATCH is hidden here, as SWOS 2020 hides it while a game is being opened. */
-enum { TI_ROWS = 8, TI_MAX = 32, kTiRed = 10 };
+enum { TI_ROWS = 10, TI_MAX = 32, kTiRed = 10 };
 
 typedef struct { char name[32]; int32_t rankingId, first[MAX_LEGS], count; } TiTourna;
 static TiTourna s_ti[TI_MAX];
@@ -1991,7 +1991,8 @@ static void ti_fake(void)
     static const char *const k_names[] = { "RETROZOGGA", "SCHAMOLLI", "DROMBI", "BRIXIO", "RUDYLEINRAMONE", "SETH",
                                            "ELMICHAJ", "NOVEL", "A VERY LONG PLAYER NAME", "JOPS", "STRIKER", "KEEPER" };
     static const char *const k_cups[] = { "DSL 26/27", "SWOS WORLD CUP 2026 ONLINE", "PC LEAGUE 1", "XBLA CUP", "EURO CUP",
-                                          "AMIGA LEAGUE 2", "WINTER CUP", "SPRING CUP", "SUMMER CUP", "AUTUMN CUP" };
+                                          "AMIGA LEAGUE 2", "WINTER CUP", "SPRING CUP", "SUMMER CUP", "AUTUMN CUP",
+                                          "DOS MASTERS", "FRIENDS LEAGUE" };
     static OpenLeg s_made[48];
     const char *v = getenv("SWOS_TOURNA_FAKE");
     int32_t t, i, n = 0;
@@ -1999,7 +2000,7 @@ static void ti_fake(void)
         return;
     s_tiFake = 1;
     snprintf(s_tiPlayer, sizeof s_tiPlayer, "YOUR NAME");
-    for (t = 0; t < (strcmp(v, "one") == 0 ? 1 : 10); t++)
+    for (t = 0; t < (strcmp(v, "one") == 0 ? 1 : 12); t++)
         for (i = 0; i < (t == 0 ? 12 : 3); i++) {
             OpenLeg *l = &s_made[n++];
             const int32_t home = i >= 3 && i != 8;
@@ -2063,7 +2064,7 @@ static void tournaInfoMenu_OnDraw(void)
         if (t < s_tiCount) {
             snprintf(s_tiName[r], sizeof s_tiName[r], "%s", s_ti[t].name);
             ti_upper(s_tiName[r]);
-            ti_shorten(s_tiName[r], 70 + 25 - 8 - 8);
+            ti_shorten(s_tiName[r], entry_at(TournaInfoMenu_name_01 + r)->dwWidth - 5);
             snprintf(s_tiRank[r], sizeof s_tiRank[r], "%s",
                      s_ti[t].rankingId == 13 ? "DOS" : s_ti[t].rankingId == 8 ? "XBLA" : "AMIGA");
         }
@@ -2076,6 +2077,8 @@ static void tournaInfoMenu_OnDraw(void)
             snprintf(s_tiAway[r], sizeof s_tiAway[r], "%s", l->away);
             ti_upper(s_tiHome[r]);
             ti_upper(s_tiAway[r]);
+            ti_shorten(s_tiHome[r], entry_at(TournaInfoMenu_home_01 + r)->dwWidth - 2);
+            ti_shorten(s_tiAway[r], entry_at(TournaInfoMenu_away_01 + r)->dwWidth - 2);
             if (on)
                 snprintf(s_tiInfo, sizeof s_tiInfo, "ID: %u-%u", (unsigned)l->matchId, (unsigned)l->legId);
         }

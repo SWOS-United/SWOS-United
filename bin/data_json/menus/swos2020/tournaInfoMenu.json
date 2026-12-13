@@ -11,10 +11,10 @@
   "onInit": null,
   "onReturn": null,
   "onDraw": "tournaInfoMenu_OnDraw",
-  "defaultEntry": 48,
+  "defaultEntry": 56,
   "exports": {
     "kTIM_ADJUSTY": -1,
-    "kTIM_MaxRows": 9,
+    "kTIM_MaxRows": 11,
     "kTIM_ButtonY0": 50,
     "kTIM_ButtonHeight": 10,
     "kTIM_ButtonStep": 12,
@@ -187,7 +187,7 @@
       "name": "name_02",
       "coords": {
         "x": -8,
-        "y": 74,
+        "y": 73,
         "w": 95,
         "h": 10
       },
@@ -213,7 +213,7 @@
       "name": "name_03",
       "coords": {
         "x": -8,
-        "y": 86,
+        "y": 84,
         "w": 95,
         "h": 10
       },
@@ -239,7 +239,7 @@
       "name": "name_04",
       "coords": {
         "x": -8,
-        "y": 98,
+        "y": 95,
         "w": 95,
         "h": 10
       },
@@ -265,7 +265,7 @@
       "name": "name_05",
       "coords": {
         "x": -8,
-        "y": 110,
+        "y": 106,
         "w": 95,
         "h": 10
       },
@@ -291,7 +291,7 @@
       "name": "name_06",
       "coords": {
         "x": -8,
-        "y": 122,
+        "y": 117,
         "w": 95,
         "h": 10
       },
@@ -317,7 +317,7 @@
       "name": "name_07",
       "coords": {
         "x": -8,
-        "y": 134,
+        "y": 128,
         "w": 95,
         "h": 10
       },
@@ -343,7 +343,59 @@
       "name": "name_08",
       "coords": {
         "x": -8,
-        "y": 146,
+        "y": 139,
+        "w": 95,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "onselect_fire",
+          "func": "tournaInfo_name_onSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "name_09",
+      "coords": {
+        "x": -8,
+        "y": 150,
+        "w": 95,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "onselect_fire",
+          "func": "tournaInfo_name_onSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "name_10",
+      "coords": {
+        "x": -8,
+        "y": 161,
         "w": 95,
         "h": 10
       },
@@ -421,7 +473,7 @@
       "name": "ranking_02",
       "coords": {
         "x": 89,
-        "y": 74,
+        "y": 73,
         "w": 45,
         "h": 10
       },
@@ -447,7 +499,7 @@
       "name": "ranking_03",
       "coords": {
         "x": 89,
-        "y": 86,
+        "y": 84,
         "w": 45,
         "h": 10
       },
@@ -473,7 +525,7 @@
       "name": "ranking_04",
       "coords": {
         "x": 89,
-        "y": 98,
+        "y": 95,
         "w": 45,
         "h": 10
       },
@@ -499,7 +551,7 @@
       "name": "ranking_05",
       "coords": {
         "x": 89,
-        "y": 110,
+        "y": 106,
         "w": 45,
         "h": 10
       },
@@ -525,7 +577,7 @@
       "name": "ranking_06",
       "coords": {
         "x": 89,
-        "y": 122,
+        "y": 117,
         "w": 45,
         "h": 10
       },
@@ -551,7 +603,7 @@
       "name": "ranking_07",
       "coords": {
         "x": 89,
-        "y": 134,
+        "y": 128,
         "w": 45,
         "h": 10
       },
@@ -577,7 +629,59 @@
       "name": "ranking_08",
       "coords": {
         "x": 89,
-        "y": 146,
+        "y": 139,
+        "w": 45,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "onselect_fire",
+          "func": "tournaInfo_ranking_onSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "ranking_09",
+      "coords": {
+        "x": 89,
+        "y": 150,
+        "w": 45,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "onselect_fire",
+          "func": "tournaInfo_ranking_onSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "ranking_10",
+      "coords": {
+        "x": 89,
+        "y": 161,
         "w": 45,
         "h": 10
       },
@@ -624,7 +728,7 @@
       "name": "scrollDown",
       "coords": {
         "x": 134,
-        "y": 145,
+        "y": 160,
         "w": 9,
         "h": 13
       },
@@ -645,7 +749,7 @@
       "name": "page1",
       "coords": {
         "x": 115,
-        "y": 158,
+        "y": 172,
         "w": 8,
         "h": 12
       },
@@ -731,7 +835,7 @@
       "name": "home_02",
       "coords": {
         "x": 159,
-        "y": 74,
+        "y": 73,
         "w": 70,
         "h": 10
       },
@@ -757,7 +861,7 @@
       "name": "home_03",
       "coords": {
         "x": 159,
-        "y": 86,
+        "y": 84,
         "w": 70,
         "h": 10
       },
@@ -783,7 +887,7 @@
       "name": "home_04",
       "coords": {
         "x": 159,
-        "y": 98,
+        "y": 95,
         "w": 70,
         "h": 10
       },
@@ -809,7 +913,7 @@
       "name": "home_05",
       "coords": {
         "x": 159,
-        "y": 110,
+        "y": 106,
         "w": 70,
         "h": 10
       },
@@ -835,7 +939,7 @@
       "name": "home_06",
       "coords": {
         "x": 159,
-        "y": 122,
+        "y": 117,
         "w": 70,
         "h": 10
       },
@@ -861,7 +965,7 @@
       "name": "home_07",
       "coords": {
         "x": 159,
-        "y": 134,
+        "y": 128,
         "w": 70,
         "h": 10
       },
@@ -887,7 +991,59 @@
       "name": "home_08",
       "coords": {
         "x": 159,
-        "y": 146,
+        "y": 139,
+        "w": 70,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "onselect_fire",
+          "func": "tournaInfoMenu_HomeUser_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "home_09",
+      "coords": {
+        "x": 159,
+        "y": 150,
+        "w": 70,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "onselect_fire",
+          "func": "tournaInfoMenu_HomeUser_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "home_10",
+      "coords": {
+        "x": 159,
+        "y": 161,
         "w": 70,
         "h": 10
       },
@@ -965,7 +1121,7 @@
       "name": "away_02",
       "coords": {
         "x": 231,
-        "y": 74,
+        "y": 73,
         "w": 70,
         "h": 10
       },
@@ -991,7 +1147,7 @@
       "name": "away_03",
       "coords": {
         "x": 231,
-        "y": 86,
+        "y": 84,
         "w": 70,
         "h": 10
       },
@@ -1017,7 +1173,7 @@
       "name": "away_04",
       "coords": {
         "x": 231,
-        "y": 98,
+        "y": 95,
         "w": 70,
         "h": 10
       },
@@ -1043,7 +1199,7 @@
       "name": "away_05",
       "coords": {
         "x": 231,
-        "y": 110,
+        "y": 106,
         "w": 70,
         "h": 10
       },
@@ -1069,7 +1225,7 @@
       "name": "away_06",
       "coords": {
         "x": 231,
-        "y": 122,
+        "y": 117,
         "w": 70,
         "h": 10
       },
@@ -1095,7 +1251,7 @@
       "name": "away_07",
       "coords": {
         "x": 231,
-        "y": 134,
+        "y": 128,
         "w": 70,
         "h": 10
       },
@@ -1121,7 +1277,59 @@
       "name": "away_08",
       "coords": {
         "x": 231,
-        "y": 146,
+        "y": 139,
+        "w": 70,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "onselect_fire",
+          "func": "tournaInfoMenu_AwayUser_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "away_09",
+      "coords": {
+        "x": 231,
+        "y": 150,
+        "w": 70,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        },
+        {
+          "op": "onselect_fire",
+          "func": "tournaInfoMenu_AwayUser_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "away_10",
+      "coords": {
+        "x": 231,
+        "y": 161,
         "w": 70,
         "h": 10
       },
@@ -1168,7 +1376,7 @@
       "name": "scrollDown2",
       "coords": {
         "x": 301,
-        "y": 145,
+        "y": 160,
         "w": 9,
         "h": 13
       },
@@ -1189,7 +1397,7 @@
       "name": "page2",
       "coords": {
         "x": 282,
-        "y": 158,
+        "y": 172,
         "w": 8,
         "h": 12
       },
@@ -1206,7 +1414,7 @@
       "name": "matchInfo",
       "coords": {
         "x": 159,
-        "y": 158,
+        "y": 172,
         "w": 8,
         "h": 12
       },

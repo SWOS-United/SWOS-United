@@ -4,6 +4,7 @@
  * EDITED BY HAND since: matchMakingMenu has two rows more than SWOS 2020's (host_08 / _09,
  * mode_08 / _09, action_08 / _09; kGS_MaxRows 10, 59 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
  * mpGameSetupMenu has two chat rows more (chatMsg10 / 11, 72 entries).
+ * tournaInfoMenu has two rows more in both lists (name_09 / _10, ranking, home, away; 57 entries).
  * customChallengesNewOrLoadMenu has an IMPORT button (importScn, 7 entries; NEW / LOAD moved up).
  * Running the import again would put SWOS 2020's menu and numbers back -- over that menu's
  * and the other menus' JSON as edited here.
@@ -32,7 +33,7 @@
     X(playerInfoMenu, "swos2020/playerInfoMenu", PlayerInfoMenu, 11) \
     X(matchInfoMenu, "swos2020/matchInfoMenu", MatchInfoMenu, 5) \
     X(oooInfoMenu, "swos2020/oooInfoMenu", OooInfoMenu, 36) \
-    X(tournaInfoMenu, "swos2020/tournaInfoMenu", TournaInfoMenu, 49) \
+    X(tournaInfoMenu, "swos2020/tournaInfoMenu", TournaInfoMenu, 57) \
     X(leagueInfoMainMenu, "swos2020/leagueInfoMainMenu", LeagueInfoMainMenu, 6) \
     X(leagueInfo1Menu, "swos2020/leagueInfo1Menu", LeagueInfo1Menu, 6) \
     X(leagueInfo2Menu, "swos2020/leagueInfo2Menu", LeagueInfo2Menu, 11) \
@@ -1374,46 +1375,54 @@ enum {
     TournaInfoMenu_name_06 = 10,
     TournaInfoMenu_name_07 = 11,
     TournaInfoMenu_name_08 = 12,
-    TournaInfoMenu_ranking_00 = 13,
-    TournaInfoMenu_ranking_01 = 14,
-    TournaInfoMenu_ranking_02 = 15,
-    TournaInfoMenu_ranking_03 = 16,
-    TournaInfoMenu_ranking_04 = 17,
-    TournaInfoMenu_ranking_05 = 18,
-    TournaInfoMenu_ranking_06 = 19,
-    TournaInfoMenu_ranking_07 = 20,
-    TournaInfoMenu_ranking_08 = 21,
-    TournaInfoMenu_scrollUp = 22,
-    TournaInfoMenu_scrollDown = 23,
-    TournaInfoMenu_page1 = 24,
-    TournaInfoMenu_subHeader2 = 25,
-    TournaInfoMenu_home_00 = 26,
-    TournaInfoMenu_home_01 = 27,
-    TournaInfoMenu_home_02 = 28,
-    TournaInfoMenu_home_03 = 29,
-    TournaInfoMenu_home_04 = 30,
-    TournaInfoMenu_home_05 = 31,
-    TournaInfoMenu_home_06 = 32,
-    TournaInfoMenu_home_07 = 33,
-    TournaInfoMenu_home_08 = 34,
-    TournaInfoMenu_away_00 = 35,
-    TournaInfoMenu_away_01 = 36,
-    TournaInfoMenu_away_02 = 37,
-    TournaInfoMenu_away_03 = 38,
-    TournaInfoMenu_away_04 = 39,
-    TournaInfoMenu_away_05 = 40,
-    TournaInfoMenu_away_06 = 41,
-    TournaInfoMenu_away_07 = 42,
-    TournaInfoMenu_away_08 = 43,
-    TournaInfoMenu_scrollUp2 = 44,
-    TournaInfoMenu_scrollDown2 = 45,
-    TournaInfoMenu_page2 = 46,
-    TournaInfoMenu_matchInfo = 47,
-    TournaInfoMenu_mexit = 48,
+    TournaInfoMenu_name_09 = 13,
+    TournaInfoMenu_name_10 = 14,
+    TournaInfoMenu_ranking_00 = 15,
+    TournaInfoMenu_ranking_01 = 16,
+    TournaInfoMenu_ranking_02 = 17,
+    TournaInfoMenu_ranking_03 = 18,
+    TournaInfoMenu_ranking_04 = 19,
+    TournaInfoMenu_ranking_05 = 20,
+    TournaInfoMenu_ranking_06 = 21,
+    TournaInfoMenu_ranking_07 = 22,
+    TournaInfoMenu_ranking_08 = 23,
+    TournaInfoMenu_ranking_09 = 24,
+    TournaInfoMenu_ranking_10 = 25,
+    TournaInfoMenu_scrollUp = 26,
+    TournaInfoMenu_scrollDown = 27,
+    TournaInfoMenu_page1 = 28,
+    TournaInfoMenu_subHeader2 = 29,
+    TournaInfoMenu_home_00 = 30,
+    TournaInfoMenu_home_01 = 31,
+    TournaInfoMenu_home_02 = 32,
+    TournaInfoMenu_home_03 = 33,
+    TournaInfoMenu_home_04 = 34,
+    TournaInfoMenu_home_05 = 35,
+    TournaInfoMenu_home_06 = 36,
+    TournaInfoMenu_home_07 = 37,
+    TournaInfoMenu_home_08 = 38,
+    TournaInfoMenu_home_09 = 39,
+    TournaInfoMenu_home_10 = 40,
+    TournaInfoMenu_away_00 = 41,
+    TournaInfoMenu_away_01 = 42,
+    TournaInfoMenu_away_02 = 43,
+    TournaInfoMenu_away_03 = 44,
+    TournaInfoMenu_away_04 = 45,
+    TournaInfoMenu_away_05 = 46,
+    TournaInfoMenu_away_06 = 47,
+    TournaInfoMenu_away_07 = 48,
+    TournaInfoMenu_away_08 = 49,
+    TournaInfoMenu_away_09 = 50,
+    TournaInfoMenu_away_10 = 51,
+    TournaInfoMenu_scrollUp2 = 52,
+    TournaInfoMenu_scrollDown2 = 53,
+    TournaInfoMenu_page2 = 54,
+    TournaInfoMenu_matchInfo = 55,
+    TournaInfoMenu_mexit = 56,
 };
-#define TournaInfoMenu_numEntries 49
+#define TournaInfoMenu_numEntries 57
 #define TournaInfoMenu_kTIM_ADJUSTY (-1)
-#define TournaInfoMenu_kTIM_MaxRows (9)
+#define TournaInfoMenu_kTIM_MaxRows (11)
 #define TournaInfoMenu_kTIM_ButtonY0 (50)
 #define TournaInfoMenu_kTIM_ButtonHeight (10)
 #define TournaInfoMenu_kTIM_ButtonStep (12)
