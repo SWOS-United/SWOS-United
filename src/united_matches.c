@@ -1975,6 +1975,16 @@ static void ti_cell(int32_t ordinal, const char *text, uint16_t color)
     e->bgColor = color;
 }
 
+/* A list's row with nothing in it: neither the mouse nor the cursor stops on it. */
+static void ti_row_used(int32_t a, int32_t b, int32_t used)
+{
+    extern void SetCurrentEntry(uint16_t ordinal);
+    MenuEntry *sel = ti_selected();
+    entry_at(a)->isDisabled = entry_at(b)->isDisabled = used ? 0 : 1;
+    if (!used && (sel == entry_at(a) || sel == entry_at(b)))
+        SetCurrentEntry(TournaInfoMenu_mexit);      /* (the list got shorter under the cursor) */
+}
+
 static void ti_link(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32_t down)
 {
     MenuEntry *e = entry_at(ordinal);
@@ -2036,7 +2046,7 @@ static void tournaInfoMenu_OnDraw(void)
 {
     MenuEntry *sel = ti_selected();
     const char *me;
-    int32_t r;
+    int32_t r, lastName = 0, lastLeg = 0;       /* (the last rows in use) */
 
     ti_fake();
     me = s_tiBrowse || s_tiFake ? s_tiPlayer : United_UserName();
@@ -2099,6 +2109,12 @@ static void tournaInfoMenu_OnDraw(void)
         ti_cell(TournaInfoMenu_away_01 + r, s_tiAway[r],
                 ti_state(TournaInfoMenu_away_01, r, !l ? "empty" : on ? "selected" :
                          SDL_strcasecmp(l->away, me) != 0 ? "other" : "own"));
+        ti_row_used(TournaInfoMenu_name_01 + r, TournaInfoMenu_ranking_01 + r, t < s_tiCount);
+        ti_row_used(TournaInfoMenu_home_01 + r, TournaInfoMenu_away_01 + r, l != NULL);
+        if (t < s_tiCount)
+            lastName = r;
+        if (l)
+            lastLeg = r;
     }
     if (s_tiCount)
         snprintf(s_tiPage1, sizeof s_tiPage1, "(%d / %d)", (int)s_tiPage + 1, (int)ti_pages(s_tiCount));
@@ -2116,7 +2132,8 @@ static void tournaInfoMenu_OnDraw(void)
         entry_at(TournaInfoMenu_scrollUp2)->afterDrawCb = entry_at(TournaInfoMenu_scrollDown2)->afterDrawCb =
             ti_arrow_AfterDraw;
 
-    /* SWOS 2020's links */
+    /* SWOS 2020's links, the lower arrows' to the last rows in use (up and down go past the empty
+     * ones by themselves) */
     for (r = 0; r < TI_ROWS; r++) {
         const int32_t last = r == TI_ROWS - 1, upper = r < 3;
         ti_link(TournaInfoMenu_name_01 + r, -1, TournaInfoMenu_ranking_01 + r,
@@ -2129,10 +2146,10 @@ static void tournaInfoMenu_OnDraw(void)
                 r ? TournaInfoMenu_away_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_away_01 + r + 1);
     }
     ti_link(TournaInfoMenu_scrollUp, TournaInfoMenu_ranking_01, TournaInfoMenu_home_01, -1, TournaInfoMenu_scrollDown);
-    ti_link(TournaInfoMenu_scrollDown, TournaInfoMenu_ranking_01 + TI_ROWS - 1, TournaInfoMenu_home_01 + TI_ROWS - 1,
+    ti_link(TournaInfoMenu_scrollDown, TournaInfoMenu_ranking_01 + lastName, TournaInfoMenu_home_01 + lastLeg,
             TournaInfoMenu_scrollUp, TournaInfoMenu_mexit);
     ti_link(TournaInfoMenu_scrollUp2, TournaInfoMenu_away_01, -1, -1, TournaInfoMenu_scrollDown2);
-    ti_link(TournaInfoMenu_scrollDown2, TournaInfoMenu_away_01 + TI_ROWS - 1, -1, TournaInfoMenu_scrollUp2, TournaInfoMenu_mexit);
+    ti_link(TournaInfoMenu_scrollDown2, TournaInfoMenu_away_01 + lastLeg, -1, TournaInfoMenu_scrollUp2, TournaInfoMenu_mexit);
     ti_link(TournaInfoMenu_mexit, -1, -1, TournaInfoMenu_ranking_01 + TI_ROWS - 1, -1);
 }
 
