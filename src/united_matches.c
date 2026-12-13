@@ -1862,7 +1862,7 @@ void Account_MatchPlayed(const AccountResult *r)
         keep_unmade(r);
 }
 
-/* ---- tournaInfoMenu: SELECT A MATCH FOR AUTO RESULT ENTERING ----
+/* ---- tournaInfoMenu: SELECT A LEAGUE OR CUP MATCH ----
  *
  * SWOS 2020's (src/menus/tournaInfo.mnu, tournaInfoMenu_OnDraw and its handlers in mpgame.cpp),
  * shown by LEAGUE / CUP once this player's open legs have come (view=matches or api/open-matches):
