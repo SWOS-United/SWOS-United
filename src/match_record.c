@@ -541,6 +541,10 @@ void MatchRecord_Replay(uint32_t confirmed)
                 send_read(from, to);
         }
     }
+#ifdef SWOS_LOW_MEMORY
+    if (s_rec.sock >= 0)
+        ReplayRec_Forget(s_rec.replayNext);
+#endif
 }
 
 void MatchRecord_Pump(void)

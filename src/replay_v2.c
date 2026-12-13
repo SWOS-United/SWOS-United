@@ -88,6 +88,7 @@ extern uint16_t _pitchNumberAndType;   /* low byte: the pitch condition 0-6 */
 #define MATCH_FIXED_BYTES   (1 + 1 + 1 + 1 + 2 + 2 + 4 + 4 + 4)
 #define MATCH_NAME_MAX      63
 #define MAX_FRAME_SPRITES   78      /* _sortedSprites */
+#define FORGET_BYTES        32768   /* ReplayRec_Forget: cut this much at a time */
 
 /* Sprites at z >= this are the screen-pinned HUD (sprites.c HUD_LAYER_Z_MIN): placed
  * for this display, and drawn by the viewer's own overlay instead. */
@@ -254,6 +255,7 @@ static struct {
     uint32_t    frmsLen, frmsCap;
     uint32_t   *offsets;        /* each committed frame's offset in frms */
     uint32_t    frameCount, offsetsCap;
+    uint32_t    forgotten;      /* ReplayRec_Forget: the frames before this one are gone */
 
     AudioEvent *audio;
     uint32_t    audioCount, audioCap;
@@ -317,6 +319,7 @@ static void rec_free(void)
     s_rec.chapters = NULL;
     s_rec.frmsLen = s_rec.frmsCap = 0;
     s_rec.frameCount = s_rec.offsetsCap = 0;
+    s_rec.forgotten = 0;
     s_rec.audioCount = s_rec.audioCap = 0;
     s_rec.audioKeep = 0;
     s_rec.audioKeepSet = 0;
@@ -515,6 +518,13 @@ void ReplayRec_SetFrame(uint32_t frame)
     if (!s_rec.audioKeepSet) {
         s_rec.audioKeepSet = 1;
         s_rec.audioKeep = s_rec.audioCount;
+    }
+    if (frame < s_rec.forgotten) {      /* never: only final frames are forgotten */
+        s_rec.on = 0;
+        Audio_SetSfxObserver(NULL);
+        fprintf(stderr, "[replay] frame %u played again after it was sent: this match is not "
+                        "recorded any more\n", frame);
+        return;
     }
     if (frame < s_rec.frameCount) {
         /* Played again: this frame and everything after it are re-recorded. */
@@ -912,6 +922,26 @@ int32_t ReplayRec_Content(SrpContent *out)
     return 0;
 }
 
+/* Frames before `frame` are final and sent: their part of the stream goes, the rest moves down.
+ * The last of them stays -- the next one played compares its score with it (FrameEnd), or is
+ * filled from it (SetFrame). Their offsets are not valid any more; a frame keeps its index. */
+void ReplayRec_Forget(uint32_t frame)
+{
+    uint32_t cut, f;
+    if (!s_rec.on || frame < 2 || frame > s_rec.frameCount || frame - 1 <= s_rec.forgotten)
+        return;
+    cut = s_rec.offsets[frame - 1];
+    if (cut < FORGET_BYTES)             /* not for every frame */
+        return;
+    memmove(s_rec.frms, s_rec.frms + cut, s_rec.frmsLen - cut);
+    s_rec.frmsLen -= cut;
+    if (s_rec.open)
+        s_rec.frameStart -= cut;
+    for (f = frame - 1; f < s_rec.frameCount; f++)
+        s_rec.offsets[f] -= cut;
+    s_rec.forgotten = frame - 1;
+}
+
 /* ---- what each player SAW: PRED and SEEN (include/srp_writer.h) ------------------------
  * A live match's .SRP keeps this player's half as it is written, from the ghost recorder
  * (netplay_ghost.h), and the other player's when it arrives over the lobby's link after
@@ -1200,8 +1230,8 @@ void ReplayRec_Checkpoint(void)
     const SrpPrediction *own;
     uint32_t keep;
 
-    if (!s_rec.on || !s_rec.meta || s_rec.frameCount == 0)
-        return;
+    if (!s_rec.on || !s_rec.meta || s_rec.frameCount == 0 || s_rec.forgotten)
+        return;                 /* (forgotten: the recorder has the match so far) */
     /* The copy before this one (half time's, at the final whistle): done long ago, so
      * this join is free. Still writing -- two whistles a breath apart -- and this one is
      * skipped rather than waited for: a wait is the stall the thread exists to avoid. */
@@ -1291,7 +1321,10 @@ void ReplayRec_MatchEnd(void)
     if (s_rec.frameCount > 0) {
         fprintf(stderr, "[replay] recorded %u frames, %u sounds, %u chapters\n",
                 s_rec.frameCount, s_rec.audioCount, s_rec.chapterCount);
-        write_recording();
+        if (s_rec.forgotten)
+            fprintf(stderr, "[replay] the recorder has this match; no file of it here\n");
+        else
+            write_recording();
     }
     rec_free();
     resume_clear();

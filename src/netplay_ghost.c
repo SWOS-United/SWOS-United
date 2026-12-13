@@ -68,6 +68,8 @@ static struct {
     int32_t     player;
     GhostFrame *drawn, *final;
     uint32_t    cap;
+    uint32_t    posCap;                 /* frames `drawn` and `final` hold (POS_CAP) */
+    uint32_t    posLast;                /* the newest frame played */
     uint32_t    corrections, changed;   /* re-simulated plays, and those that moved anything */
     int32_t     reported;               /* Ghost_Report has run for this match */
     GhostEvent *events;
@@ -84,9 +86,32 @@ static struct {
     uint32_t    seenOutLen;
 } s_g;
 
+/* The positions drawn and final, 94 bytes a frame each: 3 MB for a match. A build with
+ * SWOS_LOW_MEMORY (the original Xbox) keeps the last POS_KEPT frames, which is all the recorder's
+ * stream needs (SEEN goes out as frames are confirmed); Ghost_Report, which goes over the whole
+ * match, has nothing to go over there. */
+#ifdef SWOS_LOW_MEMORY
+enum { POS_KEPT = 512 };                /* a power of two, far more than a rollback reaches */
+#define POS(frame)     ((uint32_t)(frame) & (POS_KEPT - 1))
+#define POS_CAP(cap)   ((void)(cap), (uint32_t)POS_KEPT)
+#else
+#define POS(frame)     (frame)
+#define POS_CAP(cap)   (cap)
+#endif
+
+static int32_t pos_kept(uint32_t frame)
+{
+#ifdef SWOS_LOW_MEMORY
+    return frame <= s_g.posLast && s_g.posLast - frame < POS_KEPT;
+#else
+    (void)frame;
+    return 1;
+#endif
+}
+
 static int32_t reserve(uint32_t frame)
 {
-    uint32_t cap;
+    uint32_t cap, posCap;
     GhostFrame *d, *f;
     uint8_t *p, *r;
     if (frame < s_g.cap)
@@ -94,10 +119,11 @@ static int32_t reserve(uint32_t frame)
     cap = s_g.cap ? s_g.cap : 4096;
     while (cap <= frame)
         cap *= 2;
-    d = (GhostFrame *)realloc(s_g.drawn, cap * sizeof *d);
+    posCap = POS_CAP(cap);
+    d = (GhostFrame *)realloc(s_g.drawn, posCap * sizeof *d);
     if (d)
         s_g.drawn = d;
-    f = (GhostFrame *)realloc(s_g.final, cap * sizeof *f);
+    f = (GhostFrame *)realloc(s_g.final, posCap * sizeof *f);
     if (f)
         s_g.final = f;
     p = (uint8_t *)realloc(s_g.pred, cap);
@@ -109,8 +135,9 @@ static int32_t reserve(uint32_t frame)
     if (!d || !f || !p || !r)
         return 1;
     memset(s_g.read + (size_t)s_g.cap * SRP_READ_BYTES, SRP_READ_UNKNOWN, (size_t)(cap - s_g.cap) * SRP_READ_BYTES);
-    memset(s_g.drawn + s_g.cap, 0, (cap - s_g.cap) * sizeof *d);
-    memset(s_g.final + s_g.cap, 0, (cap - s_g.cap) * sizeof *f);
+    memset(s_g.drawn + s_g.posCap, 0, (posCap - s_g.posCap) * sizeof *d);
+    memset(s_g.final + s_g.posCap, 0, (posCap - s_g.posCap) * sizeof *f);
+    s_g.posCap = posCap;
     memset(s_g.pred + s_g.cap, SRP_PRED_UNKNOWN, cap - s_g.cap);
     s_g.cap = cap;
     return 0;
@@ -124,11 +151,12 @@ void Ghost_Begin(int32_t player)
     s_g.eventCount = 0;
     s_g.clipsLen = 0;
     if (s_g.cap) {
-        memset(s_g.drawn, 0, s_g.cap * sizeof *s_g.drawn);
-        memset(s_g.final, 0, s_g.cap * sizeof *s_g.final);
+        memset(s_g.drawn, 0, s_g.posCap * sizeof *s_g.drawn);
+        memset(s_g.final, 0, s_g.posCap * sizeof *s_g.final);
         memset(s_g.pred, SRP_PRED_UNKNOWN, s_g.cap);
         memset(s_g.read, SRP_READ_UNKNOWN, (size_t)s_g.cap * SRP_READ_BYTES);
     }
+    s_g.posLast = 0;
     s_g.readAny = 0;
     s_g.delay = 0;
     s_g.balance = 0;
@@ -154,13 +182,15 @@ void Ghost_Played(int32_t frame, int32_t first)
     if (frame < 0 || reserve((uint32_t)frame))
         return;
     if (first) {
-        capture(&s_g.final[frame]);         /* the last play of a frame is the one kept */
-        s_g.drawn[frame] = s_g.final[frame];
+        capture(&s_g.final[POS(frame)]);    /* the last play of a frame is the one kept */
+        s_g.drawn[POS(frame)] = s_g.final[POS(frame)];
+        if ((uint32_t)frame > s_g.posLast)
+            s_g.posLast = (uint32_t)frame;
     } else {
-        GhostFrame before = s_g.final[frame];
-        capture(&s_g.final[frame]);
+        GhostFrame before = s_g.final[POS(frame)];
+        capture(&s_g.final[POS(frame)]);
         s_g.corrections++;
-        s_g.changed += memcmp(&before, &s_g.final[frame], sizeof before) != 0;
+        s_g.changed += memcmp(&before, &s_g.final[POS(frame)], sizeof before) != 0;
         if (s_g.pred[frame] != SRP_PRED_UNKNOWN)
             s_g.pred[frame] |= SRP_PRED_REPLAYED;
     }
@@ -233,10 +263,10 @@ uint32_t Ghost_SeenRecord(uint32_t frame, uint8_t *out)
 {
     const GhostFrame *d, *f;
     uint32_t n = 0, i;
-    if (frame >= s_g.cap || !s_g.drawn[frame].have || !s_g.final[frame].have)
+    if (frame >= s_g.cap || !pos_kept(frame) || !s_g.drawn[POS(frame)].have || !s_g.final[POS(frame)].have)
         return 0;
-    d = &s_g.drawn[frame];
-    f = &s_g.final[frame];
+    d = &s_g.drawn[POS(frame)];
+    f = &s_g.final[POS(frame)];
     for (i = 0; i < SRP_SEEN_OBJECTS; i++) {
         int16_t dx, dy, fx, fy;
         uint8_t *p = out + SRP_SEEN_REC_HEAD + n * SRP_SEEN_OBJ_BYTES;
@@ -707,6 +737,9 @@ void Ghost_Report(int32_t lastFrame)
     uint64_t sumOff = 0, offSamples = 0;
     GhostEvent *sorted;
 
+#ifdef SWOS_LOW_MEMORY
+    return;                             /* (the match's positions are not kept: POS_KEPT) */
+#endif
     if (!s_g.cap || lastFrame < 0 || s_g.reported)
         return;
     s_g.reported = 1;                   /* once a match: p2pFinish and liveEnd both ask */

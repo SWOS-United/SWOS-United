@@ -36,7 +36,7 @@ void Build_ShownVersion(const char *numbers, char *out, uint32_t cap);
 const char *Build_Product(void);
 
 /* The version alone for the menus' fonts: "V0.9B", without the stage -- under the main menu's logo
- * (a menu file's text "$VERSION", menu_load_json.c). */
+ * (a menu file's text "$VERSION" or "$VERSION TEXT", menu_load_json.c). */
 const char *Build_ProductText(void);
 
 /* One line for a human: "SWOS United 0.9B beta 401ff14 (2026-09-15, linux x86-64, version 0.9.1)".

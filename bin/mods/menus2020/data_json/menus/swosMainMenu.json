@@ -358,7 +358,7 @@
         {
           "op": "text",
           "flags": "0x7",
-          "literal": "$VERSION"
+          "literal": "$VERSION XBOX"
         }
       ],
       "name": "beta"

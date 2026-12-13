@@ -60,6 +60,11 @@ void    ReplayRec_Suppress(int32_t on);
 struct SrpContent;
 int32_t ReplayRec_Content(struct SrpContent *out);
 
+/* The frames before `frame` are final and the recorder has them: drop them from memory. Only a
+ * build with SWOS_LOW_MEMORY asks for it (the original Xbox: a 3-minute match is some 4 MB, and
+ * there are about 2 left in one). The match is then the recorder's alone: no .SRP is written. */
+void    ReplayRec_Forget(uint32_t frame);
+
 /* A RESUMABLE recording: enough to play the match again exactly, from any frame
  * (include/srp_writer.h, SETP/STAT/INPT/HASH/SIMV). The netplay match gives them; any
  * other match leaves them empty and its .SRP is what it always was.

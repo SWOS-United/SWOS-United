@@ -91,7 +91,7 @@ DATA_FLAGS := -DCOMPETITION_DATA_C=1 -DTACTICS_DATA_C=1 -DFIXTURE_DATA_C=1 \
 # flags go to the game's objects only (they must not reach the libraries:
 # the fopen/strtod renames would turn PDCLib's own definitions round).
 CFLAGS = -O2
-GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 $(DATA_FLAGS) \
+GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 -DSWOS_LOW_MEMORY=1 $(DATA_FLAGS) \
           -DSWOS_TEST_RULES=1 -DSWOS_WORLDS=1 -DSWOS_ONLINE_CLIENT=0 \
           -DSWOS_NETPLAY=1 -I$(CURDIR)/third_party/ggpo-x/src/include \
           -DSWOS_HTTPS=1 $(MBEDTLS_DEFS) \
