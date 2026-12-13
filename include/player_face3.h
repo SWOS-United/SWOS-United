@@ -22,7 +22,12 @@ int16_t Face3_Set(int32_t team);   /* (its first sprite, -1 when it could not be
  * copy could not be made). */
 int16_t Face3_FrameOffset(int32_t team);
 
-/* The menus' face icon of face 3; of any face (0..3). */
+/* Are heads of hair the original game has not (face 3's blond, player_looks.h's) drawn? They are the
+ * hair mod's: off, and on the Amiga, which has no such mod, a face 3 player is drawn as a black one,
+ * his record and the match's state untouched. */
+int32_t Hair_Shown(void);
+
+/* The menus' face icon of face 3; of any face (0..3), as it is drawn now. */
 int16_t Face3_MenuIcon(void);
 int16_t Face_MenuIcon(uint16_t face);
 

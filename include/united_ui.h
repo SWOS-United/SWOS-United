@@ -23,6 +23,12 @@ typedef struct {
     uint32_t matchId, legId, tournaId;
     int32_t  rankingId;
     int32_t  group;                     /* 1 a group (league) match, 0 a knockout one, -1 not known yet */
+    /* a knockout tie, from its tournament: how many legs it has (0 not known), the other leg of
+     * two, and that one's score in its ninety minutes -- what the site adds up -- once played */
+    int32_t  tieLegs;
+    uint32_t otherLeg;
+    int32_t  otherPlayed, otherMine, otherTheirs;
+    int32_t  reported, repMine, repTheirs;      /* this player's report on this leg, the other's to come */
     char     tournament[32], home[24], away[24];
     char     title[48];                  /* the tournament's name as the site writes it (tournament: upper case, cut) */
 } OpenLeg;

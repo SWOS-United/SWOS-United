@@ -38,6 +38,8 @@ export HOME="$GAMEDIR/conf"
 export SWOS_ASSETS="$GAMEDIR/assets"
 # The panels hold presents to 60 Hz; without this, DOS gameplay's 70 Hz runs 14% slow.
 export SWOS_FRAME_SKIP=1
+# Which button is printed A differs between the devices: the on-screen keyboard goes by START and SELECT.
+export SWOS_HANDHELD=1
 mkdir -p "$HOME/.swos/save"
 [ -f "$HOME/.swos/SWOS.ini" ] || cp SWOS.ini.default "$HOME/.swos/SWOS.ini"
 

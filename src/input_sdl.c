@@ -23,6 +23,7 @@
  *   Escape            quit (handled in platform_sdl.c)
  */
 
+#include "osk.h"                /* the on-screen keyboard's buttons */
 #include "platform_sdl.h"
 #include <SDL.h>
 #include <stdio.h>
@@ -1104,7 +1105,9 @@ void InputSDL_DeviceLabel(int d, char *out, int cap)
 }
 
 static void read_device_state(int d, int *_up, int *_down, int *left, int *right, int *_fire, int *skip);
+static void raw_directions(int d, int *_up, int *_down, int *left, int *right);
 static int s_oskOn;                     /* the on-screen keyboard is up (src/osk.c): the pads are its own */
+static Uint32 s_oskShiftAt;             /* when its SHIFT, the left trigger, was last seen held */
 static unsigned s_oskTest;              /* its buttons from F13..F23 (SWOS_OSK set: a test's key script) */
 
 /* NAME / GUID / ID / BUTTONS / AXES / POWER / RAW X / RAW Y, and the directions it reads now. */
@@ -1163,7 +1166,7 @@ void InputSDL_PadButtonName(int d, int bench, int b, char *out, int cap)
     if (n)
         snprintf(out, (size_t)cap, "%s", n);
     else
-        snprintf(out, (size_t)cap, "BUTTON %d", b);
+        snprintf(out, (size_t)cap, "BUTTON %d", b + 1);     /* (from 1, as such a pad has them printed) */
 }
 
 /* Set FIRE or BENCH; the other one, if it was that button, takes the old one's place
@@ -1402,6 +1405,100 @@ EMSCRIPTEN_KEEPALIVE void InputSDL_TouchKey(int32_t akey)
  * what is held -- the d-pad or the left stick, and the buttons (include/osk.h's bits). */
 void InputSDL_OskOn(int on) { s_oskOn = on; }
 
+/* The last press in the menus was a pad's button, not a key or the mouse: a text field it opened
+ * is typed in with the pad. */
+static int s_padPressed;
+static SDL_JoystickID s_padPressedId = -1;      /* (which one: the hints name its buttons) */
+int  InputSDL_PadPressed(void) { return s_padPressed; }
+void InputSDL_MousePressed(void) { s_padPressed = 0; }
+
+/* A pad's left trigger is held: SHIFT on the on-screen keyboard. */
+static int osk_shift_held(void)
+{
+    for (int d = 0; d < INPUTSDL_MAX_DEVICES; d++)
+        if (s_dev_gc[d] && SDL_GameControllerGetAxis(s_dev_gc[d], SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 12000)
+            return 1;
+    return 0;
+}
+
+static int s_handheld = -1;             /* SWOS_HANDHELD, -1: not looked yet (osk_names) */
+
+/* What is printed on a pad's buttons (include/osk.h's OSK_NAMES_*). Only a pad SDL knows the maker of
+ * is sure to have A, B, X and Y where SDL says: a handheld's may be printed the other way round, and
+ * report itself as an Xbox controller, so the PortMaster launcher says SWOS_HANDHELD=1. */
+static int osk_names(int d)
+{
+#ifdef SWOS_OGXBOX_BUILD
+    (void)d;
+    return OSK_NAMES_OGXBOX;
+#else
+    if (!s_dev_gc[d])
+        return OSK_NAMES_RAW;           /* (a joystick SDL has no mapping for) */
+    if (s_handheld < 0) {
+        const char *e = getenv("SWOS_HANDHELD");
+        s_handheld = e && *e && *e != '0';
+    }
+    if (s_handheld)
+        return OSK_NAMES_UNKNOWN;
+    switch (SDL_GameControllerGetType(s_dev_gc[d])) {
+    case SDL_CONTROLLER_TYPE_XBOX360:
+        return OSK_NAMES_XBOX;
+    case SDL_CONTROLLER_TYPE_XBOXONE:
+        return OSK_NAMES_XBOXONE;
+    case SDL_CONTROLLER_TYPE_PS3:
+        return OSK_NAMES_PS3;
+    case SDL_CONTROLLER_TYPE_PS4:
+    case SDL_CONTROLLER_TYPE_PS5:
+        return OSK_NAMES_PS;
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:   /* (SDL names its buttons by their print) */
+        return OSK_NAMES_NINTENDO;
+    default:
+        return OSK_NAMES_UNKNOWN;
+    }
+#endif
+}
+
+/* A mapped pad's button as the joystick counts it, from 1; 0 when it is no plain button. */
+static int osk_button_number(int d, SDL_GameControllerButton b)
+{
+    const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForButton(s_dev_gc[d], b);
+    return bind.bindType == SDL_CONTROLLER_BINDTYPE_BUTTON ? bind.value.button + 1 : 0;
+}
+
+/* The names for the hints: of the pad that opened the field, else of the first there is. `number`:
+ * where a pad has no names, its two buttons that press a key and its two that delete (from 1; 0
+ * none, and all 0 on a handheld, which has letters on it, not numbers). */
+int InputSDL_OskNames(int number[4])
+{
+    int pad = -1;
+    memset(number, 0, 4 * sizeof number[0]);
+    for (int d = 0; d < INPUTSDL_MAX_DEVICES; d++)
+        if (dev_open(d) && (pad < 0 || s_dev_id[d] == s_padPressedId))
+            pad = d;
+    if (pad < 0)
+        return OSK_NAMES_XBOX;
+    const int names = osk_names(pad);
+    if (names == OSK_NAMES_RAW) {
+        number[0] = cfg_button(pad, dev_cfg(pad), 0) + 1;
+        number[2] = cfg_button(pad, dev_cfg(pad), 1) + 1;
+    } else if (names == OSK_NAMES_UNKNOWN && !s_handheld) {
+        number[0] = osk_button_number(pad, SDL_CONTROLLER_BUTTON_A);
+        number[1] = osk_button_number(pad, SDL_CONTROLLER_BUTTON_B);
+        number[2] = osk_button_number(pad, SDL_CONTROLLER_BUTTON_X);
+        number[3] = osk_button_number(pad, SDL_CONTROLLER_BUTTON_Y);
+    }
+    return names;
+}
+
+/* PortMaster's gptokeyb sends ESC for the same trigger (packaging/portmaster/swos/swos.gptk), and
+ * ESC cancels the field: with SHIFT held, or let go a moment ago, it is that one. */
+static int osk_shift_esc(const SDL_Event *e)
+{
+    static const Uint32 kAfterMs = 150;
+    return s_oskOn && e->key.keysym.sym == SDLK_ESCAPE &&
+           (osk_shift_held() || (s_oskShiftAt && SDL_GetTicks() - s_oskShiftAt < kAfterMs));
+}
+
 unsigned InputSDL_OskPad(void)
 {
     static const struct { SDL_GameControllerButton b; unsigned bit; } kButtons[] = {
@@ -1416,11 +1513,30 @@ unsigned InputSDL_OskPad(void)
     for (int d = 0; d < INPUTSDL_MAX_DEVICES; d++) {
         SDL_GameController *pad = s_dev_gc[d];
         unsigned mine = 0;
+        if (!pad && s_dev_raw[d]) {     /* (a joystick: its stick or hat, FIRE presses, BENCH deletes) */
+            int up = 0, down = 0, left = 0, right = 0;
+            raw_directions(d, &up, &down, &left, &right);
+            held |= (up ? OSK_PAD_UP : 0) | (down ? OSK_PAD_DOWN : 0) | (left ? OSK_PAD_LEFT : 0) |
+                    (right ? OSK_PAD_RIGHT : 0) | (dev_button(d, cfg_button(d, dev_cfg(d), 0)) ? OSK_PAD_A : 0) |
+                    (dev_button(d, cfg_button(d, dev_cfg(d), 1)) ? OSK_PAD_X : 0);
+        }
         if (!pad)
             continue;
         for (size_t i = 0; i < sizeof kButtons / sizeof kButtons[0]; i++)
             if (SDL_GameControllerGetButton(pad, kButtons[i].b))
                 mine |= kButtons[i].bit;
+        if (osk_names(d) == OSK_NAMES_UNKNOWN) {
+            /* (nobody knows which is printed A: either of A and B presses, either of X and Y
+             * deletes, and SELECT, which is called that on nearly all of them, cancels) */
+            const unsigned faces = mine & (OSK_PAD_A | OSK_PAD_B | OSK_PAD_X | OSK_PAD_Y);
+            mine &= ~faces;
+            if (faces & (OSK_PAD_A | OSK_PAD_B))
+                mine |= OSK_PAD_A;
+            if (faces & (OSK_PAD_X | OSK_PAD_Y))
+                mine |= OSK_PAD_X;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK))
+                mine |= OSK_PAD_B;
+        }
         if (!(mine & 15)) {             /* (the d-pad is what is meant: a worn stick adds nothing to it) */
             int ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
             int ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
@@ -1437,7 +1553,7 @@ unsigned InputSDL_OskPad(void)
             mine |= (up ? 1u : 0) | (down ? 2u : 0) | (left ? 4u : 0) | (right ? 8u : 0);
         }
         if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 12000)
-            mine |= 2048;               /* (the left trigger: SHIFT while it is held) */
+            mine |= 2048, s_oskShiftAt = SDL_GetTicks() | 1u;   /* (the left trigger: SHIFT while it is held) */
         held |= mine;
     }
     return held;
@@ -1825,6 +1941,9 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         break;
     case SDL_KEYDOWN: {
         osk_test_key(e->key.keysym.sym, 1);
+        if (osk_shift_esc(e))
+            break;
+        s_padPressed = 0;
         /* The CONTROLS menu is waiting for a key: this is it. */
         if (s_capture) {
             if (e->key.repeat == 0 && e->key.keysym.scancode != SDL_SCANCODE_UNKNOWN) {
@@ -2030,9 +2149,19 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         default: break;
         }
     } break;
+    case SDL_JOYBUTTONDOWN: {           /* (a mapped pad's comes as CONTROLLERBUTTONDOWN too) */
+        const int jd = dev_find_instance(e->jbutton.which);
+        if (!s_oskOn && jd >= 0 && s_dev_raw[jd]) {
+            s_padPressed = 1;
+            s_padPressedId = e->jbutton.which;
+        }
+        break;
+    }
     case SDL_CONTROLLERBUTTONDOWN: {
         if (s_oskOn)
             break;                      /* (no fire, no ESC or pause key: the keyboard reads the pad) */
+        s_padPressed = 1;
+        s_padPressedId = e->cbutton.which;
         /* A fire button of player 1's pad went down (the latch and the recording's
          * evidence, above). A plain joystick has no such event and is read as before. */
         const int bd = dev_find_instance(e->cbutton.which);
@@ -2215,6 +2344,20 @@ EM_JS(int, web_pad_bits, (const char *idPtr, int nth), {
  * NULL) is set when the conventional "second button" (B on mapped pads,
  * button index 1 on raw joysticks) is pressed — used for the SDL-only
  * "skip auto-advance pause" feature, independent of fire. */
+/* A plain joystick's directions: its first two axes and its hat. */
+static void raw_directions(int d, int *_up, int *_down, int *left, int *right)
+{
+    SDL_Joystick *raw = s_dev_raw[d];
+    const PadConfig *cfg = dev_cfg(d);
+    if (SDL_JoystickNumAxes(raw) >= 2)
+        stick_directions_cut(cfg, SDL_JoystickGetAxis(raw, 0), SDL_JoystickGetAxis(raw, 1), _up, _down, left, right);
+    if (SDL_JoystickNumHats(raw) >= 1) {
+        const Uint8 h = SDL_JoystickGetHat(raw, 0);
+        dirs_turn_or(cfg, (h & SDL_HAT_UP) != 0, (h & SDL_HAT_DOWN) != 0, (h & SDL_HAT_LEFT) != 0,
+                     (h & SDL_HAT_RIGHT) != 0, _up, _down, left, right);
+    }
+}
+
 static void read_device_state(int d,
                               int *_up, int *_down, int *left, int *right,
                               int *_fire, int *skip)
@@ -2304,19 +2447,8 @@ static void read_device_state(int d,
          * working without a hand-authored mapping. Also probe a hat
          * (POV) if the device has one (some converters expose
          * direction as a hat instead of axes). */
-        int naxes  = SDL_JoystickNumAxes(raw);
         int nbtns  = SDL_JoystickNumButtons(raw);
-        int nhats  = SDL_JoystickNumHats(raw);
-        if (naxes >= 2) {
-            Sint16 ax = SDL_JoystickGetAxis(raw, 0);
-            Sint16 ay = SDL_JoystickGetAxis(raw, 1);
-            stick_directions_cut(cfg, ax, ay, _up, _down, left, right);
-        }
-        if (nhats >= 1) {
-            Uint8 h = SDL_JoystickGetHat(raw, 0);
-            dirs_turn_or(cfg, (h & SDL_HAT_UP) != 0, (h & SDL_HAT_DOWN) != 0, (h & SDL_HAT_LEFT) != 0,
-                         (h & SDL_HAT_RIGHT) != 0, _up, _down, left, right);
-        }
+        raw_directions(d, _up, _down, left, right);
         /* FIRE: CONTROLLER SETUP's button, else any but the BENCH one. */
         for (int b = 0; b < nbtns; ++b) {
             if ((cfgFire >= 0 ? b == cfgFire : b != cfgBench) && SDL_JoystickGetButton(raw, b)) {

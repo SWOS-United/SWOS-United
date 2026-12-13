@@ -15,6 +15,8 @@
  *     offset to it. A goalkeeper marked blond is drawn black (the keepers' sets follow the
  *     team's goalie faces);
  *   - the menus' face icon of face 3 is the black one with its hair yellow (made when needed).
+ * Drawn blond only with the hair mod on (Hair_Shown, 2026-12-13): else the fourth set is recoloured
+ * as face 2 and the icon is the black one, so the players are the original's three.
  * Both targets: SDL's sprites are chunky; the Amiga's planar in chip RAM (the copies' masks are
  * the originals', the shapes being the same).
  */
@@ -43,6 +45,16 @@ static SpriteGraphics s_hdr[2][SET];
 static uint8_t s_ready[2];
 
 static SpriteGraphics **table(void) { return (SpriteGraphics **)_spriteGraphicsPtr; }
+
+int32_t Hair_Shown(void)
+{
+#ifdef SWOS_SDL_BUILD
+    extern int32_t Mods_IsOn(const char *slug);
+    return Mods_IsOn("hair");
+#else
+    return 0;
+#endif
+}
 
 static uint32_t data_bytes(const SpriteGraphics *s)
 {
@@ -103,7 +115,9 @@ int16_t Face3_FrameOffset(int32_t team)
 /* ---- the menus' face icon ---- */
 int16_t Face_MenuIcon(uint16_t face)
 {
-    return face == 3 ? Face3_MenuIcon() : (int16_t)(186 + (face & 3));   /* SPR_PL_FACE_WHITE_GUY + face */
+    if (face == 3)
+        return Hair_Shown() ? Face3_MenuIcon() : 188;       /* (the black one: the original has three) */
+    return (int16_t)(186 + (face & 3));                     /* SPR_PL_FACE_WHITE_GUY + face */
 }
 
 #define MENU_FACE_BLACK 188                     /* SPR_PL_FACE_WHITE_GUY + 2 */

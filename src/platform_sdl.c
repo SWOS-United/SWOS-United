@@ -3675,6 +3675,7 @@ static void pump_events_any_thread(void)
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEWHEEL:
             { extern void MenuMouse_Event(const SDL_Event *e); MenuMouse_Event(&ev); }
+            { extern void InputSDL_MousePressed(void); InputSDL_MousePressed(); }
             break;
         case SDL_QUIT:
             Platform_RequestQuit();
@@ -3850,6 +3851,7 @@ static void pump_events_any_thread(void)
         case SDL_CONTROLLERAXISMOTION:
         case SDL_CONTROLLERDEVICEADDED:
         case SDL_CONTROLLERDEVICEREMOVED:
+        case SDL_JOYBUTTONDOWN:         /* (a joystick without a mapping opened a text field) */
         case SDL_JOYDEVICEADDED:
         case SDL_JOYDEVICEREMOVED:
 #ifdef SWOS_MOBILE_BUILD

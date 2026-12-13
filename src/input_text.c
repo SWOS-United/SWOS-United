@@ -12,7 +12,7 @@
 #include "menu_system.h"
 #include "string_utils.h"
 #ifdef SWOS_SDL_BUILD
-#include "osk.h"            /* the on-screen keyboard a pad types with (the original Xbox) */
+#include "osk.h"            /* the on-screen keyboard a pad types with */
 #endif
 #ifdef SWOS_WASM_BUILD
 #include <emscripten.h>
@@ -471,6 +471,12 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
             key = 0;                    /* (the game's own keys give the capitals: typed above) */
         if (key == 0)
             key = (uint16_t)oskKey;
+        {   /* The window closed with the field open: it is cancelled, so the menus can end (the
+             * window went and the game ran on behind it, for good). */
+            extern uint16_t _quitToDos;
+            if (_quitToDos)
+                key = 27;
+        }
         if (key != 0)
             s_peekAt = -1;              /* (the text moves under it: stars again) */
 #endif
