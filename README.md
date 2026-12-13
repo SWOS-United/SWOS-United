@@ -171,6 +171,7 @@ Engineering Lead               benbaker76
 SWOS 2020 Lead Developer       starwindz
 Multiplayer (GGPO-X)           thd79
 Webmaster                      ElMichaJ
+Authentic XBLA Gameplay        Redhair
 Additional Programming         Redhair
 Graphics                       Redhair
 ```
