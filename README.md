@@ -1,5 +1,14 @@
 <p align="center"><img src="docs/images/swosunited-logo.png" alt="SWOS United" width="420"></p>
 
+<p align="center">
+  <a href="https://github.com/SWOS-United/SWOS-United/releases/latest"><img src="https://img.shields.io/github/v/release/SWOS-United/SWOS-United?label=release&color=007ec6" alt="release"></a>
+  <a href="https://github.com/SWOS-United/SWOS-United/releases"><img src="https://img.shields.io/github/downloads/SWOS-United/SWOS-United/total?label=downloads&color=4c1" alt="downloads"></a>
+  <img src="https://img.shields.io/badge/Windows-10%2B-007ec6" alt="Windows 10+">
+  <img src="https://img.shields.io/badge/macOS-11%2B-007ec6" alt="macOS 11+">
+  <img src="https://img.shields.io/badge/Intel%20%2B%20Apple%20Silicon-Universal-555" alt="Intel + Apple Silicon: Universal">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/SWOS-United/SWOS-United?label=license&color=4c1" alt="license"></a>
+</p>
+
 # SWOS United
 
 ***Sensible World of Soccer*, rebuilt in C from the Amiga original.** Same game, same feel,
