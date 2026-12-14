@@ -1154,7 +1154,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1174,7 +1179,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1194,7 +1204,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1214,7 +1229,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1234,7 +1254,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1254,7 +1279,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1274,7 +1304,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1294,7 +1329,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1314,7 +1354,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",
@@ -1334,7 +1379,12 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
     },
     {
       "kind": "entry",

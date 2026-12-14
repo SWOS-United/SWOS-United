@@ -557,8 +557,14 @@ static void mm2_draw(void)
         upper_in_place(s_mm2User[r]);
         shorten_dot(s_mm2User[r], 60);
         set_text(MatchMakingMenu_users_00 + r, s_mm2User[r]);
-        text_style(MatchMakingMenu_users_00 + r, idx < numUsers && Opponents_Open(users[idx].name) ? kMmYellowText : kMmWhiteText,
-                   kTextLeft);
+        {   /* the name's colour, the JSON's "state_colors" (the first row's): this player's own, one a
+             * match is open against, anyone else's */
+            const int32_t mine = idx < numUsers && is_me(users[idx].name);
+            const int32_t open = !mine && idx < numUsers && Opponents_Open(users[idx].name);
+            text_style(MatchMakingMenu_users_00 + r,
+                       lobby_state_colour(MatchMakingMenu_users_00, mine ? "me" : open ? "opponent" : "player",
+                                          open ? kMmYellowText : kMmWhiteText) & STR_COLOR_MASK, kTextLeft);
+        }
         set_visible(MatchMakingMenu_users_00 + r, 1);
         entry_at(MatchMakingMenu_users_00 + r)->isDisabled = idx < numUsers ? 0 : 1;
     }
