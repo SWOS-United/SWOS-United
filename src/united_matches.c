@@ -1871,7 +1871,7 @@ void Account_MatchPlayed(const AccountResult *r)
  * cells' colours are the menu file's (ti_state). FIRE on a leg picks it: the game is opened for that
  * leg in its ranking's style (Account_ChosenStyle). EXIT goes back to OPEN's three choices.
  * SWITCH TO FRIENDLY MATCH is hidden here, as SWOS 2020 hides it while a game is being opened. */
-enum { TI_ROWS = 10, TI_MAX = 32, kTiRed = 10 };
+enum { TI_ROWS = 10, TI_MAX = 32, kTiRed = 10, kTiOrange = 6 };
 
 typedef struct { char name[32]; int32_t rankingId, first[MAX_LEGS], count; } TiTourna;
 static TiTourna s_ti[TI_MAX];
@@ -1959,13 +1959,15 @@ static uint16_t ti_own(int32_t ordinal)
 
 /* What a list's cell shows has its own colour: the "state_colors" of the column's first row
  * (`rule`) in the menu file. name / ranking "empty", "filled", "selected"; home / away "empty",
- * "own" this player, "other" an opponent, "selected". One it does not give: red for the row that is
+ * "own" this player, "other" an opponent, "selected". ranking "online" (an opponent of the
+ * tournament is in the lobby) and home / away "online" (this player's, the opponent there): ti_online. One it does not give: red for the row that is
  * selected, else the cell's own. */
 static uint16_t ti_state(int32_t rule, int32_t r, const char *state)
 {
     extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
     const uint16_t own = ti_own(rule + r);
-    return (uint16_t)MenuExtras_StateColor(rule, state, strcmp(state, "selected") == 0 ? kTiRed : own);
+    return (uint16_t)MenuExtras_StateColor(rule, state, strcmp(state, "selected") == 0 ? kTiRed :
+                                            strcmp(state, "online") == 0 ? kTiOrange : own);
 }
 
 static void ti_cell(int32_t ordinal, const char *text, uint16_t color)
@@ -2008,6 +2010,36 @@ static void ti_link(int32_t ordinal, int32_t left, int32_t right, int32_t up, in
 }
 
 /* The leg on row r of the right-hand list, or NULL. */
+static int32_t s_tiFake, s_tiFakeRow = -1;      /* (SWOS_TOURNA_FAKE, below) */
+
+/* The opponent of this leg is in the lobby now: it can be played. Not in MATCH INFO's look at
+ * somebody's matches. */
+static int32_t ti_online(const OpenLeg *l)
+{
+    const char *me = s_tiFake ? s_tiPlayer : United_UserName(), *opponent;
+    int32_t i, n = 0;
+    const MmUser *users;
+    if (s_tiFake && MmClient_State() != MM_CONNECTED)   /* (some of them, for the picture; with
+                                                         *  SWOS_MM_FAKE its made-up lobby's) */
+        return !s_tiBrowse && (l->matchId % 7 == 2 || l->matchId % 7 == 5) && l->matchId < 1025;
+    if (s_tiBrowse || MmClient_State() != MM_CONNECTED)
+        return 0;
+    opponent = SDL_strcasecmp(l->home, me) == 0 ? l->away : l->home;
+    users = MmClient_Users(&n);
+    for (i = 0; users && i < n; i++)
+        if (SDL_strcasecmp(users[i].name, opponent) == 0)
+            return 1;
+    return 0;
+}
+
+static int32_t ti_tourna_online(const TiTourna *t)
+{
+    for (int32_t i = 0; i < t->count; i++)
+        if (ti_online(&s_tiSrc[t->first[i]]))
+            return 1;
+    return 0;
+}
+
 static const OpenLeg *ti_leg(int32_t r)
 {
     const TiTourna *t = s_tiCur >= 0 && s_tiCur < s_tiCount ? &s_ti[s_tiCur] : NULL;
@@ -2019,7 +2051,6 @@ static const OpenLeg *ti_leg(int32_t r)
  * it (the menu editor's, as SWOS_MM_FAKE is MATCH MAKING's): a list to pick from, with more than a
  * page on either side; every state of a cell at once (the third match as with the cursor on it); one
  * tournament; MATCH INFO's look. */
-static int32_t s_tiFake, s_tiFakeRow = -1;
 static void ti_fake(void)
 {
     static const char *const k_names[] = { "RETROZOGGA", "SCHAMOLLI", "DROMBI", "BRIXIO", "RUDYLEINRAMONE", "SETH",
@@ -2105,7 +2136,8 @@ static void tournaInfoMenu_OnDraw(void)
         ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r],
                 ti_state(TournaInfoMenu_name_01, r, t >= s_tiCount ? "empty" : t == s_tiCur ? "selected" : "filled"));
         ti_cell(TournaInfoMenu_ranking_01 + r, s_tiRank[r],
-                ti_state(TournaInfoMenu_ranking_01, r, t >= s_tiCount ? "empty" : t == s_tiCur ? "selected" : "filled"));
+                ti_state(TournaInfoMenu_ranking_01, r, t >= s_tiCount ? "empty" : t == s_tiCur ? "selected" :
+                         ti_tourna_online(&s_ti[t]) ? "online" : "filled"));
         if (l) {
             snprintf(s_tiHome[r], sizeof s_tiHome[r], "%s", l->home);
             snprintf(s_tiAway[r], sizeof s_tiAway[r], "%s", l->away);
@@ -2118,10 +2150,10 @@ static void tournaInfoMenu_OnDraw(void)
         }
         ti_cell(TournaInfoMenu_home_01 + r, s_tiHome[r],
                 ti_state(TournaInfoMenu_home_01, r, !l ? "empty" : on ? "selected" :
-                         SDL_strcasecmp(l->home, me) != 0 ? "other" : "own"));
+                         SDL_strcasecmp(l->home, me) != 0 ? "other" : ti_online(l) ? "online" : "own"));
         ti_cell(TournaInfoMenu_away_01 + r, s_tiAway[r],
                 ti_state(TournaInfoMenu_away_01, r, !l ? "empty" : on ? "selected" :
-                         SDL_strcasecmp(l->away, me) != 0 ? "other" : "own"));
+                         SDL_strcasecmp(l->away, me) != 0 ? "other" : ti_online(l) ? "online" : "own"));
         ti_row_used(TournaInfoMenu_name_01 + r, TournaInfoMenu_ranking_01 + r, t < s_tiCount);
         ti_row_used(TournaInfoMenu_home_01 + r, TournaInfoMenu_away_01 + r, l != NULL);
         if (t < s_tiCount)
