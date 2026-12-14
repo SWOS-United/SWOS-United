@@ -1715,6 +1715,23 @@
           "func": "matchMaking_matchLogs_onSelect"
         }
       ]
+    },
+    {
+      "kind": "entry",
+      "name": "page2",
+      "coords": {
+        "x": 235,
+        "y": 142,
+        "w": 60,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
+        }
+      ]
     }
   ]
 }

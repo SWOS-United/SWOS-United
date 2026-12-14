@@ -2,7 +2,7 @@
  * Source: the .mnu files in swos-2020/src/menus @ 8094b48. See docs/MENUS.md section 10.
  *
  * EDITED BY HAND since: matchMakingMenu has two rows more than SWOS 2020's (host_08 / _09,
- * mode_08 / _09, action_08 / _09; kGS_MaxRows 10, 59 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
+ * mode_08 / _09, action_08 / _09; kGS_MaxRows 10; page2, the players' page: 60 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
  * mpGameSetupMenu has two chat rows more (chatMsg10 / 11, 72 entries).
  * tournaInfoMenu has two rows more in both lists (name_09 / _10, ranking, home, away; 57 entries).
  * customChallengesNewOrLoadMenu has an IMPORT button (importScn, 7 entries; NEW / LOAD moved up).
@@ -23,7 +23,7 @@
     X(messageMenu, "swos2020/messageMenu", MessageMenu, 11) \
     X(AboutMPMenu, "swos2020/AboutMPMenu", AboutMPMenuNS, 10) \
     X(mpGameSetupMenu, "swos2020/mpGameSetupMenu", MpGameSetupMenu, 72) \
-    X(matchMakingMenu, "swos2020/matchMakingMenu", MatchMakingMenu, 59) \
+    X(matchMakingMenu, "swos2020/matchMakingMenu", MatchMakingMenu, 60) \
     X(openLobbyMenu, "swos2020/openLobbyMenu", OpenLobbyMenu, 9) \
     X(mpWaitingMenu, "swos2020/mpWaitingMenu", MpWaitingMenu, 7) \
     X(hostGameMessageMenu, "swos2020/hostGameMessageMenu", HostGameMessageMenu, 11) \
@@ -901,8 +901,9 @@ enum {
     MatchMakingMenu_connector = 56,
     MatchMakingMenu_menuExit = 57,
     MatchMakingMenu_matchLogs = 58,
+    MatchMakingMenu_page2 = 59,         /* (the players' page: the fork's) */
 };
-#define MatchMakingMenu_numEntries 59
+#define MatchMakingMenu_numEntries 60
 #define MatchMakingMenu_kGS_ADJUSTY (-1)
 #define MatchMakingMenu_kGS_ADJUSTX (-32)
 #define MatchMakingMenu_kGS_MaxRows (10)

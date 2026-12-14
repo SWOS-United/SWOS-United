@@ -91,7 +91,7 @@ typedef enum { MMM_X, MMM_0_DEFAULT, MMM_1_WAIT, MMM_2_REQUESTED, MMM_3_ACCEPT }
 static int32_t s_gamesPage, s_usersPage, s_joinersPage;
 static char    s_mm2Host[MM_ROWS][MM_NAME_MAX + 8], s_mm2Mode[MM_ROWS][24], s_mm2Action[MM_ROWS][12];
 static char    s_mm2User[MM_USERS][MM_NAME_MAX + 4];
-static char    s_mm2Head[40], s_mm2Page[24], s_mm2Name[MM_NAME_MAX + 8], s_mm2Players[24];
+static char    s_mm2Head[40], s_mm2Page[24], s_mm2Page2[24], s_mm2Name[MM_NAME_MAX + 8], s_mm2Players[24];
 
 static int32_t is_me(const char *name)
 {
@@ -562,10 +562,15 @@ static void mm2_draw(void)
 
     /* the page, when there is more than one */
     if (numRows > MM_ROWS)
-        snprintf(s_mm2Page, sizeof s_mm2Page, "(%d OF %d)", (int)*page + 1, (int)mm2_pages(numRows, MM_ROWS));
+        snprintf(s_mm2Page, sizeof s_mm2Page, "(%d / %d)", (int)*page + 1, (int)mm2_pages(numRows, MM_ROWS));
     else
         s_mm2Page[0] = 0;
     set_text(MatchMakingMenu_page, s_mm2Page);
+    if (numUsers > MM_USERS)            /* (the players', under their list) */
+        snprintf(s_mm2Page2, sizeof s_mm2Page2, "(%d / %d)", (int)s_usersPage + 1, (int)mm2_pages(numUsers, MM_USERS));
+    else
+        s_mm2Page2[0] = 0;
+    set_text(MatchMakingMenu_page2, s_mm2Page2);
 
     entry_at(MatchMakingMenu_scrollUp)->afterDrawCb = entry_at(MatchMakingMenu_scrollDown)->afterDrawCb =
         entry_at(MatchMakingMenu_scrollUp2)->afterDrawCb = entry_at(MatchMakingMenu_scrollDown2)->afterDrawCb =
