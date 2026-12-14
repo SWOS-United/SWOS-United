@@ -4002,6 +4002,12 @@ int32_t OnlineMenus_ShowStartMenu(void)
         extern void SettingsMenus_ShowPageFor(const char *which);
         SettingsMenus_ShowPageFor(getenv("SWOS_SETTINGS_FAKE"));
     }
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+    else if (!strcmp(name, "openswos/worldMenu")) {      /* (its list is filled by world_menu.c) */
+        extern void WorldMenu_ShowFor(const char *scene);
+        WorldMenu_ShowFor(getenv("SWOS_WORLD_FAKE"));
+    }
+#endif
     else
         OnlineMenus_Show(name);
     if (online)
