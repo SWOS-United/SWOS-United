@@ -1001,6 +1001,12 @@ void     ModApi_RedrawPitchCell(int32_t cell);
 void     ModApi_ScreenSize(int32_t *w, int32_t *h);
 /* The 8bpp frame being drawn and its row stride; only at a hook that says it may be drawn into. */
 uint8_t *ModApi_Frame(int32_t *stride);
+/* From spriteDraw / replaySpriteDraw, for a mod that draws its own in the sprite's place (and
+ * returns 1): what to draw it into, as ModApi_Frame, x, y, w, h being all it will draw there, on the
+ * frame. With smooth motion a figure has a picture of its own, moved between the game's frames;
+ * this is that one when the mod's drawing fits it, else the frame. Nothing outside the rectangle
+ * may be drawn with it. */
+uint8_t *ModApi_FigureFrame(int32_t *stride, int32_t x, int32_t y, int32_t w, int32_t h);
 
 /* ---- text on the menu frame (from menuDrawn) ----
  * The game's menu fonts: small (the build line's) or big (the entries'). x, y on the menu as its
