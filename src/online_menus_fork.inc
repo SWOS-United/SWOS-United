@@ -308,13 +308,38 @@ static void link(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32
     e->directionLeft = e->directionRight = e->directionUp = e->directionDown = -1;
 }
 
+/* A list's two arrows: there when it has more than one page. 1 when they are. */
+static int32_t mm2_arrows(int32_t up, int32_t down, int32_t pages)
+{
+    extern uint8_t _currentMenu[];
+    extern void SetCurrentEntry(uint16_t ordinal);
+    const MenuEntry *sel = ((const Menu *)_currentMenu)->selectedEntry;
+    const int32_t shown = pages > 1;
+    set_visible(up, shown);
+    set_visible(down, shown);
+    if (!shown && (sel == entry_at(up) || sel == entry_at(down)))
+        SetCurrentEntry(MatchMakingMenu_menuExit);      /* (the list got shorter under the cursor) */
+    return shown;
+}
+
+/* The ACTION cell nearest to row `r` the cursor can stop on (a LOCKED one is no stop): -1 none. */
+static int32_t mm2_near_action(int32_t r)
+{
+    for (int32_t d = 0; d < MM_ROWS; d++)
+        for (int32_t k = r - d; k <= r + d; k += d ? 2 * d : 1)
+            if (k >= 1 && k <= MM_ROWS && !entry_at(MatchMakingMenu_action_00 + k)->isDisabled)
+                return MatchMakingMenu_action_00 + k;
+    return -1;
+}
+
 /* SWOS 2020's menu navigation (matchMakingMenu_OnDraw_New): ACTION is the column the cursor
- * walks, the arrows beside it, the player list right of them. -2: the template's link kept. */
-static void mm2_links(void)
+ * walks, the arrows beside it, the player list right of them. -2: the template's link kept.
+ * Without the arrows between them (`arrows` 0: one page) the lists' rows lead to each other. */
+static void mm2_links(int32_t arrows)
 {
     int32_t r;
-    for (r = 1; r <= MM_ROWS; r++)
-        link(MatchMakingMenu_action_00 + r, -2, r <= 3 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
+    for (r = 1; r <= MM_ROWS; r++)      /* (users_00 is beside the heading: row r is users_r) */
+        link(MatchMakingMenu_action_00 + r, -2, !arrows ? MatchMakingMenu_users_00 + r : r <= 3 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
              r > 1 ? MatchMakingMenu_action_00 + r - 1 : -2,
              r < MM_ROWS ? MatchMakingMenu_action_00 + r + 1 : MatchMakingMenu_openGame);
     link(MatchMakingMenu_scrollUp, MatchMakingMenu_action_00 + 1, MatchMakingMenu_users_00, -2, MatchMakingMenu_scrollDown);
@@ -323,7 +348,7 @@ static void mm2_links(void)
     link(MatchMakingMenu_scrollUp2, MatchMakingMenu_users_00, -2, -2, MatchMakingMenu_scrollDown2);
     link(MatchMakingMenu_scrollDown2, MatchMakingMenu_users_00 + MM_USERS - 1, -2, MatchMakingMenu_scrollUp2, -2);
     for (r = 0; r < MM_USERS; r++)
-        link(MatchMakingMenu_users_00 + r, r < 5 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
+        link(MatchMakingMenu_users_00 + r, !arrows ? mm2_near_action(r) : r < 5 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
              r < 5 ? MatchMakingMenu_scrollUp2 : MatchMakingMenu_scrollDown2,
              r > 0 ? MatchMakingMenu_users_00 + r - 1 : -1, r < MM_USERS - 1 ? MatchMakingMenu_users_00 + r + 1 : -1);
     /* the buttons' top row goes up into the table, the rows under it up to the button above
@@ -513,7 +538,8 @@ static void mm2_draw(void)
             mm2_arrow_AfterDraw;
     if (mode == MMM_2_REQUESTED && gi)
         snprintf(s_mm2AskedOwner, sizeof s_mm2AskedOwner, "%s", gi->owner);
-    mm2_links();
+    mm2_arrows(MatchMakingMenu_scrollUp2, MatchMakingMenu_scrollDown2, mm2_pages(numUsers, MM_USERS));
+    mm2_links(mm2_arrows(MatchMakingMenu_scrollUp, MatchMakingMenu_scrollDown, mm2_pages(numRows, MM_ROWS)));
     mm2_buttons(mode == MMM_3_ACCEPT && !accept ? MMM_1_WAIT : mode);
 }
 
