@@ -814,7 +814,7 @@
         var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes());
         var a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([zip(files)], { type: 'application/zip' }));
-        a.download = 'OpenSWOS-saves-' + stamp + '.zip';
+        a.download = ((typeof Module !== 'undefined' && Module.swosFilePrefix) || 'SWOSU') + '-saves-' + stamp + '.zip';
         document.body.appendChild(a);
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

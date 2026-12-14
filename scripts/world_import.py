@@ -2770,6 +2770,14 @@ def write_pool():
     teams/ (the PC's: the setup copies teams/ and competitions/; the game lists only
     teams/*.json). Both are in the fingerprint."""
     import swos_team_file as T
+    # Only clubs in a league's division (Playa, 2026-12-13): a club outside it -- a country's
+    # OTHER CLUBS, a guest file's -- may be a pooled slot (team_pool.c: Brazil's state clubs, the
+    # clubs below a lowest division), which takes another club's identity at a season end, so a
+    # pool record of it opened a stranger's bid (Artur of ATLETICA 2 -> Gabriel Ribeiro of
+    # ANAPOLIS). The game checks the slot as well (transfer_market.c pool_record_usable).
+    divisions = {r["comp"].get("team_number"): r.get("divisions_count", 0) for r in
+                 json.load(open(os.path.join(WORLD, "competitions", "leagues.json"), encoding="utf-8"))["leagues"]}
+    file_country = {SECOND_FILES["ITA"][0]: 20}         # (a second file's clubs: Italy's, file 20)
     clubs = []
     for path in sorted(glob.glob(os.path.join(WORLD, "data", "TEAM.[0-9][0-9][0-9]"))):
         number = int(path[-3:])
@@ -2778,6 +2786,8 @@ def write_pool():
         for t in T.parse_blob(T.rnc_unpack(open(path, "rb").read())):
             players = t["players"][:16]
             if len(players) < 16:
+                continue
+            if (t["team"]["league"] & 255) >= divisions.get(file_country.get(number, number), 0):
                 continue
             clubs.append((-sum(p["price"] for p in players), number, t["team"]["team_ordinal"],
                           t["team"]["team_name"], players))

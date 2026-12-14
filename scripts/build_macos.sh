@@ -332,6 +332,16 @@ else
     echo "== WARNING: no signing keychain on this Mac (scripts/macos_signing_setup.sh): ad-hoc signed, NOT notarized"
 fi
 sign() { "${SIGN[@]}" "$@" >/dev/null 2>"$WORK/sign.err" || { echo "!! codesign $*:"; cat "$WORK/sign.err"; exit 1; }; }
+# The in-game update (src/united_update.c, "the Mac"; docs/UPDATES.md): a signed, notarized app carries
+# a marker -- its version and this serial -- written now, before it is signed; after stapling, the
+# finished app is listed with the same serial into dist/update-macos (brought into dist/update below).
+# An ad-hoc app has none: it cannot check a new one's signature against its own.
+UPDATE_SERIAL=""
+if [ "$NOTARY" = 1 ]; then
+    UPDATE_SERIAL="$(date -u +%Y%m%d%H%M)"
+    python3 -I scripts/make_update.py "$APP" --platform macos --marker --serial "$UPDATE_SERIAL" ||
+        { echo "!! the update marker could not be written"; exit 1; }
+fi
 # Deepest first: loose libraries, then frameworks, then the setup's app, then the game's.
 while IFS= read -r -d '' f; do sign "$f"; done < <(find "$APP" -name '*.dylib' -type f -print0)
 while IFS= read -r -d '' f; do sign "$f"; done < <(find "$APP" -name '*.framework' -type d -prune -print0)
@@ -379,6 +389,11 @@ if [ "$NOTARY" = 1 ]; then
     spctl -a -t exec -v "$APP" 2>&1 | sed 's/^/   /'
     spctl -a -t exec -v "$DLCM_APP" 2>&1 | sed 's/^/   /'
     echo "== NOTARIZED=yes"
+    # The finished app (stapled: its ticket is in Contents/CodeResources) as the update's list.
+    rm -rf dist/update-macos
+    python3 -I scripts/make_update.py "$APP" --platform macos --serial "$UPDATE_SERIAL" --out dist/update-macos --no-pack ||
+        { echo "!! the update's list could not be made"; exit 1; }
+    echo "== UPDATE_SERIAL=$UPDATE_SERIAL"
 else
     echo "== NOTARIZED=no"
 fi
@@ -453,6 +468,33 @@ scp -q "$MAC_HOST:$MAC_PATH/dist/$LPFILE-Setup-macOS.zip" "dist/$LPFILE-Setup-ma
 fi
 sed -n 's/.*BUILT_COMMIT=//p' "$LOG" | head -1 > "dist/$LPFILE-Setup-macOS.commit"
 
+# The Mac's update into dist/update beside the other platforms' lists: its new files (named by their
+# content: one already there is the same file), macos.json, the notes of windows.json when there is one
+# (the release's), and update.zip made again -- every .gz packed here, every list's "gz" from them.
+UPDATE_SERIAL="$(sed -n 's/.*UPDATE_SERIAL=//p' "$LOG" | head -1)"
+if [ -n "$UPDATE_SERIAL" ]; then
+    banner "update: macos.json, serial $UPDATE_SERIAL -> dist/update"
+    mkdir -p dist/update/files
+    if [ "$LOCAL" = 1 ]; then
+        rsync -a --ignore-existing dist/update-macos/files/ dist/update/files/ && cp dist/update-macos/macos.json dist/update/
+    else
+        rsync -a --ignore-existing "$MAC_HOST:$MAC_PATH/dist/update-macos/files/" dist/update/files/ &&
+            scp -q "$MAC_HOST:$MAC_PATH/dist/update-macos/macos.json" dist/update/macos.json
+    fi || { echo "-- FAIL: bringing the Mac's update into dist/update"; exit 1; }
+    if [ -f dist/update/windows.json ]; then
+        python3 -I - dist/update/windows.json dist/update/macos.json <<'PY' || { echo "-- FAIL: macos.json's notes"; exit 1; }
+import json, sys
+notes = json.load(open(sys.argv[1], encoding="utf-8")).get("notes", "")
+m = json.load(open(sys.argv[2], encoding="utf-8"))
+m["notes"] = notes
+open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(json.dumps(m, indent=1) + "\n")
+PY
+    fi
+    python3 -I scripts/make_update.py dist/update --zip-only || { echo "-- FAIL: dist/update/update.zip"; exit 1; }
+else
+    echo "-- update: none for the Mac (not notarized: an ad-hoc app does not update itself)"
+fi
+
 banner "SUMMARY"
 printf '  built from commit  : %s\n' "$(sed -n 's/.*BUILT_COMMIT=//p' "$LOG" | head -1)"
 printf '  injuries + cards   : %s\n' \
@@ -467,5 +509,6 @@ printf '  symlinks preserved : %s (0 would mean SDL2.framework is broken)\n' \
     "$(sed -n 's/.*SYMLINKS_IN_ZIP=//p' "$LOG" | head -1)"
 printf '  signed as          : %s\n' "$(sed -n 's/.*SIGNED_AS=//p' "$LOG" | head -1)"
 printf '  notarized          : %s\n' "$(sed -n 's/.*NOTARIZED=//p' "$LOG" | head -1)"
+printf '  in-game update     : %s\n' "$( [ -n "$UPDATE_SERIAL" ] && echo "serial $UPDATE_SERIAL, dist/update/macos.json" || echo none)"
 echo ""
 ls -l "dist/$DMG_NAME" "dist/$MAC_ZIP" "dist/$MAC_ZIP_BIN" "dist/$LPFILE-Setup-macOS.zip"
