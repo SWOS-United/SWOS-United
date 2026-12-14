@@ -898,7 +898,7 @@ struct App {
     if (!busy && !w().get_amiga_done() && !w().get_amiga_error()) {
       std::string text;
       if (amigaProgram.empty())
-        text = N_("Choose the Amiga program first: SWOS-Amiga.zip, from the same place as this setup.");
+        text = N_("Choose the Amiga program first: SWOSU-Amiga.zip, from the same place as this setup.");
       else if (!sources && !installedAlready)
         text = !SdSources_HaveAmiga(&src) && !SdSources_HaveDos(&src)
                    ? N_("It needs the Amiga version and the PC game first.")
@@ -1243,13 +1243,16 @@ struct App {
 
   static bool ProgramZip(const std::string& path) {
     const std::string name = Lower(path.substr(path.find_last_of("/\\") + 1));
-    return name.rfind("swos-amiga", 0) == 0 && EndsWith(name, ".zip");
+    // (SWOSU-Amiga.zip: every release file begins with SWOSU since 0.9C -- a setup that only knew
+    //  SWOS-Amiga.zip took an older one from Downloads, OpenSWOS's, whose drawer has no
+    //  SWOSUnited.slave, and the WHDLoad package stopped at it: a tester, 2026-12-14)
+    return (name.rfind("swos-amiga", 0) == 0 || name.rfind("swosu-amiga", 0) == 0) && EndsWith(name, ".zip");
   }
 
   // SWOS-Amiga.zip where a player or a developer has it: the newest in Downloads.
   std::string FindProgramZip() const {
     for (std::string d = exeDir; !d.empty();) {
-      for (const char* rel : {"SWOS-Amiga.zip", "dist/SWOS-Amiga.zip"})
+      for (const char* rel : {"SWOSU-Amiga.zip", "dist/SWOSU-Amiga.zip", "SWOS-Amiga.zip", "dist/SWOS-Amiga.zip"})
         if (sd::IsFile(Join(d, rel))) return Join(d, rel);
       const std::string up = sd::ParentDir(d);
       if (up == d) break;
@@ -1291,11 +1294,11 @@ struct App {
   }
 
   void ChooseProgram() {
-    const std::string picked = PickFile("SWOS-Amiga.zip, or SWOS.info in its drawer", "zip,info");
+    const std::string picked = PickFile("SWOSU-Amiga.zip, or SWOS.info in its drawer", "zip,info");
     if (picked.empty()) return;
     if (!TakeProgram(picked)) {
       w().set_amiga_error(true);
-      w().set_amiga_status(Str(Shown(picked) + " is not the Amiga program: choose SWOS-Amiga.zip."));
+      w().set_amiga_status(Str(Shown(picked) + " is not the Amiga program: choose SWOSU-Amiga.zip."));
       return;
     }
     ownProgram = true;

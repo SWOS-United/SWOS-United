@@ -1383,7 +1383,7 @@ int32_t SwosData_MakeWhdload(const char *assetsDir, const char *drawerDir, const
         return -1;
     }
     if (Sg_FindNoCase(drawerDir, "SWOSUnited.slave", probe, sizeof probe) != 0) {
-        snprintf(err, 256, "%.180s has no SWOSUnited.slave: it is from an older SWOS-Amiga.zip",
+        snprintf(err, 256, "%.150s has no SWOSUnited.slave: it is an older Amiga program (SWOS-Amiga.zip) -- choose SWOSU-Amiga.zip",
                  drawerDir);
         return -1;
     }
@@ -1492,7 +1492,7 @@ int32_t SwosData_FillAmigaDrawer(const char *assetsDir, const char *drawerDir, i
     if (aga_from_2020(assetsDir, err))
         return -1;
     if (Sg_FindNoCase(drawerDir, "SWOS2", probe, sizeof probe) != 0) {
-        snprintf(err, 256, "%s is not a SWOS drawer (no SWOS2 in it): unpack SWOS-Amiga.zip first",
+        snprintf(err, 256, "%s is not a SWOS drawer (no SWOS2 in it): unpack SWOSU-Amiga.zip first",
                  drawerDir);
         return -1;
     }
