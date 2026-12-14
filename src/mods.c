@@ -304,6 +304,15 @@ static char s_dirs[MODS_MAX][1100];
 const char *Mods_Dir(int32_t i) { return i >= 0 && i < s_count ? s_dirs[i] : ""; }
 const char *Mods_Root(void) { return s_root; }
 
+const char *Mods_PlayerOriginals(void)
+{
+    static char dir[1100];
+    if (!swos_user_dir()[0])
+        return "";
+    snprintf(dir, sizeof dir, "%s/%s", swos_user_dir(), MODS_ORIGINALS_DIR);
+    return dir;
+}
+
 /* The player's mods folder: SWOS_MODS, else the user folder's mods/, else mods/ (Mods_Init). */
 static void set_root(void)
 {
@@ -811,6 +820,8 @@ void Mods_Init(const char *enabled, const char *disabled)
     else if (s_season[0]) {
         struct stat st;
         snprintf(dir, sizeof dir, "%s/%s", MODS_ORIGINALS_DIR, s_season);   /* (an original: V0.9 ...) */
+        if ((stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) && Mods_PlayerOriginals()[0])
+            snprintf(dir, sizeof dir, "%s/%s", Mods_PlayerOriginals(), s_season);   /* (downloaded) */
         if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode))
             snprintf(dir, sizeof dir, "%s/%s", MODS_SEASONS_DIR, s_season);
         if (strcmp(s_season, MODS_BASE_9697) == 0)

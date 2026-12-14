@@ -30,4 +30,9 @@ int32_t WorldFetch_Update(int32_t w);
 /* (menus.c) a world's data is read: its WORLD.ini through the mods that are on. */
 int32_t World_Installed(int32_t w);
 
+/* SWOS's own team databases (include/mods.h MODS_ORIGINALS_DIR): whether this build can download
+ * them; asked, downloaded and installed into the player's folder -- 1 when they are there now. */
+int32_t WorldFetch_CanOriginals(void);
+int32_t WorldFetch_Originals(void);
+
 #endif /* WORLD_FETCH_H */

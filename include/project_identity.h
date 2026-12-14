@@ -135,6 +135,11 @@
 #define PROJECT_WORLD8485_PACKAGE_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-8485.zip"
 #define PROJECT_WORLD8485_CREDITS_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-8485.txt"
 
+/* SWOS's own team databases as released, one package (scripts/make_originals_package.py): what the
+ * installer brings beside the game, offered as a download in OPTIONS -> WORLD where it is not there
+ * (src/world_fetch.c). "" offers none. */
+#define PROJECT_ORIGINALS_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/vanilla/SWOS-United-Originals.zip"
+
 /* SWOS 2020's online-menu entries for features this project will not have -- the log-in's NEWS,
  * MULTIPLAYER SETTINGS' commentary and chat rows, JOIN AMIGA SUPER LEAGUE, JOIN DISCORD, HELP
  * DESK (src/online_menus.c): 1 hides them, 0 keeps them for a fork that builds them. */

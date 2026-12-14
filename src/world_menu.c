@@ -57,9 +57,10 @@ enum {
     Wm_scrollUp,
     Wm_scrollDown,
 };
-enum { kHeading, kSeason, kWorld, kGroup, kNat };  /* an item: a group's name, a team database, a
+enum { kHeading, kSeason, kWorld, kGroup, kNat, kGet };  /* an item: a group's name, a team database, a
                                                     * world, a row opening a group's own list, a
-                                                    * nationality (index: its place in the career's) */
+                                                    * nationality (index: its place in the career's),
+                                                    * the originals' download */
 
 typedef struct {
     int32_t kind;
@@ -215,6 +216,13 @@ static void build(void)
                 s_current = s_n;
             add(kSeason, order[k], CareerSeasons_Label(order[k]));
         }
+    if (g0 == CAREER_SEASON_ORIGINAL && WorldFetch_CanOriginals()) {
+        int32_t there = 0;              /* (96/97's own is always there, the others came with the game or not) */
+        for (int32_t k = 0; k < n; k++)
+            there += list_of(CareerSeasons_Group(order[k])) == CAREER_SEASON_ORIGINAL;
+        if (there <= 1)
+            add(kGet, 0, "DOWNLOAD THE OTHERS");
+    }
     if (s_group >= 0)
         return;
     if (!s_seasonMode) {
@@ -400,6 +408,17 @@ static void choose(int32_t r)
     if (s_nats) {                       /* (NATIONALITY: the career menu's) */
         s_natPick = it->index;
         SetExitMenuFlag();
+        return;
+    }
+    if (it->kind == kGet) {
+        char slug[MODS_ID_MAX];         /* (the list is read again: SEASON START's choice by its name) */
+        snprintf(slug, sizeof slug, "%s", CareerSeasons_Slug(s_seasonPick));
+        if (WorldFetch_Originals()) {
+            CareerSeasons_Rescan();
+            s_seasonPick = CareerSeasons_IndexOf(slug);
+            enter(-1);
+        }
+        DrawMenu();
         return;
     }
     if (s_seasonMode) {                 /* (SEASON START: the career's, taken at CHOOSE TEAM) */
