@@ -1985,6 +1985,18 @@ static void ti_row_used(int32_t a, int32_t b, int32_t used)
         SetCurrentEntry(TournaInfoMenu_mexit);      /* (the list got shorter under the cursor) */
 }
 
+/* A list's two arrows: there when it has more than one page. 1 when they are. */
+static int32_t ti_arrows(int32_t up, int32_t down, int32_t n)
+{
+    extern void SetCurrentEntry(uint16_t ordinal);
+    const int32_t shown = ti_pages(n) > 1;
+    MenuEntry *sel = ti_selected();
+    entry_at(up)->isInvisible = entry_at(down)->isInvisible = shown ? 0 : 1;
+    if (!shown && (sel == entry_at(up) || sel == entry_at(down)))
+        SetCurrentEntry(TournaInfoMenu_mexit);      /* (the list got shorter under the cursor) */
+    return shown;
+}
+
 static void ti_link(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32_t down)
 {
     MenuEntry *e = entry_at(ordinal);
@@ -2047,6 +2059,7 @@ static void tournaInfoMenu_OnDraw(void)
     MenuEntry *sel = ti_selected();
     const char *me;
     int32_t r, lastName = 0, lastLeg = 0;       /* (the last rows in use) */
+    int32_t arrows;                             /* (the competitions' are shown) */
 
     ti_fake();
     me = s_tiBrowse || s_tiFake ? s_tiPlayer : United_UserName();
@@ -2132,15 +2145,22 @@ static void tournaInfoMenu_OnDraw(void)
         entry_at(TournaInfoMenu_scrollUp2)->afterDrawCb = entry_at(TournaInfoMenu_scrollDown2)->afterDrawCb =
             ti_arrow_AfterDraw;
 
+    arrows = ti_arrows(TournaInfoMenu_scrollUp, TournaInfoMenu_scrollDown, s_tiCount);
+    ti_arrows(TournaInfoMenu_scrollUp2, TournaInfoMenu_scrollDown2, s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0);
+
     /* SWOS 2020's links, the lower arrows' to the last rows in use (up and down go past the empty
-     * ones by themselves) */
+     * ones by themselves); without the arrows between them, the lists' rows lead to each other */
     for (r = 0; r < TI_ROWS; r++) {
         const int32_t last = r == TI_ROWS - 1, upper = r < 3;
         ti_link(TournaInfoMenu_name_01 + r, -1, TournaInfoMenu_ranking_01 + r,
                 r ? TournaInfoMenu_name_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_name_01 + r + 1);
-        ti_link(TournaInfoMenu_ranking_01 + r, TournaInfoMenu_name_01 + r, upper ? TournaInfoMenu_scrollUp : TournaInfoMenu_scrollDown,
+        ti_link(TournaInfoMenu_ranking_01 + r, TournaInfoMenu_name_01 + r,
+                !arrows ? TournaInfoMenu_home_01 + (r < lastLeg ? r : lastLeg) :
+                upper ? TournaInfoMenu_scrollUp : TournaInfoMenu_scrollDown,
                 r ? TournaInfoMenu_ranking_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_ranking_01 + r + 1);
-        ti_link(TournaInfoMenu_home_01 + r, upper ? TournaInfoMenu_scrollUp : TournaInfoMenu_scrollDown, TournaInfoMenu_away_01 + r,
+        ti_link(TournaInfoMenu_home_01 + r,
+                !arrows ? TournaInfoMenu_ranking_01 + (r < lastName ? r : lastName) :
+                upper ? TournaInfoMenu_scrollUp : TournaInfoMenu_scrollDown, TournaInfoMenu_away_01 + r,
                 r ? TournaInfoMenu_home_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_home_01 + r + 1);
         ti_link(TournaInfoMenu_away_01 + r, TournaInfoMenu_home_01 + r, upper ? TournaInfoMenu_scrollUp2 : TournaInfoMenu_scrollDown2,
                 r ? TournaInfoMenu_away_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_away_01 + r + 1);
