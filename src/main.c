@@ -807,6 +807,8 @@ void Startup_Mark(const char *what)
         for (size_t i = 0; i < sizeof kSteps / sizeof kSteps[0]; i++)
             if (strcmp(what, kSteps[i].step) == 0)
                 EM_ASM({ if (Module.swosStartup) Module.swosStartup($0); }, kSteps[i].pct);
+        /* (the page's EXPORT SAVES file is named for the project: <PROJECT_USER_DIR>-saves-<date>.zip) */
+        EM_ASM({ Module.swosFilePrefix = UTF8ToString($0); }, PROJECT_USER_DIR);
     }
 #endif
 }
