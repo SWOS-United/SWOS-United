@@ -498,7 +498,7 @@ static void mm2_draw(void)
             rowState = mine ? "own" : "filled";
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
             snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", mine ? own_mode() : game_mode(&games[idx]));
-            actionState = "game";               /* (a game, not one to join: this player's own, or busy) */
+            actionState = mine ? "own" : "game";        /* (not one to join: this player's own, or busy) */
             if (mode == MMM_0_DEFAULT && !mine && !mm_may_join(&games[idx], allowedName, sizeof allowedName)) {
                 /* (a league or cup match for another player: no button that only says no once pressed) */
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "LOCKED");
