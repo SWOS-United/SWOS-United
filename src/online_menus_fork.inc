@@ -602,6 +602,54 @@ static void matchMaking_scrollDown2_onSelect(void)
     MmClient_Users(&n);
     mm2_turn(&s_usersPage, n, MM_USERS, +1);
 }
+
+/* Up or down (a stick, the cursor keys, the wheel) at the edge of the games, the joiners or the
+ * players: the next page, the cursor on its first row, or the page before, on its last. A LOCKED
+ * game is no stop, so the edge is the last row that is one. No further than the list goes: there
+ * the cursor moves on as ever (the arrows go round). 1 when a page was turned
+ * (MenuSystem_ScrollAtEdge). */
+int32_t OnlineMenus_LobbyScroll(int32_t down)
+{
+    extern uint8_t _currentMenu[];
+    extern void SetCurrentEntry(uint16_t ordinal);
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MmMenuMode mode = mm2_mode();
+    int32_t allowed[MM_MAX_IN_GAME], n = 0, row, r;
+    if (menu->onDraw != (MenuVoidFn)matchMakingMenu_OnDraw || mode == MMM_X)
+        return 0;
+    for (int32_t list = 0; list < 2; list++) {
+        const int32_t first = list ? MatchMakingMenu_users_00 : MatchMakingMenu_action_00 + 1;
+        const int32_t rows = list ? MM_USERS : MM_ROWS, step = down ? 1 : -1;
+        int32_t *page = list ? &s_usersPage : &s_gamesPage;
+        for (row = 0; row < rows && menu->selectedEntry != entry_at(first + row); row++)
+            ;
+        if (row == rows)
+            continue;
+        for (r = row + step; r >= 0 && r < rows; r += step)
+            if (!entry_at(first + r)->isDisabled)
+                return 0;                       /* (a row to go to on this page) */
+        if (list)
+            MmClient_Users(&n);
+        else if (mode == MMM_3_ACCEPT && (n = mm2_allowed(MmClient_GameInfo(), allowed)) > 0)
+            page = &s_joinersPage;
+        else
+            MmClient_OpenGames(&n);
+        if (down ? *page + 1 >= mm2_pages(n, rows) : *page <= 0)
+            return 0;
+        *page += step;
+        mm2_draw();                             /* (which of its rows are stops) */
+        for (r = down ? 0 : rows - 1; r >= 0 && r < rows && entry_at(first + r)->isDisabled; r += step)
+            ;
+        if (r >= 0 && r < rows)
+            SetCurrentEntry((uint16_t)(first + r));
+        else                                    /* (all LOCKED: the arrow, for the page after it) */
+            SetCurrentEntry(down ? MatchMakingMenu_scrollDown : MatchMakingMenu_scrollUp);
+        return 1;
+    }
+    return 0;
+}
+#else
+int32_t OnlineMenus_LobbyScroll(int32_t down) { (void)down; return 0; }
 #endif /* PROJECT_SWOS2020_MATCHMAKING */
 
 #if PROJECT_SWOS2020_MATCHMAKING

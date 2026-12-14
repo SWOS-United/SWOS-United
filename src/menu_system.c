@@ -2368,9 +2368,11 @@ int MenuSystem_ScrollAtEdge(int down)
     const Menu *menu = (const Menu *)_currentMenu;
     const MenuEntry *cur = menu->selectedEntry;
 #ifdef SWOS_SDL_BUILD
-    {   /* (the league and cup matches turn pages, under arrows of their own: united_matches.c) */
+    {   /* (the league and cup matches and MATCH MAKING turn pages, under arrows of their own:
+         * united_matches.c, online_menus_fork.inc) */
         extern int32_t United_MatchListScroll(int32_t down);
-        if (United_MatchListScroll(down)) {
+        extern int32_t OnlineMenus_LobbyScroll(int32_t down);
+        if (United_MatchListScroll(down) || OnlineMenus_LobbyScroll(down)) {
             DrawMenu();
             return 1;
         }
