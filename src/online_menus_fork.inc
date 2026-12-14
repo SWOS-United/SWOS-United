@@ -322,7 +322,7 @@ static int32_t mm2_arrows(int32_t up, int32_t down, int32_t pages)
     return shown;
 }
 
-/* The ACTION cell nearest to row `r` the cursor can stop on (a LOCKED one is no stop): -1 none. */
+/* The ACTION cell nearest to row `r` the cursor can stop on (a LOCKED or blank one is no stop): -1 none. */
 static int32_t mm2_near_action(int32_t r)
 {
     for (int32_t d = 0; d < MM_ROWS; d++)
@@ -332,30 +332,58 @@ static int32_t mm2_near_action(int32_t r)
     return -1;
 }
 
+/* The player at row `r` of the list, or the last one above it (the rows fill from the top): -1 none. */
+static int32_t mm2_near_user(int32_t r)
+{
+    while (r >= 0 && entry_at(MatchMakingMenu_users_00 + r)->isDisabled)
+        r--;
+    return r >= 0 ? MatchMakingMenu_users_00 + r : -1;
+}
+
+/* The cursor on a row that has gone blank: to the nearest of its list that has not, else EXIT. */
+static void mm2_leave_blank(void)
+{
+    extern uint8_t _currentMenu[];
+    extern void SetCurrentEntry(uint16_t ordinal);
+    const MenuEntry *sel = ((const Menu *)_currentMenu)->selectedEntry;
+    int32_t to = -2, r;
+    for (r = 1; r <= MM_ROWS; r++)
+        if (sel == entry_at(MatchMakingMenu_action_00 + r) && sel->isDisabled)
+            to = mm2_near_action(r);
+    for (r = 0; r < MM_USERS; r++)
+        if (sel == entry_at(MatchMakingMenu_users_00 + r) && sel->isDisabled)
+            to = mm2_near_user(r);
+    if (to != -2)
+        SetCurrentEntry((uint16_t)(to >= 0 ? to : MatchMakingMenu_menuExit));
+}
+
 /* SWOS 2020's menu navigation (matchMakingMenu_OnDraw_New): ACTION is the column the cursor
  * walks, the arrows beside it, the player list right of them. -2: the template's link kept.
- * Without the arrows between them (`arrows` 0: one page) the lists' rows lead to each other. */
+ * Without the arrows between them (`arrows` 0: one page) the lists' rows lead to each other.
+ * Blank rows are passed over; with nothing to choose in ACTION the buttons lead to the players. */
 static void mm2_links(int32_t arrows)
 {
+    const int32_t none = mm2_near_action(1) < 0;        /* (no row of ACTION to stop on) */
+    const int32_t table = none ? MatchMakingMenu_users_00 + MM_USERS - 1 : MatchMakingMenu_action_00 + MM_ROWS;
     int32_t r;
     for (r = 1; r <= MM_ROWS; r++)      /* (users_00 is beside the heading: row r is users_r) */
-        link(MatchMakingMenu_action_00 + r, -2, !arrows ? MatchMakingMenu_users_00 + r : r <= 3 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
+        link(MatchMakingMenu_action_00 + r, -2, !arrows ? mm2_near_user(r) : r <= 3 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
              r > 1 ? MatchMakingMenu_action_00 + r - 1 : -2,
              r < MM_ROWS ? MatchMakingMenu_action_00 + r + 1 : MatchMakingMenu_openGame);
     link(MatchMakingMenu_scrollUp, MatchMakingMenu_action_00 + 1, MatchMakingMenu_users_00, -2, MatchMakingMenu_scrollDown);
-    link(MatchMakingMenu_scrollDown, MatchMakingMenu_action_00 + MM_ROWS, MatchMakingMenu_users_00 + MM_USERS - 1,
+    link(MatchMakingMenu_scrollDown, MatchMakingMenu_action_00 + MM_ROWS, mm2_near_user(MM_USERS - 1),
          MatchMakingMenu_scrollUp, -2);
     link(MatchMakingMenu_scrollUp2, MatchMakingMenu_users_00, -2, -2, MatchMakingMenu_scrollDown2);
-    link(MatchMakingMenu_scrollDown2, MatchMakingMenu_users_00 + MM_USERS - 1, -2, MatchMakingMenu_scrollUp2, -2);
+    link(MatchMakingMenu_scrollDown2, mm2_near_user(MM_USERS - 1), -2, MatchMakingMenu_scrollUp2, -2);
     for (r = 0; r < MM_USERS; r++)
         link(MatchMakingMenu_users_00 + r, !arrows ? mm2_near_action(r) : r < 5 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
              r < 5 ? MatchMakingMenu_scrollUp2 : MatchMakingMenu_scrollDown2,
-             r > 0 ? MatchMakingMenu_users_00 + r - 1 : -1, r < MM_USERS - 1 ? MatchMakingMenu_users_00 + r + 1 : -1);
+             r > 0 ? MatchMakingMenu_users_00 + r - 1 : -1, r < MM_USERS - 1 ? MatchMakingMenu_users_00 + r + 1 : none ? MatchMakingMenu_openGame : -1);
     /* the buttons' top row goes up into the table, the rows under it up to the button above
      * (SWOS 2020 sent CANCEL up into the table too: from EXIT, up skipped HOST MATCH) */
-    link(MatchMakingMenu_menuSettings, -2, -2, MatchMakingMenu_action_00 + MM_ROWS, -2);
-    link(MatchMakingMenu_openGame, -2, -2, MatchMakingMenu_action_00 + MM_ROWS, -2);
-    link(MatchMakingMenu_rankings, -2, -2, MatchMakingMenu_action_00 + MM_ROWS, -2);
+    link(MatchMakingMenu_menuSettings, -2, -2, table, -2);
+    link(MatchMakingMenu_openGame, -2, -2, table, -2);
+    link(MatchMakingMenu_rankings, -2, -2, table, -2);
     link(MatchMakingMenu_cancelGame, -2, -2, MatchMakingMenu_openGame, -2);
     for (r = 0; r <= MM_ROWS; r++) {            /* (the name and mode cells are not stops) */
         entry_at(MatchMakingMenu_host_00 + r)->isDisabled = 1;
@@ -508,7 +536,8 @@ static void mm2_draw(void)
             if (flat >= 0)
                 MenuExtras_SetFlat(MatchMakingMenu_action_00 + 1 + r, flat);
         }
-        set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], strcmp(actionState, "locked") != 0, actionColor);
+        set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r],
+                  s_mm2Action[r][0] && strcmp(actionState, "locked") != 0, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_action_00 + 1 + r, 1);
@@ -528,6 +557,7 @@ static void mm2_draw(void)
         text_style(MatchMakingMenu_users_00 + r, idx < numUsers && Opponents_Open(users[idx].name) ? kMmYellowText : kMmWhiteText,
                    kTextLeft);
         set_visible(MatchMakingMenu_users_00 + r, 1);
+        entry_at(MatchMakingMenu_users_00 + r)->isDisabled = idx < numUsers ? 0 : 1;
     }
 
     /* the page, when there is more than one */
@@ -545,6 +575,7 @@ static void mm2_draw(void)
     mm2_arrows(MatchMakingMenu_scrollUp2, MatchMakingMenu_scrollDown2, mm2_pages(numUsers, MM_USERS));
     mm2_links(mm2_arrows(MatchMakingMenu_scrollUp, MatchMakingMenu_scrollDown, mm2_pages(numRows, MM_ROWS)));
     mm2_buttons(mode == MMM_3_ACCEPT && !accept ? MMM_1_WAIT : mode);
+    mm2_leave_blank();
 }
 
 /* ACTION: JOIN a game, or (a host with players asking) ACCEPT one of them. */
