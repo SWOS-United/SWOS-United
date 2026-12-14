@@ -37,8 +37,17 @@ body {
 }
 body.bg-blue { background-image: url("img/bg-blue.png"); background-color: #000018; }
 
-#app { min-height: 100vh; display: flex; flex-direction: column; align-items: center;
-       padding: calc(var(--u) * 10) calc(var(--u) * 4) calc(var(--u) * 16); }
+body { min-height: 100vh; display: flex; flex-direction: column; }
+#app { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center;
+       padding: calc(var(--u) * 10) calc(var(--u) * 4) calc(var(--u) * 10); }
+/* Who made it, at the foot of every page: small and grey, not the game's font (capitals only, and
+ * its colours are its own). */
+#credits { flex: none; padding: 0 16px 14px; text-align: center; color: #a3a3b5;
+           font: 12px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: auto; }
+#credits p { margin: 0; }
+#credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: #6b6b7b; }
+#credits a:hover, #credits a:focus-visible { color: #fff; text-decoration-color: currentColor; }
+@media (max-width: 800px) { #credits { padding-bottom: 44px; } }  /* (clear of the background button) */
 #corner { position: fixed; right: calc(var(--u) * 4); bottom: calc(var(--u) * 4); }
 
 /* (the shadow is the glyphs' own: a second layer in the font. Where the game draws text without
