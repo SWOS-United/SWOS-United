@@ -397,7 +397,7 @@ static void mm2_buttons(MmMenuMode mode)
 {
     static const char *const kDesc[5] = {
         "SERVER NOT CONNECTED", "HOST OR JOIN A MATCH", "WAITING FOR OTHERS TO JOIN",
-        "WAITING FOR HOST TO RESPOND", "ACCEPT A JOINER OR LEAVE",
+        "WAITING FOR HOST TO RESPOND", "ACCEPT A PLAYER OR CANCEL",
     };
     const int32_t busy = mode == MMM_1_WAIT || mode == MMM_2_REQUESTED || mode == MMM_3_ACCEPT;
     set_entry(MatchMakingMenu_desc, mode == MMM_X && MmClient_State() == MM_CONNECTING ? "CONNECTING TO SERVER"
@@ -470,7 +470,7 @@ static void mm2_draw(void)
 
     /* the header row */
     if (accept)
-        snprintf(s_mm2Head, sizeof s_mm2Head, "JOINING PLAYER(S) (%d)", (int)numAllowed);
+        snprintf(s_mm2Head, sizeof s_mm2Head, "JOIN REQUESTS (%d)", (int)numAllowed);
     else
         snprintf(s_mm2Head, sizeof s_mm2Head, "OPEN GAMES (%d)", (int)numGames);
     set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, s_mmHeadColor[0]);
