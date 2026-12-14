@@ -40,7 +40,9 @@
  *
  * No update.json (a developer's tree, a zip unpacked by hand): no update. SWOS_NO_UPDATE=1: none
  * either. SWOS_UPDATE_URL=<a list's address>: that list in place of the server's -- a test's,
- * which may be file:///... with a file:// base.
+ * which may be file:///... with a file:// base (with it, SWOS_UPDATE_AUTO=1 answers UPDATE NOW).
+ *
+ * The Mac's app is updated whole, never in place: see UPDATE_BUNDLE below.
  */
 #include "united_update.h"
 
@@ -71,6 +73,31 @@
 #define UPDATE_PLATFORM "linux"
 #endif
 
+/* The Mac's app is one signed, notarized bundle: a file changed in it breaks its seal, so it is
+ * never changed in place. Its update is a whole new bundle, made beside it (`<folder>/.<App>.update/`),
+ * checked as Gatekeeper would check it, and swapped with the old one in one rename (below, "the
+ * Mac"). Its list (Contents/Resources/update.json) is a marker -- the version, the serial, no files:
+ * it is written before the bundle is signed, and cannot name the signature's own files -- so what
+ * the bundle holds is read from the bundle itself. */
+#if defined(__APPLE__) && !defined(SWOS_IOS_BUILD)
+#define UPDATE_BUNDLE 1
+#include <Security/Security.h>
+#include <copyfile.h>
+#include <limits.h>
+#include <removefile.h>
+#include <spawn.h>
+#include <sys/clonefile.h>
+#include <sys/wait.h>
+#include <sys/xattr.h>
+extern char **environ;
+#else
+#define UPDATE_BUNDLE 0
+#endif
+
+#ifdef _WIN32
+#define lstat stat                      /* (no links there) */
+#endif
+
 #define LIST_NAME    "update.json"
 #define PENDING_NAME "update.pending.json"
 #define STAGE_NAME   "update.tmp"
@@ -86,6 +113,7 @@ typedef struct {
     uint32_t gz;                /* its packed size on the server (files/<sha256>.gz); 0 not said */
     uint8_t  first, exec;
     uint8_t  need;              /* differs here: 1 to download, 2 downloaded (in update.tmp/) */
+    char     link[96];          /* the Mac's: a symbolic link (SDL2.framework's), its target -- no content */
 } UFile;
 
 typedef struct {
@@ -97,7 +125,14 @@ typedef struct {
     int32_t  jsonLen;
 } UList;
 
-static char    s_dir[1024];     /* the game's folder */
+static char    s_dir[1024];     /* the game's folder (the Mac: the app, SWOS.app) */
+static char    s_stageDir[1100];/* where the downloads are kept: update.tmp/ (the Mac: .<App>.update/files/) */
+static const char *s_listName = LIST_NAME;      /* this copy's list, in s_dir */
+#if UPDATE_BUNDLE
+static char    s_stageRoot[1100];               /* <folder>/.<App>.update/ */
+static char    s_appNew[1200];                  /* the new app, made there (after the swap: the old one) */
+static char    s_doneMark[1200];                /* "done": the swap was made, the folder is the next start's to remove */
+#endif
 static UList   s_have;          /* this copy's list */
 static UList   s_next;          /* the newer one (the server's, or the pending one) */
 
@@ -296,6 +331,17 @@ static int32_t list_read(UList *l, char *json, int32_t len, const char **why)
         double size = -1;
         int b = 0;
         mjson_get_string(arr + vo, vl, "$.path", f->path, (int)sizeof f->path);
+        if (mjson_get_string(arr + vo, vl, "$.link", f->link, (int)sizeof f->link) > 0) {
+            /* (a link: only the Mac's bundle has them, pointing inside itself) */
+            if (!UPDATE_BUNDLE || !safe_path(f->path) || f->link[0] == '/' || strstr(f->link, "..")) {
+                *why = "a link's entry is not right";
+                list_free(l);
+                return -1;
+            }
+            l->count++;
+            continue;
+        }
+        f->link[0] = '\0';
         mjson_get_string(arr + vo, vl, "$.sha256", f->sha, (int)sizeof f->sha);
         mjson_get_number(arr + vo, vl, "$.size", &size);
         if (!safe_path(f->path) || !is_sha(f->sha) || size < 0 || size > 4.0e9) {
@@ -421,24 +467,65 @@ static int check_main(void *unused)
 
 /* ---- at start ----------------------------------------------------------------------------- */
 
+#if UPDATE_BUNDLE
+/* The app the program is in (Contents/MacOS/.. /..), and the places its update uses beside it.
+ * 0, or -1 when the program is not in an app. */
+static int32_t bundle_places(void)
+{
+    char up[1100], real[PATH_MAX], *slash;
+    size_t n;
+    snprintf(up, sizeof up, "%s/../..", Main_SelfDir());
+    if (!realpath(up, real) || (n = strlen(real)) < 5 || strcmp(real + n - 4, ".app") != 0 || n >= sizeof s_dir)
+        return -1;
+    snprintf(s_dir, sizeof s_dir, "%s", real);
+    slash = strrchr(real, '/');
+    if (!slash || slash == real)
+        return -1;
+    *slash = '\0';
+    real[n - 4] = '\0';                 /* (real: the folder; slash + 1: the app's name without ".app") */
+    snprintf(s_stageRoot, sizeof s_stageRoot, "%s/.%s.update", real, slash + 1);
+    snprintf(s_stageDir, sizeof s_stageDir, "%s/files", s_stageRoot);
+    snprintf(s_appNew, sizeof s_appNew, "%s/%s.app", s_stageRoot, slash + 1);
+    snprintf(s_doneMark, sizeof s_doneMark, "%s/done", s_stageRoot);
+    s_listName = "Contents/Resources/" LIST_NAME;
+    return 0;
+}
+#endif
+
 void Update_Start(int32_t quiet)
 {
     const char *off = getenv("SWOS_NO_UPDATE");
     snprintf(s_dir, sizeof s_dir, "%s", Main_SelfDir());
     if (quiet || (off && off[0] && off[0] != '0') || !s_dir[0] || !Main_CanRelaunch())
         return;
-    if (list_load(&s_have, LIST_NAME) != 0)
+#if UPDATE_BUNDLE
+    if (bundle_places() != 0)
+        return;                         /* (a program outside an app: a developer's) */
+#else
+    snprintf(s_stageDir, sizeof s_stageDir, "%s/" STAGE_NAME, s_dir);
+#endif
+    if (list_load(&s_have, s_listName) != 0)
         return;                         /* (no list: not a copy that updates itself -- nothing said) */
     s_on = 1;
-    fprintf(stderr, "[update] this copy: %s (%.0f), %d files listed in %s/" LIST_NAME "\n", s_have.version, s_have.serial,
-            (int)s_have.count, s_dir);
+    fprintf(stderr, "[update] this copy: %s (%.0f), %d files listed in %s/%s\n", s_have.version, s_have.serial,
+            (int)s_have.count, s_dir, s_listName);
+#if UPDATE_BUNDLE
+    /* The update before: swapped in (its folder, the old app in it, is no longer needed), or a new app
+     * left half made (made again from the start; the downloads are kept). */
+    if (access(s_doneMark, F_OK) == 0) {
+        removefile(s_stageRoot, NULL, REMOVEFILE_RECURSIVE);
+        fprintf(stderr, "[update] the version before removed (%s)\n", s_stageRoot);
+    } else if (access(s_appNew, F_OK) == 0) {
+        removefile(s_appNew, NULL, REMOVEFILE_RECURSIVE);
+    }
+#endif
     for (int32_t i = 0; i < s_have.count; i++)      /* (a program replaced while it ran: gone by now) */
         if (s_have.files[i].first) {
             char old[1400];
             snprintf(old, sizeof old, "%s/%s.old", s_dir, s_have.files[i].path);
             remove(old);
         }
-    if (list_load(&s_next, PENDING_NAME) == 0) {
+    if (!UPDATE_BUNDLE && list_load(&s_next, PENDING_NAME) == 0) {
         s_pending = 1;
         fprintf(stderr, "[update] an update to %s (%.0f) is waiting to be finished\n", s_next.version, s_next.serial);
         return;
@@ -474,7 +561,7 @@ static struct {                 /* the worker's, read by the menu's thread */
     char         why[80];
 } W;
 
-static void stage_path(char *out, size_t cap, const char *sha) { snprintf(out, cap, "%s/" STAGE_NAME "/%s", s_dir, sha); }
+static void stage_path(char *out, size_t cap, const char *sha) { snprintf(out, cap, "%s/%s", s_stageDir, sha); }
 
 /* What a file is worth of D.total. */
 static uint64_t worth(const UFile *f) { return SDL_AtomicGet(&W.packed) ? f->gz : f->size; }
@@ -710,6 +797,201 @@ static int32_t put_in_place(const UFile *f, const char *from)
     return 0;
 }
 
+#if UPDATE_BUNDLE
+/* ---- the Mac: a new app beside the old one ------------------------------------------------- */
+
+static struct {                 /* the install's worker, read by the menu's thread */
+    SDL_atomic_t done, failed;
+    const char *volatile step;  /* what it is doing, for the dialog's line */
+    char         why[80];
+} I;
+
+/* What the new app holds and the list does not name is removed from it (and a folder left empty), and
+ * the quarantine mark taken off everything: the update is this program's own download, checked
+ * below as Gatekeeper checks an app. */
+static void bundle_prune(const char *dir, size_t rootLen)
+{
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    if (!d)
+        return;
+    while ((e = readdir(d)) != NULL) {
+        char sub[1400];
+        struct stat st;
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        snprintf(sub, sizeof sub, "%s/%s", dir, e->d_name);
+        if (lstat(sub, &st) != 0)
+            continue;
+        removexattr(sub, "com.apple.quarantine", XATTR_NOFOLLOW);
+        if (S_ISDIR(st.st_mode)) {
+            bundle_prune(sub, rootLen);
+            rmdir(sub);                 /* (only when nothing listed is left in it) */
+        } else if (!list_find(&s_next, sub + rootLen + 1)) {
+            fprintf(stderr, "[update] %s: no longer the game's\n", sub + rootLen + 1);
+            unlink(sub);
+        }
+    }
+    closedir(d);
+}
+
+/* The new app made: the old one cloned (APFS: no space taken but for what changes), then every file
+ * that differs from the downloads, every link as the list has it, every program's mode. NULL, or why not. */
+static const char *bundle_build(void)
+{
+    mkdir(s_stageRoot, 0755);
+    removefile(s_appNew, NULL, REMOVEFILE_RECURSIVE);
+    I.step = "COPYING THE GAME";
+    if (clonefile(s_dir, s_appNew, CLONE_NOFOLLOW) != 0 &&
+        copyfile(s_dir, s_appNew, NULL, COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_NOFOLLOW) != 0) {
+        fprintf(stderr, "[update] cannot copy %s to %s\n", s_dir, s_appNew);
+        return "THE GAME COULD NOT BE COPIED";
+    }
+    I.step = "INSTALLING";
+    for (int32_t i = 0; i < s_next.count; i++) {
+        const UFile *f = &s_next.files[i];
+        char to[1400];
+        struct stat st;
+        const int32_t have = (snprintf(to, sizeof to, "%s/%s", s_appNew, f->path), lstat(to, &st) == 0);
+        if (f->link[0]) {
+            char cur[sizeof f->link];
+            const ssize_t n = have && S_ISLNK(st.st_mode) ? readlink(to, cur, sizeof cur - 1) : -1;
+            if (n > 0 && (cur[n] = '\0', strcmp(cur, f->link) == 0))
+                continue;
+            if (have)
+                removefile(to, NULL, REMOVEFILE_RECURSIVE);
+            make_dirs(to);
+            if (symlink(f->link, to) != 0) {
+                fprintf(stderr, "[update] cannot make the link %s -> %s\n", to, f->link);
+                return "A LINK COULD NOT BE MADE";
+            }
+        } else if (f->need == 2) {
+            char from[1300];
+            stage_path(from, sizeof from, f->sha);
+            if (have)
+                removefile(to, NULL, REMOVEFILE_RECURSIVE);
+            make_dirs(to);
+            if (clonefile(from, to, 0) != 0 && copyfile(from, to, NULL, COPYFILE_DATA) != 0) {
+                fprintf(stderr, "[update] cannot write %s\n", to);
+                return "A FILE COULD NOT BE WRITTEN";
+            }
+            chmod(to, f->exec ? 0755 : 0644);
+        } else if (!have || !S_ISREG(st.st_mode)) {
+            fprintf(stderr, "[update] %s: not in the app, and not downloaded\n", f->path);
+            return "A FILE IS MISSING";
+        } else if (((st.st_mode & 0100) != 0) != (f->exec != 0)) {
+            chmod(to, f->exec ? 0755 : 0644);
+        }
+    }
+    removexattr(s_appNew, "com.apple.quarantine", XATTR_NOFOLLOW);
+    bundle_prune(s_appNew, strlen(s_appNew));
+    return NULL;
+}
+
+/* The running app's team (its Developer ID's), "" when it has none (ad-hoc, a developer's). */
+static void own_team(char *out, size_t cap)
+{
+    SecCodeRef self = NULL;
+    CFDictionaryRef info = NULL;
+    out[0] = '\0';
+    if (SecCodeCopySelf(kSecCSDefaultFlags, &self) == errSecSuccess &&
+        SecCodeCopySigningInformation((SecStaticCodeRef)self, kSecCSSigningInformation, &info) == errSecSuccess && info) {
+        const CFStringRef team = (CFStringRef)CFDictionaryGetValue(info, kSecCodeInfoTeamIdentifier);
+        if (team)
+            CFStringGetCString(team, out, (CFIndex)cap, kCFStringEncodingUTF8);
+    }
+    if (info)
+        CFRelease(info);
+    if (self)
+        CFRelease(self);
+}
+
+/* The new app checked as `codesign --verify --deep --strict` would, signed by the running one's team,
+ * then as Gatekeeper (`spctl -a -t exec`: notarized). NULL, or why not. */
+static const char *bundle_verify(void)
+{
+    char team[64], req[200];
+    CFStringRef text = NULL;
+    SecRequirementRef r = NULL;
+    CFURLRef url = NULL;
+    SecStaticCodeRef code = NULL;
+    OSStatus st = -1;
+    I.step = "CHECKING THE NEW VERSION";
+    own_team(team, sizeof team);
+    if (!team[0] || strchr(team, '"'))
+        return "THIS COPY IS NOT SIGNED";
+    snprintf(req, sizeof req, "anchor apple generic and certificate leaf[subject.OU] = \"%s\"", team);
+    text = CFStringCreateWithCString(NULL, req, kCFStringEncodingUTF8);
+    url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)s_appNew, (CFIndex)strlen(s_appNew), true);
+    if (text && url && SecRequirementCreateWithString(text, kSecCSDefaultFlags, &r) == errSecSuccess &&
+        SecStaticCodeCreateWithPath(url, kSecCSDefaultFlags, &code) == errSecSuccess)
+        st = SecStaticCodeCheckValidity(code, kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate, r);
+    if (code)
+        CFRelease(code);
+    if (r)
+        CFRelease(r);
+    if (url)
+        CFRelease(url);
+    if (text)
+        CFRelease(text);
+    if (st != errSecSuccess) {
+        fprintf(stderr, "[update] the new app's signature does not verify for team %s (%d)\n", team, (int)st);
+        return "THE NEW VERSION'S SIGNATURE IS NOT RIGHT";
+    }
+    {
+        char *argv[] = { "/usr/sbin/spctl", "-a", "-t", "exec", s_appNew, NULL };
+        pid_t pid;
+        int status = -1;
+        if (posix_spawn(&pid, argv[0], NULL, NULL, argv, environ) != 0 || waitpid(pid, &status, 0) != pid ||
+            !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            fprintf(stderr, "[update] Gatekeeper does not accept the new app (spctl: %d)\n", status);
+            return "THE NEW VERSION IS NOT NOTARIZED";
+        }
+    }
+    fprintf(stderr, "[update] the new app verifies: team %s, notarized\n", team);
+    return NULL;
+}
+
+/* The new app in the old one's place, in one step (the old one where the new one was made), else in
+ * two renames, the old one put back if the second fails. NULL, or why not. */
+static const char *bundle_swap(void)
+{
+    I.step = "INSTALLING";
+    if (renamex_np(s_appNew, s_dir, RENAME_SWAP) != 0) {
+        char old[1300];
+        snprintf(old, sizeof old, "%s/old.app", s_stageRoot);
+        removefile(old, NULL, REMOVEFILE_RECURSIVE);
+        if (rename(s_dir, old) != 0)
+            return "THE NEW VERSION COULD NOT BE PUT IN PLACE";
+        if (rename(s_appNew, s_dir) != 0) {
+            rename(old, s_dir);
+            return "THE NEW VERSION COULD NOT BE PUT IN PLACE";
+        }
+    }
+    write_file(s_doneMark, "", 0);      /* (the next start removes the folder, the old app in it) */
+    fprintf(stderr, "[update] the new app is in place: %s\n", s_dir);
+    return NULL;
+}
+
+static int install_main(void *unused)
+{
+    const char *why;
+    (void)unused;
+    why = bundle_build();
+    if (!why)
+        why = bundle_verify();
+    if (!why)
+        why = bundle_swap();
+    if (why) {
+        snprintf(I.why, sizeof I.why, "%s", why);
+        removefile(s_appNew, NULL, REMOVEFILE_RECURSIVE);   /* (the app as it was is untouched) */
+        SDL_AtomicSet(&I.failed, 1);
+    }
+    SDL_AtomicSet(&I.done, 1);
+    return 0;
+}
+#endif
+
 static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t cap)
 {
     (void)user;
@@ -719,7 +1001,7 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
         if (D.at == 0) {
             char path[1300];
             struct stat st;
-            in_dir(path, sizeof path, LIST_NAME);
+            in_dir(path, sizeof path, s_listName);
             listTime = stat(path, &st) == 0 ? st.st_mtime : 0;
         }
         while (D.at < s_next.count && SDL_GetTicks() - t0 < 12) {
@@ -729,9 +1011,13 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
                                                                                            : list_find(&s_have, f->path);
             char path[1300], sha[65];
             struct stat st;
+            if (f->link[0]) {
+                f->need = 0;            /* (a link: made with the new app, nothing to download) */
+                continue;
+            }
             in_dir(path, sizeof path, f->path);
             f->need = 1;
-            if (stat(path, &st) == 0 && (uint64_t)st.st_size == f->size) {
+            if (lstat(path, &st) == 0 && S_ISREG(st.st_mode) && (uint64_t)st.st_size == f->size) {
                 /* Not read again when this copy's list has it with the same content, and it has not
                  * been changed since that list was written (the installer keeps the build's times;
                  * an update puts its files in place before its list): only what is new, changed or
@@ -807,6 +1093,37 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
         snprintf(line, cap, "INSTALLING");
         return 0;
     }
+#if UPDATE_BUNDLE
+    if (D.phase == 2) {
+        /* Everything is down: the new app made, checked and swapped in, on a thread (the check reads
+         * the whole app). */
+        static int32_t started;
+        if (!started) {
+            SDL_Thread *t;
+            memset(&I, 0, sizeof I);
+            I.step = "INSTALLING";
+            t = SDL_CreateThread(install_main, "update-install", NULL);
+            if (!t) {
+                snprintf(D.why, sizeof D.why, "THE UPDATE COULD NOT START");
+                return -1;
+            }
+            SDL_DetachThread(t);
+            started = 1;
+        }
+        *percent = 100;
+        snprintf(line, cap, "%s", I.step);
+        if (!SDL_AtomicGet(&I.done))
+            return 0;
+        started = 0;
+        if (SDL_AtomicGet(&I.failed)) {
+            snprintf(D.why, sizeof D.why, "%s", I.why);
+            return -1;
+        }
+        D.phase = 3;
+        snprintf(line, cap, "DOWNLOADED. THE GAME STARTS AGAIN");
+        return 1;
+    }
+#else
     if (D.phase == 2) {
         /* Everything is down. The new list first (the new program finishes from it), then the
          * program and what it starts with; the rest is the new program's. */
@@ -834,15 +1151,24 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
         snprintf(line, cap, "DOWNLOADED. THE GAME STARTS AGAIN");
         return 1;
     }
+#endif
     return 1;
 }
 
-/* The game's folder can be written (a copy installed for every user cannot be). */
+/* The game's folder can be written (a copy installed for every user cannot be). The Mac: the app
+ * and the folder it is in -- not an app run from its DMG, or moved by Gatekeeper to a folder of its
+ * own (App Translocation: read only), or in /Applications for a user who is not an administrator. */
 static int32_t can_write(void)
 {
     char path[1300];
     FILE *f;
+#if UPDATE_BUNDLE
+    if (strstr(s_dir, "/AppTranslocation/") || access(s_dir, W_OK) != 0)
+        return 0;
+    snprintf(path, sizeof path, "%s.w", s_stageRoot);
+#else
     in_dir(path, sizeof path, STAGE_NAME ".w");
+#endif
     f = fopen(path, "wb");
     if (!f)
         return 0;
@@ -873,13 +1199,19 @@ void Update_MenuFrame(void)
     s_asked = 1;
     busy = 1;
     if (!can_write()) {
+#if UPDATE_BUNDLE
+        snprintf(text, sizeof text, "Version %s is available.|This copy cannot update itself: it is not in a folder it may "
+                 "change. Move it to Applications, or install the new version from its DMG.", shown_next());
+#else
         snprintf(text, sizeof text, "Version %s is available.|This copy cannot update itself: its folder cannot be written. "
                  "Install the new version with its setup.", shown_next());
+#endif
         MenuDialog_Show(PROJECT_NAME_UPPER " UPDATE", text, ok, 1, 0);
         fprintf(stderr, "[update] %s cannot be written: the update is the setup's\n", s_dir);
     } else {
         snprintf(text, sizeof text, "Version %s is available.%s%s", shown_next(), s_next.notes[0] ? "|" : "", s_next.notes);
-        if (MenuDialog_Show(PROJECT_NAME_UPPER " UPDATE", text, ask, 2, 0) == 0) {
+        const char *autoYes = test_url() ? getenv("SWOS_UPDATE_AUTO") : NULL;  /* (a test's: UPDATE NOW unasked) */
+        if ((autoYes && autoYes[0] == '1') || MenuDialog_Show(PROJECT_NAME_UPPER " UPDATE", text, ask, 2, 0) == 0) {
             int32_t rc;
             memset(&D, 0, sizeof D);
             snprintf(text, sizeof text, "Version %s from the " PROJECT_NAME " server.", shown_next());

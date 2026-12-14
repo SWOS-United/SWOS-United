@@ -16,13 +16,43 @@ this page is how a release is put out.
 - **A build with HTTPS** (the native netplay builds: Windows, Linux x86_64, and since 2026-12-11
   the Raspberry Pis' `SWOS.aarch64` / `SWOS.armhf`, built with `NETPLAY=1`).
 
-Two kinds of copy, each with its own list -- the platform its `update.json` names:
+Three kinds of copy, each with its own list -- the platform its `update.json` names:
 
 - **windows:** the installed game (the installer's tree).
 - **portable:** `SWOS-portable.zip`'s tree -- Windows, Linux PCs and Raspberry Pis in one folder.
   One list for all of it, whichever of its programs runs; every program at its top and every
   library (`lib/<arch>/` too) is replaced before the game starts again. `userdata/`, the
   player's folder there, is never in it.
+
+- **mac:** the signed, notarized `SWOS.app` (below, "The Mac").
+
+## The Mac
+
+A signed app must never change in place: one changed file and Gatekeeper refuses the whole app.
+So the Mac's update is a whole new app, made beside the old one and swapped in:
+
+- **The marker.** `scripts/build_macos.sh` writes `Contents/Resources/update.json` into the app
+  BEFORE signing it (`make_update.py APP --platform macos --marker --serial N`): the version and
+  the serial, no files -- the list cannot name the signature's own files, which signing makes
+  after it. Only a signed, notarized build gets one; an ad-hoc app never updates itself.
+- **The list.** After stapling, the finished app is listed with the same serial
+  (`make_update.py APP --platform macos --serial N --out dist/update-macos --no-pack`): every
+  file, the marker and `Contents/_CodeSignature` among them, and the framework's symbolic links
+  as `{"path", "link"}`. The paths start at the app (`Contents/...`). `build_macos.sh` brings its
+  new files and `macos.json` into `dist/update`, takes `windows.json`'s notes, and makes
+  `update.zip` again (every `.gz` packed there, every list's `gz` from them).
+- **In the game.** The app hashes its own files against the server's `macos.json` and downloads
+  what differs into `<folder>/.<App>.update/files/`, beside the app. Then, on a thread: the old
+  app cloned there (APFS: no space but for what changes), the new files, links and modes put in,
+  what the list does not name removed, the quarantine mark taken off; the new app checked as
+  `codesign --verify --deep --strict` (signed by the running app's own team) and as Gatekeeper
+  (`spctl -a -t exec`: notarized); then the two swapped in one rename and the game started again.
+  The next start removes `.<App>.update/` with the old app in it. A failure at any step leaves
+  the app as it was.
+- **Where it cannot.** An app run from its DMG, one Gatekeeper moved away (App Translocation:
+  it was opened where it was downloaded, never moved), or one in a folder the user cannot write
+  (`/Applications` for a user who is not an administrator) is told that a new version exists and
+  to move the app to Applications or install it from the DMG.
 
 ## On the server
 
@@ -32,6 +62,7 @@ Two kinds of copy, each with its own list -- the platform its `update.json` name
 https://www.sensiblesoccer.de/swos2020/dlc/swosutd/update/
     windows.json        the newest installed version's list of files
     portable.json       the newest portable version's
+    macos.json          the newest Mac app's (paths inside SWOS.app)
     files/<sha256>.gz   every file of both, once, packed, under its content's SHA-256
 ```
 
@@ -88,3 +119,6 @@ To take a release back, upload the `windows.json` of the one before with a new, 
 - `SWOS_UPDATE_URL=<address of a list>`: that list in place of the server's; it and its `base`
   may be `file:///...`. With `scripts/make_update.py --platform linux --base file:///.../files/`
   the whole update can be run on a copy of the game on Linux.
+- `SWOS_UPDATE_AUTO=1` (only with `SWOS_UPDATE_URL`): UPDATE NOW without asking, for a run with
+  no one at the screen. On the Mac: two notarized builds, the first's app copied somewhere, the
+  second's `macos.json` with its `base` made `file:///.../dist/update/files/`.
