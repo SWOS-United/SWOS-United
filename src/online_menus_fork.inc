@@ -558,11 +558,15 @@ static void mm2_draw(void)
         shorten_dot(s_mm2User[r], 60);
         set_text(MatchMakingMenu_users_00 + r, s_mm2User[r]);
         {   /* the name's colour, the JSON's "state_colors" (the first row's): this player's own, one a
-             * match is open against, anyone else's */
+             * match is open against, one with a game open (hosting), anyone else's */
             const int32_t mine = idx < numUsers && is_me(users[idx].name);
             const int32_t open = !mine && idx < numUsers && Opponents_Open(users[idx].name);
+            int32_t hosting = 0;
+            for (int32_t g = 0; !mine && !open && idx < numUsers && g < numGames && !hosting; g++)
+                hosting = SDL_strcasecmp(games[g].owner, users[idx].name) == 0;
             text_style(MatchMakingMenu_users_00 + r,
-                       lobby_state_colour(MatchMakingMenu_users_00, mine ? "me" : open ? "opponent" : "player",
+                       lobby_state_colour(MatchMakingMenu_users_00,
+                                          mine ? "me" : open ? "opponent" : hosting ? "host" : "player",
                                           open ? kMmYellowText : kMmWhiteText) & STR_COLOR_MASK, kTextLeft);
         }
         set_visible(MatchMakingMenu_users_00 + r, 1);
