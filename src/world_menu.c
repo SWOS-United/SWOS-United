@@ -342,6 +342,13 @@ static int32_t choosable(int32_t row)
     return row >= 0 && row < kRows && k < s_n && s_items[k].kind != kHeading;
 }
 
+/* The colour of a row that shows `state`: the JSON's, the first row's "state_colors", else `fallback`. */
+static uint16_t colour(const char *state, int32_t fallback)
+{
+    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+    return (uint16_t)MenuExtras_StateColor(Wm_row0, state, fallback);
+}
+
 /* The page's rows, their colours and the cursor's steps (over the groups' names). */
 static void layout(void)
 {
@@ -358,8 +365,10 @@ static void layout(void)
         snprintf(s_rows[r], sizeof s_rows[r], "%s", it->text);
         row->fg = (uintptr_t)s_rows[r];
         /* (frame 0; the groups' names grey, the one chosen red, the DLC's row -- its own list behind
-         * it -- 13, the rest dark: Redhair, 2026-12-10) */
-        row->bgColor = (uint16_t)(it->kind == kHeading ? 7 : k == s_current ? 10 : it->kind == kGroup ? 13 : 3);
+         * it -- 13, the rest dark: Redhair, 2026-12-10; the menu's JSON may say others, colour()) */
+        row->bgColor = it->kind == kHeading ? colour("heading", 7) : k == s_current ? colour("selected", 10) :
+                       it->kind == kGroup ? colour("group", 13) : it->kind == kGet ? colour("download", 3) :
+                       colour("normal", 3);
         /* (a group's name greyed out for real: the cursor and the mouse pass over it, it does not
          *  blink -- Redhair, 2026-12-11) */
         row->isDisabled = (uint16_t)(it->kind == kHeading);

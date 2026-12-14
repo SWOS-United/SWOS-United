@@ -60,7 +60,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row0_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -92,7 +99,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row1_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -124,7 +138,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row2_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -156,7 +177,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row3_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -188,7 +216,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row4_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -220,7 +255,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row5_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -252,7 +294,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row6_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -284,7 +333,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row7_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -316,7 +372,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row8_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -348,7 +411,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row9_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -380,7 +450,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row10_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -412,7 +489,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row11_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -444,7 +528,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row12_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
@@ -476,7 +567,14 @@
           "op": "onselect_fire",
           "func": "worldMenu_row13_OnSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "heading": 7,
+        "normal": 3,
+        "selected": 10,
+        "group": 13,
+        "download": 3
+      }
     },
     {
       "kind": "entry",
