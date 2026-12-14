@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include "swos_io.h"         /* swos_data_exists: a world's pool (LoadPoolplyrDat) */
 #endif
+#include "team_pool.h"       /* (a pooled slot's club: pool_record_usable) */
 
 /* Offset from GetPlayer() return value to actual PlayerFile data */
 #define PF_OFF              76  /* sizeof(TeamFile) */
@@ -655,11 +656,29 @@ static int32_t pool_text_ok(const int8_t *text, int32_t cap)
     return 0;                           /* (no terminator inside the field) */
 }
 
+/* Whether the club the pool record was made from is still the one in its slot: a world's pooled
+ * slots (team_pool.c -- Brazil's state clubs, the clubs below a lowest division) take another
+ * club's identity at a season end, and the pool, written from the files as shipped, does not know.
+ * A record of such a slot opened a stranger's bid: Artur of ATLETICA 2 (Brazil, slot 105) gave
+ * MAKE OFFER for Gabriel Ribeiro of ANAPOLIS, the identity the slot had by then (tester, 2026-12-13).
+ * A world's pool now takes league clubs only (scripts/world_import.py write_pool); this keeps the
+ * pools already installed, and the lowest divisions' swapped slots, honest. */
+static int32_t pool_slot_own(uint16_t teamId)
+{
+    const uint8_t file = (uint8_t)(teamId >> 8);
+    const TeamPoolState *st = TeamPool_State(World_FileCountry(file));
+    if (!st)
+        return 1;
+    const uint16_t slot = World_Slot(file, (uint8_t)teamId);
+    return slot >= TEAM_POOL_SLOTS || st->map[slot] == 0;
+}
+
 static int32_t pool_record_usable(const PoolPlayer *pp)
 {
     return pp && pool_text_ok(pp->teamName, (int32_t)sizeof pp->teamName)
               && pool_text_ok(pp->player.playerName, (int32_t)sizeof pp->player.playerName)
-              && !(pp->player.positionAndFace & PF_LOAN);
+              && !(pp->player.positionAndFace & PF_LOAN)
+              && pool_slot_own(BE16_TO_HOST(pp->teamId));
 }
 
 /* ================================================================
