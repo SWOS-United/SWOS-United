@@ -166,7 +166,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -192,7 +198,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -218,7 +230,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -244,7 +262,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -270,7 +294,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -296,7 +326,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -322,7 +358,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -348,7 +390,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -374,7 +422,13 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -420,7 +474,13 @@
           "background_color": 7
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -443,7 +503,13 @@
           "background_color": 7
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -466,7 +532,13 @@
           "background_color": 7
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -489,7 +561,13 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -512,7 +590,13 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -535,7 +619,13 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -558,7 +648,13 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -581,7 +677,13 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",
@@ -604,7 +706,13 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 9,
+        "filled": 7,
+        "own": 7,
+        "accept": 7
+      }
     },
     {
       "kind": "entry",

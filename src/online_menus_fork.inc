@@ -65,7 +65,7 @@ static void mmsAcceptSound(void)
  * ======================================================================
  * swos-2020's matchMakingMenu_OnDraw_New / setMatchMakingMenu_New / matchMaking_*_New
  * (src/mpgame.cpp, NEW_ACCEPT_MENU): row 0 of the table is its header (OPEN GAMES (n),
- * MODE, ACTION), the seven rows under it are always drawn ("-" when empty), a page of
+ * MODE, ACTION), the seven rows under it are always drawn (blank when empty), a page of
  * games or of players turns with the red arrows beside each list, and a host with
  * players asking to join sees them in the table, each with ACCEPT -- no prompt. The
  * menu's five states are SWOS 2020's menuMode: not connected, the lobby, hosting
@@ -446,7 +446,7 @@ static void mm2_draw(void)
     else
         snprintf(s_mm2Head, sizeof s_mm2Head, "OPEN GAMES (%d)", (int)numGames);
     set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, s_mmHeadColor[0]);
-    set_entry(MatchMakingMenu_mode_00, accept ? "-" : "MODE", 0, s_mmHeadColor[1]);
+    set_entry(MatchMakingMenu_mode_00, accept ? "" : "MODE", 0, s_mmHeadColor[1]);
     set_entry(MatchMakingMenu_action_00, "ACTION", 0, s_mmHeadColor[2]);
 
     /* the seven rows */
@@ -456,18 +456,18 @@ static void mm2_draw(void)
         uint16_t actionColor = s_mmActionIdle;
         const char *actionState = "empty";     /* ("state_colors" / "state_flat" of the ACTION cell) */
         char allowedName[MM_GAME_DATA_MAX];
-        snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "-");
-        snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "-");
-        snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "-");
+        const char *rowState = "empty";        /* (the same of the host's and the mode's) */
+        s_mm2Host[r][0] = s_mm2Mode[r][0] = s_mm2Action[r][0] = 0;     /* (nothing in an empty one) */
         if (accept && idx < numAllowed) {
             name = gi->requested[allowed[idx]].name;
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "%s", name);
             snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ACCEPT");
             actionColor = kGreen;
-            actionState = "accept";
+            actionState = rowState = "accept";
         } else if (!accept && idx < numGames) {
             const int32_t mine = is_me(games[idx].owner);
             name = games[idx].owner;
+            rowState = mine ? "own" : "filled";
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
             snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", mine ? own_mode() : game_mode(&games[idx]));
             actionState = "game";               /* (a game, not one to join: this player's own, or busy) */
@@ -491,8 +491,12 @@ static void mm2_draw(void)
         shorten_dot(s_mm2Host[r], 96 - 2);
         set_text(MatchMakingMenu_host_00 + 1 + r, s_mm2Host[r]);
         set_text(MatchMakingMenu_mode_00 + 1 + r, s_mm2Mode[r]);
-        entry_at(MatchMakingMenu_host_00 + 1 + r)->bgColor = s_mmHostColor[name ? 0 : 1];
-        entry_at(MatchMakingMenu_mode_00 + 1 + r)->bgColor = s_mmModeColor[name ? 0 : 1];
+        /* host and mode: a game's, this player's own, a player asking to join, or none -- the JSON's
+         * "state_colors" (the first row's), else as before */
+        entry_at(MatchMakingMenu_host_00 + 1 + r)->bgColor =
+            lobby_state_colour(MatchMakingMenu_host_00 + 1, rowState, s_mmHostColor[name ? 0 : 1]);
+        entry_at(MatchMakingMenu_mode_00 + 1 + r)->bgColor =
+            lobby_state_colour(MatchMakingMenu_mode_00 + 1, rowState, s_mmModeColor[name ? 0 : 1]);
         /* ACTION: its colour and whether it is a button or flat by what it is -- empty, a game,
          * JOIN, ASKED, ACCEPT -- the menu's JSON ("state_colors", "state_flat"), else as before */
         {
@@ -517,7 +521,7 @@ static void mm2_draw(void)
     Opponents_Frame();
     for (r = 0; r < MM_USERS; r++) {
         const int32_t idx = r + s_usersPage * MM_USERS;
-        snprintf(s_mm2User[r], sizeof s_mm2User[r], "%s", idx < numUsers ? users[idx].name : "-");
+        snprintf(s_mm2User[r], sizeof s_mm2User[r], "%s", idx < numUsers ? users[idx].name : "");
         upper_in_place(s_mm2User[r]);
         shorten_dot(s_mm2User[r], 60);
         set_text(MatchMakingMenu_users_00 + r, s_mm2User[r]);
