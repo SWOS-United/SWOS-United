@@ -2,7 +2,7 @@
  * Source: the .mnu files in swos-2020/src/menus @ 8094b48. See docs/MENUS.md section 10.
  *
  * EDITED BY HAND since: matchMakingMenu has two rows more than SWOS 2020's (host_08 / _09,
- * mode_08 / _09, action_08 / _09; kGS_MaxRows 10; page2, the players' page: 60 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
+ * mode_08 / _09, action_08 / _09; kGS_MaxRows 10; page2, the players' page; users_10, an eleventh player: 61 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
  * mpGameSetupMenu has two chat rows more (chatMsg10 / 11, 72 entries).
  * tournaInfoMenu has two rows more in both lists (name_09 / _10, ranking, home, away; 57 entries).
  * customChallengesNewOrLoadMenu has an IMPORT button (importScn, 7 entries; NEW / LOAD moved up).
@@ -23,7 +23,7 @@
     X(messageMenu, "swos2020/messageMenu", MessageMenu, 11) \
     X(AboutMPMenu, "swos2020/AboutMPMenu", AboutMPMenuNS, 10) \
     X(mpGameSetupMenu, "swos2020/mpGameSetupMenu", MpGameSetupMenu, 72) \
-    X(matchMakingMenu, "swos2020/matchMakingMenu", MatchMakingMenu, 60) \
+    X(matchMakingMenu, "swos2020/matchMakingMenu", MatchMakingMenu, 61) \
     X(openLobbyMenu, "swos2020/openLobbyMenu", OpenLobbyMenu, 9) \
     X(mpWaitingMenu, "swos2020/mpWaitingMenu", MpWaitingMenu, 7) \
     X(hostGameMessageMenu, "swos2020/hostGameMessageMenu", HostGameMessageMenu, 11) \
@@ -886,28 +886,29 @@ enum {
     MatchMakingMenu_users_07 = 41,
     MatchMakingMenu_users_08 = 42,
     MatchMakingMenu_users_09 = 43,
-    MatchMakingMenu_scrollUp = 44,
-    MatchMakingMenu_scrollDown = 45,
-    MatchMakingMenu_scrollUp2 = 46,
-    MatchMakingMenu_scrollDown2 = 47,
-    MatchMakingMenu_page = 48,
-    MatchMakingMenu_desc = 49,
-    MatchMakingMenu_menuSettings = 50,
-    MatchMakingMenu_openGame = 51,
-    MatchMakingMenu_rankings = 52,
-    MatchMakingMenu_menuCustomTeam = 53,
-    MatchMakingMenu_cancelGame = 54,
-    MatchMakingMenu_leagues = 55,
-    MatchMakingMenu_connector = 56,
-    MatchMakingMenu_menuExit = 57,
-    MatchMakingMenu_matchLogs = 58,
-    MatchMakingMenu_page2 = 59,         /* (the players' page: the fork's) */
+    MatchMakingMenu_users_10 = 44,         /* (an eleventh player's row: the fork's) */
+    MatchMakingMenu_scrollUp = 45,
+    MatchMakingMenu_scrollDown = 46,
+    MatchMakingMenu_scrollUp2 = 47,
+    MatchMakingMenu_scrollDown2 = 48,
+    MatchMakingMenu_page = 49,
+    MatchMakingMenu_desc = 50,
+    MatchMakingMenu_menuSettings = 51,
+    MatchMakingMenu_openGame = 52,
+    MatchMakingMenu_rankings = 53,
+    MatchMakingMenu_menuCustomTeam = 54,
+    MatchMakingMenu_cancelGame = 55,
+    MatchMakingMenu_leagues = 56,
+    MatchMakingMenu_connector = 57,
+    MatchMakingMenu_menuExit = 58,
+    MatchMakingMenu_matchLogs = 59,
+    MatchMakingMenu_page2 = 60,         /* (the players' page: the fork's) */
 };
-#define MatchMakingMenu_numEntries 60
+#define MatchMakingMenu_numEntries 61
 #define MatchMakingMenu_kGS_ADJUSTY (-1)
 #define MatchMakingMenu_kGS_ADJUSTX (-32)
 #define MatchMakingMenu_kGS_MaxRows (10)
-#define MatchMakingMenu_kGS_MaxRows2 (10)
+#define MatchMakingMenu_kGS_MaxRows2 (11)
 #define MatchMakingMenu_kGS_ButtonY0 (29)
 #define MatchMakingMenu_kGS_ButtonHeight (12)
 #define MatchMakingMenu_kGS_ButtonStep (14)

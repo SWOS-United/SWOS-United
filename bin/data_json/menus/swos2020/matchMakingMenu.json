@@ -11,12 +11,12 @@
   "onInit": "matchMakingMenu_OnInit",
   "onReturn": null,
   "onDraw": "matchMakingMenu_OnDraw",
-  "defaultEntry": 57,
+  "defaultEntry": 58,
   "exports": {
     "kGS_ADJUSTY": -1,
     "kGS_ADJUSTX": -32,
     "kGS_MaxRows": 10,
-    "kGS_MaxRows2": 10,
+    "kGS_MaxRows2": 11,
     "kGS_ButtonY0": 29,
     "kGS_ButtonHeight": 12,
     "kGS_ButtonStep": 14,
@@ -1388,6 +1388,31 @@
     },
     {
       "kind": "entry",
+      "name": "users_10",
+      "coords": {
+        "x": 235,
+        "y": 140,
+        "w": 60,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x8000"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchMaking_users_onSelect"
+        }
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 2
+      }
+    },
+    {
+      "kind": "entry",
       "name": "scrollUp",
       "coords": {
         "x": 223,
@@ -1454,7 +1479,7 @@
       "name": "scrollDown2",
       "coords": {
         "x": 295,
-        "y": 126,
+        "y": 137,
         "w": 9,
         "h": 13
       },
@@ -1526,9 +1551,9 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 51,
+          "right": 52,
           "up": 31,
-          "down": 53
+          "down": 54
         },
         {
           "op": "onselect_fire",
@@ -1558,10 +1583,10 @@
         },
         {
           "op": "nav",
-          "left": 50,
-          "right": 52,
+          "left": 51,
+          "right": 53,
           "up": 31,
-          "down": 54
+          "down": 55
         },
         {
           "op": "onselect_fire",
@@ -1591,10 +1616,10 @@
         },
         {
           "op": "nav",
-          "left": 51,
+          "left": 52,
           "right": -1,
           "up": 31,
-          "down": 55
+          "down": 56
         },
         {
           "op": "onselect_fire",
@@ -1625,9 +1650,9 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 54,
-          "up": 50,
-          "down": 57
+          "right": 55,
+          "up": 51,
+          "down": 58
         },
         {
           "op": "onselect_fire",
@@ -1657,10 +1682,10 @@
         },
         {
           "op": "nav",
-          "left": 53,
-          "right": 55,
-          "up": 51,
-          "down": 57
+          "left": 54,
+          "right": 56,
+          "up": 52,
+          "down": 58
         },
         {
           "op": "onselect_fire",
@@ -1690,10 +1715,10 @@
         },
         {
           "op": "nav",
-          "left": 54,
+          "left": 55,
           "right": -1,
-          "up": 52,
-          "down": 58
+          "up": 53,
+          "down": 59
         },
         {
           "op": "onselect_fire",
@@ -1741,8 +1766,8 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 58,
-          "up": 54,
+          "right": 59,
+          "up": 55,
           "down": -1
         },
         {
@@ -1773,9 +1798,9 @@
         },
         {
           "op": "nav",
-          "left": 57,
+          "left": 58,
           "right": -1,
-          "up": 55,
+          "up": 56,
           "down": -1
         },
         {
@@ -1788,9 +1813,9 @@
       "kind": "entry",
       "name": "page2",
       "coords": {
-        "x": 235,
-        "y": 142,
-        "w": 60,
+        "x": 264,
+        "y": 17,
+        "w": 40,
         "h": 10
       },
       "commands": [
