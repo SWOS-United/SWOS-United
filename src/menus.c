@@ -3796,6 +3796,13 @@ static int32_t restDayRow(const uint8_t *listEntry)
         return 0;
     if (retiredRow((uint8_t)slot, listEntry))   /* (retired: its own contest's type -- the slot's is another's) */
         return RetiredRows_Kind((uint8_t)slot, listEntry[1]) == 0;
+    /* A world's group contest in slot 3 (Serie D's title poule, groups of 3): a group day
+     * (round 0) with no match of the career club's is the day it rests -- its group's match is
+     * the other two's. Its knockout rounds (round 1 on) not drawn yet have no match either:
+     * kept (Playa, 2026-12-14). */
+    if (slot == 3 && listEntry[7] == 0 &&
+        (uint8_t)((const DIYCompetition *)_careerCompetitionSlotPtrTable[3])->field_2E == COMPID_worldGroups)
+        return 1;
     return *(const uint16_t *)_careerCompetitionSlotPtrTable[slot] == 0;   /* (type 0: a league) */
 }
 
