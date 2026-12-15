@@ -11,7 +11,7 @@
   "onInit": null,
   "onReturn": null,
   "onDraw": "tournaInfoMenu_OnDraw",
-  "defaultEntry": 56,
+  "defaultEntry": 34,
   "exports": {
     "kTIM_ADJUSTY": -1,
     "kTIM_MaxRows": 11,
@@ -48,7 +48,7 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": -3,
+        "x": 0,
         "y": 0,
         "w": 304,
         "h": 15
@@ -69,7 +69,7 @@
       "kind": "entry",
       "name": "header2",
       "coords": {
-        "x": -3,
+        "x": 0,
         "y": 0,
         "w": 304,
         "h": 15
@@ -91,10 +91,10 @@
       "kind": "entry",
       "name": "friendlyMatch",
       "coords": {
-        "x": -3,
+        "x": 0,
         "y": 15,
         "w": 304,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -117,10 +117,10 @@
       "kind": "entry",
       "name": "subHeader1",
       "coords": {
-        "x": -3,
-        "y": 27,
-        "w": 120,
-        "h": 12
+        "x": 0,
+        "y": 26,
+        "w": 109,
+        "h": 10
       },
       "commands": [
         {
@@ -130,31 +130,8 @@
         },
         {
           "op": "colors",
-          "frame_color": 7,
-          "background_color": 9
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "name_00",
-      "coords": {
-        "x": -3,
-        "y": 43,
-        "w": 84,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
           "frame_color": 0,
-          "background_color": 0
+          "background_color": 9
         }
       ],
       "flat": true
@@ -163,15 +140,15 @@
       "kind": "entry",
       "name": "name_01",
       "coords": {
-        "x": -3,
-        "y": 54,
-        "w": 84,
+        "x": 0,
+        "y": 37,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -184,26 +161,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_02",
       "coords": {
-        "x": -3,
-        "y": 65,
-        "w": 84,
+        "x": 0,
+        "y": 48,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -216,26 +197,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_03",
       "coords": {
-        "x": -3,
-        "y": 76,
-        "w": 84,
+        "x": 0,
+        "y": 59,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -248,26 +233,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_04",
       "coords": {
-        "x": -3,
-        "y": 87,
-        "w": 84,
+        "x": 0,
+        "y": 70,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -280,26 +269,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_05",
       "coords": {
-        "x": -3,
-        "y": 98,
-        "w": 84,
+        "x": 0,
+        "y": 81,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -312,26 +305,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_06",
       "coords": {
-        "x": -3,
-        "y": 109,
-        "w": 84,
+        "x": 0,
+        "y": 92,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -344,26 +341,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_07",
       "coords": {
-        "x": -3,
-        "y": 120,
-        "w": 84,
+        "x": 0,
+        "y": 103,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -376,26 +377,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_08",
       "coords": {
-        "x": -3,
-        "y": 131,
-        "w": 84,
+        "x": 0,
+        "y": 114,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -408,26 +413,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_09",
       "coords": {
-        "x": -3,
-        "y": 142,
-        "w": 84,
+        "x": 0,
+        "y": 125,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -440,26 +449,30 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "name_10",
       "coords": {
-        "x": -3,
-        "y": 153,
-        "w": 84,
+        "x": 0,
+        "y": 136,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
@@ -472,372 +485,59 @@
           "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 14,
-        "selected": 10
+        "filled": 8,
+        "selected": 10,
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
-      "name": "ranking_00",
+      "name": "name_11",
       "coords": {
-        "x": 82,
-        "y": 43,
-        "w": 35,
+        "x": 0,
+        "y": 147,
+        "w": 109,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
-          "flags": "0x0",
+          "flags": "0x8000",
           "literal": ""
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 0
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_01",
-      "coords": {
-        "x": 82,
-        "y": 54,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
+          "background_color": 3
         },
         {
           "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
+          "func": "tournaInfo_name_onSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "filled": 7,
+        "filled": 8,
         "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_02",
-      "coords": {
-        "x": 82,
-        "y": 65,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_03",
-      "coords": {
-        "x": 82,
-        "y": 76,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_04",
-      "coords": {
-        "x": 82,
-        "y": 87,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_05",
-      "coords": {
-        "x": 82,
-        "y": 98,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_06",
-      "coords": {
-        "x": 82,
-        "y": 109,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_07",
-      "coords": {
-        "x": 82,
-        "y": 120,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_08",
-      "coords": {
-        "x": 82,
-        "y": 131,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_09",
-      "coords": {
-        "x": 82,
-        "y": 142,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "ranking_10",
-      "coords": {
-        "x": 82,
-        "y": 153,
-        "w": 35,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 8
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfo_ranking_onSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "filled": 7,
-        "selected": 10,
-        "online": 6
+        "online": 3,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       }
     },
     {
       "kind": "entry",
       "name": "scrollUp",
       "coords": {
-        "x": 117,
-        "y": 54,
+        "x": 109,
+        "y": 37,
         "w": 9,
         "h": 13
       },
@@ -857,8 +557,8 @@
       "kind": "entry",
       "name": "scrollDown",
       "coords": {
-        "x": 117,
-        "y": 150,
+        "x": 109,
+        "y": 144,
         "w": 9,
         "h": 13
       },
@@ -878,8 +578,8 @@
       "kind": "entry",
       "name": "page1",
       "coords": {
-        "x": 82,
-        "y": 164,
+        "x": 0,
+        "y": 158,
         "w": 35,
         "h": 10
       },
@@ -895,10 +595,10 @@
       "kind": "entry",
       "name": "subHeader2",
       "coords": {
-        "x": 127,
-        "y": 27,
-        "w": 165,
-        "h": 12
+        "x": 119,
+        "y": 26,
+        "w": 176,
+        "h": 10
       },
       "commands": [
         {
@@ -908,31 +608,8 @@
         },
         {
           "op": "colors",
-          "frame_color": 7,
-          "background_color": 9
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "home_00",
-      "coords": {
-        "x": 127,
-        "y": 43,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
           "frame_color": 0,
-          "background_color": 0
+          "background_color": 9
         }
       ],
       "flat": true
@@ -941,9 +618,9 @@
       "kind": "entry",
       "name": "home_01",
       "coords": {
-        "x": 127,
-        "y": 54,
-        "w": 82,
+        "x": 119,
+        "y": 37,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -962,22 +639,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_02",
       "coords": {
-        "x": 127,
-        "y": 65,
-        "w": 82,
+        "x": 119,
+        "y": 48,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -996,22 +676,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_03",
       "coords": {
-        "x": 127,
-        "y": 76,
-        "w": 82,
+        "x": 119,
+        "y": 59,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1030,22 +713,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_04",
       "coords": {
-        "x": 127,
-        "y": 87,
-        "w": 82,
+        "x": 119,
+        "y": 70,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1064,22 +750,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_05",
       "coords": {
-        "x": 127,
-        "y": 98,
-        "w": 82,
+        "x": 119,
+        "y": 81,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1098,22 +787,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_06",
       "coords": {
-        "x": 127,
-        "y": 109,
-        "w": 82,
+        "x": 119,
+        "y": 92,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1132,22 +824,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_07",
       "coords": {
-        "x": 127,
-        "y": 120,
-        "w": 82,
+        "x": 119,
+        "y": 103,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1166,22 +861,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_08",
       "coords": {
-        "x": 127,
-        "y": 131,
-        "w": 82,
+        "x": 119,
+        "y": 114,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1200,22 +898,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_09",
       "coords": {
-        "x": 127,
-        "y": 142,
-        "w": 82,
+        "x": 119,
+        "y": 125,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1234,22 +935,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "home_10",
       "coords": {
-        "x": 127,
-        "y": 153,
-        "w": 82,
+        "x": 119,
+        "y": 136,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1268,45 +972,25 @@
           "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_00",
-      "coords": {
-        "x": 210,
-        "y": 43,
-        "w": 82,
-        "h": 10
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        }
-      ],
       "flat": true
     },
     {
       "kind": "entry",
-      "name": "away_01",
+      "name": "home_11",
       "coords": {
-        "x": 210,
-        "y": 54,
-        "w": 82,
+        "x": 119,
+        "y": 147,
+        "w": 176,
         "h": 10
       },
       "commands": [
@@ -1318,334 +1002,31 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 9
         },
         {
           "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
+          "func": "tournaInfoMenu_HomeUser_OnSelect"
         }
       ],
-      "flat": true,
       "state_colors": {
         "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_02",
-      "coords": {
-        "x": 210,
-        "y": 65,
-        "w": 82,
-        "h": 10
+        "filled": 0,
+        "selected": 14,
+        "online": 0,
+        "empty_text": 2,
+        "filled_text": 2,
+        "selected_text": 2,
+        "online_text": 15
       },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_03",
-      "coords": {
-        "x": 210,
-        "y": 76,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_04",
-      "coords": {
-        "x": 210,
-        "y": 87,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_05",
-      "coords": {
-        "x": 210,
-        "y": 98,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_06",
-      "coords": {
-        "x": 210,
-        "y": 109,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_07",
-      "coords": {
-        "x": 210,
-        "y": 120,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_08",
-      "coords": {
-        "x": 210,
-        "y": 131,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_09",
-      "coords": {
-        "x": 210,
-        "y": 142,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
-    },
-    {
-      "kind": "entry",
-      "name": "away_10",
-      "coords": {
-        "x": 210,
-        "y": 153,
-        "w": 82,
-        "h": 10
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": ""
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 4
-        },
-        {
-          "op": "onselect_fire",
-          "func": "tournaInfoMenu_AwayUser_OnSelect"
-        }
-      ],
-      "flat": true,
-      "state_colors": {
-        "empty": 0,
-        "own": 7,
-        "other": 13,
-        "selected": 11,
-        "online": 6
-      }
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "scrollUp2",
       "coords": {
-        "x": 292,
-        "y": 54,
+        "x": 295,
+        "y": 37,
         "w": 9,
         "h": 13
       },
@@ -1665,8 +1046,8 @@
       "kind": "entry",
       "name": "scrollDown2",
       "coords": {
-        "x": 292,
-        "y": 150,
+        "x": 295,
+        "y": 144,
         "w": 9,
         "h": 13
       },
@@ -1686,8 +1067,8 @@
       "kind": "entry",
       "name": "page2",
       "coords": {
-        "x": 257,
-        "y": 164,
+        "x": 260,
+        "y": 158,
         "w": 35,
         "h": 10
       },
@@ -1703,8 +1084,8 @@
       "kind": "entry",
       "name": "matchInfo",
       "coords": {
-        "x": 127,
-        "y": 164,
+        "x": 119,
+        "y": 158,
         "w": 129,
         "h": 10
       },
@@ -1713,6 +1094,11 @@
           "op": "text",
           "flags": "0x8000",
           "literal": "ID: 12345, 12345"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
         }
       ]
     },
