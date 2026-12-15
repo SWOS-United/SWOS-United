@@ -84,7 +84,7 @@
         }
       ],
       "state_colors": {
-        "connected": 15,
+        "connected": 14,
         "offline": 10
       }
     },
@@ -1220,7 +1220,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1246,7 +1246,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1272,7 +1272,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1298,7 +1298,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1324,7 +1324,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1350,7 +1350,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1376,7 +1376,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1402,7 +1402,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1428,7 +1428,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1454,7 +1454,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1480,7 +1480,7 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 15,
+        "opponent": 6,
         "me": 13
       },
       "flat": true
@@ -1752,7 +1752,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 6
+          "background_color": 10
         },
         {
           "op": "nav",
@@ -1835,7 +1835,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 10
+          "background_color": 12
         },
         {
           "op": "nav",
