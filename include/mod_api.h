@@ -210,7 +210,7 @@ typedef struct ModDef {
      *                  as it offers a single friendly (NetplayLobby_Start). Arm the rules from this
      *                  player's settings into the words and say what the setup must be (*out);
      *                  1 when armed, 0 not. Never on the online joiner, nor for a recording played
-     *                  again: the host's words come to them in the kick-off state, its setup in the
+     *                  again: the host's words come to them in the lobby's START, its setup in the
      *                  setup -- that is how the host's settings are the match's.
      *   matchName      the name the screens give the match (the stadium's "FRIENDLY"), from the
      *                  words; NULL none. Every machine, InitAndPlayGame.

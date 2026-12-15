@@ -1,6 +1,6 @@
 # NETPLAY_COMPAT and the SIM-hash digest of each test recording it was recorded with.
 # Written by scripts/check_netplay_compat.sh --update; read by the same script.
-netplay_compat 27
+netplay_compat 29
 2xcpu-08030320-off c130b0477c3a785e960f19ef1ee41d68b219e446 16887
 2xcpu-08030320-on 6dd42a9e3a46a4bdcfc570354e00feefe1ae5e23 22305
 playa-10090613-off e26159527e2803d9c1e892414b7dbce8c9716923 21728

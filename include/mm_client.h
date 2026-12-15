@@ -104,6 +104,10 @@ typedef struct {
     /* The server itself, as we reached it ("a.b.c.d:port"), relayed or not: where the
      * lobby asks whether the two teams are canonical (include/team_proto.h). */
     char     serverAddr[MM_ADDR_TEXT_MAX];
+    /* This player's key for the match's random numbers (MATCH:, include/seed_proto.h):
+     * the lobby asks the server for them with it. hasMatchKey 0: a server from before. */
+    int32_t  hasMatchKey;
+    uint8_t  matchKey[16];
 } MmStartInfo;
 
 /* Connect and log in. `gameId` is the server's compatibility tag: it refuses a

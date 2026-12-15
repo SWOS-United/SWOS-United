@@ -1572,6 +1572,8 @@ void OnlineMenus_StartMatchFromMatchmaking(void)
         snprintf(peerName, sizeof peerName, "%s", st->peerName);
         snprintf(s_matchPeer, sizeof s_matchPeer, "%s", st->peerName);
         P2PLink_SetServer(st->serverAddr);  /* the lobby asks it about the two teams (team_proto.h) */
+        /* ... and, with this key, for each match's random numbers (seed_proto.h, issue #28) */
+        NetplayLobby_SetMatchKey(st->hasMatchKey ? st->matchKey : NULL);
 
         /* The lobby is done with; from here the two of us talk directly. */
         MmClient_Disconnect();

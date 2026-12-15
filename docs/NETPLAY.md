@@ -978,17 +978,53 @@ TACTICS opens the team screen, whose EDIT TACTICS is the game's own editor.) Ran
 `mode` is always FRIENDLY; a fork with accounts asks at OPEN and follows the lobby through the
 hooks there. `SWOS_LOBBY_MODE=friendly|ranked|league` sets the host's for a test.
 
-**Both peers kick off from the host's state.** The init (`InitAndPlayGame`) does not write
+**Both peers kick off from the start-up state.** The init (`InitAndPlayGame`) does not write
 everything a match reads: the game state, the stoppage timers, where the ball and players
 stood, the bench and crowd are whatever the machine last had. After a normal match both
 machines had the same, so rematches agreed — but after one that ended out of step, or at
-different frames on the two machines, every rematch started out of step at frame 0. So
-START carries the host's SIM-tier state as it stood when it pressed START (a `state_wire`
-packet after the setup; `LOBBY_VERSION` 3; 4 added the CUP rules to STATE), and at kick-off BOTH peers — the host too —
-load it, then apply the setup, then run the init (`NetplayLobby_ApplyMatch`). Each keeps
-its own LOCAL fields (`SimState_RestoreLocal`): the HUD is placed for its own display.
-Checked with `SWOS_LIVE_DESYNC_FRAME=150` on the joiner for three matches in a row: every
-one now agrees up to 151; before, matches 2 and 3 parted at frame 0.
+different frames on the two machines, every rematch started out of step at frame 0. From
+`LOBBY_VERSION` 3 to 10 START carried the host's SIM-tier state and both peers loaded it; that
+made the two agree, but on whatever the HOST had -- a doctored game could bring in a ball, a
+timer or a player's state of its choosing (issue #28). Since `LOBBY_VERSION` 11 (NETPLAY_COMPAT
+29) every game keeps the SIM tier as it stood at start-up, its data loaded and nothing played
+(`SimState_KeepStartState`, `SWOS.c`; portable, every region, active or not), and at kick-off
+BOTH peers load that, then apply the setup, then run the init (`NetplayLobby_ApplyMatch`) --
+the same state on every machine running the build, whatever either played before. Each keeps
+its own LOCAL fields (`SimState_RestoreLocal`): the HUD is placed for its own display. A
+gameplay mod's words (the host's rules for a friendly) are the one part of the state the host
+decides, so START carries those, and both put them in after the load. The load writes every SIM
+region but the LOCAL fields, so nothing played before survives it; checked by changing regions on
+one side only before the load (a match that agrees) and after it (one that parts, so the check
+can see it).
+
+**The joiner checks the host's setup** (issue #28). The setup is built from the lobby both
+players see -- the two sides, the rules, CALL BENCH, the kit rule -- so the joiner builds it too,
+as the host does (`verify_setup`), and compares (`NetplaySetup_Compare`): the scalars that make
+the match, the tie rules, both teams, and the USER tactic a team plays. Not compared: the seeds
+(below), each player's replays, the control words the init sets alike on both, the crowd, the
+season and the OPTIONS pitch (neither is played: RANDOM's odds are fixed), slots no team plays,
+and player 2's number when both picked one team (each machine renumbers the copy around its own
+edit and career teams). A difference is refused: THE HOST'S MATCH SETUP DOES NOT MATCH THE LOBBY,
+with the field in the log. ALL TEAMS EQUAL is never online -- the player's option, not the
+lobby's: the host's setup says 0 and the init ignores it in a live match (`game_init.c`).
+
+**The match's random numbers come from the server** (issue #28, `include/seed_proto.h`). The
+setup carried the host's generator seeds, so a doctored host could choose a seed whose match it
+had already seen. When the matchmaker starts a pairing of two OpenSWOS games it gives each a key
+of its own (`MATCH:`, before START; a SWOS 2020 client never gets it). Every START is a match with
+a number, one past the last; the host asks the server (`SWSD` on the matchmaker's UDP port, as the
+team check does) on sending it, the joiner once it has checked the setup, and the server answers
+WAIT until both have asked for that number, then gives both the same 64-bit value -- drawn once,
+kept, given again to a repeated question. Nobody has it before the setup is fixed: the matchmaker
+could not send it at START, since the lobby, the teams and the rules come after. Both put it into
+the setup (`NetplaySetup_PutSeed`), so the match and its recording play it. The joiner takes no
+number it has taken before; with the numbers in hand it says yes, and the host kicks off with the
+yes and its own numbers -- the joiner when the host hangs up. No answer within a few seconds
+(SEED_JOINER_MS 5 s, SEED_HOST_MS 7 s) and the start is called off: NO ANSWER FROM THE SERVER;
+never a fall-back to the host's own seeds. A player who breaks matches off after the kick-off to
+draw again leaves a trail: the server logs each draw with the pairing's count, and writes it to
+the ledger. Without a key -- the direct-IP menu, a server from before -- the host's seeds, as
+always. The answer also has the server's month (UTC), for a SEASONAL pitch rule later.
 
 **The crowd** is match state, and it comes from each player's own pitch artwork. The crowd
 animation (`animated_patterns.c`) flips cells of the two fan rows between a still and a waving
@@ -1611,9 +1647,9 @@ That makes the recorder's copy the one to trust for a result — a league table,
 tournament. Neither player wrote it, both players' hash streams agreed on every frame of
 it, and anyone can check that its inputs produce its states. A player's own file proves
 only that it is self-consistent: a build that plays the same rules can make up one that
-is. One thing the recorder cannot see is a doctored kick-off, because both players load
-the HOST's kick-off state (the lobby, above) and so agree on it; checking that state
-against what the setup alone produces is the next step there.
+is. A doctored kick-off is no longer the host's to make: both players kick off from the
+build's start-up state, the joiner checks the setup against the lobby, and the random
+numbers are the server's (the lobby, above).
 
 ```bash
 RECORD=1 scripts/relay_test.sh                       # relayed and recorded, .SRP checked

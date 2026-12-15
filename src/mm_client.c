@@ -163,6 +163,8 @@ uint16_t MmClient_DefaultPort(void)
 #define H_READY         "READY:"
 #define H_RELAY         "RELAY:"        /* ours, not upstream's: include/relay_proto.h */
 #define H_RELAYFB       "RELAYFB:"      /* ours: the relay if the direct punch fails */
+#define H_MATCHKEY      "MATCH:"        /* ours: this player's key for the match's random numbers
+                                         * (include/seed_proto.h SEED_MM_HEADER) */
 
 /* How long to wait for the server to complete the ENET connection. The server is
  * usually on this machine; a human needs to see "no answer" rather than a menu
@@ -203,6 +205,9 @@ typedef struct {
     uint64_t    relayFbToken;
     int32_t     relayFbPlayer;
     int32_t     haveRelayFb;
+    /* MATCH:, the same: this player's key for the match's random numbers. */
+    uint8_t     matchKey[16];
+    int32_t     haveMatchKey;
 } MmClient;
 
 static MmClient s_mm;
@@ -562,6 +567,11 @@ static void parse_start(const char *p, size_t len)
     if (s_mm.haveRelayFb && s_mm.relayFbPlayer == st.playerNumber && !st.relay)
         st.relayFallbackToken = s_mm.relayFbToken;
     s_mm.haveRelayFb = 0;
+    if (s_mm.haveMatchKey) {
+        st.hasMatchKey = 1;
+        memcpy(st.matchKey, s_mm.matchKey, sizeof st.matchKey);
+    }
+    s_mm.haveMatchKey = 0;
 
     s_mm.start = st;
     s_mm.haveStart = 1;
@@ -588,6 +598,28 @@ static int32_t parse_token_player(const char *p, size_t len, uint64_t *tokenOut,
     *tokenOut  = token;
     *playerOut = parse_int(p + 1, end);
     return 0;
+}
+
+/* MATCH:<32 hex digits>, the key. */
+static void parse_match_key(const char *p, size_t len)
+{
+    size_t i;
+    s_mm.haveMatchKey = 0;
+    if (len != 32)
+        return;
+    for (i = 0; i < 32; i++) {
+        char c = p[i];
+        int32_t v = (c >= '0' && c <= '9') ? c - '0'
+                  : (c >= 'a' && c <= 'f') ? c - 'a' + 10
+                  : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;
+        if (v < 0)
+            return;
+        if (i & 1)
+            s_mm.matchKey[i / 2] = (uint8_t)(s_mm.matchKey[i / 2] | v);
+        else
+            s_mm.matchKey[i / 2] = (uint8_t)(v << 4);
+    }
+    s_mm.haveMatchKey = 1;
 }
 
 static void parse_relay(const char *p, size_t len)
@@ -870,6 +902,10 @@ static void handle_packet(const char *data, size_t len)
     }
     if ((body = match_header(data, len, H_RELAY, &blen)) != NULL) {
         parse_relay(body, blen);
+        return;
+    }
+    if ((body = match_header(data, len, H_MATCHKEY, &blen)) != NULL) {
+        parse_match_key(body, blen);
         return;
     }
     if ((body = match_header(data, len, H_RELAYFB, &blen)) != NULL) {
@@ -1341,6 +1377,8 @@ static void print_start(const MmStartInfo *st)
                st->relayAddr, (unsigned long long)st->relayToken);
     else
         printf("  not relayed: the players connect to each other directly\n");
+    printf("  %s\n", st->hasMatchKey ? "a key for the match's random numbers (MATCH:)"
+                                    : "no key for the match's random numbers (a server from before)");
 }
 
 int32_t MmClient_PairTest(const char *role, const char *host, uint16_t port)

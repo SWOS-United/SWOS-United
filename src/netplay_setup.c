@@ -18,11 +18,13 @@
  * state, the stoppage timers, where the ball and players stood, the bench and crowd
  * -- is what the machine last had: after a match that ended out of step (or at
  * different frames on the two machines), a rematch started out of step at frame 0
- * (2026-09-19). So the lobby's START also carries the host's state as it was when it
- * pressed START (a state_wire packet, SIM tier), and BOTH peers load it before this
- * setup and the init run (NetplayLobby_ApplyMatch): the same state through the same
- * steps, whatever either did before. The setup still does the work; the state only
- * makes sure the init starts from one place.
+ * (2026-09-19). So BOTH peers load the state their game started with (the same in every
+ * game of a build: sim_state.h SimState_KeepStartState) before this setup and the init
+ * run (NetplayLobby_ApplyMatch): the same state through the same steps, whatever either
+ * did before. The host's own state was carried until issue #28: whatever the host had,
+ * the match had. The setup still does the work; the state only makes sure the init
+ * starts from one place. The joiner checks the host's setup against the lobby
+ * (NetplaySetup_Compare) and the seeds are the server's when there is one (PutSeed).
  *
  * ~3.6 KB: two TeamFileEx at 684 bytes, six tactics at 370, and the scalars.
  * p2p_link chunks it (include/p2p_link.h, "the match setup").
@@ -50,6 +52,7 @@
 
 #ifdef SWOS_SDL_BUILD
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -476,6 +479,18 @@ int32_t NetplaySetup_Apply(const uint8_t *in, uint32_t len)
     return 0;
 }
 
+/* ---- where things are in a setup of this version (Encode's order) ---- */
+enum {
+    AT_SCALARS  = HEADER_BYTES,
+    AT_SEEDS    = AT_SCALARS + 22 * 2,          /* the scalars' last two words, then four more */
+    SEED_WORDS  = 6,
+    AT_TIE      = AT_SEEDS + SEED_WORDS * 2,
+    AT_BENCH    = AT_TIE + TIE_WORDS * 2,
+    AT_TEAMS    = AT_BENCH + BENCH_BYTES + KITRULE_BYTES + KITCHOSEN_BYTES,
+    AT_TACTICS  = AT_TEAMS + 2 * (int)sizeof(TeamFileEx),
+    AT_CROWD    = AT_TACTICS + TACTIC_TOTAL,
+};
+
 /* Encode the live setup, scribble over every global it covers, apply it back,
  * and require what came back to equal what went out. The scribble is the point:
  * a field that Encode writes but Apply forgets to read would otherwise keep its
@@ -551,6 +566,62 @@ int32_t NetplaySetup_SelfTest(void)
     CHECK(memcmp(_teamTacticsUSERA, savedTacticA, TACTIC_BYTES) == 0,      "user tactics A");
 #undef CHECK
 
+    /* The joiner's check (NetplaySetup_Compare) and the server's seeds (PutSeed). */
+    {
+        uint8_t *other = (uint8_t *)malloc((size_t)n);
+        char why[96];
+        const uint32_t teamTactics = AT_TEAMS + (uint32_t)offsetof(TeamFileEx, team.tactics);
+        if (other) {
+#define SAME(what)  do { memcpy(other, buf, (size_t)n); what; } while (0)
+#define CMP_OK(cond, text) do { \
+        int ok_ = (cond); printf("  %-4s %s\n", ok_ ? "ok" : "FAIL", text); if (!ok_) failed++; } while (0)
+            SAME((void)0);
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) == 0,
+                   "a setup agrees with itself");
+            SAME(NetplaySetup_PutSeed(other, (uint32_t)n, 0x0123456789ABCDEFull));
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) == 0 &&
+                   memcmp(other + AT_SEEDS, buf + AT_SEEDS, SEED_WORDS * 2) != 0,
+                   "the server's seeds go in, and are not compared");
+            SAME(BE_WRITE_U16(other + AT_SCALARS + 4 * 2, 7));
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) != 0,
+                   "another game length is refused");
+            SAME(BE_WRITE_U16(other + AT_SCALARS + 7 * 2, 1));
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) != 0,
+                   "ALL TEAMS EQUAL is refused");
+            SAME(BE_WRITE_U16(other + AT_SCALARS + 5 * 2, 1 - BE_READ_U16(buf + AT_SCALARS + 5 * 2)));
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) == 0,
+                   "the replays are each player's");
+            SAME(other[AT_TEAMS + 684 + 100] ^= 1);
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) != 0,
+                   "a changed team is refused");
+            SAME(other[AT_TIE + 1] ^= 1);
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) != 0,
+                   "changed tie rules are refused");
+            SAME(other[AT_TACTICS + 2 * TACTIC_BYTES + 5] ^= 1);
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) == 0,
+                   "a USER tactic no team plays is not compared");
+            /* team 1 playing USER C: then C is compared */
+            {
+                uint8_t *e = (uint8_t *)malloc((size_t)n);
+                if (e) {
+                    memcpy(e, buf, (size_t)n);
+                    e[teamTactics] = TACTIC_USER_A + 2;
+                    memcpy(other, e, (size_t)n);
+                    other[AT_TACTICS + 2 * TACTIC_BYTES + 5] ^= 1;
+                    CMP_OK(NetplaySetup_Compare(e, (uint32_t)n, other, (uint32_t)n, why, sizeof why) != 0,
+                           "the USER tactic a team plays is compared");
+                    free(e);
+                }
+            }
+            SAME((void)0);
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n - 2, why, sizeof why) != 0,
+                   "a setup of another length is refused");
+#undef SAME
+#undef CMP_OK
+            free(other);
+        }
+    }
+
     /* A packet this build cannot read must be refused, not half-applied. */
     buf[5] ^= 0xFF;     /* the version word */
     printf("  %-4s %s\n", NetplaySetup_Apply(buf, (uint32_t)n) != 0 ? "ok" : "FAIL",
@@ -563,6 +634,120 @@ int32_t NetplaySetup_SelfTest(void)
     return failed != 0;
 }
 
+/* The match's random numbers, from one 64-bit value (the server's, include/seed_proto.h): all
+ * of what the setup carries of the generators, where Encode put them. Any bytes are a state
+ * the generators can start from. */
+int32_t NetplaySetup_PutSeed(uint8_t *setup, uint32_t len, uint64_t value)
+{
+    uint8_t b[12];
+    int32_t i;
+    if (!setup || len < (uint32_t)AT_TIE || BE_READ_U32(setup) != SETUP_MAGIC ||
+        BE_READ_U16(setup + 4) != SETUP_VERSION)
+        return 1;
+    /* Twelve bytes from eight: a splitmix64 step for the second half. */
+    {
+        uint64_t z = value + 0x9E3779B97F4A7C15ull;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        z ^= z >> 31;
+        for (i = 0; i < 8; i++)
+            b[i] = (uint8_t)(value >> (56 - 8 * i));
+        for (i = 0; i < 4; i++)
+            b[8 + i] = (uint8_t)(z >> (24 - 8 * i));
+    }
+    /* seed|xorIndex, xorKey|seed2, xorIndex2|xorKey2, randomSeed, currentSeasonShowing,
+     * newRandomSeedCopy|viewRandomPhase (Encode). The season showing is a byte the game keeps
+     * in a word: its high byte stays 0. */
+    memcpy(setup + AT_SEEDS, b, 8);
+    setup[AT_SEEDS + 8] = 0;
+    setup[AT_SEEDS + 9] = b[8];
+    setup[AT_SEEDS + 10] = b[9];
+    setup[AT_SEEDS + 11] = b[10];
+    (void)b[11];
+    return 0;
+}
+
+static const char *const k_scalarNames[22] = {
+    "PITCH (TYPE OR SEASON)", "PITCH TYPE", "SEASON", "OPTIONS PITCH", "GAME LENGTH", "REPLAYS",
+    "SAVE HIGHLIGHTS", "ALL TEAMS EQUAL", "MIN SUBS", "MAX SUBS", "GAME TYPE", "TRAINING",
+    "CAREER", "TWO PLAYERS", "PLAYER 1 COACH", "PLAYER 2 COACH", "TOP PLAYER", "TOP COACH",
+    "BOTTOM PLAYER", "BOTTOM COACH", "PLAYER 1 TACTICS", "PLAYER 2 TACTICS",
+};
+/* Scalars that are not the match's to agree on: the friendly season (a pitch the match does not
+ * use: assemble_match plays RANDOM's fixed odds), the OPTIONS pitch (its palette, each display's
+ * own), the replays (each player's), and the control words the init sets for a live match on
+ * both sides alike (game_init.c SetupPlayers). */
+static int scalar_ignored(int32_t i)
+{
+    return i == 2 || i == 3 || i == 5 || i == 6 || (i >= 13 && i <= 21);
+}
+
+/* The joiner's look at the host's setup (include/netplay_setup.h). */
+int32_t NetplaySetup_Compare(const uint8_t *expected, uint32_t expectedLen,
+                             const uint8_t *got, uint32_t gotLen, char *why, uint32_t whyCap)
+{
+    int32_t i;
+    const uint32_t ordinalAt = (uint32_t)offsetof(TeamFileEx, team.teamOrdinal);
+    const uint32_t numberAt  = (uint32_t)offsetof(TeamFileEx, team.countryNumber);
+
+#define WHY(...) do { if (why && whyCap) snprintf(why, whyCap, __VA_ARGS__); } while (0)
+    if (expectedLen != gotLen || gotLen < (uint32_t)AT_CROWD || BE_READ_U32(got) != SETUP_MAGIC ||
+        BE_READ_U16(got + 4) != SETUP_VERSION || BE_READ_U16(got + 6) != SCALAR_COUNT) {
+        WHY("THE SETUP'S FORM (%u BYTES, %u EXPECTED)", (unsigned)gotLen, (unsigned)expectedLen);
+        return 1;
+    }
+    for (i = 0; i < 22; i++) {
+        const uint16_t e = BE_READ_U16(expected + AT_SCALARS + 2 * i), g = BE_READ_U16(got + AT_SCALARS + 2 * i);
+        if (!scalar_ignored(i) && e != g) {
+            WHY("%s (%u, %u EXPECTED)", k_scalarNames[i], (unsigned)g, (unsigned)e);
+            return 1;
+        }
+    }
+    /* (the seeds: the server's, put in after -- or, without a server, the host's own) */
+    if (memcmp(expected + AT_TIE, got + AT_TIE, AT_TEAMS - AT_TIE) != 0) {
+        for (i = AT_TIE; i < AT_TEAMS && expected[i] == got[i]; i++)
+            ;
+        WHY("%s", i < AT_BENCH ? "THE TIE RULES" : i < AT_BENCH + 2 ? "CALL BENCH" :
+                  i < AT_BENCH + 4 ? "KIT COLOURS" : "THE KITS CHOSEN");
+        return 1;
+    }
+    /* The teams. Player 2's copy of the same team gets a number of its own (assemble_match),
+     * chosen around the edit and career teams of the machine that chose it: the host's
+     * may be another than ours. Any will do that is not player 1's team. */
+    for (i = 0; i < 2; i++) {
+        const uint8_t *e = expected + AT_TEAMS + i * (int32_t)sizeof(TeamFileEx);
+        const uint8_t *g = got + AT_TEAMS + i * (int32_t)sizeof(TeamFileEx);
+        uint32_t k;
+        for (k = 0; k < (uint32_t)sizeof(TeamFileEx); k++) {
+            if (e[k] == g[k])
+                continue;
+            if (i == 1 && k == ordinalAt) {
+                const uint8_t *first = got + AT_TEAMS;
+                if (e[k] != first[ordinalAt] && g[k] != first[ordinalAt] &&
+                    g[numberAt] == first[numberAt] && e[numberAt] == first[numberAt])
+                    continue;       /* (both renumbered a copy: neither is player 1's) */
+            }
+            WHY("PLAYER %d'S TEAM (BYTE %u)", i + 1, (unsigned)k);
+            return 1;
+        }
+    }
+    /* The USER tactics a team plays: slot A is player 1's, B player 2's (assemble_match). The
+     * other slots are nobody's in this match. */
+    for (i = 0; i < NUM_TACTICS; i++) {
+        int32_t t, used = 0;
+        for (t = 0; t < 2; t++)
+            used |= expected[AT_TEAMS + t * (int32_t)sizeof(TeamFileEx) + offsetof(TeamFileEx, team.tactics)] ==
+                    TACTIC_USER_A + i;
+        if (used && memcmp(expected + AT_TACTICS + i * TACTIC_BYTES, got + AT_TACTICS + i * TACTIC_BYTES,
+                           TACTIC_BYTES) != 0) {
+            WHY("USER TACTIC %c", 'A' + i);
+            return 1;
+        }
+    }
+#undef WHY
+    return 0;
+}
+
 #else  /* !SWOS_NETPLAY */
 
 uint32_t NetplaySetup_MaxBytes(void) { return 0; }
@@ -571,6 +756,9 @@ void     NetplaySetup_ReadTeam(TeamFileEx *team, const uint8_t *in) { (void)team
 int32_t  NetplaySetup_Encode(uint8_t *out, uint32_t cap) { (void)out; (void)cap; return -1; }
 int32_t  NetplaySetup_Apply(const uint8_t *in, uint32_t len) { (void)in; (void)len; return 1; }
 int32_t  NetplaySetup_SelfTest(void) { return 0; }
+int32_t  NetplaySetup_PutSeed(uint8_t *setup, uint32_t len, uint64_t value) { (void)setup; (void)len; (void)value; return 1; }
+int32_t  NetplaySetup_Compare(const uint8_t *e, uint32_t el, const uint8_t *g, uint32_t gl, char *why, uint32_t wc)
+{ (void)e; (void)el; (void)g; (void)gl; (void)why; (void)wc; return 1; }
 void     NetplaySetup_ArmTieRules(int32_t armed) { (void)armed; }
 void     NetplaySetup_TakeTieRules(void) {}
 const uint16_t *NetplaySetup_TakeCrowd(uint16_t mapIndex) { (void)mapIndex; return NULL; }
