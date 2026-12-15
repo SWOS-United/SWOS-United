@@ -857,13 +857,15 @@ the host's rules like the game length (a change takes the joiner's GO down), the
 them greyed, and at kick-off both machines put them in force (`NetplayLobby_ApplyMatch`) and
 take them back after (`NetplayLobby_RestoreTactics`). ON is how this build plays. Since
 2026-12-06 the lobby no longer shows them: the host always sends all of them ON, and only
-`SWOS_LOBBY_SWITCHES` (below) still sets others, for tests.
+`SWOS_LOBBY_SWITCHES` (below) still sets others, for tests -- except KICK-OFF BACK, a rule of
+the match rather than a netplay change, which is OFF unless the host turns it on in its row.
 
 | Switch | Default | OFF means |
 |---|---|---|
 | SHORT PRESSES | ON (before 2026-12-06: the host's own `[input] latch_presses`) | a fire tap shorter than a frame is lost, as before 6976feaf (`input_sdl.c`, the press latch) |
 | KICK-OFF SYNC | ON | GGPO-X predicts the whole window from frame 0, as before 4e7553f3 (`ggpo_set_kickoff_prediction`) |
 | CARDS/INJURIES | ON | nobody booked or injured: the old tester builds' online game (`TestRules_Force`); the recording's rules say 0xD8 and `--srp-resim` replays it by that rule. Hidden in a `--release` build, which has the rule compiled out: as host it always plays with cards, and as joiner it will not ready up for a host with them off ("HOST PLAYS WITHOUT CARDS: NOT IN YOUR BUILD") |
+| KICK-OFF BACK | OFF (since 2026-12-15, `NETPLAY_COMPAT` 30) | ON: a kick-off's first touch may go any way, backwards too, as SWOS 2020 since 3.0 (`_playerTurnFlags` 0xFF in `PrepareForInitialKick`); OFF is the originals' (forwards or sideways only). Unlike the others it has a lobby row, KICK-OFF BACK, the host's to switch, and it travels in the match setup too (`netplay_setup.c` version 8), so `--srp-resim` replays it from the recording |
 
 CATCH UP (a stall's backlog played back to back, fd911618) and BALANCE (GGPO-X's prediction
 balance, docs/NETPLAY_BALANCE.md) were switches too until 2026-10-30, when they were removed:

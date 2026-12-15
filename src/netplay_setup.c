@@ -110,10 +110,11 @@ extern uint16_t _team1GoalsFirstLeg, _team2GoalsFirstLeg;
 #define NUM_TACTICS   6
 
 #define SETUP_MAGIC   0x53555020u    /* "SUP " */
-#define SETUP_VERSION 7     /* 2: the match-init seeds (_randomSeed and friends); 3: the tie rules;
+#define SETUP_VERSION 8     /* 2: the match-init seeds (_randomSeed and friends); 3: the tie rules;
                              * 4: the host's crowd (include/pitch.h); 5: both players' CALL BENCH;
                              * 6: the kit clash rule (include/kit_variants.h); 7: which players
-                             * chose their kit (team_colors.c SetInGameTeamsOnlineKits) */
+                             * chose their kit (team_colors.c SetInGameTeamsOnlineKits); 8: KICK-OFF
+                             * BACK (match_setup.c PrepareForInitialKick) */
 
 /* magic, version, then the scalars, then (version 3) the tie rules, then the teams,
  * then the tactics. A version-2 setup -- a recording made before the cup rules --
@@ -137,10 +138,14 @@ extern uint16_t _team1GoalsFirstLeg, _team2GoalsFirstLeg;
 /* (version 7) after the kit rule, one word: player 1 chose his kit on the UNIFORM screen << 8 |
  * player 2 did. Before: not known, and the match is dressed as those builds did (game_init.c). */
 #define KITCHOSEN_BYTES 2u
+/* (version 8) after it, one word: 1 when a kick-off may go backwards (the host's KICK-OFF BACK),
+ * 0 when not. Before: not, as every build before it played. */
+#define KICKBACK_BYTES 2u
 
 uint32_t NetplaySetup_MaxBytes(void)
 {
-    return HEADER_BYTES + SCALAR_BYTES + BENCH_BYTES + KITRULE_BYTES + KITCHOSEN_BYTES + TEAM_BYTES + TACTIC_TOTAL + CROWD_BYTES + 8;
+    return HEADER_BYTES + SCALAR_BYTES + BENCH_BYTES + KITRULE_BYTES + KITCHOSEN_BYTES + KICKBACK_BYTES + TEAM_BYTES +
+           TACTIC_TOTAL + CROWD_BYTES + 8;
 }
 
 /* CALL BENCH: each player's, for the setup this game sends (the lobby's, before Encode), and
@@ -195,12 +200,25 @@ int32_t NetplaySetup_KitChosen(int32_t player)
     return player >= 1 && player <= 2 ? s_kitChosenPlay[player - 1] : -1;
 }
 
+/* KICK-OFF BACK: the lobby's for the setup this game sends, the last applied's to play by. */
+static uint8_t s_kickBackSend, s_kickBackPlay;
+
+void NetplaySetup_SetKickoffBack(int32_t on)
+{
+    s_kickBackSend = on ? 1 : 0;
+}
+
+int32_t NetplaySetup_KickoffBack(void)
+{
+    return s_kickBackPlay;
+}
+
 /* The bytes a setup of `version` holds. */
 static uint32_t setup_bytes(uint16_t version)
 {
     return HEADER_BYTES + SCALAR_COUNT * 2u + (version >= 3 ? TIE_WORDS * 2u : 0u) +
            (version >= 5 ? BENCH_BYTES : 0u) + (version >= 6 ? KITRULE_BYTES : 0u) +
-           (version >= 7 ? KITCHOSEN_BYTES : 0u) + TEAM_BYTES + TACTIC_TOTAL + (version >= 4 ? CROWD_BYTES : 0u);
+           (version >= 7 ? KITCHOSEN_BYTES : 0u) + (version >= 8 ? KICKBACK_BYTES : 0u) + TEAM_BYTES + TACTIC_TOTAL + (version >= 4 ? CROWD_BYTES : 0u);
 }
 
 /* The crowd of the last setup applied, and whether the next pitch loaded takes it. */
@@ -296,6 +314,7 @@ int32_t NetplaySetup_Encode(uint8_t *out, uint32_t cap)
     BE_WRITE_U16(p, (uint16_t)(s_benchSend[0] << 8 | s_benchSend[1])); p += 2;   /* (version 5) */
     BE_WRITE_U16(p, (uint16_t)(s_kitRuleSend >= 0 ? s_kitRuleSend : KitVariants_Rule())); p += 2;   /* (version 6) */
     BE_WRITE_U16(p, (uint16_t)(s_kitChosenSend[0] << 8 | s_kitChosenSend[1])); p += 2;   /* (version 7) */
+    BE_WRITE_U16(p, s_kickBackSend);                                             p += 2;   /* (version 8) */
 
     /* The two teams (NetplaySetup_WriteTeam says why bytes are right here). */
     NetplaySetup_WriteTeam(p, &_selectedTeams[0]);
@@ -447,6 +466,11 @@ int32_t NetplaySetup_Apply(const uint8_t *in, uint32_t len)
         fprintf(stderr, "[match] kits chosen: player 1 %s, player 2 %s\n",
                 s_kitChosenPlay[0] ? "yes" : "no", s_kitChosenPlay[1] ? "yes" : "no");
     }
+    s_kickBackPlay = 0;
+    if (version >= 8) {
+        s_kickBackPlay = GET() ? 1 : 0;
+        fprintf(stderr, "[match] kick-off back: %s\n", s_kickBackPlay ? "on" : "off");
+    }
 #undef GET
 
     NetplaySetup_ReadTeam(&_selectedTeams[0], p);
@@ -486,7 +510,8 @@ enum {
     SEED_WORDS  = 6,
     AT_TIE      = AT_SEEDS + SEED_WORDS * 2,
     AT_BENCH    = AT_TIE + TIE_WORDS * 2,
-    AT_TEAMS    = AT_BENCH + BENCH_BYTES + KITRULE_BYTES + KITCHOSEN_BYTES,
+    AT_KICKBACK = AT_BENCH + BENCH_BYTES + KITRULE_BYTES + KITCHOSEN_BYTES,
+    AT_TEAMS    = AT_KICKBACK + KICKBACK_BYTES,
     AT_TACTICS  = AT_TEAMS + 2 * (int)sizeof(TeamFileEx),
     AT_CROWD    = AT_TACTICS + TACTIC_TOTAL,
 };
@@ -594,6 +619,9 @@ int32_t NetplaySetup_SelfTest(void)
             SAME(other[AT_TEAMS + 684 + 100] ^= 1);
             CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) != 0,
                    "a changed team is refused");
+            SAME(other[AT_KICKBACK + 1] ^= 1);
+            CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) != 0,
+                   "another KICK-OFF BACK is refused");
             SAME(other[AT_TIE + 1] ^= 1);
             CMP_OK(NetplaySetup_Compare(buf, (uint32_t)n, other, (uint32_t)n, why, sizeof why) != 0,
                    "changed tie rules are refused");

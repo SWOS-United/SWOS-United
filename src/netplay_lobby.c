@@ -736,9 +736,10 @@ static void apply_switches(uint16_t sw)
      * from the kick-off on (test_rules.h; the recording says so -- netplay_match.c). */
     TestRules_Force((sw & NETPLAY_SW_CARDS_INJURIES) ? -1 : 1);
     fprintf(stderr, "[lobby] the host's switches: short presses %s, kick-off sync %s, cards/injuries %s, "
-            "stoppage time %s\n",
+            "stoppage time %s, kick-off back %s\n",
             (sw & NETPLAY_SW_SHORT_PRESSES) ? "ON" : "OFF", (sw & NETPLAY_SW_KICKOFF_SYNC) ? "ON" : "OFF",
-            (sw & NETPLAY_SW_CARDS_INJURIES) ? "ON" : "OFF", (sw & NETPLAY_SW_STOPPAGE) ? "ON" : "OFF");
+            (sw & NETPLAY_SW_CARDS_INJURIES) ? "ON" : "OFF", (sw & NETPLAY_SW_STOPPAGE) ? "ON" : "OFF",
+            (sw & NETPLAY_SW_KICKOFF_BACK) ? "ON" : "OFF");
 }
 
 static void release_switches(void)
@@ -1073,6 +1074,7 @@ static int32_t verify_setup(const uint8_t *got, uint32_t gotLen, int32_t modRule
         _gameLength = 3;                /* (a mod's slow clock: arm_mod_rules) */
     NetplaySetup_SetCallBench(s_lobby.players[0].callBench, s_lobby.players[1].callBench);
     NetplaySetup_SetKitRule(NetplayLobby_KitRule());
+    NetplaySetup_SetKickoffBack((s_lobby.rules.switches & NETPLAY_SW_KICKOFF_BACK) != 0);
     NetplaySetup_SetKitChosen(s_lobby.players[0].kitChosen, s_lobby.players[1].kitChosen);
     _allPlayerTeamsEqual = 0;           /* (never online: NetplayLobby_Start) */
     n = NetplaySetup_Encode(mine, NetplaySetup_MaxBytes());
@@ -2103,6 +2105,7 @@ int32_t NetplayLobby_Start(void)
     /* KIT COLOURS: the variants and the CIEDE2000 rule only when both players have them on; else
      * both games choose the kits by the original's tables, in their base colours. */
     NetplaySetup_SetKitRule(NetplayLobby_KitRule());
+    NetplaySetup_SetKickoffBack((s_lobby.rules.switches & NETPLAY_SW_KICKOFF_BACK) != 0);
     /* Who chose a kit on the UNIFORM screen: how both games dress the match (game_init.c). */
     NetplaySetup_SetKitChosen(s_lobby.players[0].kitChosen, s_lobby.players[1].kitChosen);
     if (!s_lobby.keyMade)               /* (made in the lobby already: its id is announced) */

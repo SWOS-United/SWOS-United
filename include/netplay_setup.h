@@ -58,6 +58,11 @@ void     NetplaySetup_SetKitRule(int32_t rule);
  * from before it was sent (game_init.c then dresses the match as those builds did). */
 void     NetplaySetup_SetKitChosen(int32_t player1, int32_t player2);
 int32_t  NetplaySetup_KitChosen(int32_t player);
+/* KICK-OFF BACK (the host's switch, netplay_match.h): Set, the host before Encode (and the joiner
+ * before its check); KickoffBack -- 1 when the match of the last setup applied lets a kick-off go
+ * backwards, 0 when not, or none was applied, or it is from before it was sent (match_setup.c). */
+void     NetplaySetup_SetKickoffBack(int32_t on);
+int32_t  NetplaySetup_KickoffBack(void);
 /* Round-trip check: encode, scribble over every global it covers, apply, and
  * require equality. Part of --netplay-selftest. 0 on success. */
 int32_t  NetplaySetup_SelfTest(void);

@@ -757,6 +757,17 @@ void PrepareForInitialKick(void)
         direction = 0;                 /* north */
         turnFlags = 0xC7;              /* only allow E, NE, N, NW, W */
     }
+#ifdef SWOS_SDL_BUILD
+    {
+        /* KICK-OFF BACK, the host's online (netplay_match.h): the first touch any way, as SWOS
+         * 2020 since 3.0 -- the AI reads the same flags. Offline, and online by default, the
+         * originals' rule above. */
+        extern int32_t NetplayMatch_Enabled(void);
+        extern int32_t NetplaySetup_KickoffBack(void);
+        if (NetplayMatch_Enabled() && NetplaySetup_KickoffBack())
+            turnFlags = 0xFF;
+    }
+#endif
 
     _gameState = ST_PLAYERS_TO_INITIAL_POSITIONS;
     _breakCameraMode = 0xFFFF;

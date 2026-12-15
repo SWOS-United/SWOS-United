@@ -2055,9 +2055,10 @@ static void lobby_layout(void)
     lobby_nav(teams,   -1,      tactics, -1, MpGameSetupMenu_legOpt1);
     lobby_nav(tactics, teams,   go,      -1, MpGameSetupMenu_etPen1);
     lobby_nav(go,      tactics, -1,      -1, MpGameSetupMenu_etPen1);
-    lobby_nav(MpGameSetupMenu_legOpt1, -1, MpGameSetupMenu_etPen1, teams, MpGameSetupMenu_gameLength1);
-    lobby_nav(MpGameSetupMenu_etPen1, MpGameSetupMenu_legOpt1, -1, tactics, MpGameSetupMenu_gameLength1);
-    lobby_nav(MpGameSetupMenu_gameLength1, -1, -1, MpGameSetupMenu_etPen1, MpGameSetupMenu_pitchType1);
+    lobby_nav(MpGameSetupMenu_legOpt1, -1, MpGameSetupMenu_etPen1, teams, MpGameSetupMenu_kickOffBack1);
+    lobby_nav(MpGameSetupMenu_etPen1, MpGameSetupMenu_legOpt1, -1, tactics, MpGameSetupMenu_kickOffBack1);
+    lobby_nav(MpGameSetupMenu_kickOffBack1, -1, -1, MpGameSetupMenu_etPen1, MpGameSetupMenu_gameLength1);
+    lobby_nav(MpGameSetupMenu_gameLength1, -1, -1, MpGameSetupMenu_kickOffBack1, MpGameSetupMenu_pitchType1);
     lobby_nav(MpGameSetupMenu_pitchType1,  -1, -1, MpGameSetupMenu_gameLength1, MpGameSetupMenu_minSubs1);
     lobby_nav(MpGameSetupMenu_minSubs1, -1, MpGameSetupMenu_maxSubs1,
               MpGameSetupMenu_pitchType1, MpGameSetupMenu_ggpoFrameDelayDec);
@@ -2551,6 +2552,9 @@ static void mpGameSetupMenu_OnDraw(void)
               lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0));
     set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), host && open,
               lobby_colour(MpGameSetupMenu_gameLength1, host && open));
+    /* KICK-OFF BACK (the host's switch, netplay_match.h): OFF the originals' kick-off, ON any way */
+    set_entry(MpGameSetupMenu_kickOffBack1, (rules->switches & NETPLAY_SW_KICKOFF_BACK) ? "ON" : "OFF",
+              host && open, lobby_colour(MpGameSetupMenu_kickOffBack1, host && open));
     set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), host && open,
               lobby_colour(MpGameSetupMenu_pitchType1, host && open));
     snprintf(s_ruleMin, sizeof s_ruleMin, "%u", (unsigned)rules->minSubs);
@@ -3130,6 +3134,8 @@ static void selectLegOpt1(void)
         change_rules(next_legs);
 }
 static void selectEtPen1(void)      { change_rules(next_tie_break); }
+static void toggle_kickoff_back(LobbyRules *r) { r->switches ^= NETPLAY_SW_KICKOFF_BACK; }
+static void selectKickOffBack1(void) { change_rules(toggle_kickoff_back); }
 static void selectGameLength1(void) { change_rules(next_length); }
 static void selectPitchType1(void)  { change_rules(next_pitch); }
 static void selectMinSubs1(void)    { change_rules(next_min_subs); }
@@ -3833,6 +3839,7 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(mpGameSetup_go_onSelect),
     HANDLER(selectLegOpt1),
     HANDLER(selectEtPen1),
+    HANDLER(selectKickOffBack1),
     HANDLER(selectGameLength1),
     HANDLER(selectPitchType1),
     HANDLER(selectMinSubs1),

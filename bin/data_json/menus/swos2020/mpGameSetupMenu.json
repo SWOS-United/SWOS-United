@@ -1741,6 +1741,57 @@
       "state_colors": {
         "inactive": 7
       }
+    },
+    {
+      "kind": "entry",
+      "name": "kickOffBack1Label",
+      "coords": {
+        "x": 165,
+        "y": 107,
+        "w": 69,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "KICK-OFF BACK"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kickOffBack1",
+      "coords": {
+        "x": 235,
+        "y": 107,
+        "w": 69,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "OFF"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "onselect_fire",
+          "func": "selectKickOffBack1"
+        }
+      ],
+      "state_colors": {
+        "inactive": 7
+      }
     }
   ]
 }
