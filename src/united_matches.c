@@ -1867,8 +1867,9 @@ void Account_MatchPlayed(const AccountResult *r)
  *
  * SWOS 2020's (src/menus/tournaInfo.mnu, tournaInfoMenu_OnDraw and its handlers in mpgame.cpp),
  * shown by LEAGUE / CUP once this player's open legs have come (view=matches or api/open-matches):
- * their tournaments on the left (NAME, STYLE: AMIGA, DOS or XBLA; SWOS 2020 had RANKING, PC DOS), the one under the cursor in red,
- * and its legs on the right (HOME, AWAY; the leg under the cursor's ids below). The
+ * their tournaments on the left (the chosen one's style, AMIGA, DOS or XBLA, heads the right list; SWOS
+ * 2020 had a RANKING column, PC DOS), the one under the cursor in red, and its legs on the right
+ * (HOME V AWAY, by opponent: ti_order; the leg under the cursor's ids below). The
  * cells' colours are the menu file's (ti_state). FIRE on a leg picks it: the game is opened for that
  * leg in its ranking's style (Account_ChosenStyle). EXIT goes back to OPEN's three choices.
  * SWITCH TO FRIENDLY MATCH is hidden here, as SWOS 2020 hides it while a game is being opened. */
@@ -1882,7 +1883,48 @@ static char     s_tiHead1[24], s_tiHead2[40], s_tiPage1[16], s_tiPage2[16], s_ti
 /* The list shown: this player's legs to pick from, or MATCH INFO's for a look (s_tiPlayer's). */
 static const OpenLeg *s_tiSrc;
 static int32_t  s_tiSrcCount, s_tiBrowse;
+static int32_t  s_tiFake, s_tiFakeRow = -1;     /* (SWOS_TOURNA_FAKE, ti_fake) */
 static char     s_tiPlayer[32];
+
+/* The opponent in leg l, for the player whose legs these are (`me`): the other name; a leg of
+ * neither (not to be had here) is its own. */
+static const char *ti_opponent(const OpenLeg *l, const char *me)
+{
+    return SDL_strcasecmp(l->home, me) == 0 ? l->away : l->home;
+}
+
+static int32_t ti_before(const OpenLeg *a, const OpenLeg *b)
+{
+    return a->matchId != b->matchId ? a->matchId < b->matchId : a->legId < b->legId;
+}
+
+/* A tournament's legs by opponent: the opponent of the lowest id first, then every other leg against
+ * them (by id), then the next opponent the same way -- a player's two legs against someone stand
+ * together. */
+static void ti_order(TiTourna *t, const char *me)
+{
+    static int32_t s_sorted[MAX_LEGS];
+    static uint8_t s_taken[MAX_LEGS];
+    int32_t i, j, n = 0;
+    for (i = 0; i < t->count; i++) {                /* by id (insertion: a tournament has few) */
+        const int32_t v = t->first[i];
+        for (j = i; j > 0 && ti_before(&s_tiSrc[v], &s_tiSrc[s_sorted[j - 1]]); j--)
+            s_sorted[j] = s_sorted[j - 1];
+        s_sorted[j] = v;
+        s_taken[i] = 0;
+    }
+    for (i = 0; i < t->count; i++) {
+        const char *opp;
+        if (s_taken[i])
+            continue;
+        opp = ti_opponent(&s_tiSrc[s_sorted[i]], me);
+        for (j = i; j < t->count; j++)
+            if (!s_taken[j] && SDL_strcasecmp(ti_opponent(&s_tiSrc[s_sorted[j]], me), opp) == 0) {
+                s_taken[j] = 1;
+                t->first[n++] = s_sorted[j];
+            }
+    }
+}
 
 static void ti_group(void)
 {
@@ -1906,6 +1948,8 @@ static void ti_group(void)
         if (s_ti[t].count < MAX_LEGS)
             s_ti[t].first[s_ti[t].count++] = i;
     }
+    for (t = 0; t < s_tiCount; t++)
+        ti_order(&s_ti[t], s_tiBrowse || s_tiFake ? s_tiPlayer : United_UserName());
 }
 
 static int32_t ti_pages(int32_t n) { return n > 0 ? (n + TI_ROWS - 1) / TI_ROWS : 1; }
@@ -2078,7 +2122,6 @@ static void ti_link(int32_t ordinal, int32_t left, int32_t right, int32_t up, in
 }
 
 /* The leg on row r of the right-hand list, or NULL. */
-static int32_t s_tiFake, s_tiFakeRow = -1;      /* (SWOS_TOURNA_FAKE, below) */
 
 /* The opponent of this leg is in the lobby now: it can be played. Not in MATCH INFO's look at
  * somebody's matches. */
@@ -2139,10 +2182,13 @@ static void ti_fake(void)
     for (t = 0; t < (strcmp(v, "one") == 0 ? 1 : states ? 5 : 12); t++)
         for (i = 0; i < (t != 0 ? 3 : states ? 6 : 12); i++) {
             OpenLeg *l = &s_made[n++];
-            const int32_t home = i >= 3 && i != 8;
+            /* (select's first tournament: six opponents, each twice -- the return legs' ids after
+             *  all the first legs', home and away swapped -- for ti_order's groups) */
+            const int32_t twice = t == 0 && !states && strcmp(v, "select") == 0, o = twice ? i % 6 : i;
+            const int32_t home = (o >= 3 && o != 8) != (twice && i >= 6);
             snprintf(l->tournament, sizeof l->tournament, "%s", k_cups[t]);
-            snprintf(l->home, sizeof l->home, "%s", home ? s_tiPlayer : k_names[i]);
-            snprintf(l->away, sizeof l->away, "%s", home ? k_names[i] : s_tiPlayer);
+            snprintf(l->home, sizeof l->home, "%s", home ? s_tiPlayer : k_names[o]);
+            snprintf(l->away, sizeof l->away, "%s", home ? k_names[o] : s_tiPlayer);
             l->rankingId = t == 2 ? SRN_PC : t == 3 ? SRN_XBLA : SRN_AMIGA;
             l->matchId = 1000 + (uint32_t)n;
             l->legId = 0xF0000000u + (uint32_t)n;
