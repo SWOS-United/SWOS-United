@@ -1013,6 +1013,10 @@ void CustomTeam_Manage(void)
         edit_slot(slot);
 }
 
+static int32_t s_pickedSlot = -1;
+
+int32_t CustomTeam_PickedSlot(void) { return s_pickedSlot; }
+
 int32_t CustomTeam_Pick(TeamFileEx *out)
 {
     TeamFileEx team;
@@ -1025,7 +1029,10 @@ int32_t CustomTeam_Pick(TeamFileEx *out)
     slot = show_slots(1);
     if (slot < 0)
         return 0;
-    return CustomTeam_Load(slot, out) ? 1 : 0;
+    if (!CustomTeam_Load(slot, out))
+        return 0;
+    s_pickedSlot = slot;
+    return 1;
 }
 
 /* ======================================================================

@@ -95,6 +95,8 @@ void    CustomTeam_SlotsReload(void);
  * picked and is in *out; 0 = the player asked for the ordinary team list instead;
  * -1 = there are no custom teams, so nothing was shown. */
 int32_t CustomTeam_Pick(TeamFileEx *out);
+/* The slot of the team CustomTeam_Pick last gave (0-based), -1 none. */
+int32_t CustomTeam_PickedSlot(void);
 
 /* While the EDIT TEAM screen is editing a custom team (edit_tactics.c asks): IMPORT
  * takes the whole team, identity included, and stays available; UNDO is LINEUP. */

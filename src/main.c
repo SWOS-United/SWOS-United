@@ -945,6 +945,7 @@ int main(int argc, char **argv)
     opts.p2_keyboard = 0;         /* P1 AND P2 ON KEYBOARD: not chosen */
     memset(opts.p2_key_bind, 0, sizeof opts.p2_key_bind);   /* (player 2's: the defaults) */
     opts.fire_hold_lockout = 0;   /* default: the original's fire-hold bug is FIXED */
+    opts.last_team = -1;          /* [netplay] last_team: none yet */
     opts.kickoff_any_way = 0;     /* default offline: the originals' kick-off, forwards (RULES: KICK-OFF) */
     /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: SWOS 2020's league rules but
      * its five substitutes), of those this build has; [tweaks] in SWOS.ini then says otherwise. */

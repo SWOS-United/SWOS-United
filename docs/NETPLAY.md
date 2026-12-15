@@ -878,6 +878,13 @@ that was nearly always 0, and 0 is what is sent now (`GGPO_SEND_FRAME_ADVANTAGE=
 say what a match was played by. `SWOS_LOBBY_SWITCHES=<hex>` sets them in the lobby and relay
 tests: `HOST_ENV=SWOS_LOBBY_SWITCHES=0 scripts/netplay_lobby_test.sh`.
 
+**The last team** (2026-12-16). A lobby opens with the team the player chose last
+(`[netplay] last_team` in `SWOS.ini`: `country:ordinal`, or `custom:<n>` for MY CUSTOM TEAM's slot
+n), as the database -- or the custom team's file -- has it now, with its own line-up and tactic;
+TEAMS changes it, and the new choice is kept. A team the other game would refuse
+(`CustomTeam_Allowed`), a slot emptied since, or a test lobby (`SWOS_LOBBY_TEAM`): SELECT TEAM,
+as before.
+
 **The chat** (SWOS 2020's lobby chat, 2026-10-31). Type on the bar under it (Enter says it);
 **+** and **-** scroll back and forward. Each line goes to the other player only, over the
 lobby's own link -- never through a server -- and the bot, JON HARE (BOT), adds lines of its

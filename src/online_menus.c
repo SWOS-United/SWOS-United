@@ -145,6 +145,65 @@ static struct {
     KitLook kit[2];
 } s_picked;
 
+/* The team a player chose in the lobby ([netplay] last_team): the next lobby starts with it --
+ * a custom team (MY CUSTOM TEAM) by its slot, any other by its database id. */
+static void remember_team(int32_t customSlot)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    extern const char *g_arcadeIniPath;
+    const LobbyPlayer *p = NetplayLobby_Player(NetplayLobby_LocalPlayer());
+    int32_t id;
+    if (!p || !p->hasTeam || !g_arcadeOpts)
+        return;
+    id = customSlot >= 0 ? LAST_TEAM_CUSTOM | customSlot : p->team.team.countryNumber << 8 | p->team.team.teamOrdinal;
+    if (g_arcadeOpts->last_team == id)
+        return;
+    g_arcadeOpts->last_team = id;
+    if (g_arcadeIniPath)
+        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
+}
+
+static int32_t lobby_pick_team(const TeamFileEx *picked);
+
+/* As a lobby opens with no team of ours: the one last chosen, as the database has it (its own
+ * line-up and tactic), once a lobby -- TEAMS still changes it. Not in a test lobby (SWOS_LOBBY_TEAM
+ * picks its own) nor the menu editor's made-up one. */
+static int32_t s_lastTeamTried;
+
+static void restore_last_team(void)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    extern uint8_t _teamFileBuffer[];
+    extern int16_t LoadTeamFile(uint16_t number);
+    const LobbyPlayer *p = NetplayLobby_Player(NetplayLobby_LocalPlayer());
+    int32_t id, i;
+    if (s_lastTeamTried || NetplayLobby_State() != LOBBY_OPEN || !p || p->hasTeam)
+        return;
+    s_lastTeamTried = 1;
+    if (!g_arcadeOpts || (id = g_arcadeOpts->last_team) < 0 || getenv("SWOS_LOBBY_TEAM") ||
+        NetplayLobby_FakePingMs() >= 0)
+        return;
+    if (id & LAST_TEAM_CUSTOM) {
+        static TeamFileEx custom;
+        if (CustomTeam_Load(id & 0xFF, &custom) && CustomTeam_Allowed(&custom) && lobby_pick_team(&custom))
+            fprintf(stderr, "[lobby] the last team again: %.16s (custom team %d)\n",
+                    (const char *)custom.team.teamName, (id & 0xFF) + 1);
+        return;
+    }
+    if (LoadTeamFile((uint16_t)(id >> 8)) != 0)
+        return;
+    {
+        const uint16_t count = *(uint16_t *)_teamFileBuffer;     /* host-native count, then records */
+        const TeamFileEx *rec = (const TeamFileEx *)(_teamFileBuffer + 2);
+        for (i = 0; i < count; i++)
+            if (rec[i].team.countryNumber == (id >> 8) && rec[i].team.teamOrdinal == (id & 0xFF)) {
+                if (CustomTeam_Allowed(&rec[i]) && lobby_pick_team(&rec[i]))
+                    fprintf(stderr, "[lobby] the last team again: %.16s\n", (const char *)rec[i].team.teamName);
+                return;
+            }
+    }
+}
+
 /* 0 = not taken: the other player's game would refuse it (CustomTeam_Allowed), and say
  * so only there, so this one says so here. */
 static int32_t lobby_pick_team(const TeamFileEx *picked)
@@ -1849,6 +1908,7 @@ void OnlineMenus_EnterLobby(int32_t player, const char *name)
         NetplayLobby_SetRules(&r);
     }
     s_peerTold = 0;
+    s_lastTeamTried = 0;
     Account_LobbyOpened(player == 1);
     lobby_test_knobs();
     s_lobbyMatches = 0;
@@ -2465,6 +2525,7 @@ static void mpGameSetupMenu_OnDraw(void)
         return;
     }
 
+    restore_last_team();
     lobby_layout();
     if (FORK_HOOK(lobbyLayout))
         online_menus_fork()->lobbyLayout();
@@ -2674,8 +2735,10 @@ static void mpGameSetup_teams_onSelect(void)
         static TeamFileEx chosen;
         const int32_t r = s_teamChooser(&chosen);
         if (r >= 0) {
-            if (r && lobby_pick_team(&chosen))
+            if (r && lobby_pick_team(&chosen)) {
+                remember_team(-1);
                 lineup_screen(0);
+            }
             NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
             return;
         }
@@ -2687,16 +2750,20 @@ static void mpGameSetup_teams_onSelect(void)
     {
         static TeamFileEx custom;
         if (CustomTeam_Pick(&custom) > 0) {
-            if (lobby_pick_team(&custom))
+            if (lobby_pick_team(&custom)) {
+                remember_team(CustomTeam_PickedSlot());
                 lineup_screen(0);
+            }
             NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
             return;
         }
     }
     ChooseTeamsDialog(1, 1, 1, (uint8_t *)title, (void *)0);
 
-    if ((int16_t)_selectedTeamCountryNumber != -1 && _selectedTeamPtr && lobby_pick_team(_selectedTeamPtr))
+    if ((int16_t)_selectedTeamCountryNumber != -1 && _selectedTeamPtr && lobby_pick_team(_selectedTeamPtr)) {
+        remember_team(-1);
         lineup_screen(0);               /* straight on to the line-up, then CONFIRM = ready */
+    }
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
 }
 

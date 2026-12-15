@@ -421,6 +421,11 @@ static int handler(void *user, const char *section,
             snprintf(opts->netplay_password, sizeof opts->netplay_password, "%s", value);
         else if (eqi(name, "record"))
             snprintf(opts->record, sizeof opts->record, "%s", value);
+        else if (eqi(name, "last_team")) {
+            unsigned c, o;
+            opts->last_team = sscanf(value, "custom:%u", &c) == 1 && c >= 1 && c <= 99 ? (int)(LAST_TEAM_CUSTOM | (c - 1))
+                            : sscanf(value, "%u:%u", &c, &o) == 2 && c < 256 && o < 256 ? (int)(c << 8 | o) : -1;
+        }
         else if (eqi(name, "live_cast")) {
             int b;
             if (parse_bool(value, &b))
@@ -988,6 +993,20 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; above, for the matches it arranges), a recorder of your own as \"host\" or\n"
         "; \"host:port\" (every match), or \"off\". Empty means the default.",
         opts->record };
+    {
+        static char lastTeam[12];
+        if (opts->last_team >= 0 && (opts->last_team & LAST_TEAM_CUSTOM))
+            snprintf(lastTeam, sizeof lastTeam, "custom:%d", (opts->last_team & 0xFF) + 1);
+        else if (opts->last_team >= 0)
+            snprintf(lastTeam, sizeof lastTeam, "%d:%d", opts->last_team >> 8, opts->last_team & 0xFF);
+        else
+            lastTeam[0] = 0;
+        SETTING(n) = (IniEntry){ "netplay", "last_team",
+            "; last_team: the team last chosen in an online lobby -- country:ordinal of the database,\n"
+            "; or custom:<n> for MY CUSTOM TEAM's slot n; the next lobby starts with it, as the\n"
+            "; database (or the custom team's file) has it. TEAMS changes it. Empty: SELECT TEAM.",
+            lastTeam };
+    }
     SETTING(n) = (IniEntry){ "netplay", "live_cast",
         "; live_cast: true | false -- let LIVE CAST's viewers watch your online matches on the\n"
         "; recorder (false keeps them off its list; recording for desync checks goes on).",
