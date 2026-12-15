@@ -1,6 +1,6 @@
 {
   "name": "presetYearsMenu",
-  "comment": "SWOS United: PRESET COMPETITION -> CLASSIC's seasons (CLASSIC CAREER's SEASON START's, seven left out: src/preset_worlds.c kLeftOut), columns of 7, 8, 8, 8: fire on one plays 96/97's presets in it. JSON-only (docs/MENUS.md section 10); handlers in src/preset_worlds.c.",
+  "comment": "SWOS United: PRESET COMPETITION -> CLASSIC's seasons (CLASSIC CAREER's SEASON START's, seven left out: src/preset_worlds.c kLeftOut), four columns of 9, all on one screen: fire on one plays 96/97's presets in it. JSON-only (docs/MENUS.md section 10); handlers in src/preset_worlds.c.",
   "menu_flags": {
     "dos_redraw": true
   },
@@ -51,7 +51,7 @@
       "name": "row0",
       "coords": {
         "x": 4,
-        "y": 44,
+        "y": 36,
         "w": 76,
         "h": 12
       },
@@ -83,7 +83,7 @@
       "name": "row1",
       "coords": {
         "x": 4,
-        "y": 60,
+        "y": 50,
         "w": 76,
         "h": 12
       },
@@ -115,7 +115,7 @@
       "name": "row2",
       "coords": {
         "x": 4,
-        "y": 76,
+        "y": 64,
         "w": 76,
         "h": 12
       },
@@ -147,7 +147,7 @@
       "name": "row3",
       "coords": {
         "x": 4,
-        "y": 92,
+        "y": 78,
         "w": 76,
         "h": 12
       },
@@ -179,7 +179,7 @@
       "name": "row4",
       "coords": {
         "x": 4,
-        "y": 108,
+        "y": 92,
         "w": 76,
         "h": 12
       },
@@ -211,7 +211,7 @@
       "name": "row5",
       "coords": {
         "x": 4,
-        "y": 124,
+        "y": 106,
         "w": 76,
         "h": 12
       },
@@ -243,7 +243,7 @@
       "name": "row6",
       "coords": {
         "x": 4,
-        "y": 140,
+        "y": 120,
         "w": 76,
         "h": 12
       },
@@ -274,8 +274,8 @@
       "kind": "entry",
       "name": "row7",
       "coords": {
-        "x": 83,
-        "y": 36,
+        "x": 4,
+        "y": 134,
         "w": 76,
         "h": 12
       },
@@ -306,8 +306,8 @@
       "kind": "entry",
       "name": "row8",
       "coords": {
-        "x": 83,
-        "y": 52,
+        "x": 4,
+        "y": 148,
         "w": 76,
         "h": 12
       },
@@ -339,7 +339,7 @@
       "name": "row9",
       "coords": {
         "x": 83,
-        "y": 68,
+        "y": 36,
         "w": 76,
         "h": 12
       },
@@ -371,7 +371,7 @@
       "name": "row10",
       "coords": {
         "x": 83,
-        "y": 84,
+        "y": 50,
         "w": 76,
         "h": 12
       },
@@ -403,7 +403,7 @@
       "name": "row11",
       "coords": {
         "x": 83,
-        "y": 100,
+        "y": 64,
         "w": 76,
         "h": 12
       },
@@ -435,7 +435,7 @@
       "name": "row12",
       "coords": {
         "x": 83,
-        "y": 116,
+        "y": 78,
         "w": 76,
         "h": 12
       },
@@ -467,7 +467,7 @@
       "name": "row13",
       "coords": {
         "x": 83,
-        "y": 132,
+        "y": 92,
         "w": 76,
         "h": 12
       },
@@ -499,7 +499,7 @@
       "name": "row14",
       "coords": {
         "x": 83,
-        "y": 148,
+        "y": 106,
         "w": 76,
         "h": 12
       },
@@ -530,8 +530,8 @@
       "kind": "entry",
       "name": "row15",
       "coords": {
-        "x": 162,
-        "y": 36,
+        "x": 83,
+        "y": 120,
         "w": 76,
         "h": 12
       },
@@ -562,8 +562,8 @@
       "kind": "entry",
       "name": "row16",
       "coords": {
-        "x": 162,
-        "y": 52,
+        "x": 83,
+        "y": 134,
         "w": 76,
         "h": 12
       },
@@ -594,8 +594,8 @@
       "kind": "entry",
       "name": "row17",
       "coords": {
-        "x": 162,
-        "y": 68,
+        "x": 83,
+        "y": 148,
         "w": 76,
         "h": 12
       },
@@ -627,7 +627,7 @@
       "name": "row18",
       "coords": {
         "x": 162,
-        "y": 84,
+        "y": 36,
         "w": 76,
         "h": 12
       },
@@ -659,7 +659,7 @@
       "name": "row19",
       "coords": {
         "x": 162,
-        "y": 100,
+        "y": 50,
         "w": 76,
         "h": 12
       },
@@ -691,7 +691,7 @@
       "name": "row20",
       "coords": {
         "x": 162,
-        "y": 116,
+        "y": 64,
         "w": 76,
         "h": 12
       },
@@ -723,7 +723,7 @@
       "name": "row21",
       "coords": {
         "x": 162,
-        "y": 132,
+        "y": 78,
         "w": 76,
         "h": 12
       },
@@ -755,7 +755,7 @@
       "name": "row22",
       "coords": {
         "x": 162,
-        "y": 148,
+        "y": 92,
         "w": 76,
         "h": 12
       },
@@ -786,8 +786,8 @@
       "kind": "entry",
       "name": "row23",
       "coords": {
-        "x": 241,
-        "y": 36,
+        "x": 162,
+        "y": 106,
         "w": 76,
         "h": 12
       },
@@ -818,8 +818,8 @@
       "kind": "entry",
       "name": "row24",
       "coords": {
-        "x": 241,
-        "y": 52,
+        "x": 162,
+        "y": 120,
         "w": 76,
         "h": 12
       },
@@ -850,8 +850,8 @@
       "kind": "entry",
       "name": "row25",
       "coords": {
-        "x": 241,
-        "y": 68,
+        "x": 162,
+        "y": 134,
         "w": 76,
         "h": 12
       },
@@ -882,8 +882,8 @@
       "kind": "entry",
       "name": "row26",
       "coords": {
-        "x": 241,
-        "y": 84,
+        "x": 162,
+        "y": 148,
         "w": 76,
         "h": 12
       },
@@ -915,7 +915,7 @@
       "name": "row27",
       "coords": {
         "x": 241,
-        "y": 100,
+        "y": 36,
         "w": 76,
         "h": 12
       },
@@ -947,7 +947,7 @@
       "name": "row28",
       "coords": {
         "x": 241,
-        "y": 116,
+        "y": 50,
         "w": 76,
         "h": 12
       },
@@ -979,7 +979,7 @@
       "name": "row29",
       "coords": {
         "x": 241,
-        "y": 132,
+        "y": 64,
         "w": 76,
         "h": 12
       },
@@ -1011,7 +1011,7 @@
       "name": "row30",
       "coords": {
         "x": 241,
-        "y": 148,
+        "y": 78,
         "w": 76,
         "h": 12
       },
@@ -1035,6 +1035,166 @@
         {
           "op": "onselect_fire",
           "func": "presetYearsMenu_row30_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row31",
+      "coords": {
+        "x": 241,
+        "y": 92,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row31_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row32",
+      "coords": {
+        "x": 241,
+        "y": 106,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row32_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row33",
+      "coords": {
+        "x": 241,
+        "y": 120,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row33_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row34",
+      "coords": {
+        "x": 241,
+        "y": 134,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row34_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row35",
+      "coords": {
+        "x": 241,
+        "y": 148,
+        "w": 76,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "presetYearsMenu_row35_OnSelect"
         }
       ]
     },

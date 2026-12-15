@@ -54,5 +54,6 @@ void SelectFilesSortOnSelect(void);     /* SORTED BY: the other order */
 /* The next load lists (GetFilenameAndExtension) show only these two extensions ('.SRP' as
  * 0x2E535250); FileIo_ListOnly(0, 0) every kind again. */
 void FileIo_ListOnly(uint32_t ext1, uint32_t ext2);
+void FileIo_ListCompetitions(int32_t on);   /* (1: .CAR .SEA .DIY .PRE alone -- LOAD OLD COMPETITION) */
 
 #endif

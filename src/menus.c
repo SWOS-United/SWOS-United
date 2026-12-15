@@ -4894,6 +4894,8 @@ done:
     ShowInsertDisk2Dialog(_saveFileTitle);
 }
 
+void FileIo_ListCompetitions(int32_t on);   /* (file_io.h) */
+
 /* LoadOldCompetitionMenu — load competition from disk (SWOS2.s line 68524) */
 __attribute__((used, externally_visible))
 void LoadOldCompetitionMenu(void)
@@ -4908,8 +4910,13 @@ void LoadOldCompetitionMenu(void)
         return;
     }
 
-    if (GetFilenameAndExtension(0, _aLoadOldCompeti, _aLoadOldCompeti) != 0)
-        goto fail;
+    FileIo_ListCompetitions(1);         /* (its competitions alone: file_io.c) */
+    {
+        const int16_t none = GetFilenameAndExtension(0, _aLoadOldCompeti, _aLoadOldCompeti);
+        FileIo_ListCompetitions(0);
+        if (none != 0)
+            goto fail;
+    }
 
     {
         int16_t result;
@@ -8489,7 +8496,7 @@ pastTeamLoad:
              * divisions[] grew to LEAGUE_MAX_DIVISIONS, and the byte's offset
              * then lands inside divisions[] -- garbage once a world's league
              * fills them (World 2026-27's Italy, 14 divisions). */
-            char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **nameTbl = compInfo ? comp_name_table((Competition *)compInfo) : 0;  /* (none: a retired row whose contest is gone, its names RetiredRows') */
             if (!nameTbl) {
                 namePtr = (uint8_t *)_divStringTable[_currentDivisionIndex];
             } else {
@@ -8512,7 +8519,7 @@ pastTeamLoad:
         } else if (slotVal == 1) {
             /* --- Cup-style header (single line comp name + round info) --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
-            char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **nameTbl = compInfo ? comp_name_table((Competition *)compInfo) : 0;  /* (none: a retired row whose contest is gone, its names RetiredRows') */
             char **const recNames = nameTbl;
             char *const *sc = 0;
             if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */
@@ -8607,7 +8614,7 @@ pastTeamLoad:
         } else {
             /* --- Default (slotVal >= 2) header: same as cup but different path --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
-            char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **nameTbl = compInfo ? comp_name_table((Competition *)compInfo) : 0;  /* (none: a retired row whose contest is gone, its names RetiredRows') */
             char **const recNames = nameTbl;
             char *const *sc = 0;
             if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */

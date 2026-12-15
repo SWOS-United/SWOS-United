@@ -1158,6 +1158,18 @@ void FileIo_ListOnly(uint32_t ext1, uint32_t ext2)
     s_listOnly[1] = ext2;
 }
 
+/* The load list limited to competitions (.CAR, .SEA, .DIY, .PRE): LOAD OLD COMPETITION's -- its
+ * replays, highlights and tactics were listed too, and loading one said NOT A COMPETITION (Playa,
+ * 2026-12-14). FileIo_ListCompetitions(0): every kind again. */
+static int32_t s_listComps;
+
+void FileIo_ListCompetitions(int32_t on) { s_listComps = on; }
+
+static int32_t is_competition(uint32_t ext)
+{
+    return ext == 0x2E444959u || ext == 0x2E505245u || ext == 0x2E534541u || ext == 0x2E434152u;
+}
+
 __attribute__((used, externally_visible))
 int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
                                  uint8_t *menuTitleStr)
@@ -1221,7 +1233,8 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
                  || ext == 0x2E585250u /* .XRP (the Xbox 360 game's port, played as .SRP) */
 #endif
                  ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1] ||
-                       (ext == 0x2E585250u && (s_listOnly[0] == 0x2E535250u || s_listOnly[1] == 0x2E535250u))))
+                       (ext == 0x2E585250u && (s_listOnly[0] == 0x2E535250u || s_listOnly[1] == 0x2E535250u))) &&
+                (!s_listComps || is_competition(ext)))
             {
                 _totalNumberOfFiles++;
                 _numMatchedFiles++;
