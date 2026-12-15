@@ -84,6 +84,7 @@
         }
       ],
       "state_colors": {
+        "connecting": 1,
         "connected": 14,
         "offline": 10
       }

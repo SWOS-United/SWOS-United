@@ -465,10 +465,16 @@ static void mm2_draw(void)
         s_usersPage = 0;
 
     /* the lines above the table */
-    set_text(MatchMakingMenu_connectionStatus, mode == MMM_X ? "SERVER: OFFLINE" : "SERVER: ONLINE");
-    text_style(MatchMakingMenu_connectionStatus,     /* (the JSON's "state_colors": its text's) */
-               lobby_state_colour(MatchMakingMenu_connectionStatus, mode == MMM_X ? "offline" : "connected",
-                                  mode == MMM_X ? kMmWhiteText : kMmYellowText) & STR_COLOR_MASK, kTextLeft);
+    {   /* (still connecting or logging in: neither yet, so not the red OFFLINE for a moment first) */
+        const int32_t connecting = mode == MMM_X && MmClient_State() == MM_CONNECTING;
+        set_text(MatchMakingMenu_connectionStatus, connecting ? "CONNECTING..." : mode == MMM_X ? "SERVER: OFFLINE"
+                                                                                                : "SERVER: ONLINE");
+        text_style(MatchMakingMenu_connectionStatus,     /* (the JSON's "state_colors": its text's) */
+                   lobby_state_colour(MatchMakingMenu_connectionStatus,
+                                      connecting ? "connecting" : mode == MMM_X ? "offline" : "connected",
+                                      connecting || mode == MMM_X ? kMmWhiteText : kMmYellowText) & STR_COLOR_MASK,
+                   kTextLeft);
+    }
     snprintf(s_mm2Players, sizeof s_mm2Players, "%d PLAYER%s", (int)numUsers, numUsers == 1 ? "" : "S");
     set_text(MatchMakingMenu_numOfUsers, s_mm2Players);
     {   /* (no name, not logged in: no "-  -" either; SWOS_MM_FAKE's is the client's) */

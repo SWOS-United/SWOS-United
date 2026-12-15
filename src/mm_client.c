@@ -984,9 +984,10 @@ static void mm_service(uint32_t timeoutMs)
         fail(MM_FAIL_NO_ANSWER);
 }
 
-/* SWOS_MM_FAKE=open|full|host|accept|join: MATCH MAKING as it looks with a server connected, for a
+/* SWOS_MM_FAKE=connecting|open|full|host|accept|join: MATCH MAKING as it looks with a server connected, for a
  * picture of the menu with nobody online (the menu editor's). No socket is opened and nothing
  * is sent; the lists are made up, with names and counts that fill the table:
+ *   connecting  the server not answered yet
  *   open    connected, others' games to join
  *   full    as open, with more games than the table has rows (its second page)
  *   host    this player's own game open, waiting
@@ -1007,6 +1008,13 @@ static int32_t mm_fake(void)
         return s_on;
     s_looked = 1;
     v = getenv("SWOS_MM_FAKE");
+    if (v && !strcmp(v, "connecting")) {    /* (the server not answered yet: no lists) */
+        s_on = 1;
+        s_mm.state = MM_CONNECTING;
+        snprintf(s_mm.userName, sizeof s_mm.userName, "%s", kUsers[0]);
+        fprintf(stderr, "[mm] SWOS_MM_FAKE=%s: a made-up server, nothing is sent\n", v);
+        return 1;
+    }
     if (!v || (strcmp(v, "open") && strcmp(v, "full") && strcmp(v, "host") && strcmp(v, "accept") && strcmp(v, "join")))
         return 0;
     s_on = 1;
