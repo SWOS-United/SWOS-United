@@ -84,7 +84,7 @@
         }
       ],
       "state_colors": {
-        "connected": 2,
+        "connected": 15,
         "offline": 10
       }
     },
@@ -180,7 +180,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -215,7 +215,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -250,7 +250,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -285,7 +285,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -320,7 +320,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -355,7 +355,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -390,7 +390,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -425,7 +425,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -460,7 +460,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -515,7 +515,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -547,7 +547,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -579,7 +579,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -611,7 +611,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -643,7 +643,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -675,7 +675,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -707,7 +707,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -739,7 +739,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -771,7 +771,7 @@
         "empty": 0,
         "own": 13,
         "accept": 7,
-        "game": 7,
+        "game": 9,
         "locked": 9,
         "join": 7,
         "asked": 13
@@ -1221,7 +1221,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1247,7 +1247,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1273,7 +1273,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1299,7 +1299,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1325,7 +1325,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1351,7 +1351,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1377,7 +1377,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1403,7 +1403,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1429,7 +1429,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1455,7 +1455,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
@@ -1481,7 +1481,7 @@
       "state_colors": {
         "player": 2,
         "opponent": 15,
-        "me": 1
+        "me": 13
       },
       "flat": true
     },
