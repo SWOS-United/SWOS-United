@@ -108,9 +108,9 @@
       "kind": "entry",
       "name": "userName",
       "coords": {
-        "x": 41,
+        "x": 36,
         "y": 17,
-        "w": 222,
+        "w": 232,
         "h": 10
       },
       "commands": [
@@ -1575,7 +1575,7 @@
       "coords": {
         "x": 0,
         "y": 17,
-        "w": 40,
+        "w": 35,
         "h": 10
       },
       "commands": [
@@ -1887,9 +1887,9 @@
       "kind": "entry",
       "name": "page2",
       "coords": {
-        "x": 264,
+        "x": 269,
         "y": 17,
-        "w": 40,
+        "w": 35,
         "h": 10
       },
       "commands": [
