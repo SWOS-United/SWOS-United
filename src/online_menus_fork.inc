@@ -461,7 +461,9 @@ static void mm2_draw(void)
 
     /* the lines above the table */
     set_text(MatchMakingMenu_connectionStatus, mode == MMM_X ? "SERVER: OFFLINE" : "SERVER: ONLINE");
-    text_style(MatchMakingMenu_connectionStatus, mode == MMM_X ? kMmWhiteText : kMmYellowText, kTextLeft);
+    text_style(MatchMakingMenu_connectionStatus,     /* (the JSON's "state_colors": its text's) */
+               lobby_state_colour(MatchMakingMenu_connectionStatus, mode == MMM_X ? "offline" : "connected",
+                                  mode == MMM_X ? kMmWhiteText : kMmYellowText) & STR_COLOR_MASK, kTextLeft);
     snprintf(s_mm2Players, sizeof s_mm2Players, "%d PLAYER%s", (int)numUsers, numUsers == 1 ? "" : "S");
     set_text(MatchMakingMenu_numOfUsers, s_mm2Players);
     {   /* (no name, not logged in: no "-  -" either; SWOS_MM_FAKE's is the client's) */

@@ -82,7 +82,11 @@
           "op": "text_no_ptr",
           "flags": "0x8000"
         }
-      ]
+      ],
+      "state_colors": {
+        "connected": 15,
+        "offline": 10
+      }
     },
     {
       "kind": "entry",
