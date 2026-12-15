@@ -375,6 +375,7 @@ static struct {
     HttpsReply reply;
 } F;
 static int32_t s_abandoned;             /* a download left running (CANCEL): its reply is dropped when it comes */
+static uint32_t s_ticket;               /* (the download's request, Https_StartAsync) */
 
 static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap)
 {
@@ -382,12 +383,12 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
     if (F.phase == 0) {
         if (s_abandoned) {              /* (the one cancelled before: let it end, drop what it brought) */
             HttpsReply stale;
-            if (Https_PollAsync(&stale)) {
+            if (Https_TakeAsync(s_ticket, &stale)) {
                 Https_Free(&stale);
                 s_abandoned = 0;
             }
         }
-        if (!s_abandoned && Https_RequestAsync(world_url(F.w), NULL) == 0)
+        if (!s_abandoned && Https_StartAsync(world_url(F.w), NULL, &s_ticket) == 0)
             F.phase = 1;
         *percent = 0;
         snprintf(line, cap, "CONNECTING TO THE SERVER");
@@ -405,7 +406,7 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
             snprintf(line, cap, "DOWNLOADING %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20));
         else
             snprintf(line, cap, "CONNECTING TO THE SERVER");
-        if (!Https_PollAsync(&F.reply))
+        if (!Https_TakeAsync(s_ticket, &F.reply))
             return 0;
         if (F.reply.status != 200 || !F.reply.body || !F.reply.length) {
             fprintf(stderr, "[world] %s: the download failed (%d) from %s\n", world_name(F.w),

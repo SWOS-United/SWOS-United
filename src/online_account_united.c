@@ -160,9 +160,10 @@ int32_t Account_Poll(void)
 {
 #if defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS)
     static int32_t s_banStage;          /* 1: the list is being fetched */
+    static uint32_t s_banTicket;
     if (s_banStage) {
         HttpsReply reply;
-        if (!Https_PollAsync(&reply))
+        if (!Https_TakeAsync(s_banTicket, &reply))
             return 0;
         s_banStage = 0;
         s_banCount = 0;
@@ -184,7 +185,7 @@ int32_t Account_Poll(void)
         const int32_t r = United_LoginPoll();
         if (r != 1)
             return r;
-        if (Https_RequestAsync(PROJECT_BAN_LIST, NULL) == 0) {
+        if (Https_StartAsync(PROJECT_BAN_LIST, NULL, &s_banTicket) == 0) {
             s_banStage = 1;
             return 0;
         }

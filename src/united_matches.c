@@ -92,6 +92,7 @@ typedef struct {
 
 static Job     s_jobs[MAX_JOBS];
 static int32_t s_jobCount, s_running;
+static uint32_t s_jobTicket;            /* (the running job's request, Https_StartAsync) */
 static Job     s_current;
 
 static void job_add(JobKind kind, const char *url, const char *form, uint32_t legId)
@@ -783,7 +784,7 @@ static void jobs_pump(void)
 {
     HttpsReply r;
     if (s_running) {
-        if (!Https_PollAsync(&r))
+        if (!Https_TakeAsync(s_jobTicket, &r))
             return;
         s_running = 0;
         fprintf(stderr, "[united] job %d: %d\n", (int)s_current.kind, (int)r.status);
@@ -857,7 +858,7 @@ static void jobs_pump(void)
         job_done(&s_current, &r);
         return;
     }
-    if (Https_RequestAsync(s_current.url, s_current.form[0] ? s_current.form : NULL) != 0)
+    if (Https_StartAsync(s_current.url, s_current.form[0] ? s_current.form : NULL, &s_jobTicket) != 0)
         return;                         /* (the slot is busy: next frame) */
     memmove(&s_jobs[0], &s_jobs[1], (size_t)(s_jobCount - 1) * sizeof s_jobs[0]);
     s_jobCount--;

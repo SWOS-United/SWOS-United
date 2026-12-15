@@ -16,7 +16,7 @@
  * read from the player's save/mods/ticker/news.json first, else the mod's own
  * data_json/ticker/news.json. The feed: SWOS 2020's ticker read tips.txt, which its launcher
  * downloaded from sensiblesoccer.de (a text line, then its link, a pair per item); here the
- * game fetches it itself, once a run, in the background (Https_RequestAsync), and keeps it as
+ * game fetches it itself, once a run, in the background (Https_StartAsync), and keeps it as
  * that JSON in the save folder -- never the .txt (docs/SWOS2020_MODS.md: "json is our format for
  * data"). Setting "speed": off / slow / normal / fast -- slow the default; OPTIONS -> GENERAL's NEWS AND TIPS
  * TICKER is ON (slow) / OFF, as SWOS 2020's, the faster two the ini's alone. Off: no
@@ -130,6 +130,7 @@ static void keep_item(const char *text, const char *link, void *ctx)
 #define FEED_URL "https://sensiblesoccer.de/swos2020/tips.txt"
 
 static int32_t s_feed;                  /* 0 not asked, 1 asking, 2 done (or given up) */
+static uint32_t s_feedTicket;
 
 static void json_string(char *out, size_t cap, size_t *len, const char *in, size_t n)
 {
@@ -200,11 +201,11 @@ static void feed_step(void)
 #else
     HttpsReply reply;
     if (s_feed == 0) {
-        if (Https_RequestAsync(FEED_URL, NULL) == 0)
+        if (Https_StartAsync(FEED_URL, NULL, &s_feedTicket) == 0)
             s_feed = 1;
         return;
     }
-    if (s_feed != 1 || !Https_PollAsync(&reply))
+    if (s_feed != 1 || !Https_TakeAsync(s_feedTicket, &reply))
         return;
     s_feed = 2;
     if (reply.status == 200 && reply.body && keep_feed(reply.body, reply.length)) {

@@ -765,6 +765,7 @@ static void logInMenu_OnDraw(void)
         if (r < 0) {
             s_checking = 0;
             snprintf(s_loginLine, sizeof s_loginLine, "%s", Account_Error());
+            fprintf(stderr, "[account] login failed: %s\n", s_loginLine[0] ? s_loginLine : "(no reason given)");
             if (s_loginWrapped && Account_WrongPassword()) {
                 s_loginWrapped = 0;     /* (the kept one is no good: forgotten, the password asked for) */
                 s_savedFor[0] = 0;

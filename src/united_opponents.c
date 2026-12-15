@@ -4,7 +4,7 @@
  *
  * The site's api/open-matches, the same list LEAGUE / CUP and the lobby read (united_matches.c),
  * but kept apart from theirs: it is asked for while the menu is up, on a thread of its own with
- * the blocking request, so the menus' one slot (Https_RequestAsync) stays free for the screens
+ * the blocking request, so the menus' one slot (Https_StartAsync) stays free for the screens
  * opened from here. A leg this player has reported, or played in this run, or whose
  * result still waits to be sent (united_outbox.c), does not count: there is nothing left to play in it.
  */
