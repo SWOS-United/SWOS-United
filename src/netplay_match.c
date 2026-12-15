@@ -827,6 +827,20 @@ static void cbEvent(void *ctx, const NetplayEvent *ev)
                     const LobbyPlayer *mine = (me == 1 || me == 2) ? NetplayLobby_Player(me) : NULL;
                     const LobbyPlayer *theirs = (me == 1 || me == 2) ? NetplayLobby_Player(3 - me) : NULL;
                     MatchChat_Begin(mine ? mine->name : "", theirs ? theirs->name : "");
+                    {   /* SWOS 2020's chat window said what the pitch is in its title (mpgame.cpp,
+                         * "Chat (PITCH TYPE: ...)"): the box's fixed top row here. The pitch played, a random or seasonal one included -- StartMatchSequence's
+                         * SetPitchTypeAndNumber chose it before the session ran (Playa, 2026-12-14). */
+                        extern uint16_t _pitchNumberAndType;
+                        extern const char _aFrozen[], _aMuddy[], _aWet[], _aSoft[], _aNormal[], _aDry[], _aHard[];
+                        static const char *const pitch[7] = { _aFrozen, _aMuddy, _aWet, _aSoft, _aNormal, _aDry, _aHard };
+                        const uint16_t type = _pitchNumberAndType & 0xFF;
+                        if (type < 7) {
+                            char line[48];
+                            snprintf(line, sizeof line, "PITCH TYPE: %s", pitch[type]);
+                            MatchChat_SetHeader(line);
+                            fprintf(stderr, "[chat] header: %s\n", line);
+                        }
+                    }
                 }
             }
         }

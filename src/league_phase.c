@@ -806,7 +806,9 @@ const char *LeaguePhase_PageHeader(int32_t page)
 
 uint16_t LeaguePhase_RowColour(int32_t place)
 {
-    return place <= 8 ? 13 : place <= 24 ? 14 : 0;     /* (light blue, green; out: plain) */
+    /* (the legends' ladder, league_zones.c: the best way on green, the next light blue -- Playa,
+     *  2026-12-14; out: plain) */
+    return place <= 8 ? 14 : place <= 24 ? 13 : 0;
 }
 
 

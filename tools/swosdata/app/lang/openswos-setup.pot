@@ -436,7 +436,7 @@ msgid "Save as"
 msgstr ""
 
 #: app/ui/app.slint:1141
-msgid "This setup has no copy of the Amiga program: choose SWOS-Amiga.zip, from the same place as this setup."
+msgid "This setup has no copy of the Amiga program: choose SWOSU-Amiga.zip, from the same place as this setup."
 msgstr ""
 
 #: app/ui/app.slint:1148
@@ -820,7 +820,7 @@ msgid "The game reads {0} — to use this folder instead, start the game with SW
 msgstr ""
 
 #: app/main.cpp:901
-msgid "Choose the Amiga program first: SWOS-Amiga.zip, from the same place as this setup."
+msgid "Choose the Amiga program first: SWOSU-Amiga.zip, from the same place as this setup."
 msgstr ""
 
 #: app/main.cpp:904

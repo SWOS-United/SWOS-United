@@ -98,6 +98,7 @@ static struct {
     uint32_t seen[8];                   /* their numbers seen, a bit each, over the last 256 */
     uint16_t seenHigh;                  /* the newest of them */
     int32_t  seenAny;
+    char     header[MATCHCHAT_TEXT_MAX + 1];    /* the box's fixed top row (the pitch type), or "" */
     struct { char wire[MATCHCHAT_TEXT_MAX + 8]; uint32_t at; int32_t sent; } pending[PENDING_MAX];
 } C;
 
@@ -206,6 +207,13 @@ static void add_line(int32_t who, const char *text)
     C.closed = 0;                       /* (a new line shows a box TAB put away; F3's stays hidden) */
     if (who != WHO_NOTICE)
         fprintf(stderr, "[chat] %s: %s\n", who == WHO_ME ? "me" : "them", text);
+}
+
+/* The box's fixed top row while it is open: SWOS 2020's chat window title, "Chat (PITCH TYPE: ...)"
+ * (mpgame.cpp beginChatWindowImGui). No chat line pushes it off. Cleared by MatchChat_Begin. */
+void MatchChat_SetHeader(const char *text)
+{
+    snprintf(C.header, sizeof C.header, "%s", text ? text : "");
 }
 
 /* A line of the game's own in the box (ESC PRESSING TO QUIT's "press ESC again"). */
@@ -726,7 +734,8 @@ void MatchChat_Draw(void)
             rows[nrows++] = wrapped[w];
     }
     const int32_t inputRows = C.typing ? 1 : 0;
-    const float boxH = (nrows + inputRows) * lh + 2 * pad;
+    const int32_t headRows = C.header[0] ? 1 : 0;
+    const float boxH = (headRows + nrows + inputRows) * lh + 2 * pad + (headRows ? pad * 0.5f : 0.0f);
     /* While typing on a phone its keyboard covers the bottom of the screen: the box goes to the top. */
     const float bx = margin, by = C.typing && SDL_HasScreenKeyboardSupport() ? margin : (float)oh - margin - boxH;
 
@@ -738,6 +747,17 @@ void MatchChat_Draw(void)
                     noteCol = { 170, 170, 170, a }, shadow = { 0, 0, 0, (Uint8)(200 * alpha) };
     const float sh = px >= 24 ? 2.0f : 1.0f;
     float y = by + pad;
+    if (headRows) {                     /* the fixed top row, a rule under it */
+        const SDL_Color headCol = { 150, 230, 150, a };
+        const char *t = C.header;
+        const int32_t n = fit(t, (int32_t)strlen(t), textW);
+        ChatFont_Draw(bx + pad + sh, y + sh, t, n, shadow);
+        ChatFont_Draw(bx + pad, y, t, n, headCol);
+        y += lh;
+        const SDL_FRect rule = { bx + pad * 0.5f, y + pad * 0.2f, boxW - pad, px >= 24 ? 2.0f : 1.0f };
+        Gfx_FillRect(&rule, (SDL_Color){ 150, 150, 150, (Uint8)(120 * alpha) });
+        y += pad * 0.5f;
+    }
     for (int32_t r = nrows - 1; r >= 0; r--, y += lh) {
         const Row *row = &rows[r];
         float x = bx + pad;

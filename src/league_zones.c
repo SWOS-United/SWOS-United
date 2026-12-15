@@ -164,6 +164,93 @@ static int32_t division_shown(const uint8_t *league)
     return best;
 }
 
+/* The legend's boxes, in the order they are drawn: the European places (CL, EL, CONF, in place
+ * order), the AFC's, then the zones file's. Each a colour by its place on a ladder, the same in
+ * every table (Playa, 2026-12-14): the boxes for something won -- a title, a cup place, promotion,
+ * a play-off -- left to right green, light blue, dark blue; the boxes for something lost -- P.OUT,
+ * DOWN -- from the last: red, then brown. A row is its box's colour. */
+enum { BOX_EU, BOX_AFC, BOX_FILE };
+#define BOXES 8
+static struct { uint8_t kind, key; const char *label; uint16_t colour; } s_box[BOXES];
+static int32_t s_boxN;
+
+static int32_t box_of(uint8_t kind, uint8_t key)
+{
+    for (int32_t b = 0; b < s_boxN; b++)
+        if (s_box[b].kind == kind && (kind == BOX_AFC || s_box[b].key == key))
+            return b;
+    return -1;
+}
+
+static void add_box(uint8_t kind, uint8_t key, const char *label)
+{
+    if (s_boxN < BOXES) {
+        s_box[s_boxN].kind = kind;
+        s_box[s_boxN].key = key;
+        s_box[s_boxN].label = label;
+        s_box[s_boxN++].colour = 0;
+    }
+}
+
+static int32_t lost(const char *label)
+{
+    return !strcmp(label, "DOWN") || !strcmp(label, "P.OUT");
+}
+
+static void ladder(void)
+{
+    s_boxN = 0;
+    if (s_euOn) {
+        static const char *const kEu[3] = { "CL", "EL", "CONF" };
+        static const uint8_t kCode[3] = { 0x0D, 0x0E, 0x08 };
+        for (int32_t p = 0; p < EU_PLACES; p++)
+            for (int32_t k = 0; k < 3; k++)
+                if (s_eu[p] == kCode[k] && box_of(BOX_EU, kCode[k]) < 0)
+                    add_box(BOX_EU, kCode[k], kEu[k]);
+    }
+    if (s_afcOn)
+        add_box(BOX_AFC, 0, "AFC");
+    for (int32_t k = 0; k < s_cur->nLegend; k++) {
+        if (s_afcOn && (!strcmp(s_cur->legLab[k], "ACLE") || !strcmp(s_cur->legLab[k], "ACL2")))
+            continue;                   /* (the AFC's box instead) */
+        if (box_of(BOX_FILE, s_cur->legCol[k]) < 0)
+            add_box(BOX_FILE, s_cur->legCol[k], s_cur->legLab[k]);
+    }
+    /* green, light blue, dark blue; past three, gray (the PC look's light gray shades as its rows'
+     * own do, unreadable: maroon there) */
+    extern int DosMenus_PcLook(void);
+    static const uint16_t kWon[3] = { 14, 13, 11 };
+    int32_t won = 0, nLost = 0, seenLost = 0;
+    for (int32_t b = 0; b < s_boxN; b++)
+        nLost += lost(s_box[b].label);
+    for (int32_t b = 0; b < s_boxN; b++) {
+        if (lost(s_box[b].label))
+            s_box[b].colour = ++seenLost == nLost ? 10 : 5;      /* (red the last; brown before it) */
+        else
+            s_box[b].colour = won < 3 ? kWon[won++] : DosMenus_PcLook() ? 12 : 1;
+    }
+}
+
+/* A country's league by its id, from the competitions table: a country's table starts with its
+ * league, whose team number is the table's (teamdb.c rule_league). Comp_ById knows only those
+ * registered at run time. */
+static const uint8_t *league_by_id(uint8_t compId)
+{
+    extern void *_competitionsTable[];
+    for (int32_t file = 0; file < 256; file++) {
+        void **entry = (void **)_competitionsTable[file];
+        /* (not every slot is a country's table: a region's (80-85) starts with a small number, no
+         *  pointer -- and -1 ends a table, -2 parts its leagues from its cups: save_format_json.c) */
+        if (!entry || ((intptr_t)entry > -0x1000 && (intptr_t)entry < 0x1000) ||
+            ((intptr_t)entry[0] > -0x1000 && (intptr_t)entry[0] < 0x1000))
+            continue;
+        const Competition *c = (const Competition *)entry[0];
+        if ((uint8_t)c->teamNumber == (uint8_t)file && c->type == 0 && comp_id((const uint8_t *)c) == compId)
+            return (const uint8_t *)c;
+    }
+    return NULL;
+}
+
 int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
 {
     s_cur = NULL;
@@ -190,6 +277,9 @@ int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
     }
     if (!league)                        /* (a competition loaded at run time) */
         league = (const uint8_t *)Comp_ById(compId);
+    if (!league)                        /* (any country's league, compiled: VIEW WORLD's Ireland, Ghana --
+                                           Playa, 2026-12-14; their names stayed red, no zones) */
+        league = league_by_id(compId);
     if (!league || ((const Competition *)league)->type != 0)
         return 0;
     /* (the whole season, from its first match day to its last: Playa, 2026-12-04 -- it was from
@@ -214,6 +304,14 @@ int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
             s_cur = &s_none;
         }
     }
+    if (!s_cur && d >= 0) {             /* (a world's league the zones file has no table for -- Russia, the
+                                           Australian NPLs: no legend, its rows gray, not its names red as
+                                           if all out: Playa, 2026-12-14) */
+        memset(&s_none, 0, sizeof s_none);
+        s_none.compId = compId;
+        s_none.division = (uint8_t)d;
+        s_cur = &s_none;
+    }
     if (!s_cur)
         return 0;
     int32_t rank = 0;
@@ -221,6 +319,7 @@ int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
         rank = UefaCoef_AssociationRank((uint8_t)((const Competition *)league)->teamNumber);
         s_euOn = rank > 0 && UefaAccess_PlaceColours(rank, s_eu, EU_PLACES);
     }
+    ladder();
     {   /* (once a table: what it shows; SWOS_TEST_ZONES=1 a screenshot of it) */
         static const ZoneTable *told;
         if (told != s_cur) {
@@ -241,14 +340,20 @@ uint16_t LeagueZones_RowColour(int32_t place)
 {
     if (!s_cur || place < 1)
         return 0;
+    int32_t b = -1;
     if (s_euOn && place <= EU_PLACES && s_eu[place - 1])
-        return amiga_colour(s_eu[place - 1], 1);
-    if (s_afcOn && place <= AFC_PLACES && s_afc[place - 1])
-        return 14;                      /* (green, as the Champions League's) */
-    for (int32_t r = 0; r < s_cur->nRanges; r++)
-        if (place >= s_cur->range[r][0] && place <= s_cur->range[r][1])
-            return amiga_colour(s_cur->range[r][2], 0);
-    return 0;
+        b = box_of(BOX_EU, s_eu[place - 1]);
+    else if (s_afcOn && place <= AFC_PLACES && s_afc[place - 1])
+        b = box_of(BOX_AFC, 0);
+    else
+        for (int32_t r = 0; r < s_cur->nRanges; r++)
+            if (place >= s_cur->range[r][0] && place <= s_cur->range[r][1]) {
+                b = box_of(BOX_FILE, s_cur->range[r][2]);
+                if (b < 0)              /* (a range with no box of its colour: the file's colour) */
+                    return amiga_colour(s_cur->range[r][2], 0);
+                break;
+            }
+    return b >= 0 ? s_box[b].colour : 0;
 }
 
 int32_t LeagueZones_Legend(uint16_t *colour, const char **label, int32_t max)
@@ -256,27 +361,9 @@ int32_t LeagueZones_Legend(uint16_t *colour, const char **label, int32_t max)
     int32_t n = 0;
     if (!s_cur)
         return 0;
-    if (s_euOn) {                       /* (its European colours first, in place order, one box each) */
-        static const char *const kEu[3] = { "CL", "EL", "CONF" };
-        uint8_t seen = 0;
-        for (int32_t p = 0; p < EU_PLACES && n < max; p++) {
-            const int32_t k = s_eu[p] == 0x0D ? 0 : s_eu[p] == 0x0E ? 1 : s_eu[p] == 0x08 ? 2 : -1;
-            if (k < 0 || (seen & (1 << k)))
-                continue;
-            seen |= (uint8_t)(1 << k);
-            colour[n] = amiga_colour(s_eu[p], 1);
-            label[n++] = kEu[k];
-        }
-    }
-    if (s_afcOn && n < max) {
-        colour[n] = 14;
-        label[n++] = "AFC";
-    }
-    for (int32_t k = 0; k < s_cur->nLegend && n < max; k++) {
-        if (s_afcOn && (!strcmp(s_cur->legLab[k], "ACLE") || !strcmp(s_cur->legLab[k], "ACL2")))
-            continue;                   /* (the AFC's box instead) */
-        colour[n] = amiga_colour(s_cur->legCol[k], 0);
-        label[n++] = s_cur->legLab[k];
+    for (int32_t b = 0; b < s_boxN && n < max; b++) {
+        colour[n] = s_box[b].colour;
+        label[n++] = s_box[b].label;
     }
     return n;
 }
