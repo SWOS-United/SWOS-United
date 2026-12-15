@@ -43,6 +43,7 @@
 #include "united_outbox.h"  /* results kept until the site has them */
 #include "united_srn.h"     /* the SRN rule */
 #include "united_ui.h"
+#include "netplay_match.h"      /* NETPLAY_SW_KICKOFF_BACK */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -277,6 +278,7 @@ static void parse_legs(const char *xml, uint32_t len)
         while (s_legCount < MAX_LEGS && (b = United_XmlBlock(m, tEnd, "match", &bEnd)) != NULL) {
             OpenLeg *l = &s_legs[s_legCount++];
             uint32_t i;
+            l->kickoff = 0;             /* (the old site does not say) */
             United_XmlText(b, bEnd, "match_id", v, sizeof v);
             l->matchId = (uint32_t)strtoul(v, NULL, 10);
             United_XmlText(b, bEnd, "match_leg_id", v, sizeof v);
@@ -733,7 +735,15 @@ static void job_done(const Job *j, const HttpsReply *r)
     case JOB_N_TOURNA: {
         UnitedJson all = { ok ? r->body : NULL, ok ? (int32_t)r->length : 0 };
         const int32_t rid = ok ? United_JsonInt(all, "$.details.ranking_id") : 0;
-        int32_t i, next = s_legCount;
+        int32_t i, next = s_legCount, kickoff = 0;
+        if (ok) {                       /* (the tournament's KICK-OFF: Micha's option, 2026-12-15) */
+            char v[8];
+            United_JsonText(all, "$.details.kickoff_backwards", v, sizeof v);
+            if (v[0])
+                kickoff = !strcmp(v, "true") || atoi(v) > 0 ? 2 : 1;
+        }
+        if (kickoff && s_havePicked && s_picked.tournaId == j->legId)
+            s_picked.kickoff = kickoff;
         for (i = 0; i < s_legCount; i++)
             if (s_legs[i].tournaId == j->legId) {
                 if (rid > 0 && s_legs[i].rankingId != rid) {
@@ -741,6 +751,8 @@ static void job_done(const Job *j, const HttpsReply *r)
                             (unsigned)s_legs[i].legId, (int)rid, (int)s_legs[i].rankingId);
                     s_legs[i].rankingId = rid;
                 }
+                if (kickoff)
+                    s_legs[i].kickoff = kickoff;
                 if (next == s_legCount)
                     next = i + 1;       /* (after its first leg: the order they are asked in) */
             }
@@ -1133,6 +1145,12 @@ int32_t Account_CupLocked(void)
     return l && l->group == 1;
 }
 
+int32_t Account_KickoffRule(void)
+{
+    const OpenLeg *l = current_leg();
+    return l && l->kickoff ? l->kickoff - 1 : -1;
+}
+
 int32_t Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn)
 {
     const Player *p = !name ? NULL : SDL_strcasecmp(name, United_UserName()) == 0 ? &s_me :
@@ -1456,6 +1474,17 @@ void Account_LobbyPoll(void)
         if (s_host && NetplayLobby_State() == LOBBY_OPEN && rules->mode == LOBBY_MODE_LEAGUE && l && l->group == 0 &&
             !done(l->legId))
             cup_rules(l);
+        /* the competition's KICK-OFF, when it says: the host's row follows it, greyed (online_menus.c) */
+        if (s_host && NetplayLobby_State() == LOBBY_OPEN && rules->mode == LOBBY_MODE_LEAGUE && l && l->kickoff &&
+            ((rules->switches & NETPLAY_SW_KICKOFF_BACK) != 0) != (l->kickoff == 2)) {
+            LobbyRules r = *rules;
+            r.switches ^= NETPLAY_SW_KICKOFF_BACK;
+            NetplayLobby_SetRules(&r);
+            NetplayLobby_ChatNotice(l->kickoff == 2 ? "KICK-OFF: ANY WAY (THE COMPETITION'S RULE)"
+                                                    : "KICK-OFF: FORWARDS (THE COMPETITION'S RULE)");
+            fprintf(stderr, "[united] tournament %u: kick-off %s\n", (unsigned)l->tournaId,
+                    l->kickoff == 2 ? "any way" : "forwards");
+        }
     }
     /* SWOS_UNITED_TEST_SELECT: a test's host presses SELECT MATCH once it can */
     if (getenv("SWOS_UNITED_TEST_SELECT") && s_host && rules->mode == LOBBY_MODE_LEAGUE && !rules->legId &&

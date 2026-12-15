@@ -2564,7 +2564,8 @@ static void mpGameSetupMenu_OnDraw(void)
     /* KICK-OFF BACK (the host's switch, netplay_match.h): FIRE on the button switches it */
     set_entry(MpGameSetupMenu_kickOffBack1, (rules->switches & NETPLAY_SW_KICKOFF_BACK) ?
               "ANY WAY" : "FORWARDS",
-              host && open, lobby_colour(MpGameSetupMenu_kickOffBack1, host && open));
+              host && open && Account_KickoffRule() < 0,       /* (a competition's rule: greyed) */
+              lobby_colour(MpGameSetupMenu_kickOffBack1, host && open && Account_KickoffRule() < 0));
     set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), host && open,
               lobby_colour(MpGameSetupMenu_pitchType1, host && open));
     snprintf(s_ruleMin, sizeof s_ruleMin, "%u", (unsigned)rules->minSubs);

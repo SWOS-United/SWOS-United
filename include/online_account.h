@@ -92,6 +92,9 @@ int32_t     Account_JoinAllowed(const char *name);
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn);
 /* 1: the selected match is a league (group) match, so the lobby's CUP stays OFF and greyed. */
 int32_t     Account_CupLocked(void);
+/* The selected match's KICK-OFF, its competition's rule: 1 ANY WAY, 0 FORWARDS; -1 none (a friendly, a
+ * ranked match, a competition that does not say): the host's lobby row decides. */
+int32_t     Account_KickoffRule(void);
 void        Account_LobbyOpened(int32_t host);
 void        Account_LobbyPeer(const char *name);    /* the other player's name has arrived */
 void        Account_LobbyPoll(void);                /* each frame the lobby is up */
