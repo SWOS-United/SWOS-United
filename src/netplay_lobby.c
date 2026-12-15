@@ -1287,7 +1287,7 @@ void NetplayLobby_Begin(int32_t localPlayer, const char *localName)
         /* The switches: all on (the lobby no longer shows them), SHORT PRESSES too, whatever
          * the host's own [input] latch_presses says. */
         {
-            uint16_t sw = NETPLAY_SW_DEFAULT;
+            uint16_t sw = NETPLAY_SW_DEFAULT | NETPLAY_SW_KICKOFF_BACK;   /* (KICK-OFF: ANY WAY) */
             if (WorldRules_On(WRULE_STOPPAGE))     /* (a world's stoppage time, as the host has it) */
                 sw |= NETPLAY_SW_STOPPAGE;
             s_lobby.rules.switches = sw;

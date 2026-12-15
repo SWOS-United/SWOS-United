@@ -84,8 +84,8 @@ void        NetplayMatch_SetPacketKey(const uint8_t *key);
  *   SHORT PRESSES   the press latch (input_sdl.c): a fire tap between two reads counts
  *   KICK-OFF SYNC   GGPO-X predicts 1 frame until the other player's first input (4e7553f3)
  *   CARDS/INJURIES  bookings and injuries; OFF is the old tester builds' online game
- *   KICK-OFF BACK   a kick-off may go backwards (SWOS 2020's rule since 3.0); OFF, the
- *                   default, is the originals': the first touch goes forwards or sideways
+ *   KICK-OFF BACK   a kick-off may go backwards (SWOS 2020's rule since 3.0), the default;
+ *                   OFF is the originals': the first touch goes forwards or sideways
  *
  * The first two only change when each game reads and plays its frames; CARDS/INJURIES
  * changes the match itself, and goes into the recording's rules (P2P_RULES_BUILD), so
@@ -99,7 +99,7 @@ enum {
     /* STOPPAGE TIME: a world's added minutes (src/stoppage.c), the host's world setting
      * `stoppage_time` -- no lobby row: it travels as the host has it (NETPLAY_COMPAT 13 on its branch, 14 merged) */
     NETPLAY_SW_STOPPAGE       = 0x20,
-    /* KICK-OFF BACK: off unless the host turns it on (a lobby row). It goes into the match setup
+    /* KICK-OFF BACK: on unless the host turns it off (a lobby row: ANY WAY / FORWARDS). It goes into the match setup
      * (netplay_setup.c version 8), so both games and a recording play it alike (NETPLAY_COMPAT 30). */
     NETPLAY_SW_KICKOFF_BACK   = 0x40,
     NETPLAY_SW_ALL            = NETPLAY_SW_SHORT_PRESSES | NETPLAY_SW_KICKOFF_SYNC | NETPLAY_SW_CARDS_INJURIES |

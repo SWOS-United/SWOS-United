@@ -759,9 +759,9 @@ void PrepareForInitialKick(void)
     }
 #ifdef SWOS_SDL_BUILD
     {
-        /* KICK-OFF BACK, the host's online (netplay_match.h): the first touch any way, as SWOS
-         * 2020 since 3.0 -- the AI reads the same flags. Offline, and online by default, the
-         * originals' rule above. */
+        /* KICK-OFF BACK, the host's online (netplay_match.h), on by default: the first touch any
+         * way, as SWOS 2020 since 3.0 -- the AI reads the same flags. Offline, online with the
+         * host's FORWARDS, and a recording from before it: the originals' rule above. */
         extern int32_t NetplayMatch_Enabled(void);
         extern int32_t NetplaySetup_KickoffBack(void);
         if (NetplayMatch_Enabled() && NetplaySetup_KickoffBack())
