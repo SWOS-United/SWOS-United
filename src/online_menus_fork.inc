@@ -340,7 +340,8 @@ static int32_t mm2_near_user(int32_t r)
     return r >= 0 ? MatchMakingMenu_users_00 + r : -1;
 }
 
-/* The cursor on a row that has gone blank: to the nearest of its list that has not, else EXIT. */
+/* The cursor on a row that has gone blank: to the nearest of its list that has not, else EXIT; on a
+ * button gone grey, to CANCEL, else EXIT. */
 static void mm2_leave_blank(void)
 {
     extern uint8_t _currentMenu[];
@@ -353,6 +354,9 @@ static void mm2_leave_blank(void)
     for (r = 0; r < MM_USERS; r++)
         if (sel == entry_at(MatchMakingMenu_users_00 + r) && sel->isDisabled)
             to = mm2_near_user(r);
+    if (to == -2 && sel->isDisabled && sel >= entry_at(MatchMakingMenu_menuSettings) &&
+        sel <= entry_at(MatchMakingMenu_matchLogs))   /* (a button gone grey: */
+        to = entry_at(MatchMakingMenu_cancelGame)->isDisabled ? -1 : MatchMakingMenu_cancelGame;  /*  HOST MATCH pressed, CANCEL next) */
     if (to != -2)
         SetCurrentEntry((uint16_t)(to >= 0 ? to : MatchMakingMenu_menuExit));
 }
@@ -408,13 +412,14 @@ static void mm2_buttons(MmMenuMode mode)
         if (sel >= entry_at(MatchMakingMenu_users_00) && sel <= entry_at(MatchMakingMenu_users_00 + MM_USERS - 1))
             set_entry(MatchMakingMenu_desc, "CLICK PLAYER NAME TO VIEW MATCH INFO", 0, 0);
     }
-    mm_host_button("HOST MATCH", 1, mode == MMM_0_DEFAULT, s_mmButtonColor[kMmBtnHost]);
-    mm_cancel_button("CANCEL", 1, busy, s_mmButtonColor[kMmBtnCancel]);
-    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnSettings]);
-    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", 1, busy ? kGray : s_mmButtonColor[kMmBtnCustomTeam]);
-    set_entry(MatchMakingMenu_rankings, "RANKINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnRankings]);
-    set_entry(MatchMakingMenu_leagues, "LEAGUES", 1, busy ? kGray : s_mmButtonColor[kMmBtnLeagues]);
-    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnMatchLogs]);
+    /* (a grey button is no stop: the cursor and the mouse pass it by, so it never flashes) */
+    mm_host_button("HOST MATCH", mode == MMM_0_DEFAULT, mode == MMM_0_DEFAULT, s_mmButtonColor[kMmBtnHost]);
+    mm_cancel_button("CANCEL", busy, busy, s_mmButtonColor[kMmBtnCancel]);
+    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", !busy, busy ? kGray : s_mmButtonColor[kMmBtnSettings]);
+    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", !busy, busy ? kGray : s_mmButtonColor[kMmBtnCustomTeam]);
+    set_entry(MatchMakingMenu_rankings, "RANKINGS", !busy, busy ? kGray : s_mmButtonColor[kMmBtnRankings]);
+    set_entry(MatchMakingMenu_leagues, "LEAGUES", !busy, busy ? kGray : s_mmButtonColor[kMmBtnLeagues]);
+    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", !busy, busy ? kGray : s_mmButtonColor[kMmBtnMatchLogs]);
     set_entry(MatchMakingMenu_menuExit, "EXIT", 1, s_mmButtonColor[kMmBtnExit]);
     /* RANKINGS, LEAGUES, MATCH LOGS: only a service with them (online_account.h). */
     entry_at(MatchMakingMenu_rankings)->isInvisible  = Account_Has(ACCOUNT_HAS_RANKINGS) ? 0 : 1;
