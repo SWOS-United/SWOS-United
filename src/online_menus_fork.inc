@@ -502,6 +502,8 @@ static void mm2_draw(void)
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
             snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", mine ? own_mode() : game_mode(&games[idx]));
             actionState = mine ? "own" : "game";        /* (not one to join: this player's own, or busy) */
+            if (mine)                           /* (shown, not a button: CANCEL closes it) */
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "OPEN");
             if (mode == MMM_0_DEFAULT && !mine && !mm_may_join(&games[idx], allowedName, sizeof allowedName)) {
                 /* (a league or cup match for another player: no button that only says no once pressed) */
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "LOCKED");
@@ -544,7 +546,8 @@ static void mm2_draw(void)
                 MenuExtras_SetFlat(MatchMakingMenu_action_00 + 1 + r, flat);
         }
         set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r],
-                  s_mm2Action[r][0] && strcmp(actionState, "locked") != 0, actionColor);
+                  s_mm2Action[r][0] && strcmp(actionState, "locked") != 0 &&
+                      strcmp(actionState, "own") != 0, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_action_00 + 1 + r, 1);
