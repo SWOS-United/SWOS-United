@@ -861,6 +861,16 @@ static void k_names(uint8_t country, int32_t pidx)
     s_kShort[k] = 0;
 }
 
+/* A build that came to nothing: the state slot 4's record was made from back (its names too). */
+static void k_keep(int32_t keep, const WorldPlayoffState *held)
+{
+    if (!keep)
+        return;
+    g_worldPlayoff = *held;
+    if (held->kind == WORLD_PLAYOFF_SPEC)
+        k_names(held->country, held->pidx);
+}
+
 /* The career club's play-off pidx: its entrants, its first round with the club in it, its
  * bracket fitting; 1: the state made (WORLD_PLAYOFF_SPEC). */
 static int32_t k_make_ex(uint8_t country, int32_t ntab, const int32_t *divs, const LeagueStageRow *const *tables,
@@ -868,12 +878,19 @@ static int32_t k_make_ex(uint8_t country, int32_t ntab, const int32_t *divs, con
 {
     const uint8_t *s = 0;
     extern uint16_t _selTeamNumber;
+    /* (the contest slot 4 holds now -- a stage's knockout decided, its rows on the season's list --
+     *  kept when this one is not the club's to play: reset under slot 4, the save wrote no
+     *  "world_playoff" and the career loaded with slot 4 empty, crashing on drawing its row -- a
+     *  tester's Nueva Chicago, the Clausura then a knockout without it: Playa, 2026-12-14) */
+    const WorldPlayoffState held = g_worldPlayoff;
+    const int32_t keep = held.kind && _diyCompetitionPtr == (uint8_t *)&s_rec;
     WorldPlayoff_Reset();
     const int32_t ne = LeaguePlayoffs_ContestEntrantsEx(country, ntab, divs, tables, ns, pidx, g_worldPlayoff.team,
                                                         g_worldPlayoff.glob, g_worldPlayoff.prio,
                                                         g_worldPlayoff.pts, &s);
     if (ne < 2 || !s || s[2] < 1 || s[2] > 8) {
         WorldPlayoff_Reset();
+        k_keep(keep, &held);
         return 0;
     }
     g_worldPlayoff.kind = WORLD_PLAYOFF_SPEC;
@@ -928,6 +945,7 @@ static int32_t k_make_ex(uint8_t country, int32_t ntab, const int32_t *divs, con
             SWOS_DBG("[world-playoff] play-off %d: not played (%d game rounds from %d, %d ties)\n", (int)pidx,
                      (int)ng, (int)g0, (int)nt);
         WorldPlayoff_Reset();                   /* (not the club's to play: the season end decides) */
+        k_keep(keep, &held);
         return 0;
     }
     if (g0)

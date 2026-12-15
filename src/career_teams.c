@@ -2096,6 +2096,27 @@ void Career_RetireSlotCalendarEntries(uint8_t slot)
     }
 }
 
+/* A load whose slot holds no contest any more, while the season's list still has its rows (a save
+ * that kept the rows but not the contest's record -- a world play-off reset under slot 4 before
+ * 2026-12-14, world_playoff.c k_keep): every row of the slot retired, under the name the slot's
+ * saved context gives -- drawn as they were, played no more. 1: there were some. */
+int32_t Career_RetireOrphanSlot(uint8_t slot, const char *name)
+{
+    extern uint16_t _currentSeasonShowing;
+    int32_t n = 0;
+    uint8_t *e = _teamSelectionKeyCache;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++) {
+        TeamSelectionKeyCacheEntry *x = (TeamSelectionKeyCacheEntry *)e;
+        if (x->compSlot == slot && x->roundIdx != 0xFF) {
+            RetiredRows_AddKind(slot, (uint8_t)_currentSeasonShowing, x->sortKey, name, name, 0xFF);
+            x->roundIdx = 0xFF;
+            n++;
+        }
+        e += x->entryStride;
+    }
+    return n > 0;
+}
+
 /* Does the season's calendar have an entry of this slot (a played one too: the season's list
  * draws them all, its header from the slot's contest)? */
 int32_t Career_SlotInCalendar(uint8_t slot)
