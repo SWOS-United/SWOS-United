@@ -2055,22 +2055,23 @@ static void lobby_layout(void)
     lobby_nav(teams,   -1,      tactics, -1, MpGameSetupMenu_legOpt1);
     lobby_nav(tactics, teams,   go,      -1, MpGameSetupMenu_etPen1);
     lobby_nav(go,      tactics, -1,      -1, MpGameSetupMenu_etPen1);
-    lobby_nav(MpGameSetupMenu_legOpt1, -1, MpGameSetupMenu_etPen1, teams, MpGameSetupMenu_kickOffBack1);
-    lobby_nav(MpGameSetupMenu_etPen1, MpGameSetupMenu_legOpt1, -1, tactics, MpGameSetupMenu_kickOffBack1);
-    lobby_nav(MpGameSetupMenu_kickOffBack1, -1, -1, MpGameSetupMenu_etPen1, MpGameSetupMenu_gameLength1);
-    lobby_nav(MpGameSetupMenu_gameLength1, -1, -1, MpGameSetupMenu_kickOffBack1, MpGameSetupMenu_pitchType1);
+    lobby_nav(MpGameSetupMenu_legOpt1, -1, MpGameSetupMenu_etPen1, teams, MpGameSetupMenu_gameLength1);
+    lobby_nav(MpGameSetupMenu_etPen1, MpGameSetupMenu_legOpt1, -1, tactics, MpGameSetupMenu_gameLength1);
+    lobby_nav(MpGameSetupMenu_gameLength1, -1, -1, MpGameSetupMenu_etPen1, MpGameSetupMenu_pitchType1);
     lobby_nav(MpGameSetupMenu_pitchType1,  -1, -1, MpGameSetupMenu_gameLength1, MpGameSetupMenu_minSubs1);
     lobby_nav(MpGameSetupMenu_minSubs1, -1, MpGameSetupMenu_maxSubs1,
-              MpGameSetupMenu_pitchType1, MpGameSetupMenu_ggpoFrameDelayDec);
+              MpGameSetupMenu_pitchType1, MpGameSetupMenu_kickOffBack1);
     lobby_nav(MpGameSetupMenu_maxSubs1, MpGameSetupMenu_minSubs1, -1,
-              MpGameSetupMenu_pitchType1, MpGameSetupMenu_ggpoFrameDelayInc);
+              MpGameSetupMenu_pitchType1, MpGameSetupMenu_kickOffBack1);
+    /* KICK-OFF: one button across the rules, between SUBSTITUTES and FRAME DELAY */
+    lobby_nav(MpGameSetupMenu_kickOffBack1, -1, -1, MpGameSetupMenu_minSubs1, MpGameSetupMenu_ggpoFrameDelay_);
     /* FRAME DELAY: each player's own - and + (the value between puts it back to AUTO). */
     lobby_nav(MpGameSetupMenu_ggpoFrameDelayDec, -1, MpGameSetupMenu_ggpoFrameDelay_,
-              MpGameSetupMenu_minSubs1, MpGameSetupMenu_cancel);
+              MpGameSetupMenu_kickOffBack1, MpGameSetupMenu_cancel);
     lobby_nav(MpGameSetupMenu_ggpoFrameDelay_, MpGameSetupMenu_ggpoFrameDelayDec,
-              MpGameSetupMenu_ggpoFrameDelayInc, MpGameSetupMenu_minSubs1, MpGameSetupMenu_start);
+              MpGameSetupMenu_ggpoFrameDelayInc, MpGameSetupMenu_kickOffBack1, MpGameSetupMenu_start);
     lobby_nav(MpGameSetupMenu_ggpoFrameDelayInc, MpGameSetupMenu_ggpoFrameDelay_, -1,
-              MpGameSetupMenu_maxSubs1, MpGameSetupMenu_start);
+              MpGameSetupMenu_kickOffBack1, MpGameSetupMenu_start);
     lobby_nav(MpGameSetupMenu_cancel, -1, MpGameSetupMenu_start, MpGameSetupMenu_ggpoFrameDelayDec, -1);
     lobby_nav(MpGameSetupMenu_start, MpGameSetupMenu_cancel, -1, MpGameSetupMenu_ggpoFrameDelayInc, -1);
 
@@ -2086,6 +2087,7 @@ static void lobby_layout(void)
     entry_at(MpGameSetupMenu_gameLength1)->leftEntry = (int8_t)MpGameSetupMenu_scrollUp;
     entry_at(MpGameSetupMenu_pitchType1)->leftEntry = (int8_t)MpGameSetupMenu_scrollUp;
     entry_at(MpGameSetupMenu_minSubs1)->leftEntry = (int8_t)MpGameSetupMenu_scrollDown;
+    entry_at(MpGameSetupMenu_kickOffBack1)->leftEntry = (int8_t)MpGameSetupMenu_scrollDown;
     entry_at(MpGameSetupMenu_cancel)->leftEntry = (int8_t)MpGameSetupMenu_inputChatMsg;
     for (i = 0; i < (int32_t)(sizeof s_hiddenSwitchRows / sizeof s_hiddenSwitchRows[0]); i++)
         lobby_hide(s_hiddenSwitchRows[i]);
@@ -2552,8 +2554,9 @@ static void mpGameSetupMenu_OnDraw(void)
               lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0));
     set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), host && open,
               lobby_colour(MpGameSetupMenu_gameLength1, host && open));
-    /* KICK-OFF BACK (the host's switch, netplay_match.h): OFF the originals' kick-off, ON any way */
-    set_entry(MpGameSetupMenu_kickOffBack1, (rules->switches & NETPLAY_SW_KICKOFF_BACK) ? "ON" : "OFF",
+    /* KICK-OFF BACK (the host's switch, netplay_match.h): one button, FIRE switches it */
+    set_entry(MpGameSetupMenu_kickOffBack1, (rules->switches & NETPLAY_SW_KICKOFF_BACK) ?
+              "KICK-OFF: ANY DIRECTION" : "KICK-OFF: FORWARDS ONLY",
               host && open, lobby_colour(MpGameSetupMenu_kickOffBack1, host && open));
     set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), host && open,
               lobby_colour(MpGameSetupMenu_pitchType1, host && open));

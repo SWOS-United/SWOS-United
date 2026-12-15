@@ -1744,40 +1744,18 @@
     },
     {
       "kind": "entry",
-      "name": "kickOffBack1Label",
-      "coords": {
-        "x": 165,
-        "y": 107,
-        "w": 69,
-        "h": 12
-      },
-      "commands": [
-        {
-          "op": "text",
-          "flags": "0x0",
-          "literal": "KICK-OFF BACK"
-        },
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 9
-        }
-      ]
-    },
-    {
-      "kind": "entry",
       "name": "kickOffBack1",
       "coords": {
-        "x": 235,
-        "y": 107,
-        "w": 69,
-        "h": 12
+        "x": 165,
+        "y": 158,
+        "w": 139,
+        "h": 10
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "OFF"
+          "literal": "KICK-OFF: FORWARDS ONLY"
         },
         {
           "op": "colors",
