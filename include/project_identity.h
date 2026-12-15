@@ -128,8 +128,18 @@
  * own site since 2026-11-12 (scripts/upload_dlc.sh -> openswos.net/dlc/), a fork on its own DLC
  * host. "" for both hides the World row (a fork that does not offer it). SWOS United: its DLC host
  * (the DLC-Manager's dlc/swosutd/world/, 2026-11-12 and -14). */
-#define PROJECT_WORLD_PACKAGE_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-2627.zip"
-#define PROJECT_WORLD_CREDITS_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-2627.txt"
+#define PROJECT_WORLD_PACKAGE_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/SWOSU-World-Data.zip"
+#define PROJECT_WORLD_CREDITS_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/SWOSU-World-Data.txt"
+/* The package's name, without a season (Playa, 2026-12-14: "a generic name ... that holds the most
+ * recent data"): scripts/make_world_package.sh writes dist/<name>.zip, .txt and .json for the world
+ * PROJECT_WORLD_DATA_TAG (another world keeps OpenSWOS-World-<tag>). The .json beside the zip says
+ * which data it is -- its version, serial and structure -- and the game asks for it at each start,
+ * after its own update check (src/world_fetch.c, docs/UPDATES.md "World data"): newer data of the
+ * structure this build was made for is offered, UPDATE NOW or LATER. "" for the list: no check.
+ * (Builds before 0.9D download OpenSWOS-World-2627.zip: left on the server for them.) */
+#define PROJECT_WORLD_DATA_NAME     "SWOSU-World-Data"
+#define PROJECT_WORLD_DATA_TAG      "2627"
+#define PROJECT_WORLD_DATA_LIST_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/SWOSU-World-Data.json"
 /* The same for Europe 1984-85 (DaniSwos's database: docs/WORLD_2026_27.md §6g). "" hides its link
  * (the Worlds row stays while either world has one). */
 #define PROJECT_WORLD8485_PACKAGE_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-8485.zip"

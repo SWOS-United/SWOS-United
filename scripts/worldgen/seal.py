@@ -18,6 +18,13 @@ master data: what the package carries, the Amiga plays and the game checks (docs
    into the baked tables (src/world_data.c World_DataFingerprint), so a build and the package agree --
    and, when it changes, a new version for people with it (world_import.py world_version: WORLD_VERSION,
    else the Mod release and today) into both (World_DataVersion), which the package takes.
+2b. the STRUCTURE (world_structure below: what a build bakes of the data -- leagues.json, bteams.json, every
+   team file's teams by ordinal and division) and a serial (when it was sealed, YYYYMMDDHHMM) into WORLD.ini,
+   the structure into the baked tables too (World 2026-27's WorldData2627_DataStructure): a build plays any
+   package of its structure, and offers a newer one of it as an update (src/world_fetch.c, docs/UPDATES.md
+   "World data"). Squads, names, kits and prices can change in a package for builds already out; new clubs,
+   a club in another division or a league's shape need a new build.
+   The version (WORLD_VERSION, else the day: 2026.12.14) is ours since 2026-12-14 -- no Mod release in it.
 Then rebuild the game and run scripts/make_world_package.sh (which refreshes the server's team list).
 A later world_import.py run writes teams/ from the Mod again: run nations.py, rebalance.py --apply and
 this again after one.
@@ -54,6 +61,51 @@ def fresh_checksums(teams_dir, dry):
             open(f, 'w', encoding='utf-8', newline='\n').write(json.dumps(d, indent=1, ensure_ascii=False) + '\n')
         fixed += here
     return fixed
+
+
+def world_structure(world):
+    """What a build bakes of a world's data: leagues.json's and bteams.json's bytes, and for every team
+    file its teams' (ordinal, division) in order -- the SHA-1's first 16 hex digits. Two packages of one
+    structure fit the same build (their squads, names, kits and prices may differ)."""
+    import hashlib
+    h = hashlib.sha1()
+    for f in ('leagues.json', 'bteams.json'):
+        path = os.path.join(world, 'competitions', f)
+        if os.path.exists(path):
+            h.update(('competitions/%s\0' % f).encode())
+            h.update(open(path, 'rb').read())
+    for f in sorted(glob.glob(os.path.join(world, 'teams', '*.json'))):
+        d = json.loads(open(f, 'rb').read().decode('latin-1'))
+        if d.get('type') != 'team':
+            continue
+        h.update(('teams/%s\0%d\0' % (os.path.basename(f), len(d['teams']))).encode())
+        for t in d['teams']:
+            h.update(('%d.%d;' % (t['team']['team_ordinal'], t['team'].get('league', 0))).encode())
+    return h.hexdigest()[:16]
+
+
+def own_version():
+    """WORLD_VERSION, else today as 2026.12.14 (SWOS United's own data since 2026-12-14: no Mod release)."""
+    import datetime
+    ver = os.environ.get('WORLD_VERSION') or datetime.date.today().strftime('%Y.%m.%d')
+    if not re.fullmatch(r'[A-Za-z0-9._+-]{1,23}', ver):
+        sys.exit('seal: WORLD_VERSION=%r -- letters, digits and . _ + - only, 23 characters at most' % ver)
+    return ver
+
+
+def with_structure(c, tag, structure):
+    """world_data.c with WorldData<tag>_DataStructure returning `structure` (the function added once)."""
+    fn = 'const char *WorldData%s_DataStructure(void)' % tag
+    body = ('/* The structure of the world\'s data this build was made with (seal.py world_structure): a package\n'
+            ' * of it fits these tables whatever its squads (src/world_fetch.c). Not the current world\'s: its own. */\n'
+            '%s\n{\n    return "%s";\n}\n' % (fn, structure))
+    m = re.search(r'/\* The structure of the world.*?\n\}\n', c, re.S)
+    if m and fn in m.group(0):
+        return c[:m.start()] + body + c[m.end():]
+    anchor = re.search(r'/\* Its version, for people', c)
+    if not anchor:
+        sys.exit('seal: no DataVersion comment in the baked file to put DataStructure before')
+    return c[:anchor.start()] + body + '\n' + c[anchor.start():]
 
 
 def main():
@@ -104,8 +156,15 @@ def main():
     ver = ''
     # (a new fingerprint, a new version; WORLD_VERSION alone gives the data as it is one -- the version
     #  of a package already put up, for a build made from it)
-    if new != old or os.environ.get('WORLD_VERSION'):
-        ver = wi.world_version()
+    structure = world_structure(wi.WORLD)
+    tag = re.search(r'^tag *= *(\S+)', text, re.M).group(1)
+    c2 = with_structure(c2, tag, structure)
+    if new != old or os.environ.get('WORLD_VERSION') or not re.search(r'^structure *=', text, re.M):
+        import datetime
+        ver = own_version()
+        text = re.sub(r'^(structure|serial) *=.*\n?', '', text, flags=re.M)
+        text = text.rstrip('\n') + '\nstructure = %s\nserial = %s\n' % (
+            structure, datetime.datetime.now().strftime('%Y%m%d%H%M'))
         text = re.sub(r'^(fingerprint *= *)\S+', r'\g<1>' + new, text, flags=re.M)
         text = re.sub(r'^version *=.*\n?', '', text, flags=re.M)
         if ver:
@@ -115,8 +174,8 @@ def main():
         c2 = with_version(c2, ver)
     if c2 != c:
         open(a.data_c, 'w', newline='\n', encoding='utf-8').write(c2)
-    print('fingerprint %s -> %s%s (WORLD.ini, %s)' % (old, new, ', version ' + ver if ver else '',
-                                                     os.path.relpath(a.data_c, REPO)))
+    print('fingerprint %s -> %s%s, structure %s (WORLD.ini, %s)' % (old, new, ', version ' + ver if ver else '',
+                                                                   structure, os.path.relpath(a.data_c, REPO)))
 
 
 def with_version(c, ver):

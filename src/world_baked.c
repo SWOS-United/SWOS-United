@@ -171,6 +171,16 @@ const char *World_DataVersion(void)
     WORLD_CALL(DataVersion(), return "")
 }
 
+const char *World_DataStructure(void)
+{
+#if SWOS_WORLDS
+    extern const char *WorldData2627_DataStructure(void);
+    if (World_Current() == WORLD_2627)
+        return WorldData2627_DataStructure();
+#endif
+    return "";
+}
+
 int32_t World_SquadNumbers(void)
 {
     WORLD_CALL(SquadNumbers(), return 0)

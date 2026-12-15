@@ -21,4 +21,8 @@ int32_t Update_FinishPending(void);
 /* Every menu frame: on the main menu, once a run, a newer version is offered. */
 void    Update_MenuFrame(void);
 
+/* How the start's check stands (the world data's waits for it: src/world_fetch.c): -1 this copy does
+ * not update itself, 0 still asking, 1 no newer version, 2 a newer version is there. */
+int32_t Update_CheckState(void);
+
 #endif /* UNITED_UPDATE_H */

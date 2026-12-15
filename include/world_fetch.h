@@ -27,6 +27,13 @@ int32_t WorldFetch_CanUpdate(int32_t w);
 /* The world's package downloaded and installed over the one there, with its progress shown: 1 done. */
 int32_t WorldFetch_Update(int32_t w);
 
+/* Newer data on the server (PROJECT_WORLD_DATA_LIST_URL): at start, after the settings and the world
+ * are read, asked for in the background once the game's own update check has ended without a newer
+ * game (`quiet`: a rig's run -- nothing); every menu frame, on the main menu, once a run, offered:
+ * UPDATE NOW or LATER. Only data of this build's structure (World_DataStructure). */
+void    WorldFetch_StartCheck(int32_t quiet);
+void    WorldFetch_MenuFrame(void);
+
 /* (menus.c) a world's data is read: its WORLD.ini through the mods that are on. */
 int32_t World_Installed(int32_t w);
 

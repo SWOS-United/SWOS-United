@@ -569,7 +569,7 @@ struct App {
         // Every world's package: World 2026-27 (the SWOS 96/97 Mod's) and Europe 1984-85 (its classic
         // world, DaniSwos's database), each a download of its own, each named by its WORLD.ini.
         row.label = Str(T("Worlds"));
-        row.placeholder = "OpenSWOS-World-2627.zip, OpenSWOS-World-8485.zip";
+        row.placeholder = PROJECT_WORLD_DATA_NAME ".zip, OpenSWOS-World-8485.zip";
         row.need_pc = Str(T("optional"));
         row.need_amiga = Str(T("optional"));
         row.about_pc = Str(T("The SWOS 96/97 Mod's worlds: World 2026-27 (today's clubs, players and competitions) "
@@ -585,7 +585,7 @@ struct App {
                            "Europe 1984-85 (32 countries of that season) is a download of its own; "
                            "the game's WORLD button chooses the one played."));
           } else if (kWorld2627Url[0]) {
-            links.push_back({"OpenSWOS-World-2627.zip", kWorld2627Url});
+            links.push_back({PROJECT_WORLD_DATA_NAME ".zip", kWorld2627Url});
             if (kWorld2627Credits[0]) links.push_back({T("credits"), kWorld2627Credits});
           }
           if (kWorld8485Url[0]) {
@@ -743,7 +743,7 @@ struct App {
         }
         src.world[0] = '\0';
         unusable[r] = path;
-        return N_("Not a world's package: OpenSWOS-World-2627.zip or OpenSWOS-World-8485.zip, or the folder it was unpacked to.");
+        return N_("Not a world's package: " PROJECT_WORLD_DATA_NAME ".zip or OpenSWOS-World-8485.zip, or the folder it was unpacked to.");
       default:
         if (found.s2020Dir[0]) { take(src.s2020Dir, found.s2020Dir); return N_(""); }
         src.s2020Dir[0] = '\0';

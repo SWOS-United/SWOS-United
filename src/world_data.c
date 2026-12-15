@@ -8938,6 +8938,13 @@ const char *WorldData2627_DataFingerprint(void)
     }
 }
 
+/* The structure of the world's data this build was made with (seal.py world_structure): a package
+ * of it fits these tables whatever its squads (src/world_fetch.c). Not the current world's: its own. */
+const char *WorldData2627_DataStructure(void)
+{
+    return "6c993946980a49ea";
+}
+
 /* Its version, for people (WORLD.ini's "version", the package's: world_import.py world_version), ""
  * for none: what the update notice names -- the fingerprint above is what is checked. */
 const char *WorldData2627_DataVersion(void)
