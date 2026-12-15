@@ -2092,6 +2092,13 @@ void MenuProc(void)
 
     { extern void SaveJson_MenuFrame(void); SaveJson_MenuFrame(); }  /* (a career hub's clocks: [career] exact_continuation) */
 
+#ifdef SWOS_SDL_BUILD
+    /* The matchmaking server's connection, served in every menu's frame: MATCH MAKING's own draw
+     * was the only one, so a player in RANKINGS or SETTINGS answered none of the server's pings and
+     * was dropped after a few seconds. Cheap when nothing has arrived, a no-op unconnected. */
+    { extern void MmClient_Poll(void); MmClient_Poll(); }
+#endif
+
     ReadTimerDelta();
 
     if (_magicValue != 0x12345678) {

@@ -764,6 +764,12 @@ static void close_socket(void)
 
 static void fail(MmFailure why)
 {
+    static const char *const kWhy[] = { "", "netplay not built in", "the server's address did not resolve",
+        "no local socket", "the server never answered", "the server dropped the connection" };
+    fprintf(stderr, "[matchmaker] %s as %s: %s (after %u ms)\n",
+            s_mm.state == MM_CONNECTED ? "disconnected" : "not connected", s_mm.userName[0] ? s_mm.userName : "?",
+            (unsigned)why < sizeof kWhy / sizeof kWhy[0] ? kWhy[why] : "?",
+            s_mm.host ? (unsigned)(enet_time_get() - s_mm.connectStartMs) : 0u);
     close_socket();
     s_mm.state = MM_FAILED;
     s_mm.failure = why;
