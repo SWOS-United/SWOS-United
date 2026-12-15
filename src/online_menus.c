@@ -1990,7 +1990,8 @@ static void lobby_nav(int32_t ordinal, int32_t left, int32_t right, int32_t up, 
  * read once from the menu as loaded -- LOC. and a name, TEAMS and TACTICS with a team, GO not ready;
  * the header row's five -- and the cell's "state_colors" for the rest (MenuExtras_StateColor):
  *   LOC. / PLAYERS  "empty" nobody in the row yet, or gone; "own" this player's row
- *   TEAMS / TACTICS "noteam" no team yet; "other" the other player's row (grey); "empty" as above (grey)
+ *   TEAMS / TACTICS "noteam" no team yet; "other" the other player's row (grey); "empty" as above (grey);
+ *                   TEAMS flat or a button by "state_flat" too: "noteam", "team", "other", "empty"
  *   GO              "ready"; "other" / "otherready" the other player's (grey); "empty" as above (grey)
  *   START           its own colour when it can be pressed; "inactive" when not (grey)
  * A state the JSON does not give: as before (the cell's own colour; grey, green). The first player row's
@@ -2007,6 +2008,8 @@ static struct {
  * and one that cannot be used now -- a rule only the host may change, FRAME DELAY at its limit --
  * its "inactive" state (grey). */
 static uint16_t s_lobbyBase[MpGameSetupMenu_numEntries];
+
+static int32_t s_lobbyTeamFlat;         /* TEAMS' own flat (the menu's), for a state "state_flat" does not give */
 
 static void lobby_read_colours(void)
 {
@@ -2027,6 +2030,10 @@ static void lobby_read_colours(void)
         s_lobbyCol.go[i]     = entry_at(MpGameSetupMenu_go_01 + i)->bgColor;
     }
     s_lobbyCol.start = entry_at(MpGameSetupMenu_start)->bgColor;
+    {
+        extern int32_t MenuExtras_Flat(const MenuEntry *ent);
+        s_lobbyTeamFlat = MenuExtras_Flat(entry_at(MpGameSetupMenu_teams_01));
+    }
     for (i = 0; i < MpGameSetupMenu_numEntries; i++)
         s_lobbyBase[i] = entry_at(i)->bgColor;
 }
@@ -2063,7 +2070,7 @@ static void lobby_layout(void)
               MpGameSetupMenu_pitchType1, MpGameSetupMenu_kickOffBack1);
     lobby_nav(MpGameSetupMenu_maxSubs1, MpGameSetupMenu_minSubs1, -1,
               MpGameSetupMenu_pitchType1, MpGameSetupMenu_kickOffBack1);
-    /* KICK-OFF: one button across the rules, between SUBSTITUTES and FRAME DELAY */
+    /* KICK-OFF (its label, then the button), between SUBSTITUTES and FRAME DELAY */
     lobby_nav(MpGameSetupMenu_kickOffBack1, -1, -1, MpGameSetupMenu_minSubs1, MpGameSetupMenu_ggpoFrameDelay_);
     /* FRAME DELAY: each player's own - and + (the value between puts it back to AUTO). */
     lobby_nav(MpGameSetupMenu_ggpoFrameDelayDec, -1, MpGameSetupMenu_ggpoFrameDelay_,
@@ -2554,9 +2561,9 @@ static void mpGameSetupMenu_OnDraw(void)
               lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0));
     set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), host && open,
               lobby_colour(MpGameSetupMenu_gameLength1, host && open));
-    /* KICK-OFF BACK (the host's switch, netplay_match.h): one button, FIRE switches it */
+    /* KICK-OFF BACK (the host's switch, netplay_match.h): FIRE on the button switches it */
     set_entry(MpGameSetupMenu_kickOffBack1, (rules->switches & NETPLAY_SW_KICKOFF_BACK) ?
-              "KICK-OFF: ANY DIRECTION" : "KICK-OFF: FORWARDS ONLY",
+              "ANY DIRECTION" : "FORWARDS ONLY",
               host && open, lobby_colour(MpGameSetupMenu_kickOffBack1, host && open));
     set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), host && open,
               lobby_colour(MpGameSetupMenu_pitchType1, host && open));

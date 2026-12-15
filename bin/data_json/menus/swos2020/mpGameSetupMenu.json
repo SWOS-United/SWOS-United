@@ -388,7 +388,10 @@
         "empty": 9,
         "other": 7
       },
-      "flat": true
+      "flat": true,
+      "state_flat": {
+        "noteam": false
+      }
     },
     {
       "kind": "entry",
@@ -1744,18 +1747,40 @@
     },
     {
       "kind": "entry",
-      "name": "kickOffBack1",
+      "name": "kickOffBack1Label",
       "coords": {
         "x": 165,
         "y": 158,
-        "w": 139,
+        "w": 69,
         "h": 10
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "KICK-OFF: FORWARDS ONLY"
+          "literal": "KICK-OFF"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kickOffBack1",
+      "coords": {
+        "x": 235,
+        "y": 158,
+        "w": 69,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "FORWARDS ONLY"
         },
         {
           "op": "colors",

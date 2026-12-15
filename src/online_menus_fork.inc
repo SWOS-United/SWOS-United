@@ -1194,6 +1194,15 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
         !known ? lobby_state_colour(MpGameSetupMenu_teams_01, "empty", kGray)
         : !mineRow ? lobby_state_colour(MpGameSetupMenu_teams_01, "other", kGray)
         : p->hasTeam ? s_lobbyCol.team[0] : lobby_state_colour(MpGameSetupMenu_teams_01, "noteam", s_lobbyCol.team[0]);
+    {
+        /* flat or a button by its state, the menu's "state_flat" (SELECT TEAM a button, a chosen
+         * team flat: Redhair's), else as the menu draws the first row's cell */
+        extern int32_t MenuExtras_StateFlat(int32_t ordinal, const char *state, int32_t fallback);
+        extern void    MenuExtras_SetFlat(int32_t ordinal, int32_t on);
+        const char *state = !known ? "empty" : !mineRow ? "other" : p->hasTeam ? "team" : "noteam";
+        MenuExtras_SetFlat(MpGameSetupMenu_teams_01 + row,
+                           MenuExtras_StateFlat(MpGameSetupMenu_teams_01, state, s_lobbyTeamFlat));
+    }
     text_flags(MpGameSetupMenu_teams_01 + row, kWhiteText2, gone ? 0 : kLeftAligned);
     entry_at(MpGameSetupMenu_tactics_01 + row)->bgColor =
         !known ? lobby_state_colour(MpGameSetupMenu_tactics_01, "empty", kGray)

@@ -804,9 +804,10 @@ enum {
     MpGameSetupMenu_switchKickoffSync = 69,
     MpGameSetupMenu_switchCardsInjuriesLabel = 70,
     MpGameSetupMenu_switchCardsInjuries = 71,
-    MpGameSetupMenu_kickOffBack1 = 72,
+    MpGameSetupMenu_kickOffBack1Label = 72,
+    MpGameSetupMenu_kickOffBack1 = 73,
 };
-#define MpGameSetupMenu_numEntries 73
+#define MpGameSetupMenu_numEntries 74
 #define MpGameSetupMenu_kGS_ADJUSTY (0)
 #define MpGameSetupMenu_kGS_MaxRows (3)
 #define MpGameSetupMenu_kGS_ButtonY0 (25)
