@@ -1772,6 +1772,18 @@ static void filter_change(int32_t dir)
 /* SWOS 2020's GK/REF CLASH KITS ([graphics] clash_kits, clash_kits.c): the keepers and the referee
  * in a colour that stands out against a dark kit. Taken at the next match's sprites. */
 static void clashkits_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->clash_kits ? "ON" : "OFF"); }
+/* KICK-OFF ([gameplay] kickoff, match_setup.c): offline, FORWARDS the originals' kick-off -- the rule
+ * of 96/97 -- or ANY WAY, backwards too, as the Laws of the Game since 2016 and SWOS 2020. Online the
+ * lobby's KICK-OFF decides: today's rule, ANY WAY, unless the host or the competition says. */
+static void kickoff_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->kickoff_any_way ? "ANY WAY" : "FORWARDS"); }
+static void kickoff_change(int32_t dir)
+{
+    extern int32_t g_kickoffAnyWay;
+    (void)dir;
+    O()->kickoff_any_way = !O()->kickoff_any_way;
+    g_kickoffAnyWay = O()->kickoff_any_way;
+    save();
+}
 /* Which kits are too alike ([graphics] kit_colours, kit_variants.h): EXTENDED judges by how alike the
  * colours look (CIEDE2000), ORIGINAL by the original's tables. */
 static void kitcols_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->kit_colours ? "EXTENDED" : "ORIGINAL"); }
@@ -2017,6 +2029,7 @@ static const Row k_rulesRows[] = {
     { "POINTS FOR A WIN",        points_show,   points_change },
     { "SUBSTITUTES",             subs_show,     subs_change },
 #endif
+    { "KICK-OFF",                kickoff_show,  kickoff_change, .help = "FORWARDS AS IN 96/97, ANY WAY AS SINCE 2016" },
     { "KIT COLOURS",             kitcols_show,  kitcols_change, .help = "HOW THE GAME JUDGES THAT TWO KITS CLASH" },   /* (which kits clash: online, both players') */
     { "GK/REF CLASH KITS",       clashkits_show, clashkits_change, .help = "KEEPERS AND REFEREE STAND OUT FROM DARK KITS" }, /* (DISPLAY's till 2026-12-04: the HUD display's rows) */
 #if SWOS_TWEAK_FIXES

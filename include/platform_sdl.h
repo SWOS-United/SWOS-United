@@ -146,6 +146,9 @@ typedef struct {
     int                    fire_hold_lockout;/* 1 = keep the ORIGINAL Amiga bug where an OPPONENT's tackle
                                               * kills your held fire button's shot charge for good. 0 (default)
                                               * = fixed. See _gOriginalFireHoldLockout in team_control.c */
+    int                    kickoff_any_way;  /* [gameplay] kickoff = any | forwards: 1 = a kick-off may go backwards
+                                              * (SWOS 2020's rule), offline; 0 (default) = the originals'. Online the
+                                              * lobby's KICK-OFF decides (ANY WAY unless the host or the competition says) */
     int                    replay_auto_save; /* 1 = keep a dated .SRP of every match, not only LATEST.SRP */
     int                    replay_frame_overlay; /* 1 = the viewer's frame box shows at first (I toggles it) */
     int                    vol_music, vol_chants, vol_commentary, vol_effects;  /* 0..100 ([audio] *_volume) */

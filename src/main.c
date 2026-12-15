@@ -945,6 +945,7 @@ int main(int argc, char **argv)
     opts.p2_keyboard = 0;         /* P1 AND P2 ON KEYBOARD: not chosen */
     memset(opts.p2_key_bind, 0, sizeof opts.p2_key_bind);   /* (player 2's: the defaults) */
     opts.fire_hold_lockout = 0;   /* default: the original's fire-hold bug is FIXED */
+    opts.kickoff_any_way = 0;     /* default offline: the originals' kick-off, forwards (RULES: KICK-OFF) */
     /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: SWOS 2020's league rules but
      * its five substitutes), of those this build has; [tweaks] in SWOS.ini then says otherwise. */
     opts.tweaks = Tweaks_Built(TWEAKS_DEFAULT_ON);
@@ -1784,6 +1785,7 @@ int main(int argc, char **argv)
     JagGfx_SetShading(opts.outfit_shading, opts.shadow_shading, opts.hair_shading, opts.shade_step);
     KitArt_SetJaguar(opts.kit_art);
     { extern int32_t g_clashKits; g_clashKits = opts.clash_kits; }   /* [graphics] clash_kits */
+    { extern int32_t g_kickoffAnyWay; g_kickoffAnyWay = opts.kickoff_any_way; }   /* [gameplay] kickoff */
     { extern int32_t g_crowdKitWorn; g_crowdKitWorn = opts.crowd_kit_worn; }   /* [graphics] crowd_colours */
     KitVariants_SetRule(opts.kit_colours ? KIT_RULE_EXTENDED : KIT_RULE_ORIGINAL);   /* [graphics] kit_colours */
     { extern void InputSDL_SetStickDeadzone(int percent); InputSDL_SetStickDeadzone(opts.stick_deadzone); }

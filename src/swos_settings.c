@@ -348,6 +348,10 @@ static int handler(void *user, const char *section,
         int b;
         if (eqi(name, "fire_hold_lockout") && parse_bool(value, &b))
             opts->fire_hold_lockout = b;
+        else if (eqi(name, "kickoff")) {
+            if      (eqi(value, "any"))      opts->kickoff_any_way = 1;
+            else if (eqi(value, "forwards")) opts->kickoff_any_way = 0;
+        }
         /* ([gameplay] contest_own_ratings: [tweaks] since 2026-11-10 -- an old SWOS.ini's
          * "false", written by every earlier build whatever the player chose, is not read) */
         else if (eqi(name, "style")) {
@@ -902,6 +906,13 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         opts->fire_hold_lockout ? "true" : "false" };
 
 
+    SETTING(n) = (IniEntry){ "gameplay", "kickoff",
+        "; kickoff: forwards | any -- offline, a kick-off's first touch: forwards (or sideways), the\n"
+        "; rule of 96/97 (the default), or any way, backwards too, as since 2016 and in SWOS 2020.\n"
+        "; OPTIONS -> RULES:\n"
+        "; KICK-OFF sets it. Online the lobby's KICK-OFF decides: ANY WAY unless the host turns it\n"
+        "; to FORWARDS, or a league or cup match's competition says.",
+        opts->kickoff_any_way ? "any" : "forwards" };
     SETTING(n) = (IniEntry){ "gameplay", "style",
         "; style: amiga | dos | xbla | amiga60 | moon. The Amiga release is the definitive one and what\n"
         "; this port is reverse engineered from; dos is the PC release's 70 FPS physics,\n"
