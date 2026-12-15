@@ -487,18 +487,16 @@ static void mm2_draw(void)
         uint16_t actionColor = s_mmActionIdle;
         const char *actionState = "empty";     /* ("state_colors" / "state_flat" of the ACTION cell) */
         char allowedName[MM_GAME_DATA_MAX];
-        const char *rowState = "empty";        /* (the same of the host's and the mode's) */
         s_mm2Host[r][0] = s_mm2Mode[r][0] = s_mm2Action[r][0] = 0;     /* (nothing in an empty one) */
         if (accept && idx < numAllowed) {
             name = gi->requested[allowed[idx]].name;
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "%s", name);
             snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ACCEPT");
             actionColor = kGreen;
-            actionState = rowState = "accept";
+            actionState = "accept";
         } else if (!accept && idx < numGames) {
             const int32_t mine = is_me(games[idx].owner);
             name = games[idx].owner;
-            rowState = mine ? "own" : "filled";
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
             snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", mine ? own_mode() : game_mode(&games[idx]));
             actionState = mine ? "own" : "game";        /* (not one to join: this player's own, or busy) */
@@ -522,12 +520,16 @@ static void mm2_draw(void)
         shorten_dot(s_mm2Host[r], 96 - 2);
         set_text(MatchMakingMenu_host_00 + 1 + r, s_mm2Host[r]);
         set_text(MatchMakingMenu_mode_00 + 1 + r, s_mm2Mode[r]);
-        /* host and mode: a game's, this player's own, a player asking to join, or none -- the JSON's
-         * "state_colors" (the first row's), else as before */
-        entry_at(MatchMakingMenu_host_00 + 1 + r)->bgColor =
-            lobby_state_colour(MatchMakingMenu_host_00 + 1, rowState, s_mmHostColor[name ? 0 : 1]);
-        entry_at(MatchMakingMenu_mode_00 + 1 + r)->bgColor =
-            lobby_state_colour(MatchMakingMenu_mode_00 + 1, rowState, s_mmModeColor[name ? 0 : 1]);
+        /* host and mode: the row's state, as ACTION's -- empty, a game (busy), LOCKED, JOIN, ASKED,
+         * ACCEPT, this player's own -- the JSON's "state_colors" (the first row's); a menu from
+         * before they had them: "filled" for every row with something in it, else as before */
+        {
+            const int32_t rh = MatchMakingMenu_host_00 + 1, rm = MatchMakingMenu_mode_00 + 1;
+            entry_at(rh + r)->bgColor = lobby_state_colour(rh, actionState,
+                name ? lobby_state_colour(rh, "filled", s_mmHostColor[0]) : s_mmHostColor[1]);
+            entry_at(rm + r)->bgColor = lobby_state_colour(rm, actionState,
+                name ? lobby_state_colour(rm, "filled", s_mmModeColor[0]) : s_mmModeColor[1]);
+        }
         /* ACTION: its colour and whether it is a button or flat by what it is -- empty, a game,
          * JOIN, ASKED, ACCEPT -- the menu's JSON ("state_colors", "state_flat"), else as before */
         {
