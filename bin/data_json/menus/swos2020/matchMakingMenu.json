@@ -1220,8 +1220,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1246,8 +1246,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1272,8 +1272,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1298,8 +1298,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1324,8 +1324,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1350,8 +1350,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1376,8 +1376,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1402,8 +1402,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1428,8 +1428,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1454,8 +1454,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
@@ -1480,8 +1480,8 @@
       ],
       "state_colors": {
         "player": 2,
-        "opponent": 6,
-        "me": 13
+        "opponent": 15,
+        "me": 6
       },
       "flat": true
     },
