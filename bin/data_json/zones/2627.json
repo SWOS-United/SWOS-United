@@ -95,7 +95,6 @@
     {"comp_id": 196, "division": 0, "title": "PANAMA LPF", "europe": 0, "ranges": [[1, 1, 13]], "legend": [[13, "CONC"]]},
     {"comp_id": 99, "division": 0, "title": "PARAGUAY DIVISION PROFESIONAL", "europe": 0, "ranges": [[1, 3, 13], [4, 7, 14]], "legend": [[13, "LIB"], [14, "SUD"]]},
     {"comp_id": 100, "division": 0, "title": "PERU LIGA 1", "europe": 0, "ranges": [[1, 4, 13], [5, 8, 14]], "legend": [[13, "LIB"], [14, "SUD"]]},
-    {"comp_id": 68, "division": 0, "title": "POLAND EKSTRAKLASA", "europe": 1, "ranges": [], "legend": []},
     {"comp_id": 69, "division": 0, "title": "PORTUGAL LIGA PORTUGAL", "europe": 1, "ranges": [[16, 16, 12], [17, 18, 2]], "legend": [[12, "P.OUT"], [2, "DOWN"]]},
     {"comp_id": 69, "division": 1, "title": "PORTUGAL LIGA PORTUGAL 2", "europe": 0, "ranges": [[1, 2, 13], [3, 3, 14]], "legend": [[13, "UP"], [14, "P.OFF"]]},
     {"comp_id": 197, "division": 0, "title": "QATAR QATAR STARS LEAGUE", "europe": 0, "ranges": [[1, 2, 13], [3, 3, 14]], "legend": [[13, "ACLE"], [14, "ACL2"]]},
@@ -128,6 +127,9 @@
     {"comp_id": 104, "division": 1, "title": "URUGUAY SEGUNDA DIVISION", "europe": 0, "ranges": [[1, 3, 13]], "legend": [[13, "UP"]]},
     {"comp_id": 106, "division": 0, "title": "USA MAJOR LEAGUE SOCCER", "europe": 0, "ranges": [[1, 6, 13]], "legend": [[13, "CONC"]]},
     {"comp_id": 107, "division": 0, "title": "VENEZUELA LIGA FUTVE", "europe": 0, "ranges": [[1, 4, 13], [5, 8, 14]], "legend": [[13, "LIB"], [14, "SUD"]]},
-    {"comp_id": 84, "division": 0, "title": "WALES CYMRU PREMIER", "europe": 1, "ranges": [[2, 7, 14]], "legend": [[14, "P.OFF"]]}
+    {"comp_id": 84, "division": 0, "title": "WALES CYMRU PREMIER", "europe": 1, "ranges": [[2, 7, 14]], "legend": [[14, "P.OFF"]]},
+    {"comp_id": 68, "division": 0, "title": "POLAND EKSTRAKLASA", "europe": 1, "ranges": [[16, 18, 2]], "legend": [[2, "DOWN"]]},
+    {"comp_id": 68, "division": 1, "title": "POLAND 1 LIGA", "europe": 0, "ranges": [[1, 2, 13], [3, 6, 14], [16, 18, 2]], "legend": [[13, "UP"], [14, "P.OFF"], [2, "DOWN"]]},
+    {"comp_id": 68, "division": 2, "title": "POLAND 2 LIGA", "europe": 0, "ranges": [[1, 2, 13], [3, 6, 14]], "legend": [[13, "UP"], [14, "P.OFF"]]}
   ]
 }

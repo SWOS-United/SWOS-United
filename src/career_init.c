@@ -2017,6 +2017,36 @@ static void Rebuild_CompStringOffsets(void)
     _quaternaryCompStringOffset = 0;
 }
 
+/* The career's league as today's data has it: how many clubs go up and down, its play-off
+ * places (InitDIYCompetitionFromTableEntry copies them when a season starts, and the save keeps
+ * the copy). Poland until 0.9C had one division and nobody to relegate: with the 1 LIGA below it,
+ * three came up at the season's end and none went down (panic 0x4444). The division is the career
+ * club's, and only one of the size the save's league has. Expects the primary slot in
+ * diyCompetitionStart and currentCompetitionPtr. */
+uint8_t g_careerLeagueGrew;
+
+extern DIYCompetitionEx _diyCompetitionStart;
+
+static void league_moves_of_today(void)
+{
+    const CompetitionLeague *lg = (const CompetitionLeague *)_currentCompetitionPtr;
+    DIYCompetition *c = &_diyCompetitionStart.base;
+    const uint8_t d = _careerTeam.team.league;
+    if (!lg || lg->header.comp.type != 0 || c->competitionType != 0 ||
+        (uint8_t)lg->header.comp.compId != (uint8_t)c->field_2E ||
+        d >= lg->header.divisionsCount || lg->divisions[d].teams != c->numTeams)
+        return;
+    const Division *v = &lg->divisions[d];
+    c->roundComplete = (uint8_t)v->promoted;
+    c->competitionFinished = v->promotedPo < 0 ? -v->promotedPo >> 1 : v->promotedPo;
+    c->currentRoundIndex = (uint8_t)v->relegated;
+    c->numRounds = v->relegatedPo < 0 ? -v->relegatedPo >> 1 : v->relegatedPo;
+    DIY_RestoreLeagueQualifiersAfterLoad();
+    Career_StoreCompetitionSlotStateToBuffer((uint8_t *)&_primaryCompetitionBuf);
+    SWOS_DBG("[career] load: league %d division %d is today's: %d up, %d down\n", (int)(uint8_t)c->field_2E,
+             (int)d, (int)c->roundComplete, (int)c->currentRoundIndex);
+}
+
 __attribute__((used, externally_visible))
 void RebuildPointersAfterLoad(void)
 {
@@ -2118,6 +2148,11 @@ void RebuildPointersAfterLoad(void)
      * competitionsTable + selTeamNumber + euroCupSlotIndex. Saved
      * values were stale BSS addresses from the saving build. */
     Rebuild_CompetitionSlotPointers();
+
+    /* Step 4b: the career's country has more clubs than when it was saved (save_format_json.c,
+     * renumber_clubs): its league may have a division below it now, so clubs to relegate. */
+    if (g_careerLeagueGrew)
+        league_moves_of_today();
 
     /* Step 5: zero the four *CompStringOffset fields. They held
      * stale absolute pointers into the strings table; downstream

@@ -545,6 +545,18 @@ for `_nationalTeams` (NATIONAL_TEAMS_MAX is 256 on both targets now). A World 20
 Amiga before is refused, as SDL's were (`save_national_ok`). A `world_import.py` run drops the block:
 seal again after it, as for everything else.
 
+**A country may get more clubs later** (Poland, 18 -> 54 in the data of 2026-12-16). Every later
+country's global team numbers move with it, and a career save holds such numbers: the league offsets,
+its teams, play-offs, stage tables, the promedio, the players away. So a world's career save says how
+many clubs each country had (`"club_ranges"`, by country file) and `renumber_clubs`
+(`src/save_format_json.c`) moves its numbers to the game's on loading, logged `[save] made with other
+club numbers ...`. Saves up to 0.9C say nothing: Poland's 18 are known there, and a save of a build in
+between is told by its own teams' numbers. The career's own league then gets today's places up and
+down (`league_moves_of_today`, `src/career_init.c`: 0.9C's Ekstraklasa relegated nobody). Only growing
+works: the clubs already there must keep their ordinals, and a save with more clubs than the game is
+refused. A new place in a save that holds a global team number belongs in `renumber_clubs` too.
+Checked 2026-12-16 with careers of the released 0.9C, ended and mid-season, three seasons on.
+
 **Not yet**: whether the career's national competitions (qualifiers, the World Cup's field) take the
 new nations is unchecked -- their lists may name 96/97's places only; a saved Transfermarkt national-team page (`tmpages.py`) does not override
 the Wikipedia squad; the matchmaking server's team list gets the new teams with the next world
