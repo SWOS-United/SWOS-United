@@ -12,6 +12,8 @@
 #ifdef SWOS_SDL_BUILD
 
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "mod_api.h"
 #include "custom_team.h"
@@ -45,12 +47,23 @@ static void on_draw(void)
 {
     extern uint8_t _currentMenu[];
     static char label[] = "IMPORT FROM SWOS 2020", busy[] = "CHECKING SWOS 2020...", yes[] = "YES", no[] = "NO";
-    const int32_t on = !CustomTeam_SlotsPicking() && Account_Has(ACCOUNT_HAS_TEAM_IMPORT);
+    const char *fake = getenv("SWOS_MYTEAMS_FAKE");    /* (the menu editor's: custom_team.c) */
+    const int32_t on = !CustomTeam_SlotsPicking() && (fake || Account_Has(ACCOUNT_HAS_TEAM_IMPORT));
     Menu *menu = (Menu *)_currentMenu;
     const char *line1 = "", *line2 = "";
     int32_t state = TEAM_IMPORT_IDLE, changed = 0, i;
 
-    if (on)
+    if (on && fake) {
+        if (!strcmp(fake, "busy"))
+            state = TEAM_IMPORT_BUSY;
+        else if (!strcmp(fake, "asking")) {
+            state = TEAM_IMPORT_ASKING;
+            line1 = "IMPORT 2 TEAMS FROM SWOS 2020?", line2 = "1 EXISTING TEAM WILL BE REPLACED.";
+        } else if (!strcmp(fake, "done"))
+            line1 = "2 TEAMS IMPORTED.", line2 = "THE OTHERS WERE LEFT OUT.";
+        else if (!strcmp(fake, "error"))
+            line1 = "NO CUSTOM TEAMS FOUND IN SWOS 2020.", line2 = "PLEASE CREATE A TEAM MANUALLY.";
+    } else if (on)
         state = Account_TeamImportPoll(&line1, &line2, &changed);
     if (changed)
         CustomTeam_SlotsReload();

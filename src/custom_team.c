@@ -1006,6 +1006,25 @@ static int32_t show_slots(int32_t picking)
     return s_slots.chosen;
 }
 
+/* SWOS_MYTEAMS_FAKE=edit|pick|busy|asking|done|error: MY CUSTOM TEAMS from the main menu the
+ * game's own way, once -- the slots as the save folder has them, "pick" as a match's choice (CHOOSE
+ * YOUR TEAM), the others with IMPORT FROM SWOS 2020 in that state (mod_teamimport2020.c). For the
+ * menu editor; "[menu-shown] swos2020/selectMyCustomTeams" says when. */
+void CustomTeam_FakeTick(void)
+{
+    extern volatile uint16_t _exitMenu;
+    static int32_t frames, done;
+    const char *k = getenv("SWOS_MYTEAMS_FAKE");
+    uint16_t exitMenu;
+    if (done || !k || ++frames < 25)
+        return;
+    done = 1;
+    fprintf(stderr, "[menu-shown] swos2020/selectMyCustomTeams (SWOS_MYTEAMS_FAKE=%s)\n", k);
+    exitMenu = _exitMenu;
+    show_slots(!strcmp(k, "pick"));
+    _exitMenu = exitMenu;                   /* (back on the main menu as it was) */
+}
+
 void CustomTeam_Manage(void)
 {
     int32_t slot;
