@@ -1,0 +1,44 @@
+# The image the Linux builds of a drop are made in (scripts/build_dist.sh --container, the default
+# where podman or docker is installed). Built once, from this folder; build_dist.sh tags it with a
+# hash of this folder, so a change here builds it anew.
+#
+# WHY A CONTAINER: a Linux program asks for the glibc it was LINKED against, at least. Built on a
+# current distribution it needs that distribution's glibc and does not start on an older one --
+# 0.9C, built with GCC 16 against glibc 2.43, did not start on Linux Mint 22 or Ubuntu 24.04
+# (2.39). Ubuntu 22.04 has glibc 2.35: what is built here runs on Ubuntu 22.04 / Mint 21 /
+# Debian 12 / Raspberry Pi OS 12 and everything newer. build_dist.sh checks every Linux program
+# of the drop against it (GLIBC_MAX).
+#
+# All four Linux architectures of a drop are built here: x86_64 natively, x86 / arm64 / armhf
+# with Ubuntu's cross compilers (gcc-multilib cannot be installed beside them, so the 32-bit x86
+# build uses i686-linux-gnu-gcc, not gcc -m32). SDL2 is our own build (build_sdl2.sh): the drop
+# bundles it in lib/<arch>/.
+FROM docker.io/library/ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN sed -i 's/^deb /deb [arch=amd64,i386] /' /etc/apt/sources.list && \
+    for s in jammy jammy-updates jammy-security; do \
+        echo "deb [arch=arm64,armhf] http://ports.ubuntu.com/ubuntu-ports $s main universe" >> /etc/apt/sources.list; \
+    done && \
+    dpkg --add-architecture i386 && dpkg --add-architecture arm64 && dpkg --add-architecture armhf && \
+    apt-get update && apt-get install -y --no-install-recommends \
+        build-essential pkg-config git python3 ca-certificates curl zip unzip file cmake ninja-build \
+        gcc-i686-linux-gnu g++-i686-linux-gnu gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+        gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+        wayland-protocols libwayland-bin \
+        libcurl4-openssl-dev libarchive-dev \
+        libfontconfig1 libfreetype6 libinput10 && \
+    apt-get install -y --no-install-recommends \
+        $(for a in amd64 i386 arm64 armhf; do echo \
+            libx11-dev:$a libxext-dev:$a libxrandr-dev:$a libxcursor-dev:$a libxi-dev:$a libxss-dev:$a \
+            libxfixes-dev:$a libxkbcommon-dev:$a libwayland-dev:$a libegl-dev:$a libgl-dev:$a libgles-dev:$a \
+            libasound2-dev:$a libpulse-dev:$a libdecor-0-dev:$a libdbus-1-dev:$a libudev-dev:$a \
+            libdrm-dev:$a libgbm-dev:$a libdecor-0-0:$a; \
+        done) && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY build_sdl2.sh /tmp/build_sdl2.sh
+RUN sh /tmp/build_sdl2.sh && rm -rf /tmp/sdl /tmp/build_sdl2.sh
+
+# The source tree is mounted from the host, owned by someone else than the container's user.
+RUN git config --system --add safe.directory '*'

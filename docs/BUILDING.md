@@ -27,6 +27,30 @@ Common flags:
 - `make SWOS_DEBUG=1` adds the diagnostic-logging build (autoskip / sfx).
 - `make -j4` (or higher) parallelises the compile.
 
+### The Linux builds of a release: in a container
+
+A Linux program needs at least the glibc it was linked against. Built on a current
+distribution (Arch, Ubuntu 26.04, ...) it does not start on an older one -- 0.9C needed
+glibc 2.43 and did not start on Linux Mint 22 or Ubuntu 24.04. So `scripts/build_dist.sh`
+builds every Linux target (x86, x86_64, arm64, armhf, PortMaster, the setup's and the DLC
+Manager's Linux windows) in an **Ubuntu 22.04 image (glibc 2.35)**, when podman or docker
+is installed -- nothing else is needed, the cross compilers and SDL2 are in the image:
+
+```bash
+sudo apt install podman          # or: sudo pacman -S podman
+scripts/build_dist.sh            # as before; the first run builds the image (~10 minutes)
+```
+
+The image is `packaging/linux/container` (its `build_sdl2.sh` builds the SDL2 the drop
+bundles in `lib/<arch>/`: 2.32.10, every backend loaded at run time, needing only libc).
+It is built again only when that folder changes. What is built there runs on Ubuntu 22.04,
+Mint 21, Debian 12, Raspberry Pi OS 12 and everything newer.
+
+Before anything is packaged, `build_dist.sh` checks every Linux program of the drop against
+glibc 2.35 and packages nothing when one needs more. `--no-container` builds the Linux targets
+with the machine's own compilers (a dev build; `GLIBC_MAX=2.99` lets it be packaged), and
+`--container` fails when there is no podman/docker instead of falling back.
+
 ### Linux x86 (32-bit, default)
 
 Default target. Compiles with `-m32` so the Amiga `long`/pointer struct
