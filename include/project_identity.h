@@ -62,7 +62,7 @@
  * save mount keeps it (its saves are tied to it). A fork without one leaves it undefined. */
 #define PROJECT_USER_DIR_OLD    "SWOSUnited"
 
-/* Accounts (include/online_account.h): a SWOS United player logs in to sensiblesoccer.de --
+/* Accounts (include/online_account.h): a SWOS United player logs in to swos.swosunited.com --
  * src/online_account_united.c; OpenSWOS's src/online_account.c compiles to nothing. */
 #define PROJECT_ACCOUNTS        1
 
@@ -82,15 +82,9 @@
  * the app; on Android it opens the app directly (an App Link: <site>/.well-known/assetlinks.json). */
 #define PROJECT_SITE            "openswos.net"
 
-/* SWOS United's own site, taking over from sensiblesoccer.de: its JSON API (the SWOS-API repo's
- * issues 1-3). [mod.menus2020] account_site = swosunited (or SWOS_UNITED_SITE=swosunited), the default
- * since 2026-12-02, uses it for the log-in, the rankings and the leagues; sensiblesoccer keeps the
- * old site.
- * Ranked and league results still go to sensiblesoccer.de (the account ids are the same). */
+/* SWOS United's site: its JSON API (the SWOS-API repo's issues 1-5) -- the log-in, the rankings,
+ * the leagues and the ranked and league results. */
 #define PROJECT_ACCOUNT_API     "https://swos.swosunited.com/api/"
-/* The account site a log-in uses when SWOS.ini names none ([mod.menus2020] account_site):
- * "swosunited" (PROJECT_ACCOUNT_API) or "sensiblesoccer" (the old site). */
-#define PROJECT_ACCOUNT_SITE    "swosunited"
 
 /* SWOS 2020's live matches (src/live_cast_fork.inc, LIVE CAST): its livestream server on swos.eu --
  * the list of the matches live now over HTTPS, and a match's stream (/watch/<id>, a WebSocket) on

@@ -2,28 +2,23 @@
  * united_leagues.c -- LEAGUES (SWOS United): SWOS 2020's online-league screens (imported,
  * data_json/menus/swos2020/), with their handlers here. MATCH MAKING's LEAGUES opens ONLINE
  * LEAGUES; INTERNATIONAL COMPETITIONS and DOMESTIC LEAGUES list the thirteen associations; one
- * of them opens its tournaments of this season on sensiblesoccer.de -- a table per group, the
+ * of them opens its tournaments of this season on swos.swosunited.com -- a table per group, the
  * results of a group or of a cup round, < > for the association's other tournaments, APPLY
  * its page on the site.
  *
  * SWOS 2020's OnlineLeagueInfo and leagueInfo* / matchView / cupMatchView handlers
- * (src/mpgame.cpp): the season's tournaments from view=season (each with its association,
- * series and id), a tournament from view=tournament&id= -- its rounds, a round's groups (a
- * table and the matches of each) or, in a cup round, its matches.
+ * (src/mpgame.cpp), from the site's JSON: the season from api/seasons/current (associations,
+ * their series, their tournaments), a tournament from api/tournament?id= -- its rounds, the
+ * standings of each group of a league round, and every leg played or to play, each with its
+ * round and group (0 in a cup round).
  *
- * Until the site has a season set up (none on 2026-11-01: view=season answers with an SQL
- * error), every association says "SEASON DATA NOT AVAILABLE FOR NOW"; the tournaments of past
- * seasons are still there. SWOS_UNITED_SEASON_FILE=<file> reads a season from a file in its
- * place, to try the screens.
+ * Until the site has a season set up, every association says "SEASON DATA NOT AVAILABLE FOR
+ * NOW". SWOS_UNITED_SEASON_FILE=<file> reads a season (api/seasons/current's JSON) from a file
+ * in its place, to try the screens.
  *
  * SWOS_UNITED_TEST_LEAGUE=<league>[:<round>[:<group>[:m]]] (with --menu=swos2020/leagueInfoViewMenu)
  * opens that association (0-12, kLeagues' order), goes to that round and group once it has
  * loaded, and with ":m" presses MATCHES -- the screens tried without a mouse.
- *
- * With [mod.menus2020] account_site = swosunited it is swos.swosunited.com's instead (JSON): the season
- * from api/seasons/current (associations, their series, their tournaments), a tournament from
- * api/tournament?id= -- its rounds, the standings of each group of a league round, and every
- * leg played or to play, each with its round and group (0 in a cup round).
  *
  * MY FRIENDLY STATS and MY RANKED STATS were SWOS 2020's own server's (galoreapi): hidden
  * until SWOS United's server keeps its matches (MATCH LOGS).
@@ -149,166 +144,7 @@ static void set_text_color(int32_t ordinal, const char *text, uint16_t color)
 
 /* ---- the replies ---- */
 
-static void parse_season(const char *xml, uint32_t len)
-{
-    const char *end = xml + len, *p = xml, *b, *blockEnd;
-    int32_t i;
-    for (i = 0; i < NUM_LEAGUES; i++)
-        s_numTourna[i] = s_curTourna[i] = 0;
-    while ((b = United_XmlBlock(p, end, "tournament", &blockEnd)) != NULL) {
-        char assoc[96], id[12];
-        United_XmlText(b, blockEnd, "association", assoc, sizeof assoc);
-        United_XmlText(b, blockEnd, "id", id, sizeof id);
-        upper(assoc);
-        for (i = 0; i < NUM_LEAGUES; i++)
-            if (strcmp(assoc, kLeagues[i].association) == 0 && s_numTourna[i] < MAX_TOURNA)
-                snprintf(s_tourna[i][s_numTourna[i]++].id, sizeof s_tourna[0][0].id, "%s", id);
-        p = blockEnd;
-    }
-}
-
-static const char *attr(const char *p, const char *end, const char *name, char *out, uint32_t cap)
-{
-    char key[32];
-    const char *a, *q;
-    uint32_t n = 0;
-    snprintf(key, sizeof key, " %s=\"", name);
-    out[0] = 0;
-    a = strstr(p, key);
-    if (!a || a >= end)
-        return out;
-    a += strlen(key);
-    for (q = a; q < end && *q != '"' && n + 1 < cap; q++)
-        out[n++] = *q;
-    out[n] = 0;
-    return out;
-}
-
-static void parse_matches(const char *p, const char *end, int32_t cupRound, int32_t *first, int32_t *count)
-{
-    const char *b, *blockEnd;
-    *first = s_numMatch;
-    *count = 0;
-    while (s_numMatch < MAX_MATCHES && (b = United_XmlBlock(p, end, "match", &blockEnd)) != NULL) {
-        Match *m = &s_match[s_numMatch];
-        char v[8];
-        memset(m, 0, sizeof *m);
-        United_XmlText(b, blockEnd, "mid", m->mid, sizeof m->mid);
-        United_XmlText(b, blockEnd, "home", m->home, sizeof m->home);
-        United_XmlText(b, blockEnd, "away", m->away, sizeof m->away);
-        United_XmlText(b, blockEnd, "homegoals", m->hg, sizeof m->hg);
-        United_XmlText(b, blockEnd, "awaygoals", m->ag, sizeof m->ag);
-        if (cupRound) {
-            United_XmlText(b, blockEnd, "homeextra", m->he, sizeof m->he);
-            United_XmlText(b, blockEnd, "awayextra", m->ae, sizeof m->ae);
-            United_XmlText(b, blockEnd, "homepen", m->hp, sizeof m->hp);
-            United_XmlText(b, blockEnd, "awaypen", m->ap, sizeof m->ap);
-        }
-        United_XmlText(b, blockEnd, "finished", v, sizeof v);
-        m->finished = atoi(v);
-        United_XmlText(b, blockEnd, "finishtime", m->time, sizeof m->time);
-        upper(m->home);
-        upper(m->away);
-        s_numMatch++;
-        (*count)++;
-        p = blockEnd;
-    }
-}
-
-static void parse_table(const char *p, const char *end, int32_t *first, int32_t *count)
-{
-    const char *b, *blockEnd;
-    *first = s_numPos;
-    *count = 0;
-    while (s_numPos < MAX_POS && (b = United_XmlBlock(p, end, "position", &blockEnd)) != NULL) {
-        Pos *r = &s_pos[s_numPos];
-        United_XmlText(b, blockEnd, "nr", r->nr, sizeof r->nr);
-        United_XmlText(b, blockEnd, "username", r->name, sizeof r->name);
-        United_XmlText(b, blockEnd, "wins", r->wins, sizeof r->wins);
-        United_XmlText(b, blockEnd, "draws", r->draws, sizeof r->draws);
-        United_XmlText(b, blockEnd, "losts", r->losts, sizeof r->losts);
-        United_XmlText(b, blockEnd, "points", r->points, sizeof r->points);
-        United_XmlText(b, blockEnd, "goals", r->goals, sizeof r->goals);
-        United_XmlText(b, blockEnd, "conceded", r->conceded, sizeof r->conceded);
-        snprintf(r->played, sizeof r->played, "%d", atoi(r->wins) + atoi(r->draws) + atoi(r->losts));
-        upper(r->name);
-        s_numPos++;
-        (*count)++;
-        p = blockEnd;
-    }
-}
-
-/* <tournament event= edition= name= id=><roundlist><round> name, groups (the count), winners,
- * losers; then a group round's <groups> block (<table>s and <matches>, one of each a group)
- * or a cup round's <matches>. */
-static void parse_tournament(const char *xml, uint32_t len)
-{
-    const char *end = xml + len, *p, *b, *blockEnd;
-    s_numPos = s_numMatch = s_numRounds = 0;
-    s_event[0] = s_edition[0] = s_name[0] = 0;
-    if (!s_pos)
-        s_pos = (Pos *)malloc(MAX_POS * sizeof *s_pos);
-    if (!s_match)
-        s_match = (Match *)malloc(MAX_MATCHES * sizeof *s_match);
-    if (!s_pos || !s_match)
-        return;
-    p = strstr(xml, "<tournament ");
-    if (p && p < end) {
-        const char *tagEnd = strchr(p, '>');
-        if (tagEnd && tagEnd < end) {
-            attr(p, tagEnd, "event", s_event, sizeof s_event);
-            attr(p, tagEnd, "edition", s_edition, sizeof s_edition);
-            attr(p, tagEnd, "name", s_name, sizeof s_name);
-        }
-    }
-    p = xml;
-    while (s_numRounds < MAX_ROUNDS && (b = United_XmlBlock(p, end, "round", &blockEnd)) != NULL) {
-        Round *r = &s_round[s_numRounds];
-        const char *countEnd, *g, *gEnd;
-        char v[16];
-        memset(r, 0, sizeof *r);
-        United_XmlText(b, blockEnd, "name", r->name, sizeof r->name);
-        upper(r->name);
-        United_XmlText(b, blockEnd, "winners", v, sizeof v);
-        r->winners = atoi(v);
-        United_XmlText(b, blockEnd, "losers", v, sizeof v);
-        r->losers = atoi(v);
-        countEnd = United_XmlText(b, blockEnd, "groups", v, sizeof v);
-        r->cup = atoi(v) == 0;
-        if (r->cup) {
-            parse_matches(b, blockEnd, 1, &r->matchFirst[0], &r->matchCount[0]);
-            r->numTables = 0;
-            if (r->matchCount[0])
-                s_numRounds++;                  /* (SWOS 2020: a cup round with no matches is left out) */
-        } else {
-            const char *t, *tEnd, *m, *mEnd, *q;
-            g = countEnd ? United_XmlBlock(countEnd, blockEnd, "groups", &gEnd) : NULL;
-            if (g) {
-                q = g;
-                while (r->numTables < MAX_TABLES && (t = United_XmlBlock(q, gEnd, "table", &tEnd)) != NULL) {
-                    parse_table(t, tEnd, &r->posFirst[r->numTables], &r->posCount[r->numTables]);
-                    if (r->posCount[r->numTables])
-                        r->numTables++;
-                    q = tEnd;
-                }
-                q = g;
-                {
-                    int32_t k = 0;
-                    while (k < MAX_TABLES && (m = United_XmlBlock(q, gEnd, "matches", &mEnd)) != NULL) {
-                        parse_matches(m, mEnd, 0, &r->matchFirst[k], &r->matchCount[k]);
-                        k++;
-                        q = mEnd;
-                    }
-                }
-            }
-            s_numRounds++;
-        }
-        p = blockEnd;
-    }
-    s_curRound = s_curTable = 0;
-}
-
-/* ---- the new site's replies (swos.swosunited.com, JSON) ---- */
+/* ---- the site's replies (swos.swosunited.com, JSON) ---- */
 
 /* {"season":{"associations":[{"name","series":[{"tournaments":[{"id",...}]}]}]}} */
 static void parse_season_json(const char *body, uint32_t len)
@@ -490,10 +326,7 @@ static void request_season(void)
         if (f && fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0 &&
             (buf = (char *)malloc((size_t)n + 1)) != NULL && fread(buf, 1, (size_t)n, f) == (size_t)n) {
             buf[n] = 0;
-            if (buf[0] == '{')
-                parse_season_json(buf, (uint32_t)n);     /* (the new site's api/seasons/current) */
-            else
-                parse_season(buf, (uint32_t)n);
+            parse_season_json(buf, (uint32_t)n);         /* (as api/seasons/current answers) */
             s_season = SEASON_READY;
         } else {
             s_season = SEASON_FAILED;
@@ -505,8 +338,7 @@ static void request_season(void)
     }
     if (s_inflight)
         return;
-    if (Https_StartAsync(United_NewSite() ? United_NewApiUrl("seasons/current", NULL) :
-                                              United_ApiUrl("season", "format=xml"), NULL, &s_ticket) == 0) {
+    if (Https_StartAsync(United_NewApiUrl("seasons/current", NULL), NULL, &s_ticket) == 0) {
         s_inflight = 1;
         s_season = SEASON_LOADING;
     }
@@ -519,10 +351,9 @@ static void request_tournament(void)
         return;
     snprintf(s_tid, sizeof s_tid, "%s", s_tourna[s_league][s_curTourna[s_league]].id);
     s_name[0] = 0;                              /* (the last one's, until this one answers) */
-    snprintf(query, sizeof query, United_NewSite() ? "id=%s&include=details,rounds,matches,standings" : "id=%s&format=xml",
-             s_tid);                            /* (the new site: only the sections these screens show) */
-    if (Https_StartAsync(United_NewSite() ? United_NewApiUrl("tournament", query) :
-                                              United_ApiUrl("tournament", query), NULL, &s_ticket) == 0) {
+    snprintf(query, sizeof query, "id=%s&include=details,rounds,matches,standings",
+             s_tid);                            /* (only the sections these screens show) */
+    if (Https_StartAsync(United_NewApiUrl("tournament", query), NULL, &s_ticket) == 0) {
         s_inflight = 2;
         s_tournaState = TOURNA_LOADING;
         s_wantTourna = 0;
@@ -536,20 +367,14 @@ static void poll(void)
     if (s_season == SEASON_NONE)
         request_season();                       /* (another screen's request held the line) */
     if (s_inflight && Https_TakeAsync(s_ticket, &reply)) {
-        const int32_t json = United_NewSite();
-        const int32_t ok = reply.status == 200 && reply.body &&
-                           (json ? United_JsonOk(reply.body, reply.length) : strstr(reply.body, "<?xml") != NULL);
+        const int32_t ok = reply.status == 200 && reply.body && United_JsonOk(reply.body, reply.length);
         if (s_inflight == 1) {
-            if (ok && json)
+            if (ok)
                 parse_season_json(reply.body, reply.length);
-            else if (ok)
-                parse_season(reply.body, reply.length);
             s_season = ok ? SEASON_READY : SEASON_FAILED;
         } else {
-            if (ok && json)
+            if (ok)
                 parse_tournament_json(reply.body, reply.length);
-            else if (ok)
-                parse_tournament(reply.body, reply.length);
             s_tournaState = ok ? TOURNA_READY : TOURNA_FAILED;
         }
         s_inflight = 0;

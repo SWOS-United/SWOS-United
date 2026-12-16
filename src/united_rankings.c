@@ -2,9 +2,8 @@
  * united_rankings.c -- RANKINGS (SWOS United): SWOS 2020's two screens, its rankings and
  * ranking menus (imported, data_json/menus/swos2020/), with their handlers here -- the log-in's
  * RANKINGS and the matchmaking screen's open the first, AMIGA or PC DOS the second, the online
- * ranking from sensiblesoccer.de (view=ranking&id=5 the Amiga's, 13 the PC's, 8 the XBOX's -- SWOS 2020's downloadRankingFile) or,
- * with [mod.menus2020] account_site = swosunited, from swos.swosunited.com (api/rankings/users, the same
- * ids; its active players, as the old site lists them -- and no SRN change, which it does not keep).
+ * ranking from swos.swosunited.com (api/rankings/users: 5 the Amiga's, 13 the PC's, 8 the XBOX's, as
+ * SWOS 2020's downloadRankingFile; its active players -- and no SRN change, which it does not keep).
  *
  * SWOS 2020's showRankingsMenu / getRanking / rankingMenu_OnDraw (src/mpgame.cpp): 18 players a
  * page under a header row -- place, name, nation, played, won, drawn, lost, SRN and its last
@@ -76,40 +75,6 @@ static void shorten_name(char *s)
             s[i + 1] = 0;
             break;
         }
-    }
-}
-
-static void parse(const char *xml, uint32_t len)
-{
-    const char *end = xml + len, *p = xml, *blockEnd, *b;
-    s_count = 0;
-    if (!s_rows)
-        s_rows = (RankRow *)malloc(MAX_PLAYERS * sizeof *s_rows);
-    if (!s_rows)
-        return;
-    while (s_count < MAX_PLAYERS && (b = United_XmlBlock(p, end, "player", &blockEnd)) != NULL) {
-        RankRow *r = &s_rows[s_count];
-        char v[64];
-        uint32_t i;
-        United_XmlText(b, blockEnd, "pos", r->pos, sizeof r->pos);
-        United_XmlText(b, blockEnd, "username", v, sizeof v);
-        for (i = 0; v[i] && i < sizeof r->name - 1; i++)    /* (the menu font: capitals) */
-            r->name[i] = (char)(v[i] >= 'a' && v[i] <= 'z' ? v[i] - 'a' + 'A' : v[i]);
-        r->name[i] = 0;
-        memcpy(r->shown, r->name, sizeof r->shown);
-        shorten_name(r->shown);
-        United_XmlText(b, blockEnd, "nation", v, sizeof v);
-        for (i = 0; v[i] && i < 3; i++)
-            r->nation[i] = (char)(v[i] >= 'a' && v[i] <= 'z' ? v[i] - 'a' + 'A' : v[i]);
-        r->nation[i] = 0;
-        United_XmlText(b, blockEnd, "played", r->played, sizeof r->played);
-        United_XmlText(b, blockEnd, "wins", r->won, sizeof r->won);
-        United_XmlText(b, blockEnd, "draws", r->drawn, sizeof r->drawn);
-        United_XmlText(b, blockEnd, "losts", r->lost, sizeof r->lost);
-        United_XmlText(b, blockEnd, "srn", r->srn, sizeof r->srn);
-        United_XmlText(b, blockEnd, "srnc", r->change, sizeof r->change);
-        s_count++;
-        p = blockEnd;
     }
 }
 
@@ -297,13 +262,8 @@ static void rankingMenu_OnInit(void)
         snprintf(s_date, sizeof s_date, "%02d/%02d/%04d", t->tm_mday, t->tm_mon + 1, t->tm_year + 1900);
     {
         char query[64];
-        if (United_NewSite()) {
-            snprintf(query, sizeof query, "ranking_id=%d&status=active", (int)s_rankId);
-            s_loading = Https_StartAsync(United_NewApiUrl("rankings/users", query), NULL, &s_ticket) == 0;
-        } else {
-            snprintf(query, sizeof query, "id=%d&format=xml", (int)s_rankId);
-            s_loading = Https_StartAsync(United_ApiUrl("ranking", query), NULL, &s_ticket) == 0;
-        }
+        snprintf(query, sizeof query, "ranking_id=%d&status=active", (int)s_rankId);
+        s_loading = Https_StartAsync(United_NewApiUrl("rankings/users", query), NULL, &s_ticket) == 0;
     }
     if (!s_loading)
         snprintf(s_status, sizeof s_status, "BUSY - TRY AGAIN");
@@ -327,16 +287,12 @@ static void rankingMenu_OnDraw(void)
         if (Https_TakeAsync(s_ticket, &reply)) {
             s_loading = 0;
             if (reply.status == 200 && reply.body) {
-                if (United_NewSite())
-                    parse_json(reply.body, reply.length);
-                else
-                    parse(reply.body, reply.length);
+                parse_json(reply.body, reply.length);
                 s_status[0] = 0;
                 if (!s_count)
                     snprintf(s_status, sizeof s_status, "NO PLAYERS IN THIS RANKING");
             } else {
-                snprintf(s_status, sizeof s_status, "CANNOT REACH %s",
-                         United_NewSite() ? "SWOS.SWOSUNITED.COM" : "SENSIBLESOCCER.DE");
+                snprintf(s_status, sizeof s_status, "CANNOT REACH SWOS.SWOSUNITED.COM");
             }
             Https_Free(&reply);
         }

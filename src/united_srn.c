@@ -150,7 +150,7 @@ void Srn_Frame(uint32_t styles)
         }
         s_job.list = NULL;
     }
-    if (!United_NewSite() || !United_UserName()[0])
+    if (!United_UserName()[0])
         return;
     for (i = 0; i < GAMEPLAY_STYLES; i++)
         if ((styles >> i & 1) && (!s_rankings[i].due || (int32_t)(now - s_rankings[i].due) >= 0))
