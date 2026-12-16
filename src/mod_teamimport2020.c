@@ -9,8 +9,8 @@
  * rest (data_json/menus/teamimport2020/importMenu.json): what it is doing, the question with YES
  * and NO, what came of it. Where the button and the slots stand is the menus' JSON's alone.
  *
- * And tactics, for a player logged in: IMPORT TACTICS' LOAD becomes LOAD OR IMPORT FROM 2020
- * (importTacticsMenu.add.json), and its file list gets IMPORT FROM 2020 (selectFilesMenu.add.json).
+ * And tactics, for a player logged in: IMPORT TACTICS' file list (LOAD) gets IMPORT FROM 2020
+ * (selectFilesMenu.add.json).
  * That puts the player's own tactics on the site (src/united_tacticimport.c) into the save folder,
  * asking before it replaces a file of the same name that differs (tacticsMenu.json), and the list
  * is read again: they are loaded from there as any other.
@@ -39,9 +39,8 @@ enum { kButton = SelectMyCustomTeams_numEntries };
 /* The import menu's entries (importMenu.json). */
 enum { kHeader, kLine1, kLine2, kYes, kNo, kExit };
 
-/* IMPORT TACTICS: the game's LOAD (its 21 entries: header, twelve formations, USER A-F, LOAD, EXIT),
- * and the added one in its place. The file list: its ABORT, and the added button after its 54. */
-enum { kLoad = 19, kLoadOrImport = 21, kAbort = 50, kFilesButton = 54 };
+/* The file list: its ABORT, and the added button after its 54 entries. */
+enum { kAbort = 50, kFilesButton = 54 };
 /* The import's own menu (tacticsMenu.json). */
 enum { kTHeader, kTLine1, kTLine2, kTReplace, kTSkip, kTExit };
 
@@ -148,31 +147,6 @@ static void answer_no(void)  { Account_TeamImportAnswer(0); }
 static int32_t tactics_on(void)
 {
     return tactics_fake() || (Account_Has(ACCOUNT_HAS_TEAM_IMPORT) && Account_TacticImportAvailable());
-}
-
-/* LOAD OR IMPORT FROM 2020 stands in for LOAD (the same file list) where the import is there: LOAD
- * hidden, and whatever led to LOAD leads to it. Without the import it is hidden, LOAD as it was. */
-static void load_before_draw(void)
-{
-    MenuEntry *self = CalcMenuEntryAddress(kLoadOrImport), *load = CalcMenuEntryAddress(kLoad);
-    int32_t i;
-    if (!self || !load)
-        return;
-    self->isInvisible = !tactics_on();
-    if (self->isInvisible)
-        return;
-    load->isInvisible = 1;
-    self->upEntry = load->upEntry, self->downEntry = load->downEntry;
-    self->leftEntry = load->leftEntry, self->rightEntry = load->rightEntry;
-    for (i = 0; i < kLoadOrImport; i++) {
-        MenuEntry *e = CalcMenuEntryAddress((uint16_t)i);
-        if (!e)
-            continue;
-        if (e->upEntry == kLoad) e->upEntry = kLoadOrImport;
-        if (e->downEntry == kLoad) e->downEntry = kLoadOrImport;
-        if (e->leftEntry == kLoad) e->leftEntry = kLoadOrImport;
-        if (e->rightEntry == kLoad) e->rightEntry = kLoadOrImport;
-    }
 }
 
 /* The file list's IMPORT FROM 2020: loading tactics only. Left of ABORT, and so in its row. */
@@ -346,7 +320,7 @@ static void init(void)
         { "buttonBeforeDraw", button_before_draw }, { "open", open_import },
         { "menuInit", menu_init }, { "menuDraw", menu_draw },
         { "yes", answer_yes }, { "no", answer_no },
-        { "loadBeforeDraw", load_before_draw }, { "filesButtonBeforeDraw", files_button_before_draw },
+        { "filesButtonBeforeDraw", files_button_before_draw },
         { "openTactics", open_tactics }, { "tacticsInit", tactics_init }, { "tacticsDraw", tactics_draw },
         { "replace", tactics_replace }, { "skip", tactics_skip },
     };

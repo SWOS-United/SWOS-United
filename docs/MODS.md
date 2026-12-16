@@ -625,11 +625,10 @@ moved the slots in code). Log: `[menu-json] <name>: entries added by <file>`.
 
 A compiled menu (one of the game's own, installed from JSON in place) has no room for more entries.
 Where the game opens one through `MenuJson_WithAdditions(name, compiled)` -- so far
-`importTacticsMenu` (`ImportTactics`) and `selectFilesMenu` (the load / save file list) -- a mod's
-additions make it build that menu from JSON as a menu of its own, with them; without any it is the
-compiled one as before. Another compiled menu needs the same call where it is shown. Used by
-teamimport2020's tactics: LOAD OR IMPORT FROM 2020 in place of LOAD (its `before_draw` hides LOAD
-and takes over its cursor moves), and IMPORT FROM 2020 left of the file list's ABORT.
+`selectFilesMenu` (the load / save file list) -- a mod's additions make it build that menu from JSON
+as a menu of its own, with them; without any it is the compiled one as before. Another compiled
+menu needs the same call where it is shown. Used by teamimport2020's tactics: IMPORT FROM 2020 left
+of the file list's ABORT.
 
 **Next, in order:**
 
