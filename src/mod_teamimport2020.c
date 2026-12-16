@@ -37,18 +37,26 @@ static const char *fake(void) { return getenv("SWOS_TEAMIMPORT_FAKE"); }
 
 /* ---- the button on the slots screen ---- */
 
-/* Not there while a team is picked for a match, nor without the service; else it is the step up
- * from the first slot. */
+/* Not there while a team is picked for a match, nor without the service. Where it is, its own "nav"
+ * in the JSON says between which entries it stands: those two lead to it in turn (the one above
+ * down to it, the one below up to it), so the cursor finds it wherever the menu puts it. */
 static void button_before_draw(void)
 {
     const int32_t on = !CustomTeam_SlotsPicking() &&
                        (getenv("SWOS_MYTEAMS_FAKE") || Account_Has(ACCOUNT_HAS_TEAM_IMPORT));
     MenuEntry *button = CalcMenuEntryAddress(kButton);
-    MenuEntry *first = CalcMenuEntryAddress(SelectMyCustomTeams_team1);
-    if (button)
-        button->isInvisible = !on;
-    if (first)
-        first->upEntry = (int8_t)(on ? kButton : -1);
+    MenuEntry *above, *below;
+    if (!button)
+        return;
+    button->isInvisible = !on;
+    if (!on)
+        return;
+    above = button->upEntry >= 0 ? CalcMenuEntryAddress((uint16_t)button->upEntry) : NULL;
+    below = button->downEntry >= 0 ? CalcMenuEntryAddress((uint16_t)button->downEntry) : NULL;
+    if (above)
+        above->downEntry = (int8_t)kButton;
+    if (below)
+        below->upEntry = (int8_t)kButton;
 }
 
 static void open_import(void)
