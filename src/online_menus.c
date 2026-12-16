@@ -570,7 +570,8 @@ static void logInMenu_layout(void)
     /* REGISTER, MY PASSWORD?, MY USERNAME?: the account's web pages, where it has them. */
     for (i = 0; i < 3; i++) {
         static const char *const label[3] = { "REGISTER", "MY PASSWORD?", "MY USERNAME?" };
-        set_text(LogInMenu_registerUser + i, label[i]);
+        const char *own = Account_UrlLabel((AccountLink)i);
+        set_text(LogInMenu_registerUser + i, own ? own : label[i]);
         entry_at(LogInMenu_registerUser + i)->isInvisible = Account_Url((AccountLink)i) ? 0 : 1;
     }
 }

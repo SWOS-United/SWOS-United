@@ -47,7 +47,7 @@ static const char *const kUrls[ACCOUNT_LINKS] = {
 static const char *const kUrlsNewSite[ACCOUNT_LINKS] = {
     "https://swos.swosunited.com/register",                     /* REGISTER */
     "https://swos.swosunited.com/forgot-password",              /* MY PASSWORD? */
-    "https://swos.swosunited.com/forgot-password",              /* MY USERNAME? (it takes the e-mail too) */
+    "https://discord.gg/jFsBSSw",                               /* MY USERNAME?'s place: DISCORD */
 };
 
 static void test_login(void);
@@ -154,6 +154,11 @@ const char *Account_Url(AccountLink link)
     if ((uint32_t)link >= ACCOUNT_LINKS)
         return 0;
     return United_NewSite() && kUrlsNewSite[link] ? kUrlsNewSite[link] : kUrls[link];
+}
+/* The new site has no page for a forgotten username: its place asks on Discord. */
+const char *Account_UrlLabel(AccountLink link)
+{
+    return United_NewSite() && link == ACCOUNT_LINK_USERNAME ? "DISCORD" : 0;
 }
 const char *Account_Error(void)           { return United_LoginError(); }
 void        Account_Begin(const char *user, const char *password) { United_LoginBegin(user, password); }

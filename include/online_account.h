@@ -48,6 +48,9 @@ int32_t     Account_Enabled(void);
 const char *Account_Prompt(void);
 /* A web page, NULL for none (its button is hidden). */
 const char *Account_Url(AccountLink link);
+/* Its button's text where the service has its own for it (a link that is not what the button
+ * says elsewhere); NULL: the usual one. */
+const char *Account_UrlLabel(AccountLink link);
 
 /* The check, off the menu's thread: Begin, then Poll each frame until it is not 0 --
  * 1 the account is good, -1 it is not (Account_Error says why, in the menus' capitals). */
