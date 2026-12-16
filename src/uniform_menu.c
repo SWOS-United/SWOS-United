@@ -29,6 +29,7 @@
  * the Jaguar's are taller, so the screen is laid out for the art in use. */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "kit_variants.h"
@@ -142,6 +143,7 @@ static struct {
     int32_t     handedBack;         /* online: RESET last, this side the game's to dress */
 } s_menu;
 
+static int32_t s_testShown = 1;    /* (SWOS_UNIFORM_FAKE: said at the first frame, UniformMenu_TestOpen) */
 static int32_t s_online = -1;       /* -1 offline; else whether the other side is known */
 static int32_t s_onlineTop, s_onlineOtherChosen, s_onlineRule;
 static int32_t (*s_onlineOther)(TeamFile *kits, int32_t *chosen);
@@ -437,6 +439,9 @@ static void selectUniformMenuOnDraw(void)
     if (!s_menu.team[kLeft])
         return;
     follow_other();
+    if (!s_testShown++)                 /* (SWOS_UNIFORM_FAKE: the editor's picture from here on) */
+        fprintf(stderr, "[menu-shown] swos2020/selectUniformMenu (SWOS_UNIFORM_FAKE=%s)\n",
+                getenv("SWOS_UNIFORM_FAKE"));
     KitArt_Lend();
     lay_out();
     for (side = 0; side < kSides; side++) {
@@ -648,6 +653,37 @@ void UniformMenu_Init(void)
         return;
     registered = 1;
     MenuJson_RegisterSymbols(k_handlers, (int)(sizeof k_handlers / sizeof k_handlers[0]));
+}
+
+/* SWOS_UNIFORM_FAKE=<scene>, for looking at the screen (the menu editor's scenes): the PLAY MATCH
+ * screen of a test friendly (SWOS_TEST_FRIENDLY) opens it once, set up as
+ *   plain       offline, nobody chose
+ *   alike       offline, the left side chose the right side's kit (the help line: alike)
+ *   wait        online, the other player has no team yet (the right side empty)
+ *   online      online, the other player's team (not to be changed), nobody chose
+ *   otherchose  online, the other player chose his kit
+ *   mine        online, this side chose the other's kit, the other chose nothing: his changes
+ *   both        online, both chose, the same kit (the help line: alike) */
+void UniformMenu_TestOpen(TeamFileEx *left, TeamFileEx *right, int32_t leftIsTop)
+{
+    const char *k = getenv("SWOS_UNIFORM_FAKE");
+    KitLook look;
+
+    if (!k)
+        return;
+    s_testShown = 0;                        /* (said at its first frame: selectUniformMenuOnDraw) */
+    if (!strcmp(k, "alike") || !strcmp(k, "mine") || !strcmp(k, "both")) {
+        KitArt_FromTeam(&right->team, 0, &look);
+        Uniform_Choose(&left->team, &look);
+    }
+    if (!strcmp(k, "wait"))
+        UniformMenu_SetOnline(0, leftIsTop, 0, KIT_RULE_EXTENDED);
+    else if (!strcmp(k, "online") || !strcmp(k, "mine"))
+        UniformMenu_SetOnline(1, leftIsTop, 0, KIT_RULE_EXTENDED);
+    else if (!strcmp(k, "otherchose") || !strcmp(k, "both"))
+        UniformMenu_SetOnline(1, leftIsTop, 1, KIT_RULE_EXTENDED);
+    UniformMenu_Open(left, right, leftIsTop);
+    UniformMenu_SetOnline(-1, 0, 0, KIT_RULE_EXTENDED);
 }
 
 void UniformMenu_Open(TeamFileEx *left, TeamFileEx *right, int32_t leftIsTop)

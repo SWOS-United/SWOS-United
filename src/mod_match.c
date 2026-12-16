@@ -1712,6 +1712,14 @@ void ModMatch_TestFriendlyTick(void)
         }
         return;
     }
+    if (done && getenv("SWOS_UNIFORM_FAKE") &&
+        ((const Menu *)_currentMenu)->onInit == (MenuVoidFn)PlayMatchMenuInit) {
+        if (++pm == 20) {                   /* (UNIFORM, once: uniform_menu.c) */
+            extern TeamFileEx *_playMatchTeam1Ptr, *_playMatchTeam2Ptr;
+            UniformMenu_TestOpen(_playMatchTeam1Ptr, _playMatchTeam2Ptr, 1);
+        }
+        return;
+    }
     static const void *first;                  /* (the menu the game opened on: the main menu, the
                                                  *  original's or a mod's -- menus2020's has its own
                                                  *  onInit, so the original's check missed it) */
