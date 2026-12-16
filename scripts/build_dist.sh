@@ -78,6 +78,25 @@
 #     make macos-universal      # bin/SWOS.macos (x86_64 + arm64)
 #     make macos-app            # bin/SWOS.app
 #
+# THE LINUX BUILDS RUN IN A CONTAINER (packaging/linux/container)
+#
+# A Linux program needs at least the glibc it was linked against. Built on the
+# machine's own current distribution it does not start on an older one: 0.9C,
+# built with GCC 16 against glibc 2.43, did not start on Linux Mint 22 or Ubuntu
+# 24.04 (2.39). So every Linux target -- linux-x86, linux-x86_64, linux-arm64,
+# linux-armhf, portmaster, the setup's Linux window and the DLC Manager's -- is
+# built in an Ubuntu 22.04 image (glibc 2.35) with podman (or docker), and the
+# SDL2 + libdecor bundled in lib/<arch>/ come from that image too (our own SDL2,
+# see packaging/linux/container/build_sdl2.sh). The image is built on the first
+# run (~10 minutes) and again only when that folder changes. Nothing to install
+# but podman: the cross compilers are in the image.
+#
+#   --container      insist on it (fail without podman/docker)
+#   --no-container   the machine's own compilers, as before -- a dev build
+#
+# Whichever way: before anything is packaged every Linux program of the drop is
+# checked against GLIBC_MAX (2.35); one that needs more stops the packaging.
+#
 # TESTER BUILD BY DEFAULT
 #
 # SWOS_TEST_RULES=1 is ON unless you pass --release. It compiles in the testers'
@@ -333,6 +352,8 @@ DO_INSTALLER=1
 DO_STRIP=1
 ONLY=""
 SKIP=""
+CONTAINER=auto   # the Linux targets in packaging/linux/container (see above)
+GLIBC_MAX="${GLIBC_MAX:-2.35}"
 
 usage() {
     # Print the header comment block (from line 3) up to the first code line.
@@ -347,6 +368,9 @@ Options:
       --release       PUBLIC build: the testers' no-injuries setting compiled out
                       (default is a tester build, SWOS_TEST_RULES=1)
       --no-clean      don't wipe object dirs first (only safe if flags unchanged)
+      --container     build the Linux targets in the container, fail without podman/docker
+                      (default: in it when podman or docker is there)
+      --no-container  build the Linux targets with this machine's own compilers
       --no-zip        build but don't package (no zips, no installer)
       --no-full       skip SWOS-portable.zip (binaries-only SWOS.zip still written)
       --no-installer  skip dist/SWOS-Setup.exe
@@ -369,6 +393,8 @@ while [ $# -gt 0 ]; do
         --verify)    VERIFY=1; shift ;;
         --release)   NOINJ=0; shift ;;
         --no-clean)  DO_CLEAN=0; shift ;;
+        --container) CONTAINER=yes; shift ;;
+        --no-container) CONTAINER=no; shift ;;
         --no-zip)    DO_ZIP=0; DO_FULL=0; DO_INSTALLER=0; shift ;;
         --no-full)   DO_FULL=0; shift ;;
         --no-installer) DO_INSTALLER=0; shift ;;
@@ -445,6 +471,63 @@ run() {
     else       record "$t" "FAIL"; echo "-- FAIL: $label"; fi
 }
 
+# ---- the Linux builds' container (packaging/linux/container) -----------------
+# CTR: podman or docker when the Linux targets are built in the image, empty when on this machine.
+# lx <cmd...>: the command in the image -- the tree mounted at its own path, so every path in a
+# build dir or a CMake cache is the same inside and out -- or here, without a container.
+LINUX_TARGETS="linux-x86 linux-x86_64 linux-arm64 portmaster linux-armhf setup dlc-manager"
+LINUX_IMAGE_DIR="packaging/linux/container"
+CTR=""
+LX_OBJ=""        # the image's object dirs: build/container/<arch>
+SETUP_CLI_OUT="" # the image's setup command line: tools/swosdata/build/container
+lx() {
+    if [ -z "$CTR" ]; then "$@"; return; fi
+    local as_me=()
+    # (rootless podman: the container's root IS this user; docker runs as root unless told)
+    [ "$CTR" = docker ] && as_me=(--user "$(id -u):$(id -g)" -e HOME=/tmp)
+    "$CTR" run --rm --security-opt label=disable "${as_me[@]}" -v "$ROOT:$ROOT" -w "$PWD" \
+        -e DLCM_LINUX_BUILD -e LINUX_LIBDIR=/usr/lib "$LINUX_IMAGE" "$@"
+}
+have_cc() { [ -n "$CTR" ] || command -v "$1" >/dev/null 2>&1; }   # the image has every cross compiler
+ANY_LINUX=0
+for t in $LINUX_TARGETS; do wanted "$t" && ANY_LINUX=1; done
+if [ "$ANY_LINUX" = 1 ] && [ "$CONTAINER" != no ]; then
+    if command -v podman >/dev/null 2>&1; then CTR=podman
+    elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then CTR=docker
+    elif [ "$CONTAINER" = yes ]; then
+        echo "build_dist: --container needs podman (or docker)" >&2; exit 2
+    else
+        echo "!! no podman or docker: the Linux targets are built with this machine's compilers," >&2
+        echo "!! and need its glibc -- checked against $GLIBC_MAX before packaging" >&2
+    fi
+fi
+if [ -n "$CTR" ]; then
+    # Tagged with the folder's hash: a changed Containerfile or SDL2 script is a new image.
+    LINUX_IMAGE="swosunited-linux-build:$(cat "$LINUX_IMAGE_DIR"/* | sha1sum | cut -c1-12)"
+    if ! "$CTR" image inspect "$LINUX_IMAGE" >/dev/null 2>&1; then
+        banner "container image $LINUX_IMAGE (once: Ubuntu 22.04, cross compilers, SDL2 -- ~10 minutes)"
+        "$CTR" build -t "$LINUX_IMAGE" "$LINUX_IMAGE_DIR" ||
+            { echo "build_dist: the container image did not build" >&2; exit 1; }
+    fi
+    # Object and build dirs of their own: make and ninja compare timestamps, not compilers, so a
+    # host build's objects (another glibc's symbols) would be linked in as up to date.
+    LX_OBJ="build/container"
+    export DLCM_LINUX_BUILD="tools/dlc-manager/build-dist-linux-x86_64-container"
+    SETUP_LINUX_BUILD="$ROOT/build/container/openswos-setup"
+    SETUP_CLI_OUT="build/container"   # (under build/: ignored)
+    SETUP_CLI="tools/swosdata/$SETUP_CLI_OUT/swosdata"
+    # The image's SDL2 + libdecor, for lib/<arch>/ in SWOS-portable.zip (LINUX_LIBDIR/<triplet>/;
+    # build_dlc_manager.sh's stage-portable reads the same).
+    LINUX_LIBDIR="$ROOT/dist/.linux-libs"
+    rm -rf "$LINUX_LIBDIR" && mkdir -p "$LINUX_LIBDIR"
+    lx sh -c 'for t in x86_64-linux-gnu i386-linux-gnu aarch64-linux-gnu arm-linux-gnueabihf; do
+                  mkdir -p "$0/$t" && cp -L /usr/lib/$t/libSDL2-2.0.so.0 /usr/lib/$t/libdecor-0.so.0 "$0/$t/" || exit 1
+              done' "$LINUX_LIBDIR" ||
+        { echo "build_dist: could not take SDL2 out of $LINUX_IMAGE" >&2; exit 1; }
+    export LINUX_LIBDIR
+    echo "-- the Linux targets: in $LINUX_IMAGE ($CTR)"
+fi
+
 # ---- submodules -------------------------------------------------------------
 # third_party/ggpo-x is a SUBMODULE (github.com/benbaker76/ggpo-x, branch
 # openswos). A fresh clone has the directory and nothing in it, and the
@@ -492,19 +575,24 @@ if [ "$DO_CLEAN" = 1 ]; then
 fi
 
 # ---- SDL targets ------------------------------------------------------------
+# (in the image: the i686 cross compiler -- gcc-multilib cannot be installed beside the ARM ones)
+LX_X86=(); [ -n "$CTR" ] && LX_X86=(CC=i686-linux-gnu-gcc CXX=i686-linux-gnu-g++
+    "PKGCONF=PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig pkg-config" OBJDIR="$LX_OBJ/x86")
+LX_X64=(); [ -n "$CTR" ] && LX_X64=(OBJDIR="$LX_OBJ/x86_64")
 wanted linux-x86    && run linux-x86    "linux x86 (32-bit) -> bin/SWOS" \
-                           make $MAKE_FLAGS -j"$JOBS"
+                           lx make "${LX_X86[@]}" $MAKE_FLAGS -j"$JOBS"
 wanted linux-x86_64 && run linux-x86_64 "linux x86_64       -> bin/SWOS.x86_64" \
-                           make X86_64=1 $MAKE_FLAGS -j"$JOBS"
+                           lx make X86_64=1 "${LX_X64[@]}" $MAKE_FLAGS -j"$JOBS"
 
 # The Raspberry Pis' builds with NETPLAY=1 (SWOS United, 2026-12-11): online play, the log-in and the
 # game's own updates (src/united_update.c) need its HTTPS (fork.mk) -- the Makefile turns it on by
 # itself only for Linux x86_64, macOS and Windows. The PortMaster port (built from this one) too.
 if wanted linux-arm64; then
-    if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || \
+    if have_cc aarch64-linux-gnu-gcc || \
        [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then
+        LX_A64=(); [ -n "$CTR" ] && LX_A64=(OBJDIR="$LX_OBJ/arm64")
         run linux-arm64 "linux arm64        -> bin/SWOS.aarch64" \
-            make ARM64=1 NETPLAY=1 $MAKE_FLAGS -j"$JOBS"
+            lx make ARM64=1 NETPLAY=1 "${LX_A64[@]}" $MAKE_FLAGS -j"$JOBS"
     else
         record linux-arm64 "SKIP (no aarch64-linux-gnu-gcc)"
     fi
@@ -512,17 +600,19 @@ fi
 
 if wanted portmaster; then
     if [ -f bin/SWOS.aarch64 ] && [ "${STATUS[linux-arm64]:-}" != "FAIL" ]; then
-        run portmaster "portmaster         -> dist/portmaster/swos.zip" scripts/build_portmaster.sh --no-build
+        # (in the image too: the port bundles the glibc the binary was linked against, the image's)
+        run portmaster "portmaster         -> dist/portmaster/swos.zip" lx scripts/build_portmaster.sh --no-build
     else
         record portmaster "SKIP (no bin/SWOS.aarch64: the linux-arm64 target)"
     fi
 fi
 
 if wanted linux-armhf; then
-    if command -v arm-linux-gnueabihf-gcc >/dev/null 2>&1 || \
+    if have_cc arm-linux-gnueabihf-gcc || \
        [ "$(uname -m)" = "armv7l" ]; then
+        LX_ARM=(); [ -n "$CTR" ] && LX_ARM=(OBJDIR="$LX_OBJ/armhf")
         run linux-armhf "linux armhf        -> bin/SWOS.armhf" \
-            make ARM=1 NETPLAY=1 $MAKE_FLAGS -j"$JOBS"
+            lx make ARM=1 NETPLAY=1 "${LX_ARM[@]}" $MAKE_FLAGS -j"$JOBS"
     else
         record linux-armhf "SKIP (no arm-linux-gnueabihf-gcc)"
     fi
@@ -602,7 +692,7 @@ fi
 if wanted setup; then
     banner "setup -> $SETUP_CLI + $SETUP_EXE"
     SETUP_RC=0
-    make -C tools/swosdata -j"$JOBS" >/dev/null || SETUP_RC=1
+    lx make -C tools/swosdata ${SETUP_CLI_OUT:+OUT=$SETUP_CLI_OUT} -j"$JOBS" >/dev/null || SETUP_RC=1
     # The Linux window: a FAILURE when it does not build (SWOS United, 2026-12-03). It was a NOTE,
     # and a drop went out whose SWOS-portable.zip had no swosunited-setup: on a fresh Linux install
     # the game, finding no data, had no setup to start (tester report). Without cmake it is a SKIP.
@@ -610,9 +700,9 @@ if wanted setup; then
     # is never packed (it would be another commit's setup).
     SETUP_LINUX_OK=0; SETUP_LINUX_FAIL=0
     SETUP_LINUX_LOG="dist/.setup-linux-build.log"
-    if [ "$SETUP_RC" = 0 ] && command -v cmake >/dev/null 2>&1; then
+    if [ "$SETUP_RC" = 0 ] && { [ -n "$CTR" ] || command -v cmake >/dev/null 2>&1; }; then
         mkdir -p dist
-        if BUILD_DIR="$SETUP_LINUX_BUILD" tools/swosdata/build.sh >"$SETUP_LINUX_LOG" 2>&1; then
+        if lx env BUILD_DIR="$SETUP_LINUX_BUILD" ${CTR:+FETCHCONTENT_BASE_DIR="$ROOT/tools/swosdata/.deps/container-linux-x86_64"} tools/swosdata/build.sh >"$SETUP_LINUX_LOG" 2>&1; then
             SETUP_LINUX_OK=1
         else
             echo "-- FAIL: the Linux setup window did not build (tools/swosdata/build.sh in $SETUP_LINUX_BUILD; log $SETUP_LINUX_LOG):"
@@ -644,7 +734,8 @@ if wanted dlc-manager; then
     banner "dlc-manager -> Linux, Windows and Amiga DLC Manager (scripts/build_dlc_manager.sh)"
     DLCM_OK=""; DLCM_SKIP=""; DLCM_FAIL=""
     for p in linux windows amiga; do
-        scripts/build_dlc_manager.sh "$p"
+        if [ "$p" = linux ]; then lx scripts/build_dlc_manager.sh linux
+        else scripts/build_dlc_manager.sh "$p"; fi
         case $? in
             0) DLCM_OK="$DLCM_OK $p" ;;
             3) DLCM_SKIP="$DLCM_SKIP $p" ;;
@@ -699,6 +790,34 @@ if wanted switch; then
     fi
 fi
 
+# ---- glibc: every Linux program of the drop runs on GLIBC_MAX ------------------
+# What the zips would take, built now or left in bin/ by an earlier run: the four game binaries,
+# the setup's command line and window, the DLC Manager. One that asks for a newer glibc than
+# GLIBC_MAX does not start on the distributions the drop is for (see THE LINUX BUILDS RUN IN A
+# CONTAINER above), so the drop is not packaged. readelf, not objdump: it reads every ELF
+# architecture whatever binutils this machine has.
+GLIBC_TOO_NEW=""
+DLCM_LINUX_BIN="${DLCM_LINUX_BUILD:-tools/dlc-manager/build-dist-linux-x86_64}/bin/swos-dlc-manager"
+for b in bin/SWOS bin/SWOS.x86_64 bin/SWOS.aarch64 bin/SWOS.armhf "$SETUP_CLI" \
+         "$SETUP_LINUX_BUILD/bin/${SETUP_PROGRAM:-openswos-setup}" "$DLCM_LINUX_BIN"; do
+    [ -f "$b" ] && head -c4 "$b" | grep -q ELF || continue
+    need=$(readelf -V --wide "$b" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sed 's/GLIBC_//' | sort -Vu | tail -1)
+    [ -n "$need" ] || continue
+    if [ "$(printf '%s\n%s\n' "$need" "$GLIBC_MAX" | sort -V | tail -1)" != "$GLIBC_MAX" ]; then
+        GLIBC_TOO_NEW="$GLIBC_TOO_NEW $b($need)"
+    fi
+done
+if [ -n "$GLIBC_TOO_NEW" ]; then
+    banner "glibc: newer than $GLIBC_MAX -- NOT packaged"
+    for x in $GLIBC_TOO_NEW; do echo "!! $x"; done
+    echo "!! These do not start on Ubuntu 22.04 / Mint 21-22 / Debian 12. Build them in the container"
+    echo "!! (install podman; build_dist.sh then uses it by itself), or set GLIBC_MAX for a dev drop."
+    record glibc "FAIL"
+    DO_ZIP=0; DO_FULL=0; DO_INSTALLER=0
+elif [ "$ANY_LINUX" = 1 ]; then
+    echo "-- glibc: every Linux program of the drop runs on glibc $GLIBC_MAX"
+fi
+
 # ---- strip: the debug info out of what ships, kept in dist/symbols/<commit>/ ---
 # SWOS.exe is ~40 MB with its DWARF and ~10 MB without; the Linux ELFs likewise. Nothing in the
 # game reads its own symbols (no crash handler prints them), so the drop carries none -- but a
@@ -708,11 +827,12 @@ fi
 # bin/ is stripped in place: the zips, the installer and the copies made from them ship it.
 # (The PortMaster port has packed its zip from bin/SWOS.aarch64 already; macOS is
 # build_macos.sh's; the Amiga's SWOS2 is a hunk file, left alone.)
-strip_one() {   # binary objcopy
-    local bin=$1 oc=$2 dbg="$SYM_DIR/$(basename "$1").debug" before after
+strip_one() {   # binary objcopy (the image's, through lx, for a Linux binary built there)
+    local bin=$1 oc=$2 dbg="$SYM_DIR/$(basename "$1").debug" before after run=()
+    [ -n "$CTR" ] && [ "$bin" != bin/SWOS.exe ] && run=(lx)
     before=$(stat -c %s "$bin")
-    "$oc" --only-keep-debug "$bin" "$dbg" &&
-        "$oc" --strip-debug --strip-unneeded --add-gnu-debuglink="$dbg" "$bin" || return 1
+    "${run[@]}" "$oc" --only-keep-debug "$bin" "$dbg" &&
+        "${run[@]}" "$oc" --strip-debug --strip-unneeded --add-gnu-debuglink="$dbg" "$bin" || return 1
     after=$(stat -c %s "$bin")
     echo "-- $(basename "$bin"): $((before / 1048576)) MB -> $((after / 1048576)) MB (debug info: $dbg)"
 }
@@ -724,9 +844,11 @@ if [ "$DO_STRIP" = 1 ] && [ "$DO_ZIP" = 1 ]; then
                 "SWOS.armhf:arm-linux-gnueabihf-objcopy" "SWOS.exe:$CYGWIN_BIN/objcopy.exe"; do
         b="bin/${pair%%:*}"; oc="${pair#*:}"
         [ -f "$b" ] || continue
-        command -v "$oc" >/dev/null 2>&1 || [ -x "$oc" ] || { echo "-- NOTE: $b left as built (no $oc)"; continue; }
+        { [ -n "$CTR" ] && [ "$b" != bin/SWOS.exe ]; } || command -v "$oc" >/dev/null 2>&1 || [ -x "$oc" ] ||
+            { echo "-- NOTE: $b left as built (no $oc)"; continue; }
         # (a binary already stripped -- a rerun with --only -- has nothing left to keep)
-        if ! "$oc" --dump-section .debug_info=/dev/null "$b" >/dev/null 2>&1 &&
+        # (readelf reads an ELF of any architecture here; SWOS.exe is a PE: its objcopy is asked)
+        if ! { [ "$b" = bin/SWOS.exe ] && "$oc" --dump-section .debug_info=/dev/null "$b" >/dev/null 2>&1; } &&
            ! readelf -S "$b" 2>/dev/null | grep -q debug_info; then
             echo "-- $(basename "$b"): already stripped"; continue
         fi
@@ -973,6 +1095,10 @@ for t in $ALL_TARGETS; do
     printf '  %-14s %s\n' "$t" "$s"
     [ "$s" = "FAIL" ] && RC=1
 done
+if [ "${STATUS[glibc]:-}" = FAIL ]; then
+    printf '  %-14s %s\n' glibc "FAIL (newer than $GLIBC_MAX:$GLIBC_TOO_NEW -- nothing packaged)"
+    RC=1
+fi
 echo ""
 echo "  macos          not buildable here — run 'make macos-app' on a Mac"
 echo ""
