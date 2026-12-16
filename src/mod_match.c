@@ -101,7 +101,7 @@ void ModApi_DefaultSetup(ModMatchSetup *setup)
     setup->pitchType = -1;
     setup->subsMin = 2;
     setup->subsMax = 5;
-    setup->autoReplays = 1;
+    setup->autoReplays = (uint8_t)(_autoReplays != 0);   /* (the player's AUTO REPLAYS: practice, training) */
     setup->stadium = 1;
     setup->replayMenu = 1;
     setup->playingUp = setup->kickOff = -1;
@@ -237,8 +237,8 @@ int32_t ModApi_PlayMatch(const char *slug, const ModMatchSetup *setup, ModMatchR
     _maxSubstitutes = s_lateSubs ? 5 : setup->subsMax;
     _gameLength = setup->length > 3 ? 3 : setup->length;
     _autoReplays = setup->autoReplays;
-    fprintf(stderr, "[mods] %s plays a match: %04x v %04x\n", s_mm.slug, (unsigned)setup->team[0],
-            (unsigned)setup->team[1]);
+    fprintf(stderr, "[mods] %s plays a match: %04x v %04x (replays %s)\n", s_mm.slug, (unsigned)setup->team[0],
+            (unsigned)setup->team[1], setup->autoReplays ? "on" : "off");
 
     extern uint16_t _cardsDisallowed[];
     const uint16_t keepCards = _cardsDisallowed[0];
