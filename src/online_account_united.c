@@ -45,8 +45,9 @@ static const char *const kUrls[ACCOUNT_LINKS] = {
 };
 /* The new site's own pages (account_site swosunited, the default), where it has one. */
 static const char *const kUrlsNewSite[ACCOUNT_LINKS] = {
-    0,
+    "https://swos.swosunited.com/register",                     /* REGISTER */
     "https://swos.swosunited.com/forgot-password",              /* MY PASSWORD? */
+    "https://swos.swosunited.com/forgot-password",              /* MY USERNAME? (it takes the e-mail too) */
 };
 
 static void test_login(void);
