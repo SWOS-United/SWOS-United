@@ -155,7 +155,10 @@ static void remember_team(int32_t customSlot)
     int32_t id;
     if (!p || !p->hasTeam || !g_arcadeOpts)
         return;
-    id = customSlot >= 0 ? LAST_TEAM_CUSTOM | customSlot : p->team.team.countryNumber << 8 | p->team.team.teamOrdinal;
+    /* (a slot's team by its slot; a team changed from the database's that is no slot's -- an online
+     *  custom team -- is not kept: by its id the next lobby would bring the database's team) */
+    id = customSlot >= 0 ? LAST_TEAM_CUSTOM | customSlot
+       : CustomTeam_IsEdited(&p->team) ? -1 : p->team.team.countryNumber << 8 | p->team.team.teamOrdinal;
     if (g_arcadeOpts->last_team == id)
         return;
     g_arcadeOpts->last_team = id;
@@ -2733,10 +2736,12 @@ static void mpGameSetup_teams_onSelect(void)
 
     if (s_teamChooser) {
         static TeamFileEx chosen;
-        const int32_t r = s_teamChooser(&chosen);
+        int32_t r;
+        CustomTeam_ClearPicked();       /* (its MY CUSTOM TEAM row picks a slot: CustomTeam_Pick) */
+        r = s_teamChooser(&chosen);
         if (r >= 0) {
             if (r && lobby_pick_team(&chosen)) {
-                remember_team(-1);
+                remember_team(CustomTeam_PickedSlot());
                 lineup_screen(0);
             }
             NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
@@ -2749,6 +2754,7 @@ static void mpGameSetup_teams_onSelect(void)
      * straight to the list, as before. */
     {
         static TeamFileEx custom;
+        CustomTeam_ClearPicked();
         if (CustomTeam_Pick(&custom) > 0) {
             if (lobby_pick_team(&custom)) {
                 remember_team(CustomTeam_PickedSlot());
