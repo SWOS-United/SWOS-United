@@ -1,0 +1,71 @@
+SWOSU-World-Data.zip -- the World Career Data for SWOS United
+=============================================================
+
+Version: @VERSION@ (@DATE@)
+Fingerprint: @FINGERPRINT@
+
+What it is: today's football for SWOS United's World 2026-27 career, 2,632 teams and 66,499 players:
+the clubs of 91 countries with their leagues and cups, and 211 national teams. SWOS United Setup
+installs it, and from version 0.9D the game offers newer data by itself when it starts.
+
+What is new
+-----------
+
+PRICES, BALANCED LIKE SWOS 96/97
+- New price tables: more than 36,000 players on every continent have a new price, made from their real
+  market value.
+- One table for each position, fitted to the prices of SWOS 96/97, so there are about as many cheap,
+  good and world-class players as in the original game.
+- Age counts: older players are no longer too cheap, and young talents no longer too dear.
+- Top prices by position: goalkeepers 4.5M, full-backs 3.5M, defenders, midfielders and wingers 9M,
+  strikers 15M.
+- Skills go with the new prices, and no club is stronger than the best teams of 96/97.
+- Wages follow the new prices. Tested over five seasons: good clubs earn money, relegated ones lose it.
+
+FACES, CHECKED BY OUR BETA TESTERS
+- All 61,683 club players in 95 team lists were checked one by one on our face review site.
+- About 5,500 club players got a better face, and 194 players of the national teams with them.
+
+REAL FORMATIONS
+- More than 1,600 clubs play the formation they really play, with the best player of the squad in each
+  place. Before, every club played 4-4-2.
+
+POLAND
+- 1 LIGA and 2 LIGA are new: 36 more clubs, promotion and relegation, play-offs, and B teams that cannot
+  go up. With squads, prices, formations and kits. Many club names corrected.
+
+TIDIER SQUADS
+- Hundreds of players who were in two teams at once (first team and reserves, or two clubs) are now in
+  one.
+- No more players called RESERVE. Spare places have a real player of the club, or an invented name where
+  none is known.
+- Kits corrected by hand.
+
+NATIONAL TEAMS
+- All 211 FIFA national teams, with real squads, line-ups, coaches and kits.
+
+Face review: our beta testers
+-----------------------------
+Theologistic, Playaveli, Joson, AzzurroGK, Gorzo, gatifun, Insane, Betichus, BOCo, RUI COSTA SAMPAIO, Redhair
+
+Thank you all!
+
+Contents
+--------
+@FILES@ team files (JSON, and the Amiga's TEAM.nnn), leagues.json, national_teams.json, WORLD.ini, mod.json.
+The game checks the fingerprint (WORLD.ini).
+
+Data sources and credits
+------------------------
+- Transfermarkt (transfermarkt.com): squads, market values (turned into SWOS prices), formations, coaches,
+  league members 2026-27.
+- EA SPORTS FC ratings feed: player attributes (skill profiles).
+- Wikipedia contributors (CC BY-SA 4.0): club kits; Wikidata (CC0): club <-> article links; the national
+  teams' call-ups, line-ups, coaches and kits; FIFA's ranking (via Wikipedia) for their players' levels.
+- Derived data only: no market values or ratings are included as such. The original SWOS 96/97 game data
+  is not included.
+
+Prices, formations, Poland's new leagues, squad and kit corrections, national teams and balance by
+Playaveli (SWOS United). Faces by the SWOS United beta testers.
+Based on the World 2026-27 of the SWOS 96/97 Mod (github.com/aminta/swos-9697-mod), release @MOD@, by Davide
+Lorigliola and its contributors; conversion by Ben Baker (OpenSWOS, github.com/benbaker76/OpenSWOS).

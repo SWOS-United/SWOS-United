@@ -181,6 +181,11 @@ Data sources and credits
 Europe 1984-85 by DaniSwos and the SWOS 96/97 Mod (Davide Lorigliola and its contributors); conversion by
 Ben Baker (OpenSWOS).
 EOF
+elif [ -f "$ROOT/packaging/world/$BASE.txt" ]; then
+# The project's own text (headline, what is new, the testers, the credits): edit it THERE, never in dist/ --
+# this fills in the version, the day, the fingerprint, the number of team files and the Mod release.
+sed -e "s/@VERSION@/$VER/" -e "s/@DATE@/$(LC_ALL=C date '+%-d %B %Y')/" -e "s/@FINGERPRINT@/$FP/" \
+    -e "s/@FILES@/$NCOUNTRY/" -e "s/@MOD@/$REL/" "$ROOT/packaging/world/$BASE.txt" > "${OUT%.zip}.txt"
 else
 cat > "${OUT%.zip}.txt" <<EOF
 $BASE.zip -- the World $(sed -n 's/^name *= *World *//p' "$SRC/WORLD.ini") for OpenSWOS

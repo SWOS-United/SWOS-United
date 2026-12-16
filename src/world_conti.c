@@ -258,9 +258,27 @@ static int is_guest(int k) {            /* a guest club (its index + 1): no leag
     for (int g = 0; g < ngu && g < 256; g++) if (GI[g] == k) return 1;
     return 0;
 }
+static int entered(int c, int club) {  /* the club has a place in cup c already, in any of its rounds */
+    for (int r = 0; r < nrd[c]; r++) for (int i = 0; i < EN[c][r]; i++) if (E[c][r][i] == club) return 1;
+    return 0;
+}
 static u8 leave[NC + 1];                /* (a club up a cup by its place there -- HOLD_UP: the cup it leaves, + 1) */
+/* The own places (CAF: a cup's holder in the cup it won), given when the access list comes to that cup (ours,
+   2026-12-16): a holder the cups above have taken by then -- the Confederation Cup's, champion or second of its
+   league, in the Champions League -- plays there and its holder's place falls away, as the CAF (RS Berkane 2025/26).
+   The Mod gave them before the list: such a holder stayed in the cup below. */
+static struct { u16 club; u8 r, side; } ownp[NCUP];
+static void own_place(int c) {
+    const int k = ownp[c].club;
+    ownp[c].club = 0;
+    if (!k) return;
+    for (int i = 0; i < c; i++) if (entered(i, k)) return;   /* (not taken[]: the Intercontinental's place marks it too) */
+    enter(c, ownp[c].r, k, 0, ownp[c].side);
+    taken[k] = 1; own[k] = (u8)(c + 1);
+}
 static void access(void) {
     for (int c = 0; c <= NC; c++) taken[c] = own[c] = leave[c] = 0;
+    for (int c = 0; c < NCUP; c++) ownp[c].club = 0;
     for (int g = 0; g < ngu && g < 256; g++) {       /* the guests: clubs of their own every season (no table) */
         const u8 *e = gu + 8 * g;
         GI[g] = 0;
@@ -296,7 +314,12 @@ static void access(void) {
                 CT_IN.club[k - 1].str = CT_ST.hold[hs].str; CT_IN.club[k - 1].pts = CT_ST.hold[hs].pts;
             }
         }
-        if (k) { enter(e[1], e[2] & 0x0F, k, 0, e[3]); taken[k] = 1; if (e[2] & 0x80) own[k] = e[1] + 1;
+        if (k && (e[2] & 0x80)) {       /* (CAF: its own place, own_place(); its Super Cup is no place taken -- the
+                                           Mod marked it as the own one, and the holder's league place went down the
+                                           table: a third club of its country in the cup) */
+            if (s == e[1]) { ownp[s].club = (u16)k; ownp[s].r = e[2] & 0x0F; ownp[s].side = e[3]; }
+            else enter(e[1], e[2] & 0x0F, k, 0, e[3]);
+        } else if (k) { enter(e[1], e[2] & 0x0F, k, 0, e[3]); taken[k] = 1;
                  if (e[2] & HOLD_UP) leave[k] = (u8)((s & 0x7F) + 1); }
         /* (HOLD_UP: a place won in the cup below -- the AFC Challenge League's winner to the ACL Two's group stage,
            its runner-up to the preliminary round: its place in the cup below passes down its league's table, as an
@@ -327,9 +350,11 @@ static void access(void) {
     for (int i = 0; i < nacc; i++) {
         const u8 *e = acc + 4 * i;
         int a = e[0], c = e[1], r = e[2], k = e[3], club = 0;
+        own_place(c);                   /* (the list is in the cups' order, each confederation's highest first) */
         if (a == 0xFE) {                /* a guest's place (its real access, data's list): k = the guest */
             club = k < ngu ? GI[k] : 0;
             if (club && leave[club] == c + 1) continue;   /* (up a cup by its place there: HOLD_UP) */
+            if (club && entered(c, club)) continue;       /* (in it as a holder: not twice in one cup; ours) */
             if (club) { enter(c, r, club, 0, 0); taken[club] = 1; }   /* (a listed club may hold two places:
                                                                             season 1's stand-in holders, the Recopa) */
             continue;
@@ -344,6 +369,7 @@ static void access(void) {
         if (!club) club = next_club(a);
         if (club) { enter(c, r, club, 0, 0); taken[club] = 1; }
     }
+    for (int c = 0; c < ncup; c++) own_place(c);          /* (a cup with no list: none in the data) */
     for (int v = 0; v < nvac; v++) {    /* a vacant holder place: the best ranked club not yet in (declared) */
         const u8 *e = hol + 4 * vac[v];
         if (e[0] == 0xFF || (e[2] & 0x60)) continue;   /* (the Intercontinental: no stand-ins) */

@@ -8931,7 +8931,7 @@ const char *WorldData2627_DataFingerprint(void)
     switch (World_Current()) {
 #if SWOS_WORLDS
     case WORLD_2627:
-        return "bb264aaba9f4385a";
+        return "2093a20fb49feabc";
 #endif
     default:
         return "";
@@ -8952,7 +8952,7 @@ const char *WorldData2627_DataVersion(void)
     switch (World_Current()) {
 #if SWOS_WORLDS
     case WORLD_2627:
-        return "4.1.2-20261204";
+        return "2026.12.16";
 #endif
     default:
         return "";

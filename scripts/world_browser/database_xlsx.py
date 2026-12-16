@@ -155,8 +155,9 @@ def team_rows(teams):
 def styles_by(ws, first, keyfn):
     """{key: (style, value)} from the template's rows: the first cell seen for each key."""
     got = {}
+    wide = ws.max_column                     # (openpyxl counts it over every cell, each time)
     for r in range(first, ws.max_row + 1):
-        cells = [ws.cell(r, c) for c in range(1, ws.max_column + 1)]
+        cells = [ws.cell(r, c) for c in range(1, wide + 1)]
         for c, cell in enumerate(cells, 1):
             k = keyfn(c, cells)
             if k is not None and k not in got:
@@ -205,8 +206,9 @@ def fill_players(ws, rows):
                 cell._style = copy.copy(style(c, gk, None))
             cell.value = v
     last = 2 + len(rows)
+    wide = ws.max_column
     for r in range(last + 1, ws.max_row + 1):
-        for c in range(1, ws.max_column + 1):
+        for c in range(1, wide + 1):
             ws.cell(r, c).value = None
     ws.auto_filter.ref = 'D2:S%d' % last
 
@@ -220,8 +222,9 @@ def fill_teams(ws, rows):
             cell._style = copy.copy((tpl.get(k) or tpl[(c, 'CLUB')])[0])
             cell.value = v
     last = 2 + len(rows)
+    wide = ws.max_column
     for r in range(last + 1, ws.max_row + 1):
-        for c in range(1, ws.max_column + 1):
+        for c in range(1, wide + 1):
             ws.cell(r, c).value = None
     ws.auto_filter.ref = 'B2:W%d' % last
 

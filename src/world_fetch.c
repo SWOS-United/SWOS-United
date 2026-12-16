@@ -480,7 +480,7 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
             snprintf(line, cap, "DOWNLOADING %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20));
         else
             snprintf(line, cap, "CONNECTING TO THE SERVER");
-        if (!Https_TakeAsync(s_ticket, &F.reply))
+        if (!F.reply.status && !Https_TakeAsync(s_ticket, &F.reply))
             return 0;
         if (F.reply.status != 200 || !F.reply.body || !F.reply.length) {
             fprintf(stderr, "[world] %s: the download failed (%d) from %s\n", world_name(F.w),
