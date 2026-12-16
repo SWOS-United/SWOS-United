@@ -123,7 +123,7 @@ To take a release back, upload the `windows.json` of the one before with a new, 
   no one at the screen. On the Mac: two notarized builds, the first's app copied somewhere, the
   second's `macos.json` with its `base` made `file:///.../dist/update/files/`.
 
-## World data (since 0.9D)
+## World data (since 1.0)
 
 World 2026-27's data is a package of its own, `SWOSU-World-Data.zip` (no season in the name: it holds the
 newest data -- `PROJECT_WORLD_DATA_NAME` / `PROJECT_WORLD_DATA_TAG` in `include/project_identity.h`), and the
@@ -150,7 +150,7 @@ Releasing data: `scripts/worldgen/seal.py` (fingerprint, structure, serial, vers
 the day, e.g. 2026.12.14), then `scripts/make_world_package.sh` -> `dist/SWOSU-World-Data.zip`, `.txt` and
 `.json` (`WORLD_NOTES="a line|another"` for the offer's text). Upload all three to the DLC host's
 `dlc/swosutd/world/`, the `.json` LAST. If seal.py changed the structure, the data goes out with a new game
-version (rebuild with the new `src/world_data.c`), never on its own. Builds before 0.9D download
+version (rebuild with the new `src/world_data.c`), never on its own. Builds before 1.0 download
 `OpenSWOS-World-2627.zip`: leave that file on the server as it is for them.
 
 Testing: `SWOS_WORLD_DATA_URL=file:///path/list.json` (its `"url"` may be `file:///path/zip`) in place of the

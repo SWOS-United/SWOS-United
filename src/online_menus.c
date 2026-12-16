@@ -2115,6 +2115,8 @@ static uint16_t lobby_colour(int32_t ordinal, int32_t active)
     return active ? s_lobbyBase[ordinal] : lobby_state_colour(ordinal, "inactive", kGray);
 }
 
+static int32_t lobby_can_start(void);
+
 static void lobby_layout(void)
 {
     int32_t i;
@@ -2126,6 +2128,15 @@ static void lobby_layout(void)
     lobby_nav(teams,   -1,      tactics, -1, MpGameSetupMenu_legOpt1);
     lobby_nav(tactics, teams,   go,      -1, MpGameSetupMenu_etPen1);
     lobby_nav(go,      tactics, -1,      -1, MpGameSetupMenu_etPen1);
+    /* DOWN from GO: the host, once START can be pressed, straight to it; the joiner (no START) to
+     * his own FRAME DELAY +, and on from there to nothing -- never CANCEL. The way through the rules
+     * the joiner cannot change ended on CANCEL, and one more fire called the match off. */
+    if (NetplayLobby_IsHost()) {
+        if (lobby_can_start())
+            entry_at(go)->downEntry = (int8_t)MpGameSetupMenu_start;
+    } else {
+        entry_at(go)->downEntry = (int8_t)MpGameSetupMenu_ggpoFrameDelayInc;
+    }
     lobby_nav(MpGameSetupMenu_legOpt1, -1, MpGameSetupMenu_etPen1, teams, MpGameSetupMenu_gameLength1);
     lobby_nav(MpGameSetupMenu_etPen1, MpGameSetupMenu_legOpt1, -1, tactics, MpGameSetupMenu_gameLength1);
     lobby_nav(MpGameSetupMenu_gameLength1, -1, -1, MpGameSetupMenu_etPen1, MpGameSetupMenu_pitchType1);

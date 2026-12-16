@@ -6,7 +6,7 @@ Fingerprint: @FINGERPRINT@
 
 What it is: today's football for SWOS United's World 2026-27 career, 2,632 teams and 66,499 players:
 the clubs of 91 countries with their leagues and cups, and 211 national teams. SWOS United Setup
-installs it, and from version 0.9D the game offers newer data by itself when it starts.
+installs it, and from version 1.0 the game offers newer data by itself when it starts.
 
 What is new
 -----------
