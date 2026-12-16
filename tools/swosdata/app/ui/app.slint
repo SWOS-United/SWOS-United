@@ -548,7 +548,7 @@ export component MainWindow inherits Window {
                 }
                 if root.kind == Step.world: VerticalLayout {
                     spacing: 8px;
-                    Instruction { number: 1; text: @tr("Download OpenSWOS-World-2627.zip (World 2026-27), OpenSWOS-World-8485.zip (Europe 1984-85) or both, below."); }
+                    Instruction { number: 1; text: @tr("Download SWOSU-World-Data.zip (World 2026-27), OpenSWOS-World-8485.zip (Europe 1984-85) or both, below."); }
                     Instruction { number: 2; text: @tr("Drag them here, or leave them in your Downloads folder. You choose the world in the game: its WORLD button, or OPTIONS -> WORLD."); }
                 }
                 if root.kind == Step.s2020: VerticalLayout {
@@ -1138,7 +1138,7 @@ export component MainWindow inherits Window {
                         if root.amiga-own-program && root.amiga-program == "": HorizontalLayout {
                             spacing: 10px;
                             Text {
-                                text: @tr("This setup has no copy of the Amiga program: choose SWOS-Amiga.zip, from the same place as this setup.");
+                                text: @tr("This setup has no copy of the Amiga program: choose SWOSU-Amiga.zip, from the same place as this setup.");
                                 horizontal-stretch: 1;
                                 wrap: word-wrap;
                                 color: Theme.warn;

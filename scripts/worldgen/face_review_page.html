@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World 26/27 face review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#14171c,#e8eaee);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#e3e6ea,#262b33);--card:light-dark(#f6f7f9,#161a21);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--blue);color:#fff;padding:18px 16px}
+header .in,main{max-width:1240px;margin:0 auto}
+main{padding:16px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0 0 6px;font-weight:800}
+h2{font-size:24px;margin:8px 0}
+header p{margin:0;opacity:.9}
+a{color:var(--blue)}header a{color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
+button{cursor:pointer;font-weight:600}
+button.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.cty{display:block;padding:14px;border-radius:10px;background:var(--card);text-decoration:none;color:var(--ink);border:1px solid var(--line)}
+.cty b{display:block;font-size:18px}.cty span{color:var(--mute);font-size:14px}
+.meter{height:6px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}.meter i{display:block;height:100%;background:var(--green)}
+.cty.done{border-color:var(--green);background:light-dark(#e6f6ee,#10281c)}.cty.done .got{color:light-dark(#00703f,#4fd39a);font-weight:600}
+.players{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.p{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:10px;border-radius:10px;background:var(--card);border:2px solid transparent}
+.p.ok{border-color:var(--green)}.p.ch{border-color:var(--amber)}
+.ph{width:96px;height:124px;border-radius:6px;object-fit:cover;background:var(--line)}
+.no{width:96px;height:124px;border-radius:6px;background:var(--line);display:grid;place-items:center;color:var(--mute);font-size:13px;text-align:center;padding:6px}
+.nm{font-weight:800;line-height:1.2}.sub{color:var(--mute);font-size:13px}
+.faces{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.faces button{padding:2px;min-height:44px;min-width:44px;border-radius:8px;position:relative}
+.faces button.now{border:2px dashed var(--mute)}
+.faces button.sel{border:3px solid var(--green);background:light-dark(#e6f6ee,#10281c)}
+.st{font-size:13px;margin-top:4px;color:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);align-items:center}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.msg{padding:12px;border-radius:8px;background:light-dark(#fff4d6,#2b2410);margin:10px 0}
+</style>
+</head>
+<body>
+<header><div class="in"><h1 id="title">World 26/27 face review</h1><p id="lead">Pick a country, then fix the in-game faces that do not match the Transfermarkt photo.</p></div></header>
+<main>
+<div class="bar"><label for="who">Your name</label><input id="who" placeholder="Shown with your choices" maxlength="30">
+<span id="dbs" class="sub"></span></div>
+<p class="sub">Only click a face when the one in the game is wrong: a player you skip keeps his face. When a club is done, click <b>Club checked</b> below its players. Every click is saved online at once, and everyone sees everyone's choices. If the page says it is offline, your choices wait in this browser and are sent when you open the page again.</p>
+<div id="view">Loading…</div>
+</main>
+<script>
+{
+const FACES=[['Light skin, dark hair','#f1c27d','#2b1d14'],['Light skin, fair hair','#f1c27d','#e2b84a'],['Dark skin, dark hair','#6b3e26','#1a120c'],['Dark skin, fair hair','#6b3e26','#e2b84a']];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const head=(i,s=36)=>{const[,sk,h]=FACES[i];return `<svg width="${s}" height="${s}" viewBox="0 0 36 36" aria-hidden="true"><ellipse cx="18" cy="20" rx="11" ry="13" fill="${sk}"/><path d="M7 17c0-9 5-12 11-12s11 3 11 12c-2-4-6-6-11-6s-9 2-11 6z" fill="${h}"/><circle cx="14" cy="20" r="1.4" fill="#111"/><circle cx="22" cy="20" r="1.4" fill="#111"/></svg>`};
+const slug=f=>f.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+const nice=f=>f.replace(/_/g,' ').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+const view=document.getElementById('view'),who=document.getElementById('who'),dbs=document.getElementById('dbs');
+const API='save.php';
+let index=[],mine={},queue={},srv={},rows=[],clubs=[],club=0,cur=null,filter='all',online=null,busy=false,all=null;
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+try{who.value=localStorage.getItem('fr-who')||''}catch(e){}
+who.addEventListener('change',()=>{try{localStorage.setItem('fr-who',who.value.trim())}catch(e){}});
+mine=get('fr-choices',{});queue=get('fr-queue',{});
+const load=u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(u);return r.json()});
+const legend=`<div class="legend">${FACES.map((f,i)=>`<span>${head(i,28)}${f[0]}</span>`).join('')}<span>Dashed: in the game now. Green: chosen. Skipped players keep their face.</span></div>`;
+const shown=r=>mine[r.uuid]||srv[r.uuid]||(r.by?{face:r.face,by:r.by,was:r.was??r.face}:null);
+function status(){
+  const q=Object.keys(queue).length;
+  dbs.textContent=online===false?`Offline: ${q} choice${q==1?'':'s'} wait in this browser and are sent later.`:q?`Saving ${q}…`:online?'Saved online.':'';
+}
+async function flush(){
+  if(busy||!Object.keys(queue).length)return status();
+  busy=true;const send=queue;queue={};put('fr-queue',queue);status();
+  try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({by:who.value.trim(),choices:send})});
+    if(!r.ok)throw 0;online=true;
+    for(const u in send){if(send[u])srv[u]={...send[u],by:who.value.trim()};else delete srv[u]}}
+  catch(e){queue={...send,...queue};put('fr-queue',queue);online=false}
+  busy=false;status();if(online&&Object.keys(queue).length)flush();else if(online&&!cur)counts();
+}
+/* How many players of each country are checked: the server's choices (save.php?all=1), this browser's that
+ * still wait to be sent, and those already applied to the World data (index.json's "checked"). */
+function checked(){
+  const by={};for(const c of index)by[c.file]=new Set(c.checked||[]);
+  for(const u in all)by[all[u].file]?.add(u);
+  for(const u in queue)if(queue[u])by[queue[u].file]?.add(u);
+  return by;
+}
+async function counts(){
+  try{const a=await load(API+'?all=1');all=a||{};online=true}catch(e){online=false}
+  status();if(!cur)home();
+}
+function card(c,n){
+  const done=n>=c.players,pc=Math.floor(100*n/c.players);
+  return `<a class="cty${done?' done':''}" href="#${slug(c.file)}"><b>${done?'✓ ':''}${esc(nice(c.file))}</b><span>${c.clubs} clubs · ${c.players} players · ${c.photos} photos</span>`+
+    (all?`<br><span class="got">${done?'Complete':n?`${n} of ${c.players} checked (${pc}%)`:'Not started'}</span><div class="meter"><i style="width:${done?100:pc}%"></i></div>`:'')+`</a>`;
+}
+function home(){
+  document.getElementById('title').textContent='World 26/27 face review';
+  const by=all?checked():{},num=c=>all?by[c.file].size:0,full=index.filter(c=>num(c)>=c.players).length;
+  view.innerHTML=`<p>${index.length} countries${all?`, ${full} complete (green)`:''}. Each link can be sent on its own.</p><div class="grid">${index.map(c=>card(c,num(c))).join('')}</div>`;
+}
+async function country(c){
+  cur=c;club=0;document.getElementById('title').textContent=nice(c.file);
+  view.innerHTML=`<p><a href="#">All countries</a></p><p class="sub">Loading ${c.players} players…</p>`;
+  try{rows=await load('data/'+c.file+'.json')}catch(e){view.innerHTML='<p class="msg">This country could not be loaded.</p>';return}
+  if(cur!==c)return;
+  clubs=[...new Set(rows.map(r=>r.club))];srv={};
+  shell();draw();
+  try{const s=await load(API+'?file='+encodeURIComponent(c.file));if(cur===c){srv=s||{};online=true;draw()}}catch(e){online=false}
+  status();flush();
+}
+function shell(){
+  view.innerHTML=`<p><a href="#">All countries</a></p>${legend}
+  <div class="bar"><button id="prev" aria-label="Previous club">◀</button><select id="club">${clubs.map((n,i)=>`<option value="${i}">${esc(n)}</option>`).join('')}</select><button id="next" aria-label="Next club">▶</button>
+  <select id="flt"><option value="all">All players</option><option value="todo">Not checked yet</option><option value="changed">Changed faces</option><option value="photo">With a photo</option></select><span id="prog" class="sub"></span></div>
+  <div id="list" class="players"></div><div class="bar"><button id="done" class="pri">Club checked: the others are correct</button><span id="cst" class="sub"></span></div>`;
+  const sel=document.getElementById('club');
+  sel.onchange=()=>{club=+sel.value;draw();scrollTo(0,0)};
+  document.getElementById('prev').onclick=()=>{club=(club+clubs.length-1)%clubs.length;draw()};
+  document.getElementById('next').onclick=()=>{club=(club+1)%clubs.length;draw();scrollTo(0,0)};
+  const f=document.getElementById('flt');f.value=filter;f.onchange=()=>{filter=f.value;draw()};
+  document.getElementById('list').addEventListener('click',pick);
+  document.getElementById('done').onclick=clubDone;
+}
+function draw(){
+  const list=document.getElementById('list');if(!list)return;
+  document.getElementById('club').value=club;
+  const ok=new Set(clubs.filter(c=>rows.filter(r=>r.club===c).every(shown)));
+  const chg=rows.filter(r=>{const d=shown(r);return d&&d.face!==(d.was??r.face)}).length;
+  document.getElementById('prog').textContent=`${ok.size} of ${clubs.length} clubs checked · ${chg} face${chg==1?'':'s'} changed in ${nice(cur.file)}`;
+  [...document.getElementById('club').options].forEach((o,i)=>o.textContent=(ok.has(clubs[i])?'✓ ':'')+clubs[i]);
+  const mine1=rows.filter(r=>r.club===clubs[club]),left=mine1.filter(r=>!shown(r)).length;
+  document.getElementById('done').hidden=!left;
+  document.getElementById('cst').textContent=left?`${left} player${left==1?'':'s'} not checked yet in this club.`:'This club is checked.';
+  let rs=rows.filter(r=>r.club===clubs[club]);
+  if(filter==='todo')rs=rs.filter(r=>!shown(r));if(filter==='photo')rs=rs.filter(r=>r.photo);
+  if(filter==='changed')rs=rows.filter(r=>{const d=shown(r);return d&&d.face!==(d.was??r.face)});
+  list.innerHTML=rs.map(r=>{const d=shown(r),ch=d?d.face:null,was=d&&d.was!=null?d.was:r.face;
+    return `<div class="p ${d?(d.face===was?'ok':'ch'):''}" data-u="${esc(r.uuid)}">
+    ${r.photo?`<img class="ph" alt="Transfermarkt photo of ${esc(r.tm||r.name)}" src="data:image/jpeg;base64,${r.photo}">`:`<div class="no">No Transfermarkt photo</div>`}
+    <div><div class="nm">${esc(r.name)}</div><div class="sub">${esc(r.pos)} · ${esc(r.nat)}${r.tm&&r.tm.toUpperCase()!==r.name?` · TM: ${esc(r.tm)}`:''}</div>
+    <div class="faces">${FACES.map((f,i)=>`<button data-f="${i}" class="${i===r.face?'now':''} ${ch===i?'sel':''}" title="${f[0]}${i===r.face?' (now)':''}" aria-label="${f[0]}${i===r.face?', in the game now':''}">${head(i)}</button>`).join('')}</div>
+    <div class="st">${d?`${d.face===was?'Confirmed':'Changed to '+esc(FACES[d.face][0].toLowerCase())} by ${esc(d.by||'someone')}`:'Keeps this face'}</div></div></div>`}).join('')||'<p class="sub">Nothing to show with this filter.</p>';
+}
+function pick(e){
+  const b=e.target.closest('button[data-f]');if(!b)return;
+  const u=b.closest('.p').dataset.u,r=rows.find(x=>x.uuid===u),f=+b.dataset.f;
+  if(!who.value.trim()){who.focus();dbs.textContent='Type your name first.';return}
+  if(mine[u]&&mine[u].face===f){delete mine[u];delete srv[u];queue[u]=null}   /* a second click takes it back */
+  else{mine[u]={file:cur.file,club:r.club,name:r.name,face:f,was:r.face,by:who.value.trim(),at:Date.now()};queue[u]=mine[u]}
+  put('fr-choices',mine);put('fr-queue',queue);draw();flush();
+}
+function clubDone(){
+  if(!who.value.trim()){who.focus();dbs.textContent='Type your name first.';return}
+  for(const r of rows.filter(r=>r.club===clubs[club]&&!shown(r))){
+    mine[r.uuid]={file:cur.file,club:r.club,name:r.name,face:r.face,was:r.face,by:who.value.trim(),at:Date.now()};queue[r.uuid]=mine[r.uuid]}
+  put('fr-choices',mine);put('fr-queue',queue);draw();flush();
+  if(club<clubs.length-1){club++;draw();scrollTo(0,0)}
+}
+function route(){const h=location.hash.slice(1),c=index.find(x=>slug(x.file)===h);if(c)return country(c);cur=null;home();counts()}
+load('data/index.json').then(i=>{index=i;route()}).catch(()=>{view.innerHTML='<p class="msg">The list of countries could not be loaded.</p>'});
+addEventListener('hashchange',route);
+addEventListener('online',flush);
+}
+</script>
+</body>
+</html>

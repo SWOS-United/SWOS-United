@@ -48,6 +48,9 @@ int32_t     Account_Enabled(void);
 const char *Account_Prompt(void);
 /* A web page, NULL for none (its button is hidden). */
 const char *Account_Url(AccountLink link);
+/* Its button's text where the service has its own for it (a link that is not what the button
+ * says elsewhere); NULL: the usual one. */
+const char *Account_UrlLabel(AccountLink link);
 
 /* The check, off the menu's thread: Begin, then Poll each frame until it is not 0 --
  * 1 the account is good, -1 it is not (Account_Error says why, in the menus' capitals). */
@@ -92,6 +95,9 @@ int32_t     Account_JoinAllowed(const char *name);
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn);
 /* 1: the selected match is a league (group) match, so the lobby's CUP stays OFF and greyed. */
 int32_t     Account_CupLocked(void);
+/* The selected match's KICK-OFF, its competition's rule: 1 ANY WAY, 0 FORWARDS; -1 none (a friendly, a
+ * ranked match, a competition that does not say): the host's lobby row decides. */
+int32_t     Account_KickoffRule(void);
 void        Account_LobbyOpened(int32_t host);
 void        Account_LobbyPeer(const char *name);    /* the other player's name has arrived */
 void        Account_LobbyPoll(void);                /* each frame the lobby is up */
@@ -128,6 +134,22 @@ void        Account_TeamImportStart(void);
 int32_t     Account_TeamImportPoll(const char **line1, const char **line2, int32_t *changed);
 void        Account_TeamImportAnswer(int32_t yes);
 void        Account_TeamImportReset(void);
+
+/* ---- IMPORT TACTICS' IMPORT FROM SWOS 2020 (a service with ACCOUNT_HAS_TEAM_IMPORT) ----
+ *
+ * The logged-in player's own tactics on the SWOS 2020 site, all of them (src/united_tacticimport.c).
+ * Available: 1 while a player is logged in. Start fetches them; Poll each frame: BUSY, then DONE --
+ * Count of them, each its File name ("NAME.TAC", capitals) and Bytes (370) -- or ERROR (line says
+ * why, in the menus' capitals). Reset forgets it all (a fetch still on its way is let go). */
+enum { TACTIC_IMPORT_IDLE, TACTIC_IMPORT_BUSY, TACTIC_IMPORT_DONE, TACTIC_IMPORT_ERROR,
+       TACTIC_IMPORT_MAX = 96, TACTIC_IMPORT_BYTES = 370 };
+int32_t     Account_TacticImportAvailable(void);
+void        Account_TacticImportStart(void);
+int32_t     Account_TacticImportPoll(const char **line);
+int32_t     Account_TacticImportCount(void);
+const char *Account_TacticImportFile(int32_t i);
+const uint8_t *Account_TacticImportBytes(int32_t i);
+void        Account_TacticImportReset(void);
 
 /* After every match, on both machines: how it ended, from THIS player's side -- goals in the
  * ninety minutes, in extra time, in the shoot-out -- and whether it was played to the end. */

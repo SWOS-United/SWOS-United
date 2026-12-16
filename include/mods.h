@@ -50,6 +50,10 @@ int32_t Mods_LegacyScoreboard(void);
  * season but the game's data, read before the setup's (swos_data_path: data/, data_json/teams/). */
 #define MODS_ORIGINALS_DIR "originals"
 #define MODS_BASE_9697 "orig-9697"
+/* (SDL) The player's own copy of them, downloaded in the game (src/world_fetch.c): originals/ in
+ * the player's folder, which can be written where the game's cannot. "" when there is none. The
+ * game's own come first; 96/97's is never read from here. */
+const char *Mods_PlayerOriginals(void);
 
 /* The mods on, from `enabled` ("a, b c"; slugs are letters, digits, '-' and '_') -- in that
  * order, then the canonical defaults not in `disabled`. SDL: each needs a folder and a mod.json

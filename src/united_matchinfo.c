@@ -5,12 +5,10 @@
  * their SRN and stars), oooInfoMenu (open ranked matches) and tournaInfoMenu (open league and cup
  * matches, shown by src/united_matches.c, which picks from the same menu).
  *
- *   sensiblesoccer.de   view=userdetail&usr=<name>, then view=matches&uid=<id> -- any player's.
- *   swos.swosunited.com the id from api/rankings/users (its profile_user_id; it is the old site's
- *                       user id too), api/user-details for the rankings and the tournaments
- *                       running, api/tournament's matches for each one's open legs. Open ranked
- *                       matches only exist in api/open-matches, which takes the player's own key,
- *                       so another player's are not known there.
+ * swos.swosunited.com: the id from api/rankings/users (its profile_user_id), api/user-details for
+ * the rankings and the tournaments running, api/tournament's matches for each one's open legs.
+ * Open ranked matches only exist in api/open-matches, which takes the player's own key, so
+ * another player's are not known.
  *
  * SWOS 2020 stops the game while it asks. Here the asking runs on a thread of its own, so the
  * matchmaker and the lobby's link stay alive: MATCH INFO opens at once, says LOADING, and its
@@ -52,7 +50,7 @@ typedef struct {
 
 typedef struct {
     uint32_t gen;
-    int32_t  newSite, own, ownId;
+    int32_t  own, ownId;
     char     name[40], esc[96], key[96];
 } Request;
 
@@ -97,70 +95,6 @@ static void set_tourna(OpenLeg *l, const char *name)
     l->tournament[i] = 0;
 }
 
-/* <user id=""><country/><ranking><name/><srn/></ranking>...</user> */
-static void parse_user(Info *in, const char *xml, uint32_t len)
-{
-    const char *end = xml + len, *q = xml, *b, *blockEnd, *id = strstr(xml, " id=\"");
-    char *nl;
-    in->uid = id ? atoi(id + 5) : 0;
-    United_XmlText(xml, end, "country", in->country, sizeof in->country);
-    while ((nl = strpbrk(in->country, "\r\n")) != NULL)
-        *nl = 0;
-    while ((b = United_XmlBlock(q, end, "ranking", &blockEnd)) != NULL) {
-        char name[48], v[16];
-        United_XmlText(b, blockEnd, "name", name, sizeof name);
-        United_XmlText(b, blockEnd, "srn", v, sizeof v);
-        add_rank(in, name, atoi(v));
-        q = blockEnd;
-    }
-}
-
-static void xml_leg(OpenLeg *l, const char *b, const char *bEnd)
-{
-    char v[16];
-    United_XmlText(b, bEnd, "match_id", v, sizeof v);
-    l->matchId = (uint32_t)strtoul(v, NULL, 10);
-    United_XmlText(b, bEnd, "match_leg_id", v, sizeof v);
-    l->legId = (uint32_t)strtoul(v, NULL, 10);
-    United_XmlText(b, bEnd, "home_user", l->home, sizeof l->home);
-    United_XmlText(b, bEnd, "away_user", l->away, sizeof l->away);
-}
-
-/* <matchlist><tournament>...<match/></tournament><OOO><match/></OOO></matchlist> */
-static void parse_matches(Info *in, const char *xml, uint32_t len)
-{
-    const char *end = xml + len, *q = xml, *t, *tEnd, *b, *bEnd;
-    while ((t = United_XmlBlock(q, end, "tournament", &tEnd)) != NULL) {
-        char name[48], ranking[48], v[16];
-        const char *m = t;
-        United_XmlText(t, tEnd, "name", name, sizeof name);
-        United_XmlText(t, tEnd, "ranking", ranking, sizeof ranking);
-        United_XmlText(t, tEnd, "rankings_id", v, sizeof v);
-        q = tEnd;
-        if (!online_label(ranking))
-            continue;
-        while (in->legCount < MI_LEGS && (b = United_XmlBlock(m, tEnd, "match", &bEnd)) != NULL) {
-            OpenLeg *l = &in->legs[in->legCount++];
-            xml_leg(l, b, bEnd);
-            l->rankingId = atoi(v);
-            set_tourna(l, name);
-            m = bEnd;
-        }
-    }
-    if ((t = United_XmlBlock(xml, end, "OOO", &tEnd)) != NULL) {
-        const char *m = t;
-        while (in->oooCount < MI_OOO && (b = United_XmlBlock(m, tEnd, "match", &bEnd)) != NULL) {
-            OpenLeg *l = &in->ooo[in->oooCount];
-            char v[16];
-            xml_leg(l, b, bEnd);
-            United_XmlText(b, bEnd, "rankings_id", v, sizeof v);
-            l->rankingId = atoi(v);
-            in->oooCount++;
-            m = bEnd;
-        }
-    }
-}
-
 static int32_t fetch(const char *url, const char *form, HttpsReply *r)
 {
     memset(r, 0, sizeof *r);
@@ -168,28 +102,6 @@ static int32_t fetch(const char *url, const char *form, HttpsReply *r)
         return 1;
     Https_Free(r);
     return 0;
-}
-
-static void load_old(Info *in, const Request *q)
-{
-    char url[512], query[160];
-    HttpsReply r;
-
-    snprintf(query, sizeof query, "usr=%s&format=xml", q->esc);
-    United_ApiUrlTo(url, sizeof url, "userdetail", query);
-    if (!fetch(url, NULL, &r))
-        return;
-    parse_user(in, r.body, r.length);
-    Https_Free(&r);
-    if (in->uid <= 0)
-        return;
-    snprintf(query, sizeof query, "uid=%d&format=xml", (int)in->uid);
-    United_ApiUrlTo(url, sizeof url, "matches", query);
-    in->ok = 1;                         /* (who they are stands, even with their matches not known) */
-    if (fetch(url, NULL, &r)) {
-        parse_matches(in, r.body, r.length);
-        Https_Free(&r);
-    }
 }
 
 /* The account id of a name: it is in the rankings the player is in. */
@@ -322,10 +234,7 @@ static int worker(void *arg)
     Info *in = (Info *)calloc(1, sizeof *in);
 
     if (in) {
-        if (q->newSite)
-            load_new(in, q);
-        else
-            load_old(in, q);
+        load_new(in, q);
     }
     SDL_LockMutex(s_lock);
     if (q->gen == s_gen) {
@@ -364,7 +273,6 @@ static void ask(const char *name)
         return;
     }
     q->gen = s_gen;
-    q->newSite = United_NewSite();
     q->own = SDL_strcasecmp(name, United_UserName()) == 0;
     q->ownId = United_UserId();
     snprintf(q->name, sizeof q->name, "%s", name);

@@ -60,7 +60,6 @@
 #include "netplay_setup.h"
 #include "p2p_link.h"
 #include "sim_state.h"
-#include "state_wire.h"
 #include "online_account.h"  /* Account_MatchInfo: what a match counts for, for its recording */
 #include "replay_v2.h"     /* ReplayRec_SetSetup: the resumable recording */
 #include "teams.h"          /* TeamName_Copy */
@@ -73,6 +72,7 @@
 #include "chat_style.h"     /* SWOS_LOBBY_CHAT_DYNAMIC_FONT */
 #include "match_chat.h"     /* MatchChat_Clean: what a chat line may hold */
 #include "mod_api.h"        /* ModFriendlyRules: a gameplay mod's rules for a friendly */
+#include "seed_proto.h"     /* the match's random numbers, from the server (issue #28) */
 
 #include <SDL.h>                        /* SDL_GetPerformanceCounter: key entropy fallback */
 #include <time.h>
@@ -100,14 +100,17 @@ enum {
 #define STATE_MAGIC   0x53554C42u       /* "SULB" */
 #define START_MAGIC   0x53555354u       /* "SUST" */
 #define ANSWER_MAGIC  0x5355414Eu       /* "SUAN" */
-#define LOBBY_VERSION 10    /* 2: START carries the match's packet key; 3: and the kick-off state;
+#define LOBBY_VERSION 11    /* 2: START carries the match's packet key; 3: and the kick-off state;
                                4: the cup rules; 5: the host's switches; 6: FRAME DELAY's extra
                                frames (STATE) and the match's delay (START); 7: the match's
                                mode and the service's match / leg ids (the rules); 8: each player's
                                CALL BENCH (STATE), which the host puts in the setup; 9: each player's
                                KIT COLOURS (STATE): the setup's rule is EXTENDED only if both are;
                                10: whether each player chose his kit on the UNIFORM screen (STATE),
-                               which the host puts in the setup. (Not a version: the STATE's byte
+                               which the host puts in the setup; 11: START carries the match's
+                               number (the server's random numbers) and a mod's words, no longer
+                               the host's state -- both kick off from the start-up state (issue
+                               #28). (Not a version: the STATE's byte
                                of LOBBY_FEATURE_*, after the rest -- a version 10 build without it
                                reads up to its own end and leaves it.) */
 
@@ -121,11 +124,39 @@ enum { STATE_BASE_BYTES = 4 + 2 + 4 + 2 + 2 + RULE_WORDS * 2 + LOBBY_NAME_MAX + 
                           TACTIC_BYTES + 1 + 1 + 1 + 1,
        STATE_BYTES = STATE_BASE_BYTES + 1 };
 /* START: magic, version, the joiner STATE generation it was built on, rulesGen, the
- * packet key, the match's input delay; then the setup's length and the setup; then the host's state to kick off
- * from (a state_wire packet, the rest of the message -- see NetplayLobby_ApplyMatch). */
-enum { KEY_BYTES = 16, START_HEADER = 4 + 2 + 2 + 2 + KEY_BYTES + 2 };
-/* ANSWER: magic, version, the START generation, accepted, pad. */
+ * packet key, the match's input delay, the match's number (0: no random numbers from the
+ * server, the host's own); then the setup's length and the setup; then the count of a
+ * gameplay mod's words and the words (the host's rules for a friendly, mod_hooks.h). */
+enum { KEY_BYTES = 16, START_HEADER = 4 + 2 + 2 + 2 + KEY_BYTES + 2 + 4 };
+/* ANSWER: magic, version, the START generation, accepted, why not (ANSWER_*). */
 enum { ANSWER_BYTES = 4 + 2 + 2 + 1 + 1 };
+enum { ANSWER_CHANGED = 0, ANSWER_SETUP = 1, ANSWER_NO_SEED = 2, ANSWER_OLD_NUMBER = 3 };
+
+/* THE MATCH'S RANDOM NUMBERS (issue #28). The host's own, once: the setup carried the seeds
+ * its game had, so a doctored game could pick seeds whose match it had seen. Now, when the
+ * matchmaker started the pairing it gave each player a key (MATCH:, seed_proto.h); each START
+ * is a match with a number of its own, and both players ask the server for that match's
+ * numbers -- the host on sending it, the joiner once it has checked it -- and the server gives
+ * them when both have asked: after the setup is fixed. The joiner takes no number it has seen
+ * before (a known match's numbers again); the host kicks off with the joiner's yes and the
+ * numbers in hand, or not at all. The key is the pairing's, for all its rematches. */
+enum { SEED_ASK_MS = 300, SEED_JOINER_MS = 5000, SEED_HOST_MS = 7000, SEED_KICKOFF_MS = 10000 };
+static struct {
+    int32_t  have;
+    uint8_t  key[SEED_KEY_BYTES];
+    uint32_t number;                    /* host: the last START's; joiner: the last one taken */
+} s_matchKey;
+
+void NetplayLobby_SetMatchKey(const uint8_t *key)
+{
+    memset(&s_matchKey, 0, sizeof s_matchKey);
+    if (key) {
+        memcpy(s_matchKey.key, key, SEED_KEY_BYTES);
+        s_matchKey.have = 1;
+        if (getenv("SWOS_SEED_UNKNOWN_KEY"))    /* (test: a key the server never gave) */
+            s_matchKey.key[0] ^= 0xA5;
+    }
+}
 
 static struct {
     LobbyState  state;
@@ -153,8 +184,16 @@ static struct {
 
     uint8_t    *setup;                  /* the agreed match setup, both sides (ApplyMatch) */
     uint32_t    setupLen;
-    uint8_t    *kickoff;                /* the host's state it was offered from, both sides */
-    uint32_t    kickoffLen;
+    uint32_t    modWords[MOD_MATCH_WORDS];  /* a gameplay mod's, the host's for this match (both) */
+    int32_t     haveModWords;
+    /* The match's random numbers (s_matchKey): */
+    uint32_t    matchNo;                /* the START's number, 0 none */
+    int32_t     seedWanted, seedHave;
+    uint64_t    seed;
+    uint32_t    seedSince, seedAskedAt;
+    uint16_t    seedStartGen;           /* joiner: the START it is for */
+    uint32_t    acceptedAt;             /* joiner: when it said yes (SEED_KICKOFF_MS) */
+    int32_t     answered;               /* host: the joiner said yes */
     uint8_t     packetKey[KEY_BYTES];   /* ...and the key its GGPO packets are checksummed with */
     int32_t     keyMade;                /* host: packetKey made for the next START already, so the
                                          * match id is known in the lobby (lobby_cast) */
@@ -697,9 +736,10 @@ static void apply_switches(uint16_t sw)
      * from the kick-off on (test_rules.h; the recording says so -- netplay_match.c). */
     TestRules_Force((sw & NETPLAY_SW_CARDS_INJURIES) ? -1 : 1);
     fprintf(stderr, "[lobby] the host's switches: short presses %s, kick-off sync %s, cards/injuries %s, "
-            "stoppage time %s\n",
+            "stoppage time %s, kick-off back %s\n",
             (sw & NETPLAY_SW_SHORT_PRESSES) ? "ON" : "OFF", (sw & NETPLAY_SW_KICKOFF_SYNC) ? "ON" : "OFF",
-            (sw & NETPLAY_SW_CARDS_INJURIES) ? "ON" : "OFF", (sw & NETPLAY_SW_STOPPAGE) ? "ON" : "OFF");
+            (sw & NETPLAY_SW_CARDS_INJURIES) ? "ON" : "OFF", (sw & NETPLAY_SW_STOPPAGE) ? "ON" : "OFF",
+            (sw & NETPLAY_SW_KICKOFF_BACK) ? "ON" : "OFF");
 }
 
 static void release_switches(void)
@@ -715,7 +755,7 @@ static void release_switches(void)
 
 /* A gameplay mod's rules for the match the host offers (docs/MODS.md §36: the arcade mod's) --
  * decided here, on the host, from its own settings, and only for a single friendly. They go to
- * the joiner as the rest of the match does: the mod's words in the kick-off state, the slow clock
+ * the joiner as the rest of the match does: the mod's words in the START, the slow clock
  * and the replays in the setup. The host's own AUTO REPLAYS and GAME LENGTH are put back after. */
 static int32_t  s_modRulesHeld;
 static uint16_t s_ownReplays, s_ownLength;
@@ -937,24 +977,124 @@ static void keep_setup(const uint8_t *setup, uint32_t len)
         memcpy(s_lobby.setup, setup, len);
 }
 
-static void keep_kickoff(const uint8_t *packet, uint32_t len)
+/* The seeds' question, now and again until answered (Poll). */
+static void seed_ask(void)
 {
-    free(s_lobby.kickoff);
-    s_lobby.kickoff = len ? (uint8_t *)malloc(len) : NULL;
-    s_lobby.kickoffLen = s_lobby.kickoff ? len : 0;
-    if (s_lobby.kickoff)
-        memcpy(s_lobby.kickoff, packet, len);
+    uint8_t packet[SEED_LEN];
+    SeedMsg q;
+    memset(&q, 0, sizeof q);
+    q.type = SEED_ASK;
+    memcpy(q.key, s_matchKey.key, SEED_KEY_BYTES);
+    q.match = s_lobby.matchNo;
+    if (!getenv("SWOS_SEED_MUTE"))              /* (test: the server never hears us) */
+        P2PLink_AskServer(packet, SeedMsg_Write(packet, &q));
+    s_lobby.seedAskedAt = SDL_GetTicks();
 }
 
-static void send_answer(uint16_t startGen, int32_t accepted)
+static void seed_begin(void)
+{
+    SeedMsg old;
+    uint8_t buf[SEED_LEN];
+    while (P2PLink_ServerAnswer(SEED_MAGIC, buf, sizeof buf) > 0)   /* (an earlier match's) */
+        (void)SeedMsg_Read(buf, SEED_LEN, &old);
+    s_lobby.seedWanted = 1;
+    s_lobby.seedHave = 0;
+    s_lobby.seedSince = SDL_GetTicks();
+    seed_ask();
+}
+
+/* 1 the numbers are in (and in the setup), 0 still asking, -1 they will not come. */
+static int32_t seed_poll(void)
+{
+    uint8_t buf[SEED_LEN];
+    int32_t n;
+    SeedMsg a;
+    if (!s_lobby.seedWanted)
+        return s_lobby.seedHave ? 1 : -1;
+    while ((n = P2PLink_ServerAnswer(SEED_MAGIC, buf, sizeof buf)) > 0) {
+        if (SeedMsg_Read(buf, n, &a) != 0 || a.match != s_lobby.matchNo ||
+            memcmp(a.key, s_matchKey.key, SEED_KEY_BYTES) != 0)
+            continue;
+        if (a.type == SEED_UNKNOWN) {
+            fprintf(stderr, "[lobby] the server does not know this match's key\n");
+            s_lobby.seedWanted = 0;
+            return -1;
+        }
+        if (a.type == SEED_GIVEN) {
+            s_lobby.seed = a.value;
+            s_lobby.seedHave = 1;
+            s_lobby.seedWanted = 0;
+            if (NetplaySetup_PutSeed(s_lobby.setup, s_lobby.setupLen, a.value) != 0)
+                return -1;
+            fprintf(stderr, "[lobby] match %u: the server's random numbers are in (month %u)\n",
+                    (unsigned)s_lobby.matchNo, (unsigned)a.month);
+            return 1;
+        }
+    }
+    if (SDL_GetTicks() - s_lobby.seedSince >
+        (uint32_t)(s_lobby.me == 1 ? SEED_HOST_MS : SEED_JOINER_MS)) {
+        fprintf(stderr, "[lobby] match %u: no random numbers from the server\n", (unsigned)s_lobby.matchNo);
+        s_lobby.seedWanted = 0;
+        return -1;
+    }
+    if (SDL_GetTicks() - s_lobby.seedAskedAt >= SEED_ASK_MS)
+        seed_ask();
+    return 0;
+}
+
+static void send_answer(uint16_t startGen, int32_t accepted, int32_t why)
 {
     uint8_t buf[ANSWER_BYTES];
     BE_WRITE_U32(buf, ANSWER_MAGIC);
     BE_WRITE_U16(buf + 4, LOBBY_VERSION);
     BE_WRITE_U16(buf + 6, startGen);
     buf[8] = (uint8_t)(accepted ? 1 : 0);
-    buf[9] = 0;
+    buf[9] = (uint8_t)why;
     (void)P2PLink_Send(CH_ANSWER, buf, sizeof buf);
+}
+
+/* What the host's setup must be (issue #28): this game builds it from the lobby as the host's
+ * does (NetplayLobby_Start), and NetplaySetup_Compare holds the two side by side. The host's
+ * gameplay mod's words are its own rules for a friendly (arm_mod_rules): the slow clock they may
+ * ask is the one thing in the setup that comes from them. Leaves the match's globals as the
+ * host's setup will overwrite them anyway (read_start applies it straight after). */
+static int32_t verify_setup(const uint8_t *got, uint32_t gotLen, int32_t modRules, char *why, uint32_t whyCap)
+{
+    extern uint16_t _gameLength, _allPlayerTeamsEqual;
+    const uint16_t ownEqual = _allPlayerTeamsEqual;
+    uint8_t *mine = (uint8_t *)malloc(NetplaySetup_MaxBytes());
+    int32_t n, rc;
+    if (!mine) {
+        snprintf(why, whyCap, "OUT OF MEMORY");
+        return 1;
+    }
+    assemble_match();
+    if (modRules && s_lobby.rules.mode == LOBBY_MODE_FRIENDLY && s_lobby.rules.legs == 0 &&
+        gotLen >= 18 && BE_READ_U16(got + 16) == 3)
+        _gameLength = 3;                /* (a mod's slow clock: arm_mod_rules) */
+    NetplaySetup_SetCallBench(s_lobby.players[0].callBench, s_lobby.players[1].callBench);
+    NetplaySetup_SetKitRule(NetplayLobby_KitRule());
+    NetplaySetup_SetKickoffBack((s_lobby.rules.switches & NETPLAY_SW_KICKOFF_BACK) != 0);
+    NetplaySetup_SetKitChosen(s_lobby.players[0].kitChosen, s_lobby.players[1].kitChosen);
+    _allPlayerTeamsEqual = 0;           /* (never online: NetplayLobby_Start) */
+    n = NetplaySetup_Encode(mine, NetplaySetup_MaxBytes());
+    _allPlayerTeamsEqual = ownEqual;
+    rc = n <= 0 ? 1 : NetplaySetup_Compare(mine, (uint32_t)n, got, gotLen, why, whyCap);
+    if (n <= 0)
+        snprintf(why, whyCap, "THIS GAME'S OWN SETUP");
+    free(mine);
+    return rc;
+}
+
+/* Apply a setup without taking the player's ALL TEAMS EQUAL with it: online it is never in
+ * force (game_init.c), and the setup says 0. */
+static int32_t apply_setup(const uint8_t *setup, uint32_t len)
+{
+    extern uint16_t _allPlayerTeamsEqual;
+    const uint16_t own = _allPlayerTeamsEqual;
+    const int32_t rc = NetplaySetup_Apply(setup, len);
+    _allPlayerTeamsEqual = own;
+    return rc;
 }
 
 /* Joiner. */
@@ -963,11 +1103,22 @@ static void read_start(void)
     uint32_t len = 0;
     uint16_t gen = 0;
     const uint8_t *m = P2PLink_Received(CH_START, &len, &gen);
-    int32_t ok;
+    int32_t ok, why = ANSWER_CHANGED;
+    uint32_t number = 0;
+    char what[96] = "";
 
     if (!m || gen == s_lobby.startHandled)
         return;
     s_lobby.startHandled = gen;
+    if (s_lobby.state == LOBBY_STARTING && s_lobby.accepted && s_lobby.matchNo) {
+        /* A new START while we wait for the host to kick off the last one: it did not get
+         * the server's numbers, and offers the match again (Poll). */
+        fprintf(stderr, "[lobby] match %u was not kicked off; the host offers another\n",
+                (unsigned)s_lobby.matchNo);
+        NetplayLobby_RestoreTactics();
+        s_lobby.accepted = 0;
+        s_lobby.state = LOBBY_OPEN;
+    }
     if (s_lobby.state != LOBBY_OPEN)
         return;
 
@@ -979,42 +1130,80 @@ static void read_start(void)
          mine()->ready && mine()->hasTeam &&
          /* and the server has vouched for both teams, or is not there (team_check) */
          !team_blocks(mine()) && !team_blocks(theirs());
+    if (ok) {
+        /* A match with the server's numbers has a number of its own, higher than any before:
+         * one we have seen would be numbers the host has seen too. With a key, none is no
+         * good either: the host would be playing its own seeds. */
+        number = BE_READ_U32(m + 10 + KEY_BYTES + 2);
+        if (s_matchKey.have && (number == 0 || number <= s_matchKey.number)) {
+            fprintf(stderr, "[lobby] the host's match number %u is not past %u: refused\n",
+                    (unsigned)number, (unsigned)s_matchKey.number);
+            ok = 0;
+            why = ANSWER_OLD_NUMBER;
+        }
+    }
     {
         uint32_t setupLen = ok ? BE_READ_U32(m + START_HEADER) : 0;
         const uint8_t *setup = m + START_HEADER + 4;
-        const uint8_t *kick = setup + setupLen;
-        uint32_t kickLen = 0;
-        StateWireInfo info;
+        const uint8_t *rest = setup + setupLen;
+        uint32_t restLen = 0, words = 0, w;
 
         if (ok && (setupLen == 0 || setupLen > len - START_HEADER - 4))
             ok = 0;
         if (ok) {
-            kickLen = len - START_HEADER - 4 - setupLen;
-            /* A kick-off state this build could not load would start the two of us
-             * somewhere different; better to say no now. */
-            if (kickLen && StateWire_Peek(kick, kickLen, &info) != STATE_WIRE_OK) {
-                fprintf(stderr, "[lobby] the host's kick-off state does not fit this build\n");
+            restLen = len - START_HEADER - 4 - setupLen;
+            words = restLen >= 2 ? BE_READ_U16(rest) : 0;
+            if (restLen < 2 || words > MOD_MATCH_WORDS || restLen != 2 + 4 * words) {
+                fprintf(stderr, "[lobby] the host's START has a mod's words this build cannot read\n");
                 ok = 0;
             }
         }
         if (ok) {
             save_tactics();
-            if (NetplaySetup_Apply(setup, setupLen) != 0) {
+            s_lobby.haveModWords = 0;
+            memset(s_lobby.modWords, 0, sizeof s_lobby.modWords);
+            for (w = 0; w < words; w++) {
+                s_lobby.modWords[w] = BE_READ_U32(rest + 2 + 4 * w);
+                if (s_lobby.modWords[w])
+                    s_lobby.haveModWords = 1;
+            }
+            if (verify_setup(setup, setupLen, s_lobby.haveModWords, what, sizeof what) != 0) {
+                fprintf(stderr, "[lobby] the host's setup is not the lobby's: %s -- refused\n", what);
+                NetplayLobby_ChatNotice("THE HOST'S MATCH SETUP DOES NOT MATCH THE LOBBY");
+                NetplayLobby_RestoreTactics();
+                ok = 0;
+                why = ANSWER_SETUP;
+            } else if (apply_setup(setup, setupLen) != 0) {
                 NetplayLobby_RestoreTactics();
                 ok = 0;
             } else {
                 keep_setup(setup, setupLen);
-                keep_kickoff(kick, kickLen);
                 memcpy(s_lobby.packetKey, m + 10, KEY_BYTES);
                 s_lobby.matchDelay = BE_READ_U16(m + 10 + KEY_BYTES);
             }
         }
     }
-    send_answer(gen, ok);
+    if (ok && s_matchKey.have) {
+        /* Yes, once the server has the numbers for both of us (Poll). */
+        s_matchKey.number = number;
+        s_lobby.matchNo = number;
+        s_lobby.seedStartGen = gen;
+        s_lobby.accepted = 0;
+        s_lobby.state = LOBBY_STARTING;
+        set_notice("STARTING");
+        seed_begin();
+        return;
+    }
+    send_answer(gen, ok, why);
+    s_lobby.matchNo = 0;
     if (ok) {
         s_lobby.accepted = 1;
         s_lobby.state = LOBBY_STARTING;
         set_notice("STARTING");
+    } else if (why == ANSWER_SETUP) {
+        set_notice("THE HOST'S MATCH SETUP DOES NOT MATCH THE LOBBY");
+    } else if (why == ANSWER_OLD_NUMBER) {
+        set_notice("THE HOST REPEATED A MATCH - REFUSED");
     } else {
         set_notice("THE HOST STARTED BEFORE YOUR CHANGE ARRIVED");
     }
@@ -1035,13 +1224,16 @@ static void read_answer(void)
         BE_READ_U16(m + 6) != s_lobby.startGen)
         return;
     if (m[8]) {
-        s_lobby.state = LOBBY_KICKOFF;
-        set_notice("");
+        s_lobby.answered = 1;           /* (kicks off with the numbers in hand: Poll) */
     } else {
         NetplayLobby_RestoreTactics();
         s_lobby.state = LOBBY_OPEN;
         s_lobby.matchDelay = 0;
-        set_notice("THE OTHER PLAYER CHANGED THEIR SIDE - TRY AGAIN");
+        s_lobby.seedWanted = 0;
+        set_notice(m[9] == ANSWER_SETUP      ? "THE OTHER GAME REFUSED THIS MATCH SETUP" :
+                   m[9] == ANSWER_NO_SEED    ? "NO ANSWER FROM THE SERVER" :
+                   m[9] == ANSWER_OLD_NUMBER ? "THE OTHER GAME REFUSED THE MATCH NUMBER" :
+                                               "THE OTHER PLAYER CHANGED THEIR SIDE - TRY AGAIN");
     }
 }
 
@@ -1071,7 +1263,6 @@ static void take_peer_address(void)
 void NetplayLobby_Begin(int32_t localPlayer, const char *localName)
 {
     free(s_lobby.setup);
-    free(s_lobby.kickoff);
     memset(&s_lobby, 0, sizeof s_lobby);
     s_lobby.me    = localPlayer == 2 ? 2 : 1;
     s_lobby.state = LOBBY_OPEN;
@@ -1087,16 +1278,16 @@ void NetplayLobby_Begin(int32_t localPlayer, const char *localName)
 
     if (s_lobby.me == 1) {
         /* What the friendly menu would start from (FriendlyMenu, menus.c): the game
-         * length and a fixed pitch from OPTIONS, otherwise a random pitch, and two
-         * substitutes from five. */
+         * length and a fixed pitch from OPTIONS, otherwise a random pitch; and three
+         * substitutes from five (Redhair, 2026-12-16; the friendly menu's two before). */
         s_lobby.rules.gameLength = _gameLength;
         s_lobby.rules.pitchType  = _pitchType <= 6 ? _pitchType : RANDOM_PITCH;
-        s_lobby.rules.minSubs    = 2;
+        s_lobby.rules.minSubs    = 3;
         s_lobby.rules.maxSubs    = 5;
         /* The switches: all on (the lobby no longer shows them), SHORT PRESSES too, whatever
          * the host's own [input] latch_presses says. */
         {
-            uint16_t sw = NETPLAY_SW_DEFAULT;
+            uint16_t sw = NETPLAY_SW_DEFAULT | NETPLAY_SW_KICKOFF_BACK;   /* (KICK-OFF: ANY WAY) */
             if (WorldRules_On(WRULE_STOPPAGE))     /* (a world's stoppage time, as the host has it) */
                 sw |= NETPLAY_SW_STOPPAGE;
             s_lobby.rules.switches = sw;
@@ -1171,7 +1362,9 @@ int32_t NetplayLobby_Fake(void)
         return 1;
 
     guest->known = 1;
-    snprintf(guest->name, sizeof guest->name, "%s", "ONLYAMIGA");
+    snprintf(guest->name, sizeof guest->name, "%s",         /* (..._GUEST: another name, to try the cell) */
+             getenv("SWOS_LOBBY_FAKE_GUEST") && *getenv("SWOS_LOBBY_FAKE_GUEST") ? getenv("SWOS_LOBBY_FAKE_GUEST")
+                                                                                   : "ONLYAMIGA");
     snprintf(line, sizeof line, "%s CONNECTED", guest->name);
     chat_add(LOBBY_CHAT_BOT, line);
     chat_add(LOBBY_CHAT_BOT, "SRN OF REDHAIR : 1002");
@@ -1236,7 +1429,7 @@ int32_t NetplayLobby_Rematch(const char *notice)
     free(s_lobby.setup);
     s_lobby.setup    = NULL;
     s_lobby.setupLen = 0;
-    keep_kickoff(NULL, 0);
+    s_lobby.seedWanted = s_lobby.seedHave = s_lobby.answered = 0;
 
     /* Message generations start again at 1 with every connection (p2p_link.h), so the
      * ones this lobby has already handled would hide the new link's first messages. */
@@ -1304,9 +1497,54 @@ void NetplayLobby_Poll(void)
     else
         read_answer();
 
+    /* The match's random numbers (s_matchKey), while a START is under way. */
+    if (s_lobby.state == LOBBY_STARTING && s_matchKey.have && s_lobby.matchNo &&
+        (s_lobby.seedWanted || s_lobby.seedHave)) {
+        const int32_t got = seed_poll();
+        if (s_lobby.me == 2 && !s_lobby.accepted && got != 0) {
+            send_answer(s_lobby.seedStartGen, got > 0, ANSWER_NO_SEED);
+            if (got > 0) {
+                s_lobby.accepted = 1;
+                s_lobby.acceptedAt = SDL_GetTicks();
+            } else {
+                NetplayLobby_RestoreTactics();
+                s_lobby.state = LOBBY_OPEN;
+                s_lobby.matchDelay = 0;
+                set_notice("NO ANSWER FROM THE SERVER");
+            }
+        } else if (s_lobby.me == 1 && got < 0) {
+            /* No numbers, no match: the host's own would be the host's choice again. The
+             * joiner, if it said yes, is told by the link going quiet -- it never hears a
+             * kick-off, and its own wait is the shorter (SEED_JOINER_MS). */
+            NetplayLobby_RestoreTactics();
+            s_lobby.state = LOBBY_OPEN;
+            s_lobby.matchDelay = 0;
+            s_lobby.answered = 0;
+            set_notice("NO ANSWER FROM THE SERVER");
+        } else if (s_lobby.me == 1 && got > 0 && s_lobby.answered) {
+            s_lobby.state = LOBBY_KICKOFF;
+            set_notice("");
+        }
+    } else if (s_lobby.state == LOBBY_STARTING && s_lobby.me == 1 && s_lobby.answered) {
+        s_lobby.state = LOBBY_KICKOFF;  /* (no server's numbers in this lobby: the host's own) */
+        set_notice("");
+    }
+
+    /* With the server's numbers the host kicks off later than our yes -- when its own numbers
+     * are in too -- so we kick off when it does: it hangs up (below). Kicking off at the ack,
+     * our hanging up would take its link, and the server, from it before then. */
     if (s_lobby.state == LOBBY_STARTING && s_lobby.me == 2 && s_lobby.accepted &&
-        P2PLink_Delivered(CH_ANSWER))
+        P2PLink_Delivered(CH_ANSWER) && !s_lobby.matchNo)
         s_lobby.state = LOBBY_KICKOFF;
+    if (s_lobby.state == LOBBY_STARTING && s_lobby.me == 2 && s_lobby.accepted && s_lobby.matchNo &&
+        P2PLink_State() == P2P_CONNECTED && SDL_GetTicks() - s_lobby.acceptedAt > SEED_KICKOFF_MS) {
+        fprintf(stderr, "[lobby] match %u: the host never kicked off\n", (unsigned)s_lobby.matchNo);
+        NetplayLobby_RestoreTactics();
+        s_lobby.accepted = 0;
+        s_lobby.state = LOBBY_OPEN;
+        s_lobby.matchDelay = 0;
+        set_notice("NO ANSWER FROM THE SERVER");
+    }
     /* The same, when the link ends before our answer's ack arrived. The host kicks
      * off the moment it READS the answer and hangs up straight away (link_close's
      * BYE), so on a link with any latency the BYE can overtake the ack -- and the
@@ -1856,66 +2094,117 @@ int32_t NetplayLobby_Start(void)
 
     if (!NetplayLobby_CanStart())
         return 1;
-    cap = START_HEADER + 4 + NetplaySetup_MaxBytes() + StateWire_MaxBytes(SIM_TIER_SIM);
+    cap = START_HEADER + 4 + NetplaySetup_MaxBytes() + 2 + 4 * MOD_MATCH_WORDS;
     buf = (uint8_t *)malloc(cap);
     if (!buf)
         return 1;
 
     assemble_match();
-    arm_mod_rules();                    /* (before the setup and the state are taken: both carry them) */
+    arm_mod_rules();                    /* (before the setup is taken: it carries the slow clock) */
     /* Each player's CALL BENCH, the host's player 1: the setup carries both, so both games
      * count the taps the same way (bench_subs.c bench_taps_off). */
     NetplaySetup_SetCallBench(s_lobby.players[0].callBench, s_lobby.players[1].callBench);
     /* KIT COLOURS: the variants and the CIEDE2000 rule only when both players have them on; else
      * both games choose the kits by the original's tables, in their base colours. */
     NetplaySetup_SetKitRule(NetplayLobby_KitRule());
+    NetplaySetup_SetKickoffBack((s_lobby.rules.switches & NETPLAY_SW_KICKOFF_BACK) != 0);
     /* Who chose a kit on the UNIFORM screen: how both games dress the match (game_init.c). */
     NetplaySetup_SetKitChosen(s_lobby.players[0].kitChosen, s_lobby.players[1].kitChosen);
     if (!s_lobby.keyMade)               /* (made in the lobby already: its id is announced) */
         make_packet_key(s_lobby.packetKey);
     s_lobby.keyMade = 1;
+    /* The match's number for the server's random numbers: a new one for every START. */
+    s_lobby.matchNo = s_matchKey.have ? ++s_matchKey.number : 0;
+    if (s_lobby.matchNo > 1 && getenv("SWOS_LOBBY_SAME_NUMBER"))  /* (test: a host repeating a match) */
+        s_lobby.matchNo = --s_matchKey.number;
     BE_WRITE_U32(buf, START_MAGIC);
     BE_WRITE_U16(buf + 4, LOBBY_VERSION);
     BE_WRITE_U16(buf + 6, s_lobby.peerStateGen);
     BE_WRITE_U16(buf + 8, s_lobby.rulesGen);
     memcpy(buf + 10, s_lobby.packetKey, KEY_BYTES);
-    /* The match's input delay: AUTO, and the larger of the two players' extra frames. */
+    /* The START's delay: AUTO, and the larger of the two players' extra frames -- as builds before
+     * 2026-12-16 play it for both. A build since takes the larger extra off again and adds only its
+     * own player's (own_delay): AUTO is the floor for both, an extra no one else's. */
     s_lobby.matchDelay = s_lobby.delay + (mine()->extraDelay > theirs()->extraDelay ?
                                           mine()->extraDelay : theirs()->extraDelay);
+    if (getenv("SWOS_LOBBY_TEST_START_DELAY"))        /* (test: a host's START with more in it) */
+        s_lobby.matchDelay += atoi(getenv("SWOS_LOBBY_TEST_START_DELAY"));
     BE_WRITE_U16(buf + 10 + KEY_BYTES, (uint16_t)s_lobby.matchDelay);
-    n = NetplaySetup_Encode(buf + START_HEADER + 4, NetplaySetup_MaxBytes());
+    BE_WRITE_U32(buf + 10 + KEY_BYTES + 2, s_lobby.matchNo);
+    {
+        /* ALL TEAMS EQUAL is never online (game_init.c): the setup says so, for the recording. */
+        extern uint16_t _allPlayerTeamsEqual;
+        const uint16_t ownEqual = _allPlayerTeamsEqual;
+        _allPlayerTeamsEqual = 0;
+        n = NetplaySetup_Encode(buf + START_HEADER + 4, NetplaySetup_MaxBytes());
+        _allPlayerTeamsEqual = ownEqual;
+    }
     if (n <= 0) {
         free(buf);
         NetplayLobby_RestoreTactics();
         return 1;
     }
-    BE_WRITE_U32(buf + START_HEADER, (uint32_t)n);
-    /* The match state to kick off from -- this machine's, as it stands now. Both of us
-     * load it before the setup and the match's own init (NetplayLobby_ApplyMatch), so the
-     * two kick-offs cannot differ by anything either of us did before: a previous match
-     * that ended out of step, or at different frames on the two machines, used to leave
-     * a rematch out of step from frame 0 (2026-09-19). Without it (a pointer with no
-     * identity, say), both peers start as before. */
-    k = StateWire_Encode(buf + START_HEADER + 4 + n, cap - START_HEADER - 4 - (uint32_t)n,
-                         SIM_TIER_SIM, 0, NULL, 0);
-    if (k < 0) {
-        fprintf(stderr, "[lobby] no kick-off state to offer (%s); each side kicks off from its own\n",
-                StateWire_ErrorName(k));
-        k = 0;
-        ModHooks_ClearMatchState();     /* (a mod's rules would be the host's alone: none, then) */
+    if (getenv("SWOS_LOBBY_DOCTOR_SETUP")) {     /* (test: a host that changes the match) */
+        const char *what = getenv("SWOS_LOBBY_DOCTOR_SETUP");
+        uint8_t *setup = buf + START_HEADER + 4;
+        if (!strcmp(what, "equal"))
+            BE_WRITE_U16(setup + 8 + 7 * 2, 1);                 /* ALL TEAMS EQUAL */
+        else if (!strcmp(what, "length"))
+            BE_WRITE_U16(setup + 8 + 4 * 2, 7);                 /* GAME LENGTH */
+        else if (!strcmp(what, "team"))
+            setup[82 + 684 + 100] ^= 0x01;                      /* a byte of player 2's team */
+        fprintf(stderr, "[lobby] test: the setup doctored (%s)\n", what);
     }
-    if (P2PLink_Send(CH_START, buf, (uint32_t)(START_HEADER + 4 + n + k)) != 0) {
+    BE_WRITE_U32(buf + START_HEADER, (uint32_t)n);
+    /* A gameplay mod's words: the host's rules for this friendly (arm_mod_rules), which both
+     * games put in the match state they kick off from (NetplayLobby_ApplyMatch). */
+    k = ModHooks_MatchWordsUsed() ? MOD_MATCH_WORDS : 0;
+    BE_WRITE_U16(buf + START_HEADER + 4 + n, (uint16_t)k);
+    s_lobby.haveModWords = 0;
+    for (int32_t w = 0; w < k; w++) {
+        s_lobby.modWords[w] = g_modMatchWords[w];
+        s_lobby.haveModWords |= g_modMatchWords[w] != 0;
+        BE_WRITE_U32(buf + START_HEADER + 4 + n + 2 + 4 * w, g_modMatchWords[w]);
+    }
+    if (P2PLink_Send(CH_START, buf, (uint32_t)(START_HEADER + 4 + n + 2 + 4 * k)) != 0) {
         free(buf);
         NetplayLobby_RestoreTactics();
         return 1;
     }
     keep_setup(buf + START_HEADER + 4, (uint32_t)n);
-    keep_kickoff(buf + START_HEADER + 4 + n, (uint32_t)k);
     free(buf);
+    s_lobby.answered = 0;
+    s_lobby.seedWanted = s_lobby.seedHave = 0;
+    if (s_lobby.matchNo)
+        seed_begin();
     s_lobby.startGen = P2PLink_SentGeneration(CH_START);
     s_lobby.state = LOBBY_STARTING;
     set_notice("STARTING");
     return 0;
+}
+
+/* (test) SWOS_LOBBY_TEST_SCRAMBLE=<region>[,<region>...]: the joiner changes those SIM regions
+ * (sim_state.c's names) before the start-up state is loaded -- a leftover the load must take away
+ * -- or, with SWOS_LOBBY_TEST_SCRAMBLE_AFTER=1, after it: a difference the match must show. Plain
+ * value regions only; a pointer flipped would point nowhere. */
+static void test_scramble(int32_t after)
+{
+    const char *list = getenv("SWOS_LOBBY_TEST_SCRAMBLE");
+    char names[256], *tok, *next;
+    if (!list || s_lobby.me != 2 || (getenv("SWOS_LOBBY_TEST_SCRAMBLE_AFTER") != NULL) != after)
+        return;
+    snprintf(names, sizeof names, "%s", list);
+    for (tok = names; tok; tok = next) {
+        next = strchr(tok, ',');
+        if (next)
+            *next++ = '\0';
+        for (int32_t i = 0; i < g_simStateRegionCount; i++)
+            if (!strcmp(g_simStateRegions[i].name, tok)) {
+                ((uint8_t *)g_simStateRegions[i].addr)[0] ^= 0x5A;
+                fprintf(stderr, "[lobby] test: %s changed %s the start-up state\n", tok,
+                        after ? "after" : "before");
+            }
+    }
 }
 
 int32_t NetplayLobby_ApplyMatch(void)
@@ -1930,24 +2219,32 @@ int32_t NetplayLobby_ApplyMatch(void)
     /* The host's switches, before anything of the match is set up: CARDS/INJURIES
      * decides what the init below does with injured and booked players. */
     apply_switches(s_lobby.rules.switches);
-    /* Both of us from the host's state, then the setup, then the match's own init: the
-     * same state through the same steps. This machine keeps its own LOCAL fields -- the
-     * HUD is placed for this display, not the host's (sim_state.c). */
-    if (s_lobby.kickoff) {
+    /* Both of us from the state the game started with, then the setup, then the match's own
+     * init: the same state through the same steps, whatever either of us played before -- a
+     * match that ended out of step left a rematch out of step from frame 0 (2026-09-19) -- and
+     * whatever a doctored game would bring in (issue #28: until then the host's own state was
+     * carried, and with it whatever the host liked). This machine keeps its own LOCAL fields:
+     * the HUD is placed for this display (sim_state.c). Then a gameplay mod's words, the host's
+     * rules for a friendly, and the switches again (what they set lives in the state too). */
+    {
         uint32_t size = SimState_Size(SIM_TIER_SIM);
-        uint8_t *mine = (uint8_t *)malloc(size);
-        int err;
+        uint8_t *mine;
+        test_scramble(0);
+        mine = (uint8_t *)malloc(size);
         if (mine)
             SimState_Save(mine, SIM_TIER_SIM);
-        err = StateWire_Decode(s_lobby.kickoff, s_lobby.kickoffLen, NULL, NULL);
-        if (err != STATE_WIRE_OK)
-            fprintf(stderr, "[lobby] the kick-off state did not load: %s\n", StateWire_ErrorName(err));
+        if (SimState_LoadStartState() != 0)
+            fprintf(stderr, "[lobby] no start-up state to kick off from: this game's own state\n");
         else if (mine)
             SimState_RestoreLocal(mine, SIM_TIER_SIM);
         free(mine);
-        keep_kickoff(NULL, 0);
+        ModHooks_ClearMatchState();
+        if (s_lobby.haveModWords && ModHooks_MatchWordsUsed())
+            memcpy(g_modMatchWords, s_lobby.modWords, sizeof g_modMatchWords);
+        apply_switches(s_lobby.rules.switches);
+        test_scramble(1);
     }
-    rc = NetplaySetup_Apply(s_lobby.setup, s_lobby.setupLen);
+    rc = apply_setup(s_lobby.setup, s_lobby.setupLen);
     /* The recording keeps it: with the kick-off state and every frame's input it plays
      * this match again exactly (replay_v2.h). */
     if (rc == 0) {
@@ -1980,6 +2277,30 @@ int32_t NetplayLobby_ApplyMatch(void)
     return 0;
 }
 
+/* This player's input delay in the match: AUTO -- the START's, the host's -- and this player's own
+ * extra frames only. GGPO delays only the local player's input by it (netplay.c
+ * ggpo_set_frame_delay), so the two may differ: the other player's extra is theirs.
+ *
+ * The START's AUTO is taken up to the one this game agreed itself (s_lobby.delay: the larger of
+ * the two proposals, which both sides have), never above: a host's game could otherwise put any
+ * number there and give the other player a delay it does not play itself. Below it is taken as
+ * it comes -- a proposal that went up just before the START leaves the host's game the lower
+ * one, and both then play that. */
+static int32_t own_delay(void)
+{
+    const int32_t larger = mine()->extraDelay > theirs()->extraDelay ? mine()->extraDelay : theirs()->extraDelay;
+    int32_t autoDelay = s_lobby.matchDelay ? s_lobby.matchDelay - larger : s_lobby.delay;
+    if (s_lobby.matchDelay && autoDelay > s_lobby.delay) {
+        static int32_t told;            /* (asked by the lobby's drawing too: said once a START) */
+        if (told != s_lobby.matchDelay)
+            fprintf(stderr, "[lobby] the START's input delay %d is above the one agreed here (%d): %d taken\n",
+                    (int)autoDelay, (int)s_lobby.delay, (int)s_lobby.delay);
+        told = s_lobby.matchDelay;
+        autoDelay = s_lobby.delay;
+    }
+    return (autoDelay > 0 ? autoDelay : 0) + mine()->extraDelay;
+}
+
 void NetplayLobby_Peer(char *ip, uint32_t ipCap, uint16_t *peerPort, uint16_t *localPort,
                        int32_t *delay, int32_t *simWidth)
 {
@@ -1988,9 +2309,7 @@ void NetplayLobby_Peer(char *ip, uint32_t ipCap, uint16_t *peerPort, uint16_t *l
     if (peerPort)  *peerPort  = s_lobby.peerPort;
     if (localPort) *localPort = s_lobby.localPort;
     if (delay)
-        *delay = s_lobby.matchDelay ? s_lobby.matchDelay :
-                 s_lobby.delay + (mine()->extraDelay > theirs()->extraDelay ? mine()->extraDelay
-                                                                            : theirs()->extraDelay);
+        *delay = own_delay();
     if (simWidth)  *simWidth  = s_lobby.simWidth;
 }
 
@@ -2001,6 +2320,7 @@ int32_t            NetplayLobby_SecondLeg(void) { return 0; }
 int32_t            NetplayLobby_LegBlocked(const TeamFileEx *team) { (void)team; return 0; }
 
 void               NetplayLobby_Begin(int32_t localPlayer, const char *localName) { (void)localPlayer; (void)localName; }
+void               NetplayLobby_SetMatchKey(const uint8_t *key) { (void)key; }
 void               NetplayLobby_Poll(void) {}
 void               NetplayLobby_End(void) {}
 int32_t            NetplayLobby_Fake(void) { return 0; }

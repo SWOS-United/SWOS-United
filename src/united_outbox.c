@@ -9,7 +9,7 @@
  * folder do not lose each other's lines.
  *
  * Sent on a thread of its own with the blocking request, not the menus' one slot
- * (Https_RequestAsync). Sending twice is harmless: the site answers already_recorded, or the
+ * (Https_StartAsync). Sending twice is harmless: the site answers already_recorded, or the
  * second report replaces the player's first.
  *
  * A ranked match whose leg the site had not made: the host's is made here with create (it gives
@@ -517,7 +517,7 @@ void Outbox_MenuFrame(void)
     }
     if (!s_loaded)
         load();
-    if (!United_NewSite() || !United_UserName()[0] || !United_ApiKey()[0]) {
+    if (!United_UserName()[0] || !United_ApiKey()[0]) {
         loggedIn = 0;
         return;
     }

@@ -2,8 +2,11 @@
  * Source: the .mnu files in swos-2020/src/menus @ 8094b48. See docs/MENUS.md section 10.
  *
  * EDITED BY HAND since: matchMakingMenu has two rows more than SWOS 2020's (host_08 / _09,
- * mode_08 / _09, action_08 / _09; kGS_MaxRows 10, 59 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
- * mpGameSetupMenu has two chat rows more (chatMsg10 / 11, 72 entries).
+ * mode_08 / _09, action_08 / _09; kGS_MaxRows 10; page2, the players' page; users_10, an eleventh player: 61 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
+ * mpGameSetupMenu has two chat rows more (chatMsg10 / 11) and KICK-OFF (74 entries).
+ * tournaInfoMenu has three rows more in both lists (name_09 .. _11, home_09 .. _11); a match is one
+ * cell (home_xx: HOME V AWAY), the style is in the matches' heading: SWOS 2020's ranking_xx and
+ * away_xx, and the header rows name_00 / home_00, are gone (35 entries).
  * customChallengesNewOrLoadMenu has an IMPORT button (importScn, 7 entries; NEW / LOAD moved up).
  * Running the import again would put SWOS 2020's menu and numbers back -- over that menu's
  * and the other menus' JSON as edited here.
@@ -21,8 +24,8 @@
     X(newsMenu, "swos2020/newsMenu", NewsMenu, 52) \
     X(messageMenu, "swos2020/messageMenu", MessageMenu, 11) \
     X(AboutMPMenu, "swos2020/AboutMPMenu", AboutMPMenuNS, 10) \
-    X(mpGameSetupMenu, "swos2020/mpGameSetupMenu", MpGameSetupMenu, 72) \
-    X(matchMakingMenu, "swos2020/matchMakingMenu", MatchMakingMenu, 59) \
+    X(mpGameSetupMenu, "swos2020/mpGameSetupMenu", MpGameSetupMenu, 74) \
+    X(matchMakingMenu, "swos2020/matchMakingMenu", MatchMakingMenu, 61) \
     X(openLobbyMenu, "swos2020/openLobbyMenu", OpenLobbyMenu, 9) \
     X(mpWaitingMenu, "swos2020/mpWaitingMenu", MpWaitingMenu, 7) \
     X(hostGameMessageMenu, "swos2020/hostGameMessageMenu", HostGameMessageMenu, 11) \
@@ -32,7 +35,7 @@
     X(playerInfoMenu, "swos2020/playerInfoMenu", PlayerInfoMenu, 11) \
     X(matchInfoMenu, "swos2020/matchInfoMenu", MatchInfoMenu, 5) \
     X(oooInfoMenu, "swos2020/oooInfoMenu", OooInfoMenu, 36) \
-    X(tournaInfoMenu, "swos2020/tournaInfoMenu", TournaInfoMenu, 49) \
+    X(tournaInfoMenu, "swos2020/tournaInfoMenu", TournaInfoMenu, 35) \
     X(leagueInfoMainMenu, "swos2020/leagueInfoMainMenu", LeagueInfoMainMenu, 6) \
     X(leagueInfo1Menu, "swos2020/leagueInfo1Menu", LeagueInfo1Menu, 6) \
     X(leagueInfo2Menu, "swos2020/leagueInfo2Menu", LeagueInfo2Menu, 11) \
@@ -801,8 +804,10 @@ enum {
     MpGameSetupMenu_switchKickoffSync = 69,
     MpGameSetupMenu_switchCardsInjuriesLabel = 70,
     MpGameSetupMenu_switchCardsInjuries = 71,
+    MpGameSetupMenu_kickOffBack1Label = 72,
+    MpGameSetupMenu_kickOffBack1 = 73,
 };
-#define MpGameSetupMenu_numEntries 72
+#define MpGameSetupMenu_numEntries 74
 #define MpGameSetupMenu_kGS_ADJUSTY (0)
 #define MpGameSetupMenu_kGS_MaxRows (3)
 #define MpGameSetupMenu_kGS_ButtonY0 (25)
@@ -885,27 +890,29 @@ enum {
     MatchMakingMenu_users_07 = 41,
     MatchMakingMenu_users_08 = 42,
     MatchMakingMenu_users_09 = 43,
-    MatchMakingMenu_scrollUp = 44,
-    MatchMakingMenu_scrollDown = 45,
-    MatchMakingMenu_scrollUp2 = 46,
-    MatchMakingMenu_scrollDown2 = 47,
-    MatchMakingMenu_page = 48,
-    MatchMakingMenu_desc = 49,
-    MatchMakingMenu_menuSettings = 50,
-    MatchMakingMenu_openGame = 51,
-    MatchMakingMenu_rankings = 52,
-    MatchMakingMenu_menuCustomTeam = 53,
-    MatchMakingMenu_cancelGame = 54,
-    MatchMakingMenu_leagues = 55,
-    MatchMakingMenu_connector = 56,
-    MatchMakingMenu_menuExit = 57,
-    MatchMakingMenu_matchLogs = 58,
+    MatchMakingMenu_users_10 = 44,         /* (an eleventh player's row: the fork's) */
+    MatchMakingMenu_scrollUp = 45,
+    MatchMakingMenu_scrollDown = 46,
+    MatchMakingMenu_scrollUp2 = 47,
+    MatchMakingMenu_scrollDown2 = 48,
+    MatchMakingMenu_page = 49,
+    MatchMakingMenu_desc = 50,
+    MatchMakingMenu_menuSettings = 51,
+    MatchMakingMenu_openGame = 52,
+    MatchMakingMenu_rankings = 53,
+    MatchMakingMenu_menuCustomTeam = 54,
+    MatchMakingMenu_cancelGame = 55,
+    MatchMakingMenu_leagues = 56,
+    MatchMakingMenu_connector = 57,
+    MatchMakingMenu_menuExit = 58,
+    MatchMakingMenu_matchLogs = 59,
+    MatchMakingMenu_page2 = 60,         /* (the players' page: the fork's) */
 };
-#define MatchMakingMenu_numEntries 59
+#define MatchMakingMenu_numEntries 61
 #define MatchMakingMenu_kGS_ADJUSTY (-1)
 #define MatchMakingMenu_kGS_ADJUSTX (-32)
 #define MatchMakingMenu_kGS_MaxRows (10)
-#define MatchMakingMenu_kGS_MaxRows2 (10)
+#define MatchMakingMenu_kGS_MaxRows2 (11)
 #define MatchMakingMenu_kGS_ButtonY0 (29)
 #define MatchMakingMenu_kGS_ButtonHeight (12)
 #define MatchMakingMenu_kGS_ButtonStep (14)
@@ -1365,55 +1372,41 @@ enum {
     TournaInfoMenu_header2 = 1,
     TournaInfoMenu_friendlyMatch = 2,
     TournaInfoMenu_subHeader1 = 3,
-    TournaInfoMenu_name_00 = 4,
-    TournaInfoMenu_name_01 = 5,
-    TournaInfoMenu_name_02 = 6,
-    TournaInfoMenu_name_03 = 7,
-    TournaInfoMenu_name_04 = 8,
-    TournaInfoMenu_name_05 = 9,
-    TournaInfoMenu_name_06 = 10,
-    TournaInfoMenu_name_07 = 11,
-    TournaInfoMenu_name_08 = 12,
-    TournaInfoMenu_ranking_00 = 13,
-    TournaInfoMenu_ranking_01 = 14,
-    TournaInfoMenu_ranking_02 = 15,
-    TournaInfoMenu_ranking_03 = 16,
-    TournaInfoMenu_ranking_04 = 17,
-    TournaInfoMenu_ranking_05 = 18,
-    TournaInfoMenu_ranking_06 = 19,
-    TournaInfoMenu_ranking_07 = 20,
-    TournaInfoMenu_ranking_08 = 21,
-    TournaInfoMenu_scrollUp = 22,
-    TournaInfoMenu_scrollDown = 23,
-    TournaInfoMenu_page1 = 24,
-    TournaInfoMenu_subHeader2 = 25,
-    TournaInfoMenu_home_00 = 26,
-    TournaInfoMenu_home_01 = 27,
-    TournaInfoMenu_home_02 = 28,
-    TournaInfoMenu_home_03 = 29,
-    TournaInfoMenu_home_04 = 30,
-    TournaInfoMenu_home_05 = 31,
-    TournaInfoMenu_home_06 = 32,
-    TournaInfoMenu_home_07 = 33,
-    TournaInfoMenu_home_08 = 34,
-    TournaInfoMenu_away_00 = 35,
-    TournaInfoMenu_away_01 = 36,
-    TournaInfoMenu_away_02 = 37,
-    TournaInfoMenu_away_03 = 38,
-    TournaInfoMenu_away_04 = 39,
-    TournaInfoMenu_away_05 = 40,
-    TournaInfoMenu_away_06 = 41,
-    TournaInfoMenu_away_07 = 42,
-    TournaInfoMenu_away_08 = 43,
-    TournaInfoMenu_scrollUp2 = 44,
-    TournaInfoMenu_scrollDown2 = 45,
-    TournaInfoMenu_page2 = 46,
-    TournaInfoMenu_matchInfo = 47,
-    TournaInfoMenu_mexit = 48,
+    TournaInfoMenu_name_01 = 4,
+    TournaInfoMenu_name_02 = 5,
+    TournaInfoMenu_name_03 = 6,
+    TournaInfoMenu_name_04 = 7,
+    TournaInfoMenu_name_05 = 8,
+    TournaInfoMenu_name_06 = 9,
+    TournaInfoMenu_name_07 = 10,
+    TournaInfoMenu_name_08 = 11,
+    TournaInfoMenu_name_09 = 12,
+    TournaInfoMenu_name_10 = 13,
+    TournaInfoMenu_name_11 = 14,
+    TournaInfoMenu_scrollUp = 15,
+    TournaInfoMenu_scrollDown = 16,
+    TournaInfoMenu_page1 = 17,
+    TournaInfoMenu_subHeader2 = 18,
+    TournaInfoMenu_home_01 = 19,
+    TournaInfoMenu_home_02 = 20,
+    TournaInfoMenu_home_03 = 21,
+    TournaInfoMenu_home_04 = 22,
+    TournaInfoMenu_home_05 = 23,
+    TournaInfoMenu_home_06 = 24,
+    TournaInfoMenu_home_07 = 25,
+    TournaInfoMenu_home_08 = 26,
+    TournaInfoMenu_home_09 = 27,
+    TournaInfoMenu_home_10 = 28,
+    TournaInfoMenu_home_11 = 29,
+    TournaInfoMenu_scrollUp2 = 30,
+    TournaInfoMenu_scrollDown2 = 31,
+    TournaInfoMenu_page2 = 32,
+    TournaInfoMenu_matchInfo = 33,
+    TournaInfoMenu_mexit = 34,
 };
-#define TournaInfoMenu_numEntries 49
+#define TournaInfoMenu_numEntries 35
 #define TournaInfoMenu_kTIM_ADJUSTY (-1)
-#define TournaInfoMenu_kTIM_MaxRows (9)
+#define TournaInfoMenu_kTIM_MaxRows (11)
 #define TournaInfoMenu_kTIM_ButtonY0 (50)
 #define TournaInfoMenu_kTIM_ButtonHeight (10)
 #define TournaInfoMenu_kTIM_ButtonStep (12)

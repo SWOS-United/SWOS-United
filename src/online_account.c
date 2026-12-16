@@ -45,6 +45,7 @@ const char *Account_Prompt(void)
     return P(prompt) ? s_provider.prompt() : "CHOOSE A NAME AND THE SERVER TO MEET ON";
 }
 const char *Account_Url(AccountLink link)      { return P(url) ? s_provider.url(link) : 0; }
+const char *Account_UrlLabel(AccountLink link) { (void)link; return 0; }
 void        Account_Begin(const char *user, const char *password)
 {
     if (P(begin))
@@ -80,6 +81,7 @@ int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, in
     return P(playerInfo) ? s_provider.playerInfo(name, country, cap, srn) : 0;
 }
 int32_t     Account_CupLocked(void)            { return P(cupLocked) ? s_provider.cupLocked() : 0; }
+int32_t     Account_KickoffRule(void)          { return -1; }
 void        Account_LobbyClosed(void)          { if (P(lobbyClosed)) s_provider.lobbyClosed(); }
 const char *Account_MatchTournament(void)      { return P(matchTournament) ? s_provider.matchTournament() : 0; }
 const char *Account_MatchOpponent(void)        { return 0; }
@@ -104,6 +106,7 @@ int32_t     Account_Has(AccountFeature feature) { (void)feature; return 0; }
 int32_t     Account_Enabled(void)              { return 0; }
 const char *Account_Prompt(void)               { return "CHOOSE A NAME AND THE SERVER TO MEET ON"; }
 const char *Account_Url(AccountLink link)      { (void)link; return 0; }
+const char *Account_UrlLabel(AccountLink link) { (void)link; return 0; }
 void        Account_Begin(const char *user, const char *password) { (void)user; (void)password; }
 int32_t     Account_Poll(void)                 { return 1; }
 const char *Account_Error(void)                { return ""; }
@@ -122,6 +125,7 @@ int32_t     Account_JoinAllowed(const char *name) { (void)name; return 1; }
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn)
 { (void)name; (void)country; (void)cap; (void)srn; return 0; }
 int32_t     Account_CupLocked(void)            { return 0; }
+int32_t     Account_KickoffRule(void)          { return -1; }
 void        Account_LobbyClosed(void)          {}
 int32_t     Account_LobbyCanStart(void)        { return 1; }
 int32_t     Account_ResultPending(void)        { return 0; }

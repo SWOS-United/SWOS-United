@@ -24,6 +24,10 @@ MBEDTLS_OBJS := $(patsubst $(MBEDTLS_DIR)/library/%.c,$(OBJDIR)/mbedtls/%.o,$(MB
 OBJECTS      += $(MBEDTLS_OBJS)
 DEPS         += $(MBEDTLS_OBJS:.o=.d)
 CFLAGS       += -I$(MBEDTLS_DIR)/include -DSWOS_HTTPS=1
+# The Mac's update checks the new app's signature as Gatekeeper does (src/united_update.c).
+ifeq ($(UNAME_S),Darwin)
+LDLIBS       += -framework Security -framework CoreFoundation
+endif
 # -w: third-party code, compiled as upstream ships it.
 FORK_CFLAGS  := $(ARCHFLAGS) -O2 -g -MMD -MP -w -I$(MBEDTLS_DIR)/include -I$(MBEDTLS_DIR)/library
 

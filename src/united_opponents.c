@@ -4,7 +4,7 @@
  *
  * The site's api/open-matches, the same list LEAGUE / CUP and the lobby read (united_matches.c),
  * but kept apart from theirs: it is asked for while the menu is up, on a thread of its own with
- * the blocking request, so the menus' one slot (Https_RequestAsync) stays free for the screens
+ * the blocking request, so the menus' one slot (Https_StartAsync) stays free for the screens
  * opened from here. A leg this player has reported, or played in this run, or whose
  * result still waits to be sent (united_outbox.c), does not count: there is nothing left to play in it.
  */
@@ -17,6 +17,7 @@
 #if PROJECT_ACCOUNTS && defined(SWOS_HTTPS) && defined(SWOS_NETPLAY)
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <SDL.h>
 
@@ -111,7 +112,7 @@ void Opponents_Frame(void)
         if (s_job.ok && SDL_strcasecmp(s_job.user, United_UserName()) == 0)
             s_list = s_job.list;        /* (no answer: what is known stays) */
     }
-    if (!United_NewSite() || !United_UserName()[0] || !United_ApiKey()[0]) {
+    if (!United_UserName()[0] || !United_ApiKey()[0]) {
         s_list.count = 0;
         s_user[0] = 0;
         return;
@@ -138,10 +139,28 @@ void Opponents_Frame(void)
     s_job.thread = SDL_CreateThread(worker, "opponents", NULL);
 }
 
+/* SWOS_MM_FAKE, the made-up lobby (mm_client.c): a match open against some of its players, for the
+ * picture. */
+static int32_t opponents_fake(const char *name)
+{
+    static const char *const kOpen[] = { "SENSIBLE", "AMIGA4EVER", "KEEPER" };
+    static int32_t s_on = -1;
+    if (s_on < 0) {
+        const char *v = getenv("SWOS_MM_FAKE");
+        s_on = v && v[0];
+    }
+    for (int32_t i = 0; s_on && i < (int32_t)(sizeof kOpen / sizeof kOpen[0]); i++)
+        if (SDL_strcasecmp(kOpen[i], name) == 0)
+            return 1;
+    return 0;
+}
+
 int32_t Opponents_Open(const char *name)
 {
     OutboxResult played;
     int32_t i;
+    if (opponents_fake(name))
+        return 1;
     for (i = 0; i < s_list.count; i++)
         if (SDL_strcasecmp(s_list.open[i].name, name) == 0 && !Outbox_Played(s_list.open[i].legId, &played))
             return 1;

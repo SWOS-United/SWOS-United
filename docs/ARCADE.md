@@ -322,7 +322,7 @@ to migrate.
 alike or the handshake refuses (YOUR MODS ARE DIFFERENT, `Mods_OnlineSignature`), and **the
 host's settings are the match's**: the host decides the rules as it offers a single friendly
 (`NetplayLobby_Start`, lobby mode FRIENDLY, one match), and they go to the joiner the way the
-rest of the match does -- the words in the kick-off state, the slow clock and the replays in the
+rest of the match does -- the words in the START message, the slow clock and the replays in the
 setup -- so the joiner's own settings are never read. A league or ranked lobby match, or a
 two-legged tie, plays without them. The words are match state, so a rollback, a resync and a
 `.SRP` (`--srp-resim` with `--mods=arcade`) carry them. The cabinet itself has no online play.

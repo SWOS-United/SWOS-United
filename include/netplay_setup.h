@@ -58,9 +58,27 @@ void     NetplaySetup_SetKitRule(int32_t rule);
  * from before it was sent (game_init.c then dresses the match as those builds did). */
 void     NetplaySetup_SetKitChosen(int32_t player1, int32_t player2);
 int32_t  NetplaySetup_KitChosen(int32_t player);
+/* KICK-OFF BACK (the host's switch, netplay_match.h): Set, the host before Encode (and the joiner
+ * before its check); KickoffBack -- 1 when the match of the last setup applied lets a kick-off go
+ * backwards, 0 when not, or none was applied, or it is from before it was sent (match_setup.c). */
+void     NetplaySetup_SetKickoffBack(int32_t on);
+int32_t  NetplaySetup_KickoffBack(void);
 /* Round-trip check: encode, scribble over every global it covers, apply, and
  * require equality. Part of --netplay-selftest. 0 on success. */
 int32_t  NetplaySetup_SelfTest(void);
+
+/* The match's random numbers (issue #28): every word the setup carries of the generators,
+ * derived from one 64-bit value -- the server's (include/seed_proto.h), the same for both
+ * players and known to neither before both have agreed to this setup. Into an encoded setup;
+ * 0 done, 1 not a setup of this version. */
+int32_t  NetplaySetup_PutSeed(uint8_t *setup, uint32_t len, uint64_t value);
+/* The joiner's check of the host's setup (issue #28): `expected` is the setup this game built
+ * from the lobby as the host does, `got` the host's. 0 when they agree on all that makes the
+ * match -- not the seeds (the server's, put in after), the replays, the control words the init
+ * sets, the crowd, the season or the OPTIONS pitch, the copy's renumbering, nor tactics no team
+ * plays; else 1 and in `why` what differs, for the notice and the log. */
+int32_t  NetplaySetup_Compare(const uint8_t *expected, uint32_t expectedLen,
+                              const uint8_t *got, uint32_t gotLen, char *why, uint32_t whyCap);
 
 #endif /* SWOS_SDL_BUILD */
 #endif /* NETPLAY_SETUP_H */

@@ -27,7 +27,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "OPEN LOBBY"
+          "literal": "HOST A MATCH"
         },
         {
           "op": "colors",
@@ -148,7 +148,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "IN CASE OF RANKED MATCHES,"
+          "literal": "RANKED MATCHES:"
         }
       ]
     },
@@ -182,7 +182,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "OTHERWISE MATCH WILL BE AUTO-FRIENDLY."
+          "literal": "UNLESS BOTH PLAYERS HAVE 1200 OR MORE."
         }
       ]
     },
@@ -199,7 +199,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "EXCEPTION: BOTH PLAYERS HAVE MORE THAN XXXX SRN"
+          "literal": "PLAYERS OUTSIDE THIS LIMIT CANNOT JOIN."
         }
       ]
     },

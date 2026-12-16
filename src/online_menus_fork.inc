@@ -65,7 +65,7 @@ static void mmsAcceptSound(void)
  * ======================================================================
  * swos-2020's matchMakingMenu_OnDraw_New / setMatchMakingMenu_New / matchMaking_*_New
  * (src/mpgame.cpp, NEW_ACCEPT_MENU): row 0 of the table is its header (OPEN GAMES (n),
- * MODE, ACTION), the seven rows under it are always drawn ("-" when empty), a page of
+ * MODE, ACTION), the seven rows under it are always drawn (blank when empty), a page of
  * games or of players turns with the red arrows beside each list, and a host with
  * players asking to join sees them in the table, each with ACCEPT -- no prompt. The
  * menu's five states are SWOS 2020's menuMode: not connected, the lobby, hosting
@@ -79,6 +79,7 @@ static void mmsAcceptSound(void)
 #endif
 #if PROJECT_SWOS2020_MATCHMAKING
 #include "text_render.h"        /* GetTextWidth: a name too wide for its column */
+#include "united_srn.h"         /* ... and who is too far away for a ranked one */
 #include "united_opponents.h"   /* who there is a league or cup match to play against */
 
 static int32_t s_openMode;          /* (defined with the lobby below: what OPEN's game is for) */
@@ -90,7 +91,7 @@ typedef enum { MMM_X, MMM_0_DEFAULT, MMM_1_WAIT, MMM_2_REQUESTED, MMM_3_ACCEPT }
 static int32_t s_gamesPage, s_usersPage, s_joinersPage;
 static char    s_mm2Host[MM_ROWS][MM_NAME_MAX + 8], s_mm2Mode[MM_ROWS][24], s_mm2Action[MM_ROWS][12];
 static char    s_mm2User[MM_USERS][MM_NAME_MAX + 4];
-static char    s_mm2Head[40], s_mm2Page[24], s_mm2Name[MM_NAME_MAX + 8], s_mm2Players[24];
+static char    s_mm2Head[40], s_mm2Page[24], s_mm2Page2[24], s_mm2Name[MM_NAME_MAX + 8], s_mm2Players[24];
 
 static int32_t is_me(const char *name)
 {
@@ -126,10 +127,11 @@ static int32_t mm2_pages(int32_t n, int32_t per) { return n > 0 ? (n + per - 1) 
 /* The players asking to join this host's game that may (Account_JoinAllowed): their indices in
  * gi->requested. Anyone else is refused, once -- a request can arrive in the same poll as
  * another, past the one-shot event. */
+static int32_t s_mm2NumRefused;         /* (0 again once nobody asks: the same player may ask again) */
 static int32_t mm2_allowed(const MmGameInfo *gi, int32_t *idx)
 {
     static char refused[8][MM_NAME_MAX];
-    static int32_t numRefused;
+    int32_t numRefused = s_mm2NumRefused;
     int32_t i, j, n = 0;
     for (i = 0; gi && i < gi->numRequested; i++) {
         const char *name = gi->requested[i].name;
@@ -142,8 +144,8 @@ static int32_t mm2_allowed(const MmGameInfo *gi, int32_t *idx)
                 break;
         if (j == numRefused) {
             snprintf(refused[numRefused % 8], sizeof refused[0], "%s", name);
-            numRefused = numRefused < 8 ? numRefused + 1 : 8;
-            fprintf(stderr, "[mm] refusing '%s': not this match's opponent\n", name);
+            s_mm2NumRefused = numRefused = numRefused < 8 ? numRefused + 1 : 8;
+            fprintf(stderr, "[mm] refusing '%s': not allowed in this game\n", name);
             MmClient_Eject(name);
         }
     }
@@ -228,6 +230,39 @@ static const char *game_mode(const MmGame *g)
     return mode_text(text, sizeof text, style, mode);
 }
 
+/* Whether a game is one this player could not play in: banned from its kind (the host's game
+ * refuses them), or too far from its host for a ranked match. NULL: it is not, else what its
+ * ACTION says. */
+static const char *mm2_barred(const MmGame *g)
+{
+    extern int32_t United_Banned(const char *name, const char *mode);   /* (united_ui.h) */
+    extern const char *United_UserName(void);
+    int style, mode;
+    if (sscanf(g->data, "U1;%d;%d", &style, &mode) != 2)
+        return NULL;
+    if ((mode == LOBBY_MODE_RANKED && United_Banned(United_UserName(), "RANKED MATCHES")) ||
+        (mode == LOBBY_MODE_FRIENDLY && United_Banned(United_UserName(), "FRIENDLY MATCHES")))
+        return "LOCKED";
+    return mode == LOBBY_MODE_RANKED && !Srn_MayPlay(g->owner, style) ? "SRN" : NULL;
+}
+
+/* The styles there is a ranked game in to join or to host: whose rankings are needed. */
+static uint32_t mm2_ranked_styles(const MmGame *games, int32_t n)
+{
+    uint32_t styles = 0;
+    int32_t i;
+    for (i = 0; i < n; i++) {
+        int style, mode;
+        if (is_me(games[i].owner)) {
+            if (s_openMode == LOBBY_MODE_RANKED)
+                styles |= 1u << _gGameplayStyle;
+        } else if (sscanf(games[i].data, "U1;%d;%d", &style, &mode) == 2 && mode == LOBBY_MODE_RANKED &&
+                   style >= 0 && style < GAMEPLAY_STYLES)
+            styles |= 1u << style;
+    }
+    return styles;
+}
+
 /* SWOS 2020's drawScrollButtons: the red up and down arrows beside each list, each drawn by
  * its own entry after it is drawn (a redraw of one leaves it there). */
 static const char *const k_mm2Arrows[12] = {
@@ -273,29 +308,86 @@ static void link(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32
     e->directionLeft = e->directionRight = e->directionUp = e->directionDown = -1;
 }
 
-/* SWOS 2020's menu navigation (matchMakingMenu_OnDraw_New): ACTION is the column the cursor
- * walks, the arrows beside it, the player list right of them. -2: the template's link kept. */
-static void mm2_links(void)
+/* A list's two arrows: there when it has more than one page. 1 when they are. */
+static int32_t mm2_arrows(int32_t up, int32_t down, int32_t pages)
 {
-    int32_t r;
+    extern uint8_t _currentMenu[];
+    extern void SetCurrentEntry(uint16_t ordinal);
+    const MenuEntry *sel = ((const Menu *)_currentMenu)->selectedEntry;
+    const int32_t shown = pages > 1;
+    set_visible(up, shown);
+    set_visible(down, shown);
+    if (!shown && (sel == entry_at(up) || sel == entry_at(down)))
+        SetCurrentEntry(MatchMakingMenu_menuExit);      /* (the list got shorter under the cursor) */
+    return shown;
+}
+
+/* The ACTION cell nearest to row `r` the cursor can stop on (a LOCKED or blank one is no stop): -1 none. */
+static int32_t mm2_near_action(int32_t r)
+{
+    for (int32_t d = 0; d < MM_ROWS; d++)
+        for (int32_t k = r - d; k <= r + d; k += d ? 2 * d : 1)
+            if (k >= 1 && k <= MM_ROWS && !entry_at(MatchMakingMenu_action_00 + k)->isDisabled)
+                return MatchMakingMenu_action_00 + k;
+    return -1;
+}
+
+/* The player at row `r` of the list, or the last one above it (the rows fill from the top): -1 none. */
+static int32_t mm2_near_user(int32_t r)
+{
+    while (r >= 0 && entry_at(MatchMakingMenu_users_00 + r)->isDisabled)
+        r--;
+    return r >= 0 ? MatchMakingMenu_users_00 + r : -1;
+}
+
+/* The cursor on a row that has gone blank: to the nearest of its list that has not, else EXIT; on a
+ * button gone grey, to CANCEL, else EXIT. */
+static void mm2_leave_blank(void)
+{
+    extern uint8_t _currentMenu[];
+    extern void SetCurrentEntry(uint16_t ordinal);
+    const MenuEntry *sel = ((const Menu *)_currentMenu)->selectedEntry;
+    int32_t to = -2, r;
     for (r = 1; r <= MM_ROWS; r++)
-        link(MatchMakingMenu_action_00 + r, -2, r <= 3 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
+        if (sel == entry_at(MatchMakingMenu_action_00 + r) && sel->isDisabled)
+            to = mm2_near_action(r);
+    for (r = 0; r < MM_USERS; r++)
+        if (sel == entry_at(MatchMakingMenu_users_00 + r) && sel->isDisabled)
+            to = mm2_near_user(r);
+    if (to == -2 && sel->isDisabled && sel >= entry_at(MatchMakingMenu_menuSettings) &&
+        sel <= entry_at(MatchMakingMenu_matchLogs))   /* (a button gone grey: */
+        to = entry_at(MatchMakingMenu_cancelGame)->isDisabled ? -1 : MatchMakingMenu_cancelGame;  /*  HOST MATCH pressed, CANCEL next) */
+    if (to != -2)
+        SetCurrentEntry((uint16_t)(to >= 0 ? to : MatchMakingMenu_menuExit));
+}
+
+/* SWOS 2020's menu navigation (matchMakingMenu_OnDraw_New): ACTION is the column the cursor
+ * walks, the arrows beside it, the player list right of them. -2: the template's link kept.
+ * Without the arrows between them (`arrows` 0: one page) the lists' rows lead to each other.
+ * Blank rows are passed over; with nothing to choose in ACTION the buttons lead to the players. */
+static void mm2_links(int32_t arrows)
+{
+    const int32_t none = mm2_near_action(1) < 0;        /* (no row of ACTION to stop on) */
+    const int32_t table = none ? MatchMakingMenu_users_00 + MM_USERS - 1 : MatchMakingMenu_action_00 + MM_ROWS;
+    int32_t r;
+    for (r = 1; r <= MM_ROWS; r++)      /* (users_00 is beside the heading: row r is users_r) */
+        link(MatchMakingMenu_action_00 + r, -2, !arrows ? mm2_near_user(r) : r <= 3 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
              r > 1 ? MatchMakingMenu_action_00 + r - 1 : -2,
              r < MM_ROWS ? MatchMakingMenu_action_00 + r + 1 : MatchMakingMenu_openGame);
     link(MatchMakingMenu_scrollUp, MatchMakingMenu_action_00 + 1, MatchMakingMenu_users_00, -2, MatchMakingMenu_scrollDown);
-    link(MatchMakingMenu_scrollDown, MatchMakingMenu_action_00 + MM_ROWS, MatchMakingMenu_users_00 + MM_USERS - 1,
+    link(MatchMakingMenu_scrollDown, MatchMakingMenu_action_00 + MM_ROWS, mm2_near_user(MM_USERS - 1),
          MatchMakingMenu_scrollUp, -2);
     link(MatchMakingMenu_scrollUp2, MatchMakingMenu_users_00, -2, -2, MatchMakingMenu_scrollDown2);
-    link(MatchMakingMenu_scrollDown2, MatchMakingMenu_users_00 + MM_USERS - 1, -2, MatchMakingMenu_scrollUp2, -2);
+    link(MatchMakingMenu_scrollDown2, mm2_near_user(MM_USERS - 1), -2, MatchMakingMenu_scrollUp2, -2);
     for (r = 0; r < MM_USERS; r++)
-        link(MatchMakingMenu_users_00 + r, r < 5 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
+        link(MatchMakingMenu_users_00 + r, !arrows ? mm2_near_action(r) : r < 5 ? MatchMakingMenu_scrollUp : MatchMakingMenu_scrollDown,
              r < 5 ? MatchMakingMenu_scrollUp2 : MatchMakingMenu_scrollDown2,
-             r > 0 ? MatchMakingMenu_users_00 + r - 1 : -1, r < MM_USERS - 1 ? MatchMakingMenu_users_00 + r + 1 : -1);
+             r > 0 ? MatchMakingMenu_users_00 + r - 1 : -1, r < MM_USERS - 1 ? MatchMakingMenu_users_00 + r + 1 : none ? MatchMakingMenu_openGame : -1);
     /* the buttons' top row goes up into the table, the rows under it up to the button above
      * (SWOS 2020 sent CANCEL up into the table too: from EXIT, up skipped HOST MATCH) */
-    link(MatchMakingMenu_menuSettings, -2, -2, MatchMakingMenu_action_00 + MM_ROWS, -2);
-    link(MatchMakingMenu_openGame, -2, -2, MatchMakingMenu_action_00 + MM_ROWS, -2);
-    link(MatchMakingMenu_rankings, -2, -2, MatchMakingMenu_action_00 + MM_ROWS, -2);
+    link(MatchMakingMenu_menuSettings, -2, -2, table, -2);
+    link(MatchMakingMenu_openGame, -2, -2, table, -2);
+    link(MatchMakingMenu_rankings, -2, -2, table, -2);
     link(MatchMakingMenu_cancelGame, -2, -2, MatchMakingMenu_openGame, -2);
     for (r = 0; r <= MM_ROWS; r++) {            /* (the name and mode cells are not stops) */
         entry_at(MatchMakingMenu_host_00 + r)->isDisabled = 1;
@@ -309,7 +401,7 @@ static void mm2_buttons(MmMenuMode mode)
 {
     static const char *const kDesc[5] = {
         "SERVER NOT CONNECTED", "HOST OR JOIN A MATCH", "WAITING FOR OTHERS TO JOIN",
-        "WAITING FOR HOST TO RESPOND", "ACCEPT A JOINER OR LEAVE",
+        "WAITING FOR HOST TO RESPOND", "ACCEPT A PLAYER OR CANCEL",
     };
     const int32_t busy = mode == MMM_1_WAIT || mode == MMM_2_REQUESTED || mode == MMM_3_ACCEPT;
     set_entry(MatchMakingMenu_desc, mode == MMM_X && MmClient_State() == MM_CONNECTING ? "CONNECTING TO SERVER"
@@ -320,13 +412,14 @@ static void mm2_buttons(MmMenuMode mode)
         if (sel >= entry_at(MatchMakingMenu_users_00) && sel <= entry_at(MatchMakingMenu_users_00 + MM_USERS - 1))
             set_entry(MatchMakingMenu_desc, "CLICK PLAYER NAME TO VIEW MATCH INFO", 0, 0);
     }
-    mm_host_button("HOST MATCH", 1, mode == MMM_0_DEFAULT, s_mmButtonColor[kMmBtnHost]);
-    mm_cancel_button("CANCEL", 1, busy, s_mmButtonColor[kMmBtnCancel]);
-    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnSettings]);
-    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", 1, busy ? kGray : s_mmButtonColor[kMmBtnCustomTeam]);
-    set_entry(MatchMakingMenu_rankings, "RANKINGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnRankings]);
-    set_entry(MatchMakingMenu_leagues, "LEAGUES", 1, busy ? kGray : s_mmButtonColor[kMmBtnLeagues]);
-    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", 1, busy ? kGray : s_mmButtonColor[kMmBtnMatchLogs]);
+    /* (a grey button is no stop: the cursor and the mouse pass it by, so it never flashes) */
+    mm_host_button("HOST MATCH", mode == MMM_0_DEFAULT, mode == MMM_0_DEFAULT, s_mmButtonColor[kMmBtnHost]);
+    mm_cancel_button("CANCEL", busy, busy, s_mmButtonColor[kMmBtnCancel]);
+    set_entry(MatchMakingMenu_menuSettings, "SETTINGS", !busy, busy ? kGray : s_mmButtonColor[kMmBtnSettings]);
+    set_entry(MatchMakingMenu_menuCustomTeam, "MY CUSTOM TEAM", !busy, busy ? kGray : s_mmButtonColor[kMmBtnCustomTeam]);
+    set_entry(MatchMakingMenu_rankings, "RANKINGS", !busy, busy ? kGray : s_mmButtonColor[kMmBtnRankings]);
+    set_entry(MatchMakingMenu_leagues, "LEAGUES", !busy, busy ? kGray : s_mmButtonColor[kMmBtnLeagues]);
+    set_entry(MatchMakingMenu_matchLogs, "MATCH LOGS", !busy, busy ? kGray : s_mmButtonColor[kMmBtnMatchLogs]);
     set_entry(MatchMakingMenu_menuExit, "EXIT", 1, s_mmButtonColor[kMmBtnExit]);
     /* RANKINGS, LEAGUES, MATCH LOGS: only a service with them (online_account.h). */
     entry_at(MatchMakingMenu_rankings)->isInvisible  = Account_Has(ACCOUNT_HAS_RANKINGS) ? 0 : 1;
@@ -358,6 +451,9 @@ static void mm2_draw(void)
     const int32_t numRows = accept ? numAllowed : numGames;
     int32_t *page = accept ? &s_joinersPage : &s_gamesPage;
 
+    if (!gi || !gi->numRequested)
+        s_mm2NumRefused = 0;
+    Srn_Frame(mode != MMM_X ? mm2_ranked_styles(games, numGames) : 0);
     if (mode != MMM_X) {
         numUsers = numUsers < 0 ? 0 : numUsers;
     } else {
@@ -369,21 +465,32 @@ static void mm2_draw(void)
         s_usersPage = 0;
 
     /* the lines above the table */
-    set_text(MatchMakingMenu_connectionStatus, mode == MMM_X ? "SERVER: OFFLINE" : "SERVER: ONLINE");
-    text_style(MatchMakingMenu_connectionStatus, mode == MMM_X ? kMmWhiteText : kMmYellowText, kTextLeft);
+    {   /* (still connecting or logging in: neither yet, so not the red OFFLINE for a moment first) */
+        const int32_t connecting = mode == MMM_X && MmClient_State() == MM_CONNECTING;
+        set_text(MatchMakingMenu_connectionStatus, connecting ? "CONNECTING..." : mode == MMM_X ? "SERVER: OFFLINE"
+                                                                                                : "SERVER: ONLINE");
+        text_style(MatchMakingMenu_connectionStatus,     /* (the JSON's "state_colors": its text's) */
+                   lobby_state_colour(MatchMakingMenu_connectionStatus,
+                                      connecting ? "connecting" : mode == MMM_X ? "offline" : "connected",
+                                      connecting || mode == MMM_X ? kMmWhiteText : kMmYellowText) & STR_COLOR_MASK,
+                   kTextLeft);
+    }
     snprintf(s_mm2Players, sizeof s_mm2Players, "%d PLAYER%s", (int)numUsers, numUsers == 1 ? "" : "S");
     set_text(MatchMakingMenu_numOfUsers, s_mm2Players);
-    snprintf(s_mm2Name, sizeof s_mm2Name, "- %s -", s_username);
+    {   /* (no name, not logged in: no "-  -" either; SWOS_MM_FAKE's is the client's) */
+        const char *me = s_username[0] ? s_username : MmClient_UserName();
+        snprintf(s_mm2Name, sizeof s_mm2Name, me[0] ? "- %s -" : "%s", me);
+    }
     upper_in_place(s_mm2Name);
     set_text(MatchMakingMenu_userName, s_mm2Name);
 
     /* the header row */
     if (accept)
-        snprintf(s_mm2Head, sizeof s_mm2Head, "JOINING PLAYER(S) (%d)", (int)numAllowed);
+        snprintf(s_mm2Head, sizeof s_mm2Head, "JOIN REQUESTS (%d)", (int)numAllowed);
     else
         snprintf(s_mm2Head, sizeof s_mm2Head, "OPEN GAMES (%d)", (int)numGames);
     set_entry(MatchMakingMenu_host_00, s_mm2Head, 0, s_mmHeadColor[0]);
-    set_entry(MatchMakingMenu_mode_00, accept ? "-" : "MODE", 0, s_mmHeadColor[1]);
+    set_entry(MatchMakingMenu_mode_00, accept ? "" : "MODE", 0, s_mmHeadColor[1]);
     set_entry(MatchMakingMenu_action_00, "ACTION", 0, s_mmHeadColor[2]);
 
     /* the seven rows */
@@ -393,9 +500,7 @@ static void mm2_draw(void)
         uint16_t actionColor = s_mmActionIdle;
         const char *actionState = "empty";     /* ("state_colors" / "state_flat" of the ACTION cell) */
         char allowedName[MM_GAME_DATA_MAX];
-        snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "-");
-        snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "-");
-        snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "-");
+        s_mm2Host[r][0] = s_mm2Mode[r][0] = s_mm2Action[r][0] = 0;     /* (nothing in an empty one) */
         if (accept && idx < numAllowed) {
             name = gi->requested[allowed[idx]].name;
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], "%s", name);
@@ -407,10 +512,15 @@ static void mm2_draw(void)
             name = games[idx].owner;
             snprintf(s_mm2Host[r], sizeof s_mm2Host[r], mine ? "%s (YOU)" : "%s", name);
             snprintf(s_mm2Mode[r], sizeof s_mm2Mode[r], "%s", mine ? own_mode() : game_mode(&games[idx]));
-            actionState = "game";               /* (a game, not one to join: this player's own, or busy) */
+            actionState = mine ? "own" : "game";        /* (not one to join: this player's own, or busy) */
+            if (mine)                           /* (shown, not a button: CANCEL closes it) */
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "OPEN");
             if (mode == MMM_0_DEFAULT && !mine && !mm_may_join(&games[idx], allowedName, sizeof allowedName)) {
                 /* (a league or cup match for another player: no button that only says no once pressed) */
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "LOCKED");
+                actionState = "locked";
+            } else if (mode == MMM_0_DEFAULT && !mine && mm2_barred(&games[idx])) {
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "%s", mm2_barred(&games[idx]));
                 actionState = "locked";
             } else if (mode == MMM_0_DEFAULT && !mine) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
@@ -425,8 +535,16 @@ static void mm2_draw(void)
         shorten_dot(s_mm2Host[r], 96 - 2);
         set_text(MatchMakingMenu_host_00 + 1 + r, s_mm2Host[r]);
         set_text(MatchMakingMenu_mode_00 + 1 + r, s_mm2Mode[r]);
-        entry_at(MatchMakingMenu_host_00 + 1 + r)->bgColor = s_mmHostColor[name ? 0 : 1];
-        entry_at(MatchMakingMenu_mode_00 + 1 + r)->bgColor = s_mmModeColor[name ? 0 : 1];
+        /* host and mode: the row's state, as ACTION's -- empty, a game (busy), LOCKED, JOIN, ASKED,
+         * ACCEPT, this player's own -- the JSON's "state_colors" (the first row's); a menu from
+         * before they had them: "filled" for every row with something in it, else as before */
+        {
+            const int32_t rh = MatchMakingMenu_host_00 + 1, rm = MatchMakingMenu_mode_00 + 1;
+            entry_at(rh + r)->bgColor = lobby_state_colour(rh, actionState,
+                name ? lobby_state_colour(rh, "filled", s_mmHostColor[0]) : s_mmHostColor[1]);
+            entry_at(rm + r)->bgColor = lobby_state_colour(rm, actionState,
+                name ? lobby_state_colour(rm, "filled", s_mmModeColor[0]) : s_mmModeColor[1]);
+        }
         /* ACTION: its colour and whether it is a button or flat by what it is -- empty, a game,
          * JOIN, ASKED, ACCEPT -- the menu's JSON ("state_colors", "state_flat"), else as before */
         {
@@ -438,7 +556,9 @@ static void mm2_draw(void)
             if (flat >= 0)
                 MenuExtras_SetFlat(MatchMakingMenu_action_00 + 1 + r, flat);
         }
-        set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r], strcmp(actionState, "locked") != 0, actionColor);
+        set_entry(MatchMakingMenu_action_00 + 1 + r, s_mm2Action[r],
+                  s_mm2Action[r][0] && strcmp(actionState, "locked") != 0 &&
+                      strcmp(actionState, "own") != 0, actionColor);
         set_visible(MatchMakingMenu_host_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_mode_00 + 1 + r, 1);
         set_visible(MatchMakingMenu_action_00 + 1 + r, 1);
@@ -451,29 +571,43 @@ static void mm2_draw(void)
     Opponents_Frame();
     for (r = 0; r < MM_USERS; r++) {
         const int32_t idx = r + s_usersPage * MM_USERS;
-        snprintf(s_mm2User[r], sizeof s_mm2User[r], "%s", idx < numUsers ? users[idx].name : "-");
+        snprintf(s_mm2User[r], sizeof s_mm2User[r], "%s", idx < numUsers ? users[idx].name : "");
         upper_in_place(s_mm2User[r]);
         shorten_dot(s_mm2User[r], 60);
         set_text(MatchMakingMenu_users_00 + r, s_mm2User[r]);
-        text_style(MatchMakingMenu_users_00 + r, idx < numUsers && Opponents_Open(users[idx].name) ? kMmYellowText : kMmWhiteText,
-                   kTextLeft);
+        {   /* the name's colour, the JSON's "state_colors" (the first row's): this player's own, one a
+             * match is open against, anyone else's */
+            const int32_t mine = idx < numUsers && is_me(users[idx].name);
+            const int32_t open = !mine && idx < numUsers && Opponents_Open(users[idx].name);
+            text_style(MatchMakingMenu_users_00 + r,
+                       lobby_state_colour(MatchMakingMenu_users_00, mine ? "me" : open ? "opponent" : "player",
+                                          open ? kMmYellowText : kMmWhiteText) & STR_COLOR_MASK, kTextLeft);
+        }
         set_visible(MatchMakingMenu_users_00 + r, 1);
+        entry_at(MatchMakingMenu_users_00 + r)->isDisabled = idx < numUsers ? 0 : 1;
     }
 
     /* the page, when there is more than one */
     if (numRows > MM_ROWS)
-        snprintf(s_mm2Page, sizeof s_mm2Page, "(%d OF %d)", (int)*page + 1, (int)mm2_pages(numRows, MM_ROWS));
+        snprintf(s_mm2Page, sizeof s_mm2Page, "(%d / %d)", (int)*page + 1, (int)mm2_pages(numRows, MM_ROWS));
     else
         s_mm2Page[0] = 0;
     set_text(MatchMakingMenu_page, s_mm2Page);
+    if (numUsers > MM_USERS)            /* (the players', under their list) */
+        snprintf(s_mm2Page2, sizeof s_mm2Page2, "(%d / %d)", (int)s_usersPage + 1, (int)mm2_pages(numUsers, MM_USERS));
+    else
+        s_mm2Page2[0] = 0;
+    set_text(MatchMakingMenu_page2, s_mm2Page2);
 
     entry_at(MatchMakingMenu_scrollUp)->afterDrawCb = entry_at(MatchMakingMenu_scrollDown)->afterDrawCb =
         entry_at(MatchMakingMenu_scrollUp2)->afterDrawCb = entry_at(MatchMakingMenu_scrollDown2)->afterDrawCb =
             mm2_arrow_AfterDraw;
     if (mode == MMM_2_REQUESTED && gi)
         snprintf(s_mm2AskedOwner, sizeof s_mm2AskedOwner, "%s", gi->owner);
-    mm2_links();
+    mm2_arrows(MatchMakingMenu_scrollUp2, MatchMakingMenu_scrollDown2, mm2_pages(numUsers, MM_USERS));
+    mm2_links(mm2_arrows(MatchMakingMenu_scrollUp, MatchMakingMenu_scrollDown, mm2_pages(numRows, MM_ROWS)));
     mm2_buttons(mode == MMM_3_ACCEPT && !accept ? MMM_1_WAIT : mode);
+    mm2_leave_blank();
 }
 
 /* ACTION: JOIN a game, or (a host with players asking) ACCEPT one of them. */
@@ -508,6 +642,8 @@ static void matchMaking_action_onSelect(void)
                 fprintf(stderr, "[mm] not joining %s's game: a league or cup match for %s\n", games[idx].owner, allowed);
                 return;
             }
+            if (mm2_barred(&games[idx]))        /* (known since the menu was drawn) */
+                return;
             snprintf(s_mm2AskedOwner, sizeof s_mm2AskedOwner, "%s", games[idx].owner);
             MmClient_JoinGame(games[idx].owner);
         }
@@ -559,6 +695,54 @@ static void matchMaking_scrollDown2_onSelect(void)
     MmClient_Users(&n);
     mm2_turn(&s_usersPage, n, MM_USERS, +1);
 }
+
+/* Up or down (a stick, the cursor keys, the wheel) at the edge of the games, the joiners or the
+ * players: the next page, the cursor on its first row, or the page before, on its last. A LOCKED
+ * game is no stop, so the edge is the last row that is one. No further than the list goes: there
+ * the cursor moves on as ever (the arrows go round). 1 when a page was turned
+ * (MenuSystem_ScrollAtEdge). */
+int32_t OnlineMenus_LobbyScroll(int32_t down)
+{
+    extern uint8_t _currentMenu[];
+    extern void SetCurrentEntry(uint16_t ordinal);
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MmMenuMode mode = mm2_mode();
+    int32_t allowed[MM_MAX_IN_GAME], n = 0, row, r;
+    if (menu->onDraw != (MenuVoidFn)matchMakingMenu_OnDraw || mode == MMM_X)
+        return 0;
+    for (int32_t list = 0; list < 2; list++) {
+        const int32_t first = list ? MatchMakingMenu_users_00 : MatchMakingMenu_action_00 + 1;
+        const int32_t rows = list ? MM_USERS : MM_ROWS, step = down ? 1 : -1;
+        int32_t *page = list ? &s_usersPage : &s_gamesPage;
+        for (row = 0; row < rows && menu->selectedEntry != entry_at(first + row); row++)
+            ;
+        if (row == rows)
+            continue;
+        for (r = row + step; r >= 0 && r < rows; r += step)
+            if (!entry_at(first + r)->isDisabled)
+                return 0;                       /* (a row to go to on this page) */
+        if (list)
+            MmClient_Users(&n);
+        else if (mode == MMM_3_ACCEPT && (n = mm2_allowed(MmClient_GameInfo(), allowed)) > 0)
+            page = &s_joinersPage;
+        else
+            MmClient_OpenGames(&n);
+        if (down ? *page + 1 >= mm2_pages(n, rows) : *page <= 0)
+            return 0;
+        *page += step;
+        mm2_draw();                             /* (which of its rows are stops) */
+        for (r = down ? 0 : rows - 1; r >= 0 && r < rows && entry_at(first + r)->isDisabled; r += step)
+            ;
+        if (r >= 0 && r < rows)
+            SetCurrentEntry((uint16_t)(first + r));
+        else                                    /* (all LOCKED: the arrow, for the page after it) */
+            SetCurrentEntry(down ? MatchMakingMenu_scrollDown : MatchMakingMenu_scrollUp);
+        return 1;
+    }
+    return 0;
+}
+#else
+int32_t OnlineMenus_LobbyScroll(int32_t down) { (void)down; return 0; }
 #endif /* PROJECT_SWOS2020_MATCHMAKING */
 
 #if PROJECT_SWOS2020_MATCHMAKING
@@ -960,13 +1144,24 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
     /* the name from the left, shortened with a dot clear of the stars (SWOS 2020's shortenName) */
     /* (no space before it: left-aligned text is 2 pixels in from the frame already) */
     snprintf(s_rowName2[row], sizeof s_rowName2[row], gone ? "-" : "%s", known ? p->name : "WAITING...");
-    for (i = 0; s_rowName2[row][i]; i++) {
-        uint8_t one[2] = { (uint8_t)s_rowName2[row][i], 0 };
-        w += GetTextWidth(one, _smallCharsTable) - ((CharsTableHeader *)_smallCharsTable)->charSpacing;
-        if (s_stars[row] >= 0 && w > (int32_t)pe->dwWidth - 2 - 34 - 8) {
+    /* Only when the whole name does not fit: it may end 3 pixels before the stars (drawn from
+     * 34 before the cell's right edge: player_AfterDraw), measured as drawn -- every glyph with
+     * the spacing between them, none after the last. Then as much of it as fits with the dot. */
+    if (s_stars[row] >= 0) {
+        const int32_t room = (int32_t)pe->dwWidth - 2 - 34 - 3;
+        const int32_t gap = ((CharsTableHeader *)_smallCharsTable)->charSpacing;
+        if (GetTextWidth((uint8_t *)s_rowName2[row], _smallCharsTable) - gap > room) {
+            uint8_t dot[2] = { '.', 0 };
+            const int32_t dotW = GetTextWidth(dot, _smallCharsTable);
+            for (i = 0; s_rowName2[row][i]; i++) {
+                uint8_t one[2] = { (uint8_t)s_rowName2[row][i], 0 };
+                const int32_t next = w + GetTextWidth(one, _smallCharsTable);
+                if (next + dotW - gap > room)
+                    break;
+                w = next;
+            }
             s_rowName2[row][i] = '.';
             s_rowName2[row][i + 1] = 0;
-            break;
         }
     }
     set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName2[row], known,
@@ -1010,6 +1205,15 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
         !known ? lobby_state_colour(MpGameSetupMenu_teams_01, "empty", kGray)
         : !mineRow ? lobby_state_colour(MpGameSetupMenu_teams_01, "other", kGray)
         : p->hasTeam ? s_lobbyCol.team[0] : lobby_state_colour(MpGameSetupMenu_teams_01, "noteam", s_lobbyCol.team[0]);
+    {
+        /* flat or a button by its state, the menu's "state_flat" (SELECT TEAM a button, a chosen
+         * team flat: Redhair's), else as the menu draws the first row's cell */
+        extern int32_t MenuExtras_StateFlat(int32_t ordinal, const char *state, int32_t fallback);
+        extern void    MenuExtras_SetFlat(int32_t ordinal, int32_t on);
+        const char *state = !known ? "empty" : !mineRow ? "other" : p->hasTeam ? "team" : "noteam";
+        MenuExtras_SetFlat(MpGameSetupMenu_teams_01 + row,
+                           MenuExtras_StateFlat(MpGameSetupMenu_teams_01, state, s_lobbyTeamFlat));
+    }
     text_flags(MpGameSetupMenu_teams_01 + row, kWhiteText2, gone ? 0 : kLeftAligned);
     entry_at(MpGameSetupMenu_tactics_01 + row)->bgColor =
         !known ? lobby_state_colour(MpGameSetupMenu_tactics_01, "empty", kGray)
@@ -1240,15 +1444,54 @@ static void fork_lobby_left(void)
 static void fork_live_start(void) { ticker_begin(); }
 static void fork_live_end(int32_t finished, const char *why) { LiveTicker_End(finished, why); }
 
+/* MULTIPLAYER SETTINGS' links (the owner, 2026-12-15). */
+static void mmsSelectJoinASL(void)
+{
+    Platform_OpenUrl("https://swos.swosunited.com/tournaments/association-series?id=1");
+}
+
+static void mmsSelectJoinDiscord(void)
+{
+    Platform_OpenUrl("https://discord.gg/jFsBSSw");
+}
+
 static void fork_settings_draw(void)
 {
+    /* MY CUSTOM TEAM and the two links: one block, the same width, in the middle between CHAT WINDOW
+     * SCALE and EXIT (the owner, 2026-12-15). No HELP DESK. */
+    static const struct { uint8_t entry, color; } rows[3] = {
+        { MmSettingsMenu_createOwnCustom, 11 },     /* dark blue */
+        { MmSettingsMenu_joinASL,         14 },     /* green */
+        { MmSettingsMenu_joinDiscord,     14 },     /* green */
+    };
+    enum { kPitch = 12 };                           /* (the screen's rows) */
+    const MenuEntry *label = entry_at(MmSettingsMenu_chatWindowScaleLabel);
+    const MenuEntry *value = entry_at(MmSettingsMenu_chatWindowScale);
+    const MenuEntry *custom = entry_at(MmSettingsMenu_createOwnCustom);
+    const int32_t width = custom->dwWidth;
+    const int32_t x = (label->x + value->x + value->dwWidth - width) / 2;
+    const int32_t top = value->y + value->dwHeight;
+    const int32_t y = (top + entry_at(MmSettingsMenu_exitButton)->y - (2 * kPitch + custom->dwHeight)) / 2;
+    int32_t i;
+
     set_text(MmSettingsMenu_acceptSound, accept_sound_on() ? "SOUND 1" : "OFF");   /* (SWOS 2020's words) */
+    set_visible(MmSettingsMenu_helpDesk, 0);
+    for (i = 0; i < 3; i++) {
+        MenuEntry *e = entry_at(rows[i].entry);
+        e->x = (uint16_t)x;
+        e->y = (uint16_t)(y + i * kPitch);
+        e->dwWidth = (uint16_t)width;
+        e->bgColor = rows[i].color;
+    }
+    entry_at(MmSettingsMenu_joinDiscord)->rightEntry = -1;
 }
 
 static void fork_init(void)
 {
     static const MenuSymbol handlers[] = {
         { "mmsAcceptSound", (void *)mmsAcceptSound, SYM_FUNC },
+        { "mmsSelectJoinASL", (void *)mmsSelectJoinASL, SYM_FUNC },
+        { "mmsSelectJoinDiscord", (void *)mmsSelectJoinDiscord, SYM_FUNC },
 #if PROJECT_SWOS2020_MATCHMAKING
         { "matchMaking_action_onSelect", (void *)matchMaking_action_onSelect, SYM_FUNC },
         { "matchMaking_scrollUp_onSelect", (void *)matchMaking_scrollUp_onSelect, SYM_FUNC },

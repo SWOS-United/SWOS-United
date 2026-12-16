@@ -75,6 +75,8 @@ enum { VIEW_STYLE_AUTO = 0, VIEW_STYLE_AMIGA = 1, VIEW_STYLE_DOS = 2 };
 
 #include "mods.h"   /* (MODS_LIST_MAX) */
 
+enum { LAST_TEAM_CUSTOM = 0x10000 };    /* [netplay] last_team: a custom team's slot */
+
 typedef struct {
     int                    win_scale;        /* 0 auto (the most whole times the monitor takes), 1..8 */
     PlatformFullscreenMode fullscreen;       /* none / desktop / exclusive */
@@ -146,6 +148,9 @@ typedef struct {
     int                    fire_hold_lockout;/* 1 = keep the ORIGINAL Amiga bug where an OPPONENT's tackle
                                               * kills your held fire button's shot charge for good. 0 (default)
                                               * = fixed. See _gOriginalFireHoldLockout in team_control.c */
+    int                    kickoff_any_way;  /* [gameplay] kickoff = any | forwards: 1 = a kick-off may go backwards
+                                              * (SWOS 2020's rule), offline; 0 (default) = the originals'. Online the
+                                              * lobby's KICK-OFF decides (ANY WAY unless the host or the competition says) */
     int                    replay_auto_save; /* 1 = keep a dated .SRP of every match, not only LATEST.SRP */
     int                    replay_frame_overlay; /* 1 = the viewer's frame box shows at first (I toggles it) */
     int                    vol_music, vol_chants, vol_commentary, vol_effects;  /* 0..100 ([audio] *_volume) */
@@ -153,6 +158,9 @@ typedef struct {
     int                    replay_box_x, replay_box_y; /* the viewer's frame box, moved with the mouse:
                                                         * its top left in picture pixels; -1 the
                                                         * bottom left (the default) */
+    int                    last_team;        /* [netplay] last_team: the team last chosen in the lobby, picked again as a
+                                              * lobby opens: country << 8 | ordinal (the database's), or
+                                              * LAST_TEAM_CUSTOM | slot (MY CUSTOM TEAM's file); -1 none */
     char                   matchmaker[80];   /* [netplay] matchmaker: the server MULTIPLAYER logs in to,
                                               * "host" or "host:port". Typed on the login menu and saved
                                               * there; empty = a server on this machine. */

@@ -129,6 +129,20 @@ void     SimState_Load(const uint8_t *src, uint32_t tiers);
  * loading another peer's state, the match is theirs and the HUD's placement ours. */
 void     SimState_RestoreLocal(const uint8_t *src, uint32_t tiers);
 
+/* ---- the state the game started with (an online match kicks off from it) ----
+ *
+ * The SIM tier as it was when the game had loaded its data and before the front end ran:
+ * the same on every machine that runs this build, whatever was played on it since. Both
+ * players of an online match load it before the match's setup and init (netplay_lobby.c
+ * NetplayLobby_ApplyMatch), so whatever an earlier match left behind -- or whatever a
+ * doctored game would like to bring in -- is gone (issue #28). Every SIM region is kept,
+ * active or not (a mod's words and the long bench come and go), and kept portable, its
+ * pointers by what they point at. KeepStartState once, at start-up; LoadStartState puts
+ * it back into the regions active now, LOCAL fields included (the caller restores them). */
+void     SimState_KeepStartState(void);
+int      SimState_HasStartState(void);
+int      SimState_LoadStartState(void);     /* 0 done, -1 none kept or it did not resolve */
+
 /* ---- the portable encoding: the same in every build ---- */
 
 uint32_t SimState_PortableSize(uint32_t tiers);

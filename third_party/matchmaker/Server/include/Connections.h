@@ -8,6 +8,7 @@
 class User;
 class Message;
 class Relay;
+class SeedDesk;
 
 class Connections : public IConnections
 {
@@ -24,6 +25,8 @@ public:
     // OpenSWOS: the relay, when the server runs one (Relay.h). StartGame makes a
     // session for an OpenSWOS pair and hands each player its token.
     void SetRelay(Relay* relay) { m_relay = relay; }
+    // OpenSWOS: the match's random numbers (SeedDesk.h): StartGame gives each player his key.
+    void SetSeeds(SeedDesk* seeds) { m_seeds = seeds; }
     void BroadcastMessage(const class Message& m) const override;
     void BroadcastActiveUsers() const override;
     void BroadcastOpenGames() const override;
@@ -41,5 +44,6 @@ private:
     ENetHostPtr m_host;
     UserMap m_users;
     Relay* m_relay = nullptr;
+    SeedDesk* m_seeds = nullptr;
 
 };

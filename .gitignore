@@ -225,7 +225,6 @@ data/SWOS2.REL
 
 # sensiblesoccer.de test accounts for the online tests (user:password a line): never in git
 .test-accounts
-include/united_secrets.h
 
 # (bin/mods/menus2020/grafs_2020/ and pixmaps.txt -- SWOS 2020's menu icons and COMPETITIONS'
 #  arrows, scripts/make_menus2020_icons.py -- ARE committed since 2026-11-14: SWOS United ships them

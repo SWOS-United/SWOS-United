@@ -847,7 +847,7 @@ the host and the top team.
 | CUP | host | how a draw is settled, SWOS 2020's row: **OFF** (a friendly: a draw stands), **1 LEG** or **2 LEGS**, then **ET + PEN** or **PEN ONLY**. Details below |
 | GAME LENGTH, PITCH TYPE, SUBSTITUTES | host | the friendly menu's own cycles; the joiner sees them change |
 | START | host | lit when both are ready on the current rules |
-| FRAME DELAY | each player | **never below AUTO** -- the delay the link agreed from the ping (Playa's table, `propose_delay`) -- but **-** and **+** add a player's own extra frames (up to 4), against a stutter. Both play the same delay: AUTO plus the larger of the two extras, put in the START by the host (`NetplayLobby_SetExtraDelay`). Shown `AUTO (n)`, or `n+x` with frames added; a change takes both GOs down |
+| FRAME DELAY | each player | **never below AUTO** -- the delay the link agreed from the ping (Playa's table, `propose_delay`) -- but **-** and **+** add a player's own extra frames (up to 4), against a stutter. Each plays AUTO plus their **own** extra only: the other player's is not forced on them (GGPO delays only the local player's input, so the two may differ). The host's START still carries AUTO plus the larger extra, as builds before 2026-12-16 play it for both; a build since takes that off and adds its own (`own_delay`, `NetplayLobby_SetExtraDelay`), and takes the START's AUTO only up to the one it agreed itself (the larger of the two proposals, which both sides have): a host's game cannot put a higher delay on the other player than it plays itself (`SWOS_LOBBY_TEST_START_DELAY=<n>` makes a test host's START say n more). Shown `AUTO (n)`, or `n+x` with this player's frames added; a change takes both GOs down |
 | CHAT | everyone | the left half under the players: **the chat** (below). Its title runs across where SWOS 2020 has LIVE CAST URL |
 
 **The host's switches** (`NETPLAY_SW_*`, `include/netplay_match.h`). Report 0042 said online
@@ -857,13 +857,15 @@ the host's rules like the game length (a change takes the joiner's GO down), the
 them greyed, and at kick-off both machines put them in force (`NetplayLobby_ApplyMatch`) and
 take them back after (`NetplayLobby_RestoreTactics`). ON is how this build plays. Since
 2026-12-06 the lobby no longer shows them: the host always sends all of them ON, and only
-`SWOS_LOBBY_SWITCHES` (below) still sets others, for tests.
+`SWOS_LOBBY_SWITCHES` (below) still sets others, for tests -- except KICK-OFF BACK, a rule of
+the match rather than a netplay change, which is ON (ANY WAY) unless the host turns it off in its row.
 
 | Switch | Default | OFF means |
 |---|---|---|
 | SHORT PRESSES | ON (before 2026-12-06: the host's own `[input] latch_presses`) | a fire tap shorter than a frame is lost, as before 6976feaf (`input_sdl.c`, the press latch) |
 | KICK-OFF SYNC | ON | GGPO-X predicts the whole window from frame 0, as before 4e7553f3 (`ggpo_set_kickoff_prediction`) |
 | CARDS/INJURIES | ON | nobody booked or injured: the old tester builds' online game (`TestRules_Force`); the recording's rules say 0xD8 and `--srp-resim` replays it by that rule. Hidden in a `--release` build, which has the rule compiled out: as host it always plays with cards, and as joiner it will not ready up for a host with them off ("HOST PLAYS WITHOUT CARDS: NOT IN YOUR BUILD") |
+| KICK-OFF BACK | ON (since 2026-12-15, `NETPLAY_COMPAT` 30) | ON: a kick-off's first touch may go any way, backwards too, as SWOS 2020 since 3.0 (`_playerTurnFlags` 0xFF in `PrepareForInitialKick`); OFF is the originals' (forwards or sideways only). Unlike the others it has a lobby row, KICK-OFF: FORWARDS / ANY WAY, the host's to switch -- for a league or cup match whose tournament says (`api/tournament` details.kickoff_backwards) it follows that and is greyed -- and it travels in the match setup too (`netplay_setup.c` version 8), so `--srp-resim` replays it from the recording |
 
 CATCH UP (a stall's backlog played back to back, fd911618) and BALANCE (GGPO-X's prediction
 balance, docs/NETPLAY_BALANCE.md) were switches too until 2026-10-30, when they were removed:
@@ -875,6 +877,13 @@ that was nearly always 0, and 0 is what is sent now (`GGPO_SEND_FRAME_ADVANTAGE=
 `[lobby]` and `[netplay] the host's switches: ...` lines in both logs (so in the match report)
 say what a match was played by. `SWOS_LOBBY_SWITCHES=<hex>` sets them in the lobby and relay
 tests: `HOST_ENV=SWOS_LOBBY_SWITCHES=0 scripts/netplay_lobby_test.sh`.
+
+**The last team** (2026-12-16). A lobby opens with the team the player chose last
+(`[netplay] last_team` in `SWOS.ini`: `country:ordinal`, or `custom:<n>` for MY CUSTOM TEAM's slot
+n), as the database -- or the custom team's file -- has it now, with its own line-up and tactic;
+TEAMS changes it, and the new choice is kept. A team the other game would refuse
+(`CustomTeam_Allowed`), a slot emptied since, or a test lobby (`SWOS_LOBBY_TEAM`): SELECT TEAM,
+as before.
 
 **The chat** (SWOS 2020's lobby chat, 2026-10-31). Type on the bar under it (Enter says it);
 **+** and **-** scroll back and forward. Each line goes to the other player only, over the
@@ -978,17 +987,53 @@ TACTICS opens the team screen, whose EDIT TACTICS is the game's own editor.) Ran
 `mode` is always FRIENDLY; a fork with accounts asks at OPEN and follows the lobby through the
 hooks there. `SWOS_LOBBY_MODE=friendly|ranked|league` sets the host's for a test.
 
-**Both peers kick off from the host's state.** The init (`InitAndPlayGame`) does not write
+**Both peers kick off from the start-up state.** The init (`InitAndPlayGame`) does not write
 everything a match reads: the game state, the stoppage timers, where the ball and players
 stood, the bench and crowd are whatever the machine last had. After a normal match both
 machines had the same, so rematches agreed — but after one that ended out of step, or at
-different frames on the two machines, every rematch started out of step at frame 0. So
-START carries the host's SIM-tier state as it stood when it pressed START (a `state_wire`
-packet after the setup; `LOBBY_VERSION` 3; 4 added the CUP rules to STATE), and at kick-off BOTH peers — the host too —
-load it, then apply the setup, then run the init (`NetplayLobby_ApplyMatch`). Each keeps
-its own LOCAL fields (`SimState_RestoreLocal`): the HUD is placed for its own display.
-Checked with `SWOS_LIVE_DESYNC_FRAME=150` on the joiner for three matches in a row: every
-one now agrees up to 151; before, matches 2 and 3 parted at frame 0.
+different frames on the two machines, every rematch started out of step at frame 0. From
+`LOBBY_VERSION` 3 to 10 START carried the host's SIM-tier state and both peers loaded it; that
+made the two agree, but on whatever the HOST had -- a doctored game could bring in a ball, a
+timer or a player's state of its choosing (issue #28). Since `LOBBY_VERSION` 11 (NETPLAY_COMPAT
+29) every game keeps the SIM tier as it stood at start-up, its data loaded and nothing played
+(`SimState_KeepStartState`, `SWOS.c`; portable, every region, active or not), and at kick-off
+BOTH peers load that, then apply the setup, then run the init (`NetplayLobby_ApplyMatch`) --
+the same state on every machine running the build, whatever either played before. Each keeps
+its own LOCAL fields (`SimState_RestoreLocal`): the HUD is placed for its own display. A
+gameplay mod's words (the host's rules for a friendly) are the one part of the state the host
+decides, so START carries those, and both put them in after the load. The load writes every SIM
+region but the LOCAL fields, so nothing played before survives it; checked by changing regions on
+one side only before the load (a match that agrees) and after it (one that parts, so the check
+can see it).
+
+**The joiner checks the host's setup** (issue #28). The setup is built from the lobby both
+players see -- the two sides, the rules, CALL BENCH, the kit rule -- so the joiner builds it too,
+as the host does (`verify_setup`), and compares (`NetplaySetup_Compare`): the scalars that make
+the match, the tie rules, both teams, and the USER tactic a team plays. Not compared: the seeds
+(below), each player's replays, the control words the init sets alike on both, the crowd, the
+season and the OPTIONS pitch (neither is played: RANDOM's odds are fixed), slots no team plays,
+and player 2's number when both picked one team (each machine renumbers the copy around its own
+edit and career teams). A difference is refused: THE HOST'S MATCH SETUP DOES NOT MATCH THE LOBBY,
+with the field in the log. ALL TEAMS EQUAL is never online -- the player's option, not the
+lobby's: the host's setup says 0 and the init ignores it in a live match (`game_init.c`).
+
+**The match's random numbers come from the server** (issue #28, `include/seed_proto.h`). The
+setup carried the host's generator seeds, so a doctored host could choose a seed whose match it
+had already seen. When the matchmaker starts a pairing of two OpenSWOS games it gives each a key
+of its own (`MATCH:`, before START; a SWOS 2020 client never gets it). Every START is a match with
+a number, one past the last; the host asks the server (`SWSD` on the matchmaker's UDP port, as the
+team check does) on sending it, the joiner once it has checked the setup, and the server answers
+WAIT until both have asked for that number, then gives both the same 64-bit value -- drawn once,
+kept, given again to a repeated question. Nobody has it before the setup is fixed: the matchmaker
+could not send it at START, since the lobby, the teams and the rules come after. Both put it into
+the setup (`NetplaySetup_PutSeed`), so the match and its recording play it. The joiner takes no
+number it has taken before; with the numbers in hand it says yes, and the host kicks off with the
+yes and its own numbers -- the joiner when the host hangs up. No answer within a few seconds
+(SEED_JOINER_MS 5 s, SEED_HOST_MS 7 s) and the start is called off: NO ANSWER FROM THE SERVER;
+never a fall-back to the host's own seeds. A player who breaks matches off after the kick-off to
+draw again leaves a trail: the server logs each draw with the pairing's count, and writes it to
+the ledger. Without a key -- the direct-IP menu, a server from before -- the host's seeds, as
+always. The answer also has the server's month (UTC), for a SEASONAL pitch rule later.
 
 **The crowd** is match state, and it comes from each player's own pitch artwork. The crowd
 animation (`animated_patterns.c`) flips cells of the two fan rows between a still and a waving
@@ -1047,6 +1092,15 @@ out of it when the site has answered. The lobby sends it as before; what it coul
 from any menu once the player is logged in, in the next run too, for 14 days. The file holds no
 password and no key. `SWOS_UNITED_DRY_RUN` sends nothing here either; `SWOS_UNITED_DRY_OUTBOX=<json>`
 is then the site's reply (empty: none).
+
+**A ranked match's SRN rule** (`src/united_srn.c`): the two may be 750 apart, or both have 1200 or more
+(the site's `login_check.php` gives both numbers); in the Amiga ranking, with one at 2100 or more the
+other needs 1500; a player without an SRN counts as 1000. MATCH MAKING shows SRN instead of JOIN at a
+ranked game whose host is too far away, and a ranked game's host refuses such a player by itself, an
+older build's too. The rankings come from the site in the background, only for the styles a ranked
+game is listed or hosted in, and are kept for 5 minutes. Without them JOIN stays, and the lobby's own
+check makes the match a friendly as before. A player banned from ranked matches or friendlies sees
+LOCKED there.
 
 **MATCH MAKING's players in yellow** (`src/united_opponents.c`, as in SWOS 2020): a league or cup match
 against them is still to be played. The site's `api/open-matches` is asked in the background when the
@@ -1602,9 +1656,9 @@ That makes the recorder's copy the one to trust for a result — a league table,
 tournament. Neither player wrote it, both players' hash streams agreed on every frame of
 it, and anyone can check that its inputs produce its states. A player's own file proves
 only that it is self-consistent: a build that plays the same rules can make up one that
-is. One thing the recorder cannot see is a doctored kick-off, because both players load
-the HOST's kick-off state (the lobby, above) and so agree on it; checking that state
-against what the setup alone produces is the next step there.
+is. A doctored kick-off is no longer the host's to make: both players kick off from the
+build's start-up state, the joiner checks the setup against the lobby, and the random
+numbers are the server's (the lobby, above).
 
 ```bash
 RECORD=1 scripts/relay_test.sh                       # relayed and recorded, .SRP checked

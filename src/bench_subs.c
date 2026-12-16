@@ -2599,6 +2599,20 @@ skip_formation_entry:
     }
 }
 
+/* How much further on than in the game the names of a team's lists begin. The number is centred where
+ * one digit was: 1..19 fit before the name, as in the game (which has 1..16), but a 23 ran into it.
+ * The same for all the team's names, so that they stand in one column. */
+static uint16_t bench_name_gap(TeamGame *tg)
+{
+    uint16_t i;
+    for (i = 0; i < LongBench_Places(); i++) {
+        const uint8_t n = (uint8_t)LongBench_Player(tg, i)->shirtNumber;
+        if (n >= 20 && n < 100)
+            return 4;
+    }
+    return 0;
+}
+
 /* ================================================================
  * drawSubstitutesMenuEntry (SWOS2.s line 13566)
  *
@@ -2726,10 +2740,7 @@ draw_name:
         uint16_t nameX = _subsMenuX - Render_CameraX() + 9;
         if (_useIndividualPlayerSkinColor != 0)
             nameX += 9;
-        /* a two-digit shirt number (centred where one digit was) ran into the name: "23S. BOEY"
-         * (Playa, 2026-11-14) -- the name a gap further on */
-        if ((uint8_t)pi->shirtNumber >= 10 && (uint8_t)pi->shirtNumber < 100)
-            nameX += 4;
+        nameX += bench_name_gap(teamGame);
         DrawMenuText(nameX, y, 2, (uint8_t *)pi->shortName, charsTable);
     }
 
@@ -3076,7 +3087,7 @@ static void drawOpponentList(void)
             num[k++] = (uint8_t)('0' + n % 10);
             num[k] = 0;
             DrawMenuTextCentered((uint16_t)(x0 + 4), (uint16_t)(y + 1), 2, num, chars);
-            DrawMenuText((uint16_t)(x0 + (n >= 10 ? 13 : 9)), (uint16_t)(y + 1), 2, (uint8_t *)pi->shortName, chars);
+            DrawMenuText((uint16_t)(x0 + 9 + bench_name_gap(tg)), (uint16_t)(y + 1), 2, (uint8_t *)pi->shortName, chars);
             DrawMenuTextCentered((uint16_t)(x0 + 116), (uint16_t)(y + 1), 2,
                                  (uint8_t *)_playerPositionsStringTable[(uint16_t)(int16_t)(int8_t)pi->position], chars);
             y += 10;

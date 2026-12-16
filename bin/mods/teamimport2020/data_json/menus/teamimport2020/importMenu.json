@@ -1,0 +1,176 @@
+{
+ "name": "importMenu",
+ "menu_flags": {
+  "dos_redraw": true
+ },
+ "onInit": "teamimport2020.menuInit",
+ "onReturn": null,
+ "onDraw": "teamimport2020.menuDraw",
+ "defaultEntry": 5,
+ "exports": {},
+ "items": [
+  {
+   "kind": "entry",
+   "name": "header",
+   "coords": {
+    "x": 62,
+    "y": 0,
+    "w": 185,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "IMPORT FROM SWOS 2020"
+    },
+    {
+     "op": "colors",
+     "frame_color": 1,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "line1",
+   "coords": {
+    "x": 2,
+    "y": 80,
+    "w": 305,
+    "h": 8
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 0
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "line2",
+   "coords": {
+    "x": 2,
+    "y": 90,
+    "w": 305,
+    "h": 8
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 0
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "yes",
+   "coords": {
+    "x": 62,
+    "y": 120,
+    "w": 90,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "YES"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": 4,
+     "up": -1,
+     "down": 5
+    },
+    {
+     "op": "onselect_fire",
+     "func": "teamimport2020.yes"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "no",
+   "coords": {
+    "x": 157,
+    "y": 120,
+    "w": 90,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "NO"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 10
+    },
+    {
+     "op": "nav",
+     "left": 3,
+     "right": -1,
+     "up": -1,
+     "down": 5
+    },
+    {
+     "op": "onselect_fire",
+     "func": "teamimport2020.no"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "exit",
+   "coords": {
+    "x": 92,
+    "y": 185,
+    "w": 125,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "str": "_aExit"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 12
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": 4,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "SetExitMenuFlag"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "items": [
+  {
+   "kind": "entry",
+   "name": "importTeams",
+   "coords": {
+    "x": 52,
+    "y": 141,
+    "w": 200,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "IMPORT TEAMS FROM SWOS 2020"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": 3,
+     "down": 4
+    },
+    {
+     "op": "before_draw",
+     "func": "teamimport2020.buttonBeforeDraw"
+    },
+    {
+     "op": "onselect_fire",
+     "func": "teamimport2020.open"
+    }
+   ]
+  }
+ ]
+}

@@ -20,11 +20,11 @@
 #define PROJECT_NAME_UPPER      "SWOS UNITED"         /* (the game's menus: capitals) */
 /* The version in numbers, MAJOR.MINOR.PATCH -- what the tools, the update lists and a comparison
  * work with. The player reads the third part as a letter, a release that only fixes: 0.9.0 is
- * "0.9", 0.9.1 "0.9B", 0.9.2 "0.9C" (src/build_info.c Build_ShownVersion, the one place that
- * turns it) -- under the main menu's logo, in the window title, SWOS.log and --version. The
+ * "0.9", 0.9.1 "0.9B", 0.9.2 "0.9C", 0.9.3 "0.9D" (src/build_info.c Build_ShownVersion, the one
+ * place that turns it) -- under the main menu's logo, in the window title, SWOS.log and --version. The
  * first is 0.9 -- a nod to the game's own numbering, and honest about what is not ripe yet.
  * Not the online tag: who can play whom is include/netplay_compat.h's alone. */
-#define PROJECT_VERSION         "0.9.2"
+#define PROJECT_VERSION         "0.9.3"
 /* What a build that is not a release says after it in the window title, SWOS.log and --version
  * ("" for a release); the menu shows the number alone. */
 #define PROJECT_VERSION_STAGE   ""
@@ -62,7 +62,7 @@
  * save mount keeps it (its saves are tied to it). A fork without one leaves it undefined. */
 #define PROJECT_USER_DIR_OLD    "SWOSUnited"
 
-/* Accounts (include/online_account.h): a SWOS United player logs in to sensiblesoccer.de --
+/* Accounts (include/online_account.h): a SWOS United player logs in to swos.swosunited.com --
  * src/online_account_united.c; OpenSWOS's src/online_account.c compiles to nothing. */
 #define PROJECT_ACCOUNTS        1
 
@@ -82,15 +82,9 @@
  * the app; on Android it opens the app directly (an App Link: <site>/.well-known/assetlinks.json). */
 #define PROJECT_SITE            "openswos.net"
 
-/* SWOS United's own site, taking over from sensiblesoccer.de: its JSON API (the SWOS-API repo's
- * issues 1-3). [mod.menus2020] account_site = swosunited (or SWOS_UNITED_SITE=swosunited), the default
- * since 2026-12-02, uses it for the log-in, the rankings and the leagues; sensiblesoccer keeps the
- * old site.
- * Ranked and league results still go to sensiblesoccer.de (the account ids are the same). */
+/* SWOS United's site: its JSON API (the SWOS-API repo's issues 1-5) -- the log-in, the rankings,
+ * the leagues and the ranked and league results. */
 #define PROJECT_ACCOUNT_API     "https://swos.swosunited.com/api/"
-/* The account site a log-in uses when SWOS.ini names none ([mod.menus2020] account_site):
- * "swosunited" (PROJECT_ACCOUNT_API) or "sensiblesoccer" (the old site). */
-#define PROJECT_ACCOUNT_SITE    "swosunited"
 
 /* SWOS 2020's live matches (src/live_cast_fork.inc, LIVE CAST): its livestream server on swos.eu --
  * the list of the matches live now over HTTPS, and a match's stream (/watch/<id>, a WebSocket) on
@@ -103,37 +97,56 @@
 /* The challenges' and speedruns' records online (src/mod_online_records.c): where SWOS 2020's
  * galoreapi_v15.php and swosapi_v3.php are -- SWOS-API (third_party/swos-api) once it is
  * deployed; today SWOS 2020's own folder on sensiblesoccer.de. No trailing slash. */
-#define PROJECT_RECORDS_API     "https://sensiblesoccer.de/swos2020"
+#define PROJECT_RECORDS_API     "https://swos.swosunited.com/swos2020"
 
 /* The Discord posts (src/live_ticker.c): SWOS 2020's relay on sensiblesoccer.de, which keeps the
  * webhooks and posts to its server's LIVE TICKERS and LIVE SCORE BOARDS channels; the game sends a
  * channel name ("live_ticker_friendly", ...) and the text, never a webhook. "" posts nothing. */
-#define PROJECT_DISCORD_PROXY   "https://sensiblesoccer.de/swos2020/discord_proxy.php"
+#define PROJECT_DISCORD_PROXY   "https://swos.swosunited.com/swos2020/discord_proxy.php"
 
 /* Where SWOS 2020 keeps its players' custom teams: <USER>.TEAM, <USER>_2.TEAM, <USER>_3.TEAM
  * (MY CUSTOM TEAMS' IMPORT FROM SWOS 2020, src/united_teamimport.c). */
-#define PROJECT_SWOS2020_TEAMS  "https://sensiblesoccer.de/swos2020/mp/db/teams/"
+#define PROJECT_SWOS2020_TEAMS  "https://swos.swosunited.com/swos2020/mp/db/teams/"
+/* ...and their tactics: a folder each, named as the player (in any case, sometimes more than one),
+ * of .TAC files; "?do=list&file=<folder>" lists one ("" the folders), "?do=download&file=<path>"
+ * gives a file (IMPORT TACTICS' IMPORT FROM SWOS 2020, src/united_tacticimport.c). */
+#define PROJECT_SWOS2020_TACTICS "https://swos.swosunited.com/swos2020/tactics/"
 
 /* SWOS 2020's FUN CUP teams (src/united_onlineteams.c): a 7z of customs-<NAME>.edt team databases,
  * each with its description beside it, customs-<NAME>.txt. And its ONLINE CUSTOM TEAMS: the team
  * database of the players' own teams. */
-#define PROJECT_FUNCUP_ARCHIVE  "https://sensiblesoccer.de/swos2020/mp/db/customs-X.7z"
-#define PROJECT_ONLINE_CUSTOMS  "https://sensiblesoccer.de/swos2020/mp/db/CUSTOMS.EDT"
+#define PROJECT_FUNCUP_ARCHIVE  "https://swos.swosunited.com/swos2020/mp/db/customs-X.7z"
+#define PROJECT_ONLINE_CUSTOMS  "https://swos.swosunited.com/swos2020/mp/db/CUSTOMS.EDT"
 
 /* SWOS 2020's ban list, "NAME, MODE, *" a line (src/online_account_united.c): read at each log-in. */
-#define PROJECT_BAN_LIST        "https://sensiblesoccer.de/swos2020/ban-users.txt"
+#define PROJECT_BAN_LIST        "https://swos.swosunited.com/swos2020/ban-users.txt"
 
 /* Where the project hosts World 2026-27's package and its credits (scripts/make_world_package.sh
  * writes both; OpenSWOS Setup's World row downloads the zip and links the credits): OpenSWOS on its
  * own site since 2026-11-12 (scripts/upload_dlc.sh -> openswos.net/dlc/), a fork on its own DLC
  * host. "" for both hides the World row (a fork that does not offer it). SWOS United: its DLC host
  * (the DLC-Manager's dlc/swosutd/world/, 2026-11-12 and -14). */
-#define PROJECT_WORLD_PACKAGE_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-2627.zip"
-#define PROJECT_WORLD_CREDITS_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-2627.txt"
+#define PROJECT_WORLD_PACKAGE_URL "https://swos.swosunited.com/swos2020/dlc/swosutd/world/SWOSU-World-Data.zip"
+#define PROJECT_WORLD_CREDITS_URL "https://swos.swosunited.com/swos2020/dlc/swosutd/world/SWOSU-World-Data.txt"
+/* The package's name, without a season (Playa, 2026-12-14: "a generic name ... that holds the most
+ * recent data"): scripts/make_world_package.sh writes dist/<name>.zip, .txt and .json for the world
+ * PROJECT_WORLD_DATA_TAG (another world keeps OpenSWOS-World-<tag>). The .json beside the zip says
+ * which data it is -- its version, serial and structure -- and the game asks for it at each start,
+ * after its own update check (src/world_fetch.c, docs/UPDATES.md "World data"): newer data of the
+ * structure this build was made for is offered, UPDATE NOW or LATER. "" for the list: no check.
+ * (Builds before 0.9D download OpenSWOS-World-2627.zip: left on the server for them.) */
+#define PROJECT_WORLD_DATA_NAME     "SWOSU-World-Data"
+#define PROJECT_WORLD_DATA_TAG      "2627"
+#define PROJECT_WORLD_DATA_LIST_URL "https://swos.swosunited.com/swos2020/dlc/swosutd/world/SWOSU-World-Data.json"
 /* The same for Europe 1984-85 (DaniSwos's database: docs/WORLD_2026_27.md §6g). "" hides its link
  * (the Worlds row stays while either world has one). */
-#define PROJECT_WORLD8485_PACKAGE_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-8485.zip"
-#define PROJECT_WORLD8485_CREDITS_URL "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/world/OpenSWOS-World-8485.txt"
+#define PROJECT_WORLD8485_PACKAGE_URL "https://swos.swosunited.com/swos2020/dlc/swosutd/world/OpenSWOS-World-8485.zip"
+#define PROJECT_WORLD8485_CREDITS_URL "https://swos.swosunited.com/swos2020/dlc/swosutd/world/OpenSWOS-World-8485.txt"
+
+/* SWOS's own team databases as released, one package (scripts/make_originals_package.py): what the
+ * installer brings beside the game, offered as a download in OPTIONS -> WORLD where it is not there
+ * (src/world_fetch.c). "" offers none. */
+#define PROJECT_ORIGINALS_URL "https://swos.swosunited.com/swos2020/dlc/swosutd/vanilla/SWOS-United-Originals.zip"
 
 /* SWOS 2020's online-menu entries for features this project will not have -- the log-in's NEWS,
  * MULTIPLAYER SETTINGS' commentary and chat rows, JOIN AMIGA SUPER LEAGUE, JOIN DISCORD, HELP
@@ -212,7 +225,7 @@
 /* The game's own updates (src/united_update.c, docs/UPDATES.md): the folder on the project's
  * server with <platform>.json, the newest version's list of files, and files/, every file under
  * its SHA-256. Not defined: the game never asks. OpenSWOS: not defined. */
-#define PROJECT_UPDATE_URL      "https://www.sensiblesoccer.de/swos2020/dlc/swosutd/update/"
+#define PROJECT_UPDATE_URL      "https://swos.swosunited.com/swos2020/dlc/swosutd/update/"
 
 /* UNLISTED MODS: canonical mods that come with the game but are the game's own to turn on --
  * never on the MODS screen, and not turned on by SWOS.ini's [mods] enabled. Slugs. OpenSWOS: none. */

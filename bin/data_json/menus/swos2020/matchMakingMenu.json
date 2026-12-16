@@ -11,12 +11,12 @@
   "onInit": "matchMakingMenu_OnInit",
   "onReturn": null,
   "onDraw": "matchMakingMenu_OnDraw",
-  "defaultEntry": 57,
+  "defaultEntry": 58,
   "exports": {
     "kGS_ADJUSTY": -1,
     "kGS_ADJUSTX": -32,
     "kGS_MaxRows": 10,
-    "kGS_MaxRows2": 10,
+    "kGS_MaxRows2": 11,
     "kGS_ButtonY0": 29,
     "kGS_ButtonHeight": 12,
     "kGS_ButtonStep": 14,
@@ -82,7 +82,12 @@
           "op": "text_no_ptr",
           "flags": "0x8000"
         }
-      ]
+      ],
+      "state_colors": {
+        "connecting": 1,
+        "connected": 14,
+        "offline": 10
+      }
     },
     {
       "kind": "entry",
@@ -104,15 +109,20 @@
       "kind": "entry",
       "name": "userName",
       "coords": {
-        "x": 0,
-        "y": 17,
-        "w": 304,
+        "x": 36,
+        "y": 16,
+        "w": 232,
         "h": 10
       },
       "commands": [
         {
           "op": "text_no_ptr",
           "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
         }
       ]
     },
@@ -121,7 +131,7 @@
       "name": "host_00",
       "coords": {
         "x": 0,
-        "y": 30,
+        "y": 31,
         "w": 100,
         "h": 10
       },
@@ -147,7 +157,7 @@
       "name": "host_01",
       "coords": {
         "x": 0,
-        "y": 41,
+        "y": 42,
         "w": 100,
         "h": 10
       },
@@ -166,14 +176,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "host_02",
       "coords": {
         "x": 0,
-        "y": 52,
+        "y": 53,
         "w": 100,
         "h": 10
       },
@@ -192,14 +211,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "host_03",
       "coords": {
         "x": 0,
-        "y": 63,
+        "y": 64,
         "w": 100,
         "h": 10
       },
@@ -218,14 +246,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "host_04",
       "coords": {
         "x": 0,
-        "y": 74,
+        "y": 75,
         "w": 100,
         "h": 10
       },
@@ -244,14 +281,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "host_05",
       "coords": {
         "x": 0,
-        "y": 85,
+        "y": 86,
         "w": 100,
         "h": 10
       },
@@ -270,14 +316,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "host_06",
       "coords": {
         "x": 0,
-        "y": 96,
+        "y": 97,
         "w": 100,
         "h": 10
       },
@@ -296,14 +351,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "host_07",
       "coords": {
         "x": 0,
-        "y": 107,
+        "y": 108,
         "w": 100,
         "h": 10
       },
@@ -322,14 +386,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "host_08",
       "coords": {
         "x": 0,
-        "y": 118,
+        "y": 119,
         "w": 100,
         "h": 10
       },
@@ -348,14 +421,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "host_09",
       "coords": {
         "x": 0,
-        "y": 129,
+        "y": 130,
         "w": 100,
         "h": 10
       },
@@ -374,14 +456,23 @@
           "func": "matchMaking_host_onSelect"
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_00",
       "coords": {
         "x": 101,
-        "y": 30,
+        "y": 31,
         "w": 80,
         "h": 10
       },
@@ -404,7 +495,7 @@
       "name": "mode_01",
       "coords": {
         "x": 101,
-        "y": 41,
+        "y": 42,
         "w": 80,
         "h": 10
       },
@@ -420,14 +511,23 @@
           "background_color": 7
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_02",
       "coords": {
         "x": 101,
-        "y": 52,
+        "y": 53,
         "w": 80,
         "h": 10
       },
@@ -443,14 +543,23 @@
           "background_color": 7
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_03",
       "coords": {
         "x": 101,
-        "y": 63,
+        "y": 64,
         "w": 80,
         "h": 10
       },
@@ -466,14 +575,23 @@
           "background_color": 7
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_04",
       "coords": {
         "x": 101,
-        "y": 74,
+        "y": 75,
         "w": 80,
         "h": 10
       },
@@ -489,14 +607,23 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_05",
       "coords": {
         "x": 101,
-        "y": 85,
+        "y": 86,
         "w": 80,
         "h": 10
       },
@@ -512,14 +639,23 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_06",
       "coords": {
         "x": 101,
-        "y": 96,
+        "y": 97,
         "w": 80,
         "h": 10
       },
@@ -535,14 +671,23 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_07",
       "coords": {
         "x": 101,
-        "y": 107,
+        "y": 108,
         "w": 80,
         "h": 10
       },
@@ -558,14 +703,23 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_08",
       "coords": {
         "x": 101,
-        "y": 118,
+        "y": 119,
         "w": 80,
         "h": 10
       },
@@ -581,14 +735,23 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "mode_09",
       "coords": {
         "x": 101,
-        "y": 129,
+        "y": 130,
         "w": 80,
         "h": 10
       },
@@ -604,14 +767,23 @@
           "background_color": 9
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "empty": 0,
+        "own": 13,
+        "accept": 7,
+        "game": 9,
+        "locked": 9,
+        "join": 7,
+        "asked": 13
+      }
     },
     {
       "kind": "entry",
       "name": "action_00",
       "coords": {
         "x": 182,
-        "y": 30,
+        "y": 31,
         "w": 40,
         "h": 10
       },
@@ -637,7 +809,7 @@
       "name": "action_01",
       "coords": {
         "x": 182,
-        "y": 41,
+        "y": 42,
         "w": 40,
         "h": 10
       },
@@ -658,20 +830,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -679,7 +853,7 @@
       "name": "action_02",
       "coords": {
         "x": 182,
-        "y": 52,
+        "y": 53,
         "w": 40,
         "h": 10
       },
@@ -700,20 +874,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -721,7 +897,7 @@
       "name": "action_03",
       "coords": {
         "x": 182,
-        "y": 63,
+        "y": 64,
         "w": 40,
         "h": 10
       },
@@ -742,20 +918,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -763,7 +941,7 @@
       "name": "action_04",
       "coords": {
         "x": 182,
-        "y": 74,
+        "y": 75,
         "w": 40,
         "h": 10
       },
@@ -784,20 +962,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -805,7 +985,7 @@
       "name": "action_05",
       "coords": {
         "x": 182,
-        "y": 85,
+        "y": 86,
         "w": 40,
         "h": 10
       },
@@ -826,20 +1006,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -847,7 +1029,7 @@
       "name": "action_06",
       "coords": {
         "x": 182,
-        "y": 96,
+        "y": 97,
         "w": 40,
         "h": 10
       },
@@ -868,20 +1050,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -889,7 +1073,7 @@
       "name": "action_07",
       "coords": {
         "x": 182,
-        "y": 107,
+        "y": 108,
         "w": 40,
         "h": 10
       },
@@ -910,20 +1094,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -931,7 +1117,7 @@
       "name": "action_08",
       "coords": {
         "x": 182,
-        "y": 118,
+        "y": 119,
         "w": 40,
         "h": 10
       },
@@ -952,20 +1138,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -973,7 +1161,7 @@
       "name": "action_09",
       "coords": {
         "x": 182,
-        "y": 129,
+        "y": 130,
         "w": 40,
         "h": 10
       },
@@ -994,20 +1182,22 @@
       ],
       "flat": true,
       "state_colors": {
-        "empty": 13,
-        "game": 13,
-        "locked": 13,
+        "empty": 0,
+        "game": 9,
+        "locked": 9,
         "asked": 13,
         "join": 14,
-        "accept": 14
+        "accept": 14,
+        "own": 13
       },
       "state_flat": {
         "empty": true,
         "game": true,
         "locked": true,
         "asked": true,
-        "join": true,
-        "accept": true
+        "join": false,
+        "accept": false,
+        "own": true
       }
     },
     {
@@ -1015,7 +1205,7 @@
       "name": "users_00",
       "coords": {
         "x": 235,
-        "y": 30,
+        "y": 31,
         "w": 60,
         "h": 10
       },
@@ -1028,14 +1218,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_01",
       "coords": {
         "x": 235,
-        "y": 41,
+        "y": 42,
         "w": 60,
         "h": 10
       },
@@ -1048,14 +1244,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_02",
       "coords": {
         "x": 235,
-        "y": 52,
+        "y": 53,
         "w": 60,
         "h": 10
       },
@@ -1068,14 +1270,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_03",
       "coords": {
         "x": 235,
-        "y": 63,
+        "y": 64,
         "w": 60,
         "h": 10
       },
@@ -1088,14 +1296,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_04",
       "coords": {
         "x": 235,
-        "y": 74,
+        "y": 75,
         "w": 60,
         "h": 10
       },
@@ -1108,14 +1322,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_05",
       "coords": {
         "x": 235,
-        "y": 85,
+        "y": 86,
         "w": 60,
         "h": 10
       },
@@ -1128,14 +1348,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_06",
       "coords": {
         "x": 235,
-        "y": 96,
+        "y": 97,
         "w": 60,
         "h": 10
       },
@@ -1148,14 +1374,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_07",
       "coords": {
         "x": 235,
-        "y": 107,
+        "y": 108,
         "w": 60,
         "h": 10
       },
@@ -1168,14 +1400,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_08",
       "coords": {
         "x": 235,
-        "y": 118,
+        "y": 119,
         "w": 60,
         "h": 10
       },
@@ -1188,14 +1426,20 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "users_09",
       "coords": {
         "x": 235,
-        "y": 129,
+        "y": 130,
         "w": 60,
         "h": 10
       },
@@ -1208,14 +1452,46 @@
           "op": "onselect_fire",
           "func": "matchMaking_users_onSelect"
         }
-      ]
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "users_10",
+      "coords": {
+        "x": 235,
+        "y": 141,
+        "w": 60,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x8000"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchMaking_users_onSelect"
+        }
+      ],
+      "state_colors": {
+        "player": 2,
+        "opponent": 15,
+        "me": 13
+      },
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "scrollUp",
       "coords": {
         "x": 223,
-        "y": 41,
+        "y": 42,
         "w": 9,
         "h": 13
       },
@@ -1236,7 +1512,7 @@
       "name": "scrollDown",
       "coords": {
         "x": 223,
-        "y": 126,
+        "y": 127,
         "w": 9,
         "h": 13
       },
@@ -1257,7 +1533,7 @@
       "name": "scrollUp2",
       "coords": {
         "x": 295,
-        "y": 30,
+        "y": 31,
         "w": 9,
         "h": 13
       },
@@ -1278,7 +1554,7 @@
       "name": "scrollDown2",
       "coords": {
         "x": 295,
-        "y": 126,
+        "y": 138,
         "w": 9,
         "h": 13
       },
@@ -1299,8 +1575,8 @@
       "name": "page",
       "coords": {
         "x": 0,
-        "y": 17,
-        "w": 40,
+        "y": 16,
+        "w": 35,
         "h": 10
       },
       "commands": [
@@ -1316,8 +1592,8 @@
       "name": "desc",
       "coords": {
         "x": 0,
-        "y": 142,
-        "w": 224,
+        "y": 141,
+        "w": 222,
         "h": 10
       },
       "commands": [
@@ -1332,7 +1608,7 @@
       "name": "menuSettings",
       "coords": {
         "x": 0,
-        "y": 157,
+        "y": 162,
         "w": 100,
         "h": 12
       },
@@ -1345,14 +1621,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 8
         },
         {
           "op": "nav",
           "left": -1,
-          "right": 51,
+          "right": 52,
           "up": 31,
-          "down": 53
+          "down": 54
         },
         {
           "op": "onselect_fire",
@@ -1364,10 +1640,10 @@
       "kind": "entry",
       "name": "openGame",
       "coords": {
-        "x": 102,
-        "y": 157,
+        "x": 101,
+        "y": 156,
         "w": 100,
-        "h": 12
+        "h": 18
       },
       "commands": [
         {
@@ -1382,10 +1658,10 @@
         },
         {
           "op": "nav",
-          "left": 50,
-          "right": 52,
+          "left": 51,
+          "right": 53,
           "up": 31,
-          "down": 54
+          "down": 55
         },
         {
           "op": "onselect_fire",
@@ -1397,8 +1673,8 @@
       "kind": "entry",
       "name": "rankings",
       "coords": {
-        "x": 204,
-        "y": 157,
+        "x": 202,
+        "y": 162,
         "w": 100,
         "h": 12
       },
@@ -1411,14 +1687,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 4
         },
         {
           "op": "nav",
-          "left": 51,
+          "left": 52,
           "right": -1,
           "up": 31,
-          "down": 55
+          "down": 56
         },
         {
           "op": "onselect_fire",
@@ -1431,7 +1707,7 @@
       "name": "menuCustomTeam",
       "coords": {
         "x": 0,
-        "y": 171,
+        "y": 175,
         "w": 100,
         "h": 12
       },
@@ -1444,14 +1720,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 3
+          "background_color": 11
         },
         {
           "op": "nav",
           "left": -1,
-          "right": 54,
-          "up": 50,
-          "down": 57
+          "right": 55,
+          "up": 51,
+          "down": 58
         },
         {
           "op": "onselect_fire",
@@ -1463,8 +1739,8 @@
       "kind": "entry",
       "name": "cancelGame",
       "coords": {
-        "x": 102,
-        "y": 171,
+        "x": 101,
+        "y": 175,
         "w": 100,
         "h": 12
       },
@@ -1477,14 +1753,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 6
+          "background_color": 12
         },
         {
           "op": "nav",
-          "left": 53,
-          "right": 55,
-          "up": 51,
-          "down": 57
+          "left": 54,
+          "right": 56,
+          "up": 52,
+          "down": 58
         },
         {
           "op": "onselect_fire",
@@ -1496,8 +1772,8 @@
       "kind": "entry",
       "name": "leagues",
       "coords": {
-        "x": 204,
-        "y": 171,
+        "x": 202,
+        "y": 175,
         "w": 100,
         "h": 12
       },
@@ -1510,14 +1786,14 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 8
+          "background_color": 5
         },
         {
           "op": "nav",
-          "left": 54,
+          "left": 55,
           "right": -1,
-          "up": 52,
-          "down": 58
+          "up": 53,
+          "down": 59
         },
         {
           "op": "onselect_fire",
@@ -1530,7 +1806,7 @@
       "name": "connector",
       "coords": {
         "x": 0,
-        "y": 185,
+        "y": 188,
         "w": 100,
         "h": 12
       },
@@ -1546,8 +1822,8 @@
       "kind": "entry",
       "name": "menuExit",
       "coords": {
-        "x": 102,
-        "y": 185,
+        "x": 101,
+        "y": 188,
         "w": 100,
         "h": 12
       },
@@ -1565,8 +1841,8 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 58,
-          "up": 54,
+          "right": 59,
+          "up": 55,
           "down": -1
         },
         {
@@ -1579,8 +1855,8 @@
       "kind": "entry",
       "name": "matchLogs",
       "coords": {
-        "x": 204,
-        "y": 185,
+        "x": 202,
+        "y": 188,
         "w": 100,
         "h": 12
       },
@@ -1597,14 +1873,31 @@
         },
         {
           "op": "nav",
-          "left": 57,
+          "left": 58,
           "right": -1,
-          "up": 55,
+          "up": 56,
           "down": -1
         },
         {
           "op": "onselect_fire",
           "func": "matchMaking_matchLogs_onSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "page2",
+      "coords": {
+        "x": 269,
+        "y": 16,
+        "w": 35,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": ""
         }
       ]
     }

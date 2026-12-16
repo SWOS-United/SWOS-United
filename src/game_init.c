@@ -86,6 +86,17 @@ extern uint8_t _currentTeam[];
 
 /* Chunk 104 externs */
 extern uint16_t _allPlayerTeamsEqual;
+/* ALL TEAMS EQUAL, but never in a live online match (issue #28): an option of the player's
+ * own, not the lobby's, and the setup the host sends says 0 (netplay_lobby.c). */
+static int all_teams_equal(void)
+{
+#ifdef SWOS_SDL_BUILD
+    extern int32_t NetplayMatch_IsLive(void);
+    if (NetplayMatch_IsLive())
+        return 0;
+#endif
+    return _allPlayerTeamsEqual != 0;
+}
 extern uint16_t _avgSelectedTeamsPlayerPrice;
 extern uint16_t _gameType;
 extern uint16_t _team1SelectedPlayerIndex;
@@ -660,7 +671,7 @@ void InitInGameTeamStructure(TeamFileEx *teamFileBase, TeamGame *tg,
 
     /* Compute team price percentage for non-career, equal-teams mode */
     if (_gameType != 4 /* GAME_TYPE_CAREER */) {
-        if (_allPlayerTeamsEqual != 0 && tf->teamControls == 2 /* TEAM_PLAYER_COACH */) {
+        if (all_teams_equal() && tf->teamControls == 2 /* TEAM_PLAYER_COACH */) {
             uint16_t avgPrice = GetAveragePlayerPrice(teamFileBase);
             uint32_t pct = (uint32_t)_avgSelectedTeamsPlayerPrice * 100;
             pct = pct / avgPrice;
@@ -1047,7 +1058,7 @@ __attribute__((used, externally_visible))
 void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
     /* A gameplay mod's rules for a friendly (docs/MODS.md §36: the arcade mod's). Offline they
      * are decided here, from the player's settings; in an online match (and a recording played
-     * again) they came with the host's kick-off state and setup, so nothing is decided here.
+     * again) they came with the host's START (the words) and setup, so nothing is decided here.
      * What a mod asks of the setup -- the slow clock, the replays -- is the player's own again
      * after the match. */
     extern uint16_t _gameLength, _autoReplays;
@@ -1336,7 +1347,7 @@ void InitializeInGameTeamsAndStartGame(int16_t randomizePitch, int16_t minSubs,
 #endif
 
     /* If not career and all player teams are equal, compute average price */
-    if (_gameType != GAME_TYPE_CAREER && _allPlayerTeamsEqual != 0) {
+    if (_gameType != GAME_TYPE_CAREER && all_teams_equal()) {
         _avgSelectedTeamsPlayerPrice = GetAveragePlayerPriceInSelectedTeams();
     }
 

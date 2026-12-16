@@ -1893,6 +1893,15 @@ static void Rebuild_CompetitionSlotPointers(void)
     Ic2026_RestoreSlot();           /* the 2026 Intercontinental Cup's tie under way (ic2026.c) */
     NatQual_RestoreSlot();          /* the Euro qualifying play-off tie under way (nat_qual.c) */
     NatWcq_RestoreSlot();           /* the World Cup qualifying play-off's (nat_wcq.c) */
+    if (!_diyCompetitionPtr) {      /* (rows of a contest whose record the save lost: retired, not drawn
+                                       through an empty slot -- a crash at the load: Playa, 2026-12-14) */
+        const DIYCompetition *ctx = (const DIYCompetition *)_careerCompetitionSlotPtrTable[4];
+        char name[sizeof ctx->competitionName + 1];
+        memcpy(name, ctx->competitionName, sizeof ctx->competitionName);
+        name[sizeof ctx->competitionName] = 0;
+        if (Career_RetireOrphanSlot(4, name[0] ? name : "PLAY-OFFS"))
+            SWOS_DBG("[career] load: slot 4's rows without their contest (%s): retired\n", name);
+    }
 
     /* Slot 3 (quaternary, euro cups) — re-derive from the SAVED euro-cup
      * slot CONTEXT, not from quaternaryCompetitionPtr.

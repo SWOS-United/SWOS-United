@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "competition_data.h"
+#include "comp_identity.h"     /* comp_is_type0_cup */
 #include "career_params.h"
 #include "mods.h"
 #include "platform_sdl.h"
@@ -81,11 +82,13 @@ static void restore_all(void)
         memcpy(s_kept[i].p, s_kept[i].copy, s_kept[i].n);
 }
 
-/* A competition record's size by its type (0 league, 1 cup or play-offs, 2 tournament). */
+/* A competition record's size by its type (0 league, 1 cup or play-offs, 2 tournament). Some cups
+ * have type 0 (comp_is_type0_cup: Oceania's qualifiers, the friendlies): as a league 300 bytes of
+ * their neighbours were kept, and put back, with them. */
 static uint32_t record_size(const Competition *c)
 {
     switch (c->type) {
-    case 0: return (uint32_t)sizeof(CompetitionLeague);
+    case 0: return (uint32_t)(comp_is_type0_cup(c->compId) ? sizeof(CompetitionCup) : sizeof(CompetitionLeague));
     case 1: return (uint32_t)(c->isPlayoff ? sizeof(Playoffs) : sizeof(CompetitionCup));
     case 2: return (uint32_t)sizeof(CompetitionTournament);
     default: return 0;

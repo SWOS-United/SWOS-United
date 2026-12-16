@@ -57,9 +57,10 @@ enum {
     Wm_scrollUp,
     Wm_scrollDown,
 };
-enum { kHeading, kSeason, kWorld, kGroup, kNat };  /* an item: a group's name, a team database, a
+enum { kHeading, kSeason, kWorld, kGroup, kNat, kGet };  /* an item: a group's name, a team database, a
                                                     * world, a row opening a group's own list, a
-                                                    * nationality (index: its place in the career's) */
+                                                    * nationality (index: its place in the career's),
+                                                    * the originals' download */
 
 typedef struct {
     int32_t kind;
@@ -74,6 +75,7 @@ static int32_t s_seasonMode;            /* SEASON START's list (no worlds; the c
 static int32_t s_seasonPick;            /* SEASON START: what it showed, and what was chosen */
 static const uint8_t *s_nats;           /* NATIONALITY's list (NULL: not it), its length, the choice */
 static int32_t s_natCount, s_natPick;
+static const char *s_fake;              /* SWOS_WORLD_FAKE's scene, below (NULL: the real list) */
 static char    s_rows[kRows][52], s_header[32];
 
 static MenuEntry *entry_at(int32_t ordinal) { return CalcMenuEntryAddress((uint16_t)ordinal); }
@@ -179,9 +181,69 @@ static void build_nats(void)
             s_current = k;
 }
 
+/* SWOS_WORLD_FAKE=first|download|dlc|season|nations: the list made up as it looks there, for a
+ * picture of the menu (the menu editor's scenes) -- the same rows on every machine, whatever is
+ * installed. Nothing can be chosen in it. */
+static const char *fake_header(void)
+{
+    return !strcmp(s_fake, "dlc") ? kGroupNames[CAREER_SEASON_DLC] : !strcmp(s_fake, "season") ? "SEASON START" :
+           !strcmp(s_fake, "nations") ? "NATIONALITY" : "CHOOSE A UNIVERSE";
+}
+
+static void build_fake(void)
+{
+    static const char *const originals[] = { "SWOS V0.9", "SWOS V1.0", "SWOS V1.1", "SWOS 95/96", "SWOS 95/96 ECE",
+                                             "SWOS 96/97", "SWOS (XBLA)", "MOON SOCCER" };
+    static const char *const nations[] = { "ALB  ALBANIA", "ARG  ARGENTINA", "AUT  AUSTRIA", "BEL  BELGIUM",
+        "BIH  BOSNIA-HERZEGOVINA", "BOL  BOLIVIA", "BRA  BRAZIL", "BUL  BULGARIA", "CRO  CROATIA", "CYP  CYPRUS",
+        "CZE  CZECH REPUBLIC", "DEN  DENMARK", "ENG  ENGLAND", "EST  ESTONIA", "FIN  FINLAND", "FRA  FRANCE",
+        "GER  GERMANY", "OTHER" };
+    const int32_t first = !strcmp(s_fake, "first"), season = !strcmp(s_fake, "season");
+    char text[48];
+    s_n = 0;
+    s_current = -1;
+    if (!strcmp(s_fake, "nations")) {
+        for (int32_t i = 0; i < (int32_t)(sizeof nations / sizeof nations[0]); i++)
+            add(kNat, 0, nations[i]);
+        s_current = 12;
+        return;
+    }
+    if (!strcmp(s_fake, "dlc")) {       /* (longer than a page: the arrows) */
+        for (int32_t y = 1990; y < 2026; y++) {
+            snprintf(text, sizeof text, "%d/%02d", (int)y, (int)((y + 1) % 100));
+            add(kNat, 0, text);
+        }
+        s_current = 3;
+        return;
+    }
+    add(kHeading, 0, kGroupNames[CAREER_SEASON_ORIGINAL]);
+    if (first || season) {
+        for (int32_t i = 0; i < (int32_t)(sizeof originals / sizeof originals[0]); i++)
+            add(kNat, 0, originals[i]);
+        s_current = 6;
+    } else {                            /* (download: the game without the others) */
+        add(kNat, 0, "SWOS 96/97");
+        add(kGet, 0, "DOWNLOAD THE OTHERS");
+        s_current = 1;
+    }
+    if (!season) {
+        add(kHeading, -1, "WORLD DATA");
+        add(kWorld, WORLD_8485, "");
+        add(kWorld, WORLD_2627, "");
+    }
+    if (first || season) {
+        add(kHeading, -1, kGroupNames[CAREER_SEASON_SEASON]);
+        add(kGroup, CAREER_SEASON_SEASON, "36 TEAM DATABASES");
+    }
+}
+
 static void build(void)
 {
     int32_t order[160], n = 0;
+    if (s_fake) {
+        build_fake();
+        return;
+    }
     if (s_nats) {
         build_nats();
         return;
@@ -215,6 +277,13 @@ static void build(void)
                 s_current = s_n;
             add(kSeason, order[k], CareerSeasons_Label(order[k]));
         }
+    if (g0 == CAREER_SEASON_ORIGINAL && WorldFetch_CanOriginals()) {
+        int32_t there = 0;              /* (96/97's own is always there, the others came with the game or not) */
+        for (int32_t k = 0; k < n; k++)
+            there += list_of(CareerSeasons_Group(order[k])) == CAREER_SEASON_ORIGINAL;
+        if (there <= 1)
+            add(kGet, 0, "DOWNLOAD THE OTHERS");
+    }
     if (s_group >= 0)
         return;
     if (!s_seasonMode) {
@@ -273,6 +342,13 @@ static int32_t choosable(int32_t row)
     return row >= 0 && row < kRows && k < s_n && s_items[k].kind != kHeading;
 }
 
+/* The colour of a row that shows `state`: the JSON's, the first row's "state_colors", else `fallback`. */
+static uint16_t colour(const char *state, int32_t fallback)
+{
+    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+    return (uint16_t)MenuExtras_StateColor(Wm_row0, state, fallback);
+}
+
 /* The page's rows, their colours and the cursor's steps (over the groups' names). */
 static void layout(void)
 {
@@ -289,8 +365,10 @@ static void layout(void)
         snprintf(s_rows[r], sizeof s_rows[r], "%s", it->text);
         row->fg = (uintptr_t)s_rows[r];
         /* (frame 0; the groups' names grey, the one chosen red, the DLC's row -- its own list behind
-         * it -- 13, the rest dark: Redhair, 2026-12-10) */
-        row->bgColor = (uint16_t)(it->kind == kHeading ? 7 : k == s_current ? 10 : it->kind == kGroup ? 13 : 3);
+         * it -- 13, the rest dark: Redhair, 2026-12-10; the menu's JSON may say others, colour()) */
+        row->bgColor = it->kind == kHeading ? colour("heading", 7) : k == s_current ? colour("selected", 10) :
+                       it->kind == kGroup ? colour("group", 13) : it->kind == kGet ? colour("download", 3) :
+                       colour("normal", 3);
         /* (a group's name greyed out for real: the cursor and the mouse pass over it, it does not
          *  blink -- Redhair, 2026-12-11) */
         row->isDisabled = (uint16_t)(it->kind == kHeading);
@@ -329,7 +407,8 @@ static void layout(void)
 static void enter(int32_t cursor)
 {
     build();
-    snprintf(s_header, sizeof s_header, "%s", s_group >= 0 ? kGroupNames[s_group] :
+    snprintf(s_header, sizeof s_header, "%s", s_fake ? fake_header() :
+                                              s_group >= 0 ? kGroupNames[s_group] :
                                               s_nats ? "NATIONALITY" :
                                               s_seasonMode ? "SEASON START" : "CHOOSE A UNIVERSE");
     if (cursor < 0)
@@ -389,7 +468,7 @@ static void switch_now(const char *world, const char *season, const char *what)
 static void choose(int32_t r)
 {
     const int32_t k = s_top + r;
-    if (!choosable(r) || !g_arcadeOpts)
+    if (!choosable(r) || !g_arcadeOpts || s_fake)
         return;
     const Item *it = &s_items[k];
     if (it->kind == kGroup) {           /* (its own list) */
@@ -400,6 +479,17 @@ static void choose(int32_t r)
     if (s_nats) {                       /* (NATIONALITY: the career menu's) */
         s_natPick = it->index;
         SetExitMenuFlag();
+        return;
+    }
+    if (it->kind == kGet) {
+        char slug[MODS_ID_MAX];         /* (the list is read again: SEASON START's choice by its name) */
+        snprintf(slug, sizeof slug, "%s", CareerSeasons_Slug(s_seasonPick));
+        if (WorldFetch_Originals()) {
+            CareerSeasons_Rescan();
+            s_seasonPick = CareerSeasons_IndexOf(slug);
+            enter(-1);
+        }
+        DrawMenu();
         return;
     }
     if (s_seasonMode) {                 /* (SEASON START: the career's, taken at CHOOSE TEAM) */
@@ -513,6 +603,14 @@ void WorldMenu_Show(void)
 {
     s_seasonMode = 0;
     show();
+}
+
+/* --menu=openswos/worldMenu: the list, or SWOS_WORLD_FAKE's (above). */
+void WorldMenu_ShowFor(const char *scene)
+{
+    s_fake = scene && scene[0] ? scene : NULL;
+    WorldMenu_Show();
+    s_fake = NULL;
 }
 
 /* SEASON START: the list of team databases, `pick` (an index of CareerSeasons_*) marked; the one
