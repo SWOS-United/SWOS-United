@@ -474,12 +474,9 @@ static void save_switch_to(const uint8_t *src, uint32_t size, int career)
     if (w == (int32_t)World_Current() && (!season || strcmp(season, CareerSeasons_RunningSlug()) == 0))
         return;
     if (season && season[0]) {          /* (its folder: else the season check below refuses it) */
-        char path[256];
-        snprintf(path, sizeof path, "seasons/%s/mod.json", season);
-        FILE *f = fopen(path, "rb");
-        if (!f)
+        extern int32_t CareerSeasons_IndexOf(const char *slug);     /* (SWOS's own and DLC too) */
+        if (CareerSeasons_IndexOf(season) == 0)
             return;
-        fclose(f);
     }
     if (w != (int32_t)WORLD_9697) {     /* (its package installed: data_json/worlds/<tag>/WORLD.ini) */
         char rel[64], path[1024];
@@ -3826,10 +3823,9 @@ int DataJson_LoadTeamArray(const char *json, int len, struct TeamFileEx *out, in
 #include "world_packs.h"    /* another world's country as a session pack */
 /* Read a whole file into a malloc'd NUL-terminated buffer (*out_len = byte len).
    Caller frees. Returns NULL on any error. */
-static char *dj_slurp(const char *path, int *out_len)
+static char *dj_slurp_file(const char *file, int *out_len)
 {
-    char found[1024];                   /* (the assets folder first: a world the data setup installed) */
-    FILE *f = fopen(swos_data_path(path, found, (uint32_t)sizeof found), "rb");
+    FILE *f = fopen(file, "rb");
     if (!f)
         return NULL;
     fseek(f, 0, SEEK_END);
@@ -3842,6 +3838,11 @@ static char *dj_slurp(const char *path, int *out_len)
     fclose(f);
     *out_len = (int)n;
     return buf;
+}
+static char *dj_slurp(const char *path, int *out_len)
+{
+    char found[1024];                   /* (the assets folder first: a world the data setup installed) */
+    return dj_slurp_file(swos_data_path(path, found, (uint32_t)sizeof found), out_len);
 }
 
 #include "career_params.h"
@@ -4375,6 +4376,57 @@ static char *dj_slurp_country_teams(int countryNum, char *team_file, int team_fi
             return w;
     }
     return dj_slurp(path, out_len);
+}
+
+/* A country's teams in the team database of folder `dir` (a season: include/career_seasons.h), ""
+ * the game's own 96/97 -- whatever world, season or mod is played: the season's JSON, else its
+ * binary TEAM.nnn, else 96/97's. The count, or -1. For an original career's season
+ * (src/car_rebuild.c). */
+int DataJson_LoadSeasonTeams(const char *dir, int countryNum, struct TeamFileEx *out, int maxTeams)
+{
+    int clen = 0, jlen = 0, n = -1;
+    char team_file[128] = "", path[1400], found[1024];
+    char *cj = dj_slurp("data_json/competitions/countries.json", &clen);
+    if (cj) {
+        const char *arr;
+        int arr_len, pos = 0, voff, vlen, vt;
+        if (mjson_find(cj, clen, "$.countries", &arr, &arr_len) == MJSON_TOK_ARRAY)
+            while ((pos = fast_array_next(arr, arr_len, pos, &voff, &vlen, &vt)) != 0) {
+                double num = -1;
+                if (vt == MJSON_TOK_OBJECT && mjson_get_number(arr + voff, vlen, "$.number", &num) &&
+                    (int)num == countryNum) {
+                    mjson_get_string(arr + voff, vlen, "$.team_file", team_file, (int)sizeof team_file);
+                    break;
+                }
+            }
+        free(cj);
+    }
+    char *b = NULL;
+    if (dir[0] && team_file[0]) {
+        snprintf(path, sizeof path, "%s/data_json/%s", dir, team_file);
+        b = dj_slurp_file(path, &jlen);
+    }
+    if (!b && dir[0]) {                 /* (a count, big-endian, and 684 bytes a team) */
+        snprintf(path, sizeof path, "%s/data/TEAM.%03d", dir, countryNum);
+        uint8_t *t = (uint8_t *)dj_slurp_file(path, &jlen);
+        if (t) {
+            n = jlen >= 2 ? BE_READ_U16(t) : 0;
+            if (n > maxTeams) n = maxTeams;
+            if (n > (jlen - 2) / 684) n = (jlen - 2) / 684;
+            if (n > 0) memcpy(out, t + 2, (size_t)n * 684u);
+            free(t);
+            return n;
+        }
+    }
+    if (!b && team_file[0]) {
+        snprintf(path, sizeof path, "data_json/%s", team_file);
+        b = dj_slurp_file(swos_data_path_base(path, found, (uint32_t)sizeof found), &jlen);
+    }
+    if (!b)
+        return -1;
+    n = DataJson_LoadTeamArray(b, jlen, out, maxTeams);
+    free(b);
+    return n;
 }
 
 /* A world's own team file by name (teams/<name> of the world: an off-file pool,

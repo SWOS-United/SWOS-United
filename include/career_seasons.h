@@ -19,6 +19,7 @@ const char *CareerSeasons_Title(int32_t i);      /* with its years: "1994/95 V0.
 const char *CareerSeasons_Slug(int32_t i);       /* its folder's name ("" for 96/97's own) */
 const char *CareerSeasons_Sort(int32_t i);
 int32_t     CareerSeasons_Group(int32_t i);
+const char *CareerSeasons_Dir(int32_t i);        /* its folder ("" for 96/97's own: the game's data) */
 int32_t     CareerSeasons_IndexOf(const char *slug);   /* 0 (96/97's own) when unknown */
 int32_t     CareerSeasons_Running(void);         /* the one played (0 in another world) */
 const char *CareerSeasons_RunningSlug(void);

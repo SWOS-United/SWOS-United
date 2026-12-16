@@ -510,6 +510,7 @@ const char *CareerSeasons_LongLabel(int32_t i) { scan(); return i >= 0 && i < s_
 const char *CareerSeasons_Slug(int32_t i)    { scan(); return i > 0 && i < s_count ? s_seasons[i].slug : ""; }
 const char *CareerSeasons_Sort(int32_t i)    { scan(); return i >= 0 && i < s_count ? s_seasons[i].sort : ""; }
 const char *CareerSeasons_Title(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].title : ""; }
+const char *CareerSeasons_Dir(int32_t i)     { scan(); return i > 0 && i < s_count ? s_seasons[i].dir : ""; }
 int32_t     CareerSeasons_Group(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].group : -1; }
 int32_t     CareerSeasons_IndexOf(const char *slug) { return slug && slug[0] ? index_of(slug) : 0; }
 int32_t     CareerSeasons_Running(void)      { return World_Current() == WORLD_9697 ? running() : 0; }

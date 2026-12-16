@@ -64,6 +64,18 @@ Two classes of save format, handled differently as we move to the structured
 (JSON) format (roadmap step 4). **This split is load-bearing — do not collapse
 it during the "retire legacy reads" cleanup.**
 
+**Original careers load again, CONVERTED (SDL, 2026-12-16).** LOAD OLD COMPETITION takes a
+`.CAR` of the Amiga's 96/97, the PC game's or SWOS 2020's: `LoadCareerFile` gives a non-JSON
+file to `CarRebuild_Load` (`src/car_rebuild.c`), which does not read the dump as a save. It
+finds the season whose clubs the file has (names and players, against every season of
+`include/career_seasons.h`; the file's `.DB` is not needed; a home-made database: the nearest
+year), switches to it, starts a career there at the saved season and year, and puts back the
+squad, money, record, history, tactics USER A-F and every club's division. The season in
+progress restarts; other clubs' squads and the market are new. The file is never written: SAVE
+offers `<NAME>-UNITED`. A season (`.SEA`, game type 3), preset or DIY dump is still refused.
+Test: `SWOS_TEST_SEASONS=1 SWOS.x86_64 --career-golden=rebuild:<file> --golden-out=<dir>
+--golden-seasons=<n>`.
+
 **JSON-migrated — legacy raw-dump READ retired.** `.CAR` / `.SEA` (career),
 `.PRE` (preset), `.DIY` — these were the big `careerFileBuffer` /
 `competitionFileBuffer` overlay dumps. The writer is JSON-only (`SaveJson_*`);

@@ -425,6 +425,14 @@ int16_t LoadCareerFile(uint8_t *filename)
 #else
     if (SaveJson_FileIsJson(filename) != 1 ||
         SaveJson_LoadCareer(filename, NULL, 0) != 0) {
+#ifdef SWOS_SDL_BUILD
+        /* An original career (the Amiga's, the PC's, SWOS 2020's): converted (car_rebuild.c) */
+        extern int32_t CarRebuild_Load(uint8_t *filename);
+        if (SaveJson_FileIsJson(filename) != 1 && CarRebuild_Load(filename) == 0) {
+            CycleMenuMusic();
+            return 0;
+        }
+#endif
 #endif
         ShowErrorMenu(_aFileSavedByDif);
         RestoreOptions();

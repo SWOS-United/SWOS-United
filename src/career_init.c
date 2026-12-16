@@ -727,10 +727,16 @@ extern uint32_t GetNationalityAndTeamFile(uint16_t teamNo);
  * init, calculates starting balance, copies competition data, sets
  * slot states, then calls InitializeNewSeason.
  * ================================================================ */
-/* Set by src/car_rebuild.c around its InitCareer: the season (0-based, > 0) and year
+/* Set by src/car_rebuild.c around its InitCareer: the season (0-based) and year
  * (0-99) the career starts in. -1: a new career, season 0 of the default year. */
 int32_t _careerStartSeason = -1;
 int32_t _careerStartYear = -1;
+/* Set with them: how many seasons the manager has been at the club (0: the first; the chairman
+ * then welcomes them and the club gets its trialists). */
+uint16_t _careerStartAtClub = 0;
+/* Set with them: the divisions the clubs have moved to in that career, as the league state
+ * table keeps them (2000: one signed byte a global team number). NULL: a new career's, none. */
+const uint8_t *_careerStartLeagues = 0;
 
 __attribute__((used, externally_visible))
 void InitCareer(uint16_t teamNo)
@@ -743,6 +749,9 @@ void InitCareer(uint16_t teamNo)
         volatile uint8_t *p = _diyLeagueSeasonStateTable;
         for (int16_t i = GLOBAL_TEAM_NUMBERS - 1; i >= 0; i--)
             *p++ = 0;
+        if (_careerStartLeagues)        /* (car_rebuild.c: GLOBAL_TEAM_NUMBERS of them) */
+            for (int16_t i = 0; i < GLOBAL_TEAM_NUMBERS; i++)
+                _diyLeagueSeasonStateTable[i] = _careerStartLeagues[i];
     }
     TeamPool_Reset();
     WorldCups_Reset();
@@ -853,12 +862,13 @@ void InitCareer(uint16_t teamNo)
     _euroCupsCompetitionContextBuf.tourn.header.slotStateA = 3;
     _euroCupsCompetitionContextBuf.tourn.header.slotStateB = 2;
     _euroCupsCompetitionContextBuf.tourn.header.slotStateC = 8;
-    if (_careerStartSeason > 0) {
+    if (_careerStartSeason >= 0) {
         /* A career rebuilt from an original save (src/car_rebuild.c): its season and its
          * year, so InitializeNewSeason sets up the competitions of THAT year (a Euro or a
          * World Cup year) and names that season's history row. */
         _currentSeasonShowing = (uint16_t)(_careerStartSeason - 1);
         _seasonPlaying = (uint8_t)((_careerStartYear + 99) % 100);
+        _stayingInOldClub = (uint16_t)(_careerStartAtClub - 1);     /* (InitializeNewSeason adds one) */
     } else {
         _currentSeasonShowing = 0xFFFF;
         _seasonPlaying--;
