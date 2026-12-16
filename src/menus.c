@@ -7104,6 +7104,10 @@ extern uint16_t _selectedTeamCountryNumber;
 extern TeamFileEx *_selectedTeamPtr;
 extern uint8_t  _aStatistics[];
 
+#ifdef SWOS_SDL_BUILD
+static int32_t s_teamListFake = -1;     /* (SWOS_TEAMLIST_FAKE: the kind CHOOSE TEAMS is answered with) */
+#endif
+
 static void choose_teams_dialog(uint8_t *menu, uint16_t showClub, uint16_t showNational,
                                 uint16_t showOrigCustom, uint8_t *title, void *onSelect)
 {
@@ -7123,6 +7127,15 @@ static void choose_teams_dialog(uint8_t *menu, uint16_t showClub, uint16_t showN
     _selectTeamsNoLimit = 1;
     _selectedTeamCountryNumber = 0xFFFF;
     _selectedTeamPtr = (TeamFileEx *)0;
+#ifdef SWOS_SDL_BUILD
+    if (s_teamListFake >= 0) {              /* (a test's answer: CHOOSE TEAMS not shown) */
+        const int32_t kind = s_teamListFake;
+        s_teamListFake = -1;
+        kind == CLUB_TEAMS ? ClubTeams() : kind == ORIGINAL_CUSTOM_TEAMS ? OriginalCustomTeams() :
+            kind == EDITED_CUSTOM_TEAMS ? EditedCustomTeams() : NationalTeams();
+        _exitMenu = 0;                      /* (theirs: CHOOSE TEAMS' leaving, not shown here) */
+    } else
+#endif
     ShowMenu(menu);
     if ((int16_t)_teamsType >= 0) {
         _loadTeam = 1;
@@ -7131,6 +7144,28 @@ static void choose_teams_dialog(uint8_t *menu, uint16_t showClub, uint16_t showN
         SelectTeamsFinalMenu(255);
     }
 }
+
+#ifdef SWOS_SDL_BUILD
+/* SWOS_TEAMLIST_FAKE=edited|original|national|clubs: the list of teams (selectTeamsMenu) as EDIT
+ * TEAMS shows it, CHOOSE TEAMS answered with that kind -- for the menu editor, whose --menu would
+ * show the list unfilled. Once, from the main menu; "[menu-shown] selectTeamsMenu" says when. */
+void TeamListFake_Tick(void)
+{
+    extern uint8_t _aSelectTeamToEd[];
+    static int32_t frames, done;
+    uint16_t exitMenu;
+    const char *k = getenv("SWOS_TEAMLIST_FAKE");
+    if (done || !k || ++frames < 25)
+        return;
+    done = 1;
+    s_teamListFake = !strcmp(k, "clubs") ? CLUB_TEAMS : !strcmp(k, "original") ? ORIGINAL_CUSTOM_TEAMS :
+                     !strcmp(k, "edited") ? EDITED_CUSTOM_TEAMS : 0;
+    fprintf(stderr, "[menu-shown] selectTeamsMenu (SWOS_TEAMLIST_FAKE=%s)\n", k);
+    exitMenu = _exitMenu;
+    ChooseTeamsDialog(1, 1, 1, _aSelectTeamToEd, (void *)0);
+    _exitMenu = exitMenu;                   /* (back on the main menu as it was) */
+}
+#endif
 
 /* ChooseTeamsDialog — set up team selection globals and show choose-teams menu.
  * If teamsType >= 0 after menu, calls SelectTeamsFinalMenu(255).
