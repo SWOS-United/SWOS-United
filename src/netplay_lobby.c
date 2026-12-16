@@ -1278,11 +1278,11 @@ void NetplayLobby_Begin(int32_t localPlayer, const char *localName)
 
     if (s_lobby.me == 1) {
         /* What the friendly menu would start from (FriendlyMenu, menus.c): the game
-         * length and a fixed pitch from OPTIONS, otherwise a random pitch, and two
-         * substitutes from five. */
+         * length and a fixed pitch from OPTIONS, otherwise a random pitch; and three
+         * substitutes from five (Redhair, 2026-12-16; the friendly menu's two before). */
         s_lobby.rules.gameLength = _gameLength;
         s_lobby.rules.pitchType  = _pitchType <= 6 ? _pitchType : RANDOM_PITCH;
-        s_lobby.rules.minSubs    = 2;
+        s_lobby.rules.minSubs    = 3;
         s_lobby.rules.maxSubs    = 5;
         /* The switches: all on (the lobby no longer shows them), SHORT PRESSES too, whatever
          * the host's own [input] latch_presses says. */
