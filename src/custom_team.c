@@ -953,9 +953,11 @@ void CustomTeam_SlotsDraw(void)
     for (slot = 0; slot < CUSTOM_TEAM_SLOTS; slot++) {
         MenuEntry *e = CalcMenuEntryAddress((uint16_t)(SelectMyCustomTeams_team1 + slot));
         e->fg = (uintptr_t)s_slots.label[slot];
-        /* the menu's "state_colors" (filled / empty), else light blue for a team, grey for none */
+        /* the menu's "state_colors": filled, empty, or locked -- empty while a team is picked for a
+         * match, where it cannot be chosen (else light blue for a team, grey for none) */
+        const int32_t locked = s_slots.picking && !s_slots.filled[slot];
         e->bgColor = (uint16_t)MenuExtras_StateColor(SelectMyCustomTeams_team1 + slot,
-                                                     s_slots.filled[slot] ? "filled" : "empty",
+                                                     s_slots.filled[slot] ? "filled" : locked ? "locked" : "empty",
                                                      s_slots.filled[slot] ? 13 : 7);
         e->isDisabled = s_slots.picking && !s_slots.filled[slot];
     }
