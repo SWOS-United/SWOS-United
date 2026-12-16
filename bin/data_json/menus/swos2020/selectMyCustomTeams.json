@@ -67,7 +67,11 @@
           "op": "onselect_fire",
           "func": "selectMyCustomTeam1"
         }
-      ]
+      ],
+      "state_colors": {
+        "filled": 13,
+        "empty": 7
+      }
     },
     {
       "kind": "entry",
@@ -100,7 +104,11 @@
           "op": "onselect_fire",
           "func": "selectMyCustomTeam2"
         }
-      ]
+      ],
+      "state_colors": {
+        "filled": 13,
+        "empty": 7
+      }
     },
     {
       "kind": "entry",
@@ -133,7 +141,11 @@
           "op": "onselect_fire",
           "func": "selectMyCustomTeam3"
         }
-      ]
+      ],
+      "state_colors": {
+        "filled": 13,
+        "empty": 7
+      }
     },
     {
       "kind": "entry",

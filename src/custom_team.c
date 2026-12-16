@@ -943,6 +943,8 @@ static void read_slots(void)
 
 static void selectMyCustomTeamsMenu_OnInit(void) {}
 
+extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+
 void CustomTeam_SlotsDraw(void)
 {
     static char pickHeader[] = "CHOOSE YOUR TEAM", pickExit[] = "OTHER TEAMS";
@@ -951,7 +953,10 @@ void CustomTeam_SlotsDraw(void)
     for (slot = 0; slot < CUSTOM_TEAM_SLOTS; slot++) {
         MenuEntry *e = CalcMenuEntryAddress((uint16_t)(SelectMyCustomTeams_team1 + slot));
         e->fg = (uintptr_t)s_slots.label[slot];
-        e->bgColor = s_slots.filled[slot] ? 13 : 7;     /* light blue: a team; grey: none */
+        /* the menu's "state_colors" (filled / empty), else light blue for a team, grey for none */
+        e->bgColor = (uint16_t)MenuExtras_StateColor(SelectMyCustomTeams_team1 + slot,
+                                                     s_slots.filled[slot] ? "filled" : "empty",
+                                                     s_slots.filled[slot] ? 13 : 7);
         e->isDisabled = s_slots.picking && !s_slots.filled[slot];
     }
     if (s_slots.picking) {
