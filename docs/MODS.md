@@ -630,6 +630,14 @@ as a menu of its own, with them; without any it is the compiled one as before. A
 menu needs the same call where it is shown. Used by teamimport2020's tactics: IMPORT FROM 2020 left
 of the file list's ABORT.
 
+A mod's menu file -- a whole copy (the overlay) or an addition -- that names a handler of that mod's
+(`<slug>.<name>`) which the mod's code does not have is a file of another version of the mod, left
+by an update that laid the new files over the old ones (an installer over an older game, a zip
+unpacked over one). It is not used: the game's own menu, or the menu without that addition, and a
+log line `[menu-json] <file>: not used -- it names <handler>, which the mod does not have`. The
+Windows installer also empties the game's own folders (mods, data_json, ...) before it lays them
+down, as it removes them.
+
 **Next, in order:**
 
 1. **A MODS screen** (OPTIONS -> MODS) -- **built** (`src/mods_menu.c`,

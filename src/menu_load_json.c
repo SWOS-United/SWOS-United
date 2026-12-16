@@ -714,11 +714,15 @@ int MenuJson_BuildPacked(const char *j, int jl, uint8_t *out, int outcap)
 #endif /* MENU_JSON_BUILD */
 
 #ifdef SWOS_SDL_BUILD
+/* (SDL) Where menu_slurp last read from; s_slurpOwn: the game's own beside the binary, not a mod's. */
+static char s_slurpWhere[1024];
+static int  s_slurpOwn;
+
 static uint8_t *menu_slurp(const char *path, int *out_len)
 {
     /* Anchored at the data root — rom:/ on the Switch (swos_io.h). */
     char anchored[1024];
-    const char *where = swos_data_path(path, anchored, (uint32_t)sizeof anchored);
+    const char *where = s_slurpOwn ? path : swos_data_path(path, anchored, (uint32_t)sizeof anchored);
     {   /* Never the assets folder's: it holds what the setup makes from the player's own game,
          * and menus are the project's own (the setup writes none) -- so one there is a stale
          * copy, and it took a beta's MODS row and MODES button (2026-11-05). A mod's menu
@@ -731,6 +735,7 @@ static uint8_t *menu_slurp(const char *path, int *out_len)
             where = path;
         }
     }
+    snprintf(s_slurpWhere, sizeof s_slurpWhere, "%s", where);
     FILE *f = fopen(where, "rb");
     if (!f) return NULL;
     fseek(f, 0, SEEK_END);
@@ -1040,6 +1045,44 @@ static int items_span(const char *s, int len, int *open, int *close)
     return 0;
 }
 
+/* A mod's menu file that names a handler of that mod's ("<slug>.<name>") which its code does not
+ * have: a file left over from another version of the mod -- an update that put the new files over
+ * the old ones and removed none (an installer run over an older game, a zip unpacked over one, a
+ * copy). Built, the entries would call nothing; a whole menu copied (the overlay) would stand for
+ * the game's own with them. Such a file is not used, whatever put it there (2026-12-16: 0.9b's
+ * MY CUSTOM TEAMS copy, after the mod went to an addition, broke the menu for a tester). */
+static int names_missing_handler(const char *slug, const char *j, int jl, const char *file)
+{
+    const size_t sl = strlen(slug);
+    for (int i = 0; i + (int)sl + 2 < jl; i++) {
+        char name[80];
+        int k = 0, q = i + 1;
+        if (j[i] != '"' || strncmp(j + q, slug, sl) != 0 || j[q + (int)sl] != '.')
+            continue;
+        while (q < jl && j[q] != '"' && k < (int)sizeof name - 1)
+            name[k++] = j[q++];
+        name[k] = 0;
+        if (!resolve_symbol(name)) {
+            fprintf(stderr, "[menu-json] %s: not used -- it names %s, which the mod does not have "
+                            "(a file of another version of it)\n", file, name);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The enabled mod whose folder `where` is in, -1 none. */
+static int32_t mod_of_file(const char *where)
+{
+    for (int32_t m = 0; m < Mods_Count(); m++) {
+        const char *dir = Mods_Dir(m);
+        const size_t n = strlen(dir);
+        if (n && strncmp(where, dir, n) == 0 && (where[n] == '/' || where[n] == '\\'))
+            return m;
+    }
+    return -1;
+}
+
 /* A mod's additions to a menu (docs/MODS.md "Menu additions"): data_json/menus/<name>.add.json in
  * an enabled mod's folder holds only "items" -- the entries it adds, after the menu's own, so their
  * ordinals follow the menu's last. Each mod's are put in, in the mods' order; the menu itself is
@@ -1064,6 +1107,10 @@ static uint8_t *merge_mod_additions(const char *name, uint8_t *j, int *jl)
         fclose(f);
         if (!a || !items_span(a, al, &ao, &ac) || !items_span((const char *)j, *jl, &bo, &bc)) {
             fprintf(stderr, "[menu-json] %s: %s has no \"items\" to add (or the menu none) -- left out\n", name, mp);
+            free(a);
+            continue;
+        }
+        if (names_missing_handler(Mods_Id(m), a, al, mp)) {
             free(a);
             continue;
         }
@@ -1138,6 +1185,17 @@ uint8_t *MenuJson_Load(const char *name)
     snprintf(path, sizeof path, "data_json/menus/%s.json", name);
     int jl = 0;
     uint8_t *j = menu_slurp(path, &jl);
+#ifdef SWOS_SDL_BUILD
+    {   /* (a mod's whole copy of the menu that names a handler the mod no longer has: the game's own) */
+        const int32_t m = j ? mod_of_file(s_slurpWhere) : -1;
+        if (m >= 0 && names_missing_handler(Mods_Id(m), (const char *)j, jl, s_slurpWhere)) {
+            free(j);
+            s_slurpOwn = 1;
+            j = menu_slurp(path, &jl);
+            s_slurpOwn = 0;
+        }
+    }
+#endif
     if (!j) {
         fprintf(stderr, "[menu-json] Load %s: cannot open %s\n", name, path);
         return NULL;
