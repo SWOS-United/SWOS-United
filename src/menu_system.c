@@ -2150,6 +2150,7 @@ void MenuProc(void)
     { extern void ModMatch_TestFriendlyTick(void); ModMatch_TestFriendlyTick(); }  /* SWOS_TEST_FRIENDLY */
     { extern void TeamListFake_Tick(void); TeamListFake_Tick(); }        /* SWOS_TEAMLIST_FAKE (menus.c) */
     { extern void CustomTeam_FakeTick(void); CustomTeam_FakeTick(); }    /* SWOS_MYTEAMS_FAKE (custom_team.c) */
+    { extern void TeamImport2020_FakeTick(void); TeamImport2020_FakeTick(); }  /* SWOS_TEAMIMPORT_FAKE */
     { extern void SettingsMenus_MenuFrame(void); SettingsMenus_MenuFrame(); }  /* F6 quick save (settings_menus.c) */
     { extern void Update_MenuFrame(void); Update_MenuFrame(); }          /* a newer version, offered (united_update.c) */
     { extern void WorldFetch_MenuFrame(void); WorldFetch_MenuFrame(); }  /* newer world data, offered (world_fetch.c) */

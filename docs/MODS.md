@@ -611,6 +611,18 @@ The game's own file is read without the overlay, so a mod never replaces the who
 Checked: two mods each renaming an OPTIONS row and both renaming a third -- both renames shown,
 the first mod's winning the shared one.
 
+**Built: menu additions** (`src/menu_load_json.c`, `merge_mod_additions`). A mod that only adds
+entries to a menu does not copy it: `data_json/menus/<name>.add.json` holds just `{"items": [...]}`
+-- the entries it adds -- and the game puts them after the menu's own when the menu is loaded
+(the menus loaded from JSON when first shown: SWOS 2020's and OpenSWOS's), each enabled mod's in the
+mods' order. Their ordinals follow the menu's last (`<Menu>_numEntries + i`), so the mod's code finds
+them; their handlers are the mod's (`<slug>.<name>`), and a `before_draw` of its own can hide one or
+link it into the menu's cursor moves. The menu itself stays the game's (or a mod's whole copy, the
+overlay, which then gets the additions too), so the game's layout is the JSON's alone. The menu
+editor shows them in the menu they join, marked with their mod. First user: teamimport2020's IMPORT
+FROM SWOS 2020 button on MY CUSTOM TEAMS (2026-12-16; before that the mod copied the whole menu and
+moved the slots in code). Log: `[menu-json] <name>: entries added by <file>`.
+
 **Next, in order:**
 
 1. **A MODS screen** (OPTIONS -> MODS) -- **built** (`src/mods_menu.c`,

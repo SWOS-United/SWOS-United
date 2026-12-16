@@ -4,124 +4,132 @@
  * custom teams on sensiblesoccer.de, converted by their players into the slots
  * (src/united_teamimport.c, behind the account interface: Account_TeamImport*).
  *
- * The mod's overlay of swos2020/selectMyCustomTeams (its data_json/menus) is the game's menu with
- * five entries more: the button over the three slots, YES and NO for overwriting, and two lines
- * of text. Its onDraw is the game's slots screen (CustomTeam_SlotsDraw) and then the import's;
- * the slots wait while it decides what goes in them.
+ * The mod adds one button to the game's slots screen (data_json/menus/swos2020/
+ * selectMyCustomTeams.add.json: a menu addition, docs/MODS.md) and has a menu of its own for the
+ * rest (data_json/menus/teamimport2020/importMenu.json): what it is doing, the question with YES
+ * and NO, what came of it. Where the button and the slots stand is the menus' JSON's alone.
  */
 #ifdef SWOS_SDL_BUILD
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "mod_api.h"
 #include "custom_team.h"
 #include "online_account.h"
-#include "swos2020_menus.h"     /* SelectMyCustomTeams_team1 .. _exit */
+#include "swos2020_menus.h"     /* SelectMyCustomTeams_team1, _numEntries */
 #include "game_types.h"
-#include "menu_system.h"      /* MenuEntry, Menu, CalcMenuEntryAddress */
+#include "menu_system.h"      /* MenuEntry, CalcMenuEntryAddress */
 
 #define SLUG "teamimport2020"
+#define IMPORT_MENU SLUG "/importMenu"
 
-/* The overlay's five entries, after the game's five (data_json/menus/swos2020/selectMyCustomTeams). */
-enum {
-    kImportTeams = SelectMyCustomTeams_numEntries,
-    kImportYes, kImportNo, kImportLine1, kImportLine2,
-};
+/* The slots screen's added entry: after the game's own. */
+enum { kButton = SelectMyCustomTeams_numEntries };
+/* The import menu's entries (importMenu.json). */
+enum { kHeader, kLine1, kLine2, kYes, kNo, kExit };
 
+/* SWOS_TEAMIMPORT_FAKE=busy|asking|done|error: the import menu in that state, for the menu editor
+ * (opened from the main menu: TeamImport2020_FakeTick). */
+static const char *fake(void) { return getenv("SWOS_TEAMIMPORT_FAKE"); }
 
-static void slots_link(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32_t down)
+/* ---- the button on the slots screen ---- */
+
+/* Not there while a team is picked for a match, nor without the service; else it is the step up
+ * from the first slot. */
+static void button_before_draw(void)
 {
-    MenuEntry *e = CalcMenuEntryAddress((uint16_t)ordinal);
-    e->leftEntry = (int8_t)left;
-    e->rightEntry = (int8_t)right;
-    e->upEntry = (int8_t)up;
-    e->downEntry = (int8_t)down;
-    e->directionLeft = e->directionRight = e->directionUp = e->directionDown = -1;
+    const int32_t on = !CustomTeam_SlotsPicking() &&
+                       (getenv("SWOS_MYTEAMS_FAKE") || Account_Has(ACCOUNT_HAS_TEAM_IMPORT));
+    MenuEntry *button = CalcMenuEntryAddress(kButton);
+    MenuEntry *first = CalcMenuEntryAddress(SelectMyCustomTeams_team1);
+    if (button)
+        button->isInvisible = !on;
+    if (first)
+        first->upEntry = (int8_t)(on ? kButton : -1);
 }
 
-/* IMPORT FROM SWOS 2020: the button, or YES and NO in its place, and the two lines under it. A
- * service without it, and the list a team is picked from, have none of them. */
-static void on_draw(void)
+static void open_import(void)
 {
-    extern uint8_t _currentMenu[];
-    static char label[] = "IMPORT FROM SWOS 2020", busy[] = "CHECKING SWOS 2020...", yes[] = "YES", no[] = "NO";
-    const char *fake = getenv("SWOS_MYTEAMS_FAKE");    /* (the menu editor's: custom_team.c) */
-    const int32_t on = !CustomTeam_SlotsPicking() && (fake || Account_Has(ACCOUNT_HAS_TEAM_IMPORT));
-    Menu *menu = (Menu *)_currentMenu;
-    const char *line1 = "", *line2 = "";
-    int32_t state = TEAM_IMPORT_IDLE, changed = 0, i;
+    ModApi_ShowMenu(IMPORT_MENU);
+    CustomTeam_SlotsReload();               /* (what the import put in the slots) */
+}
 
-    if (on && fake) {
-        if (!strcmp(fake, "busy"))
+/* ---- the import menu ---- */
+
+static void menu_init(void)
+{
+    Account_TeamImportReset();
+    if (!fake())
+        Account_TeamImportStart();
+}
+
+static void menu_draw(void)
+{
+    static char busy[] = "CHECKING SWOS 2020...";
+    const char *f = fake();
+    const char *line1 = "", *line2 = "";
+    int32_t state = TEAM_IMPORT_IDLE, changed = 0;
+
+    if (f) {
+        if (!strcmp(f, "busy"))
             state = TEAM_IMPORT_BUSY;
-        else if (!strcmp(fake, "asking")) {
+        else if (!strcmp(f, "asking")) {
             state = TEAM_IMPORT_ASKING;
             line1 = "IMPORT 2 TEAMS FROM SWOS 2020?", line2 = "1 EXISTING TEAM WILL BE REPLACED.";
-        } else if (!strcmp(fake, "done"))
+        } else if (!strcmp(f, "done"))
             line1 = "2 TEAMS IMPORTED.", line2 = "THE OTHERS WERE LEFT OUT.";
-        else if (!strcmp(fake, "error"))
+        else if (!strcmp(f, "error"))
             line1 = "NO CUSTOM TEAMS FOUND IN SWOS 2020.", line2 = "PLEASE CREATE A TEAM MANUALLY.";
-    } else if (on)
+    } else
         state = Account_TeamImportPoll(&line1, &line2, &changed);
-    if (changed)
-        CustomTeam_SlotsReload();
-    CustomTeam_SlotsDraw();                 /* the game's slots screen, then the import over it */
+    if (state == TEAM_IMPORT_BUSY)
+        line1 = busy, line2 = "";
 
-    for (i = kImportTeams; i <= kImportLine2; i++)
-        CalcMenuEntryAddress((uint16_t)i)->isInvisible = !on;
-    if (!on)
-        return;
-    {   /* the four at one pitch, the button first */
-        const MenuEntry *top = CalcMenuEntryAddress(kImportTeams);
-        for (i = 0; i < CUSTOM_TEAM_SLOTS; i++)
-            CalcMenuEntryAddress((uint16_t)(SelectMyCustomTeams_team1 + i))->y = (uint16_t)(top->y + (i + 1) * 32);
-    }
-    for (i = 0; i < CUSTOM_TEAM_SLOTS; i++)         /* (the slots wait while it decides) */
-        if (state != TEAM_IMPORT_IDLE)
-            CalcMenuEntryAddress((uint16_t)(SelectMyCustomTeams_team1 + i))->isDisabled = 1;
-    CalcMenuEntryAddress(kImportTeams)->isDisabled = state != TEAM_IMPORT_IDLE;
-    CalcMenuEntryAddress(kImportYes)->isInvisible = state != TEAM_IMPORT_ASKING;
-    CalcMenuEntryAddress(kImportNo)->isInvisible = state != TEAM_IMPORT_ASKING;
-    CalcMenuEntryAddress(kImportTeams)->fg = (uintptr_t)(state == TEAM_IMPORT_BUSY ? busy : label);
-    CalcMenuEntryAddress(kImportTeams)->bgColor = state == TEAM_IMPORT_IDLE ? 14 : 7;
-    CalcMenuEntryAddress(kImportYes)->fg = (uintptr_t)yes;
-    CalcMenuEntryAddress(kImportNo)->fg = (uintptr_t)no;
-    CalcMenuEntryAddress(kImportLine1)->fg = (uintptr_t)line1;
-    CalcMenuEntryAddress(kImportLine2)->fg = (uintptr_t)line2;
-    CalcMenuEntryAddress(kImportLine1)->isDisabled = 1;
-    CalcMenuEntryAddress(kImportLine2)->isDisabled = 1;
-
+    ModApi_MenuText(kLine1, line1);
+    ModApi_MenuText(kLine2, line2);
+    ModApi_MenuDisabled(kLine1, 1);
+    ModApi_MenuDisabled(kLine2, 1);
+    ModApi_MenuVisible(kYes, state == TEAM_IMPORT_ASKING);
+    ModApi_MenuVisible(kNo, state == TEAM_IMPORT_ASKING);
     if (state == TEAM_IMPORT_ASKING) {
-        slots_link(kImportYes, -1, kImportNo, -1, SelectMyCustomTeams_exit);
-        slots_link(kImportNo, kImportYes, -1, -1, SelectMyCustomTeams_exit);
-        slots_link(SelectMyCustomTeams_exit, -1, -1, kImportNo, -1);
-        if (menu->selectedEntry != CalcMenuEntryAddress(kImportYes) &&
-            menu->selectedEntry != CalcMenuEntryAddress(SelectMyCustomTeams_exit))
-            menu->selectedEntry = CalcMenuEntryAddress(kImportNo);     /* (nothing lost by default) */
+        const int32_t at = ModApi_MenuCurrentEntry();
+        if (at != kYes && at != kExit)
+            ModApi_MenuSelect(kNo);         /* (nothing lost by default) */
+        ModApi_MenuNav(kExit, kNo, -1);
     } else {
-        slots_link(kImportTeams, -1, -1, -1, SelectMyCustomTeams_team1);
-        slots_link(SelectMyCustomTeams_team1, -1, -1, kImportTeams, SelectMyCustomTeams_team2);
-        slots_link(SelectMyCustomTeams_team2, -1, -1, SelectMyCustomTeams_team1, SelectMyCustomTeams_team3);
-        slots_link(SelectMyCustomTeams_team3, -1, -1, SelectMyCustomTeams_team2, SelectMyCustomTeams_exit);
-        slots_link(SelectMyCustomTeams_exit, -1, -1, SelectMyCustomTeams_team3, -1);
-        if (menu->selectedEntry == CalcMenuEntryAddress(kImportYes) ||
-            menu->selectedEntry == CalcMenuEntryAddress(kImportNo))
-            menu->selectedEntry = CalcMenuEntryAddress(kImportTeams);
+        if (ModApi_MenuCurrentEntry() != kExit)
+            ModApi_MenuSelect(kExit);
+        ModApi_MenuNav(kExit, -1, -1);
     }
 }
 
-static void on_init(void)    { Account_TeamImportReset(); }
-static void import_start(void) { Account_TeamImportStart(); }
-static void import_yes(void) { Account_TeamImportAnswer(1); }
-static void import_no(void)  { Account_TeamImportAnswer(0); }
+static void answer_yes(void) { Account_TeamImportAnswer(1); }
+static void answer_no(void)  { Account_TeamImportAnswer(0); }
+
+/* (the menu editor's: the import menu from the main menu, once) */
+void TeamImport2020_FakeTick(void)
+{
+    extern volatile uint16_t _exitMenu;
+    static int32_t frames, done;
+    uint16_t exitMenu;
+    if (done || !fake() || ++frames < 25)
+        return;
+    done = 1;
+    fprintf(stderr, "[menu-shown] " IMPORT_MENU " (SWOS_TEAMIMPORT_FAKE=%s)\n", fake());
+    exitMenu = _exitMenu;
+    ModApi_ShowMenu(IMPORT_MENU);
+    _exitMenu = exitMenu;
+}
 
 static void init(void)
 {
     static const ModHandler handlers[] = {
-        { "onInit", on_init }, { "onDraw", on_draw },
-        { "import", import_start }, { "importYes", import_yes }, { "importNo", import_no },
+        { "buttonBeforeDraw", button_before_draw }, { "open", open_import },
+        { "menuInit", menu_init }, { "menuDraw", menu_draw },
+        { "yes", answer_yes }, { "no", answer_no },
     };
     ModApi_RegisterHandlers(SLUG, handlers, (int32_t)(sizeof handlers / sizeof handlers[0]));
 }
