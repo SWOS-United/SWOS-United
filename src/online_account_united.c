@@ -43,6 +43,11 @@ static const char *const kUrls[ACCOUNT_LINKS] = {
     "https://www.sensiblesoccer.de/online-leagues/asl",         /* ONLINE LEAGUES */
     "https://discord.gg/Vct4TuGyaJ",                            /* JOIN DISCORD TO APPLY */
 };
+/* The new site's own pages (account_site swosunited, the default), where it has one. */
+static const char *const kUrlsNewSite[ACCOUNT_LINKS] = {
+    0,
+    "https://swos.swosunited.com/forgot-password",              /* MY PASSWORD? */
+};
 
 static void test_login(void);
 
@@ -143,7 +148,12 @@ const char *Account_Prompt(void)
 {
     return United_NewSite() ? "LOGIN TO YOUR SWOS UNITED ACCOUNT" : "LOGIN TO YOUR SENSIBLESOCCER.DE ACCOUNT";
 }
-const char *Account_Url(AccountLink link) { return (uint32_t)link < ACCOUNT_LINKS ? kUrls[link] : 0; }
+const char *Account_Url(AccountLink link)
+{
+    if ((uint32_t)link >= ACCOUNT_LINKS)
+        return 0;
+    return United_NewSite() && kUrlsNewSite[link] ? kUrlsNewSite[link] : kUrls[link];
+}
 const char *Account_Error(void)           { return United_LoginError(); }
 void        Account_Begin(const char *user, const char *password) { United_LoginBegin(user, password); }
 void        Account_LogOut(void)          { United_LoginRefuse(""); fprintf(stderr, "[account] logged out\n"); }
