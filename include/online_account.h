@@ -114,6 +114,9 @@ const char *Account_MatchText(void);
 /* A league or cup match's tournament, its whole name (a fork's Discord posts: SWOS United's discord2020 mod); 0 when
  * the match is not one, or none is picked yet. */
 const char *Account_MatchTournament(void);
+/* That match's round when it is a cup's knockout leg, as the site names it ("FINAL", upper case);
+ * 0 for a league or group leg -- the original shows none for those either -- or when not known. */
+const char *Account_MatchRound(void);
 /* While hosting a league or cup match: the one player it is for (sent with the game, so another
  * player's game can refuse to join it: SWOS 2020's ALLOWED PLAYER); 0 for any other game. */
 const char *Account_MatchOpponent(void);

@@ -330,7 +330,7 @@ static void ask_tourna(int32_t from)
 static void parse_ties(UnitedJson all, uint32_t tournaId)
 {
     enum { ROUNDS = 64 };
-    struct { uint32_t id; int32_t legs, league; } rounds[ROUNDS];
+    struct { uint32_t id; int32_t legs, league; char name[32]; } rounds[ROUNDS];
     UnitedJson list, m;
     int32_t pos = 0, n = 0, i, k;
     char t[8];
@@ -339,7 +339,16 @@ static void parse_ties(UnitedJson all, uint32_t tournaId)
             rounds[n].id = (uint32_t)United_JsonInt(m, "$.id");
             rounds[n].legs = United_JsonInt(m, "$.games_per_opponent");
             United_JsonText(m, "$.is_league", t, sizeof t);
-            rounds[n++].league = strcmp(t, "true") == 0 || strcmp(t, "1") == 0;
+            rounds[n].league = strcmp(t, "true") == 0 || strcmp(t, "1") == 0;
+            /* its name, upper case, for the stadium's second line (game_init.c); the site's own
+             * stand-in for a round with none ("Runde #<id>") is no name */
+            United_JsonText(m, "$.name", rounds[n].name, sizeof rounds[n].name);
+            if (!strncmp(rounds[n].name, "Runde #", 7))
+                rounds[n].name[0] = 0;
+            for (k = 0; rounds[n].name[k]; k++)
+                if (rounds[n].name[k] >= 'a' && rounds[n].name[k] <= 'z')
+                    rounds[n].name[k] = (char)(rounds[n].name[k] - 'a' + 'A');
+            n++;
         }
     if (!United_JsonFind(all, "$.matches", &list))
         return;
@@ -360,6 +369,10 @@ static void parse_ties(UnitedJson all, uint32_t tournaId)
                 ;
             if (k == n)
                 continue;
+            if (!l->round[0] && rounds[k].name[0]) {
+                snprintf(l->round, sizeof l->round, "%s", rounds[k].name);
+                fprintf(stderr, "[united] leg %u: %s, %s\n", (unsigned)l->legId, l->tournament, l->round);
+            }
             if (rounds[k].league) {
                 l->group = 1;
                 continue;
@@ -1364,6 +1377,13 @@ const char *Account_MatchTournament(void)
     return l && l->tournament[0] ? l->tournament : 0;
 }
 
+const char *Account_MatchRound(void)
+{
+    const LobbyRules *rules = NetplayLobby_Rules();
+    const OpenLeg *l = rules->mode == LOBBY_MODE_LEAGUE && rules->legId ? leg_by_id(rules->legId) : NULL;
+    return l && l->group == 0 && l->round[0] ? l->round : 0;    /* (a league's: none, as offline) */
+}
+
 /* What the match about to kick off counts for, for its recording: SWOS 2020's livestream
  * metadata (tournaId, matchId, matchLegId, tournaName, isCupMode, rankedLegCount, the home
  * player). A ranked leg's ids are here when it was made before the kick-off (leg_first: both
@@ -1393,6 +1413,7 @@ void Account_MatchInfo(AccountMatchInfo *info)
             info->tournaId = l->tournaId;
             info->cup = l->group < 0 ? -1 : !l->group;
             snprintf(info->tournament, sizeof info->tournament, "%s", l->title[0] ? l->title : l->tournament);
+            snprintf(info->round, sizeof info->round, "%s", l->round);
             if (l->home[0] && host[0])
                 info->homePlayer = SDL_strcasecmp(l->home, host) == 0 ? 1 : 2;
         }
@@ -2194,6 +2215,7 @@ int32_t     Account_LobbyCanStart(void)         { return 1; }
 int32_t     Account_ResultPending(void)         { return 0; }
 const char *Account_MatchText(void)             { return 0; }
 const char *Account_MatchTournament(void)       { return 0; }
+const char *Account_MatchRound(void)            { return 0; }
 const char *Account_MatchOpponent(void)         { return 0; }
 void        Account_ShowPlayer(const char *name) { (void)name; }
 void        Account_SelectMatch(void)           {}

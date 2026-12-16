@@ -33,6 +33,7 @@ typedef struct {
                                          * 2 ANY WAY, 1 FORWARDS, 0 not said (the host's lobby row decides) */
     char     tournament[32], home[24], away[24];
     char     title[48];                  /* the tournament's name as the site writes it (tournament: upper case, cut) */
+    char     round[32];                  /* its round's name (api/tournament rounds[].name), upper case; "" none */
 } OpenLeg;
 
 /* tournaInfoMenu to look at a player's open legs, not to pick one (src/united_matches.c). */
