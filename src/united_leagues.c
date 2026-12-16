@@ -113,6 +113,7 @@ static int32_t s_league, s_curRound, s_curTable, s_matchPage, s_cupFirst;
 
 /* the one request in flight: 1 the season, 2 a tournament */
 static int32_t s_inflight;
+static uint32_t s_ticket;               /* (the request in flight, Https_StartAsync) */
 
 /* ---- text the entries point at ---- */
 static char s_cell[TABLE_ROWS + 1][9][28];
@@ -504,8 +505,8 @@ static void request_season(void)
     }
     if (s_inflight)
         return;
-    if (Https_RequestAsync(United_NewSite() ? United_NewApiUrl("seasons/current", NULL) :
-                                              United_ApiUrl("season", "format=xml"), NULL) == 0) {
+    if (Https_StartAsync(United_NewSite() ? United_NewApiUrl("seasons/current", NULL) :
+                                              United_ApiUrl("season", "format=xml"), NULL, &s_ticket) == 0) {
         s_inflight = 1;
         s_season = SEASON_LOADING;
     }
@@ -520,8 +521,8 @@ static void request_tournament(void)
     s_name[0] = 0;                              /* (the last one's, until this one answers) */
     snprintf(query, sizeof query, United_NewSite() ? "id=%s&include=details,rounds,matches,standings" : "id=%s&format=xml",
              s_tid);                            /* (the new site: only the sections these screens show) */
-    if (Https_RequestAsync(United_NewSite() ? United_NewApiUrl("tournament", query) :
-                                              United_ApiUrl("tournament", query), NULL) == 0) {
+    if (Https_StartAsync(United_NewSite() ? United_NewApiUrl("tournament", query) :
+                                              United_ApiUrl("tournament", query), NULL, &s_ticket) == 0) {
         s_inflight = 2;
         s_tournaState = TOURNA_LOADING;
         s_wantTourna = 0;
@@ -534,7 +535,7 @@ static void poll(void)
     HttpsReply reply;
     if (s_season == SEASON_NONE)
         request_season();                       /* (another screen's request held the line) */
-    if (s_inflight && Https_PollAsync(&reply)) {
+    if (s_inflight && Https_TakeAsync(s_ticket, &reply)) {
         const int32_t json = United_NewSite();
         const int32_t ok = reply.status == 200 && reply.body &&
                            (json ? United_JsonOk(reply.body, reply.length) : strstr(reply.body, "<?xml") != NULL);

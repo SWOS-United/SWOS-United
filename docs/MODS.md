@@ -338,7 +338,10 @@ The databases are in three groups (src/career_seasons.c, include/career_seasons.
   had them, and not to be chosen), CLASSIC CAREER as MOON CAREER, the moon's physics (GAMEPLAY
   MOON, borrowed), the menus and backdrop in the demo's blues, and -- from the demo's disk, `moon/`
   in its folder (make_originals_package.py --moon-demo) -- its crater pitch (the Amiga tiers) and
-  its menu music (a ProTracker module, src/mod_player.c);
+  its menu music (a ProTracker module, src/mod_player.c). Where the game came without them (the
+  portable copy, the phones), the list offers DOWNLOAD THE OTHERS: the same package
+  (`PROJECT_ORIGINALS_URL`) into `originals/` in the player's folder, without 96/97's own
+  (src/world_fetch.c WorldFetch_Originals);
 - **DLC** -- the classic seasons the game ships, `seasons/<slug>/` (scripts/make_seasons_package.py:
   SWOS 2020's catalogue, its own copies of some releases among them, edited) -- preinstalled DLC,
   each on the DLC server too -- and a team database the DLC Manager downloaded into the player's
@@ -1593,19 +1596,18 @@ plays uses the same:
 
 | what | how | where |
 |---|---|---|
-| state of its own in the match | `ModDef.matchWords` (n 32-bit words), `ModApi_MatchState(slug, &n)` | `g_modMatchWords` (`src/mod_hooks.c`, 32 words between the mods that are on), a `SIM_OPTIONAL` region of `src/sim_state.c`: saved and loaded by a rollback, sent in a resync and the lobby's kick-off state, recorded in a `.SRP`. Handed out at start-up, in the built-in list's order, only to a mod that is on and whose `"changes"` is `gameplay` / `data` -- both online players have the same such mods, so the same words are the same mod's. **With no such mod on the region is not there at all**: not in the state, its hash, nor the layout hash the handshake and the recordings compare -- a build with it off is, online, the build it always was |
-| rules decided where a friendly is set up | `ModDef.friendlyRules(ModFriendlyRules *out)` | offline at `InitAndPlayGame` (the FRIENDLY menu's, the cabinet's, a mod's own `ModApi_PlayMatch`; not training); online on the HOST in `NetplayLobby_Start`, for a single friendly (lobby mode FRIENDLY, no legs), before the setup and the kick-off state are taken. The mod arms its words from the player's settings and asks the setup for the slowest clock and/or its replays (`ModFriendlyRules`); the game puts the player's own GAME LENGTH / AUTO REPLAYS back after the match. Never on the joiner, nor for a recording played again |
+| state of its own in the match | `ModDef.matchWords` (n 32-bit words), `ModApi_MatchState(slug, &n)` | `g_modMatchWords` (`src/mod_hooks.c`, 32 words between the mods that are on), a `SIM_OPTIONAL` region of `src/sim_state.c`: saved and loaded by a rollback, sent in a resync and the lobby's START, recorded in a `.SRP`. Handed out at start-up, in the built-in list's order, only to a mod that is on and whose `"changes"` is `gameplay` / `data` -- both online players have the same such mods, so the same words are the same mod's. **With no such mod on the region is not there at all**: not in the state, its hash, nor the layout hash the handshake and the recordings compare -- a build with it off is, online, the build it always was |
+| rules decided where a friendly is set up | `ModDef.friendlyRules(ModFriendlyRules *out)` | offline at `InitAndPlayGame` (the FRIENDLY menu's, the cabinet's, a mod's own `ModApi_PlayMatch`; not training); online on the HOST in `NetplayLobby_Start`, for a single friendly (lobby mode FRIENDLY, no legs), before the setup is taken. The mod arms its words from the player's settings and asks the setup for the slowest clock and/or its replays (`ModFriendlyRules`); the game puts the player's own GAME LENGTH / AUTO REPLAYS back after the match. Never on the joiner, nor for a recording played again |
 | the match's name | `ModDef.matchName()` | `InitAndPlayGame`, every machine, from the words: the stadium's title in place of FRIENDLY |
 | the rules, each frame | `ModDef.matchStep()` | `src/game_loop.c`, after the clock, on **every frame simulated** -- an online match's re-simulations too (unlike `matchFrame`): the one hook that may change the match, through `ModApi_EndMatch`, `ModApi_StartShootout`; it reads where the match is with `ModApi_MatchPhase` (in play, a shoot-out, a goal's celebration, a replay) and `ModApi_Score` |
 
 The words are cleared before each offline friendly is set up, before the host offers a match, and
 after every friendly, so a cup, a league or a career match never sees them set.
 
-**Online, the host's settings are the match's** -- without a word on the wire: the host's words
-travel in the kick-off state the START message already carries (both players load it before the
-match is set up), the slow clock and the replays in the setup it already carries. The joiner's own
-settings are never read. If the host has no kick-off state to send, it clears its words, so the two
-play the same (plain) rules. Both players need the mod alike (§17's signature); a new mode or rule
+**Online, the host's settings are the match's**: the host's words travel in the START message
+(since `LOBBY_VERSION` 11, after the setup; both players put them into the match state they kick
+off from), the slow clock and the replays in the setup. The joiner's own settings are never read;
+it accepts a slow clock in the setup only with words that arm one. Both players need the mod alike (§17's signature); a new mode or rule
 is a new `version`. **NETPLAY_COMPAT was not raised**: nothing on the wire changed, and a plain match
 is bit for bit what it was (`check_netplay_compat.sh` unchanged).
 

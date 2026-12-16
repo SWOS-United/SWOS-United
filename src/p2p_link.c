@@ -236,8 +236,8 @@ typedef struct {
      * AskServer with. Like the relay's fields, the session's and not one link's. */
     struct sockaddr_in server;
     int32_t            haveServer;
-    uint8_t            serverAnswer[96];
-    int32_t            serverAnswerLen;
+    uint8_t            serverAnswer[2][96];     /* the team check's (SWTC) and the seed's (SWSD) */
+    int32_t            serverAnswerLen[2];
     /* (last: s_link below is initialised by position) */
     uint32_t           lastPollMs;      /* this game last served the link (link_poll), 0 = not yet */
     uint32_t           longestPollGapMs; /* the longest it went without, since connected */
@@ -1474,11 +1474,12 @@ static void link_poll(P2PLink *l, uint32_t now)
         /* The matchmaking server's answer to an AskServer: kept for whoever asked. Only
          * from the server's own address, and only a datagram that is not one of ours
          * (ours carry a checksum trailer and never start with a letter magic). */
-        if (l->haveServer && from.sin_family == AF_INET && n >= 4 && n <= (int)sizeof l->serverAnswer &&
+        if (l->haveServer && from.sin_family == AF_INET && n >= 4 && n <= (int)sizeof l->serverAnswer[0] &&
             from.sin_addr.s_addr == l->server.sin_addr.s_addr && from.sin_port == l->server.sin_port &&
-            buf[0] == 'S' && buf[1] == 'W' && buf[2] == 'T') {
-            memcpy(l->serverAnswer, buf, (size_t)n);
-            l->serverAnswerLen = (int32_t)n;
+            buf[0] == 'S' && buf[1] == 'W' && (buf[2] == 'T' || buf[2] == 'S')) {
+            const int32_t slot = buf[2] == 'S';     /* (SWSD: seed_proto.h) */
+            memcpy(l->serverAnswer[slot], buf, (size_t)n);
+            l->serverAnswerLen[slot] = (int32_t)n;
             continue;
         }
         if (from.sin_family == AF_INET && relay_answer(l, buf, (int32_t)n)) {
@@ -1803,7 +1804,7 @@ void P2PLink_SetServer(const char *address)
     int port = 0;
 
     s_link.haveServer = 0;
-    s_link.serverAnswerLen = 0;
+    s_link.serverAnswerLen[0] = s_link.serverAnswerLen[1] = 0;
     if (!address || !address[0])
         return;
     snprintf(text, sizeof text, "%s", address);
@@ -1838,11 +1839,12 @@ int32_t P2PLink_AskServer(const uint8_t *data, int32_t len)
 
 int32_t P2PLink_ServerAnswer(const char *magic, uint8_t *out, int32_t max)
 {
-    int32_t n = s_link.serverAnswerLen;
-    if (n <= 0 || n > max || memcmp(s_link.serverAnswer, magic, 4) != 0)
+    const int32_t slot = magic[2] == 'S';      /* (as the datagram was kept: link_poll) */
+    int32_t n = s_link.serverAnswerLen[slot];
+    if (n <= 0 || n > max || memcmp(s_link.serverAnswer[slot], magic, 4) != 0)
         return 0;
-    memcpy(out, s_link.serverAnswer, (size_t)n);
-    s_link.serverAnswerLen = 0;
+    memcpy(out, s_link.serverAnswer[slot], (size_t)n);
+    s_link.serverAnswerLen[slot] = 0;
     return n;
 }
 

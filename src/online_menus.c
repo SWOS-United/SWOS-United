@@ -145,6 +145,68 @@ static struct {
     KitLook kit[2];
 } s_picked;
 
+/* The team a player chose in the lobby ([netplay] last_team): the next lobby starts with it --
+ * a custom team (MY CUSTOM TEAM) by its slot, any other by its database id. */
+static void remember_team(int32_t customSlot)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    extern const char *g_arcadeIniPath;
+    const LobbyPlayer *p = NetplayLobby_Player(NetplayLobby_LocalPlayer());
+    int32_t id;
+    if (!p || !p->hasTeam || !g_arcadeOpts)
+        return;
+    /* (a slot's team by its slot; a team changed from the database's that is no slot's -- an online
+     *  custom team -- is not kept: by its id the next lobby would bring the database's team) */
+    id = customSlot >= 0 ? LAST_TEAM_CUSTOM | customSlot
+       : CustomTeam_IsEdited(&p->team) ? -1 : p->team.team.countryNumber << 8 | p->team.team.teamOrdinal;
+    if (g_arcadeOpts->last_team == id)
+        return;
+    g_arcadeOpts->last_team = id;
+    if (g_arcadeIniPath)
+        Settings_Save(g_arcadeOpts, g_arcadeIniPath);
+}
+
+static int32_t lobby_pick_team(const TeamFileEx *picked);
+
+/* As a lobby opens with no team of ours: the one last chosen, as the database has it (its own
+ * line-up and tactic), once a lobby -- TEAMS still changes it. Not in a test lobby (SWOS_LOBBY_TEAM
+ * picks its own) nor the menu editor's made-up one. */
+static int32_t s_lastTeamTried;
+
+static void restore_last_team(void)
+{
+    extern PlatformInitOptions *g_arcadeOpts;
+    extern uint8_t _teamFileBuffer[];
+    extern int16_t LoadTeamFile(uint16_t number);
+    const LobbyPlayer *p = NetplayLobby_Player(NetplayLobby_LocalPlayer());
+    int32_t id, i;
+    if (s_lastTeamTried || NetplayLobby_State() != LOBBY_OPEN || !p || p->hasTeam)
+        return;
+    s_lastTeamTried = 1;
+    if (!g_arcadeOpts || (id = g_arcadeOpts->last_team) < 0 || getenv("SWOS_LOBBY_TEAM") ||
+        NetplayLobby_FakePingMs() >= 0)
+        return;
+    if (id & LAST_TEAM_CUSTOM) {
+        static TeamFileEx custom;
+        if (CustomTeam_Load(id & 0xFF, &custom) && CustomTeam_Allowed(&custom) && lobby_pick_team(&custom))
+            fprintf(stderr, "[lobby] the last team again: %.16s (custom team %d)\n",
+                    (const char *)custom.team.teamName, (id & 0xFF) + 1);
+        return;
+    }
+    if (LoadTeamFile((uint16_t)(id >> 8)) != 0)
+        return;
+    {
+        const uint16_t count = *(uint16_t *)_teamFileBuffer;     /* host-native count, then records */
+        const TeamFileEx *rec = (const TeamFileEx *)(_teamFileBuffer + 2);
+        for (i = 0; i < count; i++)
+            if (rec[i].team.countryNumber == (id >> 8) && rec[i].team.teamOrdinal == (id & 0xFF)) {
+                if (CustomTeam_Allowed(&rec[i]) && lobby_pick_team(&rec[i]))
+                    fprintf(stderr, "[lobby] the last team again: %.16s\n", (const char *)rec[i].team.teamName);
+                return;
+            }
+    }
+}
+
 /* 0 = not taken: the other player's game would refuse it (CustomTeam_Allowed), and say
  * so only there, so this one says so here. */
 static int32_t lobby_pick_team(const TeamFileEx *picked)
@@ -765,6 +827,7 @@ static void logInMenu_OnDraw(void)
         if (r < 0) {
             s_checking = 0;
             snprintf(s_loginLine, sizeof s_loginLine, "%s", Account_Error());
+            fprintf(stderr, "[account] login failed: %s\n", s_loginLine[0] ? s_loginLine : "(no reason given)");
             if (s_loginWrapped && Account_WrongPassword()) {
                 s_loginWrapped = 0;     /* (the kept one is no good: forgotten, the password asked for) */
                 s_savedFor[0] = 0;
@@ -1571,6 +1634,8 @@ void OnlineMenus_StartMatchFromMatchmaking(void)
         snprintf(peerName, sizeof peerName, "%s", st->peerName);
         snprintf(s_matchPeer, sizeof s_matchPeer, "%s", st->peerName);
         P2PLink_SetServer(st->serverAddr);  /* the lobby asks it about the two teams (team_proto.h) */
+        /* ... and, with this key, for each match's random numbers (seed_proto.h, issue #28) */
+        NetplayLobby_SetMatchKey(st->hasMatchKey ? st->matchKey : NULL);
 
         /* The lobby is done with; from here the two of us talk directly. */
         MmClient_Disconnect();
@@ -1846,6 +1911,7 @@ void OnlineMenus_EnterLobby(int32_t player, const char *name)
         NetplayLobby_SetRules(&r);
     }
     s_peerTold = 0;
+    s_lastTeamTried = 0;
     Account_LobbyOpened(player == 1);
     lobby_test_knobs();
     s_lobbyMatches = 0;
@@ -1987,7 +2053,8 @@ static void lobby_nav(int32_t ordinal, int32_t left, int32_t right, int32_t up, 
  * read once from the menu as loaded -- LOC. and a name, TEAMS and TACTICS with a team, GO not ready;
  * the header row's five -- and the cell's "state_colors" for the rest (MenuExtras_StateColor):
  *   LOC. / PLAYERS  "empty" nobody in the row yet, or gone; "own" this player's row
- *   TEAMS / TACTICS "noteam" no team yet; "other" the other player's row (grey); "empty" as above (grey)
+ *   TEAMS / TACTICS "noteam" no team yet; "other" the other player's row (grey); "empty" as above (grey);
+ *                   TEAMS flat or a button by "state_flat" too: "noteam", "team", "other", "empty"
  *   GO              "ready"; "other" / "otherready" the other player's (grey); "empty" as above (grey)
  *   START           its own colour when it can be pressed; "inactive" when not (grey)
  * A state the JSON does not give: as before (the cell's own colour; grey, green). The first player row's
@@ -2004,6 +2071,8 @@ static struct {
  * and one that cannot be used now -- a rule only the host may change, FRAME DELAY at its limit --
  * its "inactive" state (grey). */
 static uint16_t s_lobbyBase[MpGameSetupMenu_numEntries];
+
+static int32_t s_lobbyTeamFlat;         /* TEAMS' own flat (the menu's), for a state "state_flat" does not give */
 
 static void lobby_read_colours(void)
 {
@@ -2024,6 +2093,10 @@ static void lobby_read_colours(void)
         s_lobbyCol.go[i]     = entry_at(MpGameSetupMenu_go_01 + i)->bgColor;
     }
     s_lobbyCol.start = entry_at(MpGameSetupMenu_start)->bgColor;
+    {
+        extern int32_t MenuExtras_Flat(const MenuEntry *ent);
+        s_lobbyTeamFlat = MenuExtras_Flat(entry_at(MpGameSetupMenu_teams_01));
+    }
     for (i = 0; i < MpGameSetupMenu_numEntries; i++)
         s_lobbyBase[i] = entry_at(i)->bgColor;
 }
@@ -2057,16 +2130,18 @@ static void lobby_layout(void)
     lobby_nav(MpGameSetupMenu_gameLength1, -1, -1, MpGameSetupMenu_etPen1, MpGameSetupMenu_pitchType1);
     lobby_nav(MpGameSetupMenu_pitchType1,  -1, -1, MpGameSetupMenu_gameLength1, MpGameSetupMenu_minSubs1);
     lobby_nav(MpGameSetupMenu_minSubs1, -1, MpGameSetupMenu_maxSubs1,
-              MpGameSetupMenu_pitchType1, MpGameSetupMenu_ggpoFrameDelayDec);
+              MpGameSetupMenu_pitchType1, MpGameSetupMenu_kickOffBack1);
     lobby_nav(MpGameSetupMenu_maxSubs1, MpGameSetupMenu_minSubs1, -1,
-              MpGameSetupMenu_pitchType1, MpGameSetupMenu_ggpoFrameDelayInc);
+              MpGameSetupMenu_pitchType1, MpGameSetupMenu_kickOffBack1);
+    /* KICK-OFF (its label, then the button), between SUBSTITUTES and FRAME DELAY */
+    lobby_nav(MpGameSetupMenu_kickOffBack1, -1, -1, MpGameSetupMenu_minSubs1, MpGameSetupMenu_ggpoFrameDelay_);
     /* FRAME DELAY: each player's own - and + (the value between puts it back to AUTO). */
     lobby_nav(MpGameSetupMenu_ggpoFrameDelayDec, -1, MpGameSetupMenu_ggpoFrameDelay_,
-              MpGameSetupMenu_minSubs1, MpGameSetupMenu_cancel);
+              MpGameSetupMenu_kickOffBack1, MpGameSetupMenu_cancel);
     lobby_nav(MpGameSetupMenu_ggpoFrameDelay_, MpGameSetupMenu_ggpoFrameDelayDec,
-              MpGameSetupMenu_ggpoFrameDelayInc, MpGameSetupMenu_minSubs1, MpGameSetupMenu_start);
+              MpGameSetupMenu_ggpoFrameDelayInc, MpGameSetupMenu_kickOffBack1, MpGameSetupMenu_start);
     lobby_nav(MpGameSetupMenu_ggpoFrameDelayInc, MpGameSetupMenu_ggpoFrameDelay_, -1,
-              MpGameSetupMenu_maxSubs1, MpGameSetupMenu_start);
+              MpGameSetupMenu_kickOffBack1, MpGameSetupMenu_start);
     lobby_nav(MpGameSetupMenu_cancel, -1, MpGameSetupMenu_start, MpGameSetupMenu_ggpoFrameDelayDec, -1);
     lobby_nav(MpGameSetupMenu_start, MpGameSetupMenu_cancel, -1, MpGameSetupMenu_ggpoFrameDelayInc, -1);
 
@@ -2082,6 +2157,7 @@ static void lobby_layout(void)
     entry_at(MpGameSetupMenu_gameLength1)->leftEntry = (int8_t)MpGameSetupMenu_scrollUp;
     entry_at(MpGameSetupMenu_pitchType1)->leftEntry = (int8_t)MpGameSetupMenu_scrollUp;
     entry_at(MpGameSetupMenu_minSubs1)->leftEntry = (int8_t)MpGameSetupMenu_scrollDown;
+    entry_at(MpGameSetupMenu_kickOffBack1)->leftEntry = (int8_t)MpGameSetupMenu_scrollDown;
     entry_at(MpGameSetupMenu_cancel)->leftEntry = (int8_t)MpGameSetupMenu_inputChatMsg;
     for (i = 0; i < (int32_t)(sizeof s_hiddenSwitchRows / sizeof s_hiddenSwitchRows[0]); i++)
         lobby_hide(s_hiddenSwitchRows[i]);
@@ -2452,6 +2528,7 @@ static void mpGameSetupMenu_OnDraw(void)
         return;
     }
 
+    restore_last_team();
     lobby_layout();
     if (FORK_HOOK(lobbyLayout))
         online_menus_fork()->lobbyLayout();
@@ -2548,6 +2625,11 @@ static void mpGameSetupMenu_OnDraw(void)
               lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0));
     set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), host && open,
               lobby_colour(MpGameSetupMenu_gameLength1, host && open));
+    /* KICK-OFF BACK (the host's switch, netplay_match.h): FIRE on the button switches it */
+    set_entry(MpGameSetupMenu_kickOffBack1, (rules->switches & NETPLAY_SW_KICKOFF_BACK) ?
+              "ANY WAY" : "FORWARDS",
+              host && open && Account_KickoffRule() < 0,       /* (a competition's rule: greyed) */
+              lobby_colour(MpGameSetupMenu_kickOffBack1, host && open && Account_KickoffRule() < 0));
     set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), host && open,
               lobby_colour(MpGameSetupMenu_pitchType1, host && open));
     snprintf(s_ruleMin, sizeof s_ruleMin, "%u", (unsigned)rules->minSubs);
@@ -2654,10 +2736,14 @@ static void mpGameSetup_teams_onSelect(void)
 
     if (s_teamChooser) {
         static TeamFileEx chosen;
-        const int32_t r = s_teamChooser(&chosen);
+        int32_t r;
+        CustomTeam_ClearPicked();       /* (its MY CUSTOM TEAM row picks a slot: CustomTeam_Pick) */
+        r = s_teamChooser(&chosen);
         if (r >= 0) {
-            if (r && lobby_pick_team(&chosen))
+            if (r && lobby_pick_team(&chosen)) {
+                remember_team(CustomTeam_PickedSlot());
                 lineup_screen(0);
+            }
             NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
             return;
         }
@@ -2668,17 +2754,22 @@ static void mpGameSetup_teams_onSelect(void)
      * straight to the list, as before. */
     {
         static TeamFileEx custom;
+        CustomTeam_ClearPicked();
         if (CustomTeam_Pick(&custom) > 0) {
-            if (lobby_pick_team(&custom))
+            if (lobby_pick_team(&custom)) {
+                remember_team(CustomTeam_PickedSlot());
                 lineup_screen(0);
+            }
             NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
             return;
         }
     }
     ChooseTeamsDialog(1, 1, 1, (uint8_t *)title, (void *)0);
 
-    if ((int16_t)_selectedTeamCountryNumber != -1 && _selectedTeamPtr && lobby_pick_team(_selectedTeamPtr))
+    if ((int16_t)_selectedTeamCountryNumber != -1 && _selectedTeamPtr && lobby_pick_team(_selectedTeamPtr)) {
+        remember_team(-1);
         lineup_screen(0);               /* straight on to the line-up, then CONFIRM = ready */
+    }
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
 }
 
@@ -3127,6 +3218,8 @@ static void selectLegOpt1(void)
         change_rules(next_legs);
 }
 static void selectEtPen1(void)      { change_rules(next_tie_break); }
+static void toggle_kickoff_back(LobbyRules *r) { r->switches ^= NETPLAY_SW_KICKOFF_BACK; }
+static void selectKickOffBack1(void) { change_rules(toggle_kickoff_back); }
 static void selectGameLength1(void) { change_rules(next_length); }
 static void selectPitchType1(void)  { change_rules(next_pitch); }
 static void selectMinSubs1(void)    { change_rules(next_min_subs); }
@@ -3830,6 +3923,7 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(mpGameSetup_go_onSelect),
     HANDLER(selectLegOpt1),
     HANDLER(selectEtPen1),
+    HANDLER(selectKickOffBack1),
     HANDLER(selectGameLength1),
     HANDLER(selectPitchType1),
     HANDLER(selectMinSubs1),
@@ -4002,6 +4096,12 @@ int32_t OnlineMenus_ShowStartMenu(void)
         extern void SettingsMenus_ShowPageFor(const char *which);
         SettingsMenus_ShowPageFor(getenv("SWOS_SETTINGS_FAKE"));
     }
+#if defined(SWOS_SDL_BUILD) && SWOS_WORLDS
+    else if (!strcmp(name, "openswos/worldMenu")) {      /* (its list is filled by world_menu.c) */
+        extern void WorldMenu_ShowFor(const char *scene);
+        WorldMenu_ShowFor(getenv("SWOS_WORLD_FAKE"));
+    }
+#endif
     else
         OnlineMenus_Show(name);
     if (online)

@@ -402,6 +402,11 @@ skip_title_screens: ;
         extern void NetplayLiveTest_Run(void);
         extern int  ReplayTest_Armed(void);
         extern void ReplayTest_Run(void);
+        /* The match state as this build starts with it, before anything is played: an
+         * online match kicks off from it on both machines (include/sim_state.h, issue #28). */
+#ifdef SWOS_NETPLAY
+        { extern void SimState_KeepStartState(void); SimState_KeepStartState(); }
+#endif
         /* Same hook, same reason as the replay rig: a match needs its data
          * loaded, and neither wants the front end. */
         if (NetplayLiveTest_Armed())

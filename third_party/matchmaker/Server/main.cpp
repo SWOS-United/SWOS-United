@@ -13,6 +13,7 @@
 #include "Utils.h"
 #include "Relay.h"
 #include "TeamDesk.h"
+#include "SeedDesk.h"
 #include "Recorder.h"
 #include "ReportDesk.h"
 #include "WebGate.h"
@@ -169,8 +170,15 @@ int main(int argc, char** argv)
     static TeamDesk* s_teams = nullptr;
     TeamDesk teams(connections.Host(), ledger, teamsFile);
     s_teams = &teams;
+    // And the match's random numbers (SeedDesk.h), on the same port the same way.
+    static SeedDesk* s_seeds = nullptr;
+    SeedDesk seeds(connections.Host(), ledger);
+    s_seeds = &seeds;
+    connections.SetSeeds(&seeds);
     connections.Host()->intercept = [](ENetHost* host, ENetEvent* event) -> int {
         if (s_teams && s_teams->OnDatagram(host->receivedAddress, host->receivedData, host->receivedDataLength))
+            return 1;
+        if (s_seeds && s_seeds->OnDatagram(host->receivedAddress, host->receivedData, host->receivedDataLength))
             return 1;
         return Relay::Intercept(host, event);
     };

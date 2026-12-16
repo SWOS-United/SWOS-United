@@ -149,6 +149,10 @@ void               NetplayLobby_SetActivity(int32_t activity);
 /* The host's. Changing the number of legs or the tie-break starts a new tie. A change takes the joiner's ready flag down on the joiner's side, so
  * the joiner agrees to the rules they will play. */
 void               NetplayLobby_SetRules(const LobbyRules *rules);
+/* This player's key for the match's random numbers (MATCH:, include/seed_proto.h): from the
+ * matchmaker's START, for this pairing's lobby and all its rematches. NULL: none (the P2P menu,
+ * a server from before), and the host's game draws them as it always did. */
+void               NetplayLobby_SetMatchKey(const uint8_t *key);
 int32_t            NetplayLobby_IsHost(void);
 /* FRAME DELAY (SWOS 2020's): never below AUTO -- the delay the link agreed from the ping
  * (P2PLink_AgreedDelay, Playa's table) -- but either player may add frames, against a stutter.
@@ -177,7 +181,8 @@ void               NetplayLobby_Peer(char *ip, uint32_t ipCap, uint16_t *peerPor
  * Why again, when START already applied it: between START and kick-off each machine
  * keeps drawing the lobby for however many frames its half of the handshake takes,
  * and a different number of menu frames is a different number of random draws. The
- * kick-off state has to be the agreed one, not the agreed one plus local history.
+ * kick-off state has to be the agreed one, not the agreed one plus local history: both
+ * load the start-up state (sim_state.h SimState_KeepStartState), then the setup, then init.
  * 0 on success. */
 int32_t            NetplayLobby_ApplyMatch(void);
 

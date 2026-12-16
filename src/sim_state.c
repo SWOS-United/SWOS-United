@@ -1219,6 +1219,96 @@ int SimState_LoadPortable(const uint8_t *src, uint32_t tiers)
     return 0;
 }
 
+/* ---- the state the game started with (include/sim_state.h) ---- */
+
+static uint8_t *s_startState;
+static uint32_t s_startUnidentified, s_startSize;
+
+static int start_region(int32_t i)
+{
+    return SIM_REGION_TIER(&g_simStateRegions[i]) == SIM_TIER_SIM;
+}
+
+void SimState_KeepStartState(void)
+{
+    uint32_t total = 0, unidentified = 0;
+    uint8_t *dst;
+    if (s_startState)
+        return;
+    for (int32_t i = 0; i < g_simStateRegionCount; i++)
+        if (start_region(i))
+            total += SimState_RegionPortableSize(i);
+    s_startState = (uint8_t *)malloc(total ? total : 1);
+    if (!s_startState)
+        return;
+    dst = s_startState;
+    for (int32_t i = 0; i < g_simStateRegionCount; i++) {
+        const SimStateRegion *r = &g_simStateRegions[i];
+        if (!start_region(i))
+            continue;
+        if (r->layout == &k_bytes) {
+            memcpy(dst, r->addr, r->size);
+            dst += r->size;
+            continue;
+        }
+        for (uint32_t off = 0; off < r->size; off += r->layout->stride)
+            dst += encode_element(r->layout, (const uint8_t *)r->addr + off, dst, &unidentified, 0);
+    }
+    s_startUnidentified = unidentified;
+    s_startSize = (uint32_t)(dst - s_startState);
+#ifdef SWOS_SDL_BUILD
+    if (s_startSize != total)
+        fprintf(stderr, "[state] the start-up state is %u bytes, %u expected\n", (unsigned)s_startSize,
+                (unsigned)total);
+    if (unidentified)
+        fprintf(stderr, "[state] the start-up state has %u pointer(s) to nothing it can name\n",
+                (unsigned)unidentified);
+#endif
+}
+
+int SimState_HasStartState(void) { return s_startState != NULL; }
+
+int SimState_LoadStartState(void)
+{
+    const uint8_t *src = s_startState;
+    uint8_t *raw, *out;
+    if (!src)
+        return -1;
+    /* Decode it all first, into a scratch copy of the regions active now: a state that does
+     * not resolve must not leave the match half loaded. Inactive regions are passed over. */
+    raw = (uint8_t *)malloc(SimState_Size(SIM_TIER_SIM) + 1);
+    if (!raw)
+        return -1;
+    out = raw;
+    for (int32_t i = 0; i < g_simStateRegionCount; i++) {
+        const SimStateRegion *r = &g_simStateRegions[i];
+        const int active = SimState_RegionActive(i, SIM_TIER_SIM);
+        if (!start_region(i))
+            continue;
+        if (r->layout == &k_bytes) {
+            if (active) {
+                memcpy(out, src, r->size);
+                out += r->size;
+            }
+            src += r->size;
+            continue;
+        }
+        for (uint32_t off = 0; off < r->size; off += r->layout->stride) {
+            if (active) {
+                if (!decode_element(r->layout, src, out)) {
+                    free(raw);
+                    return -1;
+                }
+                out += r->layout->stride;
+            }
+            src += portable_stride(r->layout);
+        }
+    }
+    SimState_Load(raw, SIM_TIER_SIM);
+    free(raw);
+    return src == s_startState + s_startSize ? 0 : -1;
+}
+
 static uint32_t s_hashUnidentified;
 
 uint64_t SimState_Hash(uint32_t tiers)

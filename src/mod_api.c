@@ -223,6 +223,13 @@ uint8_t *ModApi_Frame(int32_t *stride)
     return (uint8_t *)(uintptr_t)_frontbufferBasePtr;
 }
 
+uint8_t *ModApi_FigureFrame(int32_t *stride, int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    extern uint8_t *Sprites_FigureFrame(int32_t x, int32_t y, int32_t w, int32_t h);
+    *stride = FRONTBUFFER_ROW_STRIDE_BYTES;
+    return Sprites_FigureFrame(x, y, w, h);
+}
+
 int32_t ModApi_SquadGoalsView(void)
 {
     extern uint16_t _isSquadViewMode;

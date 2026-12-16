@@ -28,6 +28,10 @@
  *   mods/world<tag>/data_json/worlds/<tag>/   WORLD.ini, teams/, competitions/
  *   mods/world<tag>/amiga/data/               data/'s files, and WORLD naming the world
  *
+ * SWOS's own team databases (V0.9 to 95/96 ECE, XBLA, MOON: include/mods.h MODS_ORIGINALS_DIR) are
+ * downloaded the same way where the game came without them -- the portable copy, the phones --,
+ * into originals/ in the player's folder (WorldFetch_Originals).
+ *
  * SDL builds with worlds; the download where the build has HTTPS (native netplay builds).
  */
 #include "game_types.h"
@@ -59,9 +63,11 @@ extern PlatformInitOptions *g_arcadeOpts;
 extern const char *g_arcadeIniPath;
 extern void Mods_Reload(void);
 
+enum { kOriginals = -1 };                /* (in a world's place: SWOS's own team databases) */
+
 static const char *world_name(int32_t w)
 {
-    return w == WORLD_2627 ? "World 2026-27" : w == WORLD_8485 ? "Europe 1984-85" : "the world";
+    return w == kOriginals ? "The original seasons" : w == WORLD_2627 ? "World 2026-27" : w == WORLD_8485 ? "Europe 1984-85" : "the world";
 }
 
 static char s_zipUrl[400];              /* the server's list's "url" (else the project's link) */
@@ -69,6 +75,8 @@ static char s_expectSha[65];            /* the list's "sha256" of the package: t
 
 static const char *world_url(int32_t w)
 {
+    if (w == kOriginals)
+        return PROJECT_ORIGINALS_URL;
     if (s_zipUrl[0] && World_TagOf((WorldId)w) && strcmp(World_TagOf((WorldId)w), PROJECT_WORLD_DATA_TAG) == 0)
         return s_zipUrl;
     return w == WORLD_2627 ? PROJECT_WORLD_PACKAGE_URL : w == WORLD_8485 ? PROJECT_WORLD8485_PACKAGE_URL : "";
@@ -344,6 +352,66 @@ static int32_t install(int32_t w, const void *zip, size_t size, char *why, uint3
     return 0;
 }
 
+/* The originals' package `zip[size]` unpacked into the player's originals/. 0, or -1 with why[cap].
+ * 96/97's own is left out: it is the game's data, and the player has it from the setup. Each one's
+ * mod.json, by which it is listed, is written after every other file: an install that broke off
+ * lists none, and the download is offered again. */
+static int32_t install_originals(const void *zip, size_t size, char *why, uint32_t cap)
+{
+    static const char kRoot[] = MODS_ORIGINALS_DIR "/";
+    const size_t root = sizeof kRoot - 1;
+    mz_zip_archive z;
+    int32_t files = 0, lists = 0, bad = 0;
+    memset(&z, 0, sizeof z);
+    if (!Mods_PlayerOriginals()[0]) {
+        snprintf(why, cap, "NO FOLDER TO WRITE TO");
+        return -1;
+    }
+    if (!mz_zip_reader_init_mem(&z, zip, size, 0)) {
+        snprintf(why, cap, "THE DOWNLOAD IS NOT A PACKAGE");
+        return -1;
+    }
+    const mz_uint count = mz_zip_reader_get_num_files(&z);
+    for (int32_t pass = 0; pass < 3 && !bad; pass++) {      /* the check; the files; the mod.json */
+        for (mz_uint i = 0; i < count && !bad; i++) {
+            mz_zip_archive_file_stat st;
+            char path[1400];
+            size_t got = 0;
+            if (!mz_zip_reader_file_stat(&z, i, &st) || mz_zip_reader_is_file_a_directory(&z, i) ||
+                strncmp(st.m_filename, kRoot, root) != 0)
+                continue;
+            const char *rel = st.m_filename + root, *file = strchr(rel, '/');
+            if (!file || !safe_name(rel) || strncmp(rel, MODS_BASE_9697 "/", sizeof MODS_BASE_9697) == 0)
+                continue;
+            const int32_t list = strcmp(file, "/mod.json") == 0;
+            if (pass == 0)
+                lists += list;
+            if (pass == 0 || list != (pass == 2))
+                continue;
+            void *data = mz_zip_reader_extract_to_heap(&z, i, &got, 0);
+            snprintf(path, sizeof path, "%s/%s", Mods_PlayerOriginals(), rel);
+            if (!data && st.m_uncomp_size)
+                bad = 1;
+            else if (write_file(path, data, got) != 0) {
+                fprintf(stderr, "[seasons] originals: cannot write %s\n", path);
+                bad = 2;
+            }
+            mz_free(data);
+            files++;
+        }
+        if (pass == 0 && !lists)
+            bad = 3;
+    }
+    mz_zip_reader_end(&z);
+    if (bad) {
+        snprintf(why, cap, "%s", bad == 3 ? "THE DOWNLOAD IS NOT THE ORIGINALS' PACKAGE" :
+                                 bad == 2 ? "COULD NOT WRITE TO THE PLAYER'S FOLDER" : "THE DOWNLOAD IS DAMAGED");
+        return -1;
+    }
+    fprintf(stderr, "[seasons] %d originals downloaded, %d files in %s\n", (int)lists, (int)files, Mods_PlayerOriginals());
+    return 0;
+}
+
 /* The dialog's step (MenuDialog_Progress): the request started, watched, then unpacked. */
 static struct {
     int32_t w, phase;                   /* 0 to start, 1 downloading, 2 to unpack, 4 to read the world again, 3 done */
@@ -351,6 +419,7 @@ static struct {
     HttpsReply reply;
 } F;
 static int32_t s_abandoned;             /* a download left running (CANCEL): its reply is dropped when it comes */
+static uint32_t s_ticket;               /* (the download's request, Https_StartAsync) */
 
 /* A test's file:// address (SWOS_WORLD_DATA_URL set): the file read into *r as a reply. 1 it was one. */
 static int32_t test_file(const char *url, HttpsReply *r)
@@ -388,12 +457,12 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
     if (F.phase == 0) {
         if (s_abandoned) {              /* (the one cancelled before: let it end, drop what it brought) */
             HttpsReply stale;
-            if (Https_PollAsync(&stale)) {
+            if (Https_TakeAsync(s_ticket, &stale)) {
                 Https_Free(&stale);
                 s_abandoned = 0;
             }
         }
-        if (!s_abandoned && Https_RequestAsync(world_url(F.w), NULL) == 0)
+        if (!s_abandoned && Https_StartAsync(world_url(F.w), NULL, &s_ticket) == 0)
             F.phase = 1;
         *percent = 0;
         snprintf(line, cap, "CONNECTING TO THE SERVER");
@@ -411,10 +480,10 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
             snprintf(line, cap, "DOWNLOADING %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20));
         else
             snprintf(line, cap, "CONNECTING TO THE SERVER");
-        if (!F.reply.status && !Https_PollAsync(&F.reply))
+        if (!F.reply.status && !Https_TakeAsync(s_ticket, &F.reply))
             return 0;
         if (F.reply.status != 200 || !F.reply.body || !F.reply.length) {
-            fprintf(stderr, "[world] %s: the download failed (%d) from %s\n", World_TagOf((WorldId)F.w),
+            fprintf(stderr, "[world] %s: the download failed (%d) from %s\n", world_name(F.w),
                     (int)F.reply.status, world_url(F.w));
             snprintf(F.why, sizeof F.why, F.reply.status < 0 ? "NO CONNECTION TO THE SERVER" : "THE SERVER DID NOT SEND IT (%d)",
                      (int)F.reply.status);
@@ -441,7 +510,9 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
         }
     }
     if (F.phase == 2) {
-        const int32_t rc = install(F.w, F.reply.body, F.reply.length, F.why, (uint32_t)sizeof F.why);
+        const int32_t rc = F.w == kOriginals
+            ? install_originals(F.reply.body, F.reply.length, F.why, (uint32_t)sizeof F.why)
+            : install(F.w, F.reply.body, F.reply.length, F.why, (uint32_t)sizeof F.why);
         Https_Free(&F.reply);
         if (rc != 0)
             return -1;
@@ -587,6 +658,19 @@ int32_t WorldFetch_Update(int32_t w)
     if (WorldFetch_State(w) != WORLD_FETCH_ON)
         turn_on(w);
     return 1;
+}
+
+int32_t WorldFetch_CanOriginals(void) { return can_download(kOriginals); }
+
+int32_t WorldFetch_Originals(void)
+{
+    static const char *const buttons[] = { "DOWNLOAD NOW", "CANCEL" };
+    if (!can_download(kOriginals) ||
+        MenuDialog_Show(world_name(kOriginals), "The team databases SWOS itself was released with: V0.9, V1.0, V1.1, "
+                        "95/96, 95/96 ECE and XBLA, and the MOON demo.|"
+                        "The game can download and install them now. The download is 12 MB.", buttons, 2, 0) != 0)
+        return 0;
+    return download(kOriginals);
 }
 
 /* ---- newer data on the server (0.9D) ------------------------------------------------------- */

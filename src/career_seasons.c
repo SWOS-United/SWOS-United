@@ -211,6 +211,19 @@ static void scan(void)
         }
         closedir(d);
     }
+    d = Mods_PlayerOriginals()[0] ? opendir(Mods_PlayerOriginals()) : NULL;   /* (downloaded in the game) */
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL) {
+            char dir[1400];
+            if (e->d_name[0] == '.' || strlen(e->d_name) >= MODS_ID_MAX || strcmp(e->d_name, MODS_BASE_9697) == 0 ||
+                shipped(e->d_name, ""))
+                continue;
+            snprintf(dir, sizeof dir, "%s/%s", Mods_PlayerOriginals(), e->d_name);
+            originals += add_from(e->d_name, dir, CAREER_SEASON_ORIGINAL);
+        }
+        closedir(d);
+    }
     d = opendir(MODS_SEASONS_DIR);
     if (d) {
         struct dirent *e;

@@ -12,7 +12,7 @@
  * an online single friendly on the HOST, the cabinet's (which hands its F2 settings over through
  * the "arcade" service, ARM, first). They are written into the mod's words of the MATCH STATE, and
  * matchStep plays them from there on every frame simulated: a rollback takes them back with the
- * rest of the match, the joiner of an online match gets the host's in the kick-off state, a .SRP
+ * rest of the match, the joiner of an online match gets the host's in the lobby's START, a .SRP
  * keeps them. Nothing of a match is kept anywhere else.
  *
  * "changes": "gameplay": online, both players need the mod alike, and the host's settings are the

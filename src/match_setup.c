@@ -733,6 +733,10 @@ void EndFirstExtraTime(void)
     clearCameraVelocity();
 }
 
+#ifdef SWOS_SDL_BUILD
+int32_t g_kickoffAnyWay;        /* [gameplay] kickoff (main.c): offline, a kick-off may go backwards */
+#endif
+
 /* ================================================================
  * PrepareForInitialKick  (SWOS2.s line 22724)
  * ================================================================ */
@@ -757,6 +761,19 @@ void PrepareForInitialKick(void)
         direction = 0;                 /* north */
         turnFlags = 0xC7;              /* only allow E, NE, N, NW, W */
     }
+#ifdef SWOS_SDL_BUILD
+    {
+        /* KICK-OFF: the first touch any way, as SWOS 2020 since 3.0 -- the AI reads the same flags.
+         * Online the match setup's (the lobby's KICK-OFF, ANY WAY by default: netplay_match.h);
+         * offline OPTIONS -> RULES: KICK-OFF ([gameplay] kickoff, FORWARDS by default). A
+         * recording from before the rule: the originals' above. */
+        extern int32_t NetplayMatch_Enabled(void);
+        extern int32_t NetplaySetup_KickoffBack(void);
+        extern int32_t g_kickoffAnyWay;
+        if (NetplayMatch_Enabled() ? NetplaySetup_KickoffBack() : g_kickoffAnyWay)
+            turnFlags = 0xFF;
+    }
+#endif
 
     _gameState = ST_PLAYERS_TO_INITIAL_POSITIONS;
     _breakCameraMode = 0xFFFF;

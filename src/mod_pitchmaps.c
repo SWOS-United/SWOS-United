@@ -1060,7 +1060,12 @@ static int32_t block_instead(uint16_t image, int32_t wx, int32_t wy, int32_t sx,
     }
     ModApi_ScreenSize(&w, &h);
     {
-        uint8_t *frame = ModApi_Frame(&stride);
+        /* (into the sprite's own picture where the block fits it: a board of eight strips does not) */
+        ta_layer_pose pose;
+        uint8_t *frame;
+        ta_player_layer_pose(s_pm.player, layer, &pose);
+        frame = ModApi_FigureFrame(&stride, b[best].x + pose.offset_x - (wx - sx), b[best].y + pose.offset_y - (wy - sy),
+                                   b[best].w * TILE_PX, b[best].h * TILE_PX);
         /* the frame's pixel (sx, sy) is the world's (wx, wy) */
         const ta_target8 target = { frame, w, h, stride, wx - sx, wy - sy };
         if (!frame)

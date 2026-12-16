@@ -41,6 +41,7 @@ typedef struct {
 static int32_t  s_rankId;               /* 5 the Amiga's, 13 the PC's, 8 the XBOX's */
 static RankRow *s_rows;
 static int32_t  s_count, s_page, s_loading;
+static uint32_t s_ticket;               /* (the list's request, Https_StartAsync) */
 static char     s_status[48], s_pageText[32], s_date[24];
 static char     s_cell[ROWS + 1][9][20];
 
@@ -298,10 +299,10 @@ static void rankingMenu_OnInit(void)
         char query[64];
         if (United_NewSite()) {
             snprintf(query, sizeof query, "ranking_id=%d&status=active", (int)s_rankId);
-            s_loading = Https_RequestAsync(United_NewApiUrl("rankings/users", query), NULL) == 0;
+            s_loading = Https_StartAsync(United_NewApiUrl("rankings/users", query), NULL, &s_ticket) == 0;
         } else {
             snprintf(query, sizeof query, "id=%d&format=xml", (int)s_rankId);
-            s_loading = Https_RequestAsync(United_ApiUrl("ranking", query), NULL) == 0;
+            s_loading = Https_StartAsync(United_ApiUrl("ranking", query), NULL, &s_ticket) == 0;
         }
     }
     if (!s_loading)
@@ -323,7 +324,7 @@ static void rankingMenu_OnDraw(void)
     ranking_layout();                   /* (coming back restores the template) */
     if (s_loading) {
         HttpsReply reply;
-        if (Https_PollAsync(&reply)) {
+        if (Https_TakeAsync(s_ticket, &reply)) {
             s_loading = 0;
             if (reply.status == 200 && reply.body) {
                 if (United_NewSite())

@@ -348,6 +348,10 @@ static int handler(void *user, const char *section,
         int b;
         if (eqi(name, "fire_hold_lockout") && parse_bool(value, &b))
             opts->fire_hold_lockout = b;
+        else if (eqi(name, "kickoff")) {
+            if      (eqi(value, "any"))      opts->kickoff_any_way = 1;
+            else if (eqi(value, "forwards")) opts->kickoff_any_way = 0;
+        }
         /* ([gameplay] contest_own_ratings: [tweaks] since 2026-11-10 -- an old SWOS.ini's
          * "false", written by every earlier build whatever the player chose, is not read) */
         else if (eqi(name, "style")) {
@@ -417,6 +421,11 @@ static int handler(void *user, const char *section,
             snprintf(opts->netplay_password, sizeof opts->netplay_password, "%s", value);
         else if (eqi(name, "record"))
             snprintf(opts->record, sizeof opts->record, "%s", value);
+        else if (eqi(name, "last_team")) {
+            unsigned c, o;
+            opts->last_team = sscanf(value, "custom:%u", &c) == 1 && c >= 1 && c <= 99 ? (int)(LAST_TEAM_CUSTOM | (c - 1))
+                            : sscanf(value, "%u:%u", &c, &o) == 2 && c < 256 && o < 256 ? (int)(c << 8 | o) : -1;
+        }
         else if (eqi(name, "live_cast")) {
             int b;
             if (parse_bool(value, &b))
@@ -902,6 +911,13 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         opts->fire_hold_lockout ? "true" : "false" };
 
 
+    SETTING(n) = (IniEntry){ "gameplay", "kickoff",
+        "; kickoff: forwards | any -- offline, a kick-off's first touch: forwards (or sideways), the\n"
+        "; rule of 96/97 (the default), or any way, backwards too, as since 2016 and in SWOS 2020.\n"
+        "; OPTIONS -> RULES:\n"
+        "; KICK-OFF sets it. Online the lobby's KICK-OFF decides: ANY WAY unless the host turns it\n"
+        "; to FORWARDS, or a league or cup match's competition says.",
+        opts->kickoff_any_way ? "any" : "forwards" };
     SETTING(n) = (IniEntry){ "gameplay", "style",
         "; style: amiga | dos | xbla | amiga60 | moon. The Amiga release is the definitive one and what\n"
         "; this port is reverse engineered from; dos is the PC release's 70 FPS physics,\n"
@@ -977,6 +993,20 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; above, for the matches it arranges), a recorder of your own as \"host\" or\n"
         "; \"host:port\" (every match), or \"off\". Empty means the default.",
         opts->record };
+    {
+        static char lastTeam[12];
+        if (opts->last_team >= 0 && (opts->last_team & LAST_TEAM_CUSTOM))
+            snprintf(lastTeam, sizeof lastTeam, "custom:%d", (opts->last_team & 0xFF) + 1);
+        else if (opts->last_team >= 0)
+            snprintf(lastTeam, sizeof lastTeam, "%d:%d", opts->last_team >> 8, opts->last_team & 0xFF);
+        else
+            lastTeam[0] = 0;
+        SETTING(n) = (IniEntry){ "netplay", "last_team",
+            "; last_team: the team last chosen in an online lobby -- country:ordinal of the database,\n"
+            "; or custom:<n> for MY CUSTOM TEAM's slot n; the next lobby starts with it, as the\n"
+            "; database (or the custom team's file) has it. TEAMS changes it. Empty: SELECT TEAM.",
+            lastTeam };
+    }
     SETTING(n) = (IniEntry){ "netplay", "live_cast",
         "; live_cast: true | false -- let LIVE CAST's viewers watch your online matches on the\n"
         "; recorder (false keeps them off its list; recording for desync checks goes on).",

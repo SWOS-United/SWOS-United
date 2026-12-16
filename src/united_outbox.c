@@ -9,7 +9,7 @@
  * folder do not lose each other's lines.
  *
  * Sent on a thread of its own with the blocking request, not the menus' one slot
- * (Https_RequestAsync). Sending twice is harmless: the site answers already_recorded, or the
+ * (Https_StartAsync). Sending twice is harmless: the site answers already_recorded, or the
  * second report replaces the player's first.
  *
  * A ranked match whose leg the site had not made: the host's is made here with create (it gives

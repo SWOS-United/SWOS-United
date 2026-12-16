@@ -41,7 +41,9 @@
 
 #include "united_api.h"     /* (SWOS-API's client: third_party/swos-api) */
 #include "united_outbox.h"  /* results kept until the site has them */
+#include "united_srn.h"     /* the SRN rule */
 #include "united_ui.h"
+#include "netplay_match.h"      /* NETPLAY_SW_KICKOFF_BACK */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,6 +93,7 @@ typedef struct {
 
 static Job     s_jobs[MAX_JOBS];
 static int32_t s_jobCount, s_running;
+static uint32_t s_jobTicket;            /* (the running job's request, Https_StartAsync) */
 static Job     s_current;
 
 static void job_add(JobKind kind, const char *url, const char *form, uint32_t legId)
@@ -173,7 +176,6 @@ typedef struct {
 static Player   s_me, s_peer;
 static OpenLeg  s_picked;               /* (LEAGUE / CUP's picked leg: with tournaInfoMenu below) */
 static int32_t  s_havePicked;
-static int32_t  s_limit = 750, s_limit2 = 1200, s_limitsLoaded;
 static OpenLeg  s_legs[MAX_LEGS];
 static int32_t  s_legCount, s_legsLoaded;
 static uint32_t s_done[32];             /* legs this session submitted */
@@ -209,7 +211,7 @@ static int32_t  s_lastApplied, s_rankingsAsked;
  * ranking: XBLA is its successor), 5 the Amiga's for the rest. */
 static int32_t ranking_for_style(int32_t style)
 {
-    return style == GAMEPLAY_DOS ? 13 : style == GAMEPLAY_XBLA ? 8 : 5;
+    return Srn_RankingForStyle(style);
 }
 
 static int32_t style_ranking(void)
@@ -276,6 +278,7 @@ static void parse_legs(const char *xml, uint32_t len)
         while (s_legCount < MAX_LEGS && (b = United_XmlBlock(m, tEnd, "match", &bEnd)) != NULL) {
             OpenLeg *l = &s_legs[s_legCount++];
             uint32_t i;
+            l->kickoff = 0;             /* (the old site does not say) */
             United_XmlText(b, bEnd, "match_id", v, sizeof v);
             l->matchId = (uint32_t)strtoul(v, NULL, 10);
             United_XmlText(b, bEnd, "match_leg_id", v, sizeof v);
@@ -490,11 +493,8 @@ static void job_done(const Job *j, const HttpsReply *r)
     const int32_t ok = r->status == 200 && r->body;
     switch (j->kind) {
     case JOB_LIMITS:
-        if (ok) {
-            const char *p = strstr(r->body, "[SRN_DIFF_LIMIT]");
-            if (p && sscanf(p + 16, "%d %d", (int *)&s_limit, (int *)&s_limit2) == 2)
-                s_limitsLoaded = 1;
-        }
+        if (ok)
+            Srn_ReadLimits(r->body);
         break;
     case JOB_MY_DETAIL:
         if (ok)
@@ -735,7 +735,15 @@ static void job_done(const Job *j, const HttpsReply *r)
     case JOB_N_TOURNA: {
         UnitedJson all = { ok ? r->body : NULL, ok ? (int32_t)r->length : 0 };
         const int32_t rid = ok ? United_JsonInt(all, "$.details.ranking_id") : 0;
-        int32_t i, next = s_legCount;
+        int32_t i, next = s_legCount, kickoff = 0;
+        if (ok) {                       /* (the tournament's KICK-OFF: Micha's option, 2026-12-15) */
+            char v[8];
+            United_JsonText(all, "$.details.kickoff_backwards", v, sizeof v);
+            if (v[0])
+                kickoff = !strcmp(v, "true") || atoi(v) > 0 ? 2 : 1;
+        }
+        if (kickoff && s_havePicked && s_picked.tournaId == j->legId)
+            s_picked.kickoff = kickoff;
         for (i = 0; i < s_legCount; i++)
             if (s_legs[i].tournaId == j->legId) {
                 if (rid > 0 && s_legs[i].rankingId != rid) {
@@ -743,6 +751,8 @@ static void job_done(const Job *j, const HttpsReply *r)
                             (unsigned)s_legs[i].legId, (int)rid, (int)s_legs[i].rankingId);
                     s_legs[i].rankingId = rid;
                 }
+                if (kickoff)
+                    s_legs[i].kickoff = kickoff;
                 if (next == s_legCount)
                     next = i + 1;       /* (after its first leg: the order they are asked in) */
             }
@@ -786,7 +796,7 @@ static void jobs_pump(void)
 {
     HttpsReply r;
     if (s_running) {
-        if (!Https_PollAsync(&r))
+        if (!Https_TakeAsync(s_jobTicket, &r))
             return;
         s_running = 0;
         fprintf(stderr, "[united] job %d: %d\n", (int)s_current.kind, (int)r.status);
@@ -860,7 +870,7 @@ static void jobs_pump(void)
         job_done(&s_current, &r);
         return;
     }
-    if (Https_RequestAsync(s_current.url, s_current.form[0] ? s_current.form : NULL) != 0)
+    if (Https_StartAsync(s_current.url, s_current.form[0] ? s_current.form : NULL, &s_jobTicket) != 0)
         return;                         /* (the slot is busy: next frame) */
     memmove(&s_jobs[0], &s_jobs[1], (size_t)(s_jobCount - 1) * sizeof s_jobs[0]);
     s_jobCount--;
@@ -869,7 +879,7 @@ static void jobs_pump(void)
 
 static void ask_limits(void)
 {
-    if (!s_limitsLoaded)
+    if (!Srn_HaveLimits())
         job_add(JOB_LIMITS, "https://sensiblesoccer.de/swos2020/login_check.php", NULL, 0);
 }
 
@@ -917,14 +927,6 @@ static void ask_rankings(void)
 
 /* ---- the SRN, and whether a ranked match may be played ---- */
 
-static int32_t ranked_allowed(int32_t a, int32_t b, int32_t amiga)
-{
-    int32_t ok = (a >= s_limit2 && b >= s_limit2) || abs(a - b) <= s_limit;
-    if (amiga && (a >= 2100 || b >= 2100))      /* (SWOS 2020's Amiga rule at the top) */
-        ok = (a >= 2100 && b >= 1500) || (b >= 2100 && a >= 1500);
-    return ok;
-}
-
 static void srn_lines(void)
 {
     const LobbyRules *rules = NetplayLobby_Rules();
@@ -950,9 +952,11 @@ static void srn_lines(void)
     snprintf(line, sizeof line, "SRN OF %s : %d", s_peer.name, (int)srn_for_style(&s_peer));
     NetplayLobby_ChatNotice(line);
     if (s_host && rules->mode == LOBBY_MODE_RANKED &&
-        !ranked_allowed(srn_for_style(&s_me), srn_for_style(&s_peer), style_ranking() == 5)) {
+        !Srn_RankedAllowed(srn_for_style(&s_me), srn_for_style(&s_peer), style_ranking())) {
         LobbyRules r = *rules;
-        snprintf(line, sizeof line, "SRN DIFF CANNOT EXCEED %d", (int)s_limit);
+        int32_t apart, free;
+        Srn_Limits(&apart, &free);
+        snprintf(line, sizeof line, "SRN DIFF CANNOT EXCEED %d", (int)apart);
         NetplayLobby_ChatNotice(line);
         NetplayLobby_ChatNotice("CONTINUE TO PLAY FRIENDLY");
         r.mode = LOBBY_MODE_FRIENDLY;
@@ -963,7 +967,7 @@ static void srn_lines(void)
 /* ---- OPEN: openLobbyMenu ---- */
 
 static int32_t s_choice, s_notSigned, s_waitLegs, s_noKeys;
-static const char *s_banned;            /* the mode OPEN LOBBY has just refused this player, or NULL */
+static const char *s_banned;            /* the mode HOST A MATCH has just refused this player, or NULL */
 /* LEAGUE / CUP's match, picked on SWOS 2020's tournaInfoMenu before the game is opened */
 static OpenLeg  s_picked;
 static int32_t  s_havePicked, s_pickTold;
@@ -991,7 +995,7 @@ static void openLobbyMenu_layout(void)
         extern uint8_t _currentMenu[];
         Menu *menu = (Menu *)_currentMenu;
         header->fg = (uintptr_t)"LEAGUE / TOURNAMENT";
-        header->dwWidth = 120;                  /* (the title is longer than OPEN LOBBY's box) */
+        header->dwWidth = 120;                  /* (the title is longer than HOST A MATCH's box) */
         header->x = (uint16_t)(headerX + headerW / 2 - 60);
         entry_at(OpenLobbyMenu_friendly)->isInvisible = 1;
         if (menu->selectedEntry == entry_at(OpenLobbyMenu_friendly))
@@ -1003,7 +1007,7 @@ static void openLobbyMenu_layout(void)
         snprintf(s_desc[2], sizeof s_desc[2], "DO YOU WANT TO JOIN AND COMPETE?");
         snprintf(s_desc[3], sizeof s_desc[3], "HERE ARE SOME LINKS FOR YOU.");
     } else {
-        header->fg = (uintptr_t)"OPEN LOBBY";
+        header->fg = (uintptr_t)"HOST A MATCH";
         header->x = headerX;
         header->dwWidth = headerW;
         entry_at(OpenLobbyMenu_friendly)->isInvisible = 0;
@@ -1024,10 +1028,12 @@ static void openLobbyMenu_layout(void)
             snprintf(s_desc[2], sizeof s_desc[2], "YOU CAN STILL JOIN A RANKED MATCH");
             snprintf(s_desc[3], sizeof s_desc[3], "THAT ANOTHER PLAYER HOSTS.");
         } else {
-            snprintf(s_desc[0], sizeof s_desc[0], "IN CASE OF RANKED MATCHES,");
-            snprintf(s_desc[1], sizeof s_desc[1], "SRN DIFFERENCE CANNOT EXCEED %d.", (int)s_limit);
-            snprintf(s_desc[2], sizeof s_desc[2], "OTHERWISE MATCH WILL BE AUTO-FRIENDLY.");
-            snprintf(s_desc[3], sizeof s_desc[3], "EXCEPTION: BOTH PLAYERS HAVE MORE THAN %d SRN.", (int)s_limit2);
+            int32_t apart, free;
+            Srn_Limits(&apart, &free);
+            snprintf(s_desc[0], sizeof s_desc[0], "RANKED MATCHES:");
+            snprintf(s_desc[1], sizeof s_desc[1], "THE SRN GAP MUST NOT EXCEED %d,", (int)apart);
+            snprintf(s_desc[2], sizeof s_desc[2], "UNLESS BOTH PLAYERS HAVE %d OR MORE.", (int)free);
+            snprintf(s_desc[3], sizeof s_desc[3], "PLAYERS OUTSIDE THIS LIMIT CANNOT JOIN.");
         }
     }
     for (i = 0; i < 4; i++)
@@ -1139,6 +1145,12 @@ int32_t Account_CupLocked(void)
     return l && l->group == 1;
 }
 
+int32_t Account_KickoffRule(void)
+{
+    const OpenLeg *l = current_leg();
+    return l && l->kickoff ? l->kickoff - 1 : -1;
+}
+
 int32_t Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn)
 {
     const Player *p = !name ? NULL : SDL_strcasecmp(name, United_UserName()) == 0 ? &s_me :
@@ -1165,6 +1177,15 @@ int32_t Account_JoinAllowed(const char *name)
     if ((s_choice == LOBBY_MODE_RANKED && United_Banned(name, "RANKED MATCHES")) ||
         (s_choice == LOBBY_MODE_FRIENDLY && United_Banned(name, "FRIENDLY MATCHES"))) {
         fprintf(stderr, "[united] %s is banned from this kind of match\n", name);
+        return 0;
+    }
+    /* (RANKED MATCH in XBLA opens a friendly until its ranking is played for: online_menus.c host_in_style) */
+    if (s_choice == LOBBY_MODE_RANKED && _gGameplayStyle != GAMEPLAY_XBLA && !Srn_MayPlay(name, _gGameplayStyle)) {
+        static char told[40];               /* (asked each frame the request is there) */
+        if (name && strcmp(told, name) != 0) {
+            snprintf(told, sizeof told, "%s", name);
+            fprintf(stderr, "[united] %s is too far away for a ranked match\n", name);
+        }
         return 0;
     }
     if (s_choice != LOBBY_MODE_LEAGUE || !s_havePicked || !name)
@@ -1453,6 +1474,17 @@ void Account_LobbyPoll(void)
         if (s_host && NetplayLobby_State() == LOBBY_OPEN && rules->mode == LOBBY_MODE_LEAGUE && l && l->group == 0 &&
             !done(l->legId))
             cup_rules(l);
+        /* the competition's KICK-OFF, when it says: the host's row follows it, greyed (online_menus.c) */
+        if (s_host && NetplayLobby_State() == LOBBY_OPEN && rules->mode == LOBBY_MODE_LEAGUE && l && l->kickoff &&
+            ((rules->switches & NETPLAY_SW_KICKOFF_BACK) != 0) != (l->kickoff == 2)) {
+            LobbyRules r = *rules;
+            r.switches ^= NETPLAY_SW_KICKOFF_BACK;
+            NetplayLobby_SetRules(&r);
+            NetplayLobby_ChatNotice(l->kickoff == 2 ? "KICK-OFF: ANY WAY (THE COMPETITION'S RULE)"
+                                                    : "KICK-OFF: FORWARDS (THE COMPETITION'S RULE)");
+            fprintf(stderr, "[united] tournament %u: kick-off %s\n", (unsigned)l->tournaId,
+                    l->kickoff == 2 ? "any way" : "forwards");
+        }
     }
     /* SWOS_UNITED_TEST_SELECT: a test's host presses SELECT MATCH once it can */
     if (getenv("SWOS_UNITED_TEST_SELECT") && s_host && rules->mode == LOBBY_MODE_LEAGUE && !rules->legId &&
@@ -1860,26 +1892,68 @@ void Account_MatchPlayed(const AccountResult *r)
         keep_unmade(r);
 }
 
-/* ---- tournaInfoMenu: SELECT A MATCH FOR AUTO RESULT ENTERING ----
+/* ---- tournaInfoMenu: SELECT A LEAGUE OR CUP MATCH ----
  *
  * SWOS 2020's (src/menus/tournaInfo.mnu, tournaInfoMenu_OnDraw and its handlers in mpgame.cpp),
  * shown by LEAGUE / CUP once this player's open legs have come (view=matches or api/open-matches):
- * their tournaments on the left (NAME, RANKING: AMIGA or PC DOS), the one under the cursor in red,
- * and its legs on the right (HOME PLAYER, AWAY PLAYER: this player grey, the other dark blue, the
- * leg under the cursor red, its ids below). FIRE on a leg picks it: the game is opened for that
+ * their tournaments on the left (the chosen one's style, AMIGA, DOS or XBLA, heads the right list; SWOS
+ * 2020 had a RANKING column, PC DOS), the one under the cursor in red, and its legs on the right
+ * (HOME V AWAY, by opponent: ti_order; the leg under the cursor's ids below). The
+ * cells' colours are the menu file's (ti_state). FIRE on a leg picks it: the game is opened for that
  * leg in its ranking's style (Account_ChosenStyle). EXIT goes back to OPEN's three choices.
  * SWITCH TO FRIENDLY MATCH is hidden here, as SWOS 2020 hides it while a game is being opened. */
-enum { TI_ROWS = 8, TI_MAX = 32, kTiOrange = 4, kTiDarkBlue = 3, kTiGray = 7, kTiRed = 10 };
+enum { TI_ROWS = 11, TI_MAX = 32, kTiRed = 10, kTiOrange = 6 };
 
 typedef struct { char name[32]; int32_t rankingId, first[MAX_LEGS], count; } TiTourna;
 static TiTourna s_ti[TI_MAX];
 static int32_t  s_tiCount, s_tiCur, s_tiPage, s_tiMatchPage;
-static char     s_tiName[TI_ROWS][24], s_tiRank[TI_ROWS][8], s_tiHome[TI_ROWS][24], s_tiAway[TI_ROWS][24];
-static char     s_tiHead1[24], s_tiHead2[24], s_tiPage1[16], s_tiPage2[16], s_tiInfo[32];
+static char     s_tiName[TI_ROWS][24], s_tiHome[TI_ROWS][24], s_tiAway[TI_ROWS][24];
+static char     s_tiHead1[24], s_tiHead2[40], s_tiPage1[16], s_tiPage2[16], s_tiInfo[32];
 /* The list shown: this player's legs to pick from, or MATCH INFO's for a look (s_tiPlayer's). */
 static const OpenLeg *s_tiSrc;
 static int32_t  s_tiSrcCount, s_tiBrowse;
+static int32_t  s_tiFake, s_tiFakeRow = -1;     /* (SWOS_TOURNA_FAKE, ti_fake) */
 static char     s_tiPlayer[32];
+
+/* The opponent in leg l, for the player whose legs these are (`me`): the other name; a leg of
+ * neither (not to be had here) is its own. */
+static const char *ti_opponent(const OpenLeg *l, const char *me)
+{
+    return SDL_strcasecmp(l->home, me) == 0 ? l->away : l->home;
+}
+
+static int32_t ti_before(const OpenLeg *a, const OpenLeg *b)
+{
+    return a->matchId != b->matchId ? a->matchId < b->matchId : a->legId < b->legId;
+}
+
+/* A tournament's legs by opponent: the opponent of the lowest id first, then every other leg against
+ * them (by id), then the next opponent the same way -- a player's two legs against someone stand
+ * together. */
+static void ti_order(TiTourna *t, const char *me)
+{
+    static int32_t s_sorted[MAX_LEGS];
+    static uint8_t s_taken[MAX_LEGS];
+    int32_t i, j, n = 0;
+    for (i = 0; i < t->count; i++) {                /* by id (insertion: a tournament has few) */
+        const int32_t v = t->first[i];
+        for (j = i; j > 0 && ti_before(&s_tiSrc[v], &s_tiSrc[s_sorted[j - 1]]); j--)
+            s_sorted[j] = s_sorted[j - 1];
+        s_sorted[j] = v;
+        s_taken[i] = 0;
+    }
+    for (i = 0; i < t->count; i++) {
+        const char *opp;
+        if (s_taken[i])
+            continue;
+        opp = ti_opponent(&s_tiSrc[s_sorted[i]], me);
+        for (j = i; j < t->count; j++)
+            if (!s_taken[j] && SDL_strcasecmp(ti_opponent(&s_tiSrc[s_sorted[j]], me), opp) == 0) {
+                s_taken[j] = 1;
+                t->first[n++] = s_sorted[j];
+            }
+    }
+}
 
 static void ti_group(void)
 {
@@ -1903,6 +1977,8 @@ static void ti_group(void)
         if (s_ti[t].count < MAX_LEGS)
             s_ti[t].first[s_ti[t].count++] = i;
     }
+    for (t = 0; t < s_tiCount; t++)
+        ti_order(&s_ti[t], s_tiBrowse || s_tiFake ? s_tiPlayer : United_UserName());
 }
 
 static int32_t ti_pages(int32_t n) { return n > 0 ? (n + TI_ROWS - 1) / TI_ROWS : 1; }
@@ -1915,6 +1991,8 @@ static void ti_upper(char *s)
 }
 
 /* SWOS 2020's shortenName: the glyph that goes past the limit becomes a '.'. */
+extern uint8_t _smallCharsTable[];
+
 static void ti_shorten(char *s, int32_t limit)
 {
     extern uint8_t _smallCharsTable[];
@@ -1924,6 +2002,8 @@ static void ti_shorten(char *s, int32_t limit)
         uint8_t one[2] = { (uint8_t)s[i], 0 };
         w += GetTextWidth(one, _smallCharsTable) - spacing;
         if (w > limit) {
+            while (i > 0 && s[i - 1] == ' ')
+                i--;                    /* ("WORLD CUP." -- not "WORLD CUP .") */
             s[i] = '.';
             s[i + 1] = 0;
             break;
@@ -1943,12 +2023,121 @@ static void ti_arrow_AfterDraw(MenuEntry *e)
     United_DrawPageArrow(down, e->x + 2, e->y + 1);
 }
 
+/* Where DrawMenuItem puts an entry's text: its font, its colour, the line's top. 0: no font. */
+static uint8_t *ti_text_at(const MenuEntry *e, uint16_t *colour, uint16_t *y)
+{
+    extern void *_charTables[];
+    uint8_t *ct = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
+    int16_t diff;
+    if (!ct)
+        return NULL;
+    diff = (int16_t)e->dwHeight - (int16_t)*(uint16_t *)(ct + CHARTABLE_CHARHEIGHT);
+    *y = (uint16_t)(e->y + (diff == 1 ? 1 : diff == 3 ? 2 : diff >> 1));
+    *colour = e->stringFlags & STR_COLOR_MASK;
+    if (!*colour)
+        *colour = 2;
+    return ct;
+}
+
+/* A match's cell (home_xx, the whole width of the list): the V in the middle, HOME before it and
+ * AWAY after it, a space of the font apart as in "HOME V AWAY" -- so the V of every row is in one
+ * place, as the career's fixtures have it. */
+static void ti_match_AfterDraw(MenuEntry *e)
+{
+    const int32_t r = (int32_t)(e - entry_at(TournaInfoMenu_home_01));
+    const char *home = r >= 0 && r < TI_ROWS ? s_tiHome[r] : "";
+    const char *away = r >= 0 && r < TI_ROWS ? s_tiAway[r] : "";
+    uint16_t colour, y, vx, vw, space;
+    uint8_t *ct = ti_text_at(e, &colour, &y);
+    if (!ct || !home[0])
+        return;
+    vw = GetTextWidth((uint8_t *)"V", ct);
+    vx = (uint16_t)(e->x + e->dwWidth / 2 - (vw + 1) / 2);     /* (as DrawMenuTextCentered) */
+    space = (uint16_t)((CharsTableHeader *)ct)->spaceWidth;
+    DrawMenuText((uint16_t)(vx - space - GetTextWidth((uint8_t *)home, ct)), y, colour, (uint8_t *)home, ct);
+    DrawMenuText(vx, y, colour, (uint8_t *)"V", ct);
+    DrawMenuText((uint16_t)(vx + vw + space), y, colour, (uint8_t *)away, ct);
+}
+
+/* The colour an entry has in the menu file (asked for before anything else is put there). */
+static uint16_t ti_own(int32_t ordinal)
+{
+    static uint16_t s_own[TournaInfoMenu_numEntries];
+    static uint8_t  s_read[TournaInfoMenu_numEntries];
+    if (!s_read[ordinal]) {
+        s_read[ordinal] = 1;
+        s_own[ordinal] = entry_at(ordinal)->bgColor;
+    }
+    return s_own[ordinal];
+}
+
+/* What a list's cell shows has its own colour: the "state_colors" of the column's first row
+ * (`rule`) in the menu file. name / ranking "empty", "filled", "selected", "online" (an opponent of
+ * the tournament is in the lobby). The matches' row -- home, V, away alike -- "empty", "filled",
+ * "selected", "online" (the opponent is in the lobby: ti_online). One the file does not give: red
+ * for a list's selected row, orange for ranking / a match "online", "filled" for name "online",
+ * else the cell's own. */
+static uint16_t ti_state(int32_t rule, int32_t r, const char *state)
+{
+    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+    const uint16_t own = ti_own(rule + r);
+    if (strcmp(state, "online") == 0 && rule == TournaInfoMenu_name_01)   /* (without it: as "filled") */
+        return (uint16_t)MenuExtras_StateColor(rule, state, MenuExtras_StateColor(rule, "filled", own));
+    return (uint16_t)MenuExtras_StateColor(rule, state, strcmp(state, "selected") == 0 ? kTiRed :
+                                            strcmp(state, "online") == 0 ? kTiOrange : own);
+}
+
 static void ti_cell(int32_t ordinal, const char *text, uint16_t color)
 {
     MenuEntry *e = entry_at(ordinal);
     e->fg = (uintptr_t)text;
-    e->background = ENTRY_FRAME_AND_BACK_COLOR;
     e->bgColor = color;
+}
+
+/* The text colour an entry has in the menu file (asked for before anything else is put there). */
+static uint16_t ti_own_text(int32_t ordinal)
+{
+    static uint16_t s_text[TournaInfoMenu_numEntries];
+    static uint8_t  s_read[TournaInfoMenu_numEntries];
+    if (!s_read[ordinal]) {
+        s_read[ordinal] = 1;
+        s_text[ordinal] = entry_at(ordinal)->stringFlags & STR_COLOR_MASK;
+    }
+    return s_text[ordinal];
+}
+
+/* A list cell's text colour in a state: the "<state>_text" of the column's "state_colors" (on its
+ * first row, `rule`), else the cell's own (white). */
+static void ti_text(int32_t rule, int32_t r, const char *state)
+{
+    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+    char key[24];
+    MenuEntry *e = entry_at(rule + r);
+    snprintf(key, sizeof key, "%s_text", state);
+    e->stringFlags = (uint16_t)((e->stringFlags & ~STR_COLOR_MASK) |
+                                (MenuExtras_StateColor(rule, key, ti_own_text(rule + r)) & STR_COLOR_MASK));
+}
+
+/* A list's row with nothing in it: neither the mouse nor the cursor stops on it. */
+static void ti_row_used(int32_t a, int32_t used)
+{
+    extern void SetCurrentEntry(uint16_t ordinal);
+    MenuEntry *sel = ti_selected();
+    entry_at(a)->isDisabled = used ? 0 : 1;
+    if (!used && sel == entry_at(a))
+        SetCurrentEntry(TournaInfoMenu_mexit);      /* (the list got shorter under the cursor) */
+}
+
+/* A list's two arrows: there when it has more than one page. 1 when they are. */
+static int32_t ti_arrows(int32_t up, int32_t down, int32_t n)
+{
+    extern void SetCurrentEntry(uint16_t ordinal);
+    const int32_t shown = ti_pages(n) > 1;
+    MenuEntry *sel = ti_selected();
+    entry_at(up)->isInvisible = entry_at(down)->isInvisible = shown ? 0 : 1;
+    if (!shown && (sel == entry_at(up) || sel == entry_at(down)))
+        SetCurrentEntry(TournaInfoMenu_mexit);      /* (the list got shorter under the cursor) */
+    return shown;
 }
 
 static void ti_link(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32_t down)
@@ -1962,6 +2151,35 @@ static void ti_link(int32_t ordinal, int32_t left, int32_t right, int32_t up, in
 }
 
 /* The leg on row r of the right-hand list, or NULL. */
+
+/* The opponent of this leg is in the lobby now: it can be played. Not in MATCH INFO's look at
+ * somebody's matches. */
+static int32_t ti_online(const OpenLeg *l)
+{
+    const char *me = s_tiFake ? s_tiPlayer : United_UserName(), *opponent;
+    int32_t i, n = 0;
+    const MmUser *users;
+    if (s_tiFake && MmClient_State() != MM_CONNECTED)   /* (some of them, for the picture; with
+                                                         *  SWOS_MM_FAKE its made-up lobby's) */
+        return !s_tiBrowse && (l->matchId % 7 == 2 || l->matchId % 7 == 5) && l->matchId < 1025;
+    if (s_tiBrowse || MmClient_State() != MM_CONNECTED)
+        return 0;
+    opponent = SDL_strcasecmp(l->home, me) == 0 ? l->away : l->home;
+    users = MmClient_Users(&n);
+    for (i = 0; users && i < n; i++)
+        if (SDL_strcasecmp(users[i].name, opponent) == 0)
+            return 1;
+    return 0;
+}
+
+static int32_t ti_tourna_online(const TiTourna *t)
+{
+    for (int32_t i = 0; i < t->count; i++)
+        if (ti_online(&s_tiSrc[t->first[i]]))
+            return 1;
+    return 0;
+}
+
 static const OpenLeg *ti_leg(int32_t r)
 {
     const TiTourna *t = s_tiCur >= 0 && s_tiCur < s_tiCount ? &s_ti[s_tiCur] : NULL;
@@ -1969,25 +2187,72 @@ static const OpenLeg *ti_leg(int32_t r)
     return t && idx < t->count ? &s_tiSrc[t->first[idx]] : NULL;
 }
 
+/* SWOS_TOURNA_FAKE=select|states|one|info: the menu opened by itself with made-up matches, for a picture of
+ * it (the menu editor's, as SWOS_MM_FAKE is MATCH MAKING's): a list to pick from, with more than a
+ * page on either side; every state of a cell at once (the third match as with the cursor on it); one
+ * tournament; MATCH INFO's look. */
+static void ti_fake(void)
+{
+    static const char *const k_names[] = { "RETROZOGGA", "SCHAMOLLI", "DROMBI", "BRIXIO", "RUDYLEINRAMONE", "SETH",
+                                           "ELMICHAJ", "NOVEL", "A VERY LONG PLAYER NAME", "JOPS", "STRIKER", "KEEPER" };
+    static const char *const k_cups[] = { "DSL 26/27", "SWOS WORLD CUP 2026 ONLINE", "PC LEAGUE 1", "XBLA CUP", "EURO CUP",
+                                          "AMIGA LEAGUE 2", "WINTER CUP", "SPRING CUP", "SUMMER CUP", "AUTUMN CUP",
+                                          "DOS MASTERS", "FRIENDS LEAGUE" };
+    static OpenLeg s_made[48];
+    const char *v = getenv("SWOS_TOURNA_FAKE");
+    int32_t t, i, n = 0, states;
+    if (s_tiSrc || !v || !v[0])
+        return;
+    states = strcmp(v, "states") == 0;
+    if (states)
+        s_tiFakeRow = 2;
+    s_tiFake = 1;
+    snprintf(s_tiPlayer, sizeof s_tiPlayer, "YOUR NAME");
+    for (t = 0; t < (strcmp(v, "one") == 0 ? 1 : states ? 5 : 12); t++)
+        for (i = 0; i < (t != 0 ? 3 : states ? 6 : 12); i++) {
+            OpenLeg *l = &s_made[n++];
+            /* (select's first tournament: six opponents, each twice -- the return legs' ids after
+             *  all the first legs', home and away swapped -- for ti_order's groups) */
+            const int32_t twice = t == 0 && !states && strcmp(v, "select") == 0, o = twice ? i % 6 : i;
+            const int32_t home = (o >= 3 && o != 8) != (twice && i >= 6);
+            snprintf(l->tournament, sizeof l->tournament, "%s", k_cups[t]);
+            snprintf(l->home, sizeof l->home, "%s", home ? s_tiPlayer : k_names[o]);
+            snprintf(l->away, sizeof l->away, "%s", home ? k_names[o] : s_tiPlayer);
+            l->rankingId = t == 2 ? SRN_PC : t == 3 ? SRN_XBLA : SRN_AMIGA;
+            l->matchId = 1000 + (uint32_t)n;
+            l->legId = 0xF0000000u + (uint32_t)n;
+        }
+    s_tiSrc = s_made;
+    s_tiSrcCount = n;
+    s_tiBrowse = strcmp(v, "info") == 0;
+    ti_group();
+}
+
 static void tournaInfoMenu_OnDraw(void)
 {
     MenuEntry *sel = ti_selected();
-    const char *me = s_tiBrowse ? s_tiPlayer : United_UserName();
-    int32_t r;
+    int32_t r, lastName = 0, lastLeg = 0;       /* (the last rows in use) */
+    int32_t arrows;                             /* (the competitions' are shown) */
 
+    ti_fake();
     jobs_pump();
     if (MmClient_State() == MM_CONNECTED)
         MmClient_Poll();
     /* the cursor on a tournament makes it the one shown (SWOS 2020's g_CurTourna) */
     for (r = 0; r < TI_ROWS; r++)
-        if ((sel == entry_at(TournaInfoMenu_name_01 + r) || sel == entry_at(TournaInfoMenu_ranking_01 + r)) &&
+        if (sel == entry_at(TournaInfoMenu_name_01 + r) &&
             r + s_tiPage * TI_ROWS < s_tiCount && s_tiCur != r + s_tiPage * TI_ROWS) {
             s_tiCur = r + s_tiPage * TI_ROWS;
             s_tiMatchPage = 0;
         }
 
-    snprintf(s_tiHead1, sizeof s_tiHead1, "TOURNAMENTS (%d)", (int)s_tiCount);
-    snprintf(s_tiHead2, sizeof s_tiHead2, "MATCHES (%d)", (int)(s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0));
+    snprintf(s_tiHead1, sizeof s_tiHead1, "COMPETITIONS (%d)", (int)s_tiCount);
+    if (s_tiCur < s_tiCount)                    /* the chosen competition's style before it */
+        snprintf(s_tiHead2, sizeof s_tiHead2, "%s MATCHES TO PLAY (%d)",
+                 s_ti[s_tiCur].rankingId == 13 ? "DOS" : s_ti[s_tiCur].rankingId == 8 ? "XBLA" : "AMIGA",
+                 (int)s_ti[s_tiCur].count);
+    else
+        snprintf(s_tiHead2, sizeof s_tiHead2, "MATCHES TO PLAY (0)");
     entry_at(TournaInfoMenu_subHeader1)->fg = (uintptr_t)s_tiHead1;
     entry_at(TournaInfoMenu_subHeader2)->fg = (uintptr_t)s_tiHead2;
     entry_at(TournaInfoMenu_header)->isInvisible = s_tiBrowse ? 0 : 1;
@@ -1995,38 +2260,52 @@ static void tournaInfoMenu_OnDraw(void)
     if (s_tiBrowse)
         entry_at(TournaInfoMenu_header)->fg = (uintptr_t)s_tiPlayer;
     entry_at(TournaInfoMenu_friendlyMatch)->isInvisible = 1;
-    ti_cell(TournaInfoMenu_name_00, "NAME", kTiOrange);
-    ti_cell(TournaInfoMenu_ranking_00, "RANKING", kTiOrange);
-    ti_cell(TournaInfoMenu_home_00, "HOME PLAYER", kTiOrange);
-    ti_cell(TournaInfoMenu_away_00, "AWAY PLAYER", kTiOrange);
 
     s_tiInfo[0] = 0;
     for (r = 0; r < TI_ROWS; r++) {
         const int32_t t = r + s_tiPage * TI_ROWS;
         const OpenLeg *l = ti_leg(r);
-        const int32_t on = l && (sel == entry_at(TournaInfoMenu_home_01 + r) || sel == entry_at(TournaInfoMenu_away_01 + r));
-        s_tiName[r][0] = s_tiRank[r][0] = s_tiHome[r][0] = s_tiAway[r][0] = 0;
+        const int32_t on = l && (sel == entry_at(TournaInfoMenu_home_01 + r) || r == s_tiFakeRow);
+        s_tiName[r][0] = s_tiHome[r][0] = s_tiAway[r][0] = 0;
         if (t < s_tiCount) {
             snprintf(s_tiName[r], sizeof s_tiName[r], "%s", s_ti[t].name);
             ti_upper(s_tiName[r]);
-            ti_shorten(s_tiName[r], 70 + 25 - 8 - 8);
-            snprintf(s_tiRank[r], sizeof s_tiRank[r], "%s",
-                     s_ti[t].rankingId == 13 ? "PC DOS" : s_ti[t].rankingId == 8 ? "XBLA" : "AMIGA");
+            ti_shorten(s_tiName[r], entry_at(TournaInfoMenu_name_01 + r)->dwWidth - 5);
         }
-        ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r], t == s_tiCur && t < s_tiCount ? kTiRed : kTiGray);
-        ti_cell(TournaInfoMenu_ranking_01 + r, s_tiRank[r], t == s_tiCur && t < s_tiCount ? kTiRed : kTiGray);
+        {
+            const int32_t tOnline = t < s_tiCount && t != s_tiCur && ti_tourna_online(&s_ti[t]);
+            const char *ts = t >= s_tiCount ? "empty" : t == s_tiCur ? "selected" : tOnline ? "online" : "filled";
+            ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r], ti_state(TournaInfoMenu_name_01, r, ts));
+            ti_text(TournaInfoMenu_name_01, r, ts);
+        }
         if (l) {
             snprintf(s_tiHome[r], sizeof s_tiHome[r], "%s", l->home);
             snprintf(s_tiAway[r], sizeof s_tiAway[r], "%s", l->away);
             ti_upper(s_tiHome[r]);
             ti_upper(s_tiAway[r]);
+            {   /* each name in its half: from the cell's edge to a space off the V */
+                const int32_t half = entry_at(TournaInfoMenu_home_01 + r)->dwWidth / 2 - 2 -
+                                     (GetTextWidth((uint8_t *)"V", _smallCharsTable) + 1) / 2 -
+                                     ((CharsTableHeader *)_smallCharsTable)->spaceWidth;
+                ti_shorten(s_tiHome[r], half);
+                ti_shorten(s_tiAway[r], half);
+            }
             if (on)
                 snprintf(s_tiInfo, sizeof s_tiInfo, "ID: %u-%u", (unsigned)l->matchId, (unsigned)l->legId);
         }
-        ti_cell(TournaInfoMenu_home_01 + r, s_tiHome[r],
-                on ? kTiRed : l && SDL_strcasecmp(l->home, me) != 0 ? kTiDarkBlue : kTiGray);
-        ti_cell(TournaInfoMenu_away_01 + r, s_tiAway[r],
-                on ? kTiRed : l && SDL_strcasecmp(l->away, me) != 0 ? kTiDarkBlue : kTiGray);
+        /* the match is one cell, home_xx: HOME V AWAY (ti_match_AfterDraw) */
+        {
+            const char *ms = !l ? "empty" : on ? "selected" : ti_online(l) ? "online" : "filled";
+            ti_cell(TournaInfoMenu_home_01 + r, "", ti_state(TournaInfoMenu_home_01, r, ms));
+            ti_text(TournaInfoMenu_home_01, r, ms);
+        }
+        entry_at(TournaInfoMenu_home_01 + r)->afterDrawCb = ti_match_AfterDraw;
+        ti_row_used(TournaInfoMenu_name_01 + r, t < s_tiCount);
+        ti_row_used(TournaInfoMenu_home_01 + r, l != NULL);
+        if (t < s_tiCount)
+            lastName = r;
+        if (l)
+            lastLeg = r;
     }
     if (s_tiCount)
         snprintf(s_tiPage1, sizeof s_tiPage1, "(%d / %d)", (int)s_tiPage + 1, (int)ti_pages(s_tiCount));
@@ -2044,24 +2323,29 @@ static void tournaInfoMenu_OnDraw(void)
         entry_at(TournaInfoMenu_scrollUp2)->afterDrawCb = entry_at(TournaInfoMenu_scrollDown2)->afterDrawCb =
             ti_arrow_AfterDraw;
 
-    /* SWOS 2020's links */
+    arrows = ti_arrows(TournaInfoMenu_scrollUp, TournaInfoMenu_scrollDown, s_tiCount);
+    ti_arrows(TournaInfoMenu_scrollUp2, TournaInfoMenu_scrollDown2, s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0);
+
+    /* SWOS 2020's links, the lower arrows' to the last rows in use (up and down go past the empty
+     * ones by themselves); without the arrows between them, the lists' rows lead to each other */
     for (r = 0; r < TI_ROWS; r++) {
         const int32_t last = r == TI_ROWS - 1, upper = r < 3;
-        ti_link(TournaInfoMenu_name_01 + r, -1, TournaInfoMenu_ranking_01 + r,
+        ti_link(TournaInfoMenu_name_01 + r, -1,
+                !arrows ? TournaInfoMenu_home_01 + (r < lastLeg ? r : lastLeg) :
+                upper ? TournaInfoMenu_scrollUp : TournaInfoMenu_scrollDown,
                 r ? TournaInfoMenu_name_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_name_01 + r + 1);
-        ti_link(TournaInfoMenu_ranking_01 + r, TournaInfoMenu_name_01 + r, upper ? TournaInfoMenu_scrollUp : TournaInfoMenu_scrollDown,
-                r ? TournaInfoMenu_ranking_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_ranking_01 + r + 1);
-        ti_link(TournaInfoMenu_home_01 + r, upper ? TournaInfoMenu_scrollUp : TournaInfoMenu_scrollDown, TournaInfoMenu_away_01 + r,
+        ti_link(TournaInfoMenu_home_01 + r,
+                !arrows ? TournaInfoMenu_name_01 + (r < lastName ? r : lastName) :
+                upper ? TournaInfoMenu_scrollUp : TournaInfoMenu_scrollDown,
+                upper ? TournaInfoMenu_scrollUp2 : TournaInfoMenu_scrollDown2,
                 r ? TournaInfoMenu_home_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_home_01 + r + 1);
-        ti_link(TournaInfoMenu_away_01 + r, TournaInfoMenu_home_01 + r, upper ? TournaInfoMenu_scrollUp2 : TournaInfoMenu_scrollDown2,
-                r ? TournaInfoMenu_away_01 + r - 1 : -1, last ? TournaInfoMenu_mexit : TournaInfoMenu_away_01 + r + 1);
     }
-    ti_link(TournaInfoMenu_scrollUp, TournaInfoMenu_ranking_01, TournaInfoMenu_home_01, -1, TournaInfoMenu_scrollDown);
-    ti_link(TournaInfoMenu_scrollDown, TournaInfoMenu_ranking_01 + TI_ROWS - 1, TournaInfoMenu_home_01 + TI_ROWS - 1,
+    ti_link(TournaInfoMenu_scrollUp, TournaInfoMenu_name_01, TournaInfoMenu_home_01, -1, TournaInfoMenu_scrollDown);
+    ti_link(TournaInfoMenu_scrollDown, TournaInfoMenu_name_01 + lastName, TournaInfoMenu_home_01 + lastLeg,
             TournaInfoMenu_scrollUp, TournaInfoMenu_mexit);
-    ti_link(TournaInfoMenu_scrollUp2, TournaInfoMenu_away_01, -1, -1, TournaInfoMenu_scrollDown2);
-    ti_link(TournaInfoMenu_scrollDown2, TournaInfoMenu_away_01 + TI_ROWS - 1, -1, TournaInfoMenu_scrollUp2, TournaInfoMenu_mexit);
-    ti_link(TournaInfoMenu_mexit, -1, -1, TournaInfoMenu_ranking_01 + TI_ROWS - 1, -1);
+    ti_link(TournaInfoMenu_scrollUp2, TournaInfoMenu_home_01, -1, -1, TournaInfoMenu_scrollDown2);
+    ti_link(TournaInfoMenu_scrollDown2, TournaInfoMenu_home_01 + lastLeg, -1, TournaInfoMenu_scrollUp2, TournaInfoMenu_mexit);
+    ti_link(TournaInfoMenu_mexit, -1, -1, TournaInfoMenu_name_01 + TI_ROWS - 1, -1);
 }
 
 static void ti_turn(int32_t *page, int32_t n, int32_t dir)
@@ -2082,8 +2366,33 @@ static void tournaInfo_scrollDown2_onSelect(void)
     if (s_tiCur < s_tiCount)
         ti_turn(&s_tiMatchPage, s_ti[s_tiCur].count, +1);
 }
+/* Up or down (a stick, the cursor keys, the wheel) at a list's edge: down on a page's last row shows
+ * the next page with the cursor on its first, up on the first row the page before with the cursor on
+ * its last. No further than the list goes -- there the cursor moves on as ever, down to EXIT -- and
+ * only here: the arrows go round. 1 when a page was turned (MenuSystem_ScrollAtEdge). */
+int32_t United_MatchListScroll(int32_t down)
+{
+    extern uint8_t _currentMenu[];
+    extern void SetCurrentEntry(uint16_t ordinal);
+    static const int16_t kColumn[2] = { TournaInfoMenu_name_01, TournaInfoMenu_home_01 };
+    const MenuEntry *sel = ti_selected();
+    if (((const Menu *)_currentMenu)->onDraw != (MenuVoidFn)tournaInfoMenu_OnDraw)
+        return 0;
+    for (int32_t c = 0; c < 2; c++) {
+        int32_t *page = c < 1 ? &s_tiPage : &s_tiMatchPage;
+        const int32_t n = c < 1 ? s_tiCount : s_tiCur < s_tiCount ? s_ti[s_tiCur].count : 0;
+        if (sel != entry_at(kColumn[c] + (down ? TI_ROWS - 1 : 0)))
+            continue;
+        if (down ? *page + 1 >= ti_pages(n) : *page <= 0)
+            return 0;
+        *page += down ? 1 : -1;
+        SetCurrentEntry((uint16_t)(kColumn[c] + (down ? 0 : TI_ROWS - 1)));
+        return 1;
+    }
+    return 0;
+}
+
 static void tournaInfo_name_onSelect(void)    {}
-static void tournaInfo_ranking_onSelect(void) {}
 static void tournaInfo_friendlyMatch_OnSelect(void) {}
 
 /* FIRE on a leg of this player's: it is the match (SWOS 2020's setSelectedMatchInfo). */
@@ -2091,10 +2400,10 @@ static void ti_pick_row(void)
 {
     MenuEntry *sel = ti_selected();
     int32_t r;
-    if (s_tiBrowse)
+    if (s_tiBrowse || s_tiFake)
         return;                         /* (MATCH INFO: to look at) */
     for (r = 0; r < TI_ROWS; r++)
-        if (sel == entry_at(TournaInfoMenu_home_01 + r) || sel == entry_at(TournaInfoMenu_away_01 + r)) {
+        if (sel == entry_at(TournaInfoMenu_home_01 + r)) {
             const OpenLeg *l = ti_leg(r);
             if (!l || (SDL_strcasecmp(l->home, United_UserName()) != 0 && SDL_strcasecmp(l->away, United_UserName()) != 0))
                 return;
@@ -2105,7 +2414,6 @@ static void ti_pick_row(void)
         }
 }
 static void tournaInfoMenu_HomeUser_OnSelect(void) { ti_pick_row(); }
-static void tournaInfoMenu_AwayUser_OnSelect(void) { ti_pick_row(); }
 
 static void pick_match(void)
 {
@@ -2144,10 +2452,8 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(tournaInfo_scrollUp2_onSelect),
     HANDLER(tournaInfo_scrollDown2_onSelect),
     HANDLER(tournaInfo_name_onSelect),
-    HANDLER(tournaInfo_ranking_onSelect),
     HANDLER(tournaInfo_friendlyMatch_OnSelect),
     HANDLER(tournaInfoMenu_HomeUser_OnSelect),
-    HANDLER(tournaInfoMenu_AwayUser_OnSelect),
 };
 #undef HANDLER
 
