@@ -1362,7 +1362,9 @@ int32_t NetplayLobby_Fake(void)
         return 1;
 
     guest->known = 1;
-    snprintf(guest->name, sizeof guest->name, "%s", "ONLYAMIGA");
+    snprintf(guest->name, sizeof guest->name, "%s",         /* (..._GUEST: another name, to try the cell) */
+             getenv("SWOS_LOBBY_FAKE_GUEST") && *getenv("SWOS_LOBBY_FAKE_GUEST") ? getenv("SWOS_LOBBY_FAKE_GUEST")
+                                                                                   : "ONLYAMIGA");
     snprintf(line, sizeof line, "%s CONNECTED", guest->name);
     chat_add(LOBBY_CHAT_BOT, line);
     chat_add(LOBBY_CHAT_BOT, "SRN OF REDHAIR : 1002");
