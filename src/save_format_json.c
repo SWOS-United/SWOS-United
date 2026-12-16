@@ -7373,6 +7373,17 @@ static void load_ctx_stage(const char *src, int src_size, const char *key,
     }
 }
 
+/* How many clubs each country's range of global numbers holds (renumber_clubs, on loading). */
+static void emit_club_ranges(JsonOutBuf *out)
+{
+    extern uint16_t _teamsCountryNumbers[256];
+    mjson_printf(json_out_emit, out, "%Q: [", "club_ranges");
+    for (int32_t c = 0; c < 255; c++)
+        mjson_printf(json_out_emit, out, c ? ",%d" : "%d",
+                     (int)(_teamsCountryNumbers[c + 1] - _teamsCountryNumbers[c]));
+    json_out_emit("],\n  ", 5, out);
+}
+
 int16_t SaveJson_WriteCareer(uint8_t *filename)
 {
     JsonOutBuf out = { NULL, 0, 0, 0 };
@@ -7417,6 +7428,7 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         national_file_sizes(nf);
         mjson_printf(json_out_emit, &out, "%Q: [%d,%d,%d,%d,%d,%d],\n  ", "national_files",
                      (int)nf[0], (int)nf[1], (int)nf[2], (int)nf[3], (int)nf[4], (int)nf[5]);
+        emit_club_ranges(&out);
     }
 
     emit_season_informations(json_out_emit, &out);
@@ -10046,6 +10058,175 @@ static void apply_semantic_load(const char *src, int src_size)
     PROF_END(reserves, "career-load");
 }
 
+/* ---- A world's club numbers, from the save's to this game's ----------------------------------
+ *
+ * A club's global number is its country's base (_teamsCountryNumbers) + its ordinal, and the
+ * bases are the clubs of every country before it: a world that gives a country more clubs (the
+ * 26/27 data of 2026-12-16: Poland, 18 -> 54) moves every later country's. A career keeps such
+ * numbers -- the league offsets' table, its teams, the play-offs, the kept stage tables, the
+ * promedio, the players away -- so an older one read other clubs' values (panic 0x8885 at its
+ * season's end). Now a world's career says how many clubs each country had ("club_ranges", by
+ * country file), and its numbers are moved to this game's on loading. Ordinals never change.
+ * A save without it (up to 0.9C) was made with today's ranges, but for Poland's 18 in the 26/27
+ * world -- told from a build between the two by the numbers of the save's own teams. 96/97's
+ * ranges are fixed: its saves say nothing and are not looked at. */
+#define CLUB_COUNTRIES 255
+extern uint8_t g_careerLeagueGrew;              /* (career_init.c: the career's country has more clubs now) */
+extern uint16_t _teamsCountryNumbers[256];
+
+static int32_t club_range(int32_t c)
+{
+    return _teamsCountryNumbers[c + 1] - _teamsCountryNumbers[c];
+}
+
+#if SWOS_WORLDS
+static uint16_t s_savedBase[CLUB_COUNTRIES + 1];        /* (as _teamsCountryNumbers, the save's) */
+
+/* The save's ranges into s_savedBase. 1: it names them; 0: an older save, today's. */
+static int32_t saved_club_ranges(const char *src, int size)
+{
+    static uint16_t n[CLUB_COUNTRIES];
+    const int32_t got = wp_load_u16(src, size, "$.club_ranges", n, CLUB_COUNTRIES);
+    s_savedBase[0] = _teamsCountryNumbers[0];
+    for (int32_t c = 0; c < CLUB_COUNTRIES; c++)
+        s_savedBase[c + 1] = (uint16_t)(s_savedBase[c] + (c < got ? n[c] : club_range(c)));
+    return got > 0;
+}
+
+/* A career of a world with more clubs somewhere than this game's (a later build's): refused, its
+ * clubs past ours have no number here. */
+static int save_clubs_ok(const char *src, int size)
+{
+    if (World_Current() == WORLD_9697 || !saved_club_ranges(src, size))
+        return 1;
+    for (int32_t c = 0; c < CLUB_COUNTRIES; c++)
+        if (s_savedBase[c + 1] - s_savedBase[c] > club_range(c)) {
+            SWOS_DBG("[save] made with %d clubs in country %d, this game has %d: refused (a newer game's)\n",
+                     (int)(s_savedBase[c + 1] - s_savedBase[c]), (int)c, (int)club_range(c));
+            return 0;
+        }
+    return 1;
+}
+
+/* A club number of the save's -> this game's; what is none (0xFFFF, past the last) as it is. */
+static uint16_t club_number(uint16_t g)
+{
+    if (g >= s_savedBase[CLUB_COUNTRIES])
+        return g;
+    int32_t lo = 0, hi = CLUB_COUNTRIES;                /* (the country: base <= g < the next's) */
+    while (hi - lo > 1) {
+        const int32_t mid = (lo + hi) / 2;
+        if (s_savedBase[mid] <= g) lo = mid; else hi = mid;
+    }
+    return (uint16_t)(g - s_savedBase[lo] + _teamsCountryNumbers[lo]);
+}
+
+#define POLAND 28
+#define POLAND_CLUBS_0_9C 18
+
+/* The save's teams, one group after the other: the k-th's records and count, NULL past the last. */
+static TeamFileEx *saved_teams(int32_t k, uint16_t *n)
+{
+    switch (k) {
+    case 0: *n = 1; return (TeamFileEx *)&_careerTeam;
+    case 1: *n = 1; return (TeamFileEx *)&_currentTeam;
+    case 2: *n = _numSelectedTeams < SELECTED_TEAMS_MAX ? _numSelectedTeams : SELECTED_TEAMS_MAX;
+            return _selectedTeams;
+    case 3: return Career_ParkedTeams(n);
+    case 4: *n = *(uint16_t *)&_careerFileBuffer; return (TeamFileEx *)_tmdFileBuffer;
+    default: return NULL;
+    }
+}
+
+/* An older save's: were its Polish clubs 18? Any team of a later country tells (its number less
+ * its ordinal is its country's base); none saved: the released games' 18. */
+static int32_t saved_before_polish_leagues(void)
+{
+    if (World_Current() != WORLD_2627 || club_range(POLAND) <= POLAND_CLUBS_0_9C)
+        return 0;
+    uint16_t n = 0;
+    const TeamFileEx *t;
+    for (int32_t k = 0; (t = saved_teams(k, &n)) != NULL; k++)
+        for (uint16_t i = 0; i < n; i++) {
+            const uint8_t c = t[i].team.countryNumber;
+            if (c <= POLAND || c >= CLUB_COUNTRIES || !t[i].team.teamName[0])
+                continue;
+            const uint16_t base = (uint16_t)(t[i].team.globalTeamNumber - t[i].team.teamOrdinal);
+            if (base == _teamsCountryNumbers[c])
+                return 0;
+            if (base == _teamsCountryNumbers[c] - (club_range(POLAND) - POLAND_CLUBS_0_9C))
+                return 1;
+        }
+    return 1;
+}
+
+static void renumber_clubs(const char *src, int size)
+{
+    g_careerLeagueGrew = 0;
+    if (World_Current() == WORLD_9697)
+        return;
+    if (!saved_club_ranges(src, size) && saved_before_polish_leagues())
+        for (int32_t c = POLAND + 1; c <= CLUB_COUNTRIES; c++)
+            s_savedBase[c] = (uint16_t)(s_savedBase[c] - (club_range(POLAND) - POLAND_CLUBS_0_9C));
+    int32_t moved = 0;
+    for (int32_t c = 0; c <= CLUB_COUNTRIES; c++)
+        moved += s_savedBase[c] != _teamsCountryNumbers[c];
+    if (!moved)
+        return;
+
+    const int32_t own = World_FileCountry(((const TeamFileEx *)&_careerTeam)->team.countryNumber);
+    if (own < CLUB_COUNTRIES && s_savedBase[own + 1] - s_savedBase[own] < club_range(own))
+        g_careerLeagueGrew = 1;
+
+    /* the league offsets, in place from the last country down: a range only ever grows
+     * (save_clubs_ok), so no club is written over before it is read; a new club's is 0 */
+    for (int32_t c = CLUB_COUNTRIES - 1; c >= 0; c--) {
+        const int32_t had = s_savedBase[c + 1] - s_savedBase[c];
+        for (int32_t i = club_range(c) - 1; i >= 0; i--)
+            _diyLeagueSeasonStateTable[_teamsCountryNumbers[c] + i] =
+                i < had ? _diyLeagueSeasonStateTable[s_savedBase[c] + i] : 0;
+    }
+
+    uint16_t n = 0;
+    TeamFileEx *t;
+    for (int32_t k = 0; (t = saved_teams(k, &n)) != NULL; k++)
+        for (uint16_t i = 0; i < n; i++)
+            t[i].team.globalTeamNumber = (int16_t)club_number((uint16_t)t[i].team.globalTeamNumber);
+
+    for (int32_t i = 0; i < g_worldPlayoff.n && i < WORLD_PLAYOFF_MAX; i++)
+        g_worldPlayoff.glob[i] = club_number(g_worldPlayoff.glob[i]);
+    for (int32_t k = 0; k < 3; k++)
+        for (int32_t i = 0; i < 2; i++)
+            g_worldStageTitle[k].glob[i] = club_number(g_worldStageTitle[k].glob[i]);
+    for (int32_t b = 0; b < LEAGUE_STAGE_BANKS; b++) {
+        LeagueStageBank *x = &g_leagueStages[b];
+        if (!x->used)
+            continue;
+        for (int32_t k = 0; k < LEAGUE_STAGE_TABLES; k++)
+            for (int32_t r = 0; r < x->n[k]; r++)
+                x->r[k][r].glob = club_number(x->r[k][r].glob);
+        for (int32_t r = 0; r < x->n_kept; r++)
+            x->kept[r].glob = club_number(x->kept[r].glob);
+    }
+    for (int32_t i = 0; i < g_promedio.n; i++)
+        g_promedio.c[i].glob = club_number(g_promedio.c[i].glob);
+
+    /* the players away with their national team: { the club's number, the player } each */
+    uint16_t *away = (uint16_t *)_careerUnavailablePlayerList;
+    for (int32_t i = 0; i < 4; i++)
+        away[2 * i] = club_number(away[2 * i]);
+    away = (uint16_t *)_careerUnavailablePlayerLookupTable;
+    for (int32_t i = 0; i < 20; i++)
+        away[2 * i] = club_number(away[2 * i]);
+
+    fprintf(stderr, "[save] made with other club numbers (%d of the countries' moved): converted to this game's\n",
+            (int)moved);
+}
+#else
+static int save_clubs_ok(const char *src, int size) { (void)src; (void)size; return 1; }
+static void renumber_clubs(const char *src, int size) { (void)src; (void)size; g_careerLeagueGrew = 0; }
+#endif
+
 int16_t SaveJson_LoadCareer(uint8_t *filename, const uint8_t *src_unused,
                             uint32_t src_size_unused)
 {
@@ -10093,7 +10274,8 @@ int16_t SaveJson_LoadCareer(uint8_t *filename, const uint8_t *src_unused,
         return 1;
     }
     save_switch_to(src, src_size, 1);   /* (its world and season, now: then the checks) */
-    if (!save_world_ok(src, src_size) || !save_national_ok(src, src_size) || !save_season_ok(src, src_size)) {
+    if (!save_world_ok(src, src_size) || !save_national_ok(src, src_size) ||
+        !save_clubs_ok((const char *)src, (int)src_size) || !save_season_ok(src, src_size)) {
         swos_io_free(src);
         return 1;
     }
@@ -10131,6 +10313,7 @@ int16_t SaveJson_LoadCareer(uint8_t *filename, const uint8_t *src_unused,
     PROF_START(apply_semantic);
     apply_semantic_load((const char *)src, (int)src_size);
     PROF_END(apply_semantic, "career-load");
+    renumber_clubs((const char *)src, (int)src_size);
 
     /* Re-derive all pointer fields and distribute the loaded primary
      * slot's bytes into diyCompetitionStart / diyFileBufferCopy. The
