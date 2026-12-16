@@ -17,9 +17,8 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
 ## What only SWOS United has
 
 - **Accounts** (`PROJECT_ACCOUNTS 1`): `src/online_account_united.c` -- the log-in screen asks
-  for a sensiblesoccer.de USERNAME / PASSWORD and checks them at LOGIN (a POST to the site's
-  `com_swosapi` `view=user`, `section=login`: "<user id>;<stream key>", "0;" refused);
-  REGISTER / MY PASSWORD? / MY USERNAME? open the site's pages.
+  for a swos.swosunited.com USERNAME / PASSWORD and checks them at LOGIN (`api/auth/key`);
+  REGISTER / MY PASSWORD? open the site's pages, DISCORD the Discord.
 - **HTTPS** (`src/https_client.c`, `include/https_client.h`): mbedTLS 3.6.2 vendored in
   `third_party/mbedtls` (Apache-2.0 OR GPL-2.0-or-later), built by `fork.mk` (native netplay
   builds; `SWOS_HTTPS`), certificates checked against `bin/cacert.pem` (Mozilla's, from
@@ -27,37 +26,29 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   `SWOS_HTTPS_TEST=<url> [SWOS_HTTPS_TEST_FORM=a=1&b=2]` fetches one and exits (run from bin/).
 - `src/united_api.c` / `include/united_api.h`: the API's addresses, who is logged in.
 - **RANKINGS** (`src/united_rankings.c`): SWOS 2020's rankings / ranking screens, AMIGA
-  (`view=ranking&id=5`) and PC DOS (13); no XBOX / XBLA (ranking 8).
+  (`api/rankings/users`, ranking 5), PC DOS (13) and XBLA (8).
 - **LEAGUES** (`src/united_leagues.c`): SWOS 2020's ONLINE LEAGUES screens -- the 13
   associations, a tournament's tables (a round, a group: NEXT ROUND / NEXT GROUP, < > its other
   tournaments, APPLY its page), a group's MATCHES and a cup round's ties. The season's
-  tournaments come from `view=season`, which has nothing until the site's season is set up
-  (Playa, 2026-11-01: an SQL error until then, "SEASON DATA NOT AVAILABLE FOR NOW" in the
-  game); a tournament from `view=tournament&id=` (past seasons' work: 6300-6319 are 10/23's).
-  `SWOS_UNITED_SEASON_FILE=<xml>` stands in for the season, `SWOS_UNITED_TEST_LEAGUE=3:1:0:m`
+  tournaments come from `api/seasons/current` ("SEASON DATA NOT AVAILABLE FOR NOW" in the game
+  until one is set up); a tournament from `api/tournament?id=`.
+  `SWOS_UNITED_SEASON_FILE=<json>` stands in for the season, `SWOS_UNITED_TEST_LEAGUE=3:1:0:m`
   (with `--menu=swos2020/leagueInfoViewMenu`) opens a league, round, group and MATCHES. MY
   FRIENDLY / RANKED STATS are hidden: SWOS 2020's own server's, to come with MATCH LOGS.
 - **Ranked and league / cup matches** (`src/united_matches.c`, OpenSWOS's lobby hooks in
   `include/online_account.h`). OPEN asks FRIENDLY / RANKED MATCH / LEAGUE / CUP (SWOS 2020's
   openLobbyMenu); LEAGUE / CUP with no open match turns the screen into "not signed", whose
   buttons open ONLINE LEAGUES and the Discord. In the lobby both players' SRN for the game's
-  style are bot lines (`view=userdetail`, ranking 5 or 13); a ranked match the ratings do not
+  style are bot lines (ranking 5, 13 or 8); a ranked match the ratings do not
   allow (`login_check.php`'s `[SRN_DIFF_LIMIT]`, 750 / 1200, plus SWOS 2020's Amiga rule at
   2100) is turned into a friendly by the host, as is one whose ratings could not be fetched.
   START waits for that check, and for SELECT MATCH in league / cup (the first open leg between
-  the two players in a tournament of the game's style, `view=matches`). Results: **each player
-  sends their own** with their own account (`view=matchleginsert`, POSTed: lid, pg/og the
-  ninety minutes, pe/oe extra time, pp/op penalties). A ranked match is made on the site by the
-  host after it is played (`view=matchcreate`, createOOO, then createOOOleg for a rematch,
-  keyed by `include/united_secrets.h`), and its ids reach the joiner in the lobby's rules -- so
-  a joiner who leaves before they arrive has not sent their score. SWOS 2020 sent the joiner's
-  password to the host instead: never do that.
-- **swos.swosunited.com**, the site taking over from sensiblesoccer.de (JSON API, SWOS-API
-  issues 1-4; `PROJECT_ACCOUNT_API`): `[mod.menus2020] account_site = swosunited` in SWOS.ini (or
-  `SWOS_UNITED_SITE=swosunited`) moves the log-in (`api/auth/key`, its `api_key` kept for the
-  session), RANKINGS (`api/rankings/users`, active players), LEAGUES (`api/seasons/current`,
-  `api/tournament`) and RANKED matches there -- the default since 2026-12-02; `sensiblesoccer`
-  keeps the old site.
+  the two players in a tournament of the game's style). Each player sends their own result with
+  their own account. SWOS 2020 sent the joiner's password to the host instead: never do that.
+- **swos.swosunited.com**, the only account site (JSON API, SWOS-API issues 1-5;
+  `PROJECT_ACCOUNT_API`; sensiblesoccer.de's old XML API was removed 2026-12-16): the log-in
+  (`api/auth/key`, its `api_key` kept for the session), RANKINGS (`api/rankings/users`, active
+  players), LEAGUES (`api/seasons/current`, `api/tournament`) and RANKED matches.
   A ranked match there: the SRNs from both rankings, `swos-matches/create` by the host after the
   first match and `add-leg` after each later one, each player's own `report` (scores from their
   side: `waiting`, then `applied`), and `close` on leaving the lobby by the player whose report
@@ -65,7 +56,7 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   not yet applied. LEAGUE / CUP there (issue 5): the open legs from `api/open-matches`
   (`league_matches`, each with its `duel_ranking_id` for SELECT MATCH's style check), reported
   with the same `swos-matches/report`; no create or close (the tournament system's). The relay
-  test below with `SWOS_UNITED_SITE=swosunited` in both `HOST_ENV` and `JOIN_ENV` plays either
+  test below plays either
   (dry run: create, add-leg, both reports, the close; or SELECT MATCH and both reports -- TESTER1
   and TESTER2 have open legs of "testtourna1" there). A joiner that leaves before the host's
   next leg id arrives closes the session without that leg (it never reported it). `src/united_api.c` reads its JSON (decodes `\/` and
@@ -196,9 +187,8 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   (with SWOS 2020's hint), the lobby's PLAYERS column (their GO goes down while they look, and
   comes back) and RANKINGS -- opens SWOS 2020's matchInfoMenu: PLAYER (playerInfoMenu), RANKED
   MATCH (oooInfoMenu), LEAGUE / TOURNAMENT (tournaInfoMenu, `UnitedMatches_BrowseTournaments`:
-  the same menu SELECT A MATCH picks from, here to look at). Old site: `view=userdetail`,
-  `view=matches&uid=`, any player's. New site: the id from `api/rankings/users` (it is the old
-  site's user id too), `api/user-details`, each running tournament's matches; open ranked
+  the same menu SELECT A MATCH picks from, here to look at). The id from
+  `api/rankings/users`, `api/user-details`, each running tournament's matches; open ranked
   matches need the player's own key, so only their own are shown there, and it is slow (over
   14 s: a 660 KB ranking, then a call a tournament). The asking runs on a thread of its own: the
   game never stops for it, the menu says LOADING. `SWOS_UNITED_TEST_INFO=<name>[:p|o|t]` with
@@ -247,7 +237,7 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   join / accept sounds, "USING <pad>", the Discord match's start and end. OpenSWOS's
   `src/online_menus.c` includes it at its end and calls it through its `OnlineMenusFork` hooks
   (docs/MODS.md §25) -- United no longer edits that file. Settings: `[mod.menus2020] accept_sound`
-  and `account_site` (were `[netplay] ...`).
+  (was `[netplay] ...`).
 - **discord2020** (`src/mod_discord2020.c`, `include/live_ticker.h`; a STATIC mod): SWOS 2020's
   LIVE TICKERS and LIVE SCORE BOARDS through sensiblesoccer.de's `discord_proxy.php`
   (`PROJECT_DISCORD_PROXY`). It hears the match only through OpenSWOS's mod hooks for an online
@@ -257,12 +247,9 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
   `[netplay] discord_webhook`; or `SWOS_DISCORD_WEBHOOK`); `SWOS_DISCORD=0` for a run. Test:
   `HOST_ENV="SWOS_DISCORD_WEBHOOK=http://127.0.0.1:9/hook" scripts/netplay_lobby_test.sh` and read
   the host log's `[ticker]` lines.
-- **Secrets**: `include/united_secrets.h` (gitignored; `include/united_secrets.sample.h` is the
-  template, the file itself is in SWOS-API-secrets.zip). Without it a build cannot host a
-  ranked match.
 - **Tests**: `SWOS_UNITED_LOGIN=TESTER1 SWOS_UNITED_ACCOUNTS=$PWD/.test-accounts` logs in at
   start; `SWOS_UNITED_DRY_RUN=1` sends no result and creates no match (logs what would go,
-  without the password or key); `SWOS_UNITED_TEST_SELECT=1` presses SELECT MATCH. Through
+  without the key); `SWOS_UNITED_TEST_SELECT=1` presses SELECT MATCH. Through
   OpenSWOS's relay test, with game data from an OpenSWOS checkout:
 
       A="SWOS_UNITED_ACCOUNTS=$PWD/.test-accounts SWOS_UNITED_DRY_RUN=1"

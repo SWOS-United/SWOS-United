@@ -943,6 +943,8 @@ static void read_slots(void)
 
 static void selectMyCustomTeamsMenu_OnInit(void) {}
 
+extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+
 void CustomTeam_SlotsDraw(void)
 {
     static char pickHeader[] = "CHOOSE YOUR TEAM", pickExit[] = "OTHER TEAMS";
@@ -951,7 +953,12 @@ void CustomTeam_SlotsDraw(void)
     for (slot = 0; slot < CUSTOM_TEAM_SLOTS; slot++) {
         MenuEntry *e = CalcMenuEntryAddress((uint16_t)(SelectMyCustomTeams_team1 + slot));
         e->fg = (uintptr_t)s_slots.label[slot];
-        e->bgColor = s_slots.filled[slot] ? 13 : 7;     /* light blue: a team; grey: none */
+        /* the menu's "state_colors": filled, empty, or locked -- empty while a team is picked for a
+         * match, where it cannot be chosen (else light blue for a team, grey for none) */
+        const int32_t locked = s_slots.picking && !s_slots.filled[slot];
+        e->bgColor = (uint16_t)MenuExtras_StateColor(SelectMyCustomTeams_team1 + slot,
+                                                     s_slots.filled[slot] ? "filled" : locked ? "locked" : "empty",
+                                                     s_slots.filled[slot] ? 13 : 7);
         e->isDisabled = s_slots.picking && !s_slots.filled[slot];
     }
     if (s_slots.picking) {
@@ -1004,6 +1011,25 @@ static int32_t show_slots(int32_t picking)
     read_slots();
     ShowMenu(menu);
     return s_slots.chosen;
+}
+
+/* SWOS_MYTEAMS_FAKE=edit|pick|busy|asking|done|error: MY CUSTOM TEAMS from the main menu the
+ * game's own way, once -- the slots as the save folder has them, "pick" as a match's choice (CHOOSE
+ * YOUR TEAM), the others with IMPORT FROM SWOS 2020 in that state (mod_teamimport2020.c). For the
+ * menu editor; "[menu-shown] swos2020/selectMyCustomTeams" says when. */
+void CustomTeam_FakeTick(void)
+{
+    extern volatile uint16_t _exitMenu;
+    static int32_t frames, done;
+    const char *k = getenv("SWOS_MYTEAMS_FAKE");
+    uint16_t exitMenu;
+    if (done || !k || ++frames < 25)
+        return;
+    done = 1;
+    fprintf(stderr, "[menu-shown] swos2020/selectMyCustomTeams (SWOS_MYTEAMS_FAKE=%s)\n", k);
+    exitMenu = _exitMenu;
+    show_slots(!strcmp(k, "pick"));
+    _exitMenu = exitMenu;                   /* (back on the main menu as it was) */
 }
 
 void CustomTeam_Manage(void)

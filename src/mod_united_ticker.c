@@ -127,7 +127,7 @@ static void keep_item(const char *text, const char *link, void *ctx)
 }
 
 /* ---- the feed ---- */
-#define FEED_URL "https://sensiblesoccer.de/swos2020/tips.txt"
+#define FEED_URL "https://swos.swosunited.com/swos2020/tips.txt"
 
 static int32_t s_feed;                  /* 0 not asked, 1 asking, 2 done (or given up) */
 static uint32_t s_feedTicket;

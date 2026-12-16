@@ -1,16 +1,11 @@
 /*
  * online_account_united.c -- SWOS United's accounts (include/online_account.h): the game's
  * Account_* answered with SWOS-API's client (third_party/swos-api: United_LoginBegin/Poll and
- * the session in its client/src/united_api.c). A player logs in to their sensiblesoccer.de
- * account, as in SWOS 2020: a POST of the username and password over HTTPS with the
- * certificate checked. The reply is "<user id>;<stream key>" for a good account.
- *
- * With [mod.menus2020] account_site = swosunited (the default since 2026-12-02; sensiblesoccer
- * keeps the old site) the log-in goes to swos.swosunited.com instead:
- * POST api/auth/key (username, password) answers {"status":"ok","user_id","api_key",...}, or
- * 401 invalid_credentials / 429 too_many_attempts (SWOS-API issue 2). The account id is the
- * same as sensiblesoccer.de's, so ranked and league results still go there. The key is kept in
- * memory for this session; each log-in makes a new one and ends the last.
+ * the session in its client/src/united_api.c). A player logs in to their swos.swosunited.com
+ * account over HTTPS with the certificate checked: POST api/auth/key (username, password)
+ * answers {"status":"ok","user_id","api_key",...}, or 401 invalid_credentials / 429
+ * too_many_attempts (SWOS-API issue 2). The key is kept in memory for this session; each log-in
+ * makes a new one and ends the last. (sensiblesoccer.de's old XML API is gone, 2026-12-16.)
  */
 /* SDL builds only: the accounts, the rankings and the leagues are SWOS United's online play,
  * which the Amiga build does not have (its online menus are SDL-only too: Makefile.amiga
@@ -19,9 +14,6 @@
 
 #include "online_account.h"
 #include "project_identity.h"
-#ifndef PROJECT_ACCOUNT_SITE
-#define PROJECT_ACCOUNT_SITE "sensiblesoccer"   /* (a fork's: include/project_identity.h) */
-#endif
 #include "united_api.h"
 #include "united_ui.h"            /* the screens Account_Init registers */
 
@@ -37,10 +29,10 @@
 #endif
 
 static const char *const kUrls[ACCOUNT_LINKS] = {
-    "https://www.sensiblesoccer.de/registration",               /* REGISTER */
-    "https://sensiblesoccer.de/registration?view=reset",        /* MY PASSWORD? */
-    "https://www.sensiblesoccer.de/registration?view=remind",   /* MY USERNAME? */
-    "https://www.sensiblesoccer.de/online-leagues/asl",         /* ONLINE LEAGUES */
+    "https://swos.swosunited.com/register",                     /* REGISTER */
+    "https://swos.swosunited.com/forgot-password",              /* MY PASSWORD? */
+    "https://discord.gg/jFsBSSw",                               /* MY USERNAME?'s place: DISCORD */
+    "https://swos.swosunited.com/tournaments/association-series?id=1", /* ONLINE LEAGUES */
     "https://discord.gg/Vct4TuGyaJ",                            /* JOIN DISCORD TO APPLY */
 };
 
@@ -112,12 +104,6 @@ int32_t United_Banned(const char *name, const char *mode) { (void)name; (void)mo
 
 void Account_Init(void)
 {
-    /* Which site the accounts use: [mod.menus2020] account_site = swosunited | sensiblesoccer,
-     * PROJECT_ACCOUNT_SITE when it names none (swosunited since 2026-12-02) (was [netplay] account_site). */
-    {
-        extern const char *ModApi_Setting(const char *slug, const char *key, const char *fallback);
-        United_SetSite(ModApi_Setting("menus2020", "account_site", PROJECT_ACCOUNT_SITE));
-    }
     UnitedRankings_Register();
     UnitedLeagues_Register();
     UnitedMatches_Register();
@@ -141,13 +127,28 @@ int32_t Account_Has(AccountFeature feature)
 int32_t     Account_Enabled(void)         { return 1; }
 const char *Account_Prompt(void)
 {
-    return United_NewSite() ? "LOGIN TO YOUR SWOS UNITED ACCOUNT" : "LOGIN TO YOUR SENSIBLESOCCER.DE ACCOUNT";
+    return "LOGIN TO YOUR SWOS UNITED ACCOUNT";
 }
-const char *Account_Url(AccountLink link) { return (uint32_t)link < ACCOUNT_LINKS ? kUrls[link] : 0; }
+const char *Account_Url(AccountLink link)
+{
+    return (uint32_t)link < ACCOUNT_LINKS ? kUrls[link] : 0;
+}
+/* The site has no page for a forgotten username: its place asks on Discord. */
+const char *Account_UrlLabel(AccountLink link)
+{
+    return link == ACCOUNT_LINK_USERNAME ? "DISCORD" : 0;
+}
 const char *Account_Error(void)           { return United_LoginError(); }
 void        Account_Begin(const char *user, const char *password) { United_LoginBegin(user, password); }
 void        Account_LogOut(void)          { United_LoginRefuse(""); fprintf(stderr, "[account] logged out\n"); }
-int32_t     Account_CanWrap(void)         { return United_CanWrap(); }
+int32_t     Account_CanWrap(void)
+{
+#if defined(SWOS_HTTPS)
+    return 1;                           /* (the site takes the password masked) */
+#else
+    return 0;                           /* (a build that cannot log in) */
+#endif
+}
 int32_t     Account_PasswordMask(uint8_t mask[ACCOUNT_PASSWORD_BYTES]) { return United_PasswordMask(mask); }
 void        Account_BeginWrapped(const char *user, const char *wrappedHex) { United_LoginBeginWrapped(user, wrappedHex); }
 int32_t     Account_WrongPassword(void)   { return United_LoginWrong(); }

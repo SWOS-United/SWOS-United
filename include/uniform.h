@@ -34,6 +34,8 @@ int32_t Uniform_Chosen(const TeamFile *team, TeamFile *kits);
  * one SWOS's kit rule favours). */
 void UniformMenu_Init(void);
 void UniformMenu_Open(TeamFileEx *left, TeamFileEx *right, int32_t leftIsTop);
+/* (a test: SWOS_UNIFORM_FAKE, uniform_menu.c) */
+void UniformMenu_TestOpen(TeamFileEx *left, TeamFileEx *right, int32_t leftIsTop);
 
 /* The online lobby says so around its team screen, where the PLAY MATCH screen has no
  * way to know that the other side is someone else's: it is shown and cannot be changed,

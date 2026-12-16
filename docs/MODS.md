@@ -611,6 +611,33 @@ The game's own file is read without the overlay, so a mod never replaces the who
 Checked: two mods each renaming an OPTIONS row and both renaming a third -- both renames shown,
 the first mod's winning the shared one.
 
+**Built: menu additions** (`src/menu_load_json.c`, `merge_mod_additions`). A mod that only adds
+entries to a menu does not copy it: `data_json/menus/<name>.add.json` holds just `{"items": [...]}`
+-- the entries it adds -- and the game puts them after the menu's own when the menu is loaded
+(the menus loaded from JSON when first shown: SWOS 2020's and OpenSWOS's), each enabled mod's in the
+mods' order. Their ordinals follow the menu's last (`<Menu>_numEntries + i`), so the mod's code finds
+them; their handlers are the mod's (`<slug>.<name>`), and a `before_draw` of its own can hide one or
+link it into the menu's cursor moves. The menu itself stays the game's (or a mod's whole copy, the
+overlay, which then gets the additions too), so the game's layout is the JSON's alone. The menu
+editor shows them in the menu they join, marked with their mod. First user: teamimport2020's IMPORT
+FROM SWOS 2020 button on MY CUSTOM TEAMS (2026-12-16; before that the mod copied the whole menu and
+moved the slots in code). Log: `[menu-json] <name>: entries added by <file>`.
+
+A compiled menu (one of the game's own, installed from JSON in place) has no room for more entries.
+Where the game opens one through `MenuJson_WithAdditions(name, compiled)` -- so far
+`selectFilesMenu` (the load / save file list) -- a mod's additions make it build that menu from JSON
+as a menu of its own, with them; without any it is the compiled one as before. Another compiled
+menu needs the same call where it is shown. Used by teamimport2020's tactics: IMPORT FROM 2020 left
+of the file list's ABORT.
+
+A mod's menu file -- a whole copy (the overlay) or an addition -- that names a handler of that mod's
+(`<slug>.<name>`) which the mod's code does not have is a file of another version of the mod, left
+by an update that laid the new files over the old ones (an installer over an older game, a zip
+unpacked over one). It is not used: the game's own menu, or the menu without that addition, and a
+log line `[menu-json] <file>: not used -- it names <handler>, which the mod does not have`. The
+Windows installer also empties the game's own folders (mods, data_json, ...) before it lays them
+down, as it removes them.
+
 **Next, in order:**
 
 1. **A MODS screen** (OPTIONS -> MODS) -- **built** (`src/mods_menu.c`,
@@ -668,7 +695,7 @@ it. `init` runs at start-up (after the mod list, before the menus are built from
 | its own menus (H10) | `ModApi_RegisterHandlers(slug, {name, fn}[], n)` in `init`; `ModApi_ShowMenu(path)` | handlers named `<slug>.<name>` in the menus' JSON, resolved only while the mod is on; a mod's replacement of one of the game's menus names its own onInit, never the engine's |
 | settings (H7) | mod.json `"settings"`; `ModApi_Setting / SettingInt / SetSetting` | SWOS.ini `[mod.<slug>]` (Settings_Save keeps sections it does not know); the mod's page: OPTIONS -> MODS, fire on its name (`openswos/modPageMenu`), fire cycles a choice; up to 32 settings, eight rows at a time with the MODS screen's scroll arrows. The weather mod's two |
 | save data (H8) | `ModApi_SaveFile / LoadFile(slug, name, ...)` | the save folder's `mods/<slug>/<name>`, durable as a save (`Resload_SaveFileAt`: the web's sync, the Switch's commit); named fields, never dumps |
-| a match of its own (H2, H4) | `ModApi_DefaultSetup`, `ModApi_PlayMatch(slug, &setup, &result)` -- blocks until it is over; then `ModApi_EndMatch`, `StartShootout`, `Score`, `MatchFrames`, `ModMatch(slug)` | `src/mod_match.c`: a friendly without its menus, as the arcade cabinet plays one -- the teams by id (file << 8 \| ordinal), each side CPU / player 1 / player 2 (`SetupPlayers` asks no one), pitch, length, subs, extra time / penalties / straight to a shoot-out, replays, the stadium screen and the REPLAY menu or not, the match's name, the score and the minute (0-44) at kick-off (`InitGameRestoreTeams`' end); the friendly's own settings put back after. What comes after (retry, its menu) is the mod's own code, after PlayMatch returns |
+| a match of its own (H2, H4) | `ModApi_DefaultSetup`, `ModApi_PlayMatch(slug, &setup, &result)` -- blocks until it is over; then `ModApi_EndMatch`, `StartShootout`, `Score`, `MatchFrames`, `ModMatch(slug)` | `src/mod_match.c`: a friendly without its menus, as the arcade cabinet plays one -- the teams by id (file << 8 \| ordinal), each side CPU / player 1 / player 2 (`SetupPlayers` asks no one), pitch, length, subs, extra time / penalties / straight to a shoot-out, replays (by default the player's AUTO REPLAYS), the stadium screen and the REPLAY menu or not, the match's name, the score and the minute (0-44) at kick-off (`InitGameRestoreTeams`' end); the friendly's own settings put back after. What comes after (retry, its menu) is the mod's own code, after PlayMatch returns |
 | match events (H3) | `matchStart`, `matchFrame`, `matchEvent`, `matchEnded` | every match: kick-off; each frame after the clock; goal / own goal / penalty goal (`GoalScored`), foul, yellow, second yellow, red, injury (`tackle_foul.c`), half time, second half, full time, extra time, shoot-out, each shoot-out kick (`NextPenalty`, in or not), the final whistle; the result. Each with its team (0 top, 1 bottom), the player's index, the minute and the frame. Never for a frame GGPO re-simulates (`NetplayMatch_Resimulating`) |
 | a pitch's picture (SDL, DOS tier) | `pitchLoaded`, `pitchColoured`, `pitchDropped`, `pitchTiles`, `pitchCondition` | `pitch.c`: after the game's own pitch files, when the fans have their kits, before the next pitch; `pitchTiles` once a frame -- the function giving each cell's tile, NULL the engine's (`animated_patterns.c` too); `pitchCondition` the condition's palette entries (`dos_graphics.c`). Drawing only: the match plays on the game's own files. The pitchmaps mod |
 | the online lobby | `lobbyKeepsReady` | the other player's side changed: return 1 to keep this player's GO (SWOS United's menus2020: SWOS 2020's way) -- safe, the other's own GO drops with their change |

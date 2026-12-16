@@ -3,26 +3,20 @@
  * OpenSWOS's lobby hooks (include/online_account.h), ported from SWOS 2020's mpgame.cpp.
  *
  *   OPEN       SWOS 2020's openLobbyMenu: FRIENDLY, RANKED MATCH, LEAGUE / CUP. LEAGUE / CUP
- *              looks for the player's open league and cup matches (view=matches&uid=); with
+ *              looks for the player's open league and cup matches (api/open-matches); with
  *              none, the same screen says so and offers ONLINE LEAGUES and JOIN DISCORD TO APPLY.
- *   THE LOBBY  both players' SRN for the game's style (view=userdetail: the Amiga ranking 5, the
- *              PC's 13, XBLA's 8 -- SWOS 2020's XBOX ranking, XBLA is its successor) as the bot's lines; a ranked match the two ratings do not allow --
- *              login_check.php's [SRN_DIFF_LIMIT], 750 and 1200 -- becomes a friendly (the
- *              host's rules). SELECT MATCH (league / cup, the host's): the first open leg
- *              between the two of them in a tournament of the game's style.
- *   RESULTS    each player sends their OWN, with their own account: view=matchleginsert,
- *              lid, pg/og their goals and the opponent's in the ninety minutes, pe/oe extra
- *              time, pp/op penalties -- POSTed, so the password stays out of the site's logs. A
- *              ranked match is first created on the site by the host (view=matchcreate,
- *              createOOO, or createOOOleg for the next match between the same two), whose ids go
- *              to the joiner in the lobby's rules. (SWOS 2020 sent the joiner's password to the
- *              host so the host could submit both. Not here.)
+ *   THE LOBBY  both players' SRN for the game's style (the Amiga ranking 5, the PC's 13, XBLA's 8
+ *              -- SWOS 2020's XBOX ranking, XBLA is its successor) as the bot's lines; a ranked
+ *              match the two ratings do not allow -- login_check.php's [SRN_DIFF_LIMIT], 750 and
+ *              1200 -- becomes a friendly (the host's rules). SELECT MATCH (league / cup, the
+ *              host's): the first open leg between the two of them in a tournament of the game's
+ *              style.
  *
- * With [mod.menus2020] account_site = swosunited a RANKED match is swos.swosunited.com's (SWOS-API
- * issue 4, JSON with the log-in's api_key): the SRNs from api/rankings/users (both rankings,
- * every player: the lobby knows the other player by name, not id); the host makes the session
- * after the first match (swos-matches/create, ranking + opponent's name) and a leg after each
- * later one (add-leg), and the ids go to the joiner in the rules as before. When both players'
+ * All of it swos.swosunited.com's (SWOS-API issue 4, JSON with the log-in's api_key): the SRNs
+ * from api/rankings/users (both rankings, every player: the lobby knows the other player by name,
+ * not id); the host makes the session after the first match (swos-matches/create, ranking +
+ * opponent's name) and a leg after each
+ * later one (add-leg), and the ids go to the joiner in the rules. When both players'
  * builds can (LOBBY_FEATURE_RANKED_LEG_FIRST), the host makes the leg in the lobby instead, before
  * the kick-off, and START waits for it: its ids are in the rules at the kick-off, so both
  * recordings say which leg they are (MTCH), and each player reports on it at once -- a site that
@@ -62,15 +56,6 @@
 #include "swos2020_menus.h"
 #include "text_render.h"        /* GetTextWidth: a tournament name too wide for its cell */
 
-#if defined(__has_include)
-#if __has_include("united_secrets.h")
-#include "united_secrets.h"
-#endif
-#endif
-#ifndef UNITED_RANKED_CREATE_KEY
-#define UNITED_RANKED_CREATE_KEY ""
-#define UNITED_RANKED_ADDLEG_KEY ""
-#endif
 
 /* MAX_LEGS: a player's open league and cup legs, every tournament's together. It was 96, and a
  * player in a 100-leg league (gatifun: Butcher's League season 3, 150 open legs in all) had the
@@ -79,9 +64,7 @@ enum { UNRANKED = -5000, MAX_LEGS = 1024, MAX_JOBS = 8 };
 
 /* ---- the requests: one at a time, in order ---- */
 
-typedef enum { JOB_LIMITS, JOB_MY_DETAIL, JOB_PEER_DETAIL, JOB_MY_MATCHES, JOB_CREATE, JOB_SUBMIT, JOB_TOURNA,
-               /* the new site's (swos.swosunited.com) */
-               JOB_RANKING, JOB_N_CREATE, JOB_N_ADDLEG, JOB_N_REPORT, JOB_N_CLOSE, JOB_N_OPEN,
+typedef enum { JOB_LIMITS, JOB_RANKING, JOB_N_CREATE, JOB_N_ADDLEG, JOB_N_REPORT, JOB_N_CLOSE, JOB_N_OPEN,
                JOB_N_FIRST_CREATE, JOB_N_FIRST_ADDLEG, JOB_N_TOURNA /* (FIRST_*: a leg before its kick-off: leg_first) */ } JobKind;
 typedef struct {
     JobKind  kind;
@@ -167,10 +150,9 @@ static void later_due(uint32_t now)
 /* ---- what the site said ---- */
 
 typedef struct {
-    int32_t have, failed, uid, srnAmiga, srnPC, srnXbla;
+    int32_t have, failed, srnAmiga, srnPC, srnXbla;
     char    name[24];
-    char    country[32];                /* the old site's nation (a name), the new one's country of
-                                         * residence or flag code */
+    char    country[32];                /* the country of residence or the flag code */
 } Player;
 
 static Player   s_me, s_peer;
@@ -228,75 +210,6 @@ static int32_t srn_for_style(const Player *p)
 {
     const int32_t v = srn_in(p, style_ranking());
     return v == UNRANKED ? 1000 : v;    /* (SWOS 2020: an unranked player counts as 1000) */
-}
-
-static void parse_user(const char *xml, uint32_t len, Player *p)
-{
-    const char *end = xml + len, *q = xml, *b, *blockEnd;
-    const char *id = strstr(xml, " id=\"");
-    p->uid = id ? atoi(id + 5) : 0;
-    p->srnAmiga = p->srnPC = p->srnXbla = UNRANKED;
-    {
-        char *nl;
-        United_XmlText(xml, end, "nation", p->country, sizeof p->country);
-        while ((nl = strpbrk(p->country, "\r\n")) != NULL)       /* ("United States\n") */
-            *nl = 0;
-    }
-    while ((b = United_XmlBlock(q, end, "ranking", &blockEnd)) != NULL) {
-        char v[16];
-        int32_t rid;
-        United_XmlText(b, blockEnd, "id", v, sizeof v);
-        rid = atoi(v);
-        United_XmlText(b, blockEnd, "srn", v, sizeof v);
-        if (rid == 5)
-            p->srnAmiga = atoi(v);
-        else if (rid == 13)
-            p->srnPC = atoi(v);
-        else if (rid == 8)
-            p->srnXbla = atoi(v);
-        q = blockEnd;
-    }
-    p->have = p->uid > 0;
-}
-
-static void parse_legs(const char *xml, uint32_t len)
-{
-    const char *end = xml + len, *q = xml, *t, *tEnd;
-    s_legCount = 0;
-    while ((t = United_XmlBlock(q, end, "tournament", &tEnd)) != NULL) {
-        char name[48], v[16], *hash;
-        const char *m = t, *b, *bEnd;
-        int32_t rid;
-        uint32_t tid;
-        United_XmlText(t, tEnd, "name", name, sizeof name);
-        if ((hash = strstr(name, " (#")) != NULL)
-            *hash = 0;
-        United_XmlText(t, tEnd, "rankings_id", v, sizeof v);
-        rid = atoi(v);
-        United_XmlText(t, tEnd, "id", v, sizeof v);
-        tid = (uint32_t)strtoul(v, NULL, 10);
-        while (s_legCount < MAX_LEGS && (b = United_XmlBlock(m, tEnd, "match", &bEnd)) != NULL) {
-            OpenLeg *l = &s_legs[s_legCount++];
-            uint32_t i;
-            l->kickoff = 0;             /* (the old site does not say) */
-            United_XmlText(b, bEnd, "match_id", v, sizeof v);
-            l->matchId = (uint32_t)strtoul(v, NULL, 10);
-            United_XmlText(b, bEnd, "match_leg_id", v, sizeof v);
-            l->legId = (uint32_t)strtoul(v, NULL, 10);
-            l->rankingId = rid;
-            l->tournaId = tid;
-            l->group = -1;                      /* (the tournament says: JOB_TOURNA) */
-            for (i = 0; name[i] && i < sizeof l->tournament - 1; i++)
-                l->tournament[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 'a' + 'A' : name[i]);
-            l->tournament[i] = 0;
-            snprintf(l->title, sizeof l->title, "%s", name);
-            United_XmlText(b, bEnd, "home_user", l->home, sizeof l->home);
-            United_XmlText(b, bEnd, "away_user", l->away, sizeof l->away);
-            m = bEnd;
-        }
-        q = tEnd;
-    }
-    s_legsLoaded = 1;
 }
 
 static int32_t s_rankingsPending;
@@ -496,45 +409,6 @@ static void job_done(const Job *j, const HttpsReply *r)
         if (ok)
             Srn_ReadLimits(r->body);
         break;
-    case JOB_MY_DETAIL:
-        if (ok)
-            parse_user(r->body, r->length, &s_me);
-        s_me.failed = !s_me.have;
-        srn_lines();
-        break;
-    case JOB_PEER_DETAIL:
-        if (ok)
-            parse_user(r->body, r->length, &s_peer);
-        s_peer.failed = !s_peer.have;
-        srn_lines();
-        break;
-    case JOB_MY_MATCHES:
-        if (ok)
-            parse_legs(r->body, r->length);
-        else
-            s_legsLoaded = -1;
-        break;
-    case JOB_CREATE: {
-        char id[32];
-        unsigned long mid = 0, lid = 0;
-        if (ok && United_XmlText(r->body, r->body + r->length, "id", id, sizeof id) &&
-            sscanf(id, "%lu-%lu", &mid, &lid) == 2 && lid) {
-            s_rankedMatchId = (uint32_t)mid;
-            s_rulesMatch = (uint32_t)mid;
-            s_rulesLeg = (uint32_t)lid;
-            s_haveRules = 1;            /* (into the rules when the lobby is open again: the joiner's) */
-            fprintf(stderr, "[united] ranked match created: %lu-%lu\n", mid, lid);
-            if (s_hostPending) {
-                s_hostPending = 0;
-                submit((uint32_t)lid, &s_hostResult);
-            }
-        } else {
-            s_hostPending = 0;
-            NetplayLobby_ChatNotice("THE SITE DID NOT CREATE THE RANKED MATCH");
-            fprintf(stderr, "[united] ranked match not created (%d)\n", (int)r->status);
-        }
-        break;
-    }
     case JOB_RANKING:
         if (ok)
             parse_ranking(r->body, r->length, (int32_t)j->legId);
@@ -692,40 +566,6 @@ static void job_done(const Job *j, const HttpsReply *r)
         }
         break;
     }
-    case JOB_TOURNA: {
-        /* view=tournament: each <round>'s <groups> count (0 a knockout round) and its matches'
-         * <mid>: a leg's match in a group round is a group match, in a knockout one not; a
-         * tournament with no knockout round has only group matches (SWOS 2020's
-         * getNumOfGroupsAndLegs) */
-        const char *q = ok ? r->body : NULL, *end = ok ? r->body + r->length : NULL, *b, *bEnd;
-        int32_t i, anyKo = 0, found[MAX_LEGS];
-        memset(found, -1, sizeof found);
-        while (q && (b = United_XmlBlock(q, end, "round", &bEnd)) != NULL) {
-            char v[16];
-            int32_t ko;
-            United_XmlText(b, bEnd, "groups", v, sizeof v);
-            ko = atoi(v) == 0;
-            anyKo |= ko;
-            for (i = 0; i < s_legCount; i++) {
-                char mid[24];
-                snprintf(mid, sizeof mid, "<mid>%u</mid>", (unsigned)s_legs[i].matchId);
-                if (s_legs[i].tournaId == j->legId && found[i] < 0) {
-                    const char *hit = strstr(b, mid);
-                    if (hit && hit < bEnd)
-                        found[i] = !ko;
-                }
-            }
-            q = bEnd;
-        }
-        for (i = 0; i < s_legCount; i++)
-            if (s_legs[i].tournaId == j->legId && s_legs[i].group < 0)
-                s_legs[i].group = found[i] >= 0 ? found[i] : ok && !anyKo ? 1 : -1;
-        if (s_picked.tournaId == j->legId)
-            for (i = 0; i < s_legCount; i++)
-                if (s_legs[i].legId == s_picked.legId)
-                    s_picked.group = s_legs[i].group;
-        break;
-    }
     case JOB_N_OPEN:
         if (ok && United_JsonOk(r->body, r->length))
             parse_legs_json(r->body, r->length);
@@ -768,25 +608,6 @@ static void job_done(const Job *j, const HttpsReply *r)
         char status[40];
         United_JsonText(all, "$.status", status, sizeof status);
         fprintf(stderr, "[united] ranked session closed: %s\n", status);
-        break;
-    }
-    case JOB_SUBMIT: {
-        char msg[64];
-        if (ok && United_XmlText(r->body, r->body + r->length, "message", msg, sizeof msg) &&
-            SDL_strcasecmp(msg, "Saved") == 0) {
-            s_retryTold = 0;
-            NetplayLobby_ChatNotice("MATCH SCORE CONFIRMED");
-            if (s_doneCount < (int32_t)(sizeof s_done / sizeof s_done[0]))
-                s_done[s_doneCount++] = j->legId;
-        } else if ((no_answer(r) || (ok && !United_XmlText(r->body, r->body + r->length, "message", msg, sizeof msg))) &&
-                   retry_later(j, (int32_t)r->status)) {
-            /* (sent again: no answer, or a reply that is not the site's scorecard) */
-        } else {
-            s_retryTold = 0;
-            NetplayLobby_ChatNotice("MATCH SCORE NOT CONFIRMED");
-            fprintf(stderr, "[united] result for leg %u not taken (%d): %.120s\n", (unsigned)j->legId,
-                    (int)r->status, r->body ? r->body : "");
-        }
         break;
     }
     }
@@ -847,29 +668,6 @@ static void jobs_pump(void)
         job_done(&s_current, &r);
         return;
     }
-    if (getenv("SWOS_UNITED_DRY_RUN") && (s_current.kind == JOB_CREATE || s_current.kind == JOB_SUBMIT)) {
-        /* A test that must not change the site's rankings: what would have gone, without the
-         * password or the site's key, and the answer the site gives when it takes it. */
-        static uint32_t dryLeg = 900000;
-        char shown[384], *cut, reply[96];
-        snprintf(shown, sizeof shown, "%s", s_current.kind == JOB_SUBMIT ? s_current.form : s_current.url);
-        if ((cut = strstr(shown, s_current.kind == JOB_SUBMIT ? "&username=" : "&hash=")) != NULL)
-            *cut = 0;
-        fprintf(stderr, "[united] dry run: %s %s\n", s_current.kind == JOB_SUBMIT ? "matchleginsert" : "matchcreate",
-                s_current.kind == JOB_SUBMIT ? shown : strstr(shown, "format="));
-        if (s_current.kind == JOB_SUBMIT)
-            snprintf(reply, sizeof reply, "<scorecard><message>Saved</message></scorecard>");
-        else
-            snprintf(reply, sizeof reply, "<match><id>%u-%u</id></match>",
-                     (unsigned)(s_rankedMatchId ? s_rankedMatchId : 1), (unsigned)++dryLeg);
-        r.status = 200;
-        r.body = reply;
-        r.length = (uint32_t)strlen(reply);
-        memmove(&s_jobs[0], &s_jobs[1], (size_t)(s_jobCount - 1) * sizeof s_jobs[0]);
-        s_jobCount--;
-        job_done(&s_current, &r);
-        return;
-    }
     if (Https_StartAsync(s_current.url, s_current.form[0] ? s_current.form : NULL, &s_jobTicket) != 0)
         return;                         /* (the slot is busy: next frame) */
     memmove(&s_jobs[0], &s_jobs[1], (size_t)(s_jobCount - 1) * sizeof s_jobs[0]);
@@ -880,38 +678,19 @@ static void jobs_pump(void)
 static void ask_limits(void)
 {
     if (!Srn_HaveLimits())
-        job_add(JOB_LIMITS, "https://sensiblesoccer.de/swos2020/login_check.php", NULL, 0);
-}
-
-static void ask_user(JobKind kind, const char *name)
-{
-    char up[32], esc[96], query[160];
-    uint32_t i;
-    for (i = 0; name[i] && i < sizeof up - 1; i++)
-        up[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 'a' + 'A' : name[i]);
-    up[i] = 0;
-    Https_Escape(up, esc, sizeof esc);
-    snprintf(query, sizeof query, "usr=%s&format=xml", esc);
-    job_add(kind, United_ApiUrl("userdetail", query), NULL, 0);
+        job_add(JOB_LIMITS, "https://swos.swosunited.com/swos2020/login_check.php", NULL, 0);
 }
 
 static void ask_legs(void)
 {
-    char query[64];
-    if (United_NewSite()) {
-        char key[96], form[160];
-        json_escape(United_ApiKey(), key, sizeof key);
-        snprintf(form, sizeof form, "{\"api_key\":\"%s\"}", key);
-        s_legsLoaded = 0;
-        job_add(JOB_N_OPEN, United_NewApiUrl("open-matches", NULL), form, 0);
-        return;
-    }
-    snprintf(query, sizeof query, "uid=%d&format=xml", (int)United_UserId());
+    char key[96], form[160];
+    json_escape(United_ApiKey(), key, sizeof key);
+    snprintf(form, sizeof form, "{\"api_key\":\"%s\"}", key);
     s_legsLoaded = 0;
-    job_add(JOB_MY_MATCHES, United_ApiUrl("matches", query), NULL, 0);
+    job_add(JOB_N_OPEN, United_NewApiUrl("open-matches", NULL), form, 0);
 }
 
-/* The new site: the three rankings in full, for this player's SRN and the other's. */
+/* The three rankings in full, for this player's SRN and the other's. */
 static void ask_rankings(void)
 {
     static const int32_t ids[3] = { 5, 13, 8 };
@@ -966,7 +745,7 @@ static void srn_lines(void)
 
 /* ---- OPEN: openLobbyMenu ---- */
 
-static int32_t s_choice, s_notSigned, s_waitLegs, s_noKeys;
+static int32_t s_choice, s_notSigned, s_waitLegs;
 static const char *s_banned;            /* the mode HOST A MATCH has just refused this player, or NULL */
 /* LEAGUE / CUP's match, picked on SWOS 2020's tournaInfoMenu before the game is opened */
 static OpenLeg  s_picked;
@@ -1022,11 +801,6 @@ static void openLobbyMenu_layout(void)
             snprintf(s_desc[1], sizeof s_desc[1], "YOU ARE BANNED FROM %s.", s_banned);
             snprintf(s_desc[2], sizeof s_desc[2], "PLEASE CONTACT THE SITE MANAGER.");
             s_desc[3][0] = 0;
-        } else if (s_noKeys) {                  /* (RANKED MATCH pressed in a build without the keys) */
-            snprintf(s_desc[0], sizeof s_desc[0], "THIS BUILD CANNOT HOST RANKED MATCHES:");
-            snprintf(s_desc[1], sizeof s_desc[1], "IT WAS MADE WITHOUT SENSIBLESOCCER.DE'S KEYS.");
-            snprintf(s_desc[2], sizeof s_desc[2], "YOU CAN STILL JOIN A RANKED MATCH");
-            snprintf(s_desc[3], sizeof s_desc[3], "THAT ANOTHER PLAYER HOSTS.");
         } else {
             int32_t apart, free;
             Srn_Limits(&apart, &free);
@@ -1092,10 +866,6 @@ static void selectRanked(void)
     s_banned = United_Banned(United_UserName(), "RANKED MATCHES") ? "RANKED MATCHES" : NULL;
     if (s_banned)
         return;
-    if (!United_NewSite() && !UNITED_RANKED_CREATE_KEY[0]) {     /* (a build without the old site's keys) */
-        s_noKeys = 1;                           /* (said by openLobbyMenu_layout, which redraws the lines) */
-        return;
-    }
     s_choice = LOBBY_MODE_RANKED;
     SetExitMenuFlag();
 }
@@ -1197,7 +967,7 @@ int32_t Account_JoinAllowed(const char *name)
 int32_t Account_ChooseMode(void)
 {
     s_choice = -1;
-    s_notSigned = s_waitLegs = s_noKeys = 0;
+    s_notSigned = s_waitLegs = 0;
     s_banned = NULL;
     s_havePicked = 0;
     OnlineMenus_Show("swos2020/openLobbyMenu");
@@ -1229,8 +999,6 @@ void Account_LobbyOpened(int32_t host)
     memset(&s_me, 0, sizeof s_me);
     s_me.srnAmiga = s_me.srnPC = s_me.srnXbla = s_peer.srnAmiga = s_peer.srnPC = s_peer.srnXbla = UNRANKED;
     ask_limits();
-    if (!United_NewSite())
-        ask_user(JOB_MY_DETAIL, United_UserName());
     ask_legs();
     s_pickTold = 0;
     s_cupMatch = 0;
@@ -1263,9 +1031,7 @@ void Account_LobbyPeer(const char *name)
     for (c = s_peer.name; *c; c++)      /* (the lobby shows the account's spelling; the site's is small) */
         if (*c >= 'A' && *c <= 'Z')
             *c = (char)(*c - 'A' + 'a');
-    if (!United_NewSite()) {
-        ask_user(JOB_PEER_DETAIL, s_peer.name);
-    } else if (!s_rankingsAsked) {
+    if (!s_rankingsAsked) {
         s_rankingsAsked = 1;
         ask_rankings();
     }
@@ -1301,7 +1067,7 @@ void Account_LobbyClosed(void)
     }
     /* (asked after the results went: the report sent just now may be the one that applied its leg) */
     /* (or by the host whose session has only the leg made for a kick-off that never came) */
-    closes = United_NewSite() && session && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED &&
+    closes = session && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED &&
              (s_lastApplied || (s_host && s_firstLeg && !s_rankedLegs));
     if (closes && !s_laterCount && !s_jobCount && !s_running && !Outbox_HasSession(session) && !s_hostPending) {
         close_session(session);
@@ -1325,7 +1091,7 @@ void Account_LobbyClosed(void)
  * (an older one takes a leg id in the rules after a match for the match just played). */
 static int32_t leg_first(void)
 {
-    return United_NewSite() && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED &&
+    return NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED &&
            NetplayLobby_BothHave(LOBBY_FEATURE_RANKED_LEG_FIRST);
 }
 
@@ -1449,22 +1215,9 @@ void Account_LobbyPoll(void)
     const LobbyRules *rules = NetplayLobby_Rules();
     jobs_pump();
     ask_leg_first();
-    /* a league / cup leg: whether it is a group match, from its tournament (the old site's
-     * legs do not say), once a tournament; then a group match plays no cup */
+    /* a league / cup leg: a group match plays no cup */
     {
-        static uint32_t asked[8];
         const OpenLeg *l = current_leg();
-        int32_t i;
-        if (l && l->group < 0 && l->tournaId && !United_NewSite()) {
-            for (i = 0; i < 8 && asked[i] && asked[i] != l->tournaId; i++)
-                ;
-            if (i < 8 && !asked[i]) {
-                char query[48];
-                asked[i] = l->tournaId;
-                snprintf(query, sizeof query, "id=%u&format=xml", (unsigned)l->tournaId);
-                job_add(JOB_TOURNA, United_ApiUrl("tournament", query), NULL, l->tournaId);
-            }
-        }
         if (s_host && NetplayLobby_State() == LOBBY_OPEN && Account_CupLocked() && rules->legs != 0) {
             LobbyRules r = *rules;
             r.legs = 0;
@@ -1522,7 +1275,7 @@ void Account_LobbyPoll(void)
  * (Account_LobbyCanStart) and each player's ready (online_menus.c become_ready). */
 static int32_t is_result_job(JobKind k)
 {
-    return k == JOB_CREATE || k == JOB_N_CREATE || k == JOB_N_ADDLEG || k == JOB_SUBMIT || k == JOB_N_REPORT;
+    return k == JOB_N_CREATE || k == JOB_N_ADDLEG || k == JOB_N_REPORT;
 }
 int32_t Account_ResultPending(void)
 {
@@ -1655,12 +1408,12 @@ static int32_t done(uint32_t legId)
         if (s_done[i] == legId)
             return 1;
     for (i = 0; i < s_jobCount; i++)
-        if ((s_jobs[i].kind == JOB_SUBMIT || s_jobs[i].kind == JOB_N_REPORT) && s_jobs[i].legId == legId)
+        if (s_jobs[i].kind == JOB_N_REPORT && s_jobs[i].legId == legId)
             return 1;
     for (i = 0; i < s_laterCount; i++)      /* (being sent again) */
-        if ((s_later[i].job.kind == JOB_SUBMIT || s_later[i].job.kind == JOB_N_REPORT) && s_later[i].job.legId == legId)
+        if (s_later[i].job.kind == JOB_N_REPORT && s_later[i].job.legId == legId)
             return 1;
-    if (s_running && (s_current.kind == JOB_SUBMIT || s_current.kind == JOB_N_REPORT) && s_current.legId == legId)
+    if (s_running && s_current.kind == JOB_N_REPORT && s_current.legId == legId)
         return 1;
     return Outbox_Has(legId);               /* (played, its result still to be confirmed) */
 }
@@ -1736,31 +1489,8 @@ static void submit_new(uint32_t legId, const AccountResult *r)
 
 static void submit(uint32_t legId, const AccountResult *r)
 {
-    char user[96], pass[160], form[384];
-    char up[40];
-    uint32_t i;
-    const char *name = United_UserName();
-    if (United_NewSite() && (r->mode == LOBBY_MODE_RANKED || r->mode == LOBBY_MODE_LEAGUE)) {
+    if (r->mode == LOBBY_MODE_RANKED || r->mode == LOBBY_MODE_LEAGUE)
         submit_new(legId, r);
-        return;
-    }
-    for (i = 0; name[i] && i < sizeof up - 1; i++)
-        up[i] = (char)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 'a' + 'A' : name[i]);
-    up[i] = 0;
-    Https_Escape(up, user, sizeof user);
-    Https_Escape(United_Password(), pass, sizeof pass);
-    /* extra time and penalties only when there were any (SWOS 2020 doAutoResultEntering) */
-    if (!r->mine[1] && !r->theirs[1] && !r->mine[2] && !r->theirs[2])
-        snprintf(form, sizeof form, "lid=%u&pg=%d&og=%d&format=xml&username=%s&password=%s", (unsigned)legId,
-                 (int)r->mine[0], (int)r->theirs[0], user, pass);
-    else if (!r->mine[2] && !r->theirs[2])
-        snprintf(form, sizeof form, "lid=%u&pg=%d&og=%d&pe=%d&oe=%d&format=xml&username=%s&password=%s",
-                 (unsigned)legId, (int)r->mine[0], (int)r->theirs[0], (int)r->mine[1], (int)r->theirs[1], user, pass);
-    else
-        snprintf(form, sizeof form, "lid=%u&pg=%d&og=%d&pe=%d&oe=%d&pp=%d&op=%d&format=xml&username=%s&password=%s",
-                 (unsigned)legId, (int)r->mine[0], (int)r->theirs[0], (int)r->mine[1], (int)r->theirs[1],
-                 (int)r->mine[2], (int)r->theirs[2], user, pass);
-    job_add(JOB_SUBMIT, United_ApiUrl("matchleginsert", NULL), form, legId);
 }
 
 /* The host, after a league or cup leg: the same match's next open leg (a two-legged tie's second,
@@ -1830,7 +1560,7 @@ void Account_MatchPlayed(const AccountResult *r)
     if (r->mode != LOBBY_MODE_RANKED)
         return;
     s_rankedLegs++;
-    if (s_kickLeg && United_NewSite()) {
+    if (s_kickLeg) {
         /* its leg was made before the kick-off: both report on it now; the host's rules lose it,
          * and the next kick-off's leg is asked for once this result is in (ask_leg_first) */
         const uint32_t leg = s_kickLeg;
@@ -1850,7 +1580,7 @@ void Account_MatchPlayed(const AccountResult *r)
     }
     if (r->host)
         s_firstFailed = 0;              /* (this one went without: the next is asked for again) */
-    if (r->host && United_NewSite()) {
+    if (r->host) {
         char key[96], opp[64], form[384];
         if (!s_peer.name[0])
             return;
@@ -1869,33 +1599,17 @@ void Account_MatchPlayed(const AccountResult *r)
         keep_unmade(r);
         return;
     }
-    if (r->host) {
-        char query[256];
-        if (!s_peer.uid || !s_me.uid)
-            return;
-        if (!s_rankedMatchId)
-            snprintf(query, sizeof query, "format=xml&rid=%d&hid=%d&aid=%d&action=createOOO&hash=%s",
-                     (int)ranking_for_style(r->style), (int)s_me.uid, (int)s_peer.uid, UNITED_RANKED_CREATE_KEY);
-        else
-            snprintf(query, sizeof query, "format=xml&mid=%u&hid=%d&aid=%d&action=createOOOleg&hash=%s",
-                     (unsigned)s_rankedMatchId, (int)s_me.uid, (int)s_peer.uid, UNITED_RANKED_ADDLEG_KEY);
-        job_add(JOB_CREATE, United_ApiUrl("matchcreate", query), NULL, 0);
-        s_hostResult = *r;              /* (sent once the site has made the leg: JOB_CREATE) */
-        s_hostPending = 1;
-        return;
-    }
     s_guestResult = *r;
     s_guestWaiting = 1;
     s_guestSince = SDL_GetTicks();
     s_guestLegBefore = NetplayLobby_Rules()->legId;
-    if (United_NewSite())
-        keep_unmade(r);
+    keep_unmade(r);
 }
 
 /* ---- tournaInfoMenu: SELECT A LEAGUE OR CUP MATCH ----
  *
  * SWOS 2020's (src/menus/tournaInfo.mnu, tournaInfoMenu_OnDraw and its handlers in mpgame.cpp),
- * shown by LEAGUE / CUP once this player's open legs have come (view=matches or api/open-matches):
+ * shown by LEAGUE / CUP once this player's open legs have come (api/open-matches):
  * their tournaments on the left (the chosen one's style, AMIGA, DOS or XBLA, heads the right list; SWOS
  * 2020 had a RANKING column, PC DOS), the one under the cursor in red, and its legs on the right
  * (HOME V AWAY, by opponent: ti_order; the leg under the cursor's ids below). The
@@ -2487,5 +2201,7 @@ void        Account_UserSelected(const char *name) { (void)name; }
 void        Account_MatchPlayed(const AccountResult *result) { (void)result; }
 void        Account_MatchInfo(AccountMatchInfo *info) { memset(info, 0, sizeof *info); }
 void        UnitedMatches_Register(void)        {}
+int32_t     Account_KickoffRule(void)           { return -1; }
+int32_t     United_MatchListScroll(int32_t down) { (void)down; return 0; }
 
 #endif

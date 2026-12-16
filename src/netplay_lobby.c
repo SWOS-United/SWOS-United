@@ -1362,7 +1362,9 @@ int32_t NetplayLobby_Fake(void)
         return 1;
 
     guest->known = 1;
-    snprintf(guest->name, sizeof guest->name, "%s", "ONLYAMIGA");
+    snprintf(guest->name, sizeof guest->name, "%s",         /* (..._GUEST: another name, to try the cell) */
+             getenv("SWOS_LOBBY_FAKE_GUEST") && *getenv("SWOS_LOBBY_FAKE_GUEST") ? getenv("SWOS_LOBBY_FAKE_GUEST")
+                                                                                   : "ONLYAMIGA");
     snprintf(line, sizeof line, "%s CONNECTED", guest->name);
     chat_add(LOBBY_CHAT_BOT, line);
     chat_add(LOBBY_CHAT_BOT, "SRN OF REDHAIR : 1002");
@@ -2120,9 +2122,13 @@ int32_t NetplayLobby_Start(void)
     BE_WRITE_U16(buf + 6, s_lobby.peerStateGen);
     BE_WRITE_U16(buf + 8, s_lobby.rulesGen);
     memcpy(buf + 10, s_lobby.packetKey, KEY_BYTES);
-    /* The match's input delay: AUTO, and the larger of the two players' extra frames. */
+    /* The START's delay: AUTO, and the larger of the two players' extra frames -- as builds before
+     * 2026-12-16 play it for both. A build since takes the larger extra off again and adds only its
+     * own player's (own_delay): AUTO is the floor for both, an extra no one else's. */
     s_lobby.matchDelay = s_lobby.delay + (mine()->extraDelay > theirs()->extraDelay ?
                                           mine()->extraDelay : theirs()->extraDelay);
+    if (getenv("SWOS_LOBBY_TEST_START_DELAY"))        /* (test: a host's START with more in it) */
+        s_lobby.matchDelay += atoi(getenv("SWOS_LOBBY_TEST_START_DELAY"));
     BE_WRITE_U16(buf + 10 + KEY_BYTES, (uint16_t)s_lobby.matchDelay);
     BE_WRITE_U32(buf + 10 + KEY_BYTES + 2, s_lobby.matchNo);
     {
@@ -2271,6 +2277,30 @@ int32_t NetplayLobby_ApplyMatch(void)
     return 0;
 }
 
+/* This player's input delay in the match: AUTO -- the START's, the host's -- and this player's own
+ * extra frames only. GGPO delays only the local player's input by it (netplay.c
+ * ggpo_set_frame_delay), so the two may differ: the other player's extra is theirs.
+ *
+ * The START's AUTO is taken up to the one this game agreed itself (s_lobby.delay: the larger of
+ * the two proposals, which both sides have), never above: a host's game could otherwise put any
+ * number there and give the other player a delay it does not play itself. Below it is taken as
+ * it comes -- a proposal that went up just before the START leaves the host's game the lower
+ * one, and both then play that. */
+static int32_t own_delay(void)
+{
+    const int32_t larger = mine()->extraDelay > theirs()->extraDelay ? mine()->extraDelay : theirs()->extraDelay;
+    int32_t autoDelay = s_lobby.matchDelay ? s_lobby.matchDelay - larger : s_lobby.delay;
+    if (s_lobby.matchDelay && autoDelay > s_lobby.delay) {
+        static int32_t told;            /* (asked by the lobby's drawing too: said once a START) */
+        if (told != s_lobby.matchDelay)
+            fprintf(stderr, "[lobby] the START's input delay %d is above the one agreed here (%d): %d taken\n",
+                    (int)autoDelay, (int)s_lobby.delay, (int)s_lobby.delay);
+        told = s_lobby.matchDelay;
+        autoDelay = s_lobby.delay;
+    }
+    return (autoDelay > 0 ? autoDelay : 0) + mine()->extraDelay;
+}
+
 void NetplayLobby_Peer(char *ip, uint32_t ipCap, uint16_t *peerPort, uint16_t *localPort,
                        int32_t *delay, int32_t *simWidth)
 {
@@ -2279,9 +2309,7 @@ void NetplayLobby_Peer(char *ip, uint32_t ipCap, uint16_t *peerPort, uint16_t *l
     if (peerPort)  *peerPort  = s_lobby.peerPort;
     if (localPort) *localPort = s_lobby.localPort;
     if (delay)
-        *delay = s_lobby.matchDelay ? s_lobby.matchDelay :
-                 s_lobby.delay + (mine()->extraDelay > theirs()->extraDelay ? mine()->extraDelay
-                                                                            : theirs()->extraDelay);
+        *delay = own_delay();
     if (simWidth)  *simWidth  = s_lobby.simWidth;
 }
 

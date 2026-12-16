@@ -1,0 +1,34 @@
+{
+ "items": [
+  {
+   "kind": "entry",
+   "name": "import2020",
+   "coords": {
+    "x": 13,
+    "y": -71,
+    "w": 100,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "IMPORT FROM 2020"
+    },
+    {
+     "op": "before_draw",
+     "func": "teamimport2020.filesButtonBeforeDraw"
+    },
+    {
+     "op": "onselect_fire",
+     "func": "teamimport2020.openTactics"
+    }
+   ]
+  }
+ ]
+}

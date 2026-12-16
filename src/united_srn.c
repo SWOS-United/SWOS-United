@@ -32,7 +32,7 @@ int32_t Srn_RankingForStyle(int32_t style)
 #include "https_client.h"
 #include "united_api.h"
 
-#define LIMITS_URL "https://sensiblesoccer.de/swos2020/login_check.php"
+#define LIMITS_URL "https://swos.swosunited.com/swos2020/login_check.php"
 
 enum { KEEP_MS = 300000, RETRY_MS = 30000, UNRANKED_SRN = 1000 };
 
@@ -150,7 +150,7 @@ void Srn_Frame(uint32_t styles)
         }
         s_job.list = NULL;
     }
-    if (!United_NewSite() || !United_UserName()[0])
+    if (!United_UserName()[0])
         return;
     for (i = 0; i < GAMEPLAY_STYLES; i++)
         if ((styles >> i & 1) && (!s_rankings[i].due || (int32_t)(now - s_rankings[i].due) >= 0))

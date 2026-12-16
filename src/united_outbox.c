@@ -517,7 +517,7 @@ void Outbox_MenuFrame(void)
     }
     if (!s_loaded)
         load();
-    if (!United_NewSite() || !United_UserName()[0] || !United_ApiKey()[0]) {
+    if (!United_UserName()[0] || !United_ApiKey()[0]) {
         loggedIn = 0;
         return;
     }

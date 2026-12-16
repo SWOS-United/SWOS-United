@@ -45,6 +45,7 @@ const char *Account_Prompt(void)
     return P(prompt) ? s_provider.prompt() : "CHOOSE A NAME AND THE SERVER TO MEET ON";
 }
 const char *Account_Url(AccountLink link)      { return P(url) ? s_provider.url(link) : 0; }
+const char *Account_UrlLabel(AccountLink link) { (void)link; return 0; }
 void        Account_Begin(const char *user, const char *password)
 {
     if (P(begin))
@@ -105,6 +106,7 @@ int32_t     Account_Has(AccountFeature feature) { (void)feature; return 0; }
 int32_t     Account_Enabled(void)              { return 0; }
 const char *Account_Prompt(void)               { return "CHOOSE A NAME AND THE SERVER TO MEET ON"; }
 const char *Account_Url(AccountLink link)      { (void)link; return 0; }
+const char *Account_UrlLabel(AccountLink link) { (void)link; return 0; }
 void        Account_Begin(const char *user, const char *password) { (void)user; (void)password; }
 int32_t     Account_Poll(void)                 { return 1; }
 const char *Account_Error(void)                { return ""; }

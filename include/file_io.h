@@ -54,6 +54,14 @@ void SelectFilesSortOnSelect(void);     /* SORTED BY: the other order */
 /* The next load lists (GetFilenameAndExtension) show only these two extensions ('.SRP' as
  * 0x2E535250); FileIo_ListOnly(0, 0) every kind again. */
 void FileIo_ListOnly(uint32_t ext1, uint32_t ext2);
-void FileIo_ListCompetitions(int32_t on);   /* (1: .CAR .SEA .DIY .PRE alone -- LOAD OLD COMPETITION) */
+void FileIo_ListCompetitions(int32_t on);
+/* (SDL) The load list is TACTICS' (LOAD in IMPORT TACTICS): a mod's IMPORT FROM SWOS 2020 is offered there. */
+int32_t FileIo_ListingTactics(void);
+/* (SDL) The list read from the save folder again and redrawn: files put there while it was open. */
+void    FileIo_RescanList(void);
+/* (SDL) A tactics file in the save folder, `name` as LOAD gets it: its 370 bytes (out), 1 when it is
+ * there and readable. Write: one saved as SAVE saves one (its format); 1 written. */
+int32_t FileIo_ReadTactic(const char *name, uint8_t out[370]);
+int32_t FileIo_WriteTactic(const char *name, const uint8_t *bytes);   /* (1: .CAR .SEA .DIY .PRE alone -- LOAD OLD COMPETITION) */
 
 #endif

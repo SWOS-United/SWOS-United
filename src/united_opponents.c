@@ -112,7 +112,7 @@ void Opponents_Frame(void)
         if (s_job.ok && SDL_strcasecmp(s_job.user, United_UserName()) == 0)
             s_list = s_job.list;        /* (no answer: what is known stays) */
     }
-    if (!United_NewSite() || !United_UserName()[0] || !United_ApiKey()[0]) {
+    if (!United_UserName()[0] || !United_ApiKey()[0]) {
         s_list.count = 0;
         s_user[0] = 0;
         return;

@@ -1144,13 +1144,24 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
     /* the name from the left, shortened with a dot clear of the stars (SWOS 2020's shortenName) */
     /* (no space before it: left-aligned text is 2 pixels in from the frame already) */
     snprintf(s_rowName2[row], sizeof s_rowName2[row], gone ? "-" : "%s", known ? p->name : "WAITING...");
-    for (i = 0; s_rowName2[row][i]; i++) {
-        uint8_t one[2] = { (uint8_t)s_rowName2[row][i], 0 };
-        w += GetTextWidth(one, _smallCharsTable) - ((CharsTableHeader *)_smallCharsTable)->charSpacing;
-        if (s_stars[row] >= 0 && w > (int32_t)pe->dwWidth - 2 - 34 - 8) {
+    /* Only when the whole name does not fit: it may end 3 pixels before the stars (drawn from
+     * 34 before the cell's right edge: player_AfterDraw), measured as drawn -- every glyph with
+     * the spacing between them, none after the last. Then as much of it as fits with the dot. */
+    if (s_stars[row] >= 0) {
+        const int32_t room = (int32_t)pe->dwWidth - 2 - 34 - 3;
+        const int32_t gap = ((CharsTableHeader *)_smallCharsTable)->charSpacing;
+        if (GetTextWidth((uint8_t *)s_rowName2[row], _smallCharsTable) - gap > room) {
+            uint8_t dot[2] = { '.', 0 };
+            const int32_t dotW = GetTextWidth(dot, _smallCharsTable);
+            for (i = 0; s_rowName2[row][i]; i++) {
+                uint8_t one[2] = { (uint8_t)s_rowName2[row][i], 0 };
+                const int32_t next = w + GetTextWidth(one, _smallCharsTable);
+                if (next + dotW - gap > room)
+                    break;
+                w = next;
+            }
             s_rowName2[row][i] = '.';
             s_rowName2[row][i + 1] = 0;
-            break;
         }
     }
     set_entry(MpGameSetupMenu_cPlayers_01 + row, s_rowName2[row], known,
