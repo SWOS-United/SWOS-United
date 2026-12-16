@@ -40,7 +40,7 @@ static const char *const kUrls[ACCOUNT_LINKS] = {
     "https://www.sensiblesoccer.de/registration",               /* REGISTER */
     "https://sensiblesoccer.de/registration?view=reset",        /* MY PASSWORD? */
     "https://www.sensiblesoccer.de/registration?view=remind",   /* MY USERNAME? */
-    "https://www.sensiblesoccer.de/online-leagues/asl",         /* ONLINE LEAGUES */
+    "https://swos.swosunited.com/tournaments/association-series?id=1", /* ONLINE LEAGUES */
     "https://discord.gg/Vct4TuGyaJ",                            /* JOIN DISCORD TO APPLY */
 };
 /* The new site's own pages (account_site swosunited, the default), where it has one. */

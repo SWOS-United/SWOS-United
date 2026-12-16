@@ -32,7 +32,7 @@ int32_t Srn_RankingForStyle(int32_t style)
 #include "https_client.h"
 #include "united_api.h"
 
-#define LIMITS_URL "https://sensiblesoccer.de/swos2020/login_check.php"
+#define LIMITS_URL "https://swos.swosunited.com/swos2020/login_check.php"
 
 enum { KEEP_MS = 300000, RETRY_MS = 30000, UNRANKED_SRN = 1000 };
 

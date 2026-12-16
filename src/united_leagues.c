@@ -59,23 +59,23 @@ enum { kWhiteText2 = 2, kGreenText = 14, kLeftAligned = 1 << 15, kRightAligned =
 /* SWOS 2020's onlineLeagues[]: the site's association names (matched in capitals), and the
  * page APPLY opens. */
 static const struct { const char *association, *page; } kLeagues[NUM_LEAGUES] = {
-    { "AMIGA (EUROPEAN) SUPER LEAGUE",            "https://sensiblesoccer.de/online-leagues/asl" },
-    { "PC LEAGUE",                                "https://sensiblesoccer.de/online-leagues/pc-super-league" },
-    { "AMIGA PREMIER LEAGUE",                     "https://sensiblesoccer.de/online-leagues/apl" },
-    { "INTERNATIONAL SENSIBLE SOCCER FEDERATION", "https://sensiblesoccer.de/online-leagues/issf-cup" },
-    { "EARTH SENSIBLE SOCCER FEDERATION",         "https://sensiblesoccer.de/online-leagues/earthleague" },
-    { "CZECH SENSIBLE SOCCER LEAGUE",             "https://sensiblesoccer.de/online-leagues/czech-league" },
-    { "DEUTSCHE SENSIBLELIGA",                    "https://sensiblesoccer.de/online-leagues/deutsche-sensible-liga" },
-    { "SENSIBLE EKSTRAKLASA POLSKA",              "https://sensiblesoccer.de/online-leagues/ekstraklasa" },
-    { "SWOS EREDIVISIE",                          "https://sensiblesoccer.de/online-leagues/swos-eredivisie" },
-    { "IBERIAN SENSIBLE LEAGUE",                  "https://sensiblesoccer.de/online-leagues/iberian-league" },
-    { "FEDERAZIONE ITALIANA SENSIBLE SOCCER",     "https://sensiblesoccer.de/online-leagues/serie-a" },
-    { "TURKISH SENSIBLE SOCCER ASSOCIATION",      "https://sensiblesoccer.de/index.php?option=com_tournament&view=association&id=8" },
-    { "UK PREMIER SWOS LEAGUE",                   "https://sensiblesoccer.de/online-leagues/premier-league" },
+    { "AMIGA (EUROPEAN) SUPER LEAGUE",            "https://swos.swosunited.com/tournaments/association-series?id=1" },
+    { "PC LEAGUE",                                "https://swos.swosunited.com/tournaments/online-leagues" },
+    { "AMIGA PREMIER LEAGUE",                     "https://swos.swosunited.com/tournaments/association-series?id=33" },
+    { "INTERNATIONAL SENSIBLE SOCCER FEDERATION", "https://swos.swosunited.com/tournaments/association-series?id=5" },
+    { "EARTH SENSIBLE SOCCER FEDERATION",         "https://swos.swosunited.com/tournaments/association-series?id=3" },
+    { "CZECH SENSIBLE SOCCER LEAGUE",             "https://swos.swosunited.com/tournaments/online-leagues" },
+    { "DEUTSCHE SENSIBLELIGA",                    "https://swos.swosunited.com/tournaments/association-series?id=6" },
+    { "SENSIBLE EKSTRAKLASA POLSKA",              "https://swos.swosunited.com/tournaments/association-series?id=9" },
+    { "SWOS EREDIVISIE",                          "https://swos.swosunited.com/tournaments/association-series?id=36" },
+    { "IBERIAN SENSIBLE LEAGUE",                  "https://swos.swosunited.com/tournaments/online-leagues" },
+    { "FEDERAZIONE ITALIANA SENSIBLE SOCCER",     "https://swos.swosunited.com/tournaments/association-series?id=13" },
+    { "TURKISH SENSIBLE SOCCER ASSOCIATION",      "https://swos.swosunited.com/tournaments/tournament-associations" },
+    { "UK PREMIER SWOS LEAGUE",                   "https://swos.swosunited.com/tournaments/association-series?id=10" },
 };
 /* (the ISSF's Champions League has a page of its own) */
 #define CHAMPIONS_LEAGUE_ID   "6317"
-#define CHAMPIONS_LEAGUE_PAGE "https://sensiblesoccer.de/online-leagues/champions-league"
+#define CHAMPIONS_LEAGUE_PAGE "https://swos.swosunited.com/tournaments/association-series?id=4"
 
 /* ---- the season: each association's tournaments ---- */
 

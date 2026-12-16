@@ -1165,7 +1165,7 @@ static void diskFiling(void)  { choose(SaveDiskFilingMenu); }
 /* INSTRUCTION MANUAL: the one SWOS 2020 opens (manualExtras_OnSelect), in the browser. */
 static void manual(void)
 {
-    Platform_OpenUrl("https://www.sensiblesoccer.de/swos2020/swos_96_97_manual.pdf");
+    Platform_OpenUrl("https://swos.swosunited.com/swos2020/swos_96_97_manual.pdf");
 }
 
 /* ======================================================================================

@@ -617,7 +617,7 @@ struct App {
         row.need_amiga = Str(T("optional"));
         row.about_pc = Str(T("SWOS 2020's pitches, the set its launcher picked."));
         row.about_amiga = Str(T("SWOS 2020's pitches, the set its launcher picked."));
-        row.links = Links({{"sensiblesoccer.de", "https://www.sensiblesoccer.de/"}});
+        row.links = Links({{"swos.swosunited.com", "https://swos.swosunited.com/"}});
         path = src.s2020Dir;
         break;
     }

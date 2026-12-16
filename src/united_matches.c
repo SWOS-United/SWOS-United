@@ -880,7 +880,7 @@ static void jobs_pump(void)
 static void ask_limits(void)
 {
     if (!Srn_HaveLimits())
-        job_add(JOB_LIMITS, "https://sensiblesoccer.de/swos2020/login_check.php", NULL, 0);
+        job_add(JOB_LIMITS, "https://swos.swosunited.com/swos2020/login_check.php", NULL, 0);
 }
 
 static void ask_user(JobKind kind, const char *name)
