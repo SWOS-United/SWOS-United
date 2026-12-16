@@ -11,7 +11,15 @@
  *     (PROJECT_WORLD_PACKAGE_URL, include/project_identity.h), unpacked into the mods folder as
  *     the setup lays it out (tools/swosdata SwosData_InstallWorldMod), turned on;
  *   - installed, of other data than this build's: the start's notice offers the same download
- *     (WorldFetch_Update, src/assets_check.c).
+ *     (WorldFetch_Update, src/assets_check.c) -- unless it is of this build's STRUCTURE
+ *     (World_DataStructure, scripts/worldgen/seal.py): then it is newer squads for this build, played;
+ *   - newer data on the server (since 0.9D, Playa 2026-12-14): the package's list beside it
+ *     (PROJECT_WORLD_DATA_LIST_URL, made by scripts/make_world_package.sh) asked for at each start,
+ *     AFTER the game's own check (src/united_update.c: a newer game comes first -- its data comes
+ *     with it); data of this build's structure with a higher serial than the installed one's is
+ *     offered on the main menu, UPDATE NOW or LATER (WorldFetch_StartCheck, WorldFetch_MenuFrame).
+ *     Squads, names, kits and prices change that way; new clubs or a league's shape need a new game
+ *     (its update brings the data with it). A career keeps playing: the clubs keep their numbers.
  *
  * The package: <any folder>/mod.json, WORLD.ini, teams/, competitions/ (the PC game's) and data/
  * (the Amiga's team files). As a mod:
@@ -62,9 +70,16 @@ static const char *world_name(int32_t w)
     return w == kOriginals ? "The original seasons" : w == WORLD_2627 ? "World 2026-27" : w == WORLD_8485 ? "Europe 1984-85" : "the world";
 }
 
+static char s_zipUrl[400];              /* the server's list's "url" (else the project's link) */
+static char s_expectSha[65];            /* the list's "sha256" of the package: the download checked by it */
+
 static const char *world_url(int32_t w)
 {
-    return w == kOriginals ? PROJECT_ORIGINALS_URL : w == WORLD_2627 ? PROJECT_WORLD_PACKAGE_URL : w == WORLD_8485 ? PROJECT_WORLD8485_PACKAGE_URL : "";
+    if (w == kOriginals)
+        return PROJECT_ORIGINALS_URL;
+    if (s_zipUrl[0] && World_TagOf((WorldId)w) && strcmp(World_TagOf((WorldId)w), PROJECT_WORLD_DATA_TAG) == 0)
+        return s_zipUrl;
+    return w == WORLD_2627 ? PROJECT_WORLD_PACKAGE_URL : w == WORLD_8485 ? PROJECT_WORLD8485_PACKAGE_URL : "";
 }
 
 /* The world's mod: its slug, and its folder in the player's mods folder. */
@@ -78,6 +93,34 @@ static void world_dir(int32_t w, char *out, uint32_t cap)
     char slug[MODS_ID_MAX];
     world_slug(w, slug, sizeof slug);
     snprintf(out, cap, "%s/%s", Mods_Root(), slug);
+}
+
+/* The installed package's WORLD.ini (its mod's): what it says of its data. 0: none there. */
+typedef struct {
+    char fingerprint[40], structure[40], version[32];
+    double serial;
+} WorldIni;
+
+static int32_t world_ini(int32_t w, WorldIni *out)
+{
+    char dir[1024], ini[1200], line[160];
+    FILE *f;
+    memset(out, 0, sizeof *out);
+    if (!World_TagOf((WorldId)w))
+        return 0;
+    world_dir(w, dir, sizeof dir);
+    snprintf(ini, sizeof ini, "%s/data_json/worlds/%s/WORLD.ini", dir, World_TagOf((WorldId)w));
+    f = fopen(ini, "r");
+    if (!f)
+        return 0;
+    while (fgets(line, sizeof line, f)) {
+        sscanf(line, " fingerprint = %39s", out->fingerprint);
+        sscanf(line, " structure = %39s", out->structure);
+        sscanf(line, " version = %31s", out->version);
+        sscanf(line, " serial = %lf", &out->serial);
+    }
+    fclose(f);
+    return 1;
 }
 
 static int32_t file_there(const char *path)
@@ -133,6 +176,7 @@ static void turn_on(int32_t w)
 #if defined(SWOS_HTTPS) && !defined(SWOS_WASM_BUILD)
 
 #include "https_client.h"
+#include "mbedtls/sha256.h"
 #include "miniz_swos.h"
 
 static void make_dirs(const char *file)         /* every folder on the way to `file` */
@@ -377,9 +421,39 @@ static struct {
 static int32_t s_abandoned;             /* a download left running (CANCEL): its reply is dropped when it comes */
 static uint32_t s_ticket;               /* (the download's request, Https_StartAsync) */
 
+/* A test's file:// address (SWOS_WORLD_DATA_URL set): the file read into *r as a reply. 1 it was one. */
+static int32_t test_file(const char *url, HttpsReply *r)
+{
+    FILE *f;
+    long n;
+    memset(r, 0, sizeof *r);
+    if (!getenv("SWOS_WORLD_DATA_URL") || strncmp(url, "file://", 7) != 0)
+        return 0;
+    r->status = 404;
+    if ((f = fopen(url + 7, "rb")) == NULL)
+        return 1;
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    r->body = (char *)malloc((size_t)n + 1);
+    if (r->body && fread(r->body, 1, (size_t)n, f) == (size_t)n) {
+        r->body[n] = '\0';
+        r->length = (uint32_t)n;
+        r->status = 200;
+    }
+    fclose(f);
+    return 1;
+}
+
 static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap)
 {
     (void)user;
+    if (F.phase == 0 && test_file(world_url(F.w), &F.reply)) {
+        F.phase = 1;                    /* (a test's package: read, as if it had come) */
+        *percent = 0;
+        snprintf(line, cap, "CONNECTING TO THE SERVER");
+        return 0;
+    }
     if (F.phase == 0) {
         if (s_abandoned) {              /* (the one cancelled before: let it end, drop what it brought) */
             HttpsReply stale;
@@ -420,6 +494,20 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
         *percent = 100;
         snprintf(line, cap, "INSTALLING");
         return 0;                       /* (INSTALLING is on the screen before the unpacking holds the frame) */
+    }
+    if (F.phase == 2 && s_expectSha[0]) {
+        unsigned char sum[32];
+        char hex[65];
+        mbedtls_sha256((const unsigned char *)F.reply.body, F.reply.length, sum, 0);
+        for (int32_t i = 0; i < 32; i++)
+            snprintf(hex + i * 2, 3, "%02x", sum[i]);
+        if (strcmp(hex, s_expectSha) != 0) {
+            fprintf(stderr, "[world] %s: the download is not the list's package (sha256 %s, the list's %s)\n",
+                    World_TagOf((WorldId)F.w), hex, s_expectSha);
+            snprintf(F.why, sizeof F.why, "THE DOWNLOAD IS DAMAGED");
+            Https_Free(&F.reply);
+            return -1;
+        }
     }
     if (F.phase == 2) {
         const int32_t rc = F.w == kOriginals
@@ -489,19 +577,15 @@ static int32_t up_to_date(int32_t w)
     extern const char *WorldData2627_DataFingerprint(void);
     extern const char *WorldData8485_DataFingerprint(void);
     const char *want = w == WORLD_2627 ? WorldData2627_DataFingerprint() : w == WORLD_8485 ? WorldData8485_DataFingerprint() : "";
-    char dir[1024], ini[1200], line[160], have[40] = "";
-    FILE *f;
+    extern const char *WorldData2627_DataStructure(void);
+    WorldIni have;
     if (!want || !want[0])
         return 1;
-    world_dir(w, dir, sizeof dir);
-    snprintf(ini, sizeof ini, "%s/data_json/worlds/%s/WORLD.ini", dir, World_TagOf((WorldId)w));
-    f = fopen(ini, "r");
-    if (!f)
+    if (!world_ini(w, &have))
         return 1;                       /* (an older setup's copy in the assets: the setup's to update) */
-    while (fgets(line, sizeof line, f))
-        sscanf(line, " fingerprint = %39s", have);
-    fclose(f);
-    return strcmp(have, want) == 0;
+    if (w == WORLD_2627 && have.structure[0] && strcmp(have.structure, WorldData2627_DataStructure()) == 0)
+        return 1;                       /* (of this build's structure: its squads may be newer -- played) */
+    return strcmp(have.fingerprint, want) == 0;
 }
 
 /* The world is on and wanted, its data another version's: the update offered, once a run. */
@@ -589,4 +673,154 @@ int32_t WorldFetch_Originals(void)
     return download(kOriginals);
 }
 
+/* ---- newer data on the server (0.9D) ------------------------------------------------------- */
+
+#if defined(SWOS_HTTPS) && !defined(SWOS_WASM_BUILD)
+
+#include <SDL.h>
+#include "mjson.h"
+#include "united_update.h"
+
+static struct {
+    char   world[16], version[32], fingerprint[40], structure[40], sha256[65], url[400], notes[300];
+    double serial;
+} s_list;
+static SDL_atomic_t s_listFound;        /* 1: newer data of this build's structure is there (s_list) */
+static int32_t s_listAsked;
+
+static const char *list_url(void)
+{
+    const char *e = getenv("SWOS_WORLD_DATA_URL");      /* (a test's list) */
+    return e && e[0] ? e : PROJECT_WORLD_DATA_LIST_URL;
+}
+
+static int world_check_main(void *user)
+{
+    const int32_t w = (int32_t)(intptr_t)user;
+    extern const char *WorldData2627_DataStructure(void);
+    HttpsReply r;
+    WorldIni have;
+    char *json;
+    int32_t len, waited = 0, game;
+    /* The game's own check first: a newer game brings the data made for it (Playa, 2026-12-14). */
+    while ((game = Update_CheckState()) == 0 && waited < 300) {
+        SDL_Delay(100);
+        waited++;
+    }
+    if (game == 2) {
+        fprintf(stderr, "[world] data check: a newer game is there -- its update first\n");
+        return 0;
+    }
+    if (!test_file(list_url(), &r))
+        Https_Request(list_url(), NULL, &r);
+    if (r.status != 200 || !r.body || !r.length) {
+        fprintf(stderr, "[world] data check: no list from the server (%d): %s\n", (int)r.status, list_url());
+        Https_Free(&r);
+        return 0;
+    }
+    len = (int32_t)r.length;
+    json = (char *)malloc((size_t)len + 1);
+    if (!json) {
+        Https_Free(&r);
+        return 0;
+    }
+    memcpy(json, r.body, (size_t)len);
+    json[len] = '\0';
+    Https_Free(&r);
+    {
+        double format = 0;
+        memset(&s_list, 0, sizeof s_list);
+        if (!mjson_get_number(json, len, "$.format", &format) || format != 1 ||
+            !mjson_get_number(json, len, "$.serial", &s_list.serial) ||
+            mjson_get_string(json, len, "$.world", s_list.world, (int)sizeof s_list.world) <= 0 ||
+            mjson_get_string(json, len, "$.structure", s_list.structure, (int)sizeof s_list.structure) <= 0) {
+            fprintf(stderr, "[world] data check: the server's list is not one (%s)\n", list_url());
+            free(json);
+            return 0;
+        }
+        mjson_get_string(json, len, "$.version", s_list.version, (int)sizeof s_list.version);
+        mjson_get_string(json, len, "$.fingerprint", s_list.fingerprint, (int)sizeof s_list.fingerprint);
+        mjson_get_string(json, len, "$.sha256", s_list.sha256, (int)sizeof s_list.sha256);
+        mjson_get_string(json, len, "$.url", s_list.url, (int)sizeof s_list.url);
+        mjson_get_string(json, len, "$.notes", s_list.notes, (int)sizeof s_list.notes);
+        free(json);
+    }
+    world_ini(w, &have);
+    if (strcmp(s_list.world, World_TagOf((WorldId)w)) != 0 || strcmp(s_list.structure, WorldData2627_DataStructure()) != 0) {
+        fprintf(stderr, "[world] data check: the server's data %s %s (structure %s) is for another game version "
+                "(this one's: %s %s) -- left\n", s_list.world, s_list.version, s_list.structure,
+                World_TagOf((WorldId)w), WorldData2627_DataStructure());
+        return 0;
+    }
+    if (s_list.serial <= have.serial || (s_list.fingerprint[0] && strcmp(s_list.fingerprint, have.fingerprint) == 0)) {
+        fprintf(stderr, "[world] data check: up to date (%s, serial %.0f; the server's %s, %.0f)\n",
+                have.version[0] ? have.version : "?", have.serial, s_list.version, s_list.serial);
+        return 0;
+    }
+    fprintf(stderr, "[world] data check: version %s (serial %.0f) is there, the installed one is %s (%.0f)\n",
+            s_list.version, s_list.serial, have.version[0] ? have.version : "older", have.serial);
+    SDL_AtomicSet(&s_listFound, 1);
+    return 0;
+}
+
+void WorldFetch_StartCheck(int32_t quiet)
+{
+    const char *off = getenv("SWOS_NO_UPDATE");
+    const int32_t w = World_FromTag(PROJECT_WORLD_DATA_TAG);
+    const char *turbo = getenv("SWOS_HARNESS_TURBO");  /* (a test rig's run: no network, no dialog) */
+    if (quiet || (off && off[0] && off[0] != '0') || (turbo && turbo[0] == '1') || !list_url()[0] || w <= 0)
+        return;
+    {
+        WorldIni have;
+        if (WorldFetch_State(w) != WORLD_FETCH_ON || !world_ini(w, &have))
+            return;                     /* (not installed, or off: nothing to update -- WorldFetch_Ready's) */
+    }
+    {
+        SDL_Thread *t = SDL_CreateThread(world_check_main, "world-data-check", (void *)(intptr_t)w);
+        if (t)
+            SDL_DetachThread(t);
+    }
+}
+
+void WorldFetch_MenuFrame(void)
+{
+    extern int32_t Menu_IsMainMenu(void);
+    extern volatile uint16_t _gTextInputActive;
+    extern int16_t _shortFire;
+    extern void InputSDL_ClearKeyState(void);
+    static const char *const ask[] = { "UPDATE NOW", "LATER" };
+    const int32_t w = World_FromTag(PROJECT_WORLD_DATA_TAG);
+    char title[64], text[600];
+    extern int32_t CareerAutopilot_Active(void);
+    if (s_listAsked || !SDL_AtomicGet(&s_listFound) || !Menu_IsMainMenu() || _gTextInputActive || w <= 0 ||
+        CareerAutopilot_Active())
+        return;
+    s_listAsked = 1;
+    snprintf(title, sizeof title, "%s DATA", world_name(w));
+    snprintf(text, sizeof text, "Version %s of the %s data is available: newer squads and teams.%s%s|"
+             "Your careers keep playing.", s_list.version[0] ? s_list.version : "?", world_name(w),
+             s_list.notes[0] ? "|" : "", s_list.notes);
+    {
+        const char *autoYes = getenv("SWOS_WORLD_DATA_URL") ? getenv("SWOS_UPDATE_AUTO") : NULL;   /* (a test's) */
+        if ((autoYes && autoYes[0] == '1') || MenuDialog_Show(title, text, ask, 2, 0) == 0) {
+            snprintf(s_zipUrl, sizeof s_zipUrl, "%s", s_list.url);
+            snprintf(s_expectSha, sizeof s_expectSha, "%s", s_list.sha256);
+            if (WorldFetch_Update(w))
+                fprintf(stderr, "[world] data updated to %s\n", s_list.version);
+            s_zipUrl[0] = s_expectSha[0] = '\0';
+        } else
+            fprintf(stderr, "[world] data update: later\n");
+    }
+    _shortFire = 0;                     /* (the dialog's last press is not the menu's) */
+    InputSDL_ClearKeyState();
+}
+
+#else
+void WorldFetch_StartCheck(int32_t quiet) { (void)quiet; }
+void WorldFetch_MenuFrame(void) {}
+#endif
+
+#elif defined(SWOS_SDL_BUILD)
+void WorldFetch_StartCheck(int32_t quiet) { (void)quiet; }
+void WorldFetch_MenuFrame(void) {}
 #endif /* SWOS_SDL_BUILD && SWOS_WORLDS */

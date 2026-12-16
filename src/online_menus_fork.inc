@@ -1433,15 +1433,54 @@ static void fork_lobby_left(void)
 static void fork_live_start(void) { ticker_begin(); }
 static void fork_live_end(int32_t finished, const char *why) { LiveTicker_End(finished, why); }
 
+/* MULTIPLAYER SETTINGS' links (the owner, 2026-12-15). */
+static void mmsSelectJoinASL(void)
+{
+    Platform_OpenUrl("https://swos.swosunited.com/tournaments/association-series?id=1");
+}
+
+static void mmsSelectJoinDiscord(void)
+{
+    Platform_OpenUrl("https://discord.gg/jFsBSSw");
+}
+
 static void fork_settings_draw(void)
 {
+    /* MY CUSTOM TEAM and the two links: one block, the same width, in the middle between CHAT WINDOW
+     * SCALE and EXIT (the owner, 2026-12-15). No HELP DESK. */
+    static const struct { uint8_t entry, color; } rows[3] = {
+        { MmSettingsMenu_createOwnCustom, 11 },     /* dark blue */
+        { MmSettingsMenu_joinASL,         14 },     /* green */
+        { MmSettingsMenu_joinDiscord,     14 },     /* green */
+    };
+    enum { kPitch = 12 };                           /* (the screen's rows) */
+    const MenuEntry *label = entry_at(MmSettingsMenu_chatWindowScaleLabel);
+    const MenuEntry *value = entry_at(MmSettingsMenu_chatWindowScale);
+    const MenuEntry *custom = entry_at(MmSettingsMenu_createOwnCustom);
+    const int32_t width = custom->dwWidth;
+    const int32_t x = (label->x + value->x + value->dwWidth - width) / 2;
+    const int32_t top = value->y + value->dwHeight;
+    const int32_t y = (top + entry_at(MmSettingsMenu_exitButton)->y - (2 * kPitch + custom->dwHeight)) / 2;
+    int32_t i;
+
     set_text(MmSettingsMenu_acceptSound, accept_sound_on() ? "SOUND 1" : "OFF");   /* (SWOS 2020's words) */
+    set_visible(MmSettingsMenu_helpDesk, 0);
+    for (i = 0; i < 3; i++) {
+        MenuEntry *e = entry_at(rows[i].entry);
+        e->x = (uint16_t)x;
+        e->y = (uint16_t)(y + i * kPitch);
+        e->dwWidth = (uint16_t)width;
+        e->bgColor = rows[i].color;
+    }
+    entry_at(MmSettingsMenu_joinDiscord)->rightEntry = -1;
 }
 
 static void fork_init(void)
 {
     static const MenuSymbol handlers[] = {
         { "mmsAcceptSound", (void *)mmsAcceptSound, SYM_FUNC },
+        { "mmsSelectJoinASL", (void *)mmsSelectJoinASL, SYM_FUNC },
+        { "mmsSelectJoinDiscord", (void *)mmsSelectJoinDiscord, SYM_FUNC },
 #if PROJECT_SWOS2020_MATCHMAKING
         { "matchMaking_action_onSelect", (void *)matchMaking_action_onSelect, SYM_FUNC },
         { "matchMaking_scrollUp_onSelect", (void *)matchMaking_scrollUp_onSelect, SYM_FUNC },

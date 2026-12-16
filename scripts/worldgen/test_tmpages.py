@@ -16,6 +16,7 @@ Two sets:
 import argparse
 import os
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -74,6 +75,16 @@ def synthetic():
     check('formation coach not staff', cl.get('staff'), None)
     un = tmpages.parse(os.path.join(FIX, 'tm_club_unloaded_en.html'))
     check('formation not loaded', (un['kind'], un.get('formation')), ('club', {'loaded': False}))
+    # drawn, but the site has no line-up for that match: loaded, no formation (saving again gives the same)
+    html = open(os.path.join(FIX, 'tm_club_en.html'), encoding='utf-8').read()
+    html = html.replace('Starting Line-up: 4-3-3 Attacking', '')
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, 'club.html')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(html)
+        nl = tmpages.parse(p).get('formation') or {}
+    check('formation no line-up', {k: nl.get(k) for k in ('loaded', 'formation', 'competition_id', 'date', 'coach')},
+          dict(loaded=True, formation=None, competition_id='XX1', date='2026-10-03', coach='Manu Manager'))
     # the folder view: the German page's countries named through the English page's flag ids
     pg = tmpages.parse(os.path.join(FIX, 'tm_club_en.html'))
     check('club stadium', (pg['stadium'], pg['seats']), ('Example Park', 12345))
@@ -117,8 +128,15 @@ def extracted():
         check('extract html left', sorted(f for f in os.listdir(tmp) if f.endswith('.html')), ['tm_club_unloaded_en.html'])
         got = tmpages.Pages(tmp, 2026)
         norm = lambda x: json.loads(json.dumps(x))           # (tuples read back as lists)
-        check('extract squads', norm(got.squads), norm(want.squads))
-        check('extract formations', norm(got.formations), norm(want.formations))
+        # what extract keeps (tmpages.KEEP_*): the rest of a player reads back as PLAYER_DEFAULTS
+        slim_p = lambda p: dict(tmpages.PLAYER_DEFAULTS, **{k: p[k] for k in tmpages.KEEP_PLAYER})
+        check('extract squads', norm(got.squads),
+              norm({i: [slim_p(p) for p in ps] for i, ps in want.squads.items()}))
+        check('extract formations', norm(got.formations),
+              norm({i: tmpages.slim(dict(kind='club', formation=f))['formation'] for i, f in want.formations.items()}))
+        check('extract drops', [k for p in sum(got.squads.values(), []) for k in ('height', 'contract', 'joined')
+                                if p[k] is not None], [])
+        check('extract coach kept', norm(got.coaches), norm(want.coaches))
         check('extract coaches', got.coaches, want.coaches)
         check('extract dates', got.dates, want.dates)
     finally:

@@ -418,12 +418,35 @@ static const char *channel(void)
     return s_have.platform[0] ? s_have.platform : UPDATE_PLATFORM;
 }
 
+static SDL_atomic_t s_checked;  /* the server's list asked for and read (or not there): check_main ended */
+
+static int check_list(void);
+
 static int check_main(void *unused)
+{
+    (void)unused;
+    check_list();
+    SDL_AtomicSet(&s_checked, 1);
+    return 0;
+}
+
+/* The game's check, for the world data's (src/world_fetch.c: the game's update comes first): -1 this copy
+ * does not update itself (no list, a developer's tree, SWOS_NO_UPDATE) or one waits to be finished; 0
+ * still asking; 1 asked, no newer version; 2 a newer version is there (offered on the main menu). */
+int32_t Update_CheckState(void)
+{
+    if (!s_on || s_pending)
+        return -1;
+    if (SDL_AtomicGet(&s_found))
+        return 2;
+    return SDL_AtomicGet(&s_checked) ? 1 : 0;
+}
+
+static int check_list(void)
 {
     char url[400];
     const char *why;
     HttpsReply r;
-    (void)unused;
     if (test_url())
         snprintf(url, sizeof url, "%s", test_url());
     else
@@ -1378,6 +1401,7 @@ int32_t Update_FinishPending(void)
 #else
 
 void    Update_Start(int32_t quiet) { (void)quiet; }
+int32_t Update_CheckState(void) { return -1; }
 int32_t Update_FinishPending(void) { return 0; }
 void    Update_MenuFrame(void) {}
 

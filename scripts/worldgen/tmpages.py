@@ -596,6 +596,8 @@ def final_formation(root, club_id=None):
     None if the page has no such box;
     {'loaded': False} if it was saved before the box was filled in (the site draws it only when it
       is scrolled into view: scroll down to it, then save);
+    {'loaded': True, 'formation': None, ... 'xi': []} if the box is drawn but the site has no line-up
+      for that match (it names the match and the manager only; saving again gives the same);
     else {'loaded': True, 'formation': '4-3-3 Attacking', 'competition', 'competition_id', 'matchday',
       'date', 'match_id', 'score' (as shown, home first), 'home', 'opponent_id', 'opponent',
       'coach_id', 'coach',
@@ -609,8 +611,13 @@ def final_formation(root, club_id=None):
         return None
     sub = box.find('div', 'formation-subtitle')
     if sub is None or ':' not in sub.text():
-        return dict(loaded=False)
-    out = dict(loaded=True, formation=sub.text().split(':', 1)[1].strip(), competition=None, competition_id=None,
+        # drawn, but the site has no line-up for that match (it names the match and the manager only):
+        # loaded, formation None -- saving it again gives the same; a spinner names no match
+        if not any(re.search(r'/startseite/(?:pokal)?wettbewerb/|/spielbericht/', a.get('href'))
+                   for a in box.iter('a')):
+            return dict(loaded=False)
+    out = dict(loaded=True, formation=sub.text().split(':', 1)[1].strip() if sub is not None and ':' in sub.text()
+               else None, competition=None, competition_id=None,
                matchday=None, date=None, match_id=None, score=None, home=None, opponent_id=None, opponent=None,
                coach_id=None, coach=None, xi=[], subs=[])
     for a in box.iter('a'):
@@ -765,6 +772,8 @@ def scan(folder):
                     sys.stderr.write(f'[tmpages] {p}: {e}\n')
                     continue
                 pg['file'] = p
+                if 'players' in pg:                     # (fields extract dropped read back as None)
+                    pg['players'] = [dict(PLAYER_DEFAULTS, **q) for q in pg['players']]
             elif fn.lower().endswith(('.html', '.htm', '.mhtml', '.xhtml')):
                 try:
                     pg = parse(p)
@@ -786,7 +795,41 @@ def scan(folder):
 
 
 EXTRACTED = '.tm.json'
-EXTRACT_FORMAT = 1
+EXTRACT_FORMAT = 2
+
+# What a page's .tm.json keeps (Playa's decision, 2026-12-13): what the world's generators read, nothing
+# else -- no height, foot, contract, joined / signed from, injury, the match's score, opponent or cards.
+KEEP_PAGE = ('kind', 'id', 'season', 'url', 'host', 'wayback', 'file', 'date', 'title', 'club', 'league',
+             'stadium', 'seats', 'coach', 'players', 'staff', 'formation', 'table', 'clubs')
+KEEP_PLAYER = ('player_id', 'name', 'position', 'number', 'birth', 'age', 'nat', 'value', 'photo')
+KEEP_FORMATION = ('loaded', 'formation', 'competition', 'competition_id', 'date', 'coach', 'xi', 'subs')
+KEEP_XI = ('player_id', 'slug', 'name', 'number', 'top', 'left', 'captain')
+KEEP_SUB = ('player_id', 'slug', 'name', 'number', 'position')
+# a dropped player field reads back as this (Pages.records takes every field)
+PLAYER_DEFAULTS = dict(number=None, birth=None, age=None, nat=[], height=None, foot=None, joined=None,
+                       contract=None, value=None, signed_from=None, captain=False, injury=None, group=None,
+                       photo=None)
+
+
+def slim(pg):
+    """A parsed page cut down to what extract keeps (KEEP_*): the staff to the head coach alone."""
+    out = {k: pg[k] for k in KEEP_PAGE if k in pg}
+    if 'players' in out:
+        out['players'] = [{k: p.get(k) for k in KEEP_PLAYER} for p in out['players']]
+    if pg.get('staff') and pg['kind'] != 'staff':
+        c = coach(pg['staff'])
+        out['staff'] = [dict(name=c['name'], role=c['role'])] if c else []
+    elif 'staff' in out:
+        out['staff'] = [dict(name=r['name'], role=r['role']) for r in out['staff']]
+    ff = out.get('formation')
+    if ff:
+        ff = {k: ff[k] for k in KEEP_FORMATION if k in ff}
+        if 'xi' in ff:
+            ff['xi'] = [{k: x.get(k) for k in KEEP_XI} for x in ff['xi']]
+        if 'subs' in ff:
+            ff['subs'] = [{k: x.get(k) for k in KEEP_SUB} for x in ff['subs']]
+        out['formation'] = ff
+    return out
 
 
 def extract(folder, keep=False):
@@ -811,6 +854,7 @@ def extract(folder, keep=False):
             if not pg['kind'] or pg['kind'] == 'captcha' or (pg['kind'] == 'club' and ff and not ff.get('loaded')):
                 done['kept'].append(p)
                 continue
+            pg = slim(pg)
             pg['mtime'] = datetime.datetime.fromtimestamp(os.path.getmtime(p)).strftime('%Y-%m-%d')
             pg['file'] = fn
             pg['extracted'] = dict(format=EXTRACT_FORMAT, on=datetime.date.today().isoformat(),
@@ -895,7 +939,7 @@ class Pages:
             if k == 'staff':
                 self.coaches[i] = pg.get('coach')
             ff = pg.get('formation') if k == 'club' and (season is None or s in (None, str(season))) else None
-            if ff and ff.get('loaded') and (ff['date'] or '') >= (self.formations.get(i, {}).get('date') or ''):
+            if ff and ff.get('formation') and (ff['date'] or '') >= (self.formations.get(i, {}).get('date') or ''):
                 self.formations[i] = ff
         for i, pg in best.items():
             self.squads[i] = pg['players']
@@ -1100,7 +1144,9 @@ def main():
         if k == 'squad' and pg['kind'] == 'club':
             what += ' (club page: no height / foot / contract; save the detailed squad)'
         ff = pg.get('formation')
-        if ff and ff.get('loaded'):
+        if ff and ff.get('loaded') and not ff.get('formation'):
+            what += f", last match ({ff['date']}) has no line-up on the site"
+        elif ff and ff.get('loaded'):
             what += f", last formation {ff['formation']} ({ff['date']})"
         elif ff:
             what += ', FORMATION NOT LOADED (scroll down to "Most recent formation", then save again)'

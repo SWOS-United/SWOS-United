@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
-# make_world_package.sh [TAG] -- dist/OpenSWOS-World-<TAG>.zip: a world's data, for OpenSWOS
+# make_world_package.sh [TAG] -- dist/<name>.zip: a world's data, for OpenSWOS
 # Setup to import (docs/WORLD_2026_27.md, phase 3): 2627 (World 2026-27, the default) or 8485
 # (Europe 1984-85, DaniSwos's database: §6g).
+#
+# <name>: the project's PROJECT_WORLD_DATA_NAME for its PROJECT_WORLD_DATA_TAG (include/project_identity.h:
+# SWOS United's SWOSU-World-Data, no season in it -- the newest data, Playa 2026-12-14), else
+# OpenSWOS-World-<TAG>. Beside the zip and its .txt, <name>.json: the list the game asks for at each
+# start (src/world_fetch.c, docs/UPDATES.md "World data") --
+#   { "format": 1, "world": "2627", "name": ..., "version": ..., "serial": 202612141530,
+#     "fingerprint": ..., "structure": ..., "file": "<name>.zip", "url": "", "size": ..., "sha256": ...,
+#     "notes": "" }
+# WORLD.ini's version, serial and structure (worldgen/seal.py); "url" WORLD_DATA_ZIP_URL (else the game's
+# own link), "notes" WORLD_NOTES (a line the update offer shows; | breaks it). Upload all three together,
+# the .json LAST: a game that reads it must find the zip it names.
 #
 # World 2026-27's squads are their authors' (the SWOS 96/97 Mod's data), so OpenSWOS does not
 # ship them: this package is hosted apart, and the player's OpenSWOS Setup installs it like
@@ -35,7 +46,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TAG="${1:-2627}"
 SRC="$ROOT/bin/data_json/worlds/$TAG"
-OUT="$ROOT/dist/OpenSWOS-World-$TAG.zip"
+ID_H="$ROOT/include/project_identity.h"
+DATA_TAG=$(sed -n 's/^#define PROJECT_WORLD_DATA_TAG *"\(.*\)".*/\1/p' "$ID_H")
+DATA_NAME=$(sed -n 's/^#define PROJECT_WORLD_DATA_NAME *"\(.*\)".*/\1/p' "$ID_H")
+BASE="OpenSWOS-World-$TAG"
+[ -z "$DATA_NAME" ] || [ "$TAG" != "$DATA_TAG" ] || BASE="$DATA_NAME"
+OUT="$ROOT/dist/$BASE.zip"
 
 for f in WORLD.ini competitions/leagues.json; do
     [ -f "$SRC/$f" ] || { echo "make_world_package: no $SRC/$f -- run scripts/world_import.py first" >&2; exit 1; }
@@ -70,7 +86,7 @@ grep -q "\"$FP\"" "$DATA_C" ||
     { echo "make_world_package: WORLD.ini's version ($INIVER) is not ${DATA_C#$ROOT/}'s -- rerun worldgen/seal.py" >&2; exit 1; }
 
 mkdir -p "$ROOT/dist"
-python3 -I - "$SRC" "$OUT.tmp" "OpenSWOS-World-$TAG" "$TAG" "$FP" "$NAME" "$VER" <<'PY'
+python3 -I - "$SRC" "$OUT.tmp" "$BASE" "$TAG" "$FP" "$NAME" "$VER" <<'PY'
 import json, os, sys, zipfile
 src, out, top, tag, fp, name, ver = sys.argv[1:]
 # The mod's uuid is the world's for ever (a DLC's own: docs/MODS.md §14); the version, WORLD_VERSION
@@ -143,7 +159,7 @@ VERLINE=""
 NCOUNTRY=$(ls "$SRC/teams"/*.json | grep -vc NATIONALITIES || true)
 if [ "$TAG" = 8485 ]; then
 cat > "${OUT%.zip}.txt" <<EOF
-OpenSWOS-World-$TAG.zip -- $NAME for OpenSWOS
+$BASE.zip -- $NAME for OpenSWOS
 ==========================================================
 
 What it is: the classic career world Europe 1984-85 of the SWOS 96/97 Mod (github.com/aminta/swos-9697-mod),
@@ -167,7 +183,7 @@ Ben Baker (OpenSWOS).
 EOF
 else
 cat > "${OUT%.zip}.txt" <<EOF
-OpenSWOS-World-$TAG.zip -- the World $(sed -n 's/^name *= *World *//p' "$SRC/WORLD.ini") for OpenSWOS
+$BASE.zip -- the World $(sed -n 's/^name *= *World *//p' "$SRC/WORLD.ini") for OpenSWOS
 ==========================================================
 
 What it is: the World 2026-27 of the SWOS 96/97 Mod (github.com/aminta/swos-9697-mod), release $REL,
@@ -194,6 +210,28 @@ Playaveli (SWOS United); conversion by Ben Baker (OpenSWOS).
 EOF
 fi
 echo "${OUT%.zip}.txt: its credits (Mod $REL${VER:+, version $VER})"
+
+# The list the game asks for (src/world_fetch.c): only for the project's own World data.
+if [ "$BASE" = "${DATA_NAME:-}" ]; then
+    python3 -I - "$SRC/WORLD.ini" "$OUT" "${OUT%.zip}.json" "$TAG" "$NAME" "$VER" "$FP" <<'PY'
+import hashlib, json, os, re, sys, datetime
+ini, zp, out, tag, name, ver, fp = sys.argv[1:]
+text = open(ini, encoding='utf-8').read()
+def key(k):
+    m = re.search(r'^%s *= *(\S+)' % k, text, re.M)
+    return m.group(1) if m else ''
+structure = key('structure')
+if not structure:
+    sys.exit('make_world_package: WORLD.ini has no structure -- run scripts/worldgen/seal.py first')
+serial = int(key('serial') or datetime.datetime.now().strftime('%Y%m%d%H%M'))
+data = open(zp, 'rb').read()
+lst = {"format": 1, "world": tag, "name": name, "version": ver, "serial": serial, "fingerprint": fp,
+       "structure": structure, "file": os.path.basename(zp), "url": os.environ.get('WORLD_DATA_ZIP_URL', ''),
+       "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "notes": os.environ.get('WORLD_NOTES', '')}
+open(out, 'w', encoding='utf-8', newline='\n').write(json.dumps(lst, indent=1) + '\n')
+print('%s: version %s, serial %d, structure %s' % (out, ver, serial, structure))
+PY
+fi
 
 # The matchmaking server's team list carries the world's teams (their ids and checksums: an
 # online match's teams are checked against it): it goes with the same data.

@@ -283,12 +283,18 @@ def main():
     teams_dir = os.path.join(a.world, 'teams')
     if a.only_caps is not None:
         log = collections.Counter()
-        for f in a.only_caps:
-            d = json.load(open(f, encoding='utf-8'))
-            for t in d['teams']:
-                cap_team(t, caps, log)
-            if a.apply:
-                json.dump(d, open(f, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+        import club_names
+        # no files named: every team file of the world (clubs, pools, guests, national teams)
+        for f in a.only_caps or sorted(glob.glob(os.path.join(teams_dir, '*.json'))):
+            raw = open(f, 'rb').read().decode('latin-1')        # (the game's JSON: latin-1, as written)
+            d = json.loads(raw)
+            hit = False
+            for t in d.get('teams', []):
+                if cap_team(t, caps, log):
+                    t['checksum'] = checksum(t['players'])
+                    hit = True
+            if a.apply and hit:
+                club_names._save_json(f, d, raw)
         print('capped: %d squads, %d points' % (len(log), sum(log.values())), dict(log.most_common(10)))
         return
     before = os.path.join(a.world, 'teams_before_rebalance')
