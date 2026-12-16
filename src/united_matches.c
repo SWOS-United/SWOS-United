@@ -2487,5 +2487,7 @@ void        Account_UserSelected(const char *name) { (void)name; }
 void        Account_MatchPlayed(const AccountResult *result) { (void)result; }
 void        Account_MatchInfo(AccountMatchInfo *info) { memset(info, 0, sizeof *info); }
 void        UnitedMatches_Register(void)        {}
+int32_t     Account_KickoffRule(void)           { return -1; }
+int32_t     United_MatchListScroll(int32_t down) { (void)down; return 0; }
 
 #endif

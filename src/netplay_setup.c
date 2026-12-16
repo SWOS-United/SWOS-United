@@ -796,6 +796,7 @@ int32_t  NetplaySetup_KitRule(void) { return 0; }
 void     NetplaySetup_SetKitChosen(int32_t player1, int32_t player2) { (void)player1; (void)player2; }
 int32_t  NetplaySetup_KitChosen(int32_t player) { (void)player; return -1; }
 void     NetplaySetup_SetKitRule(int32_t rule) { (void)rule; }
+int32_t  NetplaySetup_KickoffBack(void) { return 0; }
 
 #endif /* SWOS_NETPLAY */
 #endif /* SWOS_SDL_BUILD */
