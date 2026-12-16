@@ -1,0 +1,34 @@
+{
+ "items": [
+  {
+   "kind": "entry",
+   "name": "loadOrImport",
+   "coords": {
+    "x": 85,
+    "y": -118,
+    "w": -124,
+    "h": 9
+   },
+   "commands": [
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "LOAD OR IMPORT FROM 2020"
+    },
+    {
+     "op": "before_draw",
+     "func": "teamimport2020.loadBeforeDraw"
+    },
+    {
+     "op": "onselect_fire",
+     "func": "LoadTactics"
+    }
+   ]
+  }
+ ]
+}

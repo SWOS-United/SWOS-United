@@ -623,6 +623,14 @@ editor shows them in the menu they join, marked with their mod. First user: team
 FROM SWOS 2020 button on MY CUSTOM TEAMS (2026-12-16; before that the mod copied the whole menu and
 moved the slots in code). Log: `[menu-json] <name>: entries added by <file>`.
 
+A compiled menu (one of the game's own, installed from JSON in place) has no room for more entries.
+Where the game opens one through `MenuJson_WithAdditions(name, compiled)` -- so far
+`importTacticsMenu` (`ImportTactics`) and `selectFilesMenu` (the load / save file list) -- a mod's
+additions make it build that menu from JSON as a menu of its own, with them; without any it is the
+compiled one as before. Another compiled menu needs the same call where it is shown. Used by
+teamimport2020's tactics: LOAD OR IMPORT FROM 2020 in place of LOAD (its `before_draw` hides LOAD
+and takes over its cursor moves), and IMPORT FROM 2020 left of the file list's ABORT.
+
 **Next, in order:**
 
 1. **A MODS screen** (OPTIONS -> MODS) -- **built** (`src/mods_menu.c`,

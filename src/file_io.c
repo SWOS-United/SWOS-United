@@ -393,6 +393,7 @@ void ShowFsErrorByCode(uint16_t errCode)
  * Returns: 0 = success, 1 = error
  * ================================================================ */
 #include "save_format_json.h"
+#include "menu_load_json.h"
 
 __attribute__((used, externally_visible))
 int16_t LoadCareerFile(uint8_t *filename)
@@ -1038,7 +1039,11 @@ static void showFileList(void)
 {
     extern uint16_t _fireResetFlag;
     _fireResetFlag = 1;
+#ifdef SWOS_SDL_BUILD
+    ShowMenu(MenuJson_WithAdditions("selectFilesMenu", _selectFilesMenu));     /* (a mod's entries) */
+#else
     ShowMenu(_selectFilesMenu);
+#endif
     _fireResetFlag = 1;
 }
 
@@ -1170,9 +1175,9 @@ static int32_t is_competition(uint32_t ext)
     return ext == 0x2E444959u || ext == 0x2E505245u || ext == 0x2E534541u || ext == 0x2E434152u;
 }
 
-__attribute__((used, externally_visible))
-int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
-                                 uint8_t *menuTitleStr)
+/* The save folder's files of the kinds listed, into _foundFilesPtrTable (GetFilenameAndExtension, and
+ * FileIo_RescanList: the list read again with files a mod has just put there). 0, or the error shown. */
+static int16_t scan_list(void)
 {
     int16_t result;
     uint16_t count;
@@ -1183,14 +1188,10 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
     uint32_t ext;
     uint16_t i;
 
-    _extension = preferredExt;
-    _menuTitle = (uintptr_t)menuTitleStr;
-    StringCopy(defaultFilename, _inputSaveFilename);
-
     result = FindFilesExtensionPresent((uint8_t *)0);
     if (result != 0) {
         ShowFsErrorByCode((uint16_t)result);
-        return 1;
+        return result;
     }
 
     _totalNumberOfFiles = 0;
@@ -1246,6 +1247,20 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
             if (i == 0) break;
         }
     }
+
+    return 0;
+}
+
+__attribute__((used, externally_visible))
+int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
+                                 uint8_t *menuTitleStr)
+{
+    _extension = preferredExt;
+    _menuTitle = (uintptr_t)menuTitleStr;
+    StringCopy(defaultFilename, _inputSaveFilename);
+
+    if (scan_list() != 0)
+        return 1;
 
     _savingFile = 0;
     showFileList();
@@ -1562,8 +1577,8 @@ static void elide(uint8_t *s, int32_t width)
     }
 }
 
-/* SWOS_FILES_TEST=load|save: the LOAD / SAVE file screen opened from the main menu's 5th frame
- * (a test's: with SWOS_PRESENT_CAPTURE, the long names' columns). */
+/* SWOS_FILES_TEST=load|save|tactics: the LOAD / SAVE file screen opened from the main menu's 5th
+ * frame (a test's: with SWOS_PRESENT_CAPTURE, the long names' columns), or IMPORT TACTICS' LOAD. */
 void SelectFiles_TestFrame(void)
 {
     static int32_t frames, done;
@@ -1572,9 +1587,14 @@ void SelectFiles_TestFrame(void)
     if (!t || done || !Menu_IsMainMenu() || ++frames < 5)
         return;
     done = 1;
+    fprintf(stderr, "[menu-shown] selectFilesMenu (SWOS_FILES_TEST=%s)\n", t);
     if (!strcmp(t, "save"))
         SelectFileToSaveDialog(0x2E434152u, (uint8_t *)"A VERY LONG CAREER NAME.CAR", (uint8_t *)"SAVE CAREER");
-    else
+    else if (!strcmp(t, "tactics")) {
+        FileIo_ListOnly(0x2E544143u, 0x2E544143u);  /* '.TAC' */
+        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD EDITED TACTICS");
+        FileIo_ListOnly(0, 0);
+    } else
         GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD OLD COMPETITION");
 }
 
@@ -1831,3 +1851,43 @@ void SelectFilesSortOnSelect(void)
     DrawMenu();
 #endif
 }
+
+#ifdef SWOS_SDL_BUILD
+int32_t FileIo_ListingTactics(void)
+{
+    return !_savingFile && s_listOnly[0] == 0x2E544143u;   /* '.TAC' */
+}
+
+void FileIo_RescanList(void)
+{
+    if (scan_list() != 0)
+        return;
+    SelectFilesSort();
+    SelectFilesOnReturn();
+    DrawMenu();
+}
+
+int32_t FileIo_ReadTactic(const char *name, uint8_t out[TACTICS_SIZE])
+{
+    uint8_t *buf = NULL;
+    uint32_t size = 0;
+    int32_t ok = 0;
+    if (swos_io_load_alloc((const uint8_t *)name, &buf, &size) != 0)
+        return 0;
+    if (size && buf[0] == '{')
+        ok = SaveJson_LoadTactics((uint8_t *)name, out, TACTICS_SIZE) == 0;
+    else if (size >= TACTICS_SIZE) {
+        memcpy(out, buf, TACTICS_SIZE);
+        ok = 1;
+    }
+    swos_io_free(buf);
+    return ok;
+}
+
+int32_t FileIo_WriteTactic(const char *name, const uint8_t *bytes)
+{
+    uint8_t copy[TACTICS_SIZE];
+    memcpy(copy, bytes, sizeof copy);
+    return WriteTacticsFile((uint8_t *)name, copy) == 0;
+}
+#endif

@@ -113,6 +113,10 @@
 /* Where SWOS 2020 keeps its players' custom teams: <USER>.TEAM, <USER>_2.TEAM, <USER>_3.TEAM
  * (MY CUSTOM TEAMS' IMPORT FROM SWOS 2020, src/united_teamimport.c). */
 #define PROJECT_SWOS2020_TEAMS  "https://sensiblesoccer.de/swos2020/mp/db/teams/"
+/* ...and their tactics: a folder each, named as the player (in any case, sometimes more than one),
+ * of .TAC files; "?do=list&file=<folder>" lists one ("" the folders), "?do=download&file=<path>"
+ * gives a file (IMPORT TACTICS' IMPORT FROM SWOS 2020, src/united_tacticimport.c). */
+#define PROJECT_SWOS2020_TACTICS "https://sensiblesoccer.de/swos2020/tactics/"
 
 /* SWOS 2020's FUN CUP teams (src/united_onlineteams.c): a 7z of customs-<NAME>.edt team databases,
  * each with its description beside it, customs-<NAME>.txt. And its ONLINE CUSTOM TEAMS: the team

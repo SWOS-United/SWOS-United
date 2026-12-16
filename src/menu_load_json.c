@@ -1101,6 +1101,24 @@ static uint8_t *merge_mod_additions(const char *name, uint8_t *j, int *jl)
 
 /* `name` is the path under data_json/menus/ without ".json", e.g. "swos2020/logInMenu".
  * Returns the packed menu for ShowMenu, or NULL (logged) if it cannot be built. */
+#ifdef SWOS_SDL_BUILD
+uint8_t *MenuJson_WithAdditions(const char *name, uint8_t *compiled)
+{
+    for (int32_t m = 0; m < Mods_Count(); m++) {
+        char mp[1300];
+        FILE *f;
+        snprintf(mp, sizeof mp, "%s/data_json/menus/%s.add.json", Mods_Dir(m), name);
+        if ((f = fopen(mp, "rb")) != NULL) {
+            uint8_t *menu;
+            fclose(f);
+            menu = MenuJson_Load(name);
+            return menu ? menu : compiled;
+        }
+    }
+    return compiled;
+}
+#endif
+
 uint8_t *MenuJson_Load(const char *name)
 {
     for (int i = 0; i < s_numDynamicMenus; i++)
