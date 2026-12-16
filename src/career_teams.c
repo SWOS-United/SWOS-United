@@ -1027,6 +1027,10 @@ void AppendTeamsToSelectionFromTmdOrTeamFile(uint16_t *out, uint16_t *teamIds, u
             if (tfTeam) {
                 copyTeamRecord((uint8_t *)selDst, tfTeam);
                 selDst->team.teamControls = 1;
+                /* (a team file's cached match values are all 0: a contest set up at a season's start has them
+                 * worked out, TeamInit marking its teams -- a tie built mid-season never did, and a result
+                 * worked out gave the opponent no strength at all: Vaduz beat Palmeiras 4-2, 2026-12-16) */
+                selDst->team.playerValuesDirty = TEAM_VALUES_DIRTY;
                 flags[i] = 1;
                 _numSelectedTeams++;
                 selDst++;

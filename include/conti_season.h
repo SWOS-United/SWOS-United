@@ -19,6 +19,10 @@ void Conti_Daily(void);                         /* a day played: a decided tie -
 void Conti_GroupsEnd(uint8_t *diy, int32_t after);  /* a group stage's end in a main round's contest */
 struct DIYTournamentState;
 void Conti_FitDates(struct DIYTournamentState *t);  /* a main round's matchdays into the calendar's free weeks */
+void Conti_IcRepair(void);                      /* (a save from before: ic2026.c) */
+int32_t Conti_IcNext(void);                     /* the career club's next Intercontinental round (ic2026.c), -1 */
+int32_t Conti_IcTie(uint16_t *a, uint16_t *b);  /* its two clubs */
+void Conti_IcResult(int32_t won);
 int32_t Conti_RoundStringIndex(uint8_t compId); /* a tie's round name (_cupRoundStringTable), -1 */
 int32_t Conti_TieIsFinal(void);                /* the tie in slot 3 was its cup's final */
 int32_t Conti_TrophyBit(void);                  /* slot 3's cup won: the trophy bit to show (statistics.c), -1 none */

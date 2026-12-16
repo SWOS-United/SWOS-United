@@ -107,6 +107,7 @@ ITA2627-INTER @2627 EUROPE/ITALY/SERIE A/INTER MILAN
 ESP2627-BARCELONA @2627 EUROPE/SPAIN/LALIGA/BARCELONA
 TUR2627-GALATASARAY @2627 EUROPE/TURKIYE/SUPER LIG/GALATASARAY
 GER2627-BAYERN-USC SWOS_TEST_USC_FORCE=1 @2627 EUROPE/GERMANY/BUNDESLIGA/BAYERN MUNICH
+GER2627-BAYERN-IC SWOS_TEST_CONTI_UEFA_HOLDER=1 @2627 EUROPE/GERMANY/BUNDESLIGA/BAYERN MUNICH
 # Squads of 30 and the B-team call-ups (docs/WORLD_2026_27.md §6g): Inter calls up from Inter U23 at the
 # first hub -- three over-age and one under-23 player for the next match, a fifth refused (at most 4),
 # two for the season (in the summer window) -- and buys the national market's first player 17..

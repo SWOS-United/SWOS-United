@@ -823,4 +823,5 @@ void WorldFetch_MenuFrame(void) {}
 #elif defined(SWOS_SDL_BUILD)
 void WorldFetch_StartCheck(int32_t quiet) { (void)quiet; }
 void WorldFetch_MenuFrame(void) {}
+int32_t WorldFetch_Ready(int32_t w) { (void)w; return 0; }     /* (SWOS_WORLDS=0: no other world) */
 #endif /* SWOS_SDL_BUILD && SWOS_WORLDS */

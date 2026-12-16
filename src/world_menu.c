@@ -637,4 +637,7 @@ int32_t WorldMenu_ChooseNationality(const uint8_t *table, int32_t count, int32_t
     return s_natPick;
 }
 
+#elif defined(SWOS_SDL_BUILD)
+#include <stdint.h>
+int32_t WorldMenu_ChooseSeason(int32_t pick) { return pick; }  /* (SWOS_WORLDS=0: 96/97 alone) */
 #endif /* SWOS_SDL_BUILD && SWOS_WORLDS */

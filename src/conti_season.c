@@ -60,6 +60,7 @@ static uint16_t s_tieWinner;            /* (the career club's tie decided today:
 static uint8_t s_mainTie;               /* (its tie in its cup's game contest decided today: 1 won, 2 lost) */
 static uint8_t s_final;                 /* (the tie in slot 3 is its cup's final: a trophy) */
 static uint8_t s_tieRank, s_tieFifa;    /* (that tie's cup: its rank, FIFA's -- the trophy shown) */
+static uint8_t s_icSlot3;               /* (a save from before: its Intercontinental tie is in slot 3 still) */
 static uint8_t s_gplace;                /* (a group stage just ended: the career club's place) */
 static uint8_t s_ownRow = 0xFF;         /* (its row in the game's group tables, Conti_GroupsEnd) */
 static uint8_t s_list[64], s_listOk;    /* (and its next stage's list, as the real draw) */
@@ -87,6 +88,7 @@ void Conti_Reset(void)
     s_tieWinner = 0;
     s_mainTie = 0;
     s_gplace = 0;
+    s_icSlot3 = 0;
     s_listOk = 0;
     g_contiMainCup = 0;
 }
@@ -144,7 +146,7 @@ void Conti_SeasonEnd(void)
     ct_go(_isNationalSelector ? 0 : modWord(_selTeamNumber), seed, hold);
     {   /* World 2026-27's first season played the real 2026 Intercontinental Cup (ic2026.c): its winner is
          * the cup's holder, not the build's placeholder */
-        const uint16_t icw = Ic2026_Winner();
+        const uint16_t icw = CT_ST.season == 1 ? Ic2026_Winner() : 0;   /* (that season's end alone) */
         int32_t ncups = 0;
         const WorldContiCup *cups = World_ContiCups(&ncups);
         for (int32_t c = 0; icw && cups && c < ncups && c < CT_NCUP; c++)
@@ -500,6 +502,12 @@ uint8_t *Conti_SeasonTie(uint16_t *index)
     return rec;
 }
 
+static int32_t same_name(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
 /* A loaded career: the game under way again from the saved edition (the Mod's ct_pre). */
 uint8_t *Conti_RestoreTie(uint16_t index)
 {
@@ -513,8 +521,64 @@ uint8_t *Conti_RestoreTie(uint16_t index)
         return id == CONTI_MAIN_ID ? make_main(g_contiMainCup, 0) : 0;
     }
     uint16_t now = 0;
+    const int32_t ic = ct_ic_cup();
+    int32_t n = 0;
+    const WorldContiCup *cups = World_ContiCups(&n);
+    const DIYCompetition *s3 = (const DIYCompetition *)_careerCompetitionSlotPtrTable[3];
+    s_icSlot3 = ic >= 0 && cups && ic < n && s3 && same_name((const char *)s3->competitionName, cups[ic].name) &&
+                ct_ic_game();           /* (an Intercontinental tie built before they went to slot 4: to its end) */
     uint8_t *rec = make_game(&now, week_now(), 0);
     return now == index ? rec : 0;
+}
+
+/* A save made before 2026-12-16: the career club of the Intercontinental Cup's final it is in (the Champions
+ * League holder's: its edition had none), and a first edition's missing entrants. Before its December only: what
+ * the cup's page has shown since stays. */
+void Conti_IcRepair(void)
+{
+    const u16 club = modWord(_selTeamNumber);
+    if (_isNationalSelector || !spec() || CT_ED.mark != 0x4543)
+        return;
+    ct_ic_fill();
+    /* (the final's entrant alone: a club of these confederations would get its whole year's cups anew) */
+    const int32_t r = CT_ED.mgr ? -1 : ct_ic_entrant(club);
+    if (r >= 0 && ct_ic_round(r) == 4) {
+        CT_ED.mgr = club;
+        SWOS_DBG("[conti] a save from before: the career club is in the Intercontinental Cup\n");
+    }
+}
+
+/* The career club's next round of the Intercontinental Cup after the world's first season, whichever its
+ * continent (ct_ic_round's: 0 the African-Asian-Pacific play-off .. 4 the final), -1 none. ic2026.c plays its
+ * ties in slot 4: slot 3 is its own confederation's cup's, or its European one's (Playa, 2026-12-16: Bayern was
+ * the cup's winner without a match; an Asian or African champion's ties fell to its next Champions League). */
+int32_t Conti_IcNext(void)
+{
+    if (s_icSlot3 || !spec() || !ours())
+        return -1;
+    const int32_t r = ct_ic_next();
+    return r < 0 ? -1 : ct_ic_round(r);
+}
+
+/* That round's two clubs. */
+int32_t Conti_IcTie(uint16_t *a, uint16_t *b)
+{
+    if (!spec() || !ours())
+        return 0;
+    lists();
+    const int32_t ok = ct_ic_game();
+    *a = ourId(CT_SEG.club[0]);
+    *b = ourId(CT_SEG.club[1]);
+    ct_resume();
+    return ok;
+}
+
+void Conti_IcResult(int32_t won)
+{
+    if (!spec() || !ours())
+        return;
+    lists();
+    ct_ic_result(won != 0);
 }
 
 /* The career club's result in the contest leaving slot 3 (set as its game is decided, Conti_Daily):
@@ -525,12 +589,6 @@ uint8_t *Conti_RestoreTie(uint16_t index)
  * owner, 2026-11-27). Ties of one cup are one line. */
 static int8_t s_outCode;
 extern uint8_t *GetCurrentSeasonPointer(void);
-
-static int32_t same_name(const char *a, const char *b)
-{
-    while (*a && *a == *b) { a++; b++; }
-    return *a == *b;
-}
 
 static void keep_leaving_line(const uint8_t *rec)
 {
@@ -719,6 +777,7 @@ void Conti_Daily(void)
     s_tieWinner = 0;
     if (!spec() || !ours() || CT_SEG.kind == 0xFF)
         return;
+    s_icSlot3 = 0;
     if (CT_SEG.kind == K_KO) {          /* (a load since: CT_SEG again first) */
         const int32_t won = winner == _selTeamNumber;
         s_outCode = won ? (s_final ? 1 : 0) : s_final ? -100 : (int8_t)-(110 + CT_SEG.round + 1);
@@ -808,6 +867,11 @@ void Conti_SeasonEnd(void) { }
 void Conti_Reset(void) { }
 uint8_t *Conti_SeasonTie(uint16_t *index) { (void)index; return 0; }
 uint8_t *Conti_RestoreTie(uint16_t index) { (void)index; return 0; }
+void Conti_FitDates(DIYTournamentState *t) { (void)t; }
+void Conti_IcRepair(void) { }
+int32_t Conti_IcNext(void) { return -1; }
+int32_t Conti_IcTie(uint16_t *a, uint16_t *b) { (void)a; (void)b; return 0; }
+void Conti_IcResult(int32_t won) { (void)won; }
 void Conti_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won) { (void)team1; (void)team2; (void)team2Won; }
 void Conti_Daily(void) { }
 void Conti_GroupsEnd(uint8_t *diy, int32_t after) { (void)diy; (void)after; }

@@ -5,6 +5,7 @@
 #include "ic2026.h"
 
 #include "comp_identity.h"
+#include "conti_season.h"
 #include "diy_competition.h"
 #include "endian_helpers.h"
 #include "game_types.h"
@@ -12,6 +13,7 @@
 #include "career_teams.h"   /* AppendTeamsToSelectionFromTmdOrTeamFile */
 #include "world.h"
 #include "world_cups.h"
+#include "world_playoff.h"
 
 /* Prevent GCC from converting byte loops to memcpy/memset (no libc on the Amiga) */
 #pragma GCC optimize("no-tree-loop-distribute-patterns")
@@ -33,6 +35,8 @@ extern void Career_LoadCompetitionSlotStateFromBuffer(uint8_t *slot);
 extern void Career_StoreCompetitionSlotStateToBuffer(uint8_t *slot);
 extern void DIY_BuildTeamSelectionPointerCache(void);
 extern void DIY_UpdateCompetitionProgressOrAdvanceSlot(uint8_t *blk);
+extern uint8_t _teamSelectionKeyCache[];
+extern uint16_t _teamSelectionKeyCacheCount;
 extern int32_t SuperCup_InSlot4(void);
 extern int32_t CupD_InSlot4(void);
 
@@ -49,9 +53,12 @@ extern int32_t CupD_InSlot4(void);
 
 /* The rounds still to play: week (eighths of a month from January: December 88..95), the round's
  * name (_cupRoundStringTable), the trophy line, each club's strength for a decision by strength. */
-static const uint8_t  kWeek[3]  = { 89, 90, 91 };         /* (9, 12 and 16 December) */
-static const uint8_t  kRound[3] = { 25, 26, 8 };          /* DERBY OF THE AMERICAS, CHALLENGER CUP, FINAL */
-static const char *const kLine[3] = { "DERBY OF THE AMERICAS", "CHALLENGER CUP", "INTERCONTINENTAL CUP" };
+static const uint8_t  kWeek[6]  = { 89, 90, 91, 91, 62, 68 };   /* (9, 12 and 16 December; a later edition's 4, 5:
+                                                         the end of August, September) */
+static const uint8_t  kRound[6] = { 25, 26, 8, 8, 23, 24 };   /* DERBY OF THE AMERICAS, CHALLENGER CUP, FINAL;
+                                                         the AFRICAN-ASIAN-PACIFIC CUP's PLAY-OFF and the CUP */
+static const char *const kLine[6] = { "DERBY OF THE AMERICAS", "CHALLENGER CUP", "INTERCONTINENTAL CUP", "",
+                                      "AFR.-ASIA-PAC. CUP", "AFR.-ASIA-PAC. CUP" };
 
 static char kName0[] = "INTERCONTINENTAL CUP", kName1[] = "INTERC. CUP";
 
@@ -89,7 +96,11 @@ static int32_t season_index(void)
 
 static void line(const char *name, int8_t code)
 {
-    if (SeasonExtra_Freeze(season_index(), name, code))
+    static const char *const kEarlier[3] = { "AFR.-ASIA-PAC. CUP", "DERBY OF THE AMERICAS", "CHALLENGER CUP" };
+    int32_t ok = SeasonExtra_Freeze(season_index(), name, code);
+    for (int32_t i = 0; i < 3 && !ok; i++)      /* (no room: in the place of this cup's earliest round) */
+        ok = SeasonExtra_Replace(season_index(), kEarlier[i], name, code);
+    if (ok)
         SWOS_DBG("[ic2026] season record: %s (%d)\n", name, (int)code);
 }
 
@@ -147,8 +158,28 @@ static void make_record(int32_t r)
 
 static int32_t slot4_free(void)
 {
+    /* (a league's title play-off decided, Liga MX's Apertura in December, gives way: world_playoff.c) */
     return !_diyCompetitionPtr || _diyCompetitionPtr == (uint8_t *)&s_rec ||
+           (g_worldPlayoff.kind == WORLD_PLAYOFF_SPEC && g_worldPlayoff.winner) ||
            SuperCup_InSlot4() == 1 || CupD_InSlot4() == 1;
+}
+
+/* A round of week w is due after the day just played: its week has come, or no other match day is left before
+ * it -- a league with a winter break (Liga MX: no day from the week 85 to the next year) has none in December. */
+static int32_t due(uint16_t week, uint16_t w)
+{
+    if (week + 1 >= w)
+        return 1;
+    const uint8_t *e = _teamSelectionKeyCache;
+    for (int32_t left = (int16_t)_teamSelectionKeyCacheCount; left > 0; left--) {
+        const TeamSelectionKeyCacheEntry *h = (const TeamSelectionKeyCacheEntry *)e;
+        if (h->sortKey > week && h->sortKey < w)
+            return 0;
+        if (!h->entryStride)
+            break;
+        e += h->entryStride;
+    }
+    return 1;
 }
 
 /* Its week: the round's, but never before the week after the day just played (floor) -- built at a
@@ -194,13 +225,35 @@ static void decided(int32_t r, uint16_t a, uint16_t b, uint16_t w)
     SWOS_DBG("[ic2026] %s: %04X v %04X, won by %04X\n", kLine[r], (unsigned)a, (unsigned)b, (unsigned)w);
 }
 
+/* A later season: the career club's ties in the continental-cup engine's edition, each from its week to the end
+ * of the year (a save from before 2026-12-16 is put right while December is still to come). */
+static void later_step(uint16_t week)
+{
+    static const uint8_t kStage[5] = { 4, 5, 0, 1, 2 };     /* (Conti_IcNext's rounds) */
+    uint16_t a, b;
+    if (!SWOS_WORLDS || _gameType != 4 || _isNationalSelector || g_worldCups.seasons == 0 || week > 95)
+        return;
+    if (week < kWeek[0])
+        Conti_IcRepair();
+    const int32_t r = Conti_IcNext();
+    if (r < 0 || r > 4 || !due(week, kWeek[kStage[r]]) || !slot4_free() || !Conti_IcTie(&a, &b))
+        return;
+    g_ic2026.season = 2;
+    g_ic2026.stage = kStage[r];
+    build(kStage[r], a, b, (uint16_t)(week + 1));
+}
+
 void Ic2026_Step(uint16_t week)
 {
-    if (!on() || g_ic2026.built)
+    if (g_ic2026.built)
         return;
+    if (!on()) {
+        later_step(week);
+        return;
+    }
     g_ic2026.season = 1;
     lines_before();
-    while (g_ic2026.stage < 3 && week + 1 >= kWeek[g_ic2026.stage]) {
+    while (g_ic2026.stage < 3 && due(week, kWeek[g_ic2026.stage])) {
         const int32_t r = g_ic2026.stage;
         uint16_t a, b;
         pair(r, &a, &b);
@@ -221,7 +274,17 @@ void Ic2026_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won)
         !((team1 == g_ic2026.teamA && team2 == g_ic2026.teamB) || (team1 == g_ic2026.teamB && team2 == g_ic2026.teamA)))
         return;
     g_ic2026.built = 0;
-    decided(g_ic2026.stage, g_ic2026.teamA, g_ic2026.teamB, team2Won ? team2 : team1);
+    const uint16_t w = team2Won ? team2 : team1;
+    if (g_ic2026.season != 2) {
+        decided(g_ic2026.stage, g_ic2026.teamA, g_ic2026.teamB, w);
+        return;
+    }
+    const int32_t s = g_ic2026.stage, won = w == _selTeamNumber;    /* (the play-off's winner: no trophy yet) */
+    if (s != 4 || !won)
+        line(kLine[s], won ? 1 : s == 4 ? -111 : -100);
+    SWOS_DBG("[ic2026] %s: %04X v %04X, won by %04X\n", s == 4 ? "AFR.-ASIA-PAC. PLAY-OFF" : kLine[s],
+             (unsigned)g_ic2026.teamA, (unsigned)g_ic2026.teamB, (unsigned)w);
+    Conti_IcResult(won);
 }
 
 int32_t Ic2026_InSlot4(void)
@@ -231,7 +294,7 @@ int32_t Ic2026_InSlot4(void)
 
 void Ic2026_RestoreSlot(void)
 {
-    if (!g_ic2026.built || g_ic2026.stage > 2)
+    if (!g_ic2026.built || g_ic2026.stage > 5 || g_ic2026.stage == 3)
         return;
     make_record(g_ic2026.stage);
     _diyCompetitionPtr = (uint8_t *)&s_rec;
@@ -242,7 +305,7 @@ int32_t Ic2026_RoundStringIndex(uint8_t compId)
 {
     if (compId != COMPID_ic2026)
         return -1;
-    return kRound[g_ic2026.stage < 3 ? g_ic2026.stage : 2];
+    return kRound[g_ic2026.stage < 6 ? g_ic2026.stage : 2];
 }
 
 uint16_t Ic2026_Winner(void)

@@ -37,6 +37,7 @@
 #include "menu_system.h"
 #include "game_types.h"
 #include "comp_identity.h"
+#include "ic2026.h"
 #include "diy_competition.h"
 #include "text_render.h"
 #include "nat_wcrest.h"                 /* g_natNl: the Nations League's view */
@@ -56,6 +57,7 @@ extern void DrawMultipleItems(uint16_t maxItems, MenuEntry *firstEntry);
 static struct ct_out s_out;
 static struct ct_seg s_seg;
 static u16 s_ids[CT_NC];
+static int32_t s_ic = -1, s_icNext = -1; /* the Intercontinental Cup, the career club's next round of it */
 static int32_t s_live;                  /* an edition in progress (CT_ED) */
 static u8 s_week;
 enum { GREC_ROOM = 12288 };
@@ -68,6 +70,7 @@ static void snapshot(void)
     static struct ct_seg seg0;
     static u16 lp0[CT_NCUP][32];
     s_live = 0;
+    s_ic = s_icNext = -1;
     memset(&s_out, 0, sizeof s_out);
     s_seg.kind = 0xFF;
     s_week = Conti_WeekNow();
@@ -77,6 +80,8 @@ static void snapshot(void)
     CT_SPEC = spec;
     if (CT_ED.mark != 0x4543)
         return;
+    s_ic = ct_ic_cup();
+    s_icNext = CT_ED.mgr ? ct_ic_next() : -1;
     in0 = CT_IN;
     out0 = CT_OUT;
     seg0 = CT_SEG;
@@ -184,6 +189,14 @@ static int32_t rstate(int32_t c, int32_t r)
 {
     const u8 *rs = R(c, r);
     const int32_t n = s_out.nent[c][r];
+    if (c == s_ic && n) {               /* (the career club's Intercontinental ties: played beside its other cup --
+                                           its next one drawn, the rounds after it open, those before it over) */
+        for (int32_t i = 0; i < CT_ED.nf && i < 16; i++)
+            if (CT_ED.f[i].c == c && r <= CT_ED.f[i].r)
+                return 2;
+        if (s_icNext >= 0 && r >= s_icNext)
+            return r == s_icNext && (s_week >= mweek(rs[9]) || (g_ic2026.season == 2 && g_ic2026.built));
+    }
     const int32_t drawn = n && seg_before(c, r) ? 2 : (s_seg.kind != 0xFF && s_seg.cup == c && s_seg.round == r);
     if (s_week < mweek(rs[9]) || !drawn)
         return 0;
@@ -1639,6 +1652,8 @@ static int32_t stat_cup(uint8_t id)
         return g_contiMainCup;
     if (id == COMPID_contiTie && CT_SEG.kind != 0xFF)
         return CT_SEG.cup;
+    if (id == COMPID_ic2026 && g_ic2026.season == 2)
+        return ct_ic_cup();
     return -1;
 }
 

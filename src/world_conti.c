@@ -81,6 +81,7 @@ struct ct_grec *CT_GREC;                /* (a view's replay only) */
 static u8 *g_gr;                        /* the round being kept (NULL: none) */
 static int g_gk;                        /* its first byte of the tie / group in play */
 static int g_stop, g_fv;
+static int g_ic = -1;                   /* (ours: the Intercontinental Cup's index, run) */
 static int g_live = -1;                 /* 4.1.1: the cup whose game contest the career club is still alive in (-1 none) */
 
 /* --- the spec ----------------------------------------------------------------------------------------------------- */
@@ -92,6 +93,7 @@ static u16 nacc;
 static const u8 *hol;                   /* holders: src cup (0xFF: the UEFA Champions League's, the game's), dst cup,
                                            dst round | 0x80 own place | 0x40 even / 0x20 odd editions only, its slot */
 static u16 g_uefa;                      /* the UEFA Champions League holder's team word (ct_go) */
+static u16 g_mgr;                       /* (ours: the career club's, ct_go: access() adds the UEFA holder itself) */
 static u8 nhol;
 static const u8 *afile;                 /* each association's league team file */
 static const u8 *rk;                    /* ranking: team word, points (u16 each) */
@@ -288,6 +290,8 @@ static void access(void) {
         CT_IN.club[k - 1].str = e[4] | e[5] << 8 | e[6] << 16 | e[7] << 24; CT_IN.club[k - 1].pts = 0;
         GI[g] = k;
     }
+    int icc = -1;                       /* (the Intercontinental Cup) */
+    for (int h = 0; h < nhol; h++) if (hol[4 * h] == 0xFF) icc = hol[4 * h + 1];
     u8 vac[NCUP * 2]; int nvac = 0;     /* holder places with no holder yet (season 1): filled after the access */
     for (int h = 0; h < nhol; h++) {    /* the holders first: their own places */
         const u8 *e = hol + 4 * h;
@@ -309,6 +313,10 @@ static void access(void) {
                 u32 m = 0;
                 for (int i = 0; i + 1 < k; i++) if (CT_IN.club[i].str > m) m = CT_IN.club[i].str;
                 CT_IN.club[k - 1].assoc = 0xFD; CT_IN.club[k - 1].str = m; CT_IN.club[k - 1].pts = 0;
+                /* (ours, 2026-12-16: the career club itself -- of no association here, so ct_go did not find it:
+                   the edition had no career club, and a European champion never played the Intercontinental
+                   Cup's final it was in: Playa, Bayern) */
+                if (hid == g_mgr && !CT_IN.manager) CT_IN.manager = k;
             } else {
                 CT_IN.club[k - 1].assoc = CT_ST.hold[hs].assoc;
                 CT_IN.club[k - 1].str = CT_ST.hold[hs].str; CT_IN.club[k - 1].pts = CT_ST.hold[hs].pts;
@@ -319,7 +327,10 @@ static void access(void) {
                                            table: a third club of its country in the cup) */
             if (s == e[1]) { ownp[s].club = (u16)k; ownp[s].r = e[2] & 0x0F; ownp[s].side = e[3]; }
             else enter(e[1], e[2] & 0x0F, k, 0, e[3]);
-        } else if (k) { enter(e[1], e[2] & 0x0F, k, 0, e[3]); taken[k] = 1;
+        } else if (k) { enter(e[1], e[2] & 0x0F, k, 0, e[3]);
+                 if (e[1] != icc) taken[k] = 1;         /* (ours, 2026-12-16: the Intercontinental is no place taken
+                                                           in its continent's cup -- the CONCACAF, AFC and OFC champions
+                                                           were left out of their cup's next edition) */
                  if (e[2] & HOLD_UP) leave[k] = (u8)((s & 0x7F) + 1); }
         /* (HOLD_UP: a place won in the cup below -- the AFC Challenge League's winner to the ACL Two's group stage,
            its runner-up to the preliminary round: its place in the cup below passes down its league's table, as an
@@ -729,7 +740,9 @@ static int ct_round(int c, int r) {
         for (int i = 0; i < n; i++) if (D[i] == CT_IN.manager) pm = i;
     if (pm >= 0) {
         g_fv = forced(c, r);
-        if (g_fv < 0 && g_stop && (R[17] || R[0] == K_KO) && (g_live < 0 || g_live == c)) {
+        if (g_fv < 0 && (g_stop == 2 ? c == g_ic : g_stop && c != g_ic && (R[17] || R[0] == K_KO) &&
+                                                   (g_live < 0 || g_live == c))) {
+            /* (the Intercontinental Cup's ties: run(2) alone, ct_ic_game) */
             /* (a group stage before the main round: simulated. 4.1.1: while the club is alive in a cup's game contest
                - slot 3 holds it - another cup's round is simulated here, not its next game: it comes once the club
                is out of that contest, built after the current week - ct_prep -, else the season end plays it) */
@@ -911,6 +924,7 @@ void ct_country(const u8 *stand, const u8 *cuprec) {
 /* the season end, every country seen: the editions (seed, the career club's team word) */
 void ct_go(u32 manager, u32 seed, u32 uefa) {
     g_uefa = (u16)uefa;
+    g_mgr = (u16)manager;
     if (!CT_SPEC) return;
     CT_IN.seed = seed ^ (CT_ST.season * 7919u);
     CT_IN.manager = 0;
@@ -1016,6 +1030,86 @@ static int live_cup(void) {
     }
     return -1;
 }
+/* --- the Intercontinental Cup's places after a world's first season (ours, 2026-12-16) ------------------------------
+   Season 1 plays no edition of these cups (ours has no season-1 block), so the next one has no holders: the UEFA
+   holder stood alone in the final and "won" it unplayed. Each place whose cup has no holder goes to that cup's
+   strongest entrant -- never the career club, which won nothing -- and the cup draws from its own random stream. */
+int ct_ic_cup(void) {
+    if (!CT_SPEC) return -1;
+    parse();
+    for (int h = 0; h < nhol; h++) if (hol[4 * h] == 0xFF) return hol[4 * h + 1];
+    return -1;
+}
+int ct_ic_entrant(u16 id) {
+    const int ic = ct_ic_cup();
+    if (ic < 0 || !id || CT_ED.mark != 0x4543) return -1;
+    for (int i = 0; i < CT_ED.ne; i++)
+        if (CT_ED.e[i].cr != 0xFF && CT_ED.e[i].cr >> 4 == ic && (CT_ED.e[i].id0 | CT_ED.e[i].id1 << 8) == id)
+            return CT_ED.e[i].cr & 15;
+    return -1;
+}
+int ct_ic_round(int r) { const int ic = ct_ic_cup(); return ic < 0 ? 4 : r + 5 - nrd[ic]; }
+int ct_ic_next(void) {
+    const int ic = ct_ic_cup();
+    int r = ct_ic_entrant(CT_ED.mgr);
+    while (r >= 0) {
+        const int v = forced(ic, r);
+        if (v < 0) return r;
+        const u8 to = RND(ic, r)[10];
+        if (!v || to >= CHAMP || to >> 4 != ic) return -1;
+        r = to & 15;
+    }
+    return -1;
+}
+static int run(int stop);
+/* The career club's ties in this cup are played beside its own confederation's cup (in slot 4, ic2026.c): the
+   holder of a continent's cup is in its next edition too, whose contest has slot 3 from autumn on -- asked for
+   on their own (run(2)), no stop of the club's other games (run(1)). */
+int ct_ic_game(void) {
+    if (ct_ic_next() < 0) return 0;
+    run(2);
+    return CT_SEG.kind == K_KO && CT_SEG.n == 2 && CT_SEG.cup == ct_ic_cup() && CT_SEG.club[0] && CT_SEG.club[1];
+}
+void ct_ic_result(int won) {
+    const int r = ct_ic_next();
+    if (r >= 0 && CT_ED.nf < 16) {
+        CT_ED.f[CT_ED.nf].c = (u8)ct_ic_cup(); CT_ED.f[CT_ED.nf].r = (u8)r; CT_ED.f[CT_ED.nf].v = (u8)(won != 0);
+        CT_ED.nf++;
+    }
+    run(1);
+}
+void ct_ic_fill(void) {                 /* (CT_ST.season: the season ends seen -- the edition's is the last one's) */
+    const int ic = ct_ic_cup();
+    if (ic < 0 || CT_ED.mark != 0x4543 || CT_ED.pad & CT_ED_IC) return;
+    const int odd = (2027 + CT_ST.season) & 1;
+    int added = 0;
+    for (int h = 0; h < nhol; h++) {
+        const u8 *e = hol + 4 * h;
+        if (e[0] == 0xFF || e[0] & 0x80 || e[1] != ic) continue;
+        if ((e[2] & 0x40 && odd) || (e[2] & 0x20 && !odd)) continue;
+        const int cr = ic << 4 | (e[2] & 0x0F);
+        if (CT_ST.hold[e[0]].id) continue;
+        int best = -1;
+        u32 bv = 0;
+        for (int i = 0; i < CT_ED.ne; i++) {
+            if (CT_ED.e[i].cr == 0xFF || CT_ED.e[i].cr >> 4 != e[0]) continue;
+            const u16 id = CT_ED.e[i].id0 | CT_ED.e[i].id1 << 8;
+            int in = id == CT_ED.mgr;
+            for (int j = 0; j < CT_ED.ne && !in; j++)
+                in = CT_ED.e[j].cr != 0xFF && CT_ED.e[j].cr >> 4 == ic && (CT_ED.e[j].id0 | CT_ED.e[j].id1 << 8) == id;
+            if (in) continue;
+            const u32 p = rpts(id), v = p ? RANKED + p : (u32)(CT_ED.e[i].s0 | (CT_ED.e[i].s1 & 15) << 8) + 1;
+            if (v > bv) { bv = v; best = i; }
+        }
+        if (best < 0 || CT_ED.ne >= NED) continue;
+        CT_ED.e[CT_ED.ne] = CT_ED.e[best];
+        CT_ED.e[CT_ED.ne].cr = (u8)cr;
+        CT_ED.e[CT_ED.ne].s1 = (u8)((CT_ED.e[best].s1 & 15) | e[3] << 4);
+        CT_ED.ne++;
+        added = 1;
+    }
+    if (added) CT_ED.pad |= CT_ED_IC;
+}
 static int run(int stop) {              /* the edition from its entrants, the career club's results forced; stop: at
                                            its next unplayed game (CT_SEG), 1 returned */
     static u16 idx[NED];
@@ -1040,14 +1134,21 @@ static int run(int stop) {              /* the edition from its entrants, the ca
     for (int i = 0; i < CT_ED.ne; i++)
         if (CT_ED.e[i].cr != 0xFF) enter(CT_ED.e[i].cr >> 4, CT_ED.e[i].cr & 15, idx[i], 0, CT_ED.e[i].s1 >> 4);
     g_stop = stop;
-    g_live = stop ? live_cup() : -1;
+    g_ic = ct_ic_cup();
+    g_live = stop == 1 ? live_cup() : -1;
     CT_SEG.kind = 0xFF;
+    const int ic = CT_ED.pad & CT_ED_IC ? g_ic : -1;    /* (its own stream: CT_ED_IC) */
     /* every round in calendar order: month (8 = August first, the season's order), then cup, then round */
     for (int mo = 0; mo < 12; mo++) {
         int month = (mo + 7) % 12 + 1;
         for (int c = 0; c < ncup; c++)
             for (int r = 0; r < nrd[c]; r++)
-                if (RND(c, r)[9] == month && ct_round(c, r)) return 1;
+                if (RND(c, r)[9] == month) {
+                    const u32 keep = rng;
+                    if (c == ic) rng = (CT_ED.seed ^ 0x1C2027u) + (u32)r * 7919u;
+                    if (ct_round(c, r)) return 1;
+                    if (c == ic) rng = keep;
+                }
     }
     return 0;
 }
@@ -1105,6 +1206,8 @@ void ct_season(void) {                  /* the season end (after ct_finish and t
     access();
     snapshot();
     CT_ST.mark = 0x5443; CT_ST.season++;
+    ct_ic_fill();
+    CT_ED.pad |= CT_ED_IC;
     run(1);
 }
 void ct_result(u32 v) {                 /* the career club's game in CT_SEG ended: ko 1 won / 0 lost, groups its place */
