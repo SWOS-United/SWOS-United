@@ -3,7 +3,7 @@
  *
  * EDITED BY HAND since: matchMakingMenu has two rows more than SWOS 2020's (host_08 / _09,
  * mode_08 / _09, action_08 / _09; kGS_MaxRows 10; page2, the players' page; users_10, an eleventh player: 61 entries), as bin/data_json/menus/swos2020/matchMakingMenu.json.
- * mpGameSetupMenu has two chat rows more (chatMsg10 / 11, 72 entries).
+ * mpGameSetupMenu has two chat rows more (chatMsg10 / 11) and KICK-OFF (74 entries).
  * tournaInfoMenu has three rows more in both lists (name_09 .. _11, home_09 .. _11); a match is one
  * cell (home_xx: HOME V AWAY), the style is in the matches' heading: SWOS 2020's ranking_xx and
  * away_xx, and the header rows name_00 / home_00, are gone (35 entries).
@@ -24,7 +24,7 @@
     X(newsMenu, "swos2020/newsMenu", NewsMenu, 52) \
     X(messageMenu, "swos2020/messageMenu", MessageMenu, 11) \
     X(AboutMPMenu, "swos2020/AboutMPMenu", AboutMPMenuNS, 10) \
-    X(mpGameSetupMenu, "swos2020/mpGameSetupMenu", MpGameSetupMenu, 72) \
+    X(mpGameSetupMenu, "swos2020/mpGameSetupMenu", MpGameSetupMenu, 74) \
     X(matchMakingMenu, "swos2020/matchMakingMenu", MatchMakingMenu, 61) \
     X(openLobbyMenu, "swos2020/openLobbyMenu", OpenLobbyMenu, 9) \
     X(mpWaitingMenu, "swos2020/mpWaitingMenu", MpWaitingMenu, 7) \
@@ -35,7 +35,7 @@
     X(playerInfoMenu, "swos2020/playerInfoMenu", PlayerInfoMenu, 11) \
     X(matchInfoMenu, "swos2020/matchInfoMenu", MatchInfoMenu, 5) \
     X(oooInfoMenu, "swos2020/oooInfoMenu", OooInfoMenu, 36) \
-    X(tournaInfoMenu, "swos2020/tournaInfoMenu", TournaInfoMenu, 57) \
+    X(tournaInfoMenu, "swos2020/tournaInfoMenu", TournaInfoMenu, 35) \
     X(leagueInfoMainMenu, "swos2020/leagueInfoMainMenu", LeagueInfoMainMenu, 6) \
     X(leagueInfo1Menu, "swos2020/leagueInfo1Menu", LeagueInfo1Menu, 6) \
     X(leagueInfo2Menu, "swos2020/leagueInfo2Menu", LeagueInfo2Menu, 11) \
