@@ -2512,6 +2512,11 @@ static int32_t lobby_can_start(void)
 
 static void mpGameSetupMenu_OnDraw(void)
 {
+    if (getenv("SWOS_LOBBY_TEST_LINEUP") && NetplayLobby_Player(NetplayLobby_LocalPlayer())->hasTeam) {
+        static int32_t opened;          /* (a test: TACTICS pressed once -- the team screen, to look at) */
+        if (!opened++)
+            lineup_screen(0);
+    }
     extern int _gDosGameplay;
     const LobbyPlayer *players[2];
     const LobbyRules *rules;
@@ -2798,6 +2803,12 @@ static struct {
 enum { kLineupControls = 2 };           /* TEAM_PLAYER_COACH: what the lobby plays a side as */
 enum { kLineupOtherCountry = 0xFE, kLineupOtherOrdinal = 0xFF };  /* (no team file's: lineup_begin) */
 
+/* The team screen's other side is this player's own team when the other player has none yet
+ * (lineup_begin): VIEW OPPO would show it as theirs, so it is not there then. Asked as the screen
+ * opens; a team the other player picks meanwhile is there the next time it is opened. */
+static int32_t s_lineupNoOpponent;
+static int32_t lineup_no_opponent(void) { return s_lineupNoOpponent; }
+
 /* The two sides where the team screen looks for them; the lobby's own state kept. */
 static void lineup_begin(void)
 {
@@ -2834,6 +2845,7 @@ static void lineup_begin(void)
 
     _selectedTeams[0] = p->team;
     _selectedTeams[1] = other && other->hasTeam ? other->team : p->team;
+    s_lineupNoOpponent = !(other && other->hasTeam);
     /* The screen finds a side's players by its team NUMBER (GetPlayerAtIndex -> GetTeamPointer,
      * the first of _selectedTeams with it). Online both sides can be one team -- the same club, a
      * custom team and the team it was made from, 96/97's BRAZIL and World 26/27's (both 82/2) --
@@ -2954,6 +2966,7 @@ static void lineup_screen(int32_t uniformFirst)
                                      TeamFileEx *team1, TeamFileEx *team2);
     extern const char *g_playMatchStartLabel;
     extern int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
+    extern int32_t (*g_playMatchNoOpponent)(void);
     extern TeamFileEx _selectedTeams[SELECTED_TEAMS_MAX];
     extern uint16_t   _exitGameFlag;
     static char confirm[] = "CONFIRM";
@@ -2967,6 +2980,7 @@ static void lineup_screen(int32_t uniformFirst)
     g_playMatchStartLabel = confirm;
     g_playMatchStartRefused = NetplayLobby_LegBlocked;     /* (a second leg: no CONFIRM while the
                                                              * first's injured or sent off play) */
+    g_playMatchNoOpponent = lineup_no_opponent;            /* (no VIEW OPPO of this player's own team) */
     /* UNIFORM from THE KITS LOOK ALIKE: that screen first, then this one to CONFIRM. A CONFIRM
      * with kits still too alike asks again: PLAY ANYWAY confirms, UNIFORM goes round. */
     for (;;) {
@@ -2987,6 +3001,7 @@ static void lineup_screen(int32_t uniformFirst)
     }
     g_playMatchStartLabel = NULL;
     g_playMatchStartRefused = NULL;
+    g_playMatchNoOpponent = NULL;
     lineup_end();
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
     if (confirmed)
