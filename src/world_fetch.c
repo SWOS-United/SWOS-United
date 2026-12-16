@@ -13,7 +13,7 @@
  *   - installed, of other data than this build's: the start's notice offers the same download
  *     (WorldFetch_Update, src/assets_check.c) -- unless it is of this build's STRUCTURE
  *     (World_DataStructure, scripts/worldgen/seal.py): then it is newer squads for this build, played;
- *   - newer data on the server (since 0.9D, Playa 2026-12-14): the package's list beside it
+ *   - newer data on the server (since 1.0, Playa 2026-12-14): the package's list beside it
  *     (PROJECT_WORLD_DATA_LIST_URL, made by scripts/make_world_package.sh) asked for at each start,
  *     AFTER the game's own check (src/united_update.c: a newer game comes first -- its data comes
  *     with it); data of this build's structure with a higher serial than the installed one's is
@@ -673,7 +673,7 @@ int32_t WorldFetch_Originals(void)
     return download(kOriginals);
 }
 
-/* ---- newer data on the server (0.9D) ------------------------------------------------------- */
+/* ---- newer data on the server (1.0) --------------------------------------------------------- */
 
 #if defined(SWOS_HTTPS) && !defined(SWOS_WASM_BUILD)
 

@@ -92,7 +92,7 @@ const char *Build_Platform(void)
 #endif
 
 /* A version in numbers as the player reads it: the third part a letter, in capitals (the game's
- * fonts have no small ones) -- "0.9.0" and "0.9" are "0.9", "0.9.1" is "0.9B", "0.9.2" "0.9C".
+ * fonts have no small ones) -- "0.9.0" and "0.9" are "0.9", "0.9.1" is "0.9B", "0.9.2" "0.9C", "1.0.0" "1.0".
  * Anything else (a third part past Z's 25, more parts, no numbers) is given as it is. */
 void Build_ShownVersion(const char *numbers, char *out, uint32_t cap)
 {
