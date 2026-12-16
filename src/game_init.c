@@ -777,6 +777,63 @@ extern uint16_t _gameCanceled;
 extern uint16_t _maxSubstitutes;
 extern uint16_t _minSubstitutes;
 extern uint8_t  _gameName[];
+
+#ifdef SWOS_NETPLAY
+#include "netplay_lobby.h"
+#include "online_account.h"
+/* The stadium's line for an online league, cup or ranked match (InitAndPlayGame): 1 and `out`
+ * filled, else 0 (a friendly, or no lobby). One line over the stadium, and a recording keeps 40
+ * bytes of it: a longer tournament name is cut at 30 characters. */
+static int32_t online_match_name(uint8_t *out)
+{
+    const LobbyRules *rules;
+    const char *name = 0;
+    uint32_t i;
+
+    if (!NetplayLobby_IsOpen())
+        return 0;
+    rules = NetplayLobby_Rules();
+    if (rules->mode == LOBBY_MODE_LEAGUE)
+        name = Account_MatchTournament();
+    else if (rules->mode == LOBBY_MODE_RANKED)
+        name = "RANKED";
+    if (!name || !name[0])
+        return 0;
+    for (i = 0; name[i] && i < 30; i++)
+        out[i] = (uint8_t)(name[i] >= 'a' && name[i] <= 'z' ? name[i] - 'a' + 'A' : name[i]);
+    while (i > 0 && out[i - 1] == ' ')
+        i--;
+    out[i] = 0;
+    return 1;
+}
+
+/* The line under it, as the original's cup rounds have it (diy_competition.c): the round's name,
+ * then " 1ST LEG" / " 2ND LEG" for a tie of two -- "FINAL", "SEMI-FINALS 2ND LEG", "1ST LEG" for a
+ * friendly tie. Nothing for a friendly or ranked match of one game: the line is hidden. */
+static void online_match_round(uint8_t *out)
+{
+    const LobbyRules *rules;
+    const char *round = 0;
+    uint32_t n = 0, i;
+
+    out[0] = 0;
+    if (!NetplayLobby_IsOpen())
+        return;
+    rules = NetplayLobby_Rules();
+    if (rules->mode == LOBBY_MODE_LEAGUE)
+        round = Account_MatchRound();
+    for (i = 0; round && round[i] && n < 30; i++)
+        out[n++] = (uint8_t)round[i];
+    if (rules->legs == 2) {
+        const char *leg = rules->leg == 2 ? "2ND LEG" : "1ST LEG";
+        if (n)
+            out[n++] = ' ';
+        for (i = 0; leg[i]; i++)
+            out[n++] = (uint8_t)leg[i];
+    }
+    out[n] = 0;
+}
+#endif
 extern uint8_t  _gameRound;
 extern uint16_t _pitchTypeOrSeason;
 extern uint16_t _gamePitchTypeOrSeason;
@@ -1098,10 +1155,20 @@ void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
             StringCopy((uint8_t *)ModMatch_Name(), _gameName);
         else if (ModHooks_MatchName())          /* the rules it plays by ("GOLDEN GOAL") */
             StringCopy((uint8_t *)ModHooks_MatchName(), _gameName);
+#ifdef SWOS_NETPLAY
+        /* An online match for a league or cup: its tournament's name over the stadium, a ranked
+         * one RANKED -- not FRIENDLY. Shown and recorded only: the match plays the same. */
+        else if (online_match_name(_gameName))
+            ;
+#endif
         else
         StringCopy(_aFriendly_1, _gameName);
     }
     _gameRound = 0;
+#ifdef SWOS_NETPLAY
+    if (!_trainingGame)
+        online_match_round(&_gameRound);   /* (an online cup tie's round and leg: none offline) */
+#endif
 
     /* Set game parameters */
     _gamePitchTypeOrSeason = _pitchTypeOrSeason;
