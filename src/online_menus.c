@@ -1861,9 +1861,11 @@ static void lobby_test_draw(LobbyState st)
 {
     const char *matches = getenv("SWOS_LOBBY_MATCHES");
 
-    if (s_testReady && st == LOBBY_OPEN) {
+    if (s_testReady && st == LOBBY_OPEN) {     /* (until it takes: the joiner's before the host's rules
+                                                 * have come is turned down, NetplayLobby_SetReady) */
         NetplayLobby_SetReady(1);
-        s_testReady = 0;
+        if (NetplayLobby_Player(NetplayLobby_LocalPlayer())->ready)
+            s_testReady = 0;
     }
     static uint32_t openSince;
     static int32_t openAfter = -1;      /* the matches played when openSince was taken */
