@@ -333,6 +333,13 @@ void InputTextDeleteCharAtCursor(uint8_t *pos)
  * (input_sdl.c). */
 volatile uint16_t _gTextInputActive;
 
+/* The last field was ended with TAB (as ENTER, committed): a form goes on to its next field. */
+static int32_t s_endedByTab;
+int32_t InputText_EndedByTab(void) { return s_endedByTab; }
+#ifdef SWOS_SDL_BUILD
+extern int InputSDL_TakeTab(void);
+#endif
+
 __attribute__((optimize("no-tree-loop-distribute-patterns")))
 static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw);
 
@@ -352,6 +359,10 @@ uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entryRaw)
     /* (the fire that opened the field does not end it, held; nor is the ENTER or fire that ends
      *  it the next screen's, until it is let go: Playa, 2026-12-10) */
     _fireResetFlag = 1;
+    s_endedByTab = 0;
+#ifdef SWOS_SDL_BUILD
+    (void)InputSDL_TakeTab();           /* (one from before the field opened is not this field's) */
+#endif
     _gTextInputActive = 1;
     web_text_field(1);
 #ifdef SWOS_SDL_BUILD
@@ -416,6 +427,10 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         /* the on-screen keyboard: what it types joins the characters typed below, the rest
          * (done, cancel, backspace, the cursor) comes as the editor's own keys */
         const int32_t oskKey = Osk_Frame();
+        if (InputSDL_TakeTab()) {       /* TAB: done, as ENTER -- and on to the next field */
+            s_endedByTab = 1;
+            goto commit;
+        }
 #endif
 
         if (_shortFire != 0)

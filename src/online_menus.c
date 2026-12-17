@@ -799,6 +799,15 @@ static void logInMenu_OnInit(void)
 {
     login_load();
     logInMenu_layout();
+    /* A pad's or the keyboard's cursor starts where the next step is: on LOGIN when the name and
+     * the password are both there (remembered), on PASSWORD when only the name is; else on the
+     * name, the menu's own default. (The mouse goes by its pointer anyway.) */
+    if (Account_Enabled() && s_username[0]) {
+        extern uint8_t _currentMenu[];
+        const int32_t havePassword = s_password[0] || login_saved_usable();
+        ((Menu *)_currentMenu)->selectedEntry =
+            entry_at(havePassword ? LogInMenu_logInContinue : LogInMenu_passwordInput);
+    }
 }
 
 /* Runs every frame (the menu is flagged dos_redraw), so the toggles just follow state. */
@@ -905,6 +914,10 @@ static void passwordInput_OnSelect(void)
     const uint16_t cancelled = InputText(login_cap(s_password, sizeof s_password), (uint8_t *)e);
     InputText_SetRaw(0, 0);
     e->fg = (uintptr_t)password_text();
+    if (!cancelled && InputText_EndedByTab()) {     /* TAB: on to LOGIN, to be pressed */
+        login_select(LogInMenu_logInContinue);
+        return;
+    }
     /* ...and a password confirmed: logged in with it, as a web form does on ENTER */
     if (!cancelled && (s_password[0] || login_saved_usable()) && s_username[0]) {
         login_select(LogInMenu_logInContinue);
