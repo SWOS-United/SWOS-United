@@ -2097,7 +2097,10 @@
  *
  * Uncomment this to allow your own alternate threading implementation.
  */
-//#define MBEDTLS_THREADING_ALT
+/* SWOS United: on -- the HTTPS requests run on several threads at once (https_client.c), and
+ * the PSA layer's key slots and random generator are global. Mutexes are SDL's
+ * (include/threading_alt.h, set up by https_client.c before anything else of mbedTLS). */
+#define MBEDTLS_THREADING_ALT
 
 /**
  * \def MBEDTLS_THREADING_PTHREAD
@@ -3627,7 +3630,7 @@
  *
  * Enable this layer to allow use of mutexes within Mbed TLS
  */
-//#define MBEDTLS_THREADING_C
+#define MBEDTLS_THREADING_C                 /* SWOS United: see MBEDTLS_THREADING_ALT */
 
 /**
  * \def MBEDTLS_TIMING_C

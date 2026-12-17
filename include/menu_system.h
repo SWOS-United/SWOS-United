@@ -208,5 +208,7 @@ int MenuSystem_ScrollAtEdge(int down);
 /* SWOS_MENU_ENTRY_RECTS=1: log where an entry is drawn (menu_system.c; the menu editor's check) */
 void MenuSystem_LogEntryRect(const MenuEntry *entry);
 #endif
+/* The selected entry pressed in this frame, as a short fire on it (a key that stands for a button). */
+void Menu_PressSelected(void);
 
 #endif

@@ -85,6 +85,20 @@ int32_t SeasonExtra_Freeze(int32_t season, const char *name, int8_t code)
     return 1;
 }
 
+/* The same with no room left: the line `old` gives its place (ic2026.c: a cup's earlier round to its
+ * later one). 0: no line `old`. */
+int32_t SeasonExtra_Replace(int32_t season, const char *old, const char *name, int8_t code)
+{
+    if (season < 0 || season >= CAREER_MAX_SEASONS)
+        return 0;
+    for (int32_t i = 0; i < SEASON_EXTRA_LINES; i++)
+        if (s_extra[season][i].name[0] && same(s_extra[season][i].name, old)) {
+            s_extra[season][i].name[0] = 0;
+            return SeasonExtra_Freeze(season, name, code);
+        }
+    return 0;
+}
+
 int32_t SeasonExtra_Count(int32_t season)
 {
     int32_t n = 0;

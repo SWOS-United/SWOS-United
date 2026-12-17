@@ -204,7 +204,9 @@ so world code reads a club's country through `World_FileCountry` and indexes clu
 `bin/data_json/worlds/` stays .gitignored. It is a package hosted apart (`scripts/make_world_package.sh`
 -> `dist/OpenSWOS-World-2627.zip`, made after every import whose output changed: its WORLD.ini
 fingerprint must be the one `world_import.py` baked into `src/world_data.c`), which OpenSWOS Setup
-installs as a DLC **mod**, `mods/world2627/` (docs/MODS.md §17: `data_json/worlds/2627/` for the PC,
+installs as a DLC **mod**, `mods/world2627/` -- SWOS United's is `SWOSU-World-Data.zip` (+ `.json`, the list the
+game checks at each start after its own update: newer data of the build's STRUCTURE is offered, docs/UPDATES.md
+"World data"; `src/world_data.c` is edited by hand now, seal.py bakes the structure) (docs/MODS.md §17: `data_json/worlds/2627/` for the PC,
 `amiga/data/` for the Amiga; uuid `15ea9117-...` for ever). **Europe 1984-85** (`8485`, DaniSwos's
 database, docs/WORLD_2026_27.md §6g) is a world the same way: `world_from_mod.py --world 8485`,
 `world_import.py --tag 8485` -> `src/world_data_8485.c` (one baked file a world, `src/world_baked.c`

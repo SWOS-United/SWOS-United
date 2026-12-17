@@ -3816,6 +3816,13 @@ static int32_t restDayRow(const uint8_t *listEntry)
         return 0;
     if (retiredRow((uint8_t)slot, listEntry))   /* (retired: its own contest's type -- the slot's is another's) */
         return RetiredRows_Kind((uint8_t)slot, listEntry[1]) == 0;
+    /* A world's group contest in slot 3 (Serie D's title poule, groups of 3): a group day
+     * (round 0) with no match of the career club's is the day it rests -- its group's match is
+     * the other two's. Its knockout rounds (round 1 on) not drawn yet have no match either:
+     * kept (Playa, 2026-12-14). */
+    if (slot == 3 && listEntry[7] == 0 &&
+        (uint8_t)((const DIYCompetition *)_careerCompetitionSlotPtrTable[3])->field_2E == COMPID_worldGroups)
+        return 1;
     return *(const uint16_t *)_careerCompetitionSlotPtrTable[slot] == 0;   /* (type 0: a league) */
 }
 
@@ -4907,6 +4914,8 @@ done:
     ShowInsertDisk2Dialog(_saveFileTitle);
 }
 
+void FileIo_ListCompetitions(int32_t on);   /* (file_io.h) */
+
 /* LoadOldCompetitionMenu — load competition from disk (SWOS2.s line 68524) */
 __attribute__((used, externally_visible))
 void LoadOldCompetitionMenu(void)
@@ -4921,8 +4930,13 @@ void LoadOldCompetitionMenu(void)
         return;
     }
 
-    if (GetFilenameAndExtension(0, _aLoadOldCompeti, _aLoadOldCompeti) != 0)
-        goto fail;
+    FileIo_ListCompetitions(1);         /* (its competitions alone: file_io.c) */
+    {
+        const int16_t none = GetFilenameAndExtension(0, _aLoadOldCompeti, _aLoadOldCompeti);
+        FileIo_ListCompetitions(0);
+        if (none != 0)
+            goto fail;
+    }
 
     {
         int16_t result;
@@ -7110,6 +7124,10 @@ extern uint16_t _selectedTeamCountryNumber;
 extern TeamFileEx *_selectedTeamPtr;
 extern uint8_t  _aStatistics[];
 
+#ifdef SWOS_SDL_BUILD
+static int32_t s_teamListFake = -1;     /* (SWOS_TEAMLIST_FAKE: the kind CHOOSE TEAMS is answered with) */
+#endif
+
 static void choose_teams_dialog(uint8_t *menu, uint16_t showClub, uint16_t showNational,
                                 uint16_t showOrigCustom, uint8_t *title, void *onSelect)
 {
@@ -7129,6 +7147,15 @@ static void choose_teams_dialog(uint8_t *menu, uint16_t showClub, uint16_t showN
     _selectTeamsNoLimit = 1;
     _selectedTeamCountryNumber = 0xFFFF;
     _selectedTeamPtr = (TeamFileEx *)0;
+#ifdef SWOS_SDL_BUILD
+    if (s_teamListFake >= 0) {              /* (a test's answer: CHOOSE TEAMS not shown) */
+        const int32_t kind = s_teamListFake;
+        s_teamListFake = -1;
+        kind == CLUB_TEAMS ? ClubTeams() : kind == ORIGINAL_CUSTOM_TEAMS ? OriginalCustomTeams() :
+            kind == EDITED_CUSTOM_TEAMS ? EditedCustomTeams() : NationalTeams();
+        _exitMenu = 0;                      /* (theirs: CHOOSE TEAMS' leaving, not shown here) */
+    } else
+#endif
     ShowMenu(menu);
     if ((int16_t)_teamsType >= 0) {
         _loadTeam = 1;
@@ -7137,6 +7164,28 @@ static void choose_teams_dialog(uint8_t *menu, uint16_t showClub, uint16_t showN
         SelectTeamsFinalMenu(255);
     }
 }
+
+#ifdef SWOS_SDL_BUILD
+/* SWOS_TEAMLIST_FAKE=edited|original|national|clubs: the list of teams (selectTeamsMenu) as EDIT
+ * TEAMS shows it, CHOOSE TEAMS answered with that kind -- for the menu editor, whose --menu would
+ * show the list unfilled. Once, from the main menu; "[menu-shown] selectTeamsMenu" says when. */
+void TeamListFake_Tick(void)
+{
+    extern uint8_t _aSelectTeamToEd[];
+    static int32_t frames, done;
+    uint16_t exitMenu;
+    const char *k = getenv("SWOS_TEAMLIST_FAKE");
+    if (done || !k || ++frames < 25)
+        return;
+    done = 1;
+    s_teamListFake = !strcmp(k, "clubs") ? CLUB_TEAMS : !strcmp(k, "original") ? ORIGINAL_CUSTOM_TEAMS :
+                     !strcmp(k, "edited") ? EDITED_CUSTOM_TEAMS : 0;
+    fprintf(stderr, "[menu-shown] selectTeamsMenu (SWOS_TEAMLIST_FAKE=%s)\n", k);
+    exitMenu = _exitMenu;
+    ChooseTeamsDialog(1, 1, 1, _aSelectTeamToEd, (void *)0);
+    _exitMenu = exitMenu;                   /* (back on the main menu as it was) */
+}
+#endif
 
 /* ChooseTeamsDialog — set up team selection globals and show choose-teams menu.
  * If teamsType >= 0 after menu, calls SelectTeamsFinalMenu(255).
@@ -8502,7 +8551,7 @@ pastTeamLoad:
              * divisions[] grew to LEAGUE_MAX_DIVISIONS, and the byte's offset
              * then lands inside divisions[] -- garbage once a world's league
              * fills them (World 2026-27's Italy, 14 divisions). */
-            char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **nameTbl = compInfo ? comp_name_table((Competition *)compInfo) : 0;  /* (none: a retired row whose contest is gone, its names RetiredRows') */
             if (!nameTbl) {
                 namePtr = (uint8_t *)_divStringTable[_currentDivisionIndex];
             } else {
@@ -8525,7 +8574,7 @@ pastTeamLoad:
         } else if (slotVal == 1) {
             /* --- Cup-style header (single line comp name + round info) --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
-            char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **nameTbl = compInfo ? comp_name_table((Competition *)compInfo) : 0;  /* (none: a retired row whose contest is gone, its names RetiredRows') */
             char **const recNames = nameTbl;
             char *const *sc = 0;
             if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */
@@ -8620,7 +8669,7 @@ pastTeamLoad:
         } else {
             /* --- Default (slotVal >= 2) header: same as cup but different path --- */
             /* Slot 1 is the abbreviation (full name + abbreviation pair). */
-            char **nameTbl = comp_name_table((Competition *)compInfo);
+            char **nameTbl = compInfo ? comp_name_table((Competition *)compInfo) : 0;  /* (none: a retired row whose contest is gone, its names RetiredRows') */
             char **const recNames = nameTbl;
             char *const *sc = 0;
             if (slotType == 4 && a6[5] != 0) {     /* (slot 4's other Super Cup of the season: world_supercup.c) */

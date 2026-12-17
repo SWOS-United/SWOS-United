@@ -1799,6 +1799,8 @@ void DrawSelectedMenuItemFrame(void)
  * DrawMenu
  * ================================================================ */
 __attribute__((used, externally_visible, noinline))
+static uint32_t s_menusRestored;       /* menus come back to (RestorePreviousMenu) */
+
 /* The main menu is up: the one in _swosMainMenu's buffer -- what a mod's replacement of it is
  * shown from too -- whatever its onInit (a mod's replacement names its own). */
 int32_t Menu_IsMainMenu(void)
@@ -2141,6 +2143,13 @@ void MenuInputInjectPoint(void)
     __asm__ volatile("" ::: "memory");
 }
 
+/* Menu_PressSelected: the selected entry pressed in this frame, as a short fire on it -- set after the
+ * frame's controls are read (MenuProc), which would otherwise take it back. For a key that stands for
+ * a button (the lobby's TAB: its chat field), the entry's own handler run as fire runs it, once the
+ * whole menu is drawn. */
+static int32_t s_pressSelected;
+void Menu_PressSelected(void) { s_pressSelected = 1; }
+
 /* ================================================================
  * MenuProc
  * ================================================================ */
@@ -2177,6 +2186,13 @@ void MenuProc(void)
         s_seasonSkipLatched = 0;
 
     { extern void SaveJson_MenuFrame(void); SaveJson_MenuFrame(); }  /* (a career hub's clocks: [career] exact_continuation) */
+
+#ifdef SWOS_SDL_BUILD
+    /* The matchmaking server's connection, served in every menu's frame: MATCH MAKING's own draw
+     * was the only one, so a player in RANKINGS or SETTINGS answered none of the server's pings and
+     * was dropped after a few seconds. Cheap when nothing has arrived, a no-op unconnected. */
+    { extern void MmClient_Poll(void); MmClient_Poll(); }
+#endif
 
     ReadTimerDelta();
 
@@ -2222,6 +2238,10 @@ void MenuProc(void)
     OGX_STAGE("menu: controls");
     UpdateBlinkingMenuText();
     MenuCheckControls();
+    if (s_pressSelected) {              /* (Menu_PressSelected) */
+        s_pressSelected = 0;
+        _shortFire = 1;
+    }
     SeasonLoop_Frame();       /* (the season loop: FIRE speeds up / slows down / pauses, its caption) */
     MenuInputInjectPoint();   /* stable harness input-injection anchor — break here by SYMBOL */
 #ifdef SWOS_SDL_BUILD
@@ -2231,9 +2251,21 @@ void MenuProc(void)
     { extern void CareerAutopilot_Tick(void); CareerAutopilot_Tick(); }  /* --career-golden */
     { extern void KitArt_DumpTick(void); KitArt_DumpTick(); }            /* SWOS_DUMP_KITS (kit_art.c) */
     { extern void ModMatch_TestFriendlyTick(void); ModMatch_TestFriendlyTick(); }  /* SWOS_TEST_FRIENDLY */
+    { extern void TeamListFake_Tick(void); TeamListFake_Tick(); }        /* SWOS_TEAMLIST_FAKE (menus.c) */
+    { extern void CustomTeam_FakeTick(void); CustomTeam_FakeTick(); }    /* SWOS_MYTEAMS_FAKE (custom_team.c) */
+    { extern void TeamImport2020_FakeTick(void); TeamImport2020_FakeTick(); }  /* SWOS_TEAMIMPORT_FAKE */
+    const uint32_t restored = s_menusRestored;
     { extern void SettingsMenus_MenuFrame(void); SettingsMenus_MenuFrame(); }  /* F6 quick save (settings_menus.c) */
     { extern void Update_MenuFrame(void); Update_MenuFrame(); }          /* a newer version, offered (united_update.c) */
+    { extern void WorldFetch_MenuFrame(void); WorldFetch_MenuFrame(); }  /* newer world data, offered (world_fetch.c) */
     { extern void Outbox_MenuFrame(void); Outbox_MenuFrame(); }          /* online results still to send (united_outbox.c) */
+    if (s_menusRestored != restored && Menu_IsMainMenu() && !_quitToDos) {
+        /* A question of theirs over the main menu: unpacked again behind it, CONTINUE and SAVE were
+         * two blank, live bars -- CONTINUE into a career that is not there, PLAY MATCH a crash (Playa,
+         * 2026-12-16, after the World data's update). Put back as after every button. */
+        extern void FrontEnd_MenuBack(void);
+        FrontEnd_MenuBack();
+    }
 #endif
     {   /* a shirt number's box, while lit: the controls are its (shirt_edit.c: EDIT CUSTOM TEAMS,
          * a career's squad screen) */
@@ -2460,6 +2492,17 @@ int MenuSystem_ScrollAtEdge(int down)
 {
     const Menu *menu = (const Menu *)_currentMenu;
     const MenuEntry *cur = menu->selectedEntry;
+#ifdef SWOS_SDL_BUILD
+    {   /* (the league and cup matches and MATCH MAKING turn pages, under arrows of their own:
+         * united_matches.c, online_menus_fork.inc) */
+        extern int32_t United_MatchListScroll(int32_t down);
+        extern int32_t OnlineMenus_LobbyScroll(int32_t down);
+        if (United_MatchListScroll(down) || OnlineMenus_LobbyScroll(down)) {
+            DrawMenu();
+            return 1;
+        }
+    }
+#endif
     MenuEntry *a = scroll_arrow(down);
     /* (not on the arrow itself: there a direction moves the cursor and fire scrolls -- from the
      *  management record's arrow, down went through every season before it reached EXIT: Playa,
@@ -2618,6 +2661,7 @@ void RestorePreviousMenu(MenuEntry *oldSelectedEntry, uint8_t *oldPackedMenu)
         return;
 
     UnpackMenu(oldPackedMenu, _currentMenu);
+    s_menusRestored++;
 
     menu = (Menu *)_currentMenu;
     menu->selectedEntry = oldSelectedEntry;

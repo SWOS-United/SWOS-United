@@ -175,19 +175,21 @@ static void presetWorldsMenu_world_OnSelect(void)    { pick_world(kWorld, W_worl
 static void presetWorldsMenu_historic_OnSelect(void) { pick_world(kHistoric, W_historic); }
 static void presetWorldsMenu_abort_OnSelect(void)    { s_choice = kNone; SetExitMenuFlag(); }
 
-/* ---- CLASSIC's seasons: 4 columns of 7, 8, 8, 8 ------------------------------------------ */
+/* ---- CLASSIC's seasons: 4 columns of 9 -------------------------------------------------- */
 
-enum { kCols = 4, kYears = 31, Y_header = 0, Y_subTitle, Y_row0, Y_abort = Y_row0 + kYears };
-static const int32_t kColSize[kCols] = { 7, 8, 8, 8 };   /* (2025/26 the 31st, 2026-12-02) */     /* (the JSON places them the same) */
+/* (four columns of 9, 2026-12-14: 33 seasons once the doubles went -- they did not fit the 31 of
+ *  7, 8, 8, 8, and the rest were left out; Playa: all on one screen. The JSON places them the same.) */
+enum { kCols = 4, kYears = 36, Y_header = 0, Y_subTitle, Y_row0, Y_abort = Y_row0 + kYears };
+static const int32_t kColSize[kCols] = { 9, 9, 9, 9 };
 
 /* Seasons left out of PRESET COMPETITION (they stay in SEASON START), Playa 2026-12-02:
  * 2020/21 WINTER, 1996/97 REVISED, 1997/98 REVISED, 2006/07 SYNC, 2019/20 WINTER,
- * 2020/21 TARAJI, 2021/22 RESERVES. */
+ * 2020/21 TARAJI, 2021/22 RESERVES; and 1996/97 XBLA (Playa, 2026-12-14). */
 static const char *const kLeftOut[] = {
     "td-2020-21-swos-2020-wint-958ed", "td-1996-97-revised-some-l-b4f87",
     "td-1997-98-revised-team-updates", "td-2006-07-synchronated-u-8f133",
     "td-2019-20-swos-2020-wint-ce8c5", "td-2020-21-swos-taraji-s-20-21",
-    "td-2021-22-european-reser-561c6",
+    "td-2021-22-european-reser-561c6", "orig-xbla",
 };
 
 static int32_t s_year[kYears];          /* each button's season (an index of CareerSeasons_*) */
@@ -202,6 +204,13 @@ static void years_list(void)
         int32_t out = CareerSeasons_Group(i) == CAREER_SEASON_DLC;   /* (the game's own seasons only) */
         for (uint32_t k = 0; k < sizeof kLeftOut / sizeof kLeftOut[0]; k++)
             out |= strcmp(CareerSeasons_Slug(i), kLeftOut[k]) == 0;
+        /* (a season of seasons/ that is one of SWOS's own releases in originals/ -- the same years
+         *  and version, its sort key: 1994/95 V0.9, V1.0, V1.1, 1995/96 -- shown once, the original:
+         *  both were listed, Playa 2026-12-14) */
+        if (!out && CareerSeasons_Group(i) == CAREER_SEASON_SEASON)
+            for (int32_t o = 0; o < CareerSeasons_Count() && !out; o++)
+                out = CareerSeasons_Group(o) == CAREER_SEASON_ORIGINAL &&
+                      strcmp(CareerSeasons_Sort(o), CareerSeasons_Sort(i)) == 0;
         if (out)
             continue;
         if (s_years == kYears) {
@@ -293,7 +302,7 @@ static void year_pick(int32_t i)
 Y_ROW(0) Y_ROW(1) Y_ROW(2) Y_ROW(3) Y_ROW(4) Y_ROW(5) Y_ROW(6) Y_ROW(7) Y_ROW(8) Y_ROW(9)
 Y_ROW(10) Y_ROW(11) Y_ROW(12) Y_ROW(13) Y_ROW(14) Y_ROW(15) Y_ROW(16) Y_ROW(17) Y_ROW(18) Y_ROW(19)
 Y_ROW(20) Y_ROW(21) Y_ROW(22) Y_ROW(23) Y_ROW(24) Y_ROW(25) Y_ROW(26) Y_ROW(27) Y_ROW(28) Y_ROW(29)
-Y_ROW(30)
+Y_ROW(30) Y_ROW(31) Y_ROW(32) Y_ROW(33) Y_ROW(34) Y_ROW(35)
 #undef Y_ROW
 static void presetYearsMenu_abort_OnSelect(void) { s_yearPicked = -1; SetExitMenuFlag(); }
 
@@ -307,7 +316,7 @@ static const MenuSymbol k_handlers[] = {
     Y_H(0) Y_H(1) Y_H(2) Y_H(3) Y_H(4) Y_H(5) Y_H(6) Y_H(7) Y_H(8) Y_H(9)
     Y_H(10) Y_H(11) Y_H(12) Y_H(13) Y_H(14) Y_H(15) Y_H(16) Y_H(17) Y_H(18) Y_H(19)
     Y_H(20) Y_H(21) Y_H(22) Y_H(23) Y_H(24) Y_H(25) Y_H(26) Y_H(27) Y_H(28) Y_H(29)
-    Y_H(30)
+    Y_H(30) Y_H(31) Y_H(32) Y_H(33) Y_H(34) Y_H(35)
     HANDLER(presetYearsMenu_abort_OnSelect),
 };
 #undef Y_H

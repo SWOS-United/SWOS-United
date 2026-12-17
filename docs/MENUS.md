@@ -954,6 +954,8 @@ All in the loader and `UnpackMenu`. None occurs in the 47 compiled menus, and
   CHAT WINDOW SCALE moved into its place; VIDEO VSYNC is commented out in SWOS 2020's own menu (it
   is on VIDEO OPTIONS); PITCH SET and DLC SETTING are its DLC's (here RECORD MATCHES and SEND MATCH
   REPORTS). Each is this player's own: nothing goes to the other game.
+  SWOS United (`src/online_menus_fork.inc`): JOIN AMIGA SUPER LEAGUE and JOIN DISCORD open their web
+  pages, one block with MY CUSTOM TEAM between CHAT WINDOW SCALE and EXIT; HELP DESK is hidden.
 - `--settings-menus-selftest` shows and checks every page's rows and loads the three menus;
   `--menu-selftest` checks them against their JSON.
 

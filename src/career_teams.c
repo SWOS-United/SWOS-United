@@ -1027,6 +1027,10 @@ void AppendTeamsToSelectionFromTmdOrTeamFile(uint16_t *out, uint16_t *teamIds, u
             if (tfTeam) {
                 copyTeamRecord((uint8_t *)selDst, tfTeam);
                 selDst->team.teamControls = 1;
+                /* (a team file's cached match values are all 0: a contest set up at a season's start has them
+                 * worked out, TeamInit marking its teams -- a tie built mid-season never did, and a result
+                 * worked out gave the opponent no strength at all: Vaduz beat Palmeiras 4-2, 2026-12-16) */
+                selDst->team.playerValuesDirty = TEAM_VALUES_DIRTY;
                 flags[i] = 1;
                 _numSelectedTeams++;
                 selDst++;
@@ -2094,6 +2098,27 @@ void Career_RetireSlotCalendarEntries(uint8_t slot)
         }
         e += x->entryStride;
     }
+}
+
+/* A load whose slot holds no contest any more, while the season's list still has its rows (a save
+ * that kept the rows but not the contest's record -- a world play-off reset under slot 4 before
+ * 2026-12-14, world_playoff.c k_keep): every row of the slot retired, under the name the slot's
+ * saved context gives -- drawn as they were, played no more. 1: there were some. */
+int32_t Career_RetireOrphanSlot(uint8_t slot, const char *name)
+{
+    extern uint16_t _currentSeasonShowing;
+    int32_t n = 0;
+    uint8_t *e = _teamSelectionKeyCache;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++) {
+        TeamSelectionKeyCacheEntry *x = (TeamSelectionKeyCacheEntry *)e;
+        if (x->compSlot == slot && x->roundIdx != 0xFF) {
+            RetiredRows_AddKind(slot, (uint8_t)_currentSeasonShowing, x->sortKey, name, name, 0xFF);
+            x->roundIdx = 0xFF;
+            n++;
+        }
+        e += x->entryStride;
+    }
+    return n > 0;
 }
 
 /* Does the season's calendar have an entry of this slot (a played one too: the season's list
@@ -3488,6 +3513,12 @@ void TeamSelectionKeyCache_BuildFromCompetitionBlock(uint8_t *blk)
                 out += e->entryStride;
                 if (baseEx->matchData.cup.roundPenalties[roundIdx] == 1) {
                     /* No replay match */
+                } else if (WorldPlayoff_IsContest(&baseEx->base)) {
+                    /* A world's play-off has no replay (level: its rule decides, WorldPlayoff_LevelWinner),
+                     * so no row -- the list showed PLAY-OFF RND 1 REPLAY rows nothing was ever played
+                     * in (tester, 2026-12-13). Its date is passed over as the engine passes it over
+                     * (DIY_UpdateCompetitionProgress: curMonthIdx + 1), so the later rounds keep theirs. */
+                    src++;
                 } else {
                     /* Replay match */
                     out = addNextRoundCupEntry(&src, roundIdx, numRounds, teamId, slotLen, base);

@@ -1972,17 +1972,23 @@ static void opacity_change(int32_t dir)
 
 /* FILTER: one of libretro's shaders the game brings (include/pixel_filter.h) -- the pixels' steps
  * rounded ([video] pixel_filter: XBRZ, SUPER-XBR, SCALEFX) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
- * LOTTES FLAT) -- or a CRT mask over the picture ([video] crt_mask: SCANLINES, APERTURE, the one
- * that also works on SDL's renderer). One at a time: choosing one sets the others off. A mask
+ * LOTTES FLAT) -- or a CRT mask over the picture ([video] crt_mask: SCANLINES, APERTURE,
+ * the ones that also work on SDL's renderer). One at a time: choosing one sets the others off. A mask
  * SWOS.ini has as slot shows as SLOT. */
-enum { kFilterMasks = 2, kFilterValues = PIXEL_FILTER_COUNT + kFilterMasks + CRT_SHADER_COUNT - 1 };
-static int32_t filter_at(void)          /* 0 NONE, 1-2 the filters, 3-4 the masks, 5- the CRT shaders */
+static const struct { int32_t mask; const char *label; } k_filterMasks[] = {
+    { CRT_MASK_SCANLINES, "SCANLINES" }, { CRT_MASK_APERTURE, "APERTURE" },
+};
+enum { kFilterMasks = sizeof k_filterMasks / sizeof k_filterMasks[0], kFilterValues = PIXEL_FILTER_COUNT + kFilterMasks + CRT_SHADER_COUNT - 1 };
+static int32_t filter_at(void)          /* 0 NONE, then the filters, the masks, the CRT shaders */
 {
     if (O()->pixel_filter > 0 && O()->pixel_filter < PIXEL_FILTER_COUNT)
         return O()->pixel_filter;
     if (O()->crt_shader > 0 && O()->crt_shader < CRT_SHADER_COUNT)
         return PIXEL_FILTER_COUNT + kFilterMasks - 1 + O()->crt_shader;
-    return O()->crt_mask == 3 ? PIXEL_FILTER_COUNT : O()->crt_mask == 1 ? PIXEL_FILTER_COUNT + 1 : 0;
+    for (int32_t i = 0; i < kFilterMasks; i++)
+        if (O()->crt_mask == k_filterMasks[i].mask)
+            return PIXEL_FILTER_COUNT + i;
+    return 0;
 }
 static int filter_mod(void)             /* a mod's shader draws the picture: FILTER offers none */
 {
@@ -2028,7 +2034,8 @@ static void filter_show(char *o, int32_t c)
         return;
     }
     snprintf(o, (size_t)c, "%s", at > 0 && at < PIXEL_FILTER_COUNT ? PixelFilter_Label(at) :
-                                 at == PIXEL_FILTER_COUNT ? "SCANLINES" : at == PIXEL_FILTER_COUNT + 1 ? "APERTURE" :
+                                 at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks ?
+                                     k_filterMasks[at - PIXEL_FILTER_COUNT].label :
                                  at > 0 ? CrtShader_Label(at - (PIXEL_FILTER_COUNT + kFilterMasks - 1)) :
                                  O()->crt_mask == 2 ? "SLOT" : "NONE");
 }
@@ -2048,7 +2055,8 @@ static void filter_change(int32_t dir)
             missing = 1;
     } while (!filter_mask(at) && (none || !filter_there(at)));
     O()->pixel_filter = at > 0 && at < PIXEL_FILTER_COUNT ? at : PIXEL_FILTER_NONE;
-    O()->crt_mask = at == PIXEL_FILTER_COUNT ? 3 : at == PIXEL_FILTER_COUNT + 1 ? 1 : 0;
+    O()->crt_mask = at >= PIXEL_FILTER_COUNT && at < PIXEL_FILTER_COUNT + kFilterMasks
+                  ? k_filterMasks[at - PIXEL_FILTER_COUNT].mask : CRT_MASK_OFF;
     O()->crt_shader = at >= PIXEL_FILTER_COUNT + kFilterMasks ? at - (PIXEL_FILTER_COUNT + kFilterMasks - 1) : CRT_SHADER_OFF;
     {   /* (the mask, at once: as the game's start gives it, platform_sdl.c) */
         const CrtEffectsConfig cfx = { (CrtMaskKind)O()->crt_mask, O()->crt_mask_strength,
@@ -2069,6 +2077,18 @@ static void filter_change(int32_t dir)
 /* SWOS 2020's GK/REF CLASH KITS ([graphics] clash_kits, clash_kits.c): the keepers and the referee
  * in a colour that stands out against a dark kit. Taken at the next match's sprites. */
 static void clashkits_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->clash_kits ? "ON" : "OFF"); }
+/* KICK-OFF ([gameplay] kickoff, match_setup.c): offline, FORWARDS the originals' kick-off -- the rule
+ * of 96/97 -- or ANY WAY, backwards too, as the Laws of the Game since 2016 and SWOS 2020. Online the
+ * lobby's KICK-OFF decides: today's rule, ANY WAY, unless the host or the competition says. */
+static void kickoff_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->kickoff_any_way ? "ANY WAY" : "FORWARDS"); }
+static void kickoff_change(int32_t dir)
+{
+    extern int32_t g_kickoffAnyWay;
+    (void)dir;
+    O()->kickoff_any_way = !O()->kickoff_any_way;
+    g_kickoffAnyWay = O()->kickoff_any_way;
+    save();
+}
 /* Which kits are too alike ([graphics] kit_colours, kit_variants.h): EXTENDED judges by how alike the
  * colours look (CIEDE2000), ORIGINAL by the original's tables. */
 static void kitcols_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->kit_colours ? "EXTENDED" : "ORIGINAL"); }
@@ -2314,6 +2334,7 @@ static const Row k_rulesRows[] = {
     { "POINTS FOR A WIN",        points_show,   points_change },
     { "SUBSTITUTES",             subs_show,     subs_change },
 #endif
+    { "KICK-OFF",                kickoff_show,  kickoff_change, .help = "FORWARDS AS IN 96/97, ANY WAY AS SINCE 2016" },
     { "KIT COLOURS",             kitcols_show,  kitcols_change, .help = "HOW THE GAME JUDGES THAT TWO KITS CLASH" },   /* (which kits clash: online, both players') */
     { "GK/REF CLASH KITS",       clashkits_show, clashkits_change, .help = "KEEPERS AND REFEREE STAND OUT FROM DARK KITS" }, /* (DISPLAY's till 2026-12-04: the HUD display's rows) */
 #if SWOS_TWEAK_FIXES

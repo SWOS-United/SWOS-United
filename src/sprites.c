@@ -2129,10 +2129,38 @@ static uint8_t *smooth_cell(const Sprite *spr, const SpriteGraphics *g, int16_t 
 
 /* Smooth motion for a replay's figure (highlight.c, replay_v2.c): `image` about to be drawn with its
  * top left on the frame's column `col`, row `y` -- by the game, or by a mod in its place (`more`:
- * room to spare for the mod's own size). Begin points the frame buffer's base at a cell for it and
- * gives back the base to put back; End does, and gives the cell back when nothing was drawn.
+ * room to spare for the mod's own size). Begin points the frame buffer's base at a cell for it --
+ * for a mod the base stays the frame's, the cell is Sprites_FigureFrame's -- and gives back the
+ * base to put back; End does, and gives the cell back when nothing was drawn.
  * The figure's place in the world is the screen's plus the camera, at its anchor. */
 static int s_replayCell;
+
+/* The cell of the figure a mod is being asked about (spriteDraw, replaySpriteDraw): the frame's base
+ * with the figure's place taken off, and the rectangle of the frame the cell stands for. Only what
+ * a mod draws IN THE FIGURE'S PLACE goes there, and only when it fits (Sprites_FigureFrame); all
+ * else a mod draws at its turn -- a trail behind the ball, the blocks between the figures -- is
+ * the frame's, far outside any cell. */
+static struct { uint8_t *base; int x, y, w, h; } s_figure;
+
+uint8_t *Sprites_FigureFrame(int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    if (s_figure.base && x >= s_figure.x && y >= s_figure.y && x + w <= s_figure.x + s_figure.w &&
+        y + h <= s_figure.y + s_figure.h)
+        return s_figure.base;
+    return (uint8_t *)(uintptr_t)_frontbufferBasePtr;
+}
+
+#ifdef SWOS_SDL_BUILD
+static void figure_begin(uint8_t *base, int x, int y, int w, int h)
+{
+    s_figure.base = base;
+    s_figure.x = x;
+    s_figure.y = y;
+    s_figure.w = w;
+    s_figure.h = h;
+}
+#endif
+
 uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more)
 {
     extern uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h,
@@ -2149,7 +2177,10 @@ uintptr_t SmoothReplay_Begin(uint16_t image, int16_t col, int16_t y, int more)
         if (cell) {
             extern void Platform_SpriteCellKind(int kind);
             Platform_SpriteCellKind((int)image + 1);
-            _frontbufferBasePtr = (uintptr_t)cell;
+            if (more)
+                figure_begin(cell, col, y, g->pixWidth + more, g->nlines + more);
+            else
+                _frontbufferBasePtr = (uintptr_t)cell;
             s_replayCell = 1;
         }
     }
@@ -2163,6 +2194,7 @@ void SmoothReplay_End(uintptr_t frame, int32_t drawn)
 {
     extern void Platform_SpriteCellUndo(void);
     _frontbufferBasePtr = frame;
+    s_figure.base = NULL;
 #ifdef SWOS_SDL_BUILD
     if (s_replayCell && !drawn)
         Platform_SpriteCellUndo();
@@ -2229,16 +2261,15 @@ void DrawQueuedSprites(void)
             extern int32_t ModHooks_SpriteDraw(const Sprite *, const SpriteGraphics *, int16_t *, int16_t *);
             /* (smooth motion: what a mod draws in the figure's place -- the pitch decals' goal
              *  fronts -- goes into a cell as the figure would: the mod draws at the figure's place
-             *  into ModApi_Frame, which is the frame buffer's base. A cell with room to spare, its
-             *  own size is the mod's; given back when no mod drew.) */
+             *  into ModApi_FigureFrame. A cell with room to spare, its own size is the mod's; given
+             *  back when no mod drew. ModApi_Frame is the frame all the while.) */
             extern void Platform_SpriteCellUndo(void);
-            const uintptr_t frame = _frontbufferBasePtr;
             uint8_t *mc = a4->z.s.i < HUD_LAYER_Z_MIN ? smooth_cell_sized(a4, a0, d1, d2, 32) : NULL;
             int32_t drawn;
             if (mc)
-                _frontbufferBasePtr = (uintptr_t)mc;
+                figure_begin(mc, (int)d1 + _menu_draw_x_offset, (int)d2, a0->pixWidth + 32, a0->nlines + 32);
             drawn = ModHooks_SpriteDraw(a4, a0, &d1, &d2);
-            _frontbufferBasePtr = frame;
+            s_figure.base = NULL;
             if (drawn)
                 continue;
             if (mc)

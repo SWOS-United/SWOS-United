@@ -10,6 +10,8 @@
 #include "Sender.h"
 #include "UserChangedStateVisitor.h"
 #include "Relay.h"
+#include "SeedDesk.h"
+#include "seed_proto.h"
 
 Connections::Connections(uint16_t port) : 
     address{ ENET_HOST_ANY,port },
@@ -324,6 +326,18 @@ bool Connections::StartGame(User* owner)
                 SendTo(owner->Peer())(std::string(RELAY_FALLBACK_MM_HEADER) + hex + ",1");
                 SendTo(p2->Peer())(std::string(RELAY_FALLBACK_MM_HEADER) + hex + ",2");
             }
+        }
+        // OpenSWOS: each player's key for the match's random numbers (SeedDesk.h, issue #28),
+        // before START like RELAY:. Only between two OpenSWOS games, for the reason above: a
+        // SWOS 2020 client's parser throws on a header it does not know.
+        if (m_seeds &&
+            owner->Version().compare(0, ours.size(), ours) == 0 &&
+            p2->Version().compare(0, ours.size(), ours) == 0)
+        {
+            SeedDesk::Key key1, key2;
+            m_seeds->NewMatch(owner->Name(), p2->Name(), key1, key2);
+            SendTo(owner->Peer())(std::string(SEED_MM_HEADER) + SeedDesk::Hex(key1));
+            SendTo(p2->Peer())(std::string(SEED_MM_HEADER) + SeedDesk::Hex(key2));
         }
         auto m1 = Message::Make(MessageType::Start, gameInfo1); 
         m1.OnData(SendTo(owner->Peer()));

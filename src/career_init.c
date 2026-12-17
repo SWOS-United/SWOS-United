@@ -727,10 +727,16 @@ extern uint32_t GetNationalityAndTeamFile(uint16_t teamNo);
  * init, calculates starting balance, copies competition data, sets
  * slot states, then calls InitializeNewSeason.
  * ================================================================ */
-/* Set by src/car_rebuild.c around its InitCareer: the season (0-based, > 0) and year
+/* Set by src/car_rebuild.c around its InitCareer: the season (0-based) and year
  * (0-99) the career starts in. -1: a new career, season 0 of the default year. */
 int32_t _careerStartSeason = -1;
 int32_t _careerStartYear = -1;
+/* Set with them: how many seasons the manager has been at the club (0: the first; the chairman
+ * then welcomes them and the club gets its trialists). */
+uint16_t _careerStartAtClub = 0;
+/* Set with them: the divisions the clubs have moved to in that career, as the league state
+ * table keeps them (2000: one signed byte a global team number). NULL: a new career's, none. */
+const uint8_t *_careerStartLeagues = 0;
 
 __attribute__((used, externally_visible))
 void InitCareer(uint16_t teamNo)
@@ -743,6 +749,9 @@ void InitCareer(uint16_t teamNo)
         volatile uint8_t *p = _diyLeagueSeasonStateTable;
         for (int16_t i = GLOBAL_TEAM_NUMBERS - 1; i >= 0; i--)
             *p++ = 0;
+        if (_careerStartLeagues)        /* (car_rebuild.c: GLOBAL_TEAM_NUMBERS of them) */
+            for (int16_t i = 0; i < GLOBAL_TEAM_NUMBERS; i++)
+                _diyLeagueSeasonStateTable[i] = _careerStartLeagues[i];
     }
     TeamPool_Reset();
     WorldCups_Reset();
@@ -853,12 +862,13 @@ void InitCareer(uint16_t teamNo)
     _euroCupsCompetitionContextBuf.tourn.header.slotStateA = 3;
     _euroCupsCompetitionContextBuf.tourn.header.slotStateB = 2;
     _euroCupsCompetitionContextBuf.tourn.header.slotStateC = 8;
-    if (_careerStartSeason > 0) {
+    if (_careerStartSeason >= 0) {
         /* A career rebuilt from an original save (src/car_rebuild.c): its season and its
          * year, so InitializeNewSeason sets up the competitions of THAT year (a Euro or a
          * World Cup year) and names that season's history row. */
         _currentSeasonShowing = (uint16_t)(_careerStartSeason - 1);
         _seasonPlaying = (uint8_t)((_careerStartYear + 99) % 100);
+        _stayingInOldClub = (uint16_t)(_careerStartAtClub - 1);     /* (InitializeNewSeason adds one) */
     } else {
         _currentSeasonShowing = 0xFFFF;
         _seasonPlaying--;
@@ -1893,6 +1903,15 @@ static void Rebuild_CompetitionSlotPointers(void)
     Ic2026_RestoreSlot();           /* the 2026 Intercontinental Cup's tie under way (ic2026.c) */
     NatQual_RestoreSlot();          /* the Euro qualifying play-off tie under way (nat_qual.c) */
     NatWcq_RestoreSlot();           /* the World Cup qualifying play-off's (nat_wcq.c) */
+    if (!_diyCompetitionPtr) {      /* (rows of a contest whose record the save lost: retired, not drawn
+                                       through an empty slot -- a crash at the load: Playa, 2026-12-14) */
+        const DIYCompetition *ctx = (const DIYCompetition *)_careerCompetitionSlotPtrTable[4];
+        char name[sizeof ctx->competitionName + 1];
+        memcpy(name, ctx->competitionName, sizeof ctx->competitionName);
+        name[sizeof ctx->competitionName] = 0;
+        if (Career_RetireOrphanSlot(4, name[0] ? name : "PLAY-OFFS"))
+            SWOS_DBG("[career] load: slot 4's rows without their contest (%s): retired\n", name);
+    }
 
     /* Slot 3 (quaternary, euro cups) — re-derive from the SAVED euro-cup
      * slot CONTEXT, not from quaternaryCompetitionPtr.
@@ -2008,6 +2027,36 @@ static void Rebuild_CompStringOffsets(void)
     _quaternaryCompStringOffset = 0;
 }
 
+/* The career's league as today's data has it: how many clubs go up and down, its play-off
+ * places (InitDIYCompetitionFromTableEntry copies them when a season starts, and the save keeps
+ * the copy). Poland until 0.9C had one division and nobody to relegate: with the 1 LIGA below it,
+ * three came up at the season's end and none went down (panic 0x4444). The division is the career
+ * club's, and only one of the size the save's league has. Expects the primary slot in
+ * diyCompetitionStart and currentCompetitionPtr. */
+uint8_t g_careerLeagueGrew;
+
+extern DIYCompetitionEx _diyCompetitionStart;
+
+static void league_moves_of_today(void)
+{
+    const CompetitionLeague *lg = (const CompetitionLeague *)_currentCompetitionPtr;
+    DIYCompetition *c = &_diyCompetitionStart.base;
+    const uint8_t d = _careerTeam.team.league;
+    if (!lg || lg->header.comp.type != 0 || c->competitionType != 0 ||
+        (uint8_t)lg->header.comp.compId != (uint8_t)c->field_2E ||
+        d >= lg->header.divisionsCount || lg->divisions[d].teams != c->numTeams)
+        return;
+    const Division *v = &lg->divisions[d];
+    c->roundComplete = (uint8_t)v->promoted;
+    c->competitionFinished = v->promotedPo < 0 ? -v->promotedPo >> 1 : v->promotedPo;
+    c->currentRoundIndex = (uint8_t)v->relegated;
+    c->numRounds = v->relegatedPo < 0 ? -v->relegatedPo >> 1 : v->relegatedPo;
+    DIY_RestoreLeagueQualifiersAfterLoad();
+    Career_StoreCompetitionSlotStateToBuffer((uint8_t *)&_primaryCompetitionBuf);
+    SWOS_DBG("[career] load: league %d division %d is today's: %d up, %d down\n", (int)(uint8_t)c->field_2E,
+             (int)d, (int)c->roundComplete, (int)c->currentRoundIndex);
+}
+
 __attribute__((used, externally_visible))
 void RebuildPointersAfterLoad(void)
 {
@@ -2109,6 +2158,11 @@ void RebuildPointersAfterLoad(void)
      * competitionsTable + selTeamNumber + euroCupSlotIndex. Saved
      * values were stale BSS addresses from the saving build. */
     Rebuild_CompetitionSlotPointers();
+
+    /* Step 4b: the career's country has more clubs than when it was saved (save_format_json.c,
+     * renumber_clubs): its league may have a division below it now, so clubs to relegate. */
+    if (g_careerLeagueGrew)
+        league_moves_of_today();
 
     /* Step 5: zero the four *CompStringOffset fields. They held
      * stale absolute pointers into the strings table; downstream

@@ -11,10 +11,10 @@ skills, each skill in proportion to his old one (the owner: a midfielder stays a
 remainder to the largest fractions, keys first, none past 7 (nations.py order_skills only for one
 with no skills at all); a goalkeeper has no skills, only his price changes.
 
-His wages stay what they were (the owner: no club's bank balance may suffer): each raised player
-keeps his old price as "wage_price", which the career pays him by while he is his club's own squad
-player (squad_extras.c, career_status.c) -- the wage bill, and the team value, running costs and
-gate receipts made from it, are the import's; a sale, the market and the matches see the new price. A position none of the 1-16 plays, or whose average is 0: the
+He is paid by his new price (the owner, 2026-12-14: "wage_price" dropped from the team files after a
+5-season finance test -- every club stays in profit when it does well): an own squad player 17.. is
+paid 66% of a full wage while he is his club's (squad_extras.c, career_status.c); a JSON without
+"wage_price" pays by the price. A position none of the 1-16 plays, or whose average is 0: the
 player is left. Places 24-30 are left.
 
     python3 -I scripts/worldgen/squad_prices.py            # report
@@ -71,6 +71,9 @@ def share(team, p):
 
 
 def main():
+    # Retired 2026-12-13 (the owner): places 17-23 are priced from Transfermarkt by club_prices.py, as
+    # the 16 are; this rule (70-85% of the 16's average, raising only) would undo that.
+    sys.exit('squad_prices.py is retired: scripts/worldgen/club_prices.py prices places 17-23 (2026-12-13)')
     apply = '--apply' in sys.argv
     raised = kept = left = 0
     before, after = [], []
@@ -98,7 +101,6 @@ def main():
                     kept += 1
                     continue
                 before.append(p['price'] / a)
-                p['wage_price'] = p['price']
                 if p['position'] == 0:
                     p['price'] = new
                 else:

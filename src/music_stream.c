@@ -25,17 +25,16 @@ static int16_t  s_prev[2], s_next[2];       /* the two source frames an output f
 static uint32_t s_phase;                    /* 16.16 between them */
 static int32_t  s_primed;
 
-static const char *path_of(const char *name, char *buf, uint32_t size)
+static FILE *open_track(const char *name)
 {
-    char rel[96];
+    char rel[96], anchored[1024];       /* (swos_data_path gives `rel` itself back when no folder has the file) */
     snprintf(rel, sizeof rel, "sound_dos/%s.mp3", name);
-    return swos_data_path(rel, buf, size);
+    return fopen(swos_data_path(rel, anchored, (uint32_t)sizeof anchored), "rb");
 }
 
 int32_t MusicStream_Exists(const char *name)
 {
-    char anchored[1024];
-    FILE *f = fopen(path_of(name, anchored, (uint32_t)sizeof anchored), "rb");
+    FILE *f = open_track(name);
     if (f)
         fclose(f);
     return f != NULL;
@@ -53,12 +52,11 @@ void MusicStream_Stop(void)
 
 int32_t MusicStream_Start(const char *name, int32_t loop)
 {
-    char anchored[1024];
     FILE *f;
     int32_t size;
 
     MusicStream_Stop();
-    f = fopen(path_of(name, anchored, (uint32_t)sizeof anchored), "rb");
+    f = open_track(name);
     if (!f)
         return 0;
     fseek(f, 0, SEEK_END);

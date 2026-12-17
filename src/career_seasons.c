@@ -212,6 +212,19 @@ static void scan(void)
         }
         closedir(d);
     }
+    d = Mods_PlayerOriginals()[0] ? opendir(Mods_PlayerOriginals()) : NULL;   /* (downloaded in the game) */
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL) {
+            char dir[1400];
+            if (e->d_name[0] == '.' || strlen(e->d_name) >= MODS_ID_MAX || strcmp(e->d_name, MODS_BASE_9697) == 0 ||
+                shipped(e->d_name, ""))
+                continue;
+            snprintf(dir, sizeof dir, "%s/%s", Mods_PlayerOriginals(), e->d_name);
+            originals += add_from(e->d_name, dir, CAREER_SEASON_ORIGINAL);
+        }
+        closedir(d);
+    }
     d = opendir(MODS_SEASONS_DIR);
     if (d) {
         struct dirent *e;
@@ -505,6 +518,7 @@ const char *CareerSeasons_LongLabel(int32_t i) { scan(); return i >= 0 && i < s_
 const char *CareerSeasons_Slug(int32_t i)    { scan(); return i > 0 && i < s_count ? s_seasons[i].slug : ""; }
 const char *CareerSeasons_Sort(int32_t i)    { scan(); return i >= 0 && i < s_count ? s_seasons[i].sort : ""; }
 const char *CareerSeasons_Title(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].title : ""; }
+const char *CareerSeasons_Dir(int32_t i)     { scan(); return i > 0 && i < s_count ? s_seasons[i].dir : ""; }
 int32_t     CareerSeasons_Group(int32_t i)   { scan(); return i >= 0 && i < s_count ? s_seasons[i].group : -1; }
 int32_t     CareerSeasons_IndexOf(const char *slug) { return slug && slug[0] ? index_of(slug) : 0; }
 int32_t     CareerSeasons_Running(void)      { return World_Current() == WORLD_9697 ? running() : 0; }

@@ -29,8 +29,11 @@ typedef struct {
     uint32_t otherLeg;
     int32_t  otherPlayed, otherMine, otherTheirs;
     int32_t  reported, repMine, repTheirs;      /* this player's report on this leg, the other's to come */
+    int32_t  kickoff;                   /* its tournament's KICK-OFF (api/tournament details.kickoff_backwards):
+                                         * 2 ANY WAY, 1 FORWARDS, 0 not said (the host's lobby row decides) */
     char     tournament[32], home[24], away[24];
     char     title[48];                  /* the tournament's name as the site writes it (tournament: upper case, cut) */
+    char     round[32];                  /* its round's name (api/tournament rounds[].name), upper case; "" none */
 } OpenLeg;
 
 /* tournaInfoMenu to look at a player's open legs, not to pick one (src/united_matches.c). */

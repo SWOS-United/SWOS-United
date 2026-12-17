@@ -833,6 +833,8 @@ void Startup_Mark(const char *what)
         for (size_t i = 0; i < sizeof kSteps / sizeof kSteps[0]; i++)
             if (strcmp(what, kSteps[i].step) == 0)
                 EM_ASM({ if (Module.swosStartup) Module.swosStartup($0); }, kSteps[i].pct);
+        /* (the page's EXPORT SAVES file is named for the project: <PROJECT_USER_DIR>-saves-<date>.zip) */
+        EM_ASM({ Module.swosFilePrefix = UTF8ToString($0); }, PROJECT_USER_DIR);
     }
 #endif
 }
@@ -1022,6 +1024,8 @@ int main(int argc, char **argv)
     opts.p2_keyboard = 0;         /* P1 AND P2 ON KEYBOARD: not chosen */
     memset(opts.p2_key_bind, 0, sizeof opts.p2_key_bind);   /* (player 2's: the defaults) */
     opts.fire_hold_lockout = 0;   /* default: the original's fire-hold bug is FIXED */
+    opts.last_team = -1;          /* [netplay] last_team: none yet */
+    opts.kickoff_any_way = 0;     /* default offline: the originals' kick-off, forwards (RULES: KICK-OFF) */
     /* The tweaks that start ON (include/tweaks.h TWEAKS_DEFAULT_ON: SWOS 2020's league rules but
      * its five substitutes), of those this build has; [tweaks] in SWOS.ini then says otherwise. */
     opts.tweaks = Tweaks_Built(TWEAKS_DEFAULT_ON);
@@ -1865,6 +1869,7 @@ int main(int argc, char **argv)
     JagGfx_SetShading(opts.outfit_shading, opts.shadow_shading, opts.hair_shading, opts.shade_step);
     KitArt_SetJaguar(opts.kit_art);
     { extern int32_t g_clashKits; g_clashKits = opts.clash_kits; }   /* [graphics] clash_kits */
+    { extern int32_t g_kickoffAnyWay; g_kickoffAnyWay = opts.kickoff_any_way; }   /* [gameplay] kickoff */
     { extern int32_t g_crowdKitWorn; g_crowdKitWorn = opts.crowd_kit_worn; }   /* [graphics] crowd_colours */
     KitVariants_SetRule(opts.kit_colours ? KIT_RULE_EXTENDED : KIT_RULE_ORIGINAL);   /* [graphics] kit_colours */
     { extern void InputSDL_SetStickDeadzone(int percent); InputSDL_SetStickDeadzone(opts.stick_deadzone); }
@@ -2141,7 +2146,7 @@ int main(int argc, char **argv)
     if (World_Current() != WORLD_9697) {
         /* Its data (OpenSWOS Setup installs its package: data_json/worlds/<tag>/WORLD.ini): none,
          * 96/97; another than this build's, played but said. */
-        char rel[64], path[1024], line[160], fp[40] = "", ver[32] = "";
+        char rel[64], path[1024], line[160], fp[40] = "", ver[32] = "", st[40] = "";
         snprintf(rel, sizeof rel, "data_json/worlds/%s/WORLD.ini", World_Tag());
         FILE *f = fopen(swos_data_path(rel, path, (uint32_t)sizeof path), "rb");
         if (!f) {
@@ -2155,9 +2160,15 @@ int main(int argc, char **argv)
             while (fgets(line, sizeof line, f)) {
                 sscanf(line, " fingerprint = %39s", fp);
                 sscanf(line, " version = %31s", ver);
+                sscanf(line, " structure = %39s", st);
             }
             fclose(f);
-            if (World_DataFingerprint()[0] && strcmp(fp, World_DataFingerprint()) != 0) {
+            if (World_DataFingerprint()[0] && strcmp(fp, World_DataFingerprint()) != 0 && st[0] &&
+                strcmp(st, World_DataStructure()) == 0) {
+                /* (other data of this build's structure: newer squads for a build already out -- played) */
+                fprintf(stderr, "[world] %s: its installed data is %s (version %s), of this build's structure %s: played\n",
+                        World_Tag(), fp, ver[0] ? ver : "none", st);
+            } else if (World_DataFingerprint()[0] && strcmp(fp, World_DataFingerprint()) != 0) {
                 char have[48], want[48];
                 if (ver[0])
                     snprintf(have, sizeof have, "%s", ver);
@@ -2173,6 +2184,10 @@ int main(int argc, char **argv)
     }
     fprintf(stderr, "[world] %s\n", World_Tag());
     s_worldSet = 1;
+    {   /* newer world data on the server: asked after the game's own check (world_fetch.c) */
+        extern void WorldFetch_StartCheck(int32_t quiet);
+        WorldFetch_StartCheck(s_rigRun);
+    }
     /* OPTIONS -> WORLD draws the world SWOS.ini names (menus.c ChangeWorld). */
     { extern uint16_t _languageOption;       /* OPTIONS -> LANGUAGE (menus.c ChangeLanguage) */
       extern int32_t Language_OptionFor(const char *code);

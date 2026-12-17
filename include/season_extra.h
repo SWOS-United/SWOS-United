@@ -25,6 +25,7 @@ void SeasonExtra_Reset(void);                                   /* a new career 
 int32_t SeasonExtra_Index(const SeasonInformations *si);        /* the season's index, -1 */
 void SeasonExtra_Clear(int32_t season);                         /* the titles' rows (not the frozen) */
 int32_t SeasonExtra_Freeze(int32_t season, const char *name, int8_t code);   /* a contest's line kept */
+int32_t SeasonExtra_Replace(int32_t season, const char *old, const char *name, int8_t code);   /* in old's place */
 int32_t SeasonExtra_Add(int32_t season, const char *name, int8_t code);   /* 0: no room */
 int32_t SeasonExtra_Count(int32_t season);
 const SeasonExtraLine *SeasonExtra_Get(int32_t season, int32_t i);

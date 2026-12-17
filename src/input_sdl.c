@@ -1605,6 +1605,16 @@ static void raw_push(int ch)
 /* A character the on-screen keyboard typed: with a real keyboard's (the queue InputText empties). */
 void InputSDL_OskChar(int ch) { raw_push(ch); }
 
+/* TAB pressed while a text field is open (InputText): it ends the field, as ENTER does, and the
+ * form moves on to its next field (InputText_EndedByTab). */
+static int s_tabTyped;
+int InputSDL_TakeTab(void)
+{
+    const int t = s_tabTyped;
+    s_tabTyped = 0;
+    return t;
+}
+
 int InputSDL_RawChar(void)
 {
     int ch;
@@ -1944,6 +1954,8 @@ void InputSDL_HandleEvent(const SDL_Event *e)
         if (osk_shift_esc(e))
             break;
         s_padPressed = 0;
+        if (_gTextInputActive && e->key.keysym.sym == SDLK_TAB && e->key.repeat == 0)
+            s_tabTyped = 1;
         /* The CONTROLS menu is waiting for a key: this is it. */
         if (s_capture) {
             if (e->key.repeat == 0 && e->key.keysym.scancode != SDL_SCANCODE_UNKNOWN) {

@@ -104,7 +104,7 @@ BASE = ("9697", "orig-9697", "96/97", "1996-00", "1996/97", "Amiga and PC DOS, 1
 
 SWOS_EU = os.environ.get("SWOS_EU_DATA", "https://swos.eu/data/amiga")
 ORIGINALS_URL = os.environ.get("SWOS_ORIGINALS_URL",
-                               "http://www.sensiblesoccer.de/swos2020/dlc/swosutd/vanilla/SWOS-United-Originals.zip")
+                               "https://swos.swosunited.com/swos2020/dlc/swosutd/vanilla/SWOS-United-Originals.zip")
 REFERENCE = "9697"                  # 96/97: which teams of the others are 96/97's own
 
 # ---- MOON: the demo's names (Sensible World of Moon Soccer, Amiga Action 65's cover disk, 1994) ----

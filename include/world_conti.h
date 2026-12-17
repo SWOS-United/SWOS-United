@@ -99,6 +99,10 @@ struct ct_grec {
 #define CT_ED_S1 1
 #define CT_ED_G2 2
 #define CT_ED_R 4
+/* (ours, 2026-12-16: the Intercontinental Cup's places with no holder yet -- the edition after a world's first
+   season -- given to the strongest entrant of each cup, ct_ic_fill; and its rounds drawn from a stream of their
+   own, so every other cup's results stay whoever plays in it, and however the career club's ties end) */
+#define CT_ED_IC 8
 
 extern const u8 *CT_SPEC;
 extern const u8 *CT_S1;                 /* 4.0.6 B2: the season-1 block ('S1'), or NULL: none (ours) */
@@ -124,6 +128,14 @@ void ct_go(u32 manager, u32 seed, u32 uefa);
 void ct_finish(void);
 void ct_season(void);
 void ct_result(u32 v);
+int ct_ic_cup(void);                    /* (ours: the cup whose final the UEFA holder enters, -1 none) */
+void ct_ic_fill(void);                  /* (ours: CT_ED_IC; an edition already under way too) */
+int ct_ic_entrant(u16 id);              /* (ours: the round of ct_ic_cup() team word id enters, -1 none) */
+int ct_ic_next(void);                   /* (ours: the career club's next round of it, -1 out / won / not in it) */
+int ct_ic_game(void);                   /* (ours: CT_SEG = that round's tie; 0 none) */
+void ct_ic_result(int won);             /* (ours: that tie decided) */
+int ct_ic_round(int r);                 /* (ours: round r's name: 0 the Afr.-Asian-Pacific play-off, 1 the Cup,
+                                           2 the Derby, 3 the Challenger Cup, 4 the final) */
 void ct_resume(void);
 /* 4.1.1: the career club in a knockout round of its cup's game contest (CT_SEG kind 0x40, or a knockout main
    round 0x80): id the slot-3 contest's id, nx the round byte of the club's next slot-3 calendar entry (0xFFFF

@@ -7,17 +7,19 @@
  * Americas (Libertadores winner v Toluca), the Challenger Cup (v Sundowns) and the final (v PSG) in
  * December. The career club plays its own tie in slot 4 (as a Super Cup's); the others are decided
  * by strength. Each of the four is a trophy of its own: the career club's results are lines of the
- * season's record (season_extra.c). Only World 2026-27, only its first season: 96/97, Europe 1984-85
- * and every later season never run any of it (later seasons: the continental-cup engine's own
- * edition, world_conti.c). */
+ * season's record (season_extra.c). Only World 2026-27, only its first season: later seasons are the
+ * continental-cup engine's own edition (world_conti.c), but the career club's ties in it, whichever
+ * its continent, are played here too, in slot 4 (its own continent's cup has slot 3): Conti_IcNext,
+ * Conti_IcTie, the result given back with Conti_IcResult. 96/97 never runs any of it. */
 
 #include <stdint.h>
 
 typedef struct Ic2026State {
-    uint8_t  stage;             /* next round to decide: 0 Derby, 1 Challenger Cup, 2 final, 3 done */
+    uint8_t  stage;             /* next round to decide: 0 Derby, 1 Challenger Cup, 2 final, 3 done (season 2: the
+                                 * tie built, 4 the African-Asian-Pacific play-off and 5 the Cup too) */
     uint8_t  built;             /* the career club's tie in slot 4: 1 built, 0 none (or decided) */
     uint8_t  linesDone;         /* the career club's lines of the rounds before the season written */
-    uint8_t  season;            /* 1 while running (World 2026-27's first season); 0 none */
+    uint8_t  season;            /* 1 World 2026-27's first season; 2 a later edition's tie played here; 0 none */
     uint16_t teamA, teamB;      /* the built tie */
     uint16_t winner[3];         /* Derby, Challenger Cup, final (0: not decided) */
     uint8_t  week;              /* the built tie's week: its round's, or the week after the day just played */

@@ -9,7 +9,7 @@
  * folder do not lose each other's lines.
  *
  * Sent on a thread of its own with the blocking request, not the menus' one slot
- * (Https_RequestAsync). Sending twice is harmless: the site answers already_recorded, or the
+ * (Https_StartAsync). Sending twice is harmless: the site answers already_recorded, or the
  * second report replaces the player's first.
  *
  * A ranked match whose leg the site had not made: the host's is made here with create (it gives
@@ -286,7 +286,7 @@ int32_t Outbox_Played(uint32_t legId, OutboxResult *r)
 }
 
 /* A JSON string's contents, as united_matches.c escapes them. */
-static void escape(const char *in, char *out, uint32_t cap)
+void Outbox_JsonEscape(const char *in, char *out, uint32_t cap)
 {
     uint32_t n = 0;
     for (; *in && n + 2 < cap; in++) {
@@ -317,7 +317,7 @@ static void report_form(const OutboxResult *r, const char *key, char *form, uint
 void Outbox_Form(const OutboxResult *r, char *form, uint32_t cap)
 {
     char key[96];
-    escape(United_ApiKey(), key, sizeof key);
+    Outbox_JsonEscape(United_ApiKey(), key, sizeof key);
     report_form(r, key, form, cap);
 }
 
@@ -411,7 +411,7 @@ static int worker(void *unused)
         Https_Free(&reply);
     } else {
         if (r->kind == OUTBOX_TO_MAKE) {
-            escape(r->opponent, opp, sizeof opp);
+            Outbox_JsonEscape(r->opponent, opp, sizeof opp);
             snprintf(form, sizeof form, "{\"api_key\":\"%s\",\"ranking_id\":%d,\"opponent_username\":\"%s\",\"leg_count\":1}",
                      s_job.key, (int)r->rankingId, opp);
             request("swos-matches/create", form, &reply);
@@ -447,7 +447,7 @@ static int worker(void *unused)
 
 static void start(void)
 {
-    escape(United_ApiKey(), s_job.key, sizeof s_job.key);
+    Outbox_JsonEscape(United_ApiKey(), s_job.key, sizeof s_job.key);
     s_job.http = 0;
     s_job.status[0] = 0;
     SDL_AtomicSet(&s_job.done, 0);
@@ -517,7 +517,7 @@ void Outbox_MenuFrame(void)
     }
     if (!s_loaded)
         load();
-    if (!United_NewSite() || !United_UserName()[0] || !United_ApiKey()[0]) {
+    if (!United_UserName()[0] || !United_ApiKey()[0]) {
         loggedIn = 0;
         return;
     }

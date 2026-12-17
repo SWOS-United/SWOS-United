@@ -43,6 +43,19 @@ ZONE_FIXES = {
     "2627": {"AUSTRIA BUNDESLIGA": {"ranges": [[4, 5, 14], [7, 7, 14]]}},
 }
 
+# Leagues the Mod does not have so, all their divisions ours: in place of its records. Poland's 1 LIGA
+# and 2 LIGA (2026-12-14): 2 up, the 3rd-6th a play-off, 3 down but from the 2 LIGA.
+ZONE_OURS = {
+    "2627": [
+        {"comp_id": 68, "division": 0, "title": "POLAND EKSTRAKLASA", "europe": 1,
+         "ranges": [[16, 18, 2]], "legend": [[2, "DOWN"]]},
+        {"comp_id": 68, "division": 1, "title": "POLAND 1 LIGA", "europe": 0,
+         "ranges": [[1, 2, 13], [3, 6, 14], [16, 18, 2]], "legend": [[13, "UP"], [14, "P.OFF"], [2, "DOWN"]]},
+        {"comp_id": 68, "division": 2, "title": "POLAND 2 LIGA", "europe": 0,
+         "ranges": [[1, 2, 13], [3, 6, 14]], "legend": [[13, "UP"], [14, "P.OFF"]]},
+    ],
+}
+
 
 def norm(s):
     return re.sub(r'[^A-Z0-9]', '', s.upper())
@@ -162,6 +175,9 @@ def main():
         for k in divs:
             if k not in hits:
                 unmatched.append("%s division %d (%s): no record under %r" % (iso, k, divs[k][0], prefix))
+
+    mine = ZONE_OURS.get(args.tag, [])
+    out = [t for t in out if t["comp_id"] not in {m["comp_id"] for m in mine}] + mine
 
     dest = os.path.join(REPO, "bin", "data_json", "zones", "%s.json" % args.tag)
     os.makedirs(os.path.dirname(dest), exist_ok=True)

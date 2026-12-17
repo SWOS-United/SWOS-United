@@ -210,7 +210,7 @@ typedef struct ModDef {
      *                  as it offers a single friendly (NetplayLobby_Start). Arm the rules from this
      *                  player's settings into the words and say what the setup must be (*out);
      *                  1 when armed, 0 not. Never on the online joiner, nor for a recording played
-     *                  again: the host's words come to them in the kick-off state, its setup in the
+     *                  again: the host's words come to them in the lobby's START, its setup in the
      *                  setup -- that is how the host's settings are the match's.
      *   matchName      the name the screens give the match (the stadium's "FRIENDLY"), from the
      *                  words; NULL none. Every machine, InitAndPlayGame.
@@ -639,7 +639,7 @@ typedef struct {
     uint8_t  penalties;     /* ... and/or penalties */
     uint8_t  shootoutOnly;  /* straight to a penalty shoot-out */
     uint8_t  subsMin, subsMax;
-    uint8_t  autoReplays;   /* the goals' instant replays */
+    uint8_t  autoReplays;   /* the goals' instant replays (default: the player's AUTO REPLAYS) */
     uint8_t  stadium;       /* show the stadium screen before (0: straight to the pitch) */
     uint8_t  replayMenu;    /* show REPLAY / EXIT after (0: straight back to the mod) */
     int8_t   score[2];      /* the score at kick-off */
@@ -1001,6 +1001,12 @@ void     ModApi_RedrawPitchCell(int32_t cell);
 void     ModApi_ScreenSize(int32_t *w, int32_t *h);
 /* The 8bpp frame being drawn and its row stride; only at a hook that says it may be drawn into. */
 uint8_t *ModApi_Frame(int32_t *stride);
+/* From spriteDraw / replaySpriteDraw, for a mod that draws its own in the sprite's place (and
+ * returns 1): what to draw it into, as ModApi_Frame, x, y, w, h being all it will draw there, on the
+ * frame. With smooth motion a figure has a picture of its own, moved between the game's frames;
+ * this is that one when the mod's drawing fits it, else the frame. Nothing outside the rectangle
+ * may be drawn with it. */
+uint8_t *ModApi_FigureFrame(int32_t *stride, int32_t x, int32_t y, int32_t w, int32_t h);
 
 /* ---- text on the menu frame (from menuDrawn) ----
  * The game's menu fonts: small (the build line's) or big (the entries'). x, y on the menu as its

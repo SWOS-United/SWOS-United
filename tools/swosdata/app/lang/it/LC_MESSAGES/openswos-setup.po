@@ -382,8 +382,8 @@ msgid "Save as"
 msgstr "Salva come"
 
 #: app/ui/app.slint:1148
-msgid "This setup has no copy of the Amiga program: choose SWOS-Amiga.zip, from the same place as this setup."
-msgstr "Questo setup non contiene il programma Amiga: scegli SWOS-Amiga.zip, dallo stesso posto da cui hai preso questo setup."
+msgid "This setup has no copy of the Amiga program: choose SWOSU-Amiga.zip, from the same place as this setup."
+msgstr "Questo setup non contiene il programma Amiga: scegli SWOSU-Amiga.zip, dallo stesso posto da cui hai preso questo setup."
 
 #: app/ui/app.slint:1155 app/ui/app.slint:1552
 msgid "Choose…"
@@ -522,8 +522,8 @@ msgid "The program: {0}"
 msgstr "Il programma: {0}"
 
 #: app/ui/app.slint:1543
-msgid "choose SWOS-Amiga.zip (from the same place as this setup)"
-msgstr "scegli SWOS-Amiga.zip (dallo stesso posto da cui hai preso questo setup)"
+msgid "choose SWOSU-Amiga.zip (from the same place as this setup)"
+msgstr "scegli SWOSU-Amiga.zip (dallo stesso posto da cui hai preso questo setup)"
 
 #: app/ui/app.slint:1544
 msgid "The program comes with this setup."
@@ -769,8 +769,8 @@ msgid "The game reads {0} — to use this folder instead, start the game with SW
 msgstr "Il gioco legge {0} — per usare invece questa cartella, avvia il gioco con SWOS_ASSETS impostato su di essa."
 
 #: app/main.cpp:732
-msgid "Choose the Amiga program first: SWOS-Amiga.zip, from the same place as this setup."
-msgstr "Prima scegli il programma Amiga: SWOS-Amiga.zip, dallo stesso posto da cui hai preso questo setup."
+msgid "Choose the Amiga program first: SWOSU-Amiga.zip, from the same place as this setup."
+msgstr "Prima scegli il programma Amiga: SWOSU-Amiga.zip, dallo stesso posto da cui hai preso questo setup."
 
 #: app/main.cpp:735
 msgid "It needs the Amiga version and the PC game first."

@@ -163,6 +163,8 @@ uint16_t MmClient_DefaultPort(void)
 #define H_READY         "READY:"
 #define H_RELAY         "RELAY:"        /* ours, not upstream's: include/relay_proto.h */
 #define H_RELAYFB       "RELAYFB:"      /* ours: the relay if the direct punch fails */
+#define H_MATCHKEY      "MATCH:"        /* ours: this player's key for the match's random numbers
+                                         * (include/seed_proto.h SEED_MM_HEADER) */
 
 /* How long to wait for the server to complete the ENET connection. The server is
  * usually on this machine; a human needs to see "no answer" rather than a menu
@@ -203,6 +205,9 @@ typedef struct {
     uint64_t    relayFbToken;
     int32_t     relayFbPlayer;
     int32_t     haveRelayFb;
+    /* MATCH:, the same: this player's key for the match's random numbers. */
+    uint8_t     matchKey[16];
+    int32_t     haveMatchKey;
 } MmClient;
 
 static MmClient s_mm;
@@ -562,6 +567,11 @@ static void parse_start(const char *p, size_t len)
     if (s_mm.haveRelayFb && s_mm.relayFbPlayer == st.playerNumber && !st.relay)
         st.relayFallbackToken = s_mm.relayFbToken;
     s_mm.haveRelayFb = 0;
+    if (s_mm.haveMatchKey) {
+        st.hasMatchKey = 1;
+        memcpy(st.matchKey, s_mm.matchKey, sizeof st.matchKey);
+    }
+    s_mm.haveMatchKey = 0;
 
     s_mm.start = st;
     s_mm.haveStart = 1;
@@ -588,6 +598,28 @@ static int32_t parse_token_player(const char *p, size_t len, uint64_t *tokenOut,
     *tokenOut  = token;
     *playerOut = parse_int(p + 1, end);
     return 0;
+}
+
+/* MATCH:<32 hex digits>, the key. */
+static void parse_match_key(const char *p, size_t len)
+{
+    size_t i;
+    s_mm.haveMatchKey = 0;
+    if (len != 32)
+        return;
+    for (i = 0; i < 32; i++) {
+        char c = p[i];
+        int32_t v = (c >= '0' && c <= '9') ? c - '0'
+                  : (c >= 'a' && c <= 'f') ? c - 'a' + 10
+                  : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;
+        if (v < 0)
+            return;
+        if (i & 1)
+            s_mm.matchKey[i / 2] = (uint8_t)(s_mm.matchKey[i / 2] | v);
+        else
+            s_mm.matchKey[i / 2] = (uint8_t)(v << 4);
+    }
+    s_mm.haveMatchKey = 1;
 }
 
 static void parse_relay(const char *p, size_t len)
@@ -774,9 +806,12 @@ static void close_socket(void)
 
 static void fail(MmFailure why)
 {
-    fprintf(stderr, "[mm] the server connection failed: %s\n",
-            why == MM_FAIL_NO_ANSWER ? "no answer" : why == MM_FAIL_LOST ? "lost" :
-            why == MM_FAIL_NO_SOCKET ? "no socket" : why == MM_FAIL_BAD_ADDRESS ? "bad address" : "other");
+    static const char *const kWhy[] = { "", "netplay not built in", "the server's address did not resolve",
+        "no local socket", "the server never answered", "the server dropped the connection" };
+    fprintf(stderr, "[matchmaker] %s as %s: %s (after %u ms)\n",
+            s_mm.state == MM_CONNECTED ? "disconnected" : "not connected", s_mm.userName[0] ? s_mm.userName : "?",
+            (unsigned)why < sizeof kWhy / sizeof kWhy[0] ? kWhy[why] : "?",
+            s_mm.host ? (unsigned)(enet_time_get() - s_mm.connectStartMs) : 0u);
     close_socket();
     s_mm.state = MM_FAILED;
     s_mm.failure = why;
@@ -888,6 +923,10 @@ static void handle_packet(const char *data, size_t len)
     }
     if ((body = match_header(data, len, H_RELAY, &blen)) != NULL) {
         parse_relay(body, blen);
+        return;
+    }
+    if ((body = match_header(data, len, H_MATCHKEY, &blen)) != NULL) {
+        parse_match_key(body, blen);
         return;
     }
     if ((body = match_header(data, len, H_RELAYFB, &blen)) != NULL) {
@@ -1011,9 +1050,10 @@ static void mm_service(uint32_t timeoutMs)
         fail(MM_FAIL_NO_ANSWER);
 }
 
-/* SWOS_MM_FAKE=open|full|host|accept|join: MATCH MAKING as it looks with a server connected, for a
+/* SWOS_MM_FAKE=connecting|open|full|host|accept|join: MATCH MAKING as it looks with a server connected, for a
  * picture of the menu with nobody online (the menu editor's). No socket is opened and nothing
  * is sent; the lists are made up, with names and counts that fill the table:
+ *   connecting  the server not answered yet
  *   open    connected, others' games to join
  *   full    as open, with more games than the table has rows (its second page)
  *   host    this player's own game open, waiting
@@ -1034,6 +1074,13 @@ static int32_t mm_fake(void)
         return s_on;
     s_looked = 1;
     v = getenv("SWOS_MM_FAKE");
+    if (v && !strcmp(v, "connecting")) {    /* (the server not answered yet: no lists) */
+        s_on = 1;
+        s_mm.state = MM_CONNECTING;
+        snprintf(s_mm.userName, sizeof s_mm.userName, "%s", kUsers[0]);
+        fprintf(stderr, "[mm] SWOS_MM_FAKE=%s: a made-up server, nothing is sent\n", v);
+        return 1;
+    }
     if (!v || (strcmp(v, "open") && strcmp(v, "full") && strcmp(v, "host") && strcmp(v, "accept") && strcmp(v, "join")))
         return 0;
     s_on = 1;
@@ -1049,6 +1096,8 @@ static int32_t mm_fake(void)
         snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[0]);
     for (i = 1; i <= (strcmp(v, "full") ? 3 : 10); i++) {
         snprintf(s_mm.games[n].data, MM_GAME_DATA_MAX, "U1;%d;%d", (int)(i % 3), (int)(i % 2 ? 0 : 2));
+        if (i == 3)     /* (a league or cup match for another player: LOCKED) */
+            snprintf(s_mm.games[n].data, MM_GAME_DATA_MAX, "U1;%d;%d;%s", (int)(i % 3), (int)(i % 2 ? 0 : 2), kUsers[8]);
         snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[i]);   /* (with a MODE: online_menus_fork.inc) */
     }
     s_mm.numGames = n;
@@ -1358,6 +1407,8 @@ static void print_start(const MmStartInfo *st)
                st->relayAddr, (unsigned long long)st->relayToken);
     else
         printf("  not relayed: the players connect to each other directly\n");
+    printf("  %s\n", st->hasMatchKey ? "a key for the match's random numbers (MATCH:)"
+                                    : "no key for the match's random numbers (a server from before)");
 }
 
 int32_t MmClient_PairTest(const char *role, const char *host, uint16_t port)

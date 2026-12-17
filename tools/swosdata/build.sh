@@ -55,6 +55,9 @@ else
 fi
 
 set -- -DCMAKE_BUILD_TYPE=Release
+# (scripts/build_dist.sh in its container: a download cache of its own -- one CMake made under
+#  another CMake version or path does not configure)
+[ -n "${FETCHCONTENT_BASE_DIR:-}" ] && set -- "$@" "-DFETCHCONTENT_BASE_DIR=$FETCHCONTENT_BASE_DIR"
 [ -n "$SLINT_ROOT" ] && set -- "$@" "-DSLINT_ROOT=$SLINT_ROOT"
 # A static Slint on a Mac is universal, so the app is too.
 [ "$MODE" = static ] && [ "$(uname -s)" = Darwin ] && set -- "$@" "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"

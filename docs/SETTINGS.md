@@ -86,6 +86,11 @@ style=amiga           ; amiga | dos | xbla | amiga60 | moon — the Amiga releas
                       ; style's place on 2026-11-30, and xbox is still read as its name);
                       ; or SWOS 2020's AMIGA (60FPS) or MOON SOCCER (section 10). OPTIONS ->
                       ; GAMEPLAY sets it; online, a match plays the host's.
+kickoff=forwards      ; forwards | any — offline, a kick-off's first touch: forwards or
+                      ; sideways as the originals, or any way, backwards too, as SWOS 2020.
+                      ; OPTIONS -> RULES: KICK-OFF. Online the lobby's KICK-OFF decides
+                      ; (ANY WAY unless the host turns it, or a league or cup match's
+                      ; competition says).
 
 [graphics]
 clash_kits=true       ; SWOS 2020's GK/REF CLASH KITS (src/clash_kits.c): when either team
@@ -250,7 +255,7 @@ settings put back what an arcade tube did to the picture:
 |---|---|
 | `crt_mask=aperture` | vertical RGB phosphor grille (Trinitron-ish) |
 | `crt_mask=slot` | aperture plus row-staggered slots — a shadow mask |
-| `crt_mask=scanlines` | horizontal scanlines only |
+| `crt_mask=scanlines` | scanlines only, one to each row of the game's pixels at any window size: its lower half a quarter darker, as swos.eu's replayer; `crt_mask_strength` is not used |
 | `crt_vignette` | darkens towards the corners |
 | `crt_corners` | rounded glass edge |
 

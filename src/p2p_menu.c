@@ -23,6 +23,7 @@
 
 #include "p2p_link.h"
 #include "online_menus.h"     /* OnlineMenus_EnterLobby: where a connected pair sets the match up */
+#include "netplay_lobby.h"    /* NetplayLobby_SetMatchKey */
 #include "input_text.h"
 #include "menu_load_json.h"
 #include "menu_symbols.h"
@@ -212,6 +213,7 @@ static void p2pMenu_OnDraw(void)
     /* Connected and the delay agreed: the lobby, the same one matchmaking leads to. The
      * host is player 1. It returns with the link closed, the match played or abandoned. */
     if (P2PLink_State() == P2P_CONNECTED && P2PLink_AgreedDelay() >= 0) {
+        NetplayLobby_SetMatchKey(NULL);    /* (no server: the host's random numbers) */
         OnlineMenus_EnterLobby(s_hosting ? 1 : 2, NULL);
         notice(NULL, NULL);
     }

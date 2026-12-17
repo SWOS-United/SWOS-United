@@ -375,6 +375,8 @@ static char kWorld2627_name133[] = "LPF";
 static char kWorld2627_name134[] = "LIGA 1";
 
 static char kWorld2627_name135[] = "EKSTRAKLASA";
+static char kWorld2627_polishName1[] = "1 LIGA";
+static char kWorld2627_polishName2[] = "2 LIGA";
 
 static char kWorld2627_name136[] = "LIGA PORTUGAL";
 
@@ -1226,10 +1228,11 @@ static CompetitionLeague kWorld2627_peruvianLeague = {
 };
 
 static CompetitionLeague kWorld2627_polishLeague = {
-    { { 68, 0, 28, 56, 40, 33, 0, 0, 0 }, 1, 2, 3, 53 },
-    { { 18, 0, 0, 0, 0, 0 } },
+    { { 68, 0, 28, 56, 40, 33, 0, 0, 0 }, 3, 2, 3, 53 },
+    { { 18, 0, 0, 3, 0, 0 }, { 18, 3, 0, 3, 0, 0 }, { 18, 3, 0, 0, 0, 0 } },
     0,
-    { kWorld2627_name135, kWorld2627_name135 }
+    { kWorld2627_name135, kWorld2627_name135, kWorld2627_polishName1, kWorld2627_polishName1,
+      kWorld2627_polishName2, kWorld2627_polishName2 }
 };
 
 static CompetitionLeague kWorld2627_portugeseLeague = {
@@ -1799,7 +1802,7 @@ void WorldData2627_InstallBaked(void)
         resize_country(95, 12);
         resize_country(64, 12);
         resize_country(65, 18);
-        resize_country(28, 18);
+        resize_country(28, 54);
         resize_country(29, 36);
         resize_country(96, 12);
         resize_country(30, 16);
@@ -4329,6 +4332,49 @@ static const LeagueWinLine kWorld2627_walesWinners[] = {
     { 0, "EUROPEAN PLAY-OFF", "K00" },
 };
 
+/* Poland's 1. Liga and 2. Liga (ours, 2026-12-14; Transfermarkt PL2/PL2L): 2 up from each, 3rd-6th play
+ * single-match semi-finals (3v6, 4v5) and a final at the better-placed club's ground, extra time and
+ * penalties; 3 down from the Ekstraklasa and the 1. Liga, none from the 2. Liga (the lowest level here).
+ * The B teams (Legia II, Slask II) never go up (level 2 the highest, no play-offs): the next club does. */
+static const uint8_t kWorld2627_polandPromoted[] = { 0, 2, 2 };
+
+static const uint8_t kWorld2627_polandRelegated[] = { 3, 3, 0 };
+
+static const uint8_t kWorld2627_polandSpec[81] = {
+    0x01, 0x04, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01, 0x03, 0x00, 0x00, 0x01, 0x04, 0x00, 0x00, 0x01,
+    0x05, 0x00, 0x00, 0x01, 0x06, 0x00, 0x02, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x03, 0x01, 0x02,
+    0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x80, 0x81, 0x01, 0x04, 0x02, 0x01, 0x02, 0x00, 0x00, 0x02,
+    0x03, 0x00, 0x00, 0x02, 0x04, 0x00, 0x00, 0x02, 0x05, 0x00, 0x00, 0x02, 0x06, 0x00, 0x02, 0x01,
+    0x01, 0x01, 0x00, 0x00, 0x00, 0x03, 0x01, 0x02, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x80, 0x81,
+    0x00,
+};
+
+static const uint8_t kWorld2627_polandSeconds[][2] = {
+    { 36, 5 },
+    { 37, 16 },
+};
+
+static const char *const kWorld2627_polandNames[][2] = {
+    { "1 LIGA PLAY-OFFS", "1 LIGA PLAY-OFFS" },
+    { "2 LIGA PLAY-OFFS", "2 LIGA PLAY-OFFS" },
+};
+
+static const uint8_t kWorld2627_polandThen[] = { 0, 0 };
+
+static const uint8_t kWorld2627_polandRounds[][12] = {
+    { 0x07, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF },
+    { 0x07, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF },
+};
+
+static const char *const kWorld2627_polandRecords[] = { "1 LIGA PLAY-OFFS", "2 LIGA PLAY-OFFS" };
+
+static const LeagueWinLine kWorld2627_polandWinners[] = {
+    { 1, "1 LIGA", "L2201" },
+    { 1, "1 LIGA PLAY-OFFS", "K00" },
+    { 2, "2 LIGA", "L2202" },
+    { 2, "2 LIGA PLAY-OFFS", "K01" },
+};
+
 static const LeaguePlayoffs kWorld2627Playoffs[] = {
     { 20, 14, kWorld2627_italyPromoted, kWorld2627_italyRelegated, 1, 1, 2, 3, kWorld2627_italySpec, 4, kWorld2627_italySeconds, 1, 3, kWorld2627_italyNames, 22, kWorld2627_italyThen, kWorld2627_italyRounds, kWorld2627_italyRecords, 0, kWorld2627_italyWinners, 27 },   /* Italy */
     { 43, 3, kWorld2627_argentinaPromoted, kWorld2627_argentinaRelegated, 0, 0, 0, 0, kWorld2627_argentinaSpec, 0, kWorld2627_argentinaSeconds, 255, 0, kWorld2627_argentinaNames, 6, kWorld2627_argentinaThen, kWorld2627_argentinaRounds, kWorld2627_argentinaRecords, kWorld2627_argentinaCombined, kWorld2627_argentinaWinners, 10 },   /* Argentina */
@@ -4357,6 +4403,7 @@ static const LeaguePlayoffs kWorld2627Playoffs[] = {
     { 64, 1, kWorld2627_paraguayPromoted, kWorld2627_paraguayRelegated, 0, 0, 0, 0, kWorld2627_paraguaySpec, 0, kWorld2627_paraguaySeconds, 255, 0, kWorld2627_paraguayNames, 2, kWorld2627_paraguayThen, kWorld2627_paraguayRounds, kWorld2627_paraguayRecords, kWorld2627_paraguayCombined, kWorld2627_paraguayWinners, 3 },   /* Paraguay */
     { 65, 1, kWorld2627_peruPromoted, kWorld2627_peruRelegated, 0, 0, 0, 0, kWorld2627_peruSpec, 0, kWorld2627_peruSeconds, 255, 0, kWorld2627_peruNames, 3, kWorld2627_peruThen, kWorld2627_peruRounds, kWorld2627_peruRecords, kWorld2627_peruCombined, kWorld2627_peruWinners, 4 },   /* Peru */
     { 29, 2, kWorld2627_portugalPromoted, kWorld2627_portugalRelegated, 0, 0, 0, 0, kWorld2627_portugalSpec, 3, kWorld2627_portugalSeconds, 255, 2, kWorld2627_portugalNames, 1, kWorld2627_portugalThen, kWorld2627_portugalRounds, kWorld2627_portugalRecords, 0, kWorld2627_portugalWinners, 4 },   /* Portugal */
+    { 28, 3, kWorld2627_polandPromoted, kWorld2627_polandRelegated, 0, 0, 0, 0, kWorld2627_polandSpec, 2, kWorld2627_polandSeconds, 2, 0, kWorld2627_polandNames, 2, kWorld2627_polandThen, kWorld2627_polandRounds, kWorld2627_polandRecords, 0, kWorld2627_polandWinners, 4 },   /* Poland */
     { 30, 1, kWorld2627_romaniaPromoted, kWorld2627_romaniaRelegated, 0, 0, 0, 0, kWorld2627_romaniaSpec, 0, kWorld2627_romaniaSeconds, 255, 0, kWorld2627_romaniaNames, 1, kWorld2627_romaniaThen, kWorld2627_romaniaRounds, kWorld2627_romaniaRecords, 0, kWorld2627_romaniaWinners, 2 },   /* Romania */
     { 33, 4, kWorld2627_scotlandPromoted, kWorld2627_scotlandRelegated, 0, 0, 0, 0, kWorld2627_scotlandSpec, 0, kWorld2627_scotlandSeconds, 255, 0, kWorld2627_scotlandNames, 3, kWorld2627_scotlandThen, kWorld2627_scotlandRounds, kWorld2627_scotlandRecords, 0, kWorld2627_scotlandWinners, 10 },   /* Scotland */
     { 51, 5, kWorld2627_elsalvadorPromoted, kWorld2627_elsalvadorRelegated, 0, 0, 0, 0, kWorld2627_elsalvadorSpec, 0, kWorld2627_elsalvadorSeconds, 255, 0, kWorld2627_elsalvadorNames, 3, kWorld2627_elsalvadorThen, kWorld2627_elsalvadorRounds, kWorld2627_elsalvadorRecords, kWorld2627_elsalvadorCombined, kWorld2627_elsalvadorWinners, 7 },   /* ElSalvador */
@@ -4373,7 +4420,7 @@ const LeaguePlayoffs *WorldData2627_LeaguePlayoffs(int32_t *count)
     switch (World_Current()) {
 #if SWOS_WORLDS
     case WORLD_2627:
-        *count = 35;
+        *count = 36;
         return kWorld2627Playoffs;
 #endif
     default:
@@ -8884,11 +8931,18 @@ const char *WorldData2627_DataFingerprint(void)
     switch (World_Current()) {
 #if SWOS_WORLDS
     case WORLD_2627:
-        return "bb264aaba9f4385a";
+        return "9bc38395cdbe3962";
 #endif
     default:
         return "";
     }
+}
+
+/* The structure of the world's data this build was made with (seal.py world_structure): a package
+ * of it fits these tables whatever its squads (src/world_fetch.c). Not the current world's: its own. */
+const char *WorldData2627_DataStructure(void)
+{
+    return "6c993946980a49ea";
 }
 
 /* Its version, for people (WORLD.ini's "version", the package's: world_import.py world_version), ""
@@ -8898,7 +8952,7 @@ const char *WorldData2627_DataVersion(void)
     switch (World_Current()) {
 #if SWOS_WORLDS
     case WORLD_2627:
-        return "4.1.2-20261204";
+        return "2026.12.16.5";
 #endif
     default:
         return "";

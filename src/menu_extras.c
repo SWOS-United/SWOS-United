@@ -51,7 +51,7 @@ typedef struct {
     int32_t  well;              /* "icon_well": the icon's square at the box's left (see below) */
     int32_t  flat;              /* "flat": the box without its frame (a field text is typed in) */
     int32_t  fieldFont;         /* "font": "field" 1, "field_mono" 2: its text in the field font (field_font.h) */
-    struct { char key[16]; int16_t color; } state[8];  /* "state_colors": {"ready": 14, ...} (MenuExtras_StateColor) */
+    struct { char key[16]; int16_t color; } state[12]; /* "state_colors": {"ready": 14, "ready_text": 2, ...} (MenuExtras_StateColor) */
     int32_t  nStates;
     struct { char key[16]; int8_t on; } flatState[8];  /* "state_flat": {"join": false, ...} (MenuExtras_StateFlat) */
     int32_t  nFlatStates;

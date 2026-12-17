@@ -60,7 +60,7 @@ cd "$ROOT" || exit 1
 DLCM="tools/dlc-manager"
 SLINT_VERSION="${SLINT_VERSION:-1.17.1}"
 SLINT_LINUX="$DLCM/build-slint-linux-x86_64"   # (build-*: ignored in the submodule)
-LINUX_BUILD="$DLCM/build-dist-linux-x86_64"
+LINUX_BUILD="${DLCM_LINUX_BUILD:-$DLCM/build-dist-linux-x86_64}"   # (build_dist.sh in its container: a dir of its own)
 LINUX_BIN="$LINUX_BUILD/bin/swos-dlc-manager"
 LINUX_NAME="swos-dlc-manager.x86_64"
 # The game's lib/<arch> (build_dist.sh LINUX_SDL_LIBS): the manager shares them.

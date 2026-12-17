@@ -291,6 +291,9 @@ void ShowUseMatchTeamIfTraining(void) {
 /* The online lobby's second leg (src/online_menus.c): CONFIRM is not there while this says the
  * eleven cannot play, as in SWOS 2020's PlayMatchMenu. */
 int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
+/* ... and VIEW OPPO is not there while this says there is no other side to look at: the other
+ * player has picked no team yet, and the screen's second side is this player's own again. */
+int32_t (*g_playMatchNoOpponent)(void);
 #endif
 
 static void showOrHidePlayMatchButton(void);
@@ -828,6 +831,16 @@ void SetVariableButtons(void) {
         _menuEntries[4].fg = (uintptr_t)tm->team.coachName;
     }
 
+#ifdef SWOS_SDL_BUILD
+    /* (last: the own-team branch above shows VIEW OPPO whatever there is to view) */
+    if (g_playMatchNoOpponent && !_viewingOpponentTeam && g_playMatchNoOpponent()) {
+        extern uint8_t _currentMenu[];
+        Menu *menu = (Menu *)_currentMenu;
+        _menuEntries[7].isInvisible = 1;
+        if (menu->selectedEntry == &_menuEntries[7])
+            menu->selectedEntry = &_menuEntries[_menuEntries[9].isInvisible ? 8 : 9];
+    }
+#endif
     UpdateUniformButton();
 }
 
@@ -912,7 +925,7 @@ void PlayMatchMenuInit(void) {
      * Original asm: lea ($2A26).w,a0; tst.w 4(a0) — $2A26 = menuEntries[9] in original binary,
      * offset 4 = isInvisible (coincidentally same as TEAMFILE_TEAMCONTROLS EQU). */
     if (_menuEntries[9].isInvisible != 0)
-        SetCurrentEntry(7);
+        SetCurrentEntry(_menuEntries[7].isInvisible ? 8 : 7);
 }
 
 /* ================================================================ */
@@ -1188,6 +1201,10 @@ void EditTacticsInPlayMatchMenu(void) {
 /* ================================================================ */
 __attribute__((used, externally_visible))
 void ViewOpponentsSelect(void) {
+#ifdef SWOS_SDL_BUILD
+    if (!_viewingOpponentTeam && g_playMatchNoOpponent && g_playMatchNoOpponent())
+        return;                         /* (hidden: SetVariableButtons) */
+#endif
     if (_viewingOpponentTeam) {
         _viewingOpponentTeam = 0;
         goto common;

@@ -18,7 +18,10 @@ Pages (the URL forms are in urls()):
               name, player id, position, birth date + age, nationalities (first, second, with
               Transfermarkt's own country ids), height, foot, joined, contract, market value
               <club>/startseite/verein/<id>[/saison_id/<season>]     the club page: the same table
-              without height / foot / contract (and the club's total value, its date)
+              without height / foot / contract (and the club's total value, its date), and the last
+              match's line-up ("Most recent formation": formation, XI where they stood, bench, cards,
+              substitutions; final_formation()). The site draws that box only when it is scrolled
+              into view: scroll down to it BEFORE saving, or the page holds a spinner ('loaded': False)
   staff       <club>/mitarbeiter/verein/<id>                        the coach (Manager / Head Coach)
   table       <league>/tabelle/wettbewerb/<code>/saison_id/<season>  the final table: place, club,
               played, won, drawn, lost, goals, points
@@ -380,7 +383,14 @@ def squad_rows(root):
                     pos = position(rows[1].text())
             p = dict(player_id=pid, name=name, position=pos, number=None, birth=None, age=None, nat=[],
                      height=None, foot=None, joined=None, contract=None, value=None, signed_from=None,
-                     captain=False, injury=None, group=None)
+                     captain=False, injury=None, group=None, photo=None)
+            # the portrait: a lazy image keeps its address in data-src until it loads (then src too);
+            # Transfermarkt's 'default' picture is no photo
+            for im in name_cell.iter('img'):
+                u = im.get('data-src') or im.get('src')
+                if '/portrait/' in u and '/default' not in u:
+                    p['photo'] = u
+                    break
             for a in name_cell.iter('a'):                # 'Joined from Leeds United; date: 09/07/2026; ...'
                 m = re.match(r'(?:Joined from|Internal transfer:|Zugang von|Interner Wechsel:)\s*([^;]+);'
                              r'\s*(?:date|Datum):\s*([^;]+)', html.unescape(a.get('title')))
@@ -464,6 +474,11 @@ def staff_rows(root):
     for a in root.iter('a'):
         m = re.search(r'/profil/trainer/(\d+)', a.get('href'))
         if not m or not a.text():
+            continue
+        up = a.parent                                   # (the last match's manager: final_formation's)
+        while up is not None and up.tag != 'tm-final-formation' and 'tm-final-formation' not in up.classes():
+            up = up.parent
+        if up is not None:
             continue
         # the role: the inline table's next row, else the nearest following text in the row
         role = ''
@@ -556,6 +571,124 @@ def club_list(root):
     return []
 
 
+def formation_box(root):
+    """The club page's "Most recent formation" box (<tm-final-formation>), or None."""
+    for n in root.iter():
+        if n.tag == 'tm-final-formation' or (n.tag == 'div' and 'tm-final-formation' in n.classes()):
+            return n
+    return None
+
+
+def _pct(style, key):
+    m = re.search(key + r':\s*([\d.]+)%', style)
+    return float(m.group(1)) if m else None
+
+
+def _icons(node):
+    """The match icons under a player's box: yellow / second yellow / red card, subbed off / on."""
+    cls = ' '.join(' '.join(n.classes()) for n in node.iter())
+    return dict(yellow='gelbekarte' in cls, second_yellow='gelbrot' in cls, red='rotekarte' in cls,
+                subbed_off='auswechslung' in cls, subbed_on='einwechslung' in cls)
+
+
+def final_formation(root, club_id=None):
+    """The club page's last match line-up (the "Most recent formation" box):
+    None if the page has no such box;
+    {'loaded': False} if it was saved before the box was filled in (the site draws it only when it
+      is scrolled into view: scroll down to it, then save);
+    {'loaded': True, 'formation': None, ... 'xi': []} if the box is drawn but the site has no line-up
+      for that match (it names the match and the manager only; saving again gives the same);
+    else {'loaded': True, 'formation': '4-3-3 Attacking', 'competition', 'competition_id', 'matchday',
+      'date', 'match_id', 'score' (as shown, home first), 'home', 'opponent_id', 'opponent',
+      'coach_id', 'coach',
+      'xi': [{player_id, slug, name (as on the pitch drawing: often the surname), number, top, left,
+              captain, yellow, second_yellow, red, subbed_off, subbed_on}] -- top / left the player's box
+              on the drawing in percent: top 80 the goalkeeper, smaller nearer the opponents' goal, left
+              small on the team's LEFT (the drawing looks up the pitch, as tmlineup.py's),
+      'subs': [{player_id, slug, name, number, position (GK, CB ...), ...the icons}]}."""
+    box = formation_box(root)
+    if box is None:
+        return None
+    sub = box.find('div', 'formation-subtitle')
+    if sub is None or ':' not in sub.text():
+        # drawn, but the site has no line-up for that match (it names the match and the manager only):
+        # loaded, formation None -- saving it again gives the same; a spinner names no match
+        if not any(re.search(r'/startseite/(?:pokal)?wettbewerb/|/spielbericht/', a.get('href'))
+                   for a in box.iter('a')):
+            return dict(loaded=False)
+    out = dict(loaded=True, formation=sub.text().split(':', 1)[1].strip() if sub is not None and ':' in sub.text()
+               else None, competition=None, competition_id=None,
+               matchday=None, date=None, match_id=None, score=None, home=None, opponent_id=None, opponent=None,
+               coach_id=None, coach=None, xi=[], subs=[])
+    for a in box.iter('a'):
+        h = a.get('href')
+        m = re.search(r'/startseite/(?:pokal)?wettbewerb/([^/]+)', h)      # (a league, or a cup: MLS's play-offs)
+        if m and out['competition_id'] is None:
+            out['competition_id'], out['competition'] = m.group(1), a.get('title') or a.text()
+            head = a.parent.text()
+            out['date'] = read_date(head)
+            md = re.search(r'/spieltag/(\d+)', ' '.join(x.get('href') for x in a.parent.iter('a')))
+            out['matchday'] = int(md.group(1)) if md else None
+        m = re.search(r'/spielbericht/(?:index/spielbericht/)?(\d+)', h)
+        if m and out['match_id'] is None:
+            out['match_id'], out['score'] = m.group(1), a.text() or None
+        m = re.search(r'/profil/trainer/(\d+)', h)
+        if m and out['coach_id'] is None:
+            out['coach_id'], out['coach'] = m.group(1), a.get('title') or a.text()
+    teams = []
+    for t in box.findall('div', 'team'):
+        for a in t.iter('a'):
+            m = re.search(r'/verein/(\d+)', a.get('href'))
+            if m:
+                teams.append((m.group(1), a.text()))
+                break
+    if len(teams) == 2:
+        mine = next((i for i, (tid, _) in enumerate(teams) if tid == club_id), None)
+        if mine is not None:
+            out['home'] = mine == 0
+            out['opponent_id'], out['opponent'] = teams[1 - mine]
+    for pc in box.findall('div', 'formation-player-container'):
+        a = next((x for x in pc.iter('a') if '/profil/spieler/' in x.get('href')), None)
+        if a is None:
+            continue
+        m = re.search(r'/([^/]+)/profil/spieler/(\d+)', a.get('href'))
+        num = pc.find('div', 'tm-shirt-number')
+        num = num.text() if num is not None else ''
+        out['xi'].append(dict(player_id=m.group(2), slug=m.group(1), name=a.text(),
+                              number=int(num) if num.isdigit() else None,
+                              top=_pct(pc.get('style'), 'top'), left=_pct(pc.get('style'), 'left'),
+                              captain=any('captain-icon' in n.classes() or 'kapitaenicon-formation' in n.classes()
+                                          for n in pc.iter()), **_icons(pc)))
+    bench = box.find('table', 'ersatzbank')
+    for tr in (bench.kids('tr') if bench is not None else ()):
+        tds = tr.kids('td')
+        a = next((x for x in tr.iter('a') if '/profil/spieler/' in x.get('href')), None)
+        if a is None or len(tds) < 3:
+            continue
+        m = re.search(r'/([^/]+)/profil/spieler/(\d+)', a.get('href'))
+        num = tds[0].text()
+        out['subs'].append(dict(player_id=m.group(2), slug=m.group(1), name=a.get('title') or a.text(),
+                                number=int(num) if num.isdigit() else None, position=tds[2].text() or None,
+                                **_icons(tr)))
+    return out
+
+
+def stadium(root):
+    """A club page's header: (stadium name, seats) -- 'Stadium: Emirates Stadium  60.704 Seats' (German:
+    'Stadion: ... Plätze'), or (None, None)."""
+    for li in root.iter('li'):
+        if 'data-header__label' not in li.classes():
+            continue
+        if not re.match(r'\s*(Stadium|Stadion)\s*:', li.text()):
+            continue
+        a = li.find('a', pred=lambda a: '/stadion/' in a.get('href'))
+        name = (a.text() if a is not None else '').strip() or None
+        m = re.search(r'([\d.,]+)\s*(?:Seats|Plätze)', li.text())
+        seats = int(re.sub(r'[.,]', '', m.group(1))) if m else None
+        return name, seats
+    return None, None
+
+
 def header_club(root):
     """(club id, club name) of a club-side page's header."""
     h = root.find('h1')
@@ -602,6 +735,11 @@ def parse(path_or_bytes, name=None):
         st = staff_rows(root)
         if st:
             out['staff'] = st
+        if kind == 'club':
+            out['stadium'], out['seats'] = stadium(root)
+            ff = final_formation(root, ident)
+            if ff is not None:
+                out['formation'] = ff
     elif kind == 'staff':
         out['club'] = header_club(root)
         out['staff'] = staff_rows(root)
@@ -625,23 +763,120 @@ def scan(folder):
     for dirpath, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.endswith(('_files', '-Dateien', '_file'))]
         for fn in sorted(files):
-            if not fn.lower().endswith(('.html', '.htm', '.mhtml', '.xhtml')):
-                continue
             p = os.path.join(dirpath, fn)
-            try:
-                pg = parse(p)
-            except Exception as e:                      # a broken file is reported, not fatal
-                sys.stderr.write(f'[tmpages] {p}: {e}\n')
+            if fn.endswith(EXTRACTED):                  # a page's data, its HTML gone (extract)
+                try:
+                    with open(p, encoding='utf-8') as f:
+                        pg = json.load(f)
+                except Exception as e:
+                    sys.stderr.write(f'[tmpages] {p}: {e}\n')
+                    continue
+                pg['file'] = p
+                if 'players' in pg:                     # (fields extract dropped read back as None)
+                    pg['players'] = [dict(PLAYER_DEFAULTS, **q) for q in pg['players']]
+            elif fn.lower().endswith(('.html', '.htm', '.mhtml', '.xhtml')):
+                try:
+                    pg = parse(p)
+                except Exception as e:                  # a broken file is reported, not fatal
+                    sys.stderr.write(f'[tmpages] {p}: {e}\n')
+                    continue
+                pg['mtime'] = datetime.datetime.fromtimestamp(os.path.getmtime(p)).strftime('%Y-%m-%d')
+            else:
                 continue
-            pg['mtime'] = datetime.datetime.fromtimestamp(os.path.getmtime(p)).strftime('%Y-%m-%d')
             if not pg['kind'] or pg['kind'] == 'captcha':
                 found.setdefault(('unknown', p, None), pg)
                 continue
             key = (pg['kind'], pg['id'], pg['season'])
             old = found.get(key)
-            if old is None or (stamp(pg) or '') >= (stamp(old) or ''):
+            # the newest; of two the same day, one whose formation box loaded (final_formation)
+            if old is None or ((stamp(pg) or ''), _loaded(pg)) >= ((stamp(old) or ''), _loaded(old)):
                 found[key] = pg
     return found
+
+
+EXTRACTED = '.tm.json'
+EXTRACT_FORMAT = 2
+
+# What a page's .tm.json keeps (Playa's decision, 2026-12-13): what the world's generators read, nothing
+# else -- no height, foot, contract, joined / signed from, injury, the match's score, opponent or cards.
+KEEP_PAGE = ('kind', 'id', 'season', 'url', 'host', 'wayback', 'file', 'date', 'title', 'club', 'league',
+             'stadium', 'seats', 'coach', 'players', 'staff', 'formation', 'table', 'clubs')
+KEEP_PLAYER = ('player_id', 'name', 'position', 'number', 'birth', 'age', 'nat', 'value', 'photo')
+KEEP_FORMATION = ('loaded', 'formation', 'competition', 'competition_id', 'date', 'coach', 'xi', 'subs')
+KEEP_XI = ('player_id', 'slug', 'name', 'number', 'top', 'left', 'captain')
+KEEP_SUB = ('player_id', 'slug', 'name', 'number', 'position')
+# a dropped player field reads back as this (Pages.records takes every field)
+PLAYER_DEFAULTS = dict(number=None, birth=None, age=None, nat=[], height=None, foot=None, joined=None,
+                       contract=None, value=None, signed_from=None, captain=False, injury=None, group=None,
+                       photo=None)
+
+
+def slim(pg):
+    """A parsed page cut down to what extract keeps (KEEP_*): the staff to the head coach alone."""
+    out = {k: pg[k] for k in KEEP_PAGE if k in pg}
+    if 'players' in out:
+        out['players'] = [{k: p.get(k) for k in KEEP_PLAYER} for p in out['players']]
+    if pg.get('staff') and pg['kind'] != 'staff':
+        c = coach(pg['staff'])
+        out['staff'] = [dict(name=c['name'], role=c['role'])] if c else []
+    elif 'staff' in out:
+        out['staff'] = [dict(name=r['name'], role=r['role']) for r in out['staff']]
+    ff = out.get('formation')
+    if ff:
+        ff = {k: ff[k] for k in KEEP_FORMATION if k in ff}
+        if 'xi' in ff:
+            ff['xi'] = [{k: x.get(k) for k in KEEP_XI} for x in ff['xi']]
+        if 'subs' in ff:
+            ff['subs'] = [{k: x.get(k) for k in KEEP_SUB} for x in ff['subs']]
+        out['formation'] = ff
+    return out
+
+
+def extract(folder, keep=False):
+    """Each saved page of a folder (and its subfolders) -> its data beside it, <name>.tm.json (what parse
+    gives, the file's date as 'mtime'), then the HTML deleted (keep=True: kept). A page is left as HTML
+    when it is not recognised, is a verification page, or is a club page whose formation box did not load
+    (save it again). The data is read back and compared before the HTML goes. Returns {action: [files]}."""
+    done = {'extracted': [], 'kept': [], 'failed': []}
+    for dirpath, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.endswith(('_files', '-Dateien', '_file'))]
+        for fn in sorted(files):
+            if not fn.lower().endswith(('.html', '.htm', '.mhtml', '.xhtml')):
+                continue
+            p = os.path.join(dirpath, fn)
+            try:
+                pg = parse(p)
+            except Exception as e:
+                sys.stderr.write(f'[tmpages] {p}: {e}\n')
+                done['failed'].append(p)
+                continue
+            ff = pg.get('formation')
+            if not pg['kind'] or pg['kind'] == 'captcha' or (pg['kind'] == 'club' and ff and not ff.get('loaded')):
+                done['kept'].append(p)
+                continue
+            pg = slim(pg)
+            pg['mtime'] = datetime.datetime.fromtimestamp(os.path.getmtime(p)).strftime('%Y-%m-%d')
+            pg['file'] = fn
+            pg['extracted'] = dict(format=EXTRACT_FORMAT, on=datetime.date.today().isoformat(),
+                                   bytes=os.path.getsize(p))
+            out = os.path.splitext(p)[0] + EXTRACTED
+            text = json.dumps(pg, ensure_ascii=False, separators=(',', ':'))
+            with open(out, 'w', encoding='utf-8') as f:
+                f.write(text)
+            with open(out, encoding='utf-8') as f:
+                back = f.read()
+            if back != text or json.loads(back)['players' if 'players' in pg else 'kind'] != \
+                    json.loads(text)['players' if 'players' in pg else 'kind']:
+                done['failed'].append(p)
+                continue
+            if not keep:
+                os.remove(p)
+            done['extracted'].append(p)
+    return done
+
+
+def _loaded(pg):
+    return bool((pg.get('formation') or {}).get('loaded'))
 
 
 def stamp(pg):
@@ -691,6 +926,9 @@ class Pages:
         self.pages = scan(folder) if folder and os.path.isdir(folder) else {}
         self.country = tm_country_names(self.pages)
         self.squads, self.coaches, self.dates = {}, {}, {}
+        # each club's last line-up (final_formation): from its club page whichever page gave the
+        # squad (the detailed squad has no formation box), the newest match of those loaded
+        self.formations = {}
         rank = {'squad': 0, 'club': 1}                  # the detailed squad wins over the club page
         best = {}
         for (k, i, s), pg in self.pages.items():
@@ -700,6 +938,9 @@ class Pages:
                     best[i] = pg
             if k == 'staff':
                 self.coaches[i] = pg.get('coach')
+            ff = pg.get('formation') if k == 'club' and (season is None or s in (None, str(season))) else None
+            if ff and ff.get('formation') and (ff['date'] or '') >= (self.formations.get(i, {}).get('date') or ''):
+                self.formations[i] = ff
         for i, pg in best.items():
             self.squads[i] = pg['players']
             self.dates[i] = stamp(pg)
@@ -811,6 +1052,9 @@ def main():
         a.add_argument('--country', help='only this country (pack code: eng, ita ...)')
         a.add_argument('--division', help='only this division')
         a.add_argument('--format', choices=('text', 'tsv', 'html'), default='text')
+    a4 = sub.add_parser('extract', help="each saved page -> its data (<name>.tm.json), the HTML deleted")
+    a4.add_argument('folders', nargs='+')
+    a4.add_argument('--keep', action='store_true', help='keep the HTML too')
     a3 = sub.add_parser('sample', help="a sample CSV's rows from a division's saved clubs + table pages")
     a3.add_argument('folder')
     a3.add_argument('--country', required=True)
@@ -818,6 +1062,20 @@ def main():
     a3.add_argument('--comp', help='Transfermarkt competition code (default: from the country / division)')
     a3.add_argument('--season', type=int, default=2026)
     args = ap.parse_args()
+    if hasattr(sys.stdout, 'reconfigure'):              # (a Windows console's code page mangled the names)
+        sys.stdout.reconfigure(encoding='utf-8')
+
+    if args.cmd == 'extract':
+        for folder in args.folders:
+            before = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
+            r = extract(folder, keep=args.keep)
+            after = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(folder) for f in fs)
+            print(f'{folder}: {len(r["extracted"])} extracted, {len(r["kept"])} kept as HTML, '
+                  f'{len(r["failed"])} failed; {before / 1e6:.1f} MB -> {after / 1e6:.1f} MB')
+            for k in ('kept', 'failed'):
+                for p in r[k]:
+                    print(f'  {k}: {p}')
+        return
 
     if args.cmd == 'parse':
         for f in args.files:
@@ -885,6 +1143,13 @@ def main():
         what = f"{n} rows" + (f", coach {pg['coach']}" if pg.get('coach') else '')
         if k == 'squad' and pg['kind'] == 'club':
             what += ' (club page: no height / foot / contract; save the detailed squad)'
+        ff = pg.get('formation')
+        if ff and ff.get('loaded') and not ff.get('formation'):
+            what += f", last match ({ff['date']}) has no line-up on the site"
+        elif ff and ff.get('loaded'):
+            what += f", last formation {ff['formation']} ({ff['date']})"
+        elif ff:
+            what += ', FORMATION NOT LOADED (scroll down to "Most recent formation", then save again)'
         if args.since and st and st < args.since and k != 'table':     # (a final table does not age)
             stale += 1
             print(f'STALE    {fn:24} {st} {what}  <- {os.path.basename(pg["file"])}')

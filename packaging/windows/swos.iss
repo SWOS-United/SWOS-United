@@ -208,6 +208,21 @@ begin
 end;
 
 [InstallDelete]
+; The game's own trees are laid down whole each time, as they are removed (UninstallDelete): a file
+; an older version had and this one has not would stay and be read -- a mod's old menu file over the
+; game's (0.9b's teamimport2020 MY CUSTOM TEAMS copy). The player's own things are in Documents\SWOSU.
+Type: filesandordirs; Name: "{app}\data"
+Type: filesandordirs; Name: "{app}\data_json"
+Type: filesandordirs; Name: "{app}\grafs"
+Type: filesandordirs; Name: "{app}\grafs_aga"
+Type: filesandordirs; Name: "{app}\grafs_dos"
+Type: filesandordirs; Name: "{app}\grafs_2020"
+Type: filesandordirs; Name: "{app}\grafs_arcade"
+Type: filesandordirs; Name: "{app}\grafs_jag"
+Type: filesandordirs; Name: "{app}\sound"
+Type: filesandordirs; Name: "{app}\sound_dos"
+Type: filesandordirs; Name: "{app}\mods"
+Type: filesandordirs; Name: "{app}\setup"
 ; The classic seasons are laid down whole each time (an upgrade's package may have fewer).
 Type: filesandordirs; Name: "{app}\seasons"
 ; SWOS's own team databases (originals\<slug>\, dist\SWOS-United-Originals.zip): the same.

@@ -9489,7 +9489,7 @@ Menu_PlayMatch _playMatchMenu = {
     {
         { 63, -50, 68, 11 },
         { MENU_CMD_NAV, 7, -1, 10, -1 },
-        { MENU_CMD_COLORS, 0xD },
+        { MENU_CMD_COLORS, 0x8 },
         { MENU_CMD_TEXT_PTR, 0x0, _aUniform },
         { MENU_CMD_ONSELECT_FIRE, UniformSelected },
         MENU_CMD_END

@@ -338,7 +338,10 @@ The databases are in three groups (src/career_seasons.c, include/career_seasons.
   had them, and not to be chosen), CLASSIC CAREER as MOON CAREER, the moon's physics (GAMEPLAY
   MOON, borrowed), the menus and backdrop in the demo's blues, and -- from the demo's disk, `moon/`
   in its folder (make_originals_package.py --moon-demo) -- its crater pitch (the Amiga tiers) and
-  its menu music (a ProTracker module, src/mod_player.c);
+  its menu music (a ProTracker module, src/mod_player.c). Where the game came without them (the
+  portable copy, the phones), the list offers DOWNLOAD THE OTHERS: the same package
+  (`PROJECT_ORIGINALS_URL`) into `originals/` in the player's folder, without 96/97's own
+  (src/world_fetch.c WorldFetch_Originals);
 - **DLC** -- the classic seasons the game ships, `seasons/<slug>/` (scripts/make_seasons_package.py:
   SWOS 2020's catalogue, its own copies of some releases among them, edited) -- preinstalled DLC,
   each on the DLC server too -- and a team database the DLC Manager downloaded into the player's
@@ -608,6 +611,33 @@ The game's own file is read without the overlay, so a mod never replaces the who
 Checked: two mods each renaming an OPTIONS row and both renaming a third -- both renames shown,
 the first mod's winning the shared one.
 
+**Built: menu additions** (`src/menu_load_json.c`, `merge_mod_additions`). A mod that only adds
+entries to a menu does not copy it: `data_json/menus/<name>.add.json` holds just `{"items": [...]}`
+-- the entries it adds -- and the game puts them after the menu's own when the menu is loaded
+(the menus loaded from JSON when first shown: SWOS 2020's and OpenSWOS's), each enabled mod's in the
+mods' order. Their ordinals follow the menu's last (`<Menu>_numEntries + i`), so the mod's code finds
+them; their handlers are the mod's (`<slug>.<name>`), and a `before_draw` of its own can hide one or
+link it into the menu's cursor moves. The menu itself stays the game's (or a mod's whole copy, the
+overlay, which then gets the additions too), so the game's layout is the JSON's alone. The menu
+editor shows them in the menu they join, marked with their mod. First user: teamimport2020's IMPORT
+FROM SWOS 2020 button on MY CUSTOM TEAMS (2026-12-16; before that the mod copied the whole menu and
+moved the slots in code). Log: `[menu-json] <name>: entries added by <file>`.
+
+A compiled menu (one of the game's own, installed from JSON in place) has no room for more entries.
+Where the game opens one through `MenuJson_WithAdditions(name, compiled)` -- so far
+`selectFilesMenu` (the load / save file list) -- a mod's additions make it build that menu from JSON
+as a menu of its own, with them; without any it is the compiled one as before. Another compiled
+menu needs the same call where it is shown. Used by teamimport2020's tactics: IMPORT FROM 2020 left
+of the file list's ABORT.
+
+A mod's menu file -- a whole copy (the overlay) or an addition -- that names a handler of that mod's
+(`<slug>.<name>`) which the mod's code does not have is a file of another version of the mod, left
+by an update that laid the new files over the old ones (an installer over an older game, a zip
+unpacked over one). It is not used: the game's own menu, or the menu without that addition, and a
+log line `[menu-json] <file>: not used -- it names <handler>, which the mod does not have`. The
+Windows installer also empties the game's own folders (mods, data_json, ...) before it lays them
+down, as it removes them.
+
 **Next, in order:**
 
 1. **A MODS screen** (OPTIONS -> MODS) -- **built** (`src/mods_menu.c`,
@@ -665,7 +695,7 @@ it. `init` runs at start-up (after the mod list, before the menus are built from
 | its own menus (H10) | `ModApi_RegisterHandlers(slug, {name, fn}[], n)` in `init`; `ModApi_ShowMenu(path)` | handlers named `<slug>.<name>` in the menus' JSON, resolved only while the mod is on; a mod's replacement of one of the game's menus names its own onInit, never the engine's |
 | settings (H7) | mod.json `"settings"`; `ModApi_Setting / SettingInt / SetSetting` | SWOS.ini `[mod.<slug>]` (Settings_Save keeps sections it does not know); the mod's page: OPTIONS -> MODS, fire on its name (`openswos/modPageMenu`), fire cycles a choice; up to 32 settings, eight rows at a time with the MODS screen's scroll arrows. The weather mod's two |
 | save data (H8) | `ModApi_SaveFile / LoadFile(slug, name, ...)` | the save folder's `mods/<slug>/<name>`, durable as a save (`Resload_SaveFileAt`: the web's sync, the Switch's commit); named fields, never dumps |
-| a match of its own (H2, H4) | `ModApi_DefaultSetup`, `ModApi_PlayMatch(slug, &setup, &result)` -- blocks until it is over; then `ModApi_EndMatch`, `StartShootout`, `Score`, `MatchFrames`, `ModMatch(slug)` | `src/mod_match.c`: a friendly without its menus, as the arcade cabinet plays one -- the teams by id (file << 8 \| ordinal), each side CPU / player 1 / player 2 (`SetupPlayers` asks no one), pitch, length, subs, extra time / penalties / straight to a shoot-out, replays, the stadium screen and the REPLAY menu or not, the match's name, the score and the minute (0-44) at kick-off (`InitGameRestoreTeams`' end); the friendly's own settings put back after. What comes after (retry, its menu) is the mod's own code, after PlayMatch returns |
+| a match of its own (H2, H4) | `ModApi_DefaultSetup`, `ModApi_PlayMatch(slug, &setup, &result)` -- blocks until it is over; then `ModApi_EndMatch`, `StartShootout`, `Score`, `MatchFrames`, `ModMatch(slug)` | `src/mod_match.c`: a friendly without its menus, as the arcade cabinet plays one -- the teams by id (file << 8 \| ordinal), each side CPU / player 1 / player 2 (`SetupPlayers` asks no one), pitch, length, subs, extra time / penalties / straight to a shoot-out, replays (by default the player's AUTO REPLAYS), the stadium screen and the REPLAY menu or not, the match's name, the score and the minute (0-44) at kick-off (`InitGameRestoreTeams`' end); the friendly's own settings put back after. What comes after (retry, its menu) is the mod's own code, after PlayMatch returns |
 | match events (H3) | `matchStart`, `matchFrame`, `matchEvent`, `matchEnded` | every match: kick-off; each frame after the clock; goal / own goal / penalty goal (`GoalScored`), foul, yellow, second yellow, red, injury (`tackle_foul.c`), half time, second half, full time, extra time, shoot-out, each shoot-out kick (`NextPenalty`, in or not), the final whistle; the result. Each with its team (0 top, 1 bottom), the player's index, the minute and the frame. Never for a frame GGPO re-simulates (`NetplayMatch_Resimulating`) |
 | a pitch's picture (SDL, DOS tier) | `pitchLoaded`, `pitchColoured`, `pitchDropped`, `pitchTiles`, `pitchCondition` | `pitch.c`: after the game's own pitch files, when the fans have their kits, before the next pitch; `pitchTiles` once a frame -- the function giving each cell's tile, NULL the engine's (`animated_patterns.c` too); `pitchCondition` the condition's palette entries (`dos_graphics.c`). Drawing only: the match plays on the game's own files. The pitchmaps mod |
 | the online lobby | `lobbyKeepsReady` | the other player's side changed: return 1 to keep this player's GO (SWOS United's menus2020: SWOS 2020's way) -- safe, the other's own GO drops with their change |
@@ -1593,19 +1623,18 @@ plays uses the same:
 
 | what | how | where |
 |---|---|---|
-| state of its own in the match | `ModDef.matchWords` (n 32-bit words), `ModApi_MatchState(slug, &n)` | `g_modMatchWords` (`src/mod_hooks.c`, 32 words between the mods that are on), a `SIM_OPTIONAL` region of `src/sim_state.c`: saved and loaded by a rollback, sent in a resync and the lobby's kick-off state, recorded in a `.SRP`. Handed out at start-up, in the built-in list's order, only to a mod that is on and whose `"changes"` is `gameplay` / `data` -- both online players have the same such mods, so the same words are the same mod's. **With no such mod on the region is not there at all**: not in the state, its hash, nor the layout hash the handshake and the recordings compare -- a build with it off is, online, the build it always was |
-| rules decided where a friendly is set up | `ModDef.friendlyRules(ModFriendlyRules *out)` | offline at `InitAndPlayGame` (the FRIENDLY menu's, the cabinet's, a mod's own `ModApi_PlayMatch`; not training); online on the HOST in `NetplayLobby_Start`, for a single friendly (lobby mode FRIENDLY, no legs), before the setup and the kick-off state are taken. The mod arms its words from the player's settings and asks the setup for the slowest clock and/or its replays (`ModFriendlyRules`); the game puts the player's own GAME LENGTH / AUTO REPLAYS back after the match. Never on the joiner, nor for a recording played again |
+| state of its own in the match | `ModDef.matchWords` (n 32-bit words), `ModApi_MatchState(slug, &n)` | `g_modMatchWords` (`src/mod_hooks.c`, 32 words between the mods that are on), a `SIM_OPTIONAL` region of `src/sim_state.c`: saved and loaded by a rollback, sent in a resync and the lobby's START, recorded in a `.SRP`. Handed out at start-up, in the built-in list's order, only to a mod that is on and whose `"changes"` is `gameplay` / `data` -- both online players have the same such mods, so the same words are the same mod's. **With no such mod on the region is not there at all**: not in the state, its hash, nor the layout hash the handshake and the recordings compare -- a build with it off is, online, the build it always was |
+| rules decided where a friendly is set up | `ModDef.friendlyRules(ModFriendlyRules *out)` | offline at `InitAndPlayGame` (the FRIENDLY menu's, the cabinet's, a mod's own `ModApi_PlayMatch`; not training); online on the HOST in `NetplayLobby_Start`, for a single friendly (lobby mode FRIENDLY, no legs), before the setup is taken. The mod arms its words from the player's settings and asks the setup for the slowest clock and/or its replays (`ModFriendlyRules`); the game puts the player's own GAME LENGTH / AUTO REPLAYS back after the match. Never on the joiner, nor for a recording played again |
 | the match's name | `ModDef.matchName()` | `InitAndPlayGame`, every machine, from the words: the stadium's title in place of FRIENDLY |
 | the rules, each frame | `ModDef.matchStep()` | `src/game_loop.c`, after the clock, on **every frame simulated** -- an online match's re-simulations too (unlike `matchFrame`): the one hook that may change the match, through `ModApi_EndMatch`, `ModApi_StartShootout`; it reads where the match is with `ModApi_MatchPhase` (in play, a shoot-out, a goal's celebration, a replay) and `ModApi_Score` |
 
 The words are cleared before each offline friendly is set up, before the host offers a match, and
 after every friendly, so a cup, a league or a career match never sees them set.
 
-**Online, the host's settings are the match's** -- without a word on the wire: the host's words
-travel in the kick-off state the START message already carries (both players load it before the
-match is set up), the slow clock and the replays in the setup it already carries. The joiner's own
-settings are never read. If the host has no kick-off state to send, it clears its words, so the two
-play the same (plain) rules. Both players need the mod alike (§17's signature); a new mode or rule
+**Online, the host's settings are the match's**: the host's words travel in the START message
+(since `LOBBY_VERSION` 11, after the setup; both players put them into the match state they kick
+off from), the slow clock and the replays in the setup. The joiner's own settings are never read;
+it accepts a slow clock in the setup only with words that arm one. Both players need the mod alike (§17's signature); a new mode or rule
 is a new `version`. **NETPLAY_COMPAT was not raised**: nothing on the wire changed, and a plain match
 is bit for bit what it was (`check_netplay_compat.sh` unchanged).
 

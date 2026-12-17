@@ -1255,7 +1255,7 @@ static int32_t front_instead(uint16_t image, int32_t sx, int32_t sy)
         return 0;
     {
         const Decal *d = &s_decal[s_spriteDecal[image - IMG_GOAL_TOP]];
-        uint8_t *frame = ModApi_Frame(&stride);
+        uint8_t *frame = ModApi_FigureFrame(&stride, sx, sy, d->w, d->h);
         ModApi_ScreenSize(&w, &h);
         if (!frame || !d->idx)
             return 0;

@@ -60,6 +60,10 @@ void        WorldSwitch_OnlineEnd(void);
  * data it is. */
 const char *World_DataFingerprint(void);
 const char *World_DataVersion(void);   /* its version, for people ("": none known) */
+/* Its structure (scripts/worldgen/seal.py world_structure: leagues, B teams, every file's teams by
+ * ordinal and division; "" none known): a package of the same structure fits the build whatever its
+ * squads -- newer data for a build already out (src/world_fetch.c, docs/UPDATES.md "World data"). */
+const char *World_DataStructure(void);
 
 /* The world's baked competition records over 96/97's (src/world_data.c, made by
  * scripts/world_import.py): on both targets, at start-up, before anything reads the
