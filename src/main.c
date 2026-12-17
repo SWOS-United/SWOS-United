@@ -24,6 +24,7 @@
 #include <string.h>
 #ifdef SWOS_WASM_BUILD
 #include <emscripten.h>   /* (Startup_Mark: the page's LOADING percentage) */
+#include "field_font.h"   /* (the end screen's letters) */
 #endif
 #include <signal.h>          /* SIGHUP — see main() (Cygwin-under-gdb startup) */
 
@@ -2335,6 +2336,18 @@ int main(int argc, char **argv)
     MatchReport_Flush(5000);        /* a match report still on its way to the server */
     Platform_Shutdown();
     SDL_Quit();
+#ifdef SWOS_WASM_BUILD
+    /* QUIT TO BROWSER: a page cannot close its own tab, so the page says the game is over and
+     * offers it again (wasm/shell.html, Module.swosQuit) instead of a black picture -- in the
+     * log-in fields' Commodore 64 letters (src/field_font.c) and the menus' orange (colour 6). */
+    {
+        extern uint16_t _menuPalette[];
+        const uint16_t c = _menuPalette[6];
+        const int rgb = (((c >> 8) & 15) * 17) << 16 | (((c >> 4) & 15) * 17) << 8 | (c & 15) * 17;
+        EM_ASM({ if (Module.swosQuit) Module.swosQuit(HEAPU8.slice($0, $0 + 95 * 8), $1); },
+               FieldFont_Glyphs(), rgb);
+    }
+#endif
     return 0;
 }
 

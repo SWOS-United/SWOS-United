@@ -44,6 +44,21 @@
     }
     #start.loading { cursor: default; }
     #start.loading span { color: #6c6; border-color: transparent; background: none; }
+    /* --- After QUIT TO BROWSER (Module.swosQuit): a page cannot close its own tab, so it says
+       the game is over, the way a PC of the game's time did, and offers it again. --- */
+    #bye {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      flex-direction: column; align-items: center; justify-content: center; gap: 40px;
+      background: #000; user-select: none;
+    }
+    #bye.show { display: flex; }
+    #bye canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+    #bye button {
+      position: absolute; bottom: 48px;
+      color: #666; font: 14px/1 monospace; letter-spacing: 2px; cursor: pointer;
+      padding: 10px 18px; border: 1px solid #333; border-radius: 4px; background: none;
+    }
+    #bye button:hover, #bye button:focus-visible { color: #ccc; border-color: #888; }
     /* --- Settings (SWOS.ini) panel --- */
     #gear {
       position: fixed; top: 6px; right: 8px; z-index: 10;
@@ -184,6 +199,7 @@
 <body>
   <div id="status">loading…</div>
   <div id="start"><span>CLICK TO START</span><small></small></div>
+  <div id="bye"><canvas></canvas><button type="button">PLAY AGAIN</button></div>
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
 
   <div id="gear" title="Settings (SWOS.ini)">&#9881;</div>
@@ -405,6 +421,46 @@
           console.log('[page] fullscreen ' + ((document.fullscreenElement || document.webkitFullscreenElement) ? 'on' : 'off') + ', canvas ' + size());
         });
       });
+    })();
+
+    // --- The game has quit (QUIT TO BROWSER, src/main.c): the end screen; PLAY AGAIN loads the
+    //     page anew. Out of fullscreen first, so the browser is there again. ---
+    (function () {
+      var bye = document.getElementById('bye');
+      // glyphs: the game's log-in font (src/field_font.c, ASCII 0x20..0x7E, 8 bytes each, bit 7
+      // leftmost); rgb: the menus' orange. Drawn at the font's own 8x8 and scaled up whole.
+      Module.swosQuit = function (glyphs, rgb) {
+        try {
+          if (document.fullscreenElement) document.exitFullscreen();
+          else if (document.webkitFullscreenElement) document.webkitExitFullscreen();
+        } catch (e) { }
+        var lines = ["It's now safe to turn off", 'your computer.'];
+        var cols = Math.max.apply(null, lines.map(function (l) { return l.length; }));
+        var cv = bye.querySelector('canvas'), w = cols * 8, h = lines.length * 12 - 4;
+        var g = cv.getContext('2d'), img = g.createImageData(w, h);
+        var r = rgb >> 16 & 255, gr = rgb >> 8 & 255, b = rgb & 255;
+        cv.width = w; cv.height = h;
+        lines.forEach(function (line, li) {
+          var x0 = (cols - line.length) * 4;                  // each line centred
+          for (var i = 0; i < line.length; i++) {
+            var code = line.charCodeAt(i) - 0x20;
+            if (!glyphs || code < 0 || code > 94) continue;
+            for (var y = 0; y < 8; y++) {
+              var row = glyphs[code * 8 + y];
+              for (var x = 0; x < 8; x++) {
+                if (!(row & (0x80 >> x))) continue;
+                var o = ((li * 12 + y) * w + x0 + i * 8 + x) * 4;
+                img.data[o] = r; img.data[o + 1] = gr; img.data[o + 2] = b; img.data[o + 3] = 255;
+              }
+            }
+          }
+        });
+        g.putImageData(img, 0, 0);
+        var scale = Math.max(1, Math.min(6, Math.floor(window.innerWidth * 0.6 / w)));
+        cv.style.width = w * scale + 'px'; cv.style.height = h * scale + 'px';
+        bye.classList.add('show');
+      };
+      bye.querySelector('button').addEventListener('click', function () { location.reload(); });
     })();
 
     // --- Silent while the page is hidden (another tab -- swos.eu's live matches from the TV --

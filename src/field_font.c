@@ -193,6 +193,11 @@ static int32_t length(const uint8_t *text)
     return n;
 }
 
+const uint8_t *FieldFont_Glyphs(void)
+{
+    return &kGlyph[0][0];
+}
+
 int32_t FieldFont_Width(const uint8_t *text, int32_t mono)
 {
     return width(text, length(text), mono);
