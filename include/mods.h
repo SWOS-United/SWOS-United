@@ -94,6 +94,9 @@ int32_t     Mods_ChangesMatch(const char *slug);
 const char *Mods_Dir(int32_t i);
 /* Where mods are found (SDL): $SWOS_MODS, else "mods" in the player's game folder. */
 const char *Mods_Root(void);
+/* The folder the mod `slug` is played from: beside the game, else the player's -- a world in both,
+ * the newer data of the two (SDL). */
+void Mods_FolderOf(const char *slug, char *out, uint32_t cap);
 
 #ifdef SWOS_SDL_BUILD
 /* Every mod on disk, on or not (the MODS screen): the canonical ones, then the DLC. */

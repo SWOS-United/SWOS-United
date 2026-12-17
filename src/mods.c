@@ -421,6 +421,45 @@ static int uuid_taken(const char *u)
     return 0;
 }
 
+/* A world's data in the mod folder `dir` (slug "world<tag>"): its WORLD.ini's serial -- when it was
+ * sealed -- and structure. 0: none there. */
+static double world_serial(const char *dir, const char *slug, char *structure, uint32_t cap)
+{
+    char path[1300], line[160], st[40] = "";
+    double serial = 0;
+    FILE *f;
+    snprintf(path, sizeof path, "%s/data_json/worlds/%s/WORLD.ini", dir, slug + 5);
+    f = fopen(path, "r");
+    if (f) {
+        while (fgets(line, sizeof line, f)) {
+            sscanf(line, " structure = %39s", st);
+            sscanf(line, " serial = %lf", &serial);
+        }
+        fclose(f);
+    }
+    snprintf(structure, cap, "%s", st);
+    return serial;
+}
+
+/* The folder of the mod `slug`: beside the game, else the player's. A world can be in both -- the
+ * installer brings its data beside the game, the game's data update writes to the player's folder --
+ * and the newer data is the one played, when it is of the same structure (what this build plays). Until
+ * 2026-12-17 the one beside the game always was: an update was downloaded, offered again, never played. */
+void Mods_FolderOf(const char *slug, char *out, uint32_t cap)
+{
+    char own[1100], player[1100], a[40], b[40];
+    struct stat st;
+    snprintf(own, sizeof own, "%s/%s", MODS_CANONICAL_DIR, slug);
+    snprintf(player, sizeof player, "%s/%s", s_root, slug);
+    int usePlayer = stat(own, &st) != 0 || !S_ISDIR(st.st_mode);
+    if (!usePlayer && !root_is_canonical() && strncmp(slug, "world", 5) == 0 && slug[5]) {
+        const double so = world_serial(own, slug, a, (uint32_t)sizeof a);
+        const double sp = world_serial(player, slug, b, (uint32_t)sizeof b);
+        usePlayer = sp > so && a[0] && strcmp(a, b) == 0;
+    }
+    snprintf(out, cap, "%s", usePlayer ? player : own);
+}
+
 /* What a mod's folder and manifest say (`info`), or why it cannot be a mod (the return: "" when
  * it can). The checks the loader and the MODS screen share. */
 static const char *read_manifest(const char *dir, int canonical, ModInfo *info)
@@ -713,7 +752,10 @@ int32_t Mods_Scan(ModInfo *out, int32_t max)
                 slug_hidden(e->d_name) || slug_unlisted(e->d_name))
                 continue;                           /* (part of the game, or not in it -- from either
                                                        folder, as Mods_Init loads neither: never listed) */
-            snprintf(dir, sizeof dir, "%s/%s", pass == 0 ? MODS_CANONICAL_DIR : s_root, e->d_name);
+            if (pass == 0)
+                Mods_FolderOf(e->d_name, dir, (uint32_t)sizeof dir);
+            else
+                snprintf(dir, sizeof dir, "%s/%s", s_root, e->d_name);
             memset(&out[n], 0, sizeof out[n]);
             snprintf(out[n].slug, sizeof out[n].slug, "%s", e->d_name);
             const char *why = read_manifest(dir, pass == 0, &out[n]);
@@ -872,6 +914,11 @@ void Mods_Init(const char *enabled, const char *disabled)
             fprintf(stderr, "[mods] %s: left out -- the game's own to turn on (PROJECT_UNLISTED_MODS)\n", id);
             continue;
         }
+        if (canon_has(id) && strncmp(id, "world", 5) == 0) {    /* (the newer of its two folders) */
+            Mods_FolderOf(id, dir, (uint32_t)sizeof dir);
+            load_one(id, dir, 1);
+            continue;
+        }
         snprintf(dir, sizeof dir, "%s/%s", s_root, id);
         if (!root_is_canonical() && stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
             load_one(id, dir, 0);
@@ -896,7 +943,7 @@ void Mods_Init(const char *enabled, const char *disabled)
         if (!known(s_canon[c].id) && (!s_rig || s_canon[c].cosmetic) && !slug_hidden(s_canon[c].id) &&
             (Mods_SlugIsStatic(s_canon[c].id) ||
              (s_canon[c].byDefault && !in_list(disabled, s_canon[c].id)))) {
-            snprintf(dir, sizeof dir, "%s/%s", MODS_CANONICAL_DIR, s_canon[c].id);
+            Mods_FolderOf(s_canon[c].id, dir, (uint32_t)sizeof dir);
             load_one(s_canon[c].id, dir, 1);
         }
     {

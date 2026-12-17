@@ -488,9 +488,11 @@ static void read_page_settings(const ModInfo *m)
     s_pageCount = 0;
     s_pageAbout[0] = '\0';
     s_pageAuthor[0] = '\0';
-    if (m->canonical)
-        snprintf(path, sizeof path, "%s/%s/mod.json", MODS_CANONICAL_DIR, m->slug);
-    else
+    if (m->canonical) {
+        char dir[900];
+        Mods_FolderOf(m->slug, dir, (uint32_t)sizeof dir);
+        snprintf(path, sizeof path, "%s/mod.json", dir);
+    } else
         snprintf(path, sizeof path, "%s/%s/mod.json", Mods_Root(), m->slug);
     FILE *f = fopen(path, "rb");
     if (!f)

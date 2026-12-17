@@ -1731,6 +1731,8 @@ void DrawSelectedMenuItemFrame(void)
  * DrawMenu
  * ================================================================ */
 __attribute__((used, externally_visible, noinline))
+static uint32_t s_menusRestored;       /* menus come back to (RestorePreviousMenu) */
+
 /* The main menu is up: the one in _swosMainMenu's buffer -- what a mod's replacement of it is
  * shown from too -- whatever its onInit (a mod's replacement names its own). */
 int32_t Menu_IsMainMenu(void)
@@ -2151,10 +2153,18 @@ void MenuProc(void)
     { extern void TeamListFake_Tick(void); TeamListFake_Tick(); }        /* SWOS_TEAMLIST_FAKE (menus.c) */
     { extern void CustomTeam_FakeTick(void); CustomTeam_FakeTick(); }    /* SWOS_MYTEAMS_FAKE (custom_team.c) */
     { extern void TeamImport2020_FakeTick(void); TeamImport2020_FakeTick(); }  /* SWOS_TEAMIMPORT_FAKE */
+    const uint32_t restored = s_menusRestored;
     { extern void SettingsMenus_MenuFrame(void); SettingsMenus_MenuFrame(); }  /* F6 quick save (settings_menus.c) */
     { extern void Update_MenuFrame(void); Update_MenuFrame(); }          /* a newer version, offered (united_update.c) */
     { extern void WorldFetch_MenuFrame(void); WorldFetch_MenuFrame(); }  /* newer world data, offered (world_fetch.c) */
     { extern void Outbox_MenuFrame(void); Outbox_MenuFrame(); }          /* online results still to send (united_outbox.c) */
+    if (s_menusRestored != restored && Menu_IsMainMenu() && !_quitToDos) {
+        /* A question of theirs over the main menu: unpacked again behind it, CONTINUE and SAVE were
+         * two blank, live bars -- CONTINUE into a career that is not there, PLAY MATCH a crash (Playa,
+         * 2026-12-16, after the World data's update). Put back as after every button. */
+        extern void FrontEnd_MenuBack(void);
+        FrontEnd_MenuBack();
+    }
 #endif
     {   /* a shirt number's box, while lit: the controls are its (shirt_edit.c: EDIT CUSTOM TEAMS,
          * a career's squad screen) */
@@ -2547,6 +2557,7 @@ void RestorePreviousMenu(MenuEntry *oldSelectedEntry, uint8_t *oldPackedMenu)
         return;
 
     UnpackMenu(oldPackedMenu, _currentMenu);
+    s_menusRestored++;
 
     menu = (Menu *)_currentMenu;
     menu->selectedEntry = oldSelectedEntry;

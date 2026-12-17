@@ -82,7 +82,8 @@ static const char *world_url(int32_t w)
     return w == WORLD_2627 ? PROJECT_WORLD_PACKAGE_URL : w == WORLD_8485 ? PROJECT_WORLD8485_PACKAGE_URL : "";
 }
 
-/* The world's mod: its slug, and its folder in the player's mods folder. */
+/* The world's mod: its slug, its folder in the player's mods folder (where a download goes), and the
+ * one it is played from (the installer's, beside the game, or the player's: Mods_FolderOf). */
 static void world_slug(int32_t w, char *out, uint32_t cap)
 {
     snprintf(out, cap, "world%s", World_TagOf((WorldId)w));
@@ -93,6 +94,13 @@ static void world_dir(int32_t w, char *out, uint32_t cap)
     char slug[MODS_ID_MAX];
     world_slug(w, slug, sizeof slug);
     snprintf(out, cap, "%s/%s", Mods_Root(), slug);
+}
+
+static void world_played_dir(int32_t w, char *out, uint32_t cap)
+{
+    char slug[MODS_ID_MAX];
+    world_slug(w, slug, sizeof slug);
+    Mods_FolderOf(slug, out, cap);
 }
 
 /* The installed package's WORLD.ini (its mod's): what it says of its data. 0: none there. */
@@ -108,7 +116,7 @@ static int32_t world_ini(int32_t w, WorldIni *out)
     memset(out, 0, sizeof *out);
     if (!World_TagOf((WorldId)w))
         return 0;
-    world_dir(w, dir, sizeof dir);
+    world_played_dir(w, dir, sizeof dir);
     snprintf(ini, sizeof ini, "%s/data_json/worlds/%s/WORLD.ini", dir, World_TagOf((WorldId)w));
     f = fopen(ini, "r");
     if (!f)
@@ -137,7 +145,7 @@ int32_t WorldFetch_State(int32_t w)
     if (!World_TagOf((WorldId)w))
         return WORLD_FETCH_MISSING;
     world_slug(w, slug, sizeof slug);
-    world_dir(w, dir, sizeof dir);
+    world_played_dir(w, dir, sizeof dir);
     snprintf(ini, sizeof ini, "%s/data_json/worlds/%s/WORLD.ini", dir, World_TagOf((WorldId)w));
     if (!file_there(ini))
         return World_Installed(w) ? WORLD_FETCH_ON : WORLD_FETCH_MISSING;   /* (an older setup's copy in the assets) */
@@ -792,6 +800,9 @@ void WorldFetch_MenuFrame(void)
     const int32_t w = World_FromTag(PROJECT_WORLD_DATA_TAG);
     char title[64], text[600];
     extern int32_t CareerAutopilot_Active(void);
+    extern uint16_t _gameType;
+    if (_gameType != 0 /* GAME_TYPE_NO_GAME */)
+        return;                         /* (a contest is on: its world is not read again under it -- later) */
     if (s_listAsked || !SDL_AtomicGet(&s_listFound) || !Menu_IsMainMenu() || _gTextInputActive || w <= 0 ||
         CareerAutopilot_Active())
         return;
