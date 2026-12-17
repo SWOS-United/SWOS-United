@@ -31,6 +31,7 @@
 #include "united_ticker.h"
 #include "https_client.h"
 #include "gfx.h"
+#include "menu_system.h"      /* MenuSystem_LogEntryRect, CalcMenuEntryAddress */
 
 #include <stdio.h>
 #include <stdlib.h>
