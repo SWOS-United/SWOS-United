@@ -710,8 +710,39 @@ void    LiveCast_Pump(void) {}
 #ifdef SWOS_SDL_BUILD
 #include "mod_api.h"
 int32_t ModApi_LiveList(ModLiveMatch *out, int32_t cap) { (void)out; (void)cap; return -1; }
-int32_t ModApi_LiveAny(void) { return -1; }
 int32_t ModApi_LiveWatch(uint64_t id) { (void)id; return -1; }
+#if defined(__EMSCRIPTEN__) && defined(SWOS_HTTPS)
+/* The web build: no recorder (no TCP) and no thread, so the TV asks swos.eu's live list -- every
+ * live match there, SWOS United's (its recorder's, through swos.eu) and SWOS 2020's -- with the
+ * browser's own fetch, which runs beside the game: each frame only looks whether the answer has
+ * come (Https_TakeAsync). LIVE CAST opens swos.eu/rpl/ to watch them (mod_menus2020.c). */
+#include <string.h>
+#include <SDL.h>
+#include "https_client.h"
+#define LIVE_WEB_LIST_URL "https://swos.eu:2020/api/live"
+
+int32_t ModApi_LiveAny(void)
+{
+    static int32_t  answer = -1;
+    static uint32_t ticket, asked;
+    const uint32_t now = SDL_GetTicks();
+    if (ticket) {
+        HttpsReply r;
+        if (Https_TakeAsync(ticket, &r)) {
+            ticket = 0;
+            if (r.status == 200 && r.body)  /* (a match is an object with its stream's id) */
+                answer = strstr(r.body, "\"streamId\"") != NULL;
+            Https_Free(&r);
+        }
+    } else if (!asked || now - asked >= 20000) {
+        asked = now ? now : 1;
+        Https_StartAsync(LIVE_WEB_LIST_URL, NULL, &ticket);
+    }
+    return answer;
+}
+#else
+int32_t ModApi_LiveAny(void) { return -1; }
+#endif
 #endif
 
 #endif

@@ -1459,6 +1459,12 @@ static void liveRefresh(void) { s_liveAction = 2; SetExitMenuFlag(); }
 
 static void liveCast(void)
 {
+#ifdef __EMSCRIPTEN__
+    /* The web build watches on swos.eu: its replayer lists the live matches (in a new tab,
+     * the game goes on in this one). */
+    Platform_OpenUrl("https://swos.eu/rpl/");
+    return;
+#endif
     for (;;) {
         s_liveCount = ModApi_LiveList(s_live, kLiveMax);
         s_liveAction = 0;
