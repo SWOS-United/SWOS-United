@@ -31,6 +31,7 @@
  *     sub-screens never nest anything.
  */
 #include "mod_api.h"
+#include "live_cast.h"
 #include "moon_world.h"
 
 #ifdef SWOS_SDL_BUILD
@@ -1460,9 +1461,9 @@ static void liveRefresh(void) { s_liveAction = 2; SetExitMenuFlag(); }
 static void liveCast(void)
 {
 #ifdef __EMSCRIPTEN__
-    /* The web build watches on swos.eu: its replayer lists the live matches (in a new tab,
-     * the game goes on in this one). */
-    Platform_OpenUrl("https://swos.eu/rpl/");
+    /* The web build watches on swos.eu, in a new tab (the game goes on in this one): the match
+     * most watched, as swos.eu's own TV picks it, or its list when none is live. */
+    Platform_OpenUrl(LiveCast_WebLink());
     return;
 #endif
     for (;;) {
