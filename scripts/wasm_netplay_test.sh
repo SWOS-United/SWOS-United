@@ -111,7 +111,8 @@ if [ -z "${CHROME:-}" ]; then
 fi
 [ -n "${CHROME:-}" ] || { echo "wasm-netplay-test: no headless Chrome (set CHROME=)" >&2; exit 1; }
 [ -f "$WEBDIR/SWOS.wasm" ] || { echo "wasm-netplay-test: no web build in $WEBDIR (make WASM=1 NETPLAY=1)" >&2; exit 1; }
-grep -aq "OPENSWOS-WEB" "$WEBDIR/SWOS.wasm" ||
+# (the browser's tag at login, PROJECT_NETPLAY_TAG-WEB/<compat>: src/mm_client.c)
+grep -aqE -- "-WEB/[0-9]+" "$WEBDIR/SWOS.wasm" ||
     { echo "wasm-netplay-test: $WEBDIR was built without netplay (make WASM=1 NETPLAY=1)" >&2; exit 1; }
 [ "$REMOTE" = 1 ] || [ -x "$SERVER" ] || { echo "wasm-netplay-test: $SERVER not built" >&2; exit 1; }
 HN=HOST; JN=JOIN
