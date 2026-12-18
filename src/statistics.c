@@ -1542,6 +1542,17 @@ void ManagementRecordInit(void)
 }
 
 
+/* Back from the TROPHY ROOM: the menu is unpacked anew, its texts and the button to be set again; the
+ * season being looked at stays. */
+__attribute__((used, externally_visible))
+void ManagementRecordReturn(void)
+{
+    const uint16_t season = _currentSeasonNumber;
+    ManagementRecordInit();
+    _currentSeasonNumber = season;
+}
+
+
 /* ================================================================
  * ManagementArrowUpSelect  (SWOS2.s line 57954)
  *

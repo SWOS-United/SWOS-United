@@ -282,6 +282,7 @@ extern void ManagementArrowDownSelect(void);
 extern void ManagementArrowUpSelect(void);
 extern void ManagementRecordInit(void);
 extern void ManagementRecordMenu(void);
+extern void ManagementRecordReturn(void);
 extern void TrophyRoom_Show(void);
 extern void MaxSubstitutes(void);
 extern void MinSubstitutes(void);
@@ -5796,7 +5797,7 @@ Menu_Contest _contestMenu = {
     MENU_MARK_END_MENU
 };
 Menu_ManagementRecord _managementRecordMenu = {
-    { ManagementRecordInit, 0, 0, 3 },
+    { ManagementRecordInit, ManagementRecordReturn, 0, 3 },
     { 27, -25, 250, 15 },
     { MENU_CMD_COLORS, 0x17 },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },

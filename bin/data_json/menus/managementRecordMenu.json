@@ -1,7 +1,7 @@
 {
   "name": "_managementRecordMenu",
   "onInit": "ManagementRecordInit",
-  "onReturn": null,
+  "onReturn": "ManagementRecordReturn",
   "onDraw": null,
   "defaultEntry": 3,
   "items": [

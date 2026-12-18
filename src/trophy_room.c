@@ -235,7 +235,7 @@ static void trophyRoomMenu_list(MenuEntry *self)
         e.fgWord = _trophySprites[c];
         e.isInvisible = 0;
         DrawMultipleItems(1, &e);
-        snprintf(buf, sizeof buf, "X%d", (int)s_cups[c]);
+        snprintf(buf, sizeof buf, "%d", (int)s_cups[c]);
         draw_text(x - 15, Y_TIMES, 30, buf, CENTRED | YELLOW);
         x += step;
     }

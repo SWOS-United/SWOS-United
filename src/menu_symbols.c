@@ -257,6 +257,7 @@ extern void ManagementArrowDownSelect(void);
 extern void ManagementArrowUpSelect(void);
 extern void ManagementRecordInit(void);
 extern void ManagementRecordMenu(void);
+extern void ManagementRecordReturn(void);
 extern void MaxSubstitutes(void);
 extern void MinSubstitutes(void);
 extern void ModesMenuSelected(void);
@@ -988,6 +989,7 @@ const MenuSymbol _menuSymbols[] = {
     { "ManagementArrowUpSelect", (void*)ManagementArrowUpSelect, SYM_FUNC },
     { "ManagementRecordInit", (void*)ManagementRecordInit, SYM_FUNC },
     { "ManagementRecordMenu", (void*)ManagementRecordMenu, SYM_FUNC },
+    { "ManagementRecordReturn", (void*)ManagementRecordReturn, SYM_FUNC },
     { "MaxSubstitutes", (void*)MaxSubstitutes, SYM_FUNC },
     { "MinSubstitutes", (void*)MinSubstitutes, SYM_FUNC },
     { "ModesMenuSelected", (void*)ModesMenuSelected, SYM_FUNC },
