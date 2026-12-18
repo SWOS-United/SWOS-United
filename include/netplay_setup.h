@@ -63,6 +63,9 @@ int32_t  NetplaySetup_KitChosen(int32_t player);
  * backwards, 0 when not, or none was applied, or it is from before it was sent (match_setup.c). */
 void     NetplaySetup_SetKickoffBack(int32_t on);
 int32_t  NetplaySetup_KickoffBack(void);
+/* The same at the kick-off after a goal: 0 for a setup from before version 9, whose build played
+ * that kick-off forwards whatever the rule. */
+int32_t  NetplaySetup_KickoffBackAfterGoal(void);
 /* Round-trip check: encode, scribble over every global it covers, apply, and
  * require equality. Part of --netplay-selftest. 0 on success. */
 int32_t  NetplaySetup_SelfTest(void);
