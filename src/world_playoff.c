@@ -58,7 +58,7 @@ static char s_pName[24] = "PLAY-OFF", s_pShort[] = "PLAY-OFF";
 static const uint8_t *k_spec(void);
 static const uint8_t *k_round(const uint8_t *s, int32_t r);
 static uint8_t k_flags(int32_t legs, int32_t level);
-static char s_kName[24], s_kShort[16];
+static char s_kName[32], s_kShort[16];   /* (32: a full name, "NATIONAL L. CHAMPIONSHIP"; the competition its country's FIFA code first when too long -- diy_competition.c copyCompetitionName) */
 enum { K_GAMES = 12 };
 static int32_t k_games(const uint8_t *s, uint8_t *gsr, uint8_t *gno);
 static int32_t k_end(int32_t ng)                /* (this part's end game round) */
@@ -636,7 +636,7 @@ static struct {
     uint8_t on, country, division, pidx, week, n;
     LeagueStageRow table[32];
 } s_pendStage;
-static char s_kName[24] = "PLAY-OFF", s_kShort[16] = "PLAY-OFF";   /* (the pack's names: not yet) */
+static char s_kName[32] = "PLAY-OFF", s_kShort[16] = "PLAY-OFF";   /* (the pack's names: not yet) */
 enum { NOC = 0xFF };
 
 static const uint8_t *k_spec(void)
@@ -1560,6 +1560,18 @@ static int32_t groups_playoff(uint8_t country, int32_t d, const LeagueStageRow *
     SWOS_DBG("[world-playoff] %s: %d clubs in groups, %d other division(s) simulated early, from week %u\n",
              s_kName, (int)ne, (int)no, (unsigned)g_worldPlayoff.week);
     return 1;
+}
+
+/* A group contest's table (the competition id the table shows): how many of each group go through,
+ * its rows in green (Playa, 2026-12-17: New Zealand's National League, its top 2 to the final);
+ * 0 for any other table. */
+int32_t WorldPlayoff_GroupGoThrough(uint8_t compId)
+{
+    LeagueGroupShape x;
+    if (compId != (uint8_t)COMPID_worldGroups || g_worldPlayoff.kind != WORLD_PLAYOFF_GROUPS ||
+        !LeaguePlayoffs_GroupShape(g_worldPlayoff.country, g_worldPlayoff.pidx, &x) || !x.g)
+        return 0;
+    return x.q / x.g;
 }
 
 uint8_t *WorldPlayoff_GroupsRecord(void)

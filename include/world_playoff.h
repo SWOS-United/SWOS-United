@@ -176,6 +176,7 @@ int32_t WorldPlayoff_ItalianResult(int32_t k, uint16_t *team);
 
 /* A loaded career's group contest in slot 3 (_euroCupSlotIndex 9): its record, 0 for none. */
 uint8_t *WorldPlayoff_GroupsRecord(void);
+int32_t WorldPlayoff_GroupGoThrough(uint8_t compId);     /* a group contest's table: each group's places through */
 
 /* After a career is loaded: slot 4 back on the contest, if one is under way. */
 void WorldPlayoff_RestoreSlot(void);

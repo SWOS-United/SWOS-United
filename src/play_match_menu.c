@@ -1172,7 +1172,11 @@ void PlayMatchSelected(void) {
     /* A mod's turn as PLAY MATCH starts a match (ModApi_OnPlayMatch: SWOS 2020's SELECT PITCH), from
      * the first player's screen -- not VIEW RESULT, not a training match. Its menu comes and goes
      * here; who pressed PLAY is kept across it (the menu's own presses set the fire flags). */
-    if ((_pl1Fire || _pl2Fire) && _squadChangesAllowed && _isFirstPlayerChoosingTeam && !_trainingGame) {
+    /* (the second screen too when it is the only one: the first is skipped for a computer home team
+     *  -- game_init.c -- a career's away match never showed SELECT PITCH; Playa, 2026-12-17) */
+    const int32_t onlyScreen = _isFirstPlayerChoosingTeam ||
+                               (_playMatchTeam2Ptr && _playMatchTeam2Ptr->team.teamControls == TEAM_COMPUTER);
+    if ((_pl1Fire || _pl2Fire) && _squadChangesAllowed && onlyScreen && !_trainingGame) {
         extern void ModExtras_PlayMatchPressed(void);
         const uint8_t p1 = _pl1Fire, p2 = _pl2Fire;
         ModExtras_PlayMatchPressed();

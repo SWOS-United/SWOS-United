@@ -8058,7 +8058,19 @@ static void ShowSquadMenuForTeam(uint8_t *teamPtr, uint16_t rowMode)
 __attribute__((used, externally_visible))
 void SelectAndShowSquadToView(uint16_t *teamNumbers, uint16_t numTeams, uint16_t rowMode)
 {
-    TeamFileEx *teamPtr = ChooseTeamForEditTactics(_aSelectSquadToV, teamNumbers, numTeams);
+    /* each club once: a world cup with byes fills its bracket's spare places with its first club
+     * (WorldCups_Padded), which showed the DFB-Pokal's Hannover 96 twice (Playa, 2026-12-17) */
+    uint16_t once[64], n = 0;
+    for (uint16_t i = 0; i < numTeams && numTeams <= 64; i++) {
+        uint16_t j = 0;
+        while (j < n && once[j] != teamNumbers[i])
+            j++;
+        if (j == n)
+            once[n++] = teamNumbers[i];
+    }
+    /* (more than 64: the list as it is) */
+    TeamFileEx *teamPtr = n ? ChooseTeamForEditTactics(_aSelectSquadToV, once, n)
+                            : ChooseTeamForEditTactics(_aSelectSquadToV, teamNumbers, numTeams);
     if (teamPtr == 0)
         return;
     ShowSquadMenuForTeam((uint8_t *)teamPtr, rowMode);
