@@ -32,6 +32,7 @@
 #include "diy_competition.h"
 #include "comp_identity.h"
 #include "season_extra.h"
+#include "world_playoff.h"     /* WORLD_GROUPS_INDEX */
 #include "ic2026.h"
 
 #if SWOS_WORLDS
@@ -40,6 +41,7 @@ extern uint8_t _primaryQualifiedTeamGrids[];
 extern uint16_t _selTeamNumber, _isNationalSelector;
 extern uint16_t _euroCupTitleHolderTeamId;
 extern uint16_t _euroCupSlotIndex;
+extern uint8_t *_quaternaryCompetitionPtr;
 extern uint16_t _teamSelectionKeyCacheIndex, _teamSelectionKeyCacheOffset, _competitionSlotUpdatedFlag;
 extern DIYCompetitionEx _diyCompetitionStart;
 extern uint8_t *_careerCompetitionSlotPtrTable[];
@@ -47,6 +49,8 @@ extern uint8_t _teamSelectionKeyCache[];
 extern uint16_t _teamSelectionKeyCacheCount;
 uint16_t Career_SelectEuroCupSlotIfTeamParticipates(uint8_t *cupCopy, uint16_t euroCupIndex);
 void Career_RetireSlotCalendarEntries(uint8_t slot);
+int32_t Career_SlotNextWeek(uint8_t slot);
+void Career_DropSlotEntriesToCome(uint8_t slot);
 
 static uint8_t s_on;
 
@@ -715,6 +719,46 @@ static void next_game(void)
         into_slot3(rec, index);
 }
 
+/* A national championship in groups (world_playoff.c groups_playoff) needs slot 3 until lastWeek, and a
+ * cup of ours holds it from the season's start with its first match after that -- New Zealand's: the
+ * championship in weeks 73-85, the OFC Champions League from week 120. The championship was then never
+ * played (Playa, 2026-12-18: Christchurch, champions of the Southern League in their second season).
+ * 1: slot 3 can be had: its cup is over, or waits that long. */
+int32_t Conti_CanStandAside(int32_t lastWeek)
+{
+    if ((_euroCupSlotIndex != CONTI_TIE_INDEX && _euroCupSlotIndex != CONTI_MAIN_INDEX) || !spec() || !ours())
+        return 0;
+    const int32_t next = Career_SlotNextWeek(3);
+    return next < 0 || next > lastWeek;
+}
+
+/* Its matches out of the calendar, rec's contest about to take the slot: Conti_Daily puts the cup back. */
+void Conti_StandAside(const uint8_t *rec)
+{
+    SWOS_DBG("[conti] slot 3 given to the national championship; our cup's next week %d\n",
+             (int)Career_SlotNextWeek(3));
+    keep_leaving_line(rec);
+    Career_DropSlotEntriesToCome(3);
+}
+
+/* The championship over (no day of it to come): the cup that stood aside into slot 3 again, from the
+ * saved edition -- a load between the two finds it there. */
+static void after_groups(void)
+{
+    extern int32_t Career_Slot3Result(void);
+    if (_euroCupSlotIndex != WORLD_GROUPS_INDEX || !_quaternaryCompetitionPtr || Career_SlotNextWeek(3) >= 0 ||
+        !spec() || !ours())
+        return;
+    lists();
+    ct_resume();
+    if (CT_SEG.kind == 0xFF || (CT_SEG.kind & 0x40))
+        return;
+    s_outCode = (int8_t)Career_Slot3Result();   /* (the championship's line in the season's record) */
+    Career_DropSlotEntriesToCome(3);            /* (a final's replay not needed) */
+    next_game();
+    s_outCode = 0;
+}
+
 /* The day just played (Career_AdvanceToNextTeamSelectionKeyCacheEntry; the Mod's ct_daily): the
  * career club's tie decided -> its result, the next tie into slot 3 (its calendar's entries so
  * far retired first). Its cup's main round is the game's contest: its group place, then (the Mod
@@ -723,6 +767,7 @@ static void next_game(void)
  * winner the real one; before 4.1.1 the edition simulated the club's own cup at the season end. */
 void Conti_Daily(void)
 {
+    after_groups();
     if (s_gplace) {                     /* a group stage ended: the club's place -- any place (4.1.1): a 3rd ->
                                            its next cup's tie (the Libertadores' to the Sudamericana's play-off),
                                            a 4th its next game elsewhere (the Recopa), 1st / 2nd the game's
@@ -874,6 +919,8 @@ int32_t Conti_IcTie(uint16_t *a, uint16_t *b) { (void)a; (void)b; return 0; }
 void Conti_IcResult(int32_t won) { (void)won; }
 void Conti_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won) { (void)team1; (void)team2; (void)team2Won; }
 void Conti_Daily(void) { }
+int32_t Conti_CanStandAside(int32_t lastWeek) { (void)lastWeek; return 0; }
+void Conti_StandAside(const uint8_t *rec) { (void)rec; }
 void Conti_GroupsEnd(uint8_t *diy, int32_t after) { (void)diy; (void)after; }
 uint8_t g_contiMainCup;
 int32_t Conti_RoundStringIndex(uint8_t compId) { (void)compId; return -1; }

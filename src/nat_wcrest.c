@@ -3003,3 +3003,32 @@ static void nl_after(uint8_t kind, uint8_t stage, uint16_t week)
 }
 
 char *NatNl_TieName(void) { return kNl0; }
+
+const char *NatNl_RecordLine(int8_t *code)
+{
+    if (!NatNl_Season() || !g_natNl.done || g_natNl.mine >= 4)
+        return 0;
+    const uint16_t me = _selTeamNumber;
+    int32_t k = 0;
+    while (k < 8 && g_natNl.qf[k] != me)
+        k++;
+    if (k == 8)
+        return 0;                           /* (3rd or 4th in its group: no knockouts) */
+    k /= 2;
+    if (g_natNl.winner)
+        *code = g_natNl.winner == me ? 1 : in_pair(g_natNl.sfWin, me) ? 2 :
+                g_natNl.qfWin[k] == me ? -101 : -102;   /* WINNERS, RUNNER-UP, REACHED SEMI- / QUARTER-FINAL */
+    else
+        *code = -104;                       /* (STILL IN COMPETITION) */
+    return kNl0;
+}
+
+const char *NatRest_GroupAbbrev(uint8_t compId)
+{
+    static const char *const kCq3[5] = { "ANQ", "GCQ", "ACQ", 0, "OCQ" };   /* (CQ_*: the cup) */
+    if (NatNl_Season() && compId == COMPID_ecQualifyingGroup1)
+        return "NL";
+    if (NatCupq_Season() && g_natCupq.cup < 5 && kCq[g_natCupq.cup].compId && compId == kCq[g_natCupq.cup].compId)
+        return kCq3[g_natCupq.cup];
+    return 0;
+}

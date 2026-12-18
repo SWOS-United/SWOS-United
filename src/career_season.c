@@ -346,6 +346,12 @@ uint8_t *GetCompetitionAbbrevStr(uint8_t *competition)
     /* By-id dispatch (was by-*Copy-address). compId is shared by template
      * and *Copy, so this matches both and no longer depends on the *Copy layout. */
     uint8_t id = comp_id(competition);
+    {   /* World 2026-27's contests on a qualifying group's record: their own heading (the Nations
+         * League's goals stood under ECQ -- Playa, 2026-12-18) */
+        const char *own = NatRest_GroupAbbrev(id);
+        if (own)
+            return (uint8_t *)own;
+    }
     if (id == COMPID_friendly)
         return (uint8_t *)"FR";
     if (id == COMPID_worldCup2)

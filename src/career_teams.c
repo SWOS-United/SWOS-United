@@ -2134,6 +2134,42 @@ int32_t Career_RetireOrphanSlot(uint8_t slot, const char *name)
     return n > 0;
 }
 
+/* The week of the slot's next entry after the current one (a replay's row, played only if its tie is
+ * drawn, not counted), -1: none to come. */
+int32_t Career_SlotNextWeek(uint8_t slot)
+{
+    const uint8_t *e = _teamSelectionKeyCache;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++) {
+        const TeamSelectionKeyCacheEntry *x = (const TeamSelectionKeyCacheEntry *)e;
+        if (i > _teamSelectionKeyCacheIndex && x->compSlot == slot && x->phaseFlag == 0)
+            return x->sortKey;
+        e += x->entryStride;
+    }
+    return -1;
+}
+
+/* The slot's entries after the current one taken out of the calendar: its contest leaves the slot
+ * before they are played (conti_season.c Conti_StandAside). The current entry stays where it is. */
+void Career_DropSlotEntriesToCome(uint8_t slot)
+{
+    uint8_t *end = _teamSelectionKeyCache, *e = _teamSelectionKeyCache;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++)
+        end += ((TeamSelectionKeyCacheEntry *)end)->entryStride;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; ) {
+        const TeamSelectionKeyCacheEntry *x = (const TeamSelectionKeyCacheEntry *)e;
+        const uint16_t stride = x->entryStride;
+        if (i <= _teamSelectionKeyCacheIndex || x->compSlot != slot) {
+            e += stride;
+            i++;
+            continue;
+        }
+        for (uint8_t *d = e; d + stride < end; d++)
+            *d = d[stride];
+        end -= stride;
+        _teamSelectionKeyCacheCount--;
+    }
+}
+
 /* Does the season's calendar have an entry of this slot (a played one too: the season's list
  * draws them all, its header from the slot's contest)? */
 int32_t Career_SlotInCalendar(uint8_t slot)

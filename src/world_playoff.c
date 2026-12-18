@@ -7,6 +7,7 @@
  * but when the league ends, since which one the club plays (if any) is known only then.
  */
 #include "ic2026.h"
+#include "conti_season.h"
 #include "season_extra.h"      /* a season's competition rows past the record's four */
 #include "world_playoff.h"
 #include "world_cups.h"
@@ -14,6 +15,7 @@
 #include "world_supercup.h"
 #include "league_playoffs.h"
 #include "league_groups.h"
+#include "nat_wcrest.h"      /* the Nations League's record line */
 #include "world.h"
 #include "game_types.h"
 #include "comp_identity.h"
@@ -1200,6 +1202,13 @@ void WorldPlayoff_RecordLines(void)
 #undef RL_ADD
     const int32_t cur = SeasonExtra_Index((const SeasonInformations *)GetCurrentSeasonPointer());
     SeasonExtra_Clear(cur);                     /* (this season's extra rows: written again below) */
+    {   /* the Nations League's knockouts, after its group's line: a final won showed only the group's
+         * POSITION: 2, no trophy (Playa, 2026-12-18; nat_wcrest.c) */
+        int8_t nc = 0;
+        const char *nl = NatNl_RecordLine(&nc);
+        if (nl)
+            SeasonExtra_Add(cur, nl, nc);
+    }
     if (!rl_n)
         return;
     {   /* each into its line if there already, else the first free of lines 4 / 3 / 2, else a row
@@ -1412,9 +1421,18 @@ void WorldPlayoff_Advance(uint16_t week)
  * last; the other divisions its clubs come from simulated now (up to nine) and kept for the
  * season end. The last decisive match is the final: its winner and loser are the champion and the
  * runner-up the season end takes (WorldPlayoff_PlayedTitle, the Mod's pl_t2). */
-#define GROUPS_INDEX 9
+#define GROUPS_INDEX WORLD_GROUPS_INDEX
 static CompetitionTournament s_groups;
 extern CompetitionTournament _euroCup;
+
+/* (its match days: a week each) */
+static int32_t groups_days(const LeagueGroupShape *x)
+{
+    int32_t days = x->meet * (x->m & 1 ? x->m : x->m - 1);
+    for (int32_t i = 0; i < x->nk; i++)
+        days += (x->kb[i] & 0x80) ? 2 : 1;
+    return days;
+}
 
 static uint8_t *groups_record(void)
 {
@@ -1423,9 +1441,7 @@ static uint8_t *groups_record(void)
         !LeaguePlayoffs_GroupShape(g_worldPlayoff.country, g_worldPlayoff.pidx, &x))
         return 0;
     CompetitionTournament *t = &s_groups;
-    int32_t days = x.meet * (x.m & 1 ? x.m : x.m - 1);
-    for (int32_t i = 0; i < x.nk; i++)
-        days += (x.kb[i] & 0x80) ? 2 : 1;
+    const int32_t days = groups_days(&x);
     *t = _euroCup;
     t->header.comp.compId = (int8_t)COMPID_worldGroups;
     t->header.comp.teamNumber = (int8_t)g_worldPlayoff.country;      /* ("ITALIAN ...") */
@@ -1498,7 +1514,10 @@ static int32_t groups_playoff(uint8_t country, int32_t d, const LeagueStageRow *
     int32_t divs[WORLD_PLAYOFF_EARLY + 1], ns[WORLD_PLAYOFF_EARLY + 1];
     LeagueGroupShape x;
     const uint8_t *s = 0;
-    if (_quaternaryCompetitionPtr || no > WORLD_PLAYOFF_EARLY || !LeaguePlayoffs_GroupShape(country, pidx, &x)) {
+    const uint8_t now = ((const TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache +
+                         _teamSelectionKeyCacheOffset))->sortKey;
+    if (no > WORLD_PLAYOFF_EARLY || !LeaguePlayoffs_GroupShape(country, pidx, &x) ||
+        (_quaternaryCompetitionPtr && !Conti_CanStandAside(now + 1 + groups_days(&x)))) {
         SWOS_DBG("[world-playoff] play-off %d: a group contest, decided at the season end\n", (int)pidx);
         return 0;                               /* (slot 3 taken: the season end decides it) */
     }
@@ -1534,11 +1553,7 @@ static int32_t groups_playoff(uint8_t country, int32_t d, const LeagueStageRow *
     g_worldPlayoff.season = (uint8_t)(g_worldCups.seasons + 1);
     for (int32_t t = 0; t < WORLD_PLAYOFF_MAX; t++)
         g_worldPlayoff.tw[t] = g_worldPlayoff.tl[t] = NOC;
-    {
-        const uint8_t now = ((const TeamSelectionKeyCacheEntry *)(_teamSelectionKeyCache +
-                             _teamSelectionKeyCacheOffset))->sortKey;
-        g_worldPlayoff.week = (uint8_t)(now < 254 ? now + 1 : 255);
-    }
+    g_worldPlayoff.week = (uint8_t)(now < 254 ? now + 1 : 255);
     g_worldPlayoff.early = (uint8_t)no;
     for (int32_t e = 0; e < no; e++) {
         g_worldPlayoff.earlyDiv[e] = other[e];
@@ -1551,8 +1566,11 @@ static int32_t groups_playoff(uint8_t country, int32_t d, const LeagueStageRow *
         extern uint16_t _teamSelectionKeyCacheIndex;
         uint16_t Career_SelectEuroCupSlotIfTeamParticipates(uint8_t *cupCopy, uint16_t euroCupIndex);
         const uint16_t idx = _teamSelectionKeyCacheIndex, off = _teamSelectionKeyCacheOffset;
+        uint8_t *rec = groups_record();
         Career_RetireSlotCalendarEntries(3);
-        Career_SelectEuroCupSlotIfTeamParticipates(groups_record(), GROUPS_INDEX);
+        if (_quaternaryCompetitionPtr)
+            Conti_StandAside(rec);              /* (a continental cup of later weeks: back after it) */
+        Career_SelectEuroCupSlotIfTeamParticipates(rec, GROUPS_INDEX);
         _teamSelectionKeyCacheIndex = idx;
         _teamSelectionKeyCacheOffset = off;
         _competitionSlotUpdatedFlag = 1;
