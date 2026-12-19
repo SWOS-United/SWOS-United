@@ -95,6 +95,15 @@ int32_t     Account_JoinAllowed(const char *name);
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn);
 /* 1: the selected match is a league (group) match, so the lobby's CUP stays OFF and greyed. */
 int32_t     Account_CupLocked(void);
+/* 1: the selected match sets the lobby's CUP rows itself -- a group match (OFF), or a knockout leg
+ * whose legs and tie-break are its round's (the host's poll puts them back each frame): the rows
+ * are shown, greyed, and not the host's to change. */
+int32_t     Account_CupFixed(void);
+/* 1: a tournament's match is selected (a league or cup leg): its conditions are the same for
+ * everyone, so GAME LENGTH, PITCH TYPE, SUBSTITUTES and KICK-OFF are the competition's -- what the
+ * site does not say (today all but the kick-off) is 3 MINS, RANDOM, 3 FROM 5, ANY WAY. The rows
+ * are shown, greyed; a friendly's and a ranked match's stay the host's. */
+int32_t     Account_RulesFixed(void);
 /* The selected match's KICK-OFF, its competition's rule: 1 ANY WAY, 0 FORWARDS; -1 none (a friendly, a
  * ranked match, a competition that does not say): the host's lobby row decides. */
 int32_t     Account_KickoffRule(void);

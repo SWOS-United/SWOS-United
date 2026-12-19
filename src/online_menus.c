@@ -2604,8 +2604,9 @@ static void mpGameSetupMenu_OnDraw(void)
         set_visible(MpGameSetupMenu_rankedModeOption1, matchText != NULL && rules->mode == LOBBY_MODE_LEAGUE);
         if (matchText) {
             set_entry(MpGameSetupMenu_matchInfo, matchText, 0, s_lobbyBase[MpGameSetupMenu_matchInfo]);
-            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT", host && open,
-                      lobby_colour(MpGameSetupMenu_rankedModeOption1, host && open));
+            /* (a match is selected: SELECT would pick the same one again -- greyed) */
+            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT", host && open && !rules->legId,
+                      lobby_colour(MpGameSetupMenu_rankedModeOption1, host && open && !rules->legId));
         }
     }
     set_text(MpGameSetupMenu_header, s_lobbyHeader);
@@ -2661,27 +2662,33 @@ static void mpGameSetupMenu_OnDraw(void)
             online_menus_fork()->lobbyRow(row, p, canEdit);
     }
 
-    /* The rules: the host's to change, everyone's to read. */
+    /* The rules: the host's to change, everyone's to read. A tournament's match has its own
+     * (Account_RulesFixed): nothing that cannot be changed is shown as if it could. */
+    {
+    const int32_t hostRule = host && open && !Account_RulesFixed() && Account_KickoffRule() < 0;
     if (Account_CupLocked())                    /* (a group match: no cup, and no choosing one) */
         set_entry(MpGameSetupMenu_legOpt1, "OFF", 0, lobby_colour(MpGameSetupMenu_legOpt1, 0));
     else
-        set_entry(MpGameSetupMenu_legOpt1, legs_name(rules), host && open, lobby_colour(MpGameSetupMenu_legOpt1, host && open));
-    set_entry(MpGameSetupMenu_etPen1, tie_name(rules), host && open && rules->legs > 0,
-              lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0));
-    set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), host && open,
-              lobby_colour(MpGameSetupMenu_gameLength1, host && open));
+        set_entry(MpGameSetupMenu_legOpt1, legs_name(rules), host && open && !Account_CupFixed(),
+                  lobby_colour(MpGameSetupMenu_legOpt1, host && open && !Account_CupFixed()));
+    /* (a knockout match from the site: its legs and tie-break are the round's -- shown, greyed) */
+    set_entry(MpGameSetupMenu_etPen1, tie_name(rules), host && open && rules->legs > 0 && !Account_CupFixed(),
+              lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0 && !Account_CupFixed()));
+    set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), hostRule,
+              lobby_colour(MpGameSetupMenu_gameLength1, hostRule));
     /* KICK-OFF BACK (the host's switch, netplay_match.h): FIRE on the button switches it */
     set_entry(MpGameSetupMenu_kickOffBack1, (rules->switches & NETPLAY_SW_KICKOFF_BACK) ?
               "ANY WAY" : "FORWARDS",
-              host && open && Account_KickoffRule() < 0,       /* (a competition's rule: greyed) */
-              lobby_colour(MpGameSetupMenu_kickOffBack1, host && open && Account_KickoffRule() < 0));
-    set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), host && open,
-              lobby_colour(MpGameSetupMenu_pitchType1, host && open));
+              hostRule,                    /* (a competition's rule: greyed) */
+              lobby_colour(MpGameSetupMenu_kickOffBack1, hostRule));
+    set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), hostRule,
+              lobby_colour(MpGameSetupMenu_pitchType1, hostRule));
     snprintf(s_ruleMin, sizeof s_ruleMin, "%u", (unsigned)rules->minSubs);
     snprintf(s_ruleMax, sizeof s_ruleMax, "%u", (unsigned)rules->maxSubs);
-    set_entry(MpGameSetupMenu_minSubs1, s_ruleMin, host && open && rules->maxSubs > 0,
-              lobby_colour(MpGameSetupMenu_minSubs1, host && open && rules->maxSubs > 0));
-    set_entry(MpGameSetupMenu_maxSubs1, s_ruleMax, host && open, lobby_colour(MpGameSetupMenu_maxSubs1, host && open));
+    set_entry(MpGameSetupMenu_minSubs1, s_ruleMin, hostRule && rules->maxSubs > 0,
+              lobby_colour(MpGameSetupMenu_minSubs1, hostRule && rules->maxSubs > 0));
+    set_entry(MpGameSetupMenu_maxSubs1, s_ruleMax, hostRule, lobby_colour(MpGameSetupMenu_maxSubs1, hostRule));
+    }
     {
         int32_t delay;
         NetplayLobby_Peer(NULL, 0, NULL, NULL, &delay, NULL);
@@ -2690,8 +2697,9 @@ static void mpGameSetupMenu_OnDraw(void)
                      delay - NetplayLobby_AutoDelay());
         else
             snprintf(s_ruleDelay, sizeof s_ruleDelay, "AUTO (%d)", delay);
+        /* (at AUTO there is nothing to take back: greyed, as every row that cannot be changed) */
         set_entry(MpGameSetupMenu_ggpoFrameDelay_, s_ruleDelay, open && players[me - 1]->extraDelay > 0,
-                  s_lobbyBase[MpGameSetupMenu_ggpoFrameDelay_]);
+                  lobby_colour(MpGameSetupMenu_ggpoFrameDelay_, open && players[me - 1]->extraDelay > 0));
         set_entry(MpGameSetupMenu_ggpoFrameDelayDec, "-", open && players[me - 1]->extraDelay > 0,
                   lobby_colour(MpGameSetupMenu_ggpoFrameDelayDec, open && players[me - 1]->extraDelay > 0));
         set_entry(MpGameSetupMenu_ggpoFrameDelayInc, "+",
@@ -3269,16 +3277,21 @@ static void next_tie_break(LobbyRules *r)
 
 static void selectLegOpt1(void)
 {
-    if (!Account_CupLocked())
+    if (!Account_CupLocked() && !Account_CupFixed())
         change_rules(next_legs);
 }
-static void selectEtPen1(void)      { change_rules(next_tie_break); }
+static void selectEtPen1(void)      { if (!Account_CupFixed()) change_rules(next_tie_break); }
 static void toggle_kickoff_back(LobbyRules *r) { r->switches ^= NETPLAY_SW_KICKOFF_BACK; }
-static void selectKickOffBack1(void) { change_rules(toggle_kickoff_back); }
-static void selectGameLength1(void) { change_rules(next_length); }
-static void selectPitchType1(void)  { change_rules(next_pitch); }
-static void selectMinSubs1(void)    { change_rules(next_min_subs); }
-static void selectMaxSubs1(void)    { change_rules(next_max_subs); }
+static void free_rule(void (*change)(LobbyRules *))
+{
+    if (!Account_RulesFixed() && Account_KickoffRule() < 0)
+        change_rules(change);
+}
+static void selectKickOffBack1(void) { free_rule(toggle_kickoff_back); }
+static void selectGameLength1(void) { free_rule(next_length); }
+static void selectPitchType1(void)  { free_rule(next_pitch); }
+static void selectMinSubs1(void)    { free_rule(next_min_subs); }
+static void selectMaxSubs1(void)    { free_rule(next_max_subs); }
 
 static void selectMPSettingStart(void)
 {

@@ -298,6 +298,50 @@ static void leg_tiebreak(UnitedJson m, OpenLeg *l)
     l->tieTheirs = own[0] == 'h' ? away : home;
 }
 
+/* api/tournament's match rules into `l`: details.game_length (3, 5, 7 or 10 minutes), pitch_type
+ * ("random", "frozen" .. "hard"), substitutes of bench (0-5). 1: the site gave them all, and they
+ * are ones the lobby knows; 0: not (an older site): the defaults stand. */
+static int32_t tourna_rules(UnitedJson all, OpenLeg *l)
+{
+    static const char *const kPitch[7] = { "frozen", "muddy", "wet", "soft", "normal", "dry", "hard" };
+    static const int32_t kMins[4] = { 3, 5, 7, 10 };
+    char pitch[12], len[8], subs[8], bench[8];
+    int32_t i, length = -1, type = -1, s, b;
+    United_JsonText(all, "$.details.game_length", len, sizeof len);
+    United_JsonText(all, "$.details.pitch_type", pitch, sizeof pitch);
+    United_JsonText(all, "$.details.substitutes", subs, sizeof subs);
+    United_JsonText(all, "$.details.bench", bench, sizeof bench);
+    if (!len[0] || !pitch[0] || !subs[0] || !bench[0])
+        return 0;
+    for (i = 0; i < 4; i++)
+        if (atoi(len) == kMins[i])
+            length = i;
+    if (!strcmp(pitch, "random"))
+        type = 0xFFFF;
+    for (i = 0; i < 7; i++)
+        if (!strcmp(pitch, kPitch[i]))
+            type = i;
+    s = atoi(subs);
+    b = atoi(bench);
+    if (length < 0 || type < 0 || b < 0 || b > 5 || s < 0 || s > b || (b > 0 && s < 1))
+        return 0;
+    l->hasRules = 1;
+    l->gameLength = (uint8_t)length;
+    l->pitchType = (uint16_t)type;
+    l->minSubs = (uint8_t)s;
+    l->maxSubs = (uint8_t)b;
+    return 1;
+}
+
+static void leg_take_rules(OpenLeg *l, const OpenLeg *from)
+{
+    l->hasRules = 1;
+    l->gameLength = from->gameLength;
+    l->pitchType = from->pitchType;
+    l->minSubs = from->minSubs;
+    l->maxSubs = from->maxSubs;
+}
+
 /* api/open-matches: {"league_matches":[{"match_id","leg_id","duel_ranking_id","context_name",
  * "home_username","away_username",...}]} -- this player's open league and cup legs. */
 static void ask_tourna(int32_t from);
@@ -617,15 +661,20 @@ static void job_done(const Job *j, const HttpsReply *r)
     case JOB_N_TOURNA: {
         UnitedJson all = { ok ? r->body : NULL, ok ? (int32_t)r->length : 0 };
         const int32_t rid = ok ? United_JsonInt(all, "$.details.ranking_id") : 0;
-        int32_t i, next = s_legCount, kickoff = 0;
+        int32_t i, next = s_legCount, kickoff = 0, hasRules = 0;
+        OpenLeg told;
         if (ok) {                       /* (the tournament's KICK-OFF: Micha's option, 2026-12-15) */
             char v[8];
             United_JsonText(all, "$.details.kickoff_backwards", v, sizeof v);
             if (v[0])
                 kickoff = !strcmp(v, "true") || atoi(v) > 0 ? 2 : 1;
         }
+        if (ok)                         /* (and its match rules, 2026-12-19: the same for everyone) */
+            hasRules = tourna_rules(all, &told);
         if (kickoff && s_havePicked && s_picked.tournaId == j->legId)
             s_picked.kickoff = kickoff;
+        if (hasRules && s_havePicked && s_picked.tournaId == j->legId)
+            leg_take_rules(&s_picked, &told);
         for (i = 0; i < s_legCount; i++)
             if (s_legs[i].tournaId == j->legId) {
                 if (rid > 0 && s_legs[i].rankingId != rid) {
@@ -635,6 +684,8 @@ static void job_done(const Job *j, const HttpsReply *r)
                 }
                 if (kickoff)
                     s_legs[i].kickoff = kickoff;
+                if (hasRules)
+                    leg_take_rules(&s_legs[i], &told);
                 if (next == s_legCount)
                     next = i + 1;       /* (after its first leg: the order they are asked in) */
             }
@@ -1276,6 +1327,50 @@ static void cup_rules(const OpenLeg *l)
             l->tie ? "the site's rule" : "from the tournament's legs");
 }
 
+static int32_t done(uint32_t legId);
+
+/* The lobby's CUP rows are the selected match's: a group match's OFF, or a knockout leg's rules as
+ * cup_rules sets them at every poll (not a tie tie_place leaves to the host). */
+int32_t Account_CupFixed(void)
+{
+    const OpenLeg *l = current_leg();
+    TiePlace t;
+    if (!l)
+        return 0;
+    return l->group == 1 || (l->group == 0 && !done(l->legId) && tie_place(l, &t));
+}
+
+int32_t Account_RulesFixed(void) { return current_leg() != NULL; }
+
+/* A tournament's match: everyone plays it under the same conditions. What the site does not give
+ * (the kick-off is all it gives yet) is the default here; the host's rows follow, greyed. */
+enum { TOURNA_LENGTH = 0 /* 3 mins */, TOURNA_PITCH = 0xFFFF /* random */, TOURNA_SUBS = 3, TOURNA_BENCH = 5 };
+static void tournament_rules(const OpenLeg *l)
+{
+    static const int32_t kMins[4] = { 3, 5, 7, 10 };
+    static const char *const kPitch[7] = { "FROZEN", "MUDDY", "WET", "SOFT", "NORMAL", "DRY", "HARD" };
+    LobbyRules r = *NetplayLobby_Rules();
+    const uint16_t length = l->hasRules ? l->gameLength : TOURNA_LENGTH, pitch = l->hasRules ? l->pitchType : TOURNA_PITCH;
+    const uint16_t subs = l->hasRules ? l->minSubs : TOURNA_SUBS, bench = l->hasRules ? l->maxSubs : TOURNA_BENCH;
+    char line[96];
+    if (r.gameLength == length && r.pitchType == pitch && r.minSubs == subs && r.maxSubs == bench &&
+        (l->kickoff || (r.switches & NETPLAY_SW_KICKOFF_BACK)))
+        return;
+    r.gameLength = length;
+    r.pitchType = pitch;
+    r.minSubs = subs;
+    r.maxSubs = bench;
+    if (!l->kickoff)                    /* (the site has not said: its own default, any way) */
+        r.switches |= NETPLAY_SW_KICKOFF_BACK;
+    NetplayLobby_SetRules(&r);
+    snprintf(line, sizeof line, "TOURNAMENT RULES: %d MINS, %s PITCH, %d SUBS FROM %d", (int)kMins[length & 3],
+             pitch < 7 ? kPitch[pitch] : "RANDOM", (int)subs, (int)bench);
+    NetplayLobby_ChatNotice(line);
+    fprintf(stderr, "[united] leg %u: the tournament's rules set, %s (%d mins, pitch %d, %d from %d)\n",
+            (unsigned)l->legId, l->hasRules ? "the site's" : "the defaults", (int)kMins[length & 3], (int)(int16_t)pitch,
+            (int)subs, (int)bench);
+}
+
 void Account_LobbyPoll(void)
 {
     const LobbyRules *rules = NetplayLobby_Rules();
@@ -1284,6 +1379,8 @@ void Account_LobbyPoll(void)
     /* a league / cup leg: a group match plays no cup */
     {
         const OpenLeg *l = current_leg();
+        if (s_host && NetplayLobby_State() == LOBBY_OPEN && l)
+            tournament_rules(l);
         if (s_host && NetplayLobby_State() == LOBBY_OPEN && Account_CupLocked() && rules->legs != 0) {
             LobbyRules r = *rules;
             r.legs = 0;
@@ -2256,6 +2353,8 @@ int32_t     Account_JoinAllowed(const char *name) { (void)name; return 1; }
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn)
 { (void)name; (void)country; (void)cap; (void)srn; return 0; }
 int32_t     Account_CupLocked(void)             { return 0; }
+int32_t     Account_CupFixed(void)              { return 0; }
+int32_t     Account_RulesFixed(void)            { return 0; }
 int32_t     Account_LobbyCanStart(void)         { return 1; }
 int32_t     Account_ResultPending(void)         { return 0; }
 const char *Account_MatchText(void)             { return 0; }

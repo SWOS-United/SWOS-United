@@ -35,6 +35,10 @@ typedef struct {
     int32_t  reported, repMine, repTheirs;      /* this player's report on this leg, the other's to come */
     int32_t  kickoff;                   /* its tournament's KICK-OFF (api/tournament details.kickoff_backwards):
                                          * 2 ANY WAY, 1 FORWARDS, 0 not said (the host's lobby row decides) */
+    /* Its tournament's match rules (api/tournament details.game_length, pitch_type, substitutes,
+     * bench), as the lobby's rules have them; hasRules 0: the site has not said, the defaults. */
+    uint8_t  hasRules, gameLength, minSubs, maxSubs;
+    uint16_t pitchType;
     char     tournament[32], home[24], away[24];
     char     title[48];                  /* the tournament's name as the site writes it (tournament: upper case, cut) */
     char     round[32];                  /* its round's name (api/tournament rounds[].name), upper case; "" none */
