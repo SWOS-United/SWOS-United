@@ -2,6 +2,8 @@
  * league_zones.c -- a career's league tables in their zones' colours: include/league_zones.h.
  */
 #include "league_zones.h"
+#include "league_playoffs.h"
+#include "diy_competition.h"
 
 #ifdef SWOS_SDL_BUILD
 #include <stdio.h>
@@ -35,6 +37,7 @@ typedef struct {
 } ZoneTable;
 
 static ZoneTable s_tab[ZT_MAX];
+static int32_t   s_division;            /* the division on screen */
 static int32_t   s_n;
 static char      s_tag[8];              /* the world whose file is read ("": none yet) */
 
@@ -287,6 +290,7 @@ int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
     (void)mostPlayed;
     (void)perGroup;
     const int32_t d = division_shown(league);
+    s_division = d;
     for (int32_t i = 0; i < s_n && d >= 0; i++)
         if (s_tab[i].compId == compId && s_tab[i].division == d) {
             s_cur = &s_tab[i];
@@ -336,23 +340,44 @@ int32_t LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup)
     return 1;
 }
 
-uint16_t LeagueZones_RowColour(int32_t place)
+/* The club in the table's row (0..) is a B team that stays where it is, wherever it finishes. */
+static int32_t stays(int32_t row)
+{
+    const DIYCompetitionEx *ex = &_diyCompetitionStart;
+    if (row < 0 || row >= (int32_t)(uint16_t)ex->base.numTeams)
+        return 0;
+    const DIYTeamStats *st = (const DIYTeamStats *)((const uint8_t *)&ex->base +
+                             ex->matchData.league.teamEntryOffsets[row] + DIY_STANDINGS_OFFSET);
+    const TeamFileEx *t = (const TeamFileEx *)diy_resolve_team(st->teamSelOffset);
+    return LeaguePlayoffs_BTeamStays(t->team.countryNumber, t->team.teamOrdinal, s_division);
+}
+
+uint16_t LeagueZones_RowColour(int32_t place, int32_t first)
 {
     if (!s_cur || place < 1)
         return 0;
+    /* (its place for going up and the play-offs: the 2 Liga's 3rd goes up when Legia II is above it,
+     *  and was shown in a play-off place -- a tester, 2026-12-17) */
+    const int32_t b_team = stays(first + place - 1);
+    int32_t up = place;
+    for (int32_t k = 0; k < place - 1; k++)
+        up -= stays(first + k);
     int32_t b = -1;
     if (s_euOn && place <= EU_PLACES && s_eu[place - 1])
         b = box_of(BOX_EU, s_eu[place - 1]);
     else if (s_afcOn && place <= AFC_PLACES && s_afc[place - 1])
         b = box_of(BOX_AFC, 0);
     else
-        for (int32_t r = 0; r < s_cur->nRanges; r++)
-            if (place >= s_cur->range[r][0] && place <= s_cur->range[r][1]) {
+        for (int32_t r = 0; r < s_cur->nRanges; r++) {
+            const int32_t rising = s_cur->range[r][2] == 0x0D || s_cur->range[r][2] == 0x0E;
+            const int32_t at = rising ? up : place;
+            if (!(rising && b_team) && at >= s_cur->range[r][0] && at <= s_cur->range[r][1]) {
                 b = box_of(BOX_FILE, s_cur->range[r][2]);
                 if (b < 0)              /* (a range with no box of its colour: the file's colour) */
                     return amiga_colour(s_cur->range[r][2], 0);
                 break;
             }
+        }
     return b >= 0 ? s_box[b].colour : 0;
 }
 
@@ -392,7 +417,7 @@ void LeagueZones_OwnArrow(int32_t numberEntry)
 int32_t  LeagueZones_MarkOwn(void) { return 0; }
 void     LeagueZones_OwnArrow(int32_t numberEntry) { (void)numberEntry; }
 int32_t  LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup) { (void)mostPlayed; (void)perGroup; return 0; }
-uint16_t LeagueZones_RowColour(int32_t place) { (void)place; return 0; }
+uint16_t LeagueZones_RowColour(int32_t place, int32_t first) { (void)place; (void)first; return 0; }
 int32_t  LeagueZones_Legend(uint16_t *colour, const char **label, int32_t max)
 {
     (void)colour; (void)label; (void)max;

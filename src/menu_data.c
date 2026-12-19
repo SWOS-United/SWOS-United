@@ -282,6 +282,8 @@ extern void ManagementArrowDownSelect(void);
 extern void ManagementArrowUpSelect(void);
 extern void ManagementRecordInit(void);
 extern void ManagementRecordMenu(void);
+extern void ManagementRecordReturn(void);
+extern void TrophyRoom_Show(void);
 extern void MaxSubstitutes(void);
 extern void MinSubstitutes(void);
 extern void NationalTeamAddPlayer(void);
@@ -482,6 +484,8 @@ extern char _aCopy[];
 extern char _aCriteria[];
 extern char _aCup1[];
 extern char _aCup2[];
+extern char _aOth[];
+extern char _aTrophyRoom[];
 extern char _aCup_3[];
 extern char _aCups[];
 extern char _aD[];
@@ -4805,6 +4809,30 @@ Menu_TopGoalScorers _topGoalScorersMenu = {
             MENU_CMD_END
         }
     },
+    { MENU_MARK_START_MENU, 0, 0 },
+    {
+        { 277, 18, 12, 24 },
+        { MENU_CMD_MULTILINE, 0x0, _aCup2 },
+        MENU_CMD_END
+    },
+    { MENU_MARK_START_MENU, 0, 45 },
+    {
+        { 277, 0, 12, 8 },
+        { MENU_CMD_NUMBER, 0x0, 44 },
+        MENU_CMD_END
+    },
+    { MENU_MARK_START_MENU, 0, 0 },
+    {
+        { 277, 18, 12, 24 },
+        { MENU_CMD_MULTILINE, 0x0, _aOth },
+        MENU_CMD_END
+    },
+    { MENU_MARK_START_MENU, 0, 45 },
+    {
+        { 277, 0, 12, 8 },
+        { MENU_CMD_NUMBER, 0x0, 44 },
+        MENU_CMD_END
+    },
     MENU_MARK_END_MENU
 };
 Menu_Squad _squadMenu = {
@@ -5769,7 +5797,7 @@ Menu_Contest _contestMenu = {
     MENU_MARK_END_MENU
 };
 Menu_ManagementRecord _managementRecordMenu = {
-    { ManagementRecordInit, 0, 0, 3 },
+    { ManagementRecordInit, ManagementRecordReturn, 0, 3 },
     { 27, -25, 250, 15 },
     { MENU_CMD_COLORS, 0x17 },
     { MENU_CMD_TEXT_NO_PTR, 0x0 },
@@ -5930,6 +5958,12 @@ Menu_ManagementRecord _managementRecordMenu = {
             MENU_CMD_END
         }
     },
+    { 206, 210, 90, 15 },
+    { MENU_CMD_NAV, 3, -1, 2, -1 },
+    { MENU_CMD_COLORS, 0xE },
+    { MENU_CMD_TEXT_PTR, 0x0, _aTrophyRoom },
+    { MENU_CMD_ONSELECT_FIRE, TrophyRoom_Show },
+    MENU_CMD_END,
     MENU_MARK_END_MENU
 };
 Menu_SelectTeamsForTactics _selectTeamsForTacticsMenu = {

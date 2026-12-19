@@ -1,0 +1,188 @@
+{
+ "name": "trophyRoomMenu",
+ "comment": "SWOS United's TROPHY ROOM (MANAGEMENT RECORD entry 29, careers): every competition the manager has won -- the cups with how often, the totals, then each competition with its seasons, scrolled by the red arrows. text / cup are the templates of what is drawn, list the entry whose before_draw draws it. JSON-only; handlers in src/trophy_room.c.",
+ "menu_flags": {
+  "dos_redraw": true
+ },
+ "onInit": "trophyRoomMenu_OnInit",
+ "onReturn": "trophyRoomMenu_OnInit",
+ "onDraw": "trophyRoomMenu_OnDraw",
+ "defaultEntry": 1,
+ "items": [
+  {
+   "kind": "entry",
+   "name": "header",
+   "coords": {
+    "x": 27,
+    "y": -25,
+    "w": 250,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 1,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "exit",
+   "coords": {
+    "x": 102,
+    "y": 210,
+    "w": 100,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "EXIT"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 12
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "trophyRoomMenu_exit"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "scrollUp",
+   "coords": {
+    "x": 0,
+    "y": 50,
+    "w": 8,
+    "h": 14
+   },
+   "commands": [
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 0
+    },
+    {
+     "op": "sprite_fg",
+     "index": 183
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "trophyRoomMenu_scrollUp"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "scrollDown",
+   "coords": {
+    "x": 0,
+    "y": 186,
+    "w": 8,
+    "h": 14
+   },
+   "commands": [
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 0
+    },
+    {
+     "op": "sprite_fg",
+     "index": 184
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "trophyRoomMenu_scrollDown"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "text",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 18,
+    "h": 6
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "cup",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "sprite_fg",
+     "index": 0
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "list",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 1,
+    "h": 1
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "before_draw",
+     "func": "trophyRoomMenu_list"
+    }
+   ]
+  }
+ ]
+}

@@ -41,6 +41,7 @@
 #include "nat_qual.h"
 #include "nat_wcq.h"
 #include "nat_wcrest.h"          /* "national_qualifying": its Euro qualifying draw */
+#include "slot_goals.h"
 #include "season_extra.h"      /* "season_extra_lines" in career saves */
 #include "ic2026.h"            /* "ic2026" in career saves */
 #include "league_playoffs.h"   /* "league_stages" in career saves */
@@ -8231,6 +8232,17 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         json_out_emit("]", 1, &out);
     }
 
+    /* The slot-4 contests' goals (slot_goals.c): [season, contest, team, club, player, goals]. */
+    if (SlotGoals_Count() > 0) {
+        mjson_printf(json_out_emit, &out, ",\n  %Q:[", "slot_goals");
+        for (int i = 0; i < SlotGoals_Count(); i++) {
+            const SlotGoal *g = SlotGoals_At(i);
+            mjson_printf(json_out_emit, &out, "%s[%d,%Q,%d,%Q,%Q,%d]", i ? "," : "", (int)g->season, g->contest,
+                         (int)g->team, g->club, g->player, (int)g->goals);
+        }
+        json_out_emit("]", 1, &out);
+    }
+
     /* A season's competition rows past the record's four (season_extra.c): [season, name, code]. */
     {
         int any = 0;
@@ -9811,6 +9823,28 @@ static void apply_semantic_load(const char *src, int src_size)
         }
     }
 
+    /* The slot-4 contests' goals (slot_goals.c); a save without them: none. */
+    SlotGoals_Reset();
+    {
+        const char *sg = NULL;
+        int sglen = 0;
+        if (mjson_find(src, src_size, "$.slot_goals", &sg, &sglen) == MJSON_TOK_ARRAY) {
+            int off = 0, ko, kl, vo, vl, vt;
+            while ((off = mjson_next(sg, sglen, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                long se = -1, tm = -1, go = 0;  /* (mjson_get_long: the Amiga's, no floats) */
+                char ct[SLOT_GOALS_CONTEST], cl[18], pl[24];
+                if (vt == MJSON_TOK_ARRAY &&
+                    mjson_get_long(sg + vo, vl, "$[0]", &se) > 0 && se >= 0 &&
+                    mjson_get_string(sg + vo, vl, "$[1]", ct, (int)sizeof ct) > 0 &&
+                    mjson_get_long(sg + vo, vl, "$[2]", &tm) > 0 && tm >= 0 &&
+                    mjson_get_string(sg + vo, vl, "$[3]", cl, (int)sizeof cl) > 0 &&
+                    mjson_get_string(sg + vo, vl, "$[4]", pl, (int)sizeof pl) > 0 &&
+                    mjson_get_long(sg + vo, vl, "$[5]", &go) > 0 && go > 0 && go <= 255)
+                    SlotGoals_Add((uint8_t)se, ct, (uint16_t)tm, cl, pl, (uint8_t)go);
+            }
+        }
+    }
+
     /* A season's competition rows past the record's four (season_extra.c); a save without them: none. */
     SeasonExtra_Reset();
     {
@@ -10381,6 +10415,8 @@ int16_t SaveJson_LoadCareer(uint8_t *filename, const uint8_t *src_unused,
     extern void RebuildPointersAfterLoad(void);
     RebuildPointersAfterLoad();
     PROF_END(rebuild_ptrs, "career-load");
+
+    Career_RepairTmdTeamPool();     /* (a save with a bought player still at his old club) */
 
     /* The career mods: each that is on gets its section, or is told there is none. */
     PROF_START(mod_sections);

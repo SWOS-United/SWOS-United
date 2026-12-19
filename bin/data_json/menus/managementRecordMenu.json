@@ -1,7 +1,7 @@
 {
   "name": "_managementRecordMenu",
   "onInit": "ManagementRecordInit",
-  "onReturn": null,
+  "onReturn": "ManagementRecordReturn",
   "onDraw": null,
   "defaultEntry": 3,
   "items": [
@@ -523,6 +523,38 @@
         {
           "op": "text_no_ptr",
           "flags": "0xf"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 206,
+        "y": 210,
+        "w": 90,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": 3,
+          "right": -1,
+          "up": 2,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aTrophyRoom"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "TrophyRoom_Show"
         }
       ]
     }

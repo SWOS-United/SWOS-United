@@ -22,8 +22,10 @@
  * a league table of a world career with them, any match day. `mostPlayed`, `perGroup`: unused now
  * (it was from mid-season). */
 int32_t  LeagueZones_Begin(uint16_t mostPlayed, uint16_t perGroup);
-/* Place 1..'s zone colour, 0 the game's own (after LeagueZones_Begin gave 1). */
-uint16_t LeagueZones_RowColour(int32_t place);
+/* Place 1..'s zone colour, 0 the game's own (after LeagueZones_Begin gave 1); `first` the row of the
+ * table its group begins at. A B team that may not go up has no colour for going up, and the clubs
+ * below it stand a place higher for it, as the season's end passes it over. */
+uint16_t LeagueZones_RowColour(int32_t place, int32_t first);
 /* The legend: up to 6 boxes, each its colour and label (after LeagueZones_Begin gave 1). */
 int32_t  LeagueZones_Legend(uint16_t *colour, const char **label, int32_t max);
 /* A world career's league table marks the human club by an arrow, not a colour (Playa, 2026-12-03):
