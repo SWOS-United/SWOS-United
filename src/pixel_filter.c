@@ -9,9 +9,12 @@
 #include <ctype.h>
 #include <string.h>
 
-static const char *const k_names[PIXEL_FILTER_COUNT]   = { "none", "xbrz", "super-xbr", "scalefx" };
-static const char *const k_labels[PIXEL_FILTER_COUNT]  = { "NONE", "XBRZ", "SUPER-XBR", "SCALEFX" };
-static const char *const k_presets[PIXEL_FILTER_COUNT] = { "", "xbrz.slangp", "super-xbr.slangp", "scalefx.slangp" };
+static const char *const k_names[PIXEL_FILTER_COUNT]   = { "none", "xbrz", "super-xbr", "scalefx",
+                                                           "lq2x", "lq3x", "hq2x", "hq3x" };
+static const char *const k_labels[PIXEL_FILTER_COUNT]  = { "NONE", "XBRZ", "SUPER-XBR", "SCALEFX",
+                                                           "LQ2X", "LQ3X", "HQ2X", "HQ3X" };
+static const char *const k_presets[PIXEL_FILTER_COUNT] = { "", "xbrz.slangp", "super-xbr.slangp", "scalefx.slangp",
+                                                           "lq2x.slangp", "lq3x.slangp", "hq2x.slangp", "hq3x.slangp" };
 
 static const char *const k_crtNames[CRT_SHADER_COUNT]   = { "off", "easymode", "lottes", "lottes-flat" };
 static const char *const k_crtLabels[CRT_SHADER_COUNT]  = { "OFF", "EASYMODE", "LOTTES", "LOTTES FLAT" };

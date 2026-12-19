@@ -2562,7 +2562,7 @@ void Platform_SetDisplayOptions(const PlatformInitOptions *o)
     int a = o->menu_opacity;
     a = a < 0 ? 0 : a > 100 ? 100 : a;
     s_menu_alpha = (a * 255 + 50) / 100;
-    GpuPresent_SetOptionPreset(PixelFilter_Preset(o->pixel_filter, o->crt_shader));
+    GpuPresent_SetOptionPreset(PixelFilter_Preset(o->pixel_filter, o->crt_shader), o->pixel_filter > 0);
     _gImprovedPitchPalette = o->improved_pitch_palette ? 1 : 0;
 }
 

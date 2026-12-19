@@ -1012,8 +1012,9 @@ void MenuExtras_Present(void)
         GfxTexture *tex;
         /* (its HD copy, in its place: filtered -- in the window's pixels, so not while the picture
          *  goes through a shader: drawn there it ended the picture's space, and the logo, the
-         *  pictures after it went over the television's glass, not through it) */
-        if (e->hdPath && e->hdRgba && !Gfx_PictureShaded()) {
+         *  pictures after it went over the television's glass, not through it. A pixel filter lets it
+         *  past by itself, in the picture's space: Gfx_FinePast) */
+        if (e->hdPath && e->hdRgba && (!Gfx_PictureShaded() || Gfx_FinePast())) {
             if (!e->hdTex) {
                 e->hdTex = Gfx_CreateTexture(e->hdW, e->hdH, 1);
                 if (!e->hdTex)
@@ -1032,7 +1033,7 @@ void MenuExtras_Present(void)
         }
         float x0 = (float)s_shown[i].x, y0 = (float)s_shown[i].y;
         float x1 = x0 + (float)e->w, y1 = y0 + (float)e->h;
-        if (tex == e->hdTex) {          /* (in the window's pixels: SDL's renderer scales the picture's) */
+        if (tex == e->hdTex && !Gfx_PictureShaded()) {     /* (in the window's pixels: SDL's renderer scales the picture's) */
             float px, py, pw, ph;
             Gfx_PictureRect(&px, &py, &pw, &ph);
             if (pw <= 0.0f || ph <= 0.0f)
