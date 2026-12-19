@@ -583,8 +583,9 @@ extern int32_t _sim_draw_width;
  * A HUD element anchored to the BOTTOM of the screen adds it (the result panel, the
  * name bar's bottom corners); one anchored to the top does not. Drawing only. */
 #ifdef SWOS_SDL_BUILD
-#define RENDER_EXTRA_Y        ((int16_t)(_screen_height > _sim_view_height ? \
-                                         _screen_height - _sim_view_height : 0))
+/* ([video] game_resolution: a picture LOWER than the view has it negative, the bottom-anchored
+ *  that much higher -- the Amiga's game drawn 320x200) */
+#define RENDER_EXTRA_Y        ((int16_t)(_screen_height - _sim_view_height))
 #else
 #define RENDER_EXTRA_Y        0
 #endif

@@ -216,8 +216,16 @@ static void sprite_atlas_keep(void);
 
 void Platform_HudLayerReset(void)
 {
+    static int width;                  /* the picture's width the layer was last drawn at */
     if (!s_hud_layer) return;
-    if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
+    if (width != _screen_width) {
+        /* A picture of another width: the rows of the last one lie elsewhere in the buffer, so
+         * clearing its dirty rect by this width left pieces of its HUD behind -- text at the left
+         * edge of the next match ([video] game_resolution: a 320-wide match, then a 336-wide
+         * one). The whole layer, once. */
+        SDL_memset(s_hud_layer, 0, (size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        width = _screen_width;
+    } else if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
         for (int y = s_hud_y0; y < s_hud_y1; y++)
             SDL_memset(s_hud_layer + (size_t)y * _screen_width + s_hud_x0, 0,
                        (size_t)(s_hud_x1 - s_hud_x0));
@@ -1978,6 +1986,17 @@ void Platform_ViewChanged(void)
 }
 
 /* VIDEO OPTIONS' PICTURE SHAPE changed (w x h, 0 x 0 AUTO): with STRETCH the window takes it now. */
+/* STRETCH on or off while the game runs (VIDEO OPTIONS, between ORIGINAL and a stretched shape):
+ * the picture is the same one either way, so only the window's shape and the scaling change --
+ * the window kept the stretched shape until the next start. */
+void Platform_SetStretch(int on)
+{
+    if (s_stretch == (on != 0))
+        return;
+    s_stretch = on != 0;
+    Platform_ViewChanged();
+}
+
 void Platform_SetStretchShape(int w, int h)
 {
     s_stretch_w = w > 0 && h > 0 ? w : 0;
@@ -3559,7 +3578,7 @@ static void draw_world_and_hud(SDL_Texture *tex, int n, float qx, float qy)
  * as close to 1:1 as possible (5.29 -> 5 resamples by 1.06, not 6 -> 0.88). */
 static int scale_pass_factor(void)
 {
-    if (!s_scaling_smooth || !s_scale_targets_ok) return 0;
+    if (!(s_scaling_smooth || s_stretch) || !s_scale_targets_ok) return 0;   /* (STRETCH: always smooth) */
 
     /* HARDWARE ONLY. On a GPU pass 1 is one blit the driver runs asynchronously.
      * On the software renderer it is real CPU work in the calling thread, and
@@ -3829,7 +3848,7 @@ static void render_frame_gpu(int pump_full)
             f.overKey = kOverKey;
         }
     }
-    f.smooth = s_scaling_smooth;
+    f.smooth = s_scaling_smooth || s_stretch;   /* (STRETCH is no whole multiple: always smooth) */
     f.stretch = s_stretch;
     if ((f.index || (f.argb && f.argbScale > 1)) && backdrop_shown()) {
         f.backdrop = s_bd;

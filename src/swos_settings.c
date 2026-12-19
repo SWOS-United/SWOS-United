@@ -285,6 +285,8 @@ static int handler(void *user, const char *section,
             int b;
             if (eqi(value, "stretch"))       opts->widescreen = 2;
             else if (parse_bool(value, &b))  opts->widescreen = b;
+        } else if (eqi(name, "game_resolution")) {
+            opts->game_res = eqi(value, "amiga") ? 1 : eqi(value, "pc") ? 2 : eqi(value, "xbla") ? 3 : eqi(value, "ogxbox") ? 4 : 0;
         } else if (eqi(name, "resolution")) {
             /* "WxH" (e.g. 2560x1080) drives the render aspect, for testing other
              * resolutions without changing the desktop. "auto"/"desktop"/blank
@@ -789,6 +791,12 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; simulation sees a fixed view, so the extra columns are margin it cannot use.\n",
         opts->widescreen == 2 ? "stretch" : opts->widescreen ? "true" : "false" };
 
+    SETTING(n) = (IniEntry){ "video",  "game_resolution",
+        "; game_resolution: auto | amiga | pc | xbla | ogxbox. The picture a match is drawn in when widescreen is\n"
+        "; false or stretch: auto the gameplay style's own (PC DOS 320x200, the others 336x272), amiga\n"
+        "; 336x272, pc 320x200, xbla 320x256, ogxbox 320x240. The picture only -- the match is computed in its style's\n"
+        "; view whichever is shown, online too (each player their own)",
+        opts->game_res == 1 ? "amiga" : opts->game_res == 2 ? "pc" : opts->game_res == 3 ? "xbla" : opts->game_res == 4 ? "ogxbox" : "auto" };
     SETTING(n) = (IniEntry){ "video",  "resolution", "; resolution: WxH (e.g. 2560x1080) drives the render ASPECT, or 'auto' for the desktop.\n; It is not the render SIZE: the picture is always 272 lines tall and 336..672 wide,\n; so a wider shape shows more pitch and a small one (320x200) just clamps to 336x272", vbuf[0] };
     SETTING(n) = (IniEntry){ "video",  "screen",     "; screen: the monitor the game opens on, 0 the first (VIDEO OPTIONS' MONITOR shows it + 1). Set by MONITOR, and when the window is moved to another; one no longer there: the first", vbuf[3] };
     SETTING(n) = (IniEntry){ "video",  "menu_cursor", "; menu_cursor: flashing | steady. The menus' cursor frame (SWOS 2020's flashing menu cursor)",

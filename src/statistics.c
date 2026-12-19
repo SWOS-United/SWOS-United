@@ -187,7 +187,9 @@ void DrawStatistics(void)
      * draw base by WIDE_MARGIN so the whole panel centers, same as the menus; restored on
      * exit. WIDE_MARGIN folds to 0 on Amiga / non-widescreen (no shift). */
     const int saved_x_offset = _menu_draw_x_offset;
-    const int dosv = (_gDosView != 0);
+    /* (... or a picture too low for the Amiga's layout, which ends at line 215: [video]
+     *  game_resolution, the Amiga's game drawn 320x200) */
+    const int dosv = (_gDosView != 0) || _screen_height < 216;
     /* Centre the panel against the width it was laid out for. The DOS layout below
      * is already 320-wide (rows 16..304, centred on 160), so in the DOS view the
      * margin is measured from 320, not from 336 -- WIDE_MARGIN there is -8, which
