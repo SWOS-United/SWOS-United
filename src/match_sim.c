@@ -17,6 +17,7 @@
  * UpdatePlayerPositionAndReturnRole remains in assembly with C-callable bridge.
  */
 
+#include "career_scorers.h"
 #include "slot_goals.h"
 #include "match_sim.h"
 #include "test_rules.h"
@@ -427,6 +428,7 @@ static void AssignSimulatedGoalsToScorers(TeamFileEx *team, uint8_t *remapTable,
         extern uint16_t GoalStats_Column(uint16_t slot);
         const uint16_t statCol = GoalStats_Column(viewResultStatColumnIndex);    /* (slot 4: game_init.c) */
         playerRec->goalStats[statCol]++;
+        CareerScorers_Scored(&team->team, playerRec, 1);    /* (TOP SCORERS: career_scorers.c) */
         if (viewResultStatColumnIndex == 4)
             SlotGoals_Scored(&team->team, playerRec, 1);    /* (its own list: slot_goals.c) */
     }

@@ -24,6 +24,7 @@
 #include "online_menus.h"
 #include "conti_view.h"
 #include "trophy_room.h"
+#include "career_scorers.h"
 #include "nat_rank_view.h"
 #include "dos_mode.h"           /* the gameplay style: OPEN asks it, the lobby shows it */
 #include "project_identity.h"  /* PROJECT_HIDE_SWOS2020_EXTRAS */
@@ -4108,6 +4109,7 @@ int32_t OnlineMenus_ShowStartMenu(void)
     ContiView_Init();           /* (--menu=openswos/contiConfsMenu, ...) */
     NatRankView_Init();         /* (--menu=openswos/natRankingMenu) */
     TrophyRoom_Init();          /* (--menu=openswos/trophyRoomMenu) */
+    TopScorers_Init();
     { extern void ModEntries_Init(void); ModEntries_Init(); }   /* (--menu=openswos/modEntriesMenu) */
     { extern void TeamPacksMenu_Init(void); TeamPacksMenu_Init(); }   /* (--menu=openswos/teamPacksMenu) */
     if (!strcmp(name, CREDITS_MENU_NAME))
@@ -4244,10 +4246,12 @@ int32_t OnlineMenus_SelfTest(void)
             { CONTI_ROUND_MENU_NAME, CONTI_ROUND_MENU_ENTRIES },
             { NAT_RANKING_MENU_NAME, NAT_RANKING_MENU_ENTRIES },   /* (FIFA RANKING: nat_rank_view.c) */
             { TROPHY_ROOM_MENU_NAME, TROPHY_ROOM_MENU_ENTRIES },   /* (TROPHY ROOM: trophy_room.c) */
+            { TOP_SCORERS_MENU_NAME, TOP_SCORERS_MENU_ENTRIES },   /* (TOP SCORERS: career_scorers.c) */
         };
         ContiView_Init();
         NatRankView_Init();
         TrophyRoom_Init();
+        TopScorers_Init();
         for (size_t ci = 0; ci < sizeof k_conti / sizeof k_conti[0]; ci++) {
             int bad = MenuJson_VerifyDynamic(k_conti[ci].name, k_conti[ci].entries);
             menus++;

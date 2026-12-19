@@ -6,6 +6,7 @@
 #include "moon_world.h"
 #include "slot_goals.h"
 #include "trophy_room.h"
+#include "career_scorers.h"
 #include "season_extra.h"      /* a season's competition rows past the record's four */
 #include <string.h>
 #include "swos_fixed_team_name.h"   /* SWOS_TeamNameCopy: a 17-byte name may have no NUL */
@@ -1513,6 +1514,13 @@ void ManagementRecordInit(void)
         _menuEntries[29].isInvisible = !on;
         _menuEntries[3].rightEntry = on ? 29 : -1;
     }
+    if (((const Menu *)_currentMenu)->numEntries > 30)      /* TOP SCORERS, left of EXIT (career_scorers.c) */
+    {
+        const int32_t on = TopScorers_Available();
+        _menuEntries[30].isInvisible = !on;
+        if (on)
+            _menuEntries[3].leftEntry = 30;
+    }
 
     /* Format title: "MANAGEMENT RECORD OF <name> <surname>" */
     dest = (uint8_t *)_menuEntries[0].fg;
@@ -1542,7 +1550,7 @@ void ManagementRecordInit(void)
 }
 
 
-/* Back from the TROPHY ROOM: the menu is unpacked anew, its texts and the button to be set again; the
+/* Back from the TROPHY ROOM or the TOP SCORERS: the menu is unpacked anew, its texts and the button to be set again; the
  * season being looked at stays. */
 __attribute__((used, externally_visible))
 void ManagementRecordReturn(void)

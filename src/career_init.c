@@ -10,6 +10,7 @@
 
 #include "ic2026.h"
 #include "season_extra.h"
+#include "career_scorers.h"
 #include "slot_goals.h"
 #include "career_teams.h"   /* RetiredRows_Reset */
 #include "swos_fixed_team_name.h"   /* SWOS_TeamNameCopy: a 17-byte name may have no NUL */
@@ -345,6 +346,7 @@ void ChooseTeamAndStartCareer(void)
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     SlotGoals_Reset();          /* (the Super Cups' and play-offs' goals: slot_goals.c) */
+    CareerScorers_Reset();      /* (TOP SCORERS: career_scorers.c) */
     UefaPrize_NewCareer();
     Ffp_NewCareer();
     CpuRepl_NewCareer();
@@ -770,6 +772,7 @@ void InitCareer(uint16_t teamNo)
     SeasonExtra_Reset();        /* (a season's competition rows past the record's four) */
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     SlotGoals_Reset();          /* (the Super Cups' and play-offs' goals: slot_goals.c) */
+    CareerScorers_Reset();      /* (TOP SCORERS: career_scorers.c) */
     UefaPrize_NewCareer();
     Ffp_NewCareer();
     CpuRepl_NewCareer();

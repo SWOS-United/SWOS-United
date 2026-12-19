@@ -284,6 +284,7 @@ extern void ManagementRecordInit(void);
 extern void ManagementRecordMenu(void);
 extern void ManagementRecordReturn(void);
 extern void TrophyRoom_Show(void);
+extern void TopScorers_Show(void);
 extern void MaxSubstitutes(void);
 extern void MinSubstitutes(void);
 extern void NationalTeamAddPlayer(void);
@@ -486,6 +487,7 @@ extern char _aCup1[];
 extern char _aCup2[];
 extern char _aOth[];
 extern char _aTrophyRoom[];
+extern char _aTopScorers[];
 extern char _aCup_3[];
 extern char _aCups[];
 extern char _aD[];
@@ -5963,6 +5965,12 @@ Menu_ManagementRecord _managementRecordMenu = {
     { MENU_CMD_COLORS, 0xE },
     { MENU_CMD_TEXT_PTR, 0x0, _aTrophyRoom },
     { MENU_CMD_ONSELECT_FIRE, TrophyRoom_Show },
+    MENU_CMD_END,
+    { 8, 210, 90, 15 },
+    { MENU_CMD_NAV, -1, 3, 2, -1 },
+    { MENU_CMD_COLORS, 0xE },
+    { MENU_CMD_TEXT_PTR, 0x0, _aTopScorers },
+    { MENU_CMD_ONSELECT_FIRE, TopScorers_Show },
     MENU_CMD_END,
     MENU_MARK_END_MENU
 };

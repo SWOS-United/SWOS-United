@@ -557,6 +557,38 @@
           "func": "TrophyRoom_Show"
         }
       ]
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 8,
+        "y": 210,
+        "w": 90,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": 3,
+          "up": 2,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aTopScorers"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "TopScorers_Show"
+        }
+      ]
     }
   ]
 }

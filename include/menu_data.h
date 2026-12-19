@@ -1926,6 +1926,12 @@ typedef struct Menu_ManagementRecord
   MenuCmd_TextPtr entry29_text;
   MenuCmd_OnSelect entry29_onSelect;
   MenuCommand entry29_end;
+  MenuCoords16 entry30_rc;                       /* TOP SCORERS (career_scorers.c) */
+  MenuCmd_Nav entry30_nav;
+  MenuCmd_Colors entry30_colors;
+  MenuCmd_TextPtr entry30_text;
+  MenuCmd_OnSelect entry30_onSelect;
+  MenuCommand entry30_end;
   MenuMark markEndMenu;
 } Menu_ManagementRecord;
 #pragma pack(pop)

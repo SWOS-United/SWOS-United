@@ -247,6 +247,7 @@ char _aLeadingCompeti[] = "LEADING COMPETITION GOAL SCORERS";
 char _aTopGoalScorers[] = "TOP GOAL SCORERS";
 char _aHighestScorerL[] = "HIGHEST SCORER LIST";
 char _aCompetitionInf[] = "COMPETITION INFO";
+char _aTopScorers[] = "TOP SCORERS";        /* (SWOS United: career_scorers.c) */
 char _aTrophyRoom[] = "TROPHY ROOM";        /* (SWOS United: trophy_room.c) */
 char _aManagementReco_0[] = "MANAGEMENT RECORD";
 char _aEditCustomTeam[] = "EDIT CUSTOM TEAMS";

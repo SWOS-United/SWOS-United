@@ -380,6 +380,7 @@ extern void TopGoalScorersBeforeDrawCommon(void);
 extern void TopGoalScorersExit(void);
 extern void TopGoalScorersInit(void);
 extern void TopGoalScorersMenu(void);
+extern void TopScorers_Show(void);
 extern void TransferMarketAfterDrawCommon(void);
 extern void TransferMarketCommon(void);
 extern void TransferMarketFinish(void);
@@ -602,6 +603,7 @@ extern char _aTeams[];
 extern char _aThirdPartyOffe[];
 extern char _aToReplace[];
 extern char _aTopGoalScorers[];
+extern char _aTopScorers[];
 extern char _aTot[];
 extern char _aTot_0[];
 extern char _aTotalProfit[];
@@ -1112,6 +1114,7 @@ const MenuSymbol _menuSymbols[] = {
     { "TopGoalScorersExit", (void*)TopGoalScorersExit, SYM_FUNC },
     { "TopGoalScorersInit", (void*)TopGoalScorersInit, SYM_FUNC },
     { "TopGoalScorersMenu", (void*)TopGoalScorersMenu, SYM_FUNC },
+    { "TopScorers_Show", (void*)TopScorers_Show, SYM_FUNC },
     { "TransferMarketAfterDrawCommon", (void*)TransferMarketAfterDrawCommon, SYM_FUNC },
     { "TransferMarketCommon", (void*)TransferMarketCommon, SYM_FUNC },
     { "TransferMarketFinish", (void*)TransferMarketFinish, SYM_FUNC },
@@ -1331,6 +1334,7 @@ const MenuSymbol _menuSymbols[] = {
     { "_aThirdPartyOffe", (void*)_aThirdPartyOffe, SYM_STRING },
     { "_aToReplace", (void*)_aToReplace, SYM_STRING },
     { "_aTopGoalScorers", (void*)_aTopGoalScorers, SYM_STRING },
+    { "_aTopScorers", (void*)_aTopScorers, SYM_STRING },
     { "_aTot", (void*)_aTot, SYM_STRING },
     { "_aTot_0", (void*)_aTot_0, SYM_STRING },
     { "_aTotalProfit", (void*)_aTotalProfit, SYM_STRING },
