@@ -1335,12 +1335,32 @@ int32_t Account_CupFixed(void)
 {
     const OpenLeg *l = current_leg();
     TiePlace t;
-    if (!l)
-        return 0;
+    if (!l)                             /* (a league / cup lobby with no match: nothing to set up) */
+        return NetplayLobby_Rules()->mode == LOBBY_MODE_LEAGUE;
     return l->group == 1 || (l->group == 0 && !done(l->legId) && tie_place(l, &t));
 }
 
-int32_t Account_RulesFixed(void) { return current_leg() != NULL; }
+/* (A league / cup lobby with no match selected starts none -- Account_LobbyCanStart -- so its rows
+ * are greyed as well: there is nothing they would be set for.) */
+int32_t Account_RulesFixed(void) { return NetplayLobby_Rules()->mode == LOBBY_MODE_LEAGUE; }
+
+/* SELECT MATCH has something to pick: the host's, no match selected, and an open leg between the
+ * two players (one of the other game style too: SELECT says so). */
+int32_t Account_CanSelectMatch(void)
+{
+    int32_t i;
+    if (!s_host || s_legsLoaded <= 0 || NetplayLobby_Rules()->legId || !s_peer.name[0])
+        return 0;
+    for (i = 0; i < s_legCount; i++) {
+        const OpenLeg *l = &s_legs[i];
+        if (done(l->legId))
+            continue;
+        if ((SDL_strcasecmp(l->home, United_UserName()) == 0 && SDL_strcasecmp(l->away, s_peer.name) == 0) ||
+            (SDL_strcasecmp(l->away, United_UserName()) == 0 && SDL_strcasecmp(l->home, s_peer.name) == 0))
+            return 1;
+    }
+    return 0;
+}
 
 /* A tournament's match: everyone plays it under the same conditions. What the site does not give
  * (the kick-off is all it gives yet) is the default here; the host's rows follow, greyed. */
@@ -2355,6 +2375,7 @@ int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, in
 int32_t     Account_CupLocked(void)             { return 0; }
 int32_t     Account_CupFixed(void)              { return 0; }
 int32_t     Account_RulesFixed(void)            { return 0; }
+int32_t     Account_CanSelectMatch(void)        { return 0; }
 int32_t     Account_LobbyCanStart(void)         { return 1; }
 int32_t     Account_ResultPending(void)         { return 0; }
 const char *Account_MatchText(void)             { return 0; }

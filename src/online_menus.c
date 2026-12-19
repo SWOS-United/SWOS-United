@@ -2604,9 +2604,9 @@ static void mpGameSetupMenu_OnDraw(void)
         set_visible(MpGameSetupMenu_rankedModeOption1, matchText != NULL && rules->mode == LOBBY_MODE_LEAGUE);
         if (matchText) {
             set_entry(MpGameSetupMenu_matchInfo, matchText, 0, s_lobbyBase[MpGameSetupMenu_matchInfo]);
-            /* (a match is selected: SELECT would pick the same one again -- greyed) */
-            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT", host && open && !rules->legId,
-                      lobby_colour(MpGameSetupMenu_rankedModeOption1, host && open && !rules->legId));
+            /* (a match is selected, or there is none to select: greyed) */
+            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT", host && open && Account_CanSelectMatch(),
+                      lobby_colour(MpGameSetupMenu_rankedModeOption1, host && open && Account_CanSelectMatch()));
         }
     }
     set_text(MpGameSetupMenu_header, s_lobbyHeader);
@@ -3495,6 +3495,33 @@ static void tell_service(int32_t completed)
     Account_MatchPlayed(&r);
 }
 
+/* Under the bot's FULL TIME: how a level match was settled, as the game's own result screen
+ * words it (match_sim.c: "%a WIN %0-%1 ON PENS A.E.T.", "A.E.T. 90 MINS %2-%3") -- the score alone
+ * said 0-0 of a final won on penalties. Both machines say it, each from its own match. */
+static void how_it_was_settled(void)
+{
+    extern uint16_t _statsTeam1Goals, _statsTeam2Goals, _team1PenaltyGoals, _team2PenaltyGoals, _penaltiesState;
+    extern ScorerInfo _team1Scorers[], _team2Scorers[];
+    const LobbyRules *rules = NetplayLobby_Rules();
+    const int32_t extra1 = extra_time_goals(_team1Scorers), extra2 = extra_time_goals(_team2Scorers);
+    char line[96], name[20];
+    if ((int16_t)_penaltiesState == -1 && _team1PenaltyGoals != _team2PenaltyGoals) {
+        const int32_t first = _team1PenaltyGoals > _team2PenaltyGoals;      /* (player 1 is team 1) */
+        const LobbyPlayer *p = NetplayLobby_Player(first ? 1 : 2);
+        snprintf(name, sizeof name, "%.16s", p ? (const char *)p->team.team.teamName : "");
+        StringTrimSpaces((uint8_t *)name);
+        snprintf(line, sizeof line, "%s WIN %u-%u ON PENS%s", name,
+                 (unsigned)(first ? _team1PenaltyGoals : _team2PenaltyGoals),
+                 (unsigned)(first ? _team2PenaltyGoals : _team1PenaltyGoals),
+                 rules->tieBreak == LOBBY_TIE_ET_PEN ? " A.E.T." : "");
+    } else if (extra1 || extra2) {
+        snprintf(line, sizeof line, "A.E.T. 90 MINS %d-%d", (int)_statsTeam1Goals - extra1, (int)_statsTeam2Goals - extra2);
+    } else {
+        return;
+    }
+    NetplayLobby_ChatNotice(line);
+}
+
 static void run_live_match(void)
 {
     extern TeamFileEx  _selectedTeams[SELECTED_TEAMS_MAX];
@@ -3553,12 +3580,15 @@ static void run_live_match(void)
             snprintf(notice, sizeof notice, "FIRST LEG %u-%u - GO FOR THE SECOND LEG",
                      (unsigned)_statsTeam1Goals, (unsigned)_statsTeam2Goals);
         else
-            snprintf(notice, sizeof notice, "FULL TIME - PRESS GO FOR A REMATCH");
+            snprintf(notice, sizeof notice, rules->mode == LOBBY_MODE_LEAGUE ? "FULL TIME" :   /* (its leg is played) */
+                     "FULL TIME - PRESS GO FOR A REMATCH");
         if (FORK_HOOK(liveMatchEnd))
             online_menus_fork()->liveMatchEnd(!s_matchEndedEarly, why);
         tell_service(!s_matchEndedEarly);       /* (before the rules move on: the leg it was) */
         /* A two-leg tie moves on (the host's rules; the joiner hears of it). */
         NetplayLobby_MatchPlayed(!s_matchEndedEarly, _statsTeam1Goals, _statsTeam2Goals);
+        if (!s_matchEndedEarly)
+            how_it_was_settled();
         NetplayMatch_Finish();
         (void)NetplayLobby_Rematch(notice);     /* on failure the lobby says why */
         /* HOW WAS THE MATCH? -- with the link to the other player kept polled, so a

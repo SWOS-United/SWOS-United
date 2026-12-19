@@ -104,6 +104,8 @@ int32_t     Account_CupFixed(void);
  * site does not say (today all but the kick-off) is 3 MINS, RANDOM, 3 FROM 5, ANY WAY. The rows
  * are shown, greyed; a friendly's and a ranked match's stay the host's. */
 int32_t     Account_RulesFixed(void);
+/* 1: SELECT MATCH has a match to pick (the host's; none selected, an open one between the two). */
+int32_t     Account_CanSelectMatch(void);
 /* The selected match's KICK-OFF, its competition's rule: 1 ANY WAY, 0 FORWARDS; -1 none (a friendly, a
  * ranked match, a competition that does not say): the host's lobby row decides. */
 int32_t     Account_KickoffRule(void);
