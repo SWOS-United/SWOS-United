@@ -31,6 +31,7 @@
  *     sub-screens never nest anything.
  */
 #include "mod_api.h"
+#include "live_cast.h"
 #include "moon_world.h"
 
 #ifdef SWOS_SDL_BUILD
@@ -102,6 +103,10 @@ static int32_t  s_loadKnown;
  * have them), LOAD is centred on CONTINUE's row when it is alone, and the arrows go where
  * the buttons are. */
 static int32_t s_liveShown = -2;        /* the TV's picture: 1 live, 0 idle, -2 as unpacked */
+#ifdef SWOS_WASM_BUILD
+static int32_t s_mainUp;                /* the main menu has drawn (its handlers are ours) */
+static int32_t s_escQuit;               /* ESC on it: QUIT's screen, from its next frame */
+#endif
 static uint16_t s_tickerX, s_tickerY, s_tickerW;    /* the ticker's place, as unpacked */
 static int32_t  s_tickerKnown;
 
@@ -786,6 +791,14 @@ static void mainInit(void)
  * drawTvIcon) -- ModApi_LiveAny asks in the background at most every 20 s. */
 static void mainDraw(void)
 {
+#ifdef SWOS_WASM_BUILD
+    s_mainUp = 1;
+    if (s_escQuit) {                    /* (QUIT pressed by the menu, once all of it is drawn) */
+        s_escQuit = 0;
+        SetCurrentEntry(Main_quit);
+        Menu_PressSelected();
+    }
+#endif
 #ifdef SWOS_NETPLAY
     const int32_t live = ModApi_LiveAny() == 1;
     if (live != s_liveShown) {
@@ -795,6 +808,18 @@ static void mainDraw(void)
     }
 #endif
 }
+
+#ifdef SWOS_WASM_BUILD
+/* ESC on the main menu (platform_sdl.c), the web build: QUIT's screen asks first, as a browser's
+ * ESC is often meant for the browser (fullscreen). 0: this main menu has not drawn -- quit. */
+int32_t ModMenus2020_EscAsksQuit(void)
+{
+    if (!s_mainUp)
+        return 0;
+    s_escQuit = 1;
+    return 1;
+}
+#endif
 
 /* Back on the main menu (onReturn): the logo and the icons as chosen, the layout, the TV. */
 static void mainDrawn(void)
@@ -1459,6 +1484,12 @@ static void liveRefresh(void) { s_liveAction = 2; SetExitMenuFlag(); }
 
 static void liveCast(void)
 {
+#ifdef __EMSCRIPTEN__
+    /* The web build watches on swos.eu, in a new tab (the game goes on in this one): the match
+     * most watched, as swos.eu's own TV picks it, or its list when none is live. */
+    Platform_OpenUrl(LiveCast_WebLink());
+    return;
+#endif
     for (;;) {
         s_liveCount = ModApi_LiveList(s_live, kLiveMax);
         s_liveAction = 0;

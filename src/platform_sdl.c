@@ -3249,6 +3249,14 @@ static void pump_events_any_thread(void)
                  * loading and exit) there (the5ar, af534dca). */
                 if (_currentMenuPtr == (uintptr_t)_swosMainMenu &&
                     !_playGame && !_playHighlightFlag && !GameLoop_Active()) {
+#ifdef SWOS_WASM_BUILD
+                    /* In a browser ESC is pressed for the browser too (out of fullscreen): the
+                     * main menu's QUIT asks first there (mod_menus2020.c). Without that menu
+                     * on the screen, it quits as everywhere. */
+                    extern int32_t ModMenus2020_EscAsksQuit(void);
+                    if (ModMenus2020_EscAsksQuit())
+                        continue;
+#endif
                     Platform_RequestQuit();
                     if (s_window) SDL_HideWindow(s_window);
                     AudioSDL_PauseAndClear();

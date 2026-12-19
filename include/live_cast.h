@@ -16,5 +16,10 @@ int32_t LiveCast_Armed(void);
 int32_t LiveCast_Run(char *viewPath, uint32_t cap);
 /* The replay viewer, each frame: the frames that arrived since (ReplayV2_LiveAppend). */
 void    LiveCast_Pump(void);
+#ifdef __EMSCRIPTEN__
+/* The web build's LIVE CAST: the swos.eu address of the match the TV shows (the most watched),
+ * or swos.eu's list when none is live. */
+const char *LiveCast_WebLink(void);
+#endif
 
 #endif
