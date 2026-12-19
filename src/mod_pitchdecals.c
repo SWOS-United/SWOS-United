@@ -41,6 +41,9 @@
  *   event     "goal": not looped but played once at each goal (an own goal too), on the crowd's
  *             cheering voice -- in a match and its replays (the game's sound event for it)
  *
+ * And the ad boards behind the top goal, in "advert_season" (the season being played where they
+ * say '96/'97) and "advert_images" (a board from a picture): below, "the ad boards".
+ *
  * In the mods' order, each entry over the ones before it. Colours: each the nearest of the PC
  * game's palette with its pitch condition "normal" -- the grass and its shades onto the
  * condition's own entries, so a frozen or a wet pitch turns it as it turns the game's -- never the
@@ -76,6 +79,7 @@
 #include "mods.h"               /* Mods_Count, Mods_Id, Mods_Dir */
 #include "moon_world.h"         /* Moon_Active: no decals on the moon, the original's benches */
 #include "swos_io.h"            /* swos_data_path, swos_data_path_base */
+#include "world.h"              /* World_SeasonYear, World_FirstYear: the season on the ad boards */
 
 #include "../third_party/stb_image/stb_image.h"
 #include "../third_party/dr_mp3/dr_mp3.h"      /* (its implementation: music_stream.c) */
@@ -188,6 +192,125 @@ static void free_decals(void)
     }
     memset(s_decal, 0, sizeof s_decal);
     s_decals = 0;
+}
+
+/* ---- the ad boards: what the mods say ----
+ * The three boards behind the top goal (adverts.c: images 113-136, eight 16 px tiles each, 128 x 18,
+ * six lines shown at a time) are sprites, not the pitch: what a mod changes on them is drawn in
+ * their place (advert_instead), the game's own graphics left as they are. */
+enum { AD_COUNT = 3, AD_TILES = 8, AD_TILE_W = 16, AD_W = AD_TILES * AD_TILE_W, AD_H = 18,
+       AD_FIRST = 113, MAX_AD_IMAGES = 16, AD_STILL_H = 7, AD_STILL_W = 144 };
+typedef struct {
+    char     slug[32], setting[40], choice[40], def[40];
+    int32_t  advert;            /* 0-2 */
+    int32_t  still;             /* a still board: painted on the pitch, never moving */
+    uint8_t *rgba;              /* AD_W x AD_H (a still one: w x AD_STILL_H, w up to AD_STILL_W) */
+    uint8_t *rgbaOcs;           /* a still one's picture for the OCS / ECS graphics (sixteen colours), or NULL */
+    int32_t  w, wOcs;
+} AdImage;
+static AdImage s_adImage[MAX_AD_IMAGES];
+static int32_t s_adImages;
+static struct {
+    char    slug[32], setting[40];
+    int32_t def, there;
+} s_adSeason;
+
+static void free_ads(void)
+{
+    for (int32_t i = 0; i < s_adImages; i++) {
+        stbi_image_free(s_adImage[i].rgba);
+        stbi_image_free(s_adImage[i].rgbaOcs);
+    }
+    memset(s_adImage, 0, sizeof s_adImage);
+    memset(&s_adSeason, 0, sizeof s_adSeason);
+    s_adImages = 0;
+}
+
+/* A setting's "default" in the mod's own "settings" ("" none). */
+static void setting_default(const char *json, int len, const char *key, char *out, int cap)
+{
+    const char *sa;
+    int sal;
+    out[0] = '\0';
+    if (key[0] && mjson_find(json, len, "$.settings", &sa, &sal) == MJSON_TOK_ARRAY) {
+        int so = 0, sko, skl, svo, svl, svt;
+        while ((so = mjson_next(sa, sal, so, &sko, &skl, &svo, &svl, &svt)) != 0) {
+            char k[40] = "";
+            mjson_get_string(sa + svo, svl, "$.key", k, (int)sizeof k);
+            if (strcmp(k, key) == 0) {
+                if (mjson_get_string(sa + svo, svl, "$.default", out, cap) <= 0)
+                    out[0] = '\0';
+                return;
+            }
+        }
+    }
+}
+
+static void read_ads(const char *slug, const char *dir, const char *json, int len)
+{
+    const char *ob;
+    int obl;
+    if (!s_adSeason.there && mjson_find(json, len, "$.advert_season", &ob, &obl) == MJSON_TOK_OBJECT) {
+        char dv[16];
+        snprintf(s_adSeason.slug, sizeof s_adSeason.slug, "%s", slug);
+        mjson_get_string(ob, obl, "$.setting", s_adSeason.setting, (int)sizeof s_adSeason.setting);
+        setting_default(json, len, s_adSeason.setting, dv, (int)sizeof dv);
+        s_adSeason.def = !(strcmp(dv, "off") == 0 || strcmp(dv, "false") == 0 || strcmp(dv, "0") == 0);
+        s_adSeason.there = 1;
+        if (test_on())
+            fprintf(stderr, "[pitchdecals] %s: the season on the ad boards (setting %s, default %s)\n", slug,
+                    s_adSeason.setting[0] ? s_adSeason.setting : "-", s_adSeason.def ? "on" : "off");
+    }
+    if (mjson_find(json, len, "$.advert_images", &ob, &obl) == MJSON_TOK_ARRAY) {
+        int off = 0, ko, kl, vo, vl, vt;
+        while ((off = mjson_next(ob, obl, off, &ko, &kl, &vo, &vl, &vt)) != 0 && s_adImages < MAX_AD_IMAGES) {
+            AdImage *ai = &s_adImage[s_adImages];
+            char image[256] = "", path[1400];
+            double n = 0;
+            int w = 0, h = 0, c = 0;
+            if (vt != MJSON_TOK_OBJECT)
+                continue;
+            memset(ai, 0, sizeof *ai);
+            snprintf(ai->slug, sizeof ai->slug, "%s", slug);
+            mjson_get_string(ob + vo, vl, "$.setting", ai->setting, (int)sizeof ai->setting);
+            mjson_get_string(ob + vo, vl, "$.choice", ai->choice, (int)sizeof ai->choice);
+            mjson_get_string(ob + vo, vl, "$.image", image, (int)sizeof image);
+            setting_default(json, len, ai->setting, ai->def, (int)sizeof ai->def);
+            if (mjson_get_number(ob + vo, vl, "$.advert", &n) == 0 || n < 1 || n > AD_COUNT || !image[0])
+                continue;
+            ai->advert = (int32_t)n - 1;
+            {
+                int still = 0;
+                ai->still = mjson_get_bool(ob + vo, vl, "$.still", &still) && still;
+            }
+            snprintf(path, sizeof path, "%s/%s", dir, image);
+            ai->rgba = stbi_load(path, &w, &h, &c, 4);
+            if (!ai->rgba || (ai->still ? h != AD_STILL_H || w < 1 || w > AD_STILL_W : w != AD_W || h != AD_H)) {
+                fprintf(stderr, "[pitchdecals] %s: %s: %s -- left out\n", slug, image,
+                        ai->rgba ? "an ad board's picture is 128x18, a still one 7 high and up to 144 wide" : stbi_failure_reason());
+                stbi_image_free(ai->rgba);
+                ai->rgba = NULL;
+                continue;
+            }
+            ai->w = w;
+            image[0] = 0;
+            if (ai->still && mjson_get_string(ob + vo, vl, "$.image_ocs", image, (int)sizeof image) > 0) {
+                snprintf(path, sizeof path, "%s/%s", dir, image);
+                ai->rgbaOcs = stbi_load(path, &w, &h, &c, 4);
+                if (!ai->rgbaOcs || h != AD_STILL_H || w < 1 || w > AD_STILL_W) {
+                    fprintf(stderr, "[pitchdecals] %s: %s: %s -- the other picture there too\n", slug, image,
+                            ai->rgbaOcs ? "a still board's picture is 7 high and up to 144 wide" : stbi_failure_reason());
+                    stbi_image_free(ai->rgbaOcs);
+                    ai->rgbaOcs = NULL;
+                }
+                ai->wOcs = w;
+            }
+            if (test_on())
+                fprintf(stderr, "[pitchdecals] %s: %s (ad board %d, setting %s%s%s)\n", slug, image, (int)n,
+                        ai->setting[0] ? ai->setting : "-", ai->choice[0] ? " = " : "", ai->choice);
+            s_adImages++;
+        }
+    }
 }
 
 /* The nearest palette entry to r, g, b among those that stay put in a match: not the fans' kit
@@ -644,6 +767,7 @@ static void read_mod(const char *slug, const char *dir, const uint8_t *pal)
             s_sounds++;
         }
     }
+    read_ads(slug, dir, json, len);
     free(json);
 }
 
@@ -651,6 +775,7 @@ static void read_all(void)
 {
     uint8_t pal[768];
     free_decals();
+    free_ads();
     if (s_soundPlaying < 0)
         free_sounds();
     DosGfx_BuildPalette(4, pal);        /* (the condition "normal": the pictures' grass) */
@@ -910,6 +1035,8 @@ static void bench_cell(uint8_t *t, int32_t cell)
         }
 }
 
+static void ad_work_out(void);
+static void ad_rest_cover(void);
 static void work_out(void)
 {
     int32_t pitch = s_dosPitch ? s_dosPitch : (int32_t)(_pitchNumberAndType >> 8) + 1;
@@ -956,6 +1083,8 @@ static void work_out(void)
         moon_benches();
     else
         benches_work_out(pitch, !why[0]);  /* (the training ground's: before the mod's pictures) */
+    ad_work_out();                         /* (the ad boards: where they rest they are the pitch's) */
+    ad_rest_cover();
     s_cells = 0;
     for (int32_t c = 0; c < CELLS; c++)
         s_cells += s_cover[c];
@@ -967,6 +1096,7 @@ static void work_out(void)
 }
 
 /* A cell's tile: the engine's (or the replacement's) with every decal on it over it. */
+static void ad_rest_tile(uint8_t *t, int32_t cell);
 static const uint8_t *cell_tile(int32_t cell, const uint8_t *engineTile)
 {
     if (cell < 0 || cell >= CELLS || !s_cover[cell] || !engineTile)
@@ -990,6 +1120,7 @@ static const uint8_t *cell_tile(int32_t cell, const uint8_t *engineTile)
                         t[y * TILE + x] = e;
                 }
         }
+        ad_rest_tile(t, cell);
         /* as the engine does with its own tiles (pitch.c dos_load_pitch): off the entries the
          * Jaguar tier and the kit variants take, to their twins (the same colour) */
         JagGfx_RemapDonated(t, TILE_BYTES);
@@ -1217,11 +1348,464 @@ static void frame_drawn(void)
         sound_stop();
 }
 
+/* ---- the ad boards ----
+ * "advert_season": { "setting": "season_boards" }
+ *   The season on the boards that say '96/'97 (board 1's blue band once, board 2's grey bands six
+ *   times): the season being played -- a career's own (World_SeasonYear), else the world's or the
+ *   team database's first (World_FirstYear); 96/97 itself changes nothing. The slash and the
+ *   apostrophe after it stay where they are, and the numbers are set around them: the first to end
+ *   one pixel before the slash, the second to start where the game's does. The digits are the
+ *   boards' own (four wide, five tall; the 1 a single stroke, so a number with one is narrower),
+ *   each row in the colour the game's row has.
+ * "advert_images": [ { "setting": "website_board", "choice": "sensiblesoccer.de", "advert": 3,
+ *                      "image": "advert_sensiblesoccer.png" } ]
+ *   A board (1-3, left to right) from a 128 x 18 PNG while the setting has that choice (no
+ *   "choice": while it is on); alpha 0 leaves the game's pixel. Its colours: the nearest among those
+ *   the three boards have.
+ *
+ * Only where the decals are drawn (why_not: the game's own pitches) and only when the boards are
+ * the game's own -- '96/'97 where the game has it, pixel for pixel. In a match and its replays; a
+ * recording played from a file (highlights, a saved replay) has no season known: the game's
+ * boards there, but for a board from a picture (a decal like any other).
+ * SWOS_PITCHDECALS_SEASON=<year>: that season whatever is played; SWOS_PITCHDECALS_ADVERTS=<file.png>:
+ * the three boards as they are drawn, written once they are worked out. */
+enum { AD_FIELD_W = 29, AD_FIELD_H = 5, AD_FIELDS = 7, AD_SLASH_FROM = 11, AD_SLASH_TO = 19,
+       AD_FIRST_ENDS = 10, AD_SECOND_STARTS = 20 };
+static const struct { uint8_t advert, x, y; } k_adField[AD_FIELDS] = {
+    { 0, 50, 6 }, { 1, 6, 0 }, { 1, 50, 0 }, { 1, 93, 0 }, { 1, 6, 12 }, { 1, 50, 12 }, { 1, 93, 12 },
+};
+static const char *const k_adYear[AD_FIELD_H] = {        /* '96/'97 as the game has it */
+    "#.####.####.....#.#.####.####",
+    "#.#..#.#.......#..#.#..#....#",
+    "..####.####...#.....####....#",
+    ".....#.#..#..#.........#....#",
+    "..####.####.#.......####....#",
+};
+static const char *const k_adDigit[10][AD_FIELD_H] = {
+    { "####", "#..#", "#..#", "#..#", "####" }, { "#", "#", "#", "#", "#" },
+    { "####", "...#", "####", "#...", "####" }, { "####", "...#", "####", "...#", "####" },
+    { "#..#", "#..#", "####", "...#", "...#" }, { "####", "#...", "####", "...#", "####" },
+    { "####", "#...", "####", "#..#", "####" }, { "####", "...#", "...#", "...#", "...#" },
+    { "####", "#..#", "####", "#..#", "####" }, { "####", "#..#", "####", "...#", "####" },
+};
+static uint8_t s_ad[AD_COUNT][AD_H][AD_W];     /* the boards as drawn */
+static uint8_t s_adOn[AD_COUNT];               /* drawn in the game's place */
+/* Where no board moves the pitch has them painted: three places, each its board's first six
+ * lines. A board is three bands of six lines, the first and the last the same, so a board that
+ * has scrolled through ends as the pitch shows it. */
+enum { AD_REST_Y = 90, AD_REST_H = 6 };
+static const int16_t k_adRestX[AD_COUNT] = { 112, 272, 432 };
+static int16_t s_adRestX[AD_COUNT] = { 112, 272, 432 };          /* where this pitch has them */
+static uint8_t s_adGame[AD_COUNT][AD_H][AD_W];                 /* the game's boards, as read */
+static uint8_t s_adRest[AD_COUNT][AD_REST_H][AD_W];            /* ours at each place, the pitch's entries */
+static uint8_t s_adRestOn[AD_COUNT];
+/* A recording played from a file: no season is known for it, so the game's boards -- but a board
+ * from a picture is the same there (it says nothing of a season). */
+static uint8_t s_adPlain[AD_COUNT][AD_H][AD_W];                /* the game's boards with the pictures only */
+static uint8_t s_adPicture[AD_COUNT];                          /* the board is a picture's */
+static uint8_t s_adRestPlain[AD_COUNT][AD_REST_H][AD_W];
+static uint8_t s_adRestPlainOn[AD_COUNT];
+static int32_t s_adRestFile;    /* a recording from a file is played: the pitch's own boards */
+/* A still board (a mod's "still" picture): the pitch's board painted over, a line higher than the
+ * moving one's six (its top edge), and the board's sprites not drawn at all -- nothing rolls. */
+static uint8_t s_adStill[AD_COUNT][AD_STILL_H][AD_STILL_W], s_adStillMask[AD_COUNT][AD_STILL_H][AD_STILL_W];
+static uint8_t s_adStillOn[AD_COUNT], s_adStillPlace[AD_COUNT];
+static int32_t s_adStillW[AD_COUNT];
+
+/* The OCS / ECS graphics have the match's sixteen colours and no more: the nearest of those, but
+ * for the fans' two (10, 11: the teams' colours). */
+static uint8_t nearest16(int32_t r, int32_t g, int32_t b)
+{
+    extern uint16_t _gamePalette[];
+    int32_t best = 0, bestD = 0x7FFFFFFF;
+    for (int32_t i = 0; i < 16; i++) {
+        const uint16_t v = _gamePalette[i];
+        const int32_t dr = ((v >> 8) & 15) * 17 - r, dg = ((v >> 4) & 15) * 17 - g, db = (v & 15) * 17 - b;
+        const int32_t d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+        if (i != 10 && i != 11 && d < bestD) {
+            bestD = d;
+            best = i;
+        }
+    }
+    return (uint8_t)best;
+}
+static int32_t s_adReady, s_adTold;
+
+extern uint8_t *_spriteGraphicsPtr;
+extern uint8_t *_advert1Pointers[8], *_advert2Pointers[8], *_advert3Pointers[8];
+extern uint16_t _playHighlightFlag, _replayState;
+
+static const uint8_t *ad_base(int32_t advert, int32_t tile)
+{
+    return advert == 0 ? _advert1Pointers[tile] : advert == 1 ? _advert2Pointers[tile] : _advert3Pointers[tile];
+}
+
+/* The game's three boards, whole (their tiles: a byte a pixel, 16 a line). 0: not there. */
+static int32_t ad_read(void)
+{
+    SpriteGraphics **table = (SpriteGraphics **)_spriteGraphicsPtr;
+    if (!table)
+        return 0;
+    for (int32_t a = 0; a < AD_COUNT; a++)
+        for (int32_t t = 0; t < AD_TILES; t++) {
+            const SpriteGraphics *gfx = table[AD_FIRST + a * AD_TILES + t];
+            const uint8_t *base = ad_base(a, t);
+            if (!gfx || !base || gfx->wquads != 1)
+                return 0;
+            for (int32_t y = 0; y < AD_H; y++)
+                memcpy(&s_ad[a][y][t * AD_TILE_W], base + (size_t)y * AD_TILE_W, AD_TILE_W);
+        }
+    return 1;
+}
+
+/* yy/yy+1 as the field's five rows: the game's slash and second apostrophe, the numbers round them. */
+static void ad_year_mask(int32_t first, int32_t second, char m[AD_FIELD_H][AD_FIELD_W + 1])
+{
+    int32_t x;
+    for (int32_t r = 0; r < AD_FIELD_H; r++) {
+        memset(m[r], '.', AD_FIELD_W);
+        m[r][AD_FIELD_W] = '\0';
+        memcpy(m[r] + AD_SLASH_FROM, k_adYear[r] + AD_SLASH_FROM, AD_SLASH_TO - AD_SLASH_FROM + 1);
+    }
+    x = AD_FIRST_ENDS;                          /* the first number, from its last digit leftwards */
+    for (int32_t i = 0, d = first % 10; i < 2; i++, d = first / 10 % 10) {
+        const int32_t w = (int32_t)strlen(k_adDigit[d][0]);
+        for (int32_t r = 0; r < AD_FIELD_H; r++)
+            memcpy(m[r] + x - w + 1, k_adDigit[d][r], (size_t)w);
+        x -= w + 1;
+    }
+    m[0][x] = m[1][x] = '#';                    /* its apostrophe, a pixel's gap before it */
+    x = AD_SECOND_STARTS;
+    for (int32_t i = 0, d = second / 10 % 10; i < 2; i++, d = second % 10) {
+        const int32_t w = (int32_t)strlen(k_adDigit[d][0]);
+        for (int32_t r = 0; r < AD_FIELD_H; r++)
+            memcpy(m[r] + x, k_adDigit[d][r], (size_t)w);
+        x += w + 1;
+    }
+}
+
+/* The season on the boards: its first year. */
+static int32_t ad_year(void)
+{
+    extern uint16_t _gameType;
+    extern uint8_t  _seasonPlaying;
+    const char *e = getenv("SWOS_PITCHDECALS_SEASON");
+    if (e && atoi(e) > 0)
+        return atoi(e);
+    return _gameType == 4 /* (GAME_TYPE_CAREER) */ ? World_SeasonYear(_seasonPlaying) : World_FirstYear();
+}
+
+static int32_t ad_image_on(const AdImage *ai)
+{
+    if (!ai->setting[0])
+        return 1;
+    if (ai->choice[0])
+        return strcmp(ModApi_Setting(ai->slug, ai->setting, ai->def), ai->choice) == 0;
+    return ModApi_SettingInt(ai->slug, ai->setting,
+                             !(strcmp(ai->def, "off") == 0 || strcmp(ai->def, "false") == 0 || strcmp(ai->def, "0") == 0)) != 0;
+}
+
+static void ad_work_out(void)
+{
+    uint8_t pal[768], have[256], replaced[AD_COUNT] = { 0, 0, 0 };
+    const char *why;
+    int32_t year;
+    s_adReady = 1;
+    s_adTold = 0;
+    memset(s_adOn, 0, sizeof s_adOn);
+    memset(s_adRestOn, 0, sizeof s_adRestOn);
+    memset(s_adRestPlainOn, 0, sizeof s_adRestPlainOn);
+    memset(s_adPicture, 0, sizeof s_adPicture);
+    memset(s_adStillOn, 0, sizeof s_adStillOn);
+    memset(s_adStillPlace, 0, sizeof s_adStillPlace);
+    if (!s_adSeason.there && !s_adImages)
+        return;
+    why = Moon_Active() ? "MOON" : why_not(s_pitch);
+    if (!why[0] && !ad_read()) {
+        s_adReady = 0;          /* (the sprites not loaded yet: again at the first board drawn) */
+        return;
+    }
+    memcpy(s_adGame, s_ad, sizeof s_adGame);
+    memcpy(s_adPlain, s_ad, sizeof s_adPlain);
+    for (int32_t f = 0; f < AD_FIELDS && !why[0]; f++) {       /* the game's own boards? */
+        const uint8_t (*b)[AD_W] = s_ad[k_adField[f].advert];
+        const int32_t fx = k_adField[f].x, fy = k_adField[f].y;
+        const uint8_t bg = b[fy][fx - 1];
+        for (int32_t r = 0; r < AD_FIELD_H && !why[0]; r++)
+            for (int32_t c = 0; c < AD_FIELD_W; c++)
+                if ((b[fy + r][fx + c] != bg) != (k_adYear[r][c] == '#')) {
+                    why = "not the game's own ad boards";
+                    break;
+                }
+    }
+    if (why[0]) {
+        if (test_on())
+            fprintf(stderr, "[pitchdecals] ad boards: the game's -- %s\n", why);
+        return;
+    }
+    DosGfx_BuildPalette(4, pal);
+    memset(have, 0, sizeof have);
+    for (int32_t a = 0; a < AD_COUNT; a++)
+        for (int32_t y = 0; y < AD_H; y++)
+            for (int32_t x = 0; x < AD_W; x++)
+                have[s_ad[a][y][x]] = 1;
+    year = ad_year();
+    if (s_adSeason.there && year % 100 != 96 &&
+        (!s_adSeason.setting[0] || ModApi_SettingInt(s_adSeason.slug, s_adSeason.setting, s_adSeason.def) != 0)) {
+        char m[AD_FIELD_H][AD_FIELD_W + 1];
+        ad_year_mask(year % 100, (year + 1) % 100, m);
+        for (int32_t f = 0; f < AD_FIELDS; f++) {
+            uint8_t (*b)[AD_W] = s_ad[k_adField[f].advert];
+            const int32_t fx = k_adField[f].x, fy = k_adField[f].y;
+            const uint8_t bg = b[fy][fx - 1];
+            for (int32_t r = 0; r < AD_FIELD_H; r++) {
+                int32_t count[256], ink = -1;       /* the row's own colour: the one most of its pixels have */
+                memset(count, 0, sizeof count);
+                for (int32_t c = 0; c < AD_FIELD_W; c++) {
+                    const uint8_t e = b[fy + r][fx + c];
+                    if (e != bg && (++count[e], ink < 0 || count[e] > count[ink]))
+                        ink = e;
+                }
+                for (int32_t c = 0; c < AD_FIELD_W; c++)
+                    b[fy + r][fx + c] = m[r][c] == '#' && ink >= 0 ? (uint8_t)ink : bg;
+            }
+            s_adOn[k_adField[f].advert] = 1;
+        }
+        if (test_on())
+            fprintf(stderr, "[pitchdecals] ad boards: the season '%02d/'%02d\n", (int)(year % 100), (int)((year + 1) % 100));
+    }
+    for (int32_t i = 0; i < s_adImages; i++) {      /* (after the season: a picture is the whole board) */
+        const AdImage *ai = &s_adImage[i];
+        if (replaced[ai->advert] || !ad_image_on(ai))
+            continue;
+        if (ai->still) {            /* the pitch's entries, as a decal's (the whole palette) */
+            const int32_t ocs = _gOcsGraphics != 0, own = ocs && ai->rgbaOcs;
+            const uint8_t *src = own ? ai->rgbaOcs : ai->rgba;
+            const int32_t sw = own ? ai->wOcs : ai->w;
+            memset(s_adStillMask[ai->advert], 0, sizeof s_adStillMask[ai->advert]);
+            for (int32_t y = 0; y < AD_STILL_H; y++)
+                for (int32_t x = 0; x < sw; x++) {
+                    const uint8_t *p = src + ((size_t)y * sw + x) * 4;
+                    s_adStillMask[ai->advert][y][x] = p[3] >= 128;
+                    s_adStill[ai->advert][y][x] = ocs ? nearest16(p[0], p[1], p[2]) : nearest(pal, p[0], p[1], p[2]);
+                }
+            s_adStillW[ai->advert] = sw;
+            replaced[ai->advert] = s_adStillOn[ai->advert] = 1;
+            s_adOn[ai->advert] = 0;         /* (not the season's either: the board as the picture has it) */
+            if (test_on())
+                fprintf(stderr, "[pitchdecals] ad boards: board %d still, from %s's picture\n", (int)ai->advert + 1, ai->slug);
+            continue;
+        }
+        for (int32_t y = 0; y < AD_H; y++)
+            for (int32_t x = 0; x < AD_W; x++) {
+                const uint8_t *p = ai->rgba + ((size_t)y * AD_W + x) * 4;
+                int32_t best = -1, bestD = 0x7FFFFFFF;
+                if (p[3] < 128)
+                    continue;
+                for (int32_t e = 0; e < 256; e++) {
+                    const int32_t dr = pal[e * 3] - p[0], dg = pal[e * 3 + 1] - p[1], db = pal[e * 3 + 2] - p[2];
+                    const int32_t d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+                    if (have[e] && d < bestD) {
+                        bestD = d;
+                        best = e;
+                    }
+                }
+                if (best >= 0)
+                    s_ad[ai->advert][y][x] = s_adPlain[ai->advert][y][x] = (uint8_t)best;
+            }
+        replaced[ai->advert] = s_adOn[ai->advert] = s_adPicture[ai->advert] = 1;
+        if (test_on())
+            fprintf(stderr, "[pitchdecals] ad boards: board %d from %s's picture\n", (int)ai->advert + 1, ai->slug);
+    }
+    {
+        const char *out = getenv("SWOS_PITCHDECALS_ADVERTS");
+        uint8_t *rgb = out && out[0] ? (uint8_t *)malloc((size_t)AD_W * AD_H * AD_COUNT * 3) : NULL;
+        if (rgb) {
+            for (int32_t a = 0; a < AD_COUNT; a++)
+                for (int32_t y = 0; y < AD_H; y++)
+                    for (int32_t x = 0; x < AD_W; x++)
+                        memcpy(rgb + (((size_t)a * AD_H + y) * AD_W + x) * 3, pal + s_ad[a][y][x] * 3, 3);
+            stbi_write_png(out, AD_W, AD_H * AD_COUNT, 3, rgb, AD_W * 3);
+            free(rgb);
+        }
+    }
+}
+
+/* The boards painted on the pitch: ours there too. A place is taken only where the pitch has the
+ * game's own board, pixel for pixel (one pitch entry for each of the sprite's); ours then in the
+ * pitch's entries. */
+static void ad_rest_cover(void)
+{
+    int16_t map[256];
+    uint8_t placeOk[AD_COUNT];
+    if (!s_adReady)
+        return;
+    for (int32_t i = 0; i < 256; i++)
+        map[i] = -1;
+    for (int32_t p = 0; p < AD_COUNT; p++) {        /* the sprites' entries as the pitch has them */
+        int32_t same = 0;
+        /* (the OCS / ECS pitches have the middle board a pixel further right than the PC's) */
+        for (int32_t dx = 0; dx <= 1 && !same; dx++) {
+            int16_t m[256];
+            memcpy(m, map, sizeof m);
+            same = 1;
+            for (int32_t y = 0; y < AD_REST_H && same; y++)
+                for (int32_t x = 0; x < AD_W && same; x++) {
+                    const uint8_t sp = s_adGame[p][y][x];
+                    const int32_t e = engine_px(k_adRestX[p] + dx + x, AD_REST_Y + y);
+                    if (e < 0 || (m[sp] >= 0 && m[sp] != e))
+                        same = 0;
+                    else
+                        m[sp] = (int16_t)e;
+                }
+            if (same) {
+                memcpy(map, m, sizeof map);
+                s_adRestX[p] = (int16_t)(k_adRestX[p] + dx);
+            }
+        }
+        placeOk[p] = (uint8_t)same;
+    }
+    for (int32_t p = 0; p < AD_COUNT; p++)
+        if (s_adStillOn[p] && placeOk[p]) {
+            s_adStillPlace[p] = 1;
+            for (int32_t x = s_adRestX[p] / TILE; x <= (s_adRestX[p] + s_adStillW[p] - 1) / TILE; x++)
+                for (int32_t y = (AD_REST_Y - 1) / TILE; y <= (AD_REST_Y + AD_REST_H - 1) / TILE; y++)
+                    s_cover[y * COLS + x] = 1;
+            s_on = 1;
+        }
+    for (int32_t v = 0; v < 2; v++) {               /* the match's, then a file's (the pictures only) */
+        const uint8_t (*src)[AD_H][AD_W] = v ? s_adPlain : s_ad;
+        const uint8_t *on = v ? s_adPicture : s_adOn;
+        uint8_t (*dst)[AD_REST_H][AD_W] = v ? s_adRestPlain : s_adRest;
+        uint8_t *dstOn = v ? s_adRestPlainOn : s_adRestOn;
+        for (int32_t p = 0; p < AD_COUNT; p++) {
+            int32_t differs = 0;        /* (the left board's season is in its middle band: not here) */
+            if (!placeOk[p] || !on[p] || s_adStillOn[p]) {
+                dstOn[p] = 0;
+                continue;
+            }
+            for (int32_t y = 0; y < AD_REST_H; y++)
+                for (int32_t x = 0; x < AD_W; x++) {
+                    const uint8_t e = src[p][y][x];
+                    dst[p][y][x] = map[e] >= 0 ? (uint8_t)map[e] : e;
+                    differs |= dst[p][y][x] != engine_px(s_adRestX[p] + x, AD_REST_Y + y);
+                }
+            if (!(dstOn[p] = (uint8_t)differs))
+                continue;
+            for (int32_t x = s_adRestX[p] / TILE; x <= (s_adRestX[p] + AD_W - 1) / TILE; x++)
+                for (int32_t y = AD_REST_Y / TILE; y <= (AD_REST_Y + AD_REST_H - 1) / TILE; y++)
+                    s_cover[y * COLS + x] = 1;
+            s_on = 1;
+        }
+    }
+    if (test_on())
+        fprintf(stderr, "[pitchdecals] ad boards on the pitch: left %s, middle %s, right %s\n",
+                s_adStillPlace[0] ? "still" : s_adRestOn[0] ? "ours" : "the game's",
+                s_adStillPlace[1] ? "still" : s_adRestOn[1] ? "ours" : "the game's",
+                s_adStillPlace[2] ? "still" : s_adRestOn[2] ? "ours" : "the game's");
+}
+
+static void ad_rest_tile(uint8_t *t, int32_t cell)
+{
+    const int32_t x0 = (cell % COLS) * TILE, y0 = (cell / COLS) * TILE;
+    const uint8_t (*rest)[AD_REST_H][AD_W] = s_adRestFile ? s_adRestPlain : s_adRest;
+    const uint8_t *on = s_adRestFile ? s_adRestPlainOn : s_adRestOn;
+    if (y0 + TILE <= AD_REST_Y - 1 || y0 >= AD_REST_Y + AD_REST_H)
+        return;
+    for (int32_t p = 0; p < AD_COUNT; p++) {
+        if (s_adStillPlace[p] && x0 + TILE > s_adRestX[p] && x0 < s_adRestX[p] + s_adStillW[p])
+            for (int32_t y = 0; y < TILE; y++)
+                for (int32_t x = 0; x < TILE; x++) {
+                    const int32_t ax = x0 + x - s_adRestX[p], ay = y0 + y - (AD_REST_Y - 1);
+                    if (ax >= 0 && ax < s_adStillW[p] && ay >= 0 && ay < AD_STILL_H && s_adStillMask[p][ay][ax])
+                        t[y * TILE + x] = s_adStill[p][ay][ax];
+                }
+        if (!on[p] || x0 + TILE <= s_adRestX[p] || x0 >= s_adRestX[p] + AD_W)
+            continue;
+        for (int32_t y = 0; y < TILE; y++)
+            for (int32_t x = 0; x < TILE; x++) {
+                const int32_t ax = x0 + x - s_adRestX[p], ay = y0 + y - AD_REST_Y;
+                if (ax >= 0 && ax < AD_W && ay >= 0 && ay < AD_REST_H)
+                    t[y * TILE + x] = rest[p][ay][ax];
+            }
+    }
+}
+
+/* A recording played from a file keeps its boards, on the pitch too -- and the highlights after a
+ * match play on the pitch the match had: the cells again when that changes. */
+static void ad_rest_file(void)
+{
+    const int32_t file = _playHighlightFlag != 0;
+    if (file == s_adRestFile)
+        return;
+    s_adRestFile = file;
+    for (int32_t p = 0; p < AD_COUNT; p++)
+        if (s_adRestOn[p] || s_adRestPlainOn[p])
+            for (int32_t x = s_adRestX[p] / TILE; x <= (s_adRestX[p] + AD_W - 1) / TILE; x++)
+                for (int32_t y = AD_REST_Y / TILE; y <= (AD_REST_Y + AD_REST_H - 1) / TILE; y++)
+                    s_key[y * COLS + x] = NULL;
+    if (test_on())
+        fprintf(stderr, "[pitchdecals] ad boards on the pitch: %s\n", file ? "a recording from a file -- the pictures only, no season" : "the match's again");
+}
+
+/* An ad board's tile `image` drawn at the frame's (sx, sy), as the engine has it cut now (its
+ * lines shown, its scroll): 1 when ours was drawn in its place. While a recording from a file is
+ * played only a picture's board: no season is known for it. */
+static int32_t advert_instead(uint16_t image, const struct SpriteGraphics *gfx, int32_t sx, int32_t sy)
+{
+    int32_t a, tile, line, n, file, w = 0, h = 0, stride = 0;
+    const uint8_t *base;
+    uint8_t *frame;
+    if (image < AD_FIRST || image >= AD_FIRST + AD_COUNT * AD_TILES)
+        return 0;
+    if (!s_adReady) {           /* (not there when the pitch was worked out: the pitch again, with them) */
+        s_ready = 0;
+        work_out();
+        if (!s_adReady)
+            return 0;
+    }
+    a = (image - AD_FIRST) / AD_TILES;
+    tile = (image - AD_FIRST) % AD_TILES;
+    if (s_adStillOn[a])
+        return s_adStillPlace[a];           /* (a still board: nothing rolls over it) */
+    file = _playHighlightFlag != 0;      /* (no season known for it: the pictures only) */
+    if (file ? !s_adPicture[a] : !s_adOn[a])
+        return 0;
+    if (!gfx)
+        gfx = ((SpriteGraphics **)_spriteGraphicsPtr)[image];
+    base = ad_base(a, tile);
+    line = gfx && base && gfx->sprData >= base && (gfx->sprData - base) % AD_TILE_W == 0
+         ? (int32_t)((gfx->sprData - base) / AD_TILE_W) : -1;
+    n = gfx ? gfx->nlines : 0;
+    frame = line >= 0 && n >= 1 && line + n <= AD_H ? ModApi_FigureFrame(&stride, sx, sy, AD_TILE_W, n) : NULL;
+    if (test_on() && s_adTold != (frame ? 1 : 2) + file * 2) {     /* (once each way a match) */
+        s_adTold = (frame ? 1 : 2) + file * 2;
+        fprintf(stderr, "[pitchdecals] ad boards%s: board %d %s (line %d, %d lines%s)\n", file ? ", a recording from a file" : "", (int)a + 1,
+                frame ? "drawn in the game's place" : "left to the game", (int)line, (int)n,
+                _replayState ? ", a replay" : "");
+    }
+    ModApi_ScreenSize(&w, &h);
+    if (!frame)
+        return 0;
+    for (int32_t y = 0; y < n; y++) {
+        const int32_t fy = sy + y;
+        if (fy < 0 || fy >= h)
+            continue;
+        for (int32_t x = 0; x < AD_TILE_W; x++) {
+            const int32_t fx = sx + x;
+            if (fx >= 0 && fx < w)
+                frame[(size_t)fy * stride + fx] = (file ? s_adPlain : s_ad)[a][line + y][tile * AD_TILE_W + x];
+        }
+    }
+    return 1;
+}
+
 /* ---- the hooks ---- */
 
 static void pitch_dropped(void)
 {
     s_ready = 0;
+    s_adReady = 0;
     s_dosPitch = 0;
     s_read = 0;             /* (the mods and their settings may have changed since the last match) */
 }
@@ -1231,6 +1815,8 @@ static void pitch_loaded(const char *dir, int32_t pitchNumber)
     (void)dir;
     s_dosPitch = pitchNumber;
     s_ready = 0;
+    s_adReady = 0;
+    s_adTold = 0;
 }
 
 static ModPitchTileFn pitch_tiles(void)
@@ -1239,6 +1825,7 @@ static ModPitchTileFn pitch_tiles(void)
         work_out();
         dump_pitch();
     }
+    ad_rest_file();
     return s_on && s_cells ? cell_tile : NULL;
 }
 
@@ -1277,6 +1864,8 @@ static int32_t sprite_draw(const struct Sprite *sprite, const struct SpriteGraph
 {
     if (!sprite || !gfx)
         return 0;
+    if (advert_instead((uint16_t)sprite->imageIndex, gfx, *x + _menu_draw_x_offset, *y))
+        return 1;
     return front_instead((uint16_t)sprite->imageIndex, *x + _menu_draw_x_offset, *y);
 }
 
@@ -1284,6 +1873,8 @@ static int32_t replay_sprite_draw(uint16_t image, int16_t left, int16_t top, int
 {
     (void)left;
     (void)top;
+    if (advert_instead(image, NULL, sx, sy))
+        return 1;
     return front_instead(image, sx, sy);
 }
 

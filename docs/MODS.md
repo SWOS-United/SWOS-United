@@ -396,8 +396,39 @@ A DLC can carry no code, so what it adds to a pitch it says in its mod.json, and
   replays too), on the crowd's cheering voice.
 - `SWOS_PITCHDECALS_TEST=1` says in the log what was read and why a pitch gets nothing;
   `SWOS_PITCHDECALS_DUMP=<file.png>` writes the whole pitch as drawn.
-- The first user: Redhair's DLC **Component System** 2.0 (his training ground, orange goal nets and
-  coaching zones, each a setting).
+- `"advert_season": { "setting" }`: the season on the ad boards behind the top goal that say
+  '96/'97 (the engine's adverts, src/adverts.c: board 1's blue band once, board 2's grey bands six
+  times) -- the season being played: a career's own (`World_SeasonYear`), else the world's or the
+  team database's first (`World_FirstYear`); 96/97 itself changes nothing. The slash and the
+  apostrophe after it stay where the game has them and the numbers are set around them, in the
+  boards' own digits (four wide, five tall; the 1 a single stroke, so a number with one is
+  narrower: '16/'17 as the Amiga 16/17 update has it, pixel for pixel), each row in the colour the
+  game's row has.
+- `"advert_images": [{ "setting", "choice", "advert", "image" }]`: a board (1-3, left to right)
+  from a 128 x 18 PNG while the setting has that choice (no `choice`: while it is on) -- a setting
+  of several choices takes one entry each; alpha 0 leaves the game's pixel; its colours the nearest
+  among those the three boards have.
+- An `advert_images` entry with `"still": true` is a board that never moves: a PNG 7 high (128
+  wide, up to 144) painted
+  where the pitch has the board (a line higher than the moving one's six: its top edge), in the
+  pitch's colours like a decal, and the board's sprites are not drawn -- the engine's ad logic runs
+  as ever (its `Rand()` draws are match state), nothing is seen of it. Such a board shows no season
+  and is the same in a recording. `"image_ocs"`: its picture for the OCS / ECS match graphics,
+  whose colours become the nearest of the match's sixteen (without one, `image`'s do). (The Component System's `demo` choice: the three boards of the
+  PC game's pre-release demo, November 1995.)
+- Both: a board is sprites only while it moves, so the mod's are drawn in their place (`spriteDraw`,
+  `replaySpriteDraw`) and the game's graphics stay as they are; where none moves the pitch has them
+  painted (each board's first six lines at x 112, 272 and 432, y 90; a board is three bands of six
+  lines, the first and the last the same), and the mod's go over those cells like a decal: the middle one with the season, the
+  right one with a picture for board 3. Only where the decals are drawn
+  (the game's own pitches) and only over the game's own boards ('96/'97 where the game has it, pixel
+  for pixel). In a match and its replays; a recording played from a file -- highlights, a saved
+  replay -- has no season known, so the game's '96/'97 there; a board from a picture shows in
+  those too (a decal like the others). `SWOS_PITCHDECALS_SEASON=<year>` sets the season for
+  a test, `SWOS_PITCHDECALS_ADVERTS=<file.png>` writes the three boards as drawn.
+- The first user: Redhair's DLC **Component System** (2.0: his training ground, orange goal nets and
+  coaching zones, each a setting; 2.1: the season on the ad boards, and www.sensiblesoccer.de on
+  the right one as the choice `ss.de`).
 
 ## 11. Order of work
 
