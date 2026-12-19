@@ -1665,8 +1665,8 @@ static void opacity_change(int32_t dir)
     display_apply();
 }
 
-/* FILTER: one of libretro's shaders the game brings (include/pixel_filter.h) -- the pixels' steps
- * rounded ([video] pixel_filter: XBRZ, SUPER-XBR, SCALEFX) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
+/* FILTER: one of the shaders the game brings (include/pixel_filter.h) -- the pixels' steps
+ * rounded ([video] pixel_filter: XBRZ, SUPER-XBR, SCALEFX, LQ2X ... HQ3X) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
  * LOTTES FLAT) -- or a CRT mask over the picture ([video] crt_mask: SCANLINES, APERTURE,
  * the ones that also work on SDL's renderer). One at a time: choosing one sets the others off. A mask
  * SWOS.ini has as slot shows as SLOT. */
@@ -2518,6 +2518,7 @@ static int DisplayOptions_SelfTest(void)
 {
     int fails = 0;
     if (PixelFilter_Parse("scale3x") != PIXEL_FILTER_XBRZ || PixelFilter_Parse("scalefx") != PIXEL_FILTER_SCALEFX ||
+        PixelFilter_Parse("hq3x") != PIXEL_FILTER_HQ3X || !strstr(PixelFilter_Preset(PIXEL_FILTER_LQ2X, 0), "lq2x.slangp") ||
         CrtShader_Parse("lottes-flat") != CRT_SHADER_LOTTES_FLAT || PixelFilter_Preset(0, 0)[0] ||
         !strstr(PixelFilter_Preset(PIXEL_FILTER_XBRZ, CRT_SHADER_LOTTES), "xbrz.slangp") ||
         !strstr(PixelFilter_Preset(0, CRT_SHADER_EASYMODE), "data/shaders/crt-easymode.slangp")) {
