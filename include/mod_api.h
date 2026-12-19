@@ -110,6 +110,9 @@ typedef struct ModDef {
     void (*pitchColoured)(void);
     void (*pitchDropped)(void);
     ModPitchTileFn (*pitchTiles)(void);
+    /* ModApi_PitchPicture, `match` asked: what this mod would draw on pitch `number` (1..6) in a
+     * match, over its picture -- 672 x 880, R, G, B, A. No pitch is loaded. */
+    void (*pitchPicture)(int32_t number, uint8_t *rgba);
     int32_t (*pitchCondition)(int32_t pitchType, uint8_t *entry, uint8_t (*rgb)[3], int32_t max);
     /* Where a bench is drawn (the pitchmaps mod: a map's "bench-top" / "bench-bottom" point): `top`
      * 1 the top bench (a training game's: the top half), *x, *y the engine's base point -- the
@@ -439,6 +442,10 @@ void    ModApi_SetMenuIconWell(int32_t entry, int32_t on);
 /* ... and an icon given as palette indices (w x h, 0xFF clear: one drawn by code), shown in the
  * well at "image_x" / "image_y"; NULL none. */
 void    ModApi_SetMenuIconPixels(int32_t entry, const uint8_t *idx, int32_t w, int32_t h);
+/* ... and an image given as true-colour pixels (R, G, B, A bytes, w x h; copied: one made by
+ * code), shown as a .png image is -- over the finished picture, centred in the entry's box or at
+ * "image_x" / "image_y"; NULL none. */
+void    ModApi_SetMenuImageRgba(int32_t entry, const uint8_t *rgba, int32_t w, int32_t h);
 void    ModApi_MenuEntryRect(int32_t entry, int32_t *x, int32_t *y, int32_t *w, int32_t *h);
 void    ModApi_SetMenuEntryRect(int32_t entry, int32_t x, int32_t y, int32_t w, int32_t h);
 void    ModApi_MenuNav4(int32_t entry, int32_t left, int32_t right, int32_t up, int32_t down);
@@ -1117,10 +1124,22 @@ int32_t ModApi_TeamControl(int32_t team);
  * numbers as ever. 0 done, 1 refused (online, a rig). ModApi_PitchNumber: the match's, 1..6. */
 int32_t ModApi_SetMatchPitch(int32_t number);
 int32_t ModApi_PitchNumber(void);
+/* Pitch `number`'s (1..6) picture from its files, made w x h (each pixel the average of the
+ * pitch's under it: the 672 x 848 a match shows, without the first and last row of cells, which
+ * hold the crowd's other tiles and are never on screen) as R, G, B, A bytes in `rgba` -- in the graphics the game is set to,
+ * the pitch condition "normal", without loading the pitch (from a menu: ModApi_SetMenuImageRgba).
+ * 1 when made, 0 when its files cannot be read. SDL builds.
+ * `match`: as the match about to be played would show it (from ModApi_OnPlayMatch's hook) -- the
+ * fans in the two teams' first kits, and what the mods that are on draw on the pitch (ModDef
+ * pitchPicture: the pitchdecals mod's decals). 0: the pitch's files alone. */
+int32_t ModApi_PitchPicture(int32_t number, uint8_t *rgba, int32_t w, int32_t h, int32_t match);
 /* PLAY MATCH pressed (the friendly's, a cup's, a career's screen) to start a match a player is
- * in, offline, from the first player's screen: fn runs then, before the match is set up -- it may
- * show a menu (ModApi_ShowMenu). One per mod. From init. */
+ * in, offline, from the first screen the match shows: fn runs then, before the match is set up --
+ * it may show a menu (ModApi_ShowMenu). One per mod. From init. That screen is the home team's, or
+ * the away team's when the home team is the computer's: ModApi_PlayMatchAway, inside fn, is 1 for
+ * the latter (0 anywhere else). */
 int32_t ModApi_OnPlayMatch(const char *slug, void (*fn)(void));
+int32_t ModApi_PlayMatchAway(void);
 
 /* An online match's connection, as this game sees it (SDL; 0 when no online match is on): what
  * a draw-only overlay shows. Read at matchDrawn; nothing here touches the match. */

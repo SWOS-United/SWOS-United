@@ -351,6 +351,11 @@ void ModHooks_PitchDropped(void)
     EACH(pitchDropped) (*m_)->pitchDropped();
 }
 
+void ModHooks_PitchPicture(int32_t number, uint8_t *rgba)
+{
+    EACH(pitchPicture) (*m_)->pitchPicture(number, rgba);
+}
+
 ModPitchTileFn ModHooks_PitchTiles(void)
 {
     EACH(pitchTiles) {

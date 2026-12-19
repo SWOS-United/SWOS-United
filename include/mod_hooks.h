@@ -81,6 +81,7 @@ int32_t ModHooks_LobbyKeepsReady(void);
 void    ModHooks_PitchLoaded(const char *dir, int32_t pitchNumber);
 void    ModHooks_PitchColoured(void);
 void    ModHooks_PitchDropped(void);
+void    ModHooks_PitchPicture(int32_t number, uint8_t *rgba);
 const uint8_t *(*ModHooks_PitchTiles(void))(int32_t cell, const uint8_t *engineTile);
 int32_t ModHooks_PitchCondition(int32_t pitchType, uint8_t *entry, uint8_t (*rgb)[3], int32_t max);
 /* The menus' backdrop from a mod (ModDef menuBackdrop): the first that gives one; 0 none. */
