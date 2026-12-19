@@ -44,6 +44,9 @@ struct GpuTex {
     int      w, h, linear;
 };
 
+typedef struct { sg_image img; sg_view tex, att; int w, h; } Target;      /* an image drawn into, then read */
+struct Draw { GpuTex *tex; GfxBlend blend; int first, n; float x0, y0, x1, y1; };
+
 static struct {
     int           up;
     SDL_Window   *window;
@@ -83,6 +86,23 @@ static struct {
     GpuTex       *backdrop;             /* the menus' true-colour backdrop (GpuFrame.backdrop) */
     uint32_t      backdropSerial;
     uint32_t      frames;
+    /* a pixel filter's chain: what is finer than the game's own picture goes past it (see past_on) */
+    int           past;                 /* this frame: fine pictures are kept for after the chain */
+    int           under;                /* ... and the backdrop is one: put back at its own resolution */
+    int           underHud;             /* (the frame has a HUD layer: part of what covers it) */
+    float         underUv[4];           /* the backdrop over the whole window: u0, v0, u1, v1 */
+    uint8_t       underTint;
+    int           underEven;            /* (the picture's colours are all as solid as each other) */
+    sg_image      solid;                /* the palette without its alpha */
+    sg_view       solidView;
+    Target        cover, fine;
+    sg_pipeline   most, behind, over1;  /* (batch shader: the greater; under what is there; premultiplied) */
+    struct Draw  *drawn;                /* this frame's overlays in the chain's Original */
+    int           ndrawn, capDrawn;
+    struct Draw  *late;                 /* what waits for the chain: in lateV, in the picture's pixels */
+    int           nlate, capLate;
+    GfxVertex    *lateV;
+    int           nlateV, capLateV;
 } G;
 
 /* The slang preset to show (src/gpu_slang.c): loaded at the next frame -- the presenter may not
@@ -100,12 +120,15 @@ void GpuPresent_SetShaderPreset(const char *path)
  * SWOS_SHADER) is -- a mod the player turned on draws the picture, and FILTER offers no shader
  * meanwhile (GpuPresent_ModShader). */
 static char s_optPreset[256];
+static int  s_optPixel;         /* ... and it is a pixel filter, not a CRT */
+static int  s_chainPixel;       /* the chain drawing now is one (a new one's compiling: the one before) */
 
 int32_t GpuPresent_ModShader(void) { return s_preset[0] != 0; }
 int32_t GpuPresent_ShaderLoading(void) { return s_presetPending || GpuSlang_Loading(); }
 
-void GpuPresent_SetOptionPreset(const char *path)
+void GpuPresent_SetOptionPreset(const char *path, int32_t pixelFilter)
 {
+    s_optPixel = pixelFilter;
     if (strcmp(s_optPreset, path ? path : "") == 0)
         return;
     snprintf(s_optPreset, sizeof s_optPreset, "%s", path ? path : "");
@@ -136,6 +159,7 @@ int32_t GpuPresent_Active(void) { return G.up; }
 /* This frame's picture space still goes into a slang chain (toOff): a draw in the window's space
  * now sends it through, and what the picture space gets after that is drawn past the shader. */
 int32_t GpuPresent_PictureShaded(void) { return G.up && G.toOff != 0; }
+int32_t GpuPresent_FinePast(void) { return G.up && G.toOff != 0 && G.past; }
 int32_t GpuPresent_Vsync(void) { return G.vsync; }
 
 /* ---- The screen's clock, where the backend has none of its own (OpenGL, Metal) ----
@@ -285,6 +309,32 @@ uint32_t GpuPresent_WindowFlags(void) { return 0; }
 uint32_t GpuPresent_WindowFlags(void) { return SDL_WINDOW_OPENGL; }
 #endif
 
+static void batch_layout(sg_pipeline_desc *d)
+{
+    d->layout.buffers[0].stride = (int)sizeof(GfxVertex);
+    d->layout.attrs[ATTR_batch_pos].format = SG_VERTEXFORMAT_FLOAT2;
+    d->layout.attrs[ATTR_batch_pos].offset = (int)offsetof(GfxVertex, position);
+    d->layout.attrs[ATTR_batch_color0].format = SG_VERTEXFORMAT_UBYTE4N;
+    d->layout.attrs[ATTR_batch_color0].offset = (int)offsetof(GfxVertex, color);
+    d->layout.attrs[ATTR_batch_texcoord0].format = SG_VERTEXFORMAT_FLOAT2;
+    d->layout.attrs[ATTR_batch_texcoord0].offset = (int)offsetof(GfxVertex, tex_coord);
+}
+
+/* The batch's program with a blend of its own. */
+static sg_pipeline make_blend_pipeline(sg_shader shd, const sg_blend_state *blend, const char *label)
+{
+    sg_pipeline_desc d;
+    memset(&d, 0, sizeof d);
+    d.shader = shd;
+    d.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
+    d.cull_mode = SG_CULLMODE_NONE;
+    d.depth.pixel_format = SG_PIXELFORMAT_NONE;
+    d.label = label;
+    d.colors[0].blend = *blend;
+    batch_layout(&d);
+    return sg_make_pipeline(&d);
+}
+
 static sg_pipeline make_pipeline(sg_shader shd, int strip, GfxBlend blend, int premultiplied, int vertices,
                                  const char *label)
 {
@@ -295,15 +345,8 @@ static sg_pipeline make_pipeline(sg_shader shd, int strip, GfxBlend blend, int p
     d.cull_mode = SG_CULLMODE_NONE;
     d.depth.pixel_format = SG_PIXELFORMAT_NONE;
     d.label = label;
-    if (vertices) {
-        d.layout.buffers[0].stride = (int)sizeof(GfxVertex);
-        d.layout.attrs[ATTR_batch_pos].format = SG_VERTEXFORMAT_FLOAT2;
-        d.layout.attrs[ATTR_batch_pos].offset = (int)offsetof(GfxVertex, position);
-        d.layout.attrs[ATTR_batch_color0].format = SG_VERTEXFORMAT_UBYTE4N;
-        d.layout.attrs[ATTR_batch_color0].offset = (int)offsetof(GfxVertex, color);
-        d.layout.attrs[ATTR_batch_texcoord0].format = SG_VERTEXFORMAT_FLOAT2;
-        d.layout.attrs[ATTR_batch_texcoord0].offset = (int)offsetof(GfxVertex, tex_coord);
-    }
+    if (vertices)
+        batch_layout(&d);
     sg_blend_state *b = &d.colors[0].blend;
     if (premultiplied) {                                /* the HUD: colour already times alpha */
         b->enabled = true;
@@ -437,6 +480,21 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
     for (int b = 0; b < 3; b++)
         G.batch[b] = make_pipeline(batch, 0, (GfxBlend)b, 0, 1, "batch");
 
+    {   /* a pixel filter's: what is finer than the picture put back behind it (resolve_under) */
+        sg_blend_state m, u, o;
+        memset(&m, 0, sizeof m);
+        m.enabled = true;
+        m.src_factor_rgb = m.dst_factor_rgb = m.src_factor_alpha = m.dst_factor_alpha = SG_BLENDFACTOR_ONE;
+        u = o = m;
+        m.op_rgb = m.op_alpha = SG_BLENDOP_MAX;
+        u.src_factor_rgb = u.src_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_DST_ALPHA;
+        u.dst_factor_rgb = u.dst_factor_alpha = SG_BLENDFACTOR_ZERO;
+        o.dst_factor_rgb = o.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        G.most = make_blend_pipeline(batch, &m, "batch-most");
+        G.behind = make_blend_pipeline(batch, &u, "batch-behind");
+        G.over1 = make_blend_pipeline(batch, &o, "batch-premultiplied");
+    }
+
     sg_sampler_desc s;
     memset(&s, 0, sizeof s);
     s.min_filter = s.mag_filter = SG_FILTER_NEAREST;
@@ -447,6 +505,8 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
 
     G.palette = make_image(256, 1, SG_PIXELFORMAT_RGBA8, "palette");
     G.paletteView = make_view(G.palette);
+    G.solid = make_image(256, 1, SG_PIXELFORMAT_RGBA8, "palette-solid");
+    G.solidView = make_view(G.solid);
     G.palStage = (uint32_t *)calloc(256, 4);
 
     sg_buffer_desc bd;
@@ -638,6 +698,7 @@ static void upload_r8(sg_image img, const uint8_t *src, int pitch, int w, int h)
 }
 
 static float s_key;     /* draw_picture's: the backdrop's key + 1, 0 none */
+static int   s_solid;   /* draw_picture's: the palette without its alpha */
 static float s_texK = 1.0f;     /* draw_picture's: an RGBA source this many times the frame (a pixel filter) */
 static void draw_picture(sg_pipeline pip, sg_view tex, const float src[4], float n, int hud, int rgba)
 {
@@ -659,7 +720,7 @@ static void draw_picture(sg_pipeline pip, sg_view tex, const float src[4], float
     sg_bindings b;
     memset(&b, 0, sizeof b);
     b.views[VIEW_idx_tex] = tex;
-    b.views[VIEW_pal_tex] = G.paletteView;
+    b.views[VIEW_pal_tex] = s_solid ? G.solidView : G.paletteView;
     b.samplers[SMP_idx_smp] = G.nearest;
     b.samplers[SMP_pal_smp] = G.nearest;
     sg_apply_pipeline(pip);
@@ -698,17 +759,234 @@ static void batch_flush(void);
  * is the screen's. */
 static void begin_screen_cleared(void) { begin_screen_pass(s_clear); }
 
+/* ---- past a pixel filter ----------------------------------------------
+ * A pixel filter rounds the steps of the game's own pixels. A picture that is finer than them --
+ * the menus' backdrop, the HD logo, an upscaled cutscene -- would first be made as coarse as they
+ * are to go through it. So it does not: whatever has more pixels than the game's picture gives it
+ * room for is drawn past the filter, at the window's resolution, as without one (a CRT shader and a
+ * mod's still take the whole picture: the glass is over everything).
+ *
+ * Overlays (G.late): kept and drawn after the chain, with what is drawn over them later.
+ * The backdrop: it is UNDER the picture, and a filter has no alpha to say where that shows through.
+ * So the chain gets the picture over a coarse backdrop, as ever (its edges meet the right colours),
+ * and G.cover, at the picture's size, how much of each pixel the picture and the overlays cover. The
+ * backdrop is then drawn once more at the window's size, where nothing covers it (G.fine), over the
+ * chain's output -- from half a pixel off what does, so that a corner the filter rounds stays (not
+ * with see-through menus: their solid text would get a rim of its button's full colour). */
+enum { kFineTexels = 125 };             /* (hundredths) texels to a picture's pixel, each way, from which it is finer */
+
+static int target_ensure(Target *t, int w, int h, const char *label)
+{
+    if (t->img.id && t->w == w && t->h == h)
+        return sg_query_view_state(t->att) == SG_RESOURCESTATE_VALID;
+    if (t->img.id) {
+        sg_destroy_view(t->att);
+        sg_destroy_view(t->tex);
+        sg_destroy_image(t->img);
+    }
+    sg_image_desc d;
+    sg_view_desc v;
+    memset(&d, 0, sizeof d);
+    d.width = w;
+    d.height = h;
+    d.pixel_format = sg_query_desc().environment.defaults.color_format;   /* (the pipelines') */
+    d.usage.color_attachment = true;
+    d.label = label;
+    t->img = sg_make_image(&d);
+    t->tex = make_view(t->img);
+    memset(&v, 0, sizeof v);
+    v.color_attachment.image = t->img;
+    t->att = sg_make_view(&v);
+    t->w = w;
+    t->h = h;
+    return sg_query_view_state(t->att) == SG_RESOURCESTATE_VALID;
+}
+
+static void begin_target(const Target *t)
+{
+    sg_pass p;
+    memset(&p, 0, sizeof p);
+    p.action.colors[0].load_action = SG_LOADACTION_CLEAR;
+    p.attachments.colors[0] = t->att;
+    sg_begin_pass(&p);
+    sg_apply_viewport(0, 0, t->w, t->h, true);
+}
+
+/* Vertices into the frame's buffer: where they are in it, -1 when it is full. */
+static int append_vertices(const GfxVertex *v, int n)
+{
+    const size_t bytes = (size_t)n * sizeof *v;
+    if (n <= 0 || sg_query_buffer_will_overflow(G.vbuf, bytes))
+        return -1;
+    return sg_append_buffer(G.vbuf, &(sg_range){ v, bytes });
+}
+
+/* ... and drawn: positions in a space w x h. */
+static void draw_vertices(sg_pipeline pip, sg_view tex, int linear, int off, int n, float w, float h, int flip)
+{
+    vs_batch_params_t vp;
+    sg_bindings b;
+    if (off < 0)
+        return;
+    memset(&vp, 0, sizeof vp);
+    vp.view[0] = w;
+    vp.view[1] = h;
+    vp.view[2] = flip ? 1.0f : 0.0f;
+    memset(&b, 0, sizeof b);
+    b.vertex_buffers[0] = G.vbuf;
+    b.vertex_buffer_offsets[0] = off;
+    b.views[VIEW_tex] = tex;
+    b.samplers[SMP_smp] = linear ? G.linear : G.nearest;
+    sg_apply_pipeline(pip);
+    sg_apply_bindings(&b);
+    sg_apply_uniforms(UB_vs_batch_params, &(sg_range){ &vp, sizeof vp });
+    sg_draw(0, n, 1);
+}
+
+static void quad(GfxVertex v[6], float x0, float y0, float x1, float y1, const float uv[4], uint8_t lit)
+{
+    const float px[6] = { x0, x1, x0, x1, x1, x0 }, py[6] = { y0, y0, y1, y0, y1, y1 };
+    const float tu[6] = { uv[0], uv[2], uv[0], uv[2], uv[2], uv[0] };
+    const float tv[6] = { uv[1], uv[1], uv[3], uv[1], uv[3], uv[3] };
+    for (int i = 0; i < 6; i++) {
+        memset(&v[i], 0, sizeof v[i]);
+        v[i].position.x = px[i];
+        v[i].position.y = py[i];
+        v[i].color.r = v[i].color.g = v[i].color.b = lit;
+        v[i].color.a = 255;
+        v[i].tex_coord.x = tu[i];
+        v[i].tex_coord.y = tv[i];
+    }
+}
+
+/* G.cover and G.fine, after the picture's pass and before the chain's. 1 when G.fine is to go over it. */
+static int make_under(void)
+{
+    static const float whole[4] = { 0, 0, 1, 1 };
+    /* (an overlay's alpha a counts 1 - (1 - a)^4: its soft edge lies on the coarse backdrop in the
+     *  chain's picture already, so it is kept nearly whole, not thinned a second time) */
+    enum { kOverlayTimes = 4 };
+    GfxVertex v[6];
+    if (!target_ensure(&G.cover, G.srcW, G.srcH, "cover") || !target_ensure(&G.fine, G.outW, G.outH, "fine"))
+        return 0;
+
+    begin_target(&G.cover);
+    {
+        const float src[4] = { 0.0f, 0.0f, (float)G.srcW, (float)G.srcH };
+        draw_picture(G.hud, G.indexView, src, 0.0f, 0, 0);
+        if (G.underHud)
+            draw_picture(G.hud, G.hudView, src, 0.0f, 1, 0);
+    }
+    for (int i = 0; i < G.ndrawn; i++) {
+        const struct Draw *d = &G.drawn[i];
+        if (!d->tex || d->blend == GFX_BLEND_MOD)
+            continue;
+        for (int k = 0; k < (d->blend == GFX_BLEND_ALPHA ? kOverlayTimes : 1); k++)
+            draw_vertices(G.batch[d->blend], d->tex->view, d->tex->linear, d->first, d->n, (float)G.srcW,
+                          (float)G.srcH, s_flipDst);
+    }
+    sg_end_pass();
+
+    begin_target(&G.fine);
+    for (int k = G.underEven ? 0 : 4; k < 5; k++) {     /* what is covered, and half a picture's pixel around it */
+        const float dx = k < 4 ? (k & 1 ? 0.5f : -0.5f) * G.picW / (float)G.srcW : 0.0f;
+        const float dy = k < 4 ? (k & 2 ? 0.5f : -0.5f) * G.picH / (float)G.srcH : 0.0f;
+        quad(v, G.picX + dx, G.picY + dy, G.picX + G.picW + dx, G.picY + G.picH + dy, whole, 255);
+        draw_vertices(G.most, G.cover.tex, 0, append_vertices(v, 6), 6, (float)G.outW, (float)G.outH, s_flipDst);
+    }
+    quad(v, 0.0f, 0.0f, (float)G.outW, (float)G.outH, G.underUv, G.underTint);
+    draw_vertices(G.behind, G.backdrop->view, 1, append_vertices(v, 6), 6, (float)G.outW, (float)G.outH, s_flipDst);
+    sg_end_pass();
+    return 1;
+}
+
+static void draw_under(void)
+{
+    static const float whole[4] = { 0, 0, 1, 1 };
+    GfxVertex v[6];
+    quad(v, 0.0f, 0.0f, (float)G.outW, (float)G.outH, whole, 255);
+    sg_apply_viewport(0, 0, G.outW, G.outH, true);
+    draw_vertices(G.over1, G.fine.tex, 0, append_vertices(v, 6), 6, (float)G.outW, (float)G.outH, 0);
+}
+
+/* The overlays kept for after the chain, in their order. */
+static void draw_late(void)
+{
+    const int off = append_vertices(G.lateV, G.nlateV);
+    if (off >= 0) {
+        sg_apply_viewportf(G.picX, G.picY, G.picW, G.picH, true);
+        for (int i = 0; i < G.nlate; i++) {
+            const struct Draw *d = &G.late[i];
+            if (d->tex)
+                draw_vertices(G.batch[d->blend], d->tex->view, d->tex->linear,
+                              off + d->first * (int)sizeof(GfxVertex), d->n, (float)G.srcW, (float)G.srcH, 0);
+        }
+    }
+    G.nlate = G.nlateV = 0;
+}
+
+static int grow(void **p, int *cap, int need, size_t size)
+{
+    if (need <= *cap)
+        return 1;
+    const int n = need > *cap * 2 ? need : *cap * 2;
+    void *q = realloc(*p, (size_t)n * size);
+    if (!q)
+        return 0;
+    *p = q;
+    *cap = n;
+    return 1;
+}
+
+/* Triangles for the picture's space while it goes into a pixel filter's chain: 1 when they are kept
+ * for after it -- a texture finer than the picture, or drawn over one that was kept. */
+static int keep_late(const GfxVertex *v, int n)
+{
+    GpuTex *t = G.batchTex ? G.batchTex : G.white;
+    float x0 = v[0].position.x, y0 = v[0].position.y, x1 = x0, y1 = y0;
+    int fine = 0;
+    for (int i = 1; i < n; i++) {
+        x0 = fminf(x0, v[i].position.x); x1 = fmaxf(x1, v[i].position.x);
+        y0 = fminf(y0, v[i].position.y); y1 = fmaxf(y1, v[i].position.y);
+    }
+    if (n >= 3) {                       /* (the first triangle's: its texels to its pixels) */
+        const float ax = v[1].position.x - v[0].position.x, ay = v[1].position.y - v[0].position.y;
+        const float bx = v[2].position.x - v[0].position.x, by = v[2].position.y - v[0].position.y;
+        const float au = v[1].tex_coord.x - v[0].tex_coord.x, av = v[1].tex_coord.y - v[0].tex_coord.y;
+        const float bu = v[2].tex_coord.x - v[0].tex_coord.x, bv = v[2].tex_coord.y - v[0].tex_coord.y;
+        const float pixels = fabsf(ax * by - ay * bx);
+        const float texels = fabsf(au * bv - av * bu) * (float)t->w * (float)t->h;
+        const float k = kFineTexels / 100.0f;
+        fine = pixels > 0.0f && texels >= pixels * k * k;
+    }
+    for (int i = 0; i < G.nlate && !fine; i++)
+        fine = x0 < G.late[i].x1 && x1 > G.late[i].x0 && y0 < G.late[i].y1 && y1 > G.late[i].y0;
+    if (!fine || !grow((void **)&G.lateV, &G.capLateV, G.nlateV + n, sizeof *G.lateV) ||
+        !grow((void **)&G.late, &G.capLate, G.nlate + 1, sizeof *G.late))
+        return 0;
+    memcpy(G.lateV + G.nlateV, v, (size_t)n * sizeof *v);
+    G.late[G.nlate++] = (struct Draw){ t, G.batchBlend, G.nlateV, n, x0, y0, x1, y1 };
+    G.nlateV += n;
+    return 1;
+}
+
 static void crt_resolve(void)
 {
     if (!G.toOff)
         return;
     batch_flush();
     sg_end_pass();
+    const int under = G.under && make_under();
     G.toOff = 0;                        /* a slang chain: its passes, the last onto the screen */
     s_flipDst = 0;
 #ifdef SWOS_SHADERCC                    /* (G.toOff is never 2 without it: GpuPresent_Begin) */
     GpuSlang_Run(G.picX, G.picY, G.picW, G.picH, begin_screen_cleared);
 #endif
+    if (under)
+        draw_under();
+    if (G.nlate)
+        draw_late();
+    G.under = G.past = 0;
 }
 
 int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
@@ -745,6 +1023,9 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
             d.mip_levels[0].ptr = G.palStage;
             d.mip_levels[0].size = 256 * 4;
             sg_update_image(G.palette, &d);
+            for (int i = 0; i < 256; i++)
+                G.palStage[i] |= 0xFF000000u;
+            sg_update_image(G.solid, &d);
         }
         if (f->argb) {
             sg_image_data d;
@@ -782,6 +1063,10 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
         s_presetPending = 0;
         GpuSlang_Load(s_preset[0] ? s_preset : s_optPreset);
     }
+    if (!GpuPresent_ShaderLoading())
+        s_chainPixel = s_optPixel && !s_preset[0];
+    G.past = G.under = 0;
+    G.ndrawn = G.nlate = G.nlateV = 0;
     G.toOff = 0;
     s_flipDst = 0;
 #ifdef SWOS_SHADERCC                    /* (no slang compiler on this build: no chain) */
@@ -869,7 +1154,12 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
         if (G.backdrop) {
             const GfxSpace space = G.toOff ? GFX_SPACE_PICTURE : GFX_SPACE_OUTPUT;
             const float W = G.toOff ? (float)f->w : (float)G.outW, H = G.toOff ? (float)f->h : (float)G.outH;
-            const float aw = G.toOff ? G.picW : (float)G.outW, ah = G.toOff ? G.picH : (float)G.outH;
+            const int pixel = G.toOff && s_chainPixel && f->index;      /* (as without a filter: over the window) */
+            /* (a stretched picture: the backdrop stretched with it, its shapes and the menu's alike --
+             *  as SDL's renderer has it, which makes the backdrop in the frame's pixels) */
+            const float wide = f->stretch && G.picH > 0.0f && f->w > 0
+                             ? G.picW / (float)f->w / (G.picH / (float)f->h) : 1.0f;
+            const float aw = (G.toOff && !pixel ? G.picW : (float)G.outW) / wide, ah = G.toOff && !pixel ? G.picH : (float)G.outH;
             /* rule 1, SWOS United's own (menu_backgrounds.c): pixel for pixel at the picture's 3X
              * and above (more of it seen), below 3X scaled with the picture, scaled up only where
              * it no longer fills; rule 0 (a mod's) covers the window */
@@ -879,19 +1169,25 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
             const uint8_t tint = (uint8_t)(f->backdropTint > 0 && f->backdropTint < 255 ? f->backdropTint
                                            : f->backdropTint <= 0 ? 0 : 255);
             const float cu = aw / scale / (float)f->backdropW, cv = ah / scale / (float)f->backdropH;
-            const float u0 = (1.0f - cu) / 2.0f, v0 = (1.0f - cv) / 2.0f, u1 = u0 + cu, v1 = v0 + cv;
+            const float u0 = (1.0f - cu) / 2.0f, v0 = (1.0f - cv) / 2.0f;
+            float uv[4] = { u0, v0, u0 + cu, v0 + cv };
             GfxVertex v[6];
-            const float px[6] = { 0, W, 0, W, W, 0 }, py[6] = { 0, 0, H, 0, H, H };
-            const float tu[6] = { u0, u1, u0, u1, u1, u0 }, tv[6] = { v0, v0, v1, v0, v1, v1 };
-            for (int i = 0; i < 6; i++) {
-                memset(&v[i], 0, sizeof v[i]);
-                v[i].position.x = px[i];
-                v[i].position.y = py[i];
-                v[i].color.r = v[i].color.g = v[i].color.b = tint;
-                v[i].color.a = 255;
-                v[i].tex_coord.x = tu[i];
-                v[i].tex_coord.y = tv[i];
+            if (pixel) {
+                G.under = ps / scale * 100.0f >= (float)kFineTexels;
+                G.underHud = f->hud != NULL;
+                G.underTint = tint;
+                G.underEven = 1;
+                for (int i = 1; i < 256 && f->paletteAlpha; i++)
+                    if (f->paletteAlpha[i] != f->paletteAlpha[0])
+                        G.underEven = 0;
+                memcpy(G.underUv, uv, sizeof uv);
+                /* (the picture's part of it, for the chain) */
+                uv[0] = u0 + cu * G.picX / (float)G.outW;
+                uv[1] = v0 + cv * G.picY / (float)G.outH;
+                uv[2] = uv[0] + cu * G.picW / (float)G.outW;
+                uv[3] = uv[1] + cv * G.picH / (float)G.outH;
             }
+            quad(v, 0.0f, 0.0f, W, H, uv, tint);
             GpuGfx_SetState(G.backdrop, GFX_BLEND_NONE, space);
             GpuGfx_Push(v, 6);
             batch_flush();
@@ -907,8 +1203,10 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     const float world[4] = { qx, qy, qx + (float)(f->w * fk), qy + (float)(f->h * fk) };
     /* (over a backdrop the picture blends: its key colour is see-through -- the HUD's pipeline) */
     s_texK = (float)fk;
+    s_solid = G.under;                  /* (how much shows through it: G.cover's) */
     draw_picture(s_key > 0.0f ? G.hud : G.world, f->argb ? G.argbView : G.indexView, world, n, 0,
                  f->argb != NULL);
+    s_solid = 0;
     s_texK = 1.0f;
     if (f->sprites && !f->argb && G.spritesUp)      /* (smooth motion's figures, one by one, in the game's order) */
         for (int i = 0; i < f->spriteCount; i++) {
@@ -963,6 +1261,8 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
         const float flat[4] = { 0.0f, 0.0f, (float)f->w, (float)f->h };
         draw_picture(G.hud, G.hudView, flat, nHud, 1, 0);
     }
+    G.ndrawn = 0;                       /* (the backdrop's own) */
+    G.past = G.toOff == 2 && s_chainPixel;
     return 1;
 }
 
@@ -979,8 +1279,8 @@ static void batch_flush(void)
         return;
     }
     const int off = sg_append_buffer(G.vbuf, &(sg_range){ G.verts, bytes });
-    vs_batch_params_t vp;
-    memset(&vp, 0, sizeof vp);
+    GpuTex *t = G.batchTex ? G.batchTex : G.white;
+    float w, h;
     if (G.batchSpace == GFX_SPACE_OUTPUT && G.toOff) {
         /* the window's space: the picture's is done -- through the CRT first. This batch's
          * vertices are in the buffer already (appended above); the resolve must not flush them. */
@@ -991,8 +1291,8 @@ static void batch_flush(void)
     }
     if (G.batchSpace == GFX_SPACE_OUTPUT) {
         sg_apply_viewport(0, 0, G.outW, G.outH, true);
-        vp.view[0] = (float)G.outW;
-        vp.view[1] = (float)G.outH;
+        w = (float)G.outW;
+        h = (float)G.outH;
     } else {
         if (G.toOff == 2)
             sg_apply_viewport(0, 0, G.srcW, G.srcH, true);
@@ -1000,21 +1300,14 @@ static void batch_flush(void)
             sg_apply_viewport(0, 0, (int)G.picW, (int)G.picH, true);
         else
             sg_apply_viewportf(G.picX, G.picY, G.picW, G.picH, true);
-        vp.view[0] = (float)G.srcW;
-        vp.view[1] = (float)G.srcH;
-        vp.view[2] = s_flipDst ? 1.0f : 0.0f;   /* (a slang chain's Original on GL: first row on top) */
+        w = (float)G.srcW;
+        h = (float)G.srcH;
+        if (G.under && grow((void **)&G.drawn, &G.capDrawn, G.ndrawn + 1, sizeof *G.drawn))
+            G.drawn[G.ndrawn++] = (struct Draw){ t, G.batchBlend, off, G.nverts, 0, 0, 0, 0 };
     }
-    GpuTex *t = G.batchTex ? G.batchTex : G.white;
-    sg_bindings b;
-    memset(&b, 0, sizeof b);
-    b.vertex_buffers[0] = G.vbuf;
-    b.vertex_buffer_offsets[0] = off;
-    b.views[VIEW_tex] = t->view;
-    b.samplers[SMP_smp] = t->linear ? G.linear : G.nearest;
-    sg_apply_pipeline(G.batch[G.batchBlend]);
-    sg_apply_bindings(&b);
-    sg_apply_uniforms(UB_vs_batch_params, &(sg_range){ &vp, sizeof vp });
-    sg_draw(0, G.nverts, 1);
+    /* (s_flipDst: a slang chain's Original on GL: first row on top) */
+    draw_vertices(G.batch[G.batchBlend], t->view, t->linear, off, G.nverts, w, h,
+                  G.batchSpace != GFX_SPACE_OUTPUT && s_flipDst);
     G.nverts = 0;
 }
 
@@ -1030,6 +1323,8 @@ void GpuGfx_SetState(GpuTex *tex, GfxBlend blend, GfxSpace space)
 
 void GpuGfx_Push(const GfxVertex *v, int n)
 {
+    if (G.past && G.toOff && G.batchSpace == GFX_SPACE_PICTURE && n > 0 && keep_late(v, n))
+        return;
     while (n > 0) {
         int room = BATCH_VERTS - G.nverts;
         room -= room % 3;
@@ -1101,6 +1396,12 @@ void GpuGfx_DestroyTexture(GpuTex *t)
         return;
     if (G.batchTex == t)
         batch_flush(), G.batchTex = NULL;
+    for (int i = 0; i < G.ndrawn; i++)  /* (still to be drawn this frame: not any more) */
+        if (G.drawn[i].tex == t)
+            G.drawn[i].tex = NULL;
+    for (int i = 0; i < G.nlate; i++)
+        if (G.late[i].tex == t)
+            G.late[i].tex = NULL;
     sg_destroy_view(t->view);
     sg_destroy_image(t->image);
     free(t);
@@ -1181,6 +1482,7 @@ void    GpuPresent_AllowOnCpu(int32_t allow) { (void)allow; }
 void    GpuPresent_Shutdown(void) {}
 int32_t GpuPresent_Active(void) { return 0; }
 int32_t GpuPresent_PictureShaded(void) { return 0; }
+int32_t GpuPresent_FinePast(void) { return 0; }
 int32_t GpuPresent_Vsync(void) { return 0; }
 double  GpuPresent_UntilRefresh(void) { return -1.0; }
 int32_t GpuPresent_ClockNeedsVsync(void) { return 0; }
@@ -1188,7 +1490,7 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3]) { (void)f; (
 void    GpuPresent_End(void) {}
 void    GpuPresent_EndPass(void) {}
 void    GpuPresent_SetShaderPreset(const char *path) { (void)path; }
-void    GpuPresent_SetOptionPreset(const char *path) { (void)path; }
+void    GpuPresent_SetOptionPreset(const char *path, int32_t pixelFilter) { (void)path; (void)pixelFilter; }
 int32_t GpuPresent_ModShader(void) { return 0; }
 int32_t GpuPresent_ShaderLoading(void) { return 0; }
 void    GpuPresent_OutputSize(int *w, int *h) { *w = *h = 0; }

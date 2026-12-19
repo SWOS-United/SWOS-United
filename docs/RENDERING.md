@@ -152,6 +152,16 @@ over the original filters' tables), drawn while no mod's preset is -- the mod's 
 offers no shader meanwhile (`GpuPresent_SetOptionPreset`, `GpuPresent_ModShader`, `src/pixel_filter.c`). They replaced the CPU pixel filters (Simple2x,
 Scale2x, Scale3x) on 2026-12-12.
 
+A pixel filter rounds the steps of the game's own pixels, so a picture finer than those goes past it,
+at the window's resolution as without a filter: the menus' backdrop, the HD logo, an upscaled
+cutscene. The rule is in `src/gpu_present.c` ("past a pixel filter"): an overlay in the picture's
+space whose texture has at least 1.25 texels to a picture's pixel each way is kept (`keep_late`) and
+drawn after the chain, with what is drawn over it later; the backdrop, which lies under the picture,
+is drawn once more where the picture does not cover it (`make_under`). A CRT shader, `SWOS_SHADER`
+and the Retro TV mod still take the whole picture: the glass is over everything.
+
+The menus' backdrop is stretched with the picture (`widescreen = stretch`), on both renderers.
+
 Loading a preset: the passes are compiled on a thread of its own (`src/gpu_slang.c`; xBRZ took
 half a second in glslang and SPIRV-Cross, and Direct3D 11's D3DCompile more, all on the presenter's
 thread until 2026-12-12), the chain before drawn until it is done; the GPU's objects are made on the

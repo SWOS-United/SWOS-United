@@ -116,10 +116,12 @@ void    GpuPresent_EndPass(void);                        /* (before a read of th
 void    GpuPresent_SetShaderPreset(const char *path);
 /* VIDEO OPTIONS' FILTER preset (include/pixel_filter.h): drawn while the one above (a mod's,
  * SWOS_SHADER) is "" -- GpuPresent_ModShader says when it is not. */
-void    GpuPresent_SetOptionPreset(const char *path);
+/* `pixelFilter`: it rounds the game's pixels (no CRT) -- a picture finer than they are goes past it. */
+void    GpuPresent_SetOptionPreset(const char *path, int32_t pixelFilter);
 int32_t GpuPresent_ModShader(void);
 /* 1 while a preset asked for is still being compiled (the picture before stays meanwhile). */
 int32_t GpuPresent_ShaderLoading(void);
 int32_t GpuPresent_PictureShaded(void);          /* this frame's picture space goes through it still */
+int32_t GpuPresent_FinePast(void);               /* ... and a texture finer than the picture past it */
 
 #endif
