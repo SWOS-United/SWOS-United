@@ -124,9 +124,17 @@ int32_t ModApi_TeamControl(int32_t team)
 /* ---- the next match's pitch ---- */
 static int8_t s_nextPitch;
 
+/* An online session's line-up screen (the lobby's, before the match is one to NetplayMatch):
+ * its PLAY MATCH is CONFIRM, and the match that follows is the online one. */
+static int32_t online_lineup(void)
+{
+    extern int32_t NetplayLobby_IsOpen(void);   /* (netplay_lobby.c: 0 in a build without netplay) */
+    return NetplayLobby_IsOpen();
+}
+
 int32_t ModApi_SetMatchPitch(int32_t number)
 {
-    if (number < 0 || number > 6 || rigs_or_online())
+    if (number < 0 || number > 6 || rigs_or_online() || online_lineup())
         return 1;
     s_nextPitch = (int8_t)number;
     return 0;
@@ -275,8 +283,8 @@ int32_t ModApi_OnPlayMatch(const char *slug, void (*fn)(void))
 
 void ModExtras_PlayMatchPressed(int32_t away)
 {
-    if (rigs_or_online() || ModMatch_Active())
-        return;
+    if (rigs_or_online() || online_lineup() || ModMatch_Active())
+        return;                 /* (online a mod is not asked: SELECT PITCH came up at the lobby's CONFIRM) */
     s_playMatchAway = away != 0;
     for (int32_t i = 0; i < s_playMatchCount; i++)
         s_playMatch[i].fn();
