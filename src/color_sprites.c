@@ -352,6 +352,7 @@ static void dos_prepare_sprites(int kit1, int kit2)
 
 #ifdef SWOS_SDL_BUILD
 static int32_t s_noKitRange;           /* convertSpriteRange: the range holds no kit role */
+static int32_t s_ownColours;           /* ... its 16 colours stay the sheet's: the table is for the kit's shades only */
 static int32_t s_keeperEntry = -1;      /* the kit shading's (test build): the keepers' shirt entry, -1 none */
 #endif
 static void convertSpriteRange(uint16_t start, uint16_t end, uint16_t *colorTable);
@@ -383,9 +384,12 @@ static void convertRefereeRange(int32_t entry)
     for (int32_t i = 0; i < 16; i++)
         table[i] = (uint16_t)i;
     /* (his shirt is the stripes' role; the other three roles, which he has no pixel of, take the same
-     * colour, so that no tones are made for colours nobody wears) */
+     * colour, so that no tones are made for colours nobody wears. The sheet's own colours 10 and 15
+     * are no kit of his but the red and the yellow card in his hand: they stay) */
     table[10] = table[11] = table[14] = table[15] = (uint16_t)entry;
+    s_ownColours = 1;
     convertSpriteRange(1159, 1170, table);
+    s_ownColours = 0;
 #else
     (void)entry;
 #endif
@@ -410,6 +414,8 @@ static void convertSpriteRange(uint16_t start, uint16_t end, uint16_t *colorTabl
         colorTable = jagTable;
     } else if (JagGfx_Enabled()) {
         JagGfx_TeamTable(colorTable, jagTable);
+        for (int32_t i = 0; s_ownColours && i < 16; i++)
+            jagTable[i] = (uint16_t)i;
         colorTable = jagTable;
     }
 #endif
