@@ -38,6 +38,16 @@ int _dos_view_width = DOS_VIEW_WIDTH;
  * simulated at 320x200 either way; a taller picture shows more pitch around it
  * (camera.c Render_CameraY, docs/WIDESCREEN.md "The DOS view"). */
 int _dos_view_height = DOS_VIEW_HEIGHT;
+/* [video] game_resolution: the picture a match is drawn in whatever its view, 0 x 0 the view's own
+ * (main.c Video_SetGameResolution; game_loop.c MatchViewEnter). */
+int _match_pic_width = 0, _match_pic_height = 0;
+/* ... and, while such a match is played, how tall the picture is when it is taller than the view the
+ * match is computed in: the rows above and below that view are drawn, so the men there animate
+ * (camera.c Sim_DrawHeight). 0: no such picture. Offline only, so it is no state two peers share. */
+int _match_pic_tall = 0;
+/* ... and 1 while a match is drawn in such a picture at all: one smaller than the view shows the
+ * view's middle (camera.c). Without it nothing is mapped that was not before. */
+int _match_pic_on = 0;
 int _gWidescreen  = 0;   /* 1 = wider 16:9 pitch view. SDL main sets from opts; Amiga stays 0 */
 char _gDosGraphicsDir[256] = "grafs_dos";   /* asset dir; see dos_mode.h */
 
