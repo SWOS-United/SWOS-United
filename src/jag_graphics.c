@@ -260,8 +260,9 @@ int32_t JagGfx_OverlayBank(const char *name, uint8_t *buf, uint32_t *size)
             { "CJCTEAMG", { -1,-1,-1,-1,-1,-1,-1,-1, 0,-1,-1,-1,-1,-1, 8,12 }, 8 },    /* CJCTEAMG */
             { "CJCBITS",  { -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1 }, 16 },   /* CJCBITS */
             /* (the bench: the referee's shirt is the sheet's black, a kit colour only where the
-             * picture gives it a level; its cards and arrows are kit colours that are none) */
-            { "CJCBENCH", { -1,-1,-1, 0,-1,-1,-1,-1,-1,-1,-1, 4,-1,-1,-1,12 }, 16 },   /* CJCBENCH */
+             * picture gives it a level; its cards and arrows are kit colours that are none;
+             * slot 16: the bench keeper's green, which is no team's -- four fixed greens) */
+            { "CJCBENCH", { -1,-1,-1, 0,-1,-1,-1,-1,16,-1,-1, 4,-1,-1,16,12 }, 16 },   /* CJCBENCH */
         };
         const int8_t *slot = k_how[i].slot;
         snprintf(path, sizeof path, "%s/%s.png", s_overlayDir, k_how[i].file);
@@ -283,7 +284,11 @@ int32_t JagGfx_OverlayBank(const char *name, uint8_t *buf, uint32_t *size)
                 const int level = !m[3] || m[0] || m[1] != m[2] ? -1
                                 : m[1] == 0xFF ? 0 : m[1] == 0xBB ? 1 : m[1] == 0x77 ? 2 : m[1] == 0x33 ? 3 : -1;
                 if (level >= 0) {
-                    if (kit)
+                    static const uint8_t k_green[4][3] = { { 0x00, 0xDD, 0x00 }, { 0x00, 0xBB, 0x00 },
+                                                           { 0x00, 0xAA, 0x00 }, { 0x00, 0x77, 0x00 } };
+                    if (kit && slot[was] == 16)
+                        chunky[p] = overlayColour(k_green[level]);
+                    else if (kit)
                         chunky[p] = (uint8_t)(JAG_KIT_FIRST + slot[was] + level);
                 } else if (m[3]) {
                     chunky[p] = overlayColour(m);
