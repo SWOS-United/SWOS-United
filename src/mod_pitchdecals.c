@@ -1520,7 +1520,9 @@ static void ad_work_out(void)
     memset(s_adStillPlace, 0, sizeof s_adStillPlace);
     if (!s_adSeason.there && !s_adImages)
         return;
-    why = Moon_Active() ? "MOON" : why_not(s_pitch);
+    /* (the training ground has no hoardings: the game's boards are left out of its picture there
+     *  -- mod_hooks.c advert_on_training_ground -- and so are a mod's) */
+    why = Moon_Active() ? "MOON" : s_pitch == 6 ? "the training ground (no hoardings)" : why_not(s_pitch);
     if (!why[0] && !ad_read()) {
         s_adReady = 0;          /* (the sprites not loaded yet: again at the first board drawn) */
         return;
