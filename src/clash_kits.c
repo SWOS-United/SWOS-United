@@ -184,6 +184,50 @@ static void put_on_clash_kit_referee(void)
     }
 }
 
+/* THE KIT SHADING (test build): the palette entry of the keepers' shirt colour in this match -- the same
+ * choice ClashKits_Apply makes below -- or -1 when the kit colours are not extended (his shirt then stays
+ * the drop shadow's colour, flat). The shading mod's keeper sheet carries his shirt in the stripes' role;
+ * color_sprites.c puts this entry there for the keepers' sprites. */
+int32_t ClashKits_KeeperEntry(const TeamGame *team1, const TeamGame *team2)
+{
+    const uint8_t *w1 = TeamColors_Worn(team1), *w2 = TeamColors_Worn(team2);
+    uint8_t shirts[4];
+    int32_t n = 0;
+    if (!w1 || !w2 || !KitPalette_Active())
+        return -1;
+    shirts[n++] = w1[1];
+    if (KitPattern_Base(w1[0]) != 0) shirts[n++] = w1[2];
+    shirts[n++] = w2[1];
+    if (KitPattern_Base(w2[0]) != 0) shirts[n++] = w2[2];
+    {
+        const int32_t keeper = KitVariants_KeeperColour(shirts, n, (int32_t)(_pitchNumberAndType & 0xFF));
+        const int32_t entry = entry_of((uint8_t)keeper);
+        fprintf(stderr, "[kits] kit shading: keepers 0x%02X (%03X), entry %d, pitch type %d\n", (unsigned)keeper,
+                (unsigned)KitVariants_Rgb12((uint8_t)keeper), (int)entry, (int)(_pitchNumberAndType & 0xFF));
+        return entry;
+    }
+}
+
+/* THE KIT SHADING (test build): the palette entry of the referee's shirt colour in this match -- black, or
+ * with CLASH KITS on and the kit colours extended the colour ClashKits_Apply would give him. The shading
+ * mod's bench sheet carries his shirt in the stripes' role too (his shorts and socks stay black). */
+int32_t ClashKits_RefereeEntry(const TeamGame *team1, const TeamGame *team2)
+{
+    const uint8_t *w1 = TeamColors_Worn(team1), *w2 = TeamColors_Worn(team2);
+    uint8_t shirts[4];
+    int32_t n = 0, keeper, referee;
+    if (!g_clashKits || !w1 || !w2 || !KitPalette_Active())
+        return kBlack;
+    shirts[n++] = w1[1];
+    if (KitPattern_Base(w1[0]) != 0) shirts[n++] = w1[2];
+    shirts[n++] = w2[1];
+    if (KitPattern_Base(w2[0]) != 0) shirts[n++] = w2[2];
+    keeper  = KitVariants_KeeperColour(shirts, n, (int32_t)(_pitchNumberAndType & 0xFF));
+    referee = KitVariants_RefereeColour(shirts, n, keeper);
+    fprintf(stderr, "[kits] kit shading: referee %s0x%02X\n", referee < 0 ? "black, " : "", referee < 0 ? 2u : (unsigned)referee);
+    return referee < 0 ? kBlack : entry_of((uint8_t)referee);
+}
+
 void ClashKits_Apply(const TeamGame *team1, const TeamGame *team2)
 {
     if (!g_clashKits || JagGfx_Enabled())

@@ -1957,16 +1957,39 @@ int main(int argc, char **argv)
     {   /* A sprite set as a mod ("sprites": "jaguar", docs/JAGUAR.md): the Jaguar tier draws its
          * grafs_jag/, with the four shading settings its own (its page; [graphics]'s otherwise). */
         const char *set = Mods_JaguarSprites();
-        if (set) {
-            extern int32_t ModApi_SettingInt(const char *slug, const char *key, int32_t fallback);
-            const int32_t o = ModApi_SettingInt(set, "outfit_shading", opts.outfit_shading);
-            const int32_t sh = ModApi_SettingInt(set, "shadow_shading", opts.shadow_shading);
-            const int32_t h = ModApi_SettingInt(set, "hair_shading", opts.hair_shading);
-            int32_t st = ModApi_SettingInt(set, "shade_step", opts.shade_step);
+        extern int32_t ModApi_SettingInt(const char *slug, const char *key, int32_t fallback);
+        /* A mod that is more than a sprite set (Component System) has ONE switch for it,
+         * "kit_shading": off, the game's own sprites; on, the set with the kit shaded and
+         * nothing else -- shadow and hair as the game draws them, no settings for them. */
+        extern int32_t Mods_JaguarKitSwitch(void);
+        const int32_t kitDef = set ? Mods_JaguarKitSwitch() : -1;
+        const int32_t kitOnly = kitDef < 0 ? -1 : ModApi_SettingInt(set, "kit_shading", kitDef);
+        if (set && kitOnly == 0) {
+            fprintf(stderr, "[mods] %s: its sprites are switched off (kit_shading)\n", set);
+        } else if (set) {
+            const int32_t o = kitOnly > 0 ? 1 : ModApi_SettingInt(set, "outfit_shading", opts.outfit_shading);
+            const int32_t sh = kitOnly > 0 ? 0 : ModApi_SettingInt(set, "shadow_shading", opts.shadow_shading);
+            const int32_t h = kitOnly > 0 ? 0 : ModApi_SettingInt(set, "hair_shading", opts.hair_shading);
+            int32_t st = kitOnly > 0 ? opts.shade_step : ModApi_SettingInt(set, "shade_step", opts.shade_step);
             if (st < 1 || st > 5) st = opts.shade_step;
+            {   /* its set as an overlay on the player's own sheets (kit_overlay/), not whole sheets */
+                extern void Mods_FolderOf(const char *slug, char *out, uint32_t cap);
+                char dir[1000], probe[1100];
+                FILE *f;
+                Mods_FolderOf(set, dir, (uint32_t)sizeof dir);
+                snprintf(probe, sizeof probe, "%s/kit_overlay/CJCTEAMF.png", dir);
+                f = fopen(probe, "rb");
+                if (f) {
+                    fclose(f);
+                    snprintf(probe, sizeof probe, "%s/kit_overlay", dir);
+                    JagGfx_SetOverlay(probe);
+                    fprintf(stderr, "[mods] %s: a kit overlay on the game's own sprites (%s)\n", set, probe);
+                }
+            }
             JagGfx_SetEnabled(1);
             JagGfx_SetShading(o, sh, h, st);
-            fprintf(stderr, "[mods] %s: its sprites, by the Jaguar tier (outfit %d, shadow %d, hair %d, step %d)\n",
+            fprintf(stderr, JagGfx_Overlay() ? "[mods] %s: kit shading on (outfit %d, shadow %d, hair %d, step %d)\n" :
+                    "[mods] %s: its sprites, by the Jaguar tier (outfit %d, shadow %d, hair %d, step %d)\n",
                     set, (int)o, (int)sh, (int)h, (int)st);
         }
     }

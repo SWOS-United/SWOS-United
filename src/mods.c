@@ -33,6 +33,7 @@ static uint8_t s_online[MODS_MAX];          /* must be alike online: "gameplay" 
 static char    s_versions[MODS_MAX][24];
 static uint32_t s_fileHash[MODS_MAX];
 static uint8_t s_jagSprites[MODS_MAX];      /* "sprites": "jaguar" */
+static int8_t  s_kitSwitch[MODS_MAX];       /* its "kit_shading" setting's default, -1 none */
 static char    s_slots[MODS_MAX][16];       /* "slot": one on at a time */
 static uint8_t s_offline[MODS_MAX];         /* "online": false */
 static int32_t s_count;
@@ -140,6 +141,14 @@ const char *Mods_JaguarSprites(void)
         if (s_jagSprites[i])
             return s_ids[i];
     return NULL;
+}
+/* That mod's "kit_shading" switch: its default (1 on, 0 off), -1 when it has none. */
+int32_t Mods_JaguarKitSwitch(void)
+{
+    for (int32_t i = 0; i < s_count; i++)
+        if (s_jagSprites[i])
+            return s_kitSwitch[i];
+    return -1;
 }
 #else
 /* (the Amiga plays no online match) */
@@ -489,6 +498,20 @@ static const char *read_manifest(const char *dir, int canonical, ModInfo *info)
     snprintf(info->changes, sizeof info->changes, "%s", changes[0] ? changes : "gameplay");
     if (mjson_get_string(json, len, "$.sprites", info->sprites, (int)sizeof info->sprites) < 0)
         info->sprites[0] = '\0';
+    {   /* a sprite set with ONE switch, "kit_shading" among its settings (main.c, docs/JAGUAR.md) */
+        const char *sa;
+        int sal, so = 0, sko, skl, svo, svl, svt;
+        info->kitSwitch = -1;
+        if (mjson_find(json, len, "$.settings", &sa, &sal) == MJSON_TOK_ARRAY)
+            while ((so = mjson_next(sa, sal, so, &sko, &skl, &svo, &svl, &svt)) != 0) {
+                char key[40] = "", dv[16] = "";
+                mjson_get_string(sa + svo, svl, "$.key", key, (int)sizeof key);
+                if (strcmp(key, "kit_shading") != 0)
+                    continue;
+                mjson_get_string(sa + svo, svl, "$.default", dv, (int)sizeof dv);
+                info->kitSwitch = !(strcmp(dv, "off") == 0 || strcmp(dv, "false") == 0 || strcmp(dv, "0") == 0);
+            }
+    }
     if (mjson_get_string(json, len, "$.slot", info->slot, (int)sizeof info->slot) < 0)
         info->slot[0] = '\0';
     info->offline = (uint8_t)(mjson_get_bool(json, len, "$.online", &b) && !b);   /* ("online": false) */
@@ -557,7 +580,10 @@ static void load_one(const char *id, const char *dir, int canonical)
     }
     s_cosmetic[s_count] = info.cosmetic;
     s_online[s_count] = (uint8_t)!info.cosmetic;
-    s_jagSprites[s_count] = strcmp(info.sprites, "jaguar") == 0;
+    /* ("kit_overlay": a kit shading laid on the game's own sprites, <mod>/kit_overlay/ -- drawn
+     * by the same machinery as a whole sprite set, see JagGfx_OverlayBank) */
+    s_jagSprites[s_count] = strcmp(info.sprites, "jaguar") == 0 || strcmp(info.sprites, "kit_overlay") == 0;
+    s_kitSwitch[s_count] = info.kitSwitch;
     snprintf(s_slots[s_count], sizeof s_slots[0], "%s", info.slot);
     s_offline[s_count] = info.offline;
     snprintf(s_versions[s_count], sizeof s_versions[0], "%s", info.version);

@@ -350,6 +350,47 @@ static void dos_prepare_sprites(int kit1, int kit2)
 }
 #endif /* SWOS_SDL_BUILD */
 
+#ifdef SWOS_SDL_BUILD
+static int32_t s_noKitRange;           /* convertSpriteRange: the range holds no kit role */
+static int32_t s_keeperEntry = -1;      /* the kit shading's (test build): the keepers' shirt entry, -1 none */
+#endif
+static void convertSpriteRange(uint16_t start, uint16_t end, uint16_t *colorTable);
+
+/* A keeper's sprites: as convertSpriteRange, with the keepers' shirt colour in the stripes' entry (10) while
+ * the kit shading is on -- its keeper sheet draws his shirt in that role, which a keeper has no other use
+ * for (the 16-colour keeper sheets hold no colour 10). */
+static void convertKeeperRange(uint16_t start, uint16_t end, uint16_t *colorTable)
+{
+#ifdef SWOS_SDL_BUILD
+    const uint16_t kept = colorTable[10];
+    if (s_keeperEntry >= 0)
+        colorTable[10] = (uint16_t)s_keeperEntry;
+    convertSpriteRange(start, end, colorTable);
+    colorTable[10] = kept;
+#else
+    convertSpriteRange(start, end, colorTable);
+#endif
+}
+
+/* The referee's sprites (1159..1169), under the Jaguar tier only: nothing of his is a team's, but a sprite
+ * set may draw his shirt in the stripes' role (the kit shading's does) -- `entry` is its colour's. */
+static void convertRefereeRange(int32_t entry)
+{
+#ifdef SWOS_SDL_BUILD
+    uint16_t table[16];
+    if (!JagGfx_Enabled())
+        return;
+    for (int32_t i = 0; i < 16; i++)
+        table[i] = (uint16_t)i;
+    /* (his shirt is the stripes' role; the other three roles, which he has no pixel of, take the same
+     * colour, so that no tones are made for colours nobody wears) */
+    table[10] = table[11] = table[14] = table[15] = (uint16_t)entry;
+    convertSpriteRange(1159, 1170, table);
+#else
+    (void)entry;
+#endif
+}
+
 /* ---- Helper: convert a range of sprites with a color table ---- */
 static void convertSpriteRange(uint16_t start, uint16_t end, uint16_t *colorTable)
 {
@@ -361,7 +402,13 @@ static void convertSpriteRange(uint16_t start, uint16_t end, uint16_t *colorTabl
      * (jag_graphics.c). Built per call, because the skin and hair entries change
      * between ranges. */
     uint16_t jagTable[256];
-    if (JagGfx_Enabled()) {
+    if (JagGfx_Enabled() && s_noKitRange) {
+        /* (sprites with no kit role in them, the big digits: the game's 16 colours and nothing else --
+         * a kit table would take palette entries for the tones of colours nobody wears) */
+        for (int32_t i = 0; i < 256; i++)
+            jagTable[i] = (uint16_t)(i < 16 ? colorTable[i] : i);
+        colorTable = jagTable;
+    } else if (JagGfx_Enabled()) {
         JagGfx_TeamTable(colorTable, jagTable);
         colorTable = jagTable;
     }
@@ -495,11 +542,17 @@ void ConvertColorsAndTextSprites(TeamGame *team1, TeamGame *team2)
     /* Convert big dash sprite */
     ConvertSpriteColors(SPR_BIG_DASH, (uint16_t *)_bigNumbersColorConversionTable);
 
+#ifdef SWOS_SDL_BUILD
+    s_noKitRange = 1;
+#endif
     /* Convert big digit sprites (SPR_BIG_0 through SPR_RESULT_BIG_0-1) */
     convertSpriteRange(SPR_BIG_0, SPR_RESULT_BIG_0, (uint16_t *)_bigNumbersColorConversionTable);
 
     /* Convert result digit sprites (SPR_RESULT_BIG_0 through SPR_TEAM1_NAME-1) */
     convertSpriteRange(SPR_RESULT_BIG_0, SPR_TEAM1_NAME, (uint16_t *)_bigNumbersColorConversionTable);
+#ifdef SWOS_SDL_BUILD
+    s_noKitRange = 0;
+#endif
 
     /* --- Team 1 name sprite --- */
     HWSprite_LoadFromSpriteGraphics(SPR_TEAM1_NAME);
@@ -513,25 +566,48 @@ void ConvertColorsAndTextSprites(TeamGame *team1, TeamGame *team2)
                  _bigCharsTable, 2, &totalWidth);
     _team2NameLength = totalWidth;
 
-    /* --- Reserve player sprites for team 1 --- */
-    _colorTableReserves[15] = (uint16_t)team1->prShirtCol;
-    {
-        uint16_t stripesCol = (uint16_t)team1->prStripesCol;
-        if (stripesCol == (uint16_t)team1->prShirtCol)
-            stripesCol = (uint16_t)team1->prShortsCol;
-        _colorTableReserves[11] = stripesCol;
+    /* --- Reserve player sprites: team 1 (1196..1207), team 2 (1208..1219) --- */
+#ifdef SWOS_SDL_BUILD
+    {   /* the kit shading (test build): the keepers' shirt colour, for their sprites below */
+        extern int32_t KitPalette_Shading(void);
+        extern int32_t ClashKits_KeeperEntry(const TeamGame *t1, const TeamGame *t2);
+        s_keeperEntry = KitPalette_Shading() ? ClashKits_KeeperEntry(team1, team2) : -1;
     }
-    convertSpriteRange(1196, 1208, _colorTableReserves);
+#endif
 
-    /* --- Reserve player sprites for team 2 --- */
-    _colorTableReserves[15] = (uint16_t)team2->prShirtCol;
-    {
-        uint16_t stripesCol = (uint16_t)team2->prStripesCol;
-        if (stripesCol == (uint16_t)team2->prShirtCol)
-            stripesCol = (uint16_t)team2->prShortsCol;
+    for (int32_t k = 0; k < 2; k++) {
+        const TeamGame *team = k ? team2 : team1;
+        uint16_t shirtCol = (uint16_t)team->prShirtCol;
+        uint16_t stripesCol = (uint16_t)team->prStripesCol;
+        if (stripesCol == shirtCol)
+            stripesCol = (uint16_t)team->prShortsCol;
+#ifdef SWOS_SDL_BUILD
+        const uint16_t kept10 = _colorTableReserves[10], kept14 = _colorTableReserves[14];
+        if (KitPalette_Shading()) {
+            /* The kit shading: the bench in the colours the eleven are drawn in -- a variant's own entry,
+             * so its tones are the ones the pitch has already. Its keeper stays green, in greens of the
+             * sheet's own; the two roles the bench has no pixel of take the shirt's colour, so that no
+             * tones are made for colours nobody wears. */
+            const uint8_t *w = TeamColors_Worn(team);   /* type, stripes, basic, shorts, socks */
+            if (w && KitPalette_Active()) {
+                extern uint16_t ConvertTeamColor(uint16_t color);
+                const uint8_t second = (KitPattern_Base(w[0]) != 0 && w[2] != w[1]) ? w[2] : w[3];
+                const uint16_t v0 = KitPalette_Entry(w[1]), v1 = KitPalette_Entry(second);
+                if (v0) shirtCol = v0;
+                stripesCol = v1 ? v1 : ConvertTeamColor(second);
+            }
+            _colorTableReserves[10] = shirtCol;
+            _colorTableReserves[14] = shirtCol;
+        }
+#endif
+        _colorTableReserves[15] = shirtCol;
         _colorTableReserves[11] = stripesCol;
+        convertSpriteRange((uint16_t)(1196 + 12 * k), (uint16_t)(1208 + 12 * k), _colorTableReserves);
+#ifdef SWOS_SDL_BUILD
+        _colorTableReserves[10] = kept10;
+        _colorTableReserves[14] = kept14;
+#endif
     }
-    convertSpriteRange(1208, 1220, _colorTableReserves);
 
     /* --- Determine goalkeeper faces for both teams --- */
     DetermineGoalieFaces(team1, _goalieFaces.team1FaceToPosition, _goalieFaces.team1Faces);
@@ -619,7 +695,7 @@ void ConvertColorsAndTextSprites(TeamGame *team1, TeamGame *team2)
         if (face >= 0)
             ConvertColorTableToSkinColor((uint16_t)(uint8_t)face, _team1PlayersColorTable);
     }
-    convertSpriteRange(833, 891, _team1PlayersColorTable);
+    convertKeeperRange(833, 891, _team1PlayersColorTable);
 
     /* Team 1 goalkeeper reserve: sprites 891-948
      * Only converted when useIndividualPlayerSkinColor != 0 AND face >= 0.
@@ -628,7 +704,7 @@ void ConvertColorsAndTextSprites(TeamGame *team1, TeamGame *team2)
         int8_t face2 = (int8_t)_goalieFaces.team1Faces[1];
         if (face2 >= 0) {
             ConvertColorTableToSkinColor((uint16_t)(uint8_t)face2, _team1PlayersColorTable);
-            convertSpriteRange(891, 949, _team1PlayersColorTable);
+            convertKeeperRange(891, 949, _team1PlayersColorTable);
         }
     }
 
@@ -671,7 +747,7 @@ void ConvertColorsAndTextSprites(TeamGame *team1, TeamGame *team2)
         if (face >= 0)
             ConvertColorTableToSkinColor((uint16_t)(uint8_t)face, _team2PlayersColorTable);
     }
-    convertSpriteRange(949, 1007, _team2PlayersColorTable);
+    convertKeeperRange(949, 1007, _team2PlayersColorTable);
 
     /* Team 2 goalkeeper reserve: sprites 1007-1064
      * Only converted when useIndividualPlayerSkinColor != 0 AND face >= 0. */
@@ -679,14 +755,26 @@ void ConvertColorsAndTextSprites(TeamGame *team1, TeamGame *team2)
         int8_t reserveFace = (int8_t)_goalieFaces.team2Faces[1];
         if (reserveFace >= 0) {
             ConvertColorTableToSkinColor((uint16_t)(uint8_t)reserveFace, _team2PlayersColorTable);
-            convertSpriteRange(1007, 1065, _team2PlayersColorTable);
+            convertKeeperRange(1007, 1065, _team2PlayersColorTable);
         }
     }
 
+#ifdef SWOS_SDL_BUILD
+    {   /* the kit shading (test build): the referee's shirt colour */
+        extern int32_t ClashKits_RefereeEntry(const TeamGame *t1, const TeamGame *t2);
+        convertRefereeRange(ClashKits_RefereeEntry(team1, team2));
+    }
+#endif
     { extern void ClashKits_Apply(const TeamGame *t1, const TeamGame *t2);
       ClashKits_Apply(team1, team2); }   /* [graphics] clash_kits: SWOS 2020's (clash_kits.c) */
     ShirtNumbers_Build();   /* the shirt numbers 17..99 from this match's digits (shirt_numbers.c) */
 #ifdef SWOS_SDL_BUILD
     TeamColors_MatchArt();  /* purple's entry 12: the match's own maroon art kept maroon (team_colors.c) */
+    if (getenv("SWOS_PALETTE_DUMP")) {     /* (test: the match's palette, and which entries are spare) */
+        extern uint16_t _gamePalette[];
+        for (int32_t i = 0; i < 256; i++)
+            fprintf(stderr, "[palette] %3d %03X%s%s\n", (int)i, (unsigned)(_gamePalette[i] & 0xFFF),
+                    JagGfx_EntryFree(i) ? " spare" : "", KitPalette_Holds(i) ? " kit" : "");
+    }
 #endif
 }

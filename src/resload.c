@@ -154,7 +154,7 @@ static FILE *open_case_insensitive(const char *path, const char *mode)
         /* The Jaguar sprite tier goes first when it is on: it holds the gameplay
          * banks only (jag_graphics.c), so everything else falls through to the
          * AGA set exactly as before. */
-        if (JagGfx_Enabled()) {
+        if (JagGfx_Enabled() && !JagGfx_Overlay()) {   /* (an overlay is laid on the game's own sheets) */
             snprintf(cand, sizeof(cand), "grafs_jag/%s", base);
             f = try_open_ci(swos_data_path(cand, anchored, sizeof(anchored)), mode);
             if (f) return f;

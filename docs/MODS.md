@@ -427,8 +427,8 @@ A DLC can carry no code, so what it adds to a pitch it says in its mod.json, and
   those too (a decal like the others). `SWOS_PITCHDECALS_SEASON=<year>` sets the season for
   a test, `SWOS_PITCHDECALS_ADVERTS=<file.png>` writes the three boards as drawn.
 - The first user: Redhair's DLC **Component System** (2.0: his training ground, orange goal nets and
-  coaching zones, each a setting; 2.1: the season on the ad boards, and www.sensiblesoccer.de on
-  the right one as the choice `ss.de`).
+  coaching zones, each a setting; 2.1: the season on the ad boards, www.sensiblesoccer.de on
+  the right one as the choice `ss.de`, and the Leopard kit shading, docs/JAGUAR.md "A kit overlay").
 
 ## 11. Order of work
 
@@ -682,7 +682,7 @@ down, as it removes them.
    come: each mod's own page (its settings, item 2), more than 8 mods. Mods add to the game **there, and at named hooks**, rather than by
    squeezing rows into the original's screens -- those keep their layout, so `SWOS_ORIGINAL`
    stays the original and two mods never fight over one row.
-2. **Mod settings.** `mod.json` `"settings": [{ "key", "label", "choices": [...], "default" }]`,
+2. **Mod settings.** `mod.json` `"settings": [{ "key", "label", "choices": [...], "default", "help" }]` (`help`: one line, shown under the settings while the cursor is on that one),
    kept in SWOS.ini `[mod.<slug>]`, shown on the mod's page, read by its code
    (`Mods_Setting(uuid, key)`).
 3. **Named hooks** where a mod's content appears in the game: "competitions from mods" in

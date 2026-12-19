@@ -34,6 +34,13 @@ int32_t JagGfx_KitShade(int32_t shade);
 /* True for a bank the Jaguar tier provides (by the name an image script asks for,
  * with or without its folder). The loader uses it to know whose pixels it has. */
 int32_t JagGfx_IsBank(const char *name);
+/* The kit overlay (jag_graphics.c): a sprite set as the difference to the player's own sheets --
+ * its folder ("" none), whether one is on, and a bank just read made the 8-plane sheet with it. */
+void    JagGfx_SetOverlay(const char *dir);
+int32_t JagGfx_Overlay(void);
+int32_t JagGfx_OverlayBank(const char *name, uint8_t *buf, uint32_t *size);
+/* 1 when the tier neither holds `entry` nor leaves pitch pixels in it (the kit shading takes such entries). */
+int32_t JagGfx_EntryFree(int32_t entry);
 
 /* Sheet colour -> palette entry, for a bank's pixels as they are decoded. Identity
  * below 16 and on the kit block (a team's own colours replace those later,

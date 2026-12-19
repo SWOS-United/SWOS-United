@@ -58,6 +58,7 @@
 #include <string.h>
 
 #include "dos_graphics.h"        /* the palette a DOS-graphics match is drawn with */
+#include "kit_palette.h"         /* the kit shading (test build): tones in entries of their own */
 
 extern int16_t   LoadFileEx(uint8_t *filename, uint8_t *dest, uint32_t *outFileSize);
 extern uint16_t  _gamePalette[];
@@ -173,6 +174,159 @@ int32_t JagGfx_Enabled(void) { return s_enabled; }
 
 void JagGfx_SetEnabled(int32_t on) { s_enabled = on != 0; }
 
+/* THE KIT OVERLAY -- a sprite set that holds none of the game's art.
+ *
+ * A mod's sprite set in grafs_jag/ is whole sheets: the game's own figures with their kit moved
+ * to the shade roles, which a mod has no business shipping. An overlay is the difference alone:
+ * 320x256 PNGs saying, for the pixels they change, the light level of a kit pixel or the
+ * colour it is drawn in (JagGfx_OverlayBank); no palette file. The figures are the player's own, as the game loads them from
+ * grafs_aga/ or grafs/; the overlay is laid on them when a bank is read, and what comes out
+ * is the 8-plane sheet a whole set would have held. (scripts/kit_shading: made from the
+ * hand-drawn masks.) */
+static char s_overlayDir[1024];
+
+void JagGfx_SetOverlay(const char *dir)
+{
+    snprintf(s_overlayDir, sizeof s_overlayDir, "%s", dir ? dir : "");
+}
+int32_t JagGfx_Overlay(void) { return s_enabled && s_overlayDir[0]; }
+
+static int32_t ensureArt(void);
+
+/* The sheet colour for a colour an overlay picture draws in: the one it was given before, else
+ * the next free one (a sprite set's come from its JAG.PAL; an overlay has none, its pictures
+ * hold the colours themselves). From 40 up: below that some numbers MEAN something to this tier
+ * (29..31 the ground shadow, re-made from the grass). 0 when 200 were not enough. */
+static uint8_t overlayColour(const uint8_t rgb[3])
+{
+    int32_t i;
+    for (i = 40; i < JAG_KIT_FIRST; i++) {
+        if (s_used[i] && memcmp(s_art[i], rgb, 3) == 0)
+            return (uint8_t)i;
+        if (!s_used[i])
+            break;
+    }
+    if (i >= JAG_KIT_FIRST)
+        return 0;
+    memcpy(s_art[i], rgb, 3);
+    s_used[i]  = 1;
+    s_remap[i] = JAG_UNASSIGNED;        /* (the next JagGfx_SheetRemap gives it its entry) */
+    return (uint8_t)i;
+}
+
+/* A bank as the game has just read it (`buf`, `*size` bytes): with an overlay on and the bank
+ * one of ours in its 16-colour form, the overlay laid on it and the sheet made 8 planes deep.
+ * 1 when that was done. */
+int32_t JagGfx_OverlayBank(const char *name, uint8_t *buf, uint32_t *size)
+{
+    extern unsigned char *stbi_load(char const *filename, int *x, int *y, int *comp, int req_comp);
+    extern void stbi_image_free(void *p);
+    enum { W = 320, H = 256, ROW = 40 };
+    static uint8_t chunky[W * H];
+    char path[1200];
+    const char *base;
+    unsigned char *rgba;
+    int w = 0, h = 0, c = 0;
+    size_t i;
+
+    if (!JagGfx_Overlay() || !ensureArt() || !name || !size || *size != (uint32_t)ROW * 4 * H)
+        return 0;
+    base = strrchr(name, '/');
+    base = base ? base + 1 : name;
+    for (i = 0; i < sizeof k_banks / sizeof k_banks[0]; i++) {
+        const size_t n = strlen(k_banks[i]);
+        if (strncasecmp(base, k_banks[i], n) == 0 && (base[n] == '.' || base[n] == '\0'))
+            break;
+    }
+    if (i == sizeof k_banks / sizeof k_banks[0])
+        return 0;
+    for (int y = 0; y < H; y++)             /* the 16-colour sheet, a byte a pixel */
+        for (int x = 0; x < W; x++) {
+            const uint8_t *row = buf + (size_t)y * 4 * ROW;
+            const int byte = x >> 3, bit = 7 - (x & 7);
+            chunky[y * W + x] = (uint8_t)(((row[byte] >> bit) & 1) | (((row[ROW + byte] >> bit) & 1) << 1) |
+                                          (((row[2 * ROW + byte] >> bit) & 1) << 2) |
+                                          (((row[3 * ROW + byte] >> bit) & 1) << 3));
+        }
+    {
+        /* The picture for this bank, and the kit roles of its sheet colours (-1: no kit colour):
+         * stripes 240, shirt 244, shorts 248, socks 252, lightest first. The three outfield banks
+         * are one figure in three shirt patterns, so they share ONE picture; the keeper's shirt is
+         * colour 8 there (a kit colour only where the mask says so: 8 is the shadow as well). */
+        static const struct { const char *file; int8_t slot[16]; int8_t masked; } k_how[] = {
+            { "CJCTEAMF", { -1,-1,-1,-1,-1,-1,-1,-1,-1,-1, 0, 4,-1,-1, 8,12 }, -1 },   /* CJCTEAM1 */
+            { "CJCTEAMF", { -1,-1,-1,-1,-1,-1,-1,-1,-1,-1, 0, 4,-1,-1, 8,12 }, -1 },   /* CJCTEAM2 */
+            { "CJCTEAMF", { -1,-1,-1,-1,-1,-1,-1,-1,-1,-1, 0, 4,-1,-1, 8,12 }, -1 },   /* CJCTEAM3 */
+            { "CJCTEAMG", { -1,-1,-1,-1,-1,-1,-1,-1, 0,-1,-1,-1,-1,-1, 8,12 }, 8 },    /* CJCTEAMG */
+            { "CJCBITS",  { -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1 }, 16 },   /* CJCBITS */
+            /* (the bench: the referee's shirt is the sheet's black, a kit colour only where the
+             * picture gives it a level; its cards and arrows are kit colours that are none) */
+            { "CJCBENCH", { -1,-1,-1, 0,-1,-1,-1,-1,-1,-1,-1, 4,-1,-1,-1,12 }, 16 },   /* CJCBENCH */
+        };
+        const int8_t *slot = k_how[i].slot;
+        snprintf(path, sizeof path, "%s/%s.png", s_overlayDir, k_how[i].file);
+        rgba = stbi_load(path, &w, &h, &c, 4);
+        if (rgba && w == W && h == H) {
+            /* One format for every picture. A pixel is
+             *   clear             nothing said
+             *   a LEVEL colour    00FFFF 00BBBB 007777 003333, lightest first (colours no figure
+             *                     has): the sheet's kit colour there takes that shade of its role,
+             *                     so one picture serves the three outfield sheets
+             *   any other colour  itself: the pixel is drawn in it (the bench: the coaches, the
+             *                     keeper's greens), fitted to the palette as a sprite set's are
+             * A kit colour the picture says nothing about takes its lightest shade (`masked`: one
+             * colour that does not, 16 for none of them does). */
+            for (int p = 0; p < W * H; p++) {
+                const uint8_t *m = rgba + p * 4;
+                const uint8_t was = chunky[p];
+                const int kit = was < 16 && slot[was] >= 0;
+                const int level = !m[3] || m[0] || m[1] != m[2] ? -1
+                                : m[1] == 0xFF ? 0 : m[1] == 0xBB ? 1 : m[1] == 0x77 ? 2 : m[1] == 0x33 ? 3 : -1;
+                if (level >= 0) {
+                    if (kit)
+                        chunky[p] = (uint8_t)(JAG_KIT_FIRST + slot[was] + level);
+                } else if (m[3]) {
+                    chunky[p] = overlayColour(m);
+                } else if (kit && was != k_how[i].masked && k_how[i].masked != 16) {
+                    chunky[p] = (uint8_t)(JAG_KIT_FIRST + slot[was]);
+                }
+            }
+        } else if (rgba) {
+            fprintf(stderr, "[jag] %s is %dx%d, not 320x256: the bank stays as it is\n", path, w, h);
+        }                                   /* (no file: a bank the overlay leaves alone) */
+        if (rgba)
+            stbi_image_free(rgba);
+    }
+    memset(buf, 0, (size_t)ROW * 8 * H);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const uint8_t v = chunky[y * W + x];
+            uint8_t *row = buf + (size_t)y * 8 * ROW;
+            if (!v)
+                continue;
+            for (int p = 0; p < 8; p++)
+                if (v & (1 << p))
+                    row[p * ROW + (x >> 3)] |= (uint8_t)(1 << (7 - (x & 7)));
+        }
+    *size = (uint32_t)ROW * 8 * H;
+    if (getenv("SWOS_JAG_OVERLAY_DUMP")) {  /* (a test's: the sheet as made, to compare with a whole set's) */
+        FILE *f;
+        snprintf(path, sizeof path, "%s/%s.RAW", getenv("SWOS_JAG_OVERLAY_DUMP"), k_banks[i]);
+        f = fopen(path, "wb");
+        if (f) {
+            fwrite(buf, 1, *size, f);
+            fclose(f);
+        }
+        snprintf(path, sizeof path, "%s/%s.art", getenv("SWOS_JAG_OVERLAY_DUMP"), k_banks[i]);
+        f = fopen(path, "wb");
+        if (f) {
+            fwrite(s_art, 1, sizeof s_art, f);
+            fclose(f);
+        }
+    }
+    return 1;
+}
+
 int32_t JagGfx_IsBank(const char *name)
 {
     const char *base;
@@ -252,6 +406,14 @@ static void buildDonations(void)
     if (getenv("SWOS_JAG_DUMP"))
         fprintf(stderr, "[jag] %d palette entries are exact duplicates and can be "
                         "donated to the sprites\n", n);
+}
+
+int32_t JagGfx_EntryFree(int32_t entry)
+{
+    if (entry < 16 || entry >= JAG_KIT_FIRST)
+        return 0;
+    buildDonations();
+    return s_donateTo[entry] && !s_taken[entry];
 }
 
 int32_t JagGfx_RemapDonated(uint8_t *pixels, uint32_t count)
@@ -350,6 +512,10 @@ static int32_t nearestEntry(const uint8_t rgb12[3], int32_t freeOnly, int32_t *o
         int32_t d;
         if (volatileEntry(i) || (freeOnly && s_taken[i]))
             continue;
+        /* (An overlay's fixed colours are not a kit's: entries 10, 11, 14 and 15 are the kit
+         * colours of a 16-colour sheet, and a pixel in one of them is recoloured per team.) */
+        if (s_overlayDir[0] && (i == 10 || i == 11 || i == 14 || i == 15))
+            continue;
         d = distance(i, rgb12);
         if (d < bestD) { bestD = d; best = i; }
     }
@@ -379,6 +545,14 @@ static int32_t ensureArt(void)
     if (!s_enabled || s_triedArt)
         return 0;
     s_triedArt = 1;
+    if (s_overlayDir[0]) {              /* (an overlay: no palette file, see overlayColour) */
+        for (i = 0; i < 256; i++) {
+            s_used[i]  = 0;
+            s_remap[i] = (i < 16 || i >= JAG_KIT_FIRST) ? (uint8_t)i : 0;
+        }
+        s_haveArt = 1;
+        return 1;
+    }
     if (LoadFileEx((uint8_t *)"grafs_jag/JAG.PAL", buf, &size) != 0 || size < sizeof buf ||
         memcmp(buf, "JGP1", 4) != 0) {
         fprintf(stderr, "[jag] bin/grafs_jag/JAG.PAL is missing or not this format: staying with "
@@ -460,11 +634,11 @@ static int32_t takeSpareEntry(void)
 
     buildDonations();
     for (i = JAG_KIT_FIRST - 1; i >= 16; i--)      /* high first: out of the way */
-        if (s_donateTo[i] && !s_taken[i] && !volatileEntry(i)) {
+        if (s_donateTo[i] && !s_taken[i] && !volatileEntry(i) && !KitPalette_Holds(i)) {
             s_taken[i] = 1;
             return i;
         }
-    while (s_nextPool <= JAG_POOL_LAST && (volatileEntry(s_nextPool) || s_taken[s_nextPool]))
+    while (s_nextPool <= JAG_POOL_LAST && (volatileEntry(s_nextPool) || s_taken[s_nextPool] || KitPalette_Holds(s_nextPool)))
         s_nextPool++;
     if (s_nextPool <= JAG_POOL_LAST)
         return s_nextPool++;
@@ -525,11 +699,16 @@ const uint8_t *JagGfx_SheetRemap(void)
     }
     if (!said && (reused || spent)) {
         said = 1;
-        fprintf(stderr, "[jag] Jaguar sprites: bin/grafs_jag; %d of the art's colours found in "
-                        "the palette, %d given entries of their own\n", reused, spent);
+        fprintf(stderr, s_overlayDir[0] ? "[kit overlay] %d of its colours found in the palette, %d given "
+                        "entries of their own\n" : "[jag] Jaguar sprites: bin/grafs_jag; %d of the art's colours "
+                        "found in the palette, %d given entries of their own\n", reused, spent);
         if (getenv("SWOS_JAG_DUMP")) {
             int32_t e;
             int32_t risky = 0;
+            for (e = 16; e < JAG_KIT_FIRST; e++)
+                if (s_used[e])
+                    fprintf(stderr, "[jag]   colour %02X%02X%02X -> entry %d (%03X)%s\n", s_art[e][0], s_art[e][1],
+                            s_art[e][2], s_remap[e], _gamePalette[s_remap[e]], s_owned[s_remap[e]] ? " its own" : "");
             fprintf(stderr, "[jag] entries WRITTEN:");
             for (e = 16; e < JAG_KIT_FIRST; e++) {
                 if (!s_owned[e]) continue;
@@ -716,10 +895,16 @@ void JagGfx_TeamTable(const uint16_t *amiga16, uint16_t *out256)
     for (slot = 0; slot < JAG_KIT_SLOTS; slot++) {
         uint16_t colour = (uint16_t)(amiga16[k_kitSlotAmiga[slot]] & 0xFF);
         uint8_t base[3];
+        uint16_t tones[4];
+        const int32_t ownTones = s_outfitShading && KitPalette_Shading();
         liveColour(colour, base);
+        if (ownTones)
+            KitPalette_Shades(colour, tones);
         for (shade = 0; shade < JAG_KIT_SHADES; shade++) {
             uint16_t entry;
-            if (shade == 0 || !s_outfitShading) {
+            if (ownTones) {
+                entry = tones[shade];
+            } else if (shade == 0 || !s_outfitShading) {
                 /* The colour itself, entry and all: a Jaguar kit is the kit the
                  * Amiga draws. (Kit colour 0 is one the pitch rewrites, and the
                  * 16-colour game lets that follow the pitch too.) */
@@ -754,9 +939,13 @@ int32_t        JagGfx_Enabled(void) { return 0; }
 int32_t        JagGfx_KitShade(int32_t shade) { (void)shade; return 16; }
 void           JagGfx_SetEnabled(int32_t on) { (void)on; }
 int32_t        JagGfx_IsBank(const char *name) { (void)name; return 0; }
+int32_t        JagGfx_EntryFree(int32_t entry) { (void)entry; return 0; }
 const uint8_t *JagGfx_SheetRemap(void) { return 0; }
 void           JagGfx_NewMatch(void) {}
 void           JagGfx_SetShading(int32_t o, int32_t s, int32_t h, int32_t st) { (void)o; (void)s; (void)h; (void)st; }
+void           JagGfx_SetOverlay(const char *dir) { (void)dir; }
+int32_t        JagGfx_Overlay(void) { return 0; }
+int32_t        JagGfx_OverlayBank(const char *n, uint8_t *b, uint32_t *s) { (void)n; (void)b; (void)s; return 0; }
 int32_t        JagGfx_RemapDonated(uint8_t *p, uint32_t n) { (void)p; (void)n; return 0; }
 void           JagGfx_PitchApplied(void) {}
 void           JagGfx_TeamTable(const uint16_t *amiga16, uint16_t *out256)

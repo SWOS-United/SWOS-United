@@ -107,6 +107,7 @@ typedef struct {
     char    uuid[40];
     char    changes[16];        /* "cosmetic", "modes", "career", "gameplay", "data" */
     char    sprites[16];        /* "jaguar": its grafs_jag/ is a sprite set the Jaguar tier draws */
+    int8_t  kitSwitch;          /* its "settings" have a "kit_shading": 1 default on, 0 default off; -1 none */
     char    problem[80];        /* why it cannot be on ("" when it can) */
     char    slot[16];           /* "slot": one mod of a slot on at a time ("" none; MODS.md §10) */
     uint8_t canonical, cosmetic, byDefault, on;

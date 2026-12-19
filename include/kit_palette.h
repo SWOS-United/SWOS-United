@@ -15,6 +15,11 @@ void     KitPalette_NewMatch(void);
 uint16_t KitPalette_Entry(uint8_t colour);
 /* The pitch condition's colours are in: a variant too like the grass is drawn a little lighter or darker. */
 void     KitPalette_PitchApplied(void);
+/* The kit shading (test build): on with the shading mod's sheets; the entries of a kit colour's four tones;
+ * 1 when this match holds `entry`. */
+int32_t  KitPalette_Shading(void);
+void     KitPalette_Shades(uint16_t baseEntry, uint16_t out[4]);
+int32_t  KitPalette_Holds(int32_t entry);
 int32_t  KitPalette_SelfTest(void);
 
 #endif
