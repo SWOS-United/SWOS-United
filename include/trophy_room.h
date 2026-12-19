@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #define TROPHY_ROOM_MENU_NAME    "openswos/trophyRoomMenu"
-#define TROPHY_ROOM_MENU_ENTRIES 7      /* (header, EXIT, 2 arrows, the text's and the cups' templates, the list) */
+#define TROPHY_ROOM_MENU_ENTRIES 8      /* (header, EXIT, 2 arrows, the text's and the cups' templates, the list, the cells' template) */
 
 int32_t TrophyRoom_Available(void);
 void    TrophyRoom_Init(void);          /* its handlers registered (--menu=openswos/trophyRoomMenu) */

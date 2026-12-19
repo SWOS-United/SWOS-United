@@ -183,6 +183,30 @@
      "func": "trophyRoomMenu_list"
     }
    ]
+  },
+  {
+   "kind": "entry",
+   "name": "cell",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
   }
  ]
 }

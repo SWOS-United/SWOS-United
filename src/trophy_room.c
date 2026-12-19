@@ -1,9 +1,10 @@
 /*
  * trophy_room.c -- MANAGEMENT RECORD's TROPHY ROOM (include/trophy_room.h).
  *
- * A competition is its name; a country's own (the league, its cups, its Super Cup) also by the
- * country, so Italy's SERIE A and Brazil's are two rows, each with its country then. Continental
- * cups won with clubs of two countries are one row. Viewing changes nothing a save holds.
+ * A cell a country: its league, cups and Super Cup together with its flag (the lobby's, SWOS 2020's
+ * sheet), the cells in the order first won in; a continent's cups in one with the
+ * confederation's sign, the world's with FIFA's (Playa, 2026-12-19). The seasons are in
+ * SWOS 2020's micro font. Viewing changes nothing a save holds.
  *
  * The menu is JSON only (bin/data_json/menus/openswos/trophyRoomMenu.json), flagged dos_redraw.
  */
@@ -12,10 +13,12 @@
 #if defined(SWOS_SDL_BUILD)
 
 #include "career_params.h"
+#include "display.h"
 #include "game_types.h"
 #include "menu_load_json.h"
 #include "menu_symbols.h"
 #include "menu_system.h"
+#include "micro_font.h"
 #include "season_extra.h"
 #include "text_render.h"
 #include "world.h"
@@ -39,23 +42,53 @@ extern int32_t  SuperCup_RecordKind(const char *line);
 extern int32_t  WorldPlayoff_IsTitleLine(uint8_t country, const char *line);
 
 /* The menu's entries, in the order trophyRoomMenu.json lists them. */
-enum { TR_header, TR_exit, TR_scrollUp, TR_scrollDown, TR_text, TR_cup, TR_list };
+enum { TR_header, TR_exit, TR_scrollUp, TR_scrollDown, TR_text, TR_cup, TR_list, TR_cell };
 
 /* Where things stand, in the menu's coordinates (320 wide; EXIT at 210). */
-enum { Y_CUPS = -3, Y_TIMES = 12, Y_TOTAL = 25, Y_SUB = 38, Y_LIST = 53, Y_END = 204,
-       H_LINE = 9, H_GAP = 3, H_GAP_FEW = 7, X_MID = 152, X_LEFT = 14, X_RIGHT = 304, W_NUMBER = 24, W_AFTER = 6 };
+enum { Y_CUPS = -3, Y_TIMES = 12, Y_TOTAL = 25, Y_SUB = 38, Y_LIST = 50, Y_END = 206,
+       H_LINE = 9, H_PAD = 2, H_GAP = 2, H_GAP_FEW = 5, X_MID = 152, X_FLAG = 12, W_FLAG = 20, X_CELL = X_FLAG + W_FLAG + 1,
+       X_LEFT = X_CELL + 4, X_RIGHT = 302, W_NUMBER = 22, W_AFTER = 5 };
+
+/* The cells: a country's number, a continent's or the world's. */
+enum { C_EU = 0xF0, C_AF, C_SA, C_NA, C_AS, C_OC, C_WORLD };
+/* (96/97's country numbers and World 2026-27's new ones, as bin/mods/flags/flags.json has them) */
+static const struct { const char *iso2; uint8_t continent; } k_country[] = {
+    [0] = { "AL", C_EU }, [1] = { "AT", C_EU }, [2] = { "BE", C_EU }, [3] = { "BG", C_EU },
+    [4] = { "HR", C_EU }, [5] = { "CY", C_EU }, [6] = { "CZ", C_EU }, [7] = { "DK", C_EU },
+    [8] = { "GB-ENG", C_EU }, [10] = { "EE", C_EU }, [11] = { "FO", C_EU }, [12] = { "FI", C_EU },
+    [13] = { "FR", C_EU }, [14] = { "DE", C_EU }, [15] = { "GR", C_EU }, [16] = { "HU", C_EU },
+    [17] = { "IS", C_EU }, [18] = { "IE", C_EU }, [19] = { "IL", C_EU }, [20] = { "IT", C_EU },
+    [21] = { "LV", C_EU }, [22] = { "LT", C_EU }, [23] = { "LU", C_EU }, [24] = { "MT", C_EU },
+    [25] = { "NL", C_EU }, [26] = { "GB-NIR", C_EU }, [27] = { "NO", C_EU }, [28] = { "PL", C_EU },
+    [29] = { "PT", C_EU }, [30] = { "RO", C_EU }, [31] = { "RU", C_EU }, [32] = { "SM", C_EU },
+    [33] = { "GB-SCT", C_EU }, [34] = { "SI", C_EU }, [35] = { "ES", C_EU }, [36] = { "SE", C_EU },
+    [37] = { "CH", C_EU }, [38] = { "TR", C_EU }, [39] = { "UA", C_EU }, [40] = { "GB-WLS", C_EU },
+    [41] = { "RS", C_EU }, [42] = { "DZ", C_AF }, [43] = { "AR", C_SA }, [44] = { "AU", C_AS },
+    [45] = { "BO", C_SA }, [46] = { "BR", C_SA }, [47] = { "AD", C_EU }, [48] = { "CL", C_SA },
+    [49] = { "CO", C_SA }, [50] = { "EC", C_SA }, [51] = { "SV", C_NA }, [52] = { "AM", C_EU },
+    [53] = { "AZ", C_EU }, [54] = { "BA", C_EU }, [55] = { "JP", C_AS }, [56] = { "CA", C_NA },
+    [57] = { "CN", C_AS }, [58] = { "CR", C_NA }, [59] = { "EG", C_AF }, [60] = { "MX", C_NA },
+    [61] = { "GE", C_EU }, [62] = { "NZ", C_OC }, [63] = { "GI", C_EU }, [64] = { "PY", C_SA },
+    [65] = { "PE", C_SA }, [66] = { "SR", C_SA }, [67] = { "TW", C_AS }, [68] = { "GT", C_NA },
+    [69] = { "ZA", C_AF }, [70] = { "HN", C_NA }, [71] = { "UY", C_SA }, [73] = { "US", C_NA },
+    [74] = { "IR", C_AS }, [75] = { "IN", C_AS }, [76] = { "BY", C_EU }, [77] = { "VE", C_SA },
+    [78] = { "SK", C_EU }, [79] = { "GH", C_AF }, [86] = { "KZ", C_EU }, [87] = { "KR", C_AS },
+    [88] = { "XK", C_EU }, [89] = { "SA", C_AS }, [90] = { "LI", C_EU }, [91] = { "MA", C_AF },
+    [92] = { "MD", C_EU }, [93] = { "MK", C_EU }, [94] = { "ME", C_EU }, [95] = { "PA", C_NA },
+    [96] = { "QA", C_AS }, [97] = { "TN", C_AF }, [98] = { "AE", C_AS },
+};
 
 #define COMPS  96                       /* more than 40 seasons' clubs and countries bring together */
 #define LINES  (COMPS + CAREER_MAX_SEASONS * 6)
 
 typedef struct Won {
     char    name[40];
-    uint8_t country;                    /* a country's own competition's; 0xFF: the continents' */
+    uint8_t cell;                       /* the country's number, or C_EU .. C_WORLD */
     uint8_t n;
     uint8_t season[CAREER_MAX_SEASONS];
 } Won;
 
-typedef struct Line { uint8_t comp, first, count, head; } Line;    /* (a row's line: its seasons first.. ) */
+typedef struct Line { uint8_t comp, first, count, head, cell; } Line;    /* (a row's line: its seasons first..; cell: the first of its cell) */
 
 static Won     s_won[COMPS];
 static Line    s_line[LINES];
@@ -82,23 +115,62 @@ static int32_t width(const char *t)
     return GetTextWidth((uint8_t *)t, (uint8_t *)_charTables[0]);
 }
 
+enum { CENTRED = 0, LEFT = 0x8000, RIGHT = 0x4000, BIG = 0x10, WHITE = 2, GREY = 1, DARK = 7, YELLOW = 15 };
+
+/* The micro font (micro_font.h), white; no shadow: it would fill the pixel between the figures. */
+static int32_t micro_glyph(char c)
+{
+    for (uint32_t i = 0; i < sizeof k_microFontGlyphs / sizeof k_microFontGlyphs[0]; i++)
+        if (k_microFontGlyphs[i].code == (uint8_t)c)
+            return (int32_t)i;
+    return -1;
+}
+
+static int32_t micro_width(const char *t)
+{
+    int32_t w = 0;
+    for (; *t; t++) {
+        const int32_t g = micro_glyph(*t);
+        if (g >= 0)
+            w += k_microFontGlyphs[g].width + MICRO_FONT_GAP;
+    }
+    return w;
+}
+
+static void draw_micro(int32_t x, int32_t y, const char *t)
+{
+    extern volatile uintptr_t _frontbufferBasePtr;
+    extern int _menu_draw_x_offset;
+    uint8_t *fb = (uint8_t *)_frontbufferBasePtr + _menu_draw_x_offset;
+    for (; *t; t++) {
+        const int32_t g = micro_glyph(*t);
+        if (g < 0)
+            continue;
+        for (int32_t j = 0; j < MICRO_FONT_HEIGHT; j++)
+            for (int32_t i = 0; i < k_microFontGlyphs[g].width; i++)
+                if (k_microFontRows[j][k_microFontGlyphs[g].x + i] == '2')
+                    fb[(size_t)(y + j) * FRONTBUFFER_ROW_STRIDE_BYTES + (size_t)(x + i)] = WHITE;
+        x += k_microFontGlyphs[g].width + MICRO_FONT_GAP;
+    }
+}
+
 static void season_text(char out[6], int32_t season)
 {
     const uint32_t y = (uint32_t)(World_FirstYear() + season);
     snprintf(out, 6, "%02u/%02u", (unsigned)(y % 100), (unsigned)((y + 1) % 100));
 }
 
-static void won(const char *name, uint8_t country, int32_t season)
+static void won(const char *name, uint8_t cell, int32_t season)
 {
     int32_t i = 0;
-    while (i < s_n && !(s_won[i].country == country && strncmp(s_won[i].name, name, sizeof s_won[i].name - 1) == 0))
+    while (i < s_n && !(s_won[i].cell == cell && strncmp(s_won[i].name, name, sizeof s_won[i].name - 1) == 0))
         i++;
     if (i == s_n) {
         if (s_n == COMPS)
             return;
         memset(&s_won[i], 0, sizeof s_won[i]);
         snprintf(s_won[i].name, sizeof s_won[i].name, "%s", name);
-        s_won[i].country = country;
+        s_won[i].cell = cell;
         s_n++;
     }
     if (s_won[i].n < CAREER_MAX_SEASONS)
@@ -106,24 +178,67 @@ static void won(const char *name, uint8_t country, int32_t season)
     s_total++;
 }
 
-/* A row's name: with its country where another country's has the same. */
-static const char *row_name(int32_t i, char *buf, size_t size)
+/* A cup between countries by its name: whose; 0 for any other. */
+static uint8_t named_continent(const char *name)
 {
-    for (int32_t k = 0; k < s_n; k++)
-        if (k != i && s_won[i].country != 0xFF && strcmp(s_won[k].name, s_won[i].name) == 0) {
-            const uint8_t *c = (const uint8_t *)_countriesTable[s_won[i].country];
-            snprintf(buf, size, "%s (%s)", s_won[i].name, c ? (const char *)c + 1 : "");
-            return buf;
-        }
-    return s_won[i].name;
+    static const struct { const char *part; uint8_t c; } k[] = {
+        { "WORLD", C_WORLD }, { "INTERCONTINENTAL", C_WORLD }, { "UEFA", C_EU }, { "EURO", C_EU },
+        { "LIBERTADORES", C_SA }, { "SUDAMERICANA", C_SA }, { "COPA AMERICA", C_SA }, { "CONCACAF", C_NA },
+        { "GOLD CUP", C_NA }, { "CAF ", C_AF }, { "AFRICA", C_AF }, { "AFC ", C_AS }, { "ASIA", C_AS },
+        { "OFC ", C_OC }, { "OCEANIA", C_OC },
+    };
+    if (strstr(name, "SOUTH AFRICA"))       /* (a country's cup, not the continent's) */
+        return 0;
+    for (uint32_t i = 0; i < sizeof k / sizeof k[0]; i++)
+        if (strstr(name, k[i].part))
+            return k[i].c;
+    return 0;
 }
 
-static int32_t end_y(int32_t from)      /* where the list from this line would end */
+/* ... else by where the club plays. */
+static uint8_t continent_of(const char *name, uint8_t file)
 {
-    int32_t y = Y_LIST;
-    for (int32_t l = from; l < s_lines; l++)
-        y += H_LINE + (s_line[l].head && l > from ? s_gap : 0);
+    static const uint8_t k_national[6] = { C_EU, C_AF, C_SA, C_NA, C_AS, C_OC };    /* (team files 80-85) */
+    const uint8_t named = named_continent(name);
+    if (named)
+        return named;
+    if (file >= 80 && file <= 85)
+        return k_national[file - 80];
+    const uint8_t c = World_FileCountry(file);
+    return c < sizeof k_country / sizeof k_country[0] && k_country[c].iso2 ? k_country[c].continent : C_WORLD;
+}
+
+/* A cell's flag on the lobby's sheet; -1 none. */
+static int32_t cell_flag(uint8_t cell)
+{
+    extern int32_t OnlineMenus_CountryFlag(const char *iso2);
+    static const char *const k_codes[7] = { "EU", "X-AF", "X-SA", "X-NA", "X-AS", "X-OC", "X-WORLD" };
+    const char *code = cell >= C_EU && cell <= C_WORLD ? k_codes[cell - C_EU]
+                     : cell < sizeof k_country / sizeof k_country[0] ? k_country[cell].iso2 : NULL;
+    return code ? OnlineMenus_CountryFlag(code) : -1;
+}
+
+/* The lines from `from` that fit, *end past the last; where they end. */
+static int32_t fit(int32_t from, int32_t *end)
+{
+    int32_t y = Y_LIST, l = from;
+    for (; l < s_lines; l++) {
+        const int32_t top = l == from || s_line[l].cell;
+        const int32_t h = H_LINE + (top ? 2 * H_PAD + (l > from ? s_gap : 0) : 0);
+        if (y + h > Y_END)
+            break;
+        y += h;
+    }
+    if (end)
+        *end = l;
     return y;
+}
+
+static int32_t all_fit(int32_t from)
+{
+    int32_t end;
+    fit(from, &end);
+    return end == s_lines;
 }
 
 static void load(void)
@@ -131,13 +246,14 @@ static void load(void)
     uint16_t clubs[CAREER_MAX_SEASONS];
     int32_t nClubs = 0, nNations = 0, seasons = 0, widest = 0;
     char buf[64];
+    uint8_t order[COMPS];
     s_n = s_total = s_lines = s_top = 0;
     memset(s_cups, 0, sizeof s_cups);
     for (int32_t s = 0; s <= (int32_t)_currentSeasonShowing && s < CAREER_MAX_SEASONS; s++) {
         const SeasonInformations *si = &_seasonInformationsArray[s];
         const uint8_t file = (uint8_t)(si->clubNo >> 8);
         const int32_t national = file >= 80 && file <= 85;
-        const uint8_t country = national ? 0xFF : World_FileCountry(file);
+        const uint8_t country = World_FileCountry(file);
         const uint8_t *line[4] = { si->leagueStrPtr, si->strPtr1, si->strPtr2, si->strPtr3 };
         const int8_t code[4] = { si->comp1Result, si->comp2Result, si->comp3Result, si->comp4Result };
         uint8_t cups[6];
@@ -159,8 +275,8 @@ static void load(void)
                 continue;
             /* (a country's own: the league and its cups; its Super Cup or title wherever it stands) */
             const int32_t sc = SuperCup_RecordKind(name);
-            const int32_t own = sc == 1 || (sc != 2 && (i < 3 || WorldPlayoff_IsTitleLine(country, name)));
-            won(name, own ? country : 0xFF, s);
+            const int32_t own = !national && (sc == 1 || (sc != 2 && !named_continent(name) && (i < 3 || WorldPlayoff_IsTitleLine(country, name))));
+            won(name, own ? country : continent_of(name, file), s);
         }
         const int32_t n = ManagementRecord_Trophies(si, cups);
         for (int32_t i = 0; i < n; i++)
@@ -168,29 +284,41 @@ static void load(void)
     }
     /* the columns: the names as wide as the widest, the seasons in what is left */
     for (int32_t i = 0; i < s_n; i++) {
-        const int32_t w = width(row_name(i, buf, sizeof buf));
+        const int32_t w = width(s_won[i].name);
         if (w > widest)
             widest = w;
     }
     s_yearW = 0;
     for (int32_t s = 0; s <= (int32_t)_currentSeasonShowing && s < CAREER_MAX_SEASONS; s++) {
         season_text(buf, s);
-        if (width(buf) > s_yearW)
-            s_yearW = width(buf);
+        const int32_t w = micro_width(buf);
+        if (w > s_yearW)
+            s_yearW = w;
     }
     s_yearW += W_AFTER;
-    s_nameRight = X_LEFT + widest > 126 ? X_LEFT + widest : 126;
+    s_nameRight = X_LEFT + widest > 138 ? X_LEFT + widest : 138;
     s_yearsX = s_nameRight + W_NUMBER;
     s_perLine = (X_RIGHT - s_yearsX + W_AFTER) / s_yearW;
     if (s_perLine < 1)
         s_perLine = 1;
-    for (int32_t i = 0; i < s_n; i++)
+    for (int32_t i = 0, n = 0; i < s_n; i++) {      /* (a cell's competitions together, where its first is) */
+        int32_t first = 1;
+        for (int32_t k = 0; k < i; k++)
+            first &= s_won[k].cell != s_won[i].cell;
+        for (int32_t k = i; first && k < s_n; k++)
+            if (s_won[k].cell == s_won[i].cell)
+                order[n++] = (uint8_t)k;
+    }
+    for (int32_t o = 0; o < s_n; o++) {
+        const int32_t i = order[o], newCell = !o || s_won[order[o - 1]].cell != s_won[i].cell;
         for (int32_t k = 0; k < s_won[i].n && s_lines < LINES; k += s_perLine, s_lines++) {
             const int32_t left = s_won[i].n - k;
-            s_line[s_lines] = (Line){ (uint8_t)i, (uint8_t)k, (uint8_t)(left < s_perLine ? left : s_perLine), k == 0 };
+            s_line[s_lines] = (Line){ (uint8_t)i, (uint8_t)k, (uint8_t)(left < s_perLine ? left : s_perLine), k == 0,
+                                      (uint8_t)(k == 0 && newCell) };
         }
+    }
     s_gap = H_GAP_FEW;                  /* (a short list is spread) */
-    if (end_y(0) > Y_END)
+    if (!all_fit(0))
         s_gap = H_GAP;
     int32_t k = snprintf(s_sub, sizeof s_sub, "%d SEASON%s", (int)seasons, seasons == 1 ? "" : "S");
     if (nClubs)
@@ -212,7 +340,52 @@ static void draw_text(int32_t x, int32_t y, int32_t w, const char *text, uint16_
     DrawMultipleItems(1, &e);
 }
 
-enum { CENTRED = 0, LEFT = 0x8000, RIGHT = 0x4000, BIG = 0x10, WHITE = 2, GREY = 1, DARK = 7, YELLOW = 15 };
+
+/* The confederations' signs at SWOS's size (Playa's choice, 2026-12-19, for the cells of the cups
+ * between countries), drawn by hand in the game's pixels; a letter its colour (k_ink). CONCACAF's
+ * has none: the lobby's ring flag. In C_EU's order. */
+typedef struct Sign { uint8_t w, h; const char *row[11]; } Sign;
+static const Sign k_sign[7] = {
+    { 11, 11, { "...sssss...", ".ssrrrrrss.", ".srrwwwrrs.", "srrwbbbwrrs", "srwbwwbbwrs", "srwbbwwwwrs", "srwcwwbcwrs", "srrwcccwrrs", ".srrwwwrrs.", ".ssrrrrrss.", "...sssss..." } },   /* UEFA */
+    { 11, 11, { "...ggggg...", ".ggygygygg.", ".gywwwwwyg.", "ggwyyyyywgg", "gywaaaaywyg", "ggwaaaaawgg", "gywyyaaywyg", "ggwoyaaowgg", ".gywoaowyg.", ".ggywwwygg.", "...ggggg..." } },   /* CAF */
+    { 11, 11, { "...dlllL...", ".dkkkkkkkL.", ".kdwwdddlk.", "dkdwwwwdlkL", "dkddwwwwdkl", "dkddwwwddkd", "kdkdwwddkdk", ".dkddwddkd.", ".ddkdwdkdd.", "..ddkdkdd..", "....ddd...." } },   /* CONMEBOL */
+    { 0, 0, { NULL } },
+    { 17, 9, { ".wwwwwwwwwwwwwww.", "wwwwwwwwwwwwwwwww", "wwwnnnwnnnwnnnwww", "wwwnwnwnwwwnwwwww", "wwwnnnwnnwwnwwwww", "wwwtwnwnwwwnwwwww", "wwwtwnwnwwwnnnwww", "wwwwwwwwwwwwwwwww", ".wwwwwwwwwwwwwww." } },   /* AFC */
+    { 17, 9, { ".wwwwwwwwwwwwwww.", "wwwnwwwwwwwwwwwww", "wwngwnnnwnnnwnnnw", "wngwwnwnwnwwwnwww", "wngwwnwnwnnwwnwww", "wnywwnwnwnwwwnwww", "wwnywnnnwnwwwnnnw", "wwwnwwwwwwwwwwwww", ".wwwwwwwwwwwwwww." } },   /* OFC */
+    { 17, 9, { ".wwwwwwwwwwwwwww.", "wwwwwwwwwwwwwwwww", "wwfffwfwfffwfffww", "wwfwwwfwfwwwfwfww", "wwffwwfwffwwfffww", "wwfwwwfwfwwwfwfww", "wwfwwwfwfwwwfwfww", "wwwwwwwwwwwwwwwww", ".wwwwwwwwwwwwwww." } },   /* FIFA */
+};
+static const struct { char c; uint8_t r, g, b; } k_ink[] = {
+    { 's', 200, 200, 205 }, { 'r', 225, 40, 40 }, { 'w', 255, 255, 255 }, { 'b', 35, 50, 125 }, { 'c', 50, 165, 220 },
+    { 'd', 0, 94, 168 }, { 'l', 80, 150, 210 }, { 'L', 140, 185, 230 }, { 'k', 10, 15, 40 }, { 'g', 10, 145, 65 },
+    { 'y', 250, 215, 40 }, { 'a', 0, 95, 45 }, { 'o', 240, 150, 30 }, { 'f', 0, 90, 170 }, { 'n', 30, 40, 110 },
+    { 't', 180, 155, 115 },
+};
+
+static void draw_sign(const Sign *s, int32_t x, int32_t y)
+{
+    extern volatile uintptr_t _frontbufferBasePtr;
+    extern int _menu_draw_x_offset;
+    extern uint8_t Platform_NearestColour(uint8_t r, uint8_t g, uint8_t b);
+    uint8_t colour[128] = { 0 };
+    for (uint32_t i = 0; i < sizeof k_ink / sizeof k_ink[0]; i++)
+        colour[(uint8_t)k_ink[i].c] = Platform_NearestColour(k_ink[i].r, k_ink[i].g, k_ink[i].b);
+    uint8_t *fb = (uint8_t *)_frontbufferBasePtr + _menu_draw_x_offset + x;
+    for (int32_t j = 0; j < s->h; j++)
+        for (int32_t i = 0; i < s->w; i++)
+            if (s->row[j][i] != '.')
+                fb[(size_t)(y + j) * FRONTBUFFER_ROW_STRIDE_BYTES + (size_t)i] = colour[(uint8_t)s->row[j][i]];
+}
+
+static void draw_cell(int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    MenuEntry e = *entry_at(TR_cell);
+    e.x = (int16_t)(e.x + x);
+    e.y = (int16_t)(e.y + y);
+    e.dwWidth = (uint16_t)w;
+    e.dwHeight = (uint16_t)h;
+    e.isInvisible = 0;
+    DrawMultipleItems(1, &e);
+}
 
 /* (the list entry: everything but the header, EXIT and the arrows) */
 static void trophyRoomMenu_list(MenuEntry *self)
@@ -245,25 +418,38 @@ static void trophyRoomMenu_list(MenuEntry *self)
         snprintf(buf, sizeof buf, "NO TROPHIES YET");
     draw_text(0, Y_TOTAL, 304, buf, CENTRED | BIG | WHITE);
     draw_text(0, Y_SUB, 304, s_sub, CENTRED | DARK);
-    int32_t y = Y_LIST;
-    for (int32_t l = s_top; l < s_lines; l++) {
-        const Line *ln = &s_line[l];
-        const Won *w = &s_won[ln->comp];
-        if (ln->head && l > s_top)
-            y += s_gap;
-        if (y + 6 > Y_END)
-            break;
-        if (ln->head || l == s_top) {   /* (scrolled into a row: its name again) */
-            const char *name = row_name(ln->comp, buf, sizeof buf);
-            draw_text(X_LEFT, y, s_nameRight - X_LEFT, name, RIGHT | GREY);
-            snprintf(buf, sizeof buf, "%d", (int)w->n);
-            draw_text(s_nameRight, y, W_NUMBER, buf, CENTRED | WHITE);
+    extern void OnlineMenus_DrawFlag(int32_t flag, int32_t x, int32_t y);
+    const MenuEntry *origin = entry_at(TR_text);
+    int32_t y = Y_LIST, end;
+    fit(s_top, &end);
+    for (int32_t l = s_top; l < end; ) {
+        int32_t last = l + 1;           /* (what of the cell is on the screen) */
+        while (last < end && !s_line[last].cell)
+            last++;
+        const int32_t h = (last - l) * H_LINE + 2 * H_PAD;
+        const uint8_t whose = s_won[s_line[l].comp].cell;
+        const Sign *sign = whose >= C_EU && whose <= C_WORLD && k_sign[whose - C_EU].w ? &k_sign[whose - C_EU] : NULL;
+        const int32_t flag = sign ? -1 : cell_flag(whose);
+        draw_cell(X_FLAG, y, W_FLAG, h);
+        draw_cell(X_CELL, y, X_RIGHT - X_CELL, h);
+        if (sign)
+            draw_sign(sign, origin->x + X_FLAG + (W_FLAG - sign->w + 1) / 2, origin->y + y + (h - sign->h) / 2);
+        if (flag >= 0)
+            OnlineMenus_DrawFlag(flag, origin->x + X_FLAG + (W_FLAG - 12) / 2, origin->y + y + (h - 8) / 2);
+        for (int32_t ty = y + H_PAD + 1; l < last; l++, ty += H_LINE) {
+            const Line *ln = &s_line[l];
+            const Won *w = &s_won[ln->comp];
+            if (ln->head || l == s_top) {   /* (scrolled into a row: its name again) */
+                draw_text(X_LEFT, ty, s_nameRight - X_LEFT, w->name, RIGHT | WHITE);
+                snprintf(buf, sizeof buf, "%d", (int)w->n);
+                draw_text(s_nameRight, ty, W_NUMBER, buf, CENTRED | WHITE);
+            }
+            for (int32_t k = 0; k < ln->count; k++) {
+                season_text(buf, w->season[ln->first + k]);
+                draw_micro(origin->x + s_yearsX + k * s_yearW, origin->y + ty, buf);
+            }
         }
-        for (int32_t k = 0; k < ln->count; k++) {
-            season_text(buf, w->season[ln->first + k]);
-            draw_text(s_yearsX + k * s_yearW, y, s_yearW, buf, LEFT | YELLOW);
-        }
-        y += H_LINE;
+        y += h + s_gap;
     }
 }
 
@@ -275,13 +461,13 @@ static void refresh(void)
     h->content = ENTRY_STRING;
     h->fg = (uintptr_t)s_head;
     /* (the arrows only where there is more than the screen holds) */
-    entry_at(TR_scrollUp)->isInvisible = entry_at(TR_scrollDown)->isInvisible = end_y(0) <= Y_END + H_LINE - 6;
+    entry_at(TR_scrollUp)->isInvisible = entry_at(TR_scrollDown)->isInvisible = all_fit(0);
     entry_at(TR_list)->isInvisible = 0; /* (its before_draw draws: an invisible entry's never runs) */
 }
 
 static void scroll(int32_t lines)
 {
-    for (; lines > 0 && end_y(s_top) > Y_END + H_LINE - 6; lines--)
+    for (; lines > 0 && !all_fit(s_top); lines--)
         s_top++;
     for (; lines < 0 && s_top > 0; lines++)
         s_top--;
