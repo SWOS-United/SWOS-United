@@ -738,6 +738,19 @@ static void __attribute__((noinline)) handleGoalScored(TeamGeneralInfo *teamData
             camDir = 0;
             turnFlags = 199;
         }
+#ifdef SWOS_SDL_BUILD
+        {
+            /* KICK-OFF: ANY WAY holds at this kick-off as at a period's (match_setup.c
+             * PrepareForInitialKick, which a goal's restart does not pass through). A match setup
+             * from before version 9 -- a recording of a build that played this one forwards --
+             * keeps the originals' above. */
+            extern int32_t NetplayMatch_Enabled(void);
+            extern int32_t NetplaySetup_KickoffBackAfterGoal(void);
+            extern int32_t g_kickoffAnyWay;
+            if (NetplayMatch_Enabled() ? NetplaySetup_KickoffBackAfterGoal() : g_kickoffAnyWay)
+                turnFlags = 0xFF;
+        }
+#endif
 
         /* The PC game: PlayGoalComment or PlayOwnGoalComment, the crowd, and the
          * chant about the new score (LoadCrowdChantSample, at the replay). */

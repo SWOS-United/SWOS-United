@@ -841,10 +841,19 @@ static void put_map(const char *const *rows, int32_t nrows, int32_t sx, int32_t 
 }
 
 /* A flag, its RGB put in the nearest colours of the palette the screen is drawn in. */
+enum { kFlagEu = 70, kFlagRing = 1000 };     /* (OnlineMenus_CountryFlag) */
 static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
 {
     static uint8_t pal[256][3];
     uint8_t *fb = lobby_fb();
+    /* (a continent's: the EU's ring and field in these, the sheet's shading kept) */
+    static const uint8_t k_ring[5][2][3] = {
+        { { 40, 150, 70 }, { 255, 205, 40 } }, { { 70, 170, 235 }, { 255, 255, 255 } },
+        { { 205, 45, 50 }, { 255, 255, 255 } }, { { 240, 190, 30 }, { 200, 40, 40 } },
+        { { 20, 150, 150 }, { 255, 255, 255 } } };
+    const int32_t ring = flag >= kFlagRing ? flag - kFlagRing : -1;
+    if (ring >= 0)
+        flag = kFlagEu;
     const int32_t fx = (flag % kFlagCols) * kFlagW, fy = (flag / kFlagCols) * kFlagH;
     int32_t i, x, y;
     for (i = 0; i < 256; i++)
@@ -852,6 +861,14 @@ static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
     for (y = 0; y < kFlagH; y++)
         for (x = 0; x < kFlagW; x++) {
             const uint8_t *c = &k_flagAtlasRgb[((fy + y) * kFlagAtlasW + fx + x) * 3];
+            uint8_t own[3];
+            if (ring >= 0) {
+                const int32_t gold = c[0] > c[2];
+                const int32_t shade = gold ? 100 : 60 + c[2] * 40 / 190;
+                for (i = 0; i < 3; i++)
+                    own[i] = (uint8_t)(k_ring[ring][gold][i] * (shade > 100 ? 100 : shade) / 100);
+                c = own;
+            }
             int32_t best = 0, bestD = 0x7fffffff;
             for (i = 0; i < 256; i++) {
                 const int32_t dr = c[0] - pal[i][0], dg = c[1] - pal[i][1], db = c[2] - pal[i][2];
@@ -863,6 +880,28 @@ static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
             }
             fb[(uint32_t)(oy + y) * FRONTBUFFER_ROW_STRIDE_BYTES + ox + x] = (uint8_t)best;
         }
+}
+
+/* The lobby's flags for another screen (the TROPHY ROOM): a code's -- "EU" the Union's, "X-WORLD" the
+ * sheet's world map, "X-AF" .. "X-OC" the continents' without one, the Union's ring in other
+ * colours -- or -1. */
+int32_t OnlineMenus_CountryFlag(const char *iso2)
+{
+    static const char *const ring[5] = { "X-AF", "X-SA", "X-NA", "X-AS", "X-OC" };
+    if (strcmp(iso2, "EU") == 0)
+        return kFlagEu;
+    if (strcmp(iso2, "X-WORLD") == 0)
+        return 0;
+    for (int32_t i = 0; i < 5; i++)
+        if (strcmp(iso2, ring[i]) == 0)
+            return kFlagRing + i;
+    const int32_t f = flag_of(iso2);
+    return f ? f : -1;
+}
+
+void OnlineMenus_DrawFlag(int32_t flag, int32_t x, int32_t y)
+{
+    draw_flag((int16_t)flag, x, y);
 }
 
 static int32_t lobby_row_of(MenuEntry *e, int32_t ordinal01)

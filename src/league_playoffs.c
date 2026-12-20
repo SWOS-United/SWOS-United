@@ -580,3 +580,39 @@ void LeaguePlayoffs_Decide(uint16_t country, const int8_t *table, int8_t *scratc
         _playRelegatedAnimation = career > 0;
     }
 }
+
+extern uint8_t _diyLeagueSeasonStateTable[];
+
+int32_t LeaguePlayoffs_BTeamStays(uint8_t file, uint8_t ordinal, int32_t division)
+{
+    const uint8_t country = World_FileCountry(file);
+    const int32_t slot = World_Slot(file, ordinal);
+    int32_t count = 0;
+    const LeaguePlayoffs *all = World_LeaguePlayoffs(&count);
+    for (int32_t i = 0; i < count; i++) {
+        const LeaguePlayoffs *lp = &all[i];
+        if (lp->country != country)
+            continue;
+        for (int32_t b = 0; b < lp->seconds; b++) {
+            if (lp->second[b][0] != slot)
+                continue;
+            if (!(lp->secondFlags & 1))
+                return 1;                       /* (never up) */
+            const LeagueGroups *lg = LeagueGroups_ForCountry(country);
+            int32_t mine = division, first = -1;
+            for (int32_t l = 0; lg && l < lg->levels; l++)
+                if (division >= lg->level[l].first && division < lg->level[l].first + lg->level[l].groups)
+                    mine = l;
+            if (lp->secondTop != 0xFF && mine - 1 < lp->secondTop)
+                return 1;
+            for (int32_t k = 0; lg && k < lg->clubs; k++)   /* (nor into its first team's level) */
+                if (lp->second[b][1] != 0xFF && lg->club[k].slot == lp->second[b][1])
+                    first = lg->club[k].base + (int8_t)_diyLeagueSeasonStateTable[_teamsCountryNumbers[country] + lg->club[k].slot];
+            for (int32_t l = 0; lg && first >= 0 && l < lg->levels; l++)
+                if (first >= lg->level[l].first && first < lg->level[l].first + lg->level[l].groups)
+                    return mine - 1 <= l;
+            return 0;
+        }
+    }
+    return 0;
+}

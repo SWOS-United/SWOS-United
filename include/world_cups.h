@@ -87,6 +87,7 @@ void WorldCups_CupMade(const uint8_t *record);
 /* Right after the engine draws the next round (DIY_ReorderTeamGridByOrderList): the first
  * season's real bracket instead. */
 void WorldCups_ArrangeNextRound(void);
+int32_t WorldCups_DrawMatch(int32_t pos);      /* the DRAW screen: the match whose winner takes place pos, -1 the game's draw */
 
 /* The season end has a league's final table (league_playoffs.c, before the moves): each
  * club's place, for the next season's cups (gplay.c cf_cap_c). */

@@ -269,7 +269,7 @@ void United_DrawRating(int32_t halves, int32_t x, int32_t y)    /* (SWOS 2020's 
 /* ---- the challenges, from OpenSWOS's challenges mod ---- */
 
 typedef struct { char name[32], needs[160]; int32_t done, all, closed; } Cat;   /* closed: 1 never, 2 waiting for needs */
-typedef struct { char id[40], label[40]; int32_t difficulty, state; } Item;    /* state: 0 open, 1 done, 2 locked */
+typedef struct { char id[40], label[64]; int32_t difficulty, state; } Item;    /* state: 0 open, 1 done, 2 locked */
 
 static Cat     s_cats[24];
 static int32_t s_numCats, s_catPage;
@@ -424,12 +424,12 @@ static void icon_label(char *out, uint32_t cap, const char *name, int32_t icon, 
                        int32_t challenge)
 {
     /* SWOS 2020's "   %s": spaces before the name for the icon -- enough of them here, whose space is
-     * narrower, to take it (its right end 11 in for a category's; a challenge's three of SWOS 2020's
-     * 6-wide spaces, 18, so the tick and the lock stand clear of the name as there -- bugs3) */
+     * narrower, to take it: 15 for a category's, whose tick and lock then stand 12 to 13 left of the
+     * name, as measured on SWOS 2020's SELECT CATEGORY; a challenge's three of its 6-wide spaces, 18 */
     char pad[24] = "";
     uint32_t p = 0;
     if (icon != kNoIcon)
-        while (p + 1 < sizeof pad && text_width(pad, e) < (challenge ? 18 : 11)) {
+        while (p + 1 < sizeof pad && text_width(pad, e) < (challenge ? 18 : 15)) {
             pad[p++] = ' ';
             pad[p] = 0;
         }
@@ -1037,11 +1037,15 @@ static void selectScenarioActionMenu_onSelect(void) { SetExitMenuFlag(); }      
 
 enum { kRows = 15 };
 static char  s_table[32768];
+static int32_t s_tableAsk;              /* the table just opened: a failed answer is asked for again */
 static int32_t s_tableRows, s_tablePage, s_tableState;  /* state: 1 waiting, 0 here, -1 none */
 static char  s_cells[kRows][2][32], s_me[40], s_dataInfo[48], s_tableHeader[72], s_tablePageInfo[24];
 
 static void table_fetch(const char *method, const char *args)
 {
+    if (s_tableAsk)             /* (the server was out when last asked: not for the rest of the run) */
+        ModApi_CallService("online-records", "challenges.retry", "{}", NULL, 0);
+    s_tableAsk = 0;
     s_tableState = ModApi_CallService("online-records", method, args, s_table, sizeof s_table);
     s_tableRows = 0;
     if (s_tableState == 0)
@@ -1139,7 +1143,7 @@ static void table_draw(int32_t user0, int32_t value0, int32_t up, int32_t down, 
     if (s_tableState == 1)
         snprintf(s_dataInfo, sizeof s_dataInfo, "LOADING...");
     else if (s_tableState < 0)
-        snprintf(s_dataInfo, sizeof s_dataInfo, "ONLINE STATS NEED A LOG-IN");
+        snprintf(s_dataInfo, sizeof s_dataInfo, "ONLINE STATS UNAVAILABLE");
     else
         snprintf(s_dataInfo, sizeof s_dataInfo, "%d PLAYER%s, %d WIN%s", (int)s_tableRows, s_tableRows == 1 ? "" : "S",
                  (int)sum, sum == 1 ? "" : "S");
@@ -1160,7 +1164,7 @@ static void online_args(char *args, uint32_t cap, int32_t withName)
     }
 }
 
-static void scenarioOnlineStatsMenu_OnInit(void) { test_state(); s_tablePage = 0; s_tableRows = 0; s_tableState = 1; }
+static void scenarioOnlineStatsMenu_OnInit(void) { test_state(); s_tablePage = 0; s_tableRows = 0; s_tableState = s_tableAsk = 1; }
 static void scenarioOnlineStatsMenu_OnDraw(void)
 {
     char args[256];
@@ -1189,7 +1193,7 @@ static void scenarioOnlineStatsMenu_scrollUp_onSelect(void) { if (s_tablePage > 
 static void scenarioOnlineStatsMenu_scrollDown_onSelect(void) { s_tablePage++; }
 
 static int32_t scn_names(char *out, uint32_t cap);   /* (the online list's names: below) */
-static void scenarioCompletionMenu_OnInit(void) { test_state(); s_tablePage = 0; s_tableRows = 0; s_tableState = 1; }
+static void scenarioCompletionMenu_OnInit(void) { test_state(); s_tablePage = 0; s_tableRows = 0; s_tableState = s_tableAsk = 1; }
 static void scenarioCompletionMenu_OnDraw(void)
 {
     char args[256];
@@ -1199,9 +1203,8 @@ static void scenarioCompletionMenu_OnDraw(void)
         if (!strcmp(s_cat, "CUSTOM") && scn_names(names, sizeof names) > 0) {
             /* (CUSTOM: only the scenarios listed now count, as SWOS 2020's rankUsersInCategory --
              *  a deleted or renamed one's wins put players above the list's count) */
-            static char big[1 << 17], esc[1 << 17];
-            snprintf(big, sizeof big, "{\"category\":\"CUSTOM\",\"names\":\"%s\"}",
-                     ModApi_JsonEscape(names, esc, sizeof esc));
+            static char big[(1 << 16) + 64];
+            snprintf(big, sizeof big, "{\"category\":\"CUSTOM\",\"names\":\"%s\"}", names);
             table_fetch("challenges.ranking", big);
         } else {
             online_args(args, sizeof args, 0);
@@ -1244,6 +1247,8 @@ enum { kScnRows = 15, kScnMax = 600 };
 typedef struct {
     char    file[96], team1[40], score[12], team2[40], creator[32], name[96];
     int32_t level, done;
+    uint32_t made;          /* the online list's: when it was made, UINT32_MAX since the table */
+    int32_t listed;         /*  and its place in the site's order */
     char    remote[96];     /* SHARE: its file on the site, or the one it would be */
     int32_t share;          /* SHARE: 0 OFF, 1 ON, 2 on the site only (not on this PC) */
 } ScnRow;
@@ -1323,6 +1328,27 @@ static int32_t scn_info(const char *name, char f[7][96])
     return 0;
 }
 
+/* SORTED BY DATE, newest first. The site's own order is its files' dates, and its move of
+ * 2026-12-08 gave every file there the copy's: those have their true dates in the table, read from
+ * inside them (scripts/gen_scn_dates.py). One not in the table was shared since: above them, where
+ * the site puts it. */
+static const struct { uint32_t made; const char *file; } k_scnDates[] = {
+#include "united_scn_dates.inc"
+};
+
+static uint32_t scn_made(const char *file)
+{
+    for (size_t i = 0; i < sizeof k_scnDates / sizeof *k_scnDates; i++)
+        if (!strcmp(k_scnDates[i].file, file))
+            return k_scnDates[i].made;
+    return UINT32_MAX;
+}
+
+static int by_date(const void *a, const void *b)
+{
+    const ScnRow *x = (const ScnRow *)a, *y = (const ScnRow *)b;
+    return x->made != y->made ? (y->made > x->made ? 1 : -1) : x->listed - y->listed;
+}
 static int by_team(const void *a, const void *b) { return strcmp(((const ScnRow *)a)->team1, ((const ScnRow *)b)->team1); }
 static int by_creator_team(const void *a, const void *b)
 {
@@ -1345,14 +1371,17 @@ static int by_level(const void *a, const void *b)
 extern int32_t ScnName_InLines(const char *lines, const char *category, const char *name);   /* mod_online_records.c */
 static int32_t s_ticksPending;          /* the player's wins not here yet when the rows were made */
 
-/* The online list's names, a line each; how many. */
+/* The online list's names, a line each, as the inside of a JSON string; how many. (The line ends are
+ * written as JSON's "\n" here: ModApi_JsonEscape drops a control character, and the names, run
+ * together, matched nobody's wins -- an empty COMPLETION.) */
 static int32_t scn_names(char *out, uint32_t cap)
 {
+    char esc[200];
     uint32_t n = 0;
     int32_t k = 0;
     out[0] = 0;
-    for (int32_t i = 0; s_scn && i < s_numScn && n + 100 < cap; i++, k++)
-        n += (uint32_t)snprintf(out + n, cap - n, "%s\n", s_scn[i].name);
+    for (int32_t i = 0; s_scn && i < s_numScn && n + sizeof esc + 3 < cap; i++, k++)
+        n += (uint32_t)snprintf(out + n, cap - n, "%s\\n", ModApi_JsonEscape(s_scn[i].name, esc, sizeof esc));
     return k;
 }
 
@@ -1385,10 +1414,14 @@ static void scn_build(void)
             scn_parse(file, r);
             r->level = scn_info(r->name, f) ? atoi(f[6]) : 0;
             r->done = 0;
+            r->made = scn_made(file);
+            r->listed = s_numScn;
         }
         line = next ? next + 1 : NULL;
     }
-    if (s_scnSort == 1)
+    if (s_scnSort == 0)
+        qsort(s_scn, (size_t)s_numScn, sizeof *s_scn, by_date);
+    else if (s_scnSort == 1)
         qsort(s_scn, (size_t)s_numScn, sizeof *s_scn, by_team);
     else if (s_scnSort == 2)
         qsort(s_scn, (size_t)s_numScn, sizeof *s_scn, by_creator_team);
@@ -2024,7 +2057,7 @@ enum { EV_KICK_OFF, EV_FREE_KICK, EV_FREE_KICK_HOME, EV_CORNER, EV_THROW_IN, EV_
 enum { WN_WIN, WN_DRAW, WN_GOLDEN, WN_SILVER };
 
 typedef struct {
-    char     id[40], nickname[32], uuid[2][40], name[2][24];
+    char     id[40], nickname[41], uuid[2][40], name[2][24];
     char     prevName[96];      /* its name online as loaded or last saved ("" a new one) */
     uint16_t number[2];
     int32_t  yours, score[2], minute, secondLeg, leg[2], et, pen, shootout, subsMin, subsMax;

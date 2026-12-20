@@ -6896,6 +6896,11 @@ void DesignDIYCup_BuildMatchListEntryStrings(void)
                 int16_t d3 = 1;
                 for (; d3 >= 0; d3--) {
                     int8_t d4 = (int8_t)*a5++;
+                    {   /* (a world cup's first season: its real bracket, WorldCups_DrawMatch) */
+                        const int32_t m = WorldCups_DrawMatch(2 * (int32_t)d6 + (1 - d3));
+                        if (m >= 0)
+                            d4 = (int8_t)m;
+                    }
                     int16_t d4w = d4;
                     uint8_t flagByte = a6[(uint16_t)d4w];
                     d4w = (int16_t)(d4w * 2);
@@ -6932,8 +6937,14 @@ void DesignDIYCup_BuildMatchListEntryStrings(void)
                         a3->isInvisible = 0;
                         a3++;
 
-                        /* "OR teamName2" */
+                        /* "OR teamName2" -- not for a bye, a club's tie with itself (a world
+                         * cup's: "AUCKLAND CITY OR AUCKLAND CITY", Playa, 2026-12-17) */
                         int8_t teamIdx2 = a2[(uint16_t)d4w + 1];
+                        if (teamIdx2 == teamIdx1) {
+                            a3->isInvisible = 1;
+                            a3++;
+                            continue;
+                        }
                         uint8_t *name2 = getTeamNameFromIndex(teamIdx2, a4);
                         dst = (uint8_t *)a3->fg;
                         dst = StringCopy((uint8_t *)_aOr, dst);
@@ -7973,6 +7984,7 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
     /* A world career's league table in its zones' colours, all season (league_zones.c; the Mod's
      * zones.py): the most matches a club of this group has played decides. */
     int32_t zones = 0;
+    const int32_t goThrough = WorldPlayoff_GroupGoThrough((uint8_t)_diyCompetitionStart.base.field_2E);
     if (!lpTable) {
         uint16_t most = 0;
         for (uint16_t k = 0; k < numTeamsPerGroup; k++) {
@@ -8199,13 +8211,19 @@ void DIYLeagueTournament16BeforeDraw(MenuEntry *entry)
                 a5->bgColor = zone ? zone : 10;
         } else if (zones) {             /* (a career's table: a zone's row and computer club's name; the
                                          *  human club's name keeps its own colour, as the Mod's) */
-            const uint16_t zone = LeagueZones_RowColour(d5);
+            const uint16_t zone = LeagueZones_RowColour(d5, d7 * numTeamsPerGroup);
             if (zone) {
                 d3 = zone;
                 if (teamControls == 1)
                     a5->bgColor = zone;
             } else if (teamControls == 1)
                 a5->bgColor = d3;       /* (a place in no zone: its row's gray, the name too) */
+        }
+        if (goThrough && d5 <= goThrough) {     /* (a group contest: its places through, green; the
+                                                 *  others as they were -- Playa, 2026-12-17) */
+            d3 = 14;
+            if (teamControls == 1)
+                a5->bgColor = 14;
         }
         /* Highlight player's team */
         if (_highlightedLeagueTeamId == BE_READ_U16(teamPtr))
@@ -9717,6 +9735,26 @@ static void copyCompetitionName(uint8_t *record, uint8_t *field, const uint8_t *
     }
     t[n] = 0;
     const uint32_t cap = (uint32_t)sizeof(((DIYCompetition *)0)->competitionName) - 1;
+    if (t > tmp && n < room && (uint32_t)(t - tmp) + n > cap) {
+        /* too long with the country's name: its FIFA code first (the national team whose home league
+         * is the country's: "NZL NATIONAL LEAGUE CHAMPIONSHIP" -- Playa, 2026-12-17) */
+        extern uint8_t _nationalTeams[], _shortCountryNames[];
+        extern uint16_t _natTeamsRandLimit2;
+        const uint8_t country = (uint8_t)((Competition *)record)->teamNumber;
+        for (int32_t k = 0; k < (int32_t)_natTeamsRandLimit2; k++) {
+            const uint8_t *r = _nationalTeams + 6 * k;
+            if (r[3] != country || r[2] >= NATIONALITY_CODES)
+                continue;
+            uint8_t code[4] = { _shortCountryNames[r[2] * 3], _shortCountryNames[r[2] * 3 + 1],
+                                _shortCountryNames[r[2] * 3 + 2], ' ' };
+            uint32_t m = 0;
+            for (; m < n; m++)                  /* (the name after the code, in place) */
+                tmp[4 + m] = t[m];
+            memcpy(tmp, code, 4);
+            tmp[4 + n] = 0;
+            break;
+        }
+    }
     uint32_t i = 0;
     for (; i < cap && tmp[i]; i++)
         field[i] = tmp[i];

@@ -56,6 +56,10 @@ enum {
  * the original's ball contest and substitutes, and RULES / GAMEPLAY OPTIONS turn the two on. What
  * is not built (Tweaks_Built) is left out. */
 #define TWEAKS_DEFAULT_ON (TWEAK_LEAGUE_CRASH_FIXES | TWEAK_LEAGUE_RULES_2020 | TWEAK_THREE_POINTS)
+/* The ones a build with SWOS_TWEAK_FIXES alone has: RULES / GAMEPLAY OPTIONS' rows, on by default
+ * or not. (Built by TWEAKS_DEFAULT_ON alone, the two taken out of it for 0.9 were no longer read
+ * from SWOS.ini: chosen in the menu, written "true", and off again at the next start.) */
+#define TWEAKS_FIXES (TWEAKS_DEFAULT_ON | TWEAK_CONTEST_OWN_RATINGS | TWEAK_FIVE_SUBSTITUTES)
 /* The tweaks of `mask` this build has. */
 uint32_t Tweaks_Built(uint32_t mask);
 

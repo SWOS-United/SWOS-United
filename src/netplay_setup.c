@@ -110,11 +110,12 @@ extern uint16_t _team1GoalsFirstLeg, _team2GoalsFirstLeg;
 #define NUM_TACTICS   6
 
 #define SETUP_MAGIC   0x53555020u    /* "SUP " */
-#define SETUP_VERSION 8     /* 2: the match-init seeds (_randomSeed and friends); 3: the tie rules;
+#define SETUP_VERSION 9     /* 2: the match-init seeds (_randomSeed and friends); 3: the tie rules;
                              * 4: the host's crowd (include/pitch.h); 5: both players' CALL BENCH;
                              * 6: the kit clash rule (include/kit_variants.h); 7: which players
                              * chose their kit (team_colors.c SetInGameTeamsOnlineKits); 8: KICK-OFF
-                             * BACK (match_setup.c PrepareForInitialKick) */
+                             * BACK (match_setup.c PrepareForInitialKick); 9: KICK-OFF BACK at the
+                             * kick-off after a goal too (game_timers.c handleGoalScored) */
 
 /* magic, version, then the scalars, then (version 3) the tie rules, then the teams,
  * then the tactics. A version-2 setup -- a recording made before the cup rules --
@@ -139,7 +140,9 @@ extern uint16_t _team1GoalsFirstLeg, _team2GoalsFirstLeg;
  * player 2 did. Before: not known, and the match is dressed as those builds did (game_init.c). */
 #define KITCHOSEN_BYTES 2u
 /* (version 8) after it, one word: 1 when a kick-off may go backwards (the host's KICK-OFF BACK),
- * 0 when not. Before: not, as every build before it played. */
+ * 0 when not. Before: not, as every build before it played. A version-8 setup's rule holds at
+ * the start of a period only -- the kick-off after a goal went forwards, as that build played it;
+ * from version 9 it holds at every kick-off. */
 #define KICKBACK_BYTES 2u
 
 uint32_t NetplaySetup_MaxBytes(void)
@@ -201,7 +204,7 @@ int32_t NetplaySetup_KitChosen(int32_t player)
 }
 
 /* KICK-OFF BACK: the lobby's for the setup this game sends, the last applied's to play by. */
-static uint8_t s_kickBackSend, s_kickBackPlay;
+static uint8_t s_kickBackSend, s_kickBackPlay, s_kickBackGoalPlay;
 
 void NetplaySetup_SetKickoffBack(int32_t on)
 {
@@ -211,6 +214,12 @@ void NetplaySetup_SetKickoffBack(int32_t on)
 int32_t NetplaySetup_KickoffBack(void)
 {
     return s_kickBackPlay;
+}
+
+/* ... and at the kick-off after a goal (a version-8 setup: not there). */
+int32_t NetplaySetup_KickoffBackAfterGoal(void)
+{
+    return s_kickBackGoalPlay;
 }
 
 /* The bytes a setup of `version` holds. */
@@ -466,9 +475,10 @@ int32_t NetplaySetup_Apply(const uint8_t *in, uint32_t len)
         fprintf(stderr, "[match] kits chosen: player 1 %s, player 2 %s\n",
                 s_kitChosenPlay[0] ? "yes" : "no", s_kitChosenPlay[1] ? "yes" : "no");
     }
-    s_kickBackPlay = 0;
+    s_kickBackPlay = s_kickBackGoalPlay = 0;
     if (version >= 8) {
         s_kickBackPlay = GET() ? 1 : 0;
+        s_kickBackGoalPlay = version >= 9 ? s_kickBackPlay : 0;
         fprintf(stderr, "[match] kick-off back: %s\n", s_kickBackPlay ? "on" : "off");
     }
 #undef GET
@@ -797,6 +807,7 @@ void     NetplaySetup_SetKitChosen(int32_t player1, int32_t player2) { (void)pla
 int32_t  NetplaySetup_KitChosen(int32_t player) { (void)player; return -1; }
 void     NetplaySetup_SetKitRule(int32_t rule) { (void)rule; }
 int32_t  NetplaySetup_KickoffBack(void) { return 0; }
+int32_t  NetplaySetup_KickoffBackAfterGoal(void) { return 0; }
 
 #endif /* SWOS_NETPLAY */
 #endif /* SWOS_SDL_BUILD */

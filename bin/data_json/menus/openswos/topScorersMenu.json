@@ -1,0 +1,129 @@
+{
+ "name": "topScorersMenu",
+ "comment": "SWOS United's TOP SCORERS (MANAGEMENT RECORD entry 30, careers): the ten players with the most goals for the teams managed in the career, as CLUB, NAT and TOTAL. text is the template of what is drawn, cell the cells', list the entry whose before_draw draws it. JSON-only; handlers in src/career_scorers.c.",
+ "menu_flags": {
+  "dos_redraw": true
+ },
+ "onInit": "topScorersMenu_OnInit",
+ "onReturn": "topScorersMenu_OnInit",
+ "onDraw": "topScorersMenu_OnDraw",
+ "defaultEntry": 1,
+ "items": [
+  {
+   "kind": "entry",
+   "name": "header",
+   "coords": {
+    "x": 27,
+    "y": -25,
+    "w": 250,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 1,
+     "background_color": 7
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "exit",
+   "coords": {
+    "x": 102,
+    "y": 210,
+    "w": 100,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "EXIT"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 12
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "topScorersMenu_exit"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "text",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 18,
+    "h": 6
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "list",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 1,
+    "h": 1
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "before_draw",
+     "func": "topScorersMenu_list"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "cell",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 12
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
+    }
+   ]
+  }
+ ]
+}

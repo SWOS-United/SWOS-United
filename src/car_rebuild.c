@@ -41,6 +41,7 @@
  * club in this game's database (its number there may differ); the squad as saved comes with it
  * whatever the database.
  */
+#include "career_scorers.h"
 #include "game_types.h"
 #include "teams.h"          /* Name_*: names without spaces at either end */
 #include "endian_helpers.h"
@@ -649,6 +650,8 @@ int32_t CarRebuild_Load(uint8_t *filename)
     if (swos_io_load_alloc(filename, &b, &size) != 0)
         return 1;
     const int32_t bad = rebuild((const char *)filename, b, size, &matched);
+    if (!bad)
+        CareerScorers_FromRecords();        /* (TOP SCORERS: its seasons' best) */
     if (!bad && !CareerAutopilot_Active()) {
         static const char *const ok[] = { "OK" };
         char text[640];
