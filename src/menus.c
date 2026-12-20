@@ -3841,7 +3841,10 @@ void CheckTransfers(void)
         MenuEntry *entry = &_menuEntries[4];
         entry->bgColor = (entry->bgColor & 0xFFF0) | COLOR_BLUE_TO_BLACK_8;
         entry->isDisabled = 0;
-        if (_timeToNegotiate != 0) {
+        entry->stringFlags &= ~(1 << 13);
+        /* (World 2026-27: nothing to see after the deadline -- the last bids of the window, not yet
+         *  lapsed, kept it flashing, and then no bid could be opened: a tester, 2026-12-19) */
+        if (_timeToNegotiate != 0 && TransferWindow_Open()) {
             if (CheckForTransferOffers() == 0) {
                 /* Has pending offers — set blinking */
                 uint16_t flags = entry->stringFlags;
