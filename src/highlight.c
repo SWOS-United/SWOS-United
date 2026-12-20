@@ -196,17 +196,8 @@ static int16_t ReplaySimCameraX(int16_t outRender)
      * `- WIDE_MARGIN` then clamp; the forward map now SCALES the sim range onto
      * the render's pan range, so the inverse scales back. Folds to identity at
      * 336 (max == pan), which is what the corpus and the Amiga run at. */
-    const int32_t pan = 0x2A0 - SCREEN_WIDTH;
-    int32_t max = (int32_t)(0x2A0 - _screen_width);
-    int32_t simX;
-
-    if (max <= 0)        simX = 0;
-    else if (max >= pan) simX = outRender;
-    else                 simX = ((int32_t)outRender * pan + max / 2) / max;
-
-    if (simX < 0) simX = 0;
-    else if (simX > pan) simX = pan;
-    return (int16_t)simX;
+    extern int16_t Render_SimCameraXFromRender(int16_t renderX);   /* (camera.c: beside the map itself) */
+    return Render_SimCameraXFromRender(outRender);
 #else
     return outRender;
 #endif

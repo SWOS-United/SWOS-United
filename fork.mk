@@ -15,9 +15,10 @@ endif
 
 # mbedTLS (third_party/mbedtls, 3.6.2 -- Apache-2.0 OR GPL-2.0-or-later): HTTPS to
 # sensiblesoccer.de -- the account log-in, the rankings, the leagues and the match results
-# (src/https_client.c). Native netplay builds only; a browser has HTTPS of its own.
+# (third_party/swos-api/client/src/https_client.c). Every netplay build: the web build makes its
+# requests with the browser's fetch (https_client_web.c) and needs mbedTLS only for SHA-256 (the
+# remembered password's mask, a world package's check) -- what it does not call is not linked.
 ifeq ($(NETPLAY),1)
-ifndef WASM
 MBEDTLS_DIR  := third_party/mbedtls
 MBEDTLS_SRCS := $(wildcard $(MBEDTLS_DIR)/library/*.c)
 MBEDTLS_OBJS := $(patsubst $(MBEDTLS_DIR)/library/%.c,$(OBJDIR)/mbedtls/%.o,$(MBEDTLS_SRCS))
@@ -35,7 +36,6 @@ FORK_CFLAGS  := $(ARCHFLAGS) -O2 -g -MMD -MP -w -I$(MBEDTLS_DIR)/include -I$(MBE
 $(OBJDIR)/mbedtls/%.o: $(MBEDTLS_DIR)/library/%.c $(OBJDIR)/.build-flags
 	@mkdir -p $(dir $@)
 	$(CC) $(FORK_CFLAGS) -c $< -o $@
-endif
 endif
 
 # SWOS-API's client (third_party/swos-api/client, a submodule): SWOS United's online API, the

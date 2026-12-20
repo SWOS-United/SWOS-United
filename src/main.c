@@ -24,6 +24,7 @@
 #include <string.h>
 #ifdef SWOS_WASM_BUILD
 #include <emscripten.h>   /* (Startup_Mark: the page's LOADING percentage) */
+#include "field_font.h"   /* (the end screen's letters) */
 #endif
 #include <signal.h>          /* SIGHUP — see main() (Cygwin-under-gdb startup) */
 
@@ -426,6 +427,7 @@ int Video_WideWidth(int dw, int dh, int *aspect)
  * (Video_ApplyDisplayChange): a match or replay on screen keeps the width it started with. */
 static int s_videoFollows;              /* widescreen + resolution=auto */
 static int s_videoPending;
+static int s_videoNarrow;               /* the picture is the view's own, not widened (Video_WidescreenChanged) */
 
 void Video_DisplayChanged(int dw, int dh)
 {
@@ -476,11 +478,48 @@ int Video_ApplyDisplayChange(void)
     if (_sim_draw_width == _screen_width)   /* (offline: this display's; online the agreed one stays) */
         _sim_draw_width = w;
     _screen_width = w;
-    _dos_view_width = w;                    /* (widescreen: the DOS view is the same picture) */
-    _dos_view_height = SCREEN_HEIGHT;
+    if (!s_videoNarrow) {
+        _dos_view_width = w;                /* (widescreen: the DOS view is the same picture) */
+        _dos_view_height = SCREEN_HEIGHT;
+    }
     _menu_draw_x_offset = MENU_MARGIN;
     Platform_ViewChanged();
     return 1;
+}
+
+/* [video] game_resolution (platform_sdl.h): the picture a match is drawn in, whatever view it is
+ * computed in -- 0 x 0 for AUTO, the style's own. Taken at kick-off (MatchViewEnter), so VIDEO
+ * OPTIONS' GAME RESOLUTION holds from the next match. */
+void Video_SetGameResolution(int res)
+{
+    extern int _match_pic_width, _match_pic_height;
+    static const int k[5][2] = { { 0, 0 }, { SCREEN_WIDTH, SCREEN_HEIGHT }, { DOS_VIEW_WIDTH, DOS_VIEW_HEIGHT },
+                                 { 320, 256 }, { 320, 240 } };
+    if (res < 0 || res > 4)
+        res = 0;
+    _match_pic_width = k[res][0];
+    _match_pic_height = k[res][1];
+    if (res)
+        fprintf(stderr, "[video] game resolution: a match is drawn %dx%d, computed in its style's view\n",
+                k[res][0], k[res][1]);
+}
+
+/* VIDEO OPTIONS' PICTURE SHAPE and WIDE FILL: [video] widescreen changed while the game runs --
+ * MORE PITCH or not was set up at the start only, the window keeping its shape until then. What
+ * the start sets (the picture's width, the DOS view's picture, the match's picture) set again;
+ * the next menu frame takes the width (Video_ApplyDisplayChange), the window with it. */
+void Video_WidescreenChanged(const PlatformInitOptions *o, int dw, int dh)
+{
+    extern int _dos_view_width, _dos_view_height;
+    const int wide = o->widescreen == 1;
+    const int w = wide && dw > 0 && dh > 0 ? Video_WideWidth(dw, dh, 0) : SCREEN_WIDTH;
+    s_videoFollows = wide && !(o->res_w > 0 && o->res_h > 0);
+    s_videoNarrow = !wide;
+    _dos_view_width  = wide ? w : DOS_VIEW_WIDTH;
+    _dos_view_height = wide ? SCREEN_HEIGHT : DOS_VIEW_HEIGHT;
+    Video_SetGameResolution(wide ? 0 : o->game_res);
+    s_videoPending = w == _screen_width ? 0 : w;
+    fprintf(stderr, "[video] widescreen now %d: render %d wide\n", o->widescreen, w);
 }
 
 /* VIDEO OPTIONS' RESOLUTION (launcher options, agent A): [video] resolution changed while the game
@@ -1283,6 +1322,13 @@ int main(int argc, char **argv)
         } else if ((v = match_kv(a, "widescreen")) != NULL) {
             opts.widescreen = strcmp(v, "stretch") == 0 ? 2 :
                               !(strcmp(v, "off") == 0 || strcmp(v, "0") == 0);
+        } else if ((v = match_kv(a, "game-resolution")) != NULL) {
+            if      (strcmp(v, "auto") == 0)  opts.game_res = 0;
+            else if (strcmp(v, "amiga") == 0) opts.game_res = 1;
+            else if (strcmp(v, "pc") == 0)    opts.game_res = 2;
+            else if (strcmp(v, "xbla") == 0)  opts.game_res = 3;
+            else if (strcmp(v, "ogxbox") == 0) opts.game_res = 4;
+            else { fprintf(stderr, "--game-resolution must be auto, amiga, pc, xbla or ogxbox (got %s)\n", v); return 1; }
         } else if ((v = match_kv(a, "view")) != NULL) {
             if      (strcmp(v, "auto") == 0)  opts.view_style = VIEW_STYLE_AUTO;
             else if (strcmp(v, "amiga") == 0) opts.view_style = VIEW_STYLE_AMIGA;
@@ -1934,16 +1980,6 @@ int main(int argc, char **argv)
      * are derived from the monitor's aspect ratio just after SDL_Init — see below. */
     if (opts.dos_dir[0])
         snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", opts.dos_dir);
-    /* SWOS 2020's pitches come from the player's own SWOS 2020 install (the data
-     * setup copies them); without them, draw the PC game's. SWOS.ini keeps "2020". */
-    if (_gDosGraphics && strcmp(_gDosGraphicsDir, "grafs_2020") == 0) {
-        extern int swos_data_exists(const char *rel);
-        if (!swos_data_exists("grafs_2020/pitch1.dat")) {
-            snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", "grafs_dos");
-            fprintf(stderr, "[assets] no SWOS 2020 pitches (grafs_2020/): drawing the PC game's\n");
-        }
-    }
-
     /* Redirect stderr to SWOS.log in the per-user game folder (beside SWOS.ini
      * and save/ — swos_user_dir(), resolved above). Saves the tester from having
      * to remember `2> SWOS.log`, and keeps the log out of a possibly read-only
@@ -1983,6 +2019,18 @@ int main(int argc, char **argv)
     /* The mods (include/mods.h): --mods, else SWOS_MODS_ENABLED, else SWOS.ini's [mods] enabled.
      * Before anything reads the game's data -- translations included, which a mod may carry. */
     mods_start(&opts);
+    /* SWOS 2020's pitches come from the player's own SWOS 2020 install (the data setup copies
+     * them) or from a pitch DLC, a mod with its own grafs_2020/ (the DLC Manager turns on
+     * [graphics] style 2020 with it); without either, draw the PC game's. SWOS.ini keeps
+     * "2020". Asked once the mods are on: before them a pitch DLC was not seen, and its
+     * pitches were shown only to a player who had SWOS 2020 installed as well. */
+    if (_gDosGraphics && strcmp(_gDosGraphicsDir, "grafs_2020") == 0) {
+        extern int swos_data_exists(const char *rel);
+        if (!swos_data_exists("grafs_2020/pitch1.dat")) {
+            snprintf(_gDosGraphicsDir, sizeof _gDosGraphicsDir, "%s", "grafs_dos");
+            fprintf(stderr, "[assets] no SWOS 2020 pitches (grafs_2020/, nor a pitch DLC): drawing the PC game's\n");
+        }
+    }
     /* The built-in mods that are on, set up (include/mod_api.h ModDef.init): their entries and
      * their menus' handlers -- before the menus are built from JSON, which name them. */
     { extern void ModHooks_Init(void); ModHooks_Init(); }
@@ -2290,6 +2338,8 @@ int main(int argc, char **argv)
                 _dos_view_width = w;
                 _dos_view_height = SCREEN_HEIGHT;
             }
+            s_videoNarrow = opts.widescreen != 1;
+            Video_SetGameResolution(opts.widescreen == 1 ? 0 : opts.game_res);
             if (dosView)
                 fprintf(stderr, "[video] DOS view: %dx%d in a match%s; the simulation is "
                                 "the PC release's %dx%d either way\n",
@@ -2391,6 +2441,18 @@ int main(int argc, char **argv)
     MatchReport_Flush(5000);        /* a match report still on its way to the server */
     Platform_Shutdown();
     SDL_Quit();
+#ifdef SWOS_WASM_BUILD
+    /* QUIT TO BROWSER: a page cannot close its own tab, so the page says the game is over and
+     * offers it again (wasm/shell.html, Module.swosQuit) instead of a black picture -- in the
+     * log-in fields' Commodore 64 letters (src/field_font.c) and the menus' orange (colour 6). */
+    {
+        extern uint16_t _menuPalette[];
+        const uint16_t c = _menuPalette[6];
+        const int rgb = (((c >> 8) & 15) * 17) << 16 | (((c >> 4) & 15) * 17) << 8 | (c & 15) * 17;
+        EM_ASM({ if (Module.swosQuit) Module.swosQuit(HEAPU8.slice($0, $0 + 95 * 8), $1); },
+               FieldFont_Glyphs(), rgb);
+    }
+#endif
     return 0;
 }
 

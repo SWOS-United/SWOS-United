@@ -240,6 +240,13 @@ static const char *mm2_barred(const MmGame *g)
     int style, mode;
     if (sscanf(g->data, "U1;%d;%d", &style, &mode) != 2)
         return NULL;
+#ifdef __EMSCRIPTEN__
+    /* The browser plays friendlies only (online_account_united.c Account_Has): a ranked or league
+     * game is locked in the list, not joined to be turned down in its lobby (netplay_lobby.c
+     * rules_playable, which stays for a host that sends no mode). */
+    if (mode != LOBBY_MODE_FRIENDLY)
+        return "LOCKED";
+#endif
     if ((mode == LOBBY_MODE_RANKED && United_Banned(United_UserName(), "RANKED MATCHES")) ||
         (mode == LOBBY_MODE_FRIENDLY && United_Banned(United_UserName(), "FRIENDLY MATCHES")))
         return "LOCKED";

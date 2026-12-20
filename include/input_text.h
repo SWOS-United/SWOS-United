@@ -35,6 +35,8 @@ void PrintFormatted(const uint8_t *fmt, uint8_t *out,
  * Returns: 0 = committed (enter/fire), 1 = cancelled (escape)
  */
 uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entry);
+/* The last InputText was ended with TAB (committed, as ENTER): a form goes on to its next field. */
+int32_t InputText_EndedByTab(void);
 
 /* SDL: the next InputText calls take the characters themselves -- small letters, symbols --
  * for a password (src/input_sdl.c, SDL's text input); `shown` 0 draws each as '*', 1 as

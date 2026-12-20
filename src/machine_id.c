@@ -23,6 +23,37 @@
 #elif defined(__APPLE__)
 #include <TargetConditionals.h>
 #include <unistd.h>
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
+
+#if defined(__EMSCRIPTEN__)
+/* The browser's: 32 hex digits in the page's localStorage beside SWOS.ini (wasm/pre.js), made once
+ * with the browser's own randomness. login.key beside SWOS.ini would be in MEMFS there -- /SWOS.ini
+ * is, only the ini itself is copied back to localStorage (swos_io.c swos_save_commit) -- so a new
+ * one came with every page load and the remembered password was refused at the next. 0: no
+ * localStorage (the password is not kept then either: neither is SWOS.ini). */
+EM_JS(int, web_login_key, (char *out, int cap), {
+    try {
+        var k = localStorage.getItem('SWOS login.key');
+        if (!k || !/^[0-9a-f]{32}$/.test(k)) {
+            var b = new Uint8Array(16);
+            crypto.getRandomValues(b);
+            k = Array.from(b, function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join("");
+            localStorage.setItem('SWOS login.key', k);
+            if (localStorage.getItem('SWOS login.key') !== k)
+                return 0;
+        }
+        if (cap < 33)
+            return 0;
+        for (var i = 0; i < 32; i++)
+            HEAPU8[out + i] = k.charCodeAt(i);
+        HEAPU8[out + 32] = 0;
+        return 1;
+    } catch (e) {
+        return 0;
+    }
+});
 #endif
 
 #if !defined(SWOS_OGXBOX_BUILD)
@@ -108,6 +139,9 @@ int MachineId_Secret(uint8_t secret[16])
         fclose(f);
         id[got] = 0;
     }
+# elif defined(__EMSCRIPTEN__)
+    if (!web_login_key(id, (int)sizeof id))
+        id[0] = 0;
 # endif
     if (strlen(id) < 8 && !fallback_key(id, sizeof id))
         return 0;

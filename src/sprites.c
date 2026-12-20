@@ -2751,7 +2751,8 @@ void BuildSpriteBandAndGeneralRenderStacks(void)
              * And world sprites only: a HUD sprite (z >= HUD_LAYER_Z_MIN) is placed
              * for this display's width, so whether it fell inside the margin
              * depended on the display -- and nothing animates it anyway. */
-            if (!onScreen && _sim_draw_width > SCREEN_WIDTH && a1->z.s.i < HUD_LAYER_Z_MIN) {
+            if (!onScreen && (_sim_draw_width > SCREEN_WIDTH || Sim_DrawHeight() > _sim_view_height) &&
+                a1->z.s.i < HUD_LAYER_Z_MIN) {
                 int16_t d1draw = a1->x.s.i - a0->centerX - Sim_DrawCameraX();
                 /* The rows too, where the picture that goes with that width is taller
                  * than the view (the DOS view, widescreen: Sim_DrawHeight in camera.c).

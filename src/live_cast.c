@@ -710,8 +710,88 @@ void    LiveCast_Pump(void) {}
 #ifdef SWOS_SDL_BUILD
 #include "mod_api.h"
 int32_t ModApi_LiveList(ModLiveMatch *out, int32_t cap) { (void)out; (void)cap; return -1; }
-int32_t ModApi_LiveAny(void) { return -1; }
 int32_t ModApi_LiveWatch(uint64_t id) { (void)id; return -1; }
+#if defined(__EMSCRIPTEN__) && defined(SWOS_HTTPS)
+/* The web build: no recorder (no TCP) and no thread, so the TV asks swos.eu's live list -- every
+ * live match there, SWOS United's (its recorder's, through swos.eu) and SWOS 2020's -- with the
+ * browser's own fetch, which runs beside the game: each frame only looks whether the answer has
+ * come (Https_TakeAsync). LIVE CAST opens the match it picks on swos.eu (LiveCast_WebLink,
+ * mod_menus2020.c). */
+#include <stdio.h>
+#include <string.h>
+#include <SDL.h>
+#include "https_client.h"
+#include "mjson.h"
+#define LIVE_WEB_LIST_URL "https://swos.eu:2020/api/live"
+#define LIVE_WEB_WATCH    "https://swos.eu/rpl/"
+
+static char s_webStream[64];            /* the match the TV opens; "" none */
+
+/* What swos.eu's own front page picks for its TV: of the matches not ended (matchState 2), the
+ * one most watched -- of equals, the later in the list (the newer). Returns how many are live. */
+static int32_t web_pick(const char *js, int len)
+{
+    int32_t n = 0;
+    double best = -1;
+    s_webStream[0] = 0;
+    for (int i = 0; i < 64; i++) {
+        char path[16], id[sizeof s_webStream];
+        const char *p;
+        int plen, ok = 1;
+        double state = 1, viewers = 0;
+        snprintf(path, sizeof path, "$[%d]", i);
+        if (mjson_find(js, len, path, &p, &plen) != MJSON_TOK_OBJECT)
+            break;
+        if (mjson_get_string(p, plen, "$.streamId", id, sizeof id) <= 0)
+            continue;
+        mjson_get_number(p, plen, "$.matchState", &state);
+        if ((int)state == 2)
+            continue;
+        n++;
+        for (const char *c = id; *c; c++)    /* (an address's part: its letters only) */
+            if (!((*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') ||
+                  *c == '-' || *c == '_'))
+                ok = 0;
+        mjson_get_number(p, plen, "$.viewers", &viewers);
+        if (ok && viewers >= best) {
+            best = viewers;
+            strcpy(s_webStream, id);
+        }
+    }
+    return n;
+}
+
+int32_t ModApi_LiveAny(void)
+{
+    static int32_t  answer = -1;
+    static uint32_t ticket, asked;
+    const uint32_t now = SDL_GetTicks();
+    if (ticket) {
+        HttpsReply r;
+        if (Https_TakeAsync(ticket, &r)) {
+            ticket = 0;
+            if (r.status == 200 && r.body)
+                answer = web_pick(r.body, (int)r.length) > 0;
+            Https_Free(&r);
+        }
+    } else if (!asked || now - asked >= 20000) {
+        asked = now ? now : 1;
+        Https_StartAsync(LIVE_WEB_LIST_URL, NULL, &ticket);
+    }
+    return answer;
+}
+
+const char *LiveCast_WebLink(void)
+{
+    static char url[sizeof LIVE_WEB_WATCH + 3 + sizeof s_webStream];
+    if (!s_webStream[0])
+        return LIVE_WEB_WATCH;              /* (no match live: swos.eu's list) */
+    snprintf(url, sizeof url, "%s?s=%s", LIVE_WEB_WATCH, s_webStream);
+    return url;
+}
+#else
+int32_t ModApi_LiveAny(void) { return -1; }
+#endif
 #endif
 
 #endif

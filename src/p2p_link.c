@@ -298,6 +298,15 @@ static void setup_local(Setup *s)
     s->stateHi     = (uint32_t)(hash >> 32);
     s->stateLo     = (uint32_t)hash;
     s->screenWidth = (uint16_t)_screen_width;
+    {   /* [video] game_resolution: a match drawn in a picture TALLER than its style's view (the PC
+         * game in 336x272) needs the rows above and below animated on both machines. The agreed
+         * width does that already when it is wider than 336 (camera.c Sim_DrawHeight), so such a
+         * picture asks for the least wider one -- no new field, no new rule. */
+        extern int _match_pic_height, _gDosView;
+        const int view = _gGameplayStyle == GAMEPLAY_XBLA ? 256 : _gDosView ? DOS_VIEW_HEIGHT : SCREEN_HEIGHT;
+        if (_match_pic_height > view && s->screenWidth < SCREEN_WIDTH + 2)
+            s->screenWidth = SCREEN_WIDTH + 2;
+    }
     s->gameplay    = P2PLink_GameplayFlags();
     memset(s->build, 0, sizeof s->build);
     strncpy(s->build, Build_Id(), 8);

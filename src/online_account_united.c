@@ -119,6 +119,10 @@ int32_t Account_Has(AccountFeature feature)
      * Joining a desktop host's ranked or league game: netplay_lobby.c rules_playable. */
     if (feature == ACCOUNT_HAS_RANKED)
         return 0;
+    /* IMPORT FROM SWOS 2020 (teams and tactics) fetches on a thread of its own, which the browser
+     * does not have (single-threaded build): its buttons are not shown there, for now. */
+    if (feature == ACCOUNT_HAS_TEAM_IMPORT)
+        return 0;
 #endif
     return feature == ACCOUNT_HAS_RANKINGS || feature == ACCOUNT_HAS_RANKED ||
            feature == ACCOUNT_HAS_LEAGUES || feature == ACCOUNT_HAS_TEAM_IMPORT;      /* (MATCH LOGS: to come) */

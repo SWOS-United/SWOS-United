@@ -801,6 +801,15 @@ static void logInMenu_OnInit(void)
 {
     login_load();
     logInMenu_layout();
+    /* A pad's or the keyboard's cursor starts where the next step is: on LOGIN when the name and
+     * the password are both there (remembered), on PASSWORD when only the name is; else on the
+     * name, the menu's own default. (The mouse goes by its pointer anyway.) */
+    if (Account_Enabled() && s_username[0]) {
+        extern uint8_t _currentMenu[];
+        const int32_t havePassword = s_password[0] || login_saved_usable();
+        ((Menu *)_currentMenu)->selectedEntry =
+            entry_at(havePassword ? LogInMenu_logInContinue : LogInMenu_passwordInput);
+    }
 }
 
 /* Runs every frame (the menu is flagged dos_redraw), so the toggles just follow state. */
@@ -907,6 +916,10 @@ static void passwordInput_OnSelect(void)
     const uint16_t cancelled = InputText(login_cap(s_password, sizeof s_password), (uint8_t *)e);
     InputText_SetRaw(0, 0);
     e->fg = (uintptr_t)password_text();
+    if (!cancelled && InputText_EndedByTab()) {     /* TAB: on to LOGIN, to be pressed */
+        login_select(LogInMenu_logInContinue);
+        return;
+    }
     /* ...and a password confirmed: logged in with it, as a web form does on ENTER */
     if (!cancelled && (s_password[0] || login_saved_usable()) && s_username[0]) {
         login_select(LogInMenu_logInContinue);
@@ -1863,9 +1876,11 @@ static void lobby_test_draw(LobbyState st)
 {
     const char *matches = getenv("SWOS_LOBBY_MATCHES");
 
-    if (s_testReady && st == LOBBY_OPEN) {
+    if (s_testReady && st == LOBBY_OPEN) {     /* (until it takes: the joiner's before the host's rules
+                                                 * have come is turned down, NetplayLobby_SetReady) */
         NetplayLobby_SetReady(1);
-        s_testReady = 0;
+        if (NetplayLobby_Player(NetplayLobby_LocalPlayer())->ready)
+            s_testReady = 0;
     }
     static uint32_t openSince;
     static int32_t openAfter = -1;      /* the matches played when openSince was taken */
@@ -2478,6 +2493,7 @@ void OnlineMenus_LobbyChatOpen(void) { ChatLine_Open(lobby_say); }
 static void selectInputChatMsg(void)
 {
     if (InputText(sizeof s_chatInput, (uint8_t *)entry_at(MpGameSetupMenu_inputChatMsg)) == 0 &&
+        !InputText_EndedByTab() &&      /* (TAB: closed, the line kept unsaid -- as in a match) */
         NetplayLobby_Say(s_chatInput) == 0)
         s_chatInput[0] = 0;
 }
@@ -2523,6 +2539,8 @@ static int32_t lobby_can_start(void)
     return NetplayLobby_CanStart() && Account_LobbyCanStart();
 }
 
+static int32_t s_tabChat;            /* TAB pressed: the chat field opens (lobby_tab_chat) */
+
 static void mpGameSetupMenu_OnDraw(void)
 {
     if (getenv("SWOS_LOBBY_TEST_LINEUP") && NetplayLobby_Player(NetplayLobby_LocalPlayer())->hasTeam) {
@@ -2545,6 +2563,16 @@ static void mpGameSetupMenu_OnDraw(void)
     if (st == LOBBY_KICKOFF) {
         run_live_match();
         return;
+    }
+    if (s_tabChat) {                    /* TAB: the chat field (lobby_tab_chat) */
+        extern uint8_t _currentMenu[];
+        s_tabChat = 0;
+        if (st == LOBBY_OPEN) {
+            /* chosen and pressed, as fire on it does: the menu opens it once all of it is drawn
+             * (opened here, mid-draw, the rest of the lobby was not on the screen while typing) */
+            ((Menu *)_currentMenu)->selectedEntry = entry_at(MpGameSetupMenu_inputChatMsg);
+            Menu_PressSelected();
+        }
     }
 
     restore_last_team();
@@ -4001,12 +4029,28 @@ static const void *find_handler(const char *name)
     return NULL;
 }
 
+/* TAB in the lobby opens its chat field, as TAB opens the chat in a match (ChatLine_SetTabOpener);
+ * a TAB in the field closes it again, unsaid (selectInputChatMsg). Only with the lobby itself the
+ * screen, open, and no field being typed in. The field is opened from the lobby's draw, not from
+ * the event that brought the TAB (s_tabChat): typing in it runs the menu's own loop. */
+static int32_t lobby_tab_chat(void)
+{
+    extern uint8_t _currentMenu[];
+    extern volatile uint16_t _gTextInputActive;
+    if (_gTextInputActive || ((Menu *)_currentMenu)->onDraw != (MenuVoidFn)mpGameSetupMenu_OnDraw ||
+        NetplayLobby_State() != LOBBY_OPEN)
+        return 0;
+    s_tabChat = 1;
+    return 1;
+}
+
 void OnlineMenus_Init(void)
 {
     static int32_t registered;
     if (registered)
         return;
     registered = 1;
+    ChatLine_SetTabOpener(lobby_tab_chat);
     MenuJson_RegisterSymbols(k_handlers, (int)(sizeof k_handlers / sizeof k_handlers[0]));
     if (FORK_HOOK(init))
         online_menus_fork()->init();

@@ -126,6 +126,11 @@ typedef struct {
      * NOT change the game: the simulation view is pinned either way, so the
      * extra columns are margin the simulation cannot see. */
     int                    widescreen;
+    /* [video] game_resolution, VIDEO OPTIONS' GAME RESOLUTION: the PICTURE a match is drawn in when it
+     * is not widened (widescreen 0 or 2) -- 0 AUTO the gameplay style's own, 1 the Amiga's 336x272,
+     * 2 the PC's 320x200, 3 the Xbox 360 game's 320x256, 4 the original Xbox's 320x240. The picture only: the match is computed in
+     * its style's view whichever is shown (MatchViewEnter), online too (p2p_link.c setup_local). */
+    int                    game_res;
     int                    outfit_shading;   /* 1 = shade the kit, 0 = flat team colour */
     int                    shadow_shading;   /* 1 = shade the drop shadow, 0 = SWOS's colour 8 */
     int                    hair_shading;     /* 1 = shade hair the game leaves flat (black), 0 = as the game has it */

@@ -150,6 +150,7 @@ extern void BenchCheckControls(void);
 extern void DrawBenchAndSubsMenu(void);
 #ifdef SWOS_NETPLAY
 extern int32_t NetplayMatch_IsLive(void);     /* netplay_match.c */
+extern int32_t NetplayMatch_Enabled(void);
 extern int32_t NetplayMatch_IsP2P(void);
 #endif
 extern void UpdateAndDrawStatistics(void);
@@ -1217,15 +1218,46 @@ static int s_viewSavedW, s_viewSavedH;
  * stays the one the menus have and is mapped onto that camera (camera.c). */
 static int s_viewXblaPinned;
 
+/* [video] game_resolution: this match is drawn in a picture of its own (main.c
+ * Video_SetGameResolution) and not in its view's -- the picture only; the match is computed
+ * in the view above whichever is shown, and camera.c maps the one onto the other. Online
+ * too, each peer its own (what animates is agreed: p2p_link.c); not in the replay rig. */
+static int s_viewPicture;       /* the picture was changed for the match, to change back */
+
+static int match_picture(int *w, int *h)
+{
+    extern int ReplayTest_Running(void);
+    extern int _match_pic_width, _match_pic_height;
+    extern int32_t NetplayMatch_Enabled(void);
+    if (_match_pic_width <= 0 || _match_pic_height <= 0 || ReplayTest_Running())
+        return 0;
+    *w = _match_pic_width;
+    *h = _match_pic_height;
+    return 1;
+}
+
 void MatchViewEnter(void)
 {
     extern int _gDosView;
+    extern int _match_pic_tall;
+    int pw = 0, ph = 0;
     if (!_gDosView) {
         if (_gGameplayStyle == GAMEPLAY_XBLA) {
             _sim_view_width  = 320;
             _sim_view_height = 256;
             s_viewXblaPinned = 1;
         }
+        if (!match_picture(&pw, &ph) || (pw == _screen_width && ph == _screen_height))
+            return;
+        s_viewSavedW = _screen_width;
+        s_viewSavedH = _screen_height;
+        s_viewPicture = 1;
+        _screen_width = pw;
+        _screen_height = ph;
+        /* (online the agreed draw width says what animates, never this display: p2p_link.c) */
+        _match_pic_tall = ph > _sim_view_height && !NetplayMatch_Enabled() ? ph : 0;
+        { extern int _match_pic_on; _match_pic_on = 1; }
+        Platform_ViewChanged();
         return;
     }
     s_viewSavedW = _screen_width;      /* whatever the menus are using, including
@@ -1237,6 +1269,13 @@ void MatchViewEnter(void)
     _sim_view_height = DOS_VIEW_HEIGHT;
     if (_gGameplayStyle == GAMEPLAY_XBLA)
         _sim_view_height = 256;          /* the Xbox 360 game's view is 320x256 (0x821982D0) */
+    if (match_picture(&pw, &ph) && (pw != _screen_width || ph != _screen_height)) {
+        _screen_width = pw;
+        _screen_height = ph;
+        /* (online the agreed draw width says what animates, never this display: p2p_link.c) */
+        _match_pic_tall = ph > _sim_view_height && !NetplayMatch_Enabled() ? ph : 0;
+        { extern int _match_pic_on; _match_pic_on = 1; }
+    }
     Platform_ViewChanged();
 }
 
@@ -1250,10 +1289,17 @@ void MatchViewLeave(void)
         InputLatency_Report(_gGameplayStyle >= 0 && _gGameplayStyle < 5 ? k_style[_gGameplayStyle] : "?",
                             DosGameplay_TargetFps());
     }
+    { extern int _match_pic_tall, _match_pic_on; _match_pic_tall = 0; _match_pic_on = 0; }
     if (s_viewXblaPinned) {
         s_viewXblaPinned = 0;
         _sim_view_width  = SCREEN_WIDTH;
         _sim_view_height = SCREEN_HEIGHT;
+    }
+    if (s_viewPicture) {                /* (the Amiga view, drawn in another picture) */
+        s_viewPicture = 0;
+        _screen_width  = s_viewSavedW;
+        _screen_height = s_viewSavedH;
+        Platform_ViewChanged();
         return;
     }
     if (!_gDosView) return;
