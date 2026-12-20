@@ -161,7 +161,8 @@ enum { ROWS = 10, Y_HEAD = -2, Y_LIST = 8, H_ROW = 18, H_STEP = 20,
 enum { CENTRED = 0, LEFT = 0x8000, WHITE = 2, YELLOW = 15 };
 
 typedef struct Row {
-    const CareerScorer *best;           /* of his teams, the one he scored most for: a club before a country */
+    const CareerScorer *best;           /* of his teams, the one he scored most for: a club before a country
+                                         * (his name; the row lists every team: draw_teams) */
     uint8_t  nationality;
     uint32_t club, nat;
 } Row;
@@ -309,12 +310,13 @@ static void draw_cell(int32_t x, int32_t y, int32_t w)
     DrawMultipleItems(1, &e);
 }
 
-/* (the micro font, as the TROPHY ROOM's seasons) */
-static void draw_micro(int32_t x, int32_t y, const char *t)
+/* (the micro font, as the TROPHY ROOM's seasons) The width drawn, or with !draw only measured. */
+static int32_t draw_micro(int32_t x, int32_t y, const char *t, int32_t draw)
 {
     extern volatile uintptr_t _frontbufferBasePtr;
     extern int _menu_draw_x_offset;
     uint8_t *fb = (uint8_t *)_frontbufferBasePtr + _menu_draw_x_offset;
+    const int32_t x0 = x;
     for (; *t; t++) {
         uint32_t g = 0;
         while (g < sizeof k_microFontGlyphs / sizeof k_microFontGlyphs[0] && k_microFontGlyphs[g].code != (uint8_t)*t)
@@ -323,12 +325,42 @@ static void draw_micro(int32_t x, int32_t y, const char *t)
             x += 3;                     /* (a space) */
             continue;
         }
-        for (int32_t j = 0; j < MICRO_FONT_HEIGHT; j++)
+        for (int32_t j = 0; draw && j < MICRO_FONT_HEIGHT; j++)
             for (int32_t i = 0; i < k_microFontGlyphs[g].width; i++)
                 if (k_microFontRows[j][k_microFontGlyphs[g].x + i] == '2')
                     fb[(size_t)(y + j) * FRONTBUFFER_ROW_STRIDE_BYTES + (size_t)(x + i)] = WHITE;
         x += k_microFontGlyphs[g].width + MICRO_FONT_GAP;
     }
+    return x - x0;
+}
+
+/* Every team he scored for while managed: the clubs in the order he last scored for them (the
+ * earliest left first), then the national teams; "..." when the cell holds no more. */
+static void draw_teams(int32_t x, int32_t y, int32_t w, const CareerScorer *who)
+{
+    const int32_t more = draw_micro(0, 0, ", ...", 0);
+    int32_t shown = 0;
+    for (int32_t nat = 0; nat < 2; nat++)
+        for (uint16_t k = 0; k < s_n; k++) {
+            const CareerScorer *e = &s_all[k];
+            if (national(e->team) != nat || !same_player(who, e) || !e->club[0])
+                continue;
+            int32_t left = 0;           /* (another of his teams still to come?) */
+            for (int32_t n2 = nat; n2 < 2 && !left; n2++)
+                for (uint16_t j = (uint16_t)(n2 == nat ? k + 1 : 0); j < s_n && !left; j++)
+                    left = national(s_all[j].team) == n2 && same_player(who, &s_all[j]) && s_all[j].club[0];
+            const int32_t sep = shown ? draw_micro(0, 0, ", ", 0) : 0;
+            const int32_t need = sep + draw_micro(0, 0, e->club, 0) + (left ? more : 0);
+            if (shown && need > w) {
+                draw_micro(x, y, ", ...", 1);
+                return;
+            }
+            if (shown)
+                x += draw_micro(x, y, ", ", 1);
+            x += draw_micro(x, y, e->club, 1);
+            w -= need - (left ? more : 0);
+            shown++;
+        }
 }
 
 /* (the list entry: everything but the header and EXIT) */
@@ -362,7 +394,7 @@ static void topScorersMenu_list(MenuEntry *self)
         if (flag >= 0)
             OnlineMenus_DrawFlag(flag, origin->x + X_FLAG + (W_FLAG - 12) / 2, origin->y + y + (H_ROW - 8) / 2);
         draw_text(X_NAME + 4, y + 3, X_CLUB - X_NAME - 6, r->best->player, LEFT | WHITE);
-        draw_micro(origin->x + X_NAME + 4, origin->y + y + 11, r->best->club);
+        draw_teams(origin->x + X_NAME + 4, origin->y + y + 11, X_CLUB - X_NAME - 8, r->best);
         snprintf(buf, sizeof buf, "%u", (unsigned)r->club);
         draw_text(X_CLUB, ty, W_NUMBER, buf, CENTRED | WHITE);
         snprintf(buf, sizeof buf, "%u", (unsigned)r->nat);
