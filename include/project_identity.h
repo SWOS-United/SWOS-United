@@ -50,6 +50,10 @@
 #define PROJECT_TEAM_FORMAT     "swosunited-team"
 /* The public matchmaking server (and recorder, reports, team check): its host. */
 #define PROJECT_MM_HOST         "online.swos.eu"
+/* The accounts' site signs who a player is (its api/auth/key: "matchmaker_token"); the matchmaker
+ * checks that with this, the site's PUBLIC Ed25519 key -- 64 hex digits, "" none
+ * (third_party/matchmaker/Server/include/AccountToken.h). It checks and cannot sign. */
+#define PROJECT_MM_TOKEN_KEY    "3b480e0acd8aa92598bc4260502ee70ed442e51f5b915c05f5115d812e29838b"
 
 /* The player's folder: saves, SWOS.ini, SWOS.log, the assets the setup makes (swos_io.c,
  * tools/swosdata SwosData_DefaultAssetsDir) -- Documents/<it> on Windows, the app-data
