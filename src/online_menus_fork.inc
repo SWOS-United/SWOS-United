@@ -1396,9 +1396,15 @@ static const char *fork_style_name(int32_t style)
     return style == GAMEPLAY_DOS ? "PC DOS" : style == GAMEPLAY_XBLA ? "XBLA" : "AMIGA";   /* (SWOS 2020's, its XBOX now XBLA) */
 }
 
+/* CONNECTED in MATCH MAKING's colours for SERVER: ONLINE (the JSON's "state_colors": connected,
+ * connecting, offline) -- it was yellow, and white while the link was not open. */
 static void fork_lobby_status(int32_t st)
 {
-    text_flags(MpGameSetupMenu_connectionStatus, st == LOBBY_OPEN || st == LOBBY_KICKOFF ? kYellowText : kWhiteText2,
+    const int32_t open = st == LOBBY_OPEN || st == LOBBY_STARTING || st == LOBBY_KICKOFF;
+    text_flags(MpGameSetupMenu_connectionStatus,
+               lobby_state_colour(MpGameSetupMenu_connectionStatus,
+                                  open ? "connected" : st == LOBBY_FAILED ? "offline" : "connecting",
+                                  open ? kYellowText : kWhiteText2) & STR_COLOR_MASK,
                (uint16_t)(entry_at(MpGameSetupMenu_connectionStatus)->stringFlags & ((1u << 15) | (1u << 14))));
 }
 

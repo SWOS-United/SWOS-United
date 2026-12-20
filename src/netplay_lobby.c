@@ -1320,7 +1320,8 @@ void NetplayLobby_End(void)
  *   unknown    the server does not know this player's team
  *   ranked     a ranked match, both teams       league     a league / cup match, both teams
  *   highping   both teams, a round trip of 999 ms (the widest LATENCY)
- * LATENCY shows SWOS_LOBBY_FAKE_PING ms, else 16 (999 in highping). */
+ * LATENCY shows SWOS_LOBBY_FAKE_PING ms, else 16 (999 in highping). SWOS_LOBBY_FAKE_SAY=<text>: a
+ * chat line of the other player's. */
 static int32_t s_fake, s_fakePing = -1;
 
 int32_t NetplayLobby_FakePingMs(void)
@@ -1371,6 +1372,11 @@ int32_t NetplayLobby_Fake(void)
     chat_add(LOBBY_CHAT_BOT, "SRN OF ONLYAMIGA : 1000");
     chat_add(LOBBY_CHAT_THEM, "HI, GOOD LUCK");
     chat_add(LOBBY_CHAT_ME, "YOU TOO");
+    if (getenv("SWOS_LOBBY_FAKE_SAY")) {    /* (a line of the other player's, to try the chat's width) */
+        char said[LOBBY_CHAT_TEXT + 1];
+        chat_clean(said, getenv("SWOS_LOBBY_FAKE_SAY"), 4 * LOBBY_CHAT_TEXT);
+        chat_add(LOBBY_CHAT_THEM, said);
+    }
     if (!strcmp(v, "arrived"))
         return 1;
 
