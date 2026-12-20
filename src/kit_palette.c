@@ -38,17 +38,22 @@ extern uint16_t _pitchType;
 #define R_FIRST       0x70               /* the replay R's bank */
 #define R_LAST        0x7F
 #define PITCH_ENTRIES 9
-#define MAX_TAKEN     16
+#define MAX_TAKEN     64                 /* (the variants, and the kit shading's tones: KitPalette_Shades) */
+#define NOT_A_TONE    0xFFFF
+
+int32_t KitPalette_Shading(void);
+int32_t KitPalette_Holds(int32_t entry);
 
 static uint8_t s_twin[256];              /* entry -> its twin, 0 = not given away */
 static int32_t s_built, s_given;
 static uint8_t s_taken[MAX_TAKEN];       /* the entries this match's variants hold */
 static uint8_t s_takenColour[MAX_TAKEN]; /* their kit colour byte */
+static uint16_t s_takenTone[MAX_TAKEN];  /* a shading tone's colour; NOT_A_TONE: a variant */
 static int32_t s_takenCount;
 
 int32_t KitPalette_Active(void)
 {
-    return KitVariants_MatchRule() == KIT_RULE_EXTENDED && !JagGfx_Enabled();
+    return KitVariants_MatchRule() == KIT_RULE_EXTENDED && (!JagGfx_Enabled() || KitPalette_Shading());
 }
 
 /* An entry something else changes by itself: never given away, never written. */
@@ -270,12 +275,31 @@ static void put_colour(int32_t e, uint16_t rgb12)
 void KitPalette_PitchApplied(void)
 {
     for (int32_t i = 0; i < s_takenCount; i++)
-        put_colour(s_taken[i], against_grass(KitVariants_Rgb12(s_takenColour[i])));
+        put_colour(s_taken[i], s_takenTone[i] != NOT_A_TONE ? s_takenTone[i]
+                                                            : against_grass(KitVariants_Rgb12(s_takenColour[i])));
 }
 
 void KitPalette_NewMatch(void)
 {
     s_takenCount = 0;
+}
+
+/* An entry of the pool nothing holds yet (high first: out of the way), or 0. */
+static int32_t free_entry(void)
+{
+    uint8_t mapEntries[256];
+    int32_t mapCount;
+
+    build();
+    mapCount = map_entries(mapEntries);
+    for (int32_t e = LAST_ENTRY; e >= FIRST_ENTRY; e--) {
+        if (!s_twin[e] || volatile_entry(e, mapEntries, mapCount) || KitPalette_Holds(e))
+            continue;
+        if (JagGfx_Enabled() && !JagGfx_EntryFree(e))    /* (the Jaguar tier's own, or one its pitch remap leaves) */
+            continue;
+        return e;
+    }
+    return 0;
 }
 
 /* The palette entry a kit colour byte is drawn in this match: 0 for a base colour (the game's own
@@ -284,36 +308,111 @@ uint16_t KitPalette_Entry(uint8_t colour)
 {
     const int32_t index = KitVariants_ColourIndex(colour);
     uint16_t rgb12;
-    uint8_t mapEntries[256];
-    int32_t mapCount;
 
     if (index < 10 || !KitPalette_Active())          /* (0-9: a base colour) */
         return 0;
     colour = KitColour_Normal(colour);
     for (int32_t i = 0; i < s_takenCount; i++)
-        if (s_takenColour[i] == colour)
+        if (s_takenColour[i] == colour && s_takenTone[i] == NOT_A_TONE)
             return s_taken[i];
     if (s_takenCount >= MAX_TAKEN)        /* (a replay's kits on top of a match's: start afresh) */
         s_takenCount = 0;
-    build();
-    mapCount = map_entries(mapEntries);
     rgb12 = KitVariants_Rgb12(colour);
-    for (int32_t e = LAST_ENTRY; e >= FIRST_ENTRY; e--) {    /* high first: out of the way */
-        int32_t used = 0;
-        if (!s_twin[e] || volatile_entry(e, mapEntries, mapCount))
-            continue;
-        for (int32_t i = 0; i < s_takenCount; i++)
-            used |= s_taken[i] == e;
-        if (used)
-            continue;
+    {
+        const int32_t e = free_entry();
+        if (!e)
+            return 0;
         put_colour(e, against_grass(rgb12));
         s_taken[s_takenCount] = (uint8_t)e;
+        s_takenTone[s_takenCount] = NOT_A_TONE;
         s_takenColour[s_takenCount++] = colour;
         if (getenv("SWOS_KIT_PALETTE_DUMP"))
             fprintf(stderr, "[kit-palette] colour %02X -> entry %d (%03X)\n", colour, (int)e, rgb12);
         return (uint16_t)e;
     }
+}
+
+/* ---- THE KIT SHADING (test build) ----
+ * The players' sheets of the shading mod carry each kit pixel as "kit slot, at one of four light levels"
+ * (the Jaguar tier's layout, jag_graphics.c). Here the four TONES of a kit colour get palette entries of
+ * their own from the same pool, instead of the nearest colours the palette happens to hold: the tones are
+ * kit_shade_table.inc's. SWOS_KIT_SHADE=0: off (the Jaguar tier's own nearest-entry shades). */
+#include "kit_shade_table.inc"
+
+int32_t KitPalette_Shading(void)
+{
+    static int32_t on = -1;
+    if (on < 0) {
+        const char *t = getenv("SWOS_KIT_SHADE");
+        on = !(t && *t == '0');
+    }
+    return on && JagGfx_Enabled();
+}
+
+int32_t KitPalette_Holds(int32_t entry)
+{
+    for (int32_t i = 0; i < s_takenCount; i++)
+        if (s_taken[i] == entry)
+            return 1;
     return 0;
+}
+
+/* The entries the four tones of the kit colour drawn in `baseEntry` are drawn in (lightest first). A tone
+ * that is the kit colour itself keeps that entry; a tone with no entry left is drawn as the kit colour. */
+void KitPalette_Shades(uint16_t baseEntry, uint16_t out[4])
+{
+    static const uint8_t baseOf[16] = { 255, 0, 1, 2, 255, 255, 3, 255, 255, 255, 4, 5, 6, 7, 8, 9 };
+    static int32_t saidFull;
+    const uint16_t *tone = NULL;
+    uint16_t made[4];
+    int32_t own = 0;                             /* which tone is the kit colour itself (9: none) */
+
+    for (int32_t k = 0; k < 4; k++)
+        out[k] = baseEntry;
+    if (baseEntry > 255)
+        return;
+    for (int32_t i = 0; i < s_takenCount && !tone; i++)
+        if (s_taken[i] == baseEntry && s_takenTone[i] == NOT_A_TONE) {
+            const uint16_t rgb = KitVariants_Rgb12(s_takenColour[i]);
+            for (size_t v = 0; v < sizeof kKitShadeVariant / sizeof kKitShadeVariant[0]; v++)
+                if (kKitShadeVariant[v].key == rgb) {
+                    tone = kKitShadeVariant[v].tone;
+                    own = kKitShadeVariant[v].own;
+                }
+            if (!tone) {
+                for (int32_t k = 0; k < 4; k++)
+                    made[k] = scaled(rgb, k == 0 ? 1.0 : k == 1 ? 0.87 : k == 2 ? 0.73 : 0.53);
+                tone = made;
+            }
+        }
+    if (!tone) {
+        if (baseEntry >= 16 || baseOf[baseEntry] == 255)
+            return;                              /* (not a kit colour's entry: drawn flat) */
+        tone = kKitShadeBase[baseOf[baseEntry]].tone;
+        own = kKitShadeBase[baseOf[baseEntry]].own;
+    }
+    for (int32_t k = 0; k < 4; k++) {
+        int32_t e = 0;
+        if (k == own)                            /* (the kit colour itself: tone 1, or 2 under a highlight) */
+            continue;
+        for (int32_t i = 0; i < s_takenCount && !e; i++)
+            if (s_takenTone[i] == tone[k])
+                e = s_taken[i];                  /* (the same tone of another part of the kit) */
+        if (!e && s_takenCount < MAX_TAKEN && (e = free_entry()) != 0) {
+            put_colour(e, tone[k]);
+            s_taken[s_takenCount] = (uint8_t)e;
+            s_takenColour[s_takenCount] = 0;
+            s_takenTone[s_takenCount++] = tone[k];
+            if (getenv("SWOS_KIT_PALETTE_DUMP"))
+                fprintf(stderr, "[kit-palette] tone %d of entry %d -> entry %d (%03X)\n", (int)k + 1, (int)baseEntry, (int)e, tone[k]);
+        }
+        if (!e && !saidFull) {
+            saidFull = 1;
+            fprintf(stderr, "[kit-palette] no entry left for a kit tone: drawn flat\n");
+        }
+        if (e)
+            out[k] = (uint16_t)e;
+    }
 }
 
 /* The pool, checked without a match: enough entries to give, every twin the same colour in both

@@ -2,9 +2,9 @@
  "uuid": "fe5466a0-895b-432d-865d-3bd7a67e0b25",
  "id": "component-system",
  "name": "Component System",
- "version": "2.0",
+ "version": "2.1",
  "author": "Redhair",
- "about": "Original pitches only: MATCH GRAPHICS OCS/ECS and PC/AGA, not 2020/DLC",
+ "about": "Needs the original pitches and sprites",
  "targets": [
   "sdl"
  ],
@@ -18,7 +18,8 @@
     "on",
     "off"
    ],
-   "default": "on"
+   "default": "on",
+   "help": "Orange goal nets instead of the white ones"
   },
   {
    "key": "coaching_zones",
@@ -27,7 +28,8 @@
     "on",
     "off"
    ],
-   "default": "on"
+   "default": "on",
+   "help": "Coaching zones drawn in front of the benches"
   },
   {
    "key": "training_pitch",
@@ -36,7 +38,8 @@
     "on",
     "off"
    ],
-   "default": "on"
+   "default": "on",
+   "help": "Fences and trees around the training pitch"
   },
   {
    "key": "training_benches",
@@ -45,7 +48,8 @@
     "on",
     "off"
    ],
-   "default": "on"
+   "default": "on",
+   "help": "Training benches from Jaguar Sensi"
   },
   {
    "key": "training_sounds",
@@ -63,7 +67,39 @@
     "90%",
     "100%"
    ],
-   "default": "50%"
+   "default": "50%",
+   "help": "Background sounds on the training pitch"
+  },
+  {
+   "key": "season_boards",
+   "label": "Season on the ad boards",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on",
+   "help": "The 96/97 ad board shows the current season"
+  },
+  {
+   "key": "website_board",
+   "label": "Ad boards",
+   "choices": [
+    "off",
+    "ss.de",
+    "demo"
+   ],
+   "default": "off",
+   "help": "SS.DE: one board for the site. DEMO: boards of the PC demo"
+  },
+  {
+   "key": "kit_shading",
+   "label": "Leopard kit shading",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "default": "on",
+   "help": "Jaguar-like shading of the kits"
   }
  ],
  "pitch_decals": [
@@ -72,7 +108,7 @@
    "pitches": [
     6
    ],
-   "image": "training_elements.png"
+   "image": "pitch/training_elements.png"
   },
   {
    "setting": "training_benches",
@@ -82,7 +118,7 @@
    "modes": [
     "match"
    ],
-   "image": "benches_match.png"
+   "image": "pitch/benches_match.png"
   },
   {
    "setting": "training_benches",
@@ -92,7 +128,7 @@
    "modes": [
     "training"
    ],
-   "image": "bench_training.png"
+   "image": "pitch/bench_training.png"
   },
   {
    "setting": "orange_nets",
@@ -104,17 +140,17 @@
     5,
     6
    ],
-   "image": "goal_nets.png"
+   "image": "nets/goal_nets.png"
   },
   {
    "setting": "orange_nets",
    "sprite": "goal_top",
-   "image": "net_top.png"
+   "image": "nets/net_top.png"
   },
   {
    "setting": "orange_nets",
    "sprite": "goal_bottom",
-   "image": "net_bottom.png"
+   "image": "nets/net_bottom.png"
   },
   {
    "setting": "coaching_zones",
@@ -125,7 +161,7 @@
     4,
     5
    ],
-   "image": "coaching_zones.png"
+   "image": "pitch/coaching_zones.png"
   }
  ],
  "pitch_sounds": [
@@ -134,8 +170,44 @@
    "pitches": [
     6
    ],
-   "sound": "training_ambience.mp3",
+   "sound": "sounds/training_ambience.mp3",
    "volume": 50
   }
- ]
+ ],
+ "advert_season": {
+  "setting": "season_boards"
+ },
+ "advert_images": [
+  {
+   "setting": "website_board",
+   "choice": "ss.de",
+   "advert": 3,
+   "image": "adboards/advert_sensiblesoccer.png"
+  },
+  {
+   "setting": "website_board",
+   "choice": "demo",
+   "advert": 1,
+   "still": true,
+   "image": "adboards/advert_demo_1.png",
+   "image_ocs": "adboards/advert_demo_1_ocs.png"
+  },
+  {
+   "setting": "website_board",
+   "choice": "demo",
+   "advert": 2,
+   "still": true,
+   "image": "adboards/advert_demo_2.png",
+   "image_ocs": "adboards/advert_demo_2_ocs.png"
+  },
+  {
+   "setting": "website_board",
+   "choice": "demo",
+   "advert": 3,
+   "still": true,
+   "image": "adboards/advert_demo_3.png",
+   "image_ocs": "adboards/advert_demo_3_ocs.png"
+  }
+ ],
+ "sprites": "kit_overlay"
 }

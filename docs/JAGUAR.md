@@ -305,7 +305,38 @@ the game can still dress every team and every player:
 
     scripts/make_jag_graphics.py MY_SHEETS --mod mods/mysprites --name "My sprites"
 
-writes `mods/mysprites/grafs_jag/` (the planar banks and `JAG.PAL`) and, when there is none, a
+### A kit overlay: shading without shipping sprites
+
+A sprite set is whole sheets -- the figures themselves. A mod that only wants the kits shaded has
+no business shipping the game's figures, and need not: `"sprites": "kit_overlay"` and a folder
+`<mod>/kit_overlay/` of three 320x256 PNGs that hold **the difference alone**. The figures are the
+player's own, as the game loads them from `grafs_aga/` or `grafs/` (the 16-colour sheets, Amiga or
+PC); the overlay is laid on each bank as it is read (`JagGfx_OverlayBank`), and from there on the
+bank is drawn as a sprite set's would be.
+
+| picture | for |
+|---|---|
+| `CJCTEAMF.png` | the three outfield sheets `CJCTEAM1`-`3` (one figure in three shirt patterns) |
+| `CJCTEAMG.png` | the keeper's sheet |
+| `CJCBENCH.png` | the referee, the bench, the coaches |
+
+One format. A pixel is
+
+| pixel | means |
+|---|---|
+| clear (alpha 0) | nothing said. A kit pixel of an outfield or keeper sheet takes its lightest shade |
+| `00FFFF` `00BBBB` `007777` `003333` | a light level, lightest first: the sheet's kit colour there takes that shade of its role (the game knows the role from the sheet's colour) |
+| any other colour | the pixel is drawn in it, fitted to the palette as a sprite set's colours are -- never to entries 10, 11, 14, 15, which are kit colours and recoloured per team |
+
+There is no palette file. A setting with the key `kit_shading` (`on` / `off`) is the mod's **one
+switch**: off, the game draws its own sprites and the overlay is not read; on, the kits are shaded
+and nothing else -- shadow and hair as the game has them, and the four settings below are not
+looked at. (A mod with `"sprites": "jaguar"` and that setting is switched the same way.)
+
+The first user is Component System's **Leopard kit shading**; its pictures are made from the
+hand-drawn masks in `scripts/kit_shading/` by `make_kit_overlay.py` there.
+
+`make_jag_graphics.py` writes `mods/mysprites/grafs_jag/` (the planar banks and `JAG.PAL`) and, when there is none, a
 `mod.json` with a uuid of its own, `"sprites": "jaguar"` and **the four shading settings as the
 mod's own** -- `outfit_shading`, `shadow_shading`, `hair_shading`, `shade_step`, with the defaults
 its art wants. They show on its page (OPTIONS -> MODS, fire on its name) and are read at start-up
