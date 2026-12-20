@@ -1170,16 +1170,17 @@ void PlayMatchSelected(void) {
         _careerTeamCoachOnly = 1;
 #ifdef SWOS_SDL_BUILD
     /* A mod's turn as PLAY MATCH starts a match (ModApi_OnPlayMatch: SWOS 2020's SELECT PITCH), from
-     * the first player's screen -- not VIEW RESULT, not a training match. Its menu comes and goes
-     * here; who pressed PLAY is kept across it (the menu's own presses set the fire flags). */
-    /* (the second screen too when it is the only one: the first is skipped for a computer home team
-     *  -- game_init.c -- a career's away match never showed SELECT PITCH; Playa, 2026-12-17) */
-    const int32_t onlyScreen = _isFirstPlayerChoosingTeam ||
-                               (_playMatchTeam2Ptr && _playMatchTeam2Ptr->team.teamControls == TEAM_COMPUTER);
-    if ((_pl1Fire || _pl2Fire) && _squadChangesAllowed && onlyScreen && !_trainingGame) {
-        extern void ModExtras_PlayMatchPressed(void);
+     * the first screen the match shows -- not VIEW RESULT, not a training match. That is the home
+     * team's, or the away team's when the home team is the computer's (SetupPlayers shows no screen
+     * for it; ModApi_PlayMatchAway tells the mod). Its menu comes and goes here; who pressed PLAY
+     * is kept across it (the menu's own presses set the fire flags). */
+    const int awayOnly = !_isFirstPlayerChoosingTeam && _playMatchTeam2Ptr &&
+                         _playMatchTeam2Ptr->team.teamControls == TEAM_COMPUTER;
+    if ((_pl1Fire || _pl2Fire) && _squadChangesAllowed && (_isFirstPlayerChoosingTeam || awayOnly) &&
+        !_trainingGame) {
+        extern void ModExtras_PlayMatchPressed(int32_t away);
         const uint8_t p1 = _pl1Fire, p2 = _pl2Fire;
-        ModExtras_PlayMatchPressed();
+        ModExtras_PlayMatchPressed(awayOnly);
         _pl1Fire = p1;
         _pl2Fire = p2;
     }

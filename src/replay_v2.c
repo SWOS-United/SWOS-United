@@ -87,6 +87,11 @@ extern uint16_t _pitchNumberAndType;   /* low byte: the pitch condition 0-6 */
 #define META_MATCH          FOURCC('M', 'T', 'C', 'H')
 #define MATCH_FIXED_BYTES   (1 + 1 + 1 + 1 + 2 + 2 + 4 + 4 + 4)
 #define MATCH_NAME_MAX      63
+/* Last, optionally, "KHOM": each team's FIRST kit with its variants, the fans' (a version byte, 1, then
+ * five kit bytes a team, as KVAR's). Written with KVAR. After MTCH, so that a viewer which looks for
+ * that behind KVAR finds it where it was. */
+#define META_HOME           FOURCC('K', 'H', 'O', 'M')
+#define HOME_BYTES          (1 + 2 * 5)
 #define MAX_FRAME_SPRITES   78      /* _sortedSprites */
 
 /* Sprites at z >= this are the screen-pinned HUD (sprites.c HUD_LAYER_Z_MIN): placed
@@ -755,7 +760,19 @@ static uint32_t kits_write(uint8_t *out)
     return KITS_BYTES;
 }
 
-/* A recording's "KVAR", read back: the kits as worn, for the sprites' colours. */
+/* The first kits ("KHOM", above): 0 when a team has none. */
+static uint32_t home_write(uint8_t *out)
+{
+    const uint8_t *h[2] = { TeamColors_HomeKit(&_topTeamInGame), TeamColors_HomeKit(&_bottomTeamInGame) };
+    if (!h[0] || !h[1])
+        return 0;
+    out[0] = 1;
+    memcpy(out + 1, h[0], 5);
+    memcpy(out + 6, h[1], 5);
+    return HOME_BYTES;
+}
+
+/* A recording's "KVAR" and "KHOM", read back: the kits as worn, for the sprites' colours, and the fans'. */
 static void kits_read(const uint8_t *meta, uint32_t metaLen)
 {
     uint32_t off = META_BYTES;
@@ -764,6 +781,15 @@ static void kits_read(const uint8_t *meta, uint32_t metaLen)
     if (metaLen >= off + 4 + KITS_BYTES && BE_READ_U32(meta + off) == META_KITS && meta[off + 4] == 1) {
         TeamColors_SetWorn(&_topTeamInGame, meta + off + 5);
         TeamColors_SetWorn(&_bottomTeamInGame, meta + off + 10);
+        off += 4 + KITS_BYTES;
+    }
+    TeamColors_HomeFromWorn(&_topTeamInGame);       /* (the fans' kits) */
+    TeamColors_HomeFromWorn(&_bottomTeamInGame);
+    if (metaLen >= off + 6 && BE_READ_U32(meta + off) == META_MATCH)
+        off += 6 + BE_READ_U16(meta + off + 4);
+    if (metaLen >= off + 4 + HOME_BYTES && BE_READ_U32(meta + off) == META_HOME && meta[off + 4] == 1) {
+        TeamColors_SetHomeKit(&_topTeamInGame, meta + off + 5);
+        TeamColors_SetHomeKit(&_bottomTeamInGame, meta + off + 10);
     }
 }
 
@@ -774,9 +800,11 @@ static uint8_t *build_meta(void)
     const uint32_t benchLen = LongBench_ReplayWrite(bench);
     uint8_t kits[KITS_BYTES];
     const uint32_t kitsLen = kits_write(kits);
+    uint8_t home[HOME_BYTES];
+    const uint32_t homeLen = kitsLen ? home_write(home) : 0;
     const uint32_t matchLen = s_matchPending ? s_matchLen : 0;
     uint8_t *m = (uint8_t *)calloc(1, META_BYTES + (benchLen ? 4 + benchLen : 0) + (kitsLen ? 4 + kitsLen : 0) +
-                                      matchLen);
+                                      matchLen + (homeLen ? 4 + homeLen : 0));
     uint8_t *q = m;
     s_matchPending = 0;                 /* (this match's: the next one's comes from its own lobby) */
     if (!m)
@@ -795,6 +823,11 @@ static uint8_t *build_meta(void)
     if (matchLen) {
         memcpy(m + s_rec.metaLen, s_match, matchLen);
         s_rec.metaLen += matchLen;
+    }
+    if (homeLen) {
+        BE_WRITE_U32(m + s_rec.metaLen, META_HOME);
+        memcpy(m + s_rec.metaLen + 4, home, homeLen);
+        s_rec.metaLen += 4 + homeLen;
     }
     BE_WRITE_U16(q, 1);                                           q += 2;  /* meta version */
     BE_WRITE_U16(q, (uint16_t)_screen_width);                     q += 2;

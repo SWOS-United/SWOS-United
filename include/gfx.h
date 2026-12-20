@@ -41,6 +41,9 @@ void    Gfx_PictureRect(float *x, float *y, float *w, float *h);
  * PICTURE draws after it are drawn past it, flat over the bent glass. Over the picture, draw in
  * PICTURE space while this is 1. */
 int32_t Gfx_PictureShaded(void);
+/* ... and it is a pixel filter: a texture with more pixels than the picture gives it room for, drawn
+ * in PICTURE space, goes past the shader at the window's resolution. */
+int32_t Gfx_FinePast(void);
 
 /* A texture of RGBA8 (bytes R, G, B, A in memory), `linear` to filter when scaled, else nearest. */
 GfxTexture *Gfx_CreateTexture(int w, int h, int linear);

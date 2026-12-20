@@ -81,6 +81,9 @@ int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, in
     return P(playerInfo) ? s_provider.playerInfo(name, country, cap, srn) : 0;
 }
 int32_t     Account_CupLocked(void)            { return P(cupLocked) ? s_provider.cupLocked() : 0; }
+int32_t     Account_CupFixed(void)             { return Account_CupLocked(); }
+int32_t     Account_RulesFixed(void)           { return 0; }
+int32_t     Account_CanSelectMatch(void)       { return 1; }
 int32_t     Account_KickoffRule(void)          { return -1; }
 void        Account_LobbyClosed(void)          { if (P(lobbyClosed)) s_provider.lobbyClosed(); }
 const char *Account_MatchTournament(void)      { return P(matchTournament) ? s_provider.matchTournament() : 0; }
@@ -126,6 +129,9 @@ int32_t     Account_JoinAllowed(const char *name) { (void)name; return 1; }
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn)
 { (void)name; (void)country; (void)cap; (void)srn; return 0; }
 int32_t     Account_CupLocked(void)            { return 0; }
+int32_t     Account_CupFixed(void)             { return 0; }
+int32_t     Account_RulesFixed(void)           { return 0; }
+int32_t     Account_CanSelectMatch(void)       { return 1; }
 int32_t     Account_KickoffRule(void)          { return -1; }
 void        Account_LobbyClosed(void)          {}
 int32_t     Account_LobbyCanStart(void)        { return 1; }
