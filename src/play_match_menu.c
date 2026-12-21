@@ -302,6 +302,8 @@ static const TeamTactics *other_tactic(void)
 {
     return _viewingOpponentTeam && g_playMatchOtherTactic ? g_playMatchOtherTactic() : NULL;
 }
+#else
+static const TeamTactics *other_tactic(void) { return NULL; }   /* (the Amiga has no online lobby) */
 #endif
 
 static void showOrHidePlayMatchButton(void);
