@@ -932,6 +932,31 @@ void CareerAutopilot_Tick(void)
     /* (SWOS_GOLDEN_PLAYER=1: the career club the player's, as in a game -- a national coach's VIEW
      *  RESULT then decides its matches; the screens a player meets come up, 2026-12-01) */
     _careerTeam.team.teamControls = getenv("SWOS_GOLDEN_PLAYER") ? 2 : 1;
+    {   /* (test: SWOS_GOLDEN_TACTIC=<file.TAC> -- the career club plays it, from USER A) */
+        static int32_t s_tacLoaded;
+        const char *tac = getenv("SWOS_GOLDEN_TACTIC");
+        if (tac && *tac) {
+            extern uint8_t _teamTacticsUSERA[];
+            if (!s_tacLoaded) {
+                FILE *f = fopen(tac, "rb");
+                uint8_t buf[370];
+                if (f && fread(buf, 1, sizeof buf, f) == sizeof buf) {
+                    memcpy(_teamTacticsUSERA, buf, sizeof buf);
+                    say("[golden] tactic %s -> USER A (%.9s)\n", tac, (const char *)buf);
+                    s_tacLoaded = 1;
+                } else {
+                    say("[golden] tactic %s: not read\n", tac);
+                    s_tacLoaded = -1;
+                }
+                if (f)
+                    fclose(f);
+            }
+            if (s_tacLoaded > 0 && _careerTeam.team.tactics != 12) {
+                _careerTeam.team.tactics = 12;          /* (USER A) */
+                _careerTeam.team.playerValuesDirty = TEAM_VALUES_DIRTY;
+            }
+        }
+    }
     MenuSystem_LatchSeasonSkip();
     if (menu->onInit == ContestMenuInit) {
         extern void BTeam_TestRequests(void), SquadExtras_TestRequests(void);
