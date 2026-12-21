@@ -115,6 +115,19 @@ Keep this list short and justified — it is a fork, and every entry is drift.
   frame's input: setup, kick-off state, inputs, hashes; `--srp-resim` in the game).
   Independent of the relay — a match played peer to peer can be recorded too. POSIX
   only; a Windows build of the server says so and carries on without it.
+- **Accounts: `Server/AccountToken.cpp` + `Server/include/AccountToken.h` (new), in the log-in
+  (`States.cpp`, `User.cpp`, `Connections.cpp`) and one new message, `TOKEN:`.** Upstream takes
+  any name a client sends and only refuses one in use. A client with an account sends
+  `TOKEN:<token>` before `LOGIN:` -- what the accounts' site answered its log-in with, signed
+  with Ed25519: the account's id, its username, an end. The server checks it with the site's
+  PUBLIC key (`PROJECT_MM_TOKEN_KEY` in `include/project_identity.h`; `--token-key HEX|none`),
+  so nothing secret stands here. With a good token the name asked for must be the account's
+  (A-Z as a-z), and it takes its name from a player without an account, who is sent off. A
+  token that does not hold (expired, not the site's) leaves a player as one without, told why
+  in an `INFO:`. `--require-token N`: from that NETPLAY_COMPAT on, this project's clients are
+  not let in without one; older clients and SWOS 2020's log in as they always did. A client
+  that sends no `TOKEN:` sees no difference at all. Needs OpenSSL's libcrypto (as wss://
+  does); built without, the server says so and checks none.
 - **The WebSocket gate: `Server/WebGate.cpp` + `Server/include/WebGate.h` (new).**
   `--websocket`: browsers (the game's web build) send their datagrams as WebSocket
   messages over TCP on the server's port number; each browser socket gets a UDP socket
