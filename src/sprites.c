@@ -1994,6 +1994,39 @@ void DrawSpriteCentered(uint16_t spriteIndex, int16_t x, int16_t y)
     DrawSprite_entry2(spr, x, y);
 }
 
+#ifdef SWOS_SDL_BUILD
+/* Smooth motion: a picture that stands in the world, drawn after the match's figures (the bench's
+ * coach and players, its arrow) -- at `x`, `y` on the screen. The layer those are drawn into is
+ * shown as the HUD is, pinned to the screen, while the pitch under it is shown moved by the
+ * camera's way between two frames: with the camera going, the bench's players stood still on the
+ * screen and shook against their dugout. Such a picture gets a cell of the figures' atlas, which
+ * is shown moved with the pitch and, coming after the match's figures, over them as before.
+ * Its identity is its place in the world: it does not move, so nothing is put between two places.
+ * No cell (no room, smooth motion off, not that layer's turn): drawn where the frame's base is. */
+static void draw_standing(SpriteGraphics *g, int16_t x, int16_t y)
+{
+    extern int32_t Platform_OverLayerActive(void);
+    extern uint8_t *Platform_SpriteCell(const void *id, int x, int y, int w, int h,
+                                        int32_t worldX, int32_t worldY, int drawnX, int drawnY);
+    if (Platform_OverLayerActive()) {
+        const int wx = (int)x + Render_CameraX(), wy = (int)y + Render_CameraY();
+        const void *id = (const void *)((((uintptr_t)(uint16_t)wx) << 17) | (((uintptr_t)(uint16_t)wy) << 1) | 1u);
+        uint8_t *cell = Platform_SpriteCell(id, (int)x + _menu_draw_x_offset, (int)y, g->pixWidth, g->nlines,
+                                            (int32_t)wx * 65536, (int32_t)wy * 65536, wx, wy);
+        if (cell) {
+            const uintptr_t frame = _frontbufferBasePtr;
+            _frontbufferBasePtr = (uintptr_t)cell;
+            DrawSpriteClipped(g, x, y);
+            _frontbufferBasePtr = frame;
+            return;
+        }
+    }
+    DrawSpriteClipped(g, x, y);
+}
+#else
+#define draw_standing DrawSpriteClipped
+#endif
+
 /* ================================================================
  * DrawSpriteInCameraView  (SWOS2.s line 6520)
  *
@@ -2025,7 +2058,7 @@ void DrawSpriteInCameraView(uint16_t spriteIndex, int16_t x, int16_t y)
             return;
     }
 
-    DrawSpriteClipped(spr, x, y);
+    draw_standing(spr, x, y);
 }
 
 /* ================================================================
@@ -2062,7 +2095,7 @@ void DrawSpriteHotspotInCameraView(uint16_t spriteIndex, int16_t x, int16_t y)
             return;
     }
 
-    DrawSpriteClipped(spr, x, y);
+    draw_standing(spr, x, y);
 }
 
 /* ================================================================

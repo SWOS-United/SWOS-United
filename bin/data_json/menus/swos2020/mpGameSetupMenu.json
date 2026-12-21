@@ -117,7 +117,12 @@
           "op": "text_no_ptr",
           "flags": "0x4000"
         }
-      ]
+      ],
+      "state_colors": {
+        "connecting": 1,
+        "connected": 14,
+        "offline": 10
+      }
     },
     {
       "kind": "entry",

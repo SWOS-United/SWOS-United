@@ -112,9 +112,12 @@ static int32_t new_site_id(const Request *q)
     if (q->own)
         return q->ownId;
     for (i = 0; i < 3; i++) {
-        char url[512], query[32];
+        char url[512], query[192], name[100];
         HttpsReply r;
-        snprintf(query, sizeof query, "ranking_id=%d", (int)ids[i]);
+        /* (their entry alone and the two values read: a site without names= / fields= sends the
+         * whole ranking, searched below as before) */
+        Https_Escape(q->name, name, sizeof name);
+        snprintf(query, sizeof query, "ranking_id=%d&names=%s&fields=name,profile_user_id", (int)ids[i], name);
         United_NewApiUrlTo(url, sizeof url, "rankings/users", query);
         if (fetch(url, NULL, &r)) {
             UnitedJson all = { r.body, (int32_t)r.length }, users, u;
@@ -136,9 +139,12 @@ static int32_t new_site_id(const Request *q)
 
 static void new_tournament(Info *in, const Request *q, int32_t id, const char *name, int32_t rankingId)
 {
-    char url[512], query[64];
+    char url[512], query[160];
     HttpsReply r;
-    snprintf(query, sizeof query, "id=%d&include=matches", (int)id);
+    /* (their unplayed matches and the values read: without user_id= / played= / fields= the site
+     * sends every match of the tournament, which the loop below still sorts out by name) */
+    snprintf(query, sizeof query, "id=%d&include=matches&user_id=%d&played=0"
+             "&fields=match_id,leg_id,home_name,away_name,is_played", (int)id, (int)in->uid);
     United_NewApiUrlTo(url, sizeof url, "tournament", query);
     if (!fetch(url, NULL, &r))
         return;
@@ -169,13 +175,14 @@ static void new_tournament(Info *in, const Request *q, int32_t id, const char *n
 
 static void load_new(Info *in, const Request *q)
 {
-    char url[512], query[80];
+    char url[512], query[128];
     HttpsReply r;
 
     in->uid = new_site_id(q);
     if (in->uid <= 0)
         return;
-    snprintf(query, sizeof query, "user_id=%d&include=rankings,tournaments", (int)in->uid);
+    /* (fields=: a ranking's name and rating, without its history of a hundred ratings) */
+    snprintf(query, sizeof query, "user_id=%d&include=rankings,tournaments&fields=ranking_name,rating", (int)in->uid);
     United_NewApiUrlTo(url, sizeof url, "user-details", query);
     if (!fetch(url, NULL, &r))
         return;

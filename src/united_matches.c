@@ -138,6 +138,10 @@ static void later_due(uint32_t now)
 {
     int32_t i = 0;
     while (i < s_laterCount) {
+        if (!now && s_later[i].job.kind == JOB_RANKING) {      /* (nobody is left to show it to) */
+            s_later[i] = s_later[--s_laterCount];
+            continue;
+        }
         if ((now && (int32_t)(now - s_later[i].due) < 0) || s_jobCount == MAX_JOBS) {
             i++;
             continue;
@@ -145,6 +149,25 @@ static void later_due(uint32_t now)
         s_jobs[s_jobCount++] = s_later[i].job;
         s_later[i] = s_later[--s_laterCount];
     }
+}
+
+/* A ranking the site did not answer (a 502 now and then) is asked twice more, a few seconds
+ * apart: without it neither player has a country or an SRN for as long as the lobby is open, and
+ * a ranked game is played as a friendly. The lobby waits for it as it does for the first answer. */
+enum { RANKING_TRIES = 2 };
+
+static int32_t ranking_again(const Job *j, int32_t status)
+{
+    Later *l;
+    if (j->tries >= RANKING_TRIES || s_laterCount == MAX_JOBS)
+        return 0;
+    l = &s_later[s_laterCount++];
+    l->job = *j;
+    l->job.tries++;
+    l->due = SDL_GetTicks() + 2000u * (uint32_t)l->job.tries;
+    fprintf(stderr, "[united] ranking %u not answered (%d): again in %d s, try %d of %d\n", (unsigned)j->legId,
+            (int)status, 2 * (int)l->job.tries, (int)l->job.tries, (int)RANKING_TRIES);
+    return 1;
 }
 
 /* ---- what the site said ---- */
@@ -386,14 +409,15 @@ static void ask_tourna(int32_t from)
 {
     int32_t i, k;
     for (i = from; i < s_legCount; i++) {
-        char query[32];
+        char query[48];
         if (!s_legs[i].tournaId)
             continue;
         for (k = 0; k < i && s_legs[k].tournaId != s_legs[i].tournaId; k++)
             ;
         if (k < i)
             continue;                   /* (asked already) */
-        snprintf(query, sizeof query, "id=%u", (unsigned)s_legs[i].tournaId);
+        /* (its details only: the whole answer carries every match of the tournament, half a megabyte) */
+        snprintf(query, sizeof query, "id=%u&include=details", (unsigned)s_legs[i].tournaId);
         job_add(JOB_N_TOURNA, United_NewApiUrl("tournament", query), NULL, s_legs[i].tournaId);
         return;
     }
@@ -496,6 +520,8 @@ static void job_done(const Job *j, const HttpsReply *r)
             Srn_ReadLimits(r->body);
         break;
     case JOB_RANKING:
+        if (!ok && no_answer(r) && ranking_again(j, (int32_t)r->status))
+            break;
         if (ok)
             parse_ranking(r->body, r->length, (int32_t)j->legId);
         else
@@ -713,6 +739,14 @@ static void jobs_pump(void)
         if (!Https_TakeAsync(s_jobTicket, &r))
             return;
         s_running = 0;
+        if (s_current.kind == JOB_RANKING) {    /* SWOS_UNITED_RANKING_FAIL=<n>: the first n rankings come as a 502 (a test) */
+            static int32_t failed;
+            const char *n = getenv("SWOS_UNITED_RANKING_FAIL");
+            if (n && failed < atoi(n)) {
+                failed++;
+                r.status = 502;
+            }
+        }
         fprintf(stderr, "[united] job %d: %d\n", (int)s_current.kind, (int)r.status);
         job_done(&s_current, &r);
         Https_Free(&r);
@@ -783,15 +817,22 @@ static void ask_legs(void)
     job_add(JOB_N_OPEN, United_NewApiUrl("open-matches", NULL), form, 0);
 }
 
-/* The three rankings in full, for this player's SRN and the other's. */
+/* The three rankings, for this player's SRN and country and the other's: the two of them only
+ * and the four values read here (names=, fields=). A site that does not know the two parameters
+ * answers with the whole ranking, every player and every value -- 822 KB of the Amiga's -- and
+ * parse_ranking finds the two in it as before. */
 static void ask_rankings(void)
 {
     static const int32_t ids[3] = { 5, 13, 8 };
+    char me[96], peer[96];
     int32_t i;
+    Https_Escape(United_UserName(), me, sizeof me);
+    Https_Escape(s_peer.name, peer, sizeof peer);
     s_rankingsPending = 0;
     for (i = 0; i < 3; i++) {
-        char query[48];
-        snprintf(query, sizeof query, "ranking_id=%d", (int)ids[i]);
+        char query[288];
+        snprintf(query, sizeof query, "ranking_id=%d&names=%s%s%s&fields=name,rating,flag_code,residence_country",
+                 (int)ids[i], me, me[0] && peer[0] ? "," : "", peer);
         job_add(JOB_RANKING, United_NewApiUrl("rankings/users", query), NULL, (uint32_t)ids[i]);
         s_rankingsPending++;
     }
