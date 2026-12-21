@@ -46,7 +46,6 @@
 #include "swos_settings.h"    /* Settings_Save: the SERVER row keeps what was typed */
 #include "teams.h"            /* LoadTeamFile, for the lobby's test knobs */
 #include "game_loop.h"        /* _gFrameStepInput */
-#include "statistics.h"       /* Statistics_Final: MATCH STATS after an online match */
 #include "match_record.h"     /* MatchRecord_SetConfigured: the RECORD MATCHES row */
 #include "match_report.h"     /* the match report: HOW WAS THE MATCH?, SEND MATCH REPORTS */
 #include "match_prediction.h" /* both players' PRED and SEEN cross after the match */
@@ -2621,6 +2620,23 @@ static void mpGameSetupMenu_OnDraw(void)
     lobby_layout();
     if (FORK_HOOK(lobbyLayout))
         online_menus_fork()->lobbyLayout();
+    {
+        /* The link is gone for good: nothing is left to do here but leave, and CANCEL is where the
+         * cursor goes -- once, as it happens. The player's own row is locked then, and DOWN from it
+         * ran through the locked rules into START, which a joiner does not have: no way to CANCEL
+         * without the mouse. While the lobby is open that way stays as it is (never onto CANCEL by
+         * one press too many: lobby_layout). */
+        static int32_t wasFailed;
+        extern uint8_t _currentMenu[];
+        if (st == LOBBY_FAILED) {
+            entry_at(my_row(MpGameSetupMenu_teams_00))->downEntry   = (int8_t)MpGameSetupMenu_cancel;
+            entry_at(my_row(MpGameSetupMenu_tactics_00))->downEntry = (int8_t)MpGameSetupMenu_cancel;
+            entry_at(my_row(MpGameSetupMenu_go_00))->downEntry      = (int8_t)MpGameSetupMenu_cancel;
+            if (!wasFailed)
+                ((Menu *)_currentMenu)->selectedEntry = entry_at(MpGameSetupMenu_cancel);
+        }
+        wasFailed = st == LOBBY_FAILED;
+    }
     chat_draw();
     s_lobbyDrawnAt = SDL_GetTicks();
     me    = NetplayLobby_LocalPlayer();
@@ -3449,73 +3465,6 @@ static void rateMatch_skip_OnSelect(void)
     SetExitMenuFlag();
 }
 
-/* ======================================================================
- * MATCH STATS (p2p/matchStatsMenu.json) -- after an online match played to its end.
- *
- * In the match a press of fire by EITHER player at full time ends the result and the statistics
- * for both (game_timers.c, as the original), and two players still pressing at the whistle
- * rarely saw them. The match's end stays as it is -- it is the two machines' match -- and each
- * machine shows the statistics afterwards, until its own player goes on to the lobby or 10 seconds are over. The link
- * to the other player is polled meanwhile (run_live_match), as under HOW WAS THE MATCH?.
- * ====================================================================== */
-#define MATCH_STATS_MENU  "p2p/matchStatsMenu"
-enum {
-    MatchStats_header = 0, MatchStats_team1, MatchStats_team2,
-    MatchStats_row1,            /* eight rows of three: left, label, right */
-    MatchStats_lobby = MatchStats_row1 + 8 * 3,
-    MatchStats_numEntries
-};
-static char   s_statsTeam[2][20], s_statsValue[8][2][8];
-static Uint32 s_statsShownAt;
-
-static void matchStats_OnInit(void)
-{
-    const char *name[2];
-    int32_t rows[8][2];
-    Statistics_Final(&name[0], &name[1], rows);
-    for (int32_t t = 0; t < 2; t++) {
-        snprintf(s_statsTeam[t], sizeof s_statsTeam[t], "%.16s", name[t]);
-        StringTrimSpaces((uint8_t *)s_statsTeam[t]);
-        set_text(MatchStats_team1 + t, s_statsTeam[t]);
-        for (int32_t r = 0; r < 8; r++) {
-            if (rows[r][t] < 0)
-                snprintf(s_statsValue[r][t], sizeof s_statsValue[r][t], "-");
-            else
-                snprintf(s_statsValue[r][t], sizeof s_statsValue[r][t], r == 1 ? "%d%%" : "%d", (int)rows[r][t]);
-            set_text(MatchStats_row1 + r * 3 + (t ? 2 : 0), s_statsValue[r][t]);
-        }
-    }
-    s_statsShownAt = SDL_GetTicks();
-}
-
-/* LOBBY -- not in the screen's first second: a fire held or hammered at the whistle is not a
- * choice made here. */
-static void matchStats_lobby_OnSelect(void)
-{
-    if (SDL_GetTicks() - s_statsShownAt < 1000)
-        return;
-    SetExitMenuFlag();
-}
-
-/* Long enough to read, and no longer: the other player waits in the lobby. */
-static void matchStats_OnDraw(void)
-{
-    enum { kStatsStayMs = 10000 };
-    if (SDL_GetTicks() - s_statsShownAt >= kStatsStayMs)
-        SetExitMenuFlag();
-}
-
-/* Not in the automated tests, which play match after match with nobody at the keyboard --
- * unless SWOS_MATCH_STATS=1 asks for it, to test the screen itself. */
-static void match_stats(void)
-{
-    if ((getenv("SWOS_NO_RATING") || getenv("SWOS_LOBBY_READY") || getenv("SWOS_MM_AUTO")) &&
-        !getenv("SWOS_MATCH_STATS"))
-        return;
-    fprintf(stderr, "[netplay] match stats shown\n");
-    OnlineMenus_Show(MATCH_STATS_MENU);
-}
-
 /* After an online match (run_live_match). Not in the automated tests, which play
  * match after match with nobody at the keyboard -- unless SWOS_RATE_MATCH=1 asks for
  * it, to test the screen itself; SWOS_NO_RATING=1 skips it anywhere. Answered or
@@ -3707,8 +3656,6 @@ static void run_live_match(void)
         Platform_SetFrameHook(lobby_frame_hook);
         {
             const LobbyPlayer *other = NetplayLobby_Player(3 - NetplayLobby_LocalPlayer());
-            if (!s_matchEndedEarly)
-                match_stats();
             rate_match(other ? other->name : NULL, outcome, why);
         }
     }
@@ -4072,9 +4019,6 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(rateMatch_issues_OnSelect),
     HANDLER(rateMatch_send_OnSelect),
     HANDLER(rateMatch_skip_OnSelect),
-    HANDLER(matchStats_OnInit),
-    HANDLER(matchStats_OnDraw),
-    HANDLER(matchStats_lobby_OnSelect),
 
     HANDLER(logInMenu_OnInit),
     HANDLER(logInMenu_OnDraw),
@@ -4371,16 +4315,7 @@ int32_t OnlineMenus_SelfTest(void)
             printf("  FAIL %-26s %s\n", "rateMatchMenu", bad < 0 ? "did not load" : "mismatch (see log)");
         }
     }
-{
-        int bad = MenuJson_VerifyDynamic(MATCH_STATS_MENU, MatchStats_numEntries);
-        menus++;
-        entries += MatchStats_numEntries;
-        if (bad) {
-            failed++;
-            printf("  FAIL %-26s %s\n", "matchStatsMenu", bad < 0 ? "did not load" : "mismatch (see log)");
-        }
-    }
-        P2PMenu_Init();
+    P2PMenu_Init();
     {
         int bad = MenuJson_VerifyDynamic(P2P_MENU_NAME, P2P_MENU_ENTRIES);
         menus++;

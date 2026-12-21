@@ -366,38 +366,6 @@ void DrawStatistics(void)
 }
 
 
-#ifdef SWOS_SDL_BUILD
-/* The match's statistics as DrawStatistics lays them out, for a screen after the match (the
- * online lobby's MATCH STATS, online_menus.c): the two names and the eight rows -- goals,
- * possession in percent (-1 each with none counted), goal attempts, on target, corners won, fouls
- * conceded, bookings, sendings off -- [0] the team on the left, [1] on the right. */
-void Statistics_Final(const char **team1, const char **team2, int32_t rows[8][2])
-{
-    const TeamGeneralInfo *topInfo = &_topTeamData, *botInfo = &_bottomTeamData;
-    const TeamStatisticsData *a, *b;
-    static const TeamStatisticsData none;
-    int32_t all;
-    if (topInfo->inGameTeamPtr != &_topTeamInGame) {
-        topInfo = &_bottomTeamData;
-        botInfo = &_topTeamData;
-    }
-    a = topInfo->teamStatsPtr ? topInfo->teamStatsPtr : &none;
-    b = botInfo->teamStatsPtr ? botInfo->teamStatsPtr : &none;
-    *team1 = (const char *)_topTeamInGame.teamName;
-    *team2 = (const char *)_bottomTeamInGame.teamName;
-    rows[0][0] = _statsTeam1Goals;              rows[0][1] = _statsTeam2Goals;
-    all = (int32_t)(uint16_t)a->ballPossession + (int32_t)(uint16_t)b->ballPossession;
-    rows[1][0] = all ? (int32_t)(uint16_t)a->ballPossession * 100 / all : -1;
-    rows[1][1] = all ? 100 - rows[1][0] : -1;
-    rows[2][0] = (uint16_t)a->goalAttempts;     rows[2][1] = (uint16_t)b->goalAttempts;
-    rows[3][0] = (uint16_t)a->onTarget;         rows[3][1] = (uint16_t)b->onTarget;
-    rows[4][0] = (uint16_t)a->cornersWon;       rows[4][1] = (uint16_t)b->cornersWon;
-    rows[5][0] = (uint16_t)a->foulsConceded;    rows[5][1] = (uint16_t)b->foulsConceded;
-    rows[6][0] = (uint16_t)a->bookings;         rows[6][1] = (uint16_t)b->bookings;
-    rows[7][0] = (uint16_t)a->sendingsOff;      rows[7][1] = (uint16_t)b->sendingsOff;
-}
-#endif
-
 /* ================================================================
  * UpdateAndDrawStatistics  (SWOS2.s line 18356)
  *

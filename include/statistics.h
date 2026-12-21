@@ -15,9 +15,6 @@ void UpdateAndDrawStatistics(void);
 /* Draw full match stats display */
 void DrawStatistics(void);
 
-/* (SDL) The last match's statistics, as DrawStatistics shows them: rows[8][2], see statistics.c. */
-void Statistics_Final(const char **team1, const char **team2, int32_t rows[8][2]);
-
 /* Draw darkened grid background */
 void DrawGrid(uint16_t x, uint16_t y, uint16_t width, uint16_t height);
 

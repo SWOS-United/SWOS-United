@@ -1387,7 +1387,11 @@ static void fork_lobby_layout(void)
     /* LEFT from TEAMS goes to LOCATIONS (SWOS 2020's flags) */
     lobby_nav(teams, MpGameSetupMenu_cPlayers_00 + row, MpGameSetupMenu_tactics_00 + row, -1, MpGameSetupMenu_legOpt1);
     lobby_nav(MpGameSetupMenu_cPlayers_01, -1, row == 1 ? teams : -1, -1, MpGameSetupMenu_cPlayers_02);
-    lobby_nav(MpGameSetupMenu_cPlayers_02, -1, row == 2 ? teams : -1, MpGameSetupMenu_cPlayers_01, -1);
+    /* DOWN from the names: the chat under them (its arrows, its line, then CANCEL beside it). The
+     * names had no way down, and once every other cell of the two rows is locked -- the other
+     * player gone -- the cursor could not leave them. */
+    lobby_nav(MpGameSetupMenu_cPlayers_02, -1, row == 2 ? teams : -1, MpGameSetupMenu_cPlayers_01,
+              MpGameSetupMenu_scrollUp);
     lobby2020_layout();
 }
 
