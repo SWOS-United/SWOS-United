@@ -440,6 +440,34 @@ void ModApi_SetMenuIconPixels(int32_t entry, const uint8_t *idx, int32_t w, int3
     e->imagePath = strdup("(pixels)");          /* (an image: shown, never loaded) */
 }
 
+/* An entry's image as true-colour pixels (R, G, B, A bytes, w x h; copied) -- one made by code,
+ * not a file (the pitch selection's preview): shown as a .png is, over the finished picture with
+ * its alpha, centred in the box or at "image_x" / "image_y". NULL: none. Given again unchanged,
+ * nothing happens. */
+void ModApi_SetMenuImageRgba(int32_t entry, const uint8_t *rgba, int32_t w, int32_t h)
+{
+    MenuExtras *m = entry >= 0 && entry < kMaxEntries ? (rgba ? current_or_new() : current()) : NULL;
+    if (!m)
+        return;
+    Extra *e = &m->entry[entry];
+    if (rgba && w > 0 && h > 0 && e->rgba && !e->hdPath && e->w == w && e->h == h &&
+        memcmp(e->rgba, rgba, (size_t)w * (size_t)h * 4) == 0)
+        return;
+    free(e->imagePath);
+    free_picture(e);
+    e->imagePath = NULL;
+    e->failed = 0;
+    if (!rgba || w <= 0 || h <= 0)
+        return;
+    e->rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4);     /* (freed as a .png's: stbi_image_free is free) */
+    if (!e->rgba)
+        return;
+    memcpy(e->rgba, rgba, (size_t)w * (size_t)h * 4);
+    e->w = w;
+    e->h = h;
+    e->imagePath = strdup("(rgba)");            /* (an image: shown, never loaded) */
+}
+
 /* How far right an entry's centred text goes: half its icon well, so it is centred in the rest. */
 int32_t MenuExtras_TextShift(const MenuEntry *ent)
 {
@@ -1012,8 +1040,9 @@ void MenuExtras_Present(void)
         GfxTexture *tex;
         /* (its HD copy, in its place: filtered -- in the window's pixels, so not while the picture
          *  goes through a shader: drawn there it ended the picture's space, and the logo, the
-         *  pictures after it went over the television's glass, not through it) */
-        if (e->hdPath && e->hdRgba && !Gfx_PictureShaded()) {
+         *  pictures after it went over the television's glass, not through it. A pixel filter lets it
+         *  past by itself, in the picture's space: Gfx_FinePast) */
+        if (e->hdPath && e->hdRgba && (!Gfx_PictureShaded() || Gfx_FinePast())) {
             if (!e->hdTex) {
                 e->hdTex = Gfx_CreateTexture(e->hdW, e->hdH, 1);
                 if (!e->hdTex)
@@ -1032,7 +1061,7 @@ void MenuExtras_Present(void)
         }
         float x0 = (float)s_shown[i].x, y0 = (float)s_shown[i].y;
         float x1 = x0 + (float)e->w, y1 = y0 + (float)e->h;
-        if (tex == e->hdTex) {          /* (in the window's pixels: SDL's renderer scales the picture's) */
+        if (tex == e->hdTex && !Gfx_PictureShaded()) {     /* (in the window's pixels: SDL's renderer scales the picture's) */
             float px, py, pw, ph;
             Gfx_PictureRect(&px, &py, &pw, &ph);
             if (pw <= 0.0f || ph <= 0.0f)

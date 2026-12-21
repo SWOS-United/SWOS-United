@@ -23,14 +23,22 @@ typedef struct {
     uint32_t matchId, legId, tournaId;
     int32_t  rankingId;
     int32_t  group;                     /* 1 a group (league) match, 0 a knockout one, -1 not known yet */
-    /* a knockout tie, from its tournament: how many legs it has (0 not known), the other leg of
-     * two, and that one's score in its ninety minutes -- what the site adds up -- once played */
+    /* a knockout leg's rule for a level tie, as the site gives it with the leg (api/open-matches'
+     * "tiebreak"; 0: an older site without it): what its round allows, whether every other leg of
+     * the match has been played, and those legs' goals added up, this player's first */
+    int32_t  tie;
+    int32_t  tieExtraMatch, tieExtraTime, tiePenalties, tieDecider, tieMine, tieTheirs;
+    /* ... without it, from its tournament: how many legs the match itself has (0 not known), and
+     * the other one's score of two in its ninety minutes once played */
     int32_t  tieLegs;
-    uint32_t otherLeg;
     int32_t  otherPlayed, otherMine, otherTheirs;
     int32_t  reported, repMine, repTheirs;      /* this player's report on this leg, the other's to come */
     int32_t  kickoff;                   /* its tournament's KICK-OFF (api/tournament details.kickoff_backwards):
                                          * 2 ANY WAY, 1 FORWARDS, 0 not said (the host's lobby row decides) */
+    /* Its tournament's match rules (api/tournament details.game_length, pitch_type, substitutes,
+     * bench), as the lobby's rules have them; hasRules 0: the site has not said, the defaults. */
+    uint8_t  hasRules, gameLength, minSubs, maxSubs;
+    uint16_t pitchType;
     char     tournament[32], home[24], away[24];
     char     title[48];                  /* the tournament's name as the site writes it (tournament: upper case, cut) */
     char     round[32];                  /* its round's name (api/tournament rounds[].name), upper case; "" none */

@@ -44,7 +44,7 @@ static int32_t built(uint32_t bit)
 {
     if (SWOS_TWEAKS)
         return 1;
-    if (SWOS_TWEAK_FIXES && (bit & TWEAKS_DEFAULT_ON))
+    if (SWOS_TWEAK_FIXES && (bit & TWEAKS_FIXES))
         return 1;
     return SWOS_TWEAK_STRONGER_GK && bit == TWEAK_STRONGER_GOALKEEPER_AI;
 }

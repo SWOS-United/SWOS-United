@@ -165,7 +165,11 @@ static Block *block(uint16_t team)
 void SquadExtras_ClubLoaded(void)
 {
     s_added = 0;
-    if (!SquadExtras_On())
+    /* By the team taken, not SquadExtras_On: _isNationalSelector is still the LAST job's here
+     * (InitializeNewSeason sets it after) -- a national coach's new club came with 16 players and
+     * invented reserves (Playa, 2026-12-18: Spain to PSG). */
+    const uint8_t file = (uint8_t)(_selTeamNumber >> 8);
+    if (World_Current() == WORLD_9697 || _gameType != GAME_TYPE_CAREER || (file >= 80 && file <= 85))
         return;
     const Block *b = block(_selTeamNumber);
     int32_t added = 0;

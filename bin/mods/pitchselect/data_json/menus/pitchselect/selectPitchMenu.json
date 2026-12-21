@@ -18,32 +18,33 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 92,
+        "x": 176,
         "y": 0,
-        "w": 125,
-        "h": 15
+        "w": 128,
+        "h": 18
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "SELECT PITCH"
+          "literal": "CHOOSE A PITCH"
         },
         {
           "op": "colors",
           "frame_color": 1,
           "background_color": 7
         }
-      ]
+      ],
+      "pc_gradient_center": true
     },
     {
       "kind": "entry",
       "name": "pitch1",
       "coords": {
-        "x": 92,
-        "y": 28,
-        "w": 125,
-        "h": 15
+        "x": 176,
+        "y": 26,
+        "w": 128,
+        "h": 18
       },
       "commands": [
         {
@@ -67,16 +68,17 @@
           "op": "onselect_fire",
           "func": "pitchselect.pitch1"
         }
-      ]
+      ],
+      "pc_gradient_center": true
     },
     {
       "kind": "entry",
       "name": "pitch2",
       "coords": {
-        "x": 92,
-        "y": 53,
-        "w": 125,
-        "h": 15
+        "x": 176,
+        "y": 52,
+        "w": 128,
+        "h": 18
       },
       "commands": [
         {
@@ -100,16 +102,17 @@
           "op": "onselect_fire",
           "func": "pitchselect.pitch2"
         }
-      ]
+      ],
+      "pc_gradient_center": true
     },
     {
       "kind": "entry",
       "name": "pitch3",
       "coords": {
-        "x": 92,
+        "x": 176,
         "y": 78,
-        "w": 125,
-        "h": 15
+        "w": 128,
+        "h": 18
       },
       "commands": [
         {
@@ -133,16 +136,17 @@
           "op": "onselect_fire",
           "func": "pitchselect.pitch3"
         }
-      ]
+      ],
+      "pc_gradient_center": true
     },
     {
       "kind": "entry",
       "name": "pitch4",
       "coords": {
-        "x": 92,
-        "y": 103,
-        "w": 125,
-        "h": 15
+        "x": 176,
+        "y": 104,
+        "w": 128,
+        "h": 18
       },
       "commands": [
         {
@@ -166,16 +170,17 @@
           "op": "onselect_fire",
           "func": "pitchselect.pitch4"
         }
-      ]
+      ],
+      "pc_gradient_center": true
     },
     {
       "kind": "entry",
       "name": "pitch5",
       "coords": {
-        "x": 92,
-        "y": 128,
-        "w": 125,
-        "h": 15
+        "x": 176,
+        "y": 130,
+        "w": 128,
+        "h": 18
       },
       "commands": [
         {
@@ -199,27 +204,28 @@
           "op": "onselect_fire",
           "func": "pitchselect.pitch5"
         }
-      ]
+      ],
+      "pc_gradient_center": true
     },
     {
       "kind": "entry",
       "name": "pitch6",
       "coords": {
-        "x": 92,
-        "y": 153,
-        "w": 125,
-        "h": 15
+        "x": 176,
+        "y": 156,
+        "w": 128,
+        "h": 18
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "TRAINING PITCH"
+          "literal": "TRAINING GROUND"
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
+          "background_color": 11
         },
         {
           "op": "nav",
@@ -238,10 +244,10 @@
       "kind": "entry",
       "name": "pitchRandom",
       "coords": {
-        "x": 92,
-        "y": 185,
-        "w": 125,
-        "h": 15
+        "x": 176,
+        "y": 182,
+        "w": 128,
+        "h": 18
       },
       "commands": [
         {
@@ -266,6 +272,24 @@
           "func": "pitchselect.pitch7"
         }
       ]
+    },
+    {
+      "kind": "entry",
+      "name": "preview",
+      "coords": {
+        "x": 0,
+        "y": -6,
+        "w": 168,
+        "h": 212
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        }
+      ],
+      "flat": true
     }
   ]
 }

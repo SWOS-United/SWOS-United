@@ -108,8 +108,8 @@ for name in "${CAREERS[@]}"; do
         fail=2
         continue
     fi
-    for s in "$dir"/SEASON*.CAR; do
-        echo "$name $(basename "$s" .CAR) $(sha1sum "$s" | cut -d' ' -f1)"
+    for s in "$dir"/SEASON*.CAR; do     # (the goals list, 2026-12-19, is not in the record: it has its own line)
+        echo "$name $(basename "$s" .CAR) $(grep -v '^  "career_scorers":' "$s" | sha1sum | cut -d' ' -f1)"
     done >> "$NOW"
     if [ "$TWICE" = 1 ]; then
         if ! play "$car" "$dir.2"; then

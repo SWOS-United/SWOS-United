@@ -1,0 +1,20 @@
+# LQ2X, then to the window's size: VIDEO OPTIONS' FILTER LQ2X. Its files in lqhq/ (README.md there).
+shaders = 2
+
+shader0 = lqhq/lqhq.slang
+filter_linear0 = false
+wrap_mode0 = clamp_to_edge
+scale_type0 = source
+scale0 = 2.0
+
+shader1 = lqhq/resize.slang
+filter_linear1 = true
+wrap_mode1 = clamp_to_edge
+scale_type1 = viewport
+scale1 = 1.0
+
+textures = Table
+Table = lqhq/lq2x.png
+Table_linear = false
+
+LQHQ_YUV = 0.0

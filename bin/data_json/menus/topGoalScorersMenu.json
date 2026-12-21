@@ -492,6 +492,90 @@
           "value": 77
         }
       ]
+    },
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 277,
+        "y": 18,
+        "w": 12,
+        "h": 24
+      },
+      "commands": [
+        {
+          "op": "multiline",
+          "flags": "0x0",
+          "str": "_aCup2"
+        }
+      ]
+    },
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 45
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 277,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "number",
+          "flags": "0x0",
+          "value": 44
+        }
+      ]
+    },
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 277,
+        "y": 18,
+        "w": 12,
+        "h": 24
+      },
+      "commands": [
+        {
+          "op": "multiline",
+          "flags": "0x0",
+          "str": "_aOth"
+        }
+      ]
+    },
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 45
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 277,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "number",
+          "flags": "0x0",
+          "value": 44
+        }
+      ]
     }
   ]
 }

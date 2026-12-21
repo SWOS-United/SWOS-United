@@ -136,6 +136,7 @@ static int32_t s_soundPlaying = -1;
 static Decal   s_decal[MAX_DECALS];
 static int32_t s_decals;
 static int32_t s_read;          /* the mods' entries read for this pitch */
+static int32_t s_readForPicture;    /* ... by pitch_picture, in a menu: read again for the match */
 
 /* This pitch: which, whether it is the game's own, and the cells built from the decals. */
 static int32_t s_dosPitch;      /* pitchLoaded's number (PC graphics), 0 none */
@@ -891,8 +892,9 @@ static int32_t engine_px(int32_t x, int32_t y)
     return t ? t[(y % TILE) * TILE + x % TILE] : -1;
 }
 
-/* Why the training ground keeps its one bench ("" it gets two). */
-static const char *benches_why_not(int32_t pitch)
+/* Why the training ground keeps its one bench ("" it gets two): what its files say
+ * (benches_files_why_not), then the loaded pitch (benches_why_not). */
+static const char *benches_files_why_not(int32_t pitch)
 {
     const char *rel;
     if (pitch != 6)
@@ -912,6 +914,14 @@ static const char *benches_why_not(int32_t pitch)
         return "the PC data was made from SWOS 2020";
     if (!own_file(rel))
         return "the pitch comes from a mod";
+    return "";
+}
+
+static const char *benches_why_not(int32_t pitch)
+{
+    const char *why = benches_files_why_not(pitch);
+    if (why[0])
+        return why;
     for (int32_t r = 0; r < 4; r++) {
         const int32_t e = engine_px(BENCH_X + k_benchRef[r][0], BENCH_OLD_Y + k_benchRef[r][1]);
         if (e < 0)
@@ -1049,8 +1059,9 @@ static void work_out(void)
     memset(s_key, 0, sizeof s_key);
     s_useSprite[0] = s_useSprite[1] = 0;
     s_benches = s_benchClear = s_moonBench = 0;
-    if (!s_read)
+    if (!s_read || s_readForPicture)    /* (a picture's reading: from before the match was set up) */
         read_all();
+    s_readForPicture = 0;
     why = Moon_Active() ? "MOON (its pitch's own benches)" : s_decals ? why_not(pitch) : "no mod's decals";
     if (why[0] && test_on())
         fprintf(stderr, "[pitchdecals] pitch %d: nothing drawn -- %s\n", (int)pitch, why);
@@ -1821,6 +1832,65 @@ static void pitch_loaded(const char *dir, int32_t pitchNumber)
     s_adTold = 0;
 }
 
+/* The training ground's benches in a match's picture, as benches_work_out and bench_cell make
+ * them of the loaded pitch: grass where its one bench is, and -- no mod bringing benches -- that
+ * bench twice, where a match's teams sit. */
+static void picture_benches(uint8_t *rgba, int32_t modBenches)
+{
+    uint8_t ref[4][3];
+    for (int32_t r = 0; r < 4; r++) {
+        memcpy(ref[r], rgba + ((size_t)(BENCH_OLD_Y + k_benchRef[r][1]) * PITCH_W + BENCH_X + k_benchRef[r][0]) * 4, 3);
+        for (int32_t q = 0; q < r; q++)
+            if (memcmp(ref[q], ref[r], 3) == 0)
+                return;                 /* (no bench where the game's is) */
+    }
+    for (int32_t y = BENCH_OLD_Y; y < BENCH_OLD_Y + BENCH_H; y++)
+        memcpy(rgba + ((size_t)y * PITCH_W + BENCH_X) * 4,
+               rgba + ((size_t)(y - BENCH_GRASS_UP * TILE) * PITCH_W + BENCH_X) * 4, (size_t)BENCH_W * 4);
+    for (int32_t b = 0; b < 2 && !modBenches; b++)
+        for (int32_t by = 0; by < BENCH_H; by++)
+            for (int32_t bx = 0; bx < BENCH_W; bx++)
+                for (int32_t r = 0; r < 4; r++)
+                    if (k_bench[by][bx] == k_benchRoles[r])
+                        memcpy(rgba + ((size_t)(k_benchY[b] + by) * PITCH_W + BENCH_X + bx) * 4, ref[r], 3);
+}
+
+/* ModApi_PitchPicture: what a match on pitch `number` would show of this mod's, over its picture:
+ * the decals and the training ground's benches. Not the goals' fronts (sprites). */
+static void pitch_picture(int32_t number, uint8_t *rgba)
+{
+    uint8_t pal[768];
+    const int32_t was = s_pitch;
+    int32_t decalsOn;
+    if (Moon_Active())
+        return;
+    if (!s_read) {
+        read_all();
+        s_readForPicture = 1;
+    }
+    decalsOn = s_decals && !why_not(number)[0];
+    DosGfx_BuildPalette(4, pal);
+    s_pitch = number;
+    if (number == 6 && !benches_files_why_not(6)[0])
+        picture_benches(rgba, decalsOn && decal_at_bench());
+    if (!decalsOn) {
+        s_pitch = was;
+        return;
+    }
+    for (int32_t i = 0; i < s_decals; i++) {
+        const Decal *d = &s_decal[i];
+        if (d->sprite || !decal_on(d))
+            continue;
+        for (int32_t y = 0; y < PITCH_H; y++)
+            for (int32_t x = 0; x < PITCH_W; x++) {
+                uint8_t e;
+                if (decal_px(d, x, y, &e))
+                    memcpy(rgba + ((size_t)y * PITCH_W + x) * 4, pal + e * 3, 3);
+            }
+    }
+    s_pitch = was;
+}
+
 static ModPitchTileFn pitch_tiles(void)
 {
     if (!s_ready) {
@@ -1886,6 +1956,7 @@ const ModDef ModDef_pitchdecals = {
     .pitchLoaded      = pitch_loaded,
     .pitchDropped     = pitch_dropped,
     .pitchTiles       = pitch_tiles,
+    .pitchPicture     = pitch_picture,
     .spriteDraw       = sprite_draw,
     .replaySpriteDraw = replay_sprite_draw,
     .matchFrame       = match_frame,
