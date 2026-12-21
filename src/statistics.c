@@ -1255,8 +1255,8 @@ void TopGoalScorersInit(void)
         _menuEntries[col[i].number].x = x;
     }
 
-    if (cup1 && !cup2)
-        _menuEntries[TGS_CUP1].fg = (uintptr_t)_aCup_10;        /* "CUP": the only one */
+    if (cup1 != cup2)                                           /* "CUP": the only one */
+        _menuEntries[cup1 ? TGS_CUP1 : TGS_CUP2].fg = (uintptr_t)_aCup_10;
     if (cont)
         _menuEntries[TGS_CONT].fg =
             (uintptr_t)_playerPositionsStringTable[14 + *(const int8_t *)_countriesTable[_selTeamNumber >> 8]];
