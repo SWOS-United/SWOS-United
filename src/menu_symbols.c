@@ -257,6 +257,7 @@ extern void ManagementArrowDownSelect(void);
 extern void ManagementArrowUpSelect(void);
 extern void ManagementRecordInit(void);
 extern void ManagementRecordMenu(void);
+extern void ManagementRecordReturn(void);
 extern void MaxSubstitutes(void);
 extern void MinSubstitutes(void);
 extern void ModesMenuSelected(void);
@@ -329,9 +330,9 @@ extern void SelectFilenameToSaveAndExit(void);
 extern void SelectFilesInit(void);
 extern void SelectFilesInputSaveFilenameOnSelect(void);
 extern void SelectFilesOnReturn(void);
-extern void SelectFilesSortOnSelect(void);
-extern void SelectFilesScrollUp(void);
 extern void SelectFilesScrollDown(void);
+extern void SelectFilesScrollUp(void);
+extern void SelectFilesSortOnSelect(void);
 extern void SelectGoals(void);
 extern void SelectLeaguesCommon(void);
 extern void SelectNationalTeam25AfterDraw(void);
@@ -379,6 +380,7 @@ extern void TopGoalScorersBeforeDrawCommon(void);
 extern void TopGoalScorersExit(void);
 extern void TopGoalScorersInit(void);
 extern void TopGoalScorersMenu(void);
+extern void TopScorers_Show(void);
 extern void TransferMarketAfterDrawCommon(void);
 extern void TransferMarketCommon(void);
 extern void TransferMarketFinish(void);
@@ -390,6 +392,7 @@ extern void TransferPlayerOnSelect10(void);
 extern void TransferPlayerOnSelect11(void);
 extern void TransferPlayerOnSelect12(void);
 extern void TransfersMenu(void);
+extern void TrophyRoom_Show(void);
 extern void UndoTactics(void);
 extern void UniformSelected(void);
 extern void UseMatchTeamSelect(void);
@@ -550,6 +553,7 @@ extern char _aOk[];
 extern char _aOldBalance[];
 extern char _aOptions[];
 extern char _aOriginalCustom[];
+extern char _aOth[];
 extern char _aOwnGoals[];
 extern char _aPitches[];
 extern char _aPl[];
@@ -599,12 +603,14 @@ extern char _aTeams[];
 extern char _aThirdPartyOffe[];
 extern char _aToReplace[];
 extern char _aTopGoalScorers[];
+extern char _aTopScorers[];
 extern char _aTot[];
 extern char _aTot_0[];
 extern char _aTotalProfit[];
 extern char _aTraining[];
 extern char _aTransferMarket[];
 extern char _aTransfers[];
+extern char _aTrophyRoom[];
 extern char _aType[];
 extern char _aUndo[];
 extern char _aUniform[];
@@ -985,6 +991,7 @@ const MenuSymbol _menuSymbols[] = {
     { "ManagementArrowUpSelect", (void*)ManagementArrowUpSelect, SYM_FUNC },
     { "ManagementRecordInit", (void*)ManagementRecordInit, SYM_FUNC },
     { "ManagementRecordMenu", (void*)ManagementRecordMenu, SYM_FUNC },
+    { "ManagementRecordReturn", (void*)ManagementRecordReturn, SYM_FUNC },
     { "MaxSubstitutes", (void*)MaxSubstitutes, SYM_FUNC },
     { "MinSubstitutes", (void*)MinSubstitutes, SYM_FUNC },
     { "ModesMenuSelected", (void*)ModesMenuSelected, SYM_FUNC },
@@ -1107,6 +1114,7 @@ const MenuSymbol _menuSymbols[] = {
     { "TopGoalScorersExit", (void*)TopGoalScorersExit, SYM_FUNC },
     { "TopGoalScorersInit", (void*)TopGoalScorersInit, SYM_FUNC },
     { "TopGoalScorersMenu", (void*)TopGoalScorersMenu, SYM_FUNC },
+    { "TopScorers_Show", (void*)TopScorers_Show, SYM_FUNC },
     { "TransferMarketAfterDrawCommon", (void*)TransferMarketAfterDrawCommon, SYM_FUNC },
     { "TransferMarketCommon", (void*)TransferMarketCommon, SYM_FUNC },
     { "TransferMarketFinish", (void*)TransferMarketFinish, SYM_FUNC },
@@ -1118,6 +1126,7 @@ const MenuSymbol _menuSymbols[] = {
     { "TransferPlayerOnSelect11", (void*)TransferPlayerOnSelect11, SYM_FUNC },
     { "TransferPlayerOnSelect12", (void*)TransferPlayerOnSelect12, SYM_FUNC },
     { "TransfersMenu", (void*)TransfersMenu, SYM_FUNC },
+    { "TrophyRoom_Show", (void*)TrophyRoom_Show, SYM_FUNC },
     { "UndoTactics", (void*)UndoTactics, SYM_FUNC },
     { "UniformSelected", (void*)UniformSelected, SYM_FUNC },
     { "UseMatchTeamSelect", (void*)UseMatchTeamSelect, SYM_FUNC },
@@ -1275,6 +1284,7 @@ const MenuSymbol _menuSymbols[] = {
     { "_aOldBalance", (void*)_aOldBalance, SYM_STRING },
     { "_aOptions", (void*)_aOptions, SYM_STRING },
     { "_aOriginalCustom", (void*)_aOriginalCustom, SYM_STRING },
+    { "_aOth", (void*)_aOth, SYM_STRING },
     { "_aOwnGoals", (void*)_aOwnGoals, SYM_STRING },
     { "_aPitches", (void*)_aPitches, SYM_STRING },
     { "_aPl", (void*)_aPl, SYM_STRING },
@@ -1324,12 +1334,14 @@ const MenuSymbol _menuSymbols[] = {
     { "_aThirdPartyOffe", (void*)_aThirdPartyOffe, SYM_STRING },
     { "_aToReplace", (void*)_aToReplace, SYM_STRING },
     { "_aTopGoalScorers", (void*)_aTopGoalScorers, SYM_STRING },
+    { "_aTopScorers", (void*)_aTopScorers, SYM_STRING },
     { "_aTot", (void*)_aTot, SYM_STRING },
     { "_aTot_0", (void*)_aTot_0, SYM_STRING },
     { "_aTotalProfit", (void*)_aTotalProfit, SYM_STRING },
     { "_aTraining", (void*)_aTraining, SYM_STRING },
     { "_aTransferMarket", (void*)_aTransferMarket, SYM_STRING },
     { "_aTransfers", (void*)_aTransfers, SYM_STRING },
+    { "_aTrophyRoom", (void*)_aTrophyRoom, SYM_STRING },
     { "_aType", (void*)_aType, SYM_STRING },
     { "_aUndo", (void*)_aUndo, SYM_STRING },
     { "_aUniform", (void*)_aUniform, SYM_STRING },

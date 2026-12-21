@@ -21,6 +21,7 @@
  * division with play-offs -- the Premier League, Ghana's, Liechtenstein's had none, so no WINNERS
  * row at all) gets one here: its table's 1st once every match day is played (division_line).
  */
+#include "slot_goals.h"
 #include "world_winners.h"
 #include "world.h"
 #include "world_playoff.h"
@@ -754,6 +755,8 @@ void CompetitionStatsWinners(void)
 
 /* The statistics menu (menu_data.c _competitionStatsMenu): entry 5 WINNERS, between VIEW SQUADS
  * (3) and EXIT (4), hidden with the way round it when the viewed contest has no titles. */
+#define STATS_SCORERS 1
+#define STATS_INFO    2
 #define STATS_SQUADS  3
 #define STATS_EXIT    4
 #define STATS_WINNERS 5
@@ -785,6 +788,17 @@ void CompetitionStatsInit(void)
 {
     const int32_t on = WorldWinners_Available();
     _menuEntries[STATS_WINNERS].isInvisible = !on;
+    {   /* HIGHEST SCORER LIST: a slot-4 contest's is its own goals' (slot_goals.c) -- none kept (a
+         * contest of before 2026-12-18, or one without goals): no list, never the league's */
+        extern uint16_t _diyUnknownWord_2C;
+        extern uint8_t *_diyNameOfCompetitionPtr;
+        if (_diyUnknownWord_2C == 4 && _gameType == 4 && World_Current() != WORLD_9697 &&
+            !SlotGoals_Scorer((const char *)_diyNameOfCompetitionPtr, 0)) {
+            _menuEntries[STATS_SCORERS].isInvisible = 1;
+            _menuEntries[STATS_INFO].upEntry = -1;
+            ((Menu *)_currentMenu)->selectedEntry = &_menuEntries[STATS_INFO];
+        }
+    }
     _menuEntries[STATS_SQUADS].downEntry = on ? STATS_WINNERS : STATS_EXIT;
     _menuEntries[STATS_EXIT].upEntry = on ? STATS_WINNERS : STATS_SQUADS;
     /* a mod's row (entry 6, MODPOINT_COMPETITION_STATS): after WINNERS, or in its place */

@@ -23,6 +23,8 @@
 #include "world.h"            /* World_OnlineEnter / _Leave: online is 96/97 */
 #include "online_menus.h"
 #include "conti_view.h"
+#include "trophy_room.h"
+#include "career_scorers.h"
 #include "nat_rank_view.h"
 #include "dos_mode.h"           /* the gameplay style: OPEN asks it, the lobby shows it */
 #include "project_identity.h"  /* PROJECT_HIDE_SWOS2020_EXTRAS */
@@ -192,6 +194,16 @@ static void restore_last_team(void)
             fprintf(stderr, "[lobby] the last team again: %.16s (custom team %d)\n",
                     (const char *)custom.team.teamName, (id & 0xFF) + 1);
         return;
+    }
+    {   /* (a team of another world -- World 2026-27's file 150 kept from a lobby there: online plays
+         *  96/97 -- has no file here, and LoadTeamFile retries a missing one for ever: the lobby
+         *  hung at its first draw. Tester report, 2026-12-20. Such a lobby starts with SELECT TEAM.) */
+        extern int DataJson_CountryHasTeamFile(int countryNum);
+        if (!DataJson_CountryHasTeamFile(id >> 8)) {
+            fprintf(stderr, "[lobby] the last team (%d:%d) is not in this world's teams: SELECT TEAM\n",
+                    id >> 8, id & 0xFF);
+            return;
+        }
     }
     if (LoadTeamFile((uint16_t)(id >> 8)) != 0)
         return;
@@ -4253,6 +4265,8 @@ int32_t OnlineMenus_ShowStartMenu(void)
     ModsMenu_Init();            /* (--menu=openswos/modsMenu) */
     ContiView_Init();           /* (--menu=openswos/contiConfsMenu, ...) */
     NatRankView_Init();         /* (--menu=openswos/natRankingMenu) */
+    TrophyRoom_Init();          /* (--menu=openswos/trophyRoomMenu) */
+    TopScorers_Init();
     { extern void ModEntries_Init(void); ModEntries_Init(); }   /* (--menu=openswos/modEntriesMenu) */
     { extern void TeamPacksMenu_Init(void); TeamPacksMenu_Init(); }   /* (--menu=openswos/teamPacksMenu) */
     if (!strcmp(name, CREDITS_MENU_NAME))
@@ -4388,9 +4402,13 @@ int32_t OnlineMenus_SelfTest(void)
             { CONTI_CONFS_MENU_NAME, CONTI_CONFS_MENU_ENTRIES }, { CONTI_ROUNDS_MENU_NAME, CONTI_ROUNDS_MENU_ENTRIES },
             { CONTI_ROUND_MENU_NAME, CONTI_ROUND_MENU_ENTRIES },
             { NAT_RANKING_MENU_NAME, NAT_RANKING_MENU_ENTRIES },   /* (FIFA RANKING: nat_rank_view.c) */
+            { TROPHY_ROOM_MENU_NAME, TROPHY_ROOM_MENU_ENTRIES },   /* (TROPHY ROOM: trophy_room.c) */
+            { TOP_SCORERS_MENU_NAME, TOP_SCORERS_MENU_ENTRIES },   /* (TOP SCORERS: career_scorers.c) */
         };
         ContiView_Init();
         NatRankView_Init();
+        TrophyRoom_Init();
+        TopScorers_Init();
         for (size_t ci = 0; ci < sizeof k_conti / sizeof k_conti[0]; ci++) {
             int bad = MenuJson_VerifyDynamic(k_conti[ci].name, k_conti[ci].entries);
             menus++;

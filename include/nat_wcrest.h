@@ -210,6 +210,12 @@ int32_t NatNl_Season(void);                 /* this season the coach plays its g
 void    NatNl_PickList(void);
 void    NatNl_RestoreRecord(void);
 void    NatNl_CareerLeagueEnded(void);
+/* MANAGEMENT RECORD's line of the coach's League A knockouts this season (its group is the league's
+ * line): the name and its result (the record's codes), NULL when the coach's team is in none. */
+const char *NatNl_RecordLine(int8_t *code);
+/* The squad screen's heading for a qualifying group's record another contest is played on this season
+ * (the Nations League, a cup's qualifying), NULL the record's own. */
+const char *NatRest_GroupAbbrev(uint8_t compId);
 
 void    NatRest_Reset(void);                /* a new career / a load without them */
 int32_t NatCaf_Season(void);                /* this season an African coach plays its group */

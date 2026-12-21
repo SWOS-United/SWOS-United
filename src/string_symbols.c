@@ -376,7 +376,7 @@ extern char _aList[];                         extern char _aMore[];             
 extern char _aMakeOffer[];                    extern char _aViewOffers[];                   extern char _aNoOffers[];
 extern char _aJobOffer[];                     extern char _aAccept[];                       extern char _aConsider[];
 extern char _aViewTeam[];                     extern char _aViewLeague[];                   extern char _aCoach_1[];
-extern char _aCup1[];                         extern char _aCup2[];                         extern char _aCup_10[];
+extern char _aCup1[];                         extern char _aCup2[];                         extern char _aCup_10[];  extern char _aOth[];  extern char _aTrophyRoom[];  extern char _aTopScorers[];
 extern char _aLge_0[];                        extern char _aPound[];                        extern char _aTot_0[];
 extern char _aCareerPrompt[];                 extern char _aCustomTeamsChanged[];           extern char _aDiyCompetitionPrompt[];
 extern char _aEditedTacticsWillBeLost[];      extern char _aInsertBlankDis[];               extern char _aInsertGameSave[];
@@ -1505,6 +1505,9 @@ const StringSymbol _stringSymbols[] = {
     { "_aCup1", (void *)_aCup1 },
     { "_aCup2", (void *)_aCup2 },
     { "_aCup_10", (void *)_aCup_10 },
+    { "_aOth", (void *)_aOth },
+    { "_aTrophyRoom", (void *)_aTrophyRoom },
+    { "_aTopScorers", (void *)_aTopScorers },
     { "_aLge_0", (void *)_aLge_0 },
     { "_aPound", (void *)_aPound },
     { "_aTot_0", (void *)_aTot_0 },

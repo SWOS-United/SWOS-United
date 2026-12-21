@@ -57,6 +57,10 @@ typedef struct {
 
 const LeaguePlayoffs *World_LeaguePlayoffs(int32_t *count);
 
+/* A club of division `division` is a B team the season's end does not let go up, nor into its play-offs
+ * (the rules' ineligible: sr_post.c), by the levels of the season under way: 1. Else 0. */
+int32_t LeaguePlayoffs_BTeamStays(uint8_t file, uint8_t ordinal, int32_t division);
+
 /* The season end of the career country's primary league: Begin before its divisions are
  * played out, KeepTable after each (its final table in the DIY competition), Decide after
  * the balanced-moves check (DIY_ValidateLeagueScratchBuffer). */

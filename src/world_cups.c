@@ -227,7 +227,8 @@ static int32_t club_level(uint8_t country, TeamId t)
  * division (below) -- one the list leaves out takes the place of round 1's club from the lowest
  * division (the last of them) -- a League Two
  * club in the FA Cup and the EFL Cup (Playa, 2026-11-17: Gillingham; the Mod's lists start at the
- * cups' 64 / 16 clubs, its quotas the divisions above). */
+ * cups' 64 / 16 clubs, its quotas the divisions above). It always plays round 1 (Playa, 2026-12-17):
+ * one the list gives a bye changes places with round 1's first club of the highest division. */
 static const TeamId *entrants(const WorldCup *c)
 {
     extern uint16_t _gameType;
@@ -241,9 +242,26 @@ static const TeamId *entrants(const WorldCup *c)
     if (_gameType != 4 || World_FileCountry(_careerTeam.team.countryNumber) != c->country || c->n < 2 ||
         c->n > WORLD_CUP_CLUBS)
         return got;
+    const int32_t r1 = c->ties > 0 && c->ties * 2 <= c->n ? c->ties * 2 : c->n;
     for (int32_t k = 0; k < c->n; k++)
-        if (got[k].countryNumber == _careerTeam.team.countryNumber && got[k].teamOrdinal == _careerTeam.team.teamOrdinal)
-            return got;
+        if (got[k].countryNumber == _careerTeam.team.countryNumber && got[k].teamOrdinal == _careerTeam.team.teamOrdinal) {
+            if (k < r1)
+                return got;
+            int32_t to = 0, high = 99;
+            for (int32_t j = 0; j < r1; j++) {
+                const int32_t lv = club_level(c->country, got[j]);
+                if (lv >= 0 && lv < high) {
+                    high = lv;
+                    to = j;
+                }
+            }
+            for (int32_t j = 0; got != list && j < c->n; j++)
+                list[j] = got[j];
+            const TeamId other = list[to];
+            list[to] = list[k];
+            list[k] = other;
+            return list;
+        }
     {   /* ... only a cup open to its division (cup_open_to) */
         TeamId me;
         me.countryNumber = _careerTeam.team.countryNumber;
@@ -258,7 +276,6 @@ static const TeamId *entrants(const WorldCup *c)
     if (got != list)
         for (int32_t k = 0; k < c->n; k++)
             list[k] = got[k];
-    const int32_t r1 = c->ties > 0 && c->ties * 2 <= c->n ? c->ties * 2 : c->n;
     int32_t at = r1 - 1, low = -2;
     for (int32_t k = 0; k < r1; k++) {
         const int32_t lv = club_level(c->country, list[k]);
@@ -508,6 +525,29 @@ void WorldCups_ArrangeNextRound(void)
             grid[2 * k + 1] = t;
         }
     log_round("the next round (the real bracket)", n / 2);
+}
+
+/* The DRAW screen's next round (DesignDIYCup_BuildMatchListEntryStrings): the match whose winner
+ * takes place `pos` of the next round -- the real bracket WorldCups_ArrangeNextRound makes (round 1's
+ * order1, the round's flips), not the game's own draw (teamShuffleOrder), which a first season never
+ * plays: the Chatham Cup's quarter-final draw showed ties nobody played (Playa, 2026-12-17). -1: the
+ * game's own draw is played. */
+int32_t WorldCups_DrawMatch(int32_t pos)
+{
+    const WorldCup *c = cup_under_way();
+    const DIYCompetitionEx *x = &_diyCompetitionStart;
+    const int32_t round = x->base.currentRoundIndex;
+    if (!c || !first_season() || round + 1 >= c->rounds || pos < 0 || pos >= x->base.matchPairsPerRound)
+        return -1;
+    if (c->flips[round] & (1u << (pos >> 1)))
+        pos ^= 1;
+    if (round == 0 && c->order1) {
+        for (int32_t m = 0; m < x->base.matchPairsPerRound && m < 64; m++)
+            if (c->order1[m] == pos)
+                return m;
+        return -1;
+    }
+    return pos;
 }
 
 static int32_t lists(const WorldCup *c, uint16_t team)

@@ -15,6 +15,8 @@ void Conti_Reset(void);                 /* a new career */
 uint8_t *Conti_SeasonTie(uint16_t *index);      /* the season start's (0 = none) */
 uint8_t *Conti_RestoreTie(uint16_t index);      /* a loaded career's */
 void Conti_TieDecided(uint16_t team1, uint16_t team2, int32_t team2Won);
+int32_t Conti_CanStandAside(int32_t lastWeek);  /* slot 3 free for a national championship to lastWeek? */
+void Conti_StandAside(const uint8_t *rec);      /* ... its cup out of it meanwhile (Conti_Daily: back) */
 void Conti_Daily(void);                         /* a day played: a decided tie -> the next */
 void Conti_GroupsEnd(uint8_t *diy, int32_t after);  /* a group stage's end in a main round's contest */
 struct DIYTournamentState;

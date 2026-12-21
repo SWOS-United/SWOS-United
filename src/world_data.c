@@ -2483,10 +2483,85 @@ const LeagueGroups *WorldData2627_LeagueGroups(int32_t *count)
 
 #endif
 
+#if SWOS_WORLDS
+/* Poland's clubs, each its division in the team file (18 a division): the Polish Cup's field from the
+ * second season on is of the clubs' divisions then (world_cups.c build). */
+static const LeagueGroupClub kWorld2627_polandCupClubs[] = {
+    { 0, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 1, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 2, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 3, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 4, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 5, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 6, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 7, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 8, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 9, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 10, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 11, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 12, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 13, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 14, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 15, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 16, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 17, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 18, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 19, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 20, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 21, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 22, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 23, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 24, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 25, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 26, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 27, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 28, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 29, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 30, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 31, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 32, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 33, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 34, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 35, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 36, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 37, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 38, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 39, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 40, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 41, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 42, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 43, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 44, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 45, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 46, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 47, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 48, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 49, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 50, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 51, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 52, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 53, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+};
+
+static const LeagueGroups kWorld2627_polandCup = { 28, 0, 0, 54, kWorld2627_polandCupClubs };
+
+/* Germany's clubs, each its division in the team file (18, 18 and the 3. Liga's 20): the DFB-Pokal's
+ * field from the second season on (world_cups.c build) -- without the B teams (Stuttgart II 46,
+ * Hoffenheim II 48), which may not play it. Without it the cup played its first season's list every
+ * season, and a 3. Liga career club took Hertha's place (Playa, 2026-12-17). */
+static const LeagueGroupClub kWorld2627_germanyCupClubs[] = {
+    { 0, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 1, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 2, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 3, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 4, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 5, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 6, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 7, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 8, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 9, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 10, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 11, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 12, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 13, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 14, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 15, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 16, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 17, 0, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 18, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 19, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 20, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 21, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 22, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 23, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 24, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 25, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 26, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 27, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 28, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 29, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 30, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 31, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 32, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 33, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 34, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 35, 1, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 36, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 37, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 38, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 39, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 40, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 41, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 42, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 43, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 44, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 45, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 47, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 49, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 50, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 51, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 52, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 53, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+    { 54, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } }, { 55, 2, { LEAGUE_GROUPS_NO_AREA, LEAGUE_GROUPS_NO_AREA } },
+};
+
+static const LeagueGroups kWorld2627_germanyCup = { 14, 0, 0, 54, kWorld2627_germanyCupClubs };
+#endif
+
 const LeagueGroups *WorldData2627_CupClubs(uint16_t country)
 {
 #if SWOS_WORLDS
-
+    if (country == 28 && World_Current() == WORLD_2627)
+        return &kWorld2627_polandCup;
+    if (country == 14 && World_Current() == WORLD_2627)
+        return &kWorld2627_germanyCup;
 #endif
     (void)country;
     return 0;
@@ -2578,12 +2653,12 @@ static const uint8_t kWorld2627_italySeconds[][2] = {
 };
 
 static const char *const kWorld2627_italyNames[][2] = {
-    { "SERIE C GROUP A PLAY-OU", "PLAY-OUT G. A" },
-    { "SERIE C GROUP B PLAY-OU", "PLAY-OUT G. B" },
-    { "SERIE C GROUP C PLAY-OU", "PLAY-OUT G. C" },
-    { "SERIE D GROUP A PLAY-OF", "PLAY-OFF G. A" },
-    { "SERIE D GROUP B PLAY-OF", "PLAY-OFF G. B" },
-    { "SERIE D GROUP C PLAY-OF", "PLAY-OFF G. C" },
+    { "SERIE C GROUP A PLAY-OUT", "PLAY-OUT G. A" },
+    { "SERIE C GROUP B PLAY-OUT", "PLAY-OUT G. B" },
+    { "SERIE C GROUP C PLAY-OUT", "PLAY-OUT G. C" },
+    { "SERIE D GROUP A PLAY-OFF", "PLAY-OFF G. A" },
+    { "SERIE D GROUP B PLAY-OFF", "PLAY-OFF G. B" },
+    { "SERIE D GROUP C PLAY-OFF", "PLAY-OFF G. C" },
     { "SERIE D GROUP D PLAY-OF", "PLAY-OFF G. D" },
     { "SERIE D GROUP E PLAY-OF", "PLAY-OFF G. E" },
     { "SERIE D GROUP F PLAY-OF", "PLAY-OFF G. F" },
@@ -2702,7 +2777,7 @@ static const uint8_t kWorld2627_argentinaSeconds[][2] = {
 static const char *const kWorld2627_argentinaNames[][2] = {
     { "DESCENSO", "DESCENSO" },
     { "PRIMERA NACIONAL FINAL", "P.NACIONAL FINA" },
-    { "PRIMERA NACIONAL REDUCI", "REDUCIDO" },
+    { "PRIMERA NAC. REDUCIDO", "REDUCIDO" },
     { "TORNEO APERTURA", "APERTURA" },
     { "TORNEO CLAUSURA", "CLAUSURA" },
     { "TROFEO DE CAMPEONES", "TROFEO CAMP." },
@@ -2847,8 +2922,8 @@ static const uint8_t kWorld2627_brazilSeconds[][2] = {
 };
 
 static const char *const kWorld2627_brazilNames[][2] = {
-    { "SERIE B PROMOTION GROUP", "PROMO GROUP A" },
-    { "SERIE B PROMOTION GROUP", "PROMO GROUP B" },
+    { "SERIE B PROMO GROUP A", "PROMO GROUP A" },
+    { "SERIE B PROMO GROUP B", "PROMO GROUP B" },
 };
 
 static const uint8_t kWorld2627_brazilThen[] = { 0, 0 };
@@ -2912,7 +2987,7 @@ static const uint8_t kWorld2627_canadaSeconds[][2] = {
 };
 
 static const char *const kWorld2627_canadaNames[][2] = {
-    { "CANADIAN PREMIER L. PLA", "CPL PLAYOFFS" },
+    { "CANADIAN PL PLAYOFFS", "CPL PLAYOFFS" },
 };
 
 static const uint8_t kWorld2627_canadaThen[] = { 0 };
@@ -3574,7 +3649,7 @@ static const uint8_t kWorld2627_maltaSeconds[][2] = {
 };
 
 static const char *const kWorld2627_maltaNames[][2] = {
-    { "PREMIER LEAGUE FINAL FO", "FINAL FOUR" },
+    { "PREMIER L. FINAL FOUR", "FINAL FOUR" },
 };
 
 static const uint8_t kWorld2627_maltaThen[] = { 0 };
@@ -3612,7 +3687,7 @@ static const uint8_t kWorld2627_hollandSeconds[][2] = {
 };
 
 static const char *const kWorld2627_hollandNames[][2] = {
-    { "PROMOTION/RELEGATION PL", "PROMO/REL PO" },
+    { "PROMO/RELEG. PLAY-OFF", "PROMO/REL PO" },
     { "EUROPEAN PLAY-OFF", "EUROPE PLAY-OFF" },
 };
 
@@ -3684,7 +3759,7 @@ static const uint8_t kWorld2627_newzealandSeconds[][2] = {
 };
 
 static const char *const kWorld2627_newzealandNames[][2] = {
-    { "NATIONAL LEAGUE CHAMPIO", "NL CHAMPIONSHIP" },
+    { "NATIONAL L. CHAMPIONSHIP", "NL CHAMPIONSHIP" },   /* (was cut at 23 letters: 24 at most, the MANAGEMENT RECORD's left column -- Playa, 2026-12-17) */
 };
 
 static const uint8_t kWorld2627_newzealandThen[] = { 0 };
@@ -5687,6 +5762,11 @@ static const uint8_t kWorld2627_worldGeoCupOrder1[] = { 0, 1, 2, 3, 4, 5, 6, 7 }
 
 static const uint8_t kWorld2627_worldGeoCupQuota[][3] = { { 0, 9, 7 } };
 
+/* The DFB-Pokal from its second round, the real draw of 2026-27. SSV Jeddeloh (Lower Saxony's
+ * cup winner) is not in the game: Havelse, Lower Saxony's 3. Liga club, plays Hertha in its place.
+ * It was 31 clubs and a bye for Hertha, filled with a copy of the first club (Hannover 96 twice in
+ * the squad list: Playa, 2026-12-17). Later: 18 Bundesliga clubs, 11 of the 2. Bundesliga and 3 of
+ * the 3. Liga -- 32, no bye. */
 static CompetitionCup kWorld2627_germanCup = {
     { { 126, 1, 14, 64, 40, 15, 0, 21, 1 }, 0, 32, 0, 53, 3 },
     { 84, 84, 84, 84, 84, 0 },
@@ -5722,7 +5802,7 @@ static CompetitionCup kWorld2627_germanCup = {
         { 14, 10 },
         { 14, 52 },
         { 14, 8 },
-        { 14, 21 },
+        { 14, 49 }, { 14, 21 },   /* HAVELSE - HERTHA BERLIN */
     }
 };
 
@@ -5730,7 +5810,7 @@ static const uint16_t kWorld2627_germanCupFlips[] = { 0, 0, 0, 0 };
 
 static const uint8_t kWorld2627_germanCupOrder1[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 10 };
 
-static const uint8_t kWorld2627_germanCupQuota[][3] = { { 0, 18, 0 }, { 1, 11, 1 }, { 2, 2, 0 } };
+static const uint8_t kWorld2627_germanCupQuota[][3] = { { 0, 18, 0 }, { 1, 11, 0 }, { 2, 3, 0 } };
 
 static CompetitionCup kWorld2627_worldGhaCup = {
     { { -89, 1, 79, 56, 32, 15, 0, 21, 1 }, 0, 32, 0, 53, 2 },
@@ -6583,30 +6663,40 @@ static const uint8_t kWorld2627_worldPerCupOrder1[] = { 0, 1, 2, 3 };
 
 static const uint8_t kWorld2627_worldPerCupQuota[][3] = { { 0, 8, 0 } };
 
+/* The Polish Cup from its Round of 32, the real draw of 2026-27 (Wikipedia, 2026-27 Polish Cup), the
+ * home clubs first and the ties in the Round of 16's order. Two 4th-level clubs are not in the game:
+ * the clubs they put out play -- Sandecja for Polonia Sroda, Zaglebie Lubin for Siarka. Later: 14
+ * Ekstraklasa clubs, 12 of the 1 Liga and 6 of the 2 Liga (that round's real mix: 13, 12, 4 and 3 of the
+ * regional cups). It was 11 Ekstraklasa clubs alone: no cup in the 1 and 2 Liga (a tester, 2026-12-17). */
 static CompetitionCup kWorld2627_polishCup = {
-    { { -116, 1, 28, 80, 40, 0, 0, 21, 1 }, 0, 16, 0, 53, 5 },
-    { 84, 84, 84, 84, 0, 0 },
+    { { -116, 1, 28, 80, 40, 0, 0, 21, 1 }, 0, 32, 0, 53, 5 },
+    { 84, 84, 84, 84, 84, 0 },
     { kWorld2627_name268, kWorld2627_name268 },
     {
-        { 28, 9 },
-        { 28, 16 },
-        { 28, 14 },
-        { 28, 1 },
-        { 28, 11 },
-        { 28, 3 },
-        { 28, 10 },
-        { 28, 0 },
-        { 28, 2 },
-        { 28, 4 },
-        { 28, 7 },
+        { 28, 38 }, { 28, 37 },   /* SANDECJA N. SACZ - SLASK WROCLAW II */
+        { 28, 40 }, { 28, 43 },   /* SOKOL KLECZEW - PODHALE N. TARG */
+        { 28, 19 }, { 28, 10 },   /* POLONIA WARSZAWA - KORONA KIELCE */
+        { 28, 11 }, { 28, 3 },   /* MOTOR LUBLIN - RAKOW */
+        { 28, 39 }, { 28, 35 },   /* GKS TYCHY - POGON SIEDLCE */
+        { 28, 28 }, { 28, 32 },   /* CHROBRY GLOGOW - POLONIA BYTOM */
+        { 28, 26 }, { 28, 16 },   /* ODRA OPOLE - SLASK WROCLAW */
+        { 28, 44 }, { 28, 25 },   /* ZNICZ PRUSZKOW - RUCH CHORZOW */
+        { 28, 47 }, { 28, 24 },   /* OLIMPIA GRUDZ. - TERMALICA NIEC. */
+        { 28, 18 }, { 28, 2 },   /* LECHIA GDANSK - JAGIELLONIA */
+        { 28, 46 }, { 28, 4 },   /* GORNIK LECZNA - GKS KATOWICE */
+        { 28, 33 }, { 28, 7 },   /* PUSZCZA NIEPOL. - WISLA PLOCK */
+        { 28, 6 }, { 28, 0 },   /* ZAGLEBIE LUBIN - LECH POZNAN */
+        { 28, 21 }, { 28, 23 },   /* ARKA GDYNIA - STAL RZESZOW */
+        { 28, 14 }, { 28, 1 },   /* PIAST GLIWICE - GORNIK ZABRZE */
+        { 28, 42 }, { 28, 9 },   /* AVIA SWIDNIK - RADOMIAK RADOM */
     }
 };
 
-static const uint16_t kWorld2627_polishCupFlips[] = { 0, 0, 0 };
+static const uint16_t kWorld2627_polishCupFlips[] = { 0, 0, 0, 0 };
 
-static const uint8_t kWorld2627_polishCupOrder1[] = { 0, 1, 7, 2, 3, 4, 5, 6 };
+static const uint8_t kWorld2627_polishCupOrder1[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
 
-static const uint8_t kWorld2627_polishCupQuota[][3] = { { 0, 11, 5 } };
+static const uint8_t kWorld2627_polishCupQuota[][3] = { { 0, 14, 0 }, { 1, 12, 0 }, { 2, 6, 0 } };
 
 static CompetitionCup kWorld2627_portugeseCup = {
     { { -115, 1, 29, 96, -120, 0, 0, 21, 1 }, 0, 32, 0, 53, 6 },
@@ -7504,7 +7594,7 @@ static const WorldCup kWorld2627Cups[] = {
     { 13, 1, &kWorld2627_frenchCup, 36, 4, 0, 6, kWorld2627_frenchCupFlips, 2, kWorld2627_frenchCupQuota, kWorld2627_frenchCupOrder1, 0, 1 },   /* _frenchCup */
     { 11, 1, &kWorld2627_faroeIslesCup, 10, 2, 0, 4, kWorld2627_faroeIslesCupFlips, 1, kWorld2627_faroeIslesCupQuota, kWorld2627_faroeIslesCupOrder1, 0, 1 },   /* _faroeIslesCup */
     { 61, 1, &kWorld2627_worldGeoCup, 9, 1, 0, 4, kWorld2627_worldGeoCupFlips, 1, kWorld2627_worldGeoCupQuota, kWorld2627_worldGeoCupOrder1, 0, 1 },   /* _worldGeoCup */
-    { 14, 1, &kWorld2627_germanCup, 31, 15, 0, 5, kWorld2627_germanCupFlips, 3, kWorld2627_germanCupQuota, kWorld2627_germanCupOrder1, 0, 1 },   /* _germanCup */
+    { 14, 1, &kWorld2627_germanCup, 32, 16, 0, 5, kWorld2627_germanCupFlips, 3, kWorld2627_germanCupQuota, kWorld2627_germanCupOrder1, 0, 1 },   /* _germanCup */
     { 79, 1, &kWorld2627_worldGhaCup, 18, 2, 0, 5, kWorld2627_worldGhaCupFlips, 1, kWorld2627_worldGhaCupQuota, kWorld2627_worldGhaCupOrder1, 0, 1 },   /* _worldGhaCup */
     { 63, 1, &kWorld2627_worldGibCup, 11, 3, 0, 4, kWorld2627_worldGibCupFlips, 1, kWorld2627_worldGibCupQuota, kWorld2627_worldGibCupOrder1, 0, 1 },   /* _worldGibCup */
     { 15, 1, &kWorld2627_greekCup, 11, 3, 0, 4, kWorld2627_greekCupFlips, 1, kWorld2627_greekCupQuota, kWorld2627_greekCupOrder1, 0, 1 },   /* _greekCup */
@@ -7537,7 +7627,7 @@ static const WorldCup kWorld2627Cups[] = {
     { 62, 1, &kWorld2627_worldNzlCup, 12, 4, 0, 4, kWorld2627_worldNzlCupFlips, 3, kWorld2627_worldNzlCupQuota, kWorld2627_worldNzlCupOrder1, 1, 1 },   /* _worldNzlCup */
     { 64, 1, &kWorld2627_worldParCup, 12, 4, 0, 4, kWorld2627_worldParCupFlips, 1, kWorld2627_worldParCupQuota, kWorld2627_worldParCupOrder1, 0, 1 },   /* _worldParCup */
     { 65, 1, &kWorld2627_worldPerCup, 8, 4, 0, 3, kWorld2627_worldPerCupFlips, 1, kWorld2627_worldPerCupQuota, kWorld2627_worldPerCupOrder1, 0, 1 },   /* _worldPerCup */
-    { 28, 1, &kWorld2627_polishCup, 11, 3, 0, 4, kWorld2627_polishCupFlips, 1, kWorld2627_polishCupQuota, kWorld2627_polishCupOrder1, 0, 1 },   /* _polishCup */
+    { 28, 1, &kWorld2627_polishCup, 32, 16, 0, 5, kWorld2627_polishCupFlips, 3, kWorld2627_polishCupQuota, kWorld2627_polishCupOrder1, 0, 1 },   /* _polishCup */
     { 29, 1, &kWorld2627_portugeseCup, 32, 16, 0, 5, kWorld2627_portugeseCupFlips, 2, kWorld2627_portugeseCupQuota, kWorld2627_portugeseCupOrder1, 0, 1 },   /* _portugeseCup */
     { 29, 2, &kWorld2627_worldPorLeagueCup, 8, 4, 0, 3, kWorld2627_worldPorLeagueCupFlips, 1, kWorld2627_worldPorLeagueCupQuota, kWorld2627_worldPorLeagueCupOrder1, 0, 1 },   /* _worldPorLeagueCup */
     { 96, 1, &kWorld2627_worldQatCup, 12, 4, 0, 4, kWorld2627_worldQatCupFlips, 1, kWorld2627_worldQatCupQuota, kWorld2627_worldQatCupOrder1, 0, 1 },   /* _worldQatCup */
