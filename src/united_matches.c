@@ -383,6 +383,7 @@ static void parse_legs_json(const char *body, uint32_t len)
             l->legId = (uint32_t)United_JsonInt(m, "$.leg_id");
             l->rankingId = United_JsonInt(m, "$.duel_ranking_id");
             l->tournaId = (uint32_t)United_JsonInt(m, "$.tournaments_id");
+            l->roundId = (uint32_t)United_JsonInt(m, "$.rounds_id");
             l->group = United_JsonInt(m, "$.groups_id") > 0;     /* (0: a knockout round's) */
             United_JsonText(m, "$.context_name", name, sizeof name);
             if ((hash = strstr(name, " (#")) != NULL)
@@ -416,8 +417,10 @@ static void ask_tourna(int32_t from)
             ;
         if (k < i)
             continue;                   /* (asked already) */
-        /* (its details only: the whole answer carries every match of the tournament, half a megabyte) */
-        snprintf(query, sizeof query, "id=%u&include=details", (unsigned)s_legs[i].tournaId);
+        /* (its details and rounds: the whole answer carries every match of the tournament, half a
+         * megabyte. The site sends the sections asked for and no other, so the rounds are named:
+         * parse_ties reads them, and finds each leg's by the leg's own rounds_id) */
+        snprintf(query, sizeof query, "id=%u&include=details,rounds", (unsigned)s_legs[i].tournaId);
         job_add(JOB_N_TOURNA, United_NewApiUrl("tournament", query), NULL, s_legs[i].tournaId);
         return;
     }
@@ -450,6 +453,24 @@ static void parse_ties(UnitedJson all, uint32_t tournaId)
                     rounds[n].name[k] = (char)(rounds[n].name[k] - 'a' + 'A');
             n++;
         }
+    /* Each leg's round by the id the leg came with (api/open-matches rounds_id): its name, and a
+     * league round's legs as group matches. Needs no match list. */
+    for (i = 0; i < s_legCount; i++) {
+        OpenLeg *l = &s_legs[i];
+        if (l->tournaId != tournaId || !l->roundId)
+            continue;
+        for (k = 0; k < n && rounds[k].id != l->roundId; k++)
+            ;
+        if (k == n)
+            continue;
+        if (!l->round[0] && rounds[k].name[0]) {
+            snprintf(l->round, sizeof l->round, "%s", rounds[k].name);
+            fprintf(stderr, "[united] leg %u: %s, %s\n", (unsigned)l->legId, l->tournament, l->round);
+        }
+        if (rounds[k].league)
+            l->group = 1;
+    }
+    /* (a match list, where the answer has one: an answer with every section) */
     if (!United_JsonFind(all, "$.matches", &list))
         return;
     for (i = 0; i < s_legCount; i++)
