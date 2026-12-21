@@ -82,10 +82,11 @@ void Srn_ReadLimits(const char *body)
 
 int32_t Srn_RankedAllowed(int32_t a, int32_t b, int32_t ranking)
 {
-    int32_t ok = (a >= s_free && b >= s_free) || abs(a - b) <= s_apart;
-    if (ranking == SRN_AMIGA && (a >= 2100 || b >= 2100))       /* (SWOS 2020's Amiga rule at the top) */
-        ok = (a >= 2100 && b >= 1500) || (b >= 2100 && a >= 1500);
-    return ok;
+    /* The site's two numbers and nothing else: both at the free mark play whatever lies between
+     * them. (SWOS 2020's Amiga rule at the top -- 2100 or more only against 1500 or more -- was
+     * here too until 2026-12-21: it barred pairs the rule on the screen allows.) */
+    (void)ranking;
+    return (a >= s_free && b >= s_free) || abs(a - b) <= s_apart;
 }
 
 /* ---- the rankings ---- */
