@@ -459,6 +459,13 @@ uintptr_t Platform_OverLayerBegin(void)
     return frame;
 }
 
+/* The game is drawing into that layer now (sprites.c: a picture standing in the world goes to a
+ * cell of the figures' atlas, not into it). */
+int32_t Platform_OverLayerActive(void)
+{
+    return s_over && _frontbufferBasePtr == (uintptr_t)s_over;
+}
+
 void Platform_OverLayerEnd(uintptr_t frame)
 {
     if (frame)
