@@ -195,6 +195,16 @@ static void restore_last_team(void)
                     (const char *)custom.team.teamName, (id & 0xFF) + 1);
         return;
     }
+    {   /* (a team of another world -- World 2026-27's file 150 kept from a lobby there: online plays
+         *  96/97 -- has no file here, and LoadTeamFile retries a missing one for ever: the lobby
+         *  hung at its first draw. Tester report, 2026-12-20. Such a lobby starts with SELECT TEAM.) */
+        extern int DataJson_CountryHasTeamFile(int countryNum);
+        if (!DataJson_CountryHasTeamFile(id >> 8)) {
+            fprintf(stderr, "[lobby] the last team (%d:%d) is not in this world's teams: SELECT TEAM\n",
+                    id >> 8, id & 0xFF);
+            return;
+        }
+    }
     if (LoadTeamFile((uint16_t)(id >> 8)) != 0)
         return;
     {
