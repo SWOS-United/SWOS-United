@@ -362,6 +362,8 @@ enum {
 enum { kMaxChoices = 256, kChoiceLen = 64, kMaxSettings = 32 };
 typedef struct {
     char key[32], label[40];
+    char help[64];                      /* its "help": one line, shown in the note line while the
+                                         * cursor is on the setting ("": none) */
     char choices[kMaxChoices][kChoiceLen];
     char labels[kMaxChoices][40];       /* what is shown for a choice ("": the choice itself) -- a
                                          * folder's package.json "name" for a pitch map's uuid */
@@ -381,6 +383,7 @@ static ModInfo     s_page;
 static PageSetting s_pageSettings[kMaxSettings];
 static int32_t     s_pageCount;
 static int32_t     s_pageTop;           /* row 0 showing s_pageSettings[s_pageTop] */
+static int32_t     s_pageTip = -2;      /* the setting the note line last told about (page_tip) */
 static char        s_pageName[48], s_pageAbout[64], s_pageAuthor[64], s_pageLabels[kRows][40], s_pageValues[kRows][40];
 
 /* "choices_from": "<folder>": "off", then the image files (.png .bmp .jpg) in that folder of the
@@ -481,7 +484,7 @@ static void choices_from_files(const ModInfo *m, const char *folder, const char 
 }
 
 /* mod.json's "settings": [{ "key", "label", "choices": [..] or "choices_from": "<folder>",
- * "default" }] */
+ * "default", "help" }] */
 static void read_page_settings(const ModInfo *m)
 {
     char path[1024], about[256] = "";
@@ -555,6 +558,13 @@ static void read_page_settings(const ModInfo *m)
         if (mjson_get_string(json, len, q, t, (int)sizeof t) < 0)
             snprintf(t, sizeof t, "%s", ps->key);
         upper(ps->label, sizeof ps->label, t);
+        {
+            char h[sizeof ps->help];
+            snprintf(q, sizeof q, "$.settings[%d].help", (int)i);
+            ps->help[0] = '\0';
+            if (mjson_get_string(json, len, q, h, (int)sizeof h) > 0)
+                upper(ps->help, sizeof ps->help, h);
+        }
         ps->choiceCount = 0;
         memset(ps->labels, 0, sizeof ps->labels);
         for (int32_t c = 0; c < kMaxChoices; c++) {
@@ -658,10 +668,30 @@ static void modPageMenu_OnInit(void)
     if (!s_pageCount)
         SetCurrentEntry(ModPage_exit);          /* (nothing else to stand on) */
     note(s_pageCount ? "FIRE CHANGES A SETTING" : "THIS MOD HAS NO SETTINGS");
+    s_pageTip = -2;
     page_refresh();
 }
 
-static void modPageMenu_OnDraw(void) { page_refresh(); }
+/* The note line says what the setting under the cursor is (its "help"), from when the cursor
+ * comes to it until a press says something else. */
+static void page_tip(void)
+{
+    extern uint8_t _currentMenu[];
+    const Menu *menu = (const Menu *)_currentMenu;
+    const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
+    int32_t row = -1;
+    if (sel && sel->ordinal >= ModPage_label0 && sel->ordinal < ModPage_label0 + 2 * kRows)
+        row = s_pageTop + (sel->ordinal - ModPage_label0) / 2;
+    if (row == s_pageTip)
+        return;
+    s_pageTip = row;
+    if (row >= 0 && row < s_pageCount && s_pageSettings[row].help[0])
+        note(s_pageSettings[row].help);
+    else if (row >= 0 && row < s_pageCount)
+        note("FIRE CHANGES A SETTING");
+}
+
+static void modPageMenu_OnDraw(void) { page_tip(); page_refresh(); }
 
 static void page_scroll(int32_t by)
 {

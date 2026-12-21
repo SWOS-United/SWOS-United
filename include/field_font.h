@@ -16,6 +16,9 @@
 #define FIELD_FONT_GAP  1       /* pixels between a character's ink and the next's */
 #define FIELD_FONT_CELL 8       /* `mono`: every character this wide (40 columns in 320) */
 
+/* The glyphs themselves: ASCII 0x20..0x7E in order, 8 bytes each (a row a byte, bit 7 the
+ * leftmost pixel). The web build's page draws its end screen in them (src/main.c). */
+const uint8_t *FieldFont_Glyphs(void);
 /* `mono` 0: each character as wide as its ink, FIELD_FONT_GAP to the next; 1: fixed cells. */
 
 /* Pixels wide (the shadow's column not counted). */

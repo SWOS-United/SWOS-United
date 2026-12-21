@@ -81,15 +81,32 @@ static int xblaPictureCamera16(int axis, int32_t *camera)
     return 1;
 }
 
+/* The range the camera a picture `width` wide is mapped from pans over: 336, the Amiga view's.
+ * The PC view's camera pans 352 (it is 320 wide), which is also how far a 320-wide picture
+ * may -- the identity, as ever -- and what a picture of the Amiga's width in that view is
+ * scaled from ([video] game_resolution: the PC game drawn 336 wide), so that it too reaches
+ * each touchline exactly when the camera does. A wider one keeps the 336 it always had. */
+extern int _match_pic_on;       /* dos_graphics.c: a match drawn in [video] game_resolution's picture */
+
+static int32_t panRangeX(int32_t width)
+{
+    if (_match_pic_on && _sim_view_width < SCREEN_WIDTH && _gGameplayStyle != GAMEPLAY_XBLA && width <= SCREEN_WIDTH)
+        return 0x2A0 - _sim_view_width;
+    return 0x2A0 - SCREEN_WIDTH;
+}
+
 static int32_t viewOriginX16(int32_t width)
 {
-    int32_t pan = 0x2A0 - SCREEN_WIDTH;                /* 336 — the sim range */
+    int32_t pan = panRangeX(width);                    /* 336 — the sim range */
     int32_t max = (int32_t)(0x2A0 - width);            /* how far we may pan */
 
     int32_t cam = _cameraX.raw;
     (void)xblaPictureCamera16(0, &cam);                /* (its own camera, 336 wide as the Amiga's) */
 
     if (max <= 0)   return 0;                          /* whole pitch visible */
+    if (max > pan && _match_pic_on)                    /* a picture NARROWER than the view the camera
+                                                        * is for (game_resolution): its middle */
+        return cam + (((max - pan) / 2) << 16);
     if (max >= pan) return cam;                        /* 336 wide: identity */
 
     int32_t x = (int32_t)(((int64_t)cam * max) / pan);
@@ -126,7 +143,10 @@ static int32_t viewOriginY16(int32_t height)
     if (xblaPictureCamera16(1, &cam))
         pan = 880 - 272;                                /* its own camera, 272 high as the Amiga's */
     if (max <= 0)   return 0;
-    if (max >= pan) return cam;                         /* not taller: identity */
+    if (max > pan && _match_pic_on)                     /* a picture LOWER than the view the camera is
+                                                         * for (game_resolution): its middle rows */
+        return cam + (((max - pan) / 2) << 16);
+    if (max >= pan) return cam;                         /* as tall: identity */
 
     int32_t y = (int32_t)(((int64_t)cam * max) / pan);
     if (y < 0) y = 0;
@@ -152,11 +172,27 @@ int16_t Render_SimCameraYFromRender(int16_t renderY)
     int32_t max = 880 - _screen_height;
     int32_t y;
     if (max <= 0)        y = 0;
+    else if (max > pan && _match_pic_on) y = renderY - (max - pan) / 2;
     else if (max >= pan) y = renderY;
     else                 y = ((int32_t)renderY * pan + max / 2) / max;
     if (y < 0) y = 0;
     else if (y > pan) y = pan;
     return (int16_t)y;
+}
+
+/* The same for X: the exact inverse of Render_CameraX() (highlight.c ReplaySimCameraX). */
+int16_t Render_SimCameraXFromRender(int16_t renderX)
+{
+    const int32_t pan = panRangeX(_screen_width);
+    int32_t max = (int32_t)(0x2A0 - _screen_width);
+    int32_t x;
+    if (max <= 0)        x = 0;
+    else if (max > pan && _match_pic_on) x = renderX - (max - pan) / 2;
+    else if (max >= pan) x = renderX;
+    else                 x = ((int32_t)renderX * pan + max / 2) / max;
+    if (x < 0) x = 0;
+    else if (x > pan) x = pan;
+    return (int16_t)x;
 }
 
 /* The same origin for the SIMULATION draw width (display.h): where a view of that
@@ -181,6 +217,11 @@ int16_t Sim_DrawCameraX(void)
  * every Amiga-view match), where nothing changes. */
 int16_t Sim_DrawHeight(void)
 {
+    extern int _match_pic_tall;
+    /* (game_resolution: a picture taller than the view at any width -- offline only, so this
+     *  display's own height may say it) */
+    if (_match_pic_tall > _sim_view_height)
+        return (int16_t)_match_pic_tall;
     if (_sim_draw_width > SCREEN_WIDTH && _sim_view_height < SCREEN_HEIGHT)
         return SCREEN_HEIGHT;
     return _sim_view_height;
