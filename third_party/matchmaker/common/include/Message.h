@@ -21,7 +21,8 @@ enum class MessageType
     UserMessage,
     Ready,
 	Cancel,
-	Unready
+	Unready,
+    Token       // OpenSWOS: the player's account token, before Login (Server/include/AccountToken.h)
 };
 
 class BadMessageException : public std::exception {};

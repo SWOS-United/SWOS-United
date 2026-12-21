@@ -7,6 +7,7 @@
 #include "IConnections.h"
 #include "UserChangedStateVisitor.h"
 #include "Utils.h"
+#include "AccountToken.h"
 class Message;
 
 struct StateNameVisitor {
@@ -37,6 +38,13 @@ public:
 
 
     bool TrySetNameAndLogIn(const std::string& name, const std::string& userData);
+    // OpenSWOS: the account this player logged in to the site with (AccountToken.h). A token
+    // that does not hold leaves the player as one without: told why, and not an account's.
+    void SetToken(const std::string& token);
+    bool HasAccount() const { return m_hasAccount; }
+    const AccountToken& Account() const { return m_account; }
+    // The name goes to the account it belongs to: this player is on their way out.
+    void GiveUpName() { m_name.clear(); }
     bool TrySetVersion(const std::string& name);
     bool TrySetLocaIPAddress(const std::string& data);
     bool CreateGame(const std::string& data);
@@ -73,6 +81,8 @@ private:
     std::string m_name;
     std::string m_data;
     std::string m_version;
+    AccountToken m_account;
+    bool m_hasAccount = false;
     StateMachine< 
         KickedOffState,
         WatingForVersionState, 

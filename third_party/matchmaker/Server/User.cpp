@@ -33,7 +33,20 @@ void User::SendInfoMessage(const std::string& msg) const{
 
 bool User::TrySetNameAndLogIn(const std::string& name, const std::string& userData)
 {
-    if (!m_connections->VerifyName(name))
+    // OpenSWOS: an account's token names its player -- the name asked for has to be its own
+    // (the game sends it small, the site spells it: SameAccountName).
+    if (m_hasAccount && !SameAccountName(name, m_account.name))
+    {
+        std::cout << "account " << m_account.userId << " (" << m_account.name << ") asked for the name " << name << "\n";
+        DisconnectUser("That name is not your account's");
+        return false;
+    }
+    if (!m_hasAccount && m_connections->TokenRequired(m_version))
+    {
+        DisconnectUser("Log in to your account again: this server needs its token");
+        return false;
+    }
+    if (!m_connections->ClaimName(this, name))
     {
         DisconnectUser("Username already in use");
         return false;
@@ -52,11 +65,27 @@ bool User::TrySetNameAndLogIn(const std::string& name, const std::string& userDa
     m_name = name;
     m_data = userData;
     std::cout << ToReadableString(m_peer->address) << " is called " << m_name << "user data length " << m_data.size()<< "\n";
+    if (m_hasAccount)
+        std::cout << m_name << " is account " << m_account.userId << "\n";
     Message::Make(MessageType::Login, m_name).OnData(SendTo(Peer()));
     m_connections->BroadcastMessage(Message::Make(MessageType::Info, "Player connected"));
  
 
     return true;
+}
+
+void User::SetToken(const std::string& token)
+{
+    AccountToken t;
+    const TokenCheck c = m_connections->CheckToken(token, t);
+    m_hasAccount = c == TokenCheck::Ok;
+    if (m_hasAccount)
+        m_account = t;
+    else
+    {
+        std::cout << ToReadableString(m_peer->address) << " account token: " << AccountTokens::Text(c) << "\n";
+        SendInfoMessage(std::string("Account token: ") + AccountTokens::Text(c));
+    }
 }
 
 bool User::TrySetLocaIPAddress(const std::string& data)

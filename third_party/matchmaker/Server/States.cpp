@@ -25,6 +25,12 @@ void WatingForLocalIPState::ReceiveMessage(const Message& msg)
 }
 void WatingForLoginState::ReceiveMessage(const Message& msg)
 {
+    // OpenSWOS: a client with an account says so first (AccountToken.h); LOGIN: follows.
+    if (msg.Type() == MessageType::Token)
+    {
+        m_user->SetToken(msg.Content());
+        return;
+    }
     if (msg.Type() != MessageType::Login)
         throw BadMessageException();
 

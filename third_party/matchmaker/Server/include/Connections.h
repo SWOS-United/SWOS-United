@@ -27,6 +27,16 @@ public:
     void SetRelay(Relay* relay) { m_relay = relay; }
     // OpenSWOS: the match's random numbers (SeedDesk.h): StartGame gives each player his key.
     void SetSeeds(SeedDesk* seeds) { m_seeds = seeds; }
+    // OpenSWOS: accounts (AccountToken.h). With a key a client's TOKEN: is checked; from
+    // requireFrom on (a NETPLAY_COMPAT; 0 never) an OpenSWOS client without a good one is
+    // not let in -- older ones play on as they did, among themselves (PlayKey).
+    void SetTokens(const AccountTokens* tokens, int requireFrom) { m_tokens = tokens; m_requireTokenFrom = requireFrom; }
+    TokenCheck CheckToken(const std::string& token, AccountToken& out) const override;
+    bool TokenRequired(const std::string& version) const override;
+    // May `who` (about to log in) have this name? A name is one player's. An account's
+    // player takes it from one without an account, who is sent off: the name is the
+    // account's, whoever came first. Between two with or two without, the first keeps it.
+    bool ClaimName(User* who, const std::string& name) override;
     void BroadcastMessage(const class Message& m) const override;
     void BroadcastActiveUsers() const override;
     void BroadcastOpenGames() const override;
@@ -45,5 +55,7 @@ private:
     UserMap m_users;
     Relay* m_relay = nullptr;
     SeedDesk* m_seeds = nullptr;
+    const AccountTokens* m_tokens = nullptr;
+    int m_requireTokenFrom = 0;
 
 };

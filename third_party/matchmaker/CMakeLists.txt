@@ -83,6 +83,13 @@ else()
                     "building without wss://")
 endif()
 
+# Account tokens (Server/include/AccountToken.h): an Ed25519 signature, checked with OpenSSL's
+# libcrypto wherever it is found. Without it the server knows no accounts, and says so.
+if(OPENSSL_FOUND)
+    target_compile_definitions(swos-matchmaker PRIVATE SWOS_MM_ED25519=1)
+    target_link_libraries(swos-matchmaker OpenSSL::Crypto)
+endif()
+
 if(WIN32)
     target_link_libraries(swos-matchmaker winmm ws2_32)
 endif()

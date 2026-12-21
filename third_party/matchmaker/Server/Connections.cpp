@@ -7,6 +7,8 @@
 #include "States.h"
 #include <algorithm>
 #include <iostream>
+#include <ctime>
+#include <cstdlib>
 #include "Sender.h"
 #include "UserChangedStateVisitor.h"
 #include "Relay.h"
@@ -99,6 +101,54 @@ bool Connections::VerifyName(const std::string& name)
         return p.second->Name() == name; }) == 0;
      
     return success;
+}
+
+TokenCheck Connections::CheckToken(const std::string& token, AccountToken& out) const
+{
+    if (!m_tokens)
+        return TokenCheck::NoKey;
+    return m_tokens->Check(token, (uint32_t)time(nullptr), out);
+}
+
+bool Connections::TokenRequired(const std::string& version) const
+{
+    const std::string ours = PROJECT_NETPLAY_TAG;
+    if (m_requireTokenFrom <= 0 || !m_tokens || !m_tokens->HasKey() || !AccountTokens::CanCheck())
+        return false;
+    if (version.compare(0, ours.size(), ours) != 0)
+        return false;                               // (another game's client: SWOS 2020's)
+    const auto slash = version.rfind('/');
+    return slash != std::string::npos && atoi(version.c_str() + slash + 1) >= m_requireTokenFrom;
+}
+
+bool Connections::ClaimName(User* who, const std::string& name)
+{
+    // With an account on either side A-Z and a-z are one letter (the site's usernames);
+    // between two players without one a name is taken as it always was, to the letter.
+    std::vector<User*> sentOff;
+    for (auto& p : m_users)
+    {
+        User* u = p.second.get();
+        if (u == who || u->Name().empty())
+            continue;
+        const bool same = (who->HasAccount() || u->HasAccount()) ? SameAccountName(u->Name(), name)
+                                                                  : u->Name() == name;
+        if (!same)
+            continue;
+        if (!who->HasAccount() || u->HasAccount())
+            return false;
+        sentOff.push_back(u);
+    }
+    for (User* u : sentOff)
+    {
+        std::cout << u->Name() << " (no account) gives the name to account " << who->Account().userId << "\n";
+        RemoveUserFromAnyGames(u);
+        u->GiveUpName();
+        u->DisconnectUser("This name belongs to an account that has just logged in");
+    }
+    if (!sentOff.empty())
+        BroadcastOpenGames();
+    return true;
 }
 
 bool Connections::VerifyVersion(const std::string& version)
