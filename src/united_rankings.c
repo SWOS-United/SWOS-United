@@ -8,6 +8,12 @@
  * SWOS 2020's showRankingsMenu / getRanking / rankingMenu_OnDraw (src/mpgame.cpp): 18 players a
  * page under a header row -- place, name, nation, played, won, drawn, lost, SRN and its last
  * change -- the logged-in player's row picked out.
+ *
+ * The pages are asked for when one of them is shown, five at a time (limit=90, offset=, and only
+ * the table's columns: fields=) -- the site allows an address 60 requests in five minutes, which a
+ * page each would use up -- and kept while the screen is open; the answer's "total" says how many
+ * pages there are. A site that knows no limit= answers the first request with the whole ranking,
+ * which is then all there is to ask.
  */
 
 #if defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS)
@@ -30,7 +36,7 @@
 #include "swos2020_menus.h"
 #include "text_render.h"        /* GetTextWidth: a name too wide for its column */
 
-enum { ROWS = 18, MAX_PLAYERS = 4096 };
+enum { ROWS = 18, MAX_PLAYERS = 4096, ASK_PAGES = 5 };  /* ASK_PAGES: asked for at a time (the site counts requests) */
 enum { kWhiteText2 = 2, kRedText = 10, kYellowText = 15, kLeftAligned = 1 << 15, kRightAligned = 1 << 14 };
 
 typedef struct {
@@ -39,8 +45,11 @@ typedef struct {
 
 static int32_t  s_rankId;               /* 5 the Amiga's, 13 the PC's, 8 the XBOX's */
 static RankRow *s_rows;
-static int32_t  s_count, s_page, s_loading;
-static uint32_t s_ticket;               /* (the list's request, Https_StartAsync) */
+static int32_t  s_count, s_page, s_loading;      /* s_count: the players in the ranking (the site's total) */
+static int32_t  s_testPage = -1;
+static int32_t  s_askPage, s_failed;            /* the page asked for; the last request got no answer */
+static uint8_t  s_have[MAX_PLAYERS / ROWS + 1]; /* the pages that are here */
+static uint32_t s_ticket;               /* (the page's request, Https_StartAsync) */
 static char     s_status[48], s_pageText[32], s_date[24];
 static char     s_cell[ROWS + 1][9][20];
 
@@ -106,23 +115,26 @@ static const char *nation3(const char *code)
     return code;
 }
 
-/* {"status":"ok","ranking":{...},"users":[{"rank","name","flag_code","rating","matches_played",
- * "wins","draws","losses",...}]} */
-static void parse_json(const char *body, uint32_t len)
+/* {"status":"ok","ranking":{...},"users":[{"name","flag_code","rating","matches_played","wins",
+ * "draws","losses"}],"count","total"}: the players from `first` on. Without "total" it is the
+ * whole ranking, from a site that pages nothing. */
+static void parse_json(const char *body, uint32_t len, int32_t first)
 {
     UnitedJson all = { body, (int32_t)len }, users, u;
-    int32_t pos = 0;
-    s_count = 0;
+    char total[12];
+    int32_t pos = 0, at;
     if (!s_rows)
-        s_rows = (RankRow *)malloc(MAX_PLAYERS * sizeof *s_rows);
+        s_rows = (RankRow *)calloc(MAX_PLAYERS, sizeof *s_rows);
     if (!s_rows || !United_JsonFind(all, "$.users", &users))
         return;
-    while (s_count < MAX_PLAYERS && United_JsonNext(users, &pos, NULL, &u)) {
-        RankRow *r = &s_rows[s_count];
+    United_JsonText(all, "$.total", total, sizeof total);
+    at = total[0] ? first : 0;
+    while (at < MAX_PLAYERS && United_JsonNext(users, &pos, NULL, &u)) {
+        RankRow *r = &s_rows[at];
         char v[64];
         uint32_t i;
         memset(r, 0, sizeof *r);
-        snprintf(r->pos, sizeof r->pos, "%d", (int)(s_count + 1));   /* ("rank" counts the inactive too) */
+        snprintf(r->pos, sizeof r->pos, "%d", (int)(at + 1));       /* ("rank" counts the inactive too) */
         United_JsonText(u, "$.name", v, sizeof v);
         for (i = 0; v[i] && i < sizeof r->name - 1; i++)    /* (the menu font: capitals) */
             r->name[i] = (char)(v[i] >= 'a' && v[i] <= 'z' ? v[i] - 'a' + 'A' : v[i]);
@@ -136,8 +148,32 @@ static void parse_json(const char *body, uint32_t len)
         United_JsonText(u, "$.draws", r->drawn, sizeof r->drawn);
         United_JsonText(u, "$.losses", r->lost, sizeof r->lost);
         United_JsonText(u, "$.rating", r->srn, sizeof r->srn);
-        s_count++;
+        at++;
     }
+    if (total[0]) {                     /* (the pages asked for are here) */
+        int32_t p;
+        s_count = atoi(total) < MAX_PLAYERS ? atoi(total) : MAX_PLAYERS;
+        for (p = 0; p < ASK_PAGES && first / ROWS + p < (int32_t)sizeof s_have; p++)
+            s_have[first / ROWS + p] = 1;
+    } else {                            /* (everyone) */
+        s_count = at;
+        memset(s_have, 1, sizeof s_have);
+    }
+}
+
+/* The page shown, asked for unless it is here or on its way. */
+static void ask_page(void)
+{
+    char query[160];
+    if (s_loading || s_failed || s_have[s_page])
+        return;
+    s_askPage = s_page - s_page % ASK_PAGES;
+    snprintf(query, sizeof query, "ranking_id=%d&status=active&limit=%d&offset=%d"
+             "&fields=name,flag_code,rating,matches_played,wins,draws,losses",
+             (int)s_rankId, (int)(ASK_PAGES * ROWS), (int)(s_askPage * ROWS));
+    s_loading = Https_StartAsync(United_NewApiUrl("rankings/users", query), NULL, &s_ticket) == 0;
+    /* (the one request slot taken -- a page of the last visit still on its way: tried each frame) */
+    snprintf(s_status, sizeof s_status, s_loading ? "LOADING..." : "BUSY - TRY AGAIN");
 }
 
 /* ---- rankingsMenu: AMIGA, PC DOS, XBOX ---- */
@@ -256,17 +292,20 @@ static void rankingMenu_OnInit(void)
     time_t now = time(NULL);
     ranking_layout();
     struct tm *t = localtime(&now);
-    s_count = s_page = 0;
-    snprintf(s_status, sizeof s_status, "LOADING...");
+    s_count = s_page = s_loading = s_failed = 0;
+    memset(s_have, 0, sizeof s_have);
+    {   /* SWOS_UNITED_TEST_RANKING=<id>:<page>: that ranking, turned to that page once the first is here (a test) */
+        const char *test = getenv("SWOS_UNITED_TEST_RANKING");
+        int id = 0, pg = 0;
+        s_testPage = -1;
+        if (test && sscanf(test, "%d:%d", &id, &pg) >= 1) {
+            s_rankId = id;
+            s_testPage = pg;
+        }
+    }
     if (t)
         snprintf(s_date, sizeof s_date, "%02d/%02d/%04d", t->tm_mday, t->tm_mon + 1, t->tm_year + 1900);
-    {
-        char query[64];
-        snprintf(query, sizeof query, "ranking_id=%d&status=active", (int)s_rankId);
-        s_loading = Https_StartAsync(United_NewApiUrl("rankings/users", query), NULL, &s_ticket) == 0;
-    }
-    if (!s_loading)
-        snprintf(s_status, sizeof s_status, "BUSY - TRY AGAIN");
+    ask_page();
 }
 
 static void rankingMenu_OnDraw(void)
@@ -287,12 +326,14 @@ static void rankingMenu_OnDraw(void)
         if (Https_TakeAsync(s_ticket, &reply)) {
             s_loading = 0;
             if (reply.status == 200 && reply.body) {
-                parse_json(reply.body, reply.length);
+                parse_json(reply.body, reply.length, s_askPage * ROWS);
                 s_status[0] = 0;
                 if (!s_count)
                     snprintf(s_status, sizeof s_status, "NO PLAYERS IN THIS RANKING");
-            } else {
+            }
+            if (!s_have[s_askPage]) {   /* (no answer, or none to read) */
                 snprintf(s_status, sizeof s_status, "CANNOT REACH SWOS.SWOSUNITED.COM");
+                s_failed = 1;
             }
             Https_Free(&reply);
         }
@@ -303,6 +344,11 @@ static void rankingMenu_OnDraw(void)
     pages = s_count ? (s_count + ROWS - 1) / ROWS : 1;
     if (s_page >= pages)
         s_page = pages - 1;
+    if (s_testPage >= 0 && s_have[0]) {
+        s_page = s_testPage < pages ? s_testPage : pages - 1;
+        s_testPage = -1;
+    }
+    ask_page();                         /* (turned to a page that is not here yet) */
     snprintf(s_pageText, sizeof s_pageText, "(%d / %d)", (int)s_page + 1, (int)pages);
     entry_at(RankingMenu_ranking_Page)->fg = (uintptr_t)s_pageText;
     entry_at(RankingMenu_desc)->fg = (uintptr_t)s_status;
@@ -320,7 +366,7 @@ static void rankingMenu_OnDraw(void)
     entry_at(RankingMenu_nation_000)->isInvisible = 1;
     for (row = 1; row <= ROWS; row++) {
         const int32_t i = s_page * ROWS + row - 1;
-        const RankRow *r = i < s_count ? &s_rows[i] : NULL;
+        const RankRow *r = s_rows && i < s_count && s_have[s_page] ? &s_rows[i] : NULL;
         const uint16_t color = r && me[0] && SDL_strcasecmp(r->name, me) == 0 ? kYellowText : kWhiteText2;
         const char *v[9];
         if (r) {
@@ -341,11 +387,13 @@ static void ranking_ScrollUp_onSelect(void)
 {
     if (s_page > 0)
         s_page--;
+    s_failed = 0;
 }
 
 static void ranking_ScrollDown_onSelect(void)
 {
     s_page++;                           /* (OnDraw keeps it in range) */
+    s_failed = 0;
 }
 
 /* A name: their MATCH INFO (SWOS 2020's ranking_username_onSelect). */
@@ -357,7 +405,7 @@ static void ranking_username_onSelect(void)
     for (r = 0; r < ROWS; r++)
         if (sel == entry_at(RankingMenu_username_001 + r)) {
             const int32_t idx = r + s_page * ROWS;
-            if (s_rows && idx < s_count && s_rows[idx].name[0])
+            if (s_rows && idx < s_count && s_have[s_page] && s_rows[idx].name[0])
                 Account_ShowPlayer(s_rows[idx].name);
             return;
         }
