@@ -6,9 +6,11 @@
  * ranked game's host refuses a player who is -- also one whose older build still shows JOIN. The
  * lobby's own check (united_matches.c srn_lines) stays, for when the rankings did not come.
  *
- * A ranking is the site's whole list (the Amiga's some 750 KB), so one is asked for only while a
- * ranked game of its style is listed or hosted, and kept for KEEP_MS. On a thread of its own with
- * the blocking request, read there too: the menu never waits for it.
+ * Only the players in question are asked about -- this one, the hosts of the ranked games listed
+ * and whoever asks to join this one's (api/rankings/users names=, fields=) -- and what the site
+ * says of each is kept for KEEP_MS. A site that does not know names= sends its whole ranking (the
+ * Amiga's some 820 KB): that is kept whole instead, and nobody is asked about until it is old.
+ * On a thread of its own with the blocking request, read there too: the menu never waits for it.
  */
 #include "project_identity.h"
 
@@ -34,13 +36,18 @@ int32_t Srn_RankingForStyle(int32_t style)
 
 #define LIMITS_URL "https://swos.swosunited.com/swos2020/login_check.php"
 
-enum { KEEP_MS = 300000, RETRY_MS = 30000, UNRANKED_SRN = 1000 };
+enum { KEEP_MS = 300000, RETRY_MS = 30000, UNRANKED_SRN = 1000, ASK_MAX = 50, ASK_CHARS = 700 };
 
-typedef struct { char name[40]; int32_t srn; } Rated;
+/* A player's SRN as the site last said (1000: not in the ranking), and until when it is fresh. */
+typedef struct { char name[40]; int32_t srn; uint32_t until; } Rated;
 typedef struct {
     Rated   *list;
-    int32_t  count, have;
-    uint32_t due;                       /* due: not asked again before (0: at once) */
+    int32_t  count;
+    int32_t  whole;                     /* the site sent its whole ranking (one without names=) */
+    uint32_t wholeUntil;                /* ... fresh until then: who is not in it is unranked */
+    uint32_t due;                       /* not asked again before (0: at once) */
+    char     want[ASK_MAX][40];         /* the players asked about since the last request */
+    int32_t  wantCount;
 } Ranking;
 
 static Ranking s_rankings[GAMEPLAY_STYLES];
@@ -50,8 +57,10 @@ static struct {
     SDL_Thread  *thread;
     SDL_atomic_t done;
     int32_t      style, wantLimits, ok;
-    char         url[384], limits[64];
-    Rated       *list;
+    char         url[1024], limits[64];
+    char         asked[ASK_MAX][40];    /* the names this request is for */
+    int32_t      askedCount;
+    Rated       *list;                  /* what came: those, or everyone */
     int32_t      count;
 } s_job;
 
@@ -127,65 +136,156 @@ static int worker(void *unused)
     return 0;
 }
 
+static int32_t fresh(uint32_t until, uint32_t now) { return until && (int32_t)(until - now) > 0; }
+
+static Rated *entry_of(Ranking *r, const char *name)
+{
+    int32_t i;
+    for (i = 0; i < r->count; i++)
+        if (SDL_strcasecmp(r->list[i].name, name) == 0)
+            return &r->list[i];
+    return NULL;
+}
+
+static int32_t was_asked(const char *name)
+{
+    int32_t i;
+    for (i = 0; i < s_job.askedCount; i++)
+        if (SDL_strcasecmp(s_job.asked[i], name) == 0)
+            return 1;
+    return 0;
+}
+
+/* The request's answer into the ranking. */
+static void take_answer(Ranking *r, uint32_t now)
+{
+    const uint32_t until = (now + KEEP_MS) | 1;
+    int32_t i, whole = 0;
+    for (i = 0; i < s_job.count && !whole; i++)
+        whole = !was_asked(s_job.list[i].name);
+    r->due = (now + 3000) | 1;          /* (answered: who is in question next is asked about soon, several at once) */
+    if (whole) {                        /* (everyone: a site without names=) */
+        for (i = 0; i < s_job.count; i++)
+            s_job.list[i].until = until;
+        free(r->list);
+        r->list = s_job.list;
+        r->count = s_job.count;
+        r->whole = 1;
+        r->wholeUntil = until;
+        s_job.list = NULL;
+        return;
+    }
+    r->whole = 0;                       /* (the site knows names= now: each player by his own entry) */
+    for (i = 0; i < s_job.askedCount; i++) {    /* (one the site left out is not in the ranking) */
+        Rated *e = entry_of(r, s_job.asked[i]);
+        int32_t k, srn = UNRANKED_SRN;
+        for (k = 0; k < s_job.count; k++)
+            if (SDL_strcasecmp(s_job.list[k].name, s_job.asked[i]) == 0)
+                srn = s_job.list[k].srn;
+        if (!e) {
+            Rated *more = (Rated *)realloc(r->list, (size_t)(r->count + 1) * sizeof *more);
+            if (!more)
+                continue;
+            r->list = more;
+            e = &r->list[r->count++];
+            snprintf(e->name, sizeof e->name, "%s", s_job.asked[i]);
+        }
+        e->srn = srn;
+        e->until = until;
+    }
+}
+
 void Srn_Frame(uint32_t styles)
 {
     const uint32_t now = SDL_GetTicks();
-    char query[48];
-    int32_t i;
+    char names[ASK_CHARS + 128];
+    Ranking *r;
+    int32_t i, k, n = 0;
     if (s_job.thread) {
         if (!SDL_AtomicGet(&s_job.done))
             return;
         SDL_WaitThread(s_job.thread, NULL);
         s_job.thread = NULL;
         Srn_ReadLimits(s_job.limits);
-        if (s_job.ok) {
-            Ranking *r = &s_rankings[s_job.style];
-            free(r->list);
-            r->list = s_job.list;
-            r->count = s_job.count;
-            r->have = 1;
-            r->due = (now + KEEP_MS) | 1;
-        } else {
-            free(s_job.list);           /* (no answer: what is known stays) */
-        }
+        if (s_job.ok)
+            take_answer(&s_rankings[s_job.style], now);
+        free(s_job.list);               /* (no answer: what is known stays) */
         s_job.list = NULL;
     }
     if (!United_UserName()[0])
         return;
+    for (i = 0; i < GAMEPLAY_STYLES; i++) {     /* (whoever the last answer was about is in question no more) */
+        r = &s_rankings[i];
+        for (k = n = 0; k < r->wantCount; k++) {
+            const Rated *e = entry_of(r, r->want[k]);
+            if (r->whole ? fresh(r->wholeUntil, now) : e && fresh(e->until, now))
+                continue;
+            if (n != k)
+                memcpy(r->want[n], r->want[k], sizeof r->want[0]);
+            n++;
+        }
+        r->wantCount = n;
+    }
+    n = 0;
     for (i = 0; i < GAMEPLAY_STYLES; i++)
-        if ((styles >> i & 1) && (!s_rankings[i].due || (int32_t)(now - s_rankings[i].due) >= 0))
+        if ((styles >> i & 1) && s_rankings[i].wantCount &&
+            (!s_rankings[i].due || (int32_t)(now - s_rankings[i].due) >= 0))
             break;
     if (i == GAMEPLAY_STYLES)
         return;
-    s_rankings[i].due = (now + RETRY_MS) | 1;
+    r = &s_rankings[i];
+    r->due = (now + RETRY_MS) | 1;      /* (the next not before: a site that fails is not asked each frame) */
     s_job.style = i;
     s_job.wantLimits = !s_haveLimits;
     s_job.limits[0] = 0;
     s_job.ok = s_job.count = 0;
     s_job.list = NULL;
-    snprintf(query, sizeof query, "ranking_id=%d", (int)Srn_RankingForStyle(i));
-    United_NewApiUrlTo(s_job.url, sizeof s_job.url, "rankings/users", query);
+    s_job.askedCount = 0;
+    for (k = 0; k < r->wantCount && n < ASK_CHARS; k++) {
+        char esc[128];
+        Https_Escape(r->want[k], esc, sizeof esc);
+        n += snprintf(names + n, sizeof names - (size_t)n, "%s%s", k ? "," : "", esc);
+        snprintf(s_job.asked[s_job.askedCount++], sizeof s_job.asked[0], "%s", r->want[k]);
+    }
+    r->wantCount = 0;                   /* (whoever is still in question asks again: Srn_MayPlay) */
+    {
+        char query[ASK_CHARS + 192];
+        snprintf(query, sizeof query, "ranking_id=%d&names=%s&fields=name,rating", (int)Srn_RankingForStyle(i), names);
+        United_NewApiUrlTo(s_job.url, sizeof s_job.url, "rankings/users", query);
+    }
     SDL_AtomicSet(&s_job.done, 0);
     s_job.thread = SDL_CreateThread(worker, "srn", NULL);
 }
 
-/* A player who is not in the ranking counts as 1000, as in the lobby. */
-static int32_t srn_of(const Ranking *r, const char *name)
+/* A player's SRN in this ranking, 1: it is known. Not known, or known for too long: asked about
+ * with the next request (an old one counts until the new one is there). */
+static int32_t srn_of(Ranking *r, const char *name, int32_t *srn)
 {
+    const uint32_t now = SDL_GetTicks();
+    const Rated *e = entry_of(r, name);
+    const int32_t known = e || r->whole;        /* (a whole ranking: who is not in it is unranked) */
     int32_t i;
-    for (i = 0; i < r->count; i++)
-        if (SDL_strcasecmp(r->list[i].name, name) == 0)
-            return r->list[i].srn;
-    return UNRANKED_SRN;
+    *srn = e ? e->srn : UNRANKED_SRN;
+    if (r->whole ? fresh(r->wholeUntil, now) : e && fresh(e->until, now))
+        return 1;
+    for (i = 0; i < r->wantCount; i++)
+        if (SDL_strcasecmp(r->want[i], name) == 0)
+            return known;
+    if (r->wantCount < ASK_MAX)
+        snprintf(r->want[r->wantCount++], sizeof r->want[0], "%s", name);
+    return known;
 }
 
 int32_t Srn_MayPlay(const char *name, int32_t style)
 {
-    const Ranking *r;
-    if (style < 0 || style >= GAMEPLAY_STYLES || !name || !s_rankings[style].have || !United_UserName()[0])
+    Ranking *r;
+    int32_t mine, theirs, known;
+    if (style < 0 || style >= GAMEPLAY_STYLES || !name || !name[0] || !United_UserName()[0])
         return 1;
     r = &s_rankings[style];
-    return Srn_RankedAllowed(srn_of(r, United_UserName()), srn_of(r, name), Srn_RankingForStyle(style));
+    known = srn_of(r, United_UserName(), &mine);
+    known = srn_of(r, name, &theirs) && known;  /* (both asked about, whichever is missing) */
+    return !known || Srn_RankedAllowed(mine, theirs, Srn_RankingForStyle(style));
 }
 
 #else
