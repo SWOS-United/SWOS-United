@@ -13,13 +13,20 @@
  * SWOS 2020 stops the game while it asks. Here the asking runs on a thread of its own, so the
  * matchmaker and the lobby's link stay alive: MATCH INFO opens at once, says LOADING, and its
  * buttons turn green when the answer is in. A second request makes the first's answer stale
- * (s_gen): it is thrown away when it comes.
+ * (s_gen): it is thrown away when it comes, and what it had still to ask is not asked.
+ *
+ * How many requests a click costs (each about 0.3 s at the site, whatever its size): the three
+ * rankings are searched for the id at once, not one after the other; the tournaments' matches are
+ * asked at once; a name's id is kept for the run (it never changes), and a player's whole answer
+ * for five minutes, so a second click on the same name asks nothing. A result of this account
+ * reported or a match made (UnitedMatchInfo_Forget) lets the kept answers go.
  */
 #include "online_account.h"
 #include "project_identity.h"
 
 #if PROJECT_ACCOUNTS && defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS) && defined(SWOS_NETPLAY)
 #include "united_api.h"
+#include "united_store.h"
 #include "united_ui.h"            /* OpenLeg, the screens */
 
 #include <stdio.h>
@@ -56,6 +63,91 @@ typedef struct {
 
 static SDL_mutex *s_lock;
 static uint32_t   s_gen;
+
+/* What is kept (under s_lock): a name's account id for the run, a player's answer for kKeepMs. */
+enum { kIds = 64, kKeptInfos = 6, kKeepMs = 5 * 60 * 1000 };
+static struct { char name[40]; int32_t uid; } s_ids[kIds];
+static int32_t s_idNext;
+static struct { char name[40]; uint32_t at; Info *info; } s_keptInfo[kKeptInfos];
+
+static int32_t kept_id(const char *name)
+{
+    int32_t i, uid = 0;
+    SDL_LockMutex(s_lock);
+    for (i = 0; i < kIds && !uid; i++)
+        if (s_ids[i].uid && SDL_strcasecmp(s_ids[i].name, name) == 0)
+            uid = s_ids[i].uid;
+    SDL_UnlockMutex(s_lock);
+    return uid;
+}
+
+static void keep_id(const char *name, int32_t uid)
+{
+    SDL_LockMutex(s_lock);
+    snprintf(s_ids[s_idNext].name, sizeof s_ids[0].name, "%s", name);
+    s_ids[s_idNext].uid = uid;
+    s_idNext = (s_idNext + 1) % kIds;
+    SDL_UnlockMutex(s_lock);
+}
+
+/* A copy of the answer kept for `name`, if it is not too old (the caller's to free); 0 none. */
+static Info *kept_info(const char *name)
+{
+    Info *copy = NULL;
+    int32_t i;
+    for (i = 0; i < kKeptInfos; i++)
+        if (s_keptInfo[i].info && SDL_strcasecmp(s_keptInfo[i].name, name) == 0 &&
+            SDL_GetTicks() - s_keptInfo[i].at <= kKeepMs) {
+            copy = (Info *)malloc(sizeof *copy);
+            if (copy)
+                memcpy(copy, s_keptInfo[i].info, sizeof *copy);
+            break;
+        }
+    return copy;
+}
+
+/* (under s_lock) */
+static void keep_info(const char *name, const Info *in)
+{
+    int32_t i, at = 0;
+    Info *copy = (Info *)malloc(sizeof *copy);
+    if (!copy)
+        return;
+    memcpy(copy, in, sizeof *copy);
+    for (i = 0; i < kKeptInfos; i++) {
+        if (s_keptInfo[i].info && SDL_strcasecmp(s_keptInfo[i].name, name) == 0) { at = i; break; }
+        if (!s_keptInfo[i].info) { at = i; continue; }
+        if (s_keptInfo[at].info && s_keptInfo[i].at < s_keptInfo[at].at)
+            at = i;
+    }
+    free(s_keptInfo[at].info);
+    s_keptInfo[at].info = copy;
+    s_keptInfo[at].at = SDL_GetTicks();
+    snprintf(s_keptInfo[at].name, sizeof s_keptInfo[0].name, "%s", name);
+}
+
+void UnitedMatchInfo_Forget(void)
+{
+    int32_t i;
+    if (!s_lock)
+        return;
+    SDL_LockMutex(s_lock);
+    for (i = 0; i < kKeptInfos; i++) {
+        free(s_keptInfo[i].info);
+        s_keptInfo[i].info = NULL;
+    }
+    SDL_UnlockMutex(s_lock);
+}
+
+/* Has another player been asked for since this request was made? */
+static int32_t overtaken(const Request *q)
+{
+    int32_t yes;
+    SDL_LockMutex(s_lock);
+    yes = q->gen != s_gen;
+    SDL_UnlockMutex(s_lock);
+    return yes;
+}
 static int32_t    s_state;              /* 0 asking, 1 s_info is in, -1 failed */
 static Info      *s_info;
 static char       s_name[40];           /* the player, in capitals */
@@ -104,92 +196,131 @@ static int32_t fetch(const char *url, const char *form, HttpsReply *r)
     return 0;
 }
 
-/* The account id of a name: it is in the rankings the player is in. */
+/* The account id of a name: it is in the rankings the player is in. All three asked at once. */
 static int32_t new_site_id(const Request *q)
 {
     static const int32_t ids[3] = { 5, 13, 8 };
-    int32_t i;
+    char url[3][512], name[100];
+    const char *urls[3];
+    HttpsReply r[3];
+    int32_t i, found = 0;
     if (q->own)
         return q->ownId;
+    if ((found = kept_id(q->name)) != 0)
+        return found;
+    /* (their entry alone and the two values read: a site without names= / fields= sends the
+     * whole ranking, searched below as before) */
+    Https_Escape(q->name, name, sizeof name);
     for (i = 0; i < 3; i++) {
-        char url[512], query[192], name[100];
-        HttpsReply r;
-        /* (their entry alone and the two values read: a site without names= / fields= sends the
-         * whole ranking, searched below as before) */
-        Https_Escape(q->name, name, sizeof name);
+        char query[192];
         snprintf(query, sizeof query, "ranking_id=%d&names=%s&fields=name,profile_user_id", (int)ids[i], name);
-        United_NewApiUrlTo(url, sizeof url, "rankings/users", query);
-        if (fetch(url, NULL, &r)) {
-            UnitedJson all = { r.body, (int32_t)r.length }, users, u;
-            int32_t pos = 0, found = 0;
+        United_NewApiUrlTo(url[i], sizeof url[i], "rankings/users", query);
+        urls[i] = url[i];
+    }
+    Https_RequestMany(urls, 3, r);
+    for (i = 0; i < 3; i++) {
+        if (!found && r[i].status == 200 && r[i].body) {
+            UnitedJson all = { r[i].body, (int32_t)r[i].length }, users, u;
+            int32_t pos = 0;
             if (United_JsonFind(all, "$.users", &users))
                 while (!found && United_JsonNext(users, &pos, NULL, &u)) {
-                    char name[40];
-                    United_JsonText(u, "$.name", name, sizeof name);
-                    if (SDL_strcasecmp(name, q->name) == 0)
+                    char entry[40];
+                    United_JsonText(u, "$.name", entry, sizeof entry);
+                    if (SDL_strcasecmp(entry, q->name) == 0)
                         found = United_JsonInt(u, "$.profile_user_id");
                 }
-            Https_Free(&r);
-            if (found)
-                return found;
         }
+        Https_Free(&r[i]);
     }
-    return 0;
+    if (found)
+        keep_id(q->name, found);
+    return found;
 }
 
-static void new_tournament(Info *in, const Request *q, int32_t id, const char *name, int32_t rankingId)
+/* A tournament's unplayed matches of the player, out of the site's answer. */
+static void new_tournament(Info *in, const Request *q, const HttpsReply *r, const char *name, int32_t rankingId)
 {
-    char url[512], query[160];
-    HttpsReply r;
-    /* (their unplayed matches and the values read: without user_id= / played= / fields= the site
-     * sends every match of the tournament, which the loop below still sorts out by name) */
-    snprintf(query, sizeof query, "id=%d&include=matches&user_id=%d&played=0"
-             "&fields=match_id,leg_id,home_name,away_name,is_played", (int)id, (int)in->uid);
-    United_NewApiUrlTo(url, sizeof url, "tournament", query);
-    if (!fetch(url, NULL, &r))
+    UnitedJson all = { r->body, (int32_t)r->length }, list, m;
+    int32_t pos = 0;
+    if (r->status != 200 || !r->body)
         return;
-    {
-        UnitedJson all = { r.body, (int32_t)r.length }, list, m;
-        int32_t pos = 0;
-        if (United_JsonFind(all, "$.matches", &list))
-            while (in->legCount < MI_LEGS && United_JsonNext(list, &pos, NULL, &m)) {
-                char home[24], away[24], played[8];
-                OpenLeg *l;
-                United_JsonText(m, "$.home_name", home, sizeof home);
-                United_JsonText(m, "$.away_name", away, sizeof away);
-                United_JsonText(m, "$.is_played", played, sizeof played);
-                if (strcmp(played, "true") == 0 || strcmp(played, "1") == 0 ||
-                    (SDL_strcasecmp(home, q->name) != 0 && SDL_strcasecmp(away, q->name) != 0))
-                    continue;
-                l = &in->legs[in->legCount++];
-                l->matchId = (uint32_t)United_JsonInt(m, "$.match_id");
-                l->legId = (uint32_t)United_JsonInt(m, "$.leg_id");
-                l->rankingId = rankingId;
-                snprintf(l->home, sizeof l->home, "%s", home);
-                snprintf(l->away, sizeof l->away, "%s", away);
-                set_tourna(l, name);
-            }
-    }
-    Https_Free(&r);
+    if (United_JsonFind(all, "$.matches", &list))
+        while (in->legCount < MI_LEGS && United_JsonNext(list, &pos, NULL, &m)) {
+            char home[24], away[24], played[8];
+            OpenLeg *l;
+            United_JsonText(m, "$.home_name", home, sizeof home);
+            United_JsonText(m, "$.away_name", away, sizeof away);
+            United_JsonText(m, "$.is_played", played, sizeof played);
+            if (strcmp(played, "true") == 0 || strcmp(played, "1") == 0 ||
+                (SDL_strcasecmp(home, q->name) != 0 && SDL_strcasecmp(away, q->name) != 0))
+                continue;
+            l = &in->legs[in->legCount++];
+            l->matchId = (uint32_t)United_JsonInt(m, "$.match_id");
+            l->legId = (uint32_t)United_JsonInt(m, "$.leg_id");
+            l->rankingId = rankingId;
+            snprintf(l->home, sizeof l->home, "%s", home);
+            snprintf(l->away, sizeof l->away, "%s", away);
+            set_tourna(l, name);
+        }
 }
 
 static void load_new(Info *in, const Request *q)
 {
-    char url[512], query[128];
+    /* One request for all of it: the account by its name (name=) and its open league and cup
+     * matches of every tournament (open_matches). A site that knows neither answers a name with
+     * 400 -- then the id is looked up in the rankings, as before, for the rest of the run -- and
+     * leaves the open matches out: then each tournament is asked for its own, as before.
+     * (fields=: a ranking's name and rating, without its history of a hundred ratings; of an
+     * open match what is read below.) */
+    static const char kWhat[] = "include=rankings,tournaments,open_matches"
+                                "&fields=ranking_name,rating,match_id,leg_id,tournaments_id,home_name,away_name";
+    static SDL_atomic_t s_noNames;
+    char url[512], query[320];
     HttpsReply r;
+    int32_t haveOpen = 0;
 
-    in->uid = new_site_id(q);
-    if (in->uid <= 0)
+    in->uid = q->own ? q->ownId : kept_id(q->name);
+    if (in->uid <= 0 && SDL_AtomicGet(&s_noNames))
+        in->uid = new_site_id(q);
+    if (in->uid <= 0 && !SDL_AtomicGet(&s_noNames)) {
+        char name[100];
+        Https_Escape(q->name, name, sizeof name);
+        snprintf(query, sizeof query, "name=%s&%s", name, kWhat);
+        United_NewApiUrlTo(url, sizeof url, "user-details", query);
+        memset(&r, 0, sizeof r);
+        (void)Https_Request(url, NULL, &r);
+        if (r.status != 200 || !r.body) {
+            const int32_t status = (int32_t)r.status;
+            Https_Free(&r);
+            if (status != 400 && status != 404)
+                return;                 /* (no answer to go by) */
+            if (status == 400) {
+                SDL_AtomicSet(&s_noNames, 1);
+                fprintf(stderr, "[united] the site does not find a player by name: by the rankings, as before\n");
+            }
+            /* (404: no account of that name -- the rankings know a player by the name shown) */
+            in->uid = new_site_id(q);
+        }
+    } else if (in->uid <= 0) {
         return;
-    /* (fields=: a ranking's name and rating, without its history of a hundred ratings) */
-    snprintf(query, sizeof query, "user_id=%d&include=rankings,tournaments&fields=ranking_name,rating", (int)in->uid);
-    United_NewApiUrlTo(url, sizeof url, "user-details", query);
-    if (!fetch(url, NULL, &r))
+    }
+    if (overtaken(q))
         return;
+    if (in->uid > 0) {
+        snprintf(query, sizeof query, "user_id=%d&%s", (int)in->uid, kWhat);
+        United_NewApiUrlTo(url, sizeof url, "user-details", query);
+        if (!fetch(url, NULL, &r))
+            return;
+    } else if (!r.body) {
+        return;                         /* (not in the rankings either) */
+    }
     in->ok = 1;
     {
         UnitedJson all = { r.body, (int32_t)r.length }, list, e;
         int32_t pos = 0, n = 0;
+        if (in->uid <= 0 && (in->uid = United_JsonInt(all, "$.user.id")) > 0)
+            keep_id(q->name, in->uid);
+        static const int32_t kUrl = 512;
         struct { int32_t id, ranking; char name[48]; } t[MI_TOURNAS];
         United_JsonText(all, "$.user.flag_code", in->country, sizeof in->country);
         if (United_JsonFind(all, "$.rankings", &list))
@@ -210,15 +341,59 @@ static void load_new(Info *in, const Request *q)
                 United_JsonText(e, "$.name", t[n].name, sizeof t[n].name);
                 n++;
             }
+        /* the open matches of those tournaments, when the site sent them with it */
+        pos = 0;
+        if (United_JsonFind(all, "$.open_matches", &list)) {
+            haveOpen = 1;
+            while (in->legCount < MI_LEGS && United_JsonNext(list, &pos, NULL, &e)) {
+                const int32_t tid = United_JsonInt(e, "$.tournaments_id");
+                OpenLeg *l;
+                int32_t k;
+                for (k = 0; k < n && t[k].id != tid; k++)
+                    ;
+                if (k == n)
+                    continue;           /* (not a running tournament of an online ranking) */
+                l = &in->legs[in->legCount++];
+                l->matchId = (uint32_t)United_JsonInt(e, "$.match_id");
+                l->legId = (uint32_t)United_JsonInt(e, "$.leg_id");
+                l->rankingId = t[k].ranking;
+                United_JsonText(e, "$.home_name", l->home, sizeof l->home);
+                United_JsonText(e, "$.away_name", l->away, sizeof l->away);
+                set_tourna(l, t[k].name);
+            }
+        }
         Https_Free(&r);
-        for (pos = 0; pos < n; pos++)
-            new_tournament(in, q, t[pos].id, t[pos].name, t[pos].ranking);
+        if (!haveOpen && n > 0 && !overtaken(q)) {
+            /* Every tournament's matches at once. (Their unplayed matches and the values read:
+             * without user_id= / played= / fields= the site sends every match of the tournament,
+             * which new_tournament still sorts out by name.) */
+            char *text = (char *)malloc((size_t)n * (size_t)kUrl);
+            const char **urls = (const char **)malloc((size_t)n * sizeof *urls);
+            HttpsReply *replies = (HttpsReply *)calloc((size_t)n, sizeof *replies);
+            if (text && urls && replies) {
+                for (pos = 0; pos < n; pos++) {
+                    snprintf(query, sizeof query, "id=%d&include=matches&user_id=%d&played=0"
+                             "&fields=match_id,leg_id,home_name,away_name,is_played", (int)t[pos].id, (int)in->uid);
+                    United_NewApiUrlTo(text + pos * kUrl, (uint32_t)kUrl, "tournament", query);
+                    urls[pos] = text + pos * kUrl;
+                }
+                Https_RequestMany(urls, n, replies);
+                for (pos = 0; pos < n; pos++) {
+                    new_tournament(in, q, &replies[pos], t[pos].name, t[pos].ranking);
+                    Https_Free(&replies[pos]);
+                }
+            }
+            free(text);
+            free((void *)urls);
+            free(replies);
+        }
     }
-    if (q->own && q->key[0]) {          /* their own ranked matches: only with their key */
-        char form[160];
-        snprintf(form, sizeof form, "{\"api_key\":\"%s\"}", q->key);
+    if (q->own && q->key[0] && !overtaken(q)) {     /* their own ranked matches: only with their key */
+        char form[384];
+        UnitedStore_OpenMatchesForm(q->key, form, sizeof form);
         United_NewApiUrlTo(url, sizeof url, "open-matches", NULL);
-        if (fetch(url, form, &r)) {
+        (void)UnitedStore_Request(url, form, UNITED_STORE_MS, &r);     /* (MATCH MAKING's marks have it) */
+        if (r.status == 200 && r.body) {
             UnitedJson all = { r.body, (int32_t)r.length }, list, m;
             int32_t pos = 0;
             if (United_JsonFind(all, "$.ooo_matches", &list))
@@ -239,19 +414,22 @@ static int worker(void *arg)
 {
     Request *q = (Request *)arg;
     Info *in = (Info *)calloc(1, sizeof *in);
+    const uint32_t began = SDL_GetTicks();
 
     if (in) {
         load_new(in, q);
     }
     SDL_LockMutex(s_lock);
     if (q->gen == s_gen) {
+        if (in && in->ok)
+            keep_info(q->name, in);
         s_info = in;
         s_state = in && in->ok ? 1 : -1;
         in = NULL;
+        fprintf(stderr, "[united] match info for '%s' is in (%u ms)\n", q->name, (unsigned)(SDL_GetTicks() - began));
     }
     SDL_UnlockMutex(s_lock);
     free(in);
-    fprintf(stderr, "[united] match info for '%s' is in\n", q->name);
     free(q);
     return 0;
 }
@@ -272,9 +450,15 @@ static void ask(const char *name)
     s_gen++;
     s_state = 0;
     free(s_info);
-    s_info = NULL;
+    s_info = kept_info(name);           /* (asked for in the last minutes: nothing to ask) */
+    if (s_info)
+        s_state = 1;
     SDL_UnlockMutex(s_lock);
     snprintf(s_name, sizeof s_name, "%s", up);
+    if (s_state == 1) {
+        free(q);
+        return;
+    }
     if (!q) {
         s_state = -1;
         return;
@@ -543,5 +727,6 @@ void UnitedMatchInfo_Register(void)
 #else
 
 void UnitedMatchInfo_Register(void) {}
+void UnitedMatchInfo_Forget(void) {}
 
 #endif

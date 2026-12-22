@@ -33,7 +33,8 @@
 
 #if PROJECT_ACCOUNTS && defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS) && defined(SWOS_NETPLAY)
 
-#include "united_api.h"     /* (SWOS-API's client: third_party/swos-api) */
+#include "united_api.h"
+#include "united_store.h"     /* (SWOS-API's client: third_party/swos-api) */
 #include "united_outbox.h"  /* results kept until the site has them */
 #include "united_srn.h"     /* the SRN rule */
 #include "united_ui.h"
@@ -60,9 +61,15 @@
 /* MAX_LEGS: a player's open league and cup legs, every tournament's together. It was 96, and a
  * player in a 100-leg league (gatifun: Butcher's League season 3, 150 open legs in all) had the
  * list filled by it, the others (ASL2, APL, La Liga) never shown (Playa, 2026-12-10). */
-enum { UNRANKED = -5000, MAX_LEGS = 1024, MAX_JOBS = 8 };
+enum { UNRANKED = -5000, MAX_LEGS = 1024, MAX_JOBS = 48 };   /* (MAX_JOBS: a tournament each, asked at once) */
 
-/* ---- the requests: one at a time, in order ---- */
+/* ---- the requests ----
+ * In the order they were asked for. What only reads (the limits, a ranking, the open legs, a
+ * tournament) runs up to kReads at once: each costs about 0.3 s at the site whatever its size,
+ * and a lobby opened with three rankings and a tournament for each open leg waited for their
+ * sum. What writes (a match made, a leg added, a result, a session closed) runs alone, after
+ * everything asked before it has answered and before anything asked after it starts -- as when
+ * there was one request at a time. */
 
 typedef enum { JOB_LIMITS, JOB_RANKING, JOB_N_CREATE, JOB_N_ADDLEG, JOB_N_REPORT, JOB_N_CLOSE, JOB_N_OPEN,
                JOB_N_FIRST_CREATE, JOB_N_FIRST_ADDLEG, JOB_N_TOURNA /* (FIRST_*: a leg before its kick-off: leg_first) */ } JobKind;
@@ -74,10 +81,15 @@ typedef struct {
     int32_t  tries;                     /* how often it has been sent without an answer to go by */
 } Job;
 
+enum { kReads = 4 };
 static Job     s_jobs[MAX_JOBS];
-static int32_t s_jobCount, s_running;
-static uint32_t s_jobTicket;            /* (the running job's request, Https_StartAsync) */
+static int32_t s_jobCount, s_running;   /* (s_running: a job that writes is out, s_current) */
+static uint32_t s_jobTicket;            /* (that job's request, Https_StartAsync) */
 static Job     s_current;
+static struct { Job job; uint32_t ticket; int32_t on; } s_reads[kReads];
+static int32_t s_readsOn;
+
+static int32_t job_reads(JobKind kind);
 
 static void job_add(JobKind kind, const char *url, const char *form, uint32_t legId)
 {
@@ -368,6 +380,8 @@ static void leg_take_rules(OpenLeg *l, const OpenLeg *from)
 /* api/open-matches: {"league_matches":[{"match_id","leg_id","duel_ranking_id","context_name",
  * "home_username","away_username",...}]} -- this player's open league and cup legs. */
 static void ask_tourna(int32_t from);
+static void tourna_answer(UnitedJson all, int32_t ok, uint32_t tournaId, int32_t status);
+static void legs_in(void);
 static void parse_legs_json(const char *body, uint32_t len)
 {
     UnitedJson all = { body, (int32_t)len }, list, m;
@@ -383,6 +397,7 @@ static void parse_legs_json(const char *body, uint32_t len)
             l->legId = (uint32_t)United_JsonInt(m, "$.leg_id");
             l->rankingId = United_JsonInt(m, "$.duel_ranking_id");
             l->tournaId = (uint32_t)United_JsonInt(m, "$.tournaments_id");
+            l->roundId = (uint32_t)United_JsonInt(m, "$.rounds_id");
             l->group = United_JsonInt(m, "$.groups_id") > 0;     /* (0: a knockout round's) */
             United_JsonText(m, "$.context_name", name, sizeof name);
             if ((hash = strstr(name, " (#")) != NULL)
@@ -397,31 +412,51 @@ static void parse_legs_json(const char *body, uint32_t len)
             leg_tiebreak(m, l);
         }
     s_legsHere = 1;
+    /* their tournaments, when the site sent them along (include=tournaments): else asked for */
+    if (United_JsonFind(all, "$.tournaments", &list)) {
+        pos = 0;
+        while (United_JsonNext(list, &pos, NULL, &m))
+            tourna_answer(m, 1, (uint32_t)United_JsonInt(m, "$.tournament.id"), 200);
+        legs_in();
+        return;
+    }
     ask_tourna(0);
 }
 
 /* A league or cup leg's style is its TOURNAMENT's ranking (api/tournament: details.ranking_id, 13
  * the PC League's PCL1 / PCL2): open-matches' duel_ranking_id is not it -- a PC League leg came
  * as an Amiga one and its game was hosted AMIGA (Playa, 2026-12-09). The legs' tournaments are
- * asked one after the other, each once, from leg `from` on; the legs are ready when the last
- * has answered (one that does not keeps duel_ranking_id). */
+ * all asked at once, each once, from leg `from` on; the legs are ready when the last has
+ * answered (one that does not keeps duel_ranking_id). */
+static int32_t s_tournaPending;
+
+static void legs_in(void)
+{
+    s_legsLoaded = 1;
+}
+
 static void ask_tourna(int32_t from)
 {
     int32_t i, k;
+    s_tournaPending = 0;
     for (i = from; i < s_legCount; i++) {
         char query[48];
+        const int32_t before = s_jobCount;
         if (!s_legs[i].tournaId)
             continue;
         for (k = 0; k < i && s_legs[k].tournaId != s_legs[i].tournaId; k++)
             ;
         if (k < i)
             continue;                   /* (asked already) */
-        /* (its details only: the whole answer carries every match of the tournament, half a megabyte) */
-        snprintf(query, sizeof query, "id=%u&include=details", (unsigned)s_legs[i].tournaId);
+        /* (its details and rounds: the whole answer carries every match of the tournament, half a
+         * megabyte. The site sends the sections asked for and no other, so the rounds are named:
+         * parse_ties reads them, and finds each leg's by the leg's own rounds_id) */
+        snprintf(query, sizeof query, "id=%u&include=details,rounds", (unsigned)s_legs[i].tournaId);
         job_add(JOB_N_TOURNA, United_NewApiUrl("tournament", query), NULL, s_legs[i].tournaId);
-        return;
+        s_tournaPending += s_jobCount - before;     /* (0: the queue is full -- it keeps duel_ranking_id) */
     }
-    s_legsLoaded = 1;
+    if (!s_tournaPending)
+        legs_in();
 }
 
 /* A tournament's knockout ties this player has open legs of: how many legs each has and, of two,
@@ -450,6 +485,24 @@ static void parse_ties(UnitedJson all, uint32_t tournaId)
                     rounds[n].name[k] = (char)(rounds[n].name[k] - 'a' + 'A');
             n++;
         }
+    /* Each leg's round by the id the leg came with (api/open-matches rounds_id): its name, and a
+     * league round's legs as group matches. Needs no match list. */
+    for (i = 0; i < s_legCount; i++) {
+        OpenLeg *l = &s_legs[i];
+        if (l->tournaId != tournaId || !l->roundId)
+            continue;
+        for (k = 0; k < n && rounds[k].id != l->roundId; k++)
+            ;
+        if (k == n)
+            continue;
+        if (!l->round[0] && rounds[k].name[0]) {
+            snprintf(l->round, sizeof l->round, "%s", rounds[k].name);
+            fprintf(stderr, "[united] leg %u: %s, %s\n", (unsigned)l->legId, l->tournament, l->round);
+        }
+        if (rounds[k].league)
+            l->group = 1;
+    }
+    /* (a match list, where the answer has one: an answer with every section) */
     if (!United_JsonFind(all, "$.matches", &list))
         return;
     for (i = 0; i < s_legCount; i++)
@@ -511,6 +564,44 @@ static void json_escape(const char *in, char *out, uint32_t cap)
     out[n] = 0;
 }
 
+/* A tournament's details and rounds -- api/tournament's answer, or the same sections as they
+ * come with the open legs (api/open-matches, include=tournaments) -- into its legs. */
+static void tourna_answer(UnitedJson all, int32_t ok, uint32_t tournaId, int32_t status)
+{
+    const int32_t rid = ok ? United_JsonInt(all, "$.details.ranking_id") : 0;
+    int32_t i, kickoff = 0, hasRules = 0;
+    OpenLeg told;
+    if (ok) {                           /* (the tournament's KICK-OFF: Micha's option, 2026-12-15) */
+        char v[8];
+        United_JsonText(all, "$.details.kickoff_backwards", v, sizeof v);
+        if (v[0])
+            kickoff = !strcmp(v, "true") || atoi(v) > 0 ? 2 : 1;
+    }
+    if (ok)                             /* (and its match rules, 2026-12-19: the same for everyone) */
+        hasRules = tourna_rules(all, &told);
+    if (kickoff && s_havePicked && s_picked.tournaId == tournaId)
+        s_picked.kickoff = kickoff;
+    if (hasRules && s_havePicked && s_picked.tournaId == tournaId)
+        leg_take_rules(&s_picked, &told);
+    for (i = 0; i < s_legCount; i++)
+        if (s_legs[i].tournaId == tournaId) {
+            if (rid > 0 && s_legs[i].rankingId != rid) {
+                fprintf(stderr, "[united] leg %u: ranking %d (its tournament's), not %d\n",
+                        (unsigned)s_legs[i].legId, (int)rid, (int)s_legs[i].rankingId);
+                s_legs[i].rankingId = rid;
+            }
+            if (kickoff)
+                s_legs[i].kickoff = kickoff;
+            if (hasRules)
+                leg_take_rules(&s_legs[i], &told);
+        }
+    if (rid <= 0)
+        fprintf(stderr, "[united] tournament %u: no ranking (%d)\n", (unsigned)tournaId, (int)status);
+    if (ok)
+        parse_ties(all, tournaId);
+}
+
+static void ask_ranking(int32_t id);
 static void job_done(const Job *j, const HttpsReply *r)
 {
     const int32_t ok = r->status == 200 && r->body;
@@ -522,7 +613,18 @@ static void job_done(const Job *j, const HttpsReply *r)
     case JOB_RANKING:
         if (!ok && no_answer(r) && ranking_again(j, (int32_t)r->status))
             break;
-        if (ok)
+        if (ok && j->legId == 0) {      /* (the three asked for at once) */
+            UnitedJson all = { r->body, (int32_t)r->length }, list, one;
+            int32_t pos = 0;
+            if (United_JsonFind(all, "$.rankings", &list)) {
+                while (United_JsonNext(list, &pos, NULL, &one))
+                    parse_ranking(one.p, (uint32_t)one.n, United_JsonInt(one, "$.ranking.id"));
+            } else {                    /* (a site without ranking_ids=: this is the Amiga's) */
+                parse_ranking(r->body, r->length, 5);
+                ask_ranking(13);
+                ask_ranking(8);
+            }
+        } else if (ok)
             parse_ranking(r->body, r->length, (int32_t)j->legId);
         else
             s_me.failed = s_peer.failed = 1;
@@ -686,40 +788,9 @@ static void job_done(const Job *j, const HttpsReply *r)
         break;
     case JOB_N_TOURNA: {
         UnitedJson all = { ok ? r->body : NULL, ok ? (int32_t)r->length : 0 };
-        const int32_t rid = ok ? United_JsonInt(all, "$.details.ranking_id") : 0;
-        int32_t i, next = s_legCount, kickoff = 0, hasRules = 0;
-        OpenLeg told;
-        if (ok) {                       /* (the tournament's KICK-OFF: Micha's option, 2026-12-15) */
-            char v[8];
-            United_JsonText(all, "$.details.kickoff_backwards", v, sizeof v);
-            if (v[0])
-                kickoff = !strcmp(v, "true") || atoi(v) > 0 ? 2 : 1;
-        }
-        if (ok)                         /* (and its match rules, 2026-12-19: the same for everyone) */
-            hasRules = tourna_rules(all, &told);
-        if (kickoff && s_havePicked && s_picked.tournaId == j->legId)
-            s_picked.kickoff = kickoff;
-        if (hasRules && s_havePicked && s_picked.tournaId == j->legId)
-            leg_take_rules(&s_picked, &told);
-        for (i = 0; i < s_legCount; i++)
-            if (s_legs[i].tournaId == j->legId) {
-                if (rid > 0 && s_legs[i].rankingId != rid) {
-                    fprintf(stderr, "[united] leg %u: ranking %d (its tournament's), not %d\n",
-                            (unsigned)s_legs[i].legId, (int)rid, (int)s_legs[i].rankingId);
-                    s_legs[i].rankingId = rid;
-                }
-                if (kickoff)
-                    s_legs[i].kickoff = kickoff;
-                if (hasRules)
-                    leg_take_rules(&s_legs[i], &told);
-                if (next == s_legCount)
-                    next = i + 1;       /* (after its first leg: the order they are asked in) */
-            }
-        if (rid <= 0)
-            fprintf(stderr, "[united] tournament %u: no ranking (%d)\n", (unsigned)j->legId, (int)r->status);
-        if (ok)
-            parse_ties(all, j->legId);
-        ask_tourna(next);
+        tourna_answer(all, ok, j->legId, (int32_t)r->status);
+        if (--s_tournaPending <= 0)
+            legs_in();
         break;
     }
     case JOB_N_CLOSE: {
@@ -735,11 +806,25 @@ static void job_done(const Job *j, const HttpsReply *r)
 static void jobs_pump(void)
 {
     HttpsReply r;
+    int32_t i;
     if (s_running) {
         if (!Https_TakeAsync(s_jobTicket, &r))
             return;
         s_running = 0;
-        if (s_current.kind == JOB_RANKING) {    /* SWOS_UNITED_RANKING_FAIL=<n>: the first n rankings come as a 502 (a test) */
+        fprintf(stderr, "[united] job %d: %d\n", (int)s_current.kind, (int)r.status);
+        if (r.status == 200)
+            UnitedStore_Forget();       /* (a match made, played or closed: what was read is old) */
+        job_done(&s_current, &r);
+        Https_Free(&r);
+    }
+    for (i = 0; i < kReads; i++) {
+        Job done;
+        if (!s_reads[i].on || !UnitedStore_TakeAsync(s_reads[i].ticket, &r))
+            continue;
+        done = s_reads[i].job;
+        s_reads[i].on = 0;
+        s_readsOn--;
+        if (done.kind == JOB_RANKING) {         /* SWOS_UNITED_RANKING_FAIL=<n>: the first n rankings come as a 502 (a test) */
             static int32_t failed;
             const char *n = getenv("SWOS_UNITED_RANKING_FAIL");
             if (n && failed < atoi(n)) {
@@ -747,13 +832,28 @@ static void jobs_pump(void)
                 r.status = 502;
             }
         }
-        fprintf(stderr, "[united] job %d: %d\n", (int)s_current.kind, (int)r.status);
-        job_done(&s_current, &r);
+        fprintf(stderr, "[united] job %d: %d\n", (int)done.kind, (int)r.status);
+        job_done(&done, &r);
         Https_Free(&r);
     }
     later_due(SDL_GetTicks() | 1);
-    if (!s_jobCount)
-        return;
+    /* what only reads, at once -- up to the first job that writes */
+    while (s_jobCount && job_reads(s_jobs[0].kind) && !s_running && s_readsOn < kReads) {
+        for (i = 0; s_reads[i].on; i++)
+            ;
+        /* (through the store: the open legs and their tournaments as MATCH MAKING or the lobby
+         * before this one read them, the two SRNs as the last lobby with this player did) */
+        if (UnitedStore_StartAsync(s_jobs[0].url, s_jobs[0].form[0] ? s_jobs[0].form : NULL,
+                                   s_jobs[0].kind == JOB_LIMITS ? 0 : UNITED_STORE_MS, &s_reads[i].ticket) != 0)
+            return;                     /* (no thread free: next frame) */
+        s_reads[i].job = s_jobs[0];
+        s_reads[i].on = 1;
+        s_readsOn++;
+        memmove(&s_jobs[0], &s_jobs[1], (size_t)(s_jobCount - 1) * sizeof s_jobs[0]);
+        s_jobCount--;
+    }
+    if (!s_jobCount || job_reads(s_jobs[0].kind) || s_running || s_readsOn)
+        return;                         /* (a job that writes: alone, after what was asked before it) */
     s_current = s_jobs[0];
     if (getenv("SWOS_UNITED_DRY_RUN") && (s_current.kind == JOB_N_CREATE || s_current.kind == JOB_N_ADDLEG ||
                                           s_current.kind == JOB_N_FIRST_CREATE || s_current.kind == JOB_N_FIRST_ADDLEG ||
@@ -792,6 +892,8 @@ static void jobs_pump(void)
         }
         memmove(&s_jobs[0], &s_jobs[1], (size_t)(s_jobCount - 1) * sizeof s_jobs[0]);
         s_jobCount--;
+        if (r.status == 200)
+            UnitedStore_Forget();
         job_done(&s_current, &r);
         return;
     }
@@ -802,17 +904,33 @@ static void jobs_pump(void)
     s_running = 1;
 }
 
+static int32_t job_reads(JobKind kind)
+{
+    return kind == JOB_LIMITS || kind == JOB_RANKING || kind == JOB_N_OPEN || kind == JOB_N_TOURNA;
+}
+
 static void ask_limits(void)
 {
     if (!Srn_HaveLimits())
         job_add(JOB_LIMITS, "https://swos.swosunited.com/swos2020/login_check.php", NULL, 0);
 }
 
+static void ask_legs(void);
+static int32_t s_legsWanted;            /* (this lobby has asked, or found them fresh) */
+
+/* A lobby needs them for a league or cup match only: a friendly and a ranked match ask nothing. */
+static void legs_want(void)
+{
+    if (s_legsWanted)
+        return;
+    s_legsWanted = 1;
+    ask_legs();
+}
+
 static void ask_legs(void)
 {
-    char key[96], form[160];
-    json_escape(United_ApiKey(), key, sizeof key);
-    snprintf(form, sizeof form, "{\"api_key\":\"%s\"}", key);
+    char form[384];
+    UnitedStore_OpenMatchesForm(United_ApiKey(), form, sizeof form);
     s_legsLoaded = s_legsHere = 0;
     job_add(JOB_N_OPEN, United_NewApiUrl("open-matches", NULL), form, 0);
 }
@@ -823,19 +941,27 @@ static void ask_legs(void)
  * parse_ranking finds the two in it as before. */
 static void ask_rankings(void)
 {
-    static const int32_t ids[3] = { 5, 13, 8 };
-    char me[96], peer[96];
-    int32_t i;
+    char me[96], peer[96], query[320];
     Https_Escape(United_UserName(), me, sizeof me);
     Https_Escape(s_peer.name, peer, sizeof peer);
-    s_rankingsPending = 0;
-    for (i = 0; i < 3; i++) {
-        char query[288];
-        snprintf(query, sizeof query, "ranking_id=%d&names=%s%s%s&fields=name,rating,flag_code,residence_country",
-                 (int)ids[i], me, me[0] && peer[0] ? "," : "", peer);
-        job_add(JOB_RANKING, United_NewApiUrl("rankings/users", query), NULL, (uint32_t)ids[i]);
-        s_rankingsPending++;
-    }
+    /* All three in one answer (ranking_ids=). A site that does not know the parameter answers
+     * with ranking_id's alone: then the other two are asked for, as before (job_done). */
+    snprintf(query, sizeof query, "ranking_id=5&ranking_ids=5,13,8&names=%s%s%s&fields=name,rating,flag_code,residence_country",
+             me, me[0] && peer[0] ? "," : "", peer);
+    job_add(JOB_RANKING, United_NewApiUrl("rankings/users", query), NULL, 0);
+    s_rankingsPending = 1;
+}
+
+/* One ranking's, from a site without ranking_ids= (or asked again after no answer). */
+static void ask_ranking(int32_t id)
+{
+    char me[96], peer[96], query[288];
+    Https_Escape(United_UserName(), me, sizeof me);
+    Https_Escape(s_peer.name, peer, sizeof peer);
+    snprintf(query, sizeof query, "ranking_id=%d&names=%s%s%s&fields=name,rating,flag_code,residence_country",
+             (int)id, me, me[0] && peer[0] ? "," : "", peer);
+    job_add(JOB_RANKING, United_NewApiUrl("rankings/users", query), NULL, (uint32_t)id);
+    s_rankingsPending++;
 }
 
 /* ---- the SRN, and whether a ranked match may be played ---- */
@@ -1132,7 +1258,7 @@ void Account_LobbyOpened(int32_t host)
     memset(&s_me, 0, sizeof s_me);
     s_me.srnAmiga = s_me.srnPC = s_me.srnXbla = s_peer.srnAmiga = s_peer.srnPC = s_peer.srnXbla = UNRANKED;
     ask_limits();
-    ask_legs();
+    s_legsWanted = 0;                   /* (asked when the lobby's mode is LEAGUE: Account_LobbyPoll) */
     s_pickTold = 0;
     s_cupLeg = 0;
     if (host && s_havePicked && NetplayLobby_Rules()->mode == LOBBY_MODE_LEAGUE) {
@@ -1193,7 +1319,7 @@ void Account_LobbyClosed(void)
      * open (the site closes nothing on its own that has a result to come): united_outbox.c closes it
      * once it has sent that. */
     later_due(0);
-    while ((s_jobCount || s_running) && waited < 8000) {
+    while ((s_jobCount || s_running || s_readsOn) && waited < 8000) {
         jobs_pump();
         SDL_Delay(10);
         waited += 10;
@@ -1202,9 +1328,9 @@ void Account_LobbyClosed(void)
     /* (or by the host whose session has only the leg made for a kick-off that never came) */
     closes = session && NetplayLobby_Rules()->mode == LOBBY_MODE_RANKED &&
              (s_lastApplied || (s_host && s_firstLeg && !s_rankedLegs));
-    if (closes && !s_laterCount && !s_jobCount && !s_running && !Outbox_HasSession(session) && !s_hostPending) {
+    if (closes && !s_laterCount && !s_jobCount && !s_running && !s_readsOn && !Outbox_HasSession(session) && !s_hostPending) {
         close_session(session);
-        while ((s_jobCount || s_running) && waited < 8000) {
+        while ((s_jobCount || s_running || s_readsOn) && waited < 8000) {
             jobs_pump();
             SDL_Delay(10);
             waited += 10;
@@ -1435,6 +1561,8 @@ static void tournament_rules(const OpenLeg *l)
 void Account_LobbyPoll(void)
 {
     const LobbyRules *rules = NetplayLobby_Rules();
+    if (rules->mode == LOBBY_MODE_LEAGUE)
+        legs_want();
     jobs_pump();
     ask_leg_first();
     /* a league / cup leg: a group match plays no cup */

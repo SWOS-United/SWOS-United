@@ -2931,6 +2931,12 @@ enum { kLineupOtherCountry = 0xFE, kLineupOtherOrdinal = 0xFF };  /* (no team fi
 static int32_t s_lineupNoOpponent;
 static int32_t lineup_no_opponent(void) { return s_lineupNoOpponent; }
 
+/* The other player's own tactic when theirs is a USER one, as the lobby has it from them: the
+ * team screen's USER slots are this player's (play_match_menu.c g_playMatchOtherTactic). */
+static TeamTactics s_lineupOtherTactic;
+static int32_t     s_lineupOtherUser;
+static const TeamTactics *lineup_other_tactic(void) { return s_lineupOtherUser ? &s_lineupOtherTactic : NULL; }
+
 /* The two sides where the team screen looks for them; the lobby's own state kept. */
 static void lineup_begin(void)
 {
@@ -2968,6 +2974,16 @@ static void lineup_begin(void)
     _selectedTeams[0] = p->team;
     _selectedTeams[1] = other && other->hasTeam ? other->team : p->team;
     s_lineupNoOpponent = !(other && other->hasTeam);
+    /* The other side in the tactic the lobby has for it (its team record's is the team file's). */
+    s_lineupOtherUser = 0;
+    if (other && other->hasTeam) {
+        _selectedTeams[1].team.tactics = (uint8_t)other->tactic;
+        if (other->tactic >= TACTIC_USER_A) {
+            s_lineupOtherTactic = other->userTactic;
+            s_lineupOtherTactic.name[sizeof s_lineupOtherTactic.name - 1] = 0;
+            s_lineupOtherUser = 1;
+        }
+    }
     /* The screen finds a side's players by its team NUMBER (GetPlayerAtIndex -> GetTeamPointer,
      * the first of _selectedTeams with it). Online both sides can be one team -- the same club, a
      * custom team and the team it was made from, 96/97's BRAZIL and World 26/27's (both 82/2) --
@@ -3089,6 +3105,7 @@ static void lineup_screen(int32_t uniformFirst)
     extern const char *g_playMatchStartLabel;
     extern int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
     extern int32_t (*g_playMatchNoOpponent)(void);
+    extern const TeamTactics *(*g_playMatchOtherTactic)(void);
     extern TeamFileEx _selectedTeams[SELECTED_TEAMS_MAX];
     extern uint16_t   _exitGameFlag;
     static char confirm[] = "CONFIRM";
@@ -3103,6 +3120,7 @@ static void lineup_screen(int32_t uniformFirst)
     g_playMatchStartRefused = NetplayLobby_LegBlocked;     /* (a second leg: no CONFIRM while the
                                                              * first's injured or sent off play) */
     g_playMatchNoOpponent = lineup_no_opponent;            /* (no VIEW OPPO of this player's own team) */
+    g_playMatchOtherTactic = lineup_other_tactic;          /* (their USER tactic, not this player's slot) */
     /* UNIFORM from THE KITS LOOK ALIKE: that screen first, then this one to CONFIRM. A CONFIRM
      * with kits still too alike asks again: PLAY ANYWAY confirms, UNIFORM goes round. */
     for (;;) {
@@ -3124,6 +3142,7 @@ static void lineup_screen(int32_t uniformFirst)
     g_playMatchStartLabel = NULL;
     g_playMatchStartRefused = NULL;
     g_playMatchNoOpponent = NULL;
+    g_playMatchOtherTactic = NULL;
     lineup_end();
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
     if (confirmed)

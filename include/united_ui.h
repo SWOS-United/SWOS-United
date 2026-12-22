@@ -21,6 +21,7 @@ void        United_DrawRating(int32_t halves, int32_t x, int32_t y);
 /* An open leg of a tournament or a ranked match. */
 typedef struct {
     uint32_t matchId, legId, tournaId;
+    uint32_t roundId;                   /* its round in the tournament (api/open-matches rounds_id); 0 none */
     int32_t  rankingId;
     int32_t  group;                     /* 1 a group (league) match, 0 a knockout one, -1 not known yet */
     /* a knockout leg's rule for a level tie, as the site gives it with the leg (api/open-matches'
@@ -64,4 +65,7 @@ void        UnitedRankings_Register(void);
 void        UnitedLeagues_Register(void);
 void        UnitedMatches_Register(void);
 void        UnitedMatchInfo_Register(void);
+/* MATCH INFO's kept answers let go: this account's open matches have changed (a result reported,
+ * a match made). */
+void        UnitedMatchInfo_Forget(void);
 #endif /* UNITED_UI_H */

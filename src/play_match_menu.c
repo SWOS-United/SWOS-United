@@ -294,6 +294,14 @@ int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
 /* ... and VIEW OPPO is not there while this says there is no other side to look at: the other
  * player has picked no team yet, and the screen's second side is this player's own again. */
 int32_t (*g_playMatchNoOpponent)(void);
+/* ... and the other side's own tactic, when it plays one of its USER tactics: this game's USER
+ * slots hold this player's, so VIEW OPPO drew the other team in THIS player's tactic of that
+ * letter, under its name. NULL (or no hook): the tactic table's, as ever. */
+const TeamTactics *(*g_playMatchOtherTactic)(void);
+static const TeamTactics *other_tactic(void)
+{
+    return _viewingOpponentTeam && g_playMatchOtherTactic ? g_playMatchOtherTactic() : NULL;
+}
 #endif
 
 static void showOrHidePlayMatchButton(void);
@@ -507,6 +515,22 @@ void SetUpTacticsButtons(void) {
 #endif
     MenuEntry *e = &_menuEntries[38];
     int16_t i;
+    {
+        /* The viewed side's USER tactic under its own name, on its button; this player's name
+         * for the slot back on it when the view is left. */
+        static MenuEntry *renamed;
+        static uintptr_t  ownName;
+        const TeamTactics *theirs = other_tactic();
+        if (renamed) {
+            renamed->fg = ownName;
+            renamed = NULL;
+        }
+        if (theirs && curTact >= TACTIC_USER_A && curTact < 18) {
+            renamed = &_menuEntries[38 + curTact];
+            ownName = renamed->fg;
+            renamed->fg = (uintptr_t)theirs->name;
+        }
+    }
     for (i = 0; i < 18; i++, e++) {
         uint16_t c = e->bgColor & 0xFFF0;
         if (_viewingOpponentTeam || _showingCpuTeams) {
@@ -527,8 +551,12 @@ void SetPlayerSurnamesOnSidePitch(void) {
     if (_viewingOpponentTeam) team = _playMatchTeam2Ptr;
 
     int8_t tIdx = (int8_t)team->team.tactics;
-    TeamTactics *tac = (TeamTactics *)_teamTacticsTable[tIdx];
+    const TeamTactics *tac = (TeamTactics *)_teamTacticsTable[tIdx];
+    if (other_tactic())
+        tac = other_tactic();           /* (the other side's own USER tactic, as it sent it) */
     int8_t fIdx = (int8_t)tac->ballOutOfPlayTactics;
+    if (other_tactic() && (fIdx < 0 || fIdx >= 18))
+        fIdx = 0;                       /* (a tactic from elsewhere: inside the table) */
     int16_t *pos = (int16_t *)_sidePitchSurnamePositionsTable[fIdx];
 
     uint16_t tNum = PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal);

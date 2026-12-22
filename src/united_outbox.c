@@ -21,6 +21,7 @@
 #if PROJECT_ACCOUNTS && defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS) && defined(SWOS_NETPLAY)
 
 #include "united_outbox.h"
+#include "united_store.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -346,6 +347,8 @@ static void request(const char *path, const char *form, HttpsReply *reply)
     }
     s_job.http = reply->status;
     s_job.status[0] = 0;
+    if (reply->status == 200)           /* (this account's open matches are others now) */
+        UnitedStore_Forget();
     if (reply->body) {
         const UnitedJson all = { reply->body, (int32_t)reply->length };
         United_JsonText(all, "$.status", s_job.status, sizeof s_job.status);
