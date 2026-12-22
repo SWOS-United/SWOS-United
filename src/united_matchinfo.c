@@ -1,8 +1,9 @@
 /*
  * united_matchinfo.c -- MATCH INFO: a click on a player's name (the online list, the lobby,
- * RANKINGS). SWOS 2020's menus and its getPlayerAndMatchInfo (src/mpgame.cpp): matchInfoMenu's
- * PLAYER / RANKED MATCH / LEAGUE / TOURNAMENT, playerInfoMenu (id, country, online rankings with
- * their SRN and stars), oooInfoMenu (open ranked matches) and tournaInfoMenu (open league and cup
+ * RANKINGS). SWOS 2020's menus and its getPlayerAndMatchInfo (src/mpgame.cpp): matchInfoMenu --
+ * here the player's screen at once (id, country, online rankings with their SRN and stars: SWOS
+ * 2020's playerInfoMenu, behind a PLAYER button there) with LEAGUE / TOURNAMENT and INVITE
+ * under it -- and tournaInfoMenu (open league and cup
  * matches, shown by src/united_matches.c, which picks from the same menu).
  *
  * swos.swosunited.com: the id from api/rankings/users (its profile_user_id), api/user-details for
@@ -40,19 +41,20 @@
 #include "mm_client.h"
 #include "online_menus.h"
 #include "swos2020_menus.h"
+#include "text_render.h"
 
-enum { MI_RANKS = 3, MI_LEGS = 1024, MI_OOO = 64, MI_TOURNAS = 32, OOO_ROWS = 8 };   /* (MI_LEGS, MI_TOURNAS: as united_matches.c's MAX_LEGS) */
-enum { kGreen = 14, kGray = 7, kOrange = 4, kDarkBlue = 3, kRed = 10 };
+enum { MI_RANKS = 3, MI_LEGS = 1024, MI_TOURNAS = 32 };   /* (MI_LEGS, MI_TOURNAS: as united_matches.c's MAX_LEGS) */
+enum { kGreen = 14, kGray = 7 };
 
 typedef struct {
     int32_t ok, uid;
-    char    country[32];
+    char    country[32];                /* (the site's flag_code: their first nationality) */
+    int32_t split;                      /* the site gives nationalities and residence apart */
+    char    nation[2][12], residence[12];
     int32_t rankCount;
-    struct { char label[8]; int32_t srn; } rank[MI_RANKS];
+    struct { char label[8]; int32_t srn, games, away; } rank[MI_RANKS];   /* (games: -1 not told; away: inactive there) */
     OpenLeg legs[MI_LEGS];
     int32_t legCount;
-    OpenLeg ooo[MI_OOO];
-    int32_t oooCount;
 } Info;
 
 typedef struct {
@@ -160,18 +162,20 @@ static const char *online_label(const char *ranking)
     if (strcmp(ranking, "AMIGA SWOS WORLD ONLINE") == 0)
         return "AMIGA";
     if (strcmp(ranking, "PC SWOS WORLD ONLINE") == 0)
-        return "PC DOS";
+        return "DOS";
     if (strcmp(ranking, "XBOX SWOS WORLD ONLINE") == 0)
-        return "XBOX";
+        return "XBLA";
     return NULL;
 }
 
-static void add_rank(Info *in, const char *ranking, int32_t srn)
+static void add_rank(Info *in, const char *ranking, int32_t srn, int32_t games, int32_t away)
 {
     const char *label = online_label(ranking);
     if (!label || in->rankCount == MI_RANKS)
         return;
     snprintf(in->rank[in->rankCount].label, sizeof in->rank[0].label, "%s", label);
+    in->rank[in->rankCount].games = games;
+    in->rank[in->rankCount].away = away;
     in->rank[in->rankCount++].srn = srn;
 }
 
@@ -273,7 +277,7 @@ static void load_new(Info *in, const Request *q)
      * (fields=: a ranking's name and rating, without its history of a hundred ratings; of an
      * open match what is read below.) */
     static const char kWhat[] = "include=rankings,tournaments,open_matches"
-                                "&fields=ranking_name,rating,match_id,leg_id,tournaments_id,home_name,away_name";
+                                "&fields=ranking_name,rating,games,is_inactive,match_id,leg_id,tournaments_id,home_name,away_name";
     static SDL_atomic_t s_noNames;
     char url[512], query[320];
     HttpsReply r;
@@ -323,11 +327,24 @@ static void load_new(Info *in, const Request *q)
         static const int32_t kUrl = 512;
         struct { int32_t id, ranking; char name[48]; } t[MI_TOURNAS];
         United_JsonText(all, "$.user.flag_code", in->country, sizeof in->country);
+        if (United_JsonFind(all, "$.user.nationality_codes", &list)) {      /* (a site that has them) */
+            in->split = 1;
+            United_JsonText(all, "$.user.nationality_codes[0]", in->nation[0], sizeof in->nation[0]);
+            United_JsonText(all, "$.user.nationality_codes[1]", in->nation[1], sizeof in->nation[1]);
+            United_JsonText(all, "$.user.residence_code", in->residence, sizeof in->residence);
+        }
         if (United_JsonFind(all, "$.rankings", &list))
             while (United_JsonNext(list, &pos, NULL, &e)) {
                 char name[48];
                 United_JsonText(e, "$.ranking_name", name, sizeof name);
-                add_rank(in, name, United_JsonInt(e, "$.rating"));
+                {
+                    UnitedJson g;
+                    char away[8];
+                    United_JsonText(e, "$.is_inactive", away, sizeof away);   /* (true/false as written) */
+                    add_rank(in, name, United_JsonInt(e, "$.rating"),
+                             United_JsonFind(e, "$.games", &g) ? United_JsonInt(e, "$.games") : -1,
+                             strcmp(away, "true") == 0 || strcmp(away, "1") == 0);
+                }
             }
         pos = 0;
         if (United_JsonFind(all, "$.current_tournaments", &list))
@@ -386,26 +403,6 @@ static void load_new(Info *in, const Request *q)
             free(text);
             free((void *)urls);
             free(replies);
-        }
-    }
-    if (q->own && q->key[0] && !overtaken(q)) {     /* their own ranked matches: only with their key */
-        char form[384];
-        UnitedStore_OpenMatchesForm(q->key, form, sizeof form);
-        United_NewApiUrlTo(url, sizeof url, "open-matches", NULL);
-        (void)UnitedStore_Request(url, form, UNITED_STORE_MS, &r);     /* (MATCH MAKING's marks have it) */
-        if (r.status == 200 && r.body) {
-            UnitedJson all = { r.body, (int32_t)r.length }, list, m;
-            int32_t pos = 0;
-            if (United_JsonFind(all, "$.ooo_matches", &list))
-                while (in->oooCount < MI_OOO && United_JsonNext(list, &pos, NULL, &m)) {
-                    OpenLeg *l = &in->ooo[in->oooCount++];
-                    l->matchId = (uint32_t)United_JsonInt(m, "$.match_id");
-                    l->legId = (uint32_t)United_JsonInt(m, "$.leg_id");
-                    l->rankingId = United_JsonInt(m, "$.duel_ranking_id");
-                    United_JsonText(m, "$.home_username", l->home, sizeof l->home);
-                    United_JsonText(m, "$.away_username", l->away, sizeof l->away);
-                }
-            Https_Free(&r);
         }
     }
 }
@@ -503,50 +500,97 @@ static void keep_alive(void)
         MmClient_Poll();
 }
 
-static void cell(int32_t ordinal, const char *text, uint16_t color)
-{
-    MenuEntry *e = entry_at(ordinal);
-    e->fg = (uintptr_t)text;
-    e->background = ENTRY_FRAME_AND_BACK_COLOR;
-    e->bgColor = color;
-}
-
-static void link_entry(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32_t down)
-{
-    MenuEntry *e = entry_at(ordinal);
-    e->leftEntry = (int8_t)left;
-    e->rightEntry = (int8_t)right;
-    e->upEntry = (int8_t)up;
-    e->downEntry = (int8_t)down;
-    e->directionLeft = e->directionRight = e->directionUp = e->directionDown = -1;
-}
-
-/* SWOS_UNITED_TEST_INFO=<name>[:p|o|t], with --menu=swos2020/matchInfoMenu: asks, and goes on to
+/* SWOS_UNITED_TEST_INFO=<name>[:t], with --menu=swos2020/matchInfoMenu: asks, and goes on to
  * that screen when the answer is in. */
 static const char *s_testInfo;
 static char s_testScreen;
 
-static void selectPlayer(void)
+/* INVITE: a game opened for this player alone -- what it is for (friendly, ranked) and its style
+ * asked as for any game. Where a game can be opened (the matchmaking list), for another player
+ * and while they are online; else grey, and nothing. */
+static int32_t invite_open(void)
 {
-    if (s_state == 1)
-        OnlineMenus_Show("swos2020/playerInfoMenu");
+    int32_t i, n = 0;
+    const MmUser *users;
+    if (!Account_CanHostFromInfo() || !s_name[0] || SDL_strcasecmp(s_name, United_UserName()) == 0)
+        return 0;
+    users = MmClient_Users(&n);         /* (gone offline since: nobody to see the invitation) */
+    for (i = 0; users && i < n; i++)
+        if (SDL_strcasecmp(users[i].name, s_name) == 0)
+            return 1;
+    return 0;
 }
 
-static void selectOOO(void)
+static void selectInvite(void)
 {
-    if (s_state == 1)
-        OnlineMenus_Show("swos2020/oooInfoMenu");
+    if (!invite_open())
+        return;
+    Account_Invite(s_name, 0);
+    SetExitMenuFlag();
 }
 
 static void selectTournament(void)
 {
-    if (s_state == 1)
+    if (s_state == 1) {
         UnitedMatches_BrowseTournaments(s_name, s_info->legs, s_info->legCount);
+        if (Account_HostWanted())       /* (a match against this player picked: out, to open it) */
+            SetExitMenuFlag();
+    }
+}
+
+/* SWOS_MATCHINFO_FAKE=full|none (the menu editor's scenes), with --menu=swos2020/matchInfoMenu: a
+ * made-up player, nothing asked -- in all three rankings at the top (every row's stars, and the
+ * two nationalities), or in none. */
+
+static int32_t fake_info(void)
+{
+    static Info in;
+    static const char *const label[MI_RANKS] = { "AMIGA", "DOS", "XBLA" };
+    const char *fake = getenv("SWOS_MATCHINFO_FAKE");
+    int32_t i;
+    if (!fake || (strcmp(fake, "full") != 0 && strcmp(fake, "none") != 0 && strcmp(fake, "few") != 0 &&
+                  strcmp(fake, "away") != 0))
+        return 0;
+    memset(&in, 0, sizeof in);
+    in.ok = 1;
+    in.uid = 12345;
+    snprintf(in.country, sizeof in.country, "GB-SCT");
+    snprintf(s_name, sizeof s_name, "A VERY LONG PLAYER NAME");
+    if (strcmp(fake, "full") == 0) {
+        for (i = 0; i < MI_RANKS; i++) {
+            snprintf(in.rank[i].label, sizeof in.rank[i].label, "%s", label[i]);
+            in.rank[i].srn = 2600 - i;
+            in.rank[i].games = 100;
+        }
+        in.rankCount = MI_RANKS;
+        in.split = 1;
+        snprintf(in.nation[0], sizeof in.nation[0], "GB-SCT");
+        snprintf(in.nation[1], sizeof in.nation[1], "DE");
+    }
+    if (strcmp(fake, "few") == 0 || strcmp(fake, "away") == 0) {     /* (many matches, a few, none: stars, RES, TRIAL) */
+        for (i = 0; i < 2; i++) {
+            snprintf(in.rank[i].label, sizeof in.rank[i].label, "%s", label[i]);
+            in.rank[i].srn = i ? 1000 : 1500;
+            in.rank[i].games = i ? 3 : 100;
+        }
+        in.rankCount = 2;
+        if (strcmp(fake, "away") == 0) {    /* (many matches, but inactive: RES all the same) */
+            in.rank[0].away = 1;
+            in.rank[1].games = 100;
+        }
+        in.split = 1;
+        snprintf(in.nation[0], sizeof in.nation[0], "DE");
+    }
+    s_info = &in;
+    s_state = 1;
+    return 1;
 }
 
 static void matchInfoMenu_OnInit(void)
 {
     const char *test = getenv("SWOS_UNITED_TEST_INFO");
+    if (fake_info())
+        return;
     if (test && !s_testInfo) {
         static char name[40];
         char *colon;
@@ -560,162 +604,136 @@ static void matchInfoMenu_OnInit(void)
     }
 }
 
-static void matchInfoMenu_OnDraw(void)
+/* The player's screen: who they are and their rankings, with RANKED MATCH and LEAGUE / TOURNAMENT
+ * under them. Shown at once with what the game has (the name; the flag the lobby shows);
+ * the site's answer fills in the rest. */
+static int32_t s_miFlag[2], s_miSrn[MI_RANKS], s_miGames[MI_RANKS], s_miAway[MI_RANKS];
+enum { kFewGames = 5, kTrialText = 13, kResText = 1 };   /* (light blue, grey: as the career's squad) */
+
+static void mi_header_AfterDraw(MenuEntry *e)
 {
-    static const int32_t buttons[3] = { MatchInfoMenu_player, MatchInfoMenu_ooo, MatchInfoMenu_tournament };
-    int32_t i;
-    keep_alive();
-    entry_at(MatchInfoMenu_header)->fg = (uintptr_t)(s_state == 0 ? "LOADING..." : s_state < 0 ? "NO INFO ABOUT THIS PLAYER" : "MATCH INFO");
-    for (i = 0; i < 3; i++)
-        entry_at(buttons[i])->bgColor = s_state == 1 ? kGreen : kGray;
-    if (s_testScreen && s_state == 1) {
-        const char which = s_testScreen;
-        s_testScreen = 0;
-        if (which == 'p')
-            selectPlayer();
-        else if (which == 'o')
-            selectOOO();
-        else
-            selectTournament();
-    }
+    extern void OnlineMenus_DrawFlag(int32_t flag, int32_t x, int32_t y);
+    int32_t i, x = e->x + 4;
+    for (i = 0; i < 2; i++)
+        if (s_miFlag[i] >= 0) {
+            OnlineMenus_DrawFlag(s_miFlag[i], x, e->y + (e->dwHeight - 8) / 2);
+            x += 12 + 2;
+        }
 }
-
-/* PLAYER */
-static char s_pimInfo[64];
-
-static void playerInfoMenu_OnInit(void) {}
 
 /* The stars beside each SRN (SWOS 2020's showSRNStarsInPlayerInfoMenu). */
 static void pim_stars_AfterDraw(MenuEntry *e)
 {
     int32_t i;
-    for (i = 0; s_info && i < s_info->rankCount; i++)
-        if (e == entry_at(PlayerInfoMenu_srn_01 + i))
-            OnlineMenus_DrawStars(s_info->rank[i].srn, e->x + e->dwWidth + 2, e->y + 4);
-}
-
-static void playerInfoMenu_OnDraw(void)
-{
-    char *c;
-    int32_t i;
-
-    keep_alive();
-    if (!s_info)
-        return;
-    entry_at(PlayerInfoMenu_header)->fg = (uintptr_t)s_name;
-    snprintf(s_pimInfo, sizeof s_pimInfo, "ID: %d, COUNTRY: %s", (int)s_info->uid, s_info->country);
-    for (c = s_pimInfo; *c; c++)
-        if (*c >= 'a' && *c <= 'z')
-            *c = (char)(*c - 'a' + 'A');
-    entry_at(PlayerInfoMenu_info)->fg = (uintptr_t)s_pimInfo;
-    cell(PlayerInfoMenu_rankingName_00, "ONLINE RANKING", kOrange);
-    cell(PlayerInfoMenu_srn_00, "SRN", kOrange);
+    /* Beside each SRN, once the answer is in: the stars -- but RES for a player with only a few
+     * matches in that ranking or one the site counts as inactive there (the rating stays, the
+     * ranking's list leaves them out), and TRIAL for one who never played in it, as the career's
+     * squad says of a reserve and a trialist. (A site that tells neither: the stars.) */
     for (i = 0; i < MI_RANKS; i++) {
-        static char srn[MI_RANKS][12];
-        const int32_t have = i < s_info->rankCount;
-        srn[i][0] = 0;
-        if (have)
-            snprintf(srn[i], sizeof srn[i], "%d", (int)s_info->rank[i].srn);
-        cell(PlayerInfoMenu_rankingName_01 + i, have ? s_info->rank[i].label : "", kGray);
-        cell(PlayerInfoMenu_srn_01 + i, srn[i], kGray);
-        entry_at(PlayerInfoMenu_srn_01 + i)->afterDrawCb = pim_stars_AfterDraw;
-    }
-}
-
-
-/* RANKED MATCH */
-static int32_t s_oooPage;
-static char    s_oooHead[32], s_oooPageText[16], s_oooInfo[32];
-static char    s_oooHome[OOO_ROWS][24], s_oooAway[OOO_ROWS][24];
-
-static int32_t ooo_pages(void)
-{
-    const int32_t n = s_info ? s_info->oooCount : 0;
-    return n > 0 ? (n + OOO_ROWS - 1) / OOO_ROWS : 1;
-}
-
-static void ooo_arrow_AfterDraw(MenuEntry *e)
-{
-    United_DrawPageArrow(e == entry_at(OooInfoMenu_scrollDown), e->x + 2, e->y + 1);
-}
-
-static void oooInfoMenu_OnDraw(void)
-{
-    const MenuEntry *sel = selected();
-    int32_t r;
-
-    keep_alive();
-    if (!s_info)
-        return;
-    entry_at(OooInfoMenu_header)->fg = (uintptr_t)s_name;
-    entry_at(OooInfoMenu_header)->isInvisible = 0;
-    entry_at(OooInfoMenu_header2)->isInvisible = 1;
-    entry_at(OooInfoMenu_friendlyMatch)->isInvisible = 1;
-    snprintf(s_oooHead, sizeof s_oooHead, "RANKED MATCHES (%d)", (int)s_info->oooCount);
-    entry_at(OooInfoMenu_subHeader)->fg = (uintptr_t)s_oooHead;
-    cell(OooInfoMenu_ranking_00, "RANKING", kOrange);
-    cell(OooInfoMenu_home_00, "HOME PLAYER", kOrange);
-    cell(OooInfoMenu_away_00, "AWAY PLAYER", kOrange);
-    s_oooInfo[0] = 0;
-    for (r = 0; r < OOO_ROWS; r++) {
-        const int32_t idx = r + s_oooPage * OOO_ROWS;
-        const OpenLeg *l = idx < s_info->oooCount ? &s_info->ooo[idx] : NULL;
-        const int32_t on = l && (sel == entry_at(OooInfoMenu_ranking_01 + r) || sel == entry_at(OooInfoMenu_home_01 + r) ||
-                                 sel == entry_at(OooInfoMenu_away_01 + r));
-        char *c;
-        s_oooHome[r][0] = s_oooAway[r][0] = 0;
-        if (l) {
-            snprintf(s_oooHome[r], sizeof s_oooHome[r], "%s", l->home);
-            snprintf(s_oooAway[r], sizeof s_oooAway[r], "%s", l->away);
-            for (c = s_oooHome[r]; *c; c++)
-                if (*c >= 'a' && *c <= 'z')
-                    *c = (char)(*c - 'a' + 'A');
-            for (c = s_oooAway[r]; *c; c++)
-                if (*c >= 'a' && *c <= 'z')
-                    *c = (char)(*c - 'a' + 'A');
-            if (on)
-                snprintf(s_oooInfo, sizeof s_oooInfo, "ID: %u-%u", (unsigned)l->matchId, (unsigned)l->legId);
+        extern void *_charTables[];
+        const char *word;
+        uint8_t *ct;
+        int16_t diff;
+        if (e != entry_at(MatchInfoMenu_srn_01 + i) || s_state != 1)
+            continue;
+        word = s_miSrn[i] <= -5000 || s_miGames[i] == 0 ? "TRIAL" :
+               s_miAway[i] || (s_miGames[i] > 0 && s_miGames[i] < kFewGames) ? "RES" : NULL;
+        if (!word) {
+            OnlineMenus_DrawStars(s_miSrn[i], e->x + e->dwWidth + 2, e->y + e->dwHeight / 2 - 4);   /* (as the lobby's) */
+            continue;
         }
-        cell(OooInfoMenu_ranking_01 + r, !l ? "" : l->rankingId == 13 ? "PC DOS" : l->rankingId == 8 ? "XBLA" : "AMIGA", kGray);
-        cell(OooInfoMenu_home_01 + r, s_oooHome[r], on ? kRed : l && strcmp(s_oooHome[r], s_name) != 0 ? kDarkBlue : kGray);
-        cell(OooInfoMenu_away_01 + r, s_oooAway[r], on ? kRed : l && strcmp(s_oooAway[r], s_name) != 0 ? kDarkBlue : kGray);
-        link_entry(OooInfoMenu_ranking_01 + r, -1, OooInfoMenu_home_01 + r, r ? OooInfoMenu_ranking_01 + r - 1 : -1,
-                   r == OOO_ROWS - 1 ? OooInfoMenu_mexit : OooInfoMenu_ranking_01 + r + 1);
-        link_entry(OooInfoMenu_home_01 + r, OooInfoMenu_ranking_01 + r, OooInfoMenu_away_01 + r, r ? OooInfoMenu_home_01 + r - 1 : -1,
-                   r == OOO_ROWS - 1 ? OooInfoMenu_mexit : OooInfoMenu_home_01 + r + 1);
-        link_entry(OooInfoMenu_away_01 + r, OooInfoMenu_home_01 + r, r < OOO_ROWS / 2 - 1 ? OooInfoMenu_scrollUp : OooInfoMenu_scrollDown,
-                   r ? OooInfoMenu_away_01 + r - 1 : -1, r == OOO_ROWS - 1 ? OooInfoMenu_mexit : OooInfoMenu_away_01 + r + 1);
+        ct = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
+        if (!ct)
+            continue;
+        diff = (int16_t)e->dwHeight - (int16_t)*(uint16_t *)(ct + CHARTABLE_CHARHEIGHT);   /* (the cell's text line) */
+        DrawMenuText((uint16_t)(e->x + e->dwWidth + 3), (uint16_t)(e->y + (diff == 1 ? 1 : diff == 3 ? 2 : diff >> 1)),
+                     word[0] == 'T' ? kTrialText : kResText, (uint8_t *)word, ct);
     }
-    link_entry(OooInfoMenu_scrollUp, OooInfoMenu_away_01, -1, -1, OooInfoMenu_scrollDown);
-    link_entry(OooInfoMenu_scrollDown, OooInfoMenu_away_01 + OOO_ROWS - 1, -1, OooInfoMenu_scrollUp, OooInfoMenu_mexit);
-    link_entry(OooInfoMenu_mexit, -1, -1, OooInfoMenu_ranking_01 + OOO_ROWS - 1, -1);
-    entry_at(OooInfoMenu_scrollUp)->afterDrawCb = entry_at(OooInfoMenu_scrollDown)->afterDrawCb = ooo_arrow_AfterDraw;
-    snprintf(s_oooPageText, sizeof s_oooPageText, "(%d / %d)", (int)s_oooPage + 1, (int)ooo_pages());
-    entry_at(OooInfoMenu_page)->fg = (uintptr_t)s_oooPageText;
-    entry_at(OooInfoMenu_matchInfo)->fg = (uintptr_t)s_oooInfo;
 }
 
-static void oooInfo_scrollUp_onSelect(void)     { s_oooPage = (s_oooPage + ooo_pages() - 1) % ooo_pages(); }
-static void oooInfo_scrollDown_onSelect(void)   { s_oooPage = (s_oooPage + 1) % ooo_pages(); }
-static void oooInfoMenu_HomeUser_OnSelect(void) {}      /* (SWOS 2020's picks a match; here it is to look at) */
-static void oooInfoMenu_AwayUser_OnSelect(void) {}
-static void oooInfo_friendlyMatch_OnSelect(void) {}
+static void matchInfoMenu_OnDraw(void)
+{
+    extern int32_t OnlineMenus_CountryFlag(const char *iso2);
+    const int32_t in = s_state == 1 && s_info;
+    char known[32] = "", nation[12] = "";
+    int32_t i, srn = -5000;
+    keep_alive();
+    entry_at(MatchInfoMenu_header)->fg = (uintptr_t)s_name;
+    entry_at(MatchInfoMenu_header)->afterDrawCb = mi_header_AfterDraw;
+    /* the flags: their nationalities, two side by side for a player with two; one who gave none
+     * has their country of residence's, when they show it; else none. (A site without the two
+     * apart: its one flag. Until the answer is in: what the lobby has.) Where they connect from
+     * is the lobby's LOC., not this screen's. */
+    (void)Account_PlayerInfo(s_name, known, sizeof known, &srn);
+    s_miFlag[0] = s_miFlag[1] = -1;
+    if (in && s_info->split) {
+        if (s_info->nation[0][0]) {
+            s_miFlag[0] = OnlineMenus_CountryFlag(s_info->nation[0]);
+            if (s_info->nation[1][0])
+                s_miFlag[s_miFlag[0] >= 0 ? 1 : 0] = OnlineMenus_CountryFlag(s_info->nation[1]);
+        } else if (s_info->residence[0]) {
+            s_miFlag[0] = OnlineMenus_CountryFlag(s_info->residence);
+        }
+    } else if (in) {
+        if (s_info->country[0])
+            s_miFlag[0] = OnlineMenus_CountryFlag(s_info->country);
+    } else {
+        if (Account_PlayerNation(s_name, nation, sizeof nation) && nation[0])
+            s_miFlag[0] = OnlineMenus_CountryFlag(nation);
+        if (s_miFlag[0] < 0 && known[0])
+            s_miFlag[0] = OnlineMenus_CountryFlag(known);
+    }
+    if (s_state < 0)                    /* (no answer: said where the table's heading is) */
+        entry_at(MatchInfoMenu_rankingName_00)->fg = (uintptr_t)"NO INFO ABOUT THIS PLAYER";
+    {   /* their id: the number alone, at the header's right end */
+        static char id[12];
+        id[0] = 0;
+        if (in)
+            snprintf(id, sizeof id, "%d", (int)s_info->uid);
+        entry_at(MatchInfoMenu_id)->fg = (uintptr_t)id;
+    }
+    /* the three rankings, there from the start: a row's SRN when the answer has it, "-" for a
+     * ranking they are not in */
+    for (i = 0; i < MI_RANKS; i++) {
+        static const char *const k_label[MI_RANKS] = { "AMIGA", "DOS", "XBLA" };
+        static const char *const k_shown[MI_RANKS] = { "AMIGA SWOS", "PC SWOS (DOS)", "XBOX LIVE ARCADE" };
+        static char srnText[MI_RANKS][12];
+        int32_t k;
+        s_miSrn[i] = -5000;
+        s_miGames[i] = -1;
+        s_miAway[i] = 0;
+        for (k = 0; in && k < s_info->rankCount; k++)
+            if (strcmp(s_info->rank[k].label, k_label[i]) == 0) {
+                s_miSrn[i] = s_info->rank[k].srn;
+                s_miGames[i] = s_info->rank[k].games;
+                s_miAway[i] = s_info->rank[k].away;
+            }
+        if (s_miSrn[i] > -5000)
+            snprintf(srnText[i], sizeof srnText[i], "%d", (int)s_miSrn[i]);
+        else
+            snprintf(srnText[i], sizeof srnText[i], "%s", in ? "-" : "");
+        /* (only the text: colour and frame are the menu file's) */
+        entry_at(MatchInfoMenu_rankingName_01 + i)->fg = (uintptr_t)k_shown[i];
+        entry_at(MatchInfoMenu_srn_01 + i)->fg = (uintptr_t)srnText[i];
+        entry_at(MatchInfoMenu_srn_01 + i)->afterDrawCb = pim_stars_AfterDraw;
+    }
+    entry_at(MatchInfoMenu_tournament)->bgColor = s_state == 1 ? kGreen : kGray;
+    entry_at(MatchInfoMenu_invite)->bgColor = invite_open() ? kGreen : kGray;
+    if (s_testScreen && s_state == 1) {
+        const char which = s_testScreen;
+        s_testScreen = 0;
+        if (which == 't')
+            selectTournament();
+    }
+}
+
 
 #define HANDLER(fn) { #fn, (void *)fn, SYM_FUNC }
 static const MenuSymbol k_handlers[] = {
     HANDLER(matchInfoMenu_OnInit),
     HANDLER(matchInfoMenu_OnDraw),
-    HANDLER(selectPlayer),
-    HANDLER(selectOOO),
+    HANDLER(selectInvite),
     HANDLER(selectTournament),
-    HANDLER(playerInfoMenu_OnInit),
-    HANDLER(playerInfoMenu_OnDraw),
-    HANDLER(oooInfoMenu_OnDraw),
-    HANDLER(oooInfo_scrollUp_onSelect),
-    HANDLER(oooInfo_scrollDown_onSelect),
-    HANDLER(oooInfoMenu_HomeUser_OnSelect),
-    HANDLER(oooInfoMenu_AwayUser_OnSelect),
-    HANDLER(oooInfo_friendlyMatch_OnSelect),
 };
 #undef HANDLER
 

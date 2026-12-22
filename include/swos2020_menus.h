@@ -7,6 +7,9 @@
  * tournaInfoMenu has three rows more in both lists (name_09 .. _11, home_09 .. _11); a match is one
  * cell (home_xx: HOME V AWAY), the style is in the matches' heading: SWOS 2020's ranking_xx and
  * away_xx, and the header rows name_00 / home_00, are gone (35 entries).
+ * matchInfoMenu is the player's screen as well: SWOS 2020's playerInfoMenu is gone, its entries are
+ * here in place of the PLAYER button, their id in the header and INVITE; RANKED MATCH and its
+ * oooInfoMenu (a list that is empty here: a ranked match is made when it is played) are gone (13 entries).
  * customChallengesNewOrLoadMenu has an IMPORT button (importScn, 7 entries; NEW / LOAD moved up).
  * Running the import again would put SWOS 2020's menu and numbers back -- over that menu's
  * and the other menus' JSON as edited here.
@@ -32,9 +35,7 @@
     X(mmSettingsMenu, "swos2020/mmSettingsMenu", MmSettingsMenu, 22) \
     X(rankingsMenu, "swos2020/rankingsMenu", RankingsMenu, 6) \
     X(rankingMenu, "swos2020/rankingMenu", RankingMenu, 178) \
-    X(playerInfoMenu, "swos2020/playerInfoMenu", PlayerInfoMenu, 11) \
-    X(matchInfoMenu, "swos2020/matchInfoMenu", MatchInfoMenu, 5) \
-    X(oooInfoMenu, "swos2020/oooInfoMenu", OooInfoMenu, 36) \
+    X(matchInfoMenu, "swos2020/matchInfoMenu", MatchInfoMenu, 13) \
     X(tournaInfoMenu, "swos2020/tournaInfoMenu", TournaInfoMenu, 35) \
     X(leagueInfoMainMenu, "swos2020/leagueInfoMainMenu", LeagueInfoMainMenu, 6) \
     X(leagueInfo1Menu, "swos2020/leagueInfo1Menu", LeagueInfo1Menu, 6) \
@@ -399,17 +400,9 @@
     X(news_ScrollDown_onSelect) \
     X(news_ScrollUp_onSelect) \
     X(oneGoal_OnSelect) \
-    X(oooInfoMenu_AwayUser_OnSelect) \
-    X(oooInfoMenu_HomeUser_OnSelect) \
-    X(oooInfoMenu_OnDraw) \
-    X(oooInfo_friendlyMatch_OnSelect) \
-    X(oooInfo_scrollDown_onSelect) \
-    X(oooInfo_scrollUp_onSelect) \
     X(openLobbyMenu_OnDraw) \
     X(openLobbyMenu_OnInit) \
     X(passwordInput_OnSelect) \
-    X(playerInfoMenu_OnDraw) \
-    X(playerInfoMenu_OnInit) \
     X(pro_OnSelect) \
     X(rankNewsMenu_OnSelect) \
     X(rank_OnSelect) \
@@ -501,10 +494,9 @@
     X(selectMyCustomTeam3) \
     X(selectMyCustomTeamsMenu_OnDraw) \
     X(selectMyCustomTeamsMenu_OnInit) \
-    X(selectOOO) \
+    X(selectInvite) \
     X(selectPCDOSRankingsMenu) \
     X(selectPitchType1) \
-    X(selectPlayer) \
     X(selectRanked) \
     X(selectRankedModeOption1) \
     X(selectScenarioActionMenu_OnDraw) \
@@ -1260,111 +1252,23 @@ enum {
 #define RankingMenu_kRANKING_SRNCWidth (22)
 #define RankingMenu_kRANKING_SRNCBaseColor (7)
 
-/* ---- playerInfoMenu -- src/menus/playerInfo.mnu ---- */
-enum {
-    PlayerInfoMenu_header = 0,
-    PlayerInfoMenu_info = 1,
-    PlayerInfoMenu_rankingName_00 = 2,
-    PlayerInfoMenu_rankingName_01 = 3,
-    PlayerInfoMenu_rankingName_02 = 4,
-    PlayerInfoMenu_rankingName_03 = 5,
-    PlayerInfoMenu_srn_00 = 6,
-    PlayerInfoMenu_srn_01 = 7,
-    PlayerInfoMenu_srn_02 = 8,
-    PlayerInfoMenu_srn_03 = 9,
-    PlayerInfoMenu_exit = 10,
-};
-#define PlayerInfoMenu_numEntries 11
-#define PlayerInfoMenu_kPIM_MaxRows (4)
-#define PlayerInfoMenu_kPIM_ButtonY0 (75)
-#define PlayerInfoMenu_kPIM_ButtonHeight (16)
-#define PlayerInfoMenu_kPIM_ButtonStep (18)
-#define PlayerInfoMenu_kPIM_RankingNamePosX (64)
-#define PlayerInfoMenu_kPIM_RankingNamePosY (75)
-#define PlayerInfoMenu_kPIM_RankingNameStep (18)
-#define PlayerInfoMenu_kPIM_RankingNameWidth (130)
-#define PlayerInfoMenu_kPIM_RankingNameHeight (16)
-#define PlayerInfoMenu_kPIM_RankingNameBaseColor (7)
-#define PlayerInfoMenu_kPIM_SRNPosX (196)
-#define PlayerInfoMenu_kPIM_SRNPosY (75)
-#define PlayerInfoMenu_kPIM_SRNStep (18)
-#define PlayerInfoMenu_kPIM_SRNWidth (60)
-#define PlayerInfoMenu_kPIM_SRNHeight (16)
-#define PlayerInfoMenu_kPIM_SRNBaseColor (7)
-
-/* ---- matchInfoMenu -- src/menus/matchInfo.mnu ---- */
+/* ---- matchInfoMenu -- src/menus/matchInfo.mnu, with playerInfo.mnu's entries ---- */
 enum {
     MatchInfoMenu_header = 0,
-    MatchInfoMenu_player = 1,
-    MatchInfoMenu_ooo = 2,
-    MatchInfoMenu_tournament = 3,
-    MatchInfoMenu_exit = 4,
+    MatchInfoMenu_rankingName_00 = 1,
+    MatchInfoMenu_rankingName_01 = 2,
+    MatchInfoMenu_rankingName_02 = 3,
+    MatchInfoMenu_rankingName_03 = 4,
+    MatchInfoMenu_srn_00 = 5,
+    MatchInfoMenu_srn_01 = 6,
+    MatchInfoMenu_srn_02 = 7,
+    MatchInfoMenu_srn_03 = 8,
+    MatchInfoMenu_tournament = 9,
+    MatchInfoMenu_exit = 10,
+    MatchInfoMenu_id = 11,
+    MatchInfoMenu_invite = 12,
 };
-#define MatchInfoMenu_numEntries 5
-
-/* ---- oooInfoMenu -- src/menus/oooInfo.mnu ---- */
-enum {
-    OooInfoMenu_header = 0,
-    OooInfoMenu_header2 = 1,
-    OooInfoMenu_friendlyMatch = 2,
-    OooInfoMenu_subHeader = 3,
-    OooInfoMenu_ranking_00 = 4,
-    OooInfoMenu_ranking_01 = 5,
-    OooInfoMenu_ranking_02 = 6,
-    OooInfoMenu_ranking_03 = 7,
-    OooInfoMenu_ranking_04 = 8,
-    OooInfoMenu_ranking_05 = 9,
-    OooInfoMenu_ranking_06 = 10,
-    OooInfoMenu_ranking_07 = 11,
-    OooInfoMenu_ranking_08 = 12,
-    OooInfoMenu_home_00 = 13,
-    OooInfoMenu_home_01 = 14,
-    OooInfoMenu_home_02 = 15,
-    OooInfoMenu_home_03 = 16,
-    OooInfoMenu_home_04 = 17,
-    OooInfoMenu_home_05 = 18,
-    OooInfoMenu_home_06 = 19,
-    OooInfoMenu_home_07 = 20,
-    OooInfoMenu_home_08 = 21,
-    OooInfoMenu_away_00 = 22,
-    OooInfoMenu_away_01 = 23,
-    OooInfoMenu_away_02 = 24,
-    OooInfoMenu_away_03 = 25,
-    OooInfoMenu_away_04 = 26,
-    OooInfoMenu_away_05 = 27,
-    OooInfoMenu_away_06 = 28,
-    OooInfoMenu_away_07 = 29,
-    OooInfoMenu_away_08 = 30,
-    OooInfoMenu_scrollUp = 31,
-    OooInfoMenu_scrollDown = 32,
-    OooInfoMenu_page = 33,
-    OooInfoMenu_matchInfo = 34,
-    OooInfoMenu_mexit = 35,
-};
-#define OooInfoMenu_numEntries 36
-#define OooInfoMenu_kOIM_ADJUSTY (-1)
-#define OooInfoMenu_kOIM_MaxRows (9)
-#define OooInfoMenu_kOIM_ButtonY0 (50)
-#define OooInfoMenu_kOIM_ButtonHeight (10)
-#define OooInfoMenu_kOIM_ButtonStep (12)
-#define OooInfoMenu_kOIM_RankingPosX (33)
-#define OooInfoMenu_kOIM_RankingPosY (50)
-#define OooInfoMenu_kOIM_RankingStep (12)
-#define OooInfoMenu_kOIM_RankingWidth (50)
-#define OooInfoMenu_kOIM_RankingHeight (10)
-#define OooInfoMenu_kOIM_RankingBaseColor (7)
-#define OooInfoMenu_kOIM_HomePosX (85)
-#define OooInfoMenu_kOIM_HomePosY (50)
-#define OooInfoMenu_kOIM_HomeStep (12)
-#define OooInfoMenu_kOIM_HomeWidth (100)
-#define OooInfoMenu_kOIM_HomeHeight (10)
-#define OooInfoMenu_kOIM_HomeBaseColor (7)
-#define OooInfoMenu_kOIM_AwayPosX (187)
-#define OooInfoMenu_kOIM_AwayPosY (50)
-#define OooInfoMenu_kOIM_AwayStep (12)
-#define OooInfoMenu_kOIM_AwayWidth (100)
-#define OooInfoMenu_kOIM_AwayHeight (10)
-#define OooInfoMenu_kOIM_AwayBaseColor (7)
+#define MatchInfoMenu_numEntries 13
 
 /* ---- tournaInfoMenu -- src/menus/tournaInfo.mnu ---- */
 enum {

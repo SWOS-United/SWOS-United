@@ -11,23 +11,22 @@
   "onInit": "matchInfoMenu_OnInit",
   "onReturn": null,
   "onDraw": "matchInfoMenu_OnDraw",
-  "defaultEntry": 1,
+  "defaultEntry": 10,
   "exports": {},
   "items": [
     {
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 92,
+        "x": 0,
         "y": 0,
-        "w": 125,
-        "h": 15
+        "w": 304,
+        "h": 16
       },
       "commands": [
         {
-          "op": "text",
-          "flags": "0x0",
-          "literal": "MATCH INFO"
+          "op": "text_no_ptr",
+          "flags": "0x0"
         },
         {
           "op": "colors",
@@ -38,77 +37,195 @@
     },
     {
       "kind": "entry",
-      "name": "player",
+      "name": "rankingName_00",
       "coords": {
-        "x": 92,
-        "y": 50,
-        "w": 125,
-        "h": 20
+        "x": 64,
+        "y": 40,
+        "w": 100,
+        "h": 10
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "PLAYER"
+          "literal": "ONLINE RANKING"
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
-        },
-        {
-          "op": "nav",
-          "left": -1,
-          "right": -1,
-          "up": -1,
-          "down": 3
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectPlayer"
+          "background_color": 0
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
-      "name": "ooo",
+      "name": "rankingName_01",
       "coords": {
-        "x": 92,
-        "y": 86,
-        "w": 125,
-        "h": 20
+        "x": 64,
+        "y": 51,
+        "w": 100,
+        "h": 10
       },
       "commands": [
         {
           "op": "text",
           "flags": "0x0",
-          "literal": "RANKED MATCH"
+          "literal": "AMIGA SWOS WORLD ONLINE"
         },
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 14
-        },
-        {
-          "op": "nav",
-          "left": -1,
-          "right": -1,
-          "up": 1,
-          "down": 3
-        },
-        {
-          "op": "onselect_fire",
-          "func": "selectOOO"
+          "background_color": 7
         }
-      ]
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "rankingName_02",
+      "coords": {
+        "x": 64,
+        "y": 62,
+        "w": 100,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "AMIGA SWOS WORLD ONLINE"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "rankingName_03",
+      "coords": {
+        "x": 64,
+        "y": 73,
+        "w": 100,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "AMIGA SWOS WORLD ONLINE"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 7
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "srn_00",
+      "coords": {
+        "x": 165,
+        "y": 40,
+        "w": 76,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "SRN / RATING"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "srn_01",
+      "coords": {
+        "x": 165,
+        "y": 51,
+        "w": 40,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "2000"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "srn_02",
+      "coords": {
+        "x": 165,
+        "y": 62,
+        "w": 40,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "2000"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "srn_03",
+      "coords": {
+        "x": 165,
+        "y": 73,
+        "w": 40,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "2000"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        }
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "tournament",
       "coords": {
-        "x": 92,
-        "y": 122,
-        "w": 125,
+        "x": 64,
+        "y": 139,
+        "w": 177,
         "h": 20
       },
       "commands": [
@@ -126,8 +243,8 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 2,
-          "down": 4
+          "up": 12,
+          "down": 10
         },
         {
           "op": "onselect_fire",
@@ -141,7 +258,7 @@
       "coords": {
         "x": 92,
         "y": 185,
-        "w": 125,
+        "w": 120,
         "h": 15
       },
       "commands": [
@@ -159,12 +276,62 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 3,
+          "up": 9,
           "down": -1
         },
         {
           "op": "onselect_fire",
           "func": "SetExitMenuFlag"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "id",
+      "coords": {
+        "x": 240,
+        "y": 2,
+        "w": 60,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": "OOOOO"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "invite",
+      "coords": {
+        "x": 64,
+        "y": 107,
+        "w": 177,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "INVITE TO A MATCH"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": 9
+        },
+        {
+          "op": "onselect_fire",
+          "func": "selectInvite"
         }
       ]
     }

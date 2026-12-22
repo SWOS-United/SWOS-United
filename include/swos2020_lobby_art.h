@@ -2695,6 +2695,9 @@ static const struct { const char *code; int16_t flag; } k_countryFlags[] = {
     { "US", 199 }, { "UZ", 201 }, { "VU", 206 }, { "VA", 202 }, { "VE", 204 }, { "VN", 205 },
     { "VI", 199 }, { "WF", 74 }, { "EH", 122 }, { "YE", 208 }, { "ZM", 210 }, { "ZW", 211 },
     { "GB-ENG", 213 }, { "GB-SCT", 216 }, { "GB-WLS", 217 }, { "GB-NIR", 214 },
+    /* (no flag of their own in the atlas: their country's) */
+    { "AX", 71 }, { "BQ", 144 }, { "BV", 145 }, { "GF", 74 }, { "GP", 74 }, { "GS", 198 },
+    { "HM", 24 }, { "MQ", 74 }, { "NF", 24 }, { "TF", 74 }, { "UM", 199 },
 };
 
 /* name (capitals), ISO2, ISO3 -- util.cpp country_names */

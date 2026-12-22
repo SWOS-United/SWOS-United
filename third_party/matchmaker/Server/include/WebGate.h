@@ -59,6 +59,9 @@ public:
     void Update();
     // A browser is connected: its datagrams arrive over TCP, which the server polls.
     bool Busy() const { return !m_connections.empty(); }
+    // The address of the browser whose datagrams reach the server from 127.0.0.1:localPort
+    // (in host order, as ENetAddress has it). False: no tunnel of ours has that port.
+    bool BrowserAddress(uint16_t localPort, std::string& ip) const;
 
 private:
     struct Connection;

@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <enet/enet.h>
 #include "AccountToken.h"
 
 class User;
@@ -13,6 +14,8 @@ public:
 	virtual TokenCheck CheckToken(const std::string& token, AccountToken& out) const = 0;
 	virtual bool TokenRequired(const std::string& version) const = 0;
 	virtual bool ClaimName(User* who, const std::string& name) = 0;
+	// OpenSWOS: the country a player connects from (GeoCountry.h), "" when not known.
+	virtual std::string CountryOf(const ENetAddress& address) = 0;
 	virtual void BroadcastMessage(const class Message& m) const = 0;;
 	virtual void BroadcastActiveUsers() const = 0;
 	virtual void OnUserChangeState(class User*) = 0;

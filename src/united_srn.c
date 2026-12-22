@@ -281,6 +281,11 @@ int32_t Srn_MayPlay(const char *name, int32_t style)
 {
     Ranking *r;
     int32_t mine, theirs, known;
+    {   /* (SWOS_INVITE_FAKE=amiga|both: too far apart in that style, for the menu editor's scenes) */
+        const char *fake = getenv("SWOS_INVITE_FAKE");
+        if (fake && (style == GAMEPLAY_AMIGA || (style == GAMEPLAY_DOS && strcmp(fake, "both") == 0)))
+            return 0;
+    }
     if (style < 0 || style >= GAMEPLAY_STYLES || !name || !name[0] || !United_UserName()[0])
         return 1;
     r = &s_rankings[style];
