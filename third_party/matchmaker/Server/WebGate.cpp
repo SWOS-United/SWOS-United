@@ -517,6 +517,19 @@ WebGate::Tunnel* WebGate::TunnelFor(const std::string& key)
     return raw;
 }
 
+bool WebGate::BrowserAddress(uint16_t localPort, std::string& ip) const
+{
+    for (const auto& t : m_tunnels)
+        if (t.second->localPort == localPort)
+        {
+            // (the key is "<ip>:<port>" or "<ip>#<n>": TunnelFor's callers)
+            const size_t cut = t.first.find_last_of(":#");
+            ip = cut == std::string::npos ? t.first : t.first.substr(0, cut);
+            return !ip.empty();
+        }
+    return false;
+}
+
 void WebGate::Deliver(Connection& c, const uint8_t* p, size_t len)
 {
     bool first = c.first;

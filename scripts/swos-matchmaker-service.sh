@@ -26,6 +26,10 @@ ARCHIVE_KEY="${DEPLOY_DIR}/archive.key"
 KEEP_ARCHIVED_HOURS="${KEEP_ARCHIVED_HOURS:-1}"
 KEEP_UNARCHIVED_HOURS="${KEEP_UNARCHIVED_HOURS:-168}"
 KEEP_REPORT_HOURS="${KEEP_REPORT_HOURS:-168}"
+# The country each player connects from, for the lobby's LOC. column: MaxMind's GeoLite2-Country,
+# where geoipupdate keeps it (docs/NETPLAY_SETUP.md, "Countries"). With the file there the unit
+# reads it; without it no country is told, as before.
+GEOIP_FILE="${GEOIP_FILE:-/var/lib/GeoIP/GeoLite2-Country.mmdb}"
 
 # How long install/restart wait for the matches being played to end, and how often they look.
 WAIT_MAX_MIN="${WAIT_MAX_MIN:-30}"
@@ -303,6 +307,11 @@ install_service() {
     --keep-unarchived-hours ${KEEP_UNARCHIVED_HOURS} \\
     --keep-report-hours ${KEEP_REPORT_HOURS}"
         echo "  ${ARCHIVE_KEY} is there: recordings go ${KEEP_ARCHIVED_HOURS} h after the archive has them, the rest after ${KEEP_UNARCHIVED_HOURS} h"
+    fi
+    if [ -f "$GEOIP_FILE" ]; then
+        retention="${retention} \\
+    --geoip ${GEOIP_FILE}"
+        echo "  ${GEOIP_FILE} is there: the players are told each other's country"
     fi
     # One argument per line. In this unquoted heredoc "\\" writes the single backslash
     # systemd reads as a line continuation (a lone "\" would join the lines here).

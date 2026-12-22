@@ -20,6 +20,7 @@ const  std::map< MessageType, std::string> Message::headers = std::map< MessageT
     {MessageType::UserMessage,"USERMESSAGE:" },
     {MessageType::Ready,"READY:" },
     {MessageType::Token,"TOKEN:" },
+    {MessageType::Countries,"COUNTRIES:" },
 };
 
 void Message::OnData(std::function<void(const std::string&)> callback) const

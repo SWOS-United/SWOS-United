@@ -9,6 +9,8 @@ class User;
 class Message;
 class Relay;
 class SeedDesk;
+class GeoCountry;
+class WebGate;
 
 class Connections : public IConnections
 {
@@ -31,6 +33,10 @@ public:
     // requireFrom on (a NETPLAY_COMPAT; 0 never) an OpenSWOS client without a good one is
     // not let in -- older ones play on as they did, among themselves (PlayKey).
     void SetTokens(const AccountTokens* tokens, int requireFrom) { m_tokens = tokens; m_requireTokenFrom = requireFrom; }
+    // OpenSWOS: countries (GeoCountry.h). A browser's player reaches the server from this
+    // machine (WebGate.h): the gate says which address its browser has.
+    void SetCountries(GeoCountry* geo, const WebGate* web) { m_geo = geo; m_web = web; }
+    std::string CountryOf(const ENetAddress& address) override;
     TokenCheck CheckToken(const std::string& token, AccountToken& out) const override;
     bool TokenRequired(const std::string& version) const override;
     // May `who` (about to log in) have this name? A name is one player's. An account's
@@ -57,5 +63,7 @@ private:
     SeedDesk* m_seeds = nullptr;
     const AccountTokens* m_tokens = nullptr;
     int m_requireTokenFrom = 0;
+    GeoCountry* m_geo = nullptr;
+    const WebGate* m_web = nullptr;
 
 };

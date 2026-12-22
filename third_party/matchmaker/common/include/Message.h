@@ -22,7 +22,8 @@ enum class MessageType
     Ready,
 	Cancel,
 	Unready,
-    Token       // OpenSWOS: the player's account token, before Login (Server/include/AccountToken.h)
+    Token,      // OpenSWOS: the player's account token, before Login (Server/include/AccountToken.h)
+    Countries   // OpenSWOS: where each active player connects from (Server/include/GeoCountry.h)
 };
 
 class BadMessageException : public std::exception {};

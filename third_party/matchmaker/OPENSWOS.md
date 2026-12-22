@@ -163,6 +163,18 @@ Keep this list short and justified — it is a fork, and every entry is drift.
   `--teams FILE` adds more. A refusal is logged (`[teams] … REFUSED`) and written to the
   ledger (`teamcheck`). `main.cpp` installs one ENet intercept for this desk and the relay,
   the desk first. Always on: it only answers questions.
+- **Countries: `Server/GeoCountry.cpp` + `Server/include/GeoCountry.h` (new).** `--geoip FILE`:
+  the country a player connects from, looked up in a MaxMind DB file (GeoLite2-Country, kept
+  by MaxMind's `geoipupdate`) when the player logs in; a browser's player by the address the
+  WebSocket gate has for it (`WebGate::BrowserAddress`). After every `PLAYERSACTIVE:` the
+  server sends `COUNTRIES:` in the same form, an ISO 3166-1 code or nothing for each name --
+  only to this project's games (one from before it skips the header, SWOS 2020's client
+  would throw on it). No second source, and no address is told to anyone. The file is read
+  again when it changes, an answer kept per address for a day. Needs libmaxminddb
+  (`CMakeLists.txt`); without it, or without the option, no country is sent and a game shows
+  what it showed before. `--geoip-local IP` is for tests: a local address counts as `IP`.
+  This product includes GeoLite2 Data created by MaxMind, available from
+  https://www.maxmind.com -- the file itself is the server's, never this repository's.
 - **`Server/include/Ledger.h` (new):** the `--ledger` file the relay, the recorder and
   the report desk share (one JSON object per line: `relay`, `match`, `desync`,
   `report`), and the clocks they use.

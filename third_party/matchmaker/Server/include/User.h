@@ -27,6 +27,8 @@ public:
     const std::string& Name() const { return m_name; }
     const std::string& Data() const { return m_data; }
     const std::string& Version() const { return m_version; }
+    // OpenSWOS: the country this player connects from (GeoCountry.h), "" when not known.
+    const std::string& Country() const { return m_country; }
     ENetPeer* Peer() { return m_peer; }
 
 
@@ -81,6 +83,7 @@ private:
     std::string m_name;
     std::string m_data;
     std::string m_version;
+    std::string m_country;
     AccountToken m_account;
     bool m_hasAccount = false;
     StateMachine< 
