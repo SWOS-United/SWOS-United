@@ -532,9 +532,16 @@ static void selectPlayer(void)
         OnlineMenus_Show("swos2020/playerInfoMenu");
 }
 
+/* RANKED MATCHES: the site gives that list only to the player it is about -- another player's
+ * would always be empty, so the button is grey and does nothing there. */
+static int32_t ooo_open(void)
+{
+    return s_state == 1 && SDL_strcasecmp(s_name, United_UserName()) == 0;
+}
+
 static void selectOOO(void)
 {
-    if (s_state == 1)
+    if (ooo_open())
         OnlineMenus_Show("swos2020/oooInfoMenu");
 }
 
@@ -567,7 +574,7 @@ static void matchInfoMenu_OnDraw(void)
     keep_alive();
     entry_at(MatchInfoMenu_header)->fg = (uintptr_t)(s_state == 0 ? "LOADING..." : s_state < 0 ? "NO INFO ABOUT THIS PLAYER" : "MATCH INFO");
     for (i = 0; i < 3; i++)
-        entry_at(buttons[i])->bgColor = s_state == 1 ? kGreen : kGray;
+        entry_at(buttons[i])->bgColor = s_state == 1 && (buttons[i] != MatchInfoMenu_ooo || ooo_open()) ? kGreen : kGray;
     if (s_testScreen && s_state == 1) {
         const char which = s_testScreen;
         s_testScreen = 0;
