@@ -22,6 +22,7 @@
 #include "mod_api.h"
 #include "save_format_json.h"
 #include "swos_io.h"
+#include "endian_helpers.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,6 +63,8 @@ extern void ChooseTeamAndStartCareer(void);     /* career_init.c */
 extern void DIYLeagueTournamentNextMatch(void);   /* diy_competition.c: takes no entry */
 extern void DIYLeagueTournamentViewResult(MenuEntry *);
 extern void DIYLeagueTournamentResult(MenuEntry *);
+extern void DIYCupOnSelect5(MenuEntry *);   /* (SWOS_GOLDEN_VIEW_RESULT: a cup's RESULT, VIEW RESULT) */
+extern void DIYCupOnSelect8(MenuEntry *);
 extern void DIYLeagueTournamentMatch(MenuEntry *);
 extern void MenuSystem_LatchSeasonSkip(void);
 
@@ -378,6 +381,137 @@ static int32_t entry_with(MenuEntryFn fn)
             return i;
     }
     return -1;
+}
+
+/* (test: SWOS_GOLDEN_VIEW_RESULT) The human's first-choice line-up: the eleven and the named bench
+ * as the career club's line-up screen first showed them (taken again at a new club), each put back
+ * in his place before every match once he is fit again -- a human does not leave his first keeper
+ * out after his injury because the stand-in was never dropped. Squad indices; one who has left the
+ * squad is passed over. Then golden_fix_lineup covers whoever is still unavailable. */
+static void golden_restore_lineup(void)
+{
+    extern TeamFileEx *_playMatchTeam1Ptr;
+    extern TeamFileEx _careerTeam;
+    extern uint8_t _currentMatchPlayers[];
+    extern uint16_t _careerNumPlayers, _maxSubstitutesEntries;
+    extern int16_t _playMatchExcludeFlags;
+    extern uint32_t GetNumberOfAvailablePlayers(TeamFileEx *team, int16_t excludeCardsFlag, uint16_t numPl);
+    extern void ShowOrHidePlayMatchButton(void);
+    static uint8_t s_first[64];
+    static int32_t s_firstN = -1;
+    static uint16_t s_club = 0xFFFF;
+    TeamFileEx *team = _playMatchTeam1Ptr;
+    if (team != &_careerTeam)
+        return;
+    uint8_t *list = _currentMatchPlayers;
+    const int32_t len = _careerNumPlayers;
+    int32_t named = 11 + (int32_t)_maxSubstitutesEntries;
+    if (named > len)
+        named = len;
+    if (named > 64)
+        named = 64;
+    const uint16_t club = PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal);
+    if (club != s_club || s_firstN < 0) {
+        s_club = club;
+        s_firstN = named;
+        memcpy(s_first, list, (size_t)named);
+        say("[golden] first-choice line-up taken: keeper %.22s\n",
+            (const char *)team->players[(int8_t)list[0] & 63].playerName);
+        return;
+    }
+#define GR_DIS(k) ((int32_t)(GetNumberOfAvailablePlayers(team, _playMatchExcludeFlags, (uint16_t)((k) + 1)) >> 16) - \
+                   ((k) ? (int32_t)(GetNumberOfAvailablePlayers(team, _playMatchExcludeFlags, (uint16_t)(k)) >> 16) : 0))
+    int32_t moved = 0;
+    for (int32_t slot = 0; slot < s_firstN && slot < named; slot++) {
+        if (list[slot] == s_first[slot])
+            continue;
+        int32_t k;
+        for (k = 0; k < len; k++)
+            if (list[k] == s_first[slot])
+                break;
+        if (k >= len || GR_DIS(k))
+            continue;                   /* (left the squad, or still unavailable) */
+        if (k == 0 && slot != 0)
+            continue;                   /* (the stand-in keeper stays in goal until the first one is back) */
+        if (slot == 0 || k == 0)
+            say("[golden] line-up: %.22s back in his place\n",
+                (const char *)team->players[(int8_t)s_first[slot] & 63].playerName);
+        const uint8_t x = list[slot];
+        list[slot] = list[k];
+        list[k] = x;
+        moved = 1;
+    }
+#undef GR_DIS
+    if (moved) {
+        team->team.playerValuesDirty = TEAM_VALUES_DIRTY;
+        ShowOrHidePlayMatchButton();
+    }
+}
+
+/* (test: SWOS_GOLDEN_VIEW_RESULT) What a human player does when the line-up screen offers no VIEW
+ * RESULT: each unavailable man of the eleven and the named bench swapped for the first fit one
+ * further down the list, a keeper for a keeper -- "unavailable" counted by the game's own test
+ * (GetNumberOfAvailablePlayers, the one ShowOrHidePlayMatchButton asks). The keeper's place (slot
+ * 0) takes the first fit keeper anywhere below it, the bench's included; a keeper's place on the
+ * bench with no fit keeper left to fill it takes a fit outfielder (World 2026-27 then plays without
+ * a bench keeper, play_match_menu.c). */
+static void golden_fix_lineup(void)
+{
+    extern TeamFileEx *_playMatchTeam1Ptr;
+    extern TeamFileEx _careerTeam, _currentTeam;
+    extern uint8_t _currentMatchPlayers[], _playerPositions[];
+    extern uint16_t _careerNumPlayers, _numPlayers, _maxSubstitutesEntries;
+    extern int16_t _playMatchExcludeFlags;
+    extern uint32_t GetNumberOfAvailablePlayers(TeamFileEx *team, int16_t excludeCardsFlag, uint16_t numPl);
+    extern void ShowOrHidePlayMatchButton(void);
+    static int32_t s_unfit;             /* (the "no one fit" lines said: a stuck run says it 20 times, not forever) */
+    TeamFileEx *team = _playMatchTeam1Ptr;
+    uint8_t *list;
+    int32_t len;
+    if (team == &_careerTeam) {
+        list = _currentMatchPlayers;
+        len = _careerNumPlayers;
+    } else if (team == &_currentTeam) {
+        list = _playerPositions;
+        len = _numPlayers;
+    } else
+        return;
+    const int32_t named = 11 + (int32_t)_maxSubstitutesEntries;
+#define GL_DIS(k) ((int32_t)(GetNumberOfAvailablePlayers(team, _playMatchExcludeFlags, (uint16_t)((k) + 1)) >> 16) - \
+                   ((k) ? (int32_t)(GetNumberOfAvailablePlayers(team, _playMatchExcludeFlags, (uint16_t)(k)) >> 16) : 0))
+#define GL_GK(k) ((team->players[(int8_t)list[k] & 63].positionAndFace & PF_POSITION_MASK) == 0)
+    for (int32_t s = 0; s < named && s < len; s++) {
+        if (!GL_DIS(s))
+            continue;
+        const int32_t keeper = GL_GK(s) || s == 0;
+        int32_t j;
+        for (j = s == 0 ? 1 : named; j < len; j++)
+            if (!GL_DIS(j) && GL_GK(j) == keeper)
+                break;
+        if (j >= len && keeper && s != 0)       /* (no keeper left for the bench: an outfielder) */
+            for (j = named; j < len; j++)
+                if (!GL_DIS(j) && !GL_GK(j))
+                    break;
+        if (j >= len) {
+            if (s_unfit < 20) {
+                s_unfit++;
+                say("[golden] line-up: %.22s unavailable, no one fit to take his place\n",
+                    (const char *)team->players[(int8_t)list[s] & 63].playerName);
+            }
+            continue;
+        }
+        say("[golden] line-up: %.22s unavailable, %.22s in%s\n",
+            (const char *)team->players[(int8_t)list[s] & 63].playerName,
+            (const char *)team->players[(int8_t)list[j] & 63].playerName,
+            keeper && !GL_GK(j) ? " (no fit keeper for the bench)" : "");
+        const uint8_t x = list[s];
+        list[s] = list[j];
+        list[j] = x;
+    }
+#undef GL_DIS
+#undef GL_GK
+    team->team.playerValuesDirty = TEAM_VALUES_DIRTY;
+    ShowOrHidePlayMatchButton();
 }
 
 /* Select the first visible entry of fns[] (n of them); 0 if none is showing. */
@@ -1076,6 +1210,21 @@ void CareerAutopilot_Tick(void)
         s_viewShot = 1;
         ShowTournamentInfo();
     }
+    else if (getenv("SWOS_GOLDEN_VIEW_RESULT") && menu->onInit == DIYLeagueTournamentInit &&
+             entry_with((MenuEntryFn)DIYLeagueTournamentResult) >= 0) {
+        /* (test: SWOS_GOLDEN_VIEW_RESULT -- with SWOS_GOLDEN_PLAYER, the human player's way to
+         *  a result: the club's fixture's RESULT, then VIEW RESULT on the line-up screen) */
+        static const MenuEntryFn res[] = { (MenuEntryFn)DIYLeagueTournamentResult };
+        select_first(res, 1);
+        _shortFire = 1;
+    }
+    else if (getenv("SWOS_GOLDEN_VIEW_RESULT") && menu->onInit != DIYLeagueTournamentInit &&
+             (entry_with((MenuEntryFn)DIYCupOnSelect5) >= 0 || entry_with((MenuEntryFn)DIYCupOnSelect8) >= 0)) {
+        /* (the same on a cup's screen: RESULT, else VIEW RESULT) */
+        static const MenuEntryFn res[] = { (MenuEntryFn)DIYCupOnSelect5, (MenuEntryFn)DIYCupOnSelect8 };
+        select_first(res, 2);
+        _shortFire = 1;
+    }
     else if (menu->onInit == DIYLeagueTournamentInit) {
         /* The match-day screen: on with the fixtures (it opens on EXIT, which only
          * goes back to the hub); EXIT only once none of these is showing. */
@@ -1125,7 +1274,7 @@ void CareerAutopilot_Tick(void)
             extern uint16_t _isNationalSelector;
             extern void PlayMatchSelected(void);
             int32_t i;
-            if (_isNationalSelector != 0 && (i = entry_with((MenuEntryFn)PlayMatchSelected)) >= 0) {
+            if ((_isNationalSelector != 0 || getenv("SWOS_GOLDEN_VIEW_RESULT")) && (i = entry_with((MenuEntryFn)PlayMatchSelected)) >= 0) {
                 SetCurrentEntry((uint16_t)i);
                 _shortFire = 1;
             }
@@ -1181,7 +1330,11 @@ void CareerAutopilot_Tick(void)
         extern uint16_t _isNationalSelector;
         extern void PlayMatchSelected(void);
         int32_t i;
-        if (_isNationalSelector != 0 && (i = entry_with((MenuEntryFn)PlayMatchSelected)) >= 0) {
+        if (getenv("SWOS_GOLDEN_VIEW_RESULT"))
+            golden_restore_lineup();    /* (the first choices back once fit) */
+        if (getenv("SWOS_GOLDEN_VIEW_RESULT") && entry_with((MenuEntryFn)PlayMatchSelected) < 0)
+            golden_fix_lineup();        /* (no VIEW RESULT: someone unavailable in the squad) */
+        if ((_isNationalSelector != 0 || getenv("SWOS_GOLDEN_VIEW_RESULT")) && (i = entry_with((MenuEntryFn)PlayMatchSelected)) >= 0) {
             SetCurrentEntry((uint16_t)i);
             _shortFire = 1;
         }
