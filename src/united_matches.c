@@ -1024,9 +1024,15 @@ static void open_url(const char *url)
         Platform_OpenUrl(url);          /* (says so in the log when it cannot) */
 }
 
+static int32_t invite_ranked_fits(void);
+
 static void openLobbyMenu_layout(void)
 {
-    static uint16_t headerX, headerW;
+    static uint16_t headerX, headerW, rankedColour;
+    enum { kLockedGrey = 7 };
+    if (!rankedColour)
+        rankedColour = entry_at(OpenLobbyMenu_ranked)->bgColor;
+    entry_at(OpenLobbyMenu_ranked)->bgColor = rankedColour;
     MenuEntry *header = entry_at(OpenLobbyMenu_header);
     int32_t i;
     if (!headerW) {
@@ -1071,6 +1077,11 @@ static void openLobbyMenu_layout(void)
             snprintf(s_desc[1], sizeof s_desc[1], "THE SRN GAP MUST NOT EXCEED %d,", (int)apart);
             snprintf(s_desc[2], sizeof s_desc[2], "UNLESS BOTH PLAYERS HAVE %d OR MORE.", (int)free);
             snprintf(s_desc[3], sizeof s_desc[3], "PLAYERS OUTSIDE THIS LIMIT CANNOT JOIN.");
+            if (!invite_ranked_fits()) {        /* (an invitation, and no ranking the two could play in) */
+                extern const char *Account_InvitedName(void);
+                snprintf(s_desc[3], sizeof s_desc[3], "%.14s IS OUTSIDE THIS LIMIT.", Account_InvitedName());
+                entry_at(OpenLobbyMenu_ranked)->bgColor = kLockedGrey;
+            }
         }
     }
     for (i = 0; i < 4; i++)
@@ -1083,8 +1094,20 @@ static uint32_t s_wantLeg, s_autoLeg;   /* (Account_HostFromInfo, below) */
 static char     s_inviteName[32], s_hostFor[32];
 static int32_t  s_inviteMode, s_keepFor;
 
+/* An invitation, and its ranked match: whether the two ratings allow one in a style it is played
+ * for in (XBLA's is not yet: host_in_style). Not known yet counts as allowed, as in the list --
+ * asked about meanwhile (Srn_Frame, from the question's OnDraw), so the button goes grey when
+ * the answer is in. A game for anyone: always. */
+const char *Account_InvitedName(void) { return s_hostFor; }
+static int32_t invite_ranked_fits(void)
+{
+    return !s_hostFor[0] || Srn_MayPlay(s_hostFor, GAMEPLAY_AMIGA) || Srn_MayPlay(s_hostFor, GAMEPLAY_DOS);
+}
+
 static void openLobbyMenu_OnInit(void)
 {
+    if (getenv("SWOS_INVITE_FAKE") && !s_hostFor[0])    /* (the menu editor's scene: an invitation) */
+        snprintf(s_hostFor, sizeof s_hostFor, "TESTPLAYER");
     ask_limits();
     if (s_autoLeg)                      /* (a match picked in MATCH INFO: no choice to make) */
         selectLeagueAndTournament();
@@ -1104,6 +1127,8 @@ static void openLobbyMenu_OnDraw(void)
         return;
     }
     jobs_pump();
+    if (s_hostFor[0])                   /* (an invitation: the two ratings, for RANKED MATCH) */
+        Srn_Frame(1u << GAMEPLAY_AMIGA | 1u << GAMEPLAY_DOS);
     if (s_waitLegs && s_legsLoaded) {
         s_waitLegs = 0;
         if (s_legsLoaded > 0 && s_legCount > 0) {
@@ -1146,6 +1171,8 @@ static void selectRanked(void)
     }
     s_banned = United_Banned(United_UserName(), "RANKED MATCHES") ? "RANKED MATCHES" : NULL;
     if (s_banned)
+        return;
+    if (!invite_ranked_fits())          /* (grey: the invited player is too far away in every ranking) */
         return;
     s_choice = LOBBY_MODE_RANKED;
     SetExitMenuFlag();

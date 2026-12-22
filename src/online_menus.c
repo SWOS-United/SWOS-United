@@ -1427,8 +1427,15 @@ static int32_t s_askStyle;
 
 static void lobby_nav(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32_t down);
 
+static int32_t s_openMode;          /* (what OPEN's game counts for: below) */
+
 static void hostGameMessageMenu_OnInit(void)
 {
+    if (getenv("SWOS_INVITE_FAKE")) {   /* (the menu editor's scene: an invitation's style question) */
+        s_askStyle = 1;
+        s_openMode = LOBBY_MODE_RANKED;
+        snprintf(s_openFor, sizeof s_openFor, "TESTPLAYER");
+    }
     {   /* (a fork's CHOOSE GAMEPLAY puts icon wells on the buttons -- not for the other questions) */
         extern void ModApi_SetMenuIconWell(int32_t entry, int32_t on);
         extern void ModApi_SetMenuIconPixels(int32_t entry, const uint8_t *idx, int32_t w, int32_t h);
@@ -1482,15 +1489,38 @@ static void hostGameMessageMenu_OnInit(void)
 /* The lobby is not being drawn while this prompt is up, and its OnDraw is what
  * pumps the client -- so this one has to, or the connection would time out
  * exactly while the player is deciding. */
+/* OPEN's question answered: the style, as OPTIONS would set it (saved), then the game. */
+static int32_t s_openMode;          /* (defined with OPEN's game below: what it counts for) */
+
+/* The style question of an invitation to a ranked match: a style whose ranking has the two too far
+ * apart is no answer -- its button grey, its handler locked. (XBLA opens a friendly: host_in_style.
+ * Not known yet counts as allowed, as in the list; asked about meanwhile.) */
+static int32_t style_fits(int style)
+{
+    extern int32_t Srn_MayPlay(const char *name, int32_t style);
+    return !s_openFor[0] || s_openMode != LOBBY_MODE_RANKED || style == GAMEPLAY_XBLA ||
+           Srn_MayPlay(s_openFor, style);
+}
+
+static void style_buttons_fit(void)
+{
+    extern void Srn_Frame(uint32_t styles);
+    const uint16_t open = FORK_HOOK(hostStyleLayout) ? kGreen : kLightBrownWithRedFrame;
+    if (!s_openFor[0] || s_openMode != LOBBY_MODE_RANKED)
+        return;
+    Srn_Frame(1u << GAMEPLAY_AMIGA | 1u << GAMEPLAY_DOS);
+    entry_at(HostGameMessageMenu_button1)->bgColor = style_fits(GAMEPLAY_AMIGA) ? open : kGray;
+    entry_at(HostGameMessageMenu_button2)->bgColor = style_fits(GAMEPLAY_DOS) ? open : kGray;
+}
+
 static void hostGameMessageMenu_OnDraw(void)
 {
     MmClient_Poll();
     if (MmClient_State() != MM_CONNECTED)
         SetExitMenuFlag();          /* nothing left to accept */
+    if (s_askStyle)
+        style_buttons_fit();
 }
-
-/* OPEN's question answered: the style, as OPTIONS would set it (saved), then the game. */
-static int32_t s_openMode;          /* (defined with OPEN's game below: what it counts for) */
 
 /* Host a game on the matchmaker, with what it is for everyone's list (MODE):
  * "U1;<GAMEPLAY_*>;<LOBBY_MODE_*>", read back by online_menus_fork.inc game_mode. */
@@ -1549,7 +1579,8 @@ static void host_in_style(int style)
 static void hostGameMessageMenu_button1_OnSelect(void)   /* ACCEPT */
 {
     if (s_askStyle) {
-        host_in_style(GAMEPLAY_AMIGA);
+        if (style_fits(GAMEPLAY_AMIGA))
+            host_in_style(GAMEPLAY_AMIGA);
         return;
     }
     if (s_joinAsker[0])
@@ -1561,7 +1592,8 @@ static void hostGameMessageMenu_button1_OnSelect(void)   /* ACCEPT */
 static void hostGameMessageMenu_button2_OnSelect(void)   /* REFUSE */
 {
     if (s_askStyle) {
-        host_in_style(GAMEPLAY_DOS);
+        if (style_fits(GAMEPLAY_DOS))
+            host_in_style(GAMEPLAY_DOS);
         return;
     }
     if (s_joinAsker[0])
