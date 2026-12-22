@@ -107,8 +107,6 @@ manifest = {
     "settings": [
         # -- career (the CAREER agent's block: what a NEW career starts with; each is also a
         #    switch of its own in the career, saved with it) --
-        {"key": "uefa_prizes", "label": "UEFA prize money (new careers)",
-         "choices": ["on", "off"], "default": "on"},
         {"key": "financial_fair_play", "label": "Financial fair play (new careers)",
          "choices": ["on", "off"], "default": "on"},
         {"key": "euro", "label": "Money in euros",     # (the pound sign shows the euro)

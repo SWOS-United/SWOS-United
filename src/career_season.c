@@ -39,6 +39,7 @@
 #include "league_split.h"     /* LeagueSplit_InZones: a league in zones */
 #include "world_playoff.h"
 #include "world_winners.h"
+#include "world_finance.h"   /* Ffp_SeasonEndBad: a world's FFP caps the season verdict */
 #include "world_cups.h"
 #include "world_supercup.h"
 #include "states.h"
@@ -723,6 +724,11 @@ void ShowChairmanOpinionAboutTheSeason(void)
     /* Clamp d7 to >= 0 */
     if (d7 < 0)
         d7 = 0;
+
+    /* SWOS United (World 2026-27): a season the CFO last called BAD, or ended on the wrong side of
+     * financial fair play, is a GOOD season at best, whatever was won (world_finance.c; 96/97: never). */
+    if (d7 == 0 && Ffp_SeasonEndBad())
+        d7 = 1;
 
     /* Map category to chairman message */
     uint16_t msg;

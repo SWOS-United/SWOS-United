@@ -1185,6 +1185,67 @@ static uint16_t calcCupMatchGateReceiptsFactor(TeamFileEx *team1, TeamFileEx *te
     return (uint16_t)quotient;
 }
 
+/* CLUB BUSINESS's BUDGET (world_finance.c, Ffp_Budget): one league home gate of the career club,
+ * as UpdateCareerFinancesAfterMatch would credit it, against a club of its own value at mid-table
+ * -- before the season's first gate there is no average to go by. 0 when the club has no league. */
+static int32_t careerSaturatingAdd(int32_t a, int64_t b);   /* (below, with the season's finances) */
+int32_t Career_EstimateHomeGate(void)
+{
+    DIYCompetitionEx *comp = (DIYCompetitionEx *)&_primaryCompetitionBuf;   /* (slot 0: the league, whatever is current) */
+    if (_isNationalSelector || comp->base.competitionType != 0 || _teamValueDivisor == 0)
+        return 0;
+    uint32_t d7 = calcLeagueMatchGateReceiptsFactor(&_careerTeam, &_careerTeam);
+    if (!comp->base.hasGroups) {
+        int16_t d3, d4;                 /* (the division's gate range, as the league path's) */
+        if (_currentDivisionIndex == 0) {
+            d3 = 0x52; d4 = 0x7D;
+        } else if (_currentDivisionIndex == 1) {
+            d3 = 0x55; d4 = 0x81;
+        } else if (_currentDivisionIndex == 2) {
+            d3 = 0x59; d4 = 0x78;
+        } else {
+            d3 = 0x58; d4 = 0x71;
+        }
+        const uint16_t receiptIndex = (uint16_t)(d3 + (d4 - d3) / 2);   /* (mid-table) */
+        uint16_t avgPrice = GetAveragePlayerPrice(&_careerTeam);
+        if (avgPrice == 0)
+            avgPrice = 1;
+        const uint16_t priceRatio = (uint16_t)((uint32_t)receiptIndex *
+                                               (uint16_t)(int16_t)(int8_t)comp->base.avgSkill / avgPrice);
+        d7 = (uint32_t)(uint16_t)(int16_t)((int32_t)(int16_t)d7 * (int32_t)(int16_t)priceRatio / 100);
+    }
+    d7 <<= 1;                           /* (the career club's home gate: doubled) */
+    if (d7 > 0xFFFF)
+        d7 = 0xFFFF;
+    int32_t gate = (int32_t)(d7 << 4);
+    if (_careerParams.league_gate_mult > 1)
+        gate = careerSaturatingAdd(0, (int64_t)gate * _careerParams.league_gate_mult);
+    return gate;
+}
+
+/* ... and the career club's matches this season: played, and still to play -- the season's list
+ * of rounds (TeamSelectionKeyCache) of every competition it is in: a round with a match of the
+ * club (totalElements), before the current one played, from it on to play while it has one left
+ * (remainingElements). A cup's later round counts once the club is drawn in it. */
+void Career_SeasonMatchCounts(int32_t *played, int32_t *left)
+{
+    extern uint8_t _teamSelectionKeyCache[];
+    extern uint16_t _teamSelectionKeyCacheCount, _teamSelectionKeyCacheIndex;
+    const uint8_t *c = _teamSelectionKeyCache;
+    *played = *left = 0;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++) {
+        const TeamSelectionKeyCacheEntry *e = (const TeamSelectionKeyCacheEntry *)c;
+        if (e->entryStride == 0)
+            break;
+        if (i < _teamSelectionKeyCacheIndex) {
+            if (e->totalElements > 0)
+                (*played)++;
+        } else if (e->remainingElements > 0)
+            (*left)++;
+        c += e->entryStride;
+    }
+}
+
 /* UpdateCareerFinancesAfterMatch
  * Complex dispatcher that calculates gate receipts based on competition type.
  */
@@ -2983,10 +3044,17 @@ static void formatNewBalanceEntry(MenuEntry *e, int32_t balance) {
  * ================================================================ */
 __attribute__((used, externally_visible))
 static void clubBusinessWorldRows(void);
+static void clubBusinessBudget(void);
+static int8_t s_budgetView;             /* (the next activation draws the BUDGET: one activation's) */
 
 void ClubBusinessInit(void)
 {
     extern void clubBusinessInitOriginal(void);
+    if (s_budgetView) {                 /* (BUDGET pressed: this activation shows it) */
+        s_budgetView = 0;
+        clubBusinessBudget();
+        return;
+    }
     clubBusinessInitOriginal();
     clubBusinessWorldRows();
 }
@@ -3214,18 +3282,89 @@ void clubBusinessInitOriginal(void)
     formatNewBalanceEntry(e498, _newBalance);
 }
 
-/* A world's rows and switches on CLUB BUSINESS (the Mod 4.1's ffp.py ff_biz and uprize.py up_biz):
- * the season-start statement's FINANCIAL FAIR PLAY FINE row (on the wages' row, hidden there);
- * the wages / last season's income row above the old balance, and the rule's switch beside it in
- * the new balance's column (UP from CONTINUE); the UEFA prizes' switch left of CONTINUE. */
+/* A world's rows and switches on CLUB BUSINESS (the Mod 4.1's ffp.py ff_biz): the season-start
+ * statement's FINANCIAL FAIR PLAY FINE row (on the wages' row, hidden there); the wages / last
+ * season's income row above the old balance, and the rule's switch beside it in the new balance's
+ * column (UP from CONTINUE); left of CONTINUE the BUDGET button (SWOS United, 2026-12-22: where
+ * the UEFA prizes' switch was -- the prizes are always on now), which shows the same screen as
+ * the BUDGET (clubBusinessBudget), whose one button, EXIT, goes back. */
 static char s_ffpOn[] = "FFP: ON", s_ffpOff[] = "FFP: OFF";
-static char s_upOn[] = "UEFA PRIZES: ON", s_upOff[] = "UEFA PRIZES: OFF";
+static char s_budgetBtn[] = "BUDGET", s_exitBtn[] = "EXIT";
 
 /* A switch's text and colour: ON green, OFF red (Playa, 2026-11-16; CONTINUE keeps its brown). */
 static void clubBusinessSwitch(MenuEntry *e, int32_t on, char *onText, char *offText)
 {
     e->fg = (uintptr_t)(on ? onText : offText);
     e->bgColor = (uint16_t)((e->bgColor & 0xFFF0) | (on ? 14 : 10));  /* (kGreen, kRed) */
+}
+
+/* The BUDGET / STATEMENT button, left of CONTINUE */
+static void clubBusinessBudgetButton(char *text)
+{
+    MenuEntry *b = &_menuEntries[24];
+    b->isInvisible = 0;
+    b->y = _menuEntries[1].y;
+    b->dwHeight = _menuEntries[1].dwHeight;
+    b->fg = (uintptr_t)text;
+    b->bgColor = (uint16_t)((b->bgColor & 0xFFF0) | 14);  /* (kGreen, as the switch it replaces) */
+    _menuEntries[1].leftEntry = 24;
+}
+
+/* The BUDGET (Ffp_Budget, world_finance.c) on the statement's own rows: labels 2-11, their
+ * values 12-21, the wages/income line (22) above as on the statement. A row's value as text. */
+static void budgetRow(int16_t row, int16_t y, const char *label, int32_t amount, const char *text)
+{
+    MenuEntry *l = &_menuEntries[row], *v = &_menuEntries[row + 10];
+    l->isInvisible = 0;
+    v->isInvisible = 0;
+    l->fg = (uintptr_t)label;
+    l->y = (uint16_t)y;
+    v->y = (uint16_t)y;
+    if (text)
+        StringCopy((const uint8_t *)text, (uint8_t *)v->fg);
+    else
+        Int2PoundsSigned(amount, (uint8_t *)v->fg);
+}
+
+static void clubBusinessBudget(void)
+{
+    static char title[] = "BUDGET";
+    static char lWages[] = "WAGES THIS SEASON:", lNeeded[] = "INCOME NEEDED FOR 40%:";
+    static char lIncome[] = "LAST SEASON'S INCOME:", lRoom[] = "ROOM WITHIN 40%:";
+    static char lProjected[] = "PROJECTED INCOME:";
+    static char lFfp[] = "TRANSFER BUDGET (FFP):", lBank[] = "BANK BALANCE:";
+    static char lSpend[] = "YOU CAN SPEND:";
+    FfpBudget b;
+    Ffp_Budget(&b);
+
+    _menuEntries[0].fg = (uintptr_t)title;
+    for (int16_t i = 2; i <= 21; i++)
+        _menuEntries[i].isInvisible = 1;
+    const int16_t y0 = (int16_t)_menuEntries[2].y + 5;
+    budgetRow(2, y0, lWages, b.wages, NULL);
+    budgetRow(3, y0 + 15, lNeeded, b.needed, NULL);
+    budgetRow(4, y0 + 35, b.projected ? lProjected : lIncome, b.income, b.income > 0 ? NULL : "NONE YET");
+    budgetRow(5, y0 + 50, lRoom, b.room, b.income > 0 ? NULL : "NO CHECK");
+    budgetRow(6, y0 + 65, lFfp, b.ffpBudget, !b.ffpOn ? "FFP OFF" : b.income > 0 ? NULL : "NO CHECK");
+    budgetRow(7, y0 + 85, lBank, b.bank, NULL);
+    budgetRow(10, y0 + 105, lSpend, b.spend, NULL);
+    if (b.income > 0 && b.room < 0)             /* (over the 40 %: the room in red) */
+        _menuEntries[15].bgColor = (uint16_t)((_menuEntries[15].bgColor & 0xFFF0) | 12);
+    _menuEntries[22].isInvisible = 1;           /* (no wages/income line: the rows say it) */
+    _menuEntries[23].isInvisible = 1;
+
+    /* one button: EXIT, back to the statement, where CONTINUE stands */
+    MenuEntry *exitBtn = &_menuEntries[24], *cont = &_menuEntries[1];
+    clubBusinessBudgetButton(s_exitBtn);
+    exitBtn->x = cont->x;
+    exitBtn->dwWidth = cont->dwWidth;
+    exitBtn->bgColor = cont->bgColor;
+    exitBtn->leftEntry = exitBtn->rightEntry = exitBtn->upEntry = exitBtn->downEntry = -1;
+    cont->isInvisible = 1;
+    {
+        extern uint8_t _currentMenu[];
+        ((Menu *)_currentMenu)->selectedEntry = &_menuEntries[24];
+    }
 }
 
 static void clubBusinessWorldRows(void)
@@ -3262,14 +3401,8 @@ static void clubBusinessWorldRows(void)
         clubBusinessSwitch(sw, g_ffp.on, s_ffpOn, s_ffpOff);
         _menuEntries[1].upEntry = 23;
     }
-    if (UefaPrize_Shown()) {
-        MenuEntry *sw = &_menuEntries[24];
-        sw->isInvisible = 0;
-        sw->y = _menuEntries[1].y;
-        sw->dwHeight = _menuEntries[1].dwHeight;
-        clubBusinessSwitch(sw, !g_uefaPrize.off, s_upOn, s_upOff);
-        _menuEntries[1].leftEntry = 24;
-    }
+    if (Ffp_United())                           /* (World 2026-27's alone) */
+        clubBusinessBudgetButton(s_budgetBtn);
 }
 
 /* Fire on the switches: the rule / the prizes on or off for this career (saved with it). Redrawn
@@ -3283,12 +3416,15 @@ void ClubBusinessFfpSwitch(void)
     CallDrawMenuItem(&_menuEntries[23]);
 }
 
+/* Fire on BUDGET / EXIT: the screen again, as the other view (the entry keeps the UEFA
+ * prizes' switch's name: the compiled menus and the JSON's symbols name it). */
 __attribute__((used, externally_visible))
 void ClubBusinessUefaPrizesSwitch(void)
 {
-    g_uefaPrize.off ^= 1;
-    clubBusinessSwitch(&_menuEntries[24], !g_uefaPrize.off, s_upOn, s_upOff);
-    CallDrawMenuItem(&_menuEntries[24]);
+    extern void ActivateMenu(uint8_t *packedMenu);
+    extern uint8_t _clubBusinessMenu[];
+    s_budgetView = _menuEntries[24].fg == (uintptr_t)s_budgetBtn;
+    ActivateMenu(_clubBusinessMenu);
 }
 
 /* ================================================================

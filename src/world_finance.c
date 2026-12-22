@@ -22,6 +22,10 @@
 #include "league_groups.h"
 #include "uefa_coef.h"
 #include "string_utils.h"
+#include "career_params.h"
+#ifdef SWOS_SDL_BUILD
+#include <stdio.h>
+#endif
 
 extern int32_t  _newBalance, _old_balance, _competitionBonuses, _weeklyPlayerWages;
 extern int32_t  _sensisoftPlcSponsorship, _startingBalance;
@@ -40,6 +44,18 @@ extern int32_t  ModApi_SettingInt(const char *slug, const char *key, int32_t fal
 static int32_t world(void)
 {
     return SWOS_WORLDS && World_Current() != WORLD_9697;
+}
+
+/* SWOS United's own additions (2026-12-22: the BUDGET, the CFO's memos, the season verdict's cap)
+ * are World 2026-27's alone -- 96/97 and Europe 1984-85 keep the original (the owner). */
+static int32_t united2627(void)
+{
+    return SWOS_WORLDS && World_Current() == WORLD_2627;
+}
+
+int32_t Ffp_United(void)
+{
+    return united2627() && WorldFinance_On();
 }
 
 static void credit(int32_t a)
@@ -172,7 +188,8 @@ void UefaPrize_NewCareer(void)
     UefaPrizeState z = { 0 };
     g_uefaPrize = z;
     g_uefaPrize.ok = 1;
-    g_uefaPrize.off = !ModApi_SettingInt(WORLD_MOD, "uefa_prizes", 1);
+    /* (always on since 2026-12-22: the switch became CLUB BUSINESS's BUDGET; the world mod's
+     * setting "uefa_prizes" is no more) */
 }
 
 void UefaPrize_LoadedWithout(void)
@@ -399,7 +416,14 @@ static int32_t wages_now(void)
     return wage_bill(_wageScalingDivisor);
 }
 
-/* W - the limit (> 0: over it); last season's income I is never negative here (none: no limit). */
+/* W - the limit (> 0: over it) against an income I, never negative here. */
+static int32_t over_by_income(int32_t w, int32_t i)
+{
+    const int32_t limit = i / 100 * FFP_LIMIT + i % 100 * FFP_LIMIT / 100;      /* (I x 40 / 100) */
+    return w - limit;
+}
+
+/* ... against last season's income (none: no limit). */
 static int32_t over_by(int32_t w)
 {
     const int32_t i = g_ffp.iprev;
@@ -417,31 +441,42 @@ void Ffp_SeasonStartBefore(void)
     s_ffpSponsorship = _sensisoftPlcSponsorship;
 }
 
-static void ffp_memo(int32_t fine)
+/* A memo from the chairman (from the CFO: cfo 1) of two lines of ours: message 1's lines and %b
+ * ours for this one memo. */
+static void ffp_show_memo(char *l1, char *l2, const uint8_t *b, int32_t cfo)
 {
+    extern uint8_t g_memoFromCfo;
     extern void *_clubMessagesTable[];
     extern volatile uint16_t _currentMessage;
     extern uintptr_t _plNameForMessage[];
-    static char l1[] = "SORRY %a, OUR WAGES ARE OVER 40 PER CENT OF";
-    static char l2[] = "INCOME: WE ARE FINED %b AND CANNOT BUY PLAYERS";
-    static uint8_t amount[24];
-    Int2Pounds((uint32_t)fine, amount);
     void *t0 = _clubMessagesTable[0], *t1 = _clubMessagesTable[1];
     const uintptr_t name = _plNameForMessage[0];
     const uint16_t msg = _currentMessage;
-    _clubMessagesTable[0] = l1;                 /* message 1's two lines ours for this one memo */
+    _clubMessagesTable[0] = l1;
     _clubMessagesTable[1] = l2;
-    _plNameForMessage[0] = (uintptr_t)amount;
+    _plNameForMessage[0] = (uintptr_t)b;
     _currentMessage = 1;
-    {   /* the memo alone: no chairman's scene for a memo of ours (the owner, 2026-11-30) */
+    g_memoFromCfo = (uint8_t)(cfo != 0);
+    {   /* the memo alone: no chairman's scene for a memo of ours (the owner, 2026-11-30) -- nor for
+         * the CFO's, who is not the chairman (2026-12-22): ShowMenu, never ShowChairmanMessage */
         extern void ShowMenu(uint8_t *packedMenu);
         extern uint8_t _chairmanMemosMenu[];
         ShowMenu(_chairmanMemosMenu);
     }
+    g_memoFromCfo = 0;
     _clubMessagesTable[0] = t0;
     _clubMessagesTable[1] = t1;
     _plNameForMessage[0] = name;
     _currentMessage = msg;
+}
+
+static void ffp_memo(int32_t fine)
+{
+    static char l1[] = "SORRY %a, OUR WAGES ARE OVER 40 PER CENT OF";
+    static char l2[] = "INCOME: WE ARE FINED %b AND CANNOT BUY PLAYERS";
+    static uint8_t amount[24];
+    Int2Pounds((uint32_t)fine, amount);
+    ffp_show_memo(l1, l2, amount, united2627());   /* (World 2026-27's: from the CFO, the owner 2026-12-22) */
 }
 
 void Ffp_SeasonStartAfter(void)
@@ -457,8 +492,11 @@ void Ffp_SeasonStartAfter(void)
     g_ffp.fine = 0;
     g_ffp.block = 0;
     g_ffp.iprev = 0;
+    g_ffp.startMoney = 0;
     if ((int16_t)_stayingInOldClub > 0 && g_ffp.valid && income > 0) {   /* (a new club -- 0, or 0xFFFF before its first season -- an older save: no season of ours) */
         g_ffp.iprev = (int32_t)income;
+        const int64_t start = (int64_t)_competitionBonuses + _startingBalance;
+        g_ffp.startMoney = start <= 0 ? 0 : start > INT32_MAX ? INT32_MAX : (int32_t)start;
         const int32_t x = over_by(s_ffpWagesEnd);
         if (g_ffp.on && x > 0) {
             g_ffp.block = 1;
@@ -469,11 +507,83 @@ void Ffp_SeasonStartAfter(void)
     }
     g_ffp.valid = 1;
     g_ffp.nch = _wageScalingDivisor;            /* (this season's charges: the next season start's W) */
+    g_ffp.memo = 0;                             /* (the season's thirds: none reported yet) */
+    g_ffp.memoBad = 0;
 }
 
 int32_t Ffp_PurchasesBlocked(void)
 {
     return WorldFinance_On() && g_ffp.on && g_ffp.block && over_by(wages_now()) > 0;
+}
+
+/* (32 bits throughout, as above: the Amiga's libgcc has no 64-bit division) */
+static int32_t sat_add(int32_t a, int32_t b)
+{
+    return (b > 0 && a > INT32_MAX - b) ? INT32_MAX : a + b;
+}
+
+/* A first season's income, projected (Ffp_Budget): the sponsorship and the season's TV base (a
+ * base a charge, every charge of the season), the gates so far and the matches still to play at
+ * the gate a match has brought so far -- none yet: a league home gate estimated, a match in two at
+ * home -- and the next season start's competition bonuses and chairman's money, guessed as this
+ * start's (none in a club's first season). */
+static int32_t projected_income(void)
+{
+    extern int32_t _seasonGateReceiptsAccum, _sensisoftPlcSponsorship;
+    extern int32_t Career_EstimateHomeGate(void);
+    extern void Career_SeasonMatchCounts(int32_t *played, int32_t *left);
+    int32_t level = tv_level();
+    if (level > 3)
+        level = 3;
+    const int32_t div = _wageScalingDivisor ? _wageScalingDivisor : 1;
+    const int32_t tv = kTvBase[level] / div * div;
+    int32_t played, left;
+    Career_SeasonMatchCounts(&played, &left);
+    const int32_t gates = _seasonGateReceiptsAccum > 0 ? _seasonGateReceiptsAccum : 0;
+    const int32_t perMatch = (played > 0 && gates > 0) ? gates / played : Career_EstimateHomeGate() / 2;
+    const int32_t more = left > 0 && perMatch > INT32_MAX / left ? INT32_MAX : perMatch * left;
+    int32_t income = sat_add(gates, more);
+    income = sat_add(income, tv);
+    income = sat_add(income, _sensisoftPlcSponsorship > 0 ? _sensisoftPlcSponsorship : 0);
+    return sat_add(income, g_ffp.startMoney);   /* (the next start's: guessed as this start's) */
+}
+
+void Ffp_Budget(FfpBudget *b)
+{
+    extern int32_t _newBalance;
+    FfpBudget z = { 0 };
+    *b = z;
+    b->ffpOn = g_ffp.on;
+    b->wages = wages_now();
+    b->needed = b->wages / 2 * 5 + (b->wages % 2) * 5 / 2;                     /* (W x 100 / 40) */
+    if (b->wages > INT32_MAX / 5 * 2)
+        b->needed = INT32_MAX;
+    b->income = g_ffp.iprev;
+    b->judged = g_ffp.iprev > 0;
+    if (!b->judged) {
+        b->income = projected_income();
+        b->projected = b->income > 0;
+    }
+    if (b->income > 0) {
+        const int32_t i = b->income;    /* (I x 40 / 100, as over_by) */
+        b->room = i / 100 * FFP_LIMIT + i % 100 * FFP_LIMIT / 100 - b->wages;
+    }
+    if (b->room > 0) {
+        /* the value whose season's wages fill the room: a player's season wage is his value x
+         * wage_scale x wage_pct / (768 x 100) (Career_UpdatePlayerWeeklyWageCache: the value in
+         * thousands x 1000 / 768 x wage_scale / the charges, a charge's wage x the charges) */
+        uint32_t k = (uint32_t)_careerParams.wage_scale * _careerParams.wage_pct;
+        if (k == 0)
+            k = 1;
+        const uint32_t r = (uint32_t)b->room, q = r / k, rem = r % k;
+        int32_t v = q > (uint32_t)(INT32_MAX / 76800) ? INT32_MAX : (int32_t)(q * 76800u);
+        const uint32_t part = rem <= 0xFFFFFFFFu / 76800u ? rem * 76800u / k : (rem / k) * 76800u;
+        b->ffpBudget = sat_add(v, (int32_t)(part > (uint32_t)INT32_MAX ? INT32_MAX : part));
+    }
+    b->bank = _newBalance > 0 ? _newBalance : 0;
+    b->spend = b->bank;
+    if (b->ffpOn && b->income > 0 && b->ffpBudget < b->spend)
+        b->spend = b->ffpBudget;
 }
 
 int32_t Ffp_Shown(void)
@@ -518,3 +628,107 @@ void Ffp_RatioText(char *out, int32_t size)
             out[o++] = *c;
     out[o] = 0;
 }
+
+/* =====================================================================
+ * The CFO on FFP, a third and two thirds into the season (SWOS United, 2026-12-22)
+ * ===================================================================== */
+
+static char s_goodA1[] = "WELL DONE %a, WE ARE WELL WITHIN FFP TARGETS.";
+static char s_goodA2[] = "THE END OF SEASON BASH MAY WELL BE ABROAD!";
+static char s_goodB1[] = "WELL DONE %a, OUR FFP FIGURES LOOK GOOD.";
+static char s_goodB2[] = "WE ARE PLANNING TO UPGRADE THE COFFEE MACHINES.";
+static char s_goodC1[] = "GOOD NEWS %a: THE WAGE BILL IS UNDER CONTROL.";
+static char s_goodC2[] = "THE BOARD HAVE APPROVED YOUR NEW OFFICE.";
+static char s_goodD1[] = "THE ACCOUNTANTS ARE DELIGHTED %a, OUR FFP";
+static char s_goodD2[] = "POSITION IS HEALTHY. KEEP UP THE GOOD WORK!";
+static char s_goodE1[] = "OUR FFP POSITION IS LOOKING STRONG %a.";
+static char s_goodE2[] = "THE CLUB MASCOT IS GETTING A MAKEOVER.";
+
+static char s_badA1[] = "PLEASE NOTE %a, WE ARE CONCERNED ABOUT FFP.";
+static char s_badA2[] = "WE MAY HAVE TO CUT SOME BACKROOM STAFF ROLES.";
+static char s_badB1[] = "%a, OUR WAGE BILL IS HEADING OVER 40 PER CENT";
+static char s_badB2[] = "OF INCOME. THE TRAINING CAMP ABROAD IS OFF.";
+static char s_badC1[] = "A WARNING %a: OUR FFP FIGURES ARE POOR.";
+static char s_badC2[] = "THE NEW TEAM COACH HAS BEEN PUT ON HOLD.";
+static char s_badD1[] = "THE AUDITORS ARE WORRIED ABOUT OUR WAGES %a.";
+static char s_badD2[] = "A FINE AND A TRANSFER BAN ARE A REAL RISK.";
+static char s_badE1[] = "%a, WE ARE OFF TRACK WITH OUR FFP TARGET.";
+static char s_badE2[] = "ONE OF OUR SPONSORS HAS SEVERED THEIR TIES WITH US.";
+
+static char *const s_goodMemo[5][2] = {
+    { s_goodA1, s_goodA2 }, { s_goodB1, s_goodB2 }, { s_goodC1, s_goodC2 },
+    { s_goodD1, s_goodD2 }, { s_goodE1, s_goodE2 },
+};
+static char *const s_badMemo[5][2] = {
+    { s_badA1, s_badA2 }, { s_badB1, s_badB2 }, { s_badC1, s_badC2 },
+    { s_badD1, s_badD2 }, { s_badE1, s_badE2 },
+};
+
+#define FFP_MEMO_GOOD 35                /* wages at or under this per cent of the income: GOOD */
+
+void Ffp_ProgressMemo(void)
+{
+    extern uint8_t _lastFinancialWeekIndex, _careerJobOfferPhaseBias;
+    extern uint16_t _currentSeasonShowing, _selTeamNumber, _seasonFinished;
+    extern volatile uint16_t _youreSacked;
+    if (!Ffp_United() || !g_ffp.on || _wageScalingDivisor == 0)
+        return;
+    /* the season's charges so far (the weeks charged since its first: both saved) */
+    const int32_t done = (uint8_t)(_lastFinancialWeekIndex - _careerJobOfferPhaseBias);
+    int32_t due = done * 3 / (int32_t)_wageScalingDivisor;
+    if (due > 2)
+        due = 2;
+    if (g_ffp.memo == FFP_MEMO_UNKNOWN) {       /* (a save from before: from the next third on) */
+        g_ffp.memo = (uint8_t)due;
+        return;
+    }
+    if (due <= g_ffp.memo)
+        return;
+    g_ffp.memo = (uint8_t)due;                  /* (two thirds at once -- a long break -- one memo) */
+    if (_seasonFinished || _youreSacked)
+        return;
+    const int32_t income = projected_income();
+    if (income < 100)
+        return;
+    const int32_t wages = wages_now();
+    const int32_t pct = wages / (income / 100);         /* (32-bit: wages / income, in per cent) */
+    const int32_t bad = over_by_income(wages, income) > 0;
+    g_ffp.memoBad = (uint8_t)bad;               /* (the latest third's verdict: the chairman's cap) */
+    if (!bad && pct > FFP_MEMO_GOOD)
+        return;                                 /* (between: nothing to say) */
+    const int32_t pick = (int32_t)((_currentSeasonShowing * 2u + (uint32_t)due - 1u + _selTeamNumber) % 5u);
+    char *const *memo = bad ? s_badMemo[pick] : s_goodMemo[pick];
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[ffp] memo %s, third %d: wages %ld, projected income %ld (%ld per cent), template %ld\n",
+            bad ? "bad" : "good", (int)due, (long)wages, (long)income, (long)pct, (long)pick + 1);
+#endif
+    ffp_show_memo(memo[0], memo[1], (const uint8_t *)"", 1);     /* (from the CFO: the owner) */
+}
+
+int32_t Ffp_SeasonEndBad(void)
+{
+    extern int32_t _sensisoftPlcSponsorship;
+    if (!Ffp_United() || !g_ffp.on)
+        return 0;
+    const int32_t wages = wage_bill(g_ffp.nch ? g_ffp.nch : _wageScalingDivisor);   /* (the bill judged) */
+    if (g_ffp.memoBad) {
+#ifdef SWOS_SDL_BUILD
+        fprintf(stderr, "[ffp] season end: the CFO's latest verdict BAD -- the chairman's verdict GOOD at best\n");
+#endif
+        return 1;
+    }
+    if (g_ffp.block && over_by(wages) > 0)
+        return 1;                               /* (sanctioned, and still over last season's limit) */
+    if (!g_ffp.valid)
+        return 0;                               /* (a season begun before a load of an older save) */
+    int32_t income = sat_add(g_ffp.inc > 0 ? g_ffp.inc : 0,
+                             _sensisoftPlcSponsorship > 0 ? _sensisoftPlcSponsorship : 0);
+    income = sat_add(income, g_ffp.startMoney);
+    const int32_t bad = income > 0 && over_by_income(wages, income) > 0;
+#ifdef SWOS_SDL_BUILD
+    fprintf(stderr, "[ffp] season end: wages %ld, income %ld -- %s\n", (long)wages, (long)income,
+            bad ? "bad: the chairman's verdict GOOD at best" : "within the limit");
+#endif
+    return bad;
+}
+

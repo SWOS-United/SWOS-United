@@ -36,6 +36,12 @@ extern uint8_t _aDearAB_0[];               /* "DEAR %a %b" */
 extern uint8_t _aMemoFromThePre[];         /* "MEMO FROM THE PRESIDENT" */
 extern uint8_t _aThePresident[];           /* "THE PRESIDENT" */
 
+/* Set by the caller for one memo from the club's CFO instead of its chairman (SWOS United: World
+ * 2026-27's FFP memos, world_finance.c); the menu is unpacked afresh for every memo. */
+uint8_t g_memoFromCfo;
+static char s_memoFromCfo[] = "MEMO FROM THE CFO";
+static char s_yourCfo[] = "YOUR CHIEF FINANCIAL OFFICER";
+
 /* ================================================================
  * ShowChairmanMessage  (SWOS2.s line 85422)
  *
@@ -68,6 +74,9 @@ void ChairmanMemosInit(void)
         _menuEntries[0].fg = (uintptr_t)_aMemoFromThePre;
         /* Change sign-off to "THE PRESIDENT" (entry 5 = offset $118/56) */
         _menuEntries[5].fg = (uintptr_t)_aThePresident;
+    } else if (g_memoFromCfo) {
+        _menuEntries[0].fg = (uintptr_t)s_memoFromCfo;
+        _menuEntries[5].fg = (uintptr_t)s_yourCfo;
     }
 
     /* Fall through to OnReturn */
