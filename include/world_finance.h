@@ -63,8 +63,8 @@ int32_t UefaPrize_Shown(void);                  /* CLUB BUSINESS shows the switc
  * charge x that season's charges) against the income of the season just ended (its gates, its
  * sponsorship, the TV base -- not the share that grows with the wages -- the new season's
  * competition bonuses and the chairman's money): over 40 % closes the market while the wages stay
- * over it, and costs a fine of half the excess (rounded down to thousands), told in a memo and
- * shown on the season-start statement. A switch per career (CLUB BUSINESS): ON for a new career
+ * over it, and costs a fine of half the excess (rounded down to thousands), told in a memo from
+ * the CFO and shown on the season-start statement. A switch per career (CLUB BUSINESS): ON for a new career
  * (the world mod's setting "financial_fair_play"), OFF for a save made before it. Nothing is
  * checked in a club's first season or for a season begun before a load of an older save. */
 typedef struct {
@@ -75,8 +75,31 @@ typedef struct {
     int32_t  iprev;                     /* last season's income I (0: none of ours) */
     int32_t  fine;                      /* the fine taken at this season's start */
     uint16_t nch;                       /* the season's match charges: the season-end wage bill's */
+    int32_t  startMoney;                /* the competition bonuses and chairman's money in iprev (this
+                                         * season's start's): the projection's guess at the next start's */
+    uint8_t  memo;                      /* the thirds of the season reported on (Ffp_ProgressMemo): 0..2,
+                                         * FFP_MEMO_UNKNOWN: a save without it -- the next third's */
+    uint8_t  memoBad;                   /* the CFO's latest verdict this season was BAD (said or not:
+                                         * the chairman's season verdict GOOD at best, Ffp_SeasonEndBad) */
 } FfpState;
 extern FfpState g_ffp;
+#define FFP_MEMO_UNKNOWN 0xFF
+
+/* SWOS United (2026-12-22, World 2026-27 only): a third and two thirds of the way through the
+ * season (its match charges), a memo from the club's CFO on how it stands against FFP -- the
+ * wage bill against the season's income as the BUDGET projects it: GOOD at 35 % or under, BAD
+ * over 40 % (the fine to come), nothing between. One of five lines of each, by season and third.
+ * After each match, with the hub's other memos. */
+void    Ffp_ProgressMemo(void);
+
+/* ... and at the season's end, before the next start judges it: 1 when the CFO's latest verdict
+ * of the season was BAD (the owner's choice, 2026-12-22: the CFO's word is final, even if the
+ * club recovered after it), or the club ends the season on the wrong side of FFP -- its wage bill
+ * over 40 % of the season's income (its gates and TV base, its sponsorship, and the next start's
+ * money guessed as this start's), or still sanctioned and over the limit. The chairman's season
+ * verdict is then GOOD at best, never EXCELLENT (ShowChairmanOpinionAboutTheSeason; SWOS United,
+ * 2026-12-22). 0 outside a world career with the rule on. */
+int32_t Ffp_SeasonEndBad(void);
 
 void    Ffp_NewCareer(void);
 void    Ffp_LoadedWithout(void);                /* a save without the item: the rule off */
@@ -86,5 +109,27 @@ void    Ffp_SeasonStartAfter(void);             /* ... after it: the judgement, 
 int32_t Ffp_PurchasesBlocked(void);             /* BuyPlayerMenu: the market closed */
 int32_t Ffp_Shown(void);                        /* CLUB BUSINESS shows the ratio and the switch */
 void    Ffp_RatioText(char *out, int32_t size); /* "WAGES/INCOME 37% (MAX 40%)" */
+
+/* CLUB BUSINESS's BUDGET (SWOS United, 2026-12-22): what the current squad costs and what is left
+ * to spend under the 40 %. wages: the season's wage bill at today's wages (what the next season
+ * start judges); needed: the income that bill needs (x 100/40); income: last season's (the limit's
+ * now) -- or, in a club's first season (none yet), this season's PROJECTED (projected 1): its
+ * sponsorship and TV base, its gates so far and its matches still to play in every competition it
+ * is in at the gate a match has brought so far (before the first gate, a league home gate
+ * estimated, a match in two at home) -- the income the next season start will judge; room: 40 %
+ * of it less the wages (< 0: over); ffpBudget: the player value that room pays the wages of (a
+ * season's wage is a fixed share of a player's value: wage_scale x wage_pct / 76800 of it, an
+ * eighth by default), 0 when over; bank: the new balance (0 when overdrawn); spend: the bank, or
+ * the FFP budget when lower -- the FFP budget only when the rule is on and there is an income. */
+typedef struct {
+    int32_t wages, needed, income, room, ffpBudget, bank, spend;
+    uint8_t judged;                     /* last season's income known: the 40 % applies */
+    uint8_t projected;                  /* income is this season's projection (a first season) */
+    uint8_t ffpOn;                      /* the rule on for this career */
+} FfpBudget;
+void    Ffp_Budget(FfpBudget *b);
+/* SWOS United's additions on (the BUDGET, the CFO's memos, the verdict's cap): a World 2026-27
+ * club career -- 96/97 and Europe 1984-85 keep the original. */
+int32_t Ffp_United(void);
 
 #endif

@@ -750,6 +750,56 @@ static void at_hub(void)
     _shortFire = 1;
 }
 
+/* Test (SWOS_GOLDEN_SHOT_BUDGET=<n>): CLUB BUSINESS from the hub (at the n-th arrival there with
+ * it, default the first), a screenshot of the statement, then BUDGET pressed and a screenshot of the budget,
+ * then STATEMENT pressed and out. */
+static int32_t budget_shots(const Menu *menu)
+{
+    extern void ClubBusinessInit(void), ClubBusinessUefaPrizesSwitch(void);
+    extern void Platform_RequestScreenshot(void);
+    extern void ClubBusinessMenu(void);
+    static int32_t s_seen, s_frame, s_stage, s_hubs;
+    const char *on = getenv("SWOS_GOLDEN_SHOT_BUDGET");
+    static const void *s_last;
+    if (!on)
+        return 0;
+    const int32_t arrived = s_last != (const void *)menu->onInit;
+    s_last = (const void *)menu->onInit;
+    if (s_stage == 0 && menu->onInit == ContestMenuInit) {     /* the hub: CLUB BUSINESS opens it */
+        const int32_t cb = entry_with((MenuEntryFn)ClubBusinessMenu);
+        const int32_t want = atoi(on) > 0 ? atoi(on) : 1;
+        if (cb < 0)
+            return 0;
+        if (arrived)
+            s_hubs++;
+        if (s_hubs < want)              /* (the n-th arrival at the hub with it) */
+            return 0;
+        SetCurrentEntry((uint16_t)cb);
+        _shortFire = 1;
+        return 1;
+    }
+    if (menu->onInit != ClubBusinessInit)
+        return 0;
+    const int32_t b = entry_with((MenuEntryFn)ClubBusinessUefaPrizesSwitch);
+    if (b < 0)
+        return 0;
+    if (s_stage == 0) {
+        s_seen++;
+        s_stage = 1;
+        s_frame = 0;
+    }
+    s_frame++;
+    if (s_frame == 30 || s_frame == 90) {
+        Platform_RequestScreenshot();
+        say("[golden] budget: screenshot (%s)\n", s_frame == 30 ? "statement" : "budget");
+    } else if (s_frame == 60 || s_frame == 120) {
+        SetCurrentEntry((uint16_t)b);
+        _shortFire = 1;
+    } else if (s_frame == 150)
+        exit(0);
+    return 1;
+}
+
 /* Test (SWOS_GOLDEN_SHOT_NUMBERS=1): at the first in-season hub, the squad screen, where a player's
  * shirt number is edited as a player would (shirt_edit.c): the cursor on the second row, LEFT, UP,
  * '7' (a swap), ENTER; then LEFT, '2' '3', ESC (undone). A screenshot every 4 passes. SDL keys,
@@ -1062,6 +1112,8 @@ void CareerAutopilot_Tick(void)
     if (hub_path(menu))                 /* (test: SWOS_GOLDEN_HUB_PATH) */
         return;
     if (numbers_test(menu))             /* (test: SWOS_GOLDEN_SHOT_NUMBERS) */
+        return;
+    if (budget_shots(menu))             /* (test: SWOS_GOLDEN_SHOT_BUDGET) */
         return;
     /* (SWOS_GOLDEN_PLAYER=1: the career club the player's, as in a game -- a national coach's VIEW
      *  RESULT then decides its matches; the screens a player meets come up, 2026-12-01) */
