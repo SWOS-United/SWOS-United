@@ -49,6 +49,7 @@
 #include "endian_helpers.h"
 #include "career_teams.h"
 #include "world_rules.h"     /* a world's CPU RED CARDS / CPU INJURIES countdowns */
+#include "world.h"           /* World_Current: SWOS United's goalkeeper form rules are World 2026-27's */
 #include "game_types.h"
 #include "menu_system.h"
 #include "auto_skip_debug.h"
@@ -1416,6 +1417,21 @@ final_update:
  * Group D: Chairman warning system
  * ================================================================ */
 
+/* (test: SWOS_TEST_NO_SACK -- the manager is never sacked, so a test career stays at its club: the
+ * season review, poor results and the overdraft draw their numbers and warn as always, and the
+ * sacking itself is not made. Never in a game: the environment of a test run alone.) */
+static int32_t test_no_sack(void)
+{
+#ifdef SWOS_SDL_BUILD
+    static int8_t s_on = -1;
+    if (s_on < 0)
+        s_on = getenv("SWOS_TEST_NO_SACK") != NULL;
+    return s_on;
+#else
+    return 0;
+#endif
+}
+
 /* MaybeSackManagerAfterSeasonReview */
 __attribute__((used, externally_visible))
 void MaybeSackManagerAfterSeasonReview(void) {
@@ -1450,6 +1466,8 @@ void MaybeSackManagerAfterSeasonReview(void) {
             return;
     }
 #endif
+    if (test_no_sack())
+        return;
 
     _currentMessage = CHAIRMAN_WE_DIDNT_RENEW_YOUR_CONTRACT;
     ShowChairmanMessage();
@@ -1572,6 +1590,8 @@ performance_warning_active:
         if (_competitionSlotUpdatedFlag != 0)
             goto done_performance;
         /* Sacked for poor performance */
+        if (test_no_sack())
+            goto done_performance;
         _currentMessage = CHAIRMAN_YOURE_SACKED_2;
         ShowChairmanMessage();
         _youreSacked = 1;
@@ -1657,6 +1677,8 @@ done_performance:
         if (_careerTeamLostMatch != 0)
             return;
         if (_competitionSlotUpdatedFlag != 0)
+            return;
+        if (test_no_sack())
             return;
         _currentMessage = CHAIRMAN_YOURE_SACKED;
         ShowChairmanMessage();
@@ -3840,6 +3862,38 @@ extern uint8_t _team2GoalCounterByPlayer[];   /* 32 bytes: goal count per player
 extern uint16_t _avgPlayerPriceHalfClamped;
 extern uint8_t _playerFormDeltaRandomTable[]; /* 144 bytes: 18×8 lookup table */
 
+/* SWOS United's goalkeeper form rules (UpdateCareerPlayersFormAfterMatch) are World 2026-27's
+ * alone: a 96/97 career -- and Europe 1984-85's -- plays the original's, untouched (the owner,
+ * 2026-12-21). */
+static int32_t gk_united_rules(void)
+{
+#ifdef SWOS_SDL_BUILD
+    static int8_t s_original = -1;      /* (test: SWOS_TEST_GK_ORIGINAL -- the original's rules in 26/27 too) */
+    if (s_original < 0)
+        s_original = getenv("SWOS_TEST_GK_ORIGINAL") != NULL;
+    if (s_original)
+        return 0;
+#endif
+    return World_Current() == WORLD_2627;
+}
+
+static int32_t player_is_keeper(const PlayerFile *pl)
+{
+    return ((((uint8_t)pl->positionAndFace) & PF_POSITION_MASK) >> 5) == 0;
+}
+
+/* Who stood in goal at the career club's final whistle: a squad index (_careerTeam.players), -1
+ * not known. Noted after every career match, however it was decided -- played or coached (the
+ * keeper's slot of the match: a substitution swaps the whole PlayerInfo, game_init.c) or VIEW
+ * RESULT (the simulation's replacement for the line-up's keeper, match_sim.c) -- and taken by the
+ * form update below. Only World 2026-27 acts on it (gk_united_rules); noting it draws nothing. */
+static int8_t s_keeperAtWhistle = -1;
+
+void CareerForm_NoteKeeperAtWhistle(int32_t squadIndex)
+{
+    s_keeperAtWhistle = (int8_t)(squadIndex >= 0 && squadIndex < 64 ? squadIndex : -1);
+}
+
 __attribute__((used, externally_visible))
 void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1, TeamFileEx *team2,
                                          uint16_t team1Goals, uint16_t team2Goals)
@@ -3880,6 +3934,26 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
         avgPrice = 0x11;
     _avgPlayerPriceHalfClamped = avgPrice;
 
+    /* World 2026-27 (SWOS United's rule, 2026-12-21): the keeper who ENDS the match in goal is the
+     * one judged on the result -- a clean sheet's form, or the goals' -- whether he started or came
+     * on, and however the match was decided. Only a goalkeeper counts (one brought on in an outfield
+     * place, or an outfielder in goal, earns no keeper's form), and only one keeper a match: the
+     * starter he replaced is judged as a bench keeper, so changing keepers never pays twice.
+     * gkEnd: the squad index of the keeper who came on and finished in goal, else -1.
+     * An OUTFIELDER in goal (the owner, 2026-12-22) -- one who starts there, or ends the match
+     * there -- has his form left as it was: no keeper's form, and none of his own. A keeper who
+     * started and was replaced by one is judged as replaced (the bench keeper's rule).
+     * outEnd: the squad index of an outfielder who ended the match in goal, else -1. */
+    int16_t gkEnd = -1, outEnd = -1;
+    if (gk_united_rules() && s_keeperAtWhistle >= 0) {
+        const int32_t endKeeper = player_is_keeper(&_careerTeam.players[s_keeperAtWhistle]);
+        if (!endKeeper)
+            outEnd = s_keeperAtWhistle;
+        else if (s_keeperAtWhistle != (int8_t)_currentMatchPlayers[0])
+            gkEnd = s_keeperAtWhistle;
+    }
+    s_keeperAtWhistle = -1;
+
     /* Loop through all career players */
     for (uint16_t d3 = 0; d3 < _careerNumPlayers; d3++) {
         int16_t slot = (int8_t)_currentMatchPlayers[d3];
@@ -3893,6 +3967,9 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
             goto nextPlayer;
 
         int8_t d4;  /* form delta to apply */
+        /* World 2026-27: an outfielder in goal (above) -- every number drawn as before, no change */
+        const int32_t formKept = gk_united_rules() &&
+            (slot == outEnd || (d3 == 0 && !player_is_keeper(pl)));
 
         /* Check if player is injured */
         if (IsPlayerInjured(pl - 2, (int16_t)d6)) {
@@ -3904,13 +3981,26 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
             if (Rand2() > 0x33)
                 goto clampForm;
             d4 = -1;
+            /* World 2026-27 (SWOS United's rule, 2026-12-21): a goalkeeper out injured or
+             * suspended (IsPlayerInjured is both) loses no form -- he cannot affect it. Same
+             * random numbers drawn, so the career's later events do not move. 96/97 and the
+             * other worlds: the original's -1. */
+            if (gk_united_rules() && player_is_keeper(pl))
+                d4 = 0;
             goto applyGoalBonus;
         }
 
         if (d3 == 0) {
             /* Goalkeeper (index 0) */
-            if (Rand2() > 0x33)
+            const uint16_t gkRoll = Rand2();
+            if (gkRoll > 0x33)
                 goto clampForm;
+            if (gkEnd >= 0 || (outEnd >= 0 && outEnd != slot)) {
+                /* World 2026-27: replaced in goal (gkEnd, outEnd above) -- the bench keeper's rule, -1
+                 * about one match in twenty (13 in 256), no extra number drawn */
+                d4 = gkRoll <= 0x0C ? -1 : 0;
+                goto applyGoalBonus;
+            }
             if (d2 == 0) {
                 d4 = 4;  /* clean sheet: +4 */
             } else {
@@ -3956,7 +4046,8 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
             goto applyGoalBonus;
         } else if (d3 < d7) {
             /* Substitute who played (index 11..d7-1) */
-            if (Rand2() > 0x33)
+            const uint16_t benchRoll = Rand2();
+            if (benchRoll > 0x33)
                 goto clampForm;
 
             uint8_t posType = (((uint8_t)pl->positionAndFace) & PF_POSITION_MASK) >> 5;
@@ -3965,6 +4056,19 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
                 uint16_t r = Rand2();
                 d4 = (int8_t)(r & 1);
                 d4 = -d4;  /* 0→0 or 1→-1 */
+                /* World 2026-27 (SWOS United's rule, 2026-12-21): the bench's goalkeeper (these
+                 * slots: the named substitutes, where a backup keeper sits every match) loses form
+                 * half as fast -- -1 about one match in twenty (the roll at most 0x19: 26 in 256,
+                 * then r's 50/50), not one in ten (52 in 256, then the 50/50): the original's
+                 * -0.1 a match took a backup keeper from 0 to -80 in ten 26/27 seasons. Same
+                 * random numbers drawn. 96/97 and the other worlds: the original's. */
+                if (gk_united_rules() && benchRoll > 0x19)
+                    d4 = 0;
+                /* World 2026-27: he came on and finished in goal (gkEnd above) -- judged as the
+                 * starting keeper is: a clean sheet +4 (the clamp makes it +1/+2), else minus the
+                 * goals; the same 52-in-256 chance as the starter's */
+                if (slot == gkEnd)
+                    d4 = d2 == 0 ? 4 : (int8_t)(-((int16_t)d2));
             } else {
                 /* Outfield sub: -1 */
                 d4 = -1;
@@ -3972,12 +4076,20 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
             goto applyGoalBonus;
         } else {
             /* Unused substitute (index >= d7): random small form change */
-            if (Rand2() > 0x55)
+            const uint16_t roll = Rand2();
+            if (roll > 0x55)
                 goto clampForm;
             uint16_t r = Rand2();
             d4 = (int8_t)(r & 1);
             d4 = -d4;
             d4 -= 1;  /* 0→-1 or 1→-2 */
+            /* World 2026-27 (SWOS United's rule, 2026-12-21): an unused substitute goalkeeper
+             * loses form about a third as fast -- -1 only, about one match in six (the roll at
+             * most 0x2A: 43 in 256), not -1 or -2 one match in three (86 in 256). Only one keeper
+             * plays, so the original's rate sank every backup keeper to -100. Same random
+             * numbers drawn. 96/97 and the other worlds: the original's. */
+            if (gk_united_rules() && player_is_keeper(pl))
+                d4 = roll <= 0x2A ? -1 : 0;
             goto applyGoalBonus;
         }
 
@@ -4006,6 +4118,8 @@ applyGoalBonus:
             if ((int8_t)d4 < negMax)
                 d4 = negMax;
         }
+        if (formKept)
+            d4 = 0;
 
         /* Apply delta to someFlag.
          * ASM has dead code checking d0 against 0x9B/0x9A (impossible values).
@@ -4022,6 +4136,37 @@ clampForm:
 nextPlayer:
         ;
     }
+#ifdef SWOS_SDL_BUILD
+    {   /* (test: SWOS_TEST_FORM_LOG -- the keeper's form after each match, with the goals he let in) */
+        static int8_t s_on = -1;
+        if (s_on < 0)
+            s_on = getenv("SWOS_TEST_FORM_LOG") != NULL;
+        if (s_on && _careerNumPlayers > 0) {
+            const PlayerFile *gk = &_careerTeam.players[(int8_t)_currentMatchPlayers[0]];
+            int32_t sumOut = 0, nOut = 0;
+            for (uint16_t i = 1; i < 11 && i < _careerNumPlayers; i++) {
+                const PlayerFile *p = &_careerTeam.players[(int8_t)_currentMatchPlayers[i]];
+                if ((uint8_t)p->form != PLAYER_FORM_TRIALIST && (uint8_t)p->form != PLAYER_FORM_RESERVE) {
+                    sumOut += (int8_t)p->form;
+                    nOut++;
+                }
+            }
+            fprintf(stderr, "[form] %.16s %u-%u gk %.22s form %d price %d | outfield avg form %d\n",
+                     (const char *)_careerTeam.team.teamName, (unsigned)d1, (unsigned)d2,
+                     (const char *)gk->playerName, (int)(int8_t)gk->form, (int)(int8_t)gk->price,
+                     nOut ? (int)(sumOut / nOut) : 0);
+            if (outEnd >= 0)
+                fprintf(stderr, "[form] outfielder in goal: %.22s finished in goal %u-%u, form kept %d\n",
+                         (const char *)_careerTeam.players[outEnd].playerName, (unsigned)d1, (unsigned)d2,
+                         (int)(int8_t)_careerTeam.players[outEnd].form);
+            if (gkEnd >= 0) {
+                const PlayerFile *ge = &_careerTeam.players[gkEnd];
+                fprintf(stderr, "[form] keeper change: %.22s finished in goal %u-%u, form now %d\n",
+                         (const char *)ge->playerName, (unsigned)d1, (unsigned)d2, (int)(int8_t)ge->form);
+            }
+        }
+    }
+#endif
 }
 
 /* ===================================================================

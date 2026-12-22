@@ -26,6 +26,7 @@
 #ifdef SWOS_SDL_BUILD
 #include "uniform.h"            /* the UNIFORM button (entry 68) */
 #include "custom_team.h"        /* (CUSTOM) where the country would be named */
+#include "world.h"              /* World 2026-27: a bench with no keeper to put on it */
 #endif
 
 /* Prevent GCC from converting byte loops to memcpy/memset (no libc) */
@@ -378,7 +379,12 @@ static void showOrHidePlayMatchButton(void) {
             uint16_t ns = GetNumberOfSubstitutes((uint8_t *)team, 1);
             if (ns != 1) goto showPlayBtnPath;
 
-            if (_maxSubstitutesEntries > 5) {
+            /* World 2026-27 (SWOS United's rule, 2026-12-22): a long bench needs its keeper (place
+             * 12) only when the squad has a second fit one to put there -- with none, an outfielder
+             * sits there and the match can still be decided by VIEW RESULT. 96/97 and the other
+             * worlds: the original's, always. */
+            if (_maxSubstitutesEntries > 5 &&
+                !(World_Current() == WORLD_2627 && d2 < 2)) {
                 uint16_t nss = GetNumberOfSubstitutesInSelectionList((uint8_t *)team, 1);
                 if (nss != 1) goto showPlayBtnPath;
             }

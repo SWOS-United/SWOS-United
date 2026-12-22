@@ -1027,6 +1027,21 @@ void CalculateViewResult(DIYCompetition *ctx, uint16_t modeFlag,
     BuildAvailablePlayersRemapAndMask(team2, team2PlayerRemapTable,
                                       &team2AvailableCount, &team2AvailableMask);
 
+    /* The career club's keeper at the final whistle: the line-up's, or the substitute the
+     * simulation put in his place (a keeper only ever replaces the keeper:
+     * _preferredTacticsSlotsByRole's role 0 is slot 0 alone). World 2026-27's keeper form
+     * (career_status.c). Nothing drawn. */
+    {
+        extern void CareerForm_NoteKeeperAtWhistle(int32_t squadIndex);
+        const uint8_t *remap = team1 == &_careerTeam ? team1PlayerRemapTable :
+                               team2 == &_careerTeam ? team2PlayerRemapTable : (const uint8_t *)0;
+        if (remap) {
+            const int8_t starter = (int8_t)_currentMatchPlayers[0];
+            const int8_t sub = starter >= 0 && starter < 32 ? (int8_t)remap[starter] : -1;
+            CareerForm_NoteKeeperAtWhistle(sub >= 0 ? sub : starter);
+        }
+    }
+
     /* Not between two computer clubs in a world's career: neither the status buckets here nor the
      * random cards and injuries below (s_cpuVsCpu, ApplyRandomPlayerStatusAfterSim) */
     s_cpuVsCpu = _gameType == 4 /* GAME_TYPE_CAREER */ && WorldRules_World() &&

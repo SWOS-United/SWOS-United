@@ -649,6 +649,11 @@ void UpdateCareerPlayerStatsAfterMatch(TeamGame *tg, TeamFileEx *teamFileBase)
     if (teamFileBase != &_careerTeam)
         return;
 
+    /* who is in goal at the final whistle (a substitution swaps the whole PlayerInfo into the
+     * keeper's slot): World 2026-27's keeper form (career_status.c) */
+    { extern void CareerForm_NoteKeeperAtWhistle(int32_t squadIndex);
+      CareerForm_NoteKeeperAtWhistle((int8_t)tg->players[0].playerIndex); }
+
     for (int16_t i = (int16_t)LongBench_Places() - 1; i >= 0; i--) {
         PlayerInfo *pi = LongBench_Player(tg, (uint16_t)i);
         if (pi->skip != 0)      /* substituted */
