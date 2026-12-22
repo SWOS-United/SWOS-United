@@ -52,7 +52,7 @@ typedef struct {
     int32_t split;                      /* the site gives nationalities and residence apart */
     char    nation[2][12], residence[12];
     int32_t rankCount;
-    struct { char label[8]; int32_t srn, games; } rank[MI_RANKS];   /* (games: -1 not told) */
+    struct { char label[8]; int32_t srn, games, away; } rank[MI_RANKS];   /* (games: -1 not told; away: inactive there) */
     OpenLeg legs[MI_LEGS];
     int32_t legCount;
 } Info;
@@ -168,13 +168,14 @@ static const char *online_label(const char *ranking)
     return NULL;
 }
 
-static void add_rank(Info *in, const char *ranking, int32_t srn, int32_t games)
+static void add_rank(Info *in, const char *ranking, int32_t srn, int32_t games, int32_t away)
 {
     const char *label = online_label(ranking);
     if (!label || in->rankCount == MI_RANKS)
         return;
     snprintf(in->rank[in->rankCount].label, sizeof in->rank[0].label, "%s", label);
     in->rank[in->rankCount].games = games;
+    in->rank[in->rankCount].away = away;
     in->rank[in->rankCount++].srn = srn;
 }
 
@@ -276,7 +277,7 @@ static void load_new(Info *in, const Request *q)
      * (fields=: a ranking's name and rating, without its history of a hundred ratings; of an
      * open match what is read below.) */
     static const char kWhat[] = "include=rankings,tournaments,open_matches"
-                                "&fields=ranking_name,rating,games,match_id,leg_id,tournaments_id,home_name,away_name";
+                                "&fields=ranking_name,rating,games,is_inactive,match_id,leg_id,tournaments_id,home_name,away_name";
     static SDL_atomic_t s_noNames;
     char url[512], query[320];
     HttpsReply r;
@@ -338,8 +339,11 @@ static void load_new(Info *in, const Request *q)
                 United_JsonText(e, "$.ranking_name", name, sizeof name);
                 {
                     UnitedJson g;
+                    char away[8];
+                    United_JsonText(e, "$.is_inactive", away, sizeof away);   /* (true/false as written) */
                     add_rank(in, name, United_JsonInt(e, "$.rating"),
-                             United_JsonFind(e, "$.games", &g) ? United_JsonInt(e, "$.games") : -1);
+                             United_JsonFind(e, "$.games", &g) ? United_JsonInt(e, "$.games") : -1,
+                             strcmp(away, "true") == 0 || strcmp(away, "1") == 0);
                 }
             }
         pos = 0;
@@ -544,7 +548,8 @@ static int32_t fake_info(void)
     static const char *const label[MI_RANKS] = { "AMIGA", "DOS", "XBLA" };
     const char *fake = getenv("SWOS_MATCHINFO_FAKE");
     int32_t i;
-    if (!fake || (strcmp(fake, "full") != 0 && strcmp(fake, "none") != 0 && strcmp(fake, "few") != 0))
+    if (!fake || (strcmp(fake, "full") != 0 && strcmp(fake, "none") != 0 && strcmp(fake, "few") != 0 &&
+                  strcmp(fake, "away") != 0))
         return 0;
     memset(&in, 0, sizeof in);
     in.ok = 1;
@@ -562,13 +567,17 @@ static int32_t fake_info(void)
         snprintf(in.nation[0], sizeof in.nation[0], "GB-SCT");
         snprintf(in.nation[1], sizeof in.nation[1], "DE");
     }
-    if (strcmp(fake, "few") == 0) {     /* (many matches, a few, none: stars, RES, TRIAL) */
+    if (strcmp(fake, "few") == 0 || strcmp(fake, "away") == 0) {     /* (many matches, a few, none: stars, RES, TRIAL) */
         for (i = 0; i < 2; i++) {
             snprintf(in.rank[i].label, sizeof in.rank[i].label, "%s", label[i]);
             in.rank[i].srn = i ? 1000 : 1500;
             in.rank[i].games = i ? 3 : 100;
         }
         in.rankCount = 2;
+        if (strcmp(fake, "away") == 0) {    /* (many matches, but inactive: RES all the same) */
+            in.rank[0].away = 1;
+            in.rank[1].games = 100;
+        }
         in.split = 1;
         snprintf(in.nation[0], sizeof in.nation[0], "DE");
     }
@@ -598,7 +607,7 @@ static void matchInfoMenu_OnInit(void)
 /* The player's screen: who they are and their rankings, with RANKED MATCH and LEAGUE / TOURNAMENT
  * under them. Shown at once with what the game has (the name; the flag the lobby shows);
  * the site's answer fills in the rest. */
-static int32_t s_miFlag[2], s_miSrn[MI_RANKS], s_miGames[MI_RANKS];
+static int32_t s_miFlag[2], s_miSrn[MI_RANKS], s_miGames[MI_RANKS], s_miAway[MI_RANKS];
 enum { kFewGames = 5, kTrialText = 13, kResText = 1 };   /* (light blue, grey: as the career's squad) */
 
 static void mi_header_AfterDraw(MenuEntry *e)
@@ -616,9 +625,10 @@ static void mi_header_AfterDraw(MenuEntry *e)
 static void pim_stars_AfterDraw(MenuEntry *e)
 {
     int32_t i;
-    /* Beside each SRN, once the answer is in: the stars -- but for a player with only a few
-     * matches in that ranking RES, and for one with none TRIAL, as the career's squad says of a
-     * reserve and a trialist. (A site that does not tell the matches: the stars.) */
+    /* Beside each SRN, once the answer is in: the stars -- but RES for a player with only a few
+     * matches in that ranking or one the site counts as inactive there (the rating stays, the
+     * ranking's list leaves them out), and TRIAL for one who never played in it, as the career's
+     * squad says of a reserve and a trialist. (A site that tells neither: the stars.) */
     for (i = 0; i < MI_RANKS; i++) {
         extern void *_charTables[];
         const char *word;
@@ -627,7 +637,7 @@ static void pim_stars_AfterDraw(MenuEntry *e)
         if (e != entry_at(MatchInfoMenu_srn_01 + i) || s_state != 1)
             continue;
         word = s_miSrn[i] <= -5000 || s_miGames[i] == 0 ? "TRIAL" :
-               s_miGames[i] > 0 && s_miGames[i] < kFewGames ? "RES" : NULL;
+               s_miAway[i] || (s_miGames[i] > 0 && s_miGames[i] < kFewGames) ? "RES" : NULL;
         if (!word) {
             OnlineMenus_DrawStars(s_miSrn[i], e->x + e->dwWidth + 2, e->y + e->dwHeight / 2 - 4);   /* (as the lobby's) */
             continue;
@@ -691,10 +701,12 @@ static void matchInfoMenu_OnDraw(void)
         int32_t k;
         s_miSrn[i] = -5000;
         s_miGames[i] = -1;
+        s_miAway[i] = 0;
         for (k = 0; in && k < s_info->rankCount; k++)
             if (strcmp(s_info->rank[k].label, k_label[i]) == 0) {
                 s_miSrn[i] = s_info->rank[k].srn;
                 s_miGames[i] = s_info->rank[k].games;
+                s_miAway[i] = s_info->rank[k].away;
             }
         if (s_miSrn[i] > -5000)
             snprintf(srnText[i], sizeof srnText[i], "%d", (int)s_miSrn[i]);
