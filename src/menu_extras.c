@@ -1017,10 +1017,101 @@ void MenuExtras_InPlace(void)
     s_framed = 1;
 }
 
+/* The menu code's own pictures (MenuExtras_OwnPixel) where the GPU draws the frame: its palette
+ * look-up has only the palette's colours -- chunky_to_rgba, which puts the own ones in, makes the
+ * frame only for a capture or the software renderer, so on the GPU a flag was the palette's
+ * nearest after all. Here they go over the finished picture, as the .png pictures do: one
+ * texture the size of the box around them, made again each frame, a pixel in it only where the
+ * frame shown still holds the entry it was drawn with (what was drawn over it since stays). */
+static void own_present(void)
+{
+    extern int g_fadeLevel;
+    static GfxTexture *tex;
+    static uint8_t *rgba;
+    static int texW, texH;
+    const uint8_t *frame = Platform_FrameShown();
+    int x0 = 32767, y0 = 32767, x1 = -1, y1 = -1, any = 0;
+    if (!s_ownCount || !frame || !Gfx_IsGpu())
+        return;
+    for (int32_t i = 0; i < s_ownCount; i++) {
+        const int x = s_own[i].x, y = s_own[i].y;
+        if (x < 0 || y < 0 || x >= _screen_width || y >= _screen_height)
+            continue;
+        if (x < x0) x0 = x;
+        if (y < y0) y0 = y;
+        if (x > x1) x1 = x;
+        if (y > y1) y1 = y;
+    }
+    if (x1 < x0)
+        return;
+    const int w = x1 - x0 + 1, h = y1 - y0 + 1;
+    if (!tex || w != texW || h != texH) {
+        if (tex)
+            Gfx_DestroyTexture(tex);
+        free(rgba);
+        tex = Gfx_CreateTexture(w, h, 0);
+        rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
+        texW = tex && rgba ? w : 0;
+        texH = tex && rgba ? h : 0;
+        if (!tex || !rgba) {
+            if (tex)
+                Gfx_DestroyTexture(tex);
+            free(rgba);
+            tex = NULL;
+            rgba = NULL;
+            return;
+        }
+    }
+    memset(rgba, 0, (size_t)w * (size_t)h * 4);
+    for (int32_t i = 0; i < s_ownCount; i++) {
+        const int x = s_own[i].x, y = s_own[i].y;
+        if (x < x0 || y < y0 || x > x1 || y > y1 ||
+            frame[(size_t)y * FRONTBUFFER_ROW_STRIDE_BYTES + (size_t)x] != s_own[i].index)
+            continue;
+        uint8_t *p = rgba + ((size_t)(y - y0) * (size_t)w + (size_t)(x - x0)) * 4;
+        p[0] = (uint8_t)(s_own[i].rgb >> 16);
+        p[1] = (uint8_t)(s_own[i].rgb >> 8);
+        p[2] = (uint8_t)s_own[i].rgb;
+        p[3] = 255;
+        any = 1;
+    }
+    if (!any)
+        return;
+    Gfx_UpdateTexture(tex, rgba, w * 4);
+    {
+        const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+        const int overA = Platform_MenuFadeAlpha();
+        const uint8_t lit = (uint8_t)(overA < 255 ? 255 : fade * 255 / 0x80);
+        const uint8_t alpha = (uint8_t)(overA < 255 ? overA : 255);
+        const GfxSpace space = Gfx_Space();
+        const GfxBlend blend = Gfx_Blend();
+        const float fx0 = (float)x0, fy0 = (float)y0, fx1 = fx0 + (float)w, fy1 = fy0 + (float)h;
+        const float px[6] = { fx0, fx1, fx0, fx1, fx1, fx0 }, py[6] = { fy0, fy0, fy1, fy0, fy1, fy1 };
+        const float tu[6] = { 0, 1, 0, 1, 1, 0 }, tv[6] = { 0, 0, 1, 0, 1, 1 };
+        GfxVertex v[6];
+        for (int k = 0; k < 6; k++) {
+            memset(&v[k], 0, sizeof v[k]);
+            v[k].position.x = px[k];
+            v[k].position.y = py[k];
+            v[k].color.r = v[k].color.g = v[k].color.b = lit;
+            v[k].color.a = alpha;
+            v[k].tex_coord.x = tu[k];
+            v[k].tex_coord.y = tv[k];
+        }
+        Gfx_SetSpace(GFX_SPACE_PICTURE);
+        Gfx_SetBlend(GFX_BLEND_ALPHA);
+        Gfx_Geometry(tex, v, 6, NULL, 0);
+        Gfx_SetSpace(space);
+        Gfx_SetBlend(blend);
+    }
+}
+
 void MenuExtras_Present(void)
 {
     extern int g_fadeLevel;
     extern int32_t ModApi_InMenus(void);
+    if (Gfx_InFrame() && ModApi_InMenus())
+        own_present();
     if (!s_shownCount || !Gfx_InFrame() || s_shownMenu != _currentMenuPtr || !ModApi_InMenus())
         return;
     const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
