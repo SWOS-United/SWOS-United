@@ -184,7 +184,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -219,7 +220,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -254,7 +256,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -289,7 +292,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -324,7 +328,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -359,7 +364,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -394,7 +400,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -429,7 +436,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -464,7 +472,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -519,7 +528,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -551,7 +561,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -583,7 +594,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -615,7 +627,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -647,7 +660,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -679,7 +693,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -711,7 +726,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -743,7 +759,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -775,7 +792,8 @@
         "game": 9,
         "locked": 9,
         "join": 7,
-        "asked": 13
+        "asked": 13,
+        "invite": 13
       }
     },
     {
@@ -836,7 +854,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -845,7 +864,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {
@@ -880,7 +900,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -889,7 +910,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {
@@ -924,7 +946,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -933,7 +956,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {
@@ -968,7 +992,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -977,7 +1002,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {
@@ -1012,7 +1038,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -1021,7 +1048,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {
@@ -1056,7 +1084,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -1065,7 +1094,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {
@@ -1100,7 +1130,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -1109,7 +1140,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {
@@ -1144,7 +1176,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -1153,7 +1186,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {
@@ -1188,7 +1222,8 @@
         "asked": 13,
         "join": 14,
         "accept": 14,
-        "own": 13
+        "own": 13,
+        "invite": 14
       },
       "state_flat": {
         "empty": true,
@@ -1197,7 +1232,8 @@
         "asked": true,
         "join": false,
         "accept": false,
-        "own": true
+        "own": true,
+        "invite": false
       }
     },
     {

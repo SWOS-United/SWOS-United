@@ -1166,7 +1166,7 @@ static void mm_service(uint32_t timeoutMs)
         fail(MM_FAIL_NO_ANSWER);
 }
 
-/* SWOS_MM_FAKE=connecting|open|full|host|accept|join: MATCH MAKING as it looks with a server connected, for a
+/* SWOS_MM_FAKE=connecting|open|full|host|accept|join|invite: MATCH MAKING as it looks with a server connected, for a
  * picture of the menu with nobody online (the menu editor's). No socket is opened and nothing
  * is sent; the lists are made up, with names and counts that fill the table:
  *   connecting  the server not answered yet
@@ -1197,7 +1197,8 @@ static int32_t mm_fake(void)
         fprintf(stderr, "[mm] SWOS_MM_FAKE=%s: a made-up server, nothing is sent\n", v);
         return 1;
     }
-    if (!v || (strcmp(v, "open") && strcmp(v, "full") && strcmp(v, "host") && strcmp(v, "accept") && strcmp(v, "join")))
+    if (!v || (strcmp(v, "open") && strcmp(v, "full") && strcmp(v, "host") && strcmp(v, "accept") && strcmp(v, "join") &&
+               strcmp(v, "invite")))
         return 0;
     s_on = 1;
     s_mm.state = MM_CONNECTED;
@@ -1207,13 +1208,15 @@ static int32_t mm_fake(void)
     for (i = 0; i < s_mm.numUsers; i++)
         snprintf(s_mm.users[i].name, sizeof s_mm.users[i].name, "%s", kUsers[i]);
     memset(&s_mm.gameInfo, 0, sizeof s_mm.gameInfo);
-    s_mm.inGame = strcmp(v, "open") != 0 && strcmp(v, "full") != 0;
+    s_mm.inGame = strcmp(v, "open") != 0 && strcmp(v, "full") != 0 && strcmp(v, "invite") != 0;
     if (!strcmp(v, "host") || !strcmp(v, "accept"))
         snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[0]);
     for (i = 1; i <= (strcmp(v, "full") ? 3 : 10); i++) {
         snprintf(s_mm.games[n].data, MM_GAME_DATA_MAX, "U1;%d;%d", (int)(i % 3), (int)(i % 2 ? 0 : 2));
         if (i == 3)     /* (a league or cup match for another player: LOCKED) */
             snprintf(s_mm.games[n].data, MM_GAME_DATA_MAX, "U1;%d;%d;%s", (int)(i % 3), (int)(i % 2 ? 0 : 2), kUsers[8]);
+        if (i == 2 && !strcmp(v, "invite"))     /* (a ranked game for this player alone: an invitation) */
+            snprintf(s_mm.games[n].data, MM_GAME_DATA_MAX, "U1;1;2;%s", kUsers[0]);
         snprintf(s_mm.games[n++].owner, MM_NAME_MAX, "%s", kUsers[i]);   /* (with a MODE: online_menus_fork.inc) */
     }
     s_mm.numGames = n;

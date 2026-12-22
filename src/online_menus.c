@@ -1129,6 +1129,7 @@ static int32_t s_rowGame[MatchMakingMenu_kGS_MaxRows];
 
 /* Who is waiting on our yes or no (hostGameMessageMenu). */
 static char s_joinAsker[MM_NAME_MAX];
+static char s_openFor[32];          /* (an invitation: the one player this host's game is opened for) */
 
 /* The table's colours are the menu's JSON: its header row's three boxes, and an ACTION box
  * with nothing to do (one to JOIN or ACCEPT is green). Read once, from the menu as loaded:
@@ -1284,6 +1285,11 @@ static void matchMakingMenu_OnDraw(void)
             /* not this game's player (a league or cup match's opponent alone), or banned from it: refused */
             fprintf(stderr, "[mm] refusing '%s': not allowed in this game\n", s_joinAsker);
             MmClient_Eject(s_joinAsker);
+            s_joinAsker[0] = '\0';
+        } else if (s_openFor[0] && SDL_strcasecmp(who, s_openFor) == 0) {
+            /* the player this game was opened for (an invitation) has accepted: no second question */
+            fprintf(stderr, "[mm] the invited player has accepted\n");
+            MmClient_Approve(s_joinAsker);
             s_joinAsker[0] = '\0';
         } else if (s_mmAuto == MM_AUTO_HOST) {
             if (mm_auto_is_peer(s_joinAsker))
@@ -1491,7 +1497,7 @@ static int32_t s_openMode;          /* (defined with OPEN's game below: what it 
 static void mm_open_game(void)
 {
     char data[MM_GAME_DATA_MAX];
-    const char *opp = s_openMode == LOBBY_MODE_LEAGUE ? Account_MatchOpponent() : NULL;
+    const char *opp = s_openMode == LOBBY_MODE_LEAGUE ? Account_MatchOpponent() : s_openFor[0] ? s_openFor : NULL;
     if (opp && opp[0])                  /* (";<the one player it is for>": mm_may_join; cut at the data's end) */
         snprintf(data, sizeof data, "U1;%d;%d;%s", (int)_gGameplayStyle, (int)s_openMode, opp);
     else
@@ -3700,16 +3706,25 @@ static void run_live_match(void)
 
 /* OPEN: which style (hostGameMessageMenu), then advertise a game and wait. The game is
  * played in the HOST's style: whoever joins takes it for that game (p2p_link.c). */
-static void matchMaking_openGame_onSelect(void)
+static void open_game_for(const char *who);
+static void matchMaking_openGame_onSelect(void) { open_game_for(NULL); }
+
+/* (who: an invitation -- the game is for that player alone; a league or cup match picked instead
+ *  is its opponent's, as ever) */
+static void open_game_for(const char *who)
 {
     if (!s_mmCanHost)
         return;                         /* (not now; the box is grey, as SWOS 2020's) */
+    snprintf(s_openFor, sizeof s_openFor, "%s", who ? who : "");
     /* A service with ranked and league / cup matches asks what this one is for first. */
     s_openMode = Account_Has(ACCOUNT_HAS_RANKED) ? Account_ChooseMode() : LOBBY_MODE_FRIENDLY;
     if (s_openMode < 0) {
         s_openMode = LOBBY_MODE_FRIENDLY;
+        s_openFor[0] = '\0';
         return;
     }
+    if (s_openMode == LOBBY_MODE_LEAGUE)
+        s_openFor[0] = '\0';
     /* A match picked with its own style (a league or cup match's ranking): no question. */
     if (Account_Has(ACCOUNT_HAS_RANKED) && Account_ChosenStyle() >= 0) {
         extern void GameplayStyle_Set(int dos, int persist);
@@ -3784,8 +3799,19 @@ static void matchMaking_users_onSelect(void)
         /* (the fork's table has its own list, paged: until 2026-12-09 this read s_userRow, which
          *  only OpenSWOS's table fills, and a click on a name did nothing -- Playa) */
         const char *name = f->userAt(row);
-        if (name && name[0])
+        if (name && name[0]) {
+            Account_HostFromInfo(s_mmCanHost);
             Account_UserSelected(name);
+            Account_HostFromInfo(0);
+            if (Account_HostWanted()) {
+                /* (there: one of their matches against this player picked, or an invitation) */
+                char who[32];
+                const int32_t mode = Account_InviteTaken(who, sizeof who);
+                if (mode >= 0)
+                    fprintf(stderr, "[mm] an invitation: the game opened next is for one player\n");
+                open_game_for(mode >= 0 ? who : NULL);    /* (what for and the style: asked as ever) */
+            }
+        }
         return;
     }
     if (s_userRow[row][0])

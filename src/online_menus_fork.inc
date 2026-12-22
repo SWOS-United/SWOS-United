@@ -230,6 +230,17 @@ static const char *game_mode(const MmGame *g)
     return mode_text(text, sizeof text, style, mode);
 }
 
+/* A game opened for this player alone that is no league or cup match: an invitation. Its kind
+ * (LOBBY_MODE_*), or -1. */
+static int32_t mm2_invite(const MmGame *g)
+{
+    char allowed[MM_GAME_DATA_MAX];
+    int style, mode;
+    if (is_me(g->owner) || sscanf(g->data, "U1;%d;%d", &style, &mode) != 2 || mode == LOBBY_MODE_LEAGUE)
+        return -1;
+    return mm_may_join(g, allowed, sizeof allowed) && allowed[0] ? mode : -1;
+}
+
 /* Whether a game is one this player could not play in: banned from its kind (the host's game
  * refuses them), or too far from its host for a ranked match. NULL: it is not, else what its
  * ACTION says. */
@@ -530,9 +541,13 @@ static void mm2_draw(void)
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "%s", mm2_barred(&games[idx]));
                 actionState = "locked";
             } else if (mode == MMM_0_DEFAULT && !mine) {
-                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
+                /* (an invitation: theirs to accept -- the same click) */
+                const int32_t invited = mm2_invite(&games[idx]) >= 0;
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], invited ? "ACCEPT" : "JOIN");
                 actionColor = kGreen;
-                actionState = "join";
+                /* ("invite": a game for this player -- host and mode as their own game's, light
+                 *  blue, ACTION a button) */
+                actionState = invited ? "invite" : "join";
             } else if (mode == MMM_2_REQUESTED && gi && SDL_strcasecmp(gi->owner, name) == 0) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ASKED");   /* (REQUESTED is wider than the box) */
                 actionState = "asked";
@@ -1476,6 +1491,33 @@ static void fork_matchmaking_draw(void)
         set_entry(MatchMakingMenu_desc, refused ? "YOU ARE NOT ALLOWED TO JOIN" : "THE HOST LEFT THE GAME", 0, 0);
     else if (s_mm2NotAllowedUntil && SDL_GetTicks() < s_mm2NotAllowedUntil)
         set_entry(MatchMakingMenu_desc, s_mm2NotAllowed, 0, 0);
+    else if (s_openFor[0] && mm2_mode() != MMM_0_DEFAULT) {     /* this player's invitation, while it is open */
+        static char text[64];
+        int32_t i, n = 0;
+        const MmGame *games = MmClient_OpenGames(&n);
+        for (i = 0; games && i < n; i++)
+            if (is_me(games[i].owner)) {
+                snprintf(text, sizeof text, "INVITED: %.14s - WAITING", s_openFor);
+                upper_in_place(text);
+                set_entry(MatchMakingMenu_desc, text, 0, 0);
+                break;
+            }
+    } else if (mm2_mode() == MMM_0_DEFAULT) {   /* an invitation: said for as long as it is open */
+        static char text[64];
+        int32_t i, n = 0;
+        const MmGame *games = MmClient_OpenGames(&n);
+        for (i = 0; games && i < n; i++) {
+            const int32_t kind = mm2_invite(&games[i]);
+            if (kind >= 0) {
+                /* (short: the line ends where the players' list begins) */
+                snprintf(text, sizeof text, "%.14s INVITES YOU: %s", games[i].owner,
+                         kind == LOBBY_MODE_RANKED ? "RANKED" : "FRIENDLY");
+                upper_in_place(text);
+                set_entry(MatchMakingMenu_desc, text, 0, 0);
+                break;
+            }
+        }
+    }
 }
 
 static void fork_lobby_layout(void)

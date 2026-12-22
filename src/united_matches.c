@@ -1077,9 +1077,17 @@ static void openLobbyMenu_layout(void)
         entry_at(OpenLobbyMenu_description1 + i)->fg = (uintptr_t)s_desc[i];
 }
 
+static void selectLeagueAndTournament(void);
+static int32_t  s_tiCanHost;            /* MATCH INFO was opened where a game can be opened */
+static uint32_t s_wantLeg, s_autoLeg;   /* (Account_HostFromInfo, below) */
+static char     s_inviteName[32], s_hostFor[32];
+static int32_t  s_inviteMode, s_keepFor;
+
 static void openLobbyMenu_OnInit(void)
 {
     ask_limits();
+    if (s_autoLeg)                      /* (a match picked in MATCH INFO: no choice to make) */
+        selectLeagueAndTournament();
     openLobbyMenu_layout();
 }
 
@@ -1099,7 +1107,17 @@ static void openLobbyMenu_OnDraw(void)
     if (s_waitLegs && s_legsLoaded) {
         s_waitLegs = 0;
         if (s_legsLoaded > 0 && s_legCount > 0) {
-            pick_match();                       /* (SWOS 2020's selectMatchFromTourney) */
+            int32_t i, found = -1;
+            for (i = 0; s_autoLeg && i < s_legCount; i++)
+                if (s_legs[i].legId == s_autoLeg)
+                    found = i;
+            s_autoLeg = 0;
+            if (found >= 0) {                   /* (picked in MATCH INFO already) */
+                s_picked = s_legs[found];
+                s_havePicked = 1;
+            } else {
+                pick_match();                   /* (SWOS 2020's selectMatchFromTourney) */
+            }
             if (s_havePicked) {
                 s_choice = LOBBY_MODE_LEAGUE;
                 SetExitMenuFlag();
@@ -1231,10 +1249,42 @@ int32_t Account_JoinAllowed(const char *name)
         }
         return 0;
     }
+    if (s_choice != LOBBY_MODE_LEAGUE && s_hostFor[0] && name)      /* (an invitation: the invited alone) */
+        return SDL_strcasecmp(name, s_hostFor) == 0;
     if (s_choice != LOBBY_MODE_LEAGUE || !s_havePicked || !name)
         return 1;
     opp = SDL_strcasecmp(s_picked.home, United_UserName()) == 0 ? s_picked.away : s_picked.home;
     return SDL_strcasecmp(name, opp) == 0;
+}
+
+/* A match picked in MATCH INFO's list of somebody's league and cup matches (one against this
+ * player): OPEN goes straight to it -- the legs are asked for as LEAGUE / TOURNAMENT does, and
+ * that one is taken without the list. */
+
+void Account_HostFromInfo(int32_t allowed) { s_tiCanHost = allowed; }
+int32_t Account_HostWanted(void) { return s_wantLeg != 0 || s_inviteName[0]; }
+int32_t Account_CanHostFromInfo(void) { return s_tiCanHost && MmClient_State() == MM_CONNECTED; }
+
+/* An invitation from a player's screen: a game of this kind opened for them alone (the game's
+ * data names them, as a league or cup match's does -- only they are let in, and their list shows
+ * it as an invitation). Invite notes it; InviteTaken, once back where a game can be opened, says
+ * so (-1: none) and gives the name: the game opened next -- what it is for and its style asked as
+ * for any game -- is for that player. */
+void Account_Invite(const char *name, int32_t mode)
+{
+    snprintf(s_inviteName, sizeof s_inviteName, "%s", name ? name : "");
+    s_inviteMode = mode;
+}
+
+int32_t Account_InviteTaken(char *name, uint32_t cap)
+{
+    if (!s_inviteName[0])
+        return -1;
+    snprintf(name, cap, "%s", s_inviteName);
+    snprintf(s_hostFor, sizeof s_hostFor, "%s", s_inviteName);
+    s_inviteName[0] = 0;
+    s_keepFor = 1;                      /* (through the Account_ChooseMode that follows) */
+    return s_inviteMode;
 }
 
 int32_t Account_ChooseMode(void)
@@ -1243,7 +1293,13 @@ int32_t Account_ChooseMode(void)
     s_notSigned = s_waitLegs = 0;
     s_banned = NULL;
     s_havePicked = 0;
+    if (!s_keepFor)
+        s_hostFor[0] = 0;               /* (a game opened here is for anyone, but an invitation's) */
+    s_keepFor = 0;
+    s_autoLeg = s_wantLeg;
+    s_wantLeg = 0;
     OnlineMenus_Show("swos2020/openLobbyMenu");
+    s_autoLeg = 0;
     return s_choice;
 }
 
@@ -2240,8 +2296,14 @@ static int32_t ti_online(const OpenLeg *l)
     const MmUser *users;
     if (s_tiFake && MmClient_State() != MM_CONNECTED)   /* (some of them, for the picture; with
                                                          *  SWOS_MM_FAKE its made-up lobby's) */
-        return !s_tiBrowse && (l->matchId % 7 == 2 || l->matchId % 7 == 5) && l->matchId < 1025;
-    if (s_tiBrowse || MmClient_State() != MM_CONNECTED)
+        return (!s_tiBrowse || l->matchId % 7 == 2) && (l->matchId % 7 == 2 || l->matchId % 7 == 5) && l->matchId < 1025;
+    /* (MATCH INFO's look at somebody's matches: those against this player, where a game can be
+     *  opened -- a click on one opens it) */
+    if (s_tiBrowse)
+        return s_tiCanHost && me[0] && MmClient_State() == MM_CONNECTED &&
+               SDL_strcasecmp(s_tiPlayer, me) != 0 &&      /* (not in this player's own list: all of it is) */
+               (SDL_strcasecmp(l->home, me) == 0 || SDL_strcasecmp(l->away, me) == 0);
+    if (MmClient_State() != MM_CONNECTED)
         return 0;
     opponent = SDL_strcasecmp(l->home, me) == 0 ? l->away : l->home;
     users = MmClient_Users(&n);
@@ -2353,7 +2415,10 @@ static void tournaInfoMenu_OnDraw(void)
         }
         {
             const int32_t tOnline = t < s_tiCount && t != s_tiCur && ti_tourna_online(&s_ti[t]);
-            const char *ts = t >= s_tiCount ? "empty" : t == s_tiCur ? "selected" : tOnline ? "online" : "filled";
+            /* ("mine": in MATCH INFO's look at somebody's matches, those against this player --
+             *  not who is online, which is the list to pick from's "online") */
+            const char *ts = t >= s_tiCount ? "empty" : t == s_tiCur ? "selected" :
+                             tOnline ? (s_tiBrowse ? "mine" : "online") : "filled";
             ti_cell(TournaInfoMenu_name_01 + r, s_tiName[r], ti_state(TournaInfoMenu_name_01, r, ts));
             ti_text(TournaInfoMenu_name_01, r, ts);
         }
@@ -2374,7 +2439,7 @@ static void tournaInfoMenu_OnDraw(void)
         }
         /* the match is one cell, home_xx: HOME V AWAY (ti_match_AfterDraw) */
         {
-            const char *ms = !l ? "empty" : on ? "selected" : ti_online(l) ? "online" : "filled";
+            const char *ms = !l ? "empty" : on ? "selected" : ti_online(l) ? (s_tiBrowse ? "mine" : "online") : "filled";
             ti_cell(TournaInfoMenu_home_01 + r, "", ti_state(TournaInfoMenu_home_01, r, ms));
             ti_text(TournaInfoMenu_home_01, r, ms);
         }
@@ -2479,8 +2544,19 @@ static void ti_pick_row(void)
 {
     MenuEntry *sel = ti_selected();
     int32_t r;
-    if (s_tiBrowse || s_tiFake)
-        return;                         /* (MATCH INFO: to look at) */
+    if (s_tiFake)
+        return;
+    if (s_tiBrowse) {                   /* (MATCH INFO: to look at -- but one against this player opens it) */
+        for (r = 0; r < TI_ROWS; r++)
+            if (sel == entry_at(TournaInfoMenu_home_01 + r)) {
+                const OpenLeg *l = ti_leg(r);
+                if (l && ti_online(l)) {
+                    s_wantLeg = l->legId;
+                    SetExitMenuFlag();
+                }
+            }
+        return;
+    }
     for (r = 0; r < TI_ROWS; r++)
         if (sel == entry_at(TournaInfoMenu_home_01 + r)) {
             const OpenLeg *l = ti_leg(r);
@@ -2510,6 +2586,8 @@ void UnitedMatches_BrowseTournaments(const char *player, const OpenLeg *legs, in
     s_tiSrc = legs;
     s_tiSrcCount = count;
     s_tiBrowse = 1;
+    s_wantLeg = 0;
+    s_inviteName[0] = 0;
     snprintf(s_tiPlayer, sizeof s_tiPlayer, "%s", player);
     ti_group();
     s_tiCur = s_tiPage = s_tiMatchPage = 0;
@@ -2556,6 +2634,11 @@ int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, in
 { (void)name; (void)country; (void)cap; (void)srn; return 0; }
 int32_t     Account_PlayerNation(const char *name, char *nation, uint32_t cap)
 { (void)name; (void)nation; (void)cap; return 0; }
+void        Account_HostFromInfo(int32_t allowed) { (void)allowed; }
+int32_t     Account_HostWanted(void)            { return 0; }
+int32_t     Account_CanHostFromInfo(void)       { return 0; }
+void        Account_Invite(const char *name, int32_t mode) { (void)name; (void)mode; }
+int32_t     Account_InviteTaken(char *name, uint32_t cap) { (void)name; (void)cap; return -1; }
 int32_t     Account_CupLocked(void)             { return 0; }
 int32_t     Account_CupFixed(void)              { return 0; }
 int32_t     Account_RulesFixed(void)            { return 0; }
