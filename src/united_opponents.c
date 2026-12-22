@@ -42,7 +42,7 @@ static char     s_user[40];             /* whose list it is */
 static struct {
     SDL_Thread  *thread;
     SDL_atomic_t done;
-    char         url[384], form[160], user[40];
+    char         url[384], form[384], user[40];
     int32_t      ok;
     OpenList     list;
 } s_job;
@@ -127,11 +127,7 @@ void Opponents_Frame(void)
     }
     if (everAsked && now - asked < (want ? (uint32_t)AGAIN_MS : (uint32_t)REFRESH_MS))
         return;
-    {
-        char key[96];
-        Outbox_JsonEscape(United_ApiKey(), key, sizeof key);
-        snprintf(s_job.form, sizeof s_job.form, "{\"api_key\":\"%s\"}", key);
-    }
+    UnitedStore_OpenMatchesForm(United_ApiKey(), s_job.form, sizeof s_job.form);
     United_NewApiUrlTo(s_job.url, sizeof s_job.url, "open-matches", NULL);
     snprintf(s_job.user, sizeof s_job.user, "%s", United_UserName());
     want = 0;

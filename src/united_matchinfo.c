@@ -266,21 +266,60 @@ static void new_tournament(Info *in, const Request *q, const HttpsReply *r, cons
 
 static void load_new(Info *in, const Request *q)
 {
-    char url[512], query[160];
+    /* One request for all of it: the account by its name (name=) and its open league and cup
+     * matches of every tournament (open_matches). A site that knows neither answers a name with
+     * 400 -- then the id is looked up in the rankings, as before, for the rest of the run -- and
+     * leaves the open matches out: then each tournament is asked for its own, as before.
+     * (fields=: a ranking's name and rating, without its history of a hundred ratings; of an
+     * open match what is read below.) */
+    static const char kWhat[] = "include=rankings,tournaments,open_matches"
+                                "&fields=ranking_name,rating,match_id,leg_id,tournaments_id,home_name,away_name";
+    static SDL_atomic_t s_noNames;
+    char url[512], query[320];
     HttpsReply r;
+    int32_t haveOpen = 0;
 
-    in->uid = new_site_id(q);
-    if (in->uid <= 0 || overtaken(q))
+    in->uid = q->own ? q->ownId : kept_id(q->name);
+    if (in->uid <= 0 && SDL_AtomicGet(&s_noNames))
+        in->uid = new_site_id(q);
+    if (in->uid <= 0 && !SDL_AtomicGet(&s_noNames)) {
+        char name[100];
+        Https_Escape(q->name, name, sizeof name);
+        snprintf(query, sizeof query, "name=%s&%s", name, kWhat);
+        United_NewApiUrlTo(url, sizeof url, "user-details", query);
+        memset(&r, 0, sizeof r);
+        (void)Https_Request(url, NULL, &r);
+        if (r.status != 200 || !r.body) {
+            const int32_t status = (int32_t)r.status;
+            Https_Free(&r);
+            if (status != 400 && status != 404)
+                return;                 /* (no answer to go by) */
+            if (status == 400) {
+                SDL_AtomicSet(&s_noNames, 1);
+                fprintf(stderr, "[united] the site does not find a player by name: by the rankings, as before\n");
+            }
+            /* (404: no account of that name -- the rankings know a player by the name shown) */
+            in->uid = new_site_id(q);
+        }
+    } else if (in->uid <= 0) {
         return;
-    /* (fields=: a ranking's name and rating, without its history of a hundred ratings) */
-    snprintf(query, sizeof query, "user_id=%d&include=rankings,tournaments&fields=ranking_name,rating", (int)in->uid);
-    United_NewApiUrlTo(url, sizeof url, "user-details", query);
-    if (!fetch(url, NULL, &r))
+    }
+    if (overtaken(q))
         return;
+    if (in->uid > 0) {
+        snprintf(query, sizeof query, "user_id=%d&%s", (int)in->uid, kWhat);
+        United_NewApiUrlTo(url, sizeof url, "user-details", query);
+        if (!fetch(url, NULL, &r))
+            return;
+    } else if (!r.body) {
+        return;                         /* (not in the rankings either) */
+    }
     in->ok = 1;
     {
         UnitedJson all = { r.body, (int32_t)r.length }, list, e;
         int32_t pos = 0, n = 0;
+        if (in->uid <= 0 && (in->uid = United_JsonInt(all, "$.user.id")) > 0)
+            keep_id(q->name, in->uid);
         static const int32_t kUrl = 512;
         struct { int32_t id, ranking; char name[48]; } t[MI_TOURNAS];
         United_JsonText(all, "$.user.flag_code", in->country, sizeof in->country);
@@ -302,8 +341,29 @@ static void load_new(Info *in, const Request *q)
                 United_JsonText(e, "$.name", t[n].name, sizeof t[n].name);
                 n++;
             }
+        /* the open matches of those tournaments, when the site sent them with it */
+        pos = 0;
+        if (United_JsonFind(all, "$.open_matches", &list)) {
+            haveOpen = 1;
+            while (in->legCount < MI_LEGS && United_JsonNext(list, &pos, NULL, &e)) {
+                const int32_t tid = United_JsonInt(e, "$.tournaments_id");
+                OpenLeg *l;
+                int32_t k;
+                for (k = 0; k < n && t[k].id != tid; k++)
+                    ;
+                if (k == n)
+                    continue;           /* (not a running tournament of an online ranking) */
+                l = &in->legs[in->legCount++];
+                l->matchId = (uint32_t)United_JsonInt(e, "$.match_id");
+                l->legId = (uint32_t)United_JsonInt(e, "$.leg_id");
+                l->rankingId = t[k].ranking;
+                United_JsonText(e, "$.home_name", l->home, sizeof l->home);
+                United_JsonText(e, "$.away_name", l->away, sizeof l->away);
+                set_tourna(l, t[k].name);
+            }
+        }
         Https_Free(&r);
-        if (n > 0 && !overtaken(q)) {
+        if (!haveOpen && n > 0 && !overtaken(q)) {
             /* Every tournament's matches at once. (Their unplayed matches and the values read:
              * without user_id= / played= / fields= the site sends every match of the tournament,
              * which new_tournament still sorts out by name.) */
@@ -329,8 +389,8 @@ static void load_new(Info *in, const Request *q)
         }
     }
     if (q->own && q->key[0] && !overtaken(q)) {     /* their own ranked matches: only with their key */
-        char form[160];
-        snprintf(form, sizeof form, "{\"api_key\":\"%s\"}", q->key);
+        char form[384];
+        UnitedStore_OpenMatchesForm(q->key, form, sizeof form);
         United_NewApiUrlTo(url, sizeof url, "open-matches", NULL);
         (void)UnitedStore_Request(url, form, UNITED_STORE_MS, &r);     /* (MATCH MAKING's marks have it) */
         if (r.status == 200 && r.body) {

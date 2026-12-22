@@ -24,6 +24,10 @@ int32_t UnitedStore_Request(const char *url, const char *form, uint32_t maxAgeMs
  * Start: 0 on its way -- or here already --, else the slots are busy: try again. */
 int32_t UnitedStore_StartAsync(const char *url, const char *form, uint32_t maxAgeMs, uint32_t *ticket);
 int32_t UnitedStore_TakeAsync(uint32_t ticket, HttpsReply *out);
+/* api/open-matches' body, the same for everyone who asks (so that they share one answer): the
+ * key, the legs' tournaments with them (include) and of each leg the values that are read
+ * (fields). A site that knows neither sends every value and no tournaments, as before. */
+void    UnitedStore_OpenMatchesForm(const char *apiKey, char *out, uint32_t cap);
 /* Everything kept is old (and a player's information with it, united_matchinfo.c). */
 void    UnitedStore_Forget(void);
 

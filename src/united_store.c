@@ -135,6 +135,22 @@ int32_t UnitedStore_Request(const char *url, const char *form, uint32_t maxAgeMs
     return 0;
 }
 
+void UnitedStore_OpenMatchesForm(const char *apiKey, char *out, uint32_t cap)
+{
+    char key[160];
+    uint32_t n = 0;
+    for (; *apiKey && n + 2 < sizeof key; apiKey++) {
+        if (*apiKey == '"' || *apiKey == '\\')
+            key[n++] = '\\';
+        if ((unsigned char)*apiKey >= 0x20)
+            key[n++] = *apiKey;
+    }
+    key[n] = 0;
+    snprintf(out, cap, "{\"api_key\":\"%s\",\"include\":\"tournaments\",\"fields\":\"match_id,leg_id,duel_ranking_id,"
+             "tournaments_id,rounds_id,groups_id,context_name,home_username,away_username,own_side,"
+             "opponent_username,homegoals,awaygoals,reports,tiebreak\"}", key);
+}
+
 /* ---- the menus' requests ---- */
 
 typedef struct { uint32_t ticket; char *key; HttpsReply here; int32_t on, isHere, forgets; } Waiting;
@@ -220,6 +236,7 @@ int32_t UnitedStore_StartAsync(const char *url, const char *form, uint32_t maxAg
 }
 int32_t UnitedStore_TakeAsync(uint32_t ticket, HttpsReply *out) { (void)ticket; (void)out; return 0; }
 void    UnitedStore_Forget(void) {}
+void    UnitedStore_OpenMatchesForm(const char *apiKey, char *out, uint32_t cap) { (void)apiKey; if (cap) out[0] = 0; }
 
 #endif
 #endif
