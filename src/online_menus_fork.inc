@@ -883,6 +883,8 @@ static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
     for (y = 0; y < kFlagH; y++)
         for (x = 0; x < kFlagW; x++) {
             const uint8_t *c = &k_flagAtlasRgb[((fy + y) * kFlagAtlasW + fx + x) * 3];
+            if (!(c[0] | c[1] | c[2]))
+                continue;       /* (the sheet's empty: a flag's corners, the rest beside a square one) */
             uint8_t own[3];
             if (ring >= 0) {
                 const int32_t gold = c[0] > c[2];
