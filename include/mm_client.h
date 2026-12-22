@@ -110,6 +110,14 @@ typedef struct {
     uint8_t  matchKey[16];
 } MmStartInfo;
 
+/* The player's account, for the next MmClient_Connect: what the accounts' site signed about who
+ * this is (third_party/matchmaker/Server/include/AccountToken.h), sent as TOKEN: before LOGIN:. ""
+ * or NULL: none, a log-in as ever. A server that does not know TOKEN: sends a client off for it;
+ * the client then logs in once more without it, so an older server is met as before. */
+void        MmClient_SetAccountToken(const char *token);
+/* The server took the token of this log-in: this player is their account there. */
+int32_t     MmClient_AccountKnown(void);
+
 /* Connect and log in. `gameId` is the server's compatibility tag: it refuses a
  * client whose tag differs, which is how a protocol change is kept from meeting
  * an old build. Returns 0, or non-zero with the reason in MmClient_Failure. */

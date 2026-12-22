@@ -967,6 +967,7 @@ static void login_connect(void)
     char name[sizeof s_username];
     snprintf(name, sizeof name, "%s", s_username);
     name_small(name);                   /* (sent small, as to the site: the spelling is only shown) */
+    MmClient_SetAccountToken(Account_MatchmakerToken(name));
     MmClient_Connect(mm_host(), mm_port(), name, NULL);
     OnlineMenus_Show(SWOS2020_MENU(matchMakingMenu));
 }
@@ -1683,8 +1684,10 @@ void OnlineMenus_StartMatchFromMatchmaking(void)
     /* Back on MATCH MAKING: the lobby was left, or the link never came. The connection to the server
      * went to make room for the link (above): log in again, or the player is left with a list
      * that says DISCONNECTED. */
-    if (MmClient_State() == MM_IDLE && s_myName[0])
+    if (MmClient_State() == MM_IDLE && s_myName[0]) {
+        MmClient_SetAccountToken(Account_MatchmakerToken(s_myName));
         MmClient_Connect(mm_host(), mm_port(), s_myName, NULL);
+    }
 }
 
 const char *OnlineMenus_MatchStatus(void)
@@ -4274,6 +4277,7 @@ int32_t OnlineMenus_ShowStartMenu(void)
         s_mmAuto = (au && !strcmp(au, "host")) ? MM_AUTO_HOST :
                    (au && !strcmp(au, "join")) ? MM_AUTO_JOIN : MM_AUTO_OFF;
         World_OnlineEnter();        /* (96/97 before the log-in: the server's tag is taken there) */
+        MmClient_SetAccountToken(Account_MatchmakerToken(s_autoLogin));
         MmClient_Connect(mm_host(), mm_port(), s_autoLogin, NULL);
         s_autoLogin[0] = '\0';
     }

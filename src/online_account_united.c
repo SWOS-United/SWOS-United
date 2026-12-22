@@ -157,6 +157,14 @@ int32_t     Account_PasswordMask(uint8_t mask[ACCOUNT_PASSWORD_BYTES]) { return 
 void        Account_BeginWrapped(const char *user, const char *wrappedHex) { United_LoginBeginWrapped(user, wrappedHex); }
 int32_t     Account_WrongPassword(void)   { return United_LoginWrong(); }
 const char *Account_ShownName(void)       { return United_ShownName(); }
+/* (the matchmaker holds a player with a token to the account's name, A-Z as a-z) */
+const char *Account_MatchmakerToken(const char *name)
+{
+    const char *mine = United_UserName();
+    if (!name || !mine[0] || SDL_strcasecmp(name, mine) != 0)
+        return "";
+    return United_MatchmakerToken();
+}
 
 /* The log-in (SWOS-API's), then the ban list: a player banned from ALL LOG IN is refused
  * (United_LoginRefuse forgets the session). No list (no answer): nobody is banned this session.

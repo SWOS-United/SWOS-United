@@ -71,6 +71,10 @@ int32_t     Account_WrongPassword(void);
 /* After a good log-in: the name as the account spells it, for the log-in field and SWOS.ini only
  * (names are sent in small letters); "" when the service does not say. */
 const char *Account_ShownName(void);
+/* What the service gave to show a matchmaker who `name` is (a signed token, sent before the log-in
+ * there: MmClient_SetAccountToken); "" when the service gives none, nobody is logged in, or `name`
+ * is not the account's. */
+const char *Account_MatchmakerToken(const char *name);
 
 /* ---- ranked and league / cup matches (a service with ACCOUNT_HAS_RANKED) ----
  *
