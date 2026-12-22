@@ -74,6 +74,9 @@ def is_program(path):
 
 
 MARKER = "Contents/Resources/update.json"
+# What 1.0 and older read of "notes" (src/united_update.c: 400 bytes with its end; longer showed the
+# next field after it) and show (8 lines above the buttons, no scrolling).
+OLD_NOTES_MAX = 399
 
 
 def write_marker(app, version, serial, base):
@@ -145,7 +148,10 @@ def main():
     ap.add_argument("stage")
     ap.add_argument("--platform", default="windows")
     ap.add_argument("--out", default=os.path.join(ROOT, "dist", "update"))
-    ap.add_argument("--notes", default="")
+    ap.add_argument("--notes", default="", help="what is new, '|' between lines, as 1.0 and older show it: "
+                    "at most %d bytes and 8 lines (no scrolling there)" % OLD_NOTES_MAX)
+    ap.add_argument("--notes-long", default="", help="what is new for 1.0B on, any length (their question "
+                    "scrolls): read before --notes")
     ap.add_argument("--version", default="")
     ap.add_argument("--serial", type=int, default=0)
     ap.add_argument("--base", default="")
@@ -155,6 +161,9 @@ def main():
     ap.add_argument("--marker", action="store_true", help="STAGE is a Mac app: write its marker alone (before signing)")
     ap.add_argument("--no-pack", action="store_true", help="files into OUT/files unpacked, no update.zip (packed by --zip-only)")
     a = ap.parse_args()
+    if len(a.notes.encode("utf-8")) > OLD_NOTES_MAX or a.notes.count("|") > 7:
+        sys.exit("make_update: --notes is %d bytes, %d lines: 1.0 and older show at most %d bytes and 8 lines "
+                 "-- the rest goes in --notes-long" % (len(a.notes.encode("utf-8")), a.notes.count("|") + 1, OLD_NOTES_MAX))
     if a.zip_only:
         make_zip(os.path.abspath(a.stage))
         return
@@ -247,6 +256,8 @@ def main():
 
     manifest = {"format": 1, "platform": a.platform, "version": version, "serial": serial, "notes": a.notes,
                 "base": base, "files": files}
+    if a.notes_long:
+        manifest["notes_long"] = a.notes_long
     text = json.dumps(manifest, indent=1) + "\n"
     if not mac:                         # (the Mac's app is signed: its marker is in it already)
         with open(os.path.join(stage, "update.json"), "w", encoding="utf-8", newline="\n") as f:

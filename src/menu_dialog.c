@@ -26,6 +26,7 @@
 #define DIALOG_MENU "openswos/menuDialog"
 
 enum { D_HEADER, D_BUTTON0 };   /* menuDialog.json's entries: the header, then the four buttons */
+enum { D_SCROLL_UP = D_BUTTON0 + MENU_DIALOG_MAX_BUTTONS, D_SCROLL_DOWN };  /* then SWOS's red arrows */
 enum {
     kTextY = 22,                /* the text's first line, under the header */
     kTextWidth = 300,           /* px a line may take */
@@ -39,10 +40,19 @@ extern void  SetExitMenuFlag(void);
 
 static struct {
     char        title[48];
-    char        text[1024];
+    char        text[2048];
     const char *button[MENU_DIALOG_MAX_BUTTONS];
     int32_t     count, def, chosen;
 } D;
+
+/* The text's lines as MenuDialog_Show draws them: where each starts in D.text, how long, its y below
+ * the first's ('|' a paragraph: half a line more). More than fits above the buttons: the red arrows,
+ * a line at a time (`top` the first shown; 2026-12-22, the update's notes for 1.0B). */
+enum { kMaxLines = 128 };
+static struct {
+    int32_t  count, top, maxTop, room;
+    uint16_t start[kMaxLines], len[kMaxLines], y[kMaxLines];
+} L;
 
 /* MenuDialog_ShowText's reader: the text in the menu font's characters, its wrapped lines, the
  * page shown. (`on` 0: the menu is MenuDialog_Show's.) */
@@ -74,6 +84,8 @@ static void to_menu_font(char *dst, size_t cap, const char *src)
 }
 
 static void reader_layout(void);
+static void text_layout(void);
+static void arrows_hidden(void);
 
 /* MenuDialog_Progress's: the work's step, what it last said, how it ended. (`on` 0: not it.) */
 enum { kSaidY = 105 };
@@ -94,6 +106,7 @@ static void progress_init(void)
     ModApi_MenuNav(D_BUTTON0, -1, -1);
     for (int32_t i = 1; i < MENU_DIALOG_MAX_BUTTONS; i++)
         ModApi_MenuVisible(D_BUTTON0 + i, 0);
+    arrows_hidden();
     ModApi_MenuSelect(D_BUTTON0);
 }
 
@@ -107,7 +120,13 @@ static void openswosDialog_OnInit(void)
         progress_init();
         return;
     }
+    const MenuEntry *header = CalcMenuEntryAddress(D_HEADER);
+    const int32_t textY = header->y + kTextY;
+    const int32_t buttonsY = D.count ? kButtonBottom - (D.count - 1) * kButtonStep : kButtonBottom + kButtonStep;
     ModApi_MenuText(D_HEADER, D.title);
+    L.room = buttonsY - 4 - textY;
+    text_layout();
+    const int32_t scrolls = L.maxTop > 0;
     for (int32_t i = 0; i < MENU_DIALOG_MAX_BUTTONS; i++) {
         const int32_t e = D_BUTTON0 + i, used = i < D.count;
         ModApi_MenuVisible(e, used);
@@ -115,7 +134,18 @@ static void openswosDialog_OnInit(void)
             continue;
         ModApi_MenuText(e, D.button[i]);
         ModApi_SetMenuEntryRect(e, -1, kButtonBottom - (D.count - 1 - i) * kButtonStep, -1, -1);
-        ModApi_MenuNav(e, i > 0 ? e - 1 : -1, i + 1 < D.count ? e + 1 : -1);
+        ModApi_MenuNav4(e, -1, scrolls ? D_SCROLL_DOWN : -1, i > 0 ? e - 1 : -1, i + 1 < D.count ? e + 1 : -1);
+    }
+    /* the arrows at the text's right, the up one at its top, the down one at its bottom; right
+     * from a button to them */
+    ModApi_MenuVisible(D_SCROLL_UP, scrolls);
+    ModApi_MenuVisible(D_SCROLL_DOWN, scrolls);
+    if (scrolls) {
+        const int32_t back = D_BUTTON0 + (D.def >= 0 && D.def < D.count ? D.def : 0);
+        ModApi_SetMenuEntryRect(D_SCROLL_UP, -1, textY, -1, -1);
+        ModApi_SetMenuEntryRect(D_SCROLL_DOWN, -1, buttonsY - 4 - 14, -1, -1);
+        ModApi_MenuNav4(D_SCROLL_UP, D.count ? back : -1, -1, -1, D_SCROLL_DOWN);
+        ModApi_MenuNav4(D_SCROLL_DOWN, D.count ? back : -1, -1, D_SCROLL_UP, D.count ? back : -1);
     }
     ModApi_MenuSelect(D_BUTTON0 + (D.def >= 0 && D.def < D.count ? D.def : 0));
 }
@@ -153,9 +183,25 @@ static void openswosDialog_OnDraw(void)
             SetExitMenuFlag();
         }
     }
+    char line[128];
+    for (int32_t i = L.top; i < L.count; i++) {
+        const int32_t dy = L.y[i] - L.y[L.top];
+        if (dy + kLine > L.room)
+            break;
+        memcpy(line, D.text + L.start[i], L.len[i]);
+        line[L.len[i]] = '\0';
+        DrawMenuTextCentered((uint16_t)cx, (uint16_t)(y + dy), 2, (uint8_t *)line, (uint8_t *)_charTables[0]);
+    }
+}
+
+/* D.text's lines, wrapped to kTextWidth at the last space that fits, else where it fills. */
+static void text_layout(void)
+{
     const char *p = D.text;
     char line[128];
-    while (*p) {
+    int32_t y = 0;
+    L.count = L.top = L.maxTop = 0;
+    while (*p && L.count < kMaxLines) {
         int32_t n = 0, lastSpace = -1;
         if (*p == '|') {                /* an empty paragraph: half a line more */
             y += kLine / 2 + 1;
@@ -173,9 +219,9 @@ static void openswosDialog_OnDraw(void)
         }
         if (p[n] && p[n] != '|' && lastSpace > 0)
             n = lastSpace;              /* (break at the last space that fits) */
-        memcpy(line, p, (size_t)n);
-        line[n] = '\0';
-        DrawMenuTextCentered((uint16_t)cx, (uint16_t)y, 2, (uint8_t *)line, (uint8_t *)_charTables[0]);
+        L.start[L.count] = (uint16_t)(p - D.text);
+        L.len[L.count] = (uint16_t)n;
+        L.y[L.count++] = (uint16_t)y;
         y += kLine;
         p += n;
         while (*p == ' ')
@@ -185,6 +231,24 @@ static void openswosDialog_OnDraw(void)
             p++;
         }
     }
+    /* the first line that still shows the last one whole */
+    while (L.maxTop < L.count - 1 && L.y[L.count - 1] - L.y[L.maxTop] + kLine > L.room)
+        L.maxTop++;
+}
+
+static void text_scroll(int32_t by)
+{
+    const int32_t top = L.top + by;
+    L.top = top < 0 ? 0 : top > L.maxTop ? L.maxTop : top;
+}
+static void openswosDialog_scrollUp_OnSelect(void) { text_scroll(-1); }
+static void openswosDialog_scrollDown_OnSelect(void) { text_scroll(1); }
+
+/* The arrows off (the reader's and the progress's menus have none). */
+static void arrows_hidden(void)
+{
+    ModApi_MenuVisible(D_SCROLL_UP, 0);
+    ModApi_MenuVisible(D_SCROLL_DOWN, 0);
 }
 
 static void reader_turn(int32_t by);
@@ -211,6 +275,8 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(openswosDialog_b1_OnSelect),
     HANDLER(openswosDialog_b2_OnSelect),
     HANDLER(openswosDialog_b3_OnSelect),
+    HANDLER(openswosDialog_scrollUp_OnSelect),
+    HANDLER(openswosDialog_scrollDown_OnSelect),
 };
 #undef HANDLER
 
@@ -390,6 +456,7 @@ static void reader_layout(void)
         ModApi_SetMenuEntryRect(D_BUTTON0 + i, cx - kReaderWidth / 2 + i * (w + kReaderGap), -1, w, -1);
         ModApi_MenuNav4(D_BUTTON0 + i, i > 0 ? D_BUTTON0 + i - 1 : -1, i < 2 ? D_BUTTON0 + i + 1 : -1, -1, -1);
     }
+    arrows_hidden();
     reader_wrap();
     {
         const MenuEntry *button = CalcMenuEntryAddress(D_BUTTON0);

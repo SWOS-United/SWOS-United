@@ -1010,7 +1010,7 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
         UPD_TMP="$(mktemp -d)"
         if unzip -q "$FULL_ZIP_PATH" -d "$UPD_TMP" &&
            scripts/make_update.py "$UPD_TMP" --platform portable --out dist/update \
-               --notes "${UPDATE_NOTES:-}" &&
+               --notes "${UPDATE_NOTES:-}" --notes-long "${UPDATE_NOTES_LONG:-}" &&
            ( cd "$UPD_TMP" && zip -q "$ROOT/$FULL_ZIP_PATH" update.json ); then
             echo "-- update:   update.json (portable), dist/update/portable.json"
         else

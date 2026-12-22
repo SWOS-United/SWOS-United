@@ -11,6 +11,7 @@
  *
  *   { "format": 1, "platform": "windows", "version": "0.9.1", "serial": 202612081530,
  *     "notes": "a line|another", "base": "https://.../update/files/",
+ *     "notes_long": "a line|another|...",   (1.0B on: read before notes, any length -- see below)
  *     "files": [ { "path": "SWOS.exe", "size": 123, "sha256": "...", "first": true, "exec": true },
  *                { "path": "data_json/x.json", "size": 45, "sha256": "..." } ] }
  *
@@ -118,7 +119,7 @@ typedef struct {
 
 typedef struct {
     double   serial;
-    char     version[24], platform[16], notes[400], base[256];
+    char     version[24], platform[16], notes[2048], base[256];
     UFile   *files;
     int32_t  count;
     char    *json;              /* the list as it came (kept: it becomes the pending list) */
@@ -315,7 +316,13 @@ static int32_t list_read(UList *l, char *json, int32_t len, const char **why)
     }
     mjson_get_string(json, len, "$.version", l->version, (int)sizeof l->version);
     mjson_get_string(json, len, "$.platform", l->platform, (int)sizeof l->platform);
-    mjson_get_string(json, len, "$.notes", l->notes, (int)sizeof l->notes);
+    /* What is new: notes_long when the list has it (1.0B on: the question scrolls, red arrows),
+     * else notes -- which 1.0 and older read into 400 bytes and show in 8 lines, so a list keeps
+     * notes that short (scripts/make_update.py). A string too long for its buffer is none: mjson
+     * leaves it cut and unended (1.0 showed the next field's text after it). */
+    if (mjson_get_string(json, len, "$.notes_long", l->notes, (int)sizeof l->notes) <= 0 &&
+        mjson_get_string(json, len, "$.notes", l->notes, (int)sizeof l->notes) < 0)
+        l->notes[0] = '\0';
     mjson_get_string(json, len, "$.base", l->base, (int)sizeof l->base);
     while (next_object(arr, arrl, &off, &vo, &vl))
         n++;
@@ -1216,7 +1223,7 @@ void Update_MenuFrame(void)
     static const char *const ask[] = { "UPDATE NOW", "LATER" };
     static const char *const ok[] = { "OK" };
     static int32_t busy;
-    char text[640];
+    char text[2400];
     if (!s_on || s_asked || busy || !SDL_AtomicGet(&s_found) || !Menu_IsMainMenu() || _gTextInputActive)
         return;
     s_asked = 1;

@@ -72,7 +72,10 @@ once. Nothing a player sees changes until `windows.json` is replaced.
 ## Putting a release out
 
 1. Build the game and the installer as always (`scripts/build_dist.sh`). What is new, for the
-   game's question: `UPDATE_NOTES="A line|another" scripts/build_dist.sh`.
+   game's question: `UPDATE_NOTES="A line|another" scripts/build_dist.sh`. 1.0 and older show
+   at most 8 lines and 399 bytes of it (no scrolling; past 400 bytes 1.0 showed the next field's
+   text), so `make_update.py` refuses more; a longer list goes in `UPDATE_NOTES_LONG`
+   (`notes_long`), which 1.0B and later read first and scroll with red arrows.
 2. `dist/update/` now holds `windows.json` (the installer's), `portable.json` (the portable
    zip's), `files/` (both lists' files, shared, each also packed as `<sha256>.gz`) and
    **`update.zip`**: both lists and the packed files, the one upload.

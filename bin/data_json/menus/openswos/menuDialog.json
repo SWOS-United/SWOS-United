@@ -1,6 +1,6 @@
 {
   "name": "menuDialog",
-  "comment": "A dialog drawn by the game (src/menu_dialog.c MenuDialog_Show; mods: ModApi_ShowDialog): a title, wrapped text, up to four buttons. JSON-only (docs/MENUS.md section 10): onInit puts the title and the buttons used in place (stacked from the bottom, the others hidden); onDraw draws the text under the header.",
+  "comment": "A dialog drawn by the game (src/menu_dialog.c MenuDialog_Show; mods: ModApi_ShowDialog): a title, wrapped text, up to four buttons. JSON-only (docs/MENUS.md section 10): onInit puts the title and the buttons used in place (stacked from the bottom, the others hidden); onDraw draws the text under the header. A text taller than the room above the buttons scrolls a line at a time with SWOS's red arrows (scrollUp / scrollDown, sprites 183/184), shown only then.",
   "menu_flags": {
     "dos_redraw": true
   },
@@ -160,6 +160,76 @@
         {
           "op": "onselect_fire",
           "func": "openswosDialog_b3_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "scrollUp",
+      "coords": {
+        "x": 306,
+        "y": 22,
+        "w": 8,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "invisible"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "sprite_fg",
+          "index": 183
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "openswosDialog_scrollUp_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "scrollDown",
+      "coords": {
+        "x": 306,
+        "y": 170,
+        "w": 8,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "invisible"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "sprite_fg",
+          "index": 184
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "openswosDialog_scrollDown_OnSelect"
         }
       ]
     }

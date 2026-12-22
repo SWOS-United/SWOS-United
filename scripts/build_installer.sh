@@ -293,7 +293,7 @@ find "$STAGE_DIR" -name '*.uaem' -delete 2>/dev/null
 # ('|' between lines).
 rm -f "$STAGE_DIR/update.json" "$STAGE_DIR/update.pending.json"
 scripts/make_update.py "$STAGE_DIR" --platform windows --out dist/update ${VERSION:+--version "$VERSION"} \
-    --notes "${UPDATE_NOTES:-}" || die "cannot make the update's list of files"
+    --notes "${UPDATE_NOTES:-}" --notes-long "${UPDATE_NOTES_LONG:-}" || die "cannot make the update's list of files"
 
 echo "-- runtime: SWOS.exe$DLL_OK"
 echo "-- data: $STAGED_DIRS"
