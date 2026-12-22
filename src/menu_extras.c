@@ -677,6 +677,38 @@ static int32_t make_well(Extra *e, const MenuEntry *ent)
 }
 
 /* DrawMenu, after the entries: each visible entry's image in its box. */
+/* ---- pixels a menu's own code draws in their own colours (MenuExtras_OwnPixel) ----
+ * A menu's code that draws a picture itself (the lobby's flags, from an entry's afterDraw) gives
+ * each pixel here as it puts it in the frame. The true-colour layer is made again after the
+ * entries each menu frame (MenuExtras_Drawn), so these are kept and given to it then: from one
+ * drawing of the whole menu to the next (MenuExtras_DrawBegin), also through an entry redrawn
+ * alone in between. More than the list holds are left in the palette's nearest. */
+enum { kOwnMax = 16384 };
+static struct { int16_t x, y; uint8_t index; uint32_t rgb; } s_own[kOwnMax];
+static int32_t s_ownCount;
+
+void MenuExtras_DrawBegin(void)
+{
+    s_ownCount = 0;
+}
+
+void MenuExtras_OwnPixel(int x, int y, uint8_t index, uint32_t rgb)
+{
+    if (s_ownCount < kOwnMax) {
+        s_own[s_ownCount].x = (int16_t)x;
+        s_own[s_ownCount].y = (int16_t)y;
+        s_own[s_ownCount].index = index;
+        s_own[s_ownCount].rgb = rgb;
+        s_ownCount++;
+    }
+}
+
+static void own_pixels(void)
+{
+    for (int32_t i = 0; i < s_ownCount; i++)
+        Platform_TrueColourPixel(s_own[i].x, s_own[i].y, s_own[i].index, s_own[i].rgb);
+}
+
 void MenuExtras_Drawn(void)
 {
     extern volatile uintptr_t _frontbufferBasePtr;
@@ -685,12 +717,14 @@ void MenuExtras_Drawn(void)
         if (s_shownCount)
             s_shownCount = 0;
         Platform_TrueColourBegin();
+        own_pixels();
         return;
     }
     uint8_t *frame = (uint8_t *)(uintptr_t)_frontbufferBasePtr;
     const int32_t sw = _screen_width, sh = _screen_height;
     uint32_t hash = 0;
     Platform_TrueColourBegin();         /* (each picture's own colours on screen, not only the nearest) */
+    own_pixels();
     s_shownCount = 0;
     s_shownMenu = (uintptr_t)m->menu;
     for (int32_t i = 0; i < kMaxEntries && frame; i++) {

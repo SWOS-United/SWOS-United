@@ -845,7 +845,9 @@ static void put_map(const char *const *rows, int32_t nrows, int32_t sx, int32_t 
         }
 }
 
-/* A flag, its RGB put in the nearest colours of the palette the screen is drawn in. */
+/* A flag, its RGB put in the nearest colours of the palette the screen is drawn in -- and shown in
+ * its own where the picture can be (MenuExtras_OwnPixel: the menu palette has no full red or
+ * green, a flag's came out orange and olive). */
 enum { kFlagEu = 70, kFlagRing = 1000 };     /* (OnlineMenus_CountryFlag) */
 static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
 {
@@ -884,6 +886,14 @@ static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
                 }
             }
             fb[(uint32_t)(oy + y) * FRONTBUFFER_ROW_STRIDE_BYTES + ox + x] = (uint8_t)best;
+#ifdef SWOS_SDL_BUILD
+            {
+                extern void MenuExtras_OwnPixel(int x, int y, uint8_t index, uint32_t rgb);
+                extern int _menu_draw_x_offset;
+                MenuExtras_OwnPixel(ox + x + _menu_draw_x_offset, oy + y, (uint8_t)best,
+                                    (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2]);
+            }
+#endif
         }
 }
 

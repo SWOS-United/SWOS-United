@@ -1804,6 +1804,7 @@ void DrawMenu(void)
 #endif
 #ifdef SWOS_SDL_BUILD
     { extern void ModHooks_MenuDrawBegin(void); ModHooks_MenuDrawBegin(); }  /* (the whole menu again) */
+    { extern void MenuExtras_DrawBegin(void); MenuExtras_DrawBegin(); }      /* (and its code's own pictures) */
 #endif
     entry = (MenuEntry *)_menuEntries;
     count = (int16_t)menu->numEntries;
