@@ -64,9 +64,12 @@ bool User::TrySetNameAndLogIn(const std::string& name, const std::string& userDa
     SendInfoMessage(msg);
     m_name = name;
     m_data = userData;
+    m_country = m_connections->CountryOf(m_peer->address);
     std::cout << ToReadableString(m_peer->address) << " is called " << m_name << "user data length " << m_data.size()<< "\n";
     if (m_hasAccount)
         std::cout << m_name << " is account " << m_account.userId << "\n";
+    if (!m_country.empty())
+        std::cout << m_name << " connects from " << m_country << "\n";
     Message::Make(MessageType::Login, m_name).OnData(SendTo(Peer()));
     m_connections->BroadcastMessage(Message::Make(MessageType::Info, "Player connected"));
  

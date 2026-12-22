@@ -81,6 +81,14 @@ int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, in
 {
     return P(playerInfo) ? s_provider.playerInfo(name, country, cap, srn) : 0;
 }
+/* (a provider says a player's country, not which of them is the nationality) */
+int32_t     Account_PlayerNation(const char *name, char *nation, uint32_t cap)
+{ (void)name; (void)nation; (void)cap; return 0; }
+void        Account_HostFromInfo(int32_t allowed) { (void)allowed; }
+int32_t     Account_HostWanted(void)           { return 0; }
+int32_t     Account_CanHostFromInfo(void)      { return 0; }
+void        Account_Invite(const char *name, int32_t mode) { (void)name; (void)mode; }
+int32_t     Account_InviteTaken(char *name, uint32_t cap) { (void)name; (void)cap; return -1; }
 int32_t     Account_CupLocked(void)            { return P(cupLocked) ? s_provider.cupLocked() : 0; }
 int32_t     Account_CupFixed(void)             { return Account_CupLocked(); }
 int32_t     Account_RulesFixed(void)           { return 0; }
@@ -130,6 +138,13 @@ int32_t     Account_ChosenStyle(void)          { return -1; }
 int32_t     Account_JoinAllowed(const char *name) { (void)name; return 1; }
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn)
 { (void)name; (void)country; (void)cap; (void)srn; return 0; }
+int32_t     Account_PlayerNation(const char *name, char *nation, uint32_t cap)
+{ (void)name; (void)nation; (void)cap; return 0; }
+void        Account_HostFromInfo(int32_t allowed) { (void)allowed; }
+int32_t     Account_HostWanted(void)           { return 0; }
+int32_t     Account_CanHostFromInfo(void)      { return 0; }
+void        Account_Invite(const char *name, int32_t mode) { (void)name; (void)mode; }
+int32_t     Account_InviteTaken(char *name, uint32_t cap) { (void)name; (void)cap; return -1; }
 int32_t     Account_CupLocked(void)            { return 0; }
 int32_t     Account_CupFixed(void)             { return 0; }
 int32_t     Account_RulesFixed(void)           { return 0; }

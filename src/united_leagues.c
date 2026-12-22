@@ -26,7 +26,8 @@
 
 #if defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS)
 
-#include "united_api.h"     /* (SWOS-API's client: third_party/swos-api) */
+#include "united_api.h"
+#include "united_store.h"     /* (SWOS-API's client: third_party/swos-api) */
 #include "united_ui.h"
 
 #include <stdio.h>
@@ -402,7 +403,7 @@ static void request_season(void)
     }
     if (s_inflight)
         return;
-    if (Https_StartAsync(United_NewApiUrl("seasons/current", NULL), NULL, &s_ticket) == 0) {
+    if (UnitedStore_StartAsync(United_NewApiUrl("seasons/current", NULL), NULL, UNITED_STORE_MS, &s_ticket) == 0) {
         s_inflight = 1;
         s_season = SEASON_LOADING;
     }
@@ -425,7 +426,7 @@ static void request_tournament(void)
                  "&fields=name,played,wins,draws,losses,goals_for,goals_against,points", s_tid);   /* (a table's columns) */
     else
         snprintf(query, sizeof query, "id=%s&include=details,rounds,matches,standings&fields=" MATCH_FIELDS, s_tid);
-    if (Https_StartAsync(United_NewApiUrl("tournament", query), NULL, &s_ticket) == 0) {
+    if (UnitedStore_StartAsync(United_NewApiUrl("tournament", query), NULL, UNITED_STORE_MS, &s_ticket) == 0) {
         s_inflight = 2;
         s_tournaState = TOURNA_LOADING;
         s_wantTourna = 0;
@@ -443,7 +444,7 @@ static void request_page(void)
     const int32_t first = s_matchPage - s_matchPage % ASK_PAGES;
     snprintf(query, sizeof query, "id=%s&include=matches&round_id=%d&group_id=%d&limit=%d&offset=%d&fields=" MATCH_FIELDS,
              s_tid, (int)r->id, (int)r->group[s_curTable], (int)(ASK_PAGES * MATCH_ROWS), (int)(first * MATCH_ROWS));
-    if (Https_StartAsync(United_NewApiUrl("tournament", query), NULL, &s_ticket) == 0) {
+    if (UnitedStore_StartAsync(United_NewApiUrl("tournament", query), NULL, UNITED_STORE_MS, &s_ticket) == 0) {
         s_inflight = 3;
         s_pageState = PAGE_LOADING;
         s_pageRound = s_curRound;
@@ -460,7 +461,7 @@ static void request_cup(void)
         return;
     snprintf(query, sizeof query, "id=%s&include=matches&round_id=%d&fields=" MATCH_FIELDS, s_tid,
              (int)s_round[s_curRound].id);
-    if (Https_StartAsync(United_NewApiUrl("tournament", query), NULL, &s_ticket) == 0) {
+    if (UnitedStore_StartAsync(United_NewApiUrl("tournament", query), NULL, UNITED_STORE_MS, &s_ticket) == 0) {
         s_inflight = 4;
         s_cupState = PAGE_LOADING;
         s_cupRound = s_curRound;
@@ -473,7 +474,7 @@ static void poll(void)
     HttpsReply reply;
     if (s_season == SEASON_NONE)
         request_season();                       /* (another screen's request held the line) */
-    if (s_inflight && Https_TakeAsync(s_ticket, &reply)) {
+    if (s_inflight && UnitedStore_TakeAsync(s_ticket, &reply)) {
         const int32_t ok = reply.status == 200 && reply.body && United_JsonOk(reply.body, reply.length);
         if (s_inflight == 1) {
             if (ok)

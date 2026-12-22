@@ -700,6 +700,29 @@ bin/SWOS.x86_64 --srp-resim=recordings/<match>.SRP
 That replays the match from its recorded inputs and names the first frame that parts from
 what was recorded (docs/REPLAY_FORMAT_V2.md, docs/NETPLAY.md §7 "The recorder").
 
+### Countries: where each player connects from
+
+The lobby's LOC. column shows the country a player's connection comes from -- what matters for
+the ping -- when the server looks it up. It reads MaxMind's free GeoLite2-Country file:
+
+```
+sudo apt install libmaxminddb-dev geoipupdate     # the reader's headers, and the updater
+# /etc/GeoIP.conf: your MaxMind account's AccountID and LicenseKey, EditionIDs GeoLite2-Country
+sudo geoipupdate                                  # -> /var/lib/GeoIP/GeoLite2-Country.mmdb
+# and daily, e.g. root's crontab:  44 4 * * * /usr/bin/geoipupdate
+```
+
+Build the server after libmaxminddb-dev is there (`scripts/run_matchmaker.sh --rebuild
+--build-only`; cmake says "countries with libmaxminddb"), then install the service again: with
+the file at `/var/lib/GeoIP/GeoLite2-Country.mmdb` (`GEOIP_FILE=` for another place) the unit
+passes `--geoip`. The log says `countries: <file> (GeoLite2-Country of <day>)` at the start and
+`<name> connects from <code>` at a log-in. A new file is picked up within a minute, without a
+restart. No address leaves the server: the players are sent a country code per name.
+
+MaxMind's licence: the file must not be passed on (it is not in this repository), must be kept
+up to date (the cron line above), and the product says: *This product includes GeoLite2 Data
+created by MaxMind, available from https://www.maxmind.com.*
+
 ### Keeping the recordings in bounds
 
 Every match the matchmaker arranges is recorded by default (release builds too), at about

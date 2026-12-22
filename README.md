@@ -124,6 +124,10 @@ The license does **not** cover:
   GGPO-X, ENet, miniz, SimpleMatchmaker, opl_models, qrcodegen, pl_mpeg and C4ppy77's pitch-weather (MIT),
   mbedTLS (Apache-2.0 or GPL-2.0-or-later), Opal (public domain), dr_mp3 (public domain or
   MIT-0), and Tile Map Editor's runtime.
+- **GeoLite2.** The matchmaking server can tell the players which country each of them
+  connects from (`third_party/matchmaker/OPENSWOS.md`, "Countries"). This product includes
+  GeoLite2 Data created by MaxMind, available from [https://www.maxmind.com](https://www.maxmind.com).
+  The data file is the server operator's and is not part of this repository.
 - **The season engine's rules in `src/rules/`**, which came under the MIT license
   (Copyright Davide Lorigliola, [src/rules/LICENSE-MIT](src/rules/LICENSE-MIT)).
 

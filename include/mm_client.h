@@ -117,6 +117,11 @@ typedef struct {
 void        MmClient_SetAccountToken(const char *token);
 /* The server took the token of this log-in: this player is their account there. */
 int32_t     MmClient_AccountKnown(void);
+/* The country a player connects from, as the server looked it up (its COUNTRIES: after each
+ * player list: third_party/matchmaker/Server/include/GeoCountry.h): an ISO 3166-1 code, or ""
+ * -- not known, a server that tells none, a player not seen. Kept after the server is left
+ * (the lobby of a match shows it), until the next connect. */
+const char *MmClient_CountryOf(const char *name);
 
 /* Connect and log in. `gameId` is the server's compatibility tag: it refuses a
  * client whose tag differs, which is how a protocol change is kept from meeting
