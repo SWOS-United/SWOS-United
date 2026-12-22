@@ -26,8 +26,8 @@
 #ifdef SWOS_SDL_BUILD
 #include "uniform.h"            /* the UNIFORM button (entry 68) */
 #include "custom_team.h"        /* (CUSTOM) where the country would be named */
-#include "world.h"              /* World 2026-27: a bench with no keeper to put on it */
 #endif
+#include "world.h"              /* World 2026-27: a bench with no keeper to put on it (both targets) */
 
 /* Prevent GCC from converting byte loops to memcpy/memset (no libc) */
 #pragma GCC optimize("no-tree-loop-distribute-patterns")
