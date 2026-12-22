@@ -65,4 +65,7 @@ void        UnitedRankings_Register(void);
 void        UnitedLeagues_Register(void);
 void        UnitedMatches_Register(void);
 void        UnitedMatchInfo_Register(void);
+/* MATCH INFO's kept answers let go: this account's open matches have changed (a result reported,
+ * a match made). */
+void        UnitedMatchInfo_Forget(void);
 #endif /* UNITED_UI_H */

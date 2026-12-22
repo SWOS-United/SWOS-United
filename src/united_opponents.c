@@ -3,9 +3,9 @@
  * (include/united_opponents.h). SWOS 2020's loadPendingMandatoryOpponents.
  *
  * The site's api/open-matches, the same list LEAGUE / CUP and the lobby read (united_matches.c),
- * but kept apart from theirs: it is asked for while the menu is up, on a thread of its own with
- * the blocking request, so the menus' one slot (Https_StartAsync) stays free for the screens
- * opened from here. A leg this player has reported, or played in this run, or whose
+ * read for itself: it is asked for while the menu is up, on a thread of its own with the
+ * blocking request. The answer is shared with them (united_store.h): whoever asked last within
+ * five minutes asked for all. A leg this player has reported, or played in this run, or whose
  * result still waits to be sent (united_outbox.c), does not count: there is nothing left to play in it.
  */
 #include "project_identity.h"
@@ -24,6 +24,7 @@
 #include "https_client.h"
 #include "united_api.h"
 #include "united_outbox.h"
+#include "united_store.h"
 
 enum {
     MAX_OPEN = 1024,                    /* (united_matches.c's MAX_LEGS) */
@@ -69,7 +70,8 @@ static int worker(void *unused)
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
     memset(&reply, 0, sizeof reply);
     s_job.list.count = 0;
-    (void)Https_Request(s_job.url, s_job.form, &reply);
+    /* (the list LEAGUE / CUP or the lobby has just read, when one of them has) */
+    (void)UnitedStore_Request(s_job.url, s_job.form, UNITED_STORE_MS, &reply);
     s_job.ok = reply.status == 200 && reply.body && United_JsonOk(reply.body, reply.length);
     if (s_job.ok) {
         const UnitedJson all = { reply.body, (int32_t)reply.length };
