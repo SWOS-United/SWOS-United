@@ -757,8 +757,13 @@ int32_t OnlineMenus_LobbyScroll(int32_t down) { (void)down; return 0; }
  * (swos-2020's mpGameSetupMenu_OnDraw / drawGoButtonAndStarsGraphics, game.cpp): LOCATIONS -- a
  * flag and the ISO2 code -- the stars of each player's SRN right of their name, TEAMS and TACTICS
  * light brown, GO a red box with a tick (ready) or a cross, the TEAM DB line and row, the red
- * chat arrows. The country and SRN are the account's (Account_PlayerInfo: where the player lives,
- * else the nationality), never sent between the games: no change to what the two of them say. */
+ * chat arrows. LOCATIONS is where a player IS, for the ping: the country the matchmaker found
+ * their connection in (MmClient_CountryOf), whatever their profile says or hides -- and for
+ * "GB" the home nation of their nationality when it is one (an address is not told apart that
+ * finely: a Scot's is often England's). Without it -- a server that tells no country, an address
+ * it finds none for, a match set up without the matchmaker -- the account's country as before
+ * (Account_PlayerInfo: where the player lives, else the nationality). The SRN is the account's.
+ * None of it is sent between the games: no change to what the two of them say. */
 #include "swos2020_lobby_art.h"
 #include "world.h"            /* World_Tag: TEAM DB */
 #include "kit_art.h"          /* the little players in each team's kits */
@@ -1159,6 +1164,42 @@ static void lobby2020_split(int32_t home)
     }
 }
 
+/* Tests (SWOS_LOBBY_FAKE): SWOS_LOBBY_FAKE_FROM="GB,SE" the country each row connects from,
+ * SWOS_LOBBY_FAKE_NATION="GB-SCT,DE" each row's nationality -- an empty place leaves that row's
+ * alone. Read only in a made-up lobby. */
+static const char *lobby_fake_field(const char *var, int32_t row, char *out, uint32_t cap)
+{
+    const char *v = NetplayLobby_Fake() ? getenv(var) : NULL, *comma;
+    uint32_t n;
+    if (!v)
+        return NULL;
+    comma = strchr(v, ',');
+    if (row == 1) {
+        if (!comma)
+            return NULL;
+        v = comma + 1;
+        comma = NULL;
+    }
+    n = (uint32_t)(comma ? comma - v : (long)strlen(v));
+    if (!n || n >= cap)
+        return NULL;
+    memcpy(out, v, n);
+    out[n] = 0;
+    return out;
+}
+
+static const char *lobby_fake_from(int32_t row, const char *from)
+{
+    static char fake[2][8];
+    const char *f = lobby_fake_field("SWOS_LOBBY_FAKE_FROM", row & 1, fake[row & 1], sizeof fake[0]);
+    return f ? f : from;
+}
+
+static int32_t lobby_fake_nation(int32_t row, int32_t have, char *nation, uint32_t cap)
+{
+    return lobby_fake_field("SWOS_LOBBY_FAKE_NATION", row, nation, cap) ? 1 : have;
+}
+
 static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
 {
     extern uint8_t _smallCharsTable[];
@@ -1170,6 +1211,14 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
     const int32_t known = !gone && p->known && p->name[0];
     const int32_t info = known && Account_PlayerInfo(p->name, country, sizeof country, &srn);
     const char *iso = info && country[0] ? country_iso2(country) : NULL;
+    const char *from = known ? lobby_fake_from(row, MmClient_CountryOf(p->name)) : "";
+    char nation[12];
+    if (from[0]) {
+        const char *home = NULL;
+        if (strcmp(from, "GB") == 0 && lobby_fake_nation(row, Account_PlayerNation(p->name, nation, sizeof nation), nation, sizeof nation))
+            home = country_iso2(nation);
+        iso = home && strncmp(home, "GB-", 3) == 0 ? home : from;
+    }
     MenuEntry *pe;
 
     if (row == 0)

@@ -188,6 +188,7 @@ typedef struct {
     int32_t have, failed, srnAmiga, srnPC, srnXbla;
     char    name[24];
     char    country[32];                /* the country of residence or the flag code */
+    char    nation[12];                 /* the flag code alone: the nationality */
 } Player;
 
 static Player   s_me, s_peer;
@@ -275,6 +276,8 @@ static void parse_ranking(const char *body, uint32_t len, int32_t rid)
             p->srnAmiga = United_JsonInt(u, "$.rating");
         if (!p->country[0])
             United_JsonText(u, "$.flag_code", p->country, sizeof p->country);
+        if (!p->nation[0])
+            United_JsonText(u, "$.flag_code", p->nation, sizeof p->nation);
         /* the country they live in, when their profile shows it: before the nationality (a site
          * without the field: the nationality, as before). It is an ISO2 code, so one living in GB
          * keeps the flag of a home nation */
@@ -1189,6 +1192,16 @@ int32_t Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_
         return 0;
     snprintf(country, cap, "%s", p->country);
     *srn = srn_in(p, style_ranking());
+    return 1;
+}
+
+int32_t Account_PlayerNation(const char *name, char *nation, uint32_t cap)
+{
+    const Player *p = !name ? NULL : SDL_strcasecmp(name, United_UserName()) == 0 ? &s_me :
+                      SDL_strcasecmp(name, s_peer.name) == 0 ? &s_peer : NULL;
+    if (!p || !p->have || !p->nation[0])
+        return 0;
+    snprintf(nation, cap, "%s", p->nation);
     return 1;
 }
 
@@ -2541,6 +2554,8 @@ int32_t     Account_ChosenStyle(void)           { return -1; }
 int32_t     Account_JoinAllowed(const char *name) { (void)name; return 1; }
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn)
 { (void)name; (void)country; (void)cap; (void)srn; return 0; }
+int32_t     Account_PlayerNation(const char *name, char *nation, uint32_t cap)
+{ (void)name; (void)nation; (void)cap; return 0; }
 int32_t     Account_CupLocked(void)             { return 0; }
 int32_t     Account_CupFixed(void)              { return 0; }
 int32_t     Account_RulesFixed(void)            { return 0; }

@@ -97,6 +97,11 @@ int32_t     Account_JoinAllowed(const char *name);
  * country (an ISO2 code such as "DE" or "GB-ENG", or a country's name) and their SRN in the game's
  * style (-5000 unranked); 0 not (yet). */
 int32_t     Account_PlayerInfo(const char *name, char *country, uint32_t cap, int32_t *srn);
+/* A lobby player's nationality as their profile has it (the first, where it has two): an ISO2
+ * code or a home nation's "GB-ENG"; 1 known, 0 not. For the lobby's LOCATIONS, where the
+ * matchmaker says the country a player connects from (MmClient_CountryOf): that country is
+ * shown, and "GB" as the home nation of the player's nationality when it is one. */
+int32_t     Account_PlayerNation(const char *name, char *nation, uint32_t cap);
 /* 1: the selected match is a league (group) match, so the lobby's CUP stays OFF and greyed. */
 int32_t     Account_CupLocked(void);
 /* 1: the selected match sets the lobby's CUP rows itself -- a group match (OFF), or a knockout leg

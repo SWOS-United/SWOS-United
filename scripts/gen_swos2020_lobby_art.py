@@ -54,6 +54,14 @@ flags = re.findall(r'\{"([A-Z]{2})",(\d+)\}', re.search(r'g_countryFlags\[240\] 
 util = read('src/util/util.cpp')
 names = strings(re.search(r'const char\* country_names\[\] = \{(.*?)\};', util, re.S).group(1))
 assert len(names) % 3 == 0
+# SWOS United's: an ISO code SWOS 2020's table has no entry for shows the flag of the country it
+# belongs to, as the table itself does for the others (FO and GL Denmark's, GI the United
+# Kingdom's): the matchmaker's country of a connection can be any ISO code (its GeoLite2 file).
+PARENTS = [('AX', 'FI'), ('BQ', 'NL'), ('BV', 'NO'), ('GF', 'FR'), ('GP', 'FR'), ('GS', 'GB'),
+           ('HM', 'AU'), ('MQ', 'FR'), ('NF', 'AU'), ('TF', 'FR'), ('UM', 'US')]
+flag_by_code = dict(flags)
+assert all(c not in flag_by_code and p in flag_by_code for c, p in PARENTS)
+parents = [(c, flag_by_code[p]) for c, p in PARENTS]
 pix = read('src/PixelmapAndStrings.h')
 stars = strings(re.search(r'const char\* starsMap\[\] = \{(.*?)\};', pix, re.S).group(1))
 check = strings(re.search(r'const char\* check_symbols_and_etc_12x13_4x1_map\[\] = \{(.*?)\};', pix, re.S).group(1))
@@ -75,7 +83,11 @@ with open(out, 'w') as f:
     f.write('static const struct { const char *code; int16_t flag; } k_countryFlags[] = {\n')
     for i in range(0, len(flags), 6):
         f.write('    ' + ' '.join('{ "%s", %s },' % c for c in flags[i:i + 6]) + '\n')
-    f.write('    { "GB-ENG", 213 }, { "GB-SCT", 216 }, { "GB-WLS", 217 }, { "GB-NIR", 214 },\n};\n\n')
+    f.write('    { "GB-ENG", 213 }, { "GB-SCT", 216 }, { "GB-WLS", 217 }, { "GB-NIR", 214 },\n')
+    f.write('    /* (no flag of their own in the atlas: their country\'s) */\n')
+    for i in range(0, len(parents), 6):
+        f.write('    ' + ' '.join('{ "%s", %s },' % c for c in parents[i:i + 6]) + '\n')
+    f.write('};\n\n')
     f.write('/* name (capitals), ISO2, ISO3 -- util.cpp country_names */\n')
     f.write('static const char *const k_countryNames[][3] = {\n')
     for i in range(0, len(names), 3):

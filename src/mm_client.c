@@ -149,6 +149,7 @@ uint16_t MmClient_DefaultPort(void)
 /* ---- message headers, exactly as common/Message.cpp spells them ---- */
 #define H_INFO          "INFO:"
 #define H_LOGIN         "LOGIN:"
+#define H_COUNTRIES     "COUNTRIES:"    /* ours: where each player connects from (GeoCountry.h) */
 #define H_TOKEN         "TOKEN:"        /* ours: the player's account, before LOGIN: (AccountToken.h) */
 #define H_INFO          "INFO:"
 #define H_VERSION       "VERSION:"
@@ -228,6 +229,31 @@ static int32_t  s_enetUp;
  * TOKEN:, and sends none. */
 static char     s_token[256];
 static int32_t  s_tokenOffNext;
+
+/* Where each player connects from (COUNTRIES:), the server's last word. Apart from s_mm as the
+ * token is: the match's lobby asks after the server has been left. A connect empties it. */
+static struct { char name[MM_NAME_MAX]; char code[4]; } s_where[MM_MAX_USERS];
+static int32_t  s_numWhere;
+
+static int32_t same_name(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++) {
+        const char x = (char)(*a >= 'A' && *a <= 'Z' ? *a - 'A' + 'a' : *a);
+        const char y = (char)(*b >= 'A' && *b <= 'Z' ? *b - 'A' + 'a' : *b);
+        if (x != y)
+            return 0;
+    }
+    return *a == *b;
+}
+
+const char *MmClient_CountryOf(const char *name)
+{
+    int32_t i;
+    for (i = 0; name && name[0] && i < s_numWhere; i++)
+        if (same_name(s_where[i].name, name))
+            return s_where[i].code;
+    return "";
+}
 
 void MmClient_SetAccountToken(const char *token)
 {
@@ -852,6 +878,7 @@ int32_t MmClient_Connect(const char *host, uint16_t port,
 
     MmClient_Disconnect();
     memset(&s_mm, 0, sizeof s_mm);
+    s_numWhere = 0;                     /* (a new visit: what the last one's server said is gone) */
     s_mm.tokenOff = tokenOff;
     snprintf(s_mm.hostName, sizeof s_mm.hostName, "%s", to);
     s_mm.hostPort = port;
@@ -921,6 +948,51 @@ void MmClient_Disconnect(void)
     s_mm.failure = MM_FAIL_NONE;
 }
 
+/* COUNTRIES:<count>:<name>:<length>:<code>... -- the user list's form, the data a country's
+ * two letters or nothing. Anything else in the data's place counts as nothing. A list replaces
+ * the one before; a player in a match's lobby is no longer in it (the server lists who is in
+ * its own), so a name that is gone keeps what was known of it while there is room. */
+static void parse_countries(const char *p, size_t len)
+{
+    const char *end = p + len;
+    const char *colon = find_ch(p, end, ':');
+    int32_t count, i, k;
+    if (!colon || (count = parse_int(p, colon)) < 0)
+        return;
+    p = colon + 1;
+    for (i = 0; i < count; i++) {
+        const char *nameEnd = find_ch(p, end, ':'), *lenEnd;
+        char name[MM_NAME_MAX], code[4] = "";
+        int32_t dataLen;
+        if (!nameEnd || !(lenEnd = find_ch(nameEnd + 1, end, ':')))
+            break;
+        dataLen = parse_int(nameEnd + 1, lenEnd);
+        if (dataLen < 0 || lenEnd + 1 + dataLen > end)
+            break;                      /* (malformed: never read past the packet) */
+        copy_str(name, sizeof name, p, (int32_t)(nameEnd - p));
+        if (dataLen == 2 && lenEnd[1] >= 'A' && lenEnd[1] <= 'Z' && lenEnd[2] >= 'A' && lenEnd[2] <= 'Z') {
+            code[0] = lenEnd[1];
+            code[1] = lenEnd[2];
+        }
+        p = lenEnd + 1 + dataLen;
+        if (!name[0])
+            continue;
+        for (k = 0; k < s_numWhere; k++)
+            if (same_name(s_where[k].name, name))
+                break;
+        if (k == s_numWhere) {
+            if (s_numWhere == MM_MAX_USERS) {       /* full: the oldest entry makes room */
+                memmove(&s_where[0], &s_where[1], sizeof s_where - sizeof s_where[0]);
+                s_numWhere--;
+                k--;
+            }
+            s_numWhere++;
+        }
+        memcpy(s_where[k].name, name, sizeof name);
+        memcpy(s_where[k].code, code, sizeof code);
+    }
+}
+
 static void handle_packet(const char *data, size_t len)
 {
     const char *body;
@@ -935,6 +1007,10 @@ static void handle_packet(const char *data, size_t len)
     }
     if ((body = match_header(data, len, H_GAMESOPEN, &blen)) != NULL) {
         s_mm.numGames = parse_open_games(body, blen, s_mm.games, MM_MAX_GAMES);
+        return;
+    }
+    if ((body = match_header(data, len, H_COUNTRIES, &blen)) != NULL) {
+        parse_countries(body, blen);
         return;
     }
     if ((body = match_header(data, len, H_GAMEINFO, &blen)) != NULL) {
@@ -1317,6 +1393,8 @@ static int32_t game_listed(void)
 /* Gone from GAMESOPEN again, after we leave. */
 static int32_t game_unlisted(void) { return !game_listed(); }
 
+static int32_t have_country(void) { return s_numWhere > 0; }
+
 int32_t MmClient_SelfTest(const char *host, uint16_t port)
 {
     int32_t failed = 0;
@@ -1355,6 +1433,12 @@ int32_t MmClient_SelfTest(const char *host, uint16_t port)
         if (!sawSelf)
             failed++;
     }
+    /* A server that looks countries up says ours right after the list. Not a failure without:
+     * it may be given no file, or find none for this address (a local one). */
+    pump_until(have_country, 300);
+    printf("  --   this connection's country: %s\n",
+           s_numWhere == 0 ? "the server tells none"
+           : MmClient_CountryOf(MmClient_UserName())[0] ? MmClient_CountryOf(MmClient_UserName()) : "not known to it");
 
     if (MmClient_CreateGame(NULL) != 0) {
         printf("  FAIL create was refused locally\n");
@@ -1553,6 +1637,7 @@ int32_t MmClient_Connect(const char *host, uint16_t port,
 void MmClient_Poll(void) {}
 void MmClient_SetAccountToken(const char *token) { (void)token; }
 int32_t MmClient_AccountKnown(void) { return 0; }
+const char *MmClient_CountryOf(const char *name) { (void)name; return ""; }
 void MmClient_Disconnect(void) {}
 MmState MmClient_State(void) { return MM_FAILED; }
 MmFailure MmClient_Failure(void) { return MM_FAIL_UNAVAILABLE; }
