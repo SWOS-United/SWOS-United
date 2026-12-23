@@ -1091,6 +1091,7 @@ int Ogx_Relaunch(void)
     fflush(stdout);
     fflush(stderr);
     flush_stream(stderr);
+    { extern void OgxNet_Stop(void); OgxNet_Stop(); }
     HalReturnToFirmware(HalQuickRebootRoutine);
     return 0;
 }
@@ -1105,6 +1106,7 @@ void Ogx_QuitToDashboard(void)
     fflush(stdout);
     fflush(stderr);
     flush_stream(stderr);
+    { extern void OgxNet_Stop(void); OgxNet_Stop(); }
     XLaunchXBE(NULL);
     HalReturnToFirmware(HalQuickRebootRoutine);     /* (XLaunchXBE does not come back) */
 }

@@ -17,6 +17,9 @@
 #include <nxdk/net.h>
 #include <lwip/netif.h>
 #include <lwip/ip4_addr.h>
+#include <lwip/netifapi.h>
+#include <lwip/dhcp.h>
+#include <nvnetdrv.h>
 #include <stdlib.h>
 #include <xboxkrnl/xboxkrnl.h>
 #include "https_client.h"
@@ -54,9 +57,54 @@ static void net_test(const char *url)
         close(s[--n]);
 }
 
+/* The cable, looked at until there is an address: the driver asks the network chip for it once, as
+ * it starts, and after a restart (the box reboots into the game) the chip may still be settling --
+ * lwIP then thinks there is no cable and never asks for an address. */
+static DWORD WINAPI link_thread(LPVOID unused)
+{
+    (void)unused;
+    while (s_state != 1) {
+        Sleep(500);
+        if (g_pnetif && netif_is_up(g_pnetif) && !netif_is_link_up(g_pnetif) && nvnetdrv_is_link_up()) {
+            fprintf(stderr, "[ogxbox-net] the cable is there now\n");
+            netifapi_netif_set_link_up(g_pnetif);
+        }
+    }
+    return 0;
+}
+
+/* No address within nxNetInit's ten seconds: that is not the end of it -- one that comes later counts,
+ * and it is asked for anew every 15 s. */
+static void wait_for_address(void)
+{
+    for (int s = 1; !dhcp_supplied_address(g_pnetif); s++) {
+        Sleep(1000);
+        if (s % 15 == 0 && !dhcp_supplied_address(g_pnetif)) {
+            if (s <= 60)
+                fprintf(stderr, "[ogxbox-net] still no address (cable %s): asked again\n",
+                        netif_is_link_up(g_pnetif) ? "in" : "out");
+            netifapi_dhcp_release_and_stop(g_pnetif);
+            netifapi_dhcp_start(g_pnetif);
+        }
+    }
+    fprintf(stderr, "[ogxbox-net] up, late: %s\n", ip4addr_ntoa(netif_ip4_addr(g_pnetif)));
+    InterlockedExchange(&s_state, 1);
+}
+
+/* Before the box reboots (Ogx_Relaunch, Ogx_QuitToDashboard): the card's sending and receiving
+ * stopped -- left running, it went on into the memory of what came next. */
+void OgxNet_Stop(void)
+{
+    if (g_pnetif && netif_is_up(g_pnetif))
+        nvnetdrv_stop_txrx();
+}
+
 static DWORD WINAPI net_thread(LPVOID unused)
 {
     (void)unused;
+    HANDLE t = CreateThread(NULL, 0, link_thread, NULL, 0, NULL);
+    if (t)
+        CloseHandle(t);
     int r = nxNetInit(NULL);
     if (r == 0 && g_pnetif) {
         fprintf(stderr, "[ogxbox-net] up: %s\n", ip4addr_ntoa(netif_ip4_addr(g_pnetif)));
@@ -64,9 +112,12 @@ static DWORD WINAPI net_thread(LPVOID unused)
         if (getenv("SWOS_NET_TEST"))
             net_test(getenv("SWOS_NET_TEST"));
     } else {
-        fprintf(stderr, "[ogxbox-net] no network (nxNetInit %d: %s)\n", r,
-                r == -2 ? "no DHCP lease within 10 s" : "no link or no settings");
+        fprintf(stderr, "[ogxbox-net] no network (nxNetInit %d: %s; cable %s)\n", r,
+                r == -2 ? "no DHCP lease within 10 s" : "no link or no settings",
+                g_pnetif && netif_is_link_up(g_pnetif) ? "in" : "out");
         InterlockedExchange(&s_state, -1);
+        if (r == -2 && g_pnetif)
+            wait_for_address();
     }
     return 0;
 }
