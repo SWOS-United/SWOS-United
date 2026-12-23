@@ -505,17 +505,39 @@ static void frame_under_layer(void)
         int fp = 0;
         uint32_t *F = Platform_DirectFrame(&fp);
         if (F) {
-            for (int32_t y = 0; y < s_layerH; y++) {
+            /* (the frame is write-combined memory: a read a pixel at a time took 18 ms of the band,
+             *  so a row's part is taken out sixteen bytes at a time and mixed in the cache) */
+            static uint32_t row[1024] __attribute__((aligned(16)));
+            for (int32_t y = 0; y < s_layerH && s_layerW <= 1024; y++) {
                 const uint32_t *src = s_layer + (size_t)y * s_layerW;
                 uint32_t *dst = F + (size_t)y * fp;
-                for (int32_t x = 0; x < s_layerW; x++) {
-                    const uint32_t v = src[x], a = v >> 24, na = 255 - a, d = dst[x];
-                    if (!a)
-                        continue;
-                    dst[x] = 0xFF000000u | ((((v >> 16) & 0xFF) * a + ((d >> 16) & 0xFF) * na) / 255) << 16 |
-                             ((((v >> 8) & 0xFF) * a + ((d >> 8) & 0xFF) * na) / 255) << 8 |
-                             ((v & 0xFF) * a + (d & 0xFF) * na) / 255;
+                int32_t x0 = 0, x1 = s_layerW;
+                while (x0 < x1 && !(src[x0] >> 24))
+                    x0++;
+                while (x1 > x0 && !(src[x1 - 1] >> 24))
+                    x1--;
+                if (x0 >= x1)
+                    continue;
+                x0 &= ~3;
+                x1 = (x1 + 3) & ~3;             /* (the frame's rows are wider: whole 64 bytes) */
+                if (x1 > s_layerW)
+                    x1 = s_layerW;
+                if (((uintptr_t)dst & 15) == 0)
+                    for (int32_t x = x0; x < x1; x += 4)
+                        __asm__ volatile("movaps %1, %%xmm0\n\tmovaps %%xmm0, %0"
+                                         : "=m"(*(uint32_t(*)[4])(row + x)) : "m"(*(const uint32_t(*)[4])(dst + x)) : "xmm0");
+                else
+                    memcpy(row + x0, dst + x0, (size_t)(x1 - x0) * 4);
+                for (int32_t x = x0; x < x1; x++) {
+                    const uint32_t v = src[x], a = v >> 24, na = 255 - a, d = row[x];
+                    if (a == 0x80 && !(v & 0xFFFFFFu))      /* (the band: black, half) */
+                        row[x] = 0xFF000000u | ((d >> 1) & 0x7F7F7Fu);
+                    else if (a)
+                        row[x] = 0xFF000000u | ((((v >> 16) & 0xFF) * a + ((d >> 16) & 0xFF) * na) / 255) << 16 |
+                                 ((((v >> 8) & 0xFF) * a + ((d >> 8) & 0xFF) * na) / 255) << 8 |
+                                 ((v & 0xFF) * a + (d & 0xFF) * na) / 255;
                 }
+                memcpy(dst + x0, row + x0, (size_t)(x1 - x0) * 4);
             }
         }
         return;
