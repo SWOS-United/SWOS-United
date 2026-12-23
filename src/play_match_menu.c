@@ -504,6 +504,9 @@ void UpdateTeamCheckmark(void) {
 }
 
 /* ================================================================ */
+extern uintptr_t _currentMenuPtr;
+static uintptr_t s_tacticsMenu;         /* the menu whose tactics' buttons are set up */
+
 __attribute__((used, externally_visible))
 void SetUpTacticsButtons(void) {
     TeamFileEx *team = _playMatchTeam1Ptr;
@@ -516,6 +519,7 @@ void SetUpTacticsButtons(void) {
 #ifdef SWOS_SDL_BUILD
     { extern int DosMenus_PcLook(void); pc = DosMenus_PcLook(); }
 #endif
+    s_tacticsMenu = _currentMenuPtr;
     MenuEntry *e = &_menuEntries[38];
     int16_t i;
     {
@@ -544,6 +548,13 @@ void SetUpTacticsButtons(void) {
         e->bgColor = c;
         e->isDisabled = (_showingCpuTeams || _viewingOpponentTeam) ? 1 : 0;
     }
+}
+
+/* The menus' look changed (F5): the tactics' colours are the look's (menu_system.c draws the menu
+ * again after this). */
+void PlayMatch_LookChanged(void) {
+    if (s_tacticsMenu && _currentMenuPtr == s_tacticsMenu)
+        SetUpTacticsButtons();
 }
 
 /* ================================================================ */

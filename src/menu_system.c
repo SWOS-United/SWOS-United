@@ -2121,6 +2121,21 @@ void MenuProc(void)
     if ((_irqCookieObfuscated ^ 0xCFD1F8B3) != 0x1754)
         return;
 
+#ifdef SWOS_SDL_BUILD
+    {   /* the look changed (F5): frames and some boxes are drawn in the look's own colours, so the
+         * whole menu again -- it stood in both looks' until the cursor had been everywhere */
+        extern int DosMenus_PcLook(void);
+        extern void PlayMatch_LookChanged(void);
+        static int s_look = -1;
+        const int look = DosMenus_PcLook();
+        if (s_look >= 0 && look != s_look) {
+            PlayMatch_LookChanged();
+            _menuStatus = 1;                /* (DrawMenu, below) */
+        }
+        s_look = look;
+    }
+#endif
+
     if (s_menuFlags & MENU_FLAG_DOS_REDRAW) {
         /* DOS MenuProc, which SWOS 2020's menus are written against: redraw the
          * whole menu every frame -- onDraw, every entry, the selection frame --
