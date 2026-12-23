@@ -228,26 +228,38 @@ static void write_hil_header(const uint8_t *b, uint16_t numScenes)
  * Too big for _hilFileBuffer (192 KB) or the 19000-B scene slots, so load it
  * into a dedicated buffer, convert the frame stream in place, and hand that
  * buffer to the replay engine as a single long scene (game_loop.c picks it up
- * via _rplBufferPtr). The 2020 widescreen RPLs reach ~2.4 MB; size for those. */
-#define RPL_BUFFER_SIZE   (2700u * 1024u)
+ * via _rplBufferPtr). The 2020 widescreen RPLs reach ~2.4 MB, its .HILs of many goals more. */
+#define RPL_MAX_SIZE   (16u * 1024u * 1024u)
 /* Only while such a file is loaded (DosReplay_ClearRpl lets go of it): kept for good it was a
  * tenth of what the original Xbox has for the whole game, and online matches ran out. */
 static uint8_t *s_rplBuffer;
-
-static int rpl_buffer(void)
-{
-    if (!s_rplBuffer && !(s_rplBuffer = (uint8_t *)malloc(RPL_BUFFER_SIZE)))
-        fprintf(stderr, "[replay] no memory for a DOS replay (%u KB)\n", RPL_BUFFER_SIZE / 1024u);
-    return s_rplBuffer != NULL;
-}
-
-uint8_t  *_rplBufferPtr   = (uint8_t *)0;   /* non-NULL while an RPL is loaded */
-uint32_t  _rplStreamBytes = 0;              /* converted frame-stream length */
 
 extern int16_t CAssetSys_DispatchGetSize(uint16_t opcode, uint16_t param,
                                           void *name, void *dest,
                                           uint32_t *outFileSize);
 #define DOS_ASSET_OP_INIT_SOURCE0   2
+#define DOS_ASSET_OP_SIZE           12      /* (asset_loader.c: the size, no data) */
+
+/* The file whole, in a buffer of its size. Its size; 0 = no such file, too big, or no memory. */
+static uint32_t rpl_read(uint8_t *filename)
+{
+    uint32_t size = 0, got = 0;
+    CAssetSys_DispatchGetSize(DOS_ASSET_OP_SIZE, 0, filename, (void *)0, &size);
+    if (size == 0 || size > RPL_MAX_SIZE)
+        return 0;
+    free(s_rplBuffer);
+    s_rplBuffer = (uint8_t *)malloc(size);
+    if (!s_rplBuffer) {
+        fprintf(stderr, "[replay] no memory for %s (%u KB)\n", (const char *)filename, (unsigned)(size / 1024u));
+        return 0;
+    }
+    CAssetSys_DispatchGetSize(DOS_ASSET_OP_INIT_SOURCE0, 0, filename, s_rplBuffer, &got);
+    return got == size ? size : 0;
+}
+
+uint8_t  *_rplBufferPtr   = (uint8_t *)0;   /* non-NULL while an RPL is loaded */
+uint32_t  _rplStreamBytes = 0;              /* converted frame-stream length */
+
 extern volatile uint16_t _numScenesInHilFile;
 void DosReplay_ClearRpl(void);
 
@@ -256,12 +268,8 @@ void DosReplay_ClearRpl(void);
  * dispatch — the same path dos_load_pitch uses for the big .BLK banks. */
 int DosReplay_LoadRpl(uint8_t *filename)
 {
-    uint32_t size = 0;
-    if (!rpl_buffer())
-        return 1;
-    CAssetSys_DispatchGetSize(DOS_ASSET_OP_INIT_SOURCE0, 0, filename,
-                               s_rplBuffer, &size);
-    if (size <= DOS_HDR_SIZE || size > RPL_BUFFER_SIZE || !DosReplay_IsDosHil(s_rplBuffer, size)) {
+    const uint32_t size = rpl_read(filename);
+    if (size <= DOS_HDR_SIZE || !DosReplay_IsDosHil(s_rplBuffer, size)) {
         DosReplay_ClearRpl();
         return 1;
     }
@@ -302,12 +310,9 @@ uint32_t  _dosHilSceneBytes = 0;             /* its scene size */
  * the caller reads it as our own .HIL. */
 int DosReplay_LoadHil(uint8_t *filename)
 {
-    uint32_t size = 0;
     DosReplay_ClearRpl();
-    if (!rpl_buffer())
-        return -1;              /* (our own .HIL needs none of it) */
-    CAssetSys_DispatchGetSize(DOS_ASSET_OP_INIT_SOURCE0, 0, filename, s_rplBuffer, &size);
-    if (size == 0 || size > RPL_BUFFER_SIZE || !DosReplay_IsDosHil(s_rplBuffer, size)) {
+    const uint32_t size = rpl_read(filename);
+    if (size == 0 || !DosReplay_IsDosHil(s_rplBuffer, size)) {
         DosReplay_ClearRpl();
         return -1;
     }

@@ -23,6 +23,12 @@
 #define SDL_DISABLE_ARM_NEON_H 1
 #include <SDL.h>
 #include <math.h>
+
+/* _mkdir, which the _WIN32 paths of src/ call, as mkdir is mapped (include/ogxbox/sys/stat.h):
+ * nxdk's own makes no folder from a relative name or one with slashes in it. */
+#include <direct.h>
+int ogx_mkdir1(const char *path);
+#define _mkdir(path) ogx_mkdir1(path)
 #undef __ARM_NEON
 #undef __SSE2__
 #undef __3dNOW__

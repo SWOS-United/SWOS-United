@@ -1402,6 +1402,8 @@ static struct {
     uint32_t    frameCount;
     uint8_t    *frms;           /* inflated frame stream */
     uint32_t    frmsLen;
+    uint32_t    frmsCap;        /* a live match's room for it (live_room), 0 otherwise */
+    uint32_t    first;          /* the first frame still held: 0, but in a live match (live_room) */
     uint32_t   *offsets;
     AudioEvent *audio;
     uint32_t    audioCount;
@@ -1449,6 +1451,52 @@ int32_t ReplayV2_Loaded(void)   { return s_play.loaded; }
 /* LIVE CAST (src/live_cast.c): frames that arrived after the recording was loaded, appended --
  * the player then plays on into them where it would have held the last frame. `frms` is
  * `count` frames as FRMS lays them out; the sounds those frames play, after the ones held. */
+/* The viewer that drives the playback (ReplayV2_Player*, below). */
+static struct {
+    int32_t on, paused, seekTo, step;
+    int32_t silenced;               /* the pause's silence is done */
+    int32_t hold;                   /* a live match waits for its stream (ReplayV2_PlayerHold) */
+} s_player = { 0, 0, -1, 0, 0 };
+
+#ifdef SWOS_LOW_MEMORY
+/* A live match in little memory (the original Xbox): the whole of it is some 3 MB, twice that while
+ * a buffer grows, and it did not fit. Its last kLiveKeep bytes are held instead (some 100 s), in
+ * one buffer made once: when it is full the oldest frames go, and the viewer cannot wind back
+ * past s_play.first. The frames keep their numbers. 0 = there is room for `len` more. */
+static int32_t live_room(uint32_t len)
+{
+    enum { kLiveKeep = 1024 * 1024 };
+    uint32_t drop, f, off;
+    if (!s_play.frmsCap) {
+        const uint32_t cap = s_play.frmsLen + len > kLiveKeep / 2 ? s_play.frmsLen + len + kLiveKeep / 2 : kLiveKeep;
+        uint8_t *nf = (uint8_t *)realloc(s_play.frms, cap);
+        if (!nf)
+            return 1;
+        s_play.frms = nf;
+        s_play.frmsCap = cap;
+    }
+    if (s_play.frmsLen + len <= s_play.frmsCap)
+        return 0;
+    if (len > s_play.frmsCap / 2)
+        return 1;
+    drop = s_play.frmsLen + len - s_play.frmsCap / 2;
+    for (f = s_play.first; f + 1 < s_play.frameCount && s_play.offsets[f] < drop; f++)
+        ;
+    off = s_play.offsets[f];
+    if (s_play.frmsLen - off + len > s_play.frmsCap)
+        return 1;
+    memmove(s_play.frms, s_play.frms + off, s_play.frmsLen - off);
+    s_play.frmsLen -= off;
+    s_play.first = f;
+    for (; f < s_play.frameCount; f++)
+        s_play.offsets[f] -= off;
+    /* (the frame on screen -- paused, or a match joined late -- has gone: the oldest one held) */
+    if (s_player.seekTo < (int32_t)s_play.first && (s_player.seekTo >= 0 || s_play.cursor <= s_play.first))
+        s_player.seekTo = (int32_t)s_play.first;
+    return 0;
+}
+#endif
+
 int32_t ReplayV2_LiveAppend(const uint8_t *frms, uint32_t len, uint32_t count, const SrpAudioEvent *audio,
                             uint32_t audioCount)
 {
@@ -1457,10 +1505,16 @@ int32_t ReplayV2_LiveAppend(const uint8_t *frms, uint32_t len, uint32_t count, c
     uint32_t off = 0, i;
     if (!s_play.loaded || !count)
         return 1;
+#ifdef SWOS_LOW_MEMORY
+    (void)nf;
+    if (live_room(len) != 0)
+        return 1;
+#else
     nf = (uint8_t *)realloc(s_play.frms, (size_t)s_play.frmsLen + len);
     if (!nf)
         return 1;
     s_play.frms = nf;
+#endif
     no = (uint32_t *)realloc(s_play.offsets, ((size_t)s_play.frameCount + count) * sizeof *no);
     if (!no)
         return 1;
@@ -2006,11 +2060,6 @@ static void fire_sound(const AudioEvent *e)
  * plus the sound cursor, and the camera put straight where the match had it, as on
  * the first frame (_replayState 1). */
 static uint16_t s_frameMinute;          /* the minute of the frame last drawn */
-static struct {
-    int32_t on, paused, seekTo, step;
-    int32_t silenced;               /* the pause's silence is done */
-    int32_t hold;                   /* a live match waits for its stream (ReplayV2_PlayerHold) */
-} s_player = { 0, 0, -1, 0, 0 };
 
 void ReplayV2_PlayerMode(int32_t on) { s_player.on = on != 0; s_player.hold = 0; }
 
@@ -2030,8 +2079,8 @@ EMSCRIPTEN_KEEPALIVE void ReplayV2_PlayerPause(int32_t paused) { s_player.paused
 void ReplayV2_PlayerHold(int32_t on) { s_player.hold = on != 0; }
 EMSCRIPTEN_KEEPALIVE void ReplayV2_PlayerSeek(int32_t frame)
 {
-    if (frame < 0)
-        frame = 0;
+    if (frame < (int32_t)s_play.first)
+        frame = (int32_t)s_play.first;
     if (s_play.loaded && frame >= (int32_t)s_play.frameCount)
         frame = (int32_t)s_play.frameCount - 1;
     s_player.seekTo = frame;
@@ -2450,8 +2499,8 @@ static int32_t viewer_advance(int32_t *fresh)
     } else if (!s_view.paused) {
         s_view.pos += s_view.sign * s_view.quarter;
     }
-    if (s_view.pos < 0)
-        s_view.pos = 0;
+    if (s_view.pos < (int32_t)s_play.first * 4)
+        s_view.pos = (int32_t)s_play.first * 4;
     if (s_view.pos > last * 4) {
         if (s_view.sign > 0 && !s_view.paused && s_view.quarter == 4)
             return 0;                   /* (played to its end: the replay is over, as ever) */
@@ -2777,7 +2826,7 @@ void ReplayV2_DrawFrame(void)
         const SpriteGraphics *g;
         (void)Adverts_ApplyStripLine(image, adLine);   /* the ad's window, as the match cut it */
         g = graphics(image);
-        if (!in_render_view(g, sx, sy))
+        if (!g || !in_render_view(g, sx, sy))      /* (none: a picture this game has not got) */
             continue;
         /* The blit adds _menu_draw_x_offset -- WIDE_MARGIN in the highlights viewer, a
          * menu screen -- and the pitch is drawn without it, so it is taken off here, as

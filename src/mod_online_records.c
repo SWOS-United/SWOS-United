@@ -956,6 +956,9 @@ static int32_t service(const char *method, const char *args, char *out, uint32_t
         if (rc == 0)
             rc = ModApi_SaveFile("galore", "view.HIL", f->text, f->size) == 0 ? 0 : -1;
         if (rc != 1) {
+            free(f->text);              /* (saved, up to 3 MB: the viewer needs the room) */
+            f->text = NULL;
+            f->size = 0;
             f->state = 0;
             f->key[0] = 0;
         }

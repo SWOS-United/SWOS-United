@@ -437,7 +437,13 @@ int ogx_mkdir(const char *path, ...)
     char p[MAX_PATH];
     ogx_path_into(p, sizeof p, path);
     dc_clear();
-    return _mkdir(p);
+    return (_mkdir)(p);     /* (nxdk's own: the name is a macro for this one) */
+}
+
+/* _mkdir's (include/sdl_compat_ogxbox.h) */
+int ogx_mkdir1(const char *path)
+{
+    return ogx_mkdir(path);
 }
 
 /* (a directory goes only when it is empty, as POSIX has it) */

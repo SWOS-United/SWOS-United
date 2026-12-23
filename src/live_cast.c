@@ -40,7 +40,8 @@
 #include "swos_io.h"
 
 #define LIVE_FILE   "LIVE.SRP"
-enum { kFrameHead = 20, kSpriteBytes = 6, kLag = 3 };   /* (FRMS; seconds behind the players) */
+enum { kFrameHead = 20, kSpriteBytes = 6, kLag = 3,     /* (FRMS; seconds behind the players) */
+       kWaiting = 256 * 1024 };                     /* bytes of frames read ahead of the viewer */
 static int s_forkLag;                   /* a fork's match: its own seconds behind (0: kLag) */
 
 static char     s_host[256];
@@ -302,6 +303,13 @@ static int SDLCALL reader(void *unused)
     (void)unused;
     while (read_message(s_sock, &type, &buf, &cap, &len) == 0) {
         SDL_LockMutex(s_lock);
+        /* A match joined late comes with all of it so far, faster than the viewer takes it (its
+         * stadium loads first): no more than this waits for it, the rest at the recorder. */
+        while (type == RECORD_REPLAY_FRAMES && s_frmsLen > kWaiting && !s_stopReader) {
+            SDL_UnlockMutex(s_lock);
+            SDL_Delay(5);
+            SDL_LockMutex(s_lock);
+        }
         if (type == RECORD_REPLAY_META && len >= 4 && !s_meta) {
             s_tick = (uint16_t)Record_Get16(buf);
             s_quirks = (uint16_t)Record_Get16(buf + 2);
@@ -330,6 +338,13 @@ static int SDLCALL reader(void *unused)
     free(buf);
     s_done = 1;
     return 0;
+}
+
+/* What the viewer has been given is its own copy: this one's bytes go (the frames keep their
+ * numbers; s_offsets counts from the first not given). Under s_lock, with s_given == s_frames. */
+static void let_go(void)
+{
+    s_frmsLen = 0;
 }
 
 /* The recording as it stands, written where the viewer reads it. */
@@ -368,6 +383,7 @@ static int write_snapshot(void)
     free(file);
     s_given = s_frames;
     s_givenAudio = s_audioCount;
+    let_go();
     return 0;
 }
 
@@ -532,6 +548,7 @@ void LiveCast_Pump(void)
 {
     if (!s_lock || !s_viewing)
         return;
+    uint32_t caughtUp = 0;                  /* frames this call took */
     SDL_LockMutex(s_lock);
     if (s_frames > s_given) {
         uint32_t a1 = s_givenAudio;
@@ -540,12 +557,19 @@ void LiveCast_Pump(void)
         const uint32_t from = s_offsets[s_given];
         if (ReplayV2_LiveAppend(s_frms + from, s_frmsLen - from, s_frames - s_given, s_audio + s_givenAudio,
                                 a1 - s_givenAudio) == 0) {
+            caughtUp = s_frames - s_given;
             s_given = s_frames;
             s_givenAudio = a1;
+            let_go();
         }
     }
     const int over = s_done && s_given == s_frames;
     SDL_UnlockMutex(s_lock);
+    /* (more than the lag at once: the past of a match joined late still comes in, in pieces of
+     *  kWaiting -- to its live edge again) */
+    if (caughtUp > (uint32_t)(s_tick ? s_tick : 50) * (uint32_t)(s_forkLag ? s_forkLag : kLag) &&
+        !ReplayV2_PlayerPaused())
+        s_seeked = 0;
     if (!s_seeked) {                        /* (a match joined late: to near its live edge) */
         /* (a fork's stream that starts at the live edge: as soon as it is past its own lag) */
         const int32_t back = (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
