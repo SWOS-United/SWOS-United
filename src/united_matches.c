@@ -1333,6 +1333,7 @@ int32_t Account_ChooseMode(void)
 /* ---- the lobby ---- */
 
 static uint32_t s_cupLeg;               /* the knockout leg the chat was last told the rule of */
+static uint32_t s_legAskedFor;          /* the leg the open legs were read again for (legs_missing) */
 
 void Account_LobbyOpened(int32_t host)
 {
@@ -1354,6 +1355,7 @@ void Account_LobbyOpened(int32_t host)
     memset(&s_me, 0, sizeof s_me);
     s_me.srnAmiga = s_me.srnPC = s_me.srnXbla = s_peer.srnAmiga = s_peer.srnPC = s_peer.srnXbla = UNRANKED;
     ask_limits();
+    s_legAskedFor = 0;
     s_legsWanted = 0;                   /* (asked when the lobby's mode is LEAGUE: Account_LobbyPoll) */
     s_pickTold = 0;
     s_cupLeg = 0;
@@ -1654,11 +1656,28 @@ static void tournament_rules(const OpenLeg *l)
             (int)subs, (int)bench);
 }
 
+/* The lobby's leg is not among this player's open legs: the list is older than the match (a
+ * knockout round drawn since -- kept for five minutes, and read once a lobby). Read again from the
+ * site, once for each leg: without it the recording has the leg's ids but no tournament, round or
+ * home player (Account_MatchInfo), and the lobby no tournament name. */
+static void legs_missing(uint32_t legId)
+{
+    if (!legId || legId == s_legAskedFor || !s_legsLoaded || current_leg())
+        return;
+    s_legAskedFor = legId;
+    fprintf(stderr, "[united] leg %u is not among the open legs: asked again\n", (unsigned)legId);
+    UnitedStore_Forget();
+    ask_legs();
+}
+
 void Account_LobbyPoll(void)
 {
     const LobbyRules *rules = NetplayLobby_Rules();
-    if (rules->mode == LOBBY_MODE_LEAGUE)
+    if (rules->mode == LOBBY_MODE_LEAGUE) {
         legs_want();
+        if (NetplayLobby_State() == LOBBY_OPEN)
+            legs_missing(rules->legId);
+    }
     jobs_pump();
     ask_leg_first();
     /* a league / cup leg: a group match plays no cup */
