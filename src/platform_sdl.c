@@ -671,7 +671,15 @@ static void sprite_atlas_keep(void)
 /* Figures to show: drawn in this frame (100 ms, as the HUD's). */
 static int sprite_atlas_pending(void)
 {
-    return s_atlas.buf && s_atlas.count && s_atlas.stamp && !s_cut_on && Platform_NowMs() - s_atlas.stamp <= 100;
+    /* (the match's last frame, held: its figures stay on it as its HUD does, hud_layer_pending --
+     *  they were gone from the pitch after 100 ms. Only from the frame on that was held.) */
+    extern int32_t GameLoop_LastFrameHeld(void);
+    static int held;
+    if (!s_atlas.buf || !s_atlas.count || !s_atlas.stamp || s_cut_on)
+        return held = 0;
+    if (Platform_NowMs() - s_atlas.stamp <= 100)
+        return held = 1;
+    return held = held && GameLoop_LastFrameHeld();
 }
 
 #else
@@ -4634,6 +4642,31 @@ static Uint64        s_ogx_frame_dur;        /* how long the frame before it sto
                                               * takes as long -- a frame of the pacing, three in a replay's
                                               * slow motion (Platform_Present) */
 static Uint64        s_vbl_period;
+/* How far behind a frame's time (its start) smooth motion shows it. A frame is there to be shown only
+ * once it is made: 4 ms after its start in a match alone, 11 in an online one (GGPO keeps the game's
+ * state every frame) -- and until the next one was, the last one's way was over: held at 1.3 of it,
+ * then put back to 1.0, half the pictures (steps of 0.1 to 2.6 pixels for an even 1.7, 2026-12-23).
+ * So much later that a frame's way lasts until the next one is made (ogx_note_made). */
+static volatile uint32_t s_ogx_behind;
+static volatile int      s_sa_held;     /* pictures past the end of their frame's way, for the log */
+static Uint64        s_lead;            /* (below, with the thread) */
+static void ogx_note_made(void)
+{
+    static Uint64 made;                 /* (what most frames take, not the odd slow one: up in 16 steps, down in 64) */
+    const int fps = Platform_ActivePacingFps() > 0 ? Platform_ActivePacingFps() : 50;
+    const Uint64 one = s_perf_freq / (Uint64)fps, now = SDL_GetPerformanceCounter();
+    if (now < s_ogx_frame_perf || now - s_ogx_frame_perf >= one)
+        return;                         /* (a stall, a frame shown again) */
+    const Uint64 took = now - s_ogx_frame_perf;
+    if (!made)
+        made = took;
+    else if (took > made)
+        made += (took - made) / 16;
+    else
+        made -= (made - took) / 64;
+    const Uint64 need = made + s_lead + s_perf_freq / 1000, spare = one * 3 / 10;
+    s_ogx_behind = (uint32_t)(need > spare ? need - spare : 0);
+}
 static struct { uint32_t *at; int x0, y0, x1, y1, px; } s_hudl[4];  /* each HUD layer's last box (to clear) */
 
 static struct {
@@ -4662,7 +4695,7 @@ static volatile int     s_trw, s_trn;   /* (the half being written, its length) 
 static volatile int      s_rf_busy;     /* the game in render_frame_ogx, since s_rf_start */
 static volatile uint32_t s_rf_start;    /* (the performance counter's low word) */
 static volatile uint32_t s_rf_dur;      /* how long it takes to the queued swap (an average) */
-static Uint64            s_lead;        /* how long before the blank the picture again is queued
+/* (s_lead, above: how long before the blank the picture again is queued
                                          * (it has to be drawn by the GPU in time: learnt) */
 static SDL_Thread      *s_smooth_thread;
 
@@ -4734,7 +4767,8 @@ static int ogx_shift_of(int32_t cx, int32_t cy, int32_t px, int32_t py, int32_t 
         /* (as vsync-experiment's smooth_motion_alpha: a little past the frame -- a refresh just
          *  after the next frame is due, 70 on 60 as well -- and a frame that stands, the match
          *  paused, where the game has it) */
-        a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) /
+        const Uint64 from = t_frame + s_ogx_behind;
+        a = (t_show > from ? (double)(t_show - from) : 0.0) /
             (dur ? (double)dur : (double)s_perf_freq / (double)Platform_ActivePacingFps());
         a = a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     }
@@ -4829,7 +4863,8 @@ static double ogx_alpha(Uint64 t_frame, Uint64 dur, Uint64 t_show)
         /* (as vsync-experiment's smooth_motion_alpha: a little past the frame -- a refresh just
          *  after the next frame is due, 70 on 60 as well -- and a frame that stands, the match
          *  paused, where the game has it) */
-        a = (t_show > t_frame ? (double)(t_show - t_frame) : 0.0) /
+        const Uint64 from = t_frame + s_ogx_behind;
+        a = (t_show > from ? (double)(t_show - from) : 0.0) /
             (dur ? (double)dur : (double)s_perf_freq / (double)Platform_ActivePacingFps());
         a = a > 1.5 ? 1.0 : a > 1.3 ? 1.3 : a;
     }
@@ -5122,6 +5157,8 @@ static int SDLCALL ogx_smooth_thread_fn(void *unused)
         }
         const int nf = snap->atlas >= 0 ? snap->nfig : 0;
         const double a = ogx_alpha(snap->t_frame, snap->dur, next);
+        if (snap->mode == 2 && next > snap->t_frame + s_ogx_behind + snap->dur * 13 / 10)
+            s_sa_held++;
         for (int i = 0; i < nf; i++) {
             figs[i].cx = snap->fig[i].cx; figs[i].cy = snap->fig[i].cy;
             figs[i].w = snap->fig[i].w;   figs[i].h = snap->fig[i].h;
@@ -5194,10 +5231,11 @@ static void ogx_smooth_stats(int frames)
     if (s_smooth_live && lines++ < 300)         /* (whole numbers: nxdk's printf has no %f) */
         fprintf(stderr, "[ogxbox] smooth: %d frames, %d blanks: %d a new frame, %d one again; not drawn: %d woken too late, "
                         "%d the game mid-frame; %d on the TV a blank late; the game's frame takes %d us, a picture "
-                        "is queued %d us before the blank, the TV's %d us\n",
+                        "is queued %d us before the blank, the TV's %d us; %d past their way, shown %d us behind\n",
                 nframes, s_sa_blanks, s_sa_newer, s_sa_again, s_sa_late, s_sa_raced, s_sa_gpulate,
                 (int)((Uint64)s_rf_dur * 1000000 / s_perf_freq), (int)(s_lead * 1000000 / s_perf_freq),
-                (int)(s_vbl_period * 1000000 / s_perf_freq));
+                (int)(s_vbl_period * 1000000 / s_perf_freq), s_sa_held,
+                (int)((Uint64)s_ogx_behind * 1000000 / s_perf_freq));
     if (s_smooth_live && lines < 40) {          /* (the trace, a blank a letter: N a new frame drawn, A the
                                                  *  frame again, R the game mid-frame, L woken late, ! the
                                                  *  last picture a blank late, . off) */
@@ -5207,7 +5245,7 @@ static void ogx_smooth_stats(int frames)
         s_tr[w][n < (int)sizeof s_tr[0] ? n : (int)sizeof s_tr[0] - 1] = 0;
         fprintf(stderr, "[ogxbox] smooth trace: %s\n", s_tr[w]);
     }
-    s_sa_again = s_sa_late = s_sa_busy = s_sa_newer = s_sa_blanks = s_sa_raced = s_sa_gpulate = 0;
+    s_sa_held = s_sa_again = s_sa_late = s_sa_busy = s_sa_newer = s_sa_blanks = s_sa_raced = s_sa_gpulate = 0;
     nframes = 0;
     t0 = now;
 }
@@ -5454,6 +5492,8 @@ static void render_frame_ogx(void)
         }
         }
         s_snapb[ni].serial = Ogx_PresentSerial() + 1;
+        if (!again)
+            ogx_note_made();
         {   /* (a replay's first frames, one line each: what its smooth motion is made from) */
             extern uint16_t _replayState;
             extern volatile uint16_t _playHighlightFlag;
