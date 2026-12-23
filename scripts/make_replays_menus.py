@@ -47,6 +47,9 @@ def list_menu():
         items += [entry("date_%02d" % i, -4, y, 46, 9, " ", 5), entry("one_%02d" % i, 43, y, 85, 9, " ", 5, flags=RIGHT),
                   entry("score_%02d" % i, 129, y, 24, 9, " ", 4), entry("two_%02d" % i, 154, y, 85, 9, " ", 5, flags=LEFT),
                   entry("kind_%02d" % i, 240, y, 58, 9, " ", 9)]
+        if not i:                       # its text's colour by what the match was (the first row's: all rows')
+            items[-1]["state_colors"] = {"ranked_text": 6, "league_text": 15, "cup_text": 15, "friendly_text": 1,
+                                         "swos2020_text": 13, "local_text": 2, "unknown_text": 2, "damaged_text": 10}
     items += [entry("info", -8, 164, 320, 8, own_text=True),
               entry("exit", 2, 180, 68, 15, "EXIT", 10, func="SetExitMenuFlag"),
               entry("sort", 76, 180, 74, 15, " ", 13, func="matchReplays_Sort"),

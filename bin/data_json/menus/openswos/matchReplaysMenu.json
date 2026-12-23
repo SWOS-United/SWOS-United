@@ -461,7 +461,17 @@
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "state_colors": {
+        "ranked_text": 6,
+        "league_text": 15,
+        "cup_text": 15,
+        "friendly_text": 1,
+        "swos2020_text": 13,
+        "local_text": 2,
+        "unknown_text": 2,
+        "damaged_text": 10
+      }
     },
     {
       "kind": "entry",
