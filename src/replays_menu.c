@@ -46,6 +46,7 @@ static int32_t *s_view, s_num;          /* those shown, in order: places in s_al
 static int32_t  s_top, s_chosen;        /* the first row's, the last one under the cursor (in s_view) */
 static int32_t  s_oldest;               /* OLDEST FIRST */
 
+static int32_t  s_deleting;             /* DELETE pressed: the row chosen is deleted */
 static int32_t  s_busy;                 /* the files are still being read (ReplayFiles_Step) */
 static char     s_busyText[64];
 static const char *s_fake;              /* SWOS_REPLAYS_FAKE's scene, below (NULL: the player's own) */
@@ -231,7 +232,7 @@ static void matchReplays_OnInit(void)
 {
     keep_colours(s_back, L_down + 1);
     s_find[0] = 0;
-    s_exact = s_show = s_busy = s_num = 0;
+    s_exact = s_show = s_busy = s_deleting = s_num = 0;
     s_fake = getenv("SWOS_REPLAYS_FAKE");
     if (s_fake && s_fake[0]) {
         fake_replays();
@@ -242,8 +243,8 @@ static void matchReplays_OnInit(void)
         make_view();
         to_top();
         if (is_fake("delete")) {
-            s_chosen = 2;
-            SetCurrentEntry(L_delete);
+            s_deleting = 1;
+            SetCurrentEntry(L_row + 2);
         }
         if (is_fake("busy")) {
             s_busy = 1;
@@ -308,9 +309,13 @@ static void matchReplays_OnDraw(void)
         s_chosen = s_top + cur - L_row;
     if (s_chosen >= s_num)
         s_chosen = s_num ? s_num - 1 : 0;
+    if (!s_num)
+        s_deleting = 0;
 
     if (s_busy)
         snprintf(title, sizeof title, "MATCH REPLAYS");
+    else if (s_deleting)
+        snprintf(title, sizeof title, "CHOOSE THE REPLAY TO DELETE");
     else
         snprintf(title, sizeof title, "MATCH REPLAYS (%d)%s%s%s%s", (int)s_num, s_find[0] ? " - " : "", s_find,
              s_show ? " - " : "", kShown[s_show]);
@@ -319,7 +324,7 @@ static void matchReplays_OnDraw(void)
     for (int32_t i = 0; i < kRows; i++) {
         const int32_t cell = L_cell + 5 * i, row = L_row + i;
         const ReplayFile *r = i < rows ? &s_all[s_view[s_top + i]] : NULL;
-        const int32_t marked = r && !onRow && cur == L_delete && s_top + i == s_chosen;    /* what DELETE deletes */
+        const int32_t marked = r && s_deleting && cur == row;    /* what is deleted */
         ModApi_MenuVisible(row, r != NULL);
         for (int32_t c = 0; c < 5; c++)
             ModApi_MenuVisible(cell + c, r != NULL);
@@ -373,6 +378,8 @@ static void matchReplays_OnDraw(void)
     ModApi_MenuVisible(L_up, most > 0);
     ModApi_MenuVisible(L_down, most > 0);
     ModApi_MenuVisible(L_delete, s_num > 0);
+    ModApi_MenuText(L_delete, s_deleting ? "DONE" : "DELETE");
+    ModApi_MenuColour(L_delete, s_deleting ? kGreen : s_back[L_delete]);
     {
         const int32_t last = rows ? L_row + rows - 1 : -1;
         ModApi_MenuNav4(L_exit, -1, L_sort, last, -1);
@@ -396,13 +403,35 @@ static void again(void)                 /* the folders have changed: read them a
     s_top = top;
 }
 
+static void delete_row(const ReplayFile *r)
+{
+    static const char *const kYesNo[2] = { "YES", "NO" };
+    char text[200], when[24];
+    date_text(r, when, sizeof when, "%d.%m.%y %H:%M");
+    snprintf(text, sizeof text, "%s|%s - %s  %d-%d", when, side(r, 0), side(r, 1), (int)r->f.goals[0], (int)r->f.goals[1]);
+    _fireResetFlag = 1;                 /* (the fire that led here is not the answer) */
+    if (ModApi_ShowDialog("DELETE THIS REPLAY?", text, kYesNo, 2, 1) != 0 || s_fake)
+        return;
+    if (ReplayFiles_Delete(r->path) != 0) {
+        ModApi_ShowError("IT CANNOT BE DELETED");
+        return;
+    }
+    again();
+}
+
 static void matchReplays_Row(void)
 {
     const int32_t i = s_top + ModApi_MenuCurrentEntry() - L_row;
     int32_t failed;
-    if (i < 0 || i >= s_num || s_fake)
+    if (i < 0 || i >= s_num)
         return;
     const ReplayFile *r = &s_all[s_view[i]];
+    if (s_deleting) {
+        delete_row(r);
+        return;
+    }
+    if (s_fake)
+        return;
     char path[1024];
     snprintf(path, sizeof path, "%s", r->path);
     DosReplay_ClearRpl();
@@ -431,23 +460,13 @@ static void matchReplays_Sort(void)
     s_top = s_chosen = 0;
 }
 
+/* DELETE: choosing a row deletes it instead of showing it, one after another, until DELETE is
+ * pressed again. */
 static void matchReplays_Delete(void)
 {
-    static const char *const kYesNo[2] = { "YES", "NO" };
-    char text[200], when[24];
-    if (s_chosen >= s_num)
-        return;
-    const ReplayFile *r = &s_all[s_view[s_chosen]];
-    date_text(r, when, sizeof when, "%d.%m.%y %H:%M");
-    snprintf(text, sizeof text, "%s|%s - %s  %d-%d", when, side(r, 0), side(r, 1), (int)r->f.goals[0], (int)r->f.goals[1]);
-    _fireResetFlag = 1;                 /* (the fire that led here is not the answer) */
-    if (ModApi_ShowDialog("DELETE THIS REPLAY?", text, kYesNo, 2, 1) != 0 || s_fake)
-        return;
-    if (ReplayFiles_Delete(r->path) != 0) {
-        ModApi_ShowError("IT CANNOT BE DELETED");
-        return;
-    }
-    again();
+    s_deleting = !s_deleting && s_num > 0;
+    if (s_deleting)
+        SetCurrentEntry((uint16_t)(L_row + (s_chosen >= s_top && s_chosen < s_top + kRows ? s_chosen - s_top : 0)));
 }
 
 static void matchReplays_Up(void)   { s_top -= kRows; }
