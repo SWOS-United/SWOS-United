@@ -120,6 +120,14 @@ GAME_CFLAGS = -DSWOS_OGXBOX_BUILD=1 -DSWOS_LOW_MEMORY=1 -DSWOS_STEADY_PING=1 $(D
 # (a map, to name the function at an address in SWOS.log's [ogxbox-crash] line)
 LDFLAGS += -map:$(OUTPUT_DIR)/main.map
 
+# Sockets: lwIP's own number is 4 for the whole console, and the API's client alone keeps up to 6
+# connections and asks 6 things at once (since 2026-12-21) -- with them open the matchmaker's socket
+# and the log-in's found none ("no ENet host", "login: no answer"), now and then. lwIP and everyone
+# who uses its fd_set must be built with the same number, so it is nxdk's flag and not the game's;
+# after changing it: make clean-net, and the objects that include lwIP. Each is allocated when opened.
+NXDK_CFLAGS += -DMEMP_NUM_NETCONN=32
+NXDK_CXXFLAGS += -DMEMP_NUM_NETCONN=32
+
 include $(NXDK_DIR)/Makefile
 
 $(filter-out $(PBKIT_OGX:.c=.obj) $(PDCLIB_SCAN_OGX:.c=.obj) $(PDCLIB_MALLOC_OGX:.c=.obj) $(USB_OGX:.c=.obj) $(ENET_SRCS:.c=.obj) $(MBEDTLS_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)

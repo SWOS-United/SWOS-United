@@ -17,11 +17,42 @@
 #include <nxdk/net.h>
 #include <lwip/netif.h>
 #include <lwip/ip4_addr.h>
+#include <stdlib.h>
+#include <xboxkrnl/xboxkrnl.h>
+#include "https_client.h"
 
 extern struct netif *g_pnetif;
 
 static volatile LONG s_state;          /* 0 starting / not started, 1 up, -1 failed */
 static volatile LONG s_started;
+
+/* SWOS_NET_TEST=<https url> (SWOS.env): once the network is up, six requests for it at once, as the
+ * lobby asks, then -- their connections still kept -- how many more sockets there are. */
+static void net_test(const char *url)
+{
+    static HttpsReply r[6];
+    const char *u[6];
+    int s[MEMP_NUM_NETCONN], n = 0;
+    MM_STATISTICS m;
+    for (int i = 0; i < 6; i++)
+        u[i] = url;
+    for (int round = 0; round < 3; round++) {
+        const DWORD at = GetTickCount();
+        Https_RequestMany(u, 6, r);
+        m.Length = sizeof m;
+        MmQueryStatistics(&m);
+        fprintf(stderr, "[net-test] six at once: %d %d %d %d %d %d in %u ms, %u KB free\n", (int)r[0].status,
+                (int)r[1].status, (int)r[2].status, (int)r[3].status, (int)r[4].status, (int)r[5].status,
+                (unsigned)(GetTickCount() - at), (unsigned)(m.AvailablePages * 4));
+        for (int i = 0; i < 6; i++)
+            Https_Free(&r[i]);
+    }
+    while (n < MEMP_NUM_NETCONN && (s[n] = socket(AF_INET, SOCK_DGRAM, 0)) >= 0)
+        n++;
+    fprintf(stderr, "[net-test] %d more sockets of %d\n", n, MEMP_NUM_NETCONN);
+    while (n > 0)
+        close(s[--n]);
+}
 
 static DWORD WINAPI net_thread(LPVOID unused)
 {
@@ -30,6 +61,8 @@ static DWORD WINAPI net_thread(LPVOID unused)
     if (r == 0 && g_pnetif) {
         fprintf(stderr, "[ogxbox-net] up: %s\n", ip4addr_ntoa(netif_ip4_addr(g_pnetif)));
         InterlockedExchange(&s_state, 1);
+        if (getenv("SWOS_NET_TEST"))
+            net_test(getenv("SWOS_NET_TEST"));
     } else {
         fprintf(stderr, "[ogxbox-net] no network (nxNetInit %d: %s)\n", r,
                 r == -2 ? "no DHCP lease within 10 s" : "no link or no settings");
