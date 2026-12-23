@@ -226,6 +226,9 @@ typedef struct {
 } ListedFile;
 
 static int32_t (*s_listWanted)(const char *name);
+static uint32_t s_listFound;            /* the last listing's files, before SAVE_LIST_MAX */
+
+uint32_t Resload_ListFound(void) { return s_listFound; }
 
 void Resload_ListWanted(int32_t (*wanted)(const char *name))
 {
@@ -244,6 +247,7 @@ static int newest_first(const void *a, const void *b)
 static uint32_t fs_listdir(const char *dirpath, ListedFile **out)
 {
     *out = NULL;
+    s_listFound = 0;
     DIR *d = opendir(dirpath);
     if (!d) {
         fprintf(stderr, "[fs_listdir] opendir(%s) failed: errno=%d (%s)\n",
@@ -271,6 +275,7 @@ static uint32_t fs_listdir(const char *dirpath, ListedFile **out)
         ++n;
     }
     closedir(d);
+    s_listFound = n;
 
     if (n > SAVE_LIST_MAX) {
         for (uint32_t i = 0; i < n; ++i) {

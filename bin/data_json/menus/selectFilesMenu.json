@@ -2,7 +2,7 @@
   "name": "_selectFilesMenu",
   "onInit": "SelectFilesInit",
   "onReturn": "SelectFilesOnReturn",
-  "onDraw": null,
+  "onDraw": "SelectFilesOnDraw",
   "defaultEntry": 16,
   "items": [
     {
