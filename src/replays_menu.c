@@ -85,14 +85,14 @@ static void keep_colours(uint16_t *back, int32_t n)
         back[i] = at(i)->bgColor;
 }
 
-/* The text colour of a row's cell by what the match was, the menu's: the column's "state_colors", on
- * its first row. */
-static uint16_t kind_colour(int32_t column, int32_t kind)
+/* A row's text colour, all along it, by what the match was: the menu's "state_colors" on the first
+ * row's cell that says what it was. */
+static uint16_t kind_colour(int32_t kind)
 {
     extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
     static const char *const kState[] = { "local_text", "unknown_text", "friendly_text", "league_text", "cup_text",
                                           "ranked_text", "swos2020_text", "damaged_text" };
-    return (uint16_t)(MenuExtras_StateColor(L_cell + column, kState[kind], 2) & STR_COLOR_MASK);
+    return (uint16_t)(MenuExtras_StateColor(L_cell + 4, kState[kind], 2) & STR_COLOR_MASK);
 }
 
 static const char *kind_text(int32_t kind)
@@ -354,7 +354,7 @@ static void matchReplays_OnDraw(void)
         ModApi_MenuText(cell + 4, kind_text(r->f.kind));
         for (int32_t c = 0; c < 5; c++)
             at(cell + c)->stringFlags = (uint16_t)((at(cell + c)->stringFlags & ~STR_COLOR_MASK) |
-                                                   (marked ? 2 : kind_colour(c, r->f.kind)));
+                                                   (marked ? 2 : kind_colour(r->f.kind)));
         at(cell + 2)->stringFlags &= 0x3FFF;    /* (the dash is the middle: draw_goals) */
         for (int32_t c = 0; c < 5; c++)
             ModApi_MenuColour(cell + c, marked ? kRed : s_back[cell + c]);
