@@ -2062,8 +2062,9 @@ EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerFrame(void)
 }
 EMSCRIPTEN_KEEPALIVE void ReplayV2_PlayerPause(int32_t paused) { s_player.paused = paused != 0; }
 /* The frame on screen stands while a live match's stream fills (src/live_cast.c): not a pause --
- * the viewer's own pause, and what follows one, are untouched. */
-void ReplayV2_PlayerHold(int32_t on) { s_player.hold = on != 0; }
+ * the viewer's own pause, and what follows one, are untouched. `why` is what the picture says
+ * meanwhile (hold_text): 1 BUFFERING, 2 LOADING (the match so far), 0 plays on. */
+void ReplayV2_PlayerHold(int32_t why) { s_player.hold = why; }
 EMSCRIPTEN_KEEPALIVE void ReplayV2_PlayerSeek(int32_t frame)
 {
     if (frame < 0)
@@ -2704,6 +2705,28 @@ static void viewer_overlay(void)
                 fb[y * stride + x] = 84;
 }
 
+/* Over the standing picture of a live match, in its middle: why it stands. */
+static void hold_text(const char *text)
+{
+    extern void *_charTables[];
+    extern volatile uintptr_t _frontbufferBasePtr;
+    extern uint8_t *Platform_HudLayerBuffer(void);
+    extern void     Platform_HudLayerMark(int x, int y, int w, int h);
+    enum { kW = 120, kH = 12 };
+    uint8_t *hud = Platform_HudLayerBuffer();
+    const uintptr_t savedBase = _frontbufferBasePtr;
+    const int savedX = _menu_draw_x_offset;
+    const int32_t cx = _screen_width / 2, y = _screen_height / 2;
+    if (hud) {
+        Platform_HudLayerMark(cx - kW / 2, y - 2, kW, kH);
+        _frontbufferBasePtr = (uintptr_t)hud;
+    }
+    _menu_draw_x_offset = 0;            /* (the screen's middle, not the 4:3 picture's) */
+    DrawMenuTextCentered((uint16_t)cx, (uint16_t)y, 2, (uint8_t *)text, (uint8_t *)_charTables[1]);
+    _frontbufferBasePtr = savedBase;
+    _menu_draw_x_offset = savedX;
+}
+
 void ReplayV2_DrawFrame(void)
 {
     const uint8_t *h, *sp;
@@ -2851,6 +2874,8 @@ void ReplayV2_DrawFrame(void)
 
     if (s_view.active && s_view.overlay && !s_trace)
         viewer_overlay();
+    if (s_player.on && s_player.hold && !s_player.paused && !s_trace)
+        hold_text(s_player.hold == 2 ? "LOADING..." : "BUFFERING...");
     if (s_trace)
         trace_frame(s_play.cursor);
     s_play.cursor++;
