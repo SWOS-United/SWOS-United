@@ -186,6 +186,80 @@ static void turn_on(int32_t w)
 #include "https_client.h"
 #include "mbedtls/sha256.h"
 #include "miniz_swos.h"
+#include <SDL.h>
+#ifdef SWOS_OGXBOX_BUILD
+#include "swos_io.h"                    /* swos_user_dir */
+#include "https_file.h"                 /* (its packages through the disk: not enough memory to hold one) */
+
+static FILE    *s_pkg;                  /* the package's file, a piece of it in memory */
+static uint32_t s_pkgSize, s_pkgAt, s_pkgHave;
+static uint8_t *s_pkgBuf;
+enum { kPkgBuf = 65536 };
+
+static void package_path(char *out, uint32_t cap) { snprintf(out, cap, "%s/download.tmp", swos_user_dir()); }
+
+/* miniz's reads: small ones (a head, a name) and a file's data, all in the order they lie in the package. */
+static size_t package_read(void *opaque, mz_uint64 ofs, void *out, size_t n)
+{
+    size_t done = 0;
+    (void)opaque;
+    while (done < n && ofs + done < s_pkgSize) {
+        const uint32_t at = (uint32_t)(ofs + done);
+        if (at < s_pkgAt || at >= s_pkgAt + s_pkgHave) {
+            s_pkgAt = at;
+            s_pkgHave = 0;
+            if (fseek(s_pkg, (long)at, SEEK_SET) != 0)
+                break;
+            s_pkgHave = (uint32_t)fread(s_pkgBuf, 1, kPkgBuf, s_pkg);
+            if (!s_pkgHave)
+                break;
+        }
+        size_t have = s_pkgAt + s_pkgHave - at;
+        if (have > n - done)
+            have = n - done;
+        memcpy((uint8_t *)out + done, s_pkgBuf + (at - s_pkgAt), have);
+        done += have;
+    }
+    return done;
+}
+
+static void package_close(int32_t drop)
+{
+    char path[1100];
+    if (s_pkg)
+        fclose(s_pkg);
+    s_pkg = NULL;
+    free(s_pkgBuf);
+    s_pkgBuf = NULL;
+    s_pkgSize = s_pkgAt = s_pkgHave = 0;
+    if (drop) {
+        package_path(path, sizeof path);
+        remove(path);
+    }
+}
+#endif
+
+/* The downloaded package opened for reading. */
+static int32_t package_open(mz_zip_archive *z, const HttpsReply *r)
+{
+    memset(z, 0, sizeof *z);
+#ifdef SWOS_OGXBOX_BUILD
+    if (!r->body) {
+        char path[1100];
+        package_close(0);
+        package_path(path, sizeof path);
+        s_pkg = fopen(path, "rb");
+        s_pkgBuf = (uint8_t *)malloc(kPkgBuf);
+        if (!s_pkg || !s_pkgBuf)
+            return 0;
+        fseek(s_pkg, 0, SEEK_END);
+        s_pkgSize = (uint32_t)ftell(s_pkg);
+        z->m_pRead = package_read;
+        return mz_zip_reader_init(z, s_pkgSize, 0);
+    }
+#endif
+    return mz_zip_reader_init_mem(z, r->body, r->length, 0);
+}
 
 static void make_dirs(const char *file)         /* every folder on the way to `file` */
 {
@@ -272,22 +346,21 @@ static void prune(const char *path, char **kept, int32_t n)
     closedir(d);
 }
 
-/* The package `zip[size]` unpacked as the world `w`'s mod, over the one there. 0, or -1 with
+/* The downloaded package unpacked as the world `w`'s mod, over the one there. 0, or -1 with
  * why[cap].
  *
  * Checked whole first, nothing written: a download that is no world's package leaves the one
  * installed as it is. Then file by file over the mod's folder, and what the new package no longer
  * has removed. Not the folder moved aside and a new one put in its place: Windows moves no folder
  * the game has a file open in, and an update of the world that is being played has (2026-12-07). */
-static int32_t install(int32_t w, const void *zip, size_t size, char *why, uint32_t cap)
+static int32_t install(int32_t w, const HttpsReply *r, char *why, uint32_t cap)
 {
     const char *tag = World_TagOf((WorldId)w);
     char dir[1024], path[1400], tagLine[32];
     mz_zip_archive z;
     int32_t files = 0, haveIni = 0, haveLeagues = 0, rightTag = 0, bad = 0, n = 0;
     char **kept;
-    memset(&z, 0, sizeof z);
-    if (!mz_zip_reader_init_mem(&z, zip, size, 0)) {
+    if (!package_open(&z, r)) {
         snprintf(why, cap, "THE DOWNLOAD IS NOT A PACKAGE");
         return -1;
     }
@@ -360,64 +433,108 @@ static int32_t install(int32_t w, const void *zip, size_t size, char *why, uint3
     return 0;
 }
 
-/* The originals' package `zip[size]` unpacked into the player's originals/. 0, or -1 with why[cap].
- * 96/97's own is left out: it is the game's data, and the player has it from the setup. Each one's
- * mod.json, by which it is listed, is written after every other file: an install that broke off
- * lists none, and the download is offered again. */
-static int32_t install_originals(const void *zip, size_t size, char *why, uint32_t cap)
+/* The originals' package unpacked into the player's originals/, a piece at a time (the dialog goes on
+ * drawing: 563 files, 69 MB). 96/97's own is left out: it is the game's data, and the player has it from
+ * the setup. Each one's mod.json, by which it is listed, is written after every other file: an
+ * install that broke off lists none, and the download is offered again. */
+static struct {
+    mz_zip_archive z;
+    int32_t  on, pass, files, all, lists;       /* pass 1 the files, 2 the mod.json */
+    mz_uint  at, count;
+} O;
+
+/* The package's file i, when it is one of the originals': its name under originals/, *list a mod.json. */
+static const char *original_file(mz_uint i, mz_zip_archive_file_stat *st, int32_t *list)
 {
     static const char kRoot[] = MODS_ORIGINALS_DIR "/";
     const size_t root = sizeof kRoot - 1;
-    mz_zip_archive z;
-    int32_t files = 0, lists = 0, bad = 0;
-    memset(&z, 0, sizeof z);
+    if (!mz_zip_reader_file_stat(&O.z, i, st) || mz_zip_reader_is_file_a_directory(&O.z, i) ||
+        strncmp(st->m_filename, kRoot, root) != 0)
+        return NULL;
+    const char *rel = st->m_filename + root, *file = strchr(rel, '/');
+    if (!file || !safe_name(rel) || strncmp(rel, MODS_BASE_9697 "/", sizeof MODS_BASE_9697) == 0)
+        return NULL;
+    *list = strcmp(file, "/mod.json") == 0;
+    return rel;
+}
+
+static void originals_end(void)
+{
+    if (O.on)
+        mz_zip_reader_end(&O.z);
+    memset(&O, 0, sizeof O);
+}
+
+/* 0, or -1 with why[cap]. */
+static int32_t originals_begin(const HttpsReply *r, char *why, uint32_t cap)
+{
+    mz_zip_archive_file_stat st;
+    int32_t list = 0;
+    originals_end();
     if (!Mods_PlayerOriginals()[0]) {
         snprintf(why, cap, "NO FOLDER TO WRITE TO");
         return -1;
     }
-    if (!mz_zip_reader_init_mem(&z, zip, size, 0)) {
+    if (!package_open(&O.z, r)) {
         snprintf(why, cap, "THE DOWNLOAD IS NOT A PACKAGE");
         return -1;
     }
-    const mz_uint count = mz_zip_reader_get_num_files(&z);
-    for (int32_t pass = 0; pass < 3 && !bad; pass++) {      /* the check; the files; the mod.json */
-        for (mz_uint i = 0; i < count && !bad; i++) {
-            mz_zip_archive_file_stat st;
-            char path[1400];
-            size_t got = 0;
-            if (!mz_zip_reader_file_stat(&z, i, &st) || mz_zip_reader_is_file_a_directory(&z, i) ||
-                strncmp(st.m_filename, kRoot, root) != 0)
-                continue;
-            const char *rel = st.m_filename + root, *file = strchr(rel, '/');
-            if (!file || !safe_name(rel) || strncmp(rel, MODS_BASE_9697 "/", sizeof MODS_BASE_9697) == 0)
-                continue;
-            const int32_t list = strcmp(file, "/mod.json") == 0;
-            if (pass == 0)
-                lists += list;
-            if (pass == 0 || list != (pass == 2))
-                continue;
-            void *data = mz_zip_reader_extract_to_heap(&z, i, &got, 0);
-            snprintf(path, sizeof path, "%s/%s", Mods_PlayerOriginals(), rel);
-            if (!data && st.m_uncomp_size)
-                bad = 1;
-            else if (write_file(path, data, got) != 0) {
-                fprintf(stderr, "[seasons] originals: cannot write %s\n", path);
-                bad = 2;
-            }
-            mz_free(data);
-            files++;
+    O.on = 1;
+    O.count = mz_zip_reader_get_num_files(&O.z);
+    for (mz_uint i = 0; i < O.count; i++)
+        if (original_file(i, &st, &list)) {
+            O.all++;
+            O.lists += list;
         }
-        if (pass == 0 && !lists)
-            bad = 3;
-    }
-    mz_zip_reader_end(&z);
-    if (bad) {
-        snprintf(why, cap, "%s", bad == 3 ? "THE DOWNLOAD IS NOT THE ORIGINALS' PACKAGE" :
-                                 bad == 2 ? "COULD NOT WRITE TO THE PLAYER'S FOLDER" : "THE DOWNLOAD IS DAMAGED");
+    if (!O.lists) {
+        snprintf(why, cap, "THE DOWNLOAD IS NOT THE ORIGINALS' PACKAGE");
+        originals_end();
         return -1;
     }
-    fprintf(stderr, "[seasons] %d originals downloaded, %d files in %s\n", (int)lists, (int)files, Mods_PlayerOriginals());
+    O.pass = 1;
     return 0;
+}
+
+/* The next files, for about a tenth of a second. 0 more to do, 1 all there, -1 with why[cap]. */
+static int32_t originals_step(int32_t *percent, char *why, uint32_t cap)
+{
+    const uint32_t t0 = SDL_GetTicks();
+    while (O.pass < 3) {
+        mz_zip_archive_file_stat st;
+        char path[1400];
+        size_t got = 0;
+        int32_t list = 0, bad = 0;
+        if (O.at >= O.count) {
+            O.at = 0;
+            O.pass++;
+            continue;
+        }
+        const mz_uint i = O.at++;
+        const char *rel = original_file(i, &st, &list);
+        if (!rel || list != (O.pass == 2))
+            continue;
+        void *data = mz_zip_reader_extract_to_heap(&O.z, i, &got, 0);
+        snprintf(path, sizeof path, "%s/%s", Mods_PlayerOriginals(), rel);
+        if (!data && st.m_uncomp_size)
+            bad = 1;
+        else if (write_file(path, data, got) != 0)
+            bad = 2;
+        mz_free(data);
+        if (bad) {
+            fprintf(stderr, "[seasons] originals: cannot %s %s\n", bad == 2 ? "write" : "unpack", path);
+            snprintf(why, cap, "%s", bad == 2 ? "COULD NOT WRITE TO THE PLAYER'S FOLDER" : "THE DOWNLOAD IS DAMAGED");
+            originals_end();
+            return -1;
+        }
+        O.files++;
+        if (SDL_GetTicks() - t0 >= 100) {
+            *percent = O.files * 100 / O.all;
+            return 0;
+        }
+    }
+    fprintf(stderr, "[seasons] %d originals downloaded, %d files in %s\n", (int)O.lists, (int)O.files, Mods_PlayerOriginals());
+    originals_end();
+    return 1;
 }
 
 /* The dialog's step (MenuDialog_Progress): the request started, watched, then unpacked. */
@@ -462,6 +579,17 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
         snprintf(line, cap, "CONNECTING TO THE SERVER");
         return 0;
     }
+#ifdef SWOS_OGXBOX_BUILD
+    if (F.phase == 0) {
+        char path[1100];
+        package_path(path, sizeof path);
+        if (HttpsFile_Start(world_url(F.w), path) == 0)
+            F.phase = 1;
+        *percent = 0;
+        snprintf(line, cap, "CONNECTING TO THE SERVER");
+        return 0;
+    }
+#endif
     if (F.phase == 0) {
         if (s_abandoned) {              /* (the one cancelled before: let it end, drop what it brought) */
             HttpsReply stale;
@@ -478,7 +606,11 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
     }
     if (F.phase == 1) {
         uint32_t got = 0, total = 0;
+#ifdef SWOS_OGXBOX_BUILD
+        HttpsFile_Progress(&got, &total);
+#else
         Https_Progress(&got, &total);
+#endif
         if (total)
             *percent = (int32_t)((uint64_t)got * 100 / total);
         if (total)
@@ -488,12 +620,19 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
             snprintf(line, cap, "DOWNLOADING %u.%u MB", (unsigned)(got >> 20), (unsigned)((got & 0xFFFFF) * 10 >> 20));
         else
             snprintf(line, cap, "CONNECTING TO THE SERVER");
+#ifdef SWOS_OGXBOX_BUILD
+        if (!F.reply.status && !HttpsFile_Take(&F.reply.status))
+            return 0;
+        if (F.reply.status != 200) {
+#else
         if (!F.reply.status && !Https_TakeAsync(s_ticket, &F.reply))
             return 0;
         if (F.reply.status != 200 || !F.reply.body || !F.reply.length) {
+#endif
             fprintf(stderr, "[world] %s: the download failed (%d) from %s\n", world_name(F.w),
                     (int)F.reply.status, world_url(F.w));
-            snprintf(F.why, sizeof F.why, F.reply.status < 0 ? "NO CONNECTION TO THE SERVER" : "THE SERVER DID NOT SEND IT (%d)",
+            snprintf(F.why, sizeof F.why, F.reply.status == HTTPS_EPROTO ? "IT COULD NOT BE KEPT" :
+                     F.reply.status < 0 ? "NO CONNECTION TO THE SERVER" : "THE SERVER DID NOT SEND IT (%d)",
                      (int)F.reply.status);
             Https_Free(&F.reply);
             return -1;
@@ -506,6 +645,24 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
     if (F.phase == 2 && s_expectSha[0]) {
         unsigned char sum[32];
         char hex[65];
+#ifdef SWOS_OGXBOX_BUILD
+        if (!F.reply.body) {
+            char path[1100];
+            unsigned char piece[4096];
+            mbedtls_sha256_context sha;
+            size_t n;
+            package_path(path, sizeof path);
+            FILE *f = fopen(path, "rb");
+            mbedtls_sha256_init(&sha);
+            mbedtls_sha256_starts(&sha, 0);
+            while (f && (n = fread(piece, 1, sizeof piece, f)) > 0)
+                mbedtls_sha256_update(&sha, piece, n);
+            if (f)
+                fclose(f);
+            mbedtls_sha256_finish(&sha, sum);
+            mbedtls_sha256_free(&sha);
+        } else
+#endif
         mbedtls_sha256((const unsigned char *)F.reply.body, F.reply.length, sum, 0);
         for (int32_t i = 0; i < 32; i++)
             snprintf(hex + i * 2, 3, "%02x", sum[i]);
@@ -518,12 +675,16 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
         }
     }
     if (F.phase == 2) {
-        const int32_t rc = F.w == kOriginals
-            ? install_originals(F.reply.body, F.reply.length, F.why, (uint32_t)sizeof F.why)
-            : install(F.w, F.reply.body, F.reply.length, F.why, (uint32_t)sizeof F.why);
-        Https_Free(&F.reply);
-        if (rc != 0)
+        if (F.w == kOriginals) {
+            int32_t rc = O.on ? 0 : originals_begin(&F.reply, F.why, (uint32_t)sizeof F.why);
+            if (rc == 0)
+                rc = originals_step(percent, F.why, (uint32_t)sizeof F.why);
+            snprintf(line, cap, "INSTALLING");
+            if (rc <= 0)
+                return rc;
+        } else if (install(F.w, &F.reply, F.why, (uint32_t)sizeof F.why) != 0) {
             return -1;
+        }
         if ((int32_t)World_Current() == F.w) {      /* (the world that is played: read again, said first) */
             F.phase = 4;
             snprintf(line, cap, "LOADING %s", world_name(F.w));
@@ -560,8 +721,17 @@ static int32_t download(int32_t w)
     snprintf(title, sizeof title, "%s", world_name(w));
     snprintf(text, sizeof text, "%s from the " PROJECT_NAME " server.", world_name(w));
     const int32_t rc = MenuDialog_Progress(title, text, fetch_step, NULL);
+#ifdef SWOS_OGXBOX_BUILD
+    if (rc == 0 && F.phase == 1)
+        HttpsFile_Cancel();
+    originals_end();
+    package_close(F.phase != 1);        /* (one still coming is the download's own to remove) */
+#else
     if (rc == 0 && F.phase == 1)
         s_abandoned = 1;                /* (cancelled while it ran: the request ends by itself) */
+    originals_end();                    /* (cancelled while it was unpacked) */
+#endif
+    Https_Free(&F.reply);
     if (rc < 0) {
         static const char *const ok[] = { "OK" };
         snprintf(text, sizeof text, "%s could not be downloaded.|%s.", world_name(w), F.why[0] ? F.why : "IT FAILED");

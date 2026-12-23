@@ -58,7 +58,8 @@ MBEDTLS_DEFS := -DMBEDTLS_NO_PLATFORM_ENTROPY -DMBEDTLS_ENTROPY_HARDWARE_ALT -DM
 
 # The API client's files fence their HTTPS parts themselves (the account state
 # United's menus read stays).
-SRCS += $(wildcard $(CURDIR)/third_party/swos-api/client/src/*.c)
+# (https_client.c: compiled as part of src/https_file_ogxbox.c, which downloads to a file with it)
+SRCS += $(filter-out %/https_client.c,$(wildcard $(CURDIR)/third_party/swos-api/client/src/*.c))
 # pbkit with the game's frame buffer choices (third_party/pbkit_ogxbox/pbkit.c says what
 # changed): built with nxdk's flags, it stands in for libpbkit.lib's pbkit.obj.
 PBKIT_OGX := $(CURDIR)/third_party/pbkit_ogxbox/pbkit.c
