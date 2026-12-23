@@ -179,8 +179,9 @@
  * The recorder lists it like a match not kicked off yet (RECORD_WATCH_ANNOUNCED, 0 frames), and
  * a RECORD_WATCH for it waits; the players' HELLOs with that id take over at the kick-off. A
  * connection that closes without WITHDRAWN (the START went: the host closes it then) is kept a
- * minute for the HELLOs. A recorder from before this closes the connection at the message, and
- * nothing else happens: no recording is touched. */
+ * minute for the HELLOs. The same player in another lobby or match (by name) ends it at once; a
+ * connection gone silently is noticed in two minutes (keepalive). A recorder from before this
+ * closes the connection at the message, and nothing else happens: no recording is touched. */
 #define RECORD_WATCH_LIST    10
 #define RECORD_WATCH_MATCHES 11
 #define RECORD_WATCH         12
