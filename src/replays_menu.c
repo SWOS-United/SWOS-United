@@ -61,9 +61,10 @@ static int32_t  s_show;                 /* SHOW_* */
 static MenuEntry *at(int32_t ordinal) { return CalcMenuEntryAddress((uint16_t)ordinal); }
 
 /* `s` cut to the entry's width, "..." at its end */
+extern void *_charTables[];             /* the menu fonts: small, big */
+
 static void fit(int32_t ordinal, char *s, size_t cap)
 {
-    extern void *_charTables[];
     uint8_t *table = (uint8_t *)_charTables[0];
     const int32_t limit = (int32_t)at(ordinal)->dwWidth - 4;
     size_t n = strlen(s);
@@ -190,7 +191,7 @@ static void fake_replays(void)
         r->f.when = 1797430000 - (int64_t)i * 31000;
         r->f.kind = kind;
         r->f.goals[0] = i * 5 % 7;
-        r->f.goals[1] = i * 3 % 5;
+        r->f.goals[1] = i % 13 == 6 ? 11 : i * 3 % 5;
         if (kind != REPLAY_OFFLINE) {
             const char *who = kWho[(i * i + i / 3) % (3 + i % 12)];
             snprintf(r->f.player[i & 1], sizeof r->f.player[0], "REDHAIR");
@@ -253,9 +254,31 @@ static void matchReplays_OnInit(void)
     }
 }
 
+static char s_goals[kRows][2][8];       /* the rows' goals, drawn by draw_goals */
+
+/* The score as the competitions show it: the dash in the middle of its cell (its text), the goals
+ * up to it on either side, so the dashes stand under each other whatever the digits' widths. */
+static void draw_goals(MenuEntry *e)
+{
+    const int32_t i = (int32_t)(e - at(L_cell)) / 5;
+    uint8_t *font = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
+    uint16_t colour = e->stringFlags & STR_COLOR_MASK, dash, x, y;
+    int32_t over;
+    if (i < 0 || i >= kRows || !s_goals[i][0][0] || !font)
+        return;
+    if (!colour)
+        colour = 2;
+    over = (int16_t)e->dwHeight - *(uint16_t *)(font + CHARTABLE_CHARHEIGHT);
+    y = (uint16_t)(e->y + (over == 1 ? 1 : over == 3 ? 2 : over >> 1));     /* (as the entry's text) */
+    dash = GetTextWidth((uint8_t *)"-", font);
+    x = (uint16_t)(e->x + (e->dwWidth >> 1) - ((dash + 1) >> 1));
+    DrawMenuTextRightAligned((uint16_t)(x - 1), y, colour, (uint8_t *)s_goals[i][0], font);
+    DrawMenuText((uint16_t)(x + dash + 1), y, colour, (uint8_t *)s_goals[i][1], font);
+}
+
 static void matchReplays_OnDraw(void)
 {
-    static char title[80], date[kRows][12], one[kRows][44], score[kRows][12], two[kRows][44], info[200];
+    static char title[80], date[kRows][12], one[kRows][44], two[kRows][44], info[200];
     static const char *const kShown[] = { "", "RANKED", "LEAGUE / CUP", "FRIENDLY", "OFFLINE", "SWOS 2020" };
     int32_t most, cur, rows, onRow;
 
@@ -298,10 +321,15 @@ static void matchReplays_OnDraw(void)
         snprintf(two[i], sizeof two[i], "%.39s", side(r, 1));
         fit(cell + 1, one[i], sizeof one[i]);
         fit(cell + 3, two[i], sizeof two[i]);
-        snprintf(score[i], sizeof score[i], "%u-%u", (unsigned)(r->f.goals[0] % 1000), (unsigned)(r->f.goals[1] % 1000));
+        for (int32_t c = 0; c < 2; c++) {
+            s_goals[i][c][0] = 0;
+            if (r->f.kind != REPLAY_DAMAGED)
+                snprintf(s_goals[i][c], sizeof s_goals[i][c], "%u", (unsigned)(r->f.goals[c] % 1000));
+        }
+        at(cell + 2)->afterDrawCb = draw_goals;
         ModApi_MenuText(cell, date[i]);
         ModApi_MenuText(cell + 1, one[i]);
-        ModApi_MenuText(cell + 2, r->f.kind == REPLAY_DAMAGED ? "-" : score[i]);
+        ModApi_MenuText(cell + 2, "-");
         ModApi_MenuText(cell + 3, two[i]);
         ModApi_MenuText(cell + 4, kind_text(r->f.kind));
         for (int32_t c = 0; c < 4; c++)
