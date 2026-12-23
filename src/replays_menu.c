@@ -1,7 +1,7 @@
 /*
  * replays_menu.c -- MATCH REPLAYS: every whole-match replay by who played, not by file name.
  *
- * A row a match: the day, the players (offline: the teams), the score, what it was played for;
+ * A row a match: what it was played for, the players (offline: the teams) and the score, the day;
  * the row under the cursor in full below. SEARCH finds them by a player, a team or a competition,
  * and lists whom you played how often. What is shown is the index's (src/replay_files.c). The
  * menus are JSON only, made by scripts/make_replays_menus.py, and flagged dos_redraw: their onDraw
