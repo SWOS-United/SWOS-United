@@ -2526,6 +2526,21 @@ static void intro_claim_poll(void)
     }
 }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* The two players' pads change places, until the next time: which pad is whose in SWOS.ini stays.
+ * 1 = done, 0 player 2 has none. */
+int InputSDL_Player2PadToPlayer1(void)
+{
+    const int d = s_player_dev[1];
+    if (d < 0 || !dev_open(d))
+        return 0;
+    s_player_dev[1] = s_player_dev[0];
+    s_player_dev[0] = d;
+    fprintf(stderr, "[input] ready with player 2's pad: P1 is now controller %d, \"%s\"\n", d + 1, dev_name(d));
+    return 1;
+}
+#endif
+
 /* Encode an up/down/left/right + fire state into Paula's JOY*DAT word.
  *
  * JOY*DAT uses 2-bit Gray-code quadrature per axis. SWOS decodes it as

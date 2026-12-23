@@ -1973,6 +1973,12 @@ void UpdateBlinkingMenuText(void)
     }
 }
 
+#ifdef SWOS_OGXBOX_BUILD
+/* Whose pad pressed fire in a menu last, 1 or 2. */
+static int s_menuFirePlayer = 1;
+int Menu_LastFirePlayer(void) { return s_menuFirePlayer; }
+#endif
+
 /* ================================================================
  * MenuCheckControls
  * ================================================================ */
@@ -2032,8 +2038,11 @@ void MenuCheckControls(void)
 #ifdef SWOS_OGXBOX_BUILD
     /* The Xbox: every pad works the menus, not only player 2's in a two-player game (a console's
      * pads are all alike). Player 2's own fire stays: PLAY MATCH pressed with it makes player 2
-     * the one who started (PlayMatchSelected), and SetupPlayers gives the team to that pad. */
-    const int pl2Menus = !_player2ClearFlag;
+     * the one who started (PlayMatchSelected), and SetupPlayers gives the team to that pad. In the
+     * online lobby also on the team screen, which is player 1's alone: whichever pad makes this
+     * player ready is the one the match is played with (online_menus.c become_ready). */
+    extern int32_t NetplayLobby_IsOpen(void);
+    const int pl2Menus = !_player2ClearFlag || NetplayLobby_IsOpen();
 #else
     const int pl2Menus = !_player2ClearFlag && _twoPlayers;
 #endif
@@ -2062,6 +2071,13 @@ void MenuCheckControls(void)
             _menuControlsDirection2 = _pl2Direction;
         }
     }
+
+#ifdef SWOS_OGXBOX_BUILD
+    if (!_player1ClearFlag && _pl1ShortFire)
+        s_menuFirePlayer = 1;
+    else if (pl2Menus && _pl2ShortFire)
+        s_menuFirePlayer = 2;
+#endif
 
     if (_fireResetFlag) {
         if (_fire == 0)

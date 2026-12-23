@@ -3130,6 +3130,16 @@ static void become_ready(void)
         NetplayLobby_ChatNotice("NO NEW MATCH UNTIL THE LAST SCORE IS CONFIRMED");
         return;
     }
+#ifdef SWOS_OGXBOX_BUILD
+    {   /* The pad that pressed GO or CONFIRM is the one this player plays with: an online match
+         * reads player 1's alone (InputSDL_LocalMatchControls). */
+        extern int      Menu_LastFirePlayer(void);
+        extern int      InputSDL_Player2PadToPlayer1(void);
+        extern uint16_t _fireResetFlag;
+        if (Menu_LastFirePlayer() == 2 && InputSDL_Player2PadToPlayer1())
+            _fireResetFlag = 1;         /* (its fire, still held, is player 1's now: not a new press) */
+    }
+#endif
     if (FORK_HOOK(readying))
         online_menus_fork()->readying();
     NetplayLobby_SetReady(1);
