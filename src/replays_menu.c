@@ -85,13 +85,14 @@ static void keep_colours(uint16_t *back, int32_t n)
         back[i] = at(i)->bgColor;
 }
 
-/* The colour of what a match was, the menu's: "state_colors" of the first row's. */
-static uint16_t kind_colour(int32_t kind)
+/* The text colour of a row's cell by what the match was, the menu's: the column's "state_colors", on
+ * its first row. */
+static uint16_t kind_colour(int32_t column, int32_t kind)
 {
     extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
     static const char *const kState[] = { "local_text", "unknown_text", "friendly_text", "league_text", "cup_text",
                                           "ranked_text", "swos2020_text", "damaged_text" };
-    return (uint16_t)(MenuExtras_StateColor(L_cell + 4, kState[kind], 2) & STR_COLOR_MASK);
+    return (uint16_t)(MenuExtras_StateColor(L_cell + column, kState[kind], 2) & STR_COLOR_MASK);
 }
 
 static const char *kind_text(int32_t kind)
@@ -267,13 +268,15 @@ static void matchReplays_OnInit(void)
 
 static char s_goals[kRows][2][8];       /* the rows' goals, drawn by draw_goals */
 
-/* The score as the competitions show it: the dash in the middle of its cell (its text), the goals
- * up to it on either side, so the dashes stand under each other whatever the digits' widths. */
+/* The score as a cup's matches show it (diyCupMenu: the dash, each side's goals centred 9 pixels
+ * from it): the dash in the middle of its cell (its text), the goals centred a third of the width
+ * from it, so all three stand under each other whatever the digits' widths. */
 static void draw_goals(MenuEntry *e)
 {
     const int32_t i = (int32_t)(e - at(L_cell)) / 5;
     uint8_t *font = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
-    uint16_t colour = e->stringFlags & STR_COLOR_MASK, dash, x, y;
+    uint16_t colour = e->stringFlags & STR_COLOR_MASK, y;
+    const int32_t mid = e->x + (e->dwWidth >> 1), off = e->dwWidth / 3;
     int32_t over;
     if (i < 0 || i >= kRows || !s_goals[i][0][0] || !font)
         return;
@@ -281,10 +284,12 @@ static void draw_goals(MenuEntry *e)
         colour = 2;
     over = (int16_t)e->dwHeight - *(uint16_t *)(font + CHARTABLE_CHARHEIGHT);
     y = (uint16_t)(e->y + (over == 1 ? 1 : over == 3 ? 2 : over >> 1));     /* (as the entry's text) */
-    dash = GetTextWidth((uint8_t *)"-", font);
-    x = (uint16_t)(e->x + (e->dwWidth >> 1) - ((dash + 1) >> 1));
-    DrawMenuTextRightAligned((uint16_t)(x - 1), y, colour, (uint8_t *)s_goals[i][0], font);
-    DrawMenuText((uint16_t)(x + dash + 1), y, colour, (uint8_t *)s_goals[i][1], font);
+    for (int32_t c = 0; c < 2; c++) {
+        /* (two digits: no nearer to the dash than beside it) */
+        const int32_t least = (GetTextWidth((uint8_t *)"-", font) + GetTextWidth((uint8_t *)s_goals[i][c], font)) / 2 + 1;
+        const int32_t away = off > least ? off : least;
+        DrawMenuTextCentered((uint16_t)(c ? mid + away : mid - away), y, colour, (uint8_t *)s_goals[i][c], font);
+    }
 }
 
 static void matchReplays_OnDraw(void)
@@ -347,7 +352,9 @@ static void matchReplays_OnDraw(void)
         ModApi_MenuText(cell + 2, "-");
         ModApi_MenuText(cell + 3, two[i]);
         ModApi_MenuText(cell + 4, kind_text(r->f.kind));
-        at(cell + 4)->stringFlags = (uint16_t)((at(cell + 4)->stringFlags & ~STR_COLOR_MASK) | kind_colour(r->f.kind));
+        for (int32_t c = 0; c < 5; c++)
+            at(cell + c)->stringFlags = (uint16_t)((at(cell + c)->stringFlags & ~STR_COLOR_MASK) |
+                                                   kind_colour(c, r->f.kind));
         for (int32_t c = 0; c < 4; c++)
             ModApi_MenuColour(cell + c, marked ? kRed : s_back[cell + c]);
         ModApi_MenuNav4(row, -1, most ? (i < kRows / 2 ? L_up : L_down) : -1, i ? row - 1 : -1,

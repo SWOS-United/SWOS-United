@@ -373,7 +373,17 @@
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "state_colors": {
+        "ranked_text": 2,
+        "league_text": 2,
+        "cup_text": 2,
+        "friendly_text": 2,
+        "swos2020_text": 2,
+        "local_text": 2,
+        "unknown_text": 2,
+        "damaged_text": 2
+      }
     },
     {
       "kind": "entry",
@@ -395,7 +405,17 @@
           "flags": "0x4000",
           "literal": " "
         }
-      ]
+      ],
+      "state_colors": {
+        "ranked_text": 2,
+        "league_text": 2,
+        "cup_text": 2,
+        "friendly_text": 2,
+        "swos2020_text": 2,
+        "local_text": 2,
+        "unknown_text": 2,
+        "damaged_text": 2
+      }
     },
     {
       "kind": "entry",
@@ -417,7 +437,17 @@
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "state_colors": {
+        "ranked_text": 2,
+        "league_text": 2,
+        "cup_text": 2,
+        "friendly_text": 2,
+        "swos2020_text": 2,
+        "local_text": 2,
+        "unknown_text": 2,
+        "damaged_text": 2
+      }
     },
     {
       "kind": "entry",
@@ -439,7 +469,17 @@
           "flags": "0x8000",
           "literal": " "
         }
-      ]
+      ],
+      "state_colors": {
+        "ranked_text": 2,
+        "league_text": 2,
+        "cup_text": 2,
+        "friendly_text": 2,
+        "swos2020_text": 2,
+        "local_text": 2,
+        "unknown_text": 2,
+        "damaged_text": 2
+      }
     },
     {
       "kind": "entry",
