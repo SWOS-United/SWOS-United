@@ -87,6 +87,15 @@ int OgxNet_State(void)
     return (int)s_state;
 }
 
+/* For a name look-up (ogx_net.h): waits while the network starts -- DHCP's ten seconds and some --,
+ * 1 once it is up. The world data check asks its server before main() has even started it. */
+int OgxNet_WaitUp(void)
+{
+    for (int i = 0; i < 1000 && s_state == 0; i++)
+        Sleep(20);
+    return s_state == 1;
+}
+
 uint32_t OgxNet_LocalIp4(void)
 {
     if (s_state != 1 || !g_pnetif)

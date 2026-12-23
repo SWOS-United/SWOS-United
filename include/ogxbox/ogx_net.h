@@ -73,7 +73,12 @@ static inline ssize_t sendmsg(int s, const struct msghdr *m, int f)
     return OgxNet_SendTo(s, m->msg_iov, (int)m->msg_iovlen, f & ~MSG_NOSIGNAL,
                          (const struct sockaddr *)m->msg_name, m->msg_namelen);
 }
-static inline int socket(int d, int t, int p)                                      { return lwip_socket(d, t, p); }
+/* Nothing may reach lwIP before the network thread has started it: its locks are not there yet, and
+ * the console stands still. A name is waited for until the network is up (or has failed); a socket
+ * before that is refused. */
+int OgxNet_WaitUp(void);
+int OgxNet_State(void);
+static inline int socket(int d, int t, int p)                                      { if (OgxNet_State() != 1) { errno = ENETDOWN; return -1; } return lwip_socket(d, t, p); }
 static inline int select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *t) { return lwip_select(n, r, w, e, t); }
 static inline int poll(struct pollfd *f, nfds_t n, int t)                          { return lwip_poll(f, n, t); }
 static inline ssize_t read(int s, void *m, size_t n)                              { return lwip_read(s, m, n); }
@@ -90,8 +95,8 @@ static inline int fcntl(int s, int c, ...)
 static inline size_t strnlen(const char *s, size_t max)                            { size_t n = 0; while (n < max && s[n]) n++; return n; }
 static inline const char *inet_ntop(int af, const void *s, char *d, socklen_t n)   { return lwip_inet_ntop(af, s, d, n); }
 static inline int inet_pton(int af, const char *s, void *d)                        { return lwip_inet_pton(af, s, d); }
-static inline struct hostent *gethostbyname(const char *n)                         { return lwip_gethostbyname(n); }
-static inline int getaddrinfo(const char *n, const char *s, const struct addrinfo *h, struct addrinfo **r) { return lwip_getaddrinfo(n, s, h, r); }
+static inline struct hostent *gethostbyname(const char *n)                         { return OgxNet_WaitUp() ? lwip_gethostbyname(n) : NULL; }
+static inline int getaddrinfo(const char *n, const char *s, const struct addrinfo *h, struct addrinfo **r) { return OgxNet_WaitUp() ? lwip_getaddrinfo(n, s, h, r) : EAI_FAIL; }
 /* lwIP has no reverse lookup: ENet then gives the address as text (enet_address_get_host). */
 static inline struct hostent *gethostbyaddr(const void *a, socklen_t l, int t)   { (void)a; (void)l; (void)t; return NULL; }
 static inline void freeaddrinfo(struct addrinfo *a)                                { lwip_freeaddrinfo(a); }
