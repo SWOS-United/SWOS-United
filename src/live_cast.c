@@ -91,6 +91,9 @@ static int32_t  s_seeked, s_ended, s_viewing;
 static uint32_t s_lastPump;             /* when LiveCast_Pump last ran (SDL_GetTicks) */
 static int32_t  s_wasPaused;            /* the viewer was paused at the last pump */
 static int32_t  s_buffering;            /* the viewer waits for the stream to be its lag ahead again */
+static int32_t  s_behind;               /* the match's past is still coming in (LiveCast_Pump) */
+static uint32_t s_rateAt, s_rateFrom;   /* when the arrivals were last looked at, and s_given then */
+static int32_t  s_rateSlow;             /* looks in a row at which they came no faster than played */
 
 int32_t LiveCast_Request(const char *spec, int32_t list)
 {
@@ -492,6 +495,9 @@ static int32_t start(void)
     s_lastPump = 0;
     s_wasPaused = 0;
     s_buffering = 1;                    /* (from the start: not the first few frames, then a wait) */
+    s_behind = !s_forkLag;              /* (a fork's stream starts at its live edge) */
+    s_rateAt = 0;
+    s_rateSlow = 0;
     s_ended = 0;
     s_viewing = 1;
     fprintf(stderr, "[live] watching %s:%u from frame %u\n", s_host, (unsigned)s_port, (unsigned)s_given);
@@ -548,7 +554,6 @@ void LiveCast_Pump(void)
 {
     if (!s_lock || !s_viewing)
         return;
-    uint32_t caughtUp = 0;                  /* frames this call took */
     SDL_LockMutex(s_lock);
     if (s_frames > s_given) {
         uint32_t a1 = s_givenAudio;
@@ -557,7 +562,6 @@ void LiveCast_Pump(void)
         const uint32_t from = s_offsets[s_given];
         if (ReplayV2_LiveAppend(s_frms + from, s_frmsLen - from, s_frames - s_given, s_audio + s_givenAudio,
                                 a1 - s_givenAudio) == 0) {
-            caughtUp = s_frames - s_given;
             s_given = s_frames;
             s_givenAudio = a1;
             let_go();
@@ -565,12 +569,37 @@ void LiveCast_Pump(void)
     }
     const int over = s_done && s_given == s_frames;
     SDL_UnlockMutex(s_lock);
-    /* (more than the lag at once: the past of a match joined late still comes in, in pieces of
-     *  kWaiting -- to its live edge again) */
-    if (caughtUp > (uint32_t)(s_tick ? s_tick : 50) * (uint32_t)(s_forkLag ? s_forkLag : kLag) &&
-        !ReplayV2_PlayerPaused())
-        s_seeked = 0;
-    if (!s_seeked) {                        /* (a match joined late: to near its live edge) */
+    /* A match joined late comes with its past first, as fast as the network brings it. The picture
+     * stands until that is in, and goes to the live edge once: a jump at every piece set the camera
+     * and the pitch up again for each, a slide show for as long as it lasted (the original Xbox:
+     * 14 s for 7 minutes of match). In = twice in a row no faster than twice the match's speed. */
+    {
+        const uint32_t now = SDL_GetTicks(), tick = s_tick ? s_tick : 50;
+        if (!s_rateAt) {
+            s_rateAt = now ? now : 1;
+            s_rateFrom = s_given;
+        }
+        const uint32_t ms = now - s_rateAt;
+        if (ms >= 400) {
+            const uint32_t got = s_given - s_rateFrom;
+            const int fast = (uint64_t)got * 1000u > (uint64_t)ms * tick * 2u;
+            if (!fast)
+                s_rateSlow++;
+            else
+                s_rateSlow = 0;
+            if (!s_behind && fast && got > tick * (uint32_t)(s_forkLag ? s_forkLag : kLag))
+                s_behind = 1;
+            s_rateAt = now ? now : 1;
+            s_rateFrom = s_given;
+        }
+        if (s_behind && (over || s_rateSlow >= 2)) {
+            s_behind = 0;
+            if (!ReplayV2_PlayerPaused())       /* (out of a pause it goes to the edge anyway) */
+                s_seeked = 0;
+            fprintf(stderr, "[live] at the live edge: frame %u\n", (unsigned)s_given);
+        }
+    }
+    if (!s_seeked && !s_behind) {                        /* (a match joined late: to near its live edge) */
         /* (a fork's stream that starts at the live edge: as soon as it is past its own lag) */
         const int32_t back = (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
         s_seeked = 1;
@@ -588,11 +617,11 @@ void LiveCast_Pump(void)
         const int32_t paused = _paused != 0 || ReplayV2_PlayerPaused();
         const int32_t resumed = s_wasPaused && !paused;
         s_wasPaused = paused;
-        if (resumed) {                  /* (out of a pause: live again, not where it was paused) */
+        if (resumed && !s_behind) {     /* (out of a pause: live again, not where it was paused) */
             const int32_t edge = (int32_t)s_given - (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
             if (edge > ReplayV2_PlayerFrame())
                 ReplayV2_PlayerSeek(edge);
-        } else if (lost > 250 && !paused && !s_buffering) {
+        } else if (lost > 250 && !paused && !s_buffering && !s_behind) {
             const int32_t tick = (int32_t)(s_tick ? s_tick : 50);
             const int32_t edge = (int32_t)s_given - tick * (s_forkLag ? s_forkLag : kLag);
             const int32_t at = ReplayV2_PlayerFrame();
@@ -621,7 +650,7 @@ void LiveCast_Pump(void)
         } else if (!over && ahead <= 1) {
             s_buffering = 1;
         }
-        ReplayV2_PlayerHold(s_buffering);
+        ReplayV2_PlayerHold(over ? 0 : s_behind ? 2 : s_buffering ? 1 : 0);
     }
     if (over && !s_ended && ReplayV2_PlayerFrame() >= (int32_t)s_given - 1) {
         extern volatile uint16_t _playHighlightFlag;

@@ -1458,6 +1458,10 @@ static struct {
     int32_t hold;                   /* a live match waits for its stream (ReplayV2_PlayerHold) */
 } s_player = { 0, 0, -1, 0, 0 };
 
+/* The frame a live match's hold shows, kept when its place in the recording goes (live_room). */
+static uint8_t s_heldFrame[FRAME_HEAD_BYTES + MAX_FRAME_SPRITES * SPRITE_BYTES];
+static int32_t s_heldKept;
+
 #ifdef SWOS_LOW_MEMORY
 /* A live match in little memory (the original Xbox): the whole of it is some 3 MB, twice that while
  * a buffer grows, and it did not fit. Its last kLiveKeep bytes are held instead (some 100 s), in
@@ -1485,13 +1489,22 @@ static int32_t live_room(uint32_t len)
     off = s_play.offsets[f];
     if (s_play.frmsLen - off + len > s_play.frmsCap)
         return 1;
+    if (s_player.hold && s_player.seekTo < 0 && s_play.cursor > s_play.first && s_play.cursor <= f) {
+        const uint8_t *h = s_play.frms + s_play.offsets[s_play.cursor - 1];
+        const uint32_t n = FRAME_HEAD_BYTES + (uint32_t)BE_READ_U16(h) * SPRITE_BYTES;
+        if (n <= sizeof s_heldFrame) {
+            memcpy(s_heldFrame, h, n);
+            s_heldKept = 1;
+        }
+    }
     memmove(s_play.frms, s_play.frms + off, s_play.frmsLen - off);
     s_play.frmsLen -= off;
     s_play.first = f;
     for (; f < s_play.frameCount; f++)
         s_play.offsets[f] -= off;
     /* (the frame on screen -- paused, or a match joined late -- has gone: the oldest one held) */
-    if (s_player.seekTo < (int32_t)s_play.first && (s_player.seekTo >= 0 || s_play.cursor <= s_play.first))
+    if (s_player.seekTo < (int32_t)s_play.first &&
+        (s_player.seekTo >= 0 || (s_play.cursor <= s_play.first && !(s_player.hold && s_heldKept))))
         s_player.seekTo = (int32_t)s_play.first;
     return 0;
 }
@@ -2061,7 +2074,7 @@ static void fire_sound(const AudioEvent *e)
  * the first frame (_replayState 1). */
 static uint16_t s_frameMinute;          /* the minute of the frame last drawn */
 
-void ReplayV2_PlayerMode(int32_t on) { s_player.on = on != 0; s_player.hold = 0; }
+void ReplayV2_PlayerMode(int32_t on) { s_player.on = on != 0; s_player.hold = 0; s_heldKept = 0; }
 
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerFrames(void)   { return s_play.loaded ? (int32_t)s_play.frameCount : 0; }
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerTickRate(void) { return s_play.loaded ? (int32_t)s_play.tickRate : 0; }
@@ -2075,8 +2088,9 @@ EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerFrame(void)
 }
 EMSCRIPTEN_KEEPALIVE void ReplayV2_PlayerPause(int32_t paused) { s_player.paused = paused != 0; }
 /* The frame on screen stands while a live match's stream fills (src/live_cast.c): not a pause --
- * the viewer's own pause, and what follows one, are untouched. */
-void ReplayV2_PlayerHold(int32_t on) { s_player.hold = on != 0; }
+ * the viewer's own pause, and what follows one, are untouched. `why` is what the picture says
+ * meanwhile (hold_text): 1 BUFFERING, 2 LOADING (the match so far), 0 plays on. */
+void ReplayV2_PlayerHold(int32_t why) { s_player.hold = why; }
 EMSCRIPTEN_KEEPALIVE void ReplayV2_PlayerSeek(int32_t frame)
 {
     if (frame < (int32_t)s_play.first)
@@ -2717,6 +2731,28 @@ static void viewer_overlay(void)
                 fb[y * stride + x] = 84;
 }
 
+/* Over the standing picture of a live match, in its middle: why it stands. */
+static void hold_text(const char *text)
+{
+    extern void *_charTables[];
+    extern volatile uintptr_t _frontbufferBasePtr;
+    extern uint8_t *Platform_HudLayerBuffer(void);
+    extern void     Platform_HudLayerMark(int x, int y, int w, int h);
+    enum { kW = 120, kH = 12 };
+    uint8_t *hud = Platform_HudLayerBuffer();
+    const uintptr_t savedBase = _frontbufferBasePtr;
+    const int savedX = _menu_draw_x_offset;
+    const int32_t cx = _screen_width / 2, y = _screen_height / 2;
+    if (hud) {
+        Platform_HudLayerMark(cx - kW / 2, y - 2, kW, kH);
+        _frontbufferBasePtr = (uintptr_t)hud;
+    }
+    _menu_draw_x_offset = 0;            /* (the screen's middle, not the 4:3 picture's) */
+    DrawMenuTextCentered((uint16_t)cx, (uint16_t)y, 2, (uint8_t *)text, (uint8_t *)_charTables[1]);
+    _frontbufferBasePtr = savedBase;
+    _menu_draw_x_offset = savedX;
+}
+
 void ReplayV2_DrawFrame(void)
 {
     const uint8_t *h, *sp;
@@ -2764,7 +2800,15 @@ void ReplayV2_DrawFrame(void)
         _replayState = 0;
         return;
     }
-    h = s_play.frms + s_play.offsets[s_play.cursor];
+    if (s_play.cursor >= s_play.first) {
+        s_heldKept = 0;
+    } else if (!s_heldKept || !s_player.on || !s_player.hold) {     /* (gone, and not held: the oldest one) */
+        s_heldKept = 0;
+        s_play.cursor = s_play.first;
+        _replayState = 1;
+        fresh = 0;
+    }
+    h = s_heldKept ? s_heldFrame : s_play.frms + s_play.offsets[s_play.cursor];
 
     /* (the replay's start, or a jump: the mods' trail starts again; a held frame is the same one) */
     const int32_t modFirst = _replayState == 1 ||
@@ -2864,6 +2908,8 @@ void ReplayV2_DrawFrame(void)
 
     if (s_view.active && s_view.overlay && !s_trace)
         viewer_overlay();
+    if (s_player.on && s_player.hold && !s_player.paused && !s_trace)
+        hold_text(s_player.hold == 2 ? "LOADING..." : "BUFFERING...");
     if (s_trace)
         trace_frame(s_play.cursor);
     s_play.cursor++;
