@@ -144,8 +144,13 @@ static int32_t layer_ready(void)
     s_layerW = _screen_width;
     s_layerH = _screen_height;
     s_layer = (uint32_t *)calloc((size_t)s_layerW * s_layerH, 4);
+#ifdef SWOS_OGXBOX_BUILD
+    s_rgba = NULL;                  /* (no texture there: frame_under_layer) */
+    return s_layer != NULL;
+#else
     s_rgba = (uint8_t *)malloc((size_t)s_layerW * s_layerH * 4);
     return s_layer && s_rgba;
+#endif
 }
 
 static uint32_t argb_of(int32_t index)
@@ -491,6 +496,31 @@ static void frame_under_layer(void)
             return;
         }
     }
+#ifdef SWOS_OGXBOX_BUILD
+    {   /* The picture standing still (the match's last frame held, the camera's motion over): no HUD
+         * layer, its text goes into the frame -- and so does this, by hand. The texture below wants
+         * 530 KB more, which the end of an online match does not have: the statistics stood on the
+         * pitch without their band (2026-12-23). */
+        extern uint32_t *Platform_DirectFrame(int *pitch_px);
+        int fp = 0;
+        uint32_t *F = Platform_DirectFrame(&fp);
+        if (F) {
+            for (int32_t y = 0; y < s_layerH; y++) {
+                const uint32_t *src = s_layer + (size_t)y * s_layerW;
+                uint32_t *dst = F + (size_t)y * fp;
+                for (int32_t x = 0; x < s_layerW; x++) {
+                    const uint32_t v = src[x], a = v >> 24, na = 255 - a, d = dst[x];
+                    if (!a)
+                        continue;
+                    dst[x] = 0xFF000000u | ((((v >> 16) & 0xFF) * a + ((d >> 16) & 0xFF) * na) / 255) << 16 |
+                             ((((v >> 8) & 0xFF) * a + ((d >> 8) & 0xFF) * na) / 255) << 8 |
+                             ((v & 0xFF) * a + (d & 0xFF) * na) / 255;
+                }
+            }
+        }
+        return;
+    }
+#endif
     if (!s_tex || s_texW != s_layerW || s_texH != s_layerH) {
         if (s_tex)
             Gfx_DestroyTexture(s_tex);
