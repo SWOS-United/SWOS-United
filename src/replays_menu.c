@@ -184,7 +184,7 @@ static void to_top(void)
 
 /* ---- the list ---- */
 
-/* SWOS_REPLAYS_FAKE=list|opponent|delete|few|empty|busy|search|filter: replays made up, for a
+/* SWOS_REPLAYS_FAKE=list|all|opponent|delete|few|empty|busy|search|filter: replays made up, for a
  * picture of the menus as they look full (the menu editor's) -- none is played or deleted. */
 static void fake_replays(void)
 {
@@ -216,8 +216,45 @@ static void fake_replays(void)
             snprintf(r->f.round, sizeof r->f.round, "%s", kind == REPLAY_CUP ? "ROUND OF 16" : "ROUND 3");
         }
     }
+    if (!strcmp(s_fake, "all")) {       /* one page: every kind, scores up to 20, the longest names */
+        static const struct { uint8_t kind, goals[2]; const char *one, *two; } kAll[kRows] = {
+            { REPLAY_RANKED,   { 20, 20 }, "REDHAIR", "SEMPERFI" },
+            { REPLAY_RANKED,   {  1,  1 }, "FRODOO", "REDHAIR" },
+            { REPLAY_LEAGUE,   { 10,  0 }, "REDHAIR", "VERY-LONG-PLAYER-NAME 81" },
+            { REPLAY_LEAGUE,   { 11, 11 }, "KOTINHO", "REDHAIR" },
+            { REPLAY_CUP,      {  0, 10 }, "VERY-LONG-PLAYER-NAME 81", "REDHAIR" },
+            { REPLAY_CUP,      { 19, 17 }, "REDHAIR", "ADAMSTAN*81" },
+            { REPLAY_FRIENDLY, { 12,  3 }, "PLAYA", "REDHAIR" },
+            { REPLAY_FRIENDLY, {  8, 14 }, "REDHAIR", "MOZG" },
+            { REPLAY_ONLINE,   { 16, 18 }, "BIGBALLS", "REDHAIR" },
+            { REPLAY_ONLINE,   {  4,  2 }, "REDHAIR", "SOLKER" },
+            { REPLAY_OFFLINE,  { 13, 15 }, NULL, NULL },
+            { REPLAY_OFFLINE,  {  7,  9 }, NULL, NULL },
+            { REPLAY_SWOS2020, { 20,  1 }, "MECANIQ", "REDHAIR" },
+            { REPLAY_DAMAGED,  {  0,  0 }, NULL, NULL },
+        };
+        for (int32_t i = 0; i < kRows; i++) {
+            ReplayFile *r = &made[i];
+            const int64_t when = r->f.when;
+            memset(&r->f, 0, sizeof r->f);
+            r->f.when = when;
+            r->f.kind = kAll[i].kind;
+            for (int32_t c = 0; c < 2; c++) {
+                const char *who = c ? kAll[i].two : kAll[i].one;
+                r->f.goals[c] = kAll[i].goals[c];
+                snprintf(r->f.player[c], sizeof r->f.player[c], "%s", who ? who : "");
+                if (r->f.kind != REPLAY_DAMAGED)
+                    snprintf(r->f.team[c], sizeof r->f.team[c], "%s", (i & 1) == c ? "BORUSSIA MONCHENGLADBACH" : "AC MILAN");
+            }
+            if (r->f.kind == REPLAY_LEAGUE || r->f.kind == REPLAY_CUP) {
+                snprintf(r->f.comp, sizeof r->f.comp, "%s", r->f.kind == REPLAY_CUP ? "POLISH CUP" : "POLISH LEAGUE 2026");
+                snprintf(r->f.round, sizeof r->f.round, "%s", r->f.kind == REPLAY_CUP ? "ROUND OF 16" : "ROUND 3");
+            }
+        }
+        made[kRows - 1].path = "BROKEN FILE.SRP";
+    }
     s_all = made;
-    s_numAll = !strcmp(s_fake, "empty") ? 0 : !strcmp(s_fake, "few") ? 5 : kMade;
+    s_numAll = !strcmp(s_fake, "empty") ? 0 : !strcmp(s_fake, "few") ? 5 : !strcmp(s_fake, "all") ? kRows : kMade;
 }
 
 static int32_t is_fake(const char *scene) { return s_fake && !strcmp(s_fake, scene); }
@@ -269,14 +306,14 @@ static void matchReplays_OnInit(void)
 static char s_goals[kRows][2][8];       /* the rows' goals, drawn by draw_goals */
 
 /* The score as a cup's matches show it (diyCupMenu: the dash, each side's goals centred 9 pixels
- * from it): the dash in the middle of its cell (its text), the goals centred a third of the width
- * from it, so all three stand under each other whatever the digits' widths. */
+ * from it): the dash in the middle of its cell (its text), the goals centred beside it as there, so
+ * all three stand under each other whatever the digits' widths. */
 static void draw_goals(MenuEntry *e)
 {
     const int32_t i = (int32_t)(e - at(L_cell)) / 5;
     uint8_t *font = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
     uint16_t colour = e->stringFlags & STR_COLOR_MASK, y;
-    const int32_t mid = e->x + (e->dwWidth >> 1), off = e->dwWidth / 3;
+    const int32_t mid = e->x + (e->dwWidth >> 1), off = 9;
     int32_t over;
     if (i < 0 || i >= kRows || !s_goals[i][0][0] || !font)
         return;

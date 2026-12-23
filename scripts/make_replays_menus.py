@@ -45,9 +45,9 @@ def list_menu():
     for i in range(ROWS):
         y = y0 + i * 10
         # what it was on the left, the day on the right (the order of the entries is replays_menu.c's)
-        items += [entry("date_%02d" % i, 238, y, 60, 9, " ", 5, flags=RIGHT), entry("one_%02d" % i, 55, y, 78, 9, " ", 5, flags=RIGHT),
-                  entry("score_%02d" % i, 134, y, 24, 9, " ", 4), entry("two_%02d" % i, 159, y, 78, 9, " ", 5, flags=LEFT),
-                  entry("kind_%02d" % i, -4, y, 58, 9, " ", 9, flags=LEFT)]
+        items += [entry("date_%02d" % i, 242, y, 56, 9, " ", 5, flags=RIGHT), entry("one_%02d" % i, 51, y, 77, 9, " ", 5, flags=RIGHT),
+                  entry("score_%02d" % i, 129, y, 34, 9, " ", 4), entry("two_%02d" % i, 164, y, 77, 9, " ", 5, flags=LEFT),
+                  entry("kind_%02d" % i, -4, y, 54, 9, " ", 9, flags=LEFT)]
         if not i:                       # a row's text colour by what the match was (here for all cells of all rows)
             items[-1]["state_colors"] = {"ranked_text": 6, "league_text": 15, "cup_text": 15, "friendly_text": 1,
                                          "swos2020_text": 13, "local_text": 2, "unknown_text": 2, "damaged_text": 10}

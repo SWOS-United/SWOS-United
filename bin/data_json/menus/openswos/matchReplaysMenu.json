@@ -357,9 +357,9 @@
       "kind": "entry",
       "name": "date_00",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 22,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -379,9 +379,9 @@
       "kind": "entry",
       "name": "one_00",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 22,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -401,9 +401,9 @@
       "kind": "entry",
       "name": "score_00",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 22,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -423,9 +423,9 @@
       "kind": "entry",
       "name": "two_00",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 22,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -447,7 +447,7 @@
       "coords": {
         "x": -4,
         "y": 22,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -477,9 +477,9 @@
       "kind": "entry",
       "name": "date_01",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 32,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -499,9 +499,9 @@
       "kind": "entry",
       "name": "one_01",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 32,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -521,9 +521,9 @@
       "kind": "entry",
       "name": "score_01",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 32,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -543,9 +543,9 @@
       "kind": "entry",
       "name": "two_01",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 32,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -567,7 +567,7 @@
       "coords": {
         "x": -4,
         "y": 32,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -587,9 +587,9 @@
       "kind": "entry",
       "name": "date_02",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 42,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -609,9 +609,9 @@
       "kind": "entry",
       "name": "one_02",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 42,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -631,9 +631,9 @@
       "kind": "entry",
       "name": "score_02",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 42,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -653,9 +653,9 @@
       "kind": "entry",
       "name": "two_02",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 42,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -677,7 +677,7 @@
       "coords": {
         "x": -4,
         "y": 42,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -697,9 +697,9 @@
       "kind": "entry",
       "name": "date_03",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 52,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -719,9 +719,9 @@
       "kind": "entry",
       "name": "one_03",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 52,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -741,9 +741,9 @@
       "kind": "entry",
       "name": "score_03",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 52,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -763,9 +763,9 @@
       "kind": "entry",
       "name": "two_03",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 52,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -787,7 +787,7 @@
       "coords": {
         "x": -4,
         "y": 52,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -807,9 +807,9 @@
       "kind": "entry",
       "name": "date_04",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 62,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -829,9 +829,9 @@
       "kind": "entry",
       "name": "one_04",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 62,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -851,9 +851,9 @@
       "kind": "entry",
       "name": "score_04",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 62,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -873,9 +873,9 @@
       "kind": "entry",
       "name": "two_04",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 62,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -897,7 +897,7 @@
       "coords": {
         "x": -4,
         "y": 62,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -917,9 +917,9 @@
       "kind": "entry",
       "name": "date_05",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 72,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -939,9 +939,9 @@
       "kind": "entry",
       "name": "one_05",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 72,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -961,9 +961,9 @@
       "kind": "entry",
       "name": "score_05",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 72,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -983,9 +983,9 @@
       "kind": "entry",
       "name": "two_05",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 72,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1007,7 +1007,7 @@
       "coords": {
         "x": -4,
         "y": 72,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -1027,9 +1027,9 @@
       "kind": "entry",
       "name": "date_06",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 82,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -1049,9 +1049,9 @@
       "kind": "entry",
       "name": "one_06",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 82,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1071,9 +1071,9 @@
       "kind": "entry",
       "name": "score_06",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 82,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -1093,9 +1093,9 @@
       "kind": "entry",
       "name": "two_06",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 82,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1117,7 +1117,7 @@
       "coords": {
         "x": -4,
         "y": 82,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -1137,9 +1137,9 @@
       "kind": "entry",
       "name": "date_07",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 92,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -1159,9 +1159,9 @@
       "kind": "entry",
       "name": "one_07",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 92,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1181,9 +1181,9 @@
       "kind": "entry",
       "name": "score_07",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 92,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -1203,9 +1203,9 @@
       "kind": "entry",
       "name": "two_07",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 92,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1227,7 +1227,7 @@
       "coords": {
         "x": -4,
         "y": 92,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -1247,9 +1247,9 @@
       "kind": "entry",
       "name": "date_08",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 102,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -1269,9 +1269,9 @@
       "kind": "entry",
       "name": "one_08",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 102,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1291,9 +1291,9 @@
       "kind": "entry",
       "name": "score_08",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 102,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -1313,9 +1313,9 @@
       "kind": "entry",
       "name": "two_08",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 102,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1337,7 +1337,7 @@
       "coords": {
         "x": -4,
         "y": 102,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -1357,9 +1357,9 @@
       "kind": "entry",
       "name": "date_09",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 112,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -1379,9 +1379,9 @@
       "kind": "entry",
       "name": "one_09",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 112,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1401,9 +1401,9 @@
       "kind": "entry",
       "name": "score_09",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 112,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -1423,9 +1423,9 @@
       "kind": "entry",
       "name": "two_09",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 112,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1447,7 +1447,7 @@
       "coords": {
         "x": -4,
         "y": 112,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -1467,9 +1467,9 @@
       "kind": "entry",
       "name": "date_10",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 122,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -1489,9 +1489,9 @@
       "kind": "entry",
       "name": "one_10",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 122,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1511,9 +1511,9 @@
       "kind": "entry",
       "name": "score_10",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 122,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -1533,9 +1533,9 @@
       "kind": "entry",
       "name": "two_10",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 122,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1557,7 +1557,7 @@
       "coords": {
         "x": -4,
         "y": 122,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -1577,9 +1577,9 @@
       "kind": "entry",
       "name": "date_11",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 132,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -1599,9 +1599,9 @@
       "kind": "entry",
       "name": "one_11",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 132,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1621,9 +1621,9 @@
       "kind": "entry",
       "name": "score_11",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 132,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -1643,9 +1643,9 @@
       "kind": "entry",
       "name": "two_11",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 132,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1667,7 +1667,7 @@
       "coords": {
         "x": -4,
         "y": 132,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -1687,9 +1687,9 @@
       "kind": "entry",
       "name": "date_12",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 142,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -1709,9 +1709,9 @@
       "kind": "entry",
       "name": "one_12",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 142,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1731,9 +1731,9 @@
       "kind": "entry",
       "name": "score_12",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 142,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -1753,9 +1753,9 @@
       "kind": "entry",
       "name": "two_12",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 142,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1777,7 +1777,7 @@
       "coords": {
         "x": -4,
         "y": 142,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
@@ -1797,9 +1797,9 @@
       "kind": "entry",
       "name": "date_13",
       "coords": {
-        "x": 238,
+        "x": 242,
         "y": 152,
-        "w": 60,
+        "w": 56,
         "h": 9
       },
       "commands": [
@@ -1819,9 +1819,9 @@
       "kind": "entry",
       "name": "one_13",
       "coords": {
-        "x": 55,
+        "x": 51,
         "y": 152,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1841,9 +1841,9 @@
       "kind": "entry",
       "name": "score_13",
       "coords": {
-        "x": 134,
+        "x": 129,
         "y": 152,
-        "w": 24,
+        "w": 34,
         "h": 9
       },
       "commands": [
@@ -1863,9 +1863,9 @@
       "kind": "entry",
       "name": "two_13",
       "coords": {
-        "x": 159,
+        "x": 164,
         "y": 152,
-        "w": 78,
+        "w": 77,
         "h": 9
       },
       "commands": [
@@ -1887,7 +1887,7 @@
       "coords": {
         "x": -4,
         "y": 152,
-        "w": 58,
+        "w": 54,
         "h": 9
       },
       "commands": [
