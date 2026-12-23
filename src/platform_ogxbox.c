@@ -1212,6 +1212,21 @@ void Ogx_LogMemory(const char *when)
         fprintf(stderr, "[ogxbox] memory %s: %lu KB free\n", when, (unsigned long)ms.AvailablePages * 4);
 }
 
+/* malloc's side of it: what is in use, what it holds without use (holes: too small, or between
+ * blocks in use), after giving back what it can. */
+struct mallinfo { size_t arena, ordblks, smblks, hblks, hblkhd, usmblks, fsmblks, uordblks, fordblks, keepcost; };
+struct mallinfo dlmallinfo(void);
+int dlmalloc_trim(size_t pad);
+
+void Ogx_LogHeap(const char *when)
+{
+    dlmalloc_trim(0);
+    const struct mallinfo m = dlmallinfo();
+    fprintf(stderr, "[ogxbox] malloc %s: %lu KB in use, %lu KB held free in %lu pieces\n", when,
+            (unsigned long)(m.uordblks / 1024), (unsigned long)(m.fordblks / 1024), (unsigned long)m.ordblks);
+    Ogx_LogMemory(when);
+}
+
 /* 640x480 after all (Ogx_PresentInit, when the presenter does not fit in a bigger mode). */
 int Ogx_VideoFallback480(void)
 {

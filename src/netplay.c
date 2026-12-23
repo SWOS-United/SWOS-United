@@ -162,6 +162,19 @@ int32_t Netplay_StartP2P(NetplaySession **out, const NetplayConfig *cfg, const N
     if (!s)
         return GGPO_ERRORCODE_GENERAL_FAILURE;
 
+#ifdef SWOS_OGXBOX_BUILD
+    /* GGPO's session is one piece of 448 KB, and it goes on without a look whether it got it:
+     * the console stood still at START. The match does not start, then. */
+    {
+        void *room = malloc(512u * 1024u);
+        if (!room) {
+            fprintf(stderr, "[netplay] no memory for the match\n");
+            free(s);
+            return GGPO_ERRORCODE_GENERAL_FAILURE;
+        }
+        free(room);
+    }
+#endif
     GGPOErrorCode rc = ggpo_start_session(&s->ggpo, &s->ggpoCallbacks, PROJECT_GGPO_GAME,
                                           NETPLAY_MAX_PLAYERS, cfg->inputSize,
                                           cfg->localPort, cfg->maxPrediction,

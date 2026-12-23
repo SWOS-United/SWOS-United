@@ -706,9 +706,52 @@ static GameFrameResult step(const uint8_t *inputs, int32_t logFrame, int32_t com
 
 /* ---- GGPO's callbacks ---- */
 
+/* The states GGPO keeps, in one block for the match. Each was a malloc of its own, every frame:
+ * 96 KB, just under what malloc takes from the system and gives back. After a match other data
+ * sat between the freed ones, the next match took new memory beside them, and the original
+ * Xbox had none left at the start of the fourth in a row. */
+#define STATE_SLOTS (MAX_PREDICTION + 2)    /* (GGPO's: Sync::Init) */
+static struct {
+    uint8_t *block;
+    uint32_t size;                          /* a slot's */
+    uint8_t  used[STATE_SLOTS];
+} s_states;
+
+static uint8_t *stateAlloc(void)
+{
+    if (!s_states.block) {
+        s_states.size = (s_np.stateSize + 15) & ~15u;
+        memset(s_states.used, 0, sizeof s_states.used);
+        s_states.block = (uint8_t *)malloc((size_t)s_states.size * STATE_SLOTS);
+    }
+    if (s_states.block && s_np.stateSize <= s_states.size)
+        for (int32_t i = 0; i < STATE_SLOTS; i++)
+            if (!s_states.used[i]) {
+                s_states.used[i] = 1;
+                return s_states.block + (size_t)i * s_states.size;
+            }
+    return (uint8_t *)malloc(s_np.stateSize);
+}
+
+static void stateFree(uint8_t *state)
+{
+    if (state && s_states.block && state >= s_states.block &&
+        state < s_states.block + (size_t)s_states.size * STATE_SLOTS)
+        s_states.used[(size_t)(state - s_states.block) / s_states.size] = 0;
+    else
+        free(state);
+}
+
+/* (after Netplay_Close: GGPO has freed its states) */
+static void statesEnd(void)
+{
+    free(s_states.block);
+    s_states.block = NULL;
+}
+
 static int32_t cbSave(void *ctx, uint8_t **state, int32_t *len, int32_t *checksum, int32_t frame)
 {
-    uint8_t *buf = (uint8_t *)malloc(s_np.stateSize);
+    uint8_t *buf = stateAlloc();
     uint64_t sim, view, both;
 
     (void)ctx;
@@ -763,7 +806,7 @@ static int32_t cbLoad(void *ctx, const uint8_t *state, int32_t len, int32_t fram
 static void cbFree(void *ctx, uint8_t *state)
 {
     (void)ctx;
-    free(state);
+    stateFree(state);
 }
 
 /* A frame GGPO re-simulates, after loading an earlier state; it supplies the inputs. */
@@ -938,6 +981,9 @@ static void cbEvent(void *ctx, const NetplayEvent *ev)
 
 int32_t NetplayMatch_Start(void)
 {
+#ifdef SWOS_OGXBOX_BUILD
+    { extern void Ogx_LogHeap(const char *when); Ogx_LogHeap("before an online match"); }
+#endif
     NetplayCallbacks cb;
     int32_t rc, i;
 
@@ -2797,6 +2843,7 @@ int32_t NetplayMatch_Finish(void)
         Netplay_Close(s_np.session);
         s_np.session = NULL;
     }
+    statesEnd();
     for (i = 0; i < FIRST_RUN_FRAMES; i++) {
         free(s_firstRun[i].state);
         s_firstRun[i].state = NULL;
@@ -2806,6 +2853,9 @@ int32_t NetplayMatch_Finish(void)
                 s_np.unidentified);
         code = 2;
     }
+#ifdef SWOS_OGXBOX_BUILD
+    { extern void Ogx_LogHeap(const char *when); Ogx_LogHeap("after the match"); }
+#endif
     return code;
 }
 
