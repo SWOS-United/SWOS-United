@@ -776,6 +776,9 @@ void WorldFetch_StartCheck(int32_t quiet)
     const char *off = getenv("SWOS_NO_UPDATE");
     const int32_t w = World_FromTag(PROJECT_WORLD_DATA_TAG);
     const char *turbo = getenv("SWOS_HARNESS_TURBO");  /* (a test rig's run: no network, no dialog) */
+#ifdef SWOS_OGXBOX_BUILD
+    quiet = 1;      /* (the data comes with the game's files over FTP: the update was never tried there) */
+#endif
     if (quiet || (off && off[0] && off[0] != '0') || (turbo && turbo[0] == '1') || !list_url()[0] || w <= 0)
         return;
     {
