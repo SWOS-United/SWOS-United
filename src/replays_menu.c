@@ -593,10 +593,15 @@ static void search(const char *text, int32_t exact, int32_t showKind)
     SetExitMenuFlag();
 }
 
+static void searchReplays_Now(void)    { search(s_newFind, s_exact && same(s_newFind, s_find), s_newShow); }
+
+/* (RETURN after the text searches at once; ESC leaves the text as it was, and this screen up) */
 static void searchReplays_Text(void)
 {
-    if (ModApi_MenuInputText(S_text, s_newFind, 30))
-        SetCurrentEntry(S_search);
+    if (!ModApi_MenuInputText(S_text, s_newFind, 30))
+        return;
+    _fireResetFlag = 1;                 /* (that RETURN is not the list's too) */
+    searchReplays_Now();
 }
 static void searchReplays_Kind(void)   { s_newShow = ModApi_MenuCurrentEntry() - S_kind; }
 static void searchReplays_Player(void)
@@ -608,7 +613,6 @@ static void searchReplays_Player(void)
 static void searchReplays_Up(void)     { s_playersTop -= kPlayers; }
 static void searchReplays_Down(void)   { s_playersTop += kPlayers; }
 static void searchReplays_All(void)    { search("", 0, SHOW_ALL); }
-static void searchReplays_Now(void)    { search(s_newFind, s_exact && same(s_newFind, s_find), s_newShow); }
 
 static void matchReplays_Search(void)
 {
