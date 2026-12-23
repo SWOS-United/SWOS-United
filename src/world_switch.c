@@ -214,6 +214,20 @@ void WorldSwitch_Digest(const char *when)
 extern PlatformInitOptions *g_arcadeOpts;
 extern const char *g_arcadeIniPath;
 
+/* How long each part of a switch took, a line in the log. */
+static char     s_took[320];
+static uint32_t s_tookAt;
+static void took(const char *what)
+{
+    const uint32_t now = SDL_GetTicks();
+    const size_t n = strlen(s_took);
+    if (what)
+        snprintf(s_took + n, sizeof s_took - n, "%s%s %u", n ? ", " : "", what, (unsigned)(now - s_tookAt));
+    else
+        s_took[0] = 0;
+    s_tookAt = now;
+}
+
 /* The installs of the start (frontend.c FrontEndPreLoopSetup, its world and data part), in order. */
 static void install_all(void)
 {
@@ -228,18 +242,24 @@ static void install_all(void)
     extern void Career_InstallCopaLibertadoresPresetEntry(void);
     World_SnapshotBase();
     World_InstallBaked();
+    took("world tables");
     DataJson_FitModTeamFiles();
+    took("team files");
     DataJson_InstallCompetitionGraph();
     WorldCups_Install();
+    took("competitions");
     DataJson_LoadCareerParams();
     DataJson_LoadNationalTeams();
     { extern void DataJson_LoadNationalRanking(void); DataJson_LoadNationalRanking(); }
     WorldNationals_Install();
+    took("nationals");
     TeamDb_Apply();
+    took("team database");
     TeamDb_ApplyLeagueTweaks();
     World_SnapshotWorld();
     Career_InstallCopaLibertadoresPresetEntry();
     { extern void Moon_ApplyStyle(void); Moon_ApplyStyle(); }   /* (MOON's physics: moon_world.c) */
+    took("rest");
 }
 
 /* Each installer's own state back to before the start's install. */
@@ -307,11 +327,13 @@ static void reinstall(WorldId w)
     extern const char *CareerSeasons_RunningSlug(void);
     extern uint8_t _lastLoadedExtNumber;
     const uint32_t t0 = SDL_GetTicks();
+    took(NULL);
     restore_all();
     reset_installers();
     World_Set(World_TagOf(w));
     LeaguePhase_SetModEurope(NULL, NULL, 0, NULL);  /* (a mod's, set again by its init if it still applies) */
     Mods_Reload();                                  /* (the season's mod: main.c mods_start) */
+    took("mods");
     {   /* the files read once and kept, before anything reads them again: the next reader takes
          * the new season's -- its POOLPLYR.DAT (the foreign market's players: a 1999/00 career drew
          * 96/97's after a switch), its cups' .TMD (TeamDb_Apply below: 2024/25 drew 1994/95's) */
@@ -324,10 +346,12 @@ static void reinstall(WorldId w)
     }
     Translations_Load(g_arcadeOpts->language);
     Countries_Localize();
+    took("names");
     install_all();
     TeamPool_Reset();
     fprintf(stderr, "[switch] now %s%s%s (%u ms)\n", World_Tag(), CareerSeasons_RunningSlug()[0] ? " " : "",
             CareerSeasons_RunningSlug(), (unsigned)(SDL_GetTicks() - t0));
+    fprintf(stderr, "[switch] ms: %s\n", s_took);
     WorldSwitch_Digest("switched");
 }
 

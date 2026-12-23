@@ -602,7 +602,9 @@ static void load_one(const char *id, const char *dir, int canonical)
     snprintf(s_slots[s_count], sizeof s_slots[0], "%s", info.slot);
     s_offline[s_count] = info.offline;
     snprintf(s_versions[s_count], sizeof s_versions[0], "%s", info.version);
-    s_fileHash[s_count] = s_online[s_count] ? hash_tree(dir, 2166136261u) : 0;
+    /* (a world's own mod is in no signature -- Mods_OnlineSignature --, and its files are many: read
+     * for nothing, they took an original Xbox 4 to 5 s at the start and at every season's switch) */
+    s_fileHash[s_count] = s_online[s_count] && strncmp(id, "world", 5) != 0 ? hash_tree(dir, 2166136261u) : 0;
     s_canonical[s_count] = (uint8_t)canonical;
     s_static[s_count] = (uint8_t)(canonical && Mods_SlugIsStatic(id));
     snprintf(s_names[s_count], sizeof s_names[0], "%s", info.name);

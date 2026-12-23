@@ -3398,14 +3398,11 @@ const WorldEuropeKO *WorldData8485_EuropeKnockouts(void)
  * fit the league records above. */
 const char *WorldData8485_DataFingerprint(void)
 {
-    switch (World_Current()) {
 #if SWOS_WORLDS
-    case WORLD_8485:
-        return "5f85ebe6385891f0";
+    return "5f85ebe6385891f0";       /* (whichever world is played: asked before a switch to this one, src/world_fetch.c) */
+#else
+    return "";
 #endif
-    default:
-        return "";
-    }
 }
 
 /* Its version, for people (WORLD.ini's "version", the package's: world_import.py world_version), ""

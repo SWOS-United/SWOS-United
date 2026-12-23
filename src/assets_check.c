@@ -266,7 +266,7 @@ void AssetsCheck_SetWorld(int32_t state, const char *tag, const char *have, cons
 
 void AssetsCheck_World(PlatformInitOptions *opts)
 {
-#if defined(SWOS_WASM_BUILD) || defined(SWOS_SWITCH_BUILD) || defined(SWOS_OGXBOX_BUILD)
+#if defined(SWOS_WASM_BUILD) || defined(SWOS_SWITCH_BUILD)
     (void)opts;
 #else
     const char *driver = SDL_GetCurrentVideoDriver();
