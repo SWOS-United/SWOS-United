@@ -28,7 +28,7 @@ enum {                                  /* searchReplaysMenu.json */
     S_header, S_textLabel, S_text, S_showLabel, S_kind, S_playersLabel = S_kind + 6, S_player,
     S_games = S_player + kPlayers, S_up = S_games + kPlayers, S_down, S_exit, S_all, S_search
 };
-enum { kBrown = 4, kOrange = 5, kGray = 9, kRed = 10, kGreen = 14 };
+enum { kRed = 10, kGreen = 14 };      /* what DELETE deletes, what is chosen; the rest is the menus' JSON's */
 enum { SHOW_ALL, SHOW_RANKED, SHOW_LEAGUE_CUP, SHOW_FRIENDLY, SHOW_OFFLINE, SHOW_SWOS2020 };
 
 extern void    SetExitMenuFlag(void);
@@ -45,6 +45,12 @@ static int32_t  s_numAll;
 static int32_t *s_view, s_num;          /* those shown, in order: places in s_all */
 static int32_t  s_top, s_chosen;        /* the first row's, the last one under the cursor (in s_view) */
 static int32_t  s_oldest;               /* OLDEST FIRST */
+
+static int32_t  s_busy;                 /* the files are still being read (ReplayFiles_Step) */
+static char     s_busyText[64];
+static const char *s_fake;              /* SWOS_REPLAYS_FAKE's scene, below (NULL: the player's own) */
+
+static uint16_t s_back[L_down + 1], s_searchBack[S_search + 1];     /* the entries' own colours */
 
 static char     s_find[40];             /* SEARCH's text, "" none */
 static int32_t  s_exact;                /* ... is a player picked from the list: that one alone */
@@ -69,6 +75,12 @@ static void fit(int32_t ordinal, char *s, size_t cap)
         if (GetTextWidth((uint8_t *)s, table) <= limit)
             return;
     }
+}
+
+static void keep_colours(uint16_t *back, int32_t n)
+{
+    for (int32_t i = 0; i < n; i++)
+        back[i] = at(i)->bgColor;
 }
 
 static const char *kind_text(int32_t kind)
@@ -159,21 +171,98 @@ static void to_top(void)
 
 /* ---- the list ---- */
 
-static void matchReplays_OnInit(void)
+/* SWOS_REPLAYS_FAKE=list|opponent|delete|few|empty|busy|search|filter: replays made up, for a
+ * picture of the menus as they look full (the menu editor's) -- none is played or deleted. */
+static void fake_replays(void)
 {
-    s_find[0] = 0;
-    s_exact = s_show = 0;
-    s_numAll = ReplayFiles_Open(&s_all);
+    static const char *const kWho[] = { "SEMPERFI", "FRODOO", "KOTINHO", "MECANIQ", "SOLKER", "PLAYA", "ADAMSTAN*81",
+                                        "KOVAC", "BIGBALLS", "MOZG", "VERY-LONG-PLAYER-NAME 81", "LOBO", "TAFFIN", "MUMIEN" };
+    static const char *const kTeam[] = { "BRAZIL", "ECUADOR", "AC MILAN", "ACIREALE", "BAYERN MUNICH", "RIVER PLATE" };
+    enum { kMade = 180 };
+    static ReplayFile made[kMade];
+    static char paths[kMade][16];
+    for (int32_t i = 0; i < kMade; i++) {
+        ReplayFile *r = &made[i];
+        const int32_t kind = i % 7 == 4 ? REPLAY_OFFLINE : i % 11 == 9 ? REPLAY_SWOS2020 : REPLAY_FRIENDLY + i % 4;
+        memset(r, 0, sizeof *r);
+        snprintf(paths[i], sizeof paths[i], "%d.SRP", (int)i);
+        r->path = paths[i];
+        r->f.when = 1797430000 - (int64_t)i * 31000;
+        r->f.kind = kind;
+        r->f.goals[0] = i * 5 % 7;
+        r->f.goals[1] = i * 3 % 5;
+        if (kind != REPLAY_OFFLINE) {
+            const char *who = kWho[(i * i + i / 3) % (3 + i % 12)];
+            snprintf(r->f.player[i & 1], sizeof r->f.player[0], "REDHAIR");
+            snprintf(r->f.player[!(i & 1)], sizeof r->f.player[0], "%s", who);
+        }
+        snprintf(r->f.team[0], sizeof r->f.team[0], "%s", kTeam[i % 6]);
+        snprintf(r->f.team[1], sizeof r->f.team[1], "%s", kTeam[(i + 1 + i % 5) % 6]);
+        if (kind == REPLAY_LEAGUE || kind == REPLAY_CUP) {
+            snprintf(r->f.comp, sizeof r->f.comp, "%s", kind == REPLAY_CUP ? "POLISH CUP" : "POLISH LEAGUE 2026");
+            snprintf(r->f.round, sizeof r->f.round, "%s", kind == REPLAY_CUP ? "ROUND OF 16" : "ROUND 3");
+        }
+    }
+    s_all = made;
+    s_numAll = !strcmp(s_fake, "empty") ? 0 : !strcmp(s_fake, "few") ? 5 : kMade;
+}
+
+static int32_t is_fake(const char *scene) { return s_fake && !strcmp(s_fake, scene); }
+
+static void ready(void)                 /* the files are read: the list */
+{
+    s_busy = 0;
+    s_numAll = ReplayFiles_List(&s_all);
     make_view();
     to_top();
+}
+
+static void matchReplays_OnInit(void)
+{
+    keep_colours(s_back, L_down + 1);
+    s_find[0] = 0;
+    s_exact = s_show = s_busy = s_num = 0;
+    s_fake = getenv("SWOS_REPLAYS_FAKE");
+    if (s_fake && s_fake[0]) {
+        fake_replays();
+        if (is_fake("opponent")) {
+            snprintf(s_find, sizeof s_find, "SEMPERFI");
+            s_exact = 1;
+        }
+        make_view();
+        to_top();
+        if (is_fake("delete")) {
+            s_chosen = 2;
+            SetCurrentEntry(L_delete);
+        }
+        if (is_fake("busy")) {
+            s_busy = 1;
+            s_num = 0;
+            snprintf(s_busyText, sizeof s_busyText, "READING REPLAYS  1204 / 5000");
+            SetCurrentEntry(L_exit);
+        }
+        return;
+    }
+    s_fake = NULL;
+    ReplayFiles_Begin();
+    if (ReplayFiles_Step(150, s_busyText, sizeof s_busyText))
+        ready();
+    else {
+        s_busy = 1;
+        SetCurrentEntry(L_exit);
+    }
 }
 
 static void matchReplays_OnDraw(void)
 {
     static char title[80], date[kRows][12], one[kRows][44], score[kRows][12], two[kRows][44], info[200];
     static const char *const kShown[] = { "", "RANKED", "LEAGUE / CUP", "FRIENDLY", "OFFLINE", "SWOS 2020" };
-    const int32_t most = s_num > kRows ? s_num - kRows : 0;
-    int32_t cur = ModApi_MenuCurrentEntry(), rows, onRow;
+    int32_t most, cur, rows, onRow;
+
+    if (s_busy && !s_fake && ReplayFiles_Step(30, s_busyText, sizeof s_busyText))
+        ready();
+    most = s_num > kRows ? s_num - kRows : 0;
+    cur = ModApi_MenuCurrentEntry();
 
     s_top = s_top > most ? most : s_top < 0 ? 0 : s_top;
     rows = s_num - s_top < kRows ? s_num - s_top : kRows;
@@ -188,7 +277,10 @@ static void matchReplays_OnDraw(void)
     if (s_chosen >= s_num)
         s_chosen = s_num ? s_num - 1 : 0;
 
-    snprintf(title, sizeof title, "MATCH REPLAYS (%d)%s%s%s%s", (int)s_num, s_find[0] ? " - " : "", s_find,
+    if (s_busy)
+        snprintf(title, sizeof title, "MATCH REPLAYS");
+    else
+        snprintf(title, sizeof title, "MATCH REPLAYS (%d)%s%s%s%s", (int)s_num, s_find[0] ? " - " : "", s_find,
              s_show ? " - " : "", kShown[s_show]);
     fit(L_header, title, sizeof title);
     ModApi_MenuText(L_header, title);
@@ -213,13 +305,15 @@ static void matchReplays_OnDraw(void)
         ModApi_MenuText(cell + 3, two[i]);
         ModApi_MenuText(cell + 4, kind_text(r->f.kind));
         for (int32_t c = 0; c < 4; c++)
-            ModApi_MenuColour(cell + c, marked ? kRed : c == 2 ? kBrown : kOrange);
+            ModApi_MenuColour(cell + c, marked ? kRed : s_back[cell + c]);
         ModApi_MenuNav4(row, -1, most ? (i < kRows / 2 ? L_up : L_down) : -1, i ? row - 1 : -1,
                         i + 1 < rows ? row + 1 : L_exit);
     }
 
     info[0] = 0;
-    if (!s_num)
+    if (s_busy)
+        snprintf(info, sizeof info, "%s", s_busyText);
+    else if (!s_num)
         snprintf(info, sizeof info, "%s", s_find[0] || s_show ? "NO REPLAY LIKE THAT" : "NO REPLAYS YET");
     else {
         const ReplayFile *r = &s_all[s_view[s_chosen]];
@@ -235,7 +329,9 @@ static void matchReplays_OnDraw(void)
     ModApi_MenuText(L_info, info);
 
     ModApi_MenuText(L_sort, s_oldest ? "OLDEST FIRST" : "NEWEST FIRST");
-    ModApi_MenuColour(L_search, s_find[0] || s_show ? kGreen : 13);
+    ModApi_MenuColour(L_search, s_find[0] || s_show ? kGreen : s_back[L_search]);
+    ModApi_MenuVisible(L_sort, !s_busy);
+    ModApi_MenuVisible(L_search, !s_busy);
     ModApi_MenuVisible(L_up, most > 0);
     ModApi_MenuVisible(L_down, most > 0);
     ModApi_MenuVisible(L_delete, s_num > 0);
@@ -253,7 +349,11 @@ static void matchReplays_OnDraw(void)
 static void again(void)                 /* the folders have changed: read them again, the place kept */
 {
     const int32_t top = s_top;
-    s_numAll = ReplayFiles_Open(&s_all);
+    if (!s_fake) {
+        ReplayFiles_Begin();
+        while (!ReplayFiles_Step(1000, s_busyText, sizeof s_busyText)) {}
+        s_numAll = ReplayFiles_List(&s_all);
+    }
     make_view();
     s_top = top;
 }
@@ -262,7 +362,7 @@ static void matchReplays_Row(void)
 {
     const int32_t i = s_top + ModApi_MenuCurrentEntry() - L_row;
     int32_t failed;
-    if (i < 0 || i >= s_num)
+    if (i < 0 || i >= s_num || s_fake)
         return;
     const ReplayFile *r = &s_all[s_view[i]];
     char path[1024];
@@ -303,7 +403,7 @@ static void matchReplays_Delete(void)
     date_text(r, when, sizeof when, "%d.%m.%y %H:%M");
     snprintf(text, sizeof text, "%s|%s - %s  %d-%d", when, side(r, 0), side(r, 1), (int)r->f.goals[0], (int)r->f.goals[1]);
     _fireResetFlag = 1;                 /* (the fire that led here is not the answer) */
-    if (ModApi_ShowDialog("DELETE THIS REPLAY?", text, kYesNo, 2, 1) != 0)
+    if (ModApi_ShowDialog("DELETE THIS REPLAY?", text, kYesNo, 2, 1) != 0 || s_fake)
         return;
     if (ReplayFiles_Delete(r->path) != 0) {
         ModApi_ShowError("IT CANNOT BE DELETED");
@@ -366,6 +466,15 @@ static void count_players(void)
 
 static void searchReplays_OnInit(void)
 {
+    keep_colours(s_searchBack, S_search + 1);
+    if (!s_all && getenv("SWOS_REPLAYS_FAKE")) {        /* (this menu alone, for its picture) */
+        s_fake = getenv("SWOS_REPLAYS_FAKE");
+        fake_replays();
+        if (is_fake("filter")) {
+            snprintf(s_find, sizeof s_find, "POLISH");
+            s_show = SHOW_LEAGUE_CUP;
+        }
+    }
     count_players();
     s_playersTop = 0;
     s_newShow = s_show;
@@ -377,7 +486,6 @@ static void searchReplays_OnDraw(void)
 {
     static char label[40], name[kPlayers][44], games[kPlayers][12];
     const int32_t most = s_numPlayers > kPlayers ? s_numPlayers - kPlayers : 0;
-    const int32_t cur = ModApi_MenuCurrentEntry();
     int32_t rows, last;
 
     s_playersTop = s_playersTop > most ? most : s_playersTop < 0 ? 0 : s_playersTop;
@@ -387,7 +495,7 @@ static void searchReplays_OnDraw(void)
     ModApi_MenuText(S_playersLabel, label);
     ModApi_MenuText(S_text, s_newFind);
     for (int32_t i = 0; i < 6; i++)
-        ModApi_MenuColour(S_kind + i, i == s_newShow ? kGreen : kBrown);
+        ModApi_MenuColour(S_kind + i, i == s_newShow ? kGreen : s_searchBack[S_kind + i]);
     for (int32_t i = 0; i < kPlayers; i++) {
         const int32_t e = S_player + i;
         ModApi_MenuVisible(e, i < rows);
@@ -413,7 +521,6 @@ static void searchReplays_OnDraw(void)
     ModApi_MenuNav4(S_exit, -1, S_all, S_kind + 4, -1);
     ModApi_MenuNav4(S_all, S_exit, S_search, S_kind + 5, -1);
     ModApi_MenuNav4(S_search, S_all, -1, rows ? last : S_kind + 5, -1);
-    (void)cur;
 }
 
 static void search(const char *text, int32_t exact, int32_t showKind)
@@ -474,6 +581,9 @@ void ReplaysMenu_Show(void)
 {
     ReplaysMenu_Register();
     ModApi_ShowMenu("openswos/matchReplaysMenu");
+    ReplayFiles_End();
+    s_all = NULL;
+    s_numAll = s_busy = 0;
     free(s_view);
     free(s_players);
     s_view = NULL;

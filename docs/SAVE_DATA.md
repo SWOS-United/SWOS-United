@@ -83,9 +83,15 @@ save/replays/replays.idx                the index
   (`ReplayV2_ReadFacts`: META, PLYR, MTCH; a .RPL's head and name). The files are what counts: on
   each opening the folders are listed, a file whose size or date differs is read again, one that is
   gone loses its line. Missing, cut short or another version's: made anew.
+- **A little at a time** (`ReplayFiles_Begin` / `Step` / `End`): moving and reading thousands takes
+  seconds the first time, so the screen does it frame by frame with a count, and EXIT leaves it: what
+  was moved and read is kept, the next opening goes on from there.
 - **MATCH REPLAYS** (`src/replays_menu.c`, menus made by `scripts/make_replays_menus.py`): date,
   players (offline: teams), score, kind; SEARCH by player, team or competition, by kind, or by a
   player picked from the list; DELETE asks first. LATEST.SRP is left out while its dated copy is there.
+  The colours are the menus' JSON's, but for what is chosen (green) and what DELETE deletes (red).
+  `SWOS_REPLAYS_FAKE=list|opponent|delete|few|empty|busy` (search: `search|filter|few`) with `--menu=`
+  shows them with replays made up.
 
 Highlights (`.HIL`) are still in `save/`: SWOS GALORE lists them there.
 

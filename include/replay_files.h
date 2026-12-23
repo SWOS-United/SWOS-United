@@ -28,9 +28,6 @@ void ReplayFiles_EachFolder(void (*each)(const char *dir, void *ctx), void *ctx)
 /* `name` ends in .SRP, .RPL or .XRP and is not one of the game's own (LATEST...). */
 int32_t ReplayFiles_IsKept(const char *name);
 
-/* The save folder's replays, from before they had folders, moved to their months'. */
-void ReplayFiles_MoveOld(void);
-
 typedef enum {
     REPLAY_OFFLINE, REPLAY_ONLINE,          /* (online, from before the file said what it was for) */
     REPLAY_FRIENDLY, REPLAY_LEAGUE, REPLAY_CUP, REPLAY_RANKED,
@@ -53,11 +50,20 @@ int32_t ReplayV2_ReadFacts(const char *path, ReplayFacts *out);
 typedef struct {
     char       *path;                       /* from the save folder: "replays/2026-12/X.SRP" */
     int64_t     size, mtime;
+    int32_t     known;                      /* its facts are read */
     ReplayFacts f;
 } ReplayFile;
 
-/* The index, brought up to date with the folders. The array is this file's, until the next call. */
-int32_t ReplayFiles_Open(const ReplayFile **out);
+/* The index, brought up to date with the folders: the save folder's replays, from before they had
+ * folders, moved to their months', the folders listed, the files that are new read. Thousands of
+ * them take seconds the first time, so it is done a little at a time: Begin, then Step, about `ms`
+ * each, until it returns 1; `text` is then what it is doing, with its count. End, left before
+ * that: what was read is kept. */
+void    ReplayFiles_Begin(void);
+int32_t ReplayFiles_Step(uint32_t ms, char *text, size_t cap);
+void    ReplayFiles_End(void);
+/* The replays, once Step is done. The array is replay_files.c's, until the next Begin or Delete. */
+int32_t ReplayFiles_List(const ReplayFile **out);
 /* One deleted, the file and its line in the index. 0 when it is gone. The array changes. */
 int32_t ReplayFiles_Delete(const char *path);
 

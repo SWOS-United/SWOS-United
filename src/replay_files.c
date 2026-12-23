@@ -7,7 +7,6 @@
  */
 #include "replay_files.h"
 
-#include "platform_sdl.h"       /* Platform_VBlank: the window answers while many are read */
 #include "swos_io.h"
 
 #include <SDL.h>
@@ -168,46 +167,49 @@ int32_t ReplayFiles_Path(const char *name, char *out, size_t cap, int32_t write)
     return 1;
 }
 
-void ReplayFiles_MoveOld(void)
+/* the save folder's replays, to be moved to their months' */
+static char  (*s_old)[256];
+static int32_t s_numOld, s_oldAt, s_moved;
+
+static void old_find(void)              /* (all the names first: the folder changes as they move) */
 {
-    char from[kPath + 260], dir[kPath], to[kPath + 520];
-    char (*names)[256] = NULL;
-    int32_t n = 0, room = 0, moved = 0;
+    int32_t room = 0;
     struct dirent *e;
     DIR *d = opendir(swos_save_dir());
+    free(s_old);
+    s_old = NULL;
+    s_numOld = s_oldAt = s_moved = 0;
     if (!d)
         return;
-    while ((e = readdir(d)) != NULL) {  /* (all the names first: the folder changes as they move) */
-        if (!ReplayFiles_IsKept(e->d_name) || strlen(e->d_name) >= sizeof names[0])
+    while ((e = readdir(d)) != NULL) {
+        if (!ReplayFiles_IsKept(e->d_name) || strlen(e->d_name) >= sizeof s_old[0])
             continue;
-        if (n == room) {
-            void *more = realloc(names, (size_t)(room = room ? room * 2 : 256) * sizeof names[0]);
+        if (s_numOld == room) {
+            void *more = realloc(s_old, (size_t)(room = room ? room * 2 : 256) * sizeof s_old[0]);
             if (!more)
                 break;
-            names = more;
+            s_old = more;
         }
-        snprintf(names[n++], sizeof names[0], "%s", e->d_name);
+        snprintf(s_old[s_numOld++], sizeof s_old[0], "%s", e->d_name);
     }
     closedir(d);
-    for (int32_t i = 0; i < n; i++) {
-        struct stat st;
-        snprintf(from, sizeof from, "%s/%s", swos_save_dir(), names[i]);
-        if (stat(from, &st) != 0 || !S_ISREG(st.st_mode))
-            continue;
-        month_folder(names[i], st.st_mtime, dir, sizeof dir);
-        snprintf(to, sizeof to, "%s/%s", dir, names[i]);
-        if (!make_folder(dir) || is_file(to))           /* (never over another: it stays, and is listed) */
-            continue;
-        if (rename(from, to) == 0)
-            moved++;
-        else
-            fprintf(stderr, "[replays] %s stays where it is (%s)\n", names[i], strerror(errno));
-    }
-    free(names);
-    if (moved) {
-        fprintf(stderr, "[replays] %d moved from the save folder to their months'\n", (int)moved);
-        Resload_SavesChanged();
-    }
+}
+
+static void old_move(const char *name)
+{
+    char from[kPath + 260], dir[kPath], to[kPath + 520];
+    struct stat st;
+    snprintf(from, sizeof from, "%s/%s", swos_save_dir(), name);
+    if (stat(from, &st) != 0 || !S_ISREG(st.st_mode))
+        return;
+    month_folder(name, st.st_mtime, dir, sizeof dir);
+    snprintf(to, sizeof to, "%s/%s", dir, name);
+    if (!make_folder(dir) || is_file(to))               /* (never over another: it stays, and is listed) */
+        return;
+    if (rename(from, to) == 0)
+        s_moved++;
+    else
+        fprintf(stderr, "[replays] %s stays where it is (%s)\n", name, strerror(errno));
 }
 
 /* ---- what is in one ---- */
@@ -391,6 +393,7 @@ static void index_load(void)
                 ok = 0;
                 break;
             }
+            r->known = 1;
             r->size = strtoll(f[1], NULL, 10);
             r->mtime = strtoll(f[2], NULL, 10);
             r->f.when = strtoll(f[3], NULL, 10);
@@ -423,6 +426,9 @@ static void index_save(void)
 {
     char path[kPath];
     FILE *out;
+    int32_t n = 0;
+    for (int32_t i = 0; i < s_count; i++)
+        n += s_files[i].known;
     snprintf(path, sizeof path, "%s/%s", swos_save_dir(), FOLDER);
     if (!make_folder(path))
         return;
@@ -432,9 +438,11 @@ static void index_save(void)
         fprintf(stderr, "[replays] cannot write %s (%s)\n", path, strerror(errno));
         return;
     }
-    fprintf(out, "%s\t%d\n", INDEX_HEAD, (int)s_count);
+    fprintf(out, "%s\t%d\n", INDEX_HEAD, (int)n);
     for (int32_t i = 0; i < s_count; i++) {
         const ReplayFile *r = &s_files[i];
+        if (!r->known)
+            continue;
         fprintf(out, "%s\t%lld\t%lld\t%lld\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t.\t\n", r->path, (long long)r->size,
                 (long long)r->mtime, (long long)r->f.when, (int)r->f.kind, (int)r->f.goals[0], (int)r->f.goals[1],
                 r->f.player[0], r->f.player[1], r->f.team[0], r->f.team[1], r->f.comp, r->f.round);
@@ -470,14 +478,17 @@ static void collect(const char *dir, void *ctx)
     closedir(d);
 }
 
-int32_t ReplayFiles_Open(const ReplayFile **out)
-{
-    const uint32_t start = SDL_GetTicks();
-    uint32_t shown = start;
-    ReplayFile *old;
-    int32_t numOld, fresh = 0, kept = 0;
+/* ---- brought up to date ---- */
 
-    ReplayFiles_MoveOld();
+static enum { UP_NONE, UP_MOVE, UP_LIST, UP_READ } s_phase;
+static int32_t  s_at, s_fresh, s_read, s_gone;      /* the next file, those to read, read, gone */
+static uint32_t s_took;
+
+/* the folders' files, with what the index knows of those that have not changed */
+static void list_all(void)
+{
+    ReplayFile *old;
+    int32_t numOld, kept = 0;
     forget(s_files, s_count);
     s_files = NULL;
     s_count = s_room = 0;
@@ -490,26 +501,90 @@ int32_t ReplayFiles_Open(const ReplayFile **out)
     ReplayFiles_EachFolder(collect, NULL);
     if (s_count)
         qsort(s_files, (size_t)s_count, sizeof *s_files, by_path);
-    for (int32_t i = 0; i < s_count; i++) {
+    for (int32_t i = 0; i < s_count && numOld; i++) {
         ReplayFile *r = &s_files[i];
-        const ReplayFile *o = numOld ? (const ReplayFile *)bsearch(r, old, (size_t)numOld, sizeof *old, by_path) : NULL;
+        const ReplayFile *o = (const ReplayFile *)bsearch(r, old, (size_t)numOld, sizeof *old, by_path);
         if (o && o->size == r->size && o->mtime == r->mtime) {
             r->f = o->f;
+            r->known = 1;
             kept++;
-            continue;
-        }
-        read_facts(r);
-        fresh++;
-        if (SDL_GetTicks() - shown > 100) {
-            Platform_VBlank();
-            shown = SDL_GetTicks();
         }
     }
     forget(old, numOld);
-    if (fresh || kept != numOld)
+    s_fresh = s_count - kept;
+    s_gone = numOld - kept;
+    s_at = s_read = 0;
+}
+
+void ReplayFiles_Begin(void)
+{
+    const uint32_t start = SDL_GetTicks();
+    ReplayFiles_End();
+    old_find();
+    s_phase = UP_MOVE;
+    s_took = SDL_GetTicks() - start;
+}
+
+int32_t ReplayFiles_Step(uint32_t ms, char *text, size_t cap)
+{
+    const uint32_t start = SDL_GetTicks();
+    int32_t did = 0;                    /* (one at least each time) */
+    if (s_phase == UP_MOVE) {
+        while (s_oldAt < s_numOld && (!did++ || SDL_GetTicks() - start < ms))
+            old_move(s_old[s_oldAt++]);
+        if (s_oldAt >= s_numOld) {
+            if (s_moved) {
+                fprintf(stderr, "[replays] %d moved from the save folder to their months'\n", (int)s_moved);
+                Resload_SavesChanged();
+            }
+            free(s_old);
+            s_old = NULL;
+            s_phase = UP_LIST;
+        }
+    }
+    if (s_phase == UP_LIST && (!did || SDL_GetTicks() - start < ms)) {
+        list_all();
+        s_phase = UP_READ;
+        did = 0;
+    }
+    if (s_phase == UP_READ) {
+        for (; s_at < s_count && (!did || SDL_GetTicks() - start < ms); s_at++)
+            if (!s_files[s_at].known) {
+                read_facts(&s_files[s_at]);
+                s_files[s_at].known = 1;
+                s_read++;
+                did = 1;
+            }
+        if (s_at >= s_count) {
+            if (s_fresh || s_gone)
+                index_save();
+            s_phase = UP_NONE;
+        }
+    }
+    s_took += SDL_GetTicks() - start;
+    if (s_phase == UP_NONE) {
+        fprintf(stderr, "[replays] %d replays: %d read, %d no longer there, %u ms\n", (int)s_count, (int)s_read,
+                (int)s_gone, (unsigned)s_took);
+        return 1;
+    }
+    if (s_phase == UP_READ)
+        snprintf(text, cap, "READING REPLAYS  %d / %d", (int)s_read, (int)s_fresh);
+    else
+        snprintf(text, cap, "SORTING REPLAYS INTO FOLDERS  %d / %d", (int)s_oldAt, (int)s_numOld);
+    return 0;
+}
+
+void ReplayFiles_End(void)
+{
+    if (s_phase == UP_READ && s_read)
         index_save();
-    fprintf(stderr, "[replays] %d replays: %d read, %d no longer there, %u ms\n", (int)s_count, (int)fresh,
-            (int)(numOld - kept), (unsigned)(SDL_GetTicks() - start));
+    s_phase = UP_NONE;
+    free(s_old);
+    s_old = NULL;
+}
+
+int32_t ReplayFiles_List(const ReplayFile **out)
+{
     *out = s_files;
     return s_count;
 }
