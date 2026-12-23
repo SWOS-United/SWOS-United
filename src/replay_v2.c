@@ -1415,6 +1415,7 @@ static struct {
     uint8_t    *seen;           /* SEEN's records */
     uint32_t    seenLen;
     uint32_t   *seenAt;         /* frameCount + 1: where frame f's records start in `seen` */
+    int32_t     swos2020;       /* SWOS 2020's live match: its own scoreboard is among the sprites */
     int32_t     dosView;        /* the view it was played in: 1 DOS, 0 Amiga, -1 not known */
     char        names[2][64];   /* PLYR: who played, "" when the file does not say */
     uint16_t    simHeight;      /* META: the view height it was simulated in, 0 not known */
@@ -1447,6 +1448,9 @@ void ReplayV2_Unload(void)
 }
 
 int32_t ReplayV2_Loaded(void)   { return s_play.loaded; }
+
+/* 1 = a recording with things drawn at the edges of a picture not this one's (game_loop.c). */
+int32_t ReplayV2_ForeignPicture(void) { return s_play.loaded && (s_play.swos2020 || s_play.foreign); }
 
 /* LIVE CAST (src/live_cast.c): frames that arrived after the recording was loaded, appended --
  * the player then plays on into them where it would have held the last frame. `frms` is
@@ -2007,6 +2011,7 @@ static int32_t load_replay(const uint8_t *name, uint8_t *file, uint32_t fileLen,
     DosReplay_ClearRpl();
     snprintf(s_play.file, sizeof s_play.file, "%s", (const char *)name);   /* (ReplayV2_SaveCopy) */
     s_play.foreign = foreign;
+    s_play.swos2020 = memcmp(meta + 12, "SWOS 2020", 9) == 0;     /* (live_cast_fork.inc's META) */
     apply_meta(meta);
     kits_read(meta, metaLen);       /* (the kits as worn, if it says: their variants) */
     /* (a long bench: its places 17.., for their names; none: the game's 16) */

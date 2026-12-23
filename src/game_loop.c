@@ -1238,11 +1238,12 @@ static int s_viewXblaPinned;
  * lines would show men the simulation does not animate. */
 int _gMatchView240;         /* the option (main.c, VIDEO OPTIONS) */
 int _gView240On;            /* this match is drawn so (camera.c) */
-/* Original Xbox: a recording is being viewed (a .SRP, a live match), shown as the WHOLE picture it
- * was drawn in, scaled to the TV -- not in the TV mode's own 426x240, which is the middle of it:
- * what a recording drew at its picture's edges (the scoreboard, the names: SWOS 2020's 480x272, a
- * PC's 484x272) lay outside (Redhair, 2026-12-07). Up from the viewer's MatchViewEnter to
- * MatchViewLeave; platform_sdl.c's present and Ogx_VisibleRect go by it. */
+/* Original Xbox: a recording of another game is being viewed (a live match of SWOS 2020's), shown as
+ * the WHOLE picture it was drawn in, scaled to the TV -- not in the TV mode's own 426x240, the
+ * middle of it: what it drew at its picture's edges (the scoreboard, the names: 480x272) lay outside
+ * (Redhair, 2026-12-07). This game's own recordings hold the pitch and the men only, and the viewer
+ * draws the score itself, inside whatever picture it has: those are seen as a match is, in MATCH
+ * VIEW. Up from the viewer's MatchViewEnter to MatchViewLeave; platform_sdl.c's present and Ogx_VisibleRect go by it. */
 int _gOgxWholePicture;
 static int s_view240SavedW, s_view240SavedH, s_view240SavedDraw;
 
@@ -1533,7 +1534,7 @@ ViewHighLightsMain(TeamGame *leftTeam, TeamGame *rightTeam)
     { extern void ReplayV2_UseRecordedView(void); ReplayV2_UseRecordedView(); }
 #endif
 #ifdef SWOS_OGXBOX_BUILD
-    { extern int32_t ReplayV2_Loaded(void); _gOgxWholePicture = ReplayV2_Loaded() != 0; }
+    { extern int32_t ReplayV2_ForeignPicture(void); _gOgxWholePicture = ReplayV2_ForeignPicture(); }
 #endif
     MatchViewEnter();
 #ifdef SWOS_SDL_BUILD
