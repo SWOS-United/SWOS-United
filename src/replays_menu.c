@@ -114,6 +114,7 @@ static const char *side(const ReplayFile *r, int32_t i)
     return name ? name + 1 : r->path;
 }
 
+/* (year-month-day everywhere: a day first is a month first to others) */
 static void date_text(const ReplayFile *r, char *out, size_t cap, const char *format)
 {
     const time_t t = (time_t)r->f.when;
@@ -330,7 +331,7 @@ static void matchReplays_OnDraw(void)
             ModApi_MenuVisible(cell + c, r != NULL);
         if (!r)
             continue;
-        date_text(r, date[i], sizeof date[i], "%d.%m.%y");
+        date_text(r, date[i], sizeof date[i], "%Y-%m-%d");
         snprintf(one[i], sizeof one[i], "%.39s", side(r, 0));
         snprintf(two[i], sizeof two[i], "%.39s", side(r, 1));
         fit(cell + 1, one[i], sizeof one[i]);
@@ -361,7 +362,7 @@ static void matchReplays_OnDraw(void)
     else {
         const ReplayFile *r = &s_all[s_view[s_chosen]];
         char when[24];
-        date_text(r, when, sizeof when, "%d.%m.%y %H:%M");
+        date_text(r, when, sizeof when, "%Y-%m-%d %H:%M");
         if (r->f.kind == REPLAY_DAMAGED)
             snprintf(info, sizeof info, "%s  %s", when, r->path);
         else
@@ -407,7 +408,7 @@ static void delete_row(const ReplayFile *r)
 {
     static const char *const kYesNo[2] = { "YES", "NO" };
     char text[200], when[24];
-    date_text(r, when, sizeof when, "%d.%m.%y %H:%M");
+    date_text(r, when, sizeof when, "%Y-%m-%d %H:%M");
     snprintf(text, sizeof text, "%s|%s - %s  %d-%d", when, side(r, 0), side(r, 1), (int)r->f.goals[0], (int)r->f.goals[1]);
     _fireResetFlag = 1;                 /* (the fire that led here is not the answer) */
     if (ModApi_ShowDialog("DELETE THIS REPLAY?", text, kYesNo, 2, 1) != 0 || s_fake)

@@ -44,8 +44,8 @@ def list_menu():
     items += [entry("row_%02d" % i, -5, y0 - 1 + i * 10, 304, 11, func="matchReplays_Row") for i in range(ROWS)]
     for i in range(ROWS):
         y = y0 + i * 10
-        items += [entry("date_%02d" % i, -4, y, 46, 9, " ", 5), entry("one_%02d" % i, 43, y, 85, 9, " ", 5, flags=RIGHT),
-                  entry("score_%02d" % i, 129, y, 24, 9, " ", 4), entry("two_%02d" % i, 154, y, 85, 9, " ", 5, flags=LEFT),
+        items += [entry("date_%02d" % i, -4, y, 56, 9, " ", 5), entry("one_%02d" % i, 53, y, 80, 9, " ", 5, flags=RIGHT),
+                  entry("score_%02d" % i, 134, y, 24, 9, " ", 4), entry("two_%02d" % i, 159, y, 80, 9, " ", 5, flags=LEFT),
                   entry("kind_%02d" % i, 240, y, 58, 9, " ", 9)]
         if not i:                       # its text's colour by what the match was (the first row's: all rows')
             items[-1]["state_colors"] = {"ranked_text": 6, "league_text": 15, "cup_text": 15, "friendly_text": 1,
