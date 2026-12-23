@@ -396,8 +396,39 @@ A DLC can carry no code, so what it adds to a pitch it says in its mod.json, and
   replays too), on the crowd's cheering voice.
 - `SWOS_PITCHDECALS_TEST=1` says in the log what was read and why a pitch gets nothing;
   `SWOS_PITCHDECALS_DUMP=<file.png>` writes the whole pitch as drawn.
-- The first user: Redhair's DLC **Component System** 2.0 (his training ground, orange goal nets and
-  coaching zones, each a setting).
+- `"advert_season": { "setting" }`: the season on the ad boards behind the top goal that say
+  '96/'97 (the engine's adverts, src/adverts.c: board 1's blue band once, board 2's grey bands six
+  times) -- the season being played: a career's own (`World_SeasonYear`), else the world's or the
+  team database's first (`World_FirstYear`); 96/97 itself changes nothing. The slash and the
+  apostrophe after it stay where the game has them and the numbers are set around them, in the
+  boards' own digits (four wide, five tall; the 1 a single stroke, so a number with one is
+  narrower: '16/'17 as the Amiga 16/17 update has it, pixel for pixel), each row in the colour the
+  game's row has.
+- `"advert_images": [{ "setting", "choice", "advert", "image" }]`: a board (1-3, left to right)
+  from a 128 x 18 PNG while the setting has that choice (no `choice`: while it is on) -- a setting
+  of several choices takes one entry each; alpha 0 leaves the game's pixel; its colours the nearest
+  among those the three boards have.
+- An `advert_images` entry with `"still": true` is a board that never moves: a PNG 7 high (128
+  wide, up to 144) painted
+  where the pitch has the board (a line higher than the moving one's six: its top edge), in the
+  pitch's colours like a decal, and the board's sprites are not drawn -- the engine's ad logic runs
+  as ever (its `Rand()` draws are match state), nothing is seen of it. Such a board shows no season
+  and is the same in a recording. `"image_ocs"`: its picture for the OCS / ECS match graphics,
+  whose colours become the nearest of the match's sixteen (without one, `image`'s do). (The Component System's `demo` choice: the three boards of the
+  PC game's pre-release demo, November 1995.)
+- Both: a board is sprites only while it moves, so the mod's are drawn in their place (`spriteDraw`,
+  `replaySpriteDraw`) and the game's graphics stay as they are; where none moves the pitch has them
+  painted (each board's first six lines at x 112, 272 and 432, y 90; a board is three bands of six
+  lines, the first and the last the same), and the mod's go over those cells like a decal: the middle one with the season, the
+  right one with a picture for board 3. Only where the decals are drawn
+  (the game's own pitches) and only over the game's own boards ('96/'97 where the game has it, pixel
+  for pixel). In a match and its replays; a recording played from a file -- highlights, a saved
+  replay -- has no season known, so the game's '96/'97 there; a board from a picture shows in
+  those too (a decal like the others). `SWOS_PITCHDECALS_SEASON=<year>` sets the season for
+  a test, `SWOS_PITCHDECALS_ADVERTS=<file.png>` writes the three boards as drawn.
+- The first user: Redhair's DLC **Component System** (2.0: his training ground, orange goal nets and
+  coaching zones, each a setting; 2.1: the season on the ad boards, www.sensiblesoccer.de on
+  the right one as the choice `ss.de`, and the Leopard kit shading, docs/JAGUAR.md "A kit overlay").
 
 ## 11. Order of work
 
@@ -651,7 +682,7 @@ down, as it removes them.
    come: each mod's own page (its settings, item 2), more than 8 mods. Mods add to the game **there, and at named hooks**, rather than by
    squeezing rows into the original's screens -- those keep their layout, so `SWOS_ORIGINAL`
    stays the original and two mods never fight over one row.
-2. **Mod settings.** `mod.json` `"settings": [{ "key", "label", "choices": [...], "default" }]`,
+2. **Mod settings.** `mod.json` `"settings": [{ "key", "label", "choices": [...], "default", "help" }]` (`help`: one line, shown under the settings while the cursor is on that one),
    kept in SWOS.ini `[mod.<slug>]`, shown on the mod's page, read by its code
    (`Mods_Setting(uuid, key)`).
 3. **Named hooks** where a mod's content appears in the game: "competitions from mods" in
@@ -1522,7 +1553,7 @@ so `scripts/check_netplay_compat.sh` and the rigs see the game unchanged.
 | `autoplay` (modes) | F1 AUTOPLAY (game.cpp toggleAutoPlayMode) | F1 in a player v CPU match: the CPU plays the player's team until F1 again; "AUTO-PLAY" at 15, 25. Not in a mod's match (training, shoot-out, speedrun, challenges), never online | yes | `SWOS_AUTOPLAY_TEST=1` |
 | `balltrails` (cosmetic) | `--ball-trails` (drawSprites) | five discs behind the loose, moving ball, colour 121, under it | no | `SWOS_MOD_MATCH_TEST=1 SWOS_BALLTRAILS_TEST=1` |
 | `practice`, setting `radar` | RADAR IN TEAM TRAINING (render.cpp showRadar) | TEAM TRAINING's pitch at a tenth, top left: lines, players in their shirts' colours, the ball | on | `SWOS_PRACTICE_TRAINING_TEST=1` (fails when it was not drawn) |
-| `pitchselect` (modes) | SELECT PITCH (menu.cpp showPitchSelectMenu) | PLAY MATCH (first player's screen, not VIEW RESULT or training) asks PITCH 1-5, TRAINING PITCH or RANDOM (1-5). Its menu `bin/mods/pitchselect/data_json/menus/pitchselect/selectPitchMenu.json`, imported from selectPitchNonWidescreen.mnu. The pitch preview beside the list is not drawn | no | `SWOS_PITCHSELECT_TEST=1..6` |
+| `pitchselect` (modes) | SELECT PITCH (menu.cpp showPitchSelectMenu) | PLAY MATCH (the first screen the match shows, not VIEW RESULT or training) asks PITCH 1-5, TRAINING GROUND or RANDOM (1-5). Its setting ASK FOR THE PITCH (`ask`): `always` (the default) a player away to the computer as well, as SWOS 2020, `home only` on the home team's screen only (`ModApi_PlayMatchAway`); no `off`: the mod is turned off for that. Its menu `bin/mods/pitchselect/data_json/menus/pitchselect/selectPitchMenu.json`, imported from selectPitchNonWidescreen.mnu, the list at the left. Beside it the preview of the pitch the cursor is on (SWOS 2020's `preview\pitchN.bmp`): here the pitch itself, from the files of the graphics the game is set to, what a match shows of it (not the first and last row of cells: the crowd's other tiles), 168 x 212 (a quarter: whole pixels), as the match about to be played would show it: the fans in the two teams' first kits and the decals of the mods that are on (`ModApi_PitchPicture` with `match`, ModDef `pitchPicture`; test: `SWOS_PITCH_PICTURE_TEAMS=<id>,<id>` for the fans of two teams with no match set up) (`ModApi_PitchPicture`, `ModApi_SetMenuImageRgba`); RANDOM a strip of each of pitches 1-5 | no | `SWOS_PITCHSELECT_TEST=1..6`; `SWOS_PITCHSELECT_PREVIEW=<folder>` writes the seven previews as .ppm; `SWOS_PITCHSELECT_CURSOR=1..7` the cursor's entry when the menu comes up, `SWOS_PITCHSELECT_NO_PREVIEW=1` as without the pitch files (the menu editor's scenes) |
 | `netstats` (cosmetic) | F7 frame-fairness strip (mpgame.cpp drawImGui, ConnectionQualityTracker) | online: rollback timeline, balance bar, advantage, jitter, why it warns; F7 (a hotkey) cycles WHEN POOR / ALWAYS / NEVER (`[mod.netstats] show`) | yes | `SWOS_NETSTATS_TEST=1` prints at a live match's end (not run headless) |
 | `src/match_chat.c` | CHAT WINDOW SCALE (F11/F12), AUTO CLOSE CHATBOX | `[chat] scale` 0..8 (1x .. 5x), Page Up / Page Down in an online match (F11/F12 are screenshots here); `[chat] auto_close` 1..5 s (was a fixed 6) | 1x, 5 s | `--chat-selftest` |
 | `display2020` (cosmetic; launcher options, agent B) | `--new-scoreboard=1..4`, `--new-show-result`, `--remove-darken-banner` (game.cpp / render.cpp showTeamIcons, showTeamIconsLarge, drawDarkenRect) | SWOS 2020 HUD display (Playaveli's mod, same slug and uuid; author SWOS United). `[mod.display2020] scoreboard` = top-left / top-right / bottom-left / bottom-right / off: the clock, both kits and the score at a corner (the game's clock not drawn; at the top left the player's name under the box; a second leg's aggregate after the score, "2-1 AGG") -- the `scoreboard` mod's until 2026-12-04, src/mod_scoreboard.c; a SWOS.ini naming that mod in `[mods]` carries its state and `[mod.scoreboard] corner` over once (src/mods.c Mods_LegacyScoreboard). `band` = smooth / game / off for the scoreboard's box, the result's band and the match statistics' rows together (evenly darkened, the game's grid -- the scoreboard in its checker --, none; the statistics through the `gridDraw` hook). `kits` (each side's kit under its name on the result) and `style` (the game style -- AMIGA, PC DOS, XBLA, AMIGA 60, MOON -- small under the result's score). Rows on SETTINGS -> DISPLAY (docs/SETTINGS.md) | no | `SWOS_MODS_ENABLED=display2020 SWOS_MOD_MATCH_TEST=1 SWOS_DISPLAY2020_TEST=1` (and `SWOS_SCOREBOARD_TEST=1`) |
@@ -1532,8 +1563,8 @@ The hooks, for any mod: `ModApi_Ball` (the ball's place, step, speed, loose), `M
 `ModApi_TeamControl` (who plays a team from now; every team its own again at the final whistle
 and the next kick-off), `ModApi_SetMatchPitch` / `ModApi_PitchNumber` (the next match's pitch art;
 after `SetPitchTypeAndNumber`'s random numbers, so the generators are untouched; spent at the final
-whistle; a mod match's `pitchNumber` wins), `ModApi_OnPlayMatch` (PLAY MATCH pressed,
-`play_match_menu.c PlayMatchSelected`, may show a menu), `ModApi_NetStats` (ping, jitter, GGPO's
+whistle; a mod match's `pitchNumber` wins), `ModApi_PitchPicture` (a pitch's picture from its files, scaled, as RGBA, without loading the pitch: `pitch.c Pitch_Picture`, every graphics tier), `ModApi_OnPlayMatch` (PLAY MATCH pressed,
+`play_match_menu.c PlayMatchSelected`, on the first screen the match shows, may show a menu; `ModApi_PlayMatchAway` 1 there when that is the away team's, the home team being the computer's), `ModApi_NetStats` (ping, jitter, GGPO's
 frames behind both ways, the delay, rollbacks -- by size, from `cbLoad` -- and holds;
 `NetplayMatch_Stats`, read only), `ModApi_OfflineMatch`, `ModApi_AnyModMatch`.
 

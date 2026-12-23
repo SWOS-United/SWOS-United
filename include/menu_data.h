@@ -1920,6 +1920,18 @@ typedef struct Menu_ManagementRecord
   MenuEntry_Wide_TextNoPtrOnly entries23_28[6];  /* SWOS United: FIFA RANKING, a World 2026-27 national season's
                                                   * (statistics.c; appended 2026-11-29, three rows 2026-11-30):
                                                   * 23-25 the labels, 26-28 their values */
+  MenuCoords16 entry29_rc;                       /* TROPHY ROOM (trophy_room.c) */
+  MenuCmd_Nav entry29_nav;
+  MenuCmd_Colors entry29_colors;
+  MenuCmd_TextPtr entry29_text;
+  MenuCmd_OnSelect entry29_onSelect;
+  MenuCommand entry29_end;
+  MenuCoords16 entry30_rc;                       /* TOP SCORERS (career_scorers.c) */
+  MenuCmd_Nav entry30_nav;
+  MenuCmd_Colors entry30_colors;
+  MenuCmd_TextPtr entry30_text;
+  MenuCmd_OnSelect entry30_onSelect;
+  MenuCommand entry30_end;
   MenuMark markEndMenu;
 } Menu_ManagementRecord;
 #pragma pack(pop)
@@ -2123,6 +2135,14 @@ typedef struct Menu_TopGoalScorers
   MenuEntry_Byte_NumberOnly entry23;
   MenuMark markWideCoords2;
   MenuEntry_Wide_NumberOnly entries24_26[3];
+  MenuMark_StartMenu menu2Start;
+  MenuEntry_Wide_MultilineText entry27;     /* the continental cup's column: ours */
+  MenuMark_StartMenu menu3Start;
+  MenuEntry_Wide_NumberOnly entry28;
+  MenuMark_StartMenu menu4Start;
+  MenuEntry_Wide_MultilineText entry29;     /* the slot-4 contests' (Super Cups ..): ours */
+  MenuMark_StartMenu menu5Start;
+  MenuEntry_Wide_NumberOnly entry30;
   MenuMark markEndMenu;
 } Menu_TopGoalScorers;
 #pragma pack(pop)

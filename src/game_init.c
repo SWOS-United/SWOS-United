@@ -22,6 +22,7 @@
 #ifdef SWOS_SDL_BUILD
 #include "uniform.h"        /* a kit chosen for this match (UNIFORM screen) */
 #endif
+#include "world.h"
 #include "world_rules.h"    /* a world's CPU cards / injuries, keeper injuries */
 
 /* ---- External globals (in SWOS2.s code/BSS sections) ---- */
@@ -415,6 +416,9 @@ void UpdatePlayerInjuries(TeamGame *tg, TeamFileEx *teamFileBase)
     }
 }
 
+#include "career_scorers.h"
+#include "slot_goals.h"      /* a slot-4 contest's goals, on their own list */
+
 /* ================================================================
  * AccumulateMatchGoalsIntoTeamFile  (SWOS2.s line 31308)
  *
@@ -423,11 +427,23 @@ void UpdatePlayerInjuries(TeamGame *tg, TeamFileEx *teamFileBase)
  *
  * Asm: a1 = TeamGame ptr, a2 = TeamFile ptr, d7.w = goalStats offset
  * ================================================================ */
+/* The goal counter of a contest's slot. A player has four and there are five slots: the original
+ * writes a slot-4 match's goals into the byte after them, the player's form, and its top scorers
+ * read slot 4 as column 0. The worlds play far more there (play-offs, Super Cups, a national
+ * team's knockouts): their goals go into column 0 (Playa, 2026-12-18: Spain's six in the Nations
+ * League's knockouts in no column). 96/97 stays the original's. */
+uint16_t GoalStats_Column(uint16_t slot)
+{
+    return slot == 4 && World_Current() != WORLD_9697 ? 0 : slot;
+}
+
 __attribute__((used, externally_visible))
 void AccumulateMatchGoalsIntoTeamFile(TeamGame *tg, TeamFileEx *teamFileBase,
                                         uint16_t statOffset)
 {
     teamFileBase->team.writesZeroHere += (uint8_t)tg->numOwnGoals;
+    const uint16_t slot = statOffset;
+    statOffset = GoalStats_Column(statOffset);
 
     for (int16_t i = (int16_t)LongBench_Places() - 1; i >= 0; i--) {
         PlayerInfo *pi = LongBench_Player(tg, (uint16_t)i);
@@ -441,6 +457,9 @@ void AccumulateMatchGoalsIntoTeamFile(TeamGame *tg, TeamFileEx *teamFileBase,
             continue;
         PlayerFile *pf = (PlayerFile *)(playerBase + sizeof(TeamFile));
         pf->goalStats[statOffset] += (uint8_t)goals;
+        CareerScorers_Scored(&teamFileBase->team, pf, (uint8_t)goals); /* (TOP SCORERS: career_scorers.c) */
+        if (slot == 4)
+            SlotGoals_Scored(&teamFileBase->team, pf, (uint8_t)goals);     /* (its own list: slot_goals.c) */
     }
 }
 
@@ -629,6 +648,11 @@ void UpdateCareerPlayerStatsAfterMatch(TeamGame *tg, TeamFileEx *teamFileBase)
         return;
     if (teamFileBase != &_careerTeam)
         return;
+
+    /* who is in goal at the final whistle (a substitution swaps the whole PlayerInfo into the
+     * keeper's slot): World 2026-27's keeper form (career_status.c) */
+    { extern void CareerForm_NoteKeeperAtWhistle(int32_t squadIndex);
+      CareerForm_NoteKeeperAtWhistle((int8_t)tg->players[0].playerIndex); }
 
     for (int16_t i = (int16_t)LongBench_Places() - 1; i >= 0; i--) {
         PlayerInfo *pi = LongBench_Player(tg, (uint16_t)i);

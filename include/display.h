@@ -586,13 +586,9 @@ extern int32_t _sim_draw_width;
  * negative: 240 lines shown of a 272-line view, the bottom 32 higher -- the result panel sat
  * that much too low, half of what it shows off the picture (a tester, 2026-12-03). */
 #ifdef SWOS_SDL_BUILD
-extern int _gView240On;
-#ifdef SWOS_OGXBOX_BUILD     /* (the Xbox: the XBLA style's 256 simulated lines in the DOS view's 240 too) */
-#define RENDER_EXTRA_Y        ((int16_t)(_screen_height != _sim_view_height ? _screen_height - _sim_view_height : 0))
-#else
-#define RENDER_EXTRA_Y        ((int16_t)(_screen_height > _sim_view_height || _gView240On ? \
-                                         _screen_height - _sim_view_height : 0))
-#endif
+/* ([video] game_resolution: a picture LOWER than the view has it negative, the bottom-anchored
+ *  that much higher -- the Amiga's game drawn 320x200) */
+#define RENDER_EXTRA_Y        ((int16_t)(_screen_height - _sim_view_height))
 #else
 #define RENDER_EXTRA_Y        0
 #endif

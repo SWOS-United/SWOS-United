@@ -150,6 +150,7 @@ extern void BenchCheckControls(void);
 extern void DrawBenchAndSubsMenu(void);
 #ifdef SWOS_NETPLAY
 extern int32_t NetplayMatch_IsLive(void);     /* netplay_match.c */
+extern int32_t NetplayMatch_Enabled(void);
 extern int32_t NetplayMatch_IsP2P(void);
 #endif
 extern void UpdateAndDrawStatistics(void);
@@ -922,6 +923,7 @@ GameFrameResult GameLoop_Frame(void)
 #ifdef SWOS_SDL_BUILD
     { extern void ModHooks_MatchDrawn(void); ModHooks_MatchDrawn(); }  /* (a mod's drawing over the match) */
     { extern void Platform_DrawVolumes(void); Platform_DrawVolumes(); } /* (the volume keys' readout) */
+    { extern void Platform_DrawHighlightNote(void); Platform_DrawHighlightNote(); }
     Platform_OverLayerEnd(smoothFrame);
 #endif
 
@@ -1041,6 +1043,14 @@ int32_t GameLoop_Active(void) { return s_gameLoopDepth > 0; }
  * over the match -- the weather's rain -- stops there). A REPLAY's own GameLoop runs again. */
 static int32_t s_matchOver;
 int32_t GameLoop_MatchRunning(void) { return s_gameLoopDepth > 0 && !s_matchOver; }
+/* The match's last frame is on the screen and nothing draws another: `_playGame` is 0 and the
+ * match loop has not been left (online, while the session closes), or the frame is fading out.
+ * What was drawn over that frame is still part of the picture (platform_sdl.c, the HUD layer). */
+static int32_t s_lastFrameFading;
+int32_t GameLoop_LastFrameHeld(void)
+{
+    return s_lastFrameFading || (_playGame == 0 && GameLoop_MatchRunning());
+}
 
 void __attribute__((used, externally_visible))
 GameLoop(void)
@@ -1120,7 +1130,9 @@ end_of_match_flow:
 #endif
     { extern void ModMatch_Ended(void); ModMatch_Ended(); }   /* the mods are told, before any menu */
     s_matchOver = 1;                                           /* (ModApi_InMatch: its frames are over) */
+    s_lastFrameFading = 1;
     FadeOutToBlack();
+    s_lastFrameFading = 0;
     /* nullsub_3 — no-op */
     SetHilFileHeader();
 #ifdef SWOS_SDL_BUILD
@@ -1234,9 +1246,34 @@ int _gView240On;            /* this match is drawn so (camera.c) */
 int _gOgxWholePicture;
 static int s_view240SavedW, s_view240SavedH, s_view240SavedDraw;
 
+/* [video] game_resolution: this match is drawn in a picture of its own (main.c
+ * Video_SetGameResolution) and not in its view's -- the picture only; the match is computed
+ * in the view above whichever is shown, and camera.c maps the one onto the other. Online
+ * too, each peer its own (what animates is agreed: p2p_link.c); not in the replay rig. */
+static int s_viewPicture;       /* the picture was changed for the match, to change back */
+
+static int match_picture(int *w, int *h)
+{
+#ifdef SWOS_OGXBOX_BUILD     /* (the Xbox's own: MATCH VIEW and the TV mode, _gView240On above) */
+    (void)w; (void)h;
+    return 0;
+#else
+    extern int ReplayTest_Running(void);
+    extern int _match_pic_width, _match_pic_height;
+    extern int32_t NetplayMatch_Enabled(void);
+    if (_match_pic_width <= 0 || _match_pic_height <= 0 || ReplayTest_Running())
+        return 0;
+    *w = _match_pic_width;
+    *h = _match_pic_height;
+    return 1;
+#endif
+}
+
 void MatchViewEnter(void)
 {
     extern int _gDosView;
+    extern int _match_pic_tall;
+    int pw = 0, ph = 0;
     if (!_gDosView) {
         if (_gGameplayStyle == GAMEPLAY_XBLA) {
             _sim_view_width  = 320;
@@ -1275,6 +1312,19 @@ void MatchViewEnter(void)
                 Platform_ViewChanged();
             }
         }
+        if (_gView240On)                /* (MATCH VIEW goes before GAME RESOLUTION) */
+            return;
+        if (!match_picture(&pw, &ph) || (pw == _screen_width && ph == _screen_height))
+            return;
+        s_viewSavedW = _screen_width;
+        s_viewSavedH = _screen_height;
+        s_viewPicture = 1;
+        _screen_width = pw;
+        _screen_height = ph;
+        /* (online the agreed draw width says what animates, never this display: p2p_link.c) */
+        _match_pic_tall = ph > _sim_view_height && !NetplayMatch_Enabled() ? ph : 0;
+        { extern int _match_pic_on; _match_pic_on = 1; }
+        Platform_ViewChanged();
         return;
     }
     s_viewSavedW = _screen_width;      /* whatever the menus are using, including
@@ -1296,6 +1346,13 @@ void MatchViewEnter(void)
     _sim_view_height = DOS_VIEW_HEIGHT;
     if (_gGameplayStyle == GAMEPLAY_XBLA)
         _sim_view_height = 256;          /* the Xbox 360 game's view is 320x256 (0x821982D0) */
+    if (match_picture(&pw, &ph) && (pw != _screen_width || ph != _screen_height)) {
+        _screen_width = pw;
+        _screen_height = ph;
+        /* (online the agreed draw width says what animates, never this display: p2p_link.c) */
+        _match_pic_tall = ph > _sim_view_height && !NetplayMatch_Enabled() ? ph : 0;
+        { extern int _match_pic_on; _match_pic_on = 1; }
+    }
     Platform_ViewChanged();
 }
 
@@ -1317,10 +1374,17 @@ void MatchViewLeave(void)
         _sim_draw_width = s_view240SavedDraw;
         Platform_ViewChanged();
     }
+    { extern int _match_pic_tall, _match_pic_on; _match_pic_tall = 0; _match_pic_on = 0; }
     if (s_viewXblaPinned) {
         s_viewXblaPinned = 0;
         _sim_view_width  = SCREEN_WIDTH;
         _sim_view_height = SCREEN_HEIGHT;
+    }
+    if (s_viewPicture) {                /* (the Amiga view, drawn in another picture) */
+        s_viewPicture = 0;
+        _screen_width  = s_viewSavedW;
+        _screen_height = s_viewSavedH;
+        Platform_ViewChanged();
         return;
     }
     if (!_gDosView) return;

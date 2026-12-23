@@ -8,6 +8,11 @@
 #include "StateMachine.h"
 #include "Message.h"
 #include "Connections.h"
+#include "../../../include/project_identity.h"   // PROJECT_MM_TOKEN_KEY
+#ifndef PROJECT_MM_TOKEN_KEY
+#define PROJECT_MM_TOKEN_KEY ""      // (a fork without accounts)
+#endif
+#include <cstdlib>
 #include "Sender.h"
 #include <iostream>
 #include "Utils.h"
@@ -17,6 +22,7 @@
 #include "Recorder.h"
 #include "ReportDesk.h"
 #include "WebGate.h"
+#include "GeoCountry.h"
 #include <csignal>
 #include <fstream>
 
@@ -51,11 +57,18 @@ int main(int argc, char** argv)
     std::string tlsCert, tlsKey;
     std::string archiveKeyFile;
     int keepArchivedHours = -1, keepUnarchivedHours = -1, keepReportHours = -1;
+    // Accounts (AccountToken.h): the site's public key, the project's unless another is given.
+    std::string tokenKey = PROJECT_MM_TOKEN_KEY;
+    int requireTokenFrom = 0;
+    // Countries (GeoCountry.h): the MaxMind DB file, and for tests the address a local one counts as.
+    std::string geoFile, geoLocalAs;
     auto usage = [&]() {
         std::cerr << "usage: " << argv[0] << " [port] [--relay] [--netem PROFILE|cycle]"
                      " [--netem-seed N] [--record] [--recordings DIR] [--ledger FILE]\n"
                      "       [--reports DIR] [--websocket [--tls-cert FILE --tls-key FILE]]\n"
                      "       [--teams FILE] [--relay-fallback]\n"
+                     "       [--token-key HEX|none] [--require-token COMPAT]\n"
+                     "       [--geoip FILE [--geoip-local IP]]\n"
                      "       [--archive-key-file FILE] [--keep-archived-hours N]\n"
                      "       [--keep-unarchived-hours N] [--keep-report-hours N]\n"
                      "  port        UDP, 1-65535, default 19602\n"
@@ -88,6 +101,14 @@ int main(int argc, char** argv)
                      "              (default: kept for good)\n"
                      "  --teams     more canonical teams than the ones compiled in, one\n"
                      "              \"uuid checksum name\" a line (the team check, TeamDesk.h)\n"
+                     "  --token-key  the public key (64 hex digits) a player's account token is\n"
+                     "              checked with (default: the project's; none: check none)\n"
+                     "  --require-token  from this NETPLAY_COMPAT on, a client of this project\n"
+                     "              without a good account token is not let in\n"
+                     "  --geoip     a MaxMind DB file (GeoLite2-Country.mmdb): the players are\n"
+                     "              told which country each of them connects from\n"
+                     "  --geoip-local  tests: an address of this machine or a private network\n"
+                     "              is looked up as IP\n"
                      "  --ledger    append a JSON line per relay session, recorded match, desync\n"
                      "              and match report\n"
                      "  --websocket browsers (the web build) connect over WebSocket on TCP, the\n"
@@ -126,6 +147,18 @@ int main(int argc, char** argv)
             tlsKey = argv[++i];
         } else if (a == "--teams" && i + 1 < argc) {
             teamsFile = argv[++i];
+        } else if (a == "--token-key" && i + 1 < argc) {
+            tokenKey = argv[++i];
+            if (tokenKey == "none")
+                tokenKey.clear();
+        } else if (a == "--require-token" && i + 1 < argc) {
+            requireTokenFrom = atoi(argv[++i]);
+            if (requireTokenFrom <= 0)
+                return usage();
+        } else if (a == "--geoip" && i + 1 < argc) {
+            geoFile = argv[++i];
+        } else if (a == "--geoip-local" && i + 1 < argc) {
+            geoLocalAs = argv[++i];
         } else if (a == "--ledger" && i + 1 < argc) {
             ledgerPath = argv[++i];
         } else if (a == "--archive-key-file" && i + 1 < argc) {
@@ -151,6 +184,10 @@ int main(int argc, char** argv)
     }
     if (tlsCert.empty() != tlsKey.empty()) {
         std::cerr << "--tls-cert and --tls-key go together\n";
+        return 2;
+    }
+    if (!geoLocalAs.empty() && geoFile.empty()) {
+        std::cerr << "--geoip-local is for --geoip: add it\n";
         return 2;
     }
     if (!tlsCert.empty() && !websocket) {
@@ -182,6 +219,22 @@ int main(int argc, char** argv)
             return 1;
         return Relay::Intercept(host, event);
     };
+    AccountTokens tokens;
+    if (!tokenKey.empty() && !tokens.SetKeyHex(tokenKey))
+    {
+        std::cerr << "--token-key: not 64 hex digits\n";
+        return 2;
+    }
+    if (tokens.HasKey() && !AccountTokens::CanCheck())
+        std::cout << "accounts: built without OpenSSL -- no account token is checked\n";
+    else if (tokens.HasKey())
+        std::cout << "accounts: tokens checked" << (requireTokenFrom ? ", needed from compat " + std::to_string(requireTokenFrom) : std::string()) << "\n";
+    if (requireTokenFrom && !(tokens.HasKey() && AccountTokens::CanCheck()))
+    {
+        std::cerr << "--require-token: this server can check no token (no key, or built without OpenSSL)\n";
+        return 2;
+    }
+    connections.SetTokens(&tokens, requireTokenFrom);
     Recorder recorder(record, (uint16_t)port, ledger, recordings);
     {
         std::string key;
@@ -203,6 +256,22 @@ int main(int argc, char** argv)
     // Both take TCP on the port number the game uses for UDP: a browser's WebSocket
     // arrives there, because the browser build sends its datagrams to that port.
     WebGate web(websocket, (uint16_t)port, tlsCert, tlsKey);
+    // Countries: a file that cannot be read is said and the server runs without -- a missing
+    // country is a flag less in a lobby, not a reason to keep everyone out.
+    GeoCountry geo;
+    if (!geoFile.empty())
+    {
+        std::string why;
+        if (geo.Open(geoFile, why))
+        {
+            geo.SetLocalAs(geoLocalAs);
+            std::cout << "countries: " << geoFile << " (" << geo.About() << ")"
+                      << (geoLocalAs.empty() ? std::string() : ", a local address as " + geoLocalAs) << "\n";
+        }
+        else
+            std::cout << "countries: none -- " << geoFile << ": " << why << "\n";
+    }
+    connections.SetCountries(&geo, web.Enabled() ? &web : nullptr);
     ReportDesk reports(!reportsDir.empty(), ledger, reportsDir);
     reports.SetKeepHours(keepReportHours);
     TcpGate tcp((uint16_t)port, web.Enabled() ? &web : nullptr, recorder.Enabled() ? &recorder : nullptr,

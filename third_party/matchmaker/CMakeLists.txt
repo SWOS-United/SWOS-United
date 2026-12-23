@@ -83,6 +83,28 @@ else()
                     "building without wss://")
 endif()
 
+# Account tokens (Server/include/AccountToken.h): an Ed25519 signature, checked with OpenSSL's
+# libcrypto wherever it is found. Without it the server knows no accounts, and says so.
+if(OPENSSL_FOUND)
+    target_compile_definitions(swos-matchmaker PRIVATE SWOS_MM_ED25519=1)
+    target_link_libraries(swos-matchmaker OpenSSL::Crypto)
+endif()
+
+# Countries (Server/include/GeoCountry.h): a MaxMind DB file read with libmaxminddb from the
+# system (apt install libmaxminddb-dev). Without it the server tells no country, and says so
+# when it is given a file.
+find_path(MAXMINDDB_INCLUDE_DIR maxminddb.h)
+find_library(MAXMINDDB_LIBRARY maxminddb)
+if(MAXMINDDB_INCLUDE_DIR AND MAXMINDDB_LIBRARY)
+    target_compile_definitions(swos-matchmaker PRIVATE SWOS_MM_GEOIP=1)
+    target_include_directories(swos-matchmaker PRIVATE ${MAXMINDDB_INCLUDE_DIR})
+    target_link_libraries(swos-matchmaker ${MAXMINDDB_LIBRARY})
+    message(STATUS "swos-matchmaker: countries with libmaxminddb (${MAXMINDDB_LIBRARY})")
+else()
+    message(STATUS "swos-matchmaker: libmaxminddb not found (apt install libmaxminddb-dev) -- "
+                   "building without countries (--geoip)")
+endif()
+
 if(WIN32)
     target_link_libraries(swos-matchmaker winmm ws2_32)
 endif()

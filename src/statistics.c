@@ -4,6 +4,9 @@
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
 #include "moon_world.h"
+#include "slot_goals.h"
+#include "trophy_room.h"
+#include "career_scorers.h"
 #include "season_extra.h"      /* a season's competition rows past the record's four */
 #include <string.h>
 #include "swos_fixed_team_name.h"   /* SWOS_TeamNameCopy: a 17-byte name may have no NUL */
@@ -187,7 +190,9 @@ void DrawStatistics(void)
      * draw base by WIDE_MARGIN so the whole panel centers, same as the menus; restored on
      * exit. WIDE_MARGIN folds to 0 on Amiga / non-widescreen (no shift). */
     const int saved_x_offset = _menu_draw_x_offset;
-    const int dosv = (_gDosView != 0);
+    /* (... or a picture too low for the Amiga's layout, which ends at line 215: [video]
+     *  game_resolution, the Amiga's game drawn 320x200) */
+    const int dosv = (_gDosView != 0) || _screen_height < 216;
     /* Centre the panel against the width it was laid out for. The DOS layout below
      * is already 320-wide (rows 16..304, centred on 160), so in the DOS view the
      * margin is measured from 320, not from 336 -- WIDE_MARGIN there is -8, which
@@ -559,6 +564,7 @@ extern TeamFileEx _careerTeam;
 extern uint16_t _careerNumPlayers;
 extern uint8_t *_secondaryCompetitionPtr;
 extern uint8_t *_tertiaryCompetitionPtr;
+extern uint8_t *_quaternaryCompetitionPtr;
 extern uint8_t *_diyNameOfCompetitionPtr;
 extern uint16_t _diyUnknownWord_2C;
 extern MenuEntry _menuEntries[];
@@ -784,6 +790,8 @@ static void AddTeamScorersToHighestScorersTable(int16_t statIndex,
         {
             /* Specific competition index */
             score = pf->goalStats[statIndex];
+            if (statIndex == 0)
+                score = (uint16_t)(score - SlotGoals_Of(teamNumber, pf));   /* (a Super Cup's are not the league's) */
             if (score == 0)
                 goto next_player;
         }
@@ -1002,8 +1010,18 @@ no_swap:
  * displays the competition top goal scorers menu.
  * d0 = statIndex, a0 = name pointer for menu title
  * ================================================================ */
+static const char *s_slotContest;       /* a slot-4 contest's list: from its own goals (slot_goals.c) */
+
 static void ShowCompetitionTopScorers(int16_t statIndex, uint8_t *namePtr)
 {
+    s_slotContest = statIndex == 4 && _gameType == GAME_TYPE_CAREER && World_Current() != WORLD_9697
+                        ? (const char *)namePtr : 0;
+    if (s_slotContest)
+    {
+        _diyStatsName = (uintptr_t)namePtr;
+        ShowMenu(_competitionTopGoalScorersMenu);
+        return;
+    }
     if (statIndex == 4)
         statIndex = 0;
 
@@ -1094,6 +1112,27 @@ void CompetitionTopGoalScorersInit(void)
     /* Skip to entry at offset 0xA8/56 = 3 */
     a5 = &_menuEntries[3];
 
+    if (s_slotContest)
+    {
+        for (i = 0; i < 15; i++, a5 += 4)
+        {
+            const SlotGoal *g = SlotGoals_Scorer(s_slotContest, i);
+            uint8_t *d;
+            if (!g)
+            {
+                a5[0].isInvisible = a5[1].isInvisible = a5[2].isInvisible = a5[3].isInvisible = 1;
+                continue;
+            }
+            StringCopy((const uint8_t *)g->player, (uint8_t *)a5[1].fg);
+            d = StringCopy(_aLparen, (uint8_t *)a5[2].fg);
+            d = SWOS_TeamNameCopy((const uint8_t *)g->club, d);
+            d = StringCopy(_aRparen, d);
+            *d = 0;
+            a5[3].fgWord = g->goals;
+        }
+        return;
+    }
+
     for (i = 14; i >= 0; i--)
     {
         uint8_t *entry;
@@ -1170,49 +1209,60 @@ void CompetitionTopGoalScorersInit(void)
  * Menu init for career top goal scorers (multi-competition view).
  * Adjusts entry layout based on which competitions are active.
  * ================================================================ */
+/* The columns, as entry numbers: the heading, and the number of the row being drawn. The fourth
+ * (the continental cup's, slot 3) is ours: the original counted those goals in TOT alone, so the
+ * columns did not add up to it (reported 2026-12-18, Cliftonville's strikers). */
+enum { TGS_TEAM = 22, TGS_LGE = 1, TGS_CUP1 = 2, TGS_CUP2 = 3, TGS_TOT = 4,
+       TGS_N_LGE = 23, TGS_N_CUP1 = 24, TGS_N_CUP2 = 25, TGS_N_TOT = 26,
+       TGS_CONT = 27, TGS_N_CONT = 28,
+       TGS_OTHER = 29, TGS_N_OTHER = 30 };  /* the slot-4 contests' (slot_goals.c): drawn once for
+                                             * each with the first row, the number with every row */
+static int16_t s_tgsOther[SLOT_GOALS_COLUMNS];      /* their columns' x */
+static uint8_t s_tgsTight;                          /* many columns: first names as a letter */
+
 __attribute__((used, externally_visible))
 void TopGoalScorersInit(void)
 {
-    /* If no tertiary competition, shift entries down */
-    if (_tertiaryCompetitionPtr == 0)
+    extern void *_playerPositionsStringTable[];     /* 14..: EURO, NAM, SAM .. one letter a line */
+    extern void *_countriesTable[];
+    const int cup1 = _secondaryCompetitionPtr != 0;
+    const int cup2 = _tertiaryCompetitionPtr != 0;
+    const int cont = _quaternaryCompetitionPtr != 0;
+    const int other = SlotGoals_Columns(_selTeamNumber);
+    const int columns = 1 + cup1 + cup2 + cont + other;
+    const int16_t width = columns <= 4 ? 15 : columns <= 6 ? 14 : 12;
+    const struct { uint8_t heading, number, shown; } col[] = {      /* right to left, beside TOT */
+        { TGS_CONT, TGS_N_CONT, (uint8_t)cont },
+        { TGS_CUP2, TGS_N_CUP2, (uint8_t)cup2 },
+        { TGS_CUP1, TGS_N_CUP1, (uint8_t)cup1 },
+        { TGS_LGE,  TGS_N_LGE,  (uint8_t)(cup1 || cup2 || cont || other) },  /* (alone it would be TOT) */
+    };
+    int16_t x = _menuEntries[TGS_TOT].x;
+
+    _menuEntries[TGS_OTHER].isInvisible = 1;
+    _menuEntries[TGS_N_OTHER].isInvisible = 1;
+    for (int i = other - 1; i >= 0; i--)
+        s_tgsOther[i] = x -= width;
+
+    for (uint16_t i = 0; i < sizeof col / sizeof col[0]; i++)
     {
-        /* Shift column headers: move entry[23]→entry[22], entry[24]→entry[23] */
-        MenuEntry *e22 = &_menuEntries[0x508 / 56];  /* entry 22 (at +$508) */
-        MenuEntry *e23 = &_menuEntries[0x540 / 56];  /* entry 23 (at +$540) */
-        MenuEntry *e24 = &_menuEntries[0x578 / 56];  /* entry 24 (at +$578) */
-        e22->x = e23->x;
-        e23->x = e24->x;
-
-        /* Shift row label entries similarly */
-        MenuEntry *e1 = &_menuEntries[0x38 / 56];   /* entry 1 (at +$38) */
-        MenuEntry *e2 = &_menuEntries[0x70 / 56];   /* entry 2 (at +$70) */
-        MenuEntry *e3 = &_menuEntries[0xA8 / 56];   /* entry 3 (at +$A8) */
-        e1->x = e2->x;
-        e2->x = e3->x;
-
-        /* Hide entry 3 */
-        _menuEntries[0xA8 / 56].isInvisible = 1;
-
-        /* Set CUP label on entry 2 */
-        MenuEntry *cupEntry = &_menuEntries[0x70 / 56];
-        cupEntry->fg = (uintptr_t)_aCup_10;
+        _menuEntries[col[i].heading].isInvisible = !col[i].shown;
+        _menuEntries[col[i].number].isInvisible = 1;        /* (each row shows its own) */
+        if (!col[i].shown)
+            continue;
+        x -= width;
+        _menuEntries[col[i].heading].x = x;
+        _menuEntries[col[i].number].x = x;
     }
 
-    /* If no secondary competition, shift further */
-    if (_secondaryCompetitionPtr == 0)
-    {
-        MenuEntry *e22 = &_menuEntries[0x508 / 56];
-        MenuEntry *e23 = &_menuEntries[0x540 / 56];
-        e22->x = e23->x;
-
-        MenuEntry *e1 = &_menuEntries[0x38 / 56];
-        MenuEntry *e2 = &_menuEntries[0x70 / 56];
-        e1->x = e2->x;
-
-        /* Hide entries 2 and 1 */
-        _menuEntries[0x70 / 56].isInvisible = 1;
-        _menuEntries[0x38 / 56].isInvisible = 1;
-    }
+    if (cup1 != cup2)                                           /* "CUP": the only one */
+        _menuEntries[cup1 ? TGS_CUP1 : TGS_CUP2].fg = (uintptr_t)_aCup_10;
+    if (cont)
+        _menuEntries[TGS_CONT].fg =
+            (uintptr_t)_playerPositionsStringTable[14 + *(const int8_t *)_countriesTable[_selTeamNumber >> 8]];
+    if (columns * width > 52)                                   /* room for a fifth column and more */
+        _menuEntries[TGS_TEAM].x -= columns * width - 52;
+    s_tgsTight = columns > 4;
 }
 
 
@@ -1264,6 +1314,10 @@ void TopGoalScorersBeforeDrawCommon(MenuEntry *entry)
         a4->y = yCoord;
         a4->isInvisible = 1;
         a4 += 1;
+        _menuEntries[TGS_N_CONT].y = yCoord;
+        _menuEntries[TGS_N_CONT].isInvisible = 1;
+        _menuEntries[TGS_N_OTHER].y = yCoord;
+        _menuEntries[TGS_N_OTHER].isInvisible = 1;
         return;
     }
 
@@ -1289,6 +1343,29 @@ void TopGoalScorersBeforeDrawCommon(MenuEntry *entry)
 
         /* Entry 0: player surname */
         a4->fg = (uintptr_t)_surnameBuf;
+        if (s_tgsTight)
+        {   /* "J. MUSIALA": the first name's letter, then the rest -- or the last word of a long one */
+            static uint8_t shortName[28];
+            const uint8_t *full = playerPtr + 0x4F, *rest = full, *last = full;
+            for (const uint8_t *q = full; *q; q++)
+                if (*q == ' ')
+                {
+                    last = q + 1;
+                    if (rest == full)
+                        rest = q + 1;
+                }
+            if (rest != full)
+            {
+                uint16_t len = 0;
+                while (rest[len])
+                    len++;
+                shortName[0] = full[0];
+                shortName[1] = '.';
+                shortName[2] = ' ';
+                StringCopy(len > 14 ? last : rest, shortName + 3);
+                a4->fg = (uintptr_t)shortName;
+            }
+        }
         a4->y = yCoord;
         a4->isInvisible = 0;
         a4 += 1;
@@ -1306,39 +1383,54 @@ void TopGoalScorersBeforeDrawCommon(MenuEntry *entry)
         a4->isInvisible = 0;
         a4 += 1;
 
-        /* Entry 2: league goals (from secondaryCompetitionPtr) */
-        d0val = 0;
-        a4->isInvisible = 1;
-        if (_secondaryCompetitionPtr != 0)
+        /* Entries 2-4 and the continental cup's: the goals of each column's contest */
         {
-            d0val = *(playerPtr + 0x6D);     /* goalStats[0] */
-            a4->fgWord = d0val;  /* ENTRY_NUMBER: write high word */
-            a4->y = yCoord;
-            a4->isInvisible = 0;
+            const PlayerFile *pf = (const PlayerFile *)(playerPtr + sizeof(TeamFile));
+            const uint8_t otherGoals = SlotGoals_Of(teamId, pf);    /* (among column 0's) */
+            const uint8_t goals[4] = { (uint8_t)(pf->goalStats[0] - otherGoals), pf->goalStats[1],
+                                       pf->goalStats[2], pf->goalStats[3] };
+            const int cup1 = _secondaryCompetitionPtr != 0;
+            const int cup2 = _tertiaryCompetitionPtr != 0;
+            const int cont = _quaternaryCompetitionPtr != 0;
+            const int other = SlotGoals_Columns(_selTeamNumber);
+            const int shown[4] = { cup1 || cup2 || cont || other, cup1, cup2, cont };
+            for (int i = 0; i < other; i++)
+            {
+                MenuEntry *e = &_menuEntries[TGS_N_OTHER];
+                if (sortPos == 0)
+                {
+                    static uint8_t text[9];     /* (a line count, then each line) */
+                    const char *h = SlotGoals_Heading(_selTeamNumber, i);
+                    MenuEntry *t = &_menuEntries[TGS_OTHER];
+                    text[0] = 4;
+                    for (uint16_t k = 0; k < 4; k++)
+                    {
+                        text[1 + 2 * k] = k < 3 && h[k] ? (uint8_t)h[k] : ' ';
+                        if (k < 3)
+                            text[2 + 2 * k] = 0;
+                    }
+                    text[8] = 0;
+                    t->fg = (uintptr_t)text;
+                    t->x = s_tgsOther[i];
+                    t->isInvisible = 0;
+                    DrawMultipleItems(1, t);
+                    t->isInvisible = 1;
+                }
+                e->fgWord = SlotGoals_InColumn(_selTeamNumber, teamId, pf, i);
+                e->x = s_tgsOther[i];
+                e->y = yCoord;
+                e->isInvisible = 0;
+                DrawMultipleItems(1, e);
+                e->isInvisible = 1;
+            }
+            for (uint16_t c = 0; c < 4; c++)
+            {
+                MenuEntry *e = c == 3 ? &_menuEntries[TGS_N_CONT] : a4++;
+                e->fgWord = goals[c];
+                e->y = yCoord;
+                e->isInvisible = !shown[c];
+            }
         }
-        a4 += 1;
-
-        /* Entry 3: cup goals (from secondaryCompetitionPtr) */
-        a4->isInvisible = 1;
-        if (_secondaryCompetitionPtr != 0)
-        {
-            d0val = *(playerPtr + 0x6E);     /* goalStats[1] */
-            a4->fgWord = d0val;  /* ENTRY_NUMBER: write high word */
-            a4->y = yCoord;
-            a4->isInvisible = 0;
-        }
-        a4 += 1;
-
-        /* Entry 4: tertiary competition goals */
-        a4->isInvisible = 1;
-        if (_tertiaryCompetitionPtr != 0)
-        {
-            d0val = *(playerPtr + 0x6F);     /* goalStats[2] */
-            a4->fgWord = d0val;  /* ENTRY_NUMBER: write high word */
-            a4->y = yCoord;
-            a4->isInvisible = 0;
-        }
-        a4 += 1;
 
         /* Entry 5: total score from scorer table entry */
         {
@@ -1354,6 +1446,7 @@ void TopGoalScorersBeforeDrawCommon(MenuEntry *entry)
         {
             MenuEntry *drawStart = &_menuEntries[0x498 / 56];
             DrawMultipleItems(6, drawStart);
+            DrawMultipleItems(1, &_menuEntries[TGS_N_CONT]);
         }
     }
 }
@@ -1417,6 +1510,20 @@ void ManagementRecordInit(void)
 
     _currentSeasonNumber = _currentSeasonShowing;
 
+    if (((const Menu *)_currentMenu)->numEntries > 29)      /* TROPHY ROOM, right of EXIT (trophy_room.c) */
+    {
+        const int32_t on = TrophyRoom_Available();
+        _menuEntries[29].isInvisible = !on;
+        _menuEntries[3].rightEntry = on ? 29 : -1;
+    }
+    if (((const Menu *)_currentMenu)->numEntries > 30)      /* TOP SCORERS, left of EXIT (career_scorers.c) */
+    {
+        const int32_t on = TopScorers_Available();
+        _menuEntries[30].isInvisible = !on;
+        if (on)
+            _menuEntries[3].leftEntry = 30;
+    }
+
     /* Format title: "MANAGEMENT RECORD OF <name> <surname>" */
     dest = (uint8_t *)_menuEntries[0].fg;
     PrintFormatted(tr_fmt(_aManagementReco), dest,
@@ -1442,6 +1549,17 @@ void ManagementRecordInit(void)
                             (const uint8_t *)0, (const uint8_t *)0, (const uint8_t *)0);
         }
     }
+}
+
+
+/* Back from the TROPHY ROOM or the TOP SCORERS: the menu is unpacked anew, its texts and the button to be set again; the
+ * season being looked at stays. */
+__attribute__((used, externally_visible))
+void ManagementRecordReturn(void)
+{
+    const uint16_t season = _currentSeasonNumber;
+    ManagementRecordInit();
+    _currentSeasonNumber = season;
 }
 
 
@@ -1944,6 +2062,17 @@ void Career_FillCurrentSeasonInfo(void)
 }
 
 
+/* The career club's result in slot 3's contest as it stands, as its season record line has it. */
+int32_t Career_Slot3Result(void)
+{
+    if (_quaternaryCompetitionPtr == 0)
+        return 0;
+    return (int8_t)EncodeCompetitionPositionForSeasonInfo_impl(
+        (int16_t)FindTeamInDIY(_selTeamNumber, (DIYCompetition *)&_euroCupsCompetitionContextBuf),
+        (uint8_t *)&_euroCupsCompetitionContextBuf, _quaternaryCompetitionPtr);
+}
+
+
 /* ================================================================
  * Chunk 138 — FillManagementRecordInfo + helpers
  * ================================================================ */
@@ -2044,22 +2173,12 @@ static MenuEntry *SetTrophySprite_Internal(uint16_t trophyIndex, MenuEntry *slot
  *
  * Initialize trophy slot entries and populate from season info flags.
  * ================================================================ */
-static void SetTrophySprites_Internal(SeasonInformations *si)
+/* The trophies a season's record shows, as indices into _trophySprites, best first: how many (the
+ * TROPHY ROOM counts the same ones: trophy_room.c). */
+int32_t ManagementRecord_Trophies(const SeasonInformations *si, uint8_t out[TROPHY_SLOTS])
 {
-    MenuEntry *base = &_menuEntries[17]; /* entry at $3B8/56 = 17 */
-    uint16_t d0;
     uint16_t flags;
     uint16_t bit;
-    MenuEntry *slot;
-
-    /* Set all the trophy slots invisible, X from 176, spaced 20 apart (the original's 4; 6 since
-     * 2026-11-27: one a competition won, a season's record having up to 6 lines -- season_extra.c) */
-    d0 = 176;
-    for (int32_t i = 0; i < TROPHY_SLOTS; i++) {
-        base[i].isInvisible = 1;
-        base[i].x = d0;
-        d0 += 20;
-    }
     int32_t wonLines = 0, titleLines = 0;   /* (the season's lines won; of them a title won after the league) */
 
     /* Read trophy flags */
@@ -2107,18 +2226,13 @@ static void SetTrophySprites_Internal(SeasonInformations *si)
                 flags |= 1 << 5;        /* (the league's; its division not in the record: the top's) */
         }
     }
-    if (flags == 0 && wonLines == 0)
-        return;
-
-    /* Loop through bits 0-9, set sprite for each trophy */
-    slot = &_menuEntries[17];
+    /* Loop through bits 0-9, one for each trophy */
     int32_t shown = 0;
     for (bit = 0; bit < 10; bit++)
     {
         if ((flags & (1 << bit)) && shown < TROPHY_SLOTS)
         {
-            slot = SetTrophySprite_Internal(bit, slot);
-            shown++;
+            out[shown++] = (uint8_t)bit;
         }
     }
     /* One trophy a competition won (the owner, 2026-11-27): the flags show a trophy KIND once, so a
@@ -2127,7 +2241,28 @@ static void SetTrophySprites_Internal(SeasonInformations *si)
      * kinds shown gets one more: the league's trophy for a title won after the league, else the
      * cup's. */
     for (int32_t more = wonLines - shown; more > 0 && shown < TROPHY_SLOTS; more--, shown++)
-        slot = SetTrophySprite_Internal(titleLines-- > 0 ? 5 : 4, slot);
+        out[shown] = titleLines-- > 0 ? 5 : 4;
+    return shown;
+}
+
+static void SetTrophySprites_Internal(SeasonInformations *si)
+{
+    MenuEntry *base = &_menuEntries[17]; /* entry at $3B8/56 = 17 */
+    MenuEntry *slot = base;
+    uint8_t trophies[TROPHY_SLOTS];
+    uint16_t d0;
+
+    /* Set all the trophy slots invisible, X from 176, spaced 20 apart (the original's 4; 6 since
+     * 2026-11-27: one a competition won, a season's record having up to 6 lines -- season_extra.c) */
+    d0 = 176;
+    for (int32_t i = 0; i < TROPHY_SLOTS; i++) {
+        base[i].isInvisible = 1;
+        base[i].x = d0;
+        d0 += 20;
+    }
+    const int32_t n = ManagementRecord_Trophies(si, trophies);
+    for (int32_t i = 0; i < n; i++)
+        slot = SetTrophySprite_Internal(trophies[i], slot);
 }
 
 

@@ -7,11 +7,15 @@
 #include "States.h"
 #include <algorithm>
 #include <iostream>
+#include <ctime>
+#include <cstdlib>
 #include "Sender.h"
 #include "UserChangedStateVisitor.h"
 #include "Relay.h"
 #include "SeedDesk.h"
 #include "seed_proto.h"
+#include "GeoCountry.h"
+#include "WebGate.h"
 
 Connections::Connections(uint16_t port) : 
     address{ ENET_HOST_ANY,port },
@@ -101,6 +105,66 @@ bool Connections::VerifyName(const std::string& name)
     return success;
 }
 
+TokenCheck Connections::CheckToken(const std::string& token, AccountToken& out) const
+{
+    if (!m_tokens)
+        return TokenCheck::NoKey;
+    return m_tokens->Check(token, (uint32_t)time(nullptr), out);
+}
+
+std::string Connections::CountryOf(const ENetAddress& address)
+{
+    if (!m_geo || !m_geo->IsOpen())
+        return "";
+    std::string ip = ToReadableIPv4String(address);
+    // A browser's player: the gate's UDP socket on this machine stands for it.
+    std::string browser;
+    if (m_web && IsLocalAddress(ip) && m_web->BrowserAddress(address.port, browser))
+        ip = browser;
+    return m_geo->Lookup(ip);
+}
+
+bool Connections::TokenRequired(const std::string& version) const
+{
+    const std::string ours = PROJECT_NETPLAY_TAG;
+    if (m_requireTokenFrom <= 0 || !m_tokens || !m_tokens->HasKey() || !AccountTokens::CanCheck())
+        return false;
+    if (version.compare(0, ours.size(), ours) != 0)
+        return false;                               // (another game's client: SWOS 2020's)
+    const auto slash = version.rfind('/');
+    return slash != std::string::npos && atoi(version.c_str() + slash + 1) >= m_requireTokenFrom;
+}
+
+bool Connections::ClaimName(User* who, const std::string& name)
+{
+    // With an account on either side A-Z and a-z are one letter (the site's usernames);
+    // between two players without one a name is taken as it always was, to the letter.
+    std::vector<User*> sentOff;
+    for (auto& p : m_users)
+    {
+        User* u = p.second.get();
+        if (u == who || u->Name().empty())
+            continue;
+        const bool same = (who->HasAccount() || u->HasAccount()) ? SameAccountName(u->Name(), name)
+                                                                  : u->Name() == name;
+        if (!same)
+            continue;
+        if (!who->HasAccount() || u->HasAccount())
+            return false;
+        sentOff.push_back(u);
+    }
+    for (User* u : sentOff)
+    {
+        std::cout << u->Name() << " (no account) gives the name to account " << who->Account().userId << "\n";
+        RemoveUserFromAnyGames(u);
+        u->GiveUpName();
+        u->DisconnectUser("This name belongs to an account that has just logged in");
+    }
+    if (!sentOff.empty())
+        BroadcastOpenGames();
+    return true;
+}
+
 bool Connections::VerifyVersion(const std::string& version)
 {
     // TODO check vesion
@@ -164,6 +228,22 @@ void Connections::BroadcastActiveUsers() const
         userList += u->Name() + ":" + std::to_string(u->Data().size())+":"+u->Data();
 
     BroadcastMessage(Message::Make(MessageType::PlayersActive, userList));
+    // OpenSWOS: where each of them connects from (GeoCountry.h), in the user list's form --
+    // <count>:<name>:<length>:<ISO code, or nothing>... -- and after it, so a name is known
+    // when its country comes. Only to this project's games: one from before it skips a header
+    // it does not know (mm_client.c handle_packet), SWOS 2020's client throws on one. A server
+    // that looks no country up sends none, and a game shows what it showed before.
+    if (m_geo && m_geo->IsOpen())
+    {
+        std::string where = std::to_string(activeUsers.size()) + ":";
+        for (const auto& u : activeUsers)
+            where += u->Name() + ":" + std::to_string(u->Country().size()) + ":" + u->Country();
+        const std::string ours = PROJECT_NETPLAY_TAG;
+        const Message m = Message::Make(MessageType::Countries, where);
+        for (User* u : activeUsers)
+            if (u->Version().compare(0, ours.size(), ours) == 0)
+                m.OnData(SendTo(u->Peer()));
+    }
     BroadcastOpenGames();
 }
 // OpenSWOS: who can play whom, from the VERSION: tag. OPENSWOS/<n> and OPENSWOS-WEB/<n>

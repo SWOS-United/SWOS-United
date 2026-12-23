@@ -37,6 +37,23 @@ void AdjustFanColor(uint8_t *destPattern, const uint16_t *convTable);
 int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS]);
 /* After LoadPitchMap + FixupAndColorPitchFile: the match's crowd over this pitch's own. */
 void    Pitch_ApplyCrowdLayout(const uint16_t in[PITCH_CROWD_CELLS]);
+/* Pitch `number`'s (1..6) picture as this game would load it, without loading it -- the match's
+ * buffers, the frame and the mods' pitch hooks untouched (a menu's preview): its 42 x 55 cells as
+ * palette indices in `idx` (PITCH_PICTURE_W x PITCH_PICTURE_H bytes), and the palette they are
+ * shown in, R G B, with the pitch condition "normal". The files' own picture: the fans in the
+ * palette's own two colours (no teams yet), no pitch map (the pitchmaps mod), no decals. 0 if its
+ * files cannot be read. */
+#define PITCH_PICTURE_W  672
+#define PITCH_PICTURE_H  880
+/* What a match ever shows of it: the camera stays between y 16 and 864 (move_camera.c), so the
+ * first and the last row of cells are never on screen -- row 0 is the fan pointer table
+ * (docs/PITCH_FORMAT_V2.md 8.1), the last holds the crowd's other tiles. */
+#define PITCH_PICTURE_SEEN_Y  16
+#define PITCH_PICTURE_SEEN_H  848
+/* `fan` (as large as idx, or NULL): 0, or for a pixel the fans' recolour gives a kit colour
+ * (FixupAndColorPitchFile Steps 3-6) which of the map's two groups its tile is in -- 1 the first
+ * row's slots 0-20, 2 its slots 21-41, 3 both -- plus 4 when it is kit slot 11 (the shirt), not 10. */
+int32_t Pitch_Picture(int32_t number, uint8_t *idx, uint8_t rgb[768], uint8_t *fan);
 #endif
 
 #endif

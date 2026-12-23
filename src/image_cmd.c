@@ -487,6 +487,7 @@ void ProcessImageCommandStream(const uint16_t *cmdBuffer, uint8_t *workBuffer)
                 uint32_t bankSize = 0;
                 while (LoadFileEx((uint8_t *)filename, _rawAssetLoadBuffer, &bankSize) != 0)
                     ;
+                (void)JagGfx_OverlayBank((const char *)filename, _rawAssetLoadBuffer, &bankSize);
                 /* Auto-detect this bank's bitplane depth from its decompressed
                  * size (320x256 planar sheet: 40 bytes/plane row * 256 rows).
                  * 4bpp for cjc / team kits, 8bpp for soccer_s. */
@@ -534,6 +535,7 @@ void ProcessImageCommandStream(const uint16_t *cmdBuffer, uint8_t *workBuffer)
                 uint32_t bankSize = 0;
                 while (LoadFileEx((uint8_t *)filename, _rawAssetLoadBuffer, &bankSize) != 0)
                     ;
+                (void)JagGfx_OverlayBank((const char *)filename, _rawAssetLoadBuffer, &bankSize);
                 /* Auto-detect this bank's bitplane depth from its decompressed
                  * size (320x256 planar sheet: 40 bytes/plane row * 256 rows).
                  * 4bpp for cjc / team kits, 8bpp for soccer_s. */

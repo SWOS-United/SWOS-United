@@ -7,6 +7,7 @@
 #include "career_teams.h"   /* RetiredRows_Name */
 #include "team_colors.h"
 #include "world_cups.h"       /* WorldCups_Padded: a preset world cup's byes */
+#include "slot_goals.h"       /* the GOALS view's columns for Super Cups .. */
 #include "squad_extras.h"
 #include "long_bench.h"
 #include "player_looks.h"
@@ -62,6 +63,7 @@
 #include "string_utils.h"
 #include "text_render.h"
 #include "nat_qual.h"    /* NatQual_ShowMemo: the Euro qualifying's notice at the hub */
+#include "world_finance.h"   /* Ffp_ProgressMemo */
 #include "nat_comps.h"   /* NatComps_NationalityEligible: World 2026-27's career nationalities */
 #include "nat_wcq.h"     /* NatWcq_ShowMemo: the World Cup qualifying's */
 #include "cal_label.h"   /* CareerGameListCommon: a long competition name fitted */
@@ -1468,6 +1470,88 @@ static void setBgColorIndex(MenuEntry *e, uint16_t colorIdx) {
     e->bgColor = (e->bgColor & 0xFFF0) | colorIdx;
 }
 
+/* The GOALS view of a club with slot-4 contests (Super Cups, the Intercontinental Cup, play-offs:
+ * slot_goals.c): a column for each, between the continental cup's and TOT. Their room is the places'
+ * and skills' (Playa, 2026-12-18), which the rows leave out then. LGE, CUP .. TOT are the menu's own
+ * entries moved; the extra ones are drawn with entry 20 (a heading only a national squad uses) and
+ * entry 62 (SquadAfterDrawCommon). */
+static int16_t s_sqgX[SLOT_GOALS_COLUMNS];
+extern DIYCompetitionEx _diyCompetitionStart;
+
+static int32_t SquadGoals_Extra(void)
+{
+    const TeamFile *tf = (const TeamFile *)_squadTeamFilePtr;
+    return _isSquadViewMode != 0 && _isNationalSquad == 0
+               ? SlotGoals_Columns(PACK_BE_U16(tf->countryNumber, tf->teamOrdinal)) : 0;
+}
+
+static void SquadGoals_Layout(void)
+{
+    enum { kLeft = 163, kRight = 289, kStep = 20 };     /* the numbers' x: after the name .. TOT's own */
+    const int32_t extra = SquadGoals_Extra();
+    if (!extra)
+        return;
+    const int32_t steps = 1 + (_secondaryCompetitionPtr != 0) + (_tertiaryCompetitionPtr != 0) +
+                          (_quaternaryCompetitionPtr != 0) + extra;
+    const int32_t step = (kRight - kLeft) / steps < kStep ? (kRight - kLeft) / steps : kStep;
+    const int32_t origin = _menuEntries[23].x;          /* (the menu's own: entry 23 is at 0) */
+    int16_t x = (int16_t)(origin + kLeft + (kRight - kLeft - steps * step) / 2);
+    _menuEntries[59].x = x;
+    _menuEntries[18].x = x - 4;
+    if (_secondaryCompetitionPtr != 0) {
+        x += step;
+        _menuEntries[60].x = x;
+        _menuEntries[19].x = x - 4;
+        _menuEntries[17].x = x + 6 + step / 2 - 12;     /* ("CUPS", over the two) */
+    }
+    if (_tertiaryCompetitionPtr != 0) {
+        x += step;
+        _menuEntries[61].x = x;
+    }
+    if (_quaternaryCompetitionPtr != 0) {
+        x += step;
+        _menuEntries[62].x = x;
+        _menuEntries[21].x = x - 4;
+    }
+    for (int32_t i = 0; i < extra; i++)
+        s_sqgX[i] = x += step;
+    x += step;
+    _menuEntries[63].x = x;
+    _menuEntries[22].x = x - 4;
+    _menuEntries[24].x = _menuEntries[26].x = x - 15;   /* OWN GOALS, EX. PLAYER GOALS */
+    _menuEntries[25].x = _menuEntries[27].x = x;
+}
+
+/* A row's numbers (with the first row the headings too). */
+static void SquadGoals_DrawRow(const PlayerFile *pf, uint16_t row, int16_t y)
+{
+    const TeamFile *tf = (const TeamFile *)_squadTeamFilePtr;
+    const uint16_t team = PACK_BE_U16(tf->countryNumber, tf->teamOrdinal);
+    const int32_t extra = SquadGoals_Extra();
+    MenuEntry *h = &_menuEntries[20], *e = &_menuEntries[62];
+    const int16_t x = e->x, hx = h->x;
+    const uint16_t hidden = e->isInvisible, headHidden = h->isInvisible;
+    const uintptr_t headText = h->fg;
+    for (int32_t i = 0; i < extra; i++) {
+        if (row == 0) {
+            h->fg = (uintptr_t)SlotGoals_Heading(team, i);
+            h->x = s_sqgX[i] - 4;
+            h->isInvisible = 0;
+            DrawMultipleItems(1, h);
+        }
+        e->fgWord = SlotGoals_InColumn(team, team, pf, i);
+        e->x = s_sqgX[i];
+        e->y = y;
+        e->isInvisible = 0;
+        DrawMultipleItems(1, e);
+    }
+    e->x = x;
+    e->isInvisible = hidden;
+    h->x = hx;
+    h->fg = headText;
+    h->isInvisible = headHidden;
+}
+
 /* SquadUpdateMenuState (SWOS2.s line 48491)
  * Updates squad menu entry visibility, colors, and strings based on
  * current mode (view vs edit), competition state, and team status. */
@@ -1519,6 +1603,7 @@ void SquadUpdateMenuState(void)
 
     if (_isSquadViewMode != 0) {
         /* ============ SQUAD VIEW MODE ============ */
+        SquadGoals_Layout();        /* (a column for each Super Cup, play-off ..) */
         _menuEntries[6].isInvisible = 1;
 
         /* Asm: cmp.w (a6),d0 — compares selTeamNumber with packed team number at offset 0 */
@@ -1559,7 +1644,7 @@ void SquadUpdateMenuState(void)
 
         /* Check competition pointers for view mode */
         if (_quaternaryCompetitionPtr == 0 && _secondaryCompetitionPtr == 0 && _tertiaryCompetitionPtr == 0) {
-            _menuEntries[18].isInvisible = 1;
+            _menuEntries[18].isInvisible = !SquadGoals_Extra();
             _menuEntries[17].isInvisible = 1;
             _menuEntries[19].isInvisible = 1;
             _menuEntries[21].isInvisible = 1;
@@ -1917,7 +2002,17 @@ void SquadAfterDrawCommon(void *entryPtr)
                 e->isInvisible = 0;
             }
         } else {
-            e->fgNumber = (uint16_t)pf->goalStats[skillDiff];
+            /* (a contest's squads, STATS > VIEW SQUADS: a slot-4 contest's own goals, and the league's
+             *  without them -- slot_goals.c) */
+            const uint16_t team = PACK_BE_U16(tf->countryNumber, tf->teamOrdinal);
+            uint16_t goals = (uint16_t)pf->goalStats[skillDiff];
+            if (skillDiff == 0 && World_Current() != WORLD_9697) {
+                if (*(uint16_t *)&_diyCompetitionStart.base.compSlot == 4)
+                    goals = SlotGoals_In((const char *)_diyCompetitionStart.base.competitionName, team, pf);
+                else
+                    goals = (uint16_t)(goals - SlotGoals_Of(team, pf));
+            }
+            e->fgNumber = goals;
             e->isInvisible = 0;
         }
     }
@@ -1988,10 +2083,12 @@ void SquadAfterDrawCommon(void *entryPtr)
     } else {
         /* Show competition goal counts */
         /* Entry 59: first competition goals (if any secondary competitions exist) */
+        const uint16_t team = PACK_BE_U16(tf->countryNumber, tf->teamOrdinal);
         e = &_menuEntries[59];
         e->isInvisible = 1;
-        if (_quaternaryCompetitionPtr != 0 || _secondaryCompetitionPtr != 0 || _tertiaryCompetitionPtr != 0) {
-            e->fgNumber = (uint16_t)pf->goalStats[0];
+        if (_quaternaryCompetitionPtr != 0 || _secondaryCompetitionPtr != 0 || _tertiaryCompetitionPtr != 0 ||
+            SquadGoals_Extra()) {
+            e->fgNumber = (uint16_t)(pf->goalStats[0] - SlotGoals_Of(team, pf));    /* (those: their own columns) */
             e->isInvisible = 0;
         }
         e->y = yPos;
@@ -2038,8 +2135,11 @@ void SquadAfterDrawCommon(void *entryPtr)
 
     ModHooks_PlayerRowDrawn(0 /* MODROWS_SQUAD */, PACK_BE_U16(tf->countryNumber, tf->teamOrdinal),
                             (uint8_t)d4_fileIdx, (int16_t)d7, 46, 18, pf);
+    /* (the places and skills leave their room to the goals' extra columns) */
+    _menuEntries[49].isInvisible = _menuEntries[50].isInvisible = SquadGoals_Extra() ? 1 : 0;
     /* Draw 18 entries starting from entry 46 */
     DrawMultipleItems(18, &_menuEntries[46]);
+    SquadGoals_DrawRow(pf, d7, yPos);
 }
 
 /* SquadFinish (SWOS2.s line 48543)
@@ -3762,7 +3862,10 @@ void CheckTransfers(void)
         MenuEntry *entry = &_menuEntries[4];
         entry->bgColor = (entry->bgColor & 0xFFF0) | COLOR_BLUE_TO_BLACK_8;
         entry->isDisabled = 0;
-        if (_timeToNegotiate != 0) {
+        entry->stringFlags &= ~(1 << 13);
+        /* (World 2026-27: nothing to see after the deadline -- the last bids of the window, not yet
+         *  lapsed, kept it flashing, and then no bid could be opened: a tester, 2026-12-19) */
+        if (_timeToNegotiate != 0 && TransferWindow_Open()) {
             if (CheckForTransferOffers() == 0) {
                 /* Has pending offers — set blinking */
                 uint16_t flags = entry->stringFlags;
@@ -4245,6 +4348,7 @@ void PlayMatchMenu(MenuEntry *callerEntry)
     /* ContestMenuOnReturn_NoOp() — no-op, skip */
     NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
     NatWcq_ShowMemo();      /* (and the World Cup qualifying's: nat_wcq.c) */
+    Ffp_ProgressMemo();     /* (World 2026-27: the CFO on FFP, a third and two thirds in: world_finance.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
@@ -4282,6 +4386,7 @@ void NextMatch(MenuEntry *callerEntry)
     /* ContestMenuOnReturn_NoOp() — no-op, skip */
     NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
     NatWcq_ShowMemo();      /* (and the World Cup qualifying's: nat_wcq.c) */
+    Ffp_ProgressMemo();     /* (World 2026-27: the CFO on FFP, a third and two thirds in: world_finance.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
@@ -7028,17 +7133,28 @@ void ViewSquadAfterDrawCommon(void *entryPtr)
  * ================================================================ */
 
 extern uint8_t _viewSquadMenu[];
+int16_t ShowSquadWithFlags(uint32_t flags, TeamFile *teamPtr, uint8_t *title, uint32_t maskLo,
+                           uint32_t maskHi, uint16_t arg2, uint16_t arg3);
 
 /* ShowSquad (Chunk 164)
  * Core squad viewing function: stores params to globals, shows viewSquadMenu,
- * returns selected player ordinal. viewSquadFlags is NOT cleared here —
- * the asm bridge for ShowSquad clears it, ShowSquadWithFlags sets it from d4.
+ * returns selected player ordinal. Nobody marked (viewSquadFlags): ShowSquadWithFlags marks.
  * Asm: a0=teamPtr, a1=title, d0=maskLo, d1=maskHi, d2=arg2, d3=arg3
  * Returns: d0 = viewSquadSelectedPlayer, d3 = viewSquadSelectedTeam */
 __attribute__((used, externally_visible))
 int16_t ShowSquad(TeamFile *teamPtr, uint8_t *title, uint32_t maskLo,
                     uint32_t maskHi, uint16_t arg2, uint16_t arg3)
 {
+    /* (nobody marked, as the asm: a call-up's marks stayed for the next squad shown -- JOAO NEVES
+     *  highlighted in a job offer's PSG; Playa, 2026-12-18) */
+    return ShowSquadWithFlags(0, teamPtr, title, maskLo, maskHi, arg2, arg3);
+}
+
+/* ShowSquadWithFlags: the same with the players of `flags` marked (viewSquadFlags). */
+int16_t ShowSquadWithFlags(uint32_t flags, TeamFile *teamPtr, uint8_t *title, uint32_t maskLo,
+                           uint32_t maskHi, uint16_t arg2, uint16_t arg3)
+{
+    _viewSquadFlags = flags;
     _squadTeamPtr = teamPtr;
     _viewSquadTitle = (uintptr_t)title;
     _viewSquadMaskLo = maskLo;
@@ -7413,8 +7529,7 @@ void Career_AddInternationalPlayerCommon(uint8_t *selectedTeam, uint8_t *title)
     /* Show squad selection screen */
     _careerAddIntlPlayerResult = 0xFFFF;
     _careerSquadScreenDidSelectPlayerFlag = 0;
-    _viewSquadFlags = unavailMask;
-    int16_t selected = ShowSquad((TeamFile *)teamEx, title, natMask, 0, 0, 0xFFFF);
+    int16_t selected = ShowSquadWithFlags(unavailMask, (TeamFile *)teamEx, title, natMask, 0, 0, 0xFFFF);
     s_callUpCount = 0;
 
     if (selected >= 0)
@@ -8078,7 +8193,19 @@ static void ShowSquadMenuForTeam(uint8_t *teamPtr, uint16_t rowMode)
 __attribute__((used, externally_visible))
 void SelectAndShowSquadToView(uint16_t *teamNumbers, uint16_t numTeams, uint16_t rowMode)
 {
-    TeamFileEx *teamPtr = ChooseTeamForEditTactics(_aSelectSquadToV, teamNumbers, numTeams);
+    /* each club once: a world cup with byes fills its bracket's spare places with its first club
+     * (WorldCups_Padded), which showed the DFB-Pokal's Hannover 96 twice (Playa, 2026-12-17) */
+    uint16_t once[64], n = 0;
+    for (uint16_t i = 0; i < numTeams && numTeams <= 64; i++) {
+        uint16_t j = 0;
+        while (j < n && once[j] != teamNumbers[i])
+            j++;
+        if (j == n)
+            once[n++] = teamNumbers[i];
+    }
+    /* (more than 64: the list as it is) */
+    TeamFileEx *teamPtr = n ? ChooseTeamForEditTactics(_aSelectSquadToV, once, n)
+                            : ChooseTeamForEditTactics(_aSelectSquadToV, teamNumbers, numTeams);
     if (teamPtr == 0)
         return;
     ShowSquadMenuForTeam((uint8_t *)teamPtr, rowMode);

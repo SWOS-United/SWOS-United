@@ -182,6 +182,7 @@ typedef struct {
     void      (*field)(void);               /* a wide row's value itself, fired: AUTO or the player's own
                                              * (NULL: nothing, the buttons change it) */
     const char *(*name)(void);              /* its label when it is not always the same (NULL: label) */
+    const char *(*helpNow)(void);           /* its help when that is not always the same (NULL: help) */
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -444,7 +445,8 @@ static void filter_tick(void);          /* (FILTER's LOADING..., below) */
 static int32_t s_tipRow = -2;
 static const char *tip_text(int32_t row)
 {
-    return row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
+    return row >= 0 && row < s_page->count && s_page->rows[row].helpNow ? s_page->rows[row].helpNow()
+         : row >= 0 && row < s_page->count && s_page->rows[row].help ? s_page->rows[row].help
          : row >= 0 && row < s_page->count && s_page->rows[row].wide ? "- LESS, + MORE"
          : "FIRE CHANGES A SETTING";
 }
@@ -907,7 +909,21 @@ static void winmode_show(char *o, int32_t c)
 }
 static void winmode_change(int32_t dir)
 {
-    const PlatformFullscreenMode m = (PlatformFullscreenMode)step((int32_t)Platform_GetFullscreenMode(), dir, 3);
+    PlatformFullscreenMode m = (PlatformFullscreenMode)step((int32_t)Platform_GetFullscreenMode(), dir, 3);
+    /* EXCLUSIVE FULLSCREEN changes the monitor's own mode, and with more than one monitor the
+     * desktop may rearrange them or turn the others off (two monitors, one left: 2026-12-19).
+     * Asked first there; NO goes on to the mode after it. */
+    if (m == PLATFORM_FULLSCREEN_EXCLUSIVE && Platform_DisplayCount() > 1) {
+        static const char *const kButtons[2] = { "YES", "NO" };
+        if (MenuDialog_Show("EXCLUSIVE FULLSCREEN", "THIS CHANGES THE MONITOR'S OWN MODE."
+                            "|YOUR OTHER MONITORS MAY GO DARK OR BE REARRANGED."
+                            "|SWITCH TO EXCLUSIVE FULLSCREEN?", kButtons, 2, 1) != 0) {
+            m = (PlatformFullscreenMode)step((int32_t)m, dir, 3);
+            note("EXCLUSIVE FULLSCREEN SKIPPED");
+            if (m == Platform_GetFullscreenMode())
+                return;
+        }
+    }
     Platform_SetFullscreenMode(m);
     O()->fullscreen = m;
     save();
@@ -1178,10 +1194,25 @@ static void auto_shape(char *o, int32_t c)
  * chosen first. ASPECT RATIO said AUTO (16:9) with WIDESCREEN OFF, the picture its own shape all
  * the same. SWOS.ini keeps its keys: ORIGINAL is [video] widescreen=false; another shape is
  * [video] resolution (AUTO: the display's), filled with more pitch (widescreen=true) or the
- * original picture stretched over it (widescreen=stretch). Between ORIGINAL and a shape: from the
- * next start, as WIDESCREEN was; from one shape to another at once. */
-static int32_t s_runWide = -1;  /* the widescreen this run started with (the page's first show) */
+ * original picture stretched over it (widescreen=stretch). All of it at once, the window
+ * taking its shape (wide_live); between ORIGINAL and a shape it was the next start's until 2026-12-19. */
+static int32_t s_runWide = -1;  /* the widescreen the picture is set up for (the page's first show, then wide_live) */
 static int32_t s_fill;          /* WIDE FILL while the shape is ORIGINAL: 1 MORE PITCH, 2 STRETCH */
+
+/* ORIGINAL, MORE PITCH or STRETCH: at once, the window taking its shape -- nothing waits for a
+ * start (it did until 2026-12-19: the window kept the old shape until then). */
+static void wide_live(int32_t now)
+{
+    extern void Platform_SetStretch(int on);
+    extern void Video_WidescreenChanged(const PlatformInitOptions *o, int dw, int dh);
+    int dw = O()->res_w, dh = O()->res_h;
+    if (dw <= 0 || dh <= 0)
+        display_size(&dw, &dh);
+    s_runWide = now;
+    Platform_SetStretchShape(O()->res_w, O()->res_h);
+    Platform_SetStretch(now == 2);
+    Video_WidescreenChanged(O(), dw, dh);
+}
 
 static void shape_start(void)
 {
@@ -1262,9 +1293,9 @@ static void shape_change(int32_t dir)
         O()->res_w = k_shapes[pos - 1].w;
         O()->res_h = k_shapes[pos - 1].h;
     }
-    restart_for_int("widescreen", s_runWide, O()->widescreen);
-    if (O()->widescreen != s_runWide) {     /* (ORIGINAL or not: the start sets the picture up) */
-        later();
+    wide_live(O()->widescreen);
+    if (O()->widescreen != 1) {             /* (ORIGINAL, or a shape stretched) */
+        note(pos == 0 ? "THE PICTURE'S OWN SHAPE" : "THE WINDOW'S SHAPE, THE PICTURE STRETCHED OVER IT");
         save();
         return;
     }
@@ -1283,6 +1314,50 @@ static void shape_change(int32_t dir)
 }
 #endif
 
+/* WIDE FILL (MORE PITCH or STRETCH), and with the shape ORIGINAL the same row as GAME RESOLUTION
+ * ([video] game_resolution, platform_sdl.h): the picture a match is drawn in -- AUTO the gameplay
+ * style's own, or the Amiga's 336x272, the PC's 320x200, the Xbox 360 game's 320x256, the original
+ * Xbox port's 320x240, whatever the style. With STRETCH the SCALING row is GAME RESOLUTION (below).
+ * The picture only: the match is computed in its style's view. From the next match. */
+/* (named by their size, not by AMIGA / PC DOS / XBLA: the XBLA gameplay style is drawn in the
+ *  Amiga's picture, so an entry XBLA read as that style's and was not) */
+enum { kGameRes = 5 };
+static const char *const k_gameRes[kGameRes] = { "AUTO", "336X272", "320X200", "320X256", "320X240" };
+/* ... and its size, said in the note line: the value's field has no room for it. */
+static const char *res_note(void)
+{
+    extern int _gDosView;
+    static const char *const whose[kGameRes] = {
+        NULL, "336X272: AS ON THE AMIGA (ASWOS)", "320X200: AS IN THE DOS VERSION (PC SWOS)",
+        "320X256: AS ON THE XBOX 360 IN CLASSIC MODE", "320X240: AS IN THE SWOSU ORIGINAL XBOX PORT" };
+    const int32_t r = O()->game_res >= 0 && O()->game_res < kGameRes ? O()->game_res : 0;
+    if (r)
+        return whose[r];
+    /* (the style's own: the PC's 320x200 in its view, the Amiga's otherwise) */
+    return _gDosView ? "AUTO: THE GAMEPLAY STYLE'S OWN, 320X200" : "AUTO: THE GAMEPLAY STYLE'S OWN, 336X272";
+}
+static const char *fill_help(void)
+{
+    return O()->widescreen != 0 ? "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH" : res_note();
+}
+
+static const char *fill_name(void)
+{
+    return O()->widescreen == 0 ? "GAME RESOLUTION" : "WIDE FILL";
+}
+static void res_set(int32_t r)
+{
+    extern void Video_SetGameResolution(int res);
+    O()->game_res = r;
+    /* (the picture of this run: one that shows more pitch has no other until the next start) */
+    Video_SetGameResolution(s_runWide == 1 ? 0 : r);
+    note(res_note());
+    save();
+}
+static int32_t res_now(void) { return O()->game_res >= 0 && O()->game_res < kGameRes ? O()->game_res : 0; }
+
+#ifdef SWOS_OGXBOX_BUILD
+/* (the Xbox: no GAME RESOLUTION, PIXEL PERFECT is its picture; the frame's width is the start's) */
 static void fill_show(char *o, int32_t c)
 {
     shape_start();
@@ -1305,6 +1380,55 @@ static void fill_change(int32_t dir)
     later();
     save();
 }
+#else
+static void fill_show(char *o, int32_t c)
+{
+    shape_start();
+    if (O()->widescreen == 0)
+        snprintf(o, (size_t)c, "%s", k_gameRes[res_now()]);
+    else
+        snprintf(o, (size_t)c, "%s", O()->widescreen == 2 ? "STRETCH" : "MORE PITCH");
+}
+static void fill_change(int32_t dir)
+{
+    shape_start();
+    if (O()->widescreen == 0) {
+        res_set(step(res_now(), dir, kGameRes));
+        return;
+    }
+    O()->widescreen = O()->widescreen == 2 ? 1 : 2;
+    s_fill = O()->widescreen;
+    wide_live(O()->widescreen);
+    note(O()->widescreen == 2 ? "STRETCHED, ALWAYS SMOOTH. GAME RESOLUTION BELOW" : "MORE PITCH AT THE SIDES");
+    save();
+}
+
+/* SCALING, and with WIDE FILL on STRETCH the same row as GAME RESOLUTION: a stretched picture is no
+ * whole multiple, so it is always drawn smooth (platform_sdl.c) and there is nothing to choose --
+ * the row picks the picture that is stretched instead. */
+static int scaling_is_res(void) { return O()->widescreen == 2; }
+static const char *scaling_name(void) { return scaling_is_res() ? "GAME RESOLUTION" : "SCALING"; }
+static const char *scaling_help(void)
+{
+    return scaling_is_res() ? res_note() : "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE";
+}
+static void scaling_res_show(char *o, int32_t c)
+{
+    if (scaling_is_res())
+        snprintf(o, (size_t)c, "%s", k_gameRes[res_now()]);
+    else
+        scaling_show(o, c);
+}
+static void scaling_res_change(int32_t dir)
+{
+    shape_start();
+    if (scaling_is_res())
+        res_set(step(res_now(), dir, kGameRes));
+    else
+        scaling_change(dir);
+}
+
+#endif
 
 /* AUTO CENTERING: [video] auto_centering (platform_sdl.c Platform_SetAutoCentering). */
 static void centre_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->auto_centering)); }
@@ -1537,6 +1661,8 @@ WEB_SHOW(winmode_show)
 WEB_SHOW(scale_show)
 WEB_SHOW(centre_show)
 
+static int scaling_off(void) { return !scaling_is_res() && sw_off(); }
+
 static const Row k_videoRows[] = {
 #ifdef SWOS_OGXBOX_BUILD
     /* (no window: WINDOW SCALE's place is where the TV shows the picture; no FILTER, RENDERER or
@@ -1557,8 +1683,8 @@ static const Row k_videoRows[] = {
     { "WINDOW SCALE",       scale_show_web,   scale_change, 0, web_off, web_why, "THE WINDOW'S SIZE. FIRE: AUTO OR YOUR OWN", .wide = WEB_WIDE, .edge = scale_edge, .field = scale_field },
     { "AUTO CENTERING",     centre_show_web,  centre_change, 0, web_off, web_why, "A MOVED OR RESIZED WINDOW GOES BACK TO THE MIDDLE" },
     { "PICTURE SHAPE",      shape_show,    shape_change, .help = "THE PICTURE'S SHAPE: 4:3 AS THE ORIGINAL, OR WIDER" },   /* ([video] widescreen=false, or resolution) */
-    { "WIDE FILL",          fill_show,     fill_change, 0, web_off, web_fill_why, "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH" },    /* ([video] widescreen=true / stretch) */
-    { "SCALING",            scaling_show,  scaling_change, 0, sw_off, sw_why, "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE" },
+    { "WIDE FILL",          fill_show,     fill_change, 0, web_off, web_fill_why, "THE SIDES OF A WIDER SCREEN: MORE PITCH OR STRETCH", .name = fill_name, .helpNow = fill_help },    /* ([video] widescreen=true / stretch) */
+    { "SCALING",            scaling_res_show, scaling_res_change, 0, scaling_off, sw_why, .name = scaling_name, .helpNow = scaling_help },   /* (STRETCH: GAME RESOLUTION) */
     { "FILTER",             filter_show,   filter_change, .help = "ROUNDED PIXELS OR AN OLD TV'S LOOK, ONE AT A TIME",
       .off = filter_loading, .offNote = filter_loading_note },   /* (PIXEL FILTER until 2026-12-12) */
     { "RENDERER",           renderer_show, renderer_change, .help = "AUTO TAKES WHAT RUNS BEST ON THIS COMPUTER" },
@@ -1970,8 +2096,8 @@ static void opacity_change(int32_t dir)
     display_apply();
 }
 
-/* FILTER: one of libretro's shaders the game brings (include/pixel_filter.h) -- the pixels' steps
- * rounded ([video] pixel_filter: XBRZ, SUPER-XBR, SCALEFX) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
+/* FILTER: one of the shaders the game brings (include/pixel_filter.h) -- the pixels' steps
+ * rounded ([video] pixel_filter: XBRZ, SUPER-XBR, SCALEFX, LQ2X ... HQ3X) or a CRT ([video] crt_shader: EASYMODE, LOTTES,
  * LOTTES FLAT) -- or a CRT mask over the picture ([video] crt_mask: SCANLINES, APERTURE,
  * the ones that also work on SDL's renderer). One at a time: choosing one sets the others off. A mask
  * SWOS.ini has as slot shows as SLOT. */
@@ -2825,6 +2951,7 @@ static int DisplayOptions_SelfTest(void)
 {
     int fails = 0;
     if (PixelFilter_Parse("scale3x") != PIXEL_FILTER_XBRZ || PixelFilter_Parse("scalefx") != PIXEL_FILTER_SCALEFX ||
+        PixelFilter_Parse("hq3x") != PIXEL_FILTER_HQ3X || !strstr(PixelFilter_Preset(PIXEL_FILTER_LQ2X, 0), "lq2x.slangp") ||
         CrtShader_Parse("lottes-flat") != CRT_SHADER_LOTTES_FLAT || PixelFilter_Preset(0, 0)[0] ||
         !strstr(PixelFilter_Preset(PIXEL_FILTER_XBRZ, CRT_SHADER_LOTTES), "xbrz.slangp") ||
         !strstr(PixelFilter_Preset(0, CRT_SHADER_EASYMODE), "data/shaders/crt-easymode.slangp")) {

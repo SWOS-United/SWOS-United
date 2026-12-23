@@ -27,6 +27,7 @@
 #include "uniform.h"            /* the UNIFORM button (entry 68) */
 #include "custom_team.h"        /* (CUSTOM) where the country would be named */
 #endif
+#include "world.h"              /* World 2026-27: a bench with no keeper to put on it (both targets) */
 
 /* Prevent GCC from converting byte loops to memcpy/memset (no libc) */
 #pragma GCC optimize("no-tree-loop-distribute-patterns")
@@ -294,6 +295,16 @@ int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
 /* ... and VIEW OPPO is not there while this says there is no other side to look at: the other
  * player has picked no team yet, and the screen's second side is this player's own again. */
 int32_t (*g_playMatchNoOpponent)(void);
+/* ... and the other side's own tactic, when it plays one of its USER tactics: this game's USER
+ * slots hold this player's, so VIEW OPPO drew the other team in THIS player's tactic of that
+ * letter, under its name. NULL (or no hook): the tactic table's, as ever. */
+const TeamTactics *(*g_playMatchOtherTactic)(void);
+static const TeamTactics *other_tactic(void)
+{
+    return _viewingOpponentTeam && g_playMatchOtherTactic ? g_playMatchOtherTactic() : NULL;
+}
+#else
+static const TeamTactics *other_tactic(void) { return NULL; }   /* (the Amiga has no online lobby) */
 #endif
 
 static void showOrHidePlayMatchButton(void);
@@ -368,7 +379,12 @@ static void showOrHidePlayMatchButton(void) {
             uint16_t ns = GetNumberOfSubstitutes((uint8_t *)team, 1);
             if (ns != 1) goto showPlayBtnPath;
 
-            if (_maxSubstitutesEntries > 5) {
+            /* World 2026-27 (SWOS United's rule, 2026-12-22): a long bench needs its keeper (place
+             * 12) only when the squad has a second fit one to put there -- with none, an outfielder
+             * sits there and the match can still be decided by VIEW RESULT. 96/97 and the other
+             * worlds: the original's, always. */
+            if (_maxSubstitutesEntries > 5 &&
+                !(World_Current() == WORLD_2627 && d2 < 2)) {
                 uint16_t nss = GetNumberOfSubstitutesInSelectionList((uint8_t *)team, 1);
                 if (nss != 1) goto showPlayBtnPath;
             }
@@ -507,6 +523,22 @@ void SetUpTacticsButtons(void) {
 #endif
     MenuEntry *e = &_menuEntries[38];
     int16_t i;
+    {
+        /* The viewed side's USER tactic under its own name, on its button; this player's name
+         * for the slot back on it when the view is left. */
+        static MenuEntry *renamed;
+        static uintptr_t  ownName;
+        const TeamTactics *theirs = other_tactic();
+        if (renamed) {
+            renamed->fg = ownName;
+            renamed = NULL;
+        }
+        if (theirs && curTact >= TACTIC_USER_A && curTact < 18) {
+            renamed = &_menuEntries[38 + curTact];
+            ownName = renamed->fg;
+            renamed->fg = (uintptr_t)theirs->name;
+        }
+    }
     for (i = 0; i < 18; i++, e++) {
         uint16_t c = e->bgColor & 0xFFF0;
         if (_viewingOpponentTeam || _showingCpuTeams) {
@@ -527,8 +559,12 @@ void SetPlayerSurnamesOnSidePitch(void) {
     if (_viewingOpponentTeam) team = _playMatchTeam2Ptr;
 
     int8_t tIdx = (int8_t)team->team.tactics;
-    TeamTactics *tac = (TeamTactics *)_teamTacticsTable[tIdx];
+    const TeamTactics *tac = (TeamTactics *)_teamTacticsTable[tIdx];
+    if (other_tactic())
+        tac = other_tactic();           /* (the other side's own USER tactic, as it sent it) */
     int8_t fIdx = (int8_t)tac->ballOutOfPlayTactics;
+    if (other_tactic() && (fIdx < 0 || fIdx >= 18))
+        fIdx = 0;                       /* (a tactic from elsewhere: inside the table) */
     int16_t *pos = (int16_t *)_sidePitchSurnamePositionsTable[fIdx];
 
     uint16_t tNum = PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal);
@@ -1170,12 +1206,17 @@ void PlayMatchSelected(void) {
         _careerTeamCoachOnly = 1;
 #ifdef SWOS_SDL_BUILD
     /* A mod's turn as PLAY MATCH starts a match (ModApi_OnPlayMatch: SWOS 2020's SELECT PITCH), from
-     * the first player's screen -- not VIEW RESULT, not a training match. Its menu comes and goes
-     * here; who pressed PLAY is kept across it (the menu's own presses set the fire flags). */
-    if ((_pl1Fire || _pl2Fire) && _squadChangesAllowed && _isFirstPlayerChoosingTeam && !_trainingGame) {
-        extern void ModExtras_PlayMatchPressed(void);
+     * the first screen the match shows -- not VIEW RESULT, not a training match. That is the home
+     * team's, or the away team's when the home team is the computer's (SetupPlayers shows no screen
+     * for it; ModApi_PlayMatchAway tells the mod). Its menu comes and goes here; who pressed PLAY
+     * is kept across it (the menu's own presses set the fire flags). */
+    const int awayOnly = !_isFirstPlayerChoosingTeam && _playMatchTeam2Ptr &&
+                         _playMatchTeam2Ptr->team.teamControls == TEAM_COMPUTER;
+    if ((_pl1Fire || _pl2Fire) && _squadChangesAllowed && (_isFirstPlayerChoosingTeam || awayOnly) &&
+        !_trainingGame) {
+        extern void ModExtras_PlayMatchPressed(int32_t away);
         const uint8_t p1 = _pl1Fire, p2 = _pl2Fire;
-        ModExtras_PlayMatchPressed();
+        ModExtras_PlayMatchPressed(awayOnly);
         _pl1Fire = p1;
         _pl2Fire = p2;
     }

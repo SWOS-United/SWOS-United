@@ -17,6 +17,8 @@
  * UpdatePlayerPositionAndReturnRole remains in assembly with C-callable bridge.
  */
 
+#include "career_scorers.h"
+#include "slot_goals.h"
 #include "match_sim.h"
 #include "test_rules.h"
 #ifdef SWOS_SDL_BUILD
@@ -28,6 +30,7 @@
 #include "deterministic.h"
 #include "auto_skip_debug.h"
 #include "world_rules.h"         /* a world's CPU cards / injuries, keeper injuries */
+#include "long_bench.h"          /* a friendly's long bench: its own order of the players */
 
 /* Team control type constants (matching play_match_menu.h) */
 #ifndef TEAM_COMPUTER
@@ -423,8 +426,12 @@ static void AssignSimulatedGoalsToScorers(TeamFileEx *team, uint8_t *remapTable,
 
         /* Update player's per-stat-column goal count */
         PlayerFile *playerRec = &team->players[(uint8_t)d6];
-        uint16_t statCol = viewResultStatColumnIndex;
+        extern uint16_t GoalStats_Column(uint16_t slot);
+        const uint16_t statCol = GoalStats_Column(viewResultStatColumnIndex);    /* (slot 4: game_init.c) */
         playerRec->goalStats[statCol]++;
+        CareerScorers_Scored(&team->team, playerRec, 1);    /* (TOP SCORERS: career_scorers.c) */
+        if (viewResultStatColumnIndex == 4)
+            SlotGoals_Scored(&team->team, playerRec, 1);    /* (its own list: slot_goals.c) */
     }
 }
 
@@ -952,6 +959,16 @@ uint16_t ComputeOldPlayerSkillForViewResult(TeamFileEx *team, uint16_t goalsCoun
     }
     int16_t gkIdx = (int8_t)goalkeepPlayerNums[0];
     PlayerFile *gkRec = &team->players[(uint16_t)gkIdx];
+    {   /* (a friendly's long bench: the player in goal by its own order, as in
+         *  UpdatePlayerPositionAndReturnRole -- a keeper among its players 17.. too) */
+        uint16_t n = 0;
+        const uint8_t *order = CareerTeam_Is(team) ? NULL :
+            LongBench_FrOrder(PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal), &n);
+        if (order && n > 0) {
+            uint8_t *base = order[0] >= LB_GAME_PLACES ? LongBench_Record(team, (int8_t)order[0]) : NULL;
+            gkRec = base ? (PlayerFile *)(base + sizeof(TeamFile)) : &team->players[order[0] < LB_GAME_PLACES ? order[0] : 0];
+        }
+    }
     uint8_t gkPosAndFace = gkRec->positionAndFace;
     uint16_t gkRole = (gkPosAndFace & PF_POSITION_MASK) >> 5;
 
@@ -1009,6 +1026,21 @@ void CalculateViewResult(DIYCompetition *ctx, uint16_t modeFlag,
                                       &team1AvailableCount, &team1AvailableMask);
     BuildAvailablePlayersRemapAndMask(team2, team2PlayerRemapTable,
                                       &team2AvailableCount, &team2AvailableMask);
+
+    /* The career club's keeper at the final whistle: the line-up's, or the substitute the
+     * simulation put in his place (a keeper only ever replaces the keeper:
+     * _preferredTacticsSlotsByRole's role 0 is slot 0 alone). World 2026-27's keeper form
+     * (career_status.c). Nothing drawn. */
+    {
+        extern void CareerForm_NoteKeeperAtWhistle(int32_t squadIndex);
+        const uint8_t *remap = team1 == &_careerTeam ? team1PlayerRemapTable :
+                               team2 == &_careerTeam ? team2PlayerRemapTable : (const uint8_t *)0;
+        if (remap) {
+            const int8_t starter = (int8_t)_currentMatchPlayers[0];
+            const int8_t sub = starter >= 0 && starter < 32 ? (int8_t)remap[starter] : -1;
+            CareerForm_NoteKeeperAtWhistle(sub >= 0 ? sub : starter);
+        }
+    }
 
     /* Not between two computer clubs in a world's career: neither the status buckets here nor the
      * random cards and injuries below (s_cpuVsCpu, ApplyRandomPlayerStatusAfterSim) */
@@ -2250,17 +2282,32 @@ uint32_t UpdatePlayerPositionAndReturnRole(TeamFileEx *team, uint16_t playerIdx)
      * CareerTeam_Is); the copy's header still gives the tactics a change on the team screen set. */
     int16_t slotIdx;
     const TeamFileEx *players = team;
+    uint8_t *playerBase = NULL;
     if (CareerTeam_Is(team)) {
         slotIdx = (int8_t)_currentMatchPlayers[playerIdx];
         players = &_careerTeam;
     } else {
-        slotIdx = (int8_t)team->team.playerNumbers[playerIdx];
+        /* A friendly's long bench keeps its own order, which the team screen draws its rows from
+         * (teams.c GetPlayerAtIndex); the record's playerNumbers holds only the players among its
+         * 16, closed up. With a player 17.. in the eleven every place after his names the next
+         * player there, so the values -- and the screen's ticks and crosses -- were another
+         * player's. The same order here, and such a player's own record. */
+        const uint16_t teamNum = PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal);
+        uint16_t n = 0;
+        const uint8_t *order = LongBench_FrOrder(teamNum, &n);
+        if (order && playerIdx < n) {
+            slotIdx = (int16_t)order[playerIdx];
+            if (slotIdx >= LB_GAME_PLACES)
+                playerBase = LongBench_Record(team, (int8_t)slotIdx);
+        } else
+            slotIdx = (int8_t)team->team.playerNumbers[playerIdx];
     }
 
     int16_t d6 = slotIdx;  /* save slot for playerPositionsArray indexing */
 
     /* Compute player base: team + slot * PLAYERFILE_SIZE (38) */
-    uint8_t *playerBase = (uint8_t *)players + (uint16_t)((uint16_t)slotIdx * PLAYERFILE_SIZE);
+    if (!playerBase)
+        playerBase = (uint8_t *)players + (uint16_t)((uint16_t)slotIdx * PLAYERFILE_SIZE);
     /* Player file data starts after TeamFile header */
     PlayerFile *pf = (PlayerFile *)(playerBase + sizeof(TeamFile));
 

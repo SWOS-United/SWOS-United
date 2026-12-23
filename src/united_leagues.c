@@ -26,7 +26,8 @@
 
 #if defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS)
 
-#include "united_api.h"     /* (SWOS-API's client: third_party/swos-api) */
+#include "united_api.h"
+#include "united_store.h"     /* (SWOS-API's client: third_party/swos-api) */
 #include "united_ui.h"
 
 #include <stdio.h>
@@ -89,8 +90,10 @@ typedef struct {
 } Match;
 typedef struct {
     char    name[32];
+    int32_t id;                                     /* the site's id of the round */
     int32_t winners, losers, cup;
     int32_t numTables;                              /* (a group round: a table and a match list each) */
+    int32_t group[MAX_TABLES];                      /* each table's group, as the site numbers it */
     int32_t posFirst[MAX_TABLES], posCount[MAX_TABLES];
     int32_t matchFirst[MAX_TABLES], matchCount[MAX_TABLES];   /* (a cup round: [0]) */
 } Round;
@@ -106,7 +109,21 @@ static int32_t s_tournaState, s_wantTourna;
 /* the screens' place */
 static int32_t s_league, s_curRound, s_curTable, s_matchPage, s_cupFirst;
 
-/* the one request in flight: 1 the season, 2 a tournament */
+/* The matches are asked for when their screen shows them: a group's five pages at a time
+ * (limit=90, offset=: the site allows an address 60 requests in five minutes), a cup round's all
+ * at once -- a big league's are 910, half a megabyte. A tournament
+ * says how many each round and group has (include=match_counts); a site that does not is asked
+ * for the tournament with all its matches, as it was before, and for nothing after that. */
+enum { PAGE_NONE, PAGE_LOADING, PAGE_READY, PAGE_FAILED };
+static int32_t s_sitePages = 1;         /* 0 once the site answered without match_counts */
+static int32_t s_paged;                 /* this tournament's matches are not here: asked for when shown */
+enum { ASK_PAGES = 5 };
+static Match   s_pageMatch[ASK_PAGES * MATCH_ROWS];     /* the pages around the one shown ... */
+static int32_t s_pageCount, s_pageState, s_pageRound, s_pageTable, s_pageNo;    /* ... and which they are (the first's number) */
+static int32_t s_cupState, s_cupRound, s_wantCup;   /* a cup round's matches, into s_match; MATCHES waits for them */
+
+/* the one request in flight: 1 the season, 2 a tournament, 3 a page of a group's matches, 4 a cup
+ * round's matches */
 static int32_t s_inflight;
 static uint32_t s_ticket;               /* (the request in flight, Https_StartAsync) */
 
@@ -245,12 +262,37 @@ static void json_table(UnitedJson rows, int32_t *first, int32_t *count)
 /* {"details":{"name","event_name","edition_name"},"rounds":[{"id","name","is_league",
  * "group_count","qualify_count","losers_total"}],"standings":{"<round>":{"<group>":[...]}},
  * "matches":[...]} */
-static void parse_tournament_json(const char *body, uint32_t len)
+/* How many matches a round has, in all its groups: {"<group>":n,...}. */
+static int32_t round_matches(UnitedJson all, int32_t id)
 {
-    UnitedJson all = { body, (int32_t)len }, rounds, rj, matches, mj, details;
+    UnitedJson groups, v;
+    char path[48];
+    int32_t pos = 0, n = 0;
+    snprintf(path, sizeof path, "$.match_counts.%d", (int)id);
+    if (!United_JsonFind(all, path, &groups))
+        return 0;
+    while (United_JsonNext(groups, &pos, NULL, &v)) {
+        char num[12];
+        snprintf(num, sizeof num, "%.*s", (int)(v.n < 11 ? v.n : 11), v.p);
+        n += atoi(num);
+    }
+    return n;
+}
+
+/* 0: the answer has neither the matches nor their numbers (asked by the page of a site that does
+ * not page): to be asked again, whole. */
+static int32_t parse_tournament_json(const char *body, uint32_t len)
+{
+    UnitedJson all = { body, (int32_t)len }, rounds, rj, matches, mj, details, counts;
     Match *legs = NULL;
     MatchPlace *at = NULL;
     int32_t numLegs = 0, pos = 0;
+    const int32_t paged = United_JsonFind(all, "$.match_counts", &counts);
+    if (!paged && !United_JsonFind(all, "$.matches", &matches))
+        return 0;
+    s_paged = paged;
+    s_pageState = s_cupState = PAGE_NONE;
+    s_wantCup = 0;
     s_numPos = s_numMatch = s_numRounds = 0;
     s_event[0] = s_edition[0] = s_name[0] = 0;
     if (!s_pos)
@@ -278,6 +320,7 @@ static void parse_tournament_json(const char *body, uint32_t len)
             const int32_t id = United_JsonInt(rj, "$.id");
             char v[8];
             memset(r, 0, sizeof *r);
+            r->id = id;
             United_JsonText(rj, "$.name", r->name, sizeof r->name);
             upper(r->name);
             r->winners = United_JsonInt(rj, "$.qualify_count");
@@ -285,7 +328,10 @@ static void parse_tournament_json(const char *body, uint32_t len)
             United_JsonText(rj, "$.is_league", v, sizeof v);
             r->cup = !(strcmp(v, "true") == 0 || strcmp(v, "1") == 0);
             if (r->cup) {
-                take_matches(legs, at, numLegs, id, -1, &r->matchFirst[0], &r->matchCount[0]);
+                if (paged)
+                    r->matchCount[0] = round_matches(all, id);
+                else
+                    take_matches(legs, at, numLegs, id, -1, &r->matchFirst[0], &r->matchCount[0]);
                 if (r->matchCount[0])
                     s_numRounds++;              /* (as the old site's: a cup round with no matches is left out) */
             } else {
@@ -300,7 +346,13 @@ static void parse_tournament_json(const char *body, uint32_t len)
                     json_table(table, &r->posFirst[r->numTables], &r->posCount[r->numTables]);
                     if (!r->posCount[r->numTables])
                         continue;
-                    take_matches(legs, at, numLegs, id, g, &r->matchFirst[r->numTables], &r->matchCount[r->numTables]);
+                    r->group[r->numTables] = g;
+                    if (paged) {
+                        snprintf(path, sizeof path, "$.match_counts.%d.%d", (int)id, (int)g);
+                        r->matchCount[r->numTables] = United_JsonInt(all, path);
+                    } else {
+                        take_matches(legs, at, numLegs, id, g, &r->matchFirst[r->numTables], &r->matchCount[r->numTables]);
+                    }
                     r->numTables++;
                 }
                 s_numRounds++;
@@ -310,6 +362,19 @@ done:
     free(legs);
     free(at);
     s_curRound = s_curTable = 0;
+    return 1;
+}
+
+/* A page of a group's matches, or a cup round's matches: {"matches":[...]} into out[cap]. */
+static int32_t parse_matches_json(const char *body, uint32_t len, Match *out, int32_t cap)
+{
+    UnitedJson all = { body, (int32_t)len }, matches, mj;
+    MatchPlace at;
+    int32_t pos = 0, n = 0;
+    if (out && United_JsonFind(all, "$.matches", &matches))
+        while (n < cap && United_JsonNext(matches, &pos, NULL, &mj))
+            json_match(mj, &out[n++], &at);
+    return n;
 }
 
 /* ---- requests ---- */
@@ -338,25 +403,68 @@ static void request_season(void)
     }
     if (s_inflight)
         return;
-    if (Https_StartAsync(United_NewApiUrl("seasons/current", NULL), NULL, &s_ticket) == 0) {
+    if (UnitedStore_StartAsync(United_NewApiUrl("seasons/current", NULL), NULL, UNITED_STORE_MS, &s_ticket) == 0) {
         s_inflight = 1;
         s_season = SEASON_LOADING;
     }
 }
 
+#define MATCH_FIELDS "match_id,round_id,group_id,home_name,away_name,is_played,played_at,score_a,score_b," \
+                     "extra_time_score_a,extra_time_score_b,penalties_score_a,penalties_score_b"
+
 static void request_tournament(void)
 {
-    char query[96];
+    char query[288];
     if (s_inflight || s_season != SEASON_READY || s_numTourna[s_league] == 0)
         return;
     snprintf(s_tid, sizeof s_tid, "%s", s_tourna[s_league][s_curTourna[s_league]].id);
     s_name[0] = 0;                              /* (the last one's, until this one answers) */
-    snprintf(query, sizeof query, "id=%s&include=details,rounds,matches,standings",
-             s_tid);                            /* (only the sections these screens show) */
-    if (Https_StartAsync(United_NewApiUrl("tournament", query), NULL, &s_ticket) == 0) {
+    /* (only the sections these screens show: the tables, and how many matches there are -- or,
+     * from a site that does not count them, the matches themselves, of each what is read) */
+    if (s_sitePages)
+        snprintf(query, sizeof query, "id=%s&include=details,rounds,standings,match_counts&standings_for=league"
+                 "&fields=name,played,wins,draws,losses,goals_for,goals_against,points", s_tid);   /* (a table's columns) */
+    else
+        snprintf(query, sizeof query, "id=%s&include=details,rounds,matches,standings&fields=" MATCH_FIELDS, s_tid);
+    if (UnitedStore_StartAsync(United_NewApiUrl("tournament", query), NULL, UNITED_STORE_MS, &s_ticket) == 0) {
         s_inflight = 2;
         s_tournaState = TOURNA_LOADING;
         s_wantTourna = 0;
+    }
+}
+
+/* The page of matches the match screen is on (matchView_onDraw: asked again each frame until the
+ * line is free). */
+static void request_page(void)
+{
+    const Round *r = &s_round[s_curRound];
+    char query[320];
+    if (s_inflight)
+        return;
+    const int32_t first = s_matchPage - s_matchPage % ASK_PAGES;
+    snprintf(query, sizeof query, "id=%s&include=matches&round_id=%d&group_id=%d&limit=%d&offset=%d&fields=" MATCH_FIELDS,
+             s_tid, (int)r->id, (int)r->group[s_curTable], (int)(ASK_PAGES * MATCH_ROWS), (int)(first * MATCH_ROWS));
+    if (UnitedStore_StartAsync(United_NewApiUrl("tournament", query), NULL, UNITED_STORE_MS, &s_ticket) == 0) {
+        s_inflight = 3;
+        s_pageState = PAGE_LOADING;
+        s_pageRound = s_curRound;
+        s_pageTable = s_curTable;
+        s_pageNo = first;
+    }
+}
+
+/* A cup round's matches, all of them: its ties are put together from their legs. */
+static void request_cup(void)
+{
+    char query[320];
+    if (s_inflight)
+        return;
+    snprintf(query, sizeof query, "id=%s&include=matches&round_id=%d&fields=" MATCH_FIELDS, s_tid,
+             (int)s_round[s_curRound].id);
+    if (UnitedStore_StartAsync(United_NewApiUrl("tournament", query), NULL, UNITED_STORE_MS, &s_ticket) == 0) {
+        s_inflight = 4;
+        s_cupState = PAGE_LOADING;
+        s_cupRound = s_curRound;
     }
 }
 
@@ -366,16 +474,31 @@ static void poll(void)
     HttpsReply reply;
     if (s_season == SEASON_NONE)
         request_season();                       /* (another screen's request held the line) */
-    if (s_inflight && Https_TakeAsync(s_ticket, &reply)) {
+    if (s_inflight && UnitedStore_TakeAsync(s_ticket, &reply)) {
         const int32_t ok = reply.status == 200 && reply.body && United_JsonOk(reply.body, reply.length);
         if (s_inflight == 1) {
             if (ok)
                 parse_season_json(reply.body, reply.length);
             s_season = ok ? SEASON_READY : SEASON_FAILED;
+        } else if (s_inflight == 2) {
+            if (ok && !parse_tournament_json(reply.body, reply.length)) {
+                s_sitePages = 0;                /* (a site that does not page: once more, with the matches) */
+                s_wantTourna = 1;
+            } else {
+                s_tournaState = ok ? TOURNA_READY : TOURNA_FAILED;
+            }
+        } else if (s_inflight == 3) {
+            s_pageCount = ok ? parse_matches_json(reply.body, reply.length, s_pageMatch, ASK_PAGES * MATCH_ROWS) : 0;
+            s_pageState = ok ? PAGE_READY : PAGE_FAILED;
         } else {
+            Round *r = &s_round[s_cupRound];
+            s_numMatch = ok ? parse_matches_json(reply.body, reply.length, s_match, MAX_MATCHES) : 0;
+            r->matchFirst[0] = 0;
             if (ok)
-                parse_tournament_json(reply.body, reply.length);
-            s_tournaState = ok ? TOURNA_READY : TOURNA_FAILED;
+                r->matchCount[0] = s_numMatch;
+            if (ok && !s_numMatch)
+                s_wantCup = 0;                  /* (none after all: nothing to show) */
+            s_cupState = ok ? PAGE_READY : PAGE_FAILED;
         }
         s_inflight = 0;
         Https_Free(&reply);
@@ -390,6 +513,7 @@ static void open_tournament(int32_t dir)
     if (n == 0)
         return;
     s_curTourna[s_league] = (s_curTourna[s_league] + dir + n) % n;
+    s_wantCup = 0;
     s_tournaState = TOURNA_NONE;
     s_wantTourna = 1;
     request_tournament();
@@ -452,7 +576,7 @@ static int32_t cell(int32_t col, int32_t row)
     return LeagueInfoViewMenu_pos_000 + col * COL_STRIDE + row;
 }
 
-static int32_t s_testRound = -1, s_testTable, s_testMatches;
+static int32_t s_testRound = -1, s_testTable, s_testMatches, s_testPage;     /* (..._TEST_LEAGUE=l:r:t:m:<page>) */
 static void leagueInfoView_matches_onSelect(void);
 
 static void leagueInfoView_onInit(void)
@@ -462,7 +586,7 @@ static void leagueInfoView_onInit(void)
     if (test && test[0] && s_testRound == -1) {
         int league = 0, round = 0, table = 0;
         char m = 0;
-        sscanf(test, "%d:%d:%d:%c", &league, &round, &table, &m);
+        sscanf(test, "%d:%d:%d:%c:%d", &league, &round, &table, &m, &s_testPage);
         s_league = league >= 0 && league < NUM_LEAGUES ? league : 0;
         s_testRound = round;
         s_testTable = table;
@@ -472,6 +596,7 @@ static void leagueInfoView_onInit(void)
         s_rowY[i] = entry_at(cell(0, i))->y;
     s_tournaState = TOURNA_NONE;
     s_wantTourna = 1;
+    s_wantCup = 0;
     if (s_season == SEASON_FAILED)
         s_season = SEASON_NONE;
     request_season();
@@ -593,6 +718,16 @@ static void leagueInfoView_onDraw(void)
     r = view_ready() ? &s_round[s_curRound] : NULL;
     if (r && r->cup)
         snprintf(s_msg, sizeof s_msg, "CLICK MATCHES BUTTON TO VIEW MATCH RESULTS");
+    if (r && r->cup && s_wantCup) {             /* (MATCHES pressed: the round's matches on their way) */
+        if (s_cupRound != s_curRound || s_cupState == PAGE_NONE)
+            request_cup();
+        if (s_cupRound == s_curRound && s_cupState == PAGE_READY) {
+            leagueInfoView_matches_onSelect();
+            return;
+        }
+        snprintf(s_msg, sizeof s_msg, "%s", s_cupRound == s_curRound && s_cupState == PAGE_FAILED
+                                                ? "CANNOT REACH SWOS.SWOSUNITED.COM" : "LOADING MATCHES...");
+    }
     entry_at(LeagueInfoViewMenu_msg)->fg = (uintptr_t)s_msg;
     entry_at(LeagueInfoViewMenu_msg)->isInvisible = s_msg[0] ? 0 : 1;
 
@@ -768,6 +903,13 @@ static void leagueInfoView_matches_onSelect(void)
             OnlineMenus_Show("swos2020/matchViewMenu");
         }
     } else if (r->matchCount[0] > 0) {
+        if (s_paged && !(s_cupRound == s_curRound && s_cupState == PAGE_READY)) {
+            s_wantCup = 1;                      /* (not here yet: leagueInfoView_onDraw asks and comes back) */
+            if (s_cupRound != s_curRound || s_cupState == PAGE_FAILED)
+                s_cupState = PAGE_NONE;
+            return;
+        }
+        s_wantCup = 0;
         make_cup_lines(r);
         s_cupFirst = 0;
         OnlineMenus_Show("swos2020/cupMatchViewMenu");
@@ -790,6 +932,7 @@ static void leagueInfoView_nextRound_onSelect(void)
         return;
     s_curRound = (s_curRound + 1) % s_numRounds;
     s_curTable = 0;
+    s_wantCup = 0;
 }
 
 /* ---- matchViewMenu: a group's matches, 18 a page ---- */
@@ -810,7 +953,12 @@ static int32_t match_pages(void)
     return n ? (n + MATCH_ROWS - 1) / MATCH_ROWS : 1;
 }
 
-static void matchView_onInit(void) { s_matchPage = 0; }
+static void matchView_onInit(void)
+{
+    s_matchPage = s_testPage > 0 && s_testPage < match_pages() ? s_testPage : 0;
+    s_testPage = 0;
+    s_pageState = PAGE_NONE;
+}
 static void matchView_onReturn(void) {}
 
 static void matchView_onDraw(void)
@@ -818,17 +966,30 @@ static void matchView_onDraw(void)
     static const char *const head[5] = { " HOME PLAYER", " AWAY PLAYER", "", "", "      DATE PLAYED" };
     const Round *r = &s_round[s_curRound];
     const Match *ms = &s_match[r->matchFirst[s_curTable]];
-    const int32_t n = r->matchCount[s_curTable];
-    int32_t row, c;
+    int32_t n = r->matchCount[s_curTable];
+    int32_t row, c, first = s_matchPage * MATCH_ROWS;
+    const char *wait = NULL;
 
+    if (s_paged) {                      /* (this page alone, asked for when it is turned to) */
+        const int32_t here = s_pageRound == s_curRound && s_pageTable == s_curTable &&
+                             s_pageNo == s_matchPage - s_matchPage % ASK_PAGES;
+        poll();
+        if (!s_inflight && (s_pageState == PAGE_NONE || !here))
+            request_page();
+        ms = s_pageMatch;
+        first = (s_matchPage % ASK_PAGES) * MATCH_ROWS;
+        n = here && s_pageState == PAGE_READY ? s_pageCount : 0;
+        if (!(here && s_pageState == PAGE_READY))
+            wait = here && s_pageState == PAGE_FAILED ? "CANNOT REACH THE SITE" : "LOADING...";
+    }
     for (c = 0; c < 5; c++) {
         set_text_color(MatchViewMenu_home_000 + c * COL_STRIDE, head[c], kWhiteText2);
         set_color(MatchViewMenu_home_000 + c * COL_STRIDE, kLightBrownWithYellowFrame);
     }
     for (row = 0; row < MATCH_ROWS; row++) {
-        const int32_t i = s_matchPage * MATCH_ROWS + row;
+        const int32_t i = first + row;
         const Match *m = i < n ? &ms[i] : NULL;
-        snprintf(s_mv[row][0], sizeof s_mv[row][0], "%s", m ? m->home : "");
+        snprintf(s_mv[row][0], sizeof s_mv[row][0], "%s", m ? m->home : row == 0 && wait ? wait : "");
         snprintf(s_mv[row][1], sizeof s_mv[row][1], "%s", m ? m->away : "");
         snprintf(s_mv[row][2], sizeof s_mv[row][2], "%s", m && m->finished ? m->hg : "");
         snprintf(s_mv[row][3], sizeof s_mv[row][3], "%s", m && m->finished ? m->ag : "");
@@ -845,11 +1006,15 @@ static void matchView_scrollUp_onSelect(void)
 {
     const int32_t pages = match_pages();
     s_matchPage = (s_matchPage + pages - 1) % pages;
+    if (s_pageState == PAGE_FAILED)
+        s_pageState = PAGE_NONE;        /* (asked for again) */
 }
 
 static void matchView_scrollDown_onSelect(void)
 {
     s_matchPage = (s_matchPage + 1) % match_pages();
+    if (s_pageState == PAGE_FAILED)
+        s_pageState = PAGE_NONE;
 }
 
 /* ---- cupMatchViewMenu: a cup round's ties, 14 lines at a time ---- */

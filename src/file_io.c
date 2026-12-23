@@ -1055,6 +1055,31 @@ static void showFileList(void)
     _fireResetFlag = 1;
 }
 
+#ifdef SWOS_SDL_BUILD
+/* The save folder's listing holds SAVE_LIST_MAX files, and the folder more than that once every
+ * match leaves a replay there: the listing is asked for the files its screen shows and no others
+ * (resload.c fs_listdir). A file's kind as the lists below read it: from its first dot. */
+extern void Resload_ListWanted(int32_t (*wanted)(const char *name));
+
+static uint32_t name_ext(const char *name)
+{
+    const uint8_t *scan = (const uint8_t *)name;
+    uint32_t ext = 0;
+    while (*scan != 0 && *scan != 0x2E) /* '.' */
+        scan++;
+    for (int32_t i = 0; i < 4; i++) {
+        ext = (ext << 8) | *scan;
+        if (*scan) scan++;
+    }
+    return ext;
+}
+
+static int32_t save_list_wants(const char *name)
+{
+    return name_ext(name) == _extension;
+}
+#endif
+
 /* ================================================================
  * SelectFileToSaveDialog  (SWOS2.s line 89141)
  *
@@ -1086,7 +1111,13 @@ int16_t SelectFileToSaveDialog(uint32_t filterExt, uint8_t *defaultFilename,
     _menuTitle = (uintptr_t)menuTitleStr;
     StringCopy(defaultFilename, _inputSaveFilename);
 
+#ifdef SWOS_SDL_BUILD
+    Resload_ListWanted(save_list_wants);    /* (the kind saved alone: resload.c fs_listdir) */
+#endif
     result = FindFilesExtensionPresent((uint8_t *)0);
+#ifdef SWOS_SDL_BUILD
+    Resload_ListWanted(NULL);
+#endif
     if (result != 0) {
         ShowFsErrorByCode((uint16_t)result);
         return 1;
@@ -1183,6 +1214,33 @@ static int32_t is_competition(uint32_t ext)
     return ext == 0x2E444959u || ext == 0x2E505245u || ext == 0x2E534541u || ext == 0x2E434152u;
 }
 
+/* A file of this kind is in the load list as it is asked for now (FileIo_ListOnly,
+ * FileIo_ListCompetitions). */
+static int32_t load_list_shows(uint32_t ext)
+{
+    return (ext == 0x2E444959u || /* .DIY */
+            ext == 0x2E505245u || /* .PRE */
+            ext == 0x2E534541u || /* .SEA */
+            ext == 0x2E434152u || /* .CAR */
+            ext == 0x2E544143u || /* .TAC */
+            ext == 0x2E48494Cu || /* .HIL */
+            ext == 0x2E52504Cu    /* .RPL (PC whole-match replay) */
+#ifdef SWOS_SDL_BUILD
+            || ext == 0x2E535250u /* .SRP (OpenSWOS whole-match replay) */
+            || ext == 0x2E585250u /* .XRP (the Xbox 360 game's port, played as .SRP) */
+#endif
+            ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1] ||
+                  (ext == 0x2E585250u && (s_listOnly[0] == 0x2E535250u || s_listOnly[1] == 0x2E535250u))) &&
+           (!s_listComps || is_competition(ext));
+}
+
+#ifdef SWOS_SDL_BUILD
+static int32_t load_list_wants(const char *name)
+{
+    return load_list_shows(name_ext(name));
+}
+#endif
+
 /* The save folder's files of the kinds listed, into _foundFilesPtrTable (GetFilenameAndExtension, and
  * FileIo_RescanList: the list read again with files a mod has just put there). 0, or the error shown. */
 static int16_t scan_list(void)
@@ -1196,7 +1254,13 @@ static int16_t scan_list(void)
     uint32_t ext;
     uint16_t i;
 
+#ifdef SWOS_SDL_BUILD
+    Resload_ListWanted(load_list_wants);    /* (the kinds this list shows alone: resload.c fs_listdir) */
+#endif
     result = FindFilesExtensionPresent((uint8_t *)0);
+#ifdef SWOS_SDL_BUILD
+    Resload_ListWanted(NULL);
+#endif
     if (result != 0) {
         ShowFsErrorByCode((uint16_t)result);
         return result;
@@ -1230,20 +1294,7 @@ static int16_t scan_list(void)
              * saves wrote past both. Automatically saved replays ([replays] auto_save) make that likely. */
             if (_numMatchedFiles >= FILE_LIST_SLOTS)
                 break;
-            if ((ext == 0x2E444959u || /* .DIY */
-                 ext == 0x2E505245u || /* .PRE */
-                 ext == 0x2E534541u || /* .SEA */
-                 ext == 0x2E434152u || /* .CAR */
-                 ext == 0x2E544143u || /* .TAC */
-                 ext == 0x2E48494Cu || /* .HIL */
-                 ext == 0x2E52504Cu    /* .RPL (PC whole-match replay) */
-#ifdef SWOS_SDL_BUILD
-                 || ext == 0x2E535250u /* .SRP (OpenSWOS whole-match replay) */
-                 || ext == 0x2E585250u /* .XRP (the Xbox 360 game's port, played as .SRP) */
-#endif
-                 ) && (s_listOnly[0] == 0 || ext == s_listOnly[0] || ext == s_listOnly[1] ||
-                       (ext == 0x2E585250u && (s_listOnly[0] == 0x2E535250u || s_listOnly[1] == 0x2E535250u))) &&
-                (!s_listComps || is_competition(ext)))
+            if (load_list_shows(ext))
             {
                 _totalNumberOfFiles++;
                 _numMatchedFiles++;
@@ -1585,7 +1636,7 @@ static void elide(uint8_t *s, int32_t width)
     }
 }
 
-/* SWOS_FILES_TEST=load|save|tactics: the LOAD / SAVE file screen opened from the main menu's 5th
+/* SWOS_FILES_TEST=load|save|tactics|competitions: the LOAD / SAVE file screen opened from the main menu's 5th
  * frame (a test's: with SWOS_PRESENT_CAPTURE, the long names' columns), or IMPORT TACTICS' LOAD. */
 void SelectFiles_TestFrame(void)
 {
@@ -1602,6 +1653,10 @@ void SelectFiles_TestFrame(void)
         FileIo_ListOnly(0x2E544143u, 0x2E544143u);  /* '.TAC' */
         GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD EDITED TACTICS");
         FileIo_ListOnly(0, 0);
+    } else if (!strcmp(t, "competitions")) {    /* (as the main menu's LOAD OLD COMPETITION asks) */
+        FileIo_ListCompetitions(1);
+        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD OLD COMPETITION");
+        FileIo_ListCompetitions(0);
     } else
         GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD OLD COMPETITION");
 }

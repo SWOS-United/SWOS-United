@@ -247,6 +247,8 @@ char _aLeadingCompeti[] = "LEADING COMPETITION GOAL SCORERS";
 char _aTopGoalScorers[] = "TOP GOAL SCORERS";
 char _aHighestScorerL[] = "HIGHEST SCORER LIST";
 char _aCompetitionInf[] = "COMPETITION INFO";
+char _aTopScorers[] = "TOP SCORERS";        /* (SWOS United: career_scorers.c) */
+char _aTrophyRoom[] = "TROPHY ROOM";        /* (SWOS United: trophy_room.c) */
 char _aManagementReco_0[] = "MANAGEMENT RECORD";
 char _aEditCustomTeam[] = "EDIT CUSTOM TEAMS";
 char _aPresetCompetit_0[] = "PRESET COMPETITION";
@@ -544,6 +546,7 @@ char _aCoach_1[8]                  = "\001COACH:";
 char _aCup1[9]                     = "\004C\000U\000P\0001";
 char _aCup2[9]                     = "\004C\000U\000P\0002";
 char _aCup_10[9]                   = "\004C\000U\000P\000 ";
+char _aOth[9]                      = "\004O\000T\000H\000 ";    /* (ours: Super Cups, play-offs) */
 char _aLge_0[9]                    = "\004L\000G\000E\000 ";
 /* aPlayer_1 is a 2-line MULTILINE menu string. Format is
  * `[lineCount][line1\0][line2\0]...`. The original Amiga at

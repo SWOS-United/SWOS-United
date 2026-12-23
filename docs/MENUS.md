@@ -1074,6 +1074,9 @@ Two things a JSON menu may say that the packed format has no room for, for SWOS 
   as the menu is); shown only while its menu is the one up, in the menus. Over everything drawn in
   the frame: for a picture nothing else covers (the main menu's logo).
 
+  A mod's code gives one as pixels instead of a file (2026-12-19): `ModApi_SetMenuImageRgba`
+  (R, G, B, A, any size, copied) -- shown as a `.png` is (the pitch selection's preview).
+
 The loader gives them to `menu_extras.c` as it builds a menu, and they are filed under the menu's
 final packed bytes (the pointer ShowMenu gets, `_currentMenuPtr`): a JSON-installed engine menu
 and a dynamic (JSON-only) one alike. Only the picture; the Amiga has neither.

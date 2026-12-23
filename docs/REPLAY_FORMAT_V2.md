@@ -139,6 +139,13 @@ big-endian word), then both teams' places 17..26 at kick-off as PlayerInfo recor
 fixed part and ignores the tail, and a file without it is a match of the game's 16. The recorder
 copies META as the game sends it, so its `.SRP` is still the host's byte for byte.
 
+The tagged parts follow the fixed one in this order, each left out when there is nothing to say:
+`LBNC`, `KVAR` (the kits as worn, with their colour variants), `MTCH` (what an online match counts
+for) and `KHOM`: a version byte (1), then each team's **first** kit, five bytes as in `KVAR` (shirt
+type, stripes, basic, shorts, socks) -- the kit the fans wear, whatever is worn on the pitch. It is
+written with `KVAR`. Without it (files up to 2026-12-19) the viewer takes the variants from the kit
+worn when that has the first kit's base colours, and else shows the fans in the base colours.
+
 Everything but the final score is taken at **kick-off**. At the end of a match
 `SetPitchTypeAndNumber` has already run for whatever comes next, so a `.SRP`
 written with the end-of-match value plays on a different pitch than the match

@@ -10,8 +10,10 @@
  *   challenges.wins       {"name","category"}: how many times the player has beaten it ("3")
  *   challenges.winners    {"name","category"}: "<player>\t<wins>" lines, most first (SWOS
  *                         2020's VIEW ONLINE STATS)
- *   challenges.ranking    {"category"}: "<player>\t<beaten>" lines, most first (its SCENARIO
+ *   challenges.ranking    {"category","names"}: "<player>\t<beaten>" lines, most first (its SCENARIO
  *                         COMPLETION)
+ *   challenges.retry      wins that could not be had (the server out) are asked for afresh by the next
+ *                         of these, not left failed for the rest of the run
  *   challenges.won        the win of a logged-in player, sent (UNITED_WRITE_RECORDS)
  *   speedrun.finished     the run into the player's record, sent (UNITED_WRITE_SPEEDRUNS)
  *   custom.share          {"file","name", its texts}: the player's challenge uploaded (SWOS 2020's
@@ -1014,6 +1016,13 @@ static int32_t service(const char *method, const char *args, char *out, uint32_t
         snprintf(j.user, sizeof j.user, "%s", me);
         snprintf(key, sizeof key, "%s/%d", me, (int)j.style);
         return fetch(F_MINE, J_MINE, key, &j, fresh, out, cap);
+    }
+    if (!strcmp(method, "challenges.retry")) {  /* (the wins that could not be had: asked for afresh) */
+        SDL_LockMutex(s_lock);
+        if (s_tallyState == 3)
+            s_tallyState = 0;
+        SDL_UnlockMutex(s_lock);
+        return 0;
     }
     if (!strcmp(method, "challenges.completed") || !strcmp(method, "challenges.stats") ||
         !strcmp(method, "challenges.wins") || !strcmp(method, "challenges.winners") ||

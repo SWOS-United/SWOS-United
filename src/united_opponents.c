@@ -3,9 +3,9 @@
  * (include/united_opponents.h). SWOS 2020's loadPendingMandatoryOpponents.
  *
  * The site's api/open-matches, the same list LEAGUE / CUP and the lobby read (united_matches.c),
- * but kept apart from theirs: it is asked for while the menu is up, on a thread of its own with
- * the blocking request, so the menus' one slot (Https_StartAsync) stays free for the screens
- * opened from here. A leg this player has reported, or played in this run, or whose
+ * read for itself: it is asked for while the menu is up, on a thread of its own with the
+ * blocking request. The answer is shared with them (united_store.h): whoever asked last within
+ * five minutes asked for all. A leg this player has reported, or played in this run, or whose
  * result still waits to be sent (united_outbox.c), does not count: there is nothing left to play in it.
  */
 #include "project_identity.h"
@@ -24,6 +24,7 @@
 #include "https_client.h"
 #include "united_api.h"
 #include "united_outbox.h"
+#include "united_store.h"
 
 enum {
     MAX_OPEN = 1024,                    /* (united_matches.c's MAX_LEGS) */
@@ -41,7 +42,7 @@ static char     s_user[40];             /* whose list it is */
 static struct {
     SDL_Thread  *thread;
     SDL_atomic_t done;
-    char         url[384], form[160], user[40];
+    char         url[384], form[384], user[40];
     int32_t      ok;
     OpenList     list;
 } s_job;
@@ -69,7 +70,8 @@ static int worker(void *unused)
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
     memset(&reply, 0, sizeof reply);
     s_job.list.count = 0;
-    (void)Https_Request(s_job.url, s_job.form, &reply);
+    /* (the list LEAGUE / CUP or the lobby has just read, when one of them has) */
+    (void)UnitedStore_Request(s_job.url, s_job.form, UNITED_STORE_MS, &reply);
     s_job.ok = reply.status == 200 && reply.body && United_JsonOk(reply.body, reply.length);
     if (s_job.ok) {
         const UnitedJson all = { reply.body, (int32_t)reply.length };
@@ -125,11 +127,7 @@ void Opponents_Frame(void)
     }
     if (everAsked && now - asked < (want ? (uint32_t)AGAIN_MS : (uint32_t)REFRESH_MS))
         return;
-    {
-        char key[96];
-        Outbox_JsonEscape(United_ApiKey(), key, sizeof key);
-        snprintf(s_job.form, sizeof s_job.form, "{\"api_key\":\"%s\"}", key);
-    }
+    UnitedStore_OpenMatchesForm(United_ApiKey(), s_job.form, sizeof s_job.form);
     United_NewApiUrlTo(s_job.url, sizeof s_job.url, "open-matches", NULL);
     snprintf(s_job.user, sizeof s_job.user, "%s", United_UserName());
     want = 0;

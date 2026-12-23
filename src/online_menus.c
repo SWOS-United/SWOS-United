@@ -23,6 +23,8 @@
 #include "world.h"            /* World_OnlineEnter / _Leave: online is 96/97 */
 #include "online_menus.h"
 #include "conti_view.h"
+#include "trophy_room.h"
+#include "career_scorers.h"
 #include "nat_rank_view.h"
 #include "dos_mode.h"           /* the gameplay style: OPEN asks it, the lobby shows it */
 #include "project_identity.h"  /* PROJECT_HIDE_SWOS2020_EXTRAS */
@@ -192,6 +194,16 @@ static void restore_last_team(void)
             fprintf(stderr, "[lobby] the last team again: %.16s (custom team %d)\n",
                     (const char *)custom.team.teamName, (id & 0xFF) + 1);
         return;
+    }
+    {   /* (a team of another world -- World 2026-27's file 150 kept from a lobby there: online plays
+         *  96/97 -- has no file here, and LoadTeamFile retries a missing one for ever: the lobby
+         *  hung at its first draw. Tester report, 2026-12-20. Such a lobby starts with SELECT TEAM.) */
+        extern int DataJson_CountryHasTeamFile(int countryNum);
+        if (!DataJson_CountryHasTeamFile(id >> 8)) {
+            fprintf(stderr, "[lobby] the last team (%d:%d) is not in this world's teams: SELECT TEAM\n",
+                    id >> 8, id & 0xFF);
+            return;
+        }
     }
     if (LoadTeamFile((uint16_t)(id >> 8)) != 0)
         return;
@@ -955,6 +967,7 @@ static void login_connect(void)
     char name[sizeof s_username];
     snprintf(name, sizeof name, "%s", s_username);
     name_small(name);                   /* (sent small, as to the site: the spelling is only shown) */
+    MmClient_SetAccountToken(Account_MatchmakerToken(name));
     MmClient_Connect(mm_host(), mm_port(), name, NULL);
     OnlineMenus_Show(SWOS2020_MENU(matchMakingMenu));
 }
@@ -1116,6 +1129,7 @@ static int32_t s_rowGame[MatchMakingMenu_kGS_MaxRows];
 
 /* Who is waiting on our yes or no (hostGameMessageMenu). */
 static char s_joinAsker[MM_NAME_MAX];
+static char s_openFor[32];          /* (an invitation: the one player this host's game is opened for) */
 
 /* The table's colours are the menu's JSON: its header row's three boxes, and an ACTION box
  * with nothing to do (one to JOIN or ACCEPT is green). Read once, from the menu as loaded:
@@ -1272,6 +1286,11 @@ static void matchMakingMenu_OnDraw(void)
             fprintf(stderr, "[mm] refusing '%s': not allowed in this game\n", s_joinAsker);
             MmClient_Eject(s_joinAsker);
             s_joinAsker[0] = '\0';
+        } else if (s_openFor[0] && SDL_strcasecmp(who, s_openFor) == 0) {
+            /* the player this game was opened for (an invitation) has accepted: no second question */
+            fprintf(stderr, "[mm] the invited player has accepted\n");
+            MmClient_Approve(s_joinAsker);
+            s_joinAsker[0] = '\0';
         } else if (s_mmAuto == MM_AUTO_HOST) {
             if (mm_auto_is_peer(s_joinAsker))
                 MmClient_Approve(s_joinAsker);
@@ -1408,8 +1427,15 @@ static int32_t s_askStyle;
 
 static void lobby_nav(int32_t ordinal, int32_t left, int32_t right, int32_t up, int32_t down);
 
+static int32_t s_openMode;          /* (what OPEN's game counts for: below) */
+
 static void hostGameMessageMenu_OnInit(void)
 {
+    if (getenv("SWOS_INVITE_FAKE")) {   /* (the menu editor's scene: an invitation's style question) */
+        s_askStyle = 1;
+        s_openMode = LOBBY_MODE_RANKED;
+        snprintf(s_openFor, sizeof s_openFor, "TESTPLAYER");
+    }
     {   /* (a fork's CHOOSE GAMEPLAY puts icon wells on the buttons -- not for the other questions) */
         extern void ModApi_SetMenuIconWell(int32_t entry, int32_t on);
         extern void ModApi_SetMenuIconPixels(int32_t entry, const uint8_t *idx, int32_t w, int32_t h);
@@ -1463,22 +1489,45 @@ static void hostGameMessageMenu_OnInit(void)
 /* The lobby is not being drawn while this prompt is up, and its OnDraw is what
  * pumps the client -- so this one has to, or the connection would time out
  * exactly while the player is deciding. */
+/* OPEN's question answered: the style, as OPTIONS would set it (saved), then the game. */
+static int32_t s_openMode;          /* (defined with OPEN's game below: what it counts for) */
+
+/* The style question of an invitation to a ranked match: a style whose ranking has the two too far
+ * apart is no answer -- its button grey, its handler locked. (XBLA opens a friendly: host_in_style.
+ * Not known yet counts as allowed, as in the list; asked about meanwhile.) */
+static int32_t style_fits(int style)
+{
+    extern int32_t Srn_MayPlay(const char *name, int32_t style);
+    return !s_openFor[0] || s_openMode != LOBBY_MODE_RANKED || style == GAMEPLAY_XBLA ||
+           Srn_MayPlay(s_openFor, style);
+}
+
+static void style_buttons_fit(void)
+{
+    extern void Srn_Frame(uint32_t styles);
+    const uint16_t open = FORK_HOOK(hostStyleLayout) ? kGreen : kLightBrownWithRedFrame;
+    if (!s_openFor[0] || s_openMode != LOBBY_MODE_RANKED)
+        return;
+    Srn_Frame(1u << GAMEPLAY_AMIGA | 1u << GAMEPLAY_DOS);
+    entry_at(HostGameMessageMenu_button1)->bgColor = style_fits(GAMEPLAY_AMIGA) ? open : kGray;
+    entry_at(HostGameMessageMenu_button2)->bgColor = style_fits(GAMEPLAY_DOS) ? open : kGray;
+}
+
 static void hostGameMessageMenu_OnDraw(void)
 {
     MmClient_Poll();
     if (MmClient_State() != MM_CONNECTED)
         SetExitMenuFlag();          /* nothing left to accept */
+    if (s_askStyle)
+        style_buttons_fit();
 }
-
-/* OPEN's question answered: the style, as OPTIONS would set it (saved), then the game. */
-static int32_t s_openMode;          /* (defined with OPEN's game below: what it counts for) */
 
 /* Host a game on the matchmaker, with what it is for everyone's list (MODE):
  * "U1;<GAMEPLAY_*>;<LOBBY_MODE_*>", read back by online_menus_fork.inc game_mode. */
 static void mm_open_game(void)
 {
     char data[MM_GAME_DATA_MAX];
-    const char *opp = s_openMode == LOBBY_MODE_LEAGUE ? Account_MatchOpponent() : NULL;
+    const char *opp = s_openMode == LOBBY_MODE_LEAGUE ? Account_MatchOpponent() : s_openFor[0] ? s_openFor : NULL;
     if (opp && opp[0])                  /* (";<the one player it is for>": mm_may_join; cut at the data's end) */
         snprintf(data, sizeof data, "U1;%d;%d;%s", (int)_gGameplayStyle, (int)s_openMode, opp);
     else
@@ -1530,7 +1579,8 @@ static void host_in_style(int style)
 static void hostGameMessageMenu_button1_OnSelect(void)   /* ACCEPT */
 {
     if (s_askStyle) {
-        host_in_style(GAMEPLAY_AMIGA);
+        if (style_fits(GAMEPLAY_AMIGA))
+            host_in_style(GAMEPLAY_AMIGA);
         return;
     }
     if (s_joinAsker[0])
@@ -1542,7 +1592,8 @@ static void hostGameMessageMenu_button1_OnSelect(void)   /* ACCEPT */
 static void hostGameMessageMenu_button2_OnSelect(void)   /* REFUSE */
 {
     if (s_askStyle) {
-        host_in_style(GAMEPLAY_DOS);
+        if (style_fits(GAMEPLAY_DOS))
+            host_in_style(GAMEPLAY_DOS);
         return;
     }
     if (s_joinAsker[0])
@@ -1671,8 +1722,10 @@ void OnlineMenus_StartMatchFromMatchmaking(void)
     /* Back on MATCH MAKING: the lobby was left, or the link never came. The connection to the server
      * went to make room for the link (above): log in again, or the player is left with a list
      * that says DISCONNECTED. */
-    if (MmClient_State() == MM_IDLE && s_myName[0])
+    if (MmClient_State() == MM_IDLE && s_myName[0]) {
+        MmClient_SetAccountToken(Account_MatchmakerToken(s_myName));
         MmClient_Connect(mm_host(), mm_port(), s_myName, NULL);
+    }
 }
 
 const char *OnlineMenus_MatchStatus(void)
@@ -2383,12 +2436,40 @@ void OnlineMenus_DrawOverlay(void)
 }
 #else   /* the game's own font (chat_style.h): the rows hold the text, two to a line */
 
-static void chat_row(int32_t row, const char *text, uint16_t color)
+static void chat_row_n(int32_t row, const char *text, int32_t len, uint16_t color)
 {
     MenuEntry *e = entry_at(MpGameSetupMenu_chatMsg00 + row);
-    snprintf(s_chatRow[row], sizeof s_chatRow[row], "%s", text);
+    snprintf(s_chatRow[row], sizeof s_chatRow[row], "%.*s", (int)len, text);
     e->fg = (uintptr_t)s_chatRow[row];
     e->stringFlags = (uint16_t)(kLeftAligned | color);
+}
+
+static void chat_row(int32_t row, const char *text, uint16_t color)
+{
+    chat_row_n(row, text, (int32_t)strlen(text), color);
+}
+
+/* How much of a line one row takes. The font's letters are not one width, and a line's length is
+ * counted in letters: 28 wide ones (a controller's name in USING ..., from this game or the other
+ * player's) ran out of the chat's column into MATCH's. Cut at a space where one is; the rest goes
+ * onto the next row. */
+static int32_t chat_fits(const char *text)
+{
+    extern int32_t ModApi_TextWidth(const char *text, int32_t small);
+    const int32_t room = (int32_t)entry_at(MpGameSetupMenu_chatMsg00)->dwWidth - 3, len = (int32_t)strlen(text);
+    char part[LOBBY_CHAT_TEXT + 1];
+    int32_t k, s;
+    for (k = len < LOBBY_CHAT_TEXT ? len : LOBBY_CHAT_TEXT; k > 1; k--) {
+        snprintf(part, sizeof part, "%.*s", (int)k, text);
+        if (ModApi_TextWidth(part, 1) <= room)
+            break;
+    }
+    if (k >= len)
+        return len;
+    for (s = k; s > 0; s--)
+        if (text[s] == ' ')
+            return s;
+    return k;
 }
 
 /* A line's colour: the bot's in yellow when someone arrives, green otherwise (SWOS 2020's colours);
@@ -2418,7 +2499,22 @@ static void chat_draw(void)
         char name[LOBBY_NAME_MAX + 2];
         if (!l)
             break;
-        chat_row(--r, l->text, chat_color(l));
+        {   /* (its rows, the last first: the rows fill from the bottom) */
+            enum { kParts = 4 };
+            int32_t from[kParts], to[kParts], parts = 0, at = 0;
+            const int32_t len = (int32_t)strlen(l->text);
+            do {
+                from[parts] = at;
+                at += parts == kParts - 1 ? len - at : chat_fits(l->text + at);
+                to[parts++] = at;
+                while (l->text[at] == ' ')
+                    at++;
+            } while (at < len && parts < kParts);
+            while (parts > 0 && r > 0) {
+                parts--;
+                chat_row_n(--r, l->text + from[parts], to[parts] - from[parts], chat_color(l));
+            }
+        }
         if (l->cont || r == 0)
             continue;
         if (l->who == LOBBY_CHAT_BOT)
@@ -2577,6 +2673,23 @@ static void mpGameSetupMenu_OnDraw(void)
     lobby_layout();
     if (FORK_HOOK(lobbyLayout))
         online_menus_fork()->lobbyLayout();
+    {
+        /* The link is gone for good: nothing is left to do here but leave, and CANCEL is where the
+         * cursor goes -- once, as it happens. The player's own row is locked then, and DOWN from it
+         * ran through the locked rules into START, which a joiner does not have: no way to CANCEL
+         * without the mouse. While the lobby is open that way stays as it is (never onto CANCEL by
+         * one press too many: lobby_layout). */
+        static int32_t wasFailed;
+        extern uint8_t _currentMenu[];
+        if (st == LOBBY_FAILED) {
+            entry_at(my_row(MpGameSetupMenu_teams_00))->downEntry   = (int8_t)MpGameSetupMenu_cancel;
+            entry_at(my_row(MpGameSetupMenu_tactics_00))->downEntry = (int8_t)MpGameSetupMenu_cancel;
+            entry_at(my_row(MpGameSetupMenu_go_00))->downEntry      = (int8_t)MpGameSetupMenu_cancel;
+            if (!wasFailed)
+                ((Menu *)_currentMenu)->selectedEntry = entry_at(MpGameSetupMenu_cancel);
+        }
+        wasFailed = st == LOBBY_FAILED;
+    }
     chat_draw();
     s_lobbyDrawnAt = SDL_GetTicks();
     me    = NetplayLobby_LocalPlayer();
@@ -2604,8 +2717,9 @@ static void mpGameSetupMenu_OnDraw(void)
         set_visible(MpGameSetupMenu_rankedModeOption1, matchText != NULL && rules->mode == LOBBY_MODE_LEAGUE);
         if (matchText) {
             set_entry(MpGameSetupMenu_matchInfo, matchText, 0, s_lobbyBase[MpGameSetupMenu_matchInfo]);
-            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT", host && open,
-                      lobby_colour(MpGameSetupMenu_rankedModeOption1, host && open));
+            /* (a match is selected, or there is none to select: greyed) */
+            set_entry(MpGameSetupMenu_rankedModeOption1, "SELECT", host && open && Account_CanSelectMatch(),
+                      lobby_colour(MpGameSetupMenu_rankedModeOption1, host && open && Account_CanSelectMatch()));
         }
     }
     set_text(MpGameSetupMenu_header, s_lobbyHeader);
@@ -2661,27 +2775,33 @@ static void mpGameSetupMenu_OnDraw(void)
             online_menus_fork()->lobbyRow(row, p, canEdit);
     }
 
-    /* The rules: the host's to change, everyone's to read. */
+    /* The rules: the host's to change, everyone's to read. A tournament's match has its own
+     * (Account_RulesFixed): nothing that cannot be changed is shown as if it could. */
+    {
+    const int32_t hostRule = host && open && !Account_RulesFixed() && Account_KickoffRule() < 0;
     if (Account_CupLocked())                    /* (a group match: no cup, and no choosing one) */
         set_entry(MpGameSetupMenu_legOpt1, "OFF", 0, lobby_colour(MpGameSetupMenu_legOpt1, 0));
     else
-        set_entry(MpGameSetupMenu_legOpt1, legs_name(rules), host && open, lobby_colour(MpGameSetupMenu_legOpt1, host && open));
-    set_entry(MpGameSetupMenu_etPen1, tie_name(rules), host && open && rules->legs > 0,
-              lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0));
-    set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), host && open,
-              lobby_colour(MpGameSetupMenu_gameLength1, host && open));
+        set_entry(MpGameSetupMenu_legOpt1, legs_name(rules), host && open && !Account_CupFixed(),
+                  lobby_colour(MpGameSetupMenu_legOpt1, host && open && !Account_CupFixed()));
+    /* (a knockout match from the site: its legs and tie-break are the round's -- shown, greyed) */
+    set_entry(MpGameSetupMenu_etPen1, tie_name(rules), host && open && rules->legs > 0 && !Account_CupFixed(),
+              lobby_colour(MpGameSetupMenu_etPen1, host && open && rules->legs > 0 && !Account_CupFixed()));
+    set_entry(MpGameSetupMenu_gameLength1, length_name(rules->gameLength), hostRule,
+              lobby_colour(MpGameSetupMenu_gameLength1, hostRule));
     /* KICK-OFF BACK (the host's switch, netplay_match.h): FIRE on the button switches it */
     set_entry(MpGameSetupMenu_kickOffBack1, (rules->switches & NETPLAY_SW_KICKOFF_BACK) ?
               "ANY WAY" : "FORWARDS",
-              host && open && Account_KickoffRule() < 0,       /* (a competition's rule: greyed) */
-              lobby_colour(MpGameSetupMenu_kickOffBack1, host && open && Account_KickoffRule() < 0));
-    set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), host && open,
-              lobby_colour(MpGameSetupMenu_pitchType1, host && open));
+              hostRule,                    /* (a competition's rule: greyed) */
+              lobby_colour(MpGameSetupMenu_kickOffBack1, hostRule));
+    set_entry(MpGameSetupMenu_pitchType1, pitch_name(rules->pitchType), hostRule,
+              lobby_colour(MpGameSetupMenu_pitchType1, hostRule));
     snprintf(s_ruleMin, sizeof s_ruleMin, "%u", (unsigned)rules->minSubs);
     snprintf(s_ruleMax, sizeof s_ruleMax, "%u", (unsigned)rules->maxSubs);
-    set_entry(MpGameSetupMenu_minSubs1, s_ruleMin, host && open && rules->maxSubs > 0,
-              lobby_colour(MpGameSetupMenu_minSubs1, host && open && rules->maxSubs > 0));
-    set_entry(MpGameSetupMenu_maxSubs1, s_ruleMax, host && open, lobby_colour(MpGameSetupMenu_maxSubs1, host && open));
+    set_entry(MpGameSetupMenu_minSubs1, s_ruleMin, hostRule && rules->maxSubs > 0,
+              lobby_colour(MpGameSetupMenu_minSubs1, hostRule && rules->maxSubs > 0));
+    set_entry(MpGameSetupMenu_maxSubs1, s_ruleMax, hostRule, lobby_colour(MpGameSetupMenu_maxSubs1, hostRule));
+    }
     {
         int32_t delay;
         NetplayLobby_Peer(NULL, 0, NULL, NULL, &delay, NULL);
@@ -2690,8 +2810,9 @@ static void mpGameSetupMenu_OnDraw(void)
                      delay - NetplayLobby_AutoDelay());
         else
             snprintf(s_ruleDelay, sizeof s_ruleDelay, "AUTO (%d)", delay);
+        /* (at AUTO there is nothing to take back: greyed, as every row that cannot be changed) */
         set_entry(MpGameSetupMenu_ggpoFrameDelay_, s_ruleDelay, open && players[me - 1]->extraDelay > 0,
-                  s_lobbyBase[MpGameSetupMenu_ggpoFrameDelay_]);
+                  lobby_colour(MpGameSetupMenu_ggpoFrameDelay_, open && players[me - 1]->extraDelay > 0));
         set_entry(MpGameSetupMenu_ggpoFrameDelayDec, "-", open && players[me - 1]->extraDelay > 0,
                   lobby_colour(MpGameSetupMenu_ggpoFrameDelayDec, open && players[me - 1]->extraDelay > 0));
         set_entry(MpGameSetupMenu_ggpoFrameDelayInc, "+",
@@ -2848,6 +2969,12 @@ enum { kLineupOtherCountry = 0xFE, kLineupOtherOrdinal = 0xFF };  /* (no team fi
 static int32_t s_lineupNoOpponent;
 static int32_t lineup_no_opponent(void) { return s_lineupNoOpponent; }
 
+/* The other player's own tactic when theirs is a USER one, as the lobby has it from them: the
+ * team screen's USER slots are this player's (play_match_menu.c g_playMatchOtherTactic). */
+static TeamTactics s_lineupOtherTactic;
+static int32_t     s_lineupOtherUser;
+static const TeamTactics *lineup_other_tactic(void) { return s_lineupOtherUser ? &s_lineupOtherTactic : NULL; }
+
 /* The two sides where the team screen looks for them; the lobby's own state kept. */
 static void lineup_begin(void)
 {
@@ -2885,6 +3012,16 @@ static void lineup_begin(void)
     _selectedTeams[0] = p->team;
     _selectedTeams[1] = other && other->hasTeam ? other->team : p->team;
     s_lineupNoOpponent = !(other && other->hasTeam);
+    /* The other side in the tactic the lobby has for it (its team record's is the team file's). */
+    s_lineupOtherUser = 0;
+    if (other && other->hasTeam) {
+        _selectedTeams[1].team.tactics = (uint8_t)other->tactic;
+        if (other->tactic >= TACTIC_USER_A) {
+            s_lineupOtherTactic = other->userTactic;
+            s_lineupOtherTactic.name[sizeof s_lineupOtherTactic.name - 1] = 0;
+            s_lineupOtherUser = 1;
+        }
+    }
     /* The screen finds a side's players by its team NUMBER (GetPlayerAtIndex -> GetTeamPointer,
      * the first of _selectedTeams with it). Online both sides can be one team -- the same club, a
      * custom team and the team it was made from, 96/97's BRAZIL and World 26/27's (both 82/2) --
@@ -3006,6 +3143,7 @@ static void lineup_screen(int32_t uniformFirst)
     extern const char *g_playMatchStartLabel;
     extern int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
     extern int32_t (*g_playMatchNoOpponent)(void);
+    extern const TeamTactics *(*g_playMatchOtherTactic)(void);
     extern TeamFileEx _selectedTeams[SELECTED_TEAMS_MAX];
     extern uint16_t   _exitGameFlag;
     static char confirm[] = "CONFIRM";
@@ -3020,6 +3158,7 @@ static void lineup_screen(int32_t uniformFirst)
     g_playMatchStartRefused = NetplayLobby_LegBlocked;     /* (a second leg: no CONFIRM while the
                                                              * first's injured or sent off play) */
     g_playMatchNoOpponent = lineup_no_opponent;            /* (no VIEW OPPO of this player's own team) */
+    g_playMatchOtherTactic = lineup_other_tactic;          /* (their USER tactic, not this player's slot) */
     /* UNIFORM from THE KITS LOOK ALIKE: that screen first, then this one to CONFIRM. A CONFIRM
      * with kits still too alike asks again: PLAY ANYWAY confirms, UNIFORM goes round. */
     for (;;) {
@@ -3041,6 +3180,7 @@ static void lineup_screen(int32_t uniformFirst)
     g_playMatchStartLabel = NULL;
     g_playMatchStartRefused = NULL;
     g_playMatchNoOpponent = NULL;
+    g_playMatchOtherTactic = NULL;
     lineup_end();
     NetplayLobby_SetActivity(LOBBY_ACTIVITY_NONE);
     if (confirmed)
@@ -3269,16 +3409,21 @@ static void next_tie_break(LobbyRules *r)
 
 static void selectLegOpt1(void)
 {
-    if (!Account_CupLocked())
+    if (!Account_CupLocked() && !Account_CupFixed())
         change_rules(next_legs);
 }
-static void selectEtPen1(void)      { change_rules(next_tie_break); }
+static void selectEtPen1(void)      { if (!Account_CupFixed()) change_rules(next_tie_break); }
 static void toggle_kickoff_back(LobbyRules *r) { r->switches ^= NETPLAY_SW_KICKOFF_BACK; }
-static void selectKickOffBack1(void) { change_rules(toggle_kickoff_back); }
-static void selectGameLength1(void) { change_rules(next_length); }
-static void selectPitchType1(void)  { change_rules(next_pitch); }
-static void selectMinSubs1(void)    { change_rules(next_min_subs); }
-static void selectMaxSubs1(void)    { change_rules(next_max_subs); }
+static void free_rule(void (*change)(LobbyRules *))
+{
+    if (!Account_RulesFixed() && Account_KickoffRule() < 0)
+        change_rules(change);
+}
+static void selectKickOffBack1(void) { free_rule(toggle_kickoff_back); }
+static void selectGameLength1(void) { free_rule(next_length); }
+static void selectPitchType1(void)  { free_rule(next_pitch); }
+static void selectMinSubs1(void)    { free_rule(next_min_subs); }
+static void selectMaxSubs1(void)    { free_rule(next_max_subs); }
 
 static void selectMPSettingStart(void)
 {
@@ -3482,6 +3627,33 @@ static void tell_service(int32_t completed)
     Account_MatchPlayed(&r);
 }
 
+/* Under the bot's FULL TIME: how a level match was settled, as the game's own result screen
+ * words it (match_sim.c: "%a WIN %0-%1 ON PENS A.E.T.", "A.E.T. 90 MINS %2-%3") -- the score alone
+ * said 0-0 of a final won on penalties. Both machines say it, each from its own match. */
+static void how_it_was_settled(void)
+{
+    extern uint16_t _statsTeam1Goals, _statsTeam2Goals, _team1PenaltyGoals, _team2PenaltyGoals, _penaltiesState;
+    extern ScorerInfo _team1Scorers[], _team2Scorers[];
+    const LobbyRules *rules = NetplayLobby_Rules();
+    const int32_t extra1 = extra_time_goals(_team1Scorers), extra2 = extra_time_goals(_team2Scorers);
+    char line[96], name[20];
+    if ((int16_t)_penaltiesState == -1 && _team1PenaltyGoals != _team2PenaltyGoals) {
+        const int32_t first = _team1PenaltyGoals > _team2PenaltyGoals;      /* (player 1 is team 1) */
+        const LobbyPlayer *p = NetplayLobby_Player(first ? 1 : 2);
+        snprintf(name, sizeof name, "%.16s", p ? (const char *)p->team.team.teamName : "");
+        StringTrimSpaces((uint8_t *)name);
+        snprintf(line, sizeof line, "%s WIN %u-%u ON PENS%s", name,
+                 (unsigned)(first ? _team1PenaltyGoals : _team2PenaltyGoals),
+                 (unsigned)(first ? _team2PenaltyGoals : _team1PenaltyGoals),
+                 rules->tieBreak == LOBBY_TIE_ET_PEN ? " A.E.T." : "");
+    } else if (extra1 || extra2) {
+        snprintf(line, sizeof line, "A.E.T. 90 MINS %d-%d", (int)_statsTeam1Goals - extra1, (int)_statsTeam2Goals - extra2);
+    } else {
+        return;
+    }
+    NetplayLobby_ChatNotice(line);
+}
+
 static void run_live_match(void)
 {
     extern TeamFileEx  _selectedTeams[SELECTED_TEAMS_MAX];
@@ -3540,12 +3712,15 @@ static void run_live_match(void)
             snprintf(notice, sizeof notice, "FIRST LEG %u-%u - GO FOR THE SECOND LEG",
                      (unsigned)_statsTeam1Goals, (unsigned)_statsTeam2Goals);
         else
-            snprintf(notice, sizeof notice, "FULL TIME - PRESS GO FOR A REMATCH");
+            snprintf(notice, sizeof notice, rules->mode == LOBBY_MODE_LEAGUE ? "FULL TIME" :   /* (its leg is played) */
+                     "FULL TIME - PRESS GO FOR A REMATCH");
         if (FORK_HOOK(liveMatchEnd))
             online_menus_fork()->liveMatchEnd(!s_matchEndedEarly, why);
         tell_service(!s_matchEndedEarly);       /* (before the rules move on: the leg it was) */
         /* A two-leg tie moves on (the host's rules; the joiner hears of it). */
         NetplayLobby_MatchPlayed(!s_matchEndedEarly, _statsTeam1Goals, _statsTeam2Goals);
+        if (!s_matchEndedEarly)
+            how_it_was_settled();
         NetplayMatch_Finish();
         (void)NetplayLobby_Rematch(notice);     /* on failure the lobby says why */
         /* HOW WAS THE MATCH? -- with the link to the other player kept polled, so a
@@ -3563,16 +3738,25 @@ static void run_live_match(void)
 
 /* OPEN: which style (hostGameMessageMenu), then advertise a game and wait. The game is
  * played in the HOST's style: whoever joins takes it for that game (p2p_link.c). */
-static void matchMaking_openGame_onSelect(void)
+static void open_game_for(const char *who);
+static void matchMaking_openGame_onSelect(void) { open_game_for(NULL); }
+
+/* (who: an invitation -- the game is for that player alone; a league or cup match picked instead
+ *  is its opponent's, as ever) */
+static void open_game_for(const char *who)
 {
     if (!s_mmCanHost)
         return;                         /* (not now; the box is grey, as SWOS 2020's) */
+    snprintf(s_openFor, sizeof s_openFor, "%s", who ? who : "");
     /* A service with ranked and league / cup matches asks what this one is for first. */
     s_openMode = Account_Has(ACCOUNT_HAS_RANKED) ? Account_ChooseMode() : LOBBY_MODE_FRIENDLY;
     if (s_openMode < 0) {
         s_openMode = LOBBY_MODE_FRIENDLY;
+        s_openFor[0] = '\0';
         return;
     }
+    if (s_openMode == LOBBY_MODE_LEAGUE)
+        s_openFor[0] = '\0';
     /* A match picked with its own style (a league or cup match's ranking): no question. */
     if (Account_Has(ACCOUNT_HAS_RANKED) && Account_ChosenStyle() >= 0) {
         extern void GameplayStyle_Set(int dos, int persist);
@@ -3647,8 +3831,19 @@ static void matchMaking_users_onSelect(void)
         /* (the fork's table has its own list, paged: until 2026-12-09 this read s_userRow, which
          *  only OpenSWOS's table fills, and a click on a name did nothing -- Playa) */
         const char *name = f->userAt(row);
-        if (name && name[0])
+        if (name && name[0]) {
+            Account_HostFromInfo(s_mmCanHost);
             Account_UserSelected(name);
+            Account_HostFromInfo(0);
+            if (Account_HostWanted()) {
+                /* (there: one of their matches against this player picked, or an invitation) */
+                char who[32];
+                const int32_t mode = Account_InviteTaken(who, sizeof who);
+                if (mode >= 0)
+                    fprintf(stderr, "[mm] an invitation: the game opened next is for one player\n");
+                open_game_for(mode >= 0 ? who : NULL);    /* (what for and the style: asked as ever) */
+            }
+        }
         return;
     }
     if (s_userRow[row][0])
@@ -4140,6 +4335,7 @@ int32_t OnlineMenus_ShowStartMenu(void)
         s_mmAuto = (au && !strcmp(au, "host")) ? MM_AUTO_HOST :
                    (au && !strcmp(au, "join")) ? MM_AUTO_JOIN : MM_AUTO_OFF;
         World_OnlineEnter();        /* (96/97 before the log-in: the server's tag is taken there) */
+        MmClient_SetAccountToken(Account_MatchmakerToken(s_autoLogin));
         MmClient_Connect(mm_host(), mm_port(), s_autoLogin, NULL);
         s_autoLogin[0] = '\0';
     }
@@ -4150,6 +4346,8 @@ int32_t OnlineMenus_ShowStartMenu(void)
     ModsMenu_Init();            /* (--menu=openswos/modsMenu) */
     ContiView_Init();           /* (--menu=openswos/contiConfsMenu, ...) */
     NatRankView_Init();         /* (--menu=openswos/natRankingMenu) */
+    TrophyRoom_Init();          /* (--menu=openswos/trophyRoomMenu) */
+    TopScorers_Init();
     { extern void ModEntries_Init(void); ModEntries_Init(); }   /* (--menu=openswos/modEntriesMenu) */
     { extern void TeamPacksMenu_Init(void); TeamPacksMenu_Init(); }   /* (--menu=openswos/teamPacksMenu) */
     if (!strcmp(name, CREDITS_MENU_NAME))
@@ -4285,9 +4483,13 @@ int32_t OnlineMenus_SelfTest(void)
             { CONTI_CONFS_MENU_NAME, CONTI_CONFS_MENU_ENTRIES }, { CONTI_ROUNDS_MENU_NAME, CONTI_ROUNDS_MENU_ENTRIES },
             { CONTI_ROUND_MENU_NAME, CONTI_ROUND_MENU_ENTRIES },
             { NAT_RANKING_MENU_NAME, NAT_RANKING_MENU_ENTRIES },   /* (FIFA RANKING: nat_rank_view.c) */
+            { TROPHY_ROOM_MENU_NAME, TROPHY_ROOM_MENU_ENTRIES },   /* (TROPHY ROOM: trophy_room.c) */
+            { TOP_SCORERS_MENU_NAME, TOP_SCORERS_MENU_ENTRIES },   /* (TOP SCORERS: career_scorers.c) */
         };
         ContiView_Init();
         NatRankView_Init();
+        TrophyRoom_Init();
+        TopScorers_Init();
         for (size_t ci = 0; ci < sizeof k_conti / sizeof k_conti[0]; ci++) {
             int bad = MenuJson_VerifyDynamic(k_conti[ci].name, k_conti[ci].entries);
             menus++;

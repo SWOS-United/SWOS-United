@@ -306,8 +306,16 @@ static void sprite_atlas_keep(void);
 
 void Platform_HudLayerReset(void)
 {
+    static int width;                  /* the picture's width the layer was last drawn at */
     if (!s_hud_layer) return;
-    if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
+    if (width != _screen_width) {
+        /* A picture of another width: the rows of the last one lie elsewhere in the buffer, so
+         * clearing its dirty rect by this width left pieces of its HUD behind -- text at the left
+         * edge of the next match ([video] game_resolution: a 320-wide match, then a 336-wide
+         * one). The whole layer, once. */
+        SDL_memset(s_hud_layer, 0, (size_t)PITCH_VIEW_MAX_WIDTH * PLATFORM_SCREEN_H);
+        width = _screen_width;
+    } else if (s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0) {
         for (int y = s_hud_y0; y < s_hud_y1; y++)
             SDL_memset(s_hud_layer + (size_t)y * _screen_width + s_hud_x0, 0,
                        (size_t)(s_hud_x1 - s_hud_x0));
@@ -369,10 +377,16 @@ void Platform_KeepFrameFresh(void)
 /* Is there a HUD layer worth presenting this frame? Same 100 ms freshness rule
  * as the scroll residual: menus never draw these sprites, so they decay out
  * instead of leaving a stale clock floating over the frontend. */
+/* The match's last frame, held while an online session closes and while it fades out, is not
+ * drawn again either, and it stands for seconds: its HUD stays on it. The statistics' text is
+ * in this layer when a mod draws their band (statistics.c), and the band is drawn for as long as
+ * that frame is shown (mod_display2020.c) -- with the text gone after 100 ms the band was left
+ * with the letters cut out of it, the pitch showing through them (issue #40). */
 static int hud_layer_pending(void)
 {
+    extern int32_t GameLoop_LastFrameHeld(void);
     return s_hud_layer && s_subpixel_scroll && s_hud_stamp && !s_cut_on &&
-           (Platform_NowMs() - s_hud_stamp) <= 100 &&
+           ((Platform_NowMs() - s_hud_stamp) <= 100 || GameLoop_LastFrameHeld()) &&
            s_hud_x1 > s_hud_x0 && s_hud_y1 > s_hud_y0;
 }
 
@@ -566,6 +580,13 @@ uintptr_t Platform_OverLayerBegin(void)
     frame = _frontbufferBasePtr;
     _frontbufferBasePtr = (uintptr_t)s_over;
     return frame;
+}
+
+/* The game is drawing into that layer now (sprites.c: a picture standing in the world, the bench's,
+ * goes to a cell of the figures' atlas, not into it). */
+int32_t Platform_OverLayerActive(void)
+{
+    return s_over && _frontbufferBasePtr == (uintptr_t)s_over;
 }
 
 void Platform_OverLayerEnd(uintptr_t frame)
@@ -820,6 +841,13 @@ uintptr_t Platform_OverLayerBegin(void)
     frame = _frontbufferBasePtr;
     _frontbufferBasePtr = (uintptr_t)s_over;
     return frame;
+}
+
+/* The game is drawing into that layer now (sprites.c: a picture standing in the world goes to a
+ * cell of the figures' atlas, not into it). */
+int32_t Platform_OverLayerActive(void)
+{
+    return s_over && _frontbufferBasePtr == (uintptr_t)s_over;
 }
 
 void Platform_OverLayerEnd(uintptr_t frame)
@@ -2424,6 +2452,17 @@ void Platform_ViewChanged(void)
 }
 
 /* VIDEO OPTIONS' PICTURE SHAPE changed (w x h, 0 x 0 AUTO): with STRETCH the window takes it now. */
+/* STRETCH on or off while the game runs (VIDEO OPTIONS, between ORIGINAL and a stretched shape):
+ * the picture is the same one either way, so only the window's shape and the scaling change --
+ * the window kept the stretched shape until the next start. */
+void Platform_SetStretch(int on)
+{
+    if (s_stretch == (on != 0))
+        return;
+    s_stretch = on != 0;
+    Platform_ViewChanged();
+}
+
 void Platform_SetStretchShape(int w, int h)
 {
     s_stretch_w = w > 0 && h > 0 ? w : 0;
@@ -3038,7 +3077,7 @@ void Platform_SetDisplayOptions(const PlatformInitOptions *o)
     a = a < 0 ? 0 : a > 100 ? 100 : a;
     s_menu_alpha = (a * 255 + 50) / 100;
 #ifndef SWOS_OGXBOX_BUILD         /* (no FILTER on the Xbox: an ini's left over is not used) */
-    GpuPresent_SetOptionPreset(PixelFilter_Preset(o->pixel_filter, o->crt_shader));
+    GpuPresent_SetOptionPreset(PixelFilter_Preset(o->pixel_filter, o->crt_shader), o->pixel_filter > 0);
 #endif
     _gImprovedPitchPalette = o->improved_pitch_palette ? 1 : 0;
 }
@@ -3511,6 +3550,23 @@ void Platform_DrawVolumes(void)
     DrawMenuText(4, 52, 2, (uint8_t *)buf, (uint8_t *)_charTables[0]);
 }
 
+/* A highlights scene was taken in a match that cannot show the black frame (an online one:
+ * netplay_match.c): said for two seconds instead, under the volumes' lines. On this machine
+ * alone, and drawn only -- never the match. */
+static Uint32 s_highlight_noted;
+void Platform_NoteHighlight(void) { s_highlight_noted = SDL_GetTicks() | 1u; }
+void Platform_DrawHighlightNote(void)
+{
+    extern void *_charTables[];
+    if (!s_highlight_noted)
+        return;
+    if (SDL_GetTicks() - s_highlight_noted > 2000) {
+        s_highlight_noted = 0;
+        return;
+    }
+    DrawMenuText(4, s_volume_shown ? 63 : 30, 2, (uint8_t *)"HIGHLIGHT SAVED", (uint8_t *)_charTables[0]);
+}
+
 /* Capture what is actually PRESENTED — not what was drawn into the framebuffer.
  *
  * write_screenshot() reads `fb`, which is UPSTREAM of present_frame_copy, so it
@@ -3734,6 +3790,14 @@ static void pump_events_any_thread(void)
                  * loading and exit) there (the5ar, af534dca). */
                 if (_currentMenuPtr == (uintptr_t)_swosMainMenu &&
                     !_playGame && !_playHighlightFlag && !GameLoop_Active()) {
+#ifdef SWOS_WASM_BUILD
+                    /* In a browser ESC is pressed for the browser too (out of fullscreen): the
+                     * main menu's QUIT asks first there (mod_menus2020.c). Without that menu
+                     * on the screen, it quits as everywhere. */
+                    extern int32_t ModMenus2020_EscAsksQuit(void);
+                    if (ModMenus2020_EscAsksQuit())
+                        continue;
+#endif
                     Platform_RequestQuit();
                     if (s_window) SDL_HideWindow(s_window);
                     AudioSDL_PauseAndClear();
@@ -4042,7 +4106,7 @@ static void draw_world_and_hud(SDL_Texture *tex, int n, float qx, float qy)
  * as close to 1:1 as possible (5.29 -> 5 resamples by 1.06, not 6 -> 0.88). */
 static int scale_pass_factor(void)
 {
-    if (!s_scaling_smooth || !s_scale_targets_ok) return 0;
+    if (!(s_scaling_smooth || s_stretch) || !s_scale_targets_ok) return 0;   /* (STRETCH: always smooth) */
 
     /* HARDWARE ONLY. On a GPU pass 1 is one blit the driver runs asynchronously.
      * On the software renderer it is real CPU work in the calling thread, and
@@ -4339,7 +4403,7 @@ static void render_frame_gpu(int pump_full)
             f.overKey = kOverKey;
         }
     }
-    f.smooth = s_scaling_smooth;
+    f.smooth = s_scaling_smooth || s_stretch;   /* (STRETCH is no whole multiple: always smooth) */
     f.stretch = s_stretch;
     if ((f.index || (f.argb && f.argbScale > 1)) && backdrop_shown()) {
         f.backdrop = s_bd;

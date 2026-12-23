@@ -1126,4 +1126,144 @@ void Pitch_ApplyCrowdLayout(const uint16_t in[PITCH_CROWD_CELLS])
         fprintf(stderr, "[crowd] %d of %d crowd cells are the host's, not this pitch's own: "
                         "drawn still, in this game's artwork\n", (int)theirs, PITCH_CROWD_CELLS);
 }
+
+/* ================================================================
+ * A pitch's picture from its files, without loading it (include/pitch.h)
+ * ================================================================ */
+int32_t Pitch_Picture(int32_t number, uint8_t *idx, uint8_t rgb[768], uint8_t *fan)
+{
+    enum { COLS = PITCH_PICTURE_W / 16, ROWS = PITCH_PICTURE_H / 16 };
+    extern uint16_t _gamePalette[];
+    extern const uint16_t *_pitchPalettePtrs[];
+    extern uint8_t _paletteIndices[];
+    static uint16_t tile[PITCH_POINTER_COUNT];  /* each slot's tile, 0xFFFF none (the surround) */
+    uint8_t *bank = NULL;                       /* the tiles: 256 bytes each, or planes */
+    uint32_t bankSize = 0, tiles = 0, planes = 0, tileSize = 256;
+    int32_t slot, i;
+
+    if (number < 1 || number > PITCH_CROWD_FILES || !idx || !rgb)
+        return 0;
+    if (_gDosGraphics) {
+        /* dos_load_pitch: the bank is chunky tiles as they are, the .DAT their map */
+        char name[320];
+        uint32_t datSize = 0;
+        uint8_t *dat;
+        int n;
+        const int pitchNum = dos_pitch_number((uint16_t)(number - 1));
+        snprintf(name, sizeof name, "%s/PITCH%d.DAT", _gDosGraphicsDir, pitchNum);
+        dat = crowd_file(name, &datSize);
+        if (!dat)
+            return 0;
+        n = DosGfx_ParsePitchMap(dat, datSize, tile, PITCH_POINTER_COUNT);
+        free(dat);
+        bank = (uint8_t *)malloc((size_t)DOS_PITCH_BANK_MAX_TILES * DOS_TILE_BYTES);
+        snprintf(name, sizeof name, "%s/PITCH%d.BLK", _gDosGraphicsDir, pitchNum);
+        if (!bank || CAssetSys_DispatchGetSize(DOS_ASSET_OP_INIT_SOURCE0, 0, name, bank, &bankSize) != 0) {
+            free(bank);
+            return 0;
+        }
+        tiles = bankSize / DOS_TILE_BYTES;
+        if (tiles > DOS_PITCH_BANK_MAX_TILES)
+            tiles = DOS_PITCH_BANK_MAX_TILES;
+        for (slot = 0; slot < (int32_t)PITCH_POINTER_COUNT; slot++)
+            if (slot >= n || tile[slot] >= tiles)
+                tile[slot] = 0xFFFF;
+        DosGfx_BuildPalette(4, rgb);
+    } else {
+        /* FixupAndColorPitchFile, Steps 1 and 1b: the slots' offsets, then the tiles in planes */
+        static uint32_t rel[PITCH_POINTER_COUNT];
+        const uint32_t baseLow = 0x10000u;
+        uint32_t size = 0, region;
+        uint8_t *buf = crowd_file(pitch_map_file((uint16_t)(number - 1)), &size);
+        if (!buf)
+            return 0;
+        if (size <= PITCH_POINTER_COUNT * 4u) {
+            free(buf);
+            return 0;
+        }
+        region = size - PITCH_POINTER_COUNT * 4u;
+        for (slot = 0; slot < (int32_t)PITCH_POINTER_COUNT; slot++)
+            rel[slot] = BE_READ_U32(buf + 4 * slot) + baseLow;
+        planes = pitchTilePlanes(rel, baseLow, region);
+        if (planes > 8)
+            planes = 8;
+        tileSize = planes * 2u * TILE_HEIGHT;
+        tiles = region / tileSize;
+        for (slot = 0; slot < (int32_t)PITCH_POINTER_COUNT; slot++) {
+            const uint32_t off = rel[slot] - baseLow;
+            tile[slot] = off + tileSize <= region && off / tileSize < 0xFFFFu ? (uint16_t)(off / tileSize) : 0xFFFF;
+        }
+        bank = buf;                     /* (its tiles after the table) */
+        bankSize = PITCH_POINTER_COUNT * 4u;
+        /* the Amiga's palette, twelve bits, the condition "normal" in its entries (WriteCopperPitchPalette) */
+        for (i = 0; i < 256; i++) {
+            uint16_t c = _gamePalette[i] & 0x0FFF;
+            int32_t k;
+            for (k = 0; k < 9; k++)
+                if (_paletteIndices[k] == i)
+                    c = _pitchPalettePtrs[4][k] & 0x0FFF;
+            if (Moon_PitchFile() && (i == 0 || i == 7 || i == 9))   /* (ApplyPitchPaletteAndFactors) */
+                c = i == 0 ? 0x0798 : i == 7 ? 0x097A : 0x099A;
+            rgb[i * 3 + 0] = (uint8_t)(((c >> 8) & 15) * 17);
+            rgb[i * 3 + 1] = (uint8_t)(((c >> 4) & 15) * 17);
+            rgb[i * 3 + 2] = (uint8_t)((c & 15) * 17);
+        }
+    }
+    for (slot = 0; slot < COLS * ROWS; slot++) {
+        uint8_t *dst = idx + (size_t)(slot / COLS) * 16 * PITCH_PICTURE_W + (size_t)(slot % COLS) * 16;
+        const uint16_t t = slot < (int32_t)PITCH_POINTER_COUNT ? tile[slot] : 0xFFFF;
+        int32_t row, px;
+        for (row = 0; row < 16; row++, dst += PITCH_PICTURE_W) {
+            if (t == 0xFFFF) {
+                memset(dst, 0, 16);
+            } else if (!planes) {
+                memcpy(dst, bank + (size_t)t * DOS_TILE_BYTES + (size_t)row * 16, 16);
+            } else {
+                const uint8_t *src = bank + bankSize + (size_t)t * tileSize + (size_t)row * planes * 2u;
+                for (px = 0; px < 16; px++) {
+                    uint8_t v = 0;
+                    uint32_t pl;
+                    for (pl = 0; pl < planes; pl++)
+                        v |= (uint8_t)(((src[pl * 2 + (px >> 3)] >> (7 - (px & 7))) & 1u) << pl);
+                    dst[px] = v;
+                }
+            }
+        }
+    }
+    free(bank);
+    if (fan) {
+        /* FixupAndColorPitchFile: the first row's 21 + 21 slots name the two groups' tiles
+         * (Step 3), recoloured wherever the map shows them (4, 5); and in a row with such a
+         * tile every other tile's kit pixels with that row's group (6). */
+        static uint8_t group[0x10000];
+        memset(group, 0, sizeof group);
+        memset(fan, 0, (size_t)PITCH_PICTURE_W * PITCH_PICTURE_H);
+        for (slot = 0; slot < 2 * FAN_PTR_TABLE_SIZE; slot++)
+            if (tile[slot] != 0xFFFF)
+                group[tile[slot]] |= (uint8_t)(slot < FAN_PTR_TABLE_SIZE ? 1 : 2);
+        for (i = 0; i < ROWS; i++) {
+            uint8_t rowGroup = 0;
+            int32_t c;
+            for (c = 0; c < COLS && !rowGroup; c++) {
+                const uint16_t t = tile[i * COLS + c];
+                if (t != 0xFFFF && group[t])
+                    rowGroup = (uint8_t)((group[t] & 1) ? 1 : 2);
+            }
+            for (c = 0; c < COLS; c++) {
+                const uint16_t t = tile[i * COLS + c];
+                const uint8_t g = t == 0xFFFF ? 0 : group[t] ? group[t] : rowGroup;
+                int32_t y, x;
+                if (!g)
+                    continue;
+                for (y = 0; y < 16; y++) {
+                    const size_t at = (size_t)(i * 16 + y) * PITCH_PICTURE_W + (size_t)c * 16;
+                    for (x = 0; x < 16; x++)
+                        if (idx[at + x] == 10 || idx[at + x] == 11)
+                            fan[at + x] = (uint8_t)(g | (idx[at + x] == 11 ? 4 : 0));
+                }
+            }
+        }
+    }
+    return 1;
+}
 #endif /* SWOS_SDL_BUILD */

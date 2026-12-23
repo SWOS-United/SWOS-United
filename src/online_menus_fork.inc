@@ -230,6 +230,17 @@ static const char *game_mode(const MmGame *g)
     return mode_text(text, sizeof text, style, mode);
 }
 
+/* A game opened for this player alone that is no league or cup match: an invitation. Its kind
+ * (LOBBY_MODE_*), or -1. */
+static int32_t mm2_invite(const MmGame *g)
+{
+    char allowed[MM_GAME_DATA_MAX];
+    int style, mode;
+    if (is_me(g->owner) || sscanf(g->data, "U1;%d;%d", &style, &mode) != 2 || mode == LOBBY_MODE_LEAGUE)
+        return -1;
+    return mm_may_join(g, allowed, sizeof allowed) && allowed[0] ? mode : -1;
+}
+
 /* Whether a game is one this player could not play in: banned from its kind (the host's game
  * refuses them), or too far from its host for a ranked match. NULL: it is not, else what its
  * ACTION says. */
@@ -530,9 +541,13 @@ static void mm2_draw(void)
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "%s", mm2_barred(&games[idx]));
                 actionState = "locked";
             } else if (mode == MMM_0_DEFAULT && !mine) {
-                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "JOIN");
+                /* (an invitation: theirs to accept -- the same click) */
+                const int32_t invited = mm2_invite(&games[idx]) >= 0;
+                snprintf(s_mm2Action[r], sizeof s_mm2Action[r], invited ? "ACCEPT" : "JOIN");
                 actionColor = kGreen;
-                actionState = "join";
+                /* ("invite": a game for this player -- host and mode as their own game's, light
+                 *  blue, ACTION a button) */
+                actionState = invited ? "invite" : "join";
             } else if (mode == MMM_2_REQUESTED && gi && SDL_strcasecmp(gi->owner, name) == 0) {
                 snprintf(s_mm2Action[r], sizeof s_mm2Action[r], "ASKED");   /* (REQUESTED is wider than the box) */
                 actionState = "asked";
@@ -757,8 +772,13 @@ int32_t OnlineMenus_LobbyScroll(int32_t down) { (void)down; return 0; }
  * (swos-2020's mpGameSetupMenu_OnDraw / drawGoButtonAndStarsGraphics, game.cpp): LOCATIONS -- a
  * flag and the ISO2 code -- the stars of each player's SRN right of their name, TEAMS and TACTICS
  * light brown, GO a red box with a tick (ready) or a cross, the TEAM DB line and row, the red
- * chat arrows. The country and SRN are the account's (Account_PlayerInfo: where the player lives,
- * else the nationality), never sent between the games: no change to what the two of them say. */
+ * chat arrows. LOCATIONS is where a player IS, for the ping: the country the matchmaker found
+ * their connection in (MmClient_CountryOf), whatever their profile says or hides -- and for
+ * "GB" the home nation of their nationality when it is one (an address is not told apart that
+ * finely: a Scot's is often England's). Without it -- a server that tells no country, an address
+ * it finds none for, a match set up without the matchmaker -- the account's country as before
+ * (Account_PlayerInfo: where the player lives, else the nationality). The SRN is the account's.
+ * None of it is sent between the games: no change to what the two of them say. */
 #include "swos2020_lobby_art.h"
 #include "world.h"            /* World_Tag: TEAM DB */
 #include "kit_art.h"          /* the little players in each team's kits */
@@ -840,11 +860,22 @@ static void put_map(const char *const *rows, int32_t nrows, int32_t sx, int32_t 
         }
 }
 
-/* A flag, its RGB put in the nearest colours of the palette the screen is drawn in. */
+/* A flag, its RGB put in the nearest colours of the palette the screen is drawn in -- and shown in
+ * its own where the picture can be (MenuExtras_OwnPixel: the menu palette has no full red or
+ * green, a flag's came out orange and olive). */
+enum { kFlagEu = 70, kFlagRing = 1000 };     /* (OnlineMenus_CountryFlag) */
 static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
 {
     static uint8_t pal[256][3];
     uint8_t *fb = lobby_fb();
+    /* (a continent's: the EU's ring and field in these, the sheet's shading kept) */
+    static const uint8_t k_ring[5][2][3] = {
+        { { 40, 150, 70 }, { 255, 205, 40 } }, { { 70, 170, 235 }, { 255, 255, 255 } },
+        { { 205, 45, 50 }, { 255, 255, 255 } }, { { 240, 190, 30 }, { 200, 40, 40 } },
+        { { 20, 150, 150 }, { 255, 255, 255 } } };
+    const int32_t ring = flag >= kFlagRing ? flag - kFlagRing : -1;
+    if (ring >= 0)
+        flag = kFlagEu;
     const int32_t fx = (flag % kFlagCols) * kFlagW, fy = (flag / kFlagCols) * kFlagH;
     int32_t i, x, y;
     for (i = 0; i < 256; i++)
@@ -852,6 +883,14 @@ static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
     for (y = 0; y < kFlagH; y++)
         for (x = 0; x < kFlagW; x++) {
             const uint8_t *c = &k_flagAtlasRgb[((fy + y) * kFlagAtlasW + fx + x) * 3];
+            uint8_t own[3];
+            if (ring >= 0) {
+                const int32_t gold = c[0] > c[2];
+                const int32_t shade = gold ? 100 : 60 + c[2] * 40 / 190;
+                for (i = 0; i < 3; i++)
+                    own[i] = (uint8_t)(k_ring[ring][gold][i] * (shade > 100 ? 100 : shade) / 100);
+                c = own;
+            }
             int32_t best = 0, bestD = 0x7fffffff;
             for (i = 0; i < 256; i++) {
                 const int32_t dr = c[0] - pal[i][0], dg = c[1] - pal[i][1], db = c[2] - pal[i][2];
@@ -862,7 +901,37 @@ static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
                 }
             }
             fb[(uint32_t)(oy + y) * FRONTBUFFER_ROW_STRIDE_BYTES + ox + x] = (uint8_t)best;
+#ifdef SWOS_SDL_BUILD
+            {
+                extern void MenuExtras_OwnPixel(int x, int y, uint8_t index, uint32_t rgb);
+                extern int _menu_draw_x_offset;
+                MenuExtras_OwnPixel(ox + x + _menu_draw_x_offset, oy + y, (uint8_t)best,
+                                    (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2]);
+            }
+#endif
         }
+}
+
+/* The lobby's flags for another screen (the TROPHY ROOM): a code's -- "EU" the Union's, "X-WORLD" the
+ * sheet's world map, "X-AF" .. "X-OC" the continents' without one, the Union's ring in other
+ * colours -- or -1. */
+int32_t OnlineMenus_CountryFlag(const char *iso2)
+{
+    static const char *const ring[5] = { "X-AF", "X-SA", "X-NA", "X-AS", "X-OC" };
+    if (strcmp(iso2, "EU") == 0)
+        return kFlagEu;
+    if (strcmp(iso2, "X-WORLD") == 0)
+        return 0;
+    for (int32_t i = 0; i < 5; i++)
+        if (strcmp(iso2, ring[i]) == 0)
+            return kFlagRing + i;
+    const int32_t f = flag_of(iso2);
+    return f ? f : -1;
+}
+
+void OnlineMenus_DrawFlag(int32_t flag, int32_t x, int32_t y)
+{
+    draw_flag((int16_t)flag, x, y);
 }
 
 static int32_t lobby_row_of(MenuEntry *e, int32_t ordinal01)
@@ -1120,6 +1189,42 @@ static void lobby2020_split(int32_t home)
     }
 }
 
+/* Tests (SWOS_LOBBY_FAKE): SWOS_LOBBY_FAKE_FROM="GB,SE" the country each row connects from,
+ * SWOS_LOBBY_FAKE_NATION="GB-SCT,DE" each row's nationality -- an empty place leaves that row's
+ * alone. Read only in a made-up lobby. */
+static const char *lobby_fake_field(const char *var, int32_t row, char *out, uint32_t cap)
+{
+    const char *v = NetplayLobby_Fake() ? getenv(var) : NULL, *comma;
+    uint32_t n;
+    if (!v)
+        return NULL;
+    comma = strchr(v, ',');
+    if (row == 1) {
+        if (!comma)
+            return NULL;
+        v = comma + 1;
+        comma = NULL;
+    }
+    n = (uint32_t)(comma ? comma - v : (long)strlen(v));
+    if (!n || n >= cap)
+        return NULL;
+    memcpy(out, v, n);
+    out[n] = 0;
+    return out;
+}
+
+static const char *lobby_fake_from(int32_t row, const char *from)
+{
+    static char fake[2][8];
+    const char *f = lobby_fake_field("SWOS_LOBBY_FAKE_FROM", row & 1, fake[row & 1], sizeof fake[0]);
+    return f ? f : from;
+}
+
+static int32_t lobby_fake_nation(int32_t row, int32_t have, char *nation, uint32_t cap)
+{
+    return lobby_fake_field("SWOS_LOBBY_FAKE_NATION", row, nation, cap) ? 1 : have;
+}
+
 static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
 {
     extern uint8_t _smallCharsTable[];
@@ -1131,6 +1236,14 @@ static void lobby2020_row(int32_t row, const LobbyPlayer *p, int32_t canEdit)
     const int32_t known = !gone && p->known && p->name[0];
     const int32_t info = known && Account_PlayerInfo(p->name, country, sizeof country, &srn);
     const char *iso = info && country[0] ? country_iso2(country) : NULL;
+    const char *from = known ? lobby_fake_from(row, MmClient_CountryOf(p->name)) : "";
+    char nation[12];
+    if (from[0]) {
+        const char *home = NULL;
+        if (strcmp(from, "GB") == 0 && lobby_fake_nation(row, Account_PlayerNation(p->name, nation, sizeof nation), nation, sizeof nation))
+            home = country_iso2(nation);
+        iso = home && strncmp(home, "GB-", 3) == 0 ? home : from;
+    }
     MenuEntry *pe;
 
     if (row == 0)
@@ -1378,6 +1491,33 @@ static void fork_matchmaking_draw(void)
         set_entry(MatchMakingMenu_desc, refused ? "YOU ARE NOT ALLOWED TO JOIN" : "THE HOST LEFT THE GAME", 0, 0);
     else if (s_mm2NotAllowedUntil && SDL_GetTicks() < s_mm2NotAllowedUntil)
         set_entry(MatchMakingMenu_desc, s_mm2NotAllowed, 0, 0);
+    else if (s_openFor[0] && mm2_mode() != MMM_0_DEFAULT) {     /* this player's invitation, while it is open */
+        static char text[64];
+        int32_t i, n = 0;
+        const MmGame *games = MmClient_OpenGames(&n);
+        for (i = 0; games && i < n; i++)
+            if (is_me(games[i].owner)) {
+                snprintf(text, sizeof text, "INVITED: %.14s - WAITING", s_openFor);
+                upper_in_place(text);
+                set_entry(MatchMakingMenu_desc, text, 0, 0);
+                break;
+            }
+    } else if (mm2_mode() == MMM_0_DEFAULT) {   /* an invitation: said for as long as it is open */
+        static char text[64];
+        int32_t i, n = 0;
+        const MmGame *games = MmClient_OpenGames(&n);
+        for (i = 0; games && i < n; i++) {
+            const int32_t kind = mm2_invite(&games[i]);
+            if (kind >= 0) {
+                /* (short: the line ends where the players' list begins) */
+                snprintf(text, sizeof text, "%.14s INVITES YOU: %s", games[i].owner,
+                         kind == LOBBY_MODE_RANKED ? "RANKED" : "FRIENDLY");
+                upper_in_place(text);
+                set_entry(MatchMakingMenu_desc, text, 0, 0);
+                break;
+            }
+        }
+    }
 }
 
 static void fork_lobby_layout(void)
@@ -1387,7 +1527,11 @@ static void fork_lobby_layout(void)
     /* LEFT from TEAMS goes to LOCATIONS (SWOS 2020's flags) */
     lobby_nav(teams, MpGameSetupMenu_cPlayers_00 + row, MpGameSetupMenu_tactics_00 + row, -1, MpGameSetupMenu_legOpt1);
     lobby_nav(MpGameSetupMenu_cPlayers_01, -1, row == 1 ? teams : -1, -1, MpGameSetupMenu_cPlayers_02);
-    lobby_nav(MpGameSetupMenu_cPlayers_02, -1, row == 2 ? teams : -1, MpGameSetupMenu_cPlayers_01, -1);
+    /* DOWN from the names: the chat under them (its arrows, its line, then CANCEL beside it). The
+     * names had no way down, and once every other cell of the two rows is locked -- the other
+     * player gone -- the cursor could not leave them. */
+    lobby_nav(MpGameSetupMenu_cPlayers_02, -1, row == 2 ? teams : -1, MpGameSetupMenu_cPlayers_01,
+              MpGameSetupMenu_scrollUp);
     lobby2020_layout();
 }
 
@@ -1396,9 +1540,15 @@ static const char *fork_style_name(int32_t style)
     return style == GAMEPLAY_DOS ? "PC DOS" : style == GAMEPLAY_XBLA ? "XBLA" : "AMIGA";   /* (SWOS 2020's, its XBOX now XBLA) */
 }
 
+/* CONNECTED in MATCH MAKING's colours for SERVER: ONLINE (the JSON's "state_colors": connected,
+ * connecting, offline) -- it was yellow, and white while the link was not open. */
 static void fork_lobby_status(int32_t st)
 {
-    text_flags(MpGameSetupMenu_connectionStatus, st == LOBBY_OPEN || st == LOBBY_KICKOFF ? kYellowText : kWhiteText2,
+    const int32_t open = st == LOBBY_OPEN || st == LOBBY_STARTING || st == LOBBY_KICKOFF;
+    text_flags(MpGameSetupMenu_connectionStatus,
+               lobby_state_colour(MpGameSetupMenu_connectionStatus,
+                                  open ? "connected" : st == LOBBY_FAILED ? "offline" : "connecting",
+                                  open ? kYellowText : kWhiteText2) & STR_COLOR_MASK,
                (uint16_t)(entry_at(MpGameSetupMenu_connectionStatus)->stringFlags & ((1u << 15) | (1u << 14))));
 }
 

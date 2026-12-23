@@ -49,6 +49,7 @@
 #include "endian_helpers.h"
 #include "career_teams.h"
 #include "world_rules.h"     /* a world's CPU RED CARDS / CPU INJURIES countdowns */
+#include "world.h"           /* World_Current: SWOS United's goalkeeper form rules are World 2026-27's */
 #include "game_types.h"
 #include "menu_system.h"
 #include "auto_skip_debug.h"
@@ -1184,6 +1185,67 @@ static uint16_t calcCupMatchGateReceiptsFactor(TeamFileEx *team1, TeamFileEx *te
     return (uint16_t)quotient;
 }
 
+/* CLUB BUSINESS's BUDGET (world_finance.c, Ffp_Budget): one league home gate of the career club,
+ * as UpdateCareerFinancesAfterMatch would credit it, against a club of its own value at mid-table
+ * -- before the season's first gate there is no average to go by. 0 when the club has no league. */
+static int32_t careerSaturatingAdd(int32_t a, int64_t b);   /* (below, with the season's finances) */
+int32_t Career_EstimateHomeGate(void)
+{
+    DIYCompetitionEx *comp = (DIYCompetitionEx *)&_primaryCompetitionBuf;   /* (slot 0: the league, whatever is current) */
+    if (_isNationalSelector || comp->base.competitionType != 0 || _teamValueDivisor == 0)
+        return 0;
+    uint32_t d7 = calcLeagueMatchGateReceiptsFactor(&_careerTeam, &_careerTeam);
+    if (!comp->base.hasGroups) {
+        int16_t d3, d4;                 /* (the division's gate range, as the league path's) */
+        if (_currentDivisionIndex == 0) {
+            d3 = 0x52; d4 = 0x7D;
+        } else if (_currentDivisionIndex == 1) {
+            d3 = 0x55; d4 = 0x81;
+        } else if (_currentDivisionIndex == 2) {
+            d3 = 0x59; d4 = 0x78;
+        } else {
+            d3 = 0x58; d4 = 0x71;
+        }
+        const uint16_t receiptIndex = (uint16_t)(d3 + (d4 - d3) / 2);   /* (mid-table) */
+        uint16_t avgPrice = GetAveragePlayerPrice(&_careerTeam);
+        if (avgPrice == 0)
+            avgPrice = 1;
+        const uint16_t priceRatio = (uint16_t)((uint32_t)receiptIndex *
+                                               (uint16_t)(int16_t)(int8_t)comp->base.avgSkill / avgPrice);
+        d7 = (uint32_t)(uint16_t)(int16_t)((int32_t)(int16_t)d7 * (int32_t)(int16_t)priceRatio / 100);
+    }
+    d7 <<= 1;                           /* (the career club's home gate: doubled) */
+    if (d7 > 0xFFFF)
+        d7 = 0xFFFF;
+    int32_t gate = (int32_t)(d7 << 4);
+    if (_careerParams.league_gate_mult > 1)
+        gate = careerSaturatingAdd(0, (int64_t)gate * _careerParams.league_gate_mult);
+    return gate;
+}
+
+/* ... and the career club's matches this season: played, and still to play -- the season's list
+ * of rounds (TeamSelectionKeyCache) of every competition it is in: a round with a match of the
+ * club (totalElements), before the current one played, from it on to play while it has one left
+ * (remainingElements). A cup's later round counts once the club is drawn in it. */
+void Career_SeasonMatchCounts(int32_t *played, int32_t *left)
+{
+    extern uint8_t _teamSelectionKeyCache[];
+    extern uint16_t _teamSelectionKeyCacheCount, _teamSelectionKeyCacheIndex;
+    const uint8_t *c = _teamSelectionKeyCache;
+    *played = *left = 0;
+    for (uint16_t i = 0; i < _teamSelectionKeyCacheCount; i++) {
+        const TeamSelectionKeyCacheEntry *e = (const TeamSelectionKeyCacheEntry *)c;
+        if (e->entryStride == 0)
+            break;
+        if (i < _teamSelectionKeyCacheIndex) {
+            if (e->totalElements > 0)
+                (*played)++;
+        } else if (e->remainingElements > 0)
+            (*left)++;
+        c += e->entryStride;
+    }
+}
+
 /* UpdateCareerFinancesAfterMatch
  * Complex dispatcher that calculates gate receipts based on competition type.
  */
@@ -1416,6 +1478,21 @@ final_update:
  * Group D: Chairman warning system
  * ================================================================ */
 
+/* (test: SWOS_TEST_NO_SACK -- the manager is never sacked, so a test career stays at its club: the
+ * season review, poor results and the overdraft draw their numbers and warn as always, and the
+ * sacking itself is not made. Never in a game: the environment of a test run alone.) */
+static int32_t test_no_sack(void)
+{
+#ifdef SWOS_SDL_BUILD
+    static int8_t s_on = -1;
+    if (s_on < 0)
+        s_on = getenv("SWOS_TEST_NO_SACK") != NULL;
+    return s_on;
+#else
+    return 0;
+#endif
+}
+
 /* MaybeSackManagerAfterSeasonReview */
 __attribute__((used, externally_visible))
 void MaybeSackManagerAfterSeasonReview(void) {
@@ -1450,6 +1527,8 @@ void MaybeSackManagerAfterSeasonReview(void) {
             return;
     }
 #endif
+    if (test_no_sack())
+        return;
 
     _currentMessage = CHAIRMAN_WE_DIDNT_RENEW_YOUR_CONTRACT;
     ShowChairmanMessage();
@@ -1572,6 +1651,8 @@ performance_warning_active:
         if (_competitionSlotUpdatedFlag != 0)
             goto done_performance;
         /* Sacked for poor performance */
+        if (test_no_sack())
+            goto done_performance;
         _currentMessage = CHAIRMAN_YOURE_SACKED_2;
         ShowChairmanMessage();
         _youreSacked = 1;
@@ -1657,6 +1738,8 @@ done_performance:
         if (_careerTeamLostMatch != 0)
             return;
         if (_competitionSlotUpdatedFlag != 0)
+            return;
+        if (test_no_sack())
             return;
         _currentMessage = CHAIRMAN_YOURE_SACKED;
         ShowChairmanMessage();
@@ -2790,17 +2873,9 @@ uint8_t *TrainingMatch_AddTrialPlayerAtPosition(uint16_t position)
     /* Convert player to trialist */
     Career_ConvertPlayerToTrialistFromName(_selTeamNumber, freeSlot);
 
-    /* Determine insertion point in currentMatchPlayers */
-    uint16_t insertOffset;
-    {
-        DIYCompetitionEx *compBufEx = (DIYCompetitionEx *)&_primaryCompetitionBuf;
-        if (compBufEx->base.competitionType == 2) {
-            insertOffset = (uint16_t)compBufEx->base.numTeamsInStage;
-        } else {
-            insertOffset = compBufEx->matchData.cup.roundLegs[0];
-        }
-        insertOffset += 0x0B;
-    }
+    /* After the match's 11 and its bench (transfer_market.c) */
+    extern uint16_t Career_NewPlayerSquadPos(void);
+    const uint16_t insertOffset = Career_NewPlayerSquadPos();
 
     /* Shift entries up to make room at insertOffset.
      * ASM: a0 = arr + careerNumPlayers, copies a0[-1]→a0[0], a0--, repeat.
@@ -2969,10 +3044,17 @@ static void formatNewBalanceEntry(MenuEntry *e, int32_t balance) {
  * ================================================================ */
 __attribute__((used, externally_visible))
 static void clubBusinessWorldRows(void);
+static void clubBusinessBudget(void);
+static int8_t s_budgetView;             /* (the next activation draws the BUDGET: one activation's) */
 
 void ClubBusinessInit(void)
 {
     extern void clubBusinessInitOriginal(void);
+    if (s_budgetView) {                 /* (BUDGET pressed: this activation shows it) */
+        s_budgetView = 0;
+        clubBusinessBudget();
+        return;
+    }
     clubBusinessInitOriginal();
     clubBusinessWorldRows();
 }
@@ -3200,18 +3282,89 @@ void clubBusinessInitOriginal(void)
     formatNewBalanceEntry(e498, _newBalance);
 }
 
-/* A world's rows and switches on CLUB BUSINESS (the Mod 4.1's ffp.py ff_biz and uprize.py up_biz):
- * the season-start statement's FINANCIAL FAIR PLAY FINE row (on the wages' row, hidden there);
- * the wages / last season's income row above the old balance, and the rule's switch beside it in
- * the new balance's column (UP from CONTINUE); the UEFA prizes' switch left of CONTINUE. */
+/* A world's rows and switches on CLUB BUSINESS (the Mod 4.1's ffp.py ff_biz): the season-start
+ * statement's FINANCIAL FAIR PLAY FINE row (on the wages' row, hidden there); the wages / last
+ * season's income row above the old balance, and the rule's switch beside it in the new balance's
+ * column (UP from CONTINUE); left of CONTINUE the BUDGET button (SWOS United, 2026-12-22: where
+ * the UEFA prizes' switch was -- the prizes are always on now), which shows the same screen as
+ * the BUDGET (clubBusinessBudget), whose one button, EXIT, goes back. */
 static char s_ffpOn[] = "FFP: ON", s_ffpOff[] = "FFP: OFF";
-static char s_upOn[] = "UEFA PRIZES: ON", s_upOff[] = "UEFA PRIZES: OFF";
+static char s_budgetBtn[] = "BUDGET", s_exitBtn[] = "EXIT";
 
 /* A switch's text and colour: ON green, OFF red (Playa, 2026-11-16; CONTINUE keeps its brown). */
 static void clubBusinessSwitch(MenuEntry *e, int32_t on, char *onText, char *offText)
 {
     e->fg = (uintptr_t)(on ? onText : offText);
     e->bgColor = (uint16_t)((e->bgColor & 0xFFF0) | (on ? 14 : 10));  /* (kGreen, kRed) */
+}
+
+/* The BUDGET / STATEMENT button, left of CONTINUE */
+static void clubBusinessBudgetButton(char *text)
+{
+    MenuEntry *b = &_menuEntries[24];
+    b->isInvisible = 0;
+    b->y = _menuEntries[1].y;
+    b->dwHeight = _menuEntries[1].dwHeight;
+    b->fg = (uintptr_t)text;
+    b->bgColor = (uint16_t)((b->bgColor & 0xFFF0) | 14);  /* (kGreen, as the switch it replaces) */
+    _menuEntries[1].leftEntry = 24;
+}
+
+/* The BUDGET (Ffp_Budget, world_finance.c) on the statement's own rows: labels 2-11, their
+ * values 12-21, the wages/income line (22) above as on the statement. A row's value as text. */
+static void budgetRow(int16_t row, int16_t y, const char *label, int32_t amount, const char *text)
+{
+    MenuEntry *l = &_menuEntries[row], *v = &_menuEntries[row + 10];
+    l->isInvisible = 0;
+    v->isInvisible = 0;
+    l->fg = (uintptr_t)label;
+    l->y = (uint16_t)y;
+    v->y = (uint16_t)y;
+    if (text)
+        StringCopy((const uint8_t *)text, (uint8_t *)v->fg);
+    else
+        Int2PoundsSigned(amount, (uint8_t *)v->fg);
+}
+
+static void clubBusinessBudget(void)
+{
+    static char title[] = "BUDGET";
+    static char lWages[] = "WAGES THIS SEASON:", lNeeded[] = "INCOME NEEDED FOR 40%:";
+    static char lIncome[] = "LAST SEASON'S INCOME:", lRoom[] = "ROOM WITHIN 40%:";
+    static char lProjected[] = "PROJECTED INCOME:";
+    static char lFfp[] = "TRANSFER BUDGET (FFP):", lBank[] = "BANK BALANCE:";
+    static char lSpend[] = "YOU CAN SPEND:";
+    FfpBudget b;
+    Ffp_Budget(&b);
+
+    _menuEntries[0].fg = (uintptr_t)title;
+    for (int16_t i = 2; i <= 21; i++)
+        _menuEntries[i].isInvisible = 1;
+    const int16_t y0 = (int16_t)_menuEntries[2].y + 5;
+    budgetRow(2, y0, lWages, b.wages, NULL);
+    budgetRow(3, y0 + 15, lNeeded, b.needed, NULL);
+    budgetRow(4, y0 + 35, b.projected ? lProjected : lIncome, b.income, b.income > 0 ? NULL : "NONE YET");
+    budgetRow(5, y0 + 50, lRoom, b.room, b.income > 0 ? NULL : "NO CHECK");
+    budgetRow(6, y0 + 65, lFfp, b.ffpBudget, !b.ffpOn ? "FFP OFF" : b.income > 0 ? NULL : "NO CHECK");
+    budgetRow(7, y0 + 85, lBank, b.bank, NULL);
+    budgetRow(10, y0 + 105, lSpend, b.spend, NULL);
+    if (b.income > 0 && b.room < 0)             /* (over the 40 %: the room in red) */
+        _menuEntries[15].bgColor = (uint16_t)((_menuEntries[15].bgColor & 0xFFF0) | 12);
+    _menuEntries[22].isInvisible = 1;           /* (no wages/income line: the rows say it) */
+    _menuEntries[23].isInvisible = 1;
+
+    /* one button: EXIT, back to the statement, where CONTINUE stands */
+    MenuEntry *exitBtn = &_menuEntries[24], *cont = &_menuEntries[1];
+    clubBusinessBudgetButton(s_exitBtn);
+    exitBtn->x = cont->x;
+    exitBtn->dwWidth = cont->dwWidth;
+    exitBtn->bgColor = cont->bgColor;
+    exitBtn->leftEntry = exitBtn->rightEntry = exitBtn->upEntry = exitBtn->downEntry = -1;
+    cont->isInvisible = 1;
+    {
+        extern uint8_t _currentMenu[];
+        ((Menu *)_currentMenu)->selectedEntry = &_menuEntries[24];
+    }
 }
 
 static void clubBusinessWorldRows(void)
@@ -3248,14 +3401,8 @@ static void clubBusinessWorldRows(void)
         clubBusinessSwitch(sw, g_ffp.on, s_ffpOn, s_ffpOff);
         _menuEntries[1].upEntry = 23;
     }
-    if (UefaPrize_Shown()) {
-        MenuEntry *sw = &_menuEntries[24];
-        sw->isInvisible = 0;
-        sw->y = _menuEntries[1].y;
-        sw->dwHeight = _menuEntries[1].dwHeight;
-        clubBusinessSwitch(sw, !g_uefaPrize.off, s_upOn, s_upOff);
-        _menuEntries[1].leftEntry = 24;
-    }
+    if (Ffp_United())                           /* (World 2026-27's alone) */
+        clubBusinessBudgetButton(s_budgetBtn);
 }
 
 /* Fire on the switches: the rule / the prizes on or off for this career (saved with it). Redrawn
@@ -3269,12 +3416,15 @@ void ClubBusinessFfpSwitch(void)
     CallDrawMenuItem(&_menuEntries[23]);
 }
 
+/* Fire on BUDGET / EXIT: the screen again, as the other view (the entry keeps the UEFA
+ * prizes' switch's name: the compiled menus and the JSON's symbols name it). */
 __attribute__((used, externally_visible))
 void ClubBusinessUefaPrizesSwitch(void)
 {
-    g_uefaPrize.off ^= 1;
-    clubBusinessSwitch(&_menuEntries[24], !g_uefaPrize.off, s_upOn, s_upOff);
-    CallDrawMenuItem(&_menuEntries[24]);
+    extern void ActivateMenu(uint8_t *packedMenu);
+    extern uint8_t _clubBusinessMenu[];
+    s_budgetView = _menuEntries[24].fg == (uintptr_t)s_budgetBtn;
+    ActivateMenu(_clubBusinessMenu);
 }
 
 /* ================================================================
@@ -3848,6 +3998,38 @@ extern uint8_t _team2GoalCounterByPlayer[];   /* 32 bytes: goal count per player
 extern uint16_t _avgPlayerPriceHalfClamped;
 extern uint8_t _playerFormDeltaRandomTable[]; /* 144 bytes: 18×8 lookup table */
 
+/* SWOS United's goalkeeper form rules (UpdateCareerPlayersFormAfterMatch) are World 2026-27's
+ * alone: a 96/97 career -- and Europe 1984-85's -- plays the original's, untouched (the owner,
+ * 2026-12-21). */
+static int32_t gk_united_rules(void)
+{
+#ifdef SWOS_SDL_BUILD
+    static int8_t s_original = -1;      /* (test: SWOS_TEST_GK_ORIGINAL -- the original's rules in 26/27 too) */
+    if (s_original < 0)
+        s_original = getenv("SWOS_TEST_GK_ORIGINAL") != NULL;
+    if (s_original)
+        return 0;
+#endif
+    return World_Current() == WORLD_2627;
+}
+
+static int32_t player_is_keeper(const PlayerFile *pl)
+{
+    return ((((uint8_t)pl->positionAndFace) & PF_POSITION_MASK) >> 5) == 0;
+}
+
+/* Who stood in goal at the career club's final whistle: a squad index (_careerTeam.players), -1
+ * not known. Noted after every career match, however it was decided -- played or coached (the
+ * keeper's slot of the match: a substitution swaps the whole PlayerInfo, game_init.c) or VIEW
+ * RESULT (the simulation's replacement for the line-up's keeper, match_sim.c) -- and taken by the
+ * form update below. Only World 2026-27 acts on it (gk_united_rules); noting it draws nothing. */
+static int8_t s_keeperAtWhistle = -1;
+
+void CareerForm_NoteKeeperAtWhistle(int32_t squadIndex)
+{
+    s_keeperAtWhistle = (int8_t)(squadIndex >= 0 && squadIndex < 64 ? squadIndex : -1);
+}
+
 __attribute__((used, externally_visible))
 void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1, TeamFileEx *team2,
                                          uint16_t team1Goals, uint16_t team2Goals)
@@ -3888,6 +4070,26 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
         avgPrice = 0x11;
     _avgPlayerPriceHalfClamped = avgPrice;
 
+    /* World 2026-27 (SWOS United's rule, 2026-12-21): the keeper who ENDS the match in goal is the
+     * one judged on the result -- a clean sheet's form, or the goals' -- whether he started or came
+     * on, and however the match was decided. Only a goalkeeper counts (one brought on in an outfield
+     * place, or an outfielder in goal, earns no keeper's form), and only one keeper a match: the
+     * starter he replaced is judged as a bench keeper, so changing keepers never pays twice.
+     * gkEnd: the squad index of the keeper who came on and finished in goal, else -1.
+     * An OUTFIELDER in goal (the owner, 2026-12-22) -- one who starts there, or ends the match
+     * there -- has his form left as it was: no keeper's form, and none of his own. A keeper who
+     * started and was replaced by one is judged as replaced (the bench keeper's rule).
+     * outEnd: the squad index of an outfielder who ended the match in goal, else -1. */
+    int16_t gkEnd = -1, outEnd = -1;
+    if (gk_united_rules() && s_keeperAtWhistle >= 0) {
+        const int32_t endKeeper = player_is_keeper(&_careerTeam.players[s_keeperAtWhistle]);
+        if (!endKeeper)
+            outEnd = s_keeperAtWhistle;
+        else if (s_keeperAtWhistle != (int8_t)_currentMatchPlayers[0])
+            gkEnd = s_keeperAtWhistle;
+    }
+    s_keeperAtWhistle = -1;
+
     /* Loop through all career players */
     for (uint16_t d3 = 0; d3 < _careerNumPlayers; d3++) {
         int16_t slot = (int8_t)_currentMatchPlayers[d3];
@@ -3901,6 +4103,9 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
             goto nextPlayer;
 
         int8_t d4;  /* form delta to apply */
+        /* World 2026-27: an outfielder in goal (above) -- every number drawn as before, no change */
+        const int32_t formKept = gk_united_rules() &&
+            (slot == outEnd || (d3 == 0 && !player_is_keeper(pl)));
 
         /* Check if player is injured */
         if (IsPlayerInjured(pl - 2, (int16_t)d6)) {
@@ -3912,13 +4117,26 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
             if (Rand2() > 0x33)
                 goto clampForm;
             d4 = -1;
+            /* World 2026-27 (SWOS United's rule, 2026-12-21): a goalkeeper out injured or
+             * suspended (IsPlayerInjured is both) loses no form -- he cannot affect it. Same
+             * random numbers drawn, so the career's later events do not move. 96/97 and the
+             * other worlds: the original's -1. */
+            if (gk_united_rules() && player_is_keeper(pl))
+                d4 = 0;
             goto applyGoalBonus;
         }
 
         if (d3 == 0) {
             /* Goalkeeper (index 0) */
-            if (Rand2() > 0x33)
+            const uint16_t gkRoll = Rand2();
+            if (gkRoll > 0x33)
                 goto clampForm;
+            if (gkEnd >= 0 || (outEnd >= 0 && outEnd != slot)) {
+                /* World 2026-27: replaced in goal (gkEnd, outEnd above) -- the bench keeper's rule, -1
+                 * about one match in twenty (13 in 256), no extra number drawn */
+                d4 = gkRoll <= 0x0C ? -1 : 0;
+                goto applyGoalBonus;
+            }
             if (d2 == 0) {
                 d4 = 4;  /* clean sheet: +4 */
             } else {
@@ -3964,7 +4182,8 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
             goto applyGoalBonus;
         } else if (d3 < d7) {
             /* Substitute who played (index 11..d7-1) */
-            if (Rand2() > 0x33)
+            const uint16_t benchRoll = Rand2();
+            if (benchRoll > 0x33)
                 goto clampForm;
 
             uint8_t posType = (((uint8_t)pl->positionAndFace) & PF_POSITION_MASK) >> 5;
@@ -3973,6 +4192,19 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
                 uint16_t r = Rand2();
                 d4 = (int8_t)(r & 1);
                 d4 = -d4;  /* 0→0 or 1→-1 */
+                /* World 2026-27 (SWOS United's rule, 2026-12-21): the bench's goalkeeper (these
+                 * slots: the named substitutes, where a backup keeper sits every match) loses form
+                 * half as fast -- -1 about one match in twenty (the roll at most 0x19: 26 in 256,
+                 * then r's 50/50), not one in ten (52 in 256, then the 50/50): the original's
+                 * -0.1 a match took a backup keeper from 0 to -80 in ten 26/27 seasons. Same
+                 * random numbers drawn. 96/97 and the other worlds: the original's. */
+                if (gk_united_rules() && benchRoll > 0x19)
+                    d4 = 0;
+                /* World 2026-27: he came on and finished in goal (gkEnd above) -- judged as the
+                 * starting keeper is: a clean sheet +4 (the clamp makes it +1/+2), else minus the
+                 * goals; the same 52-in-256 chance as the starter's */
+                if (slot == gkEnd)
+                    d4 = d2 == 0 ? 4 : (int8_t)(-((int16_t)d2));
             } else {
                 /* Outfield sub: -1 */
                 d4 = -1;
@@ -3980,12 +4212,20 @@ void UpdateCareerPlayersFormAfterMatch(DIYCompetitionEx *comp, TeamFileEx *team1
             goto applyGoalBonus;
         } else {
             /* Unused substitute (index >= d7): random small form change */
-            if (Rand2() > 0x55)
+            const uint16_t roll = Rand2();
+            if (roll > 0x55)
                 goto clampForm;
             uint16_t r = Rand2();
             d4 = (int8_t)(r & 1);
             d4 = -d4;
             d4 -= 1;  /* 0→-1 or 1→-2 */
+            /* World 2026-27 (SWOS United's rule, 2026-12-21): an unused substitute goalkeeper
+             * loses form about a third as fast -- -1 only, about one match in six (the roll at
+             * most 0x2A: 43 in 256), not -1 or -2 one match in three (86 in 256). Only one keeper
+             * plays, so the original's rate sank every backup keeper to -100. Same random
+             * numbers drawn. 96/97 and the other worlds: the original's. */
+            if (gk_united_rules() && player_is_keeper(pl))
+                d4 = roll <= 0x2A ? -1 : 0;
             goto applyGoalBonus;
         }
 
@@ -4014,6 +4254,8 @@ applyGoalBonus:
             if ((int8_t)d4 < negMax)
                 d4 = negMax;
         }
+        if (formKept)
+            d4 = 0;
 
         /* Apply delta to someFlag.
          * ASM has dead code checking d0 against 0x9B/0x9A (impossible values).
@@ -4030,6 +4272,37 @@ clampForm:
 nextPlayer:
         ;
     }
+#ifdef SWOS_SDL_BUILD
+    {   /* (test: SWOS_TEST_FORM_LOG -- the keeper's form after each match, with the goals he let in) */
+        static int8_t s_on = -1;
+        if (s_on < 0)
+            s_on = getenv("SWOS_TEST_FORM_LOG") != NULL;
+        if (s_on && _careerNumPlayers > 0) {
+            const PlayerFile *gk = &_careerTeam.players[(int8_t)_currentMatchPlayers[0]];
+            int32_t sumOut = 0, nOut = 0;
+            for (uint16_t i = 1; i < 11 && i < _careerNumPlayers; i++) {
+                const PlayerFile *p = &_careerTeam.players[(int8_t)_currentMatchPlayers[i]];
+                if ((uint8_t)p->form != PLAYER_FORM_TRIALIST && (uint8_t)p->form != PLAYER_FORM_RESERVE) {
+                    sumOut += (int8_t)p->form;
+                    nOut++;
+                }
+            }
+            fprintf(stderr, "[form] %.16s %u-%u gk %.22s form %d price %d | outfield avg form %d\n",
+                     (const char *)_careerTeam.team.teamName, (unsigned)d1, (unsigned)d2,
+                     (const char *)gk->playerName, (int)(int8_t)gk->form, (int)(int8_t)gk->price,
+                     nOut ? (int)(sumOut / nOut) : 0);
+            if (outEnd >= 0)
+                fprintf(stderr, "[form] outfielder in goal: %.22s finished in goal %u-%u, form kept %d\n",
+                         (const char *)_careerTeam.players[outEnd].playerName, (unsigned)d1, (unsigned)d2,
+                         (int)(int8_t)_careerTeam.players[outEnd].form);
+            if (gkEnd >= 0) {
+                const PlayerFile *ge = &_careerTeam.players[gkEnd];
+                fprintf(stderr, "[form] keeper change: %.22s finished in goal %u-%u, form now %d\n",
+                         (const char *)ge->playerName, (unsigned)d1, (unsigned)d2, (int)(int8_t)ge->form);
+            }
+        }
+    }
+#endif
 }
 
 /* ===================================================================
@@ -4394,9 +4667,12 @@ main_loop:
         goto main_loop; /* more matches pending in current fixture set */
 
     if (((DIYCompetitionEx *)base)->minSubstitutes != 0) {
-        /* Advance fixture index and continue */
+        /* The transfers made since the last match day: from the day after it (the asm's d6,
+         * left at the LAST phase + 1) to this one. It was this one + 1 to this one, an empty
+         * range, so a league played out again kept every player sold after its first match day. */
+        const uint8_t from = (uint8_t)(viewRP + 1);
         viewRP = base->viewRandomPhase;
-        DIY_AdvanceFixtureIndex((uint16_t)(viewRP + 1), (uint16_t)viewRP);
+        DIY_AdvanceFixtureIndex(from, (uint16_t)viewRP);
         goto main_loop;
     }
 
