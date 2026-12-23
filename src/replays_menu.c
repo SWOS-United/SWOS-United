@@ -354,8 +354,9 @@ static void matchReplays_OnDraw(void)
         ModApi_MenuText(cell + 4, kind_text(r->f.kind));
         for (int32_t c = 0; c < 5; c++)
             at(cell + c)->stringFlags = (uint16_t)((at(cell + c)->stringFlags & ~STR_COLOR_MASK) |
-                                                   kind_colour(c, r->f.kind));
-        for (int32_t c = 0; c < 4; c++)
+                                                   (marked ? 2 : kind_colour(c, r->f.kind)));
+        at(cell + 2)->stringFlags &= 0x3FFF;    /* (the dash is the middle: draw_goals) */
+        for (int32_t c = 0; c < 5; c++)
             ModApi_MenuColour(cell + c, marked ? kRed : s_back[cell + c]);
         ModApi_MenuNav4(row, -1, most ? (i < kRows / 2 ? L_up : L_down) : -1, i ? row - 1 : -1,
                         i + 1 < rows ? row + 1 : L_exit);
