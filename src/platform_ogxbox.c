@@ -285,8 +285,10 @@ FILE *ogx_fopen(const char *path, const char *mode)
     FILE *f = fopen(p, mode);
     io_add(IO_FOPEN, t0);
     /* PDCLib's own buffer is 1 KB, refilled by one kernel read each: 17 MB of
-     * team JSON was 17,000 of them (15 s). 64 KB for a file that is read. */
-    if (f && mode_reads_only(mode))
+     * team JSON was 17,000 of them (15 s). 64 KB for a file that is read -- or written: each
+     * kilobyte was a write of its own there, ~15 ms on the console's disk, and a highlight of
+     * 2.7 MB stopped the game for a minute and a half. */
+    if (f && !strchr(mode, '+'))
         setvbuf(f, NULL, _IOFBF, 64 * 1024);
     return f;
 }
