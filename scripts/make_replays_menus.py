@@ -45,7 +45,7 @@ def list_menu():
     for i in range(ROWS):
         y = y0 + i * 10
         # what it was on the left, the day on the right (the order of the entries is replays_menu.c's)
-        items += [entry("date_%02d" % i, 238, y, 60, 9, " ", 5), entry("one_%02d" % i, 55, y, 78, 9, " ", 5, flags=RIGHT),
+        items += [entry("date_%02d" % i, 238, y, 60, 9, " ", 5, flags=RIGHT), entry("one_%02d" % i, 55, y, 78, 9, " ", 5, flags=RIGHT),
                   entry("score_%02d" % i, 134, y, 24, 9, " ", 4), entry("two_%02d" % i, 159, y, 78, 9, " ", 5, flags=LEFT),
                   entry("kind_%02d" % i, -4, y, 58, 9, " ", 9, flags=LEFT)]
         if not i:                       # the texts' colours by what the match was (the first row's: all rows')
