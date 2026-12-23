@@ -1144,7 +1144,7 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
             return -1;
         }
         D.phase = 3;
-        snprintf(line, cap, "DOWNLOADED. THE GAME STARTS AGAIN");
+        snprintf(line, cap, "DOWNLOADED. PRESS OK TO RESTART");
         return 1;
     }
 #else
@@ -1172,7 +1172,7 @@ static int32_t download_step(void *user, int32_t *percent, char *line, uint32_t 
         }
         D.phase = 3;
         *percent = 100;
-        snprintf(line, cap, "DOWNLOADED. THE GAME STARTS AGAIN");
+        snprintf(line, cap, "DOWNLOADED. PRESS OK TO RESTART");
         return 1;
     }
 #endif
@@ -1248,8 +1248,11 @@ void Update_MenuFrame(void)
             }
             if (rc > 0) {
                 fprintf(stderr, "[update] downloaded: starting again to finish\n");
-                if (!Main_Relaunch())
-                    Platform_RequestQuit();     /* (the next start finishes it) */
+                if (!Main_Relaunch()) {         /* (the next start finishes it: said, not just closed) */
+                    MenuDialog_Show(PROJECT_NAME_UPPER " UPDATE", "The update is downloaded, but the game could not start "
+                                    "again by itself.|Please start the game again: it finishes the update then.", ok, 1, 0);
+                    Platform_RequestQuit();
+                }
             } else {
                 s_asked = 0;                    /* (cancelled or failed: UPDATE NOW may be asked for again...) */
                 SDL_AtomicSet(&s_found, 0);     /* (...but not by itself in this run) */

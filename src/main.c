@@ -701,6 +701,9 @@ static int mods_reload_test(PlatformInitOptions *o)
 #if (defined(__unix__) || defined(__APPLE__) || defined(__CYGWIN__)) && !defined(__EMSCRIPTEN__) && \
     !defined(SWOS_WASM_BUILD) && !defined(SWOS_ANDROID_BUILD) && !defined(SWOS_IOS_BUILD) && !defined(SWOS_SWITCH_BUILD)
 #include <spawn.h>
+#if defined(__CYGWIN__)
+#include <process.h>
+#endif
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -783,7 +786,15 @@ int32_t Main_Relaunch(void)
         setenv("SWOS_RELAUNCH_PARENT", pid, 1);
     }
     s_selfArgv[0] = s_selfPath;
+#if defined(__CYGWIN__)
+    /* (Cygwin's posix_spawn forks first, and its fork loads the program's file again: after an
+     *  update that is the new SWOS.exe, not the one running, and the fork fails. spawnv starts
+     *  the file as it is, without a fork) */
+    pid = (pid_t)spawnv(_P_NOWAIT, s_selfPath, (const char *const *)s_selfArgv);
+    if (pid == -1) {
+#else
     if (posix_spawn(&pid, s_selfPath, NULL, NULL, s_selfArgv, environ) != 0) {
+#endif
         fprintf(stderr, "[mods] could not start %s again\n", s_selfPath);
         return 0;
     }

@@ -1411,6 +1411,10 @@ static int s_padPressed;
 static SDL_JoystickID s_padPressedId = -1;      /* (which one: the hints name its buttons) */
 int  InputSDL_PadPressed(void) { return s_padPressed; }
 void InputSDL_MousePressed(void) { s_padPressed = 0; }
+/* A key, whoever takes it (the pump calls this before the chat: the TAB that opens the lobby's
+ * chat field never comes to InputSDL_HandleEvent, and the pad pressed before it brought the
+ * on-screen keyboard up). */
+void InputSDL_KeyPressed(void) { s_padPressed = 0; }
 
 /* A pad's left trigger is held: SHIFT on the on-screen keyboard. */
 static int osk_shift_held(void)
