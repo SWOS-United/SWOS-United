@@ -1,0 +1,1129 @@
+{
+  "name": "searchReplaysMenu",
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": "searchReplays_OnInit",
+  "onReturn": null,
+  "onDraw": "searchReplays_OnDraw",
+  "defaultEntry": 2,
+  "exports": {},
+  "items": [
+    {
+      "kind": "entry",
+      "name": "header",
+      "coords": {
+        "x": 72,
+        "y": 0,
+        "w": 160,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 1,
+          "background_color": 7
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "SEARCH REPLAYS"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "textLabel",
+      "coords": {
+        "x": -4,
+        "y": 24,
+        "w": 140,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "PLAYER, TEAM OR COMPETITION"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "text",
+      "coords": {
+        "x": -4,
+        "y": 36,
+        "w": 140,
+        "h": 12
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Text"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "showLabel",
+      "coords": {
+        "x": -4,
+        "y": 54,
+        "w": 140,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "SHOW"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_0",
+      "coords": {
+        "x": -4,
+        "y": 66,
+        "w": 68,
+        "h": 13
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "ALL"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Kind"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_1",
+      "coords": {
+        "x": 68,
+        "y": 66,
+        "w": 68,
+        "h": 13
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "RANKED"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Kind"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_2",
+      "coords": {
+        "x": -4,
+        "y": 82,
+        "w": 68,
+        "h": 13
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "LEAGUE / CUP"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Kind"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_3",
+      "coords": {
+        "x": 68,
+        "y": 82,
+        "w": 68,
+        "h": 13
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "FRIENDLY"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Kind"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_4",
+      "coords": {
+        "x": -4,
+        "y": 98,
+        "w": 68,
+        "h": 13
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "OFFLINE"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Kind"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_5",
+      "coords": {
+        "x": 68,
+        "y": 98,
+        "w": 68,
+        "h": 13
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "SWOS 2020"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Kind"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "playersLabel",
+      "coords": {
+        "x": 156,
+        "y": 24,
+        "w": 140,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_00",
+      "coords": {
+        "x": 156,
+        "y": 36,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_01",
+      "coords": {
+        "x": 156,
+        "y": 47,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_02",
+      "coords": {
+        "x": 156,
+        "y": 58,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_03",
+      "coords": {
+        "x": 156,
+        "y": 69,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_04",
+      "coords": {
+        "x": 156,
+        "y": 80,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_05",
+      "coords": {
+        "x": 156,
+        "y": 91,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_06",
+      "coords": {
+        "x": 156,
+        "y": 102,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_07",
+      "coords": {
+        "x": 156,
+        "y": 113,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_08",
+      "coords": {
+        "x": 156,
+        "y": 124,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_09",
+      "coords": {
+        "x": 156,
+        "y": 135,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_10",
+      "coords": {
+        "x": 156,
+        "y": 146,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_11",
+      "coords": {
+        "x": 156,
+        "y": 157,
+        "w": 108,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Player"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_00",
+      "coords": {
+        "x": 265,
+        "y": 36,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_01",
+      "coords": {
+        "x": 265,
+        "y": 47,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_02",
+      "coords": {
+        "x": 265,
+        "y": 58,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_03",
+      "coords": {
+        "x": 265,
+        "y": 69,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_04",
+      "coords": {
+        "x": 265,
+        "y": 80,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_05",
+      "coords": {
+        "x": 265,
+        "y": 91,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_06",
+      "coords": {
+        "x": 265,
+        "y": 102,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_07",
+      "coords": {
+        "x": 265,
+        "y": 113,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_08",
+      "coords": {
+        "x": 265,
+        "y": 124,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_09",
+      "coords": {
+        "x": 265,
+        "y": 135,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_10",
+      "coords": {
+        "x": 265,
+        "y": 146,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "games_11",
+      "coords": {
+        "x": 265,
+        "y": 157,
+        "w": 30,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "up",
+      "coords": {
+        "x": 300,
+        "y": 36,
+        "w": 8,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "sprite_fg",
+          "index": 183
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Up"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "down",
+      "coords": {
+        "x": 300,
+        "y": 153,
+        "w": 8,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "sprite_fg",
+          "index": 184
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Down"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "exit",
+      "coords": {
+        "x": 16,
+        "y": 180,
+        "w": 84,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 10
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aExit"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "SetExitMenuFlag"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "all",
+      "coords": {
+        "x": 110,
+        "y": 180,
+        "w": 84,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "ALL REPLAYS"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_All"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "search",
+      "coords": {
+        "x": 204,
+        "y": 180,
+        "w": 84,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "SEARCH NOW"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Now"
+        }
+      ]
+    }
+  ]
+}

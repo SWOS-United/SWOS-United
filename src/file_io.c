@@ -23,6 +23,9 @@
 #include "asset_loader.h"
 #include "input_text.h"
 #include "endian_helpers.h"
+#ifdef SWOS_SDL_BUILD
+#include "replay_files.h"       /* a match replay is in its month's folder */
+#endif
 
 #ifdef SWOS_SDL_BUILD
 #include <string.h>
@@ -1954,7 +1957,8 @@ void SelectFilesSort(void)
         for (int32_t i = 0; i < n; i++) {
             char path[1024];
             struct stat st;
-            snprintf(path, sizeof path, "%s/%s", swos_save_dir(), (const char *)_foundFilesPtrTable[i]);
+            if (!ReplayFiles_Path((const char *)_foundFilesPtrTable[i], path, sizeof path, 0))
+                snprintf(path, sizeof path, "%s/%s", swos_save_dir(), (const char *)_foundFilesPtrTable[i]);
             when[i] = stat(path, &st) == 0 ? (int64_t)st.st_mtime : 0;
         }
         for (int32_t i = 1; i < n; i++) {   /* (insertion: stable, the names' order kept on a tie) */

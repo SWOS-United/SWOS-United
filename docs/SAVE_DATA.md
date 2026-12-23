@@ -60,6 +60,35 @@ how many there are. The SAVE screen's name box is wide enough for 38. More files
 opens the screen from the main menu (with `SWOS_PRESENT_CAPTURE` or `SWOS_SCREENSHOT_INTERVAL`, a
 picture of it; `SWOS_FILES_TEST_SCROLL=N` opens it N rows down).
 
+## Match replays (SDL, 2026-12-23)
+
+A dated replay a match ([replays] auto_save) is a file a match, about 1 MB, so they have folders of
+their own (`src/replay_files.c`, `include/replay_files.h`):
+
+```
+save/LATEST.SRP  LIVE.SRP  SPEEDRUN.*   the game's own, where they always were
+save/replays/2026-12/<name>.SRP         every other .SRP, .RPL and .XRP, by month
+save/replays/replays.idx                the index
+```
+
+- **By name.** `ReplayFiles_Path` turns a bare name into its path: the save folder, the month its
+  name starts with (`26-1216-...`), then every folder in `replays/`. `resolve_path_for` (resload.c)
+  and `replay_v2.c` ask it, so the old lists, DELETE FILE and `--view-replay=<name>` find a replay
+  wherever it is. A new one is written to its month's folder; when that cannot be made, to `save/`.
+- **The old ones** in `save/` are moved when MATCH REPLAYS is opened, by the name's month, else the
+  file's date; never over a file of that name. So is one a player copies into `save/`. One copied
+  into `replays/`, or a folder in it of any name (one level), stays there and is listed.
+- **The index** is a text line a file: path, size, date, then what the list shows (`ReplayFacts`:
+  players, teams, competition, score, time, kind), read once from the head of the file
+  (`ReplayV2_ReadFacts`: META, PLYR, MTCH; a .RPL's head and name). The files are what counts: on
+  each opening the folders are listed, a file whose size or date differs is read again, one that is
+  gone loses its line. Missing, cut short or another version's: made anew.
+- **MATCH REPLAYS** (`src/replays_menu.c`, menus made by `scripts/make_replays_menus.py`): date,
+  players (offline: teams), score, kind; SEARCH by player, team or competition, by kind, or by a
+  player picked from the list; DELETE asks first. LATEST.SRP is left out while its dated copy is there.
+
+Highlights (`.HIL`) are still in `save/`: SWOS GALORE lists them there.
+
 ## Format migration / read-support policy
 
 Two classes of save format, handled differently as we move to the structured

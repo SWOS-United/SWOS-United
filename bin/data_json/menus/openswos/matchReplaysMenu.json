@@ -1,0 +1,2099 @@
+{
+  "name": "matchReplaysMenu",
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": "matchReplays_OnInit",
+  "onReturn": null,
+  "onDraw": "matchReplays_OnDraw",
+  "defaultEntry": 1,
+  "exports": {},
+  "items": [
+    {
+      "kind": "entry",
+      "name": "header",
+      "coords": {
+        "x": 32,
+        "y": 0,
+        "w": 240,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 1,
+          "background_color": 7
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_00",
+      "coords": {
+        "x": -5,
+        "y": 21,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_01",
+      "coords": {
+        "x": -5,
+        "y": 31,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_02",
+      "coords": {
+        "x": -5,
+        "y": 41,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_03",
+      "coords": {
+        "x": -5,
+        "y": 51,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_04",
+      "coords": {
+        "x": -5,
+        "y": 61,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_05",
+      "coords": {
+        "x": -5,
+        "y": 71,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_06",
+      "coords": {
+        "x": -5,
+        "y": 81,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_07",
+      "coords": {
+        "x": -5,
+        "y": 91,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_08",
+      "coords": {
+        "x": -5,
+        "y": 101,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_09",
+      "coords": {
+        "x": -5,
+        "y": 111,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_10",
+      "coords": {
+        "x": -5,
+        "y": 121,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_11",
+      "coords": {
+        "x": -5,
+        "y": 131,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_12",
+      "coords": {
+        "x": -5,
+        "y": 141,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "row_13",
+      "coords": {
+        "x": -5,
+        "y": 151,
+        "w": 304,
+        "h": 11
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Row"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_00",
+      "coords": {
+        "x": -4,
+        "y": 22,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_00",
+      "coords": {
+        "x": 43,
+        "y": 22,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_00",
+      "coords": {
+        "x": 129,
+        "y": 22,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_00",
+      "coords": {
+        "x": 154,
+        "y": 22,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_00",
+      "coords": {
+        "x": 240,
+        "y": 22,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_01",
+      "coords": {
+        "x": -4,
+        "y": 32,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_01",
+      "coords": {
+        "x": 43,
+        "y": 32,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_01",
+      "coords": {
+        "x": 129,
+        "y": 32,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_01",
+      "coords": {
+        "x": 154,
+        "y": 32,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_01",
+      "coords": {
+        "x": 240,
+        "y": 32,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_02",
+      "coords": {
+        "x": -4,
+        "y": 42,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_02",
+      "coords": {
+        "x": 43,
+        "y": 42,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_02",
+      "coords": {
+        "x": 129,
+        "y": 42,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_02",
+      "coords": {
+        "x": 154,
+        "y": 42,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_02",
+      "coords": {
+        "x": 240,
+        "y": 42,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_03",
+      "coords": {
+        "x": -4,
+        "y": 52,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_03",
+      "coords": {
+        "x": 43,
+        "y": 52,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_03",
+      "coords": {
+        "x": 129,
+        "y": 52,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_03",
+      "coords": {
+        "x": 154,
+        "y": 52,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_03",
+      "coords": {
+        "x": 240,
+        "y": 52,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_04",
+      "coords": {
+        "x": -4,
+        "y": 62,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_04",
+      "coords": {
+        "x": 43,
+        "y": 62,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_04",
+      "coords": {
+        "x": 129,
+        "y": 62,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_04",
+      "coords": {
+        "x": 154,
+        "y": 62,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_04",
+      "coords": {
+        "x": 240,
+        "y": 62,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_05",
+      "coords": {
+        "x": -4,
+        "y": 72,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_05",
+      "coords": {
+        "x": 43,
+        "y": 72,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_05",
+      "coords": {
+        "x": 129,
+        "y": 72,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_05",
+      "coords": {
+        "x": 154,
+        "y": 72,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_05",
+      "coords": {
+        "x": 240,
+        "y": 72,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_06",
+      "coords": {
+        "x": -4,
+        "y": 82,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_06",
+      "coords": {
+        "x": 43,
+        "y": 82,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_06",
+      "coords": {
+        "x": 129,
+        "y": 82,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_06",
+      "coords": {
+        "x": 154,
+        "y": 82,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_06",
+      "coords": {
+        "x": 240,
+        "y": 82,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_07",
+      "coords": {
+        "x": -4,
+        "y": 92,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_07",
+      "coords": {
+        "x": 43,
+        "y": 92,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_07",
+      "coords": {
+        "x": 129,
+        "y": 92,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_07",
+      "coords": {
+        "x": 154,
+        "y": 92,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_07",
+      "coords": {
+        "x": 240,
+        "y": 92,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_08",
+      "coords": {
+        "x": -4,
+        "y": 102,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_08",
+      "coords": {
+        "x": 43,
+        "y": 102,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_08",
+      "coords": {
+        "x": 129,
+        "y": 102,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_08",
+      "coords": {
+        "x": 154,
+        "y": 102,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_08",
+      "coords": {
+        "x": 240,
+        "y": 102,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_09",
+      "coords": {
+        "x": -4,
+        "y": 112,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_09",
+      "coords": {
+        "x": 43,
+        "y": 112,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_09",
+      "coords": {
+        "x": 129,
+        "y": 112,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_09",
+      "coords": {
+        "x": 154,
+        "y": 112,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_09",
+      "coords": {
+        "x": 240,
+        "y": 112,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_10",
+      "coords": {
+        "x": -4,
+        "y": 122,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_10",
+      "coords": {
+        "x": 43,
+        "y": 122,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_10",
+      "coords": {
+        "x": 129,
+        "y": 122,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_10",
+      "coords": {
+        "x": 154,
+        "y": 122,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_10",
+      "coords": {
+        "x": 240,
+        "y": 122,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_11",
+      "coords": {
+        "x": -4,
+        "y": 132,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_11",
+      "coords": {
+        "x": 43,
+        "y": 132,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_11",
+      "coords": {
+        "x": 129,
+        "y": 132,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_11",
+      "coords": {
+        "x": 154,
+        "y": 132,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_11",
+      "coords": {
+        "x": 240,
+        "y": 132,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_12",
+      "coords": {
+        "x": -4,
+        "y": 142,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_12",
+      "coords": {
+        "x": 43,
+        "y": 142,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_12",
+      "coords": {
+        "x": 129,
+        "y": 142,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_12",
+      "coords": {
+        "x": 154,
+        "y": 142,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_12",
+      "coords": {
+        "x": 240,
+        "y": 142,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "date_13",
+      "coords": {
+        "x": -4,
+        "y": 152,
+        "w": 46,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "one_13",
+      "coords": {
+        "x": 43,
+        "y": 152,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "score_13",
+      "coords": {
+        "x": 129,
+        "y": 152,
+        "w": 24,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "two_13",
+      "coords": {
+        "x": 154,
+        "y": 152,
+        "w": 85,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "text",
+          "flags": "0x8000",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "kind_13",
+      "coords": {
+        "x": 240,
+        "y": 152,
+        "w": 58,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 9
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "info",
+      "coords": {
+        "x": -8,
+        "y": 164,
+        "w": 320,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "exit",
+      "coords": {
+        "x": 2,
+        "y": 180,
+        "w": 68,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 10
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aExit"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "SetExitMenuFlag"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "sort",
+      "coords": {
+        "x": 76,
+        "y": 180,
+        "w": 74,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": " "
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Sort"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "search",
+      "coords": {
+        "x": 156,
+        "y": 180,
+        "w": 68,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "SEARCH"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Search"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "delete",
+      "coords": {
+        "x": 230,
+        "y": 180,
+        "w": 68,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "DELETE"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Delete"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "up",
+      "coords": {
+        "x": 301,
+        "y": 22,
+        "w": 8,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "sprite_fg",
+          "index": 183
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Up"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "down",
+      "coords": {
+        "x": 301,
+        "y": 147,
+        "w": 8,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "sprite_fg",
+          "index": 184
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Down"
+        }
+      ]
+    }
+  ]
+}
