@@ -127,6 +127,9 @@ LDFLAGS += -map:$(OUTPUT_DIR)/main.map
 # after changing it: make clean-net, and the objects that include lwIP. Each is allocated when opened.
 NXDK_CFLAGS += -DMEMP_NUM_NETCONN=32
 NXDK_CXXFLAGS += -DMEMP_NUM_NETCONN=32
+# ... and names looked up at once, also 4 (dns.c alone uses it): of six requests started together
+# before the name was known two failed at the look-up.
+NXDK_CFLAGS += -DDNS_TABLE_SIZE=16
 
 include $(NXDK_DIR)/Makefile
 
