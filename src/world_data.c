@@ -9018,14 +9018,11 @@ static const WorldStates kWorld2627States46 = { 46, 254, 1, 40, 13, 2124, kWorld
  * fit the league records above. */
 const char *WorldData2627_DataFingerprint(void)
 {
-    switch (World_Current()) {
 #if SWOS_WORLDS
-    case WORLD_2627:
-        return "9bc38395cdbe3962";
+    return "9bc38395cdbe3962";       /* (whichever world is played: asked before a switch to this one, src/world_fetch.c) */
+#else
+    return "";
 #endif
-    default:
-        return "";
-    }
 }
 
 /* The structure of the world's data this build was made with (seal.py world_structure): a package

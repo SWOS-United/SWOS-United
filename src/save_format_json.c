@@ -4016,8 +4016,63 @@ static void fit_world_national_files(void)
  * range grows to its clubs and every later base moves by the difference, as a world's do
  * (world_data.c, resize_country). Never shrunk; the game's own files, and a world's, are not
  * looked at, so without such a mod the numbers are 96/97's. */
+/* The clubs a division in the mods' team files, counted as DataJson_FitModTeamFiles read them: the
+ * team database's leagues are fitted to them right after (src/teamdb.c division_counts, twice a
+ * country), and each file was read whole, every player decoded, for every count. */
+enum { kFitDivisions = LEAGUE_MAX_DIVISIONS };
+
+typedef struct { uint16_t clubs; uint8_t division[kFitDivisions]; } FitCount;
+
+static FitCount s_fitCount[256];
+static char *dj_slurp_country_teams(int countryNum, char *team_file, int team_file_size, int *out_len);
+
+static void fit_count(FitCount *c, const char *json, int len)
+{
+    const char *teams;
+    int teams_len, tp = 0, to, tl, tt;
+    memset(c, 0, sizeof *c);
+    if (mjson_find(json, len, "$.teams", &teams, &teams_len) == MJSON_TOK_ARRAY)
+        while ((tp = fast_array_next(teams, teams_len, tp, &to, &tl, &tt)) != 0) {
+            long league = 0;
+            if (tt != MJSON_TOK_OBJECT)
+                continue;
+            mjson_get_long(teams + to, tl, "$.team.league", &league);
+            c->clubs++;
+            if (league >= 0 && league < kFitDivisions)
+                c->division[league]++;
+        }
+}
+
+/* The clubs of `country`'s team file, and count[max] a division; 0 none, -1 not to be told here (a
+ * pack held in memory: the caller loads it). The game's own files, which do not change in a run,
+ * are counted once: those are read when no mod has the country's file. */
+int32_t DataJson_CountDivisions(int32_t country, int32_t *count, int32_t max)
+{
+    static FitCount own[256];
+    const FitCount *c;
+    if (country < 0 || country > 255 || World_Current() != WORLD_9697 || TeamPacks_Memory(country, NULL))
+        return -1;
+    c = &s_fitCount[country];
+    if (!c->clubs) {
+        c = &own[country];
+        if (!c->clubs) {
+            char team_file[128];
+            int len = 0;
+            char *json = dj_slurp_country_teams(country, team_file, (int)sizeof team_file, &len);
+            if (!json)
+                return 0;
+            fit_count(&own[country], json, len);
+            free(json);
+        }
+    }
+    for (int32_t i = 0; i < max; i++)
+        count[i] = i < kFitDivisions ? c->division[i] : 0;
+    return c->clubs;
+}
+
 void DataJson_FitModTeamFiles(void)
 {
+    memset(s_fitCount, 0, sizeof s_fitCount);
     extern uint16_t _teamsCountryNumbers[256];
     extern volatile uint16_t _panicReasonCode;
     extern void PanicHaltLoop(void);
@@ -4059,11 +4114,11 @@ void DataJson_FitModTeamFiles(void)
                 fclose(f);
                 if (!tj)
                     break;
-                const char *teams;
-                int teams_len, tp = 0, to, tl, tt, clubs = 0;
-                if (mjson_find(tj, (int)n, "$.teams", &teams, &teams_len) == MJSON_TOK_ARRAY)
-                    while ((tp = fast_array_next(teams, teams_len, tp, &to, &tl, &tt)) != 0)
-                        clubs++;
+                FitCount fit;
+                fit_count(&fit, tj, (int)n);
+                const int clubs = fit.clubs;
+                if (!s_fitCount[(int)num].clubs)    /* (a number listed twice, 46: the loader takes the first) */
+                    s_fitCount[(int)num] = fit;
                 free(tj);
                 const int c = (int)num;
                 const int range = _teamsCountryNumbers[c + 1] - _teamsCountryNumbers[c];
