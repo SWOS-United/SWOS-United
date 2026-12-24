@@ -467,7 +467,6 @@ static void matchReplays_OnDraw(void)
     ModApi_MenuText(L_info2, info2);
 
     ModApi_MenuText(L_sort, s_oldest ? "OLDEST FIRST" : "NEWEST FIRST");
-    ModApi_MenuColour(L_search, s_find[0] || s_show ? kGreen : s_back[L_search]);
     ModApi_MenuVisible(L_sort, !s_busy);
     ModApi_MenuVisible(L_search, !s_busy);
     snprintf(page, sizeof page, "%d / %d", (int)(s_top / kRows + 1), (int)(most / kRows + 1));
@@ -574,6 +573,7 @@ static void matchReplays_Down(void) { s_top += kRows; }
 typedef struct { const char *name; int32_t games; } Player;
 static Player *s_players;
 static int32_t s_numPlayers, s_playersTop, s_newShow;
+static int32_t s_nothing;              /* the last search found none: said under the text */
 static const char *s_own;              /* the player himself, NULL when it cannot be told */
 static char    s_newFind[40];
 
@@ -622,6 +622,8 @@ static void count_players(int32_t show)
     }
 }
 
+static void *s_hint;                    /* the menu's own text there */
+
 static void searchReplays_OnInit(void)
 {
     keep_colours(s_searchBack, S_search + 1);
@@ -639,6 +641,8 @@ static void searchReplays_OnInit(void)
     if (s_newShow != SHOW_ALL)
         count_players(s_newShow);
     snprintf(s_newFind, sizeof s_newFind, "%s", s_find);
+    s_nothing = 0;
+    s_hint = at(S_textLabel)->fg;
     SetCurrentEntry((uint16_t)(s_numPlayers ? S_player : S_text));
 }
 
@@ -669,6 +673,7 @@ static void searchReplays_OnDraw(void)
     snprintf(label, sizeof label, "%s (%d)", s_own ? "YOUR OPPONENTS" : "PLAYERS", (int)s_numPlayers);
     ModApi_MenuText(S_playersLabel, label);
     ModApi_MenuText(S_text, s_newFind);
+    ModApi_MenuText(S_textLabel, s_nothing ? "NO REPLAY LIKE THAT" : (const char *)s_hint);
     /* (the chosen one's colour: the first one's "state_colors", "selected") */
     for (int32_t i = 0; i < 6; i++)
         ModApi_MenuColour(S_kind + i, i == s_newShow ? (uint16_t)MenuExtras_StateColor(S_kind, "selected", kGreen)
@@ -707,14 +712,27 @@ static void searchReplays_OnDraw(void)
     ModApi_MenuNav4(S_search, S_all, -1, rows ? last : kind[5], -1);
 }
 
+/* The list shows what is found; when that is nothing it stays as it was, and this screen up. */
 static void search(const char *text, int32_t exact, int32_t showKind)
 {
-    char s[40];
-    snprintf(s, sizeof s, "%s", text);
-    snprintf(s_find, sizeof s_find, "%s", s);
+    char was[sizeof s_find];
+    const int32_t wasExact = s_exact, wasShow = s_show, wasTop = s_top, wasChosen = s_chosen;
+    snprintf(was, sizeof was, "%s", s_find);
+    snprintf(s_find, sizeof s_find, "%s", text);
     s_exact = exact;
     s_show = showKind;
     make_view();
+    s_nothing = !s_num && (s_find[0] || s_show);
+    if (s_nothing) {
+        snprintf(s_find, sizeof s_find, "%s", was);
+        s_exact = wasExact;
+        s_show = wasShow;
+        make_view();
+        s_top = wasTop;
+        s_chosen = wasChosen;
+        SetCurrentEntry(S_text);
+        return;
+    }
     s_top = s_chosen = 0;
     SetExitMenuFlag();
 }
@@ -726,6 +744,7 @@ static void searchReplays_Now(void)    { search(s_newFind, s_exact && same(s_new
 static void searchReplays_Text(void)
 {
     extern int32_t InputText_EndedByTab(void);
+    s_nothing = 0;
     if (!ModApi_MenuInputText(S_text, s_newFind, 30))
         return;
     _fireResetFlag = 1;                 /* (that RETURN is not the list's too) */
@@ -738,6 +757,7 @@ static void searchReplays_Text(void)
 static void searchReplays_Kind(void)            /* (the players of such matches) */
 {
     s_newShow = ModApi_MenuCurrentEntry() - S_kind;
+    s_nothing = 0;
     count_players(s_newShow);
 }
 static void searchReplays_Player(void)
