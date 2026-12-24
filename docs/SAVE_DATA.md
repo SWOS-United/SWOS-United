@@ -86,7 +86,7 @@ save/replays/replays.idx                the index
 - **A little at a time** (`ReplayFiles_Begin` / `Step` / `End`): moving and reading thousands takes
   seconds the first time, so the screen does it frame by frame with a count, and EXIT leaves it: what
   was moved and read is kept, the next opening goes on from there.
-- **MATCH REPLAYS** (`src/replays_menu.c`, menus made by `scripts/make_replays_menus.py`): date,
+- **MATCH REPLAYS** (`src/replays_menu.c`, the search's menu made by `scripts/make_replays_menus.py`): date,
   players (offline: teams), score, kind; SEARCH by player, team or competition, by kind, or by a
   player picked from the list; DELETE, then the row to delete (it asks first; DONE ends it). LATEST.SRP is left out while its dated copy is there.
   The colours are the menus' JSON's, but for what is chosen (green) and the row to delete (red).

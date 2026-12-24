@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The MATCH REPLAYS screen's two menus (src/replays_menu.c, docs/SAVE_DATA.md "Match replays"):
-bin/data_json/menus/openswos/matchReplaysMenu.json and searchReplaysMenu.json. The entries' order
-is the enums' of src/replays_menu.c; texts, colours and most neighbours are set there."""
+"""The search of MATCH REPLAYS (src/replays_menu.c, docs/SAVE_DATA.md "Match replays"):
+bin/data_json/menus/openswos/searchReplaysMenu.json. The entries' order is the enum's of
+src/replays_menu.c; texts, colours and most neighbours are set there. The list's own menu,
+matchReplaysMenu.json, is edited by hand."""
 import json
 import os
 
@@ -37,32 +38,6 @@ def save(name, prefix, items, default):
         f.write("\n")
 
 
-def list_menu():
-    y0 = 22
-    items = [entry("header", 32, 0, 240, 15, " ", 7, 1)]
-    # a row's own entry has no background: the cursor is a frame round the whole row
-    items += [entry("row_%02d" % i, -5, y0 - 1 + i * 10, 304, 11, func="matchReplays_Row") for i in range(ROWS)]
-    items[-ROWS]["state_colors"] = {"selected": 8, "delete": 10}       # the row under the cursor (0: its frame alone)
-    for i in range(ROWS):
-        y = y0 + i * 10
-        # what it was on the left, the day on the right (the order of the entries is replays_menu.c's)
-        items += [entry("date_%02d" % i, 242, y, 56, 9, " ", 5, flags=RIGHT), entry("one_%02d" % i, 51, y, 77, 9, " ", 5, flags=RIGHT),
-                  entry("score_%02d" % i, 129, y, 34, 9, " ", 4), entry("two_%02d" % i, 164, y, 77, 9, " ", 5, flags=LEFT),
-                  entry("kind_%02d" % i, -4, y, 54, 9, " ", 9, flags=LEFT)]
-        if not i:                       # a row's text colour by what the match was (here for all cells of all rows)
-            items[-1]["state_colors"] = {"ranked_text": 6, "league_text": 15, "cup_text": 15, "friendly_text": 1,
-                                         "swos2020_text": 13, "local_text": 2, "unknown_text": 2, "damaged_text": 10}
-    items += [entry("info", -8, 164, 320, 8, own_text=True),
-              entry("exit", 2, 180, 68, 15, "EXIT", 10, func="SetExitMenuFlag"),
-              entry("sort", 76, 180, 74, 15, " ", 13, func="matchReplays_Sort"),
-              entry("search", 156, 180, 68, 15, "SEARCH", 13, func="matchReplays_Search"),
-              entry("delete", 230, 180, 68, 15, "DELETE", 4, func="matchReplays_Delete"),
-              entry("up", 301, y0, 8, 14, sprite=183, func="matchReplays_Up"),
-              entry("down", 301, y0 + 10 * ROWS - 15, 8, 14, sprite=184, func="matchReplays_Down"),
-              entry("page", 274, 3, 38, 9, own_text=True)]
-    save("matchReplaysMenu", "matchReplays", items, 1)
-
-
 def search_menu():
     items = [entry("header", 72, 0, 160, 15, "SEARCH REPLAYS", 7, 1),
              entry("textLabel", -4, 24, 140, 9, "PLAYER, TEAM OR COMPETITION"),
@@ -82,5 +57,4 @@ def search_menu():
     save("searchReplaysMenu", "searchReplays", items, 2)
 
 
-list_menu()
 search_menu()

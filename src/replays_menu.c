@@ -4,7 +4,7 @@
  * A row a match: what it was played for, the players (offline: the teams) and the score, the day;
  * the row under the cursor in full below. SEARCH finds them by a player, a team or a competition,
  * and lists whom you played how often. What is shown is the index's (src/replay_files.c). The
- * menus are JSON only, made by scripts/make_replays_menus.py, and flagged dos_redraw: their onDraw
+ * menus are JSON only (the search's made by scripts/make_replays_menus.py), and flagged dos_redraw: their onDraw
  * runs every frame.
  */
 #include "replays_menu.h"
@@ -379,9 +379,10 @@ static void matchReplays_OnDraw(void)
     if (s_busy)
         snprintf(title, sizeof title, "MATCH REPLAYS");
     else if (s_deleting)
-        snprintf(title, sizeof title, "CHOOSE THE REPLAY TO DELETE");
+        snprintf(title, sizeof title, "SELECT A REPLAY TO DELETE");
     else
-        snprintf(title, sizeof title, "MATCH REPLAYS (%d)%s%s%s%s", (int)s_num, s_find[0] ? " - " : "", s_find,
+        snprintf(title, sizeof title, "%s (%d)%s%s%s%s",
+                 s_num && !s_find[0] && !s_show ? "SELECT A REPLAY TO PLAY" : "MATCH REPLAYS", (int)s_num, s_find[0] ? " - " : "", s_find,
              s_show ? " - " : "", kShown[s_show]);
     fit(L_header, title, sizeof title);
     ModApi_MenuText(L_header, title);
