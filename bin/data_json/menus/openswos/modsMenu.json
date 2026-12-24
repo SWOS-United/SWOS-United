@@ -44,13 +44,17 @@
     {
      "op": "text",
      "flags": "0x0",
-     "literal": "FIRE: ON OR OFF; ON A NAME: ITS PAGE"
+     "literal": "SELECT A MOD FOR ITS OPTIONS"
     }
    ]
   },
   {
    "kind": "entry",
    "name": "name0",
+   "state_colors": {
+    "on": 14,
+    "off": 8
+   },
    "coords": {
     "x": 12,
     "y": 36,

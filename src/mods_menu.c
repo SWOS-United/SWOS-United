@@ -37,8 +37,8 @@ enum {
     ModsMenu_name0,                     /* name<i> = name0 + 2 i, state<i> = name0 + 2 i + 1 */
     ModsMenu_note = ModsMenu_name0 + 2 * 8,
     ModsMenu_exit,
-    ModsMenu_scrollUp,                  /* SWOS's scroll arrows (sprites 183/184, as DIY's), shown */
-    ModsMenu_scrollDown,                /* only when there are more mods than rows */
+    ModsMenu_scrollUp,                  /* SWOS's scroll arrows (sprites 183/184, as DIY's), each */
+    ModsMenu_scrollDown,                /* shown only while the list goes on that way */
 };
 enum { kRows = 8, kMaxMods = 64 };
 
@@ -101,32 +101,6 @@ static int set_on(const PlatformInitOptions *o, const ModInfo *m)
     return list_has(o->mods, m->slug);
 }
 
-static void refresh(void)
-{
-    extern PlatformInitOptions *g_arcadeOpts;
-    int32_t i;
-    for (i = 0; i < kRows; i++) {
-        MenuEntry *name = entry_at(ModsMenu_name0 + 2 * i), *state = entry_at(ModsMenu_name0 + 2 * i + 1);
-        const ModInfo *m = &s_mods[s_top + i];
-        name->isInvisible = state->isInvisible = s_top + i >= s_count;
-        if (s_top + i >= s_count)
-            continue;
-        char text[64];
-        /* (a downloaded mod says so; the game's own -- most of the list -- need not) */
-        snprintf(text, sizeof text, "%s %s%s", m->name, m->version, m->canonical ? "" : " (DLC)");
-        upper(s_nameText[i], sizeof s_nameText[i], text);
-        name->fg = (uintptr_t)s_nameText[i];
-        state->fg = (uintptr_t)(m->problem[0] ? "CANNOT"
-                                : g_arcadeOpts && set_on(g_arcadeOpts, m) ? "ON" : "OFF");
-    }
-    entry_at(ModsMenu_scrollUp)->isInvisible = entry_at(ModsMenu_scrollDown)->isInvisible = s_count <= kRows;
-    entry_at(ModsMenu_note)->fg = (uintptr_t)s_note;
-}
-
-static void note(const char *text) { upper(s_note, sizeof s_note, text); }
-
-/* ---- handlers ---- */
-
 static void nav(int32_t ordinal, int32_t up, int32_t down)
 {
     MenuEntry *e = entry_at(ordinal);
@@ -142,6 +116,54 @@ static void nav_lr(int32_t ordinal, int32_t left, int32_t right)
     e->rightEntry = (int8_t)right;
     e->directionLeft = e->directionRight = -1;
 }
+
+/* the arrows: right of the first and the last row's ON/OFF, one alone right of both */
+static void arrows(void)
+{
+    enum { kFirst = ModsMenu_name0 + 1, kLast = ModsMenu_name0 + 2 * (kRows - 1) + 1 };
+    const int32_t up = s_top > 0, down = s_top + kRows < s_count, cur = ModApi_MenuCurrentEntry();
+    entry_at(ModsMenu_scrollUp)->isInvisible = !up;
+    entry_at(ModsMenu_scrollDown)->isInvisible = !down;
+    if (!up && !down)
+        return;
+    nav_lr(kFirst, kFirst - 1, up ? ModsMenu_scrollUp : ModsMenu_scrollDown);
+    nav_lr(kLast, kLast - 1, down ? ModsMenu_scrollDown : ModsMenu_scrollUp);
+    nav(ModsMenu_scrollUp, -1, down ? ModsMenu_scrollDown : ModsMenu_exit);
+    nav_lr(ModsMenu_scrollUp, kFirst, -1);
+    nav(ModsMenu_scrollDown, up ? ModsMenu_scrollUp : -1, ModsMenu_exit);
+    nav_lr(ModsMenu_scrollDown, kLast, -1);
+    if ((cur == ModsMenu_scrollUp && !up) || (cur == ModsMenu_scrollDown && !down))
+        SetCurrentEntry((uint16_t)(up ? ModsMenu_scrollUp : ModsMenu_scrollDown));
+}
+
+static void refresh(void)
+{
+    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+    extern PlatformInitOptions *g_arcadeOpts;
+    int32_t i;
+    for (i = 0; i < kRows; i++) {
+        MenuEntry *name = entry_at(ModsMenu_name0 + 2 * i), *state = entry_at(ModsMenu_name0 + 2 * i + 1);
+        const ModInfo *m = &s_mods[s_top + i];
+        name->isInvisible = state->isInvisible = s_top + i >= s_count;
+        if (s_top + i >= s_count)
+            continue;
+        char text[64];
+        /* (a downloaded mod says so; the game's own -- most of the list -- need not) */
+        snprintf(text, sizeof text, "%s %s%s", m->name, m->version, m->canonical ? "" : " (DLC)");
+        upper(s_nameText[i], sizeof s_nameText[i], text);
+        name->fg = (uintptr_t)s_nameText[i];
+        const int32_t on = !m->problem[0] && g_arcadeOpts && set_on(g_arcadeOpts, m);
+        state->fg = (uintptr_t)(m->problem[0] ? "CANNOT" : on ? "ON" : "OFF");
+        /* (what is on stands out; the colours: the first name's "state_colors") */
+        ModApi_MenuColour(ModsMenu_name0 + 2 * i, (uint16_t)MenuExtras_StateColor(ModsMenu_name0, on ? "on" : "off", on ? 14 : 8));
+    }
+    arrows();
+    entry_at(ModsMenu_note)->fg = (uintptr_t)s_note;
+}
+
+static void note(const char *text) { upper(s_note, sizeof s_note, text); }
+
+/* ---- handlers ---- */
 
 /* Where a slug stands in a comma list (its offset), -1 when it is not there. */
 static int32_t list_at(const char *list, const char *slug)
@@ -196,7 +218,7 @@ static void modsMenu_OnInit(void)
         s_count = kept;
     }
     one_a_slot();
-    const int32_t rows = s_count < kRows ? s_count : kRows, scroll = s_count > kRows;
+    const int32_t rows = s_count < kRows ? s_count : kRows;
     if (s_top > s_count - rows)         /* (back from a mod's page: the same place) */
         s_top = s_count - rows;
     if (s_top < 0)
@@ -207,14 +229,6 @@ static void modsMenu_OnInit(void)
         nav(name, i ? name - 2 : -1, i + 1 < rows ? name + 2 : ModsMenu_exit);
         nav_lr(name, -1, state);
         nav_lr(state, name, -1);
-    }
-    if (scroll) {   /* the arrows: right of the first and the last row's ON/OFF */
-        nav_lr(ModsMenu_name0 + 1, ModsMenu_name0, ModsMenu_scrollUp);
-        nav_lr(ModsMenu_name0 + 2 * (kRows - 1) + 1, ModsMenu_name0 + 2 * (kRows - 1), ModsMenu_scrollDown);
-        nav(ModsMenu_scrollUp, -1, ModsMenu_scrollDown);
-        nav_lr(ModsMenu_scrollUp, ModsMenu_name0 + 1, -1);
-        nav(ModsMenu_scrollDown, ModsMenu_scrollUp, ModsMenu_exit);
-        nav_lr(ModsMenu_scrollDown, ModsMenu_name0 + 2 * (kRows - 1) + 1, -1);
     }
     nav(ModsMenu_exit, rows ? ModsMenu_name0 + 2 * rows - 1 : -1, -1);
     if (s_count)
