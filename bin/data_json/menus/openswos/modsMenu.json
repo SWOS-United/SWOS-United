@@ -13,7 +13,7 @@
    "kind": "entry",
    "name": "header",
    "coords": {
-    "x": 72,
+    "x": 64,
     "y": 0,
     "w": 176,
     "h": 16
@@ -35,7 +35,7 @@
    "kind": "entry",
    "name": "subTitle",
    "coords": {
-    "x": 12,
+    "x": 4,
     "y": 20,
     "w": 296,
     "h": 12
@@ -56,7 +56,7 @@
     "off": 8
    },
    "coords": {
-    "x": 12,
+    "x": 10,
     "y": 36,
     "w": 220,
     "h": 12
@@ -88,7 +88,7 @@
    "kind": "entry",
    "name": "state0",
    "coords": {
-    "x": 236,
+    "x": 234,
     "y": 36,
     "w": 60,
     "h": 12
@@ -120,7 +120,7 @@
    "kind": "entry",
    "name": "name1",
    "coords": {
-    "x": 12,
+    "x": 10,
     "y": 50,
     "w": 220,
     "h": 12
@@ -152,7 +152,7 @@
    "kind": "entry",
    "name": "state1",
    "coords": {
-    "x": 236,
+    "x": 234,
     "y": 50,
     "w": 60,
     "h": 12
@@ -184,7 +184,7 @@
    "kind": "entry",
    "name": "name2",
    "coords": {
-    "x": 12,
+    "x": 10,
     "y": 64,
     "w": 220,
     "h": 12
@@ -216,7 +216,7 @@
    "kind": "entry",
    "name": "state2",
    "coords": {
-    "x": 236,
+    "x": 234,
     "y": 64,
     "w": 60,
     "h": 12
@@ -248,7 +248,7 @@
    "kind": "entry",
    "name": "name3",
    "coords": {
-    "x": 12,
+    "x": 10,
     "y": 78,
     "w": 220,
     "h": 12
@@ -280,7 +280,7 @@
    "kind": "entry",
    "name": "state3",
    "coords": {
-    "x": 236,
+    "x": 234,
     "y": 78,
     "w": 60,
     "h": 12
@@ -312,7 +312,7 @@
    "kind": "entry",
    "name": "name4",
    "coords": {
-    "x": 12,
+    "x": 10,
     "y": 92,
     "w": 220,
     "h": 12
@@ -344,7 +344,7 @@
    "kind": "entry",
    "name": "state4",
    "coords": {
-    "x": 236,
+    "x": 234,
     "y": 92,
     "w": 60,
     "h": 12
@@ -376,7 +376,7 @@
    "kind": "entry",
    "name": "name5",
    "coords": {
-    "x": 12,
+    "x": 10,
     "y": 106,
     "w": 220,
     "h": 12
@@ -408,7 +408,7 @@
    "kind": "entry",
    "name": "state5",
    "coords": {
-    "x": 236,
+    "x": 234,
     "y": 106,
     "w": 60,
     "h": 12
@@ -440,7 +440,7 @@
    "kind": "entry",
    "name": "name6",
    "coords": {
-    "x": 12,
+    "x": 10,
     "y": 120,
     "w": 220,
     "h": 12
@@ -472,7 +472,7 @@
    "kind": "entry",
    "name": "state6",
    "coords": {
-    "x": 236,
+    "x": 234,
     "y": 120,
     "w": 60,
     "h": 12
@@ -504,7 +504,7 @@
    "kind": "entry",
    "name": "name7",
    "coords": {
-    "x": 12,
+    "x": 10,
     "y": 134,
     "w": 220,
     "h": 12
@@ -536,7 +536,7 @@
    "kind": "entry",
    "name": "state7",
    "coords": {
-    "x": 236,
+    "x": 234,
     "y": 134,
     "w": 60,
     "h": 12
@@ -568,7 +568,7 @@
    "kind": "entry",
    "name": "note",
    "coords": {
-    "x": 12,
+    "x": 4,
     "y": 150,
     "w": 296,
     "h": 12
@@ -617,7 +617,7 @@
    "kind": "entry",
    "name": "scrollUp",
    "coords": {
-    "x": 300,
+    "x": 298,
     "y": 35,
     "w": 8,
     "h": 14
@@ -649,7 +649,7 @@
    "kind": "entry",
    "name": "scrollDown",
    "coords": {
-    "x": 300,
+    "x": 298,
     "y": 133,
     "w": 8,
     "h": 14
