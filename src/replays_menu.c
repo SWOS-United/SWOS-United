@@ -161,13 +161,18 @@ static int32_t arrow_beside(int32_t i, int32_t n, int32_t up, int32_t down, int3
 
 static int32_t same(const char *a, const char *b) { return strcmp(a, b) == 0; }     /* (all in capitals) */
 
+static int32_t is_kind(const ReplayFile *r, int32_t show)
+{
+    const int32_t kind = r->f.kind;
+    return show == SHOW_RANKED ? kind == REPLAY_RANKED : show == SHOW_LEAGUE_CUP ? kind == REPLAY_LEAGUE || kind == REPLAY_CUP
+         : show == SHOW_FRIENDLY ? kind == REPLAY_FRIENDLY : show == SHOW_OFFLINE ? kind == REPLAY_OFFLINE
+         : show == SHOW_SWOS2020 ? kind == REPLAY_SWOS2020 : 1;
+}
+
 static int32_t wanted(const ReplayFile *r)
 {
     const ReplayFacts *f = &r->f;
-    if ((s_show == SHOW_RANKED && f->kind != REPLAY_RANKED) ||
-        (s_show == SHOW_LEAGUE_CUP && f->kind != REPLAY_LEAGUE && f->kind != REPLAY_CUP) ||
-        (s_show == SHOW_FRIENDLY && f->kind != REPLAY_FRIENDLY) ||
-        (s_show == SHOW_OFFLINE && f->kind != REPLAY_OFFLINE) || (s_show == SHOW_SWOS2020 && f->kind != REPLAY_SWOS2020))
+    if (!is_kind(r, s_show))
         return 0;
     if (!s_find[0])
         return 1;
@@ -568,7 +573,8 @@ static void matchReplays_Down(void) { s_top += kRows; }
 
 typedef struct { const char *name; int32_t games; } Player;
 static Player *s_players;
-static int32_t s_numPlayers, s_playersTop, s_newShow, s_ownOut;
+static int32_t s_numPlayers, s_playersTop, s_newShow;
+static const char *s_own;              /* the player himself, NULL when it cannot be told */
 static char    s_newFind[40];
 
 static int by_name(const void *a, const void *b) { return strcmp(((const Player *)a)->name, ((const Player *)b)->name); }
@@ -579,21 +585,23 @@ static int by_games(const void *a, const void *b)
     return x->games != y->games ? y->games - x->games : strcmp(x->name, y->name);
 }
 
-/* Everybody in the replays, those met most first. Who is in most of them is the player himself:
- * left out (the log-in's name would miss the matches played under another). */
-static void count_players(void)
+/* Everybody in the matches of a kind (SHOW_*), those met most first, but the player himself. Who is in
+ * most of all the replays is he (the log-in's name would miss the matches played under another). */
+static void count_players(int32_t show)
 {
     int32_t n = 0, games = 0;
     free(s_players);
-    s_numPlayers = s_ownOut = 0;
+    s_numPlayers = s_playersTop = 0;
     s_players = (Player *)malloc(((size_t)s_numAll * 2 + 1) * sizeof *s_players);
     if (!s_players)
         return;
     for (int32_t i = 0; i < s_numAll; i++) {
-        if (is_copy(&s_all[i]) || !s_all[i].f.player[0][0] || !s_all[i].f.player[1][0])
+        if (!is_kind(&s_all[i], show) || is_copy(&s_all[i]) || !s_all[i].f.player[0][0] || !s_all[i].f.player[1][0])
             continue;
         games++;
         for (int32_t k = 0; k < 2; k++) {
+            if (s_own && same(s_all[i].f.player[k], s_own))
+                continue;
             s_players[n].name = s_all[i].f.player[k];
             s_players[n++].games = 1;
         }
@@ -607,9 +615,10 @@ static void count_players(void)
             s_players[s_numPlayers++] = s_players[i];
     if (s_numPlayers)
         qsort(s_players, (size_t)s_numPlayers, sizeof *s_players, by_games);
-    if (s_numPlayers > 2 && s_players[0].games * 2 > games && s_players[0].games > s_players[1].games) {
+    if (show == SHOW_ALL && !s_own && s_numPlayers > 2 && s_players[0].games * 2 > games &&
+        s_players[0].games > s_players[1].games) {
+        s_own = s_players[0].name;
         memmove(s_players, s_players + 1, (size_t)--s_numPlayers * sizeof *s_players);
-        s_ownOut = 1;
     }
 }
 
@@ -624,9 +633,11 @@ static void searchReplays_OnInit(void)
             s_show = SHOW_LEAGUE_CUP;
         }
     }
-    count_players();
-    s_playersTop = 0;
+    s_own = NULL;
+    count_players(SHOW_ALL);
     s_newShow = s_show;
+    if (s_newShow != SHOW_ALL)
+        count_players(s_newShow);
     snprintf(s_newFind, sizeof s_newFind, "%s", s_find);
     SetCurrentEntry((uint16_t)(s_numPlayers ? S_player : S_text));
 }
@@ -655,7 +666,7 @@ static void searchReplays_OnDraw(void)
     s_playersTop = s_playersTop > most ? most : s_playersTop < 0 ? 0 : s_playersTop;
     rows = s_numPlayers - s_playersTop < kPlayers ? s_numPlayers - s_playersTop : kPlayers;
     last = rows ? S_player + rows - 1 : -1;
-    snprintf(label, sizeof label, "%s (%d)", s_ownOut ? "YOUR OPPONENTS" : "PLAYERS", (int)s_numPlayers);
+    snprintf(label, sizeof label, "%s (%d)", s_own ? "YOUR OPPONENTS" : "PLAYERS", (int)s_numPlayers);
     ModApi_MenuText(S_playersLabel, label);
     ModApi_MenuText(S_text, s_newFind);
     /* (the chosen one's colour: the first one's "state_colors", "selected") */
@@ -724,7 +735,11 @@ static void searchReplays_Text(void)
     }
     searchReplays_Now();
 }
-static void searchReplays_Kind(void)   { s_newShow = ModApi_MenuCurrentEntry() - S_kind; }
+static void searchReplays_Kind(void)            /* (the players of such matches) */
+{
+    s_newShow = ModApi_MenuCurrentEntry() - S_kind;
+    count_players(s_newShow);
+}
 static void searchReplays_Player(void)
 {
     const int32_t i = s_playersTop + ModApi_MenuCurrentEntry() - S_player;
