@@ -234,12 +234,12 @@ static void fake_replays(void)
     }
     if (!strcmp(s_fake, "all")) {       /* one page: every kind, scores up to 20, the longest names */
         static const struct { uint8_t kind, goals[2]; const char *one, *two; } kAll[kRows] = {
-            { REPLAY_RANKED,   { 20, 20 }, "REDHAIR", "SEMPERFI" },
-            { REPLAY_RANKED,   {  1,  1 }, "FRODOO", "REDHAIR" },
+            { REPLAY_CUP,      { 20, 20 }, "REDHAIR", "SEMPERFI" },
+            { REPLAY_CUP,      {  1,  1 }, "FRODOO", "REDHAIR" },
             { REPLAY_LEAGUE,   { 10,  0 }, "REDHAIR", "VERY-LONG-PLAYER-NAME 81" },
             { REPLAY_LEAGUE,   { 11, 11 }, "KOTINHO", "REDHAIR" },
-            { REPLAY_CUP,      {  0, 10 }, "VERY-LONG-PLAYER-NAME 81", "REDHAIR" },
-            { REPLAY_CUP,      { 19, 17 }, "REDHAIR", "ADAMSTAN*81" },
+            { REPLAY_RANKED,   {  0, 10 }, "VERY-LONG-PLAYER-NAME 81", "REDHAIR" },
+            { REPLAY_RANKED,   { 19, 17 }, "REDHAIR", "ADAMSTAN*81" },
             { REPLAY_FRIENDLY, { 12,  3 }, "PLAYA", "REDHAIR" },
             { REPLAY_FRIENDLY, {  8, 14 }, "REDHAIR", "MOZG" },
             { REPLAY_ONLINE,   { 16, 18 }, "BIGBALLS", "REDHAIR" },
@@ -263,8 +263,8 @@ static void fake_replays(void)
                     snprintf(r->f.team[c], sizeof r->f.team[c], "%s", (i & 1) == c ? "BORUSSIA MONCHENGLADBACH" : "AC MILAN");
             }
             if (r->f.kind == REPLAY_LEAGUE || r->f.kind == REPLAY_CUP) {
-                snprintf(r->f.comp, sizeof r->f.comp, "%s", r->f.kind == REPLAY_CUP ? "POLISH CUP" : "POLISH LEAGUE 2026");
-                snprintf(r->f.round, sizeof r->f.round, "%s", r->f.kind == REPLAY_CUP ? "ROUND OF 16" : "ROUND 3");
+                snprintf(r->f.comp, sizeof r->f.comp, "%s", r->f.kind == REPLAY_CUP ? "SWOS UNITED WORLD CUP 2026" : "POLISH LEAGUE 2026");
+                snprintf(r->f.round, sizeof r->f.round, "%s", r->f.kind == REPLAY_CUP ? "QUARTER-FINAL" : "ROUND 3");
             }
         }
         made[kRows - 1].path = "BROKEN FILE.SRP";
