@@ -435,7 +435,7 @@ static void matchReplays_OnDraw(void)
             snprintf(info, sizeof info, "%s", r->path);
         else
             snprintf(info, sizeof info, "%s - %s", r->f.team[0], r->f.team[1]);
-        snprintf(info2, sizeof info2, "%s%s%s%s%s", when, r->f.comp[0] ? "  " : "", r->f.comp,
+        snprintf(info2, sizeof info2, "%s%s%s%s%s", when, r->f.comp[0] ? " " : "", r->f.comp,
                  r->f.round[0] ? ", " : "", r->f.round);
         fit(L_info, info, sizeof info);
         fit(L_info2, info2, sizeof info2);
