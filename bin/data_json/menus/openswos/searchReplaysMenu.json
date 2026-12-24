@@ -13,9 +13,9 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 72,
+        "x": 0,
         "y": 0,
-        "w": 160,
+        "w": 304,
         "h": 15
       },
       "commands": [
@@ -35,10 +35,10 @@
       "kind": "entry",
       "name": "textLabel",
       "coords": {
-        "x": -4,
-        "y": 24,
-        "w": 140,
-        "h": 9
+        "x": 0,
+        "y": 39,
+        "w": 150,
+        "h": 10
       },
       "commands": [
         {
@@ -52,10 +52,10 @@
       "kind": "entry",
       "name": "text",
       "coords": {
-        "x": -4,
-        "y": 36,
-        "w": 140,
-        "h": 12
+        "x": 0,
+        "y": 27,
+        "w": 150,
+        "h": 10
       },
       "commands": [
         {
@@ -79,16 +79,17 @@
           "op": "onselect_fire",
           "func": "searchReplays_Text"
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "showLabel",
       "coords": {
-        "x": -4,
-        "y": 54,
-        "w": 140,
-        "h": 9
+        "x": 25,
+        "y": 58,
+        "w": 100,
+        "h": 10
       },
       "commands": [
         {
@@ -102,10 +103,10 @@
       "kind": "entry",
       "name": "kind_0",
       "coords": {
-        "x": -4,
-        "y": 66,
-        "w": 68,
-        "h": 13
+        "x": 25,
+        "y": 70,
+        "w": 100,
+        "h": 15
       },
       "commands": [
         {
@@ -118,7 +119,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 8
         },
         {
           "op": "text",
@@ -131,17 +132,17 @@
         }
       ],
       "state_colors": {
-        "selected": 14
+        "selected": 6
       }
     },
     {
       "kind": "entry",
       "name": "kind_1",
       "coords": {
-        "x": 68,
-        "y": 66,
-        "w": 68,
-        "h": 13
+        "x": 25,
+        "y": 104,
+        "w": 100,
+        "h": 15
       },
       "commands": [
         {
@@ -154,7 +155,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 8
         },
         {
           "op": "text",
@@ -171,10 +172,10 @@
       "kind": "entry",
       "name": "kind_2",
       "coords": {
-        "x": -4,
-        "y": 82,
-        "w": 68,
-        "h": 13
+        "x": 25,
+        "y": 87,
+        "w": 100,
+        "h": 15
       },
       "commands": [
         {
@@ -187,7 +188,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 8
         },
         {
           "op": "text",
@@ -204,10 +205,10 @@
       "kind": "entry",
       "name": "kind_3",
       "coords": {
-        "x": 68,
-        "y": 82,
-        "w": 68,
-        "h": 13
+        "x": 25,
+        "y": 121,
+        "w": 100,
+        "h": 15
       },
       "commands": [
         {
@@ -220,7 +221,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 8
         },
         {
           "op": "text",
@@ -237,10 +238,10 @@
       "kind": "entry",
       "name": "kind_4",
       "coords": {
-        "x": -4,
-        "y": 98,
-        "w": 68,
-        "h": 13
+        "x": 25,
+        "y": 138,
+        "w": 100,
+        "h": 15
       },
       "commands": [
         {
@@ -253,7 +254,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 8
         },
         {
           "op": "text",
@@ -270,10 +271,10 @@
       "kind": "entry",
       "name": "kind_5",
       "coords": {
-        "x": 68,
-        "y": 98,
-        "w": 68,
-        "h": 13
+        "x": 25,
+        "y": 155,
+        "w": 100,
+        "h": 15
       },
       "commands": [
         {
@@ -286,7 +287,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 4
+          "background_color": 8
         },
         {
           "op": "text",
@@ -303,10 +304,10 @@
       "kind": "entry",
       "name": "playersLabel",
       "coords": {
-        "x": 156,
-        "y": 24,
-        "w": 140,
-        "h": 9
+        "x": 154,
+        "y": 27,
+        "w": 150,
+        "h": 10
       },
       "commands": [
         {
@@ -319,9 +320,9 @@
       "kind": "entry",
       "name": "player_00",
       "coords": {
-        "x": 156,
-        "y": 36,
-        "w": 108,
+        "x": 195,
+        "y": 39,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -339,7 +340,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -352,9 +353,9 @@
       "kind": "entry",
       "name": "player_01",
       "coords": {
-        "x": 156,
-        "y": 47,
-        "w": 108,
+        "x": 195,
+        "y": 50,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -372,7 +373,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -385,9 +386,9 @@
       "kind": "entry",
       "name": "player_02",
       "coords": {
-        "x": 156,
-        "y": 58,
-        "w": 108,
+        "x": 195,
+        "y": 61,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -405,7 +406,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -418,9 +419,9 @@
       "kind": "entry",
       "name": "player_03",
       "coords": {
-        "x": 156,
-        "y": 69,
-        "w": 108,
+        "x": 195,
+        "y": 72,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -438,7 +439,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -451,9 +452,9 @@
       "kind": "entry",
       "name": "player_04",
       "coords": {
-        "x": 156,
-        "y": 80,
-        "w": 108,
+        "x": 195,
+        "y": 83,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -471,7 +472,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -484,9 +485,9 @@
       "kind": "entry",
       "name": "player_05",
       "coords": {
-        "x": 156,
-        "y": 91,
-        "w": 108,
+        "x": 195,
+        "y": 94,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -504,7 +505,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -517,9 +518,9 @@
       "kind": "entry",
       "name": "player_06",
       "coords": {
-        "x": 156,
-        "y": 102,
-        "w": 108,
+        "x": 195,
+        "y": 105,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -537,7 +538,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -550,9 +551,9 @@
       "kind": "entry",
       "name": "player_07",
       "coords": {
-        "x": 156,
-        "y": 113,
-        "w": 108,
+        "x": 195,
+        "y": 116,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -570,7 +571,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -583,9 +584,9 @@
       "kind": "entry",
       "name": "player_08",
       "coords": {
-        "x": 156,
-        "y": 124,
-        "w": 108,
+        "x": 195,
+        "y": 127,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -603,7 +604,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -616,9 +617,9 @@
       "kind": "entry",
       "name": "player_09",
       "coords": {
-        "x": 156,
-        "y": 135,
-        "w": 108,
+        "x": 195,
+        "y": 138,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -636,7 +637,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -649,9 +650,9 @@
       "kind": "entry",
       "name": "player_10",
       "coords": {
-        "x": 156,
-        "y": 146,
-        "w": 108,
+        "x": 195,
+        "y": 149,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -669,7 +670,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -682,9 +683,9 @@
       "kind": "entry",
       "name": "player_11",
       "coords": {
-        "x": 156,
-        "y": 157,
-        "w": 108,
+        "x": 195,
+        "y": 160,
+        "w": 100,
         "h": 10
       },
       "commands": [
@@ -702,7 +703,7 @@
         },
         {
           "op": "text",
-          "flags": "0x8000",
+          "flags": "0x0",
           "literal": " "
         },
         {
@@ -715,272 +716,284 @@
       "kind": "entry",
       "name": "games_00",
       "coords": {
-        "x": 265,
-        "y": 36,
-        "w": 30,
+        "x": 154,
+        "y": 39,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_01",
       "coords": {
-        "x": 265,
-        "y": 47,
-        "w": 30,
+        "x": 154,
+        "y": 50,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_02",
       "coords": {
-        "x": 265,
-        "y": 58,
-        "w": 30,
+        "x": 154,
+        "y": 61,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_03",
       "coords": {
-        "x": 265,
-        "y": 69,
-        "w": 30,
+        "x": 154,
+        "y": 72,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_04",
       "coords": {
-        "x": 265,
-        "y": 80,
-        "w": 30,
+        "x": 154,
+        "y": 83,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_05",
       "coords": {
-        "x": 265,
-        "y": 91,
-        "w": 30,
+        "x": 154,
+        "y": 94,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_06",
       "coords": {
-        "x": 265,
-        "y": 102,
-        "w": 30,
+        "x": 154,
+        "y": 105,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_07",
       "coords": {
-        "x": 265,
-        "y": 113,
-        "w": 30,
+        "x": 154,
+        "y": 116,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_08",
       "coords": {
-        "x": 265,
-        "y": 124,
-        "w": 30,
+        "x": 154,
+        "y": 127,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_09",
       "coords": {
-        "x": 265,
-        "y": 135,
-        "w": 30,
+        "x": 154,
+        "y": 138,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_10",
       "coords": {
-        "x": 265,
-        "y": 146,
-        "w": 30,
+        "x": 154,
+        "y": 149,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "games_11",
       "coords": {
-        "x": 265,
-        "y": 157,
-        "w": 30,
+        "x": 154,
+        "y": 160,
+        "w": 40,
         "h": 10
       },
       "commands": [
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 9
+          "background_color": 0
         },
         {
           "op": "text",
           "flags": "0x0",
           "literal": " "
         }
-      ]
+      ],
+      "flat": true
     },
     {
       "kind": "entry",
       "name": "up",
       "coords": {
-        "x": 300,
-        "y": 36,
+        "x": 296,
+        "y": 39,
         "w": 8,
         "h": 14
       },
@@ -1006,8 +1019,8 @@
       "kind": "entry",
       "name": "down",
       "coords": {
-        "x": 300,
-        "y": 153,
+        "x": 296,
+        "y": 156,
         "w": 8,
         "h": 14
       },
@@ -1033,9 +1046,9 @@
       "kind": "entry",
       "name": "exit",
       "coords": {
-        "x": 16,
-        "y": 180,
-        "w": 84,
+        "x": 0,
+        "y": 185,
+        "w": 100,
         "h": 15
       },
       "commands": [
@@ -1066,9 +1079,9 @@
       "kind": "entry",
       "name": "all",
       "coords": {
-        "x": 110,
-        "y": 180,
-        "w": 84,
+        "x": 102,
+        "y": 185,
+        "w": 100,
         "h": 15
       },
       "commands": [
@@ -1100,8 +1113,8 @@
       "name": "search",
       "coords": {
         "x": 204,
-        "y": 180,
-        "w": 84,
+        "y": 185,
+        "w": 100,
         "h": 15
       },
       "commands": [
@@ -1126,7 +1139,8 @@
           "op": "onselect_fire",
           "func": "searchReplays_Now"
         }
-      ]
+      ],
+      "pc_gradient_center": true
     }
   ]
 }

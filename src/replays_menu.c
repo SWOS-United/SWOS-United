@@ -4,8 +4,7 @@
  * A row a match: what it was played for, the players (offline: the teams) and the score, the day;
  * the row under the cursor in full in two lines below. SEARCH finds them by a player, a team or a
  * competition, and lists whom you played how often. What is shown is the index's
- * (src/replay_files.c). The menus are JSON only (the search's made by
- * scripts/make_replays_menus.py), and flagged dos_redraw: their onDraw runs every frame.
+ * (src/replay_files.c). The menus are JSON only, and flagged dos_redraw: their onDraw runs every frame.
  */
 #include "replays_menu.h"
 
@@ -614,11 +613,26 @@ static void searchReplays_OnInit(void)
     SetCurrentEntry((uint16_t)(s_numPlayers ? S_player : S_text));
 }
 
+/* The one of the `n` entries from `first` on that is nearest to `from` in height (-1: none). */
+static int32_t beside(int32_t from, int32_t first, int32_t n)
+{
+    int32_t best = -1, least = 0;
+    for (int32_t i = 0; i < n; i++) {
+        const int32_t d = abs((int16_t)at(first + i)->y * 2 + at(first + i)->dwHeight
+                              - (int16_t)at(from)->y * 2 - at(from)->dwHeight);
+        if (best < 0 || d < least) {
+            best = first + i;
+            least = d;
+        }
+    }
+    return best;
+}
+
 static void searchReplays_OnDraw(void)
 {
     static char label[40], name[kPlayers][44], games[kPlayers][12];
     const int32_t most = s_numPlayers > kPlayers ? s_numPlayers - kPlayers : 0;
-    int32_t rows, last;
+    int32_t rows, last, kind[6];
 
     s_playersTop = s_playersTop > most ? most : s_playersTop < 0 ? 0 : s_playersTop;
     rows = s_numPlayers - s_playersTop < kPlayers ? s_numPlayers - s_playersTop : kPlayers;
@@ -630,6 +644,12 @@ static void searchReplays_OnDraw(void)
     for (int32_t i = 0; i < 6; i++)
         ModApi_MenuColour(S_kind + i, i == s_newShow ? (uint16_t)MenuExtras_StateColor(S_kind, "selected", kGreen)
                                                      : s_searchBack[S_kind + i]);
+    for (int32_t i = 0; i < 6; i++) {       /* the kinds from the top down, as the menu places them */
+        int32_t j = i;
+        for (; j && (int16_t)at(kind[j - 1])->y > (int16_t)at(S_kind + i)->y; j--)
+            kind[j] = kind[j - 1];
+        kind[j] = S_kind + i;
+    }
     for (int32_t i = 0; i < kPlayers; i++) {
         const int32_t e = S_player + i;
         ModApi_MenuVisible(e, i < rows);
@@ -641,20 +661,19 @@ static void searchReplays_OnDraw(void)
         snprintf(games[i], sizeof games[i], "%d", (int)s_players[s_playersTop + i].games);
         ModApi_MenuText(e, name[i]);
         ModApi_MenuText(S_games + i, games[i]);
-        ModApi_MenuNav4(e, i < 2 ? S_text : i < 4 ? S_kind + 1 : i < 5 ? S_kind + 3 : S_kind + 5,
+        ModApi_MenuNav4(e, i ? beside(e, S_kind, 6) : S_text,
                         most ? (i < kPlayers / 2 ? S_up : S_down) : -1, i ? e - 1 : -1, i + 1 < rows ? e + 1 : S_search);
     }
     ModApi_MenuVisible(S_up, most > 0);
     ModApi_MenuVisible(S_down, most > 0);
-    ModApi_MenuNav4(S_text, -1, rows ? S_player : -1, -1, S_kind);
+    ModApi_MenuNav4(S_text, -1, rows ? S_player : -1, -1, kind[0]);
     for (int32_t i = 0; i < 6; i++)
-        ModApi_MenuNav4(S_kind + i, i & 1 ? S_kind + i - 1 : -1, i & 1 ? (rows ? S_player : -1) : S_kind + i + 1,
-                        i < 2 ? S_text : S_kind + i - 2, i < 4 ? S_kind + i + 2 : i & 1 ? S_all : S_exit);
+        ModApi_MenuNav4(kind[i], -1, beside(kind[i], S_player, rows), i ? kind[i - 1] : S_text, i < 5 ? kind[i + 1] : S_exit);
     ModApi_MenuNav4(S_up, S_player, -1, -1, S_down);
     ModApi_MenuNav4(S_down, last, -1, S_up, S_search);
-    ModApi_MenuNav4(S_exit, -1, S_all, S_kind + 4, -1);
-    ModApi_MenuNav4(S_all, S_exit, S_search, S_kind + 5, -1);
-    ModApi_MenuNav4(S_search, S_all, -1, rows ? last : S_kind + 5, -1);
+    ModApi_MenuNav4(S_exit, -1, S_all, kind[5], -1);
+    ModApi_MenuNav4(S_all, S_exit, S_search, kind[5], -1);
+    ModApi_MenuNav4(S_search, S_all, -1, rows ? last : kind[5], -1);
 }
 
 static void search(const char *text, int32_t exact, int32_t showKind)
