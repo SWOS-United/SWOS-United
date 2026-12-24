@@ -710,12 +710,18 @@ static void search(const char *text, int32_t exact, int32_t showKind)
 
 static void searchReplays_Now(void)    { search(s_newFind, s_exact && same(s_newFind, s_find), s_newShow); }
 
-/* (RETURN after the text searches at once; ESC leaves the text as it was, and this screen up) */
+/* (RETURN after the text searches at once, TAB goes on to the kinds, the text kept; ESC leaves the
+ * text as it was, and this screen up) */
 static void searchReplays_Text(void)
 {
+    extern int32_t InputText_EndedByTab(void);
     if (!ModApi_MenuInputText(S_text, s_newFind, 30))
         return;
     _fireResetFlag = 1;                 /* (that RETURN is not the list's too) */
+    if (InputText_EndedByTab()) {
+        SetCurrentEntry((uint16_t)at(S_text)->downEntry);
+        return;
+    }
     searchReplays_Now();
 }
 static void searchReplays_Kind(void)   { s_newShow = ModApi_MenuCurrentEntry() - S_kind; }
