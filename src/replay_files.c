@@ -33,6 +33,9 @@
 enum { kPath = 1024, kFields = 15 };
 
 extern void Resload_SavesChanged(void);     /* resload.c: made durable (the web, the Switch) */
+/* replay_dir.c: a folder's files with size and time at once; 0 where the system has no such list */
+extern int32_t ReplayDir_Each(const char *dir, void (*each)(const char *name, int64_t size, int64_t mtime, void *ctx),
+                              void *ctx);
 
 /* ---- names ---- */
 
@@ -451,54 +454,81 @@ static void index_save(void)
     Resload_SavesChanged();
 }
 
+/* The folder's replays, listed; size -1: to be asked for (look_at) */
+static void collect_one(const char *name, int64_t size, int64_t mtime, void *ctx)
+{
+    const char *dir = (const char *)ctx;
+    const size_t base = strlen(swos_save_dir()) + 1;
+    char full[kPath + 1100];
+    if (name[0] == '.' || strchr(name, '\t') || strchr(name, '\n') ||
+        !(ReplayFiles_IsKept(name) || (strlen(dir) + 1 == base && !strcasecmp(name, "LATEST.SRP"))))
+        return;
+    snprintf(full, sizeof full, "%s/%s", dir, name);
+    ReplayFile *r = add(full + base);
+    if (r) {
+        r->size = size;
+        r->mtime = mtime;
+    }
+}
+
 static void collect(const char *dir, void *ctx)
 {
-    const size_t base = strlen(swos_save_dir()) + 1;
     struct dirent *e;
-    DIR *d = opendir(dir);
+    DIR *d;
     (void)ctx;
-    if (!d)
+    if (ReplayDir_Each(dir, collect_one, (void *)(uintptr_t)dir) || (d = opendir(dir)) == NULL)
         return;
-    while ((e = readdir(d)) != NULL) {
-        char full[kPath + 520];
-        struct stat st;
-        if (e->d_name[0] == '.' || strchr(e->d_name, '\t') || strchr(e->d_name, '\n') ||
-            !(ReplayFiles_IsKept(e->d_name) ||
-              (strlen(dir) + 1 == base && !strcasecmp(e->d_name, "LATEST.SRP"))))
-            continue;
-        snprintf(full, sizeof full, "%s/%s", dir, e->d_name);
-        if (stat(full, &st) != 0 || !S_ISREG(st.st_mode))
-            continue;
-        ReplayFile *r = add(full + base);
-        if (!r)
-            break;
+    while ((e = readdir(d)) != NULL)
+        collect_one(e->d_name, -1, 0, (void *)(uintptr_t)dir);
+    closedir(d);
+}
+
+/* a file's size and time, when its folder's list did not have them (size -1 still: it is none) */
+static void look_at(ReplayFile *r)
+{
+    char full[kPath + 1100];
+    struct stat st;
+    snprintf(full, sizeof full, "%s/%s", swos_save_dir(), r->path);
+    if (stat(full, &st) == 0 && S_ISREG(st.st_mode)) {
         r->size = (int64_t)st.st_size;
         r->mtime = (int64_t)st.st_mtime;
     }
-    closedir(d);
 }
 
 /* ---- brought up to date ---- */
 
-static enum { UP_NONE, UP_MOVE, UP_LIST, UP_READ } s_phase;
+static enum { UP_NONE, UP_MOVE, UP_LIST, UP_LOOK, UP_READ } s_phase;
 static int32_t  s_at, s_fresh, s_read, s_gone;      /* the next file, those to read, read, gone */
 static uint32_t s_took;
 
-/* the folders' files, with what the index knows of those that have not changed */
+/* the folders' files */
 static void list_all(void)
 {
-    ReplayFile *old;
-    int32_t numOld, kept = 0;
     forget(s_files, s_count);
+    s_files = NULL;
+    s_count = s_room = s_at = 0;
+    collect(swos_save_dir(), NULL);
+    ReplayFiles_EachFolder(collect, NULL);
+}
+
+/* ...and what the index knows of those that have not changed */
+static void match_index(void)
+{
+    ReplayFile *now = s_files, *old;
+    int32_t numNow = 0, roomNow = s_room, numOld, kept = 0;
+    for (int32_t i = 0; i < s_count; i++)
+        if (now[i].size >= 0)
+            now[numNow++] = now[i];
+        else
+            free(now[i].path);
     s_files = NULL;
     s_count = s_room = 0;
     index_load();
     old = s_files;
     numOld = s_count;
-    s_files = NULL;
-    s_count = s_room = 0;
-    collect(swos_save_dir(), NULL);
-    ReplayFiles_EachFolder(collect, NULL);
+    s_files = now;
+    s_count = numNow;
+    s_room = roomNow;
     if (s_count)
         qsort(s_files, (size_t)s_count, sizeof *s_files, by_path);
     for (int32_t i = 0; i < s_count && numOld; i++) {
@@ -544,8 +574,19 @@ int32_t ReplayFiles_Step(uint32_t ms, char *text, size_t cap)
     }
     if (s_phase == UP_LIST && (!did || SDL_GetTicks() - start < ms)) {
         list_all();
-        s_phase = UP_READ;
+        s_phase = UP_LOOK;
         did = 0;
+    }
+    if (s_phase == UP_LOOK) {
+        for (; s_at < s_count && (!did || SDL_GetTicks() - start < ms); s_at++)
+            if (s_files[s_at].size < 0) {
+                look_at(&s_files[s_at]);
+                did = 1;
+            }
+        if (s_at >= s_count) {
+            match_index();
+            s_phase = UP_READ;
+        }
     }
     if (s_phase == UP_READ) {
         for (; s_at < s_count && (!did || SDL_GetTicks() - start < ms); s_at++)
@@ -569,6 +610,8 @@ int32_t ReplayFiles_Step(uint32_t ms, char *text, size_t cap)
     }
     if (s_phase == UP_READ)
         snprintf(text, cap, "READING REPLAYS  %d / %d", (int)s_read, (int)s_fresh);
+    else if (s_phase == UP_LOOK)
+        snprintf(text, cap, "LOOKING FOR REPLAYS  %d / %d", (int)s_at, (int)s_count);
     else
         snprintf(text, cap, "SORTING REPLAYS INTO FOLDERS  %d / %d", (int)s_oldAt, (int)s_numOld);
     return 0;

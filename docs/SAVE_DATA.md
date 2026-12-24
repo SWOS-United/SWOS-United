@@ -86,6 +86,9 @@ save/replays/replays.idx                the index
 - **A little at a time** (`ReplayFiles_Begin` / `Step` / `End`): moving and reading thousands takes
   seconds the first time, so the screen does it frame by frame with a count, and EXIT leaves it: what
   was moved and read is kept, the next opening goes on from there.
+- **Sizes and times** come with the folder's list on Windows (`src/replay_dir.c`): asked for file by
+  file, 1200 replays took over eleven seconds the first time after the computer was started. Elsewhere
+  each file is asked, a little at a time too.
 - **MATCH REPLAYS** (`src/replays_menu.c`): date,
   players (offline: teams), score, kind; SEARCH by player, team or competition, by kind, or by a
   player picked from the list; DELETE, then the row to delete (it asks first; DONE ends it). LATEST.SRP is left out while its dated copy is there.
