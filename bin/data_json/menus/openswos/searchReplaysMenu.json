@@ -1141,6 +1141,22 @@
         }
       ],
       "pc_gradient_center": true
+    },
+    {
+      "kind": "entry",
+      "name": "page",
+      "coords": {
+        "x": 195,
+        "y": 172,
+        "w": 100,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
     }
   ]
 }

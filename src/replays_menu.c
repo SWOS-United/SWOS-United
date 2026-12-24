@@ -25,7 +25,7 @@ enum {                                  /* matchReplaysMenu.json */
 };
 enum {                                  /* searchReplaysMenu.json */
     S_header, S_textLabel, S_text, S_showLabel, S_kind, S_playersLabel = S_kind + 6, S_player,
-    S_games = S_player + kPlayers, S_up = S_games + kPlayers, S_down, S_exit, S_all, S_search
+    S_games = S_player + kPlayers, S_up = S_games + kPlayers, S_down, S_exit, S_all, S_search, S_page
 };
 enum { kRed = 10, kGreen = 14 };      /* what DELETE deletes, what is chosen; the rest is the menus' JSON's */
 enum { SHOW_ALL, SHOW_RANKED, SHOW_LEAGUE_CUP, SHOW_FRIENDLY, SHOW_OFFLINE, SHOW_SWOS2020 };
@@ -138,6 +138,23 @@ static void date_text(const ReplayFile *r, char *out, size_t cap, const char *fo
     out[0] = 0;
     if (tm)
         strftime(out, cap, format, tm);
+}
+
+/* A list's two arrows: each there only while the list goes on its way. The cursor on one that goes is
+ * on the other then. */
+static void show_arrows(int32_t up, int32_t down, int32_t isUp, int32_t isDown)
+{
+    const int32_t cur = ModApi_MenuCurrentEntry();
+    ModApi_MenuVisible(up, isUp);
+    ModApi_MenuVisible(down, isDown);
+    if ((cur == up && !isUp && isDown) || (cur == down && !isDown && isUp))
+        SetCurrentEntry((uint16_t)(cur == up ? down : up));
+}
+
+/* the one RIGHT goes to from row `i` of `n` (-1: none) */
+static int32_t arrow_beside(int32_t i, int32_t n, int32_t up, int32_t down, int32_t isUp, int32_t isDown)
+{
+    return isUp && (i < n / 2 || !isDown) ? up : isDown ? down : -1;
 }
 
 /* ---- what is shown ---- */
@@ -419,7 +436,7 @@ static void matchReplays_OnDraw(void)
         at(cell + 2)->stringFlags &= 0x3FFF;    /* (the dash is the middle: draw_goals) */
         for (int32_t c = 0; c < 5; c++)
             ModApi_MenuColour(cell + c, colour ? colour : s_back[cell + c]);
-        ModApi_MenuNav4(row, -1, most ? (i < kRows / 2 ? L_up : L_down) : -1, i ? row - 1 : -1,
+        ModApi_MenuNav4(row, -1, arrow_beside(i, kRows, L_up, L_down, s_top > 0, s_top < most), i ? row - 1 : -1,
                         i + 1 < rows ? row + 1 : L_exit);
     }
 
@@ -451,8 +468,7 @@ static void matchReplays_OnDraw(void)
     snprintf(page, sizeof page, "%d / %d", (int)(s_top / kRows + 1), (int)(most / kRows + 1));
     ModApi_MenuText(L_page, page);
     ModApi_MenuVisible(L_page, most > 0);
-    ModApi_MenuVisible(L_up, most > 0);
-    ModApi_MenuVisible(L_down, most > 0);
+    show_arrows(L_up, L_down, s_top > 0, s_top < most);
     ModApi_MenuVisible(L_delete, s_num > 0);
     ModApi_MenuText(L_delete, s_deleting ? "DONE" : "DELETE");
     ModApi_MenuColour(L_delete, s_deleting ? kGreen : s_back[L_delete]);
@@ -461,9 +477,9 @@ static void matchReplays_OnDraw(void)
         ModApi_MenuNav4(L_exit, -1, L_sort, last, -1);
         ModApi_MenuNav4(L_sort, L_exit, L_search, last, -1);
         ModApi_MenuNav4(L_search, L_sort, s_num ? L_delete : -1, last, -1);
-        ModApi_MenuNav4(L_delete, L_search, -1, most ? L_down : last, -1);
-        ModApi_MenuNav4(L_up, L_row, -1, -1, L_down);
-        ModApi_MenuNav4(L_down, last, -1, L_up, L_delete);
+        ModApi_MenuNav4(L_delete, L_search, -1, s_top < most ? L_down : last, -1);
+        ModApi_MenuNav4(L_up, L_row, -1, -1, s_top < most ? L_down : L_delete);
+        ModApi_MenuNav4(L_down, last, -1, s_top > 0 ? L_up : -1, L_delete);
     }
 }
 
@@ -632,8 +648,8 @@ static int32_t beside(int32_t from, int32_t first, int32_t n)
 
 static void searchReplays_OnDraw(void)
 {
-    static char label[40], name[kPlayers][44], games[kPlayers][12];
-    const int32_t most = s_numPlayers > kPlayers ? s_numPlayers - kPlayers : 0;
+    static char page[24], label[40], name[kPlayers][44], games[kPlayers][12];
+    const int32_t most = s_numPlayers ? (s_numPlayers - 1) / kPlayers * kPlayers : 0;    /* (the last page's first) */
     int32_t rows, last, kind[6];
 
     s_playersTop = s_playersTop > most ? most : s_playersTop < 0 ? 0 : s_playersTop;
@@ -664,15 +680,17 @@ static void searchReplays_OnDraw(void)
         ModApi_MenuText(e, name[i]);
         ModApi_MenuText(S_games + i, games[i]);
         ModApi_MenuNav4(e, i ? beside(e, S_kind, 6) : S_text,
-                        most ? (i < kPlayers / 2 ? S_up : S_down) : -1, i ? e - 1 : -1, i + 1 < rows ? e + 1 : S_search);
+                        arrow_beside(i, kPlayers, S_up, S_down, s_playersTop > 0, s_playersTop < most), i ? e - 1 : -1, i + 1 < rows ? e + 1 : S_search);
     }
-    ModApi_MenuVisible(S_up, most > 0);
-    ModApi_MenuVisible(S_down, most > 0);
+    show_arrows(S_up, S_down, s_playersTop > 0, s_playersTop < most);
+    snprintf(page, sizeof page, "%d / %d", (int)(s_playersTop / kPlayers + 1), (int)(most / kPlayers + 1));
+    ModApi_MenuText(S_page, page);
+    ModApi_MenuVisible(S_page, most > 0);
     ModApi_MenuNav4(S_text, -1, rows ? S_player : -1, -1, kind[0]);
     for (int32_t i = 0; i < 6; i++)
         ModApi_MenuNav4(kind[i], -1, beside(kind[i], S_player, rows), i ? kind[i - 1] : S_text, i < 5 ? kind[i + 1] : S_exit);
-    ModApi_MenuNav4(S_up, S_player, -1, -1, S_down);
-    ModApi_MenuNav4(S_down, last, -1, S_up, S_search);
+    ModApi_MenuNav4(S_up, S_player, -1, -1, s_playersTop < most ? S_down : S_search);
+    ModApi_MenuNav4(S_down, last, -1, s_playersTop > 0 ? S_up : -1, S_search);
     ModApi_MenuNav4(S_exit, -1, S_all, kind[5], -1);
     ModApi_MenuNav4(S_all, S_exit, S_search, kind[5], -1);
     ModApi_MenuNav4(S_search, S_all, -1, rows ? last : kind[5], -1);
@@ -707,26 +725,24 @@ static void searchReplays_Player(void)
     if (i >= 0 && i < s_numPlayers)
         search(s_players[i].name, 1, s_newShow);
 }
-/* Up on the first row or down on the last one (menu_system.c MenuSystem_ScrollAtEdge asks): the list's
- * page before or after, the cursor on its last or first row; the search's players a row further, under
- * the cursor. 1 when it did; at the list's end the cursor goes on as ever. */
+/* Up on the first row or down on the last one (menu_system.c MenuSystem_ScrollAtEdge asks): the page
+ * before or after, the cursor on its last or first row. 1 when it did; at the list's end the cursor
+ * goes on as ever. */
+static int32_t turn(int32_t *top, int32_t total, int32_t n, int32_t row, int32_t down)
+{
+    if (ModApi_MenuCurrentEntry() != row + (down ? n - 1 : 0) || (down ? *top + n >= total : *top <= 0))
+        return 0;
+    *top = down ? *top + n : *top > n ? *top - n : 0;
+    SetCurrentEntry((uint16_t)(row + (down ? 0 : n - 1)));
+    return 1;
+}
+
 int32_t ReplaysMenu_ScrollAtEdge(int32_t down)
 {
     extern uint8_t _currentMenu[];
     const MenuVoidFn drawn = ((const Menu *)_currentMenu)->onDraw;
-    const int32_t cur = ModApi_MenuCurrentEntry();
-    if (drawn == matchReplays_OnDraw && cur == L_row + (down ? kRows - 1 : 0) && (down ? s_top + kRows < s_num : s_top > 0)) {
-        s_top += down ? kRows : -kRows;
-        s_top = s_top < 0 ? 0 : s_top;
-        SetCurrentEntry((uint16_t)(L_row + (down ? 0 : kRows - 1)));
-        return 1;
-    }
-    if (drawn == searchReplays_OnDraw && cur == S_player + (down ? kPlayers - 1 : 0) &&
-        (down ? s_playersTop + kPlayers < s_numPlayers : s_playersTop > 0)) {
-        s_playersTop += down ? 1 : -1;
-        return 1;
-    }
-    return 0;
+    return drawn == matchReplays_OnDraw ? turn(&s_top, s_num, kRows, L_row, down)
+         : drawn == searchReplays_OnDraw ? turn(&s_playersTop, s_numPlayers, kPlayers, S_player, down) : 0;
 }
 
 static void searchReplays_Up(void)     { s_playersTop -= kPlayers; }
