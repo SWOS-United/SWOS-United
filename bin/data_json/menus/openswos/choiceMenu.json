@@ -33,6 +33,9 @@
     {
       "kind": "entry",
       "name": "row0",
+      "state_colors": {
+        "selected": 14
+      },
       "coords": {
         "x": 10,
         "y": 22,
@@ -47,7 +50,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -79,7 +82,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -111,7 +114,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -143,7 +146,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -175,7 +178,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -207,7 +210,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -239,7 +242,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -271,7 +274,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",

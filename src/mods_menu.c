@@ -735,8 +735,11 @@ static int32_t s_pick;                  /* the setting being chosen */
 static int32_t s_pickTop;               /* row 0 showing its choice s_pickTop */
 static char    s_pickRows[kRows][kChoiceLen], s_pickHeader[48];
 
+static uint16_t s_choiceBack;           /* a choice's colour in the menu; the chosen one's: "state_colors" */
+
 static void pick_refresh(void)
 {
+    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
     const PageSetting *ps = &s_pageSettings[s_pick];
     const char *now = ModApi_Setting(s_page.slug, ps->key, ps->choices[0]);
     entry_at(Choice_header)->fg = (uintptr_t)s_pickHeader;
@@ -747,7 +750,9 @@ static void pick_refresh(void)
         if (c >= ps->choiceCount)
             continue;
         char text[kChoiceLen + 4];
-        snprintf(text, sizeof text, "%s%s", SDL_strcasecmp(ps->choices[c], now) == 0 ? "> " : "",
+        const int32_t chosen = SDL_strcasecmp(ps->choices[c], now) == 0;
+        ModApi_MenuColour(Choice_row0 + i, chosen ? MenuExtras_StateColor(Choice_row0, "selected", 14) : s_choiceBack);
+        snprintf(text, sizeof text, "%s%s", chosen ? "> " : "",
                  ps->labels[c][0] ? ps->labels[c] : ps->choices[c]);
         upper(s_pickRows[i], sizeof s_pickRows[i], text);
         row->fg = (uintptr_t)s_pickRows[i];
@@ -761,6 +766,7 @@ static void choiceMenu_OnInit(void)
     const PageSetting *ps = &s_pageSettings[s_pick];
     const int32_t rows = ps->choiceCount < kRows ? ps->choiceCount : kRows;
     const char *now = ModApi_Setting(s_page.slug, ps->key, ps->choices[0]);
+    s_choiceBack = entry_at(Choice_row0)->bgColor;
     snprintf(s_pickHeader, sizeof s_pickHeader, "%s", ps->label);
     s_pickTop = 0;                      /* (the current choice in view) */
     for (int32_t c = 0; c < ps->choiceCount; c++)
