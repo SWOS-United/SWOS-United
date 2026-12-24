@@ -1067,7 +1067,7 @@
         {
           "op": "text",
           "flags": "0x0",
-          "str": "_aExit"
+          "str": "_aCancel"
         },
         {
           "op": "onselect_fire",
