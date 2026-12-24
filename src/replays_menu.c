@@ -199,7 +199,7 @@ static void to_top(void)
 
 /* ---- the list ---- */
 
-/* SWOS_REPLAYS_FAKE=list|all|opponent|delete|few|empty|busy|search|filter: replays made up, for a
+/* SWOS_REPLAYS_FAKE=list|all|opponent|delete|few|empty|busy|search|many|filter: replays made up, for a
  * picture of the menus as they look full (the menu editor's) -- none is played or deleted. */
 static void fake_replays(void)
 {
@@ -220,7 +220,9 @@ static void fake_replays(void)
         r->f.goals[0] = i * 5 % 7;
         r->f.goals[1] = i % 13 == 6 ? 11 : i * 3 % 5;
         if (kind != REPLAY_OFFLINE) {
-            const char *who = kWho[(i * i + i / 3) % (3 + i % 12)];
+            static const char *const kMore[] = { "ANDREAS", "CARLOS", "DINO", "JIMMY", "PETTER", "ROBERTO", "STEFANO" };
+            const char *who = !strcmp(s_fake, "many") && i % 5 == 2 ? kMore[i / 5 % 7]     /* more than the search shows */
+                                                                    : kWho[(i * i + i / 3) % (3 + i % 12)];
             snprintf(r->f.player[i & 1], sizeof r->f.player[0], "REDHAIR");
             snprintf(r->f.player[!(i & 1)], sizeof r->f.player[0], "%s", who);
         }
@@ -705,6 +707,28 @@ static void searchReplays_Player(void)
     if (i >= 0 && i < s_numPlayers)
         search(s_players[i].name, 1, s_newShow);
 }
+/* Up on the first row or down on the last one (menu_system.c MenuSystem_ScrollAtEdge asks): the list's
+ * page before or after, the cursor on its last or first row; the search's players a row further, under
+ * the cursor. 1 when it did; at the list's end the cursor goes on as ever. */
+int32_t ReplaysMenu_ScrollAtEdge(int32_t down)
+{
+    extern uint8_t _currentMenu[];
+    const MenuVoidFn drawn = ((const Menu *)_currentMenu)->onDraw;
+    const int32_t cur = ModApi_MenuCurrentEntry();
+    if (drawn == matchReplays_OnDraw && cur == L_row + (down ? kRows - 1 : 0) && (down ? s_top + kRows < s_num : s_top > 0)) {
+        s_top += down ? kRows : -kRows;
+        s_top = s_top < 0 ? 0 : s_top;
+        SetCurrentEntry((uint16_t)(L_row + (down ? 0 : kRows - 1)));
+        return 1;
+    }
+    if (drawn == searchReplays_OnDraw && cur == S_player + (down ? kPlayers - 1 : 0) &&
+        (down ? s_playersTop + kPlayers < s_numPlayers : s_playersTop > 0)) {
+        s_playersTop += down ? 1 : -1;
+        return 1;
+    }
+    return 0;
+}
+
 static void searchReplays_Up(void)     { s_playersTop -= kPlayers; }
 static void searchReplays_Down(void)   { s_playersTop += kPlayers; }
 static void searchReplays_All(void)    { search("", 0, SHOW_ALL); }

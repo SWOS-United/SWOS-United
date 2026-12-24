@@ -2417,10 +2417,12 @@ int MenuSystem_ScrollAtEdge(int down)
     const MenuEntry *cur = menu->selectedEntry;
 #ifdef SWOS_SDL_BUILD
     {   /* (the league and cup matches and MATCH MAKING turn pages, under arrows of their own:
-         * united_matches.c, online_menus_fork.inc) */
+         * united_matches.c, online_menus_fork.inc; the replays' arrows are above and below their lists:
+         * replays_menu.c) */
         extern int32_t United_MatchListScroll(int32_t down);
         extern int32_t OnlineMenus_LobbyScroll(int32_t down);
-        if (United_MatchListScroll(down) || OnlineMenus_LobbyScroll(down)) {
+        extern int32_t ReplaysMenu_ScrollAtEdge(int32_t down);
+        if (United_MatchListScroll(down) || OnlineMenus_LobbyScroll(down) || ReplaysMenu_ScrollAtEdge(down)) {
             DrawMenu();
             return 1;
         }
