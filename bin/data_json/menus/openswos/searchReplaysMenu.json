@@ -1095,7 +1095,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 13
+          "background_color": 11
         },
         {
           "op": "text",
