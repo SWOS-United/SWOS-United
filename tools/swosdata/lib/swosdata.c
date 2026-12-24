@@ -1056,7 +1056,7 @@ static void user_dir_moved(char *user, uint32_t cap)
  * folder is the flag. 1 and its path when it is there. Before it: a file `userdata.txt` there,
  * its first line the path of a folder of the player's own choosing (the game's
  * user_dir_from_file, the same rules). */
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(__amigaos4__)
 static int user_dir_from_file(const char *base, char *user, size_t cap)
 {
     char path[1100], line[600], *p = NULL;
@@ -1127,7 +1127,12 @@ void SwosData_DefaultAssetsDir(char *out, uint32_t cap)
         snprintf(out, cap, "%s", env);
         return;
     }
-#ifndef __APPLE__
+#ifdef __amigaos4__
+    /* OS4: the game's player folder is PROGDIR:userdata (src/swos_io.c), so the data goes there. */
+    snprintf(out, cap, "PROGDIR:userdata/assets");
+    return;
+#endif
+#if !defined(__APPLE__) && !defined(__amigaos4__)
     {
         char portable[1024];
         if (portable_user_dir(portable, sizeof portable)) {
