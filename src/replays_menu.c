@@ -622,7 +622,7 @@ static void count_players(int32_t show)
     }
 }
 
-static void *s_hint;                    /* the menu's own text there */
+static uintptr_t s_hint;                    /* the menu's own text there */
 
 static void searchReplays_OnInit(void)
 {
