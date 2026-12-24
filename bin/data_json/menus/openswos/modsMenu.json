@@ -22,7 +22,7 @@
     {
      "op": "text",
      "flags": "0x10",
-     "literal": "MODS"
+     "literal": "INSTALLED MODS"
     },
     {
      "op": "colors",
