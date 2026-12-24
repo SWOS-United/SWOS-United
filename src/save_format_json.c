@@ -8375,10 +8375,11 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
          * season's income so far, last season's, the season's charges. */
         const FfpState *f = &g_ffp;
         mjson_printf(json_out_emit, &out,
-                     ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%ld,%Q:%ld,%Q:%ld,%Q:%d}", "ffp",
+                     ",\n  %Q:{%Q:%d,%Q:%d,%Q:%d,%Q:%ld,%Q:%ld,%Q:%ld,%Q:%d,%Q:%d,%Q:%ld,%Q:%d}", "ffp",
                      "on", (int)f->on, "block", (int)f->block, "valid", (int)f->valid,
                      "income", (long)f->inc, "last_income", (long)f->iprev, "fine", (long)f->fine,
-                     "charges", (int)f->nch);
+                     "charges", (int)f->nch, "memos", (int)f->memo,
+                     "start_money", (long)f->startMoney, "memo_bad", (int)f->memoBad);
         /* ... and its CPU replacements (cpu_repl.c): the choice, the squad players used. */
         mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:[", "cpu_replacements",
                      "from_squad", (int)g_cpuRepl.fromSquad, "used");
@@ -9416,7 +9417,7 @@ static void apply_semantic_load(const char *src, int src_size)
             if (mjson_get_long(up, uplen, "$.wins", &v) > 0) p->wins = (uint8_t)v;
             if (mjson_get_long(up, uplen, "$.draws", &v) > 0) p->draws = (uint8_t)v;
             if (mjson_get_long(up, uplen, "$.stage", &v) > 0) p->stage = (uint8_t)v;
-            if (mjson_get_long(up, uplen, "$.off", &v) > 0) p->off = (uint8_t)v;
+            /* ("off": a save from when the prizes had a switch -- they are always on now) */
         }
     }
     /* ... its CPU replacements; a save without them: INVENTED. */
@@ -9506,6 +9507,10 @@ static void apply_semantic_load(const char *src, int src_size)
             if (mjson_get_long(ff, fflen, "$.last_income", &v) > 0) f->iprev = (int32_t)v;
             if (mjson_get_long(ff, fflen, "$.fine", &v) > 0) f->fine = (int32_t)v;
             if (mjson_get_long(ff, fflen, "$.charges", &v) > 0) f->nch = (uint16_t)v;
+            if (mjson_get_long(ff, fflen, "$.start_money", &v) > 0) f->startMoney = (int32_t)v;
+            if (mjson_get_long(ff, fflen, "$.memo_bad", &v) > 0) f->memoBad = (uint8_t)v;
+            /* (the season's FFP memos: a save without them -- from the next third on) */
+            f->memo = mjson_get_long(ff, fflen, "$.memos", &v) > 0 ? (uint8_t)v : FFP_MEMO_UNKNOWN;
         }
     }
 
