@@ -129,7 +129,10 @@
           "op": "onselect_fire",
           "func": "searchReplays_Kind"
         }
-      ]
+      ],
+      "state_colors": {
+        "selected": 14
+      }
     },
     {
       "kind": "entry",

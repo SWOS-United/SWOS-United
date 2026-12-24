@@ -626,8 +626,10 @@ static void searchReplays_OnDraw(void)
     snprintf(label, sizeof label, "%s (%d)", s_ownOut ? "YOUR OPPONENTS" : "PLAYERS", (int)s_numPlayers);
     ModApi_MenuText(S_playersLabel, label);
     ModApi_MenuText(S_text, s_newFind);
+    /* (the chosen one's colour: the first one's "state_colors", "selected") */
     for (int32_t i = 0; i < 6; i++)
-        ModApi_MenuColour(S_kind + i, i == s_newShow ? kGreen : s_searchBack[S_kind + i]);
+        ModApi_MenuColour(S_kind + i, i == s_newShow ? (uint16_t)MenuExtras_StateColor(S_kind, "selected", kGreen)
+                                                     : s_searchBack[S_kind + i]);
     for (int32_t i = 0; i < kPlayers; i++) {
         const int32_t e = S_player + i;
         ModApi_MenuVisible(e, i < rows);

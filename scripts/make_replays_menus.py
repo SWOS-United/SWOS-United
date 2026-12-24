@@ -45,6 +45,8 @@ def search_menu():
              entry("showLabel", -4, 54, 140, 9, "SHOW")]
     for i, name in enumerate(("ALL", "RANKED", "LEAGUE / CUP", "FRIENDLY", "OFFLINE", "SWOS 2020")):
         items.append(entry("kind_%d" % i, -4 + 72 * (i % 2), 66 + 16 * (i // 2), 68, 13, name, 4, func="searchReplays_Kind"))
+        if not i:
+            items[-1]["state_colors"] = {"selected": 14}        # the chosen one's, of all six
     items.append(entry("playersLabel", 156, 24, 140, 9, own_text=True))
     items += [entry("player_%02d" % i, 156, 36 + 11 * i, 108, 10, " ", 5, flags=LEFT, func="searchReplays_Player")
               for i in range(PLAYERS)]
