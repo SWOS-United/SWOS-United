@@ -2,10 +2,10 @@
  * replays_menu.c -- MATCH REPLAYS: every whole-match replay by who played, not by file name.
  *
  * A row a match: what it was played for, the players (offline: the teams) and the score, the day;
- * the row under the cursor in full below. SEARCH finds them by a player, a team or a competition,
- * and lists whom you played how often. What is shown is the index's (src/replay_files.c). The
- * menus are JSON only (the search's made by scripts/make_replays_menus.py), and flagged dos_redraw: their onDraw
- * runs every frame.
+ * the row under the cursor in full in two lines below. SEARCH finds them by a player, a team or a
+ * competition, and lists whom you played how often. What is shown is the index's
+ * (src/replay_files.c). The menus are JSON only (the search's made by
+ * scripts/make_replays_menus.py), and flagged dos_redraw: their onDraw runs every frame.
  */
 #include "replays_menu.h"
 
@@ -22,7 +22,7 @@
 
 enum { kRows = 14, kPlayers = 12 };
 enum {                                  /* matchReplaysMenu.json */
-    L_header, L_row, L_cell = L_row + kRows, L_info = L_cell + 5 * kRows, L_exit, L_sort, L_search, L_delete, L_up, L_down, L_page
+    L_header, L_row, L_cell = L_row + kRows, L_info = L_cell + 5 * kRows, L_exit, L_sort, L_search, L_delete, L_up, L_down, L_page, L_info2
 };
 enum {                                  /* searchReplaysMenu.json */
     S_header, S_textLabel, S_text, S_showLabel, S_kind, S_playersLabel = S_kind + 6, S_player,
@@ -349,7 +349,7 @@ static void draw_goals(MenuEntry *e)
 
 static void matchReplays_OnDraw(void)
 {
-    static char title[80], date[kRows][12], one[kRows][44], two[kRows][44], info[200];
+    static char title[80], date[kRows][12], one[kRows][44], two[kRows][44], info[200], info2[200];
     static char page[24];
     static const char *const kShown[] = { "", "RANKED", "LEAGUE / CUP", "FRIENDLY", "OFFLINE", "SWOS 2020" };
     int32_t most, cur, rows, onRow;
@@ -422,7 +422,7 @@ static void matchReplays_OnDraw(void)
                         i + 1 < rows ? row + 1 : L_exit);
     }
 
-    info[0] = 0;
+    info[0] = info2[0] = 0;
     if (s_busy)
         snprintf(info, sizeof info, "%s", s_busyText);
     else if (!s_num)
@@ -432,13 +432,16 @@ static void matchReplays_OnDraw(void)
         char when[24];
         date_text(r, when, sizeof when, "%Y-%m-%d %H:%M");
         if (r->f.kind == REPLAY_DAMAGED)
-            snprintf(info, sizeof info, "%s  %s", when, r->path);
+            snprintf(info, sizeof info, "%s", r->path);
         else
-            snprintf(info, sizeof info, "%s  %s - %s%s%s%s%s", when, r->f.team[0], r->f.team[1], r->f.comp[0] ? "  " : "",
-                     r->f.comp, r->f.round[0] ? ", " : "", r->f.round);
+            snprintf(info, sizeof info, "%s - %s", r->f.team[0], r->f.team[1]);
+        snprintf(info2, sizeof info2, "%s%s%s%s%s", when, r->f.comp[0] ? "  " : "", r->f.comp,
+                 r->f.round[0] ? ", " : "", r->f.round);
         fit(L_info, info, sizeof info);
+        fit(L_info2, info2, sizeof info2);
     }
-    ModApi_MenuText(L_info, info);
+    ModApi_MenuText(L_info, info);          /* the teams; when, and in what */
+    ModApi_MenuText(L_info2, info2);
 
     ModApi_MenuText(L_sort, s_oldest ? "OLDEST FIRST" : "NEWEST FIRST");
     ModApi_MenuColour(L_search, s_find[0] || s_show ? kGreen : s_back[L_search]);

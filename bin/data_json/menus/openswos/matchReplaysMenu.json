@@ -2066,7 +2066,7 @@
       "name": "info",
       "coords": {
         "x": -8,
-        "y": 170,
+        "y": 163,
         "w": 320,
         "h": 9
       },
@@ -2270,6 +2270,22 @@
         "x": 0,
         "y": 6,
         "w": 30,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "info2",
+      "coords": {
+        "x": -8,
+        "y": 173,
+        "w": 320,
         "h": 9
       },
       "commands": [
