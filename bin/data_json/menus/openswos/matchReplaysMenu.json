@@ -60,7 +60,7 @@
       ],
       "flat": true,
       "state_colors": {
-        "selected": 11,
+        "selected": 0,
         "delete": 10
       }
     },
@@ -555,13 +555,13 @@
         }
       ],
       "state_colors": {
-        "ranked_text": 13,
+        "ranked_text": 6,
         "league_text": 15,
-        "cup_text": 6,
+        "cup_text": 15,
         "friendly_text": 1,
-        "swos2020_text": 1,
+        "swos2020_text": 13,
         "local_text": 2,
-        "unknown_text": 14,
+        "unknown_text": 2,
         "damaged_text": 10
       },
       "flat": true
