@@ -35,9 +35,9 @@
       "name": "subTitle",
       "coords": {
         "x": 12,
-        "y": 20,
+        "y": 17,
         "w": 296,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -596,6 +596,23 @@
         {
           "op": "onselect_fire",
           "func": "modPageMenu_scrollDown_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "off",
+      "coords": {
+        "x": 12,
+        "y": 26,
+        "w": 296,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0xF",
+          "literal": "THIS MOD IS OFF"
         }
       ]
     }

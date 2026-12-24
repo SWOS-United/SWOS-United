@@ -368,6 +368,7 @@ enum {
     ModPage_author,                     /* (appended: the entries before keep their numbers) */
     ModPage_scrollUp,                   /* the MODS screen's arrows, shown only when a mod has */
     ModPage_scrollDown,                 /* more settings than rows (the world's: 10) */
+    ModPage_off,                        /* "THIS MOD IS OFF": its settings do nothing then */
 };
 
 /* A setting's choices: its own list ("choices"), or the files of a folder ("choices_from") -- a
@@ -637,11 +638,13 @@ static void read_page_settings(const ModInfo *m)
 
 static void page_refresh(void)
 {
+    extern PlatformInitOptions *g_arcadeOpts;
     int32_t i;
     upper(s_pageName, sizeof s_pageName, s_page.name);
     entry_at(ModPage_header)->fg = (uintptr_t)s_pageName;
     entry_at(ModPage_subTitle)->fg = (uintptr_t)s_pageAbout;
     entry_at(ModPage_author)->fg = (uintptr_t)s_pageAuthor;
+    entry_at(ModPage_off)->isInvisible = g_arcadeOpts && set_on(g_arcadeOpts, &s_page);
     for (i = 0; i < kRows; i++) {
         MenuEntry *label = entry_at(ModPage_label0 + 2 * i), *value = entry_at(ModPage_label0 + 2 * i + 1);
         const PageSetting *ps = &s_pageSettings[s_pageTop + i];
