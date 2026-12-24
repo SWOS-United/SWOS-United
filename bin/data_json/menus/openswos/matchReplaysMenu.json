@@ -52,7 +52,11 @@
           "op": "onselect_fire",
           "func": "matchReplays_Row"
         }
-      ]
+      ],
+      "state_colors": {
+        "selected": 8,
+        "delete": 10
+      }
     },
     {
       "kind": "entry",
@@ -2102,6 +2106,22 @@
         {
           "op": "onselect_fire",
           "func": "matchReplays_Down"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "page",
+      "coords": {
+        "x": 274,
+        "y": 3,
+        "w": 38,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
         }
       ]
     }

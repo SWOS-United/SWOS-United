@@ -42,6 +42,7 @@ def list_menu():
     items = [entry("header", 32, 0, 240, 15, " ", 7, 1)]
     # a row's own entry has no background: the cursor is a frame round the whole row
     items += [entry("row_%02d" % i, -5, y0 - 1 + i * 10, 304, 11, func="matchReplays_Row") for i in range(ROWS)]
+    items[-ROWS]["state_colors"] = {"selected": 8, "delete": 10}       # the row under the cursor (0: its frame alone)
     for i in range(ROWS):
         y = y0 + i * 10
         # what it was on the left, the day on the right (the order of the entries is replays_menu.c's)
@@ -57,7 +58,8 @@ def list_menu():
               entry("search", 156, 180, 68, 15, "SEARCH", 13, func="matchReplays_Search"),
               entry("delete", 230, 180, 68, 15, "DELETE", 4, func="matchReplays_Delete"),
               entry("up", 301, y0, 8, 14, sprite=183, func="matchReplays_Up"),
-              entry("down", 301, y0 + 10 * ROWS - 15, 8, 14, sprite=184, func="matchReplays_Down")]
+              entry("down", 301, y0 + 10 * ROWS - 15, 8, 14, sprite=184, func="matchReplays_Down"),
+              entry("page", 274, 3, 38, 9, own_text=True)]
     save("matchReplaysMenu", "matchReplays", items, 1)
 
 

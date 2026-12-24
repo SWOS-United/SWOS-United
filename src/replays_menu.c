@@ -22,7 +22,7 @@
 
 enum { kRows = 14, kPlayers = 12 };
 enum {                                  /* matchReplaysMenu.json */
-    L_header, L_row, L_cell = L_row + kRows, L_info = L_cell + 5 * kRows, L_exit, L_sort, L_search, L_delete, L_up, L_down
+    L_header, L_row, L_cell = L_row + kRows, L_info = L_cell + 5 * kRows, L_exit, L_sort, L_search, L_delete, L_up, L_down, L_page
 };
 enum {                                  /* searchReplaysMenu.json */
     S_header, S_textLabel, S_text, S_showLabel, S_kind, S_playersLabel = S_kind + 6, S_player,
@@ -51,6 +51,7 @@ static int32_t  s_busy;                 /* the files are still being read (Repla
 static char     s_busyText[64];
 static const char *s_fake;              /* SWOS_REPLAYS_FAKE's scene, below (NULL: the player's own) */
 
+static uint16_t s_rowBox[kRows];       /* the rows' own background kind (none, a colour) */
 static uint16_t s_back[L_down + 1], s_searchBack[S_search + 1];     /* the entries' own colours */
 
 static char     s_find[40];             /* SEARCH's text, "" none */
@@ -85,11 +86,26 @@ static void keep_colours(uint16_t *back, int32_t n)
         back[i] = at(i)->bgColor;
 }
 
+extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
+
+/* The row under the cursor, all along it, in its colour: the menu's "state_colors" on the first row,
+ * "selected" (0: the cursor's frame alone) and, while DELETE is on, "delete". 0: not this one. */
+static uint16_t row_colour(int32_t i, int32_t under)
+{
+    extern void MenuExtras_SetFlat(int32_t ordinal, int32_t flat);
+    MenuEntry *e = at(L_row + i);
+    const uint16_t colour = !under ? 0 : (uint16_t)(s_deleting ? MenuExtras_StateColor(L_row, "delete", kRed)
+                                                              : MenuExtras_StateColor(L_row, "selected", 0)) & 15;
+    e->background = colour ? ENTRY_FRAME_AND_BACK_COLOR : s_rowBox[i];
+    e->bgColor = colour ? colour : s_back[L_row + i];
+    MenuExtras_SetFlat(L_row + i, 1);
+    return colour;
+}
+
 /* A row's text colour, all along it, by what the match was: the menu's "state_colors" on the first
  * row's cell that says what it was. */
 static uint16_t kind_colour(int32_t kind)
 {
-    extern int32_t MenuExtras_StateColor(int32_t ordinal, const char *state, int32_t fallback);
     static const char *const kState[] = { "local_text", "unknown_text", "friendly_text", "league_text", "cup_text",
                                           "ranked_text", "swos2020_text", "damaged_text" };
     return (uint16_t)(MenuExtras_StateColor(L_cell + 4, kState[kind], 2) & STR_COLOR_MASK);
@@ -270,6 +286,8 @@ static void ready(void)                 /* the files are read: the list */
 static void matchReplays_OnInit(void)
 {
     keep_colours(s_back, L_down + 1);
+    for (int32_t i = 0; i < kRows; i++)
+        s_rowBox[i] = at(L_row + i)->background;
     s_find[0] = 0;
     s_exact = s_show = s_busy = s_deleting = s_num = 0;
     s_fake = getenv("SWOS_REPLAYS_FAKE");
@@ -332,12 +350,13 @@ static void draw_goals(MenuEntry *e)
 static void matchReplays_OnDraw(void)
 {
     static char title[80], date[kRows][12], one[kRows][44], two[kRows][44], info[200];
+    static char page[24];
     static const char *const kShown[] = { "", "RANKED", "LEAGUE / CUP", "FRIENDLY", "OFFLINE", "SWOS 2020" };
     int32_t most, cur, rows, onRow;
 
     if (s_busy && !s_fake && ReplayFiles_Step(30, s_busyText, sizeof s_busyText))
         ready();
-    most = s_num > kRows ? s_num - kRows : 0;
+    most = s_num ? (s_num - 1) / kRows * kRows : 0;     /* (the last page's first) */
     cur = ModApi_MenuCurrentEntry();
 
     s_top = s_top > most ? most : s_top < 0 ? 0 : s_top;
@@ -350,6 +369,8 @@ static void matchReplays_OnDraw(void)
     }
     if (onRow)
         s_chosen = s_top + cur - L_row;
+    else if (s_chosen < s_top || s_chosen >= s_top + kRows)     /* (another page: its first) */
+        s_chosen = s_top;
     if (s_chosen >= s_num)
         s_chosen = s_num ? s_num - 1 : 0;
     if (!s_num)
@@ -373,6 +394,7 @@ static void matchReplays_OnDraw(void)
             ModApi_MenuVisible(cell + c, r != NULL);
         if (!r)
             continue;
+        const uint16_t colour = row_colour(i, cur == row);
         date_text(r, date[i], sizeof date[i], "%Y-%m-%d");
         snprintf(one[i], sizeof one[i], "%.39s", side(r, 0));
         snprintf(two[i], sizeof two[i], "%.39s", side(r, 1));
@@ -394,7 +416,7 @@ static void matchReplays_OnDraw(void)
                                                    (marked ? 2 : kind_colour(r->f.kind)));
         at(cell + 2)->stringFlags &= 0x3FFF;    /* (the dash is the middle: draw_goals) */
         for (int32_t c = 0; c < 5; c++)
-            ModApi_MenuColour(cell + c, marked ? kRed : s_back[cell + c]);
+            ModApi_MenuColour(cell + c, colour ? colour : s_back[cell + c]);
         ModApi_MenuNav4(row, -1, most ? (i < kRows / 2 ? L_up : L_down) : -1, i ? row - 1 : -1,
                         i + 1 < rows ? row + 1 : L_exit);
     }
@@ -421,6 +443,9 @@ static void matchReplays_OnDraw(void)
     ModApi_MenuColour(L_search, s_find[0] || s_show ? kGreen : s_back[L_search]);
     ModApi_MenuVisible(L_sort, !s_busy);
     ModApi_MenuVisible(L_search, !s_busy);
+    snprintf(page, sizeof page, "%d / %d", (int)(s_top / kRows + 1), (int)(most / kRows + 1));
+    ModApi_MenuText(L_page, page);
+    ModApi_MenuVisible(L_page, most > 0);
     ModApi_MenuVisible(L_up, most > 0);
     ModApi_MenuVisible(L_down, most > 0);
     ModApi_MenuVisible(L_delete, s_num > 0);
