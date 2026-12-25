@@ -135,6 +135,10 @@ NXDK_CXXFLAGS += -DMEMP_NUM_NETCONN=32
 # before the name was known two failed at the look-up.
 NXDK_CFLAGS += -DDNS_TABLE_SIZE=16
 
+# __FILE__ (asserts, mbedTLS) without the folders of the computer it was built on.
+NXDK_CFLAGS += -ffile-prefix-map=$(CURDIR)/= -ffile-prefix-map=$(NXDK_DIR)/=nxdk/
+NXDK_CXXFLAGS += -ffile-prefix-map=$(CURDIR)/= -ffile-prefix-map=$(NXDK_DIR)/=nxdk/
+
 include $(NXDK_DIR)/Makefile
 
 $(filter-out $(PBKIT_OGX:.c=.obj) $(PDCLIB_SCAN_OGX:.c=.obj) $(PDCLIB_PRINT_OGX:.c=.obj) $(PDCLIB_MALLOC_OGX:.c=.obj) $(USB_OGX:.c=.obj) $(ENET_SRCS:.c=.obj) $(MBEDTLS_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)

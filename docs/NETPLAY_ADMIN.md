@@ -67,7 +67,7 @@ These still need someone with ssh on the server (Redhair):
 
 ## Where things are on the server
 
-The checkout is `/home/redhair/git/OpenSWOS`; what runs is in `/srv/swos-matchmaker/`:
+The checkout is `~/git/OpenSWOS`; what runs is in `/srv/swos-matchmaker/`:
 `bin/` (the matchmaker), `recordings/` (with the cards and `index.json`), `reports/`,
 `playback/` (the player), `matches.jsonl` (the ledger), `admin/` (this page's queue and logs).
 The full list of paths is in [INDEX.md](INDEX.md), "Paths".
