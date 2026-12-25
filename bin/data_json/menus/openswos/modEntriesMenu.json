@@ -13,7 +13,7 @@
    "kind": "entry",
    "name": "header",
    "coords": {
-    "x": 72,
+    "x": 64,
     "y": 0,
     "w": 176,
     "h": 16
@@ -34,7 +34,7 @@
    "kind": "entry",
    "name": "subTitle",
    "coords": {
-    "x": 12,
+    "x": 4,
     "y": 20,
     "w": 296,
     "h": 12
@@ -50,7 +50,7 @@
    "kind": "entry",
    "name": "row0",
    "coords": {
-    "x": 48,
+    "x": 40,
     "y": 36,
     "w": 224,
     "h": 12
@@ -82,7 +82,7 @@
    "kind": "entry",
    "name": "row1",
    "coords": {
-    "x": 48,
+    "x": 40,
     "y": 50,
     "w": 224,
     "h": 12
@@ -114,7 +114,7 @@
    "kind": "entry",
    "name": "row2",
    "coords": {
-    "x": 48,
+    "x": 40,
     "y": 64,
     "w": 224,
     "h": 12
@@ -146,7 +146,7 @@
    "kind": "entry",
    "name": "row3",
    "coords": {
-    "x": 48,
+    "x": 40,
     "y": 78,
     "w": 224,
     "h": 12
@@ -178,7 +178,7 @@
    "kind": "entry",
    "name": "row4",
    "coords": {
-    "x": 48,
+    "x": 40,
     "y": 92,
     "w": 224,
     "h": 12
@@ -210,7 +210,7 @@
    "kind": "entry",
    "name": "row5",
    "coords": {
-    "x": 48,
+    "x": 40,
     "y": 106,
     "w": 224,
     "h": 12
@@ -242,7 +242,7 @@
    "kind": "entry",
    "name": "row6",
    "coords": {
-    "x": 48,
+    "x": 40,
     "y": 120,
     "w": 224,
     "h": 12
@@ -274,7 +274,7 @@
    "kind": "entry",
    "name": "row7",
    "coords": {
-    "x": 48,
+    "x": 40,
     "y": 134,
     "w": 224,
     "h": 12
@@ -306,7 +306,7 @@
    "kind": "entry",
    "name": "note",
    "coords": {
-    "x": 12,
+    "x": 4,
     "y": 150,
     "w": 296,
     "h": 12

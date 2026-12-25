@@ -231,7 +231,7 @@ static void write_hil_header(const uint8_t *b, uint16_t numScenes)
  * via _rplBufferPtr). The 2020 widescreen RPLs reach ~2.4 MB, its .HILs of many goals more. */
 #define RPL_MAX_SIZE   (16u * 1024u * 1024u)
 /* Only while such a file is loaded (DosReplay_ClearRpl lets go of it): kept for good it was a
- * tenth of what the original Xbox has for the whole game, and online matches ran out. */
+ * tenth of what a console with 64 MB has for the whole game. */
 static uint8_t *s_rplBuffer;
 
 extern int16_t CAssetSys_DispatchGetSize(uint16_t opcode, uint16_t param,

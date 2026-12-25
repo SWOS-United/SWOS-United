@@ -116,6 +116,14 @@ static int32_t exit_entry(void)
                 return i;
         }
     }
+    /* (none called so: a button that does nothing but leave, the replays' search's CANCEL) */
+    extern void SetExitMenuFlag(void);
+    for (uint16_t i = 0; i < menu->numEntries; i++) {
+        const MenuEntry *e = CalcMenuEntryAddress(i);
+        if (!e->isInvisible && !e->isDisabled && e->content == ENTRY_STRING &&
+            (uintptr_t)e->onSelect == (uintptr_t)SetExitMenuFlag)
+            return i;
+    }
     return -1;
 }
 

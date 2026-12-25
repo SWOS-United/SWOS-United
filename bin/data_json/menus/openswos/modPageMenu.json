@@ -13,9 +13,9 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 0,
-        "w": 296,
+        "w": 284,
         "h": 16
       },
       "commands": [
@@ -34,10 +34,10 @@
       "kind": "entry",
       "name": "subTitle",
       "coords": {
-        "x": 12,
-        "y": 20,
+        "x": 4,
+        "y": 17,
         "w": 296,
-        "h": 12
+        "h": 10
       },
       "commands": [
         {
@@ -50,7 +50,7 @@
       "kind": "entry",
       "name": "label0",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 36,
         "w": 196,
         "h": 12
@@ -71,7 +71,7 @@
       "kind": "entry",
       "name": "value0",
       "coords": {
-        "x": 212,
+        "x": 210,
         "y": 36,
         "w": 84,
         "h": 12
@@ -103,7 +103,7 @@
       "kind": "entry",
       "name": "label1",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 50,
         "w": 196,
         "h": 12
@@ -124,7 +124,7 @@
       "kind": "entry",
       "name": "value1",
       "coords": {
-        "x": 212,
+        "x": 210,
         "y": 50,
         "w": 84,
         "h": 12
@@ -156,7 +156,7 @@
       "kind": "entry",
       "name": "label2",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 64,
         "w": 196,
         "h": 12
@@ -177,7 +177,7 @@
       "kind": "entry",
       "name": "value2",
       "coords": {
-        "x": 212,
+        "x": 210,
         "y": 64,
         "w": 84,
         "h": 12
@@ -209,7 +209,7 @@
       "kind": "entry",
       "name": "label3",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 78,
         "w": 196,
         "h": 12
@@ -230,7 +230,7 @@
       "kind": "entry",
       "name": "value3",
       "coords": {
-        "x": 212,
+        "x": 210,
         "y": 78,
         "w": 84,
         "h": 12
@@ -262,7 +262,7 @@
       "kind": "entry",
       "name": "label4",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 92,
         "w": 196,
         "h": 12
@@ -283,7 +283,7 @@
       "kind": "entry",
       "name": "value4",
       "coords": {
-        "x": 212,
+        "x": 210,
         "y": 92,
         "w": 84,
         "h": 12
@@ -315,7 +315,7 @@
       "kind": "entry",
       "name": "label5",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 106,
         "w": 196,
         "h": 12
@@ -336,7 +336,7 @@
       "kind": "entry",
       "name": "value5",
       "coords": {
-        "x": 212,
+        "x": 210,
         "y": 106,
         "w": 84,
         "h": 12
@@ -368,7 +368,7 @@
       "kind": "entry",
       "name": "label6",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 120,
         "w": 196,
         "h": 12
@@ -389,7 +389,7 @@
       "kind": "entry",
       "name": "value6",
       "coords": {
-        "x": 212,
+        "x": 210,
         "y": 120,
         "w": 84,
         "h": 12
@@ -421,7 +421,7 @@
       "kind": "entry",
       "name": "label7",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 134,
         "w": 196,
         "h": 12
@@ -442,7 +442,7 @@
       "kind": "entry",
       "name": "value7",
       "coords": {
-        "x": 212,
+        "x": 210,
         "y": 134,
         "w": 84,
         "h": 12
@@ -474,7 +474,7 @@
       "kind": "entry",
       "name": "note",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 162,
         "w": 296,
         "h": 12
@@ -523,7 +523,7 @@
       "kind": "entry",
       "name": "author",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 148,
         "w": 296,
         "h": 12
@@ -539,7 +539,7 @@
       "kind": "entry",
       "name": "scrollUp",
       "coords": {
-        "x": 300,
+        "x": 298,
         "y": 35,
         "w": 8,
         "h": 14
@@ -571,7 +571,7 @@
       "kind": "entry",
       "name": "scrollDown",
       "coords": {
-        "x": 300,
+        "x": 298,
         "y": 133,
         "w": 8,
         "h": 14
@@ -596,6 +596,23 @@
         {
           "op": "onselect_fire",
           "func": "modPageMenu_scrollDown_OnSelect"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "off",
+      "coords": {
+        "x": 4,
+        "y": 26,
+        "w": 296,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0xF",
+          "literal": "THIS MOD IS OFF"
         }
       ]
     }

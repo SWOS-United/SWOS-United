@@ -984,7 +984,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "replays", "auto_save",
         "; auto_save: true | false — every match is recorded to LATEST.SRP in the save\n"
         "; folder and can be watched from HIGHLIGHTS -> LOAD. true also keeps a dated\n"
-        "; copy of each (MMDDHHMM.SRP), so a match is not overwritten by the next one.",
+        "; copy of each in save/replays, so a match is not overwritten by the next one.",
         opts->replay_auto_save ? "true" : "false" };
     {
         static char vols[4][8];

@@ -572,7 +572,8 @@ void LiveCast_Pump(void)
     /* A match joined late comes with its past first, as fast as the network brings it. The picture
      * stands until that is in, and goes to the live edge once: a jump at every piece set the camera
      * and the pitch up again for each, a slide show for as long as it lasted (the original Xbox:
-     * 14 s for 7 minutes of match). In = twice in a row no faster than twice the match's speed. */
+     * 14 s for 7 minutes of match), and one jump at the first piece left the viewer that far behind.
+     * In = twice in a row no faster than twice the match's speed. */
     {
         const uint32_t now = SDL_GetTicks(), tick = s_tick ? s_tick : 50;
         if (!s_rateAt) {
@@ -599,7 +600,7 @@ void LiveCast_Pump(void)
             fprintf(stderr, "[live] at the live edge: frame %u\n", (unsigned)s_given);
         }
     }
-    if (!s_seeked && !s_behind) {                        /* (a match joined late: to near its live edge) */
+    if (!s_seeked && !s_behind) {           /* (a match joined late: to near its live edge) */
         /* (a fork's stream that starts at the live edge: as soon as it is past its own lag) */
         const int32_t back = (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
         s_seeked = 1;
