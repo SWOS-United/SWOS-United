@@ -34,6 +34,19 @@ SWOS United needs **your own copy of *Sensible World of Soccer 96/97*** (the PC 
 game's graphics, music and teams aren't included: SWOS United Setup makes them from your
 copy, once. [INSTALL.md](INSTALL.md) shows you how.
 
+## On the original Xbox (experimental)
+
+<img src="docs/images/swosunited-cover.png" alt="SWOS United's cover" width="150" align="right">
+
+SWOS United also runs on the **first Xbox**, the one of 2001, if it can start homebrew: up to 720p
+and 1080i, with careers, World 26/27, replays, live matches and **online play against PCs**. It is
+built with the free SDK [nxdk](https://github.com/XboxDev/nxdk), and lives on the branch
+[`ogxbox`](https://github.com/SWOS-United/SWOS-United/tree/ogxbox) for now. There is no ready-made
+download yet: **[docs/OGXBOX.md](docs/OGXBOX.md)** says how to build it, put it on the console and
+play, and what doesn't work yet.
+
+<br clear="right">
+
 ## Screenshots
 
 | | |
@@ -75,6 +88,7 @@ copy, once. [INSTALL.md](INSTALL.md) shows you how.
 | [docs/PLAYING.md](docs/PLAYING.md) | Keys, gamepads, two players, arcade mode |
 | [docs/SETTINGS.md](docs/SETTINGS.md) | `SWOS.ini`, the command line, display and CRT options, where saves go |
 | [docs/BUILDING.md](docs/BUILDING.md) | Building from source, for every platform |
+| [docs/OGXBOX.md](docs/OGXBOX.md) | The original Xbox: building, installing, controls, limits |
 | [docs/DEVELOPERS.md](docs/DEVELOPERS.md) | How the code is laid out, and where it came from |
 | [docs/INDEX.md](docs/INDEX.md) | Every other document (netplay, replays, formats, the Amiga, ...) |
 

@@ -273,6 +273,10 @@ and `printf` reaches nobody so output goes to the target log. All of it, plus
 the packaging and the things that cost an afternoon each, is in
 **[docs/SWITCH.md](SWITCH.md)**.
 
+### Original Xbox
+
+With nxdk, through `Makefile.ogxbox`: **[docs/OGXBOX.md](OGXBOX.md)**.
+
 ## The data setup from the command line
 
 The game needs the original game's data, which OpenSWOS Setup builds from the player's

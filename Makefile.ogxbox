@@ -141,6 +141,11 @@ NXDK_CXXFLAGS += -ffile-prefix-map=$(CURDIR)/= -ffile-prefix-map=$(NXDK_DIR)/=nx
 
 include $(NXDK_DIR)/Makefile
 
+# The picture XBMC shows for the game, beside the XBE.
+all: $(OUTPUT_DIR)/default.tbn
+$(OUTPUT_DIR)/default.tbn: $(CURDIR)/packaging/ogxbox/default.tbn | $(OUTPUT_DIR)
+	$(VE) cp '$<' '$@'
+
 $(filter-out $(PBKIT_OGX:.c=.obj) $(PDCLIB_SCAN_OGX:.c=.obj) $(PDCLIB_PRINT_OGX:.c=.obj) $(PDCLIB_MALLOC_OGX:.c=.obj) $(USB_OGX:.c=.obj) $(ENET_SRCS:.c=.obj) $(MBEDTLS_SRCS:.c=.obj),$(filter %.obj,$(SRCS:.c=.obj))): CFLAGS += $(GAME_CFLAGS)
 $(MBEDTLS_SRCS:.c=.obj): CFLAGS += -U_WIN32 -D__unix__=1 -O2 -w $(MBEDTLS_DEFS) -I$(CURDIR)/include/ogxbox \
         -include ogx_mbedtls_files.h \

@@ -145,6 +145,7 @@ docs drift: search by function name.
 | [WASM.md](WASM.md) | The Emscripten/ASYNCIFY web target's design, and the asm-storage-to-C log. Now live, online, plus the player build. | historical | the web build's pacing, threading, IDBFS saves, preload list |
 | [MACOS_BUILD.md](MACOS_BUILD.md) | Building on a Mac: universal binary, `make macos-app`, Gatekeeper; releases go through `scripts/build_macos.sh`. | current | building on the Mac itself |
 | [SWITCH.md](SWITCH.md) | Building, packaging and debugging the Switch flavour; the filesystem/logging differences. No SDK content (NDA). | current — but it says "builds, links and packages" where CLAUDE.md says "not yet linked or run": the owner knows which | `Makefile.switch`, `scripts/build_switch.*` |
+| [OGXBOX.md](OGXBOX.md) | The original Xbox (nxdk): building, staging with `scripts/stage_ogxbox.sh`, controls, limits, its logs. | current (2026-12-25), experimental | `Makefile.ogxbox`, `src/*ogxbox*`, `packaging/ogxbox/` |
 | [MOBILE.md](MOBILE.md) | Android and iOS: building (Gradle / the Mac), the signing key, sideloading, and what differs on a phone (folders, the game data copied from a PC, touch controls). | current | `packaging/mobile`, `packaging/android`, `packaging/ios`, `scripts/build_android.sh`, `scripts/build_ios.sh` |
 
 ## The Amiga target (AGA resumed 2026-10-10: a whole match plays)
