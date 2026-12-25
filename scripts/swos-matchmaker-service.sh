@@ -9,7 +9,7 @@ set -euo pipefail
 SERVICE_NAME="swos-matchmaker"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 # The checkout this script is in, run as the user who owns it (us.swos.eu:
-# /home/redhair/git/OpenSWOS, redhair; online.openswos.net: /home/swos/OpenSWOS, swos).
+# ~/git/OpenSWOS, redhair; online.openswos.net: /home/swos/OpenSWOS, swos).
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_USER="${RUN_USER:-$(stat -c %U "$REPO_DIR")}"
 BUILT_BINARY="${REPO_DIR}/build/matchmaker/swos-matchmaker"

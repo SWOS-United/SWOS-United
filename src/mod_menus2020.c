@@ -57,6 +57,7 @@
 #include "united_ticker.h"       /* UnitedTicker_News */
 #include "menu_load_json.h"      /* MenuJson_RegisterSymbols: REPLAYS' handlers, by SWOS 2020's names */
 #include "menu_symbols.h"
+#include "replays_menu.h"        /* MATCH REPLAYS */
 #include "swos2020_menus.h"
 
 #define SLUG "menus2020"
@@ -886,14 +887,6 @@ CAREER_BUTTON(worldCareer, CareerSeasons_World)
  * viewer's keys, replayControls.mnu), and under them what the chosen one does.
  * ====================================================================================== */
 extern uint8_t   _highlightsMenu[];
-extern uint8_t   _selectedFilename[];
-extern uintptr_t _extension;
-extern int16_t   GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename, uint8_t *menuTitleStr);
-extern void      ShowHighlights(void);
-extern int32_t   ReplayV2_Load(const uint8_t *name);
-extern void      ReplayV2_Unload(void);
-extern void      DosReplay_ClearRpl(void);
-extern int       DosReplay_LoadRpl(uint8_t *filename);
 
 static int32_t galore_entry(void) { return ModApi_FindEntry(MODPOINT_MODES, "galore2020"); }
 
@@ -927,23 +920,7 @@ static void highlights_OnSelect(void) { ShowMenu(_highlightsMenu); }
 
 static void matchReplays_OnSelect(void)
 {
-    static uint8_t title[] = "MATCH REPLAYS";
-    int16_t r;
-    FileIo_ListOnly(0x2E535250u, 0x2E52504Cu);      /* '.SRP' (ours), '.RPL' (the PC's, SWOS 2020's) */
-    r = GetFilenameAndExtension(0, title, title);
-    FileIo_ListOnly(0, 0);
-    if (r != 0)
-        return;
-    DosReplay_ClearRpl();
-    ReplayV2_Unload();
-    if ((_extension == 0x2E535250u || _extension == 0x2E585250u ? ReplayV2_Load(_selectedFilename)
-                                                               : DosReplay_LoadRpl(_selectedFilename)) != 0) {
-        ModApi_ShowError("NOT A MATCH REPLAY");
-        return;
-    }
-    ShowHighlights();
-    DosReplay_ClearRpl();
-    ReplayV2_Unload();
+    ReplaysMenu_Show();                 /* (src/replays_menu.c) */
 }
 
 static void replayControls_OnSelect(void) { ModApi_ShowMenu("swos2020/replaysControlsMenu"); }
@@ -974,6 +951,7 @@ static void replays_register(void)      /* (at the mod's start: SWOS 2020's name
             { "replaysControlsMenu_OnDraw", (void *)replaysControlsMenu_OnDraw, SYM_FUNC },
         };
         registered = 1;
+        ReplaysMenu_Register();
         MenuJson_RegisterSymbols(kHandlers, (int)(sizeof kHandlers / sizeof kHandlers[0]));
     }
 }

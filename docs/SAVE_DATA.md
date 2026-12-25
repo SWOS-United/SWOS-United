@@ -50,13 +50,53 @@ The save folder's listing (`rob_list_directory`, `AssetSys_ResolveAssetList`) is
 on SDL, 256 of them (32 and 59 the original's) -- it used to write past its 59 when the folder
 held more files. On the SAVE / LOAD screens, while any listed name is longer than 8, the list is
 two columns of 108-pixel names instead of three of 56, as SWOS 2020's; a name too wide is shown
-shortened with "..."; past 30 files the three columns again, shortened. The SAVE screen's name
-box is wide enough for 38. More files than the 45 buttons (SDL, up to the listing's 256; the owner,
+shortened with "...", and past the two columns' 30 it scrolls (until 2026-12-23 it went back to the
+three columns there, where a dated replay showed its date alone and never who played). LOAD writes the
+chosen file's whole name between the list and the buttons, and the replays' and highlights' titles say
+how many there are. The SAVE screen's name box is wide enough for 38. More files than the 45 buttons (SDL, up to the listing's 256; the owner,
 2026-12-04): every file is in its column and the red arrows right of the list (SWOS's sprites
 183/184, SWOS 2020's arrowUp/arrowDown) scroll all three columns a row at a time -- there is no
-"CAN ONLY SAVE MAXIMUM 45 FILES ON DISK" any more (the Amiga keeps its 45). `SWOS_FILES_TEST=load|save`
+"CAN ONLY SAVE MAXIMUM 45 FILES ON DISK" any more (the Amiga keeps its 45). `SWOS_FILES_TEST=load|save|replays`
 opens the screen from the main menu (with `SWOS_PRESENT_CAPTURE` or `SWOS_SCREENSHOT_INTERVAL`, a
 picture of it; `SWOS_FILES_TEST_SCROLL=N` opens it N rows down).
+
+## Match replays (SDL, 2026-12-23)
+
+A dated replay a match ([replays] auto_save) is a file a match, about 1 MB, so they have folders of
+their own (`src/replay_files.c`, `include/replay_files.h`):
+
+```
+save/LATEST.SRP  LIVE.SRP  SPEEDRUN.*   the game's own, where they always were
+save/replays/2026-12/<name>.SRP         every other .SRP, .RPL and .XRP, by month
+save/replays/replays.idx                the index
+```
+
+- **By name.** `ReplayFiles_Path` turns a bare name into its path: the save folder, the month its
+  name starts with (`26-1216-...`), then every folder in `replays/`. `resolve_path_for` (resload.c)
+  and `replay_v2.c` ask it, so the old lists, DELETE FILE and `--view-replay=<name>` find a replay
+  wherever it is. A new one is written to its month's folder; when that cannot be made, to `save/`.
+- **The old ones** in `save/` are moved when MATCH REPLAYS is opened, by the name's month, else the
+  file's date; never over a file of that name. So is one a player copies into `save/`. One copied
+  into `replays/`, or a folder in it of any name (one level), stays there and is listed.
+- **The index** is a text line a file: path, size, date, then what the list shows (`ReplayFacts`:
+  players, teams, competition, score, time, kind), read once from the head of the file
+  (`ReplayV2_ReadFacts`: META, PLYR, MTCH; a .RPL's head and name). The files are what counts: on
+  each opening the folders are listed, a file whose size or date differs is read again, one that is
+  gone loses its line. Missing, cut short or another version's: made anew.
+- **A little at a time** (`ReplayFiles_Begin` / `Step` / `End`): moving and reading thousands takes
+  seconds the first time, so the screen does it frame by frame with a count, and EXIT leaves it: what
+  was moved and read is kept, the next opening goes on from there.
+- **Sizes and times** come with the folder's list on Windows (`src/replay_dir.c`): asked for file by
+  file, 1200 replays took over eleven seconds the first time after the computer was started. Elsewhere
+  each file is asked, a little at a time too.
+- **MATCH REPLAYS** (`src/replays_menu.c`): date,
+  players (offline: teams), score, kind; SEARCH by player, team or competition, by kind, or by a
+  player picked from the list (of those met in the kind chosen); DELETE, then the row to delete (it asks first; DONE ends it). LATEST.SRP is left out while its dated copy is there.
+  The colours are the menus' JSON's, but for DONE (green) and the row to delete (red).
+  `SWOS_REPLAYS_FAKE=list|all|opponent|delete|few|empty|busy` (search: `search|many|filter|few`) with `--menu=`
+  shows them with replays made up.
+
+Highlights (`.HIL`) are still in `save/`: SWOS GALORE lists them there.
 
 ## Format migration / read-support policy
 

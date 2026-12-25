@@ -48,6 +48,14 @@ for y in range(abs(h)):
         b, g, r = bmp[p + x * 3], bmp[p + x * 3 + 1], bmp[p + x * 3 + 2]
         rgb += bytes((r, g, b))
 
+# Kosovo's flag (212) is on the flag set's dark blue there; Australia's, Bosnia's and the Union's
+# are on its blue, and so is Kosovo's here: each blue of its field one step lighter.
+LIGHTER = {b'\x19\x57\x8c': b'\x1e\x7b\xb5', b'\x14\x34\x64': b'\x19\x57\x8c', b'\x16\x24\x44': b'\x14\x34\x64'}
+for y in range(212 // 20 * 8, 212 // 20 * 8 + 8):
+    for x in range(212 % 20 * 12, 212 % 20 * 12 + 12):
+        p = (y * w + x) * 3
+        rgb[p:p + 3] = LIGHTER.get(bytes(rgb[p:p + 3]), rgb[p:p + 3])
+
 # ---- the tables ----
 game = read('src/game.cpp')
 flags = re.findall(r'\{"([A-Z]{2})",(\d+)\}', re.search(r'g_countryFlags\[240\] = \{(.*?)\};', game, re.S).group(1))

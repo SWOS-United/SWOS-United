@@ -2121,6 +2121,21 @@ void MenuProc(void)
     if ((_irqCookieObfuscated ^ 0xCFD1F8B3) != 0x1754)
         return;
 
+#ifdef SWOS_SDL_BUILD
+    {   /* the look changed (F5): frames and some boxes are drawn in the look's own colours, so the
+         * whole menu again -- it stood in both looks' until the cursor had been everywhere */
+        extern int DosMenus_PcLook(void);
+        extern void PlayMatch_LookChanged(void);
+        static int s_look = -1;
+        const int look = DosMenus_PcLook();
+        if (s_look >= 0 && look != s_look) {
+            PlayMatch_LookChanged();
+            _menuStatus = 1;                /* (DrawMenu, below) */
+        }
+        s_look = look;
+    }
+#endif
+
     if (s_menuFlags & MENU_FLAG_DOS_REDRAW) {
         /* DOS MenuProc, which SWOS 2020's menus are written against: redraw the
          * whole menu every frame -- onDraw, every entry, the selection frame --
@@ -2402,10 +2417,12 @@ int MenuSystem_ScrollAtEdge(int down)
     const MenuEntry *cur = menu->selectedEntry;
 #ifdef SWOS_SDL_BUILD
     {   /* (the league and cup matches and MATCH MAKING turn pages, under arrows of their own:
-         * united_matches.c, online_menus_fork.inc) */
+         * united_matches.c, online_menus_fork.inc; the replays' arrows are above and below their lists:
+         * replays_menu.c) */
         extern int32_t United_MatchListScroll(int32_t down);
         extern int32_t OnlineMenus_LobbyScroll(int32_t down);
-        if (United_MatchListScroll(down) || OnlineMenus_LobbyScroll(down)) {
+        extern int32_t ReplaysMenu_ScrollAtEdge(int32_t down);
+        if (United_MatchListScroll(down) || OnlineMenus_LobbyScroll(down) || ReplaysMenu_ScrollAtEdge(down)) {
             DrawMenu();
             return 1;
         }

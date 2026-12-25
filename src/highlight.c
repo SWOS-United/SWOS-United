@@ -1154,7 +1154,9 @@ after_decode:
                 Platform_HudLayerReset();
             _frontbufferBasePtr = (uintptr_t)hudLayer;
             extern int _menu_draw_x_offset;
-            Platform_HudLayerMark((int)bx + _menu_draw_x_offset, (int)by - 14, 64, 46);   /* (the clock over it too) */
+            /* (bx is left of 0 in a picture narrower than the menus': as a uint16_t it was marked far
+             *  off the screen, and no score was seen) */
+            Platform_HudLayerMark((int16_t)bx + _menu_draw_x_offset, (int)by - 14, 64, 46);   /* (the clock over it too) */
         }
 #endif
         const uint16_t scoreX = bx, scoreY = by;   /* (where the clock goes over it) */

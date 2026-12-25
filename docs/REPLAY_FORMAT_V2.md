@@ -437,7 +437,7 @@ for tests; `SWOS_REPLAY_TRACE=<file>` writes what was drawn (and
 `SWOS_REPLAY_TRACE_SPRITES=1` every sprite) on both sides, which is what
 `scripts/replay_v2_test.sh` compares.
 
-`[replays] auto_save` in `SWOS.ini` additionally keeps a dated `MMDDHHMM.SRP`
+`[replays] auto_save` in `SWOS.ini` additionally keeps a dated `YY-MMDD-HHMM-...SRP`
 per match. `LATEST.SRP` is always written.
 
 **Re-simulation** — `--srp-resim=<file.SRP>` (`src/srp_resim.c`) plays a live

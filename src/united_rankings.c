@@ -304,7 +304,7 @@ static void rankingMenu_OnInit(void)
         }
     }
     if (t)
-        snprintf(s_date, sizeof s_date, "%02d/%02d/%04d", t->tm_mday, t->tm_mon + 1, t->tm_year + 1900);
+        snprintf(s_date, sizeof s_date, "%04d-%02d-%02d", t->tm_year + 1900, t->tm_mon + 1, t->tm_mday);
     ask_page();
 }
 

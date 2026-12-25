@@ -4016,8 +4016,63 @@ static void fit_world_national_files(void)
  * range grows to its clubs and every later base moves by the difference, as a world's do
  * (world_data.c, resize_country). Never shrunk; the game's own files, and a world's, are not
  * looked at, so without such a mod the numbers are 96/97's. */
+/* The clubs a division in the mods' team files, counted as DataJson_FitModTeamFiles read them: the
+ * team database's leagues are fitted to them right after (src/teamdb.c division_counts, twice a
+ * country), and each file was read whole, every player decoded, for every count. */
+enum { kFitDivisions = LEAGUE_MAX_DIVISIONS };
+
+typedef struct { uint16_t clubs; uint8_t division[kFitDivisions]; } FitCount;
+
+static FitCount s_fitCount[256];
+static char *dj_slurp_country_teams(int countryNum, char *team_file, int team_file_size, int *out_len);
+
+static void fit_count(FitCount *c, const char *json, int len)
+{
+    const char *teams;
+    int teams_len, tp = 0, to, tl, tt;
+    memset(c, 0, sizeof *c);
+    if (mjson_find(json, len, "$.teams", &teams, &teams_len) == MJSON_TOK_ARRAY)
+        while ((tp = fast_array_next(teams, teams_len, tp, &to, &tl, &tt)) != 0) {
+            long league = 0;
+            if (tt != MJSON_TOK_OBJECT)
+                continue;
+            mjson_get_long(teams + to, tl, "$.team.league", &league);
+            c->clubs++;
+            if (league >= 0 && league < kFitDivisions)
+                c->division[league]++;
+        }
+}
+
+/* The clubs of `country`'s team file, and count[max] a division; 0 none, -1 not to be told here (a
+ * pack held in memory: the caller loads it). The game's own files, which do not change in a run,
+ * are counted once: those are read when no mod has the country's file. */
+int32_t DataJson_CountDivisions(int32_t country, int32_t *count, int32_t max)
+{
+    static FitCount own[256];
+    const FitCount *c;
+    if (country < 0 || country > 255 || World_Current() != WORLD_9697 || TeamPacks_Memory(country, NULL))
+        return -1;
+    c = &s_fitCount[country];
+    if (!c->clubs) {
+        c = &own[country];
+        if (!c->clubs) {
+            char team_file[128];
+            int len = 0;
+            char *json = dj_slurp_country_teams(country, team_file, (int)sizeof team_file, &len);
+            if (!json)
+                return 0;
+            fit_count(&own[country], json, len);
+            free(json);
+        }
+    }
+    for (int32_t i = 0; i < max; i++)
+        count[i] = i < kFitDivisions ? c->division[i] : 0;
+    return c->clubs;
+}
+
 void DataJson_FitModTeamFiles(void)
 {
+    memset(s_fitCount, 0, sizeof s_fitCount);
     extern uint16_t _teamsCountryNumbers[256];
     extern volatile uint16_t _panicReasonCode;
     extern void PanicHaltLoop(void);
@@ -4059,11 +4114,11 @@ void DataJson_FitModTeamFiles(void)
                 fclose(f);
                 if (!tj)
                     break;
-                const char *teams;
-                int teams_len, tp = 0, to, tl, tt, clubs = 0;
-                if (mjson_find(tj, (int)n, "$.teams", &teams, &teams_len) == MJSON_TOK_ARRAY)
-                    while ((tp = fast_array_next(teams, teams_len, tp, &to, &tl, &tt)) != 0)
-                        clubs++;
+                FitCount fit;
+                fit_count(&fit, tj, (int)n);
+                const int clubs = fit.clubs;
+                if (!s_fitCount[(int)num].clubs)    /* (a number listed twice, 46: the loader takes the first) */
+                    s_fitCount[(int)num] = fit;
                 free(tj);
                 const int c = (int)num;
                 const int range = _teamsCountryNumbers[c + 1] - _teamsCountryNumbers[c];
@@ -11802,13 +11857,14 @@ static void load_scene_slice(const char *scene_buf, int scene_buflen,
     int frames_arr_len = 0;
     if (mjson_find(scene_buf, scene_buflen, "$.frames",
                    &frames_arr, &frames_arr_len) == MJSON_TOK_ARRAY) {
-        int koff, klen, voff, vlen, vt;
+        int voff, vlen, vt;
         int pos = 0;
-        while ((pos = mjson_next(frames_arr, frames_arr_len, pos,
-                                 &koff, &klen, &voff, &vlen, &vt)) != 0) {
+        while ((pos = fast_array_next(frames_arr, frames_arr_len, pos, &voff, &vlen, &vt)) != 0) {
             if (vt != MJSON_TOK_OBJECT) continue;
 
-            /* mjson_next yields the frame's slice directly — use it
+            /* (fast_array_next, not mjson_next: that one reads the array from its start for every
+             * element, and a highlight of 1.8 MB took an original Xbox 55 s.)
+             * It yields the frame's slice directly — use it
              * as the buffer for the field/sprite lookups. Cuts the
              * scene load from O(F²·S²) to O(F·S). */
             const char *fb = frames_arr + voff;
@@ -11842,7 +11898,7 @@ static void load_scene_slice(const char *scene_buf, int scene_buflen,
                 off += 12;
             }
 
-            /* Sprites — iterate the array via mjson_next instead of
+            /* Sprites — iterate the array via fast_array_next instead of
              * indexed path lookups. Each sprite decode is then O(1)
              * in array position, not O(idx²). */
             const char *sprites_arr = NULL;
@@ -11850,9 +11906,8 @@ static void load_scene_slice(const char *scene_buf, int scene_buflen,
             if (mjson_find(fb, fl, "$.sprites",
                            &sprites_arr, &sprites_arr_len) == MJSON_TOK_ARRAY) {
                 int spos = 0;
-                int s_koff, s_klen, s_voff, s_vlen, s_vt;
-                while ((spos = mjson_next(sprites_arr, sprites_arr_len, spos,
-                                          &s_koff, &s_klen, &s_voff, &s_vlen, &s_vt)) != 0) {
+                int s_voff, s_vlen, s_vt;
+                while ((spos = fast_array_next(sprites_arr, sprites_arr_len, spos, &s_voff, &s_vlen, &s_vt)) != 0) {
                     if (s_vt != MJSON_TOK_OBJECT) continue;
                     const char *sb = sprites_arr + s_voff;
                     int sl = s_vlen;
@@ -12109,13 +12164,12 @@ int16_t SaveJson_LoadHighlights(uint8_t *filename, const uint8_t *src_unused,
     int scenes_arr_len = 0;
     if (mjson_find((const char *)src, (int)src_size, "$.scenes",
                    &scenes_arr, &scenes_arr_len) == MJSON_TOK_ARRAY) {
-        /* Walk scenes via mjson_next so per-scene access is O(1)
+        /* Walk scenes via fast_array_next so per-scene access is O(1)
          * in array position rather than O(i²·scene_size). */
-        int pos = 0, koff, klen, voff, vlen, vt;
+        int pos = 0, voff, vlen, vt;
         uint16_t i = 0;
         while (i < num_goals &&
-               (pos = mjson_next(scenes_arr, scenes_arr_len, pos,
-                                 &koff, &klen, &voff, &vlen, &vt)) != 0) {
+               (pos = fast_array_next(scenes_arr, scenes_arr_len, pos, &voff, &vlen, &vt)) != 0) {
             if (vt != MJSON_TOK_OBJECT) { i++; continue; }
             load_scene_slice(scenes_arr + voff, vlen,
                              _hilFileBuffer + HIL_HEADER_SIZE
