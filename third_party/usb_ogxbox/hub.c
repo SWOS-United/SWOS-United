@@ -1,3 +1,5 @@
+/* CHANGED by SWOS United from nxdk's lib/usb/libusbohci (nxdk fafbe41): a device that does not answer is given up
+ * after three tries, and one that comes and goes all the time ends the call. A diff against that version shows the changes. */
 /**************************************************************************//**
  * @file     hub.c
  * @version  V1.10

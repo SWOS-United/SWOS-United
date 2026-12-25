@@ -13,6 +13,7 @@
 //    the drawing and the scan-out disagreed (the "zeta buffer limit error" at 720x480),
 //    and 1080 lines of 10240 bytes are 11 MB a buffer;
 //  - pb_vbl_handler shows the frame it takes as shown (it could take one the ISR had not);
+//  - pb_kill()'s waits have an end;
 //  - pb_ogx_queue_state(): the flip queue, for a hang's report;
 //  - without a depth buffer the zeta surface is the colour buffer itself, depth and
 //    stencil off (nothing writes it: the limits agree, no memory is spent).

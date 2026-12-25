@@ -124,6 +124,11 @@ The license does **not** cover:
   GGPO-X, ENet, miniz, SimpleMatchmaker, opl_models, qrcodegen, pl_mpeg and C4ppy77's pitch-weather (MIT),
   mbedTLS (Apache-2.0 or GPL-2.0-or-later), Opal (public domain), dr_mp3 (public domain or
   MIT-0), and Tile Map Editor's runtime.
+- **The original Xbox build's third-party code.** It is built with [nxdk](https://github.com/XboxDev/nxdk),
+  the free Xbox SDK, and contains parts of it: nxdk's own libraries and pbkit (MIT), its USB stack
+  (Nuvoton, Apache-2.0; the controllers' driver MIT), PDCLib (CC0), libc++ (Apache-2.0 with
+  LLVM exceptions), SDL2 (zlib) and lwIP (BSD). The files of nxdk that SWOS United changed are in `third_party/pbkit_ogxbox`,
+  `third_party/pdclib_ogxbox` and `third_party/usb_ogxbox`, each with its license.
 - **GeoLite2.** The matchmaking server can tell the players which country each of them
   connects from (`third_party/matchmaker/OPENSWOS.md`, "Countries"). This product includes
   GeoLite2 Data created by MaxMind, available from [https://www.maxmind.com](https://www.maxmind.com).
