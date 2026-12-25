@@ -1072,6 +1072,20 @@ int Ogx_WasRelaunched(void)
            memcmp(data, k_relaunchTag, sizeof k_relaunchTag) == 0;
 }
 
+/* The last before a reboot: what would go on into it is stopped, each said in the log (a black
+ * screen after "quit to the dashboard" left nothing to tell where it was). */
+static void stop_devices(void)
+{
+    extern void OgxNet_Stop(void), Ogx_PresentStop(void);
+    OgxNet_Stop();
+    fprintf(stderr, "[ogxbox] the network has stopped\n");
+    fflush(stderr);
+    Ogx_PresentStop();
+    fprintf(stderr, "[ogxbox] the graphics have stopped: reboot\n");
+    fflush(stderr);
+    flush_stream(stderr);
+}
+
 int Ogx_Relaunch(void)
 {
     /* (XeImageFileName: \Device\Harddisk0\PartitionN\...\default.xbe; a launch path wants
@@ -1099,7 +1113,7 @@ int Ogx_Relaunch(void)
     fflush(stdout);
     fflush(stderr);
     flush_stream(stderr);
-    { extern void OgxNet_Stop(void); OgxNet_Stop(); }
+    stop_devices();
     HalReturnToFirmware(HalQuickRebootRoutine);
     return 0;
 }
@@ -1114,7 +1128,7 @@ void Ogx_QuitToDashboard(void)
     fflush(stdout);
     fflush(stderr);
     flush_stream(stderr);
-    { extern void OgxNet_Stop(void); OgxNet_Stop(); }
+    stop_devices();
     XLaunchXBE(NULL);
     HalReturnToFirmware(HalQuickRebootRoutine);     /* (XLaunchXBE does not come back) */
 }

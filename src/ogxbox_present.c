@@ -512,7 +512,27 @@ void Ogx_Yield(void) { NtYieldExecution(); }
 
 /* For smooth motion's thread: the next vertical blank (pbkit's event, pulsed by its handler),
  * a priority above the game's, a sleep of whole milliseconds (the kernel's clock tick). */
-void Ogx_WaitVbl(void) { pb_wait_for_vbl(); }
+void Ogx_WaitVbl(void)
+{
+    if (s_on)
+        pb_wait_for_vbl();
+    else
+        Sleep(1000);        /* (Ogx_PresentStop: there are no blanks any more, and no wait for one) */
+}
+
+/* Before the box reboots: no thread draws again, then the GPU is let go of, here. Left to the
+ * reboot itself (pbkit's shutdown notification) that happened under the timer's stand-in frames,
+ * which begin as the game's own end, and smooth motion's thread went on waiting for a blank on an
+ * event that was closed, at the highest priority and so without a pause: a black screen for good. */
+void Ogx_PresentStop(void)
+{
+    if (!s_on)
+        return;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    RtlEnterCriticalSection(&s_gpuLock);        /* (kept: who waits for it waits for the reboot) */
+    s_on = 0;
+    pb_kill();
+}
 void Ogx_ThreadHigh(void) { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); }
 void Ogx_SleepMs(int ms) { if (ms > 0) Sleep((DWORD)ms); }
 

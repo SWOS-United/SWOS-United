@@ -2124,7 +2124,9 @@ void pb_kill(void)
 #endif
 
     //wait until screen swapping is finished (if one is on its way)
-    while(pb_BackBufferbReady[pb_BackBufferNxt]);
+    //OpenSWOS: not for ever -- where no blank is handled any more it never is
+    TimeStampTicks=KeTickCount;
+    while(*(volatile DWORD *)&pb_BackBufferbReady[pb_BackBufferNxt] && KeTickCount-TimeStampTicks<=TICKSTIMEOUT);
 
     pb_running=0;
     pb_uninstall_gpu_interrupt();
@@ -2153,9 +2155,11 @@ void pb_kill(void)
 
     VIDEOREG(NV_PFIFO_DMA_TIMESLICE)=NV_PFIFO_DMA_TIMESLICE_ALL_DISABLE;
 
-    while ( ((VIDEOREG8(NV_PFIFO_CACHE1_STATUS)&NV_PFIFO_CACHE1_STATUS_LOW_MARK_EMPTY)==0)||
+    TimeStampTicks=KeTickCount;     //OpenSWOS: (nor these)
+    while ((((VIDEOREG8(NV_PFIFO_CACHE1_STATUS)&NV_PFIFO_CACHE1_STATUS_LOW_MARK_EMPTY)==0)||
         ((VIDEOREG8(NV_PFIFO_RUNOUT_STATUS)&NV_PFIFO_RUNOUT_STATUS_LOW_MARK_EMPTY)==0)||
-        ((VIDEOREG8(NV_PFIFO_CACHE1_DMA_PUSH)&NV_PFIFO_CACHE1_DMA_PUSH_STATE_BUSY)!=0)  )
+        ((VIDEOREG8(NV_PFIFO_CACHE1_DMA_PUSH)&NV_PFIFO_CACHE1_DMA_PUSH_STATE_BUSY)!=0)) &&
+        KeTickCount-TimeStampTicks<=TICKSTIMEOUT)
     {
         pb_fifo_handler();
         if (VIDEOREG(NV_PGRAPH_INTR)!=NV_PGRAPH_INTR_NOT_PENDING) pb_gr_handler();
@@ -2163,7 +2167,8 @@ void pb_kill(void)
     }
 
     VIDEOREG(NV_PFIFO_CACHE1_DMA_PUSH)=NV_PFIFO_CACHE1_DMA_PUSH_ACCESS_DISABLE;
-    while((VIDEOREG8(NV_PFIFO_CACHE1_DMA_PUSH)&NV_PFIFO_CACHE1_DMA_PUSH_STATE_BUSY)!=0);
+    TimeStampTicks=KeTickCount;
+    while(KeTickCount-TimeStampTicks<=TICKSTIMEOUT && (VIDEOREG8(NV_PFIFO_CACHE1_DMA_PUSH)&NV_PFIFO_CACHE1_DMA_PUSH_STATE_BUSY)!=0);
 
     VIDEOREG(NV_PFIFO_CACHES)=NV_PFIFO_CACHES_ALL_DISABLE;
     VIDEOREG(NV_PFIFO_CACHE0_PUSH0)=NV_PFIFO_CACHE0_PUSH0_ACCESS_DISABLE;
