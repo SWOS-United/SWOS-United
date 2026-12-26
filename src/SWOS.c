@@ -276,7 +276,7 @@ void mainC(void)
         { extern void Startup_Mark(const char *what); Startup_Mark("intro"); }
     }
 #else
-#ifndef PITCH_SCROLL_TEST
+#if !defined(PITCH_SCROLL_TEST) && !defined(SWOS_DET_PROBE)
     ShowLoaderIntroSequence();   /* skipped in the scroll-test rig: boot straight to the pitch */
 #endif
 #endif
