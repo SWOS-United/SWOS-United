@@ -65,7 +65,8 @@ copy, once. [INSTALL.md](INSTALL.md) shows you how.
   91 countries with their real leagues and formats, and every continental club competition
   in its current format.
 - **And more:** gamepads, two players on one screen, mods, a built-in updater, a real Amiga
-  version for the A1200/A4000 (AGA) from the same source code.
+  version for the A1200/A4000 (AGA), and a 16-colour one for OCS/ECS Amigas with a 68020 or
+  better, from the same source code.
 
 ## Documentation
 
