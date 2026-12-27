@@ -39,8 +39,8 @@ enum { kButton = SelectMyCustomTeams_numEntries };
 /* The import menu's entries (importMenu.json). */
 enum { kHeader, kLine1, kLine2, kYes, kNo, kExit };
 
-/* The file list: its ABORT, and the added button after its 54 entries. */
-enum { kAbort = 50, kFilesButton = 54 };
+/* The file list: its ABORT, and the added button after its 56 entries. */
+enum { kAbort = 50, kFilesButton = 56 };
 /* The import's own menu (tacticsMenu.json). */
 enum { kTHeader, kTLine1, kTLine2, kTReplace, kTSkip, kTExit };
 

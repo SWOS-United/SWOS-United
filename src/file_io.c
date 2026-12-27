@@ -1239,9 +1239,31 @@ static int32_t load_list_shows(uint32_t ext)
 }
 
 #ifdef SWOS_SDL_BUILD
+/* FILTER BY NAME (SelectFilesFilterOnSelect): the load list limited to the files with this in their
+ * name, capitals or small; empty: all of them. The folder's listing is asked for these alone, so in
+ * a folder of more files than a list holds the older ones are found too. */
+enum { kFilterChars = 20 };
+static char s_filter[kFilterChars + 1];
+
+static char upper(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
+
+static int32_t filter_shows(const char *name)
+{
+    if (!s_filter[0])
+        return 1;
+    for (; *name && *name != '.'; name++) {
+        int32_t i = 0;
+        while (s_filter[i] && name[i] != '.' && upper(name[i]) == upper(s_filter[i]))
+            i++;
+        if (!s_filter[i])
+            return 1;
+    }
+    return 0;
+}
+
 static int32_t load_list_wants(const char *name)
 {
-    return load_list_shows(name_ext(name));
+    return load_list_shows(name_ext(name)) && filter_shows(name);
 }
 #endif
 
@@ -1321,6 +1343,9 @@ int16_t GetFilenameAndExtension(uint32_t preferredExt, uint8_t *defaultFilename,
     _extension = preferredExt;
     _menuTitle = (uintptr_t)menuTitleStr;
     StringCopy(defaultFilename, _inputSaveFilename);
+#ifdef SWOS_SDL_BUILD
+    s_filter[0] = 0;
+#endif
 
     if (scan_list() != 0)
         return 1;
@@ -1404,7 +1429,8 @@ static uint16_t entry_file_index(const MenuEntry *entry)
     return (uint16_t)(first + s_scroll + row);
 }
 
-enum { SELFILES_ARROW_UP = 52, SELFILES_ARROW_DOWN = 53 };   /* (selectFilesMenu.json's last two) */
+enum { SELFILES_ARROW_UP = 52, SELFILES_ARROW_DOWN = 53,     /* (selectFilesMenu.json's last four) */
+       SELFILES_FILTER_LABEL = 54, SELFILES_FILTER = 55 };
 
 /* The arrows: shown while a column has more than 15 files, right of the last column's types, at
  * the top and bottom of its 15 rows; the last column's top rows go right to the up arrow, its
@@ -1697,6 +1723,30 @@ static int32_t list_of_matches(void)
 /* The chosen file's whole name between the list and the buttons, as SWOS 2020 (selectFilesOnDraw's
  * desc). Loading only: a SAVE screen has its name box there. Drawn with the menu, which is drawn
  * again when another file is chosen (SelectFiles_Frame). */
+/* the button of the list's first file; none listed: the filter's field */
+static uint16_t first_file_entry(void)
+{
+    for (int32_t c = 0; c < 3; c++)
+        if (column_items(c))
+            return (uint16_t)(1 + 15 * c);
+    return SELFILES_FILTER;
+}
+
+/* FILTER BY NAME: over the list (LOAD's alone: SAVE has its name's field), up from its first row */
+static void show_filter(void)
+{
+    static char label[] = "FILTER BY NAME:";
+    const uint16_t first = first_file_entry();
+    _menuEntries[SELFILES_FILTER_LABEL].fg = (uintptr_t)label;
+    _menuEntries[SELFILES_FILTER].fg = (uintptr_t)s_filter;
+    _menuEntries[SELFILES_FILTER_LABEL].isInvisible = _menuEntries[SELFILES_FILTER].isInvisible = 0;
+    _menuEntries[SELFILES_FILTER].downEntry = (int8_t)(first == SELFILES_FILTER ? 50 : first);
+    for (int32_t c = 0; c < 3; c++)
+        _menuEntries[1 + 15 * c].upEntry = SELFILES_FILTER;
+    _menuEntries[SELFILES_ARROW_UP].upEntry = SELFILES_FILTER;
+    _menuEntries[50].upEntry = _menuEntries[51].upEntry = (int8_t)(first == SELFILES_FILTER ? SELFILES_FILTER : 49);
+}
+
 static const MenuEntry *s_nameOf;       /* the entry chosen when the menu was last drawn */
 
 void SelectFilesOnDraw(void)
@@ -1707,6 +1757,9 @@ void SelectFilesOnDraw(void)
     const MenuEntry *sel = menu->selectedEntry;
     uint8_t name[72];
     s_nameOf = sel;
+    if (!_savingFile && s_filter[0] && _numMatchedFiles == 0)
+        DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2), 96, 2,
+                             (uint8_t *)"NO FILES", (uint8_t *)_charTables[0]);
     if (_savingFile || !s_longNames || !sel || sel->ordinal < 1 || sel->ordinal > 45 || sel->isInvisible)
         return;
     const uint16_t f = entry_file_index(sel);
@@ -1843,6 +1896,30 @@ void SelectFilesOnReturn(void)
         first = (uint16_t)(first + n);
     }
     scroll_arrows();
+#ifdef SWOS_SDL_BUILD
+    if (!_savingFile)
+        show_filter();
+#endif
+}
+
+/* The filter's field: its text is the filter (RETURN takes it, ESC leaves it as it was), the list read
+ * again with it and the cursor on the first file found, or still in the field. */
+void SelectFilesFilterOnSelect(void)
+{
+#ifdef SWOS_SDL_BUILD
+    _allowExtraCharsFlag = 1;
+    const uint16_t cancelled = InputText(kFilterChars + 1, (uint8_t *)&_menuEntries[SELFILES_FILTER]);
+    _allowExtraCharsFlag = 0;
+    if (cancelled)
+        return;
+    int32_t n = (int32_t)strlen(s_filter);
+    while (n > 0 && s_filter[n - 1] == ' ')
+        s_filter[--n] = 0;
+    s_scroll = 0;
+    FileIo_RescanList();
+    SetCurrentEntry(first_file_entry());
+    DrawMenu();
+#endif
 }
 
 /* The red arrows (SWOS's sprites 183/184, as SWOS 2020's arrowUp/arrowDown): one row up or down */
