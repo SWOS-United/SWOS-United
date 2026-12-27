@@ -988,6 +988,10 @@ A text wider than its own box, as drawn (so the code's own texts too), is a `[wi
 text drawn that the language has no translation for a `[no translation]` line (names and numbers
 beside the forgotten ones).
 
+A link that leads the cursor nowhere, because all it passes over is hidden or disabled now, is a
+`[dead end]` line. Some are meant (a row's last button); one that is the only way on is not. The
+online screens need their players for this: `SWOS_MM_FAKE`, `SWOS_LOBBY_FAKE`.
+
 `SWOS_MENU_OVERLAP_WIDTHS=<file>` also measures each line of the file in the small and the
 big font, once (`[widths] <small> <big> <text>`): for names no test run puts on screen.
 
