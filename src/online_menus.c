@@ -2189,6 +2189,26 @@ static uint16_t lobby_colour(int32_t ordinal, int32_t active)
     return active ? s_lobbyBase[ordinal] : lobby_state_colour(ordinal, "inactive", kGray);
 }
 
+/* DOWN from the player's row (and from KICK-OFF) goes through the rules, and where those are locked --
+ * the joiner's, a league match's -- it ended on nothing: only the name led down. Then to the player's
+ * own FRAME DELAY, or with that at rest to the chat (not CANCEL: lobby_layout). Once every entry's
+ * state is set. */
+static void lobby_ways_down(int32_t row)
+{
+    extern int32_t MenuSystem_Way(int32_t ordinal, int32_t d);
+    static const int32_t to[] = { MpGameSetupMenu_ggpoFrameDelayInc, MpGameSetupMenu_ggpoFrameDelayDec,
+                                  MpGameSetupMenu_scrollUp, MpGameSetupMenu_inputChatMsg };
+    const int32_t from[] = { MpGameSetupMenu_teams_00 + row, MpGameSetupMenu_tactics_00 + row,
+                             MpGameSetupMenu_go_00 + row, MpGameSetupMenu_kickOffBack1 };
+    for (size_t i = 0; i < sizeof from / sizeof from[0]; i++)
+        for (size_t k = 0; MenuSystem_Way(from[i], 2) < 0 && k < sizeof to / sizeof to[0]; k++)
+            if (!entry_at(to[k])->isInvisible && !entry_at(to[k])->isDisabled)
+                entry_at(from[i])->downEntry = (int8_t)to[k];
+    /* (and up from GAME LENGTH, with no team yet: past CUP's right half and TACTICS, both locked) */
+    if (MenuSystem_Way(MpGameSetupMenu_gameLength1, 0) < 0)
+        entry_at(MpGameSetupMenu_gameLength1)->upEntry = (int8_t)MpGameSetupMenu_legOpt1;
+}
+
 static int32_t lobby_can_start(void);
 
 static void lobby_layout(void)
@@ -2833,6 +2853,7 @@ static void mpGameSetupMenu_OnDraw(void)
     } else {
         set_visible(MpGameSetupMenu_start, 0);
     }
+    lobby_ways_down(me);
 
     /* One line: what went wrong, what the other player is doing, or what to do next. */
     {

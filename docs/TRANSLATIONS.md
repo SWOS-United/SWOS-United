@@ -40,6 +40,9 @@ system is locale-agnostic.
 >   and the game's own menus only take texts of two words or more, so a player called BROWN stays
 >   BROWN. Check a language with `SWOS_TEXT_FIT=1` and `SWOS_MENU_OVERLAP=1` (docs/MENUS.md):
 >   `[wide]` a text too long for its box, `[no translation]` one that is missing.
+>   A box narrower than the others with the same text: a second key with a `~` after it is the
+>   short form, taken only where the long one does not fit (`"ACCEPT~": "OK"`). The lobby's rows
+>   show their texts only with players in them: `SWOS_MM_FAKE`, `SWOS_LOBBY_FAKE`.
 > - **Glyphs:** the font was extended with accented capitals, `$` and `€`
 >   (`docs/FONTS.md`); `tr_dup` decodes the JSON's UTF-8 to the game's Latin-1
 >   bytes (plus spare bytes for `Œ Ÿ €`).

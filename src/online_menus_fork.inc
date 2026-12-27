@@ -443,6 +443,9 @@ static void mm2_buttons(MmMenuMode mode)
     entry_at(MatchMakingMenu_rankings)->isInvisible  = Account_Has(ACCOUNT_HAS_RANKINGS) ? 0 : 1;
     entry_at(MatchMakingMenu_leagues)->isInvisible   = Account_Has(ACCOUNT_HAS_LEAGUES) ? 0 : 1;
     entry_at(MatchMakingMenu_matchLogs)->isInvisible = Account_Has(ACCOUNT_HAS_MATCH_LOGS) ? 0 : 1;
+    /* (LEAGUES has MATCH LOGS under it: hidden with a service that has none, then EXIT) */
+    link(MatchMakingMenu_leagues, -2, -2, -2,
+         entry_at(MatchMakingMenu_matchLogs)->isInvisible ? MatchMakingMenu_menuExit : MatchMakingMenu_matchLogs);
 }
 
 /* The player on the users list's row `row` (this page), their whole name: NULL none. */
