@@ -237,6 +237,12 @@ static int32_t lobby_pick_team(const TeamFileEx *picked)
      * the team is sent, so both games play the same record. */
     copy = *picked;
     CustomTeam_OnlineNumbers(&copy);
+    /* Picked fit: only a first leg played here leaves injuries and cards on it. */
+    {
+        int32_t i;
+        for (i = 0; i < (int32_t)(sizeof copy.players / sizeof copy.players[0]); i++)
+            copy.players[i].cardsInjuries = 0;
+    }
     s_picked.valid = 1;
     s_picked.country = team->team.countryNumber;
     s_picked.ordinal = team->team.teamOrdinal;

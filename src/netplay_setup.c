@@ -110,12 +110,13 @@ extern uint16_t _team1GoalsFirstLeg, _team2GoalsFirstLeg;
 #define NUM_TACTICS   6
 
 #define SETUP_MAGIC   0x53555020u    /* "SUP " */
-#define SETUP_VERSION 9     /* 2: the match-init seeds (_randomSeed and friends); 3: the tie rules;
+#define SETUP_VERSION 10    /* 2: the match-init seeds (_randomSeed and friends); 3: the tie rules;
                              * 4: the host's crowd (include/pitch.h); 5: both players' CALL BENCH;
                              * 6: the kit clash rule (include/kit_variants.h); 7: which players
                              * chose their kit (team_colors.c SetInGameTeamsOnlineKits); 8: KICK-OFF
                              * BACK (match_setup.c PrepareForInitialKick); 9: KICK-OFF BACK at the
-                             * kick-off after a goal too (game_timers.c handleGoalScored) */
+                             * kick-off after a goal too (game_timers.c handleGoalScored); 10: the same bytes, but a
+                             * second leg's teams keep what the first left on them (NetplaySetup_InitTeams) */
 
 /* magic, version, then the scalars, then (version 3) the tie rules, then the teams,
  * then the tactics. A version-2 setup -- a recording made before the cup rules --
@@ -392,6 +393,36 @@ void NetplaySetup_TakeTieRules(void)
         fprintf(stderr, "[match] the first leg ended %u-%u\n", (unsigned)s_tie[4], (unsigned)s_tie[5]);
 }
 
+/* The last setup applied is a second leg whose teams bring injuries and sendings-off. */
+static int32_t s_legStatus;
+
+/* InitTeams (match_sim.c) takes every player's injuries and cards off: a friendly's teams are
+ * fit. A second leg's are not -- the first leg left them on the two teams the setup carries
+ * (netplay_lobby.c leg_carry), and the init took them off again just before kick-off (issue #55).
+ * A setup from before version 10 is still played without them, as its build played it. */
+void NetplaySetup_InitTeams(void)
+{
+    extern void InitTeams(void);
+    enum { PLAYERS = sizeof _selectedTeams[0].players / sizeof _selectedTeams[0].players[0] };
+    uint8_t status[2][PLAYERS];
+    int32_t t, i;
+
+    for (t = 0; t < 2; t++)
+        for (i = 0; i < PLAYERS; i++)
+            status[t][i] = _selectedTeams[t].players[i].cardsInjuries;
+    InitTeams();
+    if (!s_legStatus)
+        return;
+    for (t = 0; t < 2; t++)
+        for (i = 0; i < PLAYERS; i++) {
+            _selectedTeams[t].players[i].cardsInjuries = status[t][i];
+            if (status[t][i])
+                fprintf(stderr, "[match] second leg: %.22s (%.16s) starts with status %02X\n",
+                        (const char *)_selectedTeams[t].players[i].playerName,
+                        (const char *)_selectedTeams[t].team.teamName, (unsigned)status[t][i]);
+        }
+}
+
 int32_t NetplaySetup_Apply(const uint8_t *in, uint32_t len)
 {
     const uint8_t *p = in;
@@ -453,6 +484,7 @@ int32_t NetplaySetup_Apply(const uint8_t *in, uint32_t len)
             s_tie[i] = GET();
     }
     put_tie_rules();
+    s_legStatus = version >= 10 && s_tie[2] != 0;
     s_benchPlay[0] = s_benchPlay[1] = 0;
     if (version >= 5) {
         const uint16_t w = GET();
@@ -793,6 +825,7 @@ void     NetplaySetup_WriteTeam(uint8_t *out, const TeamFileEx *team) { (void)ou
 void     NetplaySetup_ReadTeam(TeamFileEx *team, const uint8_t *in) { (void)team; (void)in; }
 int32_t  NetplaySetup_Encode(uint8_t *out, uint32_t cap) { (void)out; (void)cap; return -1; }
 int32_t  NetplaySetup_Apply(const uint8_t *in, uint32_t len) { (void)in; (void)len; return 1; }
+void     NetplaySetup_InitTeams(void) { extern void InitTeams(void); InitTeams(); }
 int32_t  NetplaySetup_SelfTest(void) { return 0; }
 int32_t  NetplaySetup_PutSeed(uint8_t *setup, uint32_t len, uint64_t value) { (void)setup; (void)len; (void)value; return 1; }
 int32_t  NetplaySetup_Compare(const uint8_t *e, uint32_t el, const uint8_t *g, uint32_t gl, char *why, uint32_t wc)
