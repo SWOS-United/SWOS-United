@@ -1500,11 +1500,7 @@ void RepositionSelectFileEntries(void) {
     if (_savingFile)
         _selFilesColumnEndY = _menuEntries[48].y;
     else
-#ifdef SWOS_SDL_BUILD
-        _selFilesColumnEndY = _menuEntries[SELFILES_FILTER].y;      /* (FILTER BY NAME, over ABORT) */
-#else
         _selFilesColumnEndY = _menuEntries[50].y;
-#endif
 
     /* Calculate centered Y start */
     uint16_t totalHeight = maxItems * 9;
@@ -1736,26 +1732,19 @@ static uint16_t first_file_entry(void)
     return SELFILES_FILTER;
 }
 
-/* FILTER BY NAME: under the list (LOAD's alone: SAVE has its name's field), down from each column's last
- * row and up from the buttons */
+/* FILTER BY NAME: over the list (LOAD's alone: SAVE has its name's field), up from its first row */
 static void show_filter(void)
 {
     static char label[] = "FILTER BY NAME:";
+    const uint16_t first = first_file_entry();
     _menuEntries[SELFILES_FILTER_LABEL].fg = (uintptr_t)label;
     _menuEntries[SELFILES_FILTER].fg = (uintptr_t)s_filter;
     _menuEntries[SELFILES_FILTER_LABEL].isInvisible = _menuEntries[SELFILES_FILTER].isInvisible = 0;
-    _menuEntries[SELFILES_FILTER].upEntry = -1;
-    for (int32_t i = 0; i < 3; i++) {
-        const int32_t c = (3 - i) % 3;              /* (up goes to the middle column, if it has files) */
-        const int32_t n = column_items(c) < 15 ? column_items(c) : 15;
-        for (int32_t r = 0; r < n; r++)
-            _menuEntries[1 + 15 * c + r].downEntry = (int8_t)(r == n - 1 ? SELFILES_FILTER : 2 + 15 * c + r);
-        if (n)
-            _menuEntries[SELFILES_FILTER].upEntry = (int8_t)(15 * c + n);
-    }
-    _menuEntries[SELFILES_FILTER].downEntry = 50;
-    _menuEntries[SELFILES_ARROW_DOWN].downEntry = SELFILES_FILTER;
-    _menuEntries[50].upEntry = _menuEntries[51].upEntry = SELFILES_FILTER;
+    _menuEntries[SELFILES_FILTER].downEntry = (int8_t)(first == SELFILES_FILTER ? 50 : first);
+    for (int32_t c = 0; c < 3; c++)
+        _menuEntries[1 + 15 * c].upEntry = SELFILES_FILTER;
+    _menuEntries[SELFILES_ARROW_UP].upEntry = SELFILES_FILTER;
+    _menuEntries[50].upEntry = _menuEntries[51].upEntry = (int8_t)(first == SELFILES_FILTER ? SELFILES_FILTER : 49);
 }
 
 static const MenuEntry *s_nameOf;       /* the entry chosen when the menu was last drawn */
