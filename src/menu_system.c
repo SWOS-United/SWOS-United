@@ -1467,6 +1467,17 @@ static inline uintptr_t unpackReadPtr(uint8_t **pp)
     return v;
 }
 
+/* The layout to unpack for a menu (menu_load_json.c MenuJson_ForPicture: PIXEL PERFECT's). */
+static uint8_t *menu_layout(uint8_t *packed)
+{
+#ifdef SWOS_SDL_BUILD
+    extern uint8_t *MenuJson_ForPicture(uint8_t *packed);
+    return MenuJson_ForPicture(packed);
+#else
+    return packed;
+#endif
+}
+
 /* ================================================================
  * UnpackMenu — unpack packed menu data into MenuEntry array
  *
@@ -2590,7 +2601,7 @@ void ActivateMenu(uint8_t *packedMenu)
     s_seasonUpdateHoldCounter = 0;
     SeasonLoop_NewScreen();
 
-    UnpackMenu(packedMenu, _currentMenu);
+    UnpackMenu(menu_layout(packedMenu), _currentMenu);
 
     menu = (Menu *)_currentMenu;
     /* The unpacker may write either an ordinal (0..65535) or a real
@@ -2705,7 +2716,7 @@ void RestorePreviousMenu(MenuEntry *oldSelectedEntry, uint8_t *oldPackedMenu)
     if (oldPackedMenu == 0)
         return;
 
-    UnpackMenu(oldPackedMenu, _currentMenu);
+    UnpackMenu(menu_layout(oldPackedMenu), _currentMenu);
     s_menusRestored++;
 
     menu = (Menu *)_currentMenu;

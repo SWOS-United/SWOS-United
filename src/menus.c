@@ -873,6 +873,15 @@ void ShowStadiumInit(void)
         /* Show round info in entry 1 */
         const char *t = tr_text((const char *)_gameRound);
         _menuEntries[1].fg = t ? (uintptr_t)t : (uintptr_t)_gameRound;
+#ifdef SWOS_SDL_BUILD
+        /* (its layout for 240 lines, menus/240: the two lines of title lower and closer together, or
+         *  the upper stands on the first line shown) */
+        extern int Platform_MenusCropped(void);
+        if (Platform_MenusCropped()) {
+            _menuEntries[0].y += 5;
+            _menuEntries[1].y += 3;
+        }
+#endif
     }
 
     /* Entry 2: top team name + trailing space */

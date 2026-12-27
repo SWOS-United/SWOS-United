@@ -1176,6 +1176,14 @@ int Platform_PixelPerfectView(int *w, int *h)
     return s_pixel_perfect && !s_scaling_smooth && perfect_view(w, h, &n);
 }
 
+/* The menus are shown as their middle lines now (PIXEL PERFECT): a menu that reaches further has a
+ * layout for it (menu_load_json.c MenuJson_ForPicture). */
+int Platform_MenusCropped(void)
+{
+    int w, h;
+    return Platform_PixelPerfectView(&w, &h);
+}
+
 /* VIDEO OPTIONS' SCALING, what its values come to on this screen: PIXEL PERFECT's picture (0: not
  * offered) and SHARP's (1: a border is left). */
 int Platform_PixelPerfectOffer(int *w, int *h, int *n) { return perfect_view(w, h, n); }

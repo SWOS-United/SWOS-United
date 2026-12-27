@@ -765,6 +765,7 @@ C++ `CodeGenerator` with a JSON backend.
 | Output | |
 |---|---|
 | `bin/data_json/menus/swos2020/<menu>.json` | one per menu, loaded at run time |
+| `data_json/menus/240/<menu>.json` | a built-in menu's layout for the middle 240 lines (SCALING PIXEL PERFECT), beside the menu itself: the same entries in other places, unpacked in its stead (`MenuJson_ForPicture`). An entry added to the menu goes into it too |
 | `include/swos2020_menus.h` | entry ordinals (`LogInMenu::header` -> `LogInMenu_header`), exported constants (`MatchMakingMenu_kGS_MaxRows`), `SWOS2020_MENUS(X)`, `SWOS2020_MENU_CALLBACKS(X)` |
 
 The default set is `MULTIPLAYER_MENUS` in the script: 30 menus (the 29 online ones and

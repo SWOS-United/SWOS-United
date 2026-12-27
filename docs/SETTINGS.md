@@ -322,8 +322,9 @@ and the match are whole. A window is never cut.
 PIXEL PERFECT is a third value, offered where it does something: full screen, WIDE FILL MORE PITCH,
 and a screen SHARP leaves a border on that takes 240 lines or more a whole number of times. A match
 is then drawn in just those lines (from the next kick-off, online too: the match is computed in its
-style's view whatever is shown), and of the menus their middle is shown as large -- the main menu's
-ticker at the bottom edge is cut:
+style's view whatever is shown), and of the menus their middle is shown as large. The three that reach
+further -- the main menu, PLAY MATCH, the stadium screen -- have a layout for it, the original Xbox's
+(docs/MENUS.md, `menus/240`):
 
 | Screen | A match | |
 |---|---|---|
