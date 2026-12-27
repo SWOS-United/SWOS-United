@@ -237,6 +237,12 @@ static int32_t lobby_pick_team(const TeamFileEx *picked)
      * the team is sent, so both games play the same record. */
     copy = *picked;
     CustomTeam_OnlineNumbers(&copy);
+    /* Picked fit: only a first leg played here leaves injuries and cards on it. */
+    {
+        int32_t i;
+        for (i = 0; i < (int32_t)(sizeof copy.players / sizeof copy.players[0]); i++)
+            copy.players[i].cardsInjuries = 0;
+    }
     s_picked.valid = 1;
     s_picked.country = team->team.countryNumber;
     s_picked.ordinal = team->team.teamOrdinal;
@@ -3704,6 +3710,12 @@ static void run_live_match(void)
          * WAS THE MATCH? and the lobby after it came up with olive buttons. */
         extern volatile uint16_t _playGame;
         _playGame = 0;
+    }
+    {   /* One player sits at the menus again. The match set _twoPlayers (netplay_setup.c); left on, a
+         * lone pad is player 2's (input_sdl.c, split_pad) and does nothing in the lobby and the
+         * menus after it. The next match sets it again. (From tommysammy1976's Vampire V4 port.) */
+        extern uint16_t _twoPlayers;
+        _twoPlayers = 0;
     }
 
     /* Back to the lobby with the same player: a rematch is two GOs and a START, as it

@@ -5606,14 +5606,9 @@ static void render_frame_body(int pump_full)
 {
 #ifdef SWOS_WASM_BUILD
     /* The ONLY audio pump on WASM (no timer/worker thread), once per jittery
-     * emscripten_sleep frame. AudioSDL_Tick mixes one 20 ms tick and early-
-     * returns at target, and its silence-pad path is compiled out here — so call
-     * it repeatedly to fill the queue to QUEUE_TARGET_MS with REAL audio. The
-     * 16 cap (>QUEUE_TARGET_MS/20) bounds the work; extra calls just no-op. */
-    for (int i = 0; i < 16; ++i) AudioSDL_Tick();
-#else
-    AudioSDL_Tick();
+     * emscripten_sleep frame: AudioSDL_Tick fills the queue to its target. */
 #endif
+    AudioSDL_Tick();
 
     if (s_gpu) {
         if (pump_full && s_frame_skip_now) return;
@@ -6270,7 +6265,7 @@ void Platform_LoadingYield(void)
     {
         extern void AudioSDL_SetQueueMs(int ms);
         AudioSDL_SetQueueMs(kLoadingQueueMs);
-        for (int i = 0; i < kLoadingQueueMs / 20 + 4; ++i) AudioSDL_Tick();   /* (each a 20 ms tick, up to the target) */
+        AudioSDL_Tick();
     }
     emscripten_sleep(0);
 #endif
