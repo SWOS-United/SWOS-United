@@ -1028,11 +1028,193 @@ static int window_w(int scale)
     return (int)(((long long)_screen_height * scale * aw + ah / 2) / ah);
 }
 
+/* ---- SCALING SHARP and PIXEL PERFECT on a full screen ----
+ * SHARP shows the picture a whole number of times its size, the most that fits. 484x272 on
+ * 1920x1080 is 3x with a wide border, and 4x misses by 16 x 8 screen pixels. So, on a full screen
+ * with the widened picture: when no more than 4 columns and 2 rows of it stand past the edges of
+ * the next whole number, that one is taken, the rest cut off evenly all round -- 480x270 of it,
+ * 4x in 1080p, 8x in 2160p. Shown only: the frame, screenshots of it and the match are whole.
+ *
+ * PIXEL PERFECT ([video] scaling = pixel_perfect, as the original Xbox port has it) is for the
+ * screens that leaves a border on: the match is drawn in the lines that fill them (240 at least:
+ * 426x240 is 3x in 720p, 6x in 1440p; game_loop.c match_picture) and of the menus their middle is
+ * shown as large. Anywhere it gains nothing it is SHARP. */
+enum { kCropColumns = 4, kCropRows = 2, kPerfectLines = 240 };
+static int s_pixel_perfect;             /* [video] scaling = pixel_perfect */
+static int s_cropN;                     /* SDL's renderer: the multiple set by hand, 0 its own letterbox */
+static int s_hiddenRows;                /* rows of the picture above the screen's top edge */
+static int window_is_fullscreen(void);
+
+/* SWOS_TEST_FULLSCREEN=WxH: a window of that size, taken for a full screen (a test without such a
+ * monitor; with [video] resolution, its shape). */
+static int test_fullscreen(int *w, int *h)
+{
+    const char *t = getenv("SWOS_TEST_FULLSCREEN");
+    return t && sscanf(t, "%dx%d", w, h) == 2;
+}
+
+static int full_screen_now(void)
+{
+    int w, h;
+    return s_window && (test_fullscreen(&w, &h) || window_is_fullscreen());
+}
+
+static void output_size(int *w, int *h)
+{
+    *w = *h = 0;
+    if (s_gpu)
+        GpuPresent_OutputSize(w, h);
+    else if (s_renderer && SDL_GetRendererOutputSize(s_renderer, w, h) != 0)
+        *w = *h = 0;
+}
+
+/* PIXEL PERFECT's multiple and lines on a screen oh high, 0 where SHARP does as well or nothing fits. */
+static int perfect_multiple(int oh, int *lines)
+{
+    const int n = (oh + PLATFORM_SCREEN_H - 1) / PLATFORM_SCREEN_H;
+    const int l = n > 0 ? (oh / n) & ~1 : 0;
+    if (n < 2 || l < kPerfectLines || l >= PLATFORM_SCREEN_H - kCropRows)
+        return 0;
+    if (lines)
+        *lines = l;
+    return n;
+}
+
+/* The multiple a picture lw x lh is shown at past the edges of ow x oh; 0: the most that fits. */
+static int crop_multiple(int lw, int lh, int ow, int oh)
+{
+    extern int Video_Widened(void);
+    int fit, n;
+    if (s_stretch || s_scaling_smooth || lw <= 0 || lh <= 0 || ow < lw || oh < lh ||
+        !Video_Widened() || !full_screen_now())
+        return 0;
+    fit = ow / lw < oh / lh ? ow / lw : oh / lh;
+    n = fit + 1;
+    if (lw * n - ow > kCropColumns * n || lh * n - oh > kCropRows * n)
+        n = fit;
+    if (s_pixel_perfect) {
+        const int p = perfect_multiple(oh, NULL);
+        if (p > n)
+            n = p;
+    }
+    return n > fit ? n : 0;
+}
+
+/* Where it stands then: in the middle, on a whole pixel of the picture. */
+void Platform_PictureAt(int lw, int lh, int ow, int oh, int n, int *x, int *y)
+{
+    *x = (int)SDL_floorf((float)(ow - lw * n) / (float)(2 * n)) * n;
+    *y = (int)SDL_floorf((float)(oh - lh * n) / (float)(2 * n)) * n;
+}
+
+/* The frame's multiple (crop_multiple), told once when it changes. */
+static int crop_now(void)
+{
+    static int said_n = -1, said_w, said_h, said_ow, said_oh;
+    int ow, oh, x = 0, y = 0;
+    output_size(&ow, &oh);
+    const int n = crop_multiple(_screen_width, _screen_height, ow, oh);
+    if (n)
+        Platform_PictureAt(_screen_width, _screen_height, ow, oh, n, &x, &y);
+    s_hiddenRows = y < 0 ? -y / n : 0;
+    if (n != said_n || (n && (said_w != _screen_width || said_h != _screen_height || said_ow != ow || said_oh != oh))) {
+        if (n)
+            fprintf(stderr, "[video] scaling=%s: %dx%d shown %dx on %dx%d, %d columns and %d rows past its edges\n",
+                    s_pixel_perfect ? "pixel_perfect" : "sharp", _screen_width, _screen_height, n, ow, oh,
+                    x < 0 ? _screen_width - ow / n : 0, y < 0 ? _screen_height - oh / n : 0);
+        said_n = n;
+        said_w = _screen_width;
+        said_h = _screen_height;
+        said_ow = ow;
+        said_oh = oh;
+    }
+    return n;
+}
+
+/* Rows of the picture hidden above the screen (Hud_PictureShiftY: a name on the very first). */
+int Platform_HiddenRows(void) { return s_hiddenRows; }
+
+/* SDL's renderer: where the picture is while it is placed by hand (gfx.c Gfx_PictureRect). */
+int Platform_CropRect(float *x, float *y, float *w, float *h)
+{
+    int ow, oh, px, py;
+    if (!s_cropN)
+        return 0;
+    output_size(&ow, &oh);
+    Platform_PictureAt(_screen_width, _screen_height, ow, oh, s_cropN, &px, &py);
+    *x = (float)px;
+    *y = (float)py;
+    *w = (float)(_screen_width * s_cropN);
+    *h = (float)(_screen_height * s_cropN);
+    return 1;
+}
+
+/* The picture a match is drawn in with PIXEL PERFECT on this screen, from the menus' one (its
+ * shape); 0: the usual one. */
+static int perfect_view(int *w, int *h, int *n)
+{
+    extern int Video_Widened(void);
+    int ow, oh, lines, k, width;
+    if (s_stretch || !Video_Widened() || _screen_width <= PLATFORM_SCREEN_W ||
+        _screen_height != PLATFORM_SCREEN_H || !full_screen_now())
+        return 0;
+    output_size(&ow, &oh);
+    k = perfect_multiple(oh, &lines);
+    if (!k)
+        return 0;
+    width = _screen_width * lines / PLATFORM_SCREEN_H;
+    if (width > ow / k)
+        width = ow / k;
+    *w = width & ~1;
+    *h = lines;
+    *n = k;
+    return 1;
+}
+int Platform_PixelPerfectView(int *w, int *h)
+{
+    int n;
+    return s_pixel_perfect && !s_scaling_smooth && perfect_view(w, h, &n);
+}
+
+/* VIDEO OPTIONS' SCALING, what its values come to on this screen: PIXEL PERFECT's picture (0: not
+ * offered) and SHARP's (1: a border is left). */
+int Platform_PixelPerfectOffer(int *w, int *h, int *n) { return perfect_view(w, h, n); }
+int Platform_SharpPicture(int *w, int *h, int *n)
+{
+    const int pp = s_pixel_perfect, smooth = s_scaling_smooth;
+    int ow, oh;
+    output_size(&ow, &oh);
+    if (!full_screen_now() || ow < _screen_width || oh < _screen_height)
+        return -1;
+    s_pixel_perfect = s_scaling_smooth = 0;
+    *n = crop_multiple(_screen_width, _screen_height, ow, oh);
+    s_pixel_perfect = pp;
+    s_scaling_smooth = smooth;
+    if (!*n)
+        *n = ow / _screen_width < oh / _screen_height ? ow / _screen_width : oh / _screen_height;
+    *w = ow / *n < _screen_width ? ow / *n : _screen_width;
+    *h = oh / *n < _screen_height ? oh / *n : _screen_height;
+    return ow - *w * *n >= 2 * *n || oh - *h * *n >= 2 * *n;
+}
+
 static void apply_picture_scaling(void)
 {
     int ow = 0, oh = 0;
     if (!s_renderer)
         return;
+    s_cropN = crop_now();
+    if (s_cropN) {              /* (SDL's own letterbox never goes past the edges) */
+        SDL_Rect vp = { 0, 0, _screen_width, _screen_height };
+        output_size(&ow, &oh);
+        Platform_PictureAt(_screen_width, _screen_height, ow, oh, s_cropN, &vp.x, &vp.y);
+        vp.x /= s_cropN;        /* (whole: Platform_PictureAt) */
+        vp.y /= s_cropN;
+        SDL_RenderSetIntegerScale(s_renderer, SDL_FALSE);
+        SDL_RenderSetLogicalSize(s_renderer, 0, 0);
+        SDL_RenderSetScale(s_renderer, (float)s_cropN, (float)s_cropN);
+        SDL_RenderSetViewport(s_renderer, &vp);
+        return;
+    }
     if (!s_stretch) {
         SDL_RenderSetLogicalSize(s_renderer, _screen_width, _screen_height);
         /* SCALING SHARP: whole multiples only, so every pixel stays square (the GPU presenter's
@@ -1198,6 +1380,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     int client_w = window_w(win_scale);
     int client_h = _screen_height * win_scale;
     int pinned = 0;
+    pinned = test_fullscreen(&client_w, &client_h);
     s_pinned_w = s_pinned_h = 0;
     s_window = SDL_CreateWindow(
         s_title,
@@ -1393,6 +1576,7 @@ int Platform_Init(const PlatformInitOptions *opts)
 
     s_subpixel_wanted = s_subpixel_scroll = opts ? opts->subpixel_scroll : 1;
     s_scaling_smooth  = opts ? opts->scaling_smooth  : 1;
+    s_pixel_perfect   = opts && opts->pixel_perfect;
     if (opts)
         Platform_SetDisplayOptions(opts);   /* (launcher options, agent B: DISPLAY OPTIONS) */
     {
@@ -1799,10 +1983,19 @@ int Platform_MouseToPicture(int wx, int wy, int *x, int *y)
         return fx >= 0.0f && fy >= 0.0f && *x < _screen_width && *y < _screen_height ? 0 : -1;
     }
 #if SDL_VERSION_ATLEAST(2, 0, 18)
-    float lx, ly;
+    float lx, ly, px, py, pw, ph;
     if (!s_renderer)
         return -1;
-    SDL_RenderWindowToLogical(s_renderer, wx, wy, &lx, &ly);
+    if (Platform_CropRect(&px, &py, &pw, &ph)) {        /* (placed by hand: no logical size to ask) */
+        int ww = 0, wh = 0, dw = 0, dh = 0;
+        SDL_GetWindowSize(s_window, &ww, &wh);
+        output_size(&dw, &dh);
+        if (ww <= 0 || wh <= 0)
+            return -1;
+        lx = ((float)wx * dw / ww - px) / pw * _screen_width;
+        ly = ((float)wy * dh / wh - py) / ph * _screen_height;
+    } else
+        SDL_RenderWindowToLogical(s_renderer, wx, wy, &lx, &ly);
     *x = (int)lx;
     *y = (int)ly;
     return lx >= 0 && ly >= 0 && *x < _screen_width && *y < _screen_height ? 0 : -1;
@@ -1882,6 +2075,7 @@ void Platform_SetSubpixelScroll(int on)
     s_subpixel_scroll = s_subpixel_wanted && !s_sw_draw;   /* (not on SDL's software renderer: s_sw_draw) */
 }
 void Platform_SetScalingSmooth(int on)  { s_scaling_smooth = on ? 1 : 0; apply_picture_scaling(); }
+void Platform_SetPixelPerfect(int on)   { s_pixel_perfect = on ? 1 : 0; apply_picture_scaling(); }
 
 int Platform_DisplayCount(void)
 {
@@ -1987,7 +2181,7 @@ void Platform_ViewChanged(void)
      *
      * Not when fullscreen (SDL letterboxes, which is right), and not when
      * [video] resolution pinned a client area -- that was asked for by name. */
-    if (!s_window || s_pinned_w > 0 || window_is_fullscreen()) return;
+    if (!s_window || s_pinned_w > 0 || full_screen_now()) return;
     {   /* (a picture of another size: AUTO's scale for it, a chosen one no bigger than fits) */
         const int most = Platform_WindowScaleMax();
         if (s_win_scale_auto || s_win_scale_current > most)
@@ -3089,6 +3283,21 @@ void Platform_DrawHighlightNote(void)
  *
  * SWOS_PRESENT_CAPTURE=N writes every Nth frame to swos_presentNNN.png at the
  * OUTPUT resolution (letterbox bars included). */
+static int read_presented(uint8_t *px, int ow, int oh)
+{
+    int rc;
+    if (s_gpu)
+        return GpuPresent_ReadPixels(px, ow, oh);
+    /* (it reads the viewport, which is the picture's and may be larger than the screen: the whole output) */
+    SDL_RenderSetIntegerScale(s_renderer, SDL_FALSE);
+    SDL_RenderSetLogicalSize(s_renderer, 0, 0);
+    SDL_RenderSetScale(s_renderer, 1.0f, 1.0f);
+    SDL_RenderSetViewport(s_renderer, NULL);
+    rc = SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4);
+    apply_picture_scaling();
+    return rc;
+}
+
 static void capture_presented_frame(void)
 {
     static int mod, count, presented;
@@ -3100,8 +3309,7 @@ static void capture_presented_frame(void)
         else if (SDL_GetRendererOutputSize(s_renderer, &ow, &oh) != 0)
             ow = oh = 0;
         uint8_t *px = ow > 0 && oh > 0 ? (uint8_t *)malloc((size_t)ow * oh * 4) : NULL;
-        if (px && (s_gpu ? GpuPresent_ReadPixels(px, ow, oh) == 0
-                         : SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4) == 0)) {
+        if (px && read_presented(px, ow, oh) == 0) {
             for (size_t i = 0; i < (size_t)ow * oh; i++)
                 px[i * 4 + 3] = 0xFF;            /* (opaque: the bars' alpha is not the picture's) */
             char path[1200];
@@ -3137,8 +3345,7 @@ static void capture_presented_frame(void)
      * exactly what stb_image_write wants, so no conversion pass. */
     uint8_t *px = (uint8_t *)malloc((size_t)ow * oh * 4);
     if (!px) return;
-    if (s_gpu ? GpuPresent_ReadPixels(px, ow, oh) == 0
-              : SDL_RenderReadPixels(s_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, px, ow * 4) == 0) {
+    if (read_presented(px, ow, oh) == 0) {
         char path[64];
         snprintf(path, sizeof path, "swos_present%03d.png", count++);
         if (stbi_write_png(path, ow, oh, 4, px, ow * 4))
@@ -3884,6 +4091,7 @@ static void render_frame_gpu(int pump_full)
     }
     f.smooth = s_scaling_smooth || s_stretch;   /* (STRETCH is no whole multiple: always smooth) */
     f.stretch = s_stretch;
+    f.multiple = crop_now();
     if ((f.index || (f.argb && f.argbScale > 1)) && backdrop_shown()) {
         f.backdrop = s_bd;
         f.backdropW = s_bdW;
@@ -4065,7 +4273,7 @@ static void render_frame_impl(int pump_full)
         Perf_Mark("present: SDL's drawing of the picture (scaling)");
     }
 
-    if (s_stretch)
+    if (s_stretch || s_cropN || crop_now())
         apply_picture_scaling();       /* the window may have changed size */
     SDL_RenderClear(s_renderer);
     /* SWOS_PRESENT_STATS=1 reports what the present path costs. The draw calls
@@ -4895,6 +5103,10 @@ void Platform_ShowProgress(int permille)
     SDL_PumpEvents();
     int w = 0, h = 0;
     SDL_RenderGetLogicalSize(s_renderer, &w, &h);
+    if (s_cropN) {
+        w = _screen_width;
+        h = _screen_height;
+    }
     if (w <= 0 || h <= 0)
         SDL_GetRendererOutputSize(s_renderer, &w, &h);
     SDL_SetRenderTarget(s_renderer, NULL);

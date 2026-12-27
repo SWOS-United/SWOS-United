@@ -1240,8 +1240,15 @@ static int match_picture(int *w, int *h)
     extern int ReplayTest_Running(void);
     extern int _match_pic_width, _match_pic_height;
     extern int32_t NetplayMatch_Enabled(void);
-    if (_match_pic_width <= 0 || _match_pic_height <= 0 || ReplayTest_Running())
+    if (ReplayTest_Running())
         return 0;
+    if (_match_pic_width <= 0 || _match_pic_height <= 0) {      /* (SCALING PIXEL PERFECT: the screen's own) */
+        extern int Platform_PixelPerfectView(int *w, int *h);
+        if (!Platform_PixelPerfectView(w, h))
+            return 0;
+        fprintf(stderr, "[video] pixel perfect: this match is drawn %dx%d\n", *w, *h);
+        return 1;
+    }
     *w = _match_pic_width;
     *h = _match_pic_height;
     return 1;
@@ -1250,7 +1257,8 @@ static int match_picture(int *w, int *h)
 void MatchViewEnter(void)
 {
     extern int _gDosView;
-    extern int _match_pic_tall;
+    extern int _match_pic_tall, _match_pic_height;  /* (tall: game_resolution's only -- PIXEL PERFECT's
+                                                     *  lines are the widened picture's, animated as ever) */
     int pw = 0, ph = 0;
     if (!_gDosView) {
         if (_gGameplayStyle == GAMEPLAY_XBLA) {
@@ -1266,7 +1274,7 @@ void MatchViewEnter(void)
         _screen_width = pw;
         _screen_height = ph;
         /* (online the agreed draw width says what animates, never this display: p2p_link.c) */
-        _match_pic_tall = ph > _sim_view_height && !NetplayMatch_Enabled() ? ph : 0;
+        _match_pic_tall = _match_pic_height > 0 && ph > _sim_view_height && !NetplayMatch_Enabled() ? ph : 0;
         { extern int _match_pic_on; _match_pic_on = 1; }
         Platform_ViewChanged();
         return;
@@ -1284,7 +1292,7 @@ void MatchViewEnter(void)
         _screen_width = pw;
         _screen_height = ph;
         /* (online the agreed draw width says what animates, never this display: p2p_link.c) */
-        _match_pic_tall = ph > _sim_view_height && !NetplayMatch_Enabled() ? ph : 0;
+        _match_pic_tall = _match_pic_height > 0 && ph > _sim_view_height && !NetplayMatch_Enabled() ? ph : 0;
         { extern int _match_pic_on; _match_pic_on = 1; }
     }
     Platform_ViewChanged();
