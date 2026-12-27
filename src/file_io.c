@@ -1509,7 +1509,7 @@ void RepositionSelectFileEntries(void) {
     uint16_t colStartY = _selFilesColumnStartY + yOffset;
 #ifdef SWOS_SDL_BUILD
     if (!_savingFile)
-        colStartY += 3;                 /* (room under FILTER BY NAME; the long names' line is below) */
+        colStartY += 5;                 /* (room under FILTER BY NAME; the long names' line is below) */
 #endif
 
     /* Position entries: 3 columns × 15 entries, starting at menuEntries[1] */
@@ -1772,7 +1772,7 @@ void SelectFilesOnDraw(void)
     snprintf((char *)name, sizeof name, "%s", (const char *)_foundFilesPtrTable[f]);
     elide(name, 312);
     DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2),
-                         (uint16_t)(_menuEntries[50].y - 13), 2, name, (uint8_t *)_charTables[0]);
+                         (uint16_t)(_menuEntries[50].y - 11), 2, name, (uint8_t *)_charTables[0]);
 }
 /* Every frame of any menu (ModHooks_MenuDrawn): this one drawn again once another file is chosen */
 void SelectFiles_Frame(void)
