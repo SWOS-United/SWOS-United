@@ -1507,6 +1507,10 @@ void RepositionSelectFileEntries(void) {
     uint16_t availableHeight = _selFilesColumnEndY - _selFilesColumnStartY;
     uint16_t yOffset = (uint16_t)(availableHeight - totalHeight) >> 1;
     uint16_t colStartY = _selFilesColumnStartY + yOffset;
+#ifdef SWOS_SDL_BUILD
+    if (!_savingFile)
+        colStartY += 3;                 /* (room under FILTER BY NAME; the long names' line is below) */
+#endif
 
     /* Position entries: 3 columns × 15 entries, starting at menuEntries[1] */
     MenuEntry *e = &_menuEntries[1];
