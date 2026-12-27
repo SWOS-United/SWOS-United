@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <dirent.h>
@@ -34,6 +35,29 @@ namespace
     const uint32_t kLobbyGraceMs = 60000;
     const uint32_t kLobbyIdleMs = 2 * 60 * 60 * 1000;
     const size_t kLobbiesMax = 512;
+    // A player's machine that went without a word (power, Wi-Fi, a NAT that forgot it) never
+    // closes its connection: asked after this many quiet seconds, given up on after kKeepCount
+    // questions kKeepEveryS apart -- two minutes in all.
+    const int kKeepIdleS = 60;
+    const int kKeepEveryS = 15;
+    const int kKeepCount = 4;
+
+    void KeepAlive(int fd)
+    {
+        int on = 1;
+        setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
+#ifdef TCP_KEEPIDLE
+        setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &kKeepIdleS, sizeof kKeepIdleS);
+#elif defined(TCP_KEEPALIVE)
+        setsockopt(fd, IPPROTO_TCP, TCP_KEEPALIVE, &kKeepIdleS, sizeof kKeepIdleS);    // (macOS)
+#endif
+#ifdef TCP_KEEPINTVL
+        setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &kKeepEveryS, sizeof kKeepEveryS);
+#endif
+#ifdef TCP_KEEPCNT
+        setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &kKeepCount, sizeof kKeepCount);
+#endif
+    }
     // A full recording is written to disk as it goes, every this many frames (a
     // minute or so), so a server that dies mid-match keeps most of it.
     const uint32_t kCheckpointFrames = 3000;
@@ -159,6 +183,7 @@ void Recorder::Adopt(int fd, const std::string& address)
         return;
     }
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    KeepAlive(fd);
     auto c = std::make_unique<Connection>();
     c->fd = fd;
     c->address = address;
@@ -256,9 +281,25 @@ bool Recorder::OnLobby(Connection& c, const uint8_t* p, uint32_t len)
     const bool fresh = !m_lobbies.count(id);
     m_lobbies[id] = l;
     if (fresh)
+        DropLobbiesOf(l.host, id);
+    if (fresh)
         std::cout << Tag() << Hex64(id) << " lobby announced from " << c.address << ": " << l.host
                   << " v " << l.guest << " (" << l.build << ", " << l.platform << ")\n";
     return true;
+}
+
+// A player is in one lobby or one match at a time: at a new one, whatever they had announced before
+// is over, even if its connection still looks open (a game that hung or lost its network).
+void Recorder::DropLobbiesOf(const std::string& host, uint64_t except)
+{
+    if (host.empty())
+        return;
+    std::vector<uint64_t> gone;
+    for (auto& entry : m_lobbies)
+        if (entry.first != except && entry.second.host == host)
+            gone.push_back(entry.first);
+    for (uint64_t id : gone)
+        DropLobby(id, "left behind: its host is in another");
 }
 
 void Recorder::DropLobby(uint64_t id, const char* why)
@@ -395,6 +436,7 @@ bool Recorder::OnHello(Connection& c, const uint8_t* p, uint32_t len)
         !TakeString(p, len, &at, &s.name) || !TakeString(p, len, &at, &s.peer) ||
         !TakeString(p, len, &at, &s.team1) || !TakeString(p, len, &at, &s.team2))
         return false;
+    DropLobbiesOf(s.name, id);
     c.match = &m;
     c.player = player;
     m.lastMs = ServerTime::NowMs();

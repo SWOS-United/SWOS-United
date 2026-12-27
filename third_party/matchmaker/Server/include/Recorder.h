@@ -140,6 +140,7 @@ private:
     };
     bool OnLobby(Connection& c, const uint8_t* p, uint32_t len);
     void DropLobby(uint64_t id, const char* why);
+    void DropLobbiesOf(const std::string& host, uint64_t except);
     // A list entry for a match not kicked off yet (RECORD_WATCH_ANNOUNCED): the side whose
     // HELLO says who plays, or null -- none yet, or one keeps the match from viewers.
     static const Side* AnnouncedSide(const Match& m);
