@@ -484,12 +484,9 @@ if [ -n "$UPDATE_SERIAL" ]; then
     if [ -f dist/update/windows.json ]; then
         python3 -I - dist/update/windows.json dist/update/macos.json <<'PY' || { echo "-- FAIL: macos.json's notes"; exit 1; }
 import json, sys
-w = json.load(open(sys.argv[1], encoding="utf-8"))
+notes = json.load(open(sys.argv[1], encoding="utf-8")).get("notes", "")
 m = json.load(open(sys.argv[2], encoding="utf-8"))
-m["notes"] = w.get("notes", "")
-m.pop("notes_long", None)
-if w.get("notes_long"):
-    m["notes_long"] = w["notes_long"]
+m["notes"] = notes
 open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(json.dumps(m, indent=1) + "\n")
 PY
     fi
