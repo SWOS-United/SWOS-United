@@ -195,6 +195,10 @@ def main():
         strings = {k: lookup(v, lang) for k, v in en["strings"].items()}
         out = {"language": lang, "strings": strings, "countries": en["countries"]}
         path = os.path.join(TDIR, lang + ".json")
+        if os.path.exists(path):                 # the texts that are no symbol: written by hand, kept
+            texts = json.load(open(path, encoding="utf-8")).get("texts")
+            if texts:
+                out["texts"] = texts
         with open(path, "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=1)
             f.write("\n")

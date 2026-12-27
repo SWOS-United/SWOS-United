@@ -32,6 +32,14 @@ system is locale-agnostic.
 >   `scripts/gen_translations.py` writes the other five from `en.json` plus
 >   `scripts/translations_master.json`. `extract_strings.py` and
 >   `check_translations.py` were never written.
+> - **Texts that are no symbol** (2026-12-27): the JSON menus' literals and the strings of the
+>   newer screens' code are translated by their English capitals, the file's `"texts"` map
+>   (`de.json` has one, from the Vampire V4 port, extended; a language without it shows them in
+>   English as before). `tr_menu_text()` decides per entry: fields that show names or typed text
+>   keep them (`k_names` in `src/translations.c`: **a new menu with names needs its rows there**),
+>   and the game's own menus only take texts of two words or more, so a player called BROWN stays
+>   BROWN. Check a language with `SWOS_TEXT_FIT=1` and `SWOS_MENU_OVERLAP=1` (docs/MENUS.md):
+>   `[wide]` a text too long for its box, `[no translation]` one that is missing.
 > - **Glyphs:** the font was extended with accented capitals, `$` and `€`
 >   (`docs/FONTS.md`); `tr_dup` decodes the JSON's UTF-8 to the game's Latin-1
 >   bytes (plus spare bytes for `Œ Ÿ €`).

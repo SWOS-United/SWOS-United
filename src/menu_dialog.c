@@ -8,6 +8,7 @@
  * brackets as dashes and its quotes and apostrophes left out, so a caller can write it as it
  * would for the OS's message box. SDL builds.
  */
+#include "translations.h"
 #include "menu_dialog.h"
 
 #ifdef SWOS_SDL_BUILD
@@ -230,6 +231,11 @@ int32_t MenuDialog_Show(const char *title, const char *text, const char *const *
         count = MENU_DIALOG_MAX_BUTTONS;
     to_menu_font(D.title, sizeof D.title, title ? title : "");
     to_menu_font(D.text, sizeof D.text, text ? text : "");
+    {   /* (wrapped here, not by the menu's drawing: translated here too) */
+        const char *t = tr_text(D.text);
+        if (t)
+            snprintf(D.text, sizeof D.text, "%s", t);
+    }
     for (int32_t i = 0; i < count; i++) {
         to_menu_font(buttonText[i], sizeof buttonText[i], buttons[i] ? buttons[i] : "");
         D.button[i] = buttonText[i];

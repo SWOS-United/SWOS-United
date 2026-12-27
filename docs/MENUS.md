@@ -984,6 +984,10 @@ finding once to `SWOS.log` as an `[overlap]` line, naming the menu by its init f
 - **text and text**: two drawn strings that cross (leading and trailing spaces trimmed);
 - **text and box**: a string that crosses the edge of another entry's box.
 
+A text wider than its own box, as drawn (so the code's own texts too), is a `[wide]` line, and a
+text drawn that the language has no translation for a `[no translation]` line (names and numbers
+beside the forgotten ones).
+
 `SWOS_MENU_OVERLAP_WIDTHS=<file>` also measures each line of the file in the small and the
 big font, once (`[widths] <small> <big> <text>`): for names no test run puts on screen.
 
@@ -994,6 +998,7 @@ language (`--language=xx`, else SWOS.ini's):
 - Each label is measured in its own font against its box less 2 px a side. For an option row,
   every value of its string table is measured, not only the one showing.
 - Each label that doesn't fit is a `[textfit]` line, then the game quits (exit 1 if any).
+- `SWOS_TEXT_FIT_MENUS=<file>` adds JSON-only menus, a name a line (`swos2020/logInMenu`).
 - Labels set by code at run time (names, numbers) are the overlap check's job.
 - Grep the log with `grep -a`: the translations' accents are Latin-1 bytes.
 - English, the original layout, gives only DIY's six "*" markers in their 4 px boxes, which

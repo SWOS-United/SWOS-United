@@ -963,6 +963,21 @@ int MenuJson_InstallAll(void)
 static struct { char name[64]; uint8_t *packed; } s_dynamicMenus[MAX_DYNAMIC_MENUS];
 static int s_numDynamicMenus;
 
+/* A menu's name by its packed form: a JSON-only one's "folder/name", one of the game's own
+ * "name"; NULL for neither. */
+const char *MenuJson_Name(uintptr_t packed)
+{
+    for (int i = 0; packed && i < s_numDynamicMenus; i++)
+        if ((uintptr_t)s_dynamicMenus[i].packed == packed)
+            return s_dynamicMenus[i].name;
+#ifdef SWOS_SDL_BUILD
+    for (int i = 0; packed && i < NUM_STATIC_MENUS; i++)
+        if ((uintptr_t)s_staticMenus[i].menu == packed)
+            return s_staticMenus[i].name;
+#endif
+    return NULL;
+}
+
 #ifndef MENU_BAKE
 #ifndef SWOS_SDL_BUILD
 /* The Amiga: a baked menu (tools/menu_bake.c -> obj/menus_baked.c), copied and its pointer

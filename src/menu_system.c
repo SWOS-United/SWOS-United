@@ -7,6 +7,7 @@
 #include <stdio.h>   /* SWOS_MENU_NAV_LOG */
 #include <stdlib.h>
 #endif
+#include "translations.h"
 #include "menu_system.h"
 #include "season_loop.h"
 #include "display.h"
@@ -879,6 +880,7 @@ void MenuTextFit_Sweep(void)
     extern int MenuJson_StaticCount(void);
     extern const char *MenuJson_StaticName(int i);
     extern uint8_t *MenuJson_StaticMenu(int i);
+    extern uint8_t *MenuJson_Load(const char *name);
     static uint8_t scratch[8 * 1024 + 80 * 1024] __attribute__((aligned(8)));
     static int32_t done;
     const ptrdiff_t entOff = (uint8_t *)_menuEntries - (uint8_t *)_currentMenu;
@@ -912,6 +914,30 @@ void MenuTextFit_Sweep(void)
                 }
             }
         }
+    }
+    {   /* (SWOS_TEXT_FIT_MENUS=<file>: JSON-only menus too, a name a line, "swos2020/logInMenu") */
+        const char *list = getenv("SWOS_TEXT_FIT_MENUS");
+        FILE *f = list ? fopen(list, "rb") : NULL;
+        char name[80];
+        while (f && fgets(name, sizeof name, f)) {
+            name[strcspn(name, "\r\n")] = '\0';
+            uint8_t *packed = name[0] ? MenuJson_Load(name) : NULL;
+            if (!packed)
+                continue;
+            UnpackMenu(packed, scratch);
+            menus++;
+            for (int32_t i = 0; i < (int32_t)((const Menu *)scratch)->numEntries; i++) {
+                const MenuEntry *e = (const MenuEntry *)(scratch + entOff + i * MENUENTRY_STRIDE);
+                uint8_t *charTable = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
+                if (e->content != ENTRY_STRING || e->dwWidth <= 0 || !charTable || !e->fg)
+                    continue;
+                const char *shown = tr_menu_text(name, i, (const char *)e->fg);
+                labels++;
+                over += fit_check(name, e, i, shown ? (const uint8_t *)shown : (const uint8_t *)e->fg, charTable);
+            }
+        }
+        if (f)
+            fclose(f);
     }
     fprintf(stderr, "[textfit] %d menus, %d labels: %d too wide for their box\n", (int)menus, (int)labels,
             (int)over);
@@ -969,6 +995,29 @@ static void menu_overlap_check(void)
 #undef BOX
 }
 #endif
+
+/* An entry's text in the language loaded, or NULL (translations.c; names stay as they are). */
+static const char *entry_translation(const MenuEntry *entry, const uint8_t *text)
+{
+#ifdef SWOS_SDL_BUILD
+    extern const char *MenuJson_Name(uintptr_t packed);
+    static uintptr_t s_of;
+    static const char *s_name;
+    if (s_of != _currentMenuPtr || !s_of) {
+        s_of = _currentMenuPtr;
+        s_name = MenuJson_Name(s_of);
+    }
+    const int ordinal = (int)(((const uint8_t *)entry - (const uint8_t *)_menuEntries) / MENUENTRY_STRIDE);
+    const char *t = tr_menu_text(s_name, ordinal, (const char *)text);
+    if (!t && menu_overlap_on() && text && text[0] && !tr_text((const char *)text) &&
+        menu_overlap_new(menu_overlap_hash(0xe791u, text)))
+        fprintf(stderr, "[no translation] %s entry %d: \"%s\"\n", s_name ? s_name : "-", ordinal, (const char *)text);
+    return t;
+#else
+    (void)entry;
+    return tr_ptr(text);
+#endif
+}
 
 /* ================================================================
  * DrawMenuItem — main menu item renderer
@@ -1122,6 +1171,11 @@ void DrawMenuItem(MenuEntry *entry)
         charHeight = *(uint16_t *)(charTable + CHARTABLE_CHARHEIGHT);
 
         multiData = (uint8_t *)entry->fg;
+        {   /* (the translation keeps the line count in front) */
+            const char *t = entry_translation(entry, multiData);
+            if (t && (uint8_t)t[0] == multiData[0])
+                multiData = (uint8_t *)t;
+        }
         numLines = (int16_t)(int8_t)*multiData++;
         if (numLines == 0)
             goto post_draw_callback;
@@ -1216,8 +1270,7 @@ fg_text_common:
      * pool string. No length limit; non-symbol pointers (already-translated pool
      * strings, dynamic buffers) are left unchanged. */
     {
-        extern const char *tr_ptr(const void *);
-        const char *t = tr_ptr(textPtr);
+        const char *t = entry_translation(entry, textPtr);
         if (t) textPtr = (uint8_t *)t;
     }
 
@@ -1255,8 +1308,15 @@ fg_text_common:
             goto post_draw_callback;
         }
     }
-    if (menu_overlap_on())
+    if (menu_overlap_on()) {
         menu_overlap_text(entry, textPtr, charTable, textY, flags);
+        const int32_t room = (int32_t)entry->dwWidth - (entry->background != NO_BACKGROUND ? 4 : 0);
+        const int32_t w = (int32_t)GetTextWidth(textPtr, charTable);
+        if (!entry->isInvisible && entry->dwWidth > 0 && w > room &&
+            menu_overlap_new(menu_overlap_hash(0x5f17u + (uint32_t)entry->dwWidth, textPtr)))
+            fprintf(stderr, "[wide] %s: \"%s\" is %d px, its box has %d\n", menu_overlap_name(), (const char *)textPtr,
+                    (int)w, (int)room);
+    }
 #endif
 
     /* Check alignment bits — asm: btst #15 → left, btst #14 → right */
