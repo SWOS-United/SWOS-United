@@ -1019,7 +1019,7 @@ SetInGameTeamsPrimaryColors(TeamFile *team1File, TeamFile *team2File)
 }
 
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 /* ============================================================
  * SetInGameTeamsFirstKits
  * ============================================================
@@ -1031,7 +1031,9 @@ SetInGameTeamsPrimaryColors(TeamFile *team1File, TeamFile *team2File)
  */
 void SetInGameTeamsFirstKits(TeamFile *team1File, TeamFile *team2File)
 {
+#ifdef SWOS_SDL_BUILD
     KitPalette_NewMatch();          /* (a new match's kits: its variants take entries afresh) */
+#endif
     MeasureTeamKitsSimilarity(team1File, team2File);
     SetInGameTeamColors(0, team1File, team2File);
 }
