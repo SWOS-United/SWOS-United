@@ -1,5 +1,5 @@
 # gcc predefines amiga/amigaos/AMIGA: -U them so params named `amiga` (kit_variants.h) parse.
-# OpenSWOS for AmigaOS 4.1 (ppc-amigaos-gcc, SDL2, clib4 or newlib from the SDK).
+# SWOS United for AmigaOS 4.1 (ppc-amigaos-gcc, SDL2, clib4 or newlib from the SDK).
 # Hosted sibling of the Linux build in Makefile: same flags, same sources minus the
 # m68k/Amiga-only files (see AMIGA_ONLY_SRCS). Big-endian. Every OS4-only change in
 # the C tree is gated on __amigaos4__ (defined by the compiler).
@@ -18,7 +18,7 @@ INCDIR  = include
 OBJDIR  = obj/ppc-amigaos
 STRIP   = ppc-amigaos-strip
 DEL    := rm -rf
-LHA    := cd ./release && lha aq ../OpenSWOS_AmigaOS4.lha ./* && cd ..
+LHA    := cd ./release && lha aq ../SWOS-AmigaOS4.lha ./* && cd ..
 
 # Same tree as the Linux build (Makefile compiles all of src/*.c). Only the files that
 # are pure m68k glue (asm/WHDLoad/DOS) are left out; the rest compile under SWOS_SDL_BUILD.
@@ -106,7 +106,7 @@ endif
 
 
 # ---- The data setup (tools/swosdata): `make -f Makefile.ppc-amigaos setup` -> bin/swosdata -----
-# The command-line half of OpenSWOS Setup, run on OS4 itself: it makes the game's data from the
+# The command-line half of SWOS United Setup, run on OS4 itself: it makes the game's data from the
 # player's own copy of SWOS. The converters are the third_party/swosgfx submodule
 # (`git submodule update --init third_party/swosgfx`).
 SD_DIR    = tools/swosdata
@@ -181,19 +181,21 @@ clean:
 release:
 	@echo "Creating release files..."
 	@$(DEL) ./release
-	@mkdir -p ./release/OpenSWOS
-	@cp -r ./packaging/ppc-amigaos/* ./release/OpenSWOS/
+	@mkdir -p ./release/SWOS-United
+	@cp -r ./packaging/ppc-amigaos/* ./release/SWOS-United/
 
-	@mv ./release/OpenSWOS/OpenSWOS.info ./release/OpenSWOS.info
-	@cp ./bin/SWOS ./bin/swosdata ./bin/SWOS_Setup ./release/OpenSWOS/
+	@mv ./release/SWOS-United/SWOS-United.info ./release/SWOS-United.info
+	@cp $(OUT) $(SD_OUT) $(GUI_OUT) ./release/SWOS-United/
 	@# Only git-tracked files, never the folders whole: a developer's bin/ can hold the original
-	@# game's data or a World package, which OpenSWOS does not ship (scripts/stage_runtime.sh).
-	@bash scripts/stage_runtime.sh ./release/OpenSWOS data data_json setup mods grafs_arcade
-	@$(STRIP) ./release/OpenSWOS/SWOS
-	@$(STRIP) ./release/OpenSWOS/swosdata
-	@$(STRIP) ./release/OpenSWOS/SWOS_Setup
-	@cp ./README.md ./release/OpenSWOS/
-	@cp ./LICENSE ./release/OpenSWOS/
+	@# game's data or a World package, which SWOS United does not ship (scripts/stage_runtime.sh).
+	@bash scripts/stage_runtime.sh ./release/SWOS-United data data_json setup mods grafs_arcade
+	@for d in data data_json setup mods grafs_arcade; do test -d ./release/SWOS-United/$$d || \
+	    { echo "release: nothing staged for $$d (git not working here?)" >&2; exit 1; }; done
+	@$(STRIP) ./release/SWOS-United/SWOS
+	@$(STRIP) ./release/SWOS-United/swosdata
+	@$(STRIP) ./release/SWOS-United/SWOS_Setup
+	@cp ./README.md ./release/SWOS-United/
+	@cp ./LICENSE ./release/SWOS-United/
 	@echo "Creating release archive..."
 	@$(LHA)
 	@echo "Clean release files..."

@@ -48,6 +48,8 @@
 #   linux-armhf    make ARM=1 NETPLAY=1 -> bin/SWOS.armhf
 #   wasm           make WASM=1          -> dist/web/SWOS.html/.js/.wasm/.data
 #   amiga          make -f Makefile.amiga -> bin/SWOS2
+#   os4            scripts/build_os4.sh -> dist/SWOS-AmigaOS4.lha (PowerPC; in walkero's
+#                                          compiler image, needs Docker)
 #   windows        make (in Cygwin)     -> bin/SWOS.exe
 #   switch         scripts/build_switch.sh package
 #                                       -> bin/SWOS.nss + dist/SWOS.nsp
@@ -189,7 +191,7 @@ SDL_SWITCH_ROOT="${SDL_SWITCH_ROOT:-D:\\Projects\\GitHub\\SDL-switch}"
 
 # `installer` is a packaging step rather than a compile, but it lives in this
 # list so --only/--skip and the summary treat it like everything else.
-ALL_TARGETS="linux-x86 linux-x86_64 linux-arm64 portmaster linux-armhf wasm amiga windows setup switch installer"
+ALL_TARGETS="linux-x86 linux-x86_64 linux-arm64 portmaster linux-armhf wasm amiga os4 windows setup switch installer"
 ALL_TARGETS="$ALL_TARGETS dlc-manager"   # SWOS United (scripts/build_dlc_manager.sh)
 
 # Binaries that go into the zip. The WASM outputs are deliberately excluded:
@@ -663,6 +665,17 @@ if wanted amiga; then
     else
         record amiga "SKIP (no m68k-amiga-elf-gcc; set AMIGA_TOOLCHAIN)"
     fi
+fi
+
+# ---- AmigaOS 4 (PowerPC) ----------------------------------------------------
+if wanted os4; then
+    banner "AmigaOS 4 (PowerPC) -> dist/SWOS-AmigaOS4.lha"
+    if [ "$NOINJ" = 1 ]; then scripts/build_os4.sh; else scripts/build_os4.sh --release; fi
+    case $? in
+        0) record os4 "OK" ;;
+        3) record os4 "SKIP (Docker is not running)" ;;
+        *) record os4 "FAIL"; echo "-- FAIL: os4" ;;
+    esac
 fi
 
 # ---- windows (Cygwin) -------------------------------------------------------
