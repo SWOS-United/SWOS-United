@@ -402,10 +402,30 @@ static uint64_t stateHash(uint32_t tiers)
 
 /* The frame's checksum, the one GGPO-X compares with the peer's once the frame is
  * confirmed. (Synctest compares the checksums of its saves instead.) */
+static uint64_t s_simHashFresh;         /* the SIM hash it took, for the save that follows (advanceFrame) */
+static int32_t  s_simHashFreshValid;
+static uint64_t s_keepTicks;            /* spent on the frames' hash and save since the last stats line */
+static uint32_t s_keepFrames;
+
 static uint16_t frameChecksum(void)
 {
     uint64_t h = stateHash(SIM_TIER_SIM);
+    s_simHashFresh = h;
+    s_simHashFreshValid = 1;
     return (uint16_t)(h ^ (h >> 16) ^ (h >> 32) ^ (h >> 48));
+}
+
+/* GGPO's advance, with the frame's checksum. GGPO saves the state inside it, before anything
+ * can change it: that save takes the hash just made instead of making it again. A step or a load
+ * forgets it. */
+static void advanceFrame(void)
+{
+    const uint64_t t0 = SDL_GetPerformanceCounter();
+    const uint16_t sum = frameChecksum();
+    s_keepTicks += SDL_GetPerformanceCounter() - t0;
+    s_keepFrames++;
+    Netplay_AdvanceFrame(s_np.session, sum);
+    s_simHashFreshValid = 0;
 }
 
 /* For a new match. The frame trace of the one before goes with it: it was only forgotten, 144 KB
@@ -668,6 +688,7 @@ static GameFrameResult step(const uint8_t *inputs, int32_t logFrame, int32_t com
     GameFrameResult r;
     int32_t p;
 
+    s_simHashFreshValid = 0;
     /* Between peers a frame past the end of the match gets played: predicted, or
      * re-simulated after a correction that ended the match sooner. The match is over at
      * it, and the frame changes nothing. */
@@ -766,17 +787,23 @@ static int32_t cbSave(void *ctx, uint8_t **state, int32_t *len, int32_t *checksu
 {
     uint8_t *buf = stateAlloc();
     uint64_t sim, view, both;
+    const uint64_t t0 = SDL_GetPerformanceCounter();
 
     (void)ctx;
     if (!buf)
         return 0;
     SimState_Save(buf, SIM_TIER_ALL);
-    sim = stateHash(SIM_TIER_SIM);
-    view = stateHash(SIM_TIER_VIEW);
+    sim = s_simHashFreshValid ? s_simHashFresh : stateHash(SIM_TIER_SIM);
+    s_simHashFreshValid = 0;
+    /* The VIEW tier counts only where the saves' checksums are compared (synctest) or a trace is
+     * written: between peers GGPO compares the frame's (frameChecksum), a save's only goes to
+     * its log. */
+    view = s_np.mode == NETPLAY_MATCH_SYNCTEST || s_np.tracePath ? stateHash(SIM_TIER_VIEW) : 0;
     both = sim ^ ((view << 1) | (view >> 63));
     *state = buf;
     *len = (int32_t)s_np.stateSize;
     *checksum = (int32_t)(uint32_t)(both ^ (both >> 32));
+    s_keepTicks += SDL_GetPerformanceCounter() - t0;
     s_np.saves++;
     /* The state the match kicked off in, for the resumable recording (replay_v2.h): with
      * the setup and every frame's input it plays the match again exactly. Frame 0's first
@@ -808,6 +835,7 @@ static int32_t cbSave(void *ctx, uint8_t **state, int32_t *len, int32_t *checksu
 static int32_t cbLoad(void *ctx, const uint8_t *state, int32_t len, int32_t framesToRollback)
 {
     (void)ctx;
+    s_simHashFreshValid = 0;
     if ((uint32_t)len != s_np.stateSize)
         return 0;
     SimState_Load(state, SIM_TIER_ALL);
@@ -862,7 +890,7 @@ static int32_t cbAdvance(void *ctx)
         if (done >= 0)
             ReplayRec_SetInput((uint32_t)done, inputs);     /* replaces the predicted one */
     }
-    Netplay_AdvanceFrame(s_np.session, frameChecksum());
+    advanceFrame();
     return 1;
 }
 
@@ -1578,7 +1606,7 @@ static int32_t singleProcessFrame(void)
         soundFrameEnd();
         /* Where synctest rolls back and re-simulates, every checkDistance frames. */
         if (r == GAME_FRAME_DONE)
-            Netplay_AdvanceFrame(s_np.session, frameChecksum());
+            advanceFrame();
     }
 
     if (r == GAME_FRAME_DONE) {
@@ -1731,10 +1759,14 @@ static void logStats(uint32_t now, int32_t force)
         snprintf(what, sizeof what, "%u:%02u, frame %u", secs / 60, secs % 60, s_np.frames);
         logStatsLine(what, s_np.statN, s_np.statSum, s_np.statMin, s_np.statMax, s_np.statJitSum);
         if (s_np.statN > 0)
-            fprintf(stderr, "; %u rollbacks, %u holds since the last line; %s%d.%d frames ahead\n",
+            fprintf(stderr, "; %u rollbacks, %u holds since the last line; %s%d.%d frames ahead; "
+                            "%.2f ms a frame for its hash and save\n",
                     s_np.loads - s_np.statLoads, s_np.predictionWaits - s_np.statWaits,
                     aheadX10 < 0 ? "-" : "", (aheadX10 < 0 ? -aheadX10 : aheadX10) / 10,
-                    (aheadX10 < 0 ? -aheadX10 : aheadX10) % 10);
+                    (aheadX10 < 0 ? -aheadX10 : aheadX10) % 10,
+                    s_keepFrames ? (double)s_keepTicks * 1000.0 / (double)SDL_GetPerformanceFrequency() / s_keepFrames : 0.0);
+        s_keepTicks = 0;
+        s_keepFrames = 0;
         s_np.statLoads = s_np.loads;
         s_np.statWaits = s_np.predictionWaits;
         s_np.statN = s_np.statSum = s_np.statJitSum = s_np.statMax = 0;
@@ -2485,7 +2517,7 @@ prepared:
         if (frame >= 0)
             ReplayRec_SetInput((uint32_t)frame, synced);
     }
-    Netplay_AdvanceFrame(s_np.session, frameChecksum());
+    advanceFrame();
     if (s_np.live && s_np.abortWhy) {
         liveEnd(NETPLAY_LIVE_ENDED_EARLY, s_np.abortWhy);
         return GAME_FRAME_MATCH_OVER;

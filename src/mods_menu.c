@@ -55,12 +55,18 @@ static MenuEntry *entry_at(int32_t ordinal)
     return CalcMenuEntryAddress((uint16_t)ordinal);
 }
 
+/* In capitals -- and in the menus' language when it has the text (a mod's name, its line, its
+ * settings: their English capitals are the key, data_json/translations/<lang>.json "texts"). */
 static void upper(char *dst, uint32_t cap, const char *src)
 {
+    extern const char *tr_text(const char *);
     uint32_t i;
     for (i = 0; src[i] && i + 1 < cap; i++)
         dst[i] = (char)(src[i] >= 'a' && src[i] <= 'z' ? src[i] - 32 : src[i]);
     dst[i] = '\0';
+    const char *t = tr_text(dst);
+    if (t)
+        snprintf(dst, cap, "%s", t);
 }
 
 /* ---- [mods] enabled / disabled: comma lists of slugs ---- */
@@ -147,9 +153,10 @@ static void refresh(void)
         name->isInvisible = state->isInvisible = s_top + i >= s_count;
         if (s_top + i >= s_count)
             continue;
-        char text[64];
+        char text[64], mname[48];
         /* (a downloaded mod says so; the game's own -- most of the list -- need not) */
-        snprintf(text, sizeof text, "%s %s%s", m->name, m->version, m->canonical ? "" : " (DLC)");
+        upper(mname, sizeof mname, m->name);
+        snprintf(text, sizeof text, "%s %s%s", mname, m->version, m->canonical ? "" : " (DLC)");
         upper(s_nameText[i], sizeof s_nameText[i], text);
         name->fg = (uintptr_t)s_nameText[i];
         const int32_t on = !m->problem[0] && g_arcadeOpts && set_on(g_arcadeOpts, m);
@@ -553,6 +560,11 @@ static void read_page_settings(const ModInfo *m)
         }
     }
     if (mjson_get_string(json, len, "$.about", about, (int)sizeof about) >= 0) {
+        {   /* (translated whole, then cut) */
+            char up[sizeof about];
+            upper(up, sizeof up, about);
+            snprintf(about, sizeof about, "%s", up);
+        }
         /* one line of the screen: cut at a word, with "..." when there is more */
         enum { kLine = 46 };
         if (strlen(about) > kLine) {

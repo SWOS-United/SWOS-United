@@ -1,4 +1,10 @@
 {
+"OFF": {
+"de": "AUS"
+},
+"ON": {
+"de": "AN"
+},
 "LAST 16": {
 "de": "ACHTELF.",
 "es": "OCTAVOS",
@@ -3051,7 +3057,7 @@
 "nl": "ELK TEAM X 4 SPELEN"
 },
 "PLAY FRIENDLY": {
-"de": "FREUNDSCHAFTSSPIEL SPIELEN",
+"de": "FREUNDSCHAFTSSPIEL",
 "es": "JUGAR AMISTOSO",
 "fr": "JOUER AMICAL",
 "it": "GIOCA AMICHEVOLE",
@@ -3093,7 +3099,7 @@
 "nl": "TOERNOOI SPELEN"
 },
 "PLAY/COACH MATCH": {
-"de": "SPIEL SPIELEN/COACHEN",
+"de": "SPIELEN/COACHEN",
 "es": "JUGAR/DIRIGIR PARTIDO",
 "fr": "JOUER/DIRIGER LE MATCH",
 "it": "GIOCA/ALLENA PARTITA",

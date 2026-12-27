@@ -860,6 +860,10 @@ void ShowStadiumInit(void)
 
     /* Entry 0: game name */
     _menuEntries[0].fg = (uintptr_t)_gameName;
+    {   /* (copies of the competition's and the round's names: translated by their text) */
+        const char *t = tr_text((const char *)_gameName);
+        if (t) _menuEntries[0].fg = (uintptr_t)t;
+    }
 
     if (_gameRound[0] == 0) {
         /* No round info: hide entry 1, nudge entry 0 down */
@@ -867,7 +871,8 @@ void ShowStadiumInit(void)
         _menuEntries[0].y += 5;
     } else {
         /* Show round info in entry 1 */
-        _menuEntries[1].fg = (uintptr_t)_gameRound;
+        const char *t = tr_text((const char *)_gameRound);
+        _menuEntries[1].fg = t ? (uintptr_t)t : (uintptr_t)_gameRound;
 #ifdef SWOS_OGXBOX_BUILD
         /* Two lines: the upper stood on the very first line the TV is given (the PC's layout, in the
          * middle 240 of the menu's 272: row 16), which a TV's overscan cuts -- a live match's two
@@ -2401,11 +2406,12 @@ void OptionsMenuBeforeDraw(void)
     }
 #endif
     {   /* MODS (23/24, src/mods_menu.c): how many are on */
-        static char modsOn[16];
+        extern const char _aOn[], _aModsNone[];
+        static char modsOn[24];
         if (Mods_CountListed())        /* (a static mod is the game's own: not counted) */
-            snprintf(modsOn, sizeof modsOn, "%d ON", (int)Mods_CountListed());
+            snprintf(modsOn, sizeof modsOn, "%d %s", (int)Mods_CountListed(), (const char *)tr_fmt(_aOn));
         else
-            snprintf(modsOn, sizeof modsOn, "NONE");
+            snprintf(modsOn, sizeof modsOn, "%s", (const char *)tr_fmt(_aModsNone));
         _menuEntries[24].fg = (uintptr_t)modsOn;
     }
     {   /* SETUP (27/28): only when OpenSWOS Setup is beside the game */
@@ -3361,10 +3367,10 @@ void CommonMenuExit(void)
 
     /* Format "CONTINUE %a" or "REPLAY %a" into entry 11's string */
     uint8_t *dst = (uint8_t *)_menuEntries[11].fg;
-    PrintFormatted(fmtStr, dst, 0, 0, 0, 0, 0, 0, 0, nameStr, 0, 0);
+    PrintFormatted(tr_fmt(fmtStr), dst, 0, 0, 0, 0, 0, 0, 0, nameStr, 0, 0);
 
     /* Format "SAVE %a" into saveFileTitle */
-    PrintFormatted(_aSaveA, _saveFileTitle, 0, 0, 0, 0, 0, 0, 0, nameStr, 0, 0);
+    PrintFormatted(tr_fmt(_aSaveA), _saveFileTitle, 0, 0, 0, 0, 0, 0, 0, nameStr, 0, 0);
 
     /* Show both entries */
     _menuEntries[12].isInvisible = 0;
@@ -7215,19 +7221,19 @@ void CheckNumberOfTeams(void)
     } else if (diff < 0) {
         absDiff = (uint16_t)(-diff);
         if (absDiff == 1) {
-            StringCopy(_aSelect1MoreTea, outBuf);
+            StringCopy((uint8_t *)tr_fmt(_aSelect1MoreTea), outBuf);
             return;
         }
         fmt = _aSelect0MoreTea;
     } else {
         absDiff = (uint16_t)diff;
         if (absDiff == 1) {
-            StringCopy(_aSelect1LessTea, outBuf);
+            StringCopy((uint8_t *)tr_fmt(_aSelect1LessTea), outBuf);
             return;
         }
         fmt = _aSelect0LessTea;
     }
-    PrintFormatted(fmt, outBuf, absDiff, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    PrintFormatted(tr_fmt(fmt), outBuf, absDiff, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 }
 
 
