@@ -59,6 +59,7 @@
 #include "menu_symbols.h"
 #include "replays_menu.h"        /* MATCH REPLAYS */
 #include "swos2020_menus.h"
+#include "text_render.h"
 #include "translations.h"
 
 #define SLUG "menus2020"
@@ -1391,7 +1392,7 @@ static char         s_liveGoals[kLiveRows][2][8];
 
 /* SWOS_LIVE_FAKE=<scene>: the list with matches made up, for looking at it (the menu editor's):
  * list, many (more than a page), unknown (only what the recorder says), empty, down; the screen that
- * waits for a kick-off: wait, late. */
+ * waits for a kick-off: wait, waitlong, late. */
 static int32_t live_fake(void)
 {
     static const struct { const char *one, *two, *team1, *team2; int32_t g1, g2, minute, kind;
@@ -1595,6 +1596,13 @@ static void wait_show(void)
         snprintf(teams, sizeof teams, "%s V %s", m->teams[0][0] ? m->teams[0] : "?", m->teams[1][0] ? m->teams[1] : "?");
     snprintf(comp, sizeof comp, "%s%s%s", m->comp, m->comp[0] && m->round[0] ? ", " : "", m->round);
     snprintf(left, sizeof left, "%d:%02d", (int)(s / 60), (int)(s % 60));
+    {   /* (in the big letters, the menu's; two long names that do not fit so: in the small ones) */
+        extern void *_charTables[];
+        MenuEntry *e = entry(Wait_players);
+        if ((e->stringFlags & 0x10) && _charTables[1] &&
+            GetTextWidth((uint8_t *)players, (uint8_t *)_charTables[1]) > (int32_t)e->dwWidth - 4)
+            e->stringFlags &= (uint16_t)~0x10;
+    }
     ReplaysMenu_Fit(Wait_players, players, sizeof players);
     ReplaysMenu_Fit(Wait_teams, teams, sizeof teams);
     ReplaysMenu_Fit(Wait_comp, comp, sizeof comp);
@@ -1617,7 +1625,7 @@ static void liveWaitInit(void)
     const char *scene = getenv("SWOS_LIVE_FAKE");
     if (scene && scene[0] && !s_waitFor.players[0][0]) {        /* (the menu editor's: "wait", "late") */
         live_fake();
-        s_waitFor = s_live[s_liveCount > 0 ? s_liveCount - 1 : 0];
+        s_waitFor = s_live[!strcmp(scene, "waitlong") ? 3 : s_liveCount > 0 ? s_liveCount - 1 : 0];
         wait_from_now();
         if (!strcmp(scene, "late"))
             s_waitUntil = 0;

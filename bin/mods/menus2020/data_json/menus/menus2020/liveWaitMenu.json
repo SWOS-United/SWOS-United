@@ -40,14 +40,14 @@
       "name": "players",
       "coords": {
         "x": 0,
-        "y": 56,
+        "y": 52,
         "w": 304,
-        "h": 10
+        "h": 14
       },
       "commands": [
         {
           "op": "text_no_ptr",
-          "flags": "0x0"
+          "flags": "0x10"
         }
       ]
     },

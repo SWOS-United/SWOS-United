@@ -83,7 +83,7 @@ extern void *_charTables[];             /* the menu fonts: small, big */
 
 void ReplaysMenu_Fit(int32_t ordinal, char *s, size_t cap)
 {
-    uint8_t *table = (uint8_t *)_charTables[0];
+    uint8_t *table = (uint8_t *)_charTables[((at(ordinal)->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
     const int32_t limit = (int32_t)at(ordinal)->dwWidth - 4;
     size_t n = strlen(s);
     if (!table || GetTextWidth((uint8_t *)s, table) <= limit)
