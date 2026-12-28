@@ -178,8 +178,8 @@ static int32_t arrow_beside(int32_t i, int32_t n, int32_t up, int32_t down, int3
 
 static int32_t same(const char *a, const char *b) { return strcmp(a, b) == 0; }     /* (all in capitals) */
 
-/* The gameplay styles as ReplayFacts says them, in the order GAMESTYLE goes through them */
-static const char *const kStyles[] = { "ALL", "AMIGA", "PC DOS", "XBLA", "AMIGA 60", "XBOX", "MOON" };
+/* The gameplay styles as ReplayFacts says them, in the order SEARCH's button goes through them */
+static const char *const kStyles[] = { "ALL STYLES", "AMIGA", "PC DOS", "XBLA", "AMIGA 60", "XBOX", "MOON" };
 enum { kNumStyles = sizeof kStyles / sizeof kStyles[0] };
 
 static int32_t is_kind(const ReplayFile *r, int32_t show, int32_t style)
@@ -769,8 +769,7 @@ static void searchReplays_OnDraw(void)
 {
     static char page[24], label[40], name[kPlayers][44], games[kPlayers][12];
     const int32_t most = s_numPlayers ? (s_numPlayers - 1) / kPlayers * kPlayers : 0;    /* (the last page's first) */
-    static char style[40];
-    int32_t rows, last, kind[7], row[kPlayers];
+    int32_t rows, last, kind[6], row[kPlayers];
 
     s_playersTop = s_playersTop > most ? most : s_playersTop < 0 ? 0 : s_playersTop;
     rows = s_numPlayers - s_playersTop < kPlayers ? s_numPlayers - s_playersTop : kPlayers;
@@ -783,15 +782,12 @@ static void searchReplays_OnDraw(void)
     for (int32_t i = 0; i < 6; i++)
         ModApi_MenuColour(S_kind + i, i == s_newShow ? (uint16_t)MenuExtras_StateColor(S_kind, "selected", kGreen)
                                                      : s_searchBack[S_kind + i]);
-    snprintf(style, sizeof style, "%s: %s", said("GAMESTYLE"), said(kStyles[s_newStyle]));
-    fit(S_style, style, sizeof style);
-    ModApi_MenuText(S_style, style);
-    for (int32_t i = 0; i < 7; i++) {       /* the kinds and GAMESTYLE from the top down, as the menu places them */
-        const int32_t e = i < 6 ? S_kind + i : S_style;
+    ModApi_MenuText(S_style, kStyles[s_newStyle]);
+    for (int32_t i = 0; i < 6; i++) {       /* the kinds from the top down, as the menu places them */
         int32_t j = i;
-        for (; j && (int16_t)at(kind[j - 1])->y > (int16_t)at(e)->y; j--)
+        for (; j && (int16_t)at(kind[j - 1])->y > (int16_t)at(S_kind + i)->y; j--)
             kind[j] = kind[j - 1];
-        kind[j] = e;
+        kind[j] = S_kind + i;
     }
     for (int32_t i = 0; i < kPlayers; i++) {
         const int32_t e = S_player + i;
@@ -804,7 +800,7 @@ static void searchReplays_OnDraw(void)
         snprintf(games[i], sizeof games[i], "%d", (int)s_players[s_playersTop + i].games);
         ModApi_MenuText(e, name[i]);
         ModApi_MenuText(S_games + i, games[i]);
-        ModApi_MenuNav4(e, i ? beside(e, kind, 7) : S_text,
+        ModApi_MenuNav4(e, i ? beside(e, kind, 6) : S_text,
                         arrow_beside(i, kPlayers, S_up, S_down, s_playersTop > 0, s_playersTop < most), i ? e - 1 : -1, i + 1 < rows ? e + 1 : S_search);
     }
     show_arrows(S_up, S_down, s_playersTop > 0, s_playersTop < most);
@@ -814,13 +810,14 @@ static void searchReplays_OnDraw(void)
     ModApi_MenuNav4(S_text, -1, rows ? S_player : -1, -1, kind[0]);
     for (int32_t i = 0; i < rows; i++)
         row[i] = S_player + i;
-    for (int32_t i = 0; i < 7; i++)
-        ModApi_MenuNav4(kind[i], -1, beside(kind[i], row, rows), i ? kind[i - 1] : S_text, i < 6 ? kind[i + 1] : S_exit);
+    for (int32_t i = 0; i < 6; i++)
+        ModApi_MenuNav4(kind[i], -1, beside(kind[i], row, rows), i ? kind[i - 1] : S_text, i < 5 ? kind[i + 1] : S_exit);
     ModApi_MenuNav4(S_up, S_player, -1, -1, s_playersTop < most ? S_down : S_search);
     ModApi_MenuNav4(S_down, last, -1, s_playersTop > 0 ? S_up : -1, S_search);
-    ModApi_MenuNav4(S_exit, -1, S_all, kind[6], -1);
-    ModApi_MenuNav4(S_all, S_exit, S_search, kind[6], -1);
-    ModApi_MenuNav4(S_search, S_all, -1, rows ? last : kind[6], -1);
+    ModApi_MenuNav4(S_exit, -1, S_style, kind[5], -1);
+    ModApi_MenuNav4(S_style, S_exit, S_all, kind[5], -1);
+    ModApi_MenuNav4(S_all, S_style, S_search, kind[5], -1);
+    ModApi_MenuNav4(S_search, S_all, -1, rows ? last : kind[5], -1);
 }
 
 /* The list shows what is found; when that is nothing it stays as it was, and this screen up. */
