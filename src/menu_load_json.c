@@ -718,23 +718,28 @@ int MenuJson_BuildPacked(const char *j, int jl, uint8_t *out, int outcap)
 static char s_slurpWhere[1024];
 static int  s_slurpOwn;
 
-static uint8_t *menu_slurp(const char *path, int *out_len)
+static const char *menu_file(const char *path, char *anchored, uint32_t cap)
 {
     /* Anchored at the data root — rom:/ on the Switch (swos_io.h). */
-    char anchored[1024];
-    const char *where = s_slurpOwn ? path : swos_data_path(path, anchored, (uint32_t)sizeof anchored);
-    {   /* Never the assets folder's: it holds what the setup makes from the player's own game,
-         * and menus are the project's own (the setup writes none) -- so one there is a stale
-         * copy, and it took a beta's MODS row and MODES button (2026-11-05). A mod's menu
-         * (the overlay) and the game's own beside the binary are what a menu can come from. */
-        const char *assets = swos_assets_dir();
-        const size_t n = assets ? strlen(assets) : 0;
-        if (n && strncmp(where, assets, n) == 0 && (where[n] == '/' || where[n] == '\\')) {
-            fprintf(stderr, "[menu-json] %s: not read (a stale copy in the assets folder) -- the game's own\n",
-                    where);
-            where = path;
-        }
+    const char *where = s_slurpOwn ? path : swos_data_path(path, anchored, cap);
+    /* Never the assets folder's: it holds what the setup makes from the player's own game,
+     * and menus are the project's own (the setup writes none) -- so one there is a stale
+     * copy, and it took a beta's MODS row and MODES button (2026-11-05). A mod's menu
+     * (the overlay) and the game's own beside the binary are what a menu can come from. */
+    const char *assets = swos_assets_dir();
+    const size_t n = assets ? strlen(assets) : 0;
+    if (n && strncmp(where, assets, n) == 0 && (where[n] == '/' || where[n] == '\\')) {
+        fprintf(stderr, "[menu-json] %s: not read (a stale copy in the assets folder) -- the game's own\n",
+                where);
+        where = path;
     }
+    return where;
+}
+
+static uint8_t *menu_slurp(const char *path, int *out_len)
+{
+    char anchored[1024];
+    const char *where = menu_file(path, anchored, (uint32_t)sizeof anchored);
     snprintf(s_slurpWhere, sizeof s_slurpWhere, "%s", where);
     FILE *f = fopen(where, "rb");
     if (!f) return NULL;
@@ -963,6 +968,21 @@ int MenuJson_InstallAll(void)
 static struct { char name[64]; uint8_t *packed; } s_dynamicMenus[MAX_DYNAMIC_MENUS];
 static int s_numDynamicMenus;
 
+/* A menu's name by its packed form: a JSON-only one's "folder/name", one of the game's own
+ * "name"; NULL for neither. */
+const char *MenuJson_Name(uintptr_t packed)
+{
+    for (int i = 0; packed && i < s_numDynamicMenus; i++)
+        if ((uintptr_t)s_dynamicMenus[i].packed == packed)
+            return s_dynamicMenus[i].name;
+#ifdef SWOS_SDL_BUILD
+    for (int i = 0; packed && i < NUM_STATIC_MENUS; i++)
+        if ((uintptr_t)s_staticMenus[i].menu == packed)
+            return s_staticMenus[i].name;
+#endif
+    return NULL;
+}
+
 #ifndef MENU_BAKE
 #ifndef SWOS_SDL_BUILD
 /* The Amiga: a baked menu (tools/menu_bake.c -> obj/menus_baked.c), copied and its pointer
@@ -1163,6 +1183,46 @@ uint8_t *MenuJson_WithAdditions(const char *name, uint8_t *compiled)
         }
     }
     return compiled;
+}
+
+/* The layout a menu is shown with: its own, or -- the menus shown as their middle 240 lines
+ * (SCALING PIXEL PERFECT) -- the one in data_json/menus/240/, for the few that reach further. Those
+ * are the original Xbox's: the same entries, moved. Only what is unpacked: the menu is still known by
+ * `packed`. The layout has to come from the folder the menu itself does: a mod's copy of a menu is
+ * not shown with the places of the one it replaced. */
+uint8_t *MenuJson_ForPicture(uint8_t *packed)
+{
+    extern int Platform_MenusCropped(void);
+    static struct { uint8_t looked; uint8_t *menu; } s_cropped[NUM_STATIC_MENUS];
+    if (!packed || !Platform_MenusCropped())
+        return packed;
+    for (int i = 0; i < NUM_STATIC_MENUS; i++) {
+        char path[160], name[64], atBuf[1024], ownBuf[1024];
+        const char *at, *own;
+        FILE *f;
+        if (s_staticMenus[i].menu != packed)
+            continue;
+        if (!s_cropped[i].looked) {
+            s_cropped[i].looked = 1;
+            snprintf(path, sizeof path, "data_json/menus/%s.json", s_staticMenus[i].name);
+            own = menu_file(path, ownBuf, (uint32_t)sizeof ownBuf);
+            if (own == path) {
+                snprintf(ownBuf, sizeof ownBuf, "%s", path);
+                own = ownBuf;
+            }
+            snprintf(name, sizeof name, "240/%s", s_staticMenus[i].name);
+            snprintf(path, sizeof path, "data_json/menus/%s.json", name);
+            at = menu_file(path, atBuf, (uint32_t)sizeof atBuf);
+            if ((f = fopen(at, "rb")) != NULL) {
+                const size_t n = strlen(own) - strlen(s_staticMenus[i].name) - 5;   /* ("<name>.json") */
+                fclose(f);
+                if (strncmp(own, at, n) == 0 && strncmp(at + n, name, strlen(name)) == 0)
+                    s_cropped[i].menu = MenuJson_Load(name);
+            }
+        }
+        return s_cropped[i].menu ? s_cropped[i].menu : packed;
+    }
+    return packed;
 }
 #endif
 

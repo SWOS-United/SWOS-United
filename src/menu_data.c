@@ -32,6 +32,7 @@ extern void AbortSaveFile(void);
 extern void SelectFilesSortOnSelect(void);
 extern void SelectFilesScrollUp(void);
 extern void SelectFilesScrollDown(void);
+extern void SelectFilesFilterOnSelect(void);
 extern void AbortSelected(void);
 extern void AcceptJobOffer(void);
 extern void AcceptOffer(void);
@@ -350,6 +351,7 @@ extern void SelectCopyTactics(void);
 extern void SelectFilenameToSaveAndExit(void);
 extern void SelectFilesInit(void);
 extern void SelectFilesInputSaveFilenameOnSelect(void);
+extern void SelectFilesOnDraw(void);
 extern void SelectFilesOnReturn(void);
 extern void SelectGoals(void);
 extern void SelectLeaguesCommon(void);
@@ -6889,7 +6891,7 @@ Menu_ChooseTeams _chooseTeamsMenu = {
     MENU_MARK_END_MENU
 };
 Menu_SelectFiles _selectFilesMenu = {
-    { SelectFilesInit, SelectFilesOnReturn, 0, 16 },
+    { SelectFilesInit, SelectFilesOnReturn, SelectFilesOnDraw, 16 },
     { 2, 0, 300, 15 },
     { MENU_CMD_COLORS, 0x17 },
     { MENU_CMD_TEXT_PTR, 0x0, 0 },
@@ -7154,6 +7156,17 @@ Menu_SelectFiles _selectFilesMenu = {
     { MENU_CMD_COLORS, 0x0 },
     { MENU_CMD_SPRITE_FG, 184 },
     { MENU_CMD_ONSELECT_FIRE, SelectFilesScrollDown },
+    MENU_CMD_END,
+    { 138, -92, 0, 8 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_TEXT_NO_PTR, 0x4000 },
+    MENU_CMD_END,
+    { 140, -92, 110, 8 },
+    { MENU_CMD_INVISIBLE },
+    { MENU_CMD_NAV, -1, -1, 30, 50 },
+    { MENU_CMD_COLORS, 0xD },
+    { MENU_CMD_TEXT_NO_PTR, 0x0 },
+    { MENU_CMD_ONSELECT_FIRE, SelectFilesFilterOnSelect },
     MENU_CMD_END,
     MENU_MARK_END_MENU
 };

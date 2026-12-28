@@ -143,12 +143,53 @@ static int s_marks, s_markFrames;
 static const char *s_curLabel = "(before the first mark)", *s_curPart;
 static Uint64 s_markT;
 
+/* ---- a match's stalls (Perf_StallWatch) ---- */
+enum { STALL_MS = 250, STALL_LINES = 40 };
+static int s_stallOn, s_stalls;
+static Uint64 s_stallStart, s_frameT, s_longest;        /* the match's start; this frame's, its longest span */
+static const char *s_longestLabel, *s_longestPart;
+
+void Perf_StallWatch(int on)
+{
+    if (s_stallOn && s_stalls)
+        fprintf(stderr, "[perf] stalls of %d ms or more in the match: %d\n", STALL_MS, s_stalls);
+    s_stallOn = on;
+    s_stalls = 0;
+    s_stallStart = s_frameT = SDL_GetPerformanceCounter();
+    s_longest = 0;
+}
+
+static void stall_check(void)
+{
+    extern uint8_t _gameTime[4];                        /* (a digit each: hundreds, tens, ones) */
+    const Uint64 now = SDL_GetPerformanceCounter();
+    const long ms = (long)((double)(now - s_frameT) * s_toMs);
+    if (s_stallOn && ms >= STALL_MS && ++s_stalls <= STALL_LINES) {
+        fprintf(stderr, "[perf] stall: a frame of %ld ms, %ld s into the match, minute %d; the most of it %ld ms: %s%s%s\n",
+                ms, (long)((double)(s_frameT - s_stallStart) * s_toMs / 1000.0),
+                _gameTime[1] * 100 + _gameTime[2] * 10 + _gameTime[3], (long)((double)s_longest * s_toMs),
+                s_longest ? s_longestLabel : "?", s_longest && s_longestPart ? " " : "",
+                s_longest && s_longestPart ? s_longestPart : "");
+        fflush(stderr);
+    }
+    s_frameT = now;
+    s_longest = 0;
+}
+
 static void mark_close(Uint64 now)
 {
     int i;
     if (!s_markT) {
         s_markT = now;
         return;
+    }
+    {   /* (a span begun before the frame, or before the match, counts from there on) */
+        const Uint64 from = s_markT > s_frameT ? s_markT : s_frameT;
+        if (now > from && now - from > s_longest) {
+            s_longest = now - from;
+            s_longestLabel = s_curLabel;
+            s_longestPart = s_curPart;
+        }
     }
     for (i = 0; i < s_marks; i++)
         if (s_mark[i].label == s_curLabel && s_mark[i].part == s_curPart)
@@ -232,6 +273,7 @@ void Perf_MarkFrame(void)
 {
     if (!s_toMs || SDL_ThreadID() != s_markThread)
         return;
+    stall_check();
     if (++s_markFrames >= (g_perfOn ? 250 : 3000))
         mark_report(NULL);
 }

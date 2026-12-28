@@ -765,6 +765,7 @@ C++ `CodeGenerator` with a JSON backend.
 | Output | |
 |---|---|
 | `bin/data_json/menus/swos2020/<menu>.json` | one per menu, loaded at run time |
+| `data_json/menus/240/<menu>.json` | a built-in menu's layout for the middle 240 lines (SCALING PIXEL PERFECT), beside the menu itself: the same entries in other places, unpacked in its stead (`MenuJson_ForPicture`). An entry added to the menu goes into it too |
 | `include/swos2020_menus.h` | entry ordinals (`LogInMenu::header` -> `LogInMenu_header`), exported constants (`MatchMakingMenu_kGS_MaxRows`), `SWOS2020_MENUS(X)`, `SWOS2020_MENU_CALLBACKS(X)` |
 
 The default set is `MULTIPLAYER_MENUS` in the script: 30 menus (the 29 online ones and
@@ -984,6 +985,14 @@ finding once to `SWOS.log` as an `[overlap]` line, naming the menu by its init f
 - **text and text**: two drawn strings that cross (leading and trailing spaces trimmed);
 - **text and box**: a string that crosses the edge of another entry's box.
 
+A text wider than its own box, as drawn (so the code's own texts too), is a `[wide]` line, and a
+text drawn that the language has no translation for a `[no translation]` line (names and numbers
+beside the forgotten ones).
+
+A link that leads the cursor nowhere, because all it passes over is hidden or disabled now, is a
+`[dead end]` line. Some are meant (a row's last button); one that is the only way on is not. The
+online screens need their players for this: `SWOS_MM_FAKE`, `SWOS_LOBBY_FAKE`.
+
 `SWOS_MENU_OVERLAP_WIDTHS=<file>` also measures each line of the file in the small and the
 big font, once (`[widths] <small> <big> <text>`): for names no test run puts on screen.
 
@@ -994,6 +1003,7 @@ language (`--language=xx`, else SWOS.ini's):
 - Each label is measured in its own font against its box less 2 px a side. For an option row,
   every value of its string table is measured, not only the one showing.
 - Each label that doesn't fit is a `[textfit]` line, then the game quits (exit 1 if any).
+- `SWOS_TEXT_FIT_MENUS=<file>` adds JSON-only menus, a name a line (`swos2020/logInMenu`).
 - Labels set by code at run time (names, numbers) are the overlap check's job.
 - Grep the log with `grep -a`: the translations' accents are Latin-1 bytes.
 - English, the original layout, gives only DIY's six "*" markers in their 4 px boxes, which

@@ -1077,7 +1077,10 @@ through `playerIndex` (a substitution moves him in the match's order, not the te
 stays for the second leg (`YOUR TEAM STAYS FOR THE SECOND LEG`), and an eleven with a player
 sent off or injured worse than a knock cannot be confirmed (PLAY MATCH's CONFIRM is not there:
 `g_playMatchStartRefused`), nor ready up (`REPLACE YOUR INJURED OR SENT OFF PLAYERS`), nor start
-(`NetplayLobby_LegBlocked`). Cleared after the second leg. Test knob, on BOTH games:
+(`NetplayLobby_LegBlocked`). The setup carries them with the teams, and `NetplaySetup_InitTeams`
+keeps them over the match's own team init, which until `NETPLAY_COMPAT` 32 took them off again
+(issue #55); a recording from before setup version 10 replays without them. Cleared after the
+second leg. Test knob, on BOTH games:
 `SWOS_LOBBY_TEST_LEG=<side 1|2>:<player file index>:<status>,...` after the first leg.
 
 **A knockout match of the site sets the CUP row itself** (the host's game, `cup_rules` in
@@ -1719,10 +1722,18 @@ same anywhere), and it never touches the players or the match.
 - The client appends what arrives to the loaded recording (`ReplayV2_LiveAppend`), so the player
   plays on where it would have held the last frame.
 - **For a mod's menus** (include/mod_api.h, "LIVE CAST"): `ModApi_LiveList` (the matches as
-  data, ~2 s at most), `ModApi_LiveAny` (is anything live: the last answer, asked again in the
+  data, ~2 s at most), `ModApi_LiveListAll` (those not kicked off yet too, `soon`), `ModApi_LiveAny` (is anything live: the last answer, asked again in the
   background at most every 20 s, for a main-menu icon), `ModApi_LiveWatch(id)` (watch, and back to
   the calling menu: 0 the match ended, 1 the viewer left). All on the server matchmaking uses.
   `ModApi_SetMenuImage` changes an entry's image while its menu is up (the icon's live / idle).
+- **LIVE CAST's list** (`mod_menus2020.c`, `menus2020/liveMenu`) is laid out as MATCH REPLAYS. The
+  recorder says who plays and the teams; the score, the minute, what the match is played for and
+  the gameplay style come from swos.eu's list of live matches, and stay empty without it (it is
+  waited for three seconds at most). A match not kicked off yet says SOON; chosen, it is waited
+  for on a screen of its own (`menus2020/liveWaitMenu`, `ModApi_LiveWaitBegin`), five minutes at a
+  time, and shown from its first frame. The teams on it are asked for again every ten seconds.
+  `SWOS_LIVE_FAKE=list|many|unknown|empty|down|wait|late` shows them with matches made up,
+  `SWOS_LIVE_WAIT=<seconds>` shortens the wait.
 - **A player can say no:** `[netplay] live_cast = false` (default true, as SWOS 2020's LIVE CAST
   ON) sets HELLO's `RECORD_HELLO_NO_WATCH`; the recorder never lists or sends a match either player
   keeps from viewers. Recording it for the desync checks goes on as before.
@@ -1733,8 +1744,8 @@ same anywhere), and it never touches the players or the match.
   host makes its packet key in the lobby). Only when both players allow it: each says so in the
   lobby STATE's features byte (`LOBBY_FEATURE_LOBBY_CAST`: `live_cast` on, and a build that knows
   the announcement -- an older build says nothing, and nothing is announced). The recorder lists it
-  for a list request with `RECORD_WATCH_ANNOUNCED` only (swos.eu's; LIVE CAST's own list never
-  shows it), and a viewer of it waits; at the kick-off the players' HELLOs with that id take over.
+  for a list request with `RECORD_WATCH_ANNOUNCED` only (swos.eu's, and
+  LIVE CAST's list, which shows it as SOON), and a viewer of it waits; at the kick-off the players' HELLOs with that id take over.
   Nobody ready for a minute, or the lobby left: withdrawn (the next announcement gets a new id). An
   older recorder closes the announcement's connection and nothing else happens.
 - **The server must be rebuilt and redeployed** for viewers (an older one closes a viewer's
@@ -1755,7 +1766,9 @@ Working and tested end to end against a local server:
   `mpWaitingMenu` up and reports the link's state
 
 Since then (2026-09-16/17) the rest of the path exists: both peers punch to all of the
-other's candidate addresses at once rather than meeting on the first one (`P2PLink_Punch`),
+other's candidate addresses at once rather than meeting on the first one (`P2PLink_Punch`;
+since 2026-12-27 the first second goes to the private ones alone, so that two players behind
+one router do not end up playing by way of it),
 the host is asked to accept or refuse a player who wants to join (`hostGameMessageMenu`),
 the link hands over to the lobby (§6), the lobby to a live GGPO match, and the match back to
 the lobby for a rematch. Two people doing it on two machines has happened too, since the

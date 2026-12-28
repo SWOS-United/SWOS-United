@@ -7,6 +7,7 @@
 #include <stdio.h>   /* SWOS_MENU_NAV_LOG */
 #include <stdlib.h>
 #endif
+#include "translations.h"
 #include "menu_system.h"
 #include "season_loop.h"
 #include "display.h"
@@ -879,6 +880,7 @@ void MenuTextFit_Sweep(void)
     extern int MenuJson_StaticCount(void);
     extern const char *MenuJson_StaticName(int i);
     extern uint8_t *MenuJson_StaticMenu(int i);
+    extern uint8_t *MenuJson_Load(const char *name);
     static uint8_t scratch[8 * 1024 + 80 * 1024] __attribute__((aligned(8)));
     static int32_t done;
     const ptrdiff_t entOff = (uint8_t *)_menuEntries - (uint8_t *)_currentMenu;
@@ -912,6 +914,30 @@ void MenuTextFit_Sweep(void)
                 }
             }
         }
+    }
+    {   /* (SWOS_TEXT_FIT_MENUS=<file>: JSON-only menus too, a name a line, "swos2020/logInMenu") */
+        const char *list = getenv("SWOS_TEXT_FIT_MENUS");
+        FILE *f = list ? fopen(list, "rb") : NULL;
+        char name[80];
+        while (f && fgets(name, sizeof name, f)) {
+            name[strcspn(name, "\r\n")] = '\0';
+            uint8_t *packed = name[0] ? MenuJson_Load(name) : NULL;
+            if (!packed)
+                continue;
+            UnpackMenu(packed, scratch);
+            menus++;
+            for (int32_t i = 0; i < (int32_t)((const Menu *)scratch)->numEntries; i++) {
+                const MenuEntry *e = (const MenuEntry *)(scratch + entOff + i * MENUENTRY_STRIDE);
+                uint8_t *charTable = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
+                if (e->content != ENTRY_STRING || e->dwWidth <= 0 || !charTable || !e->fg)
+                    continue;
+                const char *shown = tr_menu_text(name, i, (const char *)e->fg);
+                labels++;
+                over += fit_check(name, e, i, shown ? (const uint8_t *)shown : (const uint8_t *)e->fg, charTable);
+            }
+        }
+        if (f)
+            fclose(f);
     }
     fprintf(stderr, "[textfit] %d menus, %d labels: %d too wide for their box\n", (int)menus, (int)labels,
             (int)over);
@@ -968,7 +994,89 @@ static void menu_overlap_check(void)
     }
 #undef BOX
 }
+
+/* Where the cursor goes from entry `ordinal` in direction `d` (0 up, 1 right, 2 down, 3 left), past
+ * the entries that are hidden or disabled now (as MenuControl does): -1 nowhere. */
+int32_t MenuSystem_Way(int32_t ordinal, int32_t d)
+{
+    uint16_t off = _nextEntryDirectionOffsets[d];
+    int8_t to = *(const int8_t *)((const uint8_t *)_menuEntries + ordinal * MENUENTRY_STRIDE + 8 + off);
+    for (int32_t n = 0; to != -1 && n < 256; n++) {
+        const uint8_t *c = (const uint8_t *)_menuEntries + (uint8_t)to * MENUENTRY_STRIDE;
+        if (!((const MenuEntry *)c)->isInvisible && !((const MenuEntry *)c)->isDisabled)
+            return (uint8_t)to;
+        const int8_t turn = *(const int8_t *)(c + 12 + off);
+        to = *(const int8_t *)(c + (turn == -1 ? 8 : 16) + off);
+        if (turn != -1)
+            off = (uint16_t)(uint8_t)turn;
+    }
+    return -1;
+}
+
+/* Ways of the cursor that lead nowhere: an entry it can stop on whose link in a direction is there,
+ * but only passes over entries that are hidden or disabled now and then ends (MATCH MAKING's
+ * LEAGUES, with MATCH LOGS under it hidden). A "[dead end]" line each, once. */
+static void menu_dead_ends(void)
+{
+    static const char *const kDir[4] = { "up", "right", "down", "left" };
+    extern const char *MenuJson_Name(uintptr_t packed);
+    const char *name = MenuJson_Name(_currentMenuPtr);
+    const Menu *menu = (const Menu *)_currentMenu;
+    for (uint16_t i = 0; i < menu->numEntries; i++) {
+        const uint8_t *e = (const uint8_t *)_menuEntries + i * MENUENTRY_STRIDE;
+        const MenuEntry *from = (const MenuEntry *)e;
+        if (from->isInvisible || from->isDisabled)
+            continue;
+        for (int32_t d = 0; d < 4; d++) {
+            const int8_t first = *(const int8_t *)(e + 8 + _nextEntryDirectionOffsets[d]);
+            if (first != -1 && MenuSystem_Way(i, d) < 0 && menu_overlap_new(menu_overlap_hash((0xdead0000u ^ (uint32_t)(i * 4 + d)) * 16777619u,
+                                                                              (const uint8_t *)(name ? name : ""))))
+                fprintf(stderr, "[dead end] %s entry %u, %s: by way of #%d to nothing\n", name ? name : "-", (unsigned)i,
+                        kDir[d], (int)first);
+        }
+    }
+}
 #endif
+
+/* An entry's text in the language loaded, or NULL (translations.c; names stay as they are). */
+#ifdef SWOS_SDL_BUILD
+/* `t`, the translation of `text`, or where that is wider than the entry's box its short form, when
+ * the language has one: the English text with a '~' after it in the file's "texts" ("ACCEPT~":
+ * MATCH MAKING's ACTION cells have 36 px, the other ACCEPT buttons 86). */
+static const char *short_if_wide(const MenuEntry *e, const char *text, const char *t)
+{
+    char key[72];
+    uint8_t *charTable = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
+    if (!t || !charTable || strlen(text) + 2 > sizeof key)
+        return t;
+    snprintf(key, sizeof key, "%s~", text);
+    const char *s = tr_text(key);
+    const int32_t room = (int32_t)e->dwWidth - (e->background != NO_BACKGROUND ? 4 : 0);
+    return s && text_width_n((const uint8_t *)t, (int32_t)strlen(t), charTable) > room ? s : t;
+}
+#endif
+
+static const char *entry_translation(const MenuEntry *entry, const uint8_t *text)
+{
+#ifdef SWOS_SDL_BUILD
+    extern const char *MenuJson_Name(uintptr_t packed);
+    static uintptr_t s_of;
+    static const char *s_name;
+    if (s_of != _currentMenuPtr || !s_of) {
+        s_of = _currentMenuPtr;
+        s_name = MenuJson_Name(s_of);
+    }
+    const int ordinal = (int)(((const uint8_t *)entry - (const uint8_t *)_menuEntries) / MENUENTRY_STRIDE);
+    const char *t = short_if_wide(entry, (const char *)text, tr_menu_text(s_name, ordinal, (const char *)text));
+    if (!t && menu_overlap_on() && text && text[0] && !tr_text((const char *)text) &&
+        menu_overlap_new(menu_overlap_hash(0xe791u, text)))
+        fprintf(stderr, "[no translation] %s entry %d: \"%s\"\n", s_name ? s_name : "-", ordinal, (const char *)text);
+    return t;
+#else
+    (void)entry;
+    return tr_ptr(text);
+#endif
+}
 
 /* ================================================================
  * DrawMenuItem — main menu item renderer
@@ -1122,6 +1230,11 @@ void DrawMenuItem(MenuEntry *entry)
         charHeight = *(uint16_t *)(charTable + CHARTABLE_CHARHEIGHT);
 
         multiData = (uint8_t *)entry->fg;
+        {   /* (the translation keeps the line count in front) */
+            const char *t = entry_translation(entry, multiData);
+            if (t && (uint8_t)t[0] == multiData[0])
+                multiData = (uint8_t *)t;
+        }
         numLines = (int16_t)(int8_t)*multiData++;
         if (numLines == 0)
             goto post_draw_callback;
@@ -1216,8 +1329,7 @@ fg_text_common:
      * pool string. No length limit; non-symbol pointers (already-translated pool
      * strings, dynamic buffers) are left unchanged. */
     {
-        extern const char *tr_ptr(const void *);
-        const char *t = tr_ptr(textPtr);
+        const char *t = entry_translation(entry, textPtr);
         if (t) textPtr = (uint8_t *)t;
     }
 
@@ -1255,8 +1367,15 @@ fg_text_common:
             goto post_draw_callback;
         }
     }
-    if (menu_overlap_on())
+    if (menu_overlap_on()) {
         menu_overlap_text(entry, textPtr, charTable, textY, flags);
+        const int32_t room = (int32_t)entry->dwWidth - (entry->background != NO_BACKGROUND ? 4 : 0);
+        const int32_t w = (int32_t)GetTextWidth(textPtr, charTable);
+        if (!entry->isInvisible && entry->dwWidth > 0 && w > room &&
+            menu_overlap_new(menu_overlap_hash(0x5f17u + (uint32_t)entry->dwWidth, textPtr)))
+            fprintf(stderr, "[wide] %s: \"%s\" is %d px, its box has %d\n", menu_overlap_name(), (const char *)textPtr,
+                    (int)w, (int)room);
+    }
 #endif
 
     /* Check alignment bits — asm: btst #15 → left, btst #14 → right */
@@ -1346,6 +1465,17 @@ static inline uintptr_t unpackReadPtr(uint8_t **pp)
     __builtin_memcpy(&v, *pp, sizeof(v));
     *pp += sizeof(v);
     return v;
+}
+
+/* The layout to unpack for a menu (menu_load_json.c MenuJson_ForPicture: PIXEL PERFECT's). */
+static uint8_t *menu_layout(uint8_t *packed)
+{
+#ifdef SWOS_SDL_BUILD
+    extern uint8_t *MenuJson_ForPicture(uint8_t *packed);
+    return MenuJson_ForPicture(packed);
+#else
+    return packed;
+#endif
 }
 
 /* ================================================================
@@ -1818,6 +1948,7 @@ void DrawMenu(void)
         DrawSelectedMenuItemFrame();
 #ifdef SWOS_SDL_BUILD
     if (menu_overlap_on()) {
+        menu_dead_ends();
         menu_overlap_check();
         s_ovCollect = 0;
     }
@@ -2121,6 +2252,21 @@ void MenuProc(void)
     if ((_irqCookieObfuscated ^ 0xCFD1F8B3) != 0x1754)
         return;
 
+#ifdef SWOS_SDL_BUILD
+    {   /* the look changed (F5): frames and some boxes are drawn in the look's own colours, so the
+         * whole menu again -- it stood in both looks' until the cursor had been everywhere */
+        extern int DosMenus_PcLook(void);
+        extern void PlayMatch_LookChanged(void);
+        static int s_look = -1;
+        const int look = DosMenus_PcLook();
+        if (s_look >= 0 && look != s_look) {
+            PlayMatch_LookChanged();
+            _menuStatus = 1;                /* (DrawMenu, below) */
+        }
+        s_look = look;
+    }
+#endif
+
     if (s_menuFlags & MENU_FLAG_DOS_REDRAW) {
         /* DOS MenuProc, which SWOS 2020's menus are written against: redraw the
          * whole menu every frame -- onDraw, every entry, the selection frame --
@@ -2402,10 +2548,12 @@ int MenuSystem_ScrollAtEdge(int down)
     const MenuEntry *cur = menu->selectedEntry;
 #ifdef SWOS_SDL_BUILD
     {   /* (the league and cup matches and MATCH MAKING turn pages, under arrows of their own:
-         * united_matches.c, online_menus_fork.inc) */
+         * united_matches.c, online_menus_fork.inc; the replays' arrows are above and below their lists:
+         * replays_menu.c) */
         extern int32_t United_MatchListScroll(int32_t down);
         extern int32_t OnlineMenus_LobbyScroll(int32_t down);
-        if (United_MatchListScroll(down) || OnlineMenus_LobbyScroll(down)) {
+        extern int32_t ReplaysMenu_ScrollAtEdge(int32_t down);
+        if (United_MatchListScroll(down) || OnlineMenus_LobbyScroll(down) || ReplaysMenu_ScrollAtEdge(down)) {
             DrawMenu();
             return 1;
         }
@@ -2453,7 +2601,7 @@ void ActivateMenu(uint8_t *packedMenu)
     s_seasonUpdateHoldCounter = 0;
     SeasonLoop_NewScreen();
 
-    UnpackMenu(packedMenu, _currentMenu);
+    UnpackMenu(menu_layout(packedMenu), _currentMenu);
 
     menu = (Menu *)_currentMenu;
     /* The unpacker may write either an ordinal (0..65535) or a real
@@ -2568,7 +2716,7 @@ void RestorePreviousMenu(MenuEntry *oldSelectedEntry, uint8_t *oldPackedMenu)
     if (oldPackedMenu == 0)
         return;
 
-    UnpackMenu(oldPackedMenu, _currentMenu);
+    UnpackMenu(menu_layout(oldPackedMenu), _currentMenu);
     s_menusRestored++;
 
     menu = (Menu *)_currentMenu;

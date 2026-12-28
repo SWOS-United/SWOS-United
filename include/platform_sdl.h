@@ -96,6 +96,10 @@ typedef struct {
                                               * its neighbour 3. 0 = the old single nearest copy.
                                               * No-ops when the output is already a whole multiple
                                               * (every windowed scale is). PC-only; see platform_sdl.c. */
+    int                    pixel_perfect;    /* [video] scaling = pixel_perfect (scaling_smooth 0): on a screen the
+                                              * whole picture has no whole number for, a match drawn in the 240..272
+                                              * lines that have one (720p: 426x240, 3x) and the menus' middle shown
+                                              * as large; anywhere else as sharp (Platform_PixelPerfectView) */
     /* CRT presentation effects (PC-only; see include/crt_effects.h). All are
      * applied to the FINISHED frame, so none of them touch the simulation. */
     int                    crt_mask;         /* 0 off, 1 aperture, 2 slot, 3 scanlines */

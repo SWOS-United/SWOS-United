@@ -53,7 +53,7 @@ values and comments are never rewritten or reordered.
 renderer=accel        ; accel (the GPU presenter, else SDL's) | sdl | software
 vsync=off             ; on | off — accel renderer only
 subpixel_scroll=on    ; on | off — smooth sub-pixel scrolling (see below)
-scaling=sharp         ; sharp | smooth — how the frame is scaled (see below)
+scaling=sharp         ; sharp | smooth | pixel_perfect — how the frame is scaled (see below)
 crt_mask=off          ; off | aperture | slot | scanlines — synthetic CRT
                       ; shadow mask over the finished frame (see below)
 crt_mask_strength=45  ; 0-100 — how dark the grille's off-phase gets
@@ -185,7 +185,8 @@ keeps MULTIPLAYER off. Every tweak is off online and in the test rigs.
                           Quantised to whole output pixels, so it never blurs;
                           inactive at 1x window scale, where there is no
                           sub-pixel resolution to use. Turn off to compare.
---scaling=<sharp|smooth>  How the frame is scaled to the window. Default:
+--scaling=<sharp|smooth|pixel_perfect>
+                          How the frame is scaled to the window. Default:
                           sharp. A fullscreen scale is rarely a whole number
                           (1080/272 = 3.97), so a plain nearest copy gives one
                           source pixel 4 output pixels and its neighbour 3 —
@@ -312,6 +313,31 @@ lists the monitors (`[video] monitor N: "name" WxH at x,y`).
 SCALING SHARP shows the picture only ever a whole number of times its size (the biggest the window
 or screen takes), so every pixel is square and as big as the next; what it does not fill is
 border, the menus' backdrop behind it. SMOOTH fills the window, resampled evenly (2026-11-25).
+
+Full screen, SHARP takes the next whole number when the widened picture misses it by no more than 4
+columns and 2 rows, and cuts those off evenly all round (2026-12-27): 484x272 shows 480x270 of itself,
+4x on 1920x1080 and 8x on 3840x2160, without a border. Only what is shown: the frame, its screenshots
+and the match are whole. A window is never cut.
+
+PIXEL PERFECT is a third value, offered where it does something: full screen, WIDE FILL MORE PITCH,
+and a screen SHARP leaves a border on that takes 240 lines or more a whole number of times. A match
+is then drawn in just those lines (from the next kick-off, online too: the match is computed in its
+style's view whatever is shown), and of the menus their middle is shown as large. The three that reach
+further -- the main menu, PLAY MATCH, the stadium screen -- have a layout for it, the original Xbox's
+(docs/MENUS.md, `menus/240`):
+
+| Screen | A match | |
+|---|---|---|
+| 1280x720 | 426x240 | 3x |
+| 2560x1440 | 426x240 | 6x |
+| 1366x768 | 454x256 | 3x |
+| 1920x1200 | 384x240 | 5x |
+| 3440x1440 | 572x240 | 6x |
+
+Saved and used on a screen where it is not offered, it is SHARP there and stays saved. The line under
+the page says what the value comes to on this screen, and the log does (`[video] scaling=`).
+`SWOS_TEST_FULLSCREEN=WxH` takes a window of that size for a full screen, to test one without having it
+(with `[video] resolution` for its shape).
 
 Taken at once: SMOOTH SCROLLING, SCALING and OUTPUT (each read at every frame or audio tick).
 Only at a start: VSYNC (the pacing is set up by it), WIDESCREEN (the picture's width), RENDERER,

@@ -1819,13 +1819,11 @@ const WorldEuropeKO *%(P)s_EuropeKnockouts(void)
  * fit the league records above. */
 const char *%(P)s_DataFingerprint(void)
 {
-    switch (World_Current()) {
 #if SWOS_WORLDS
-%(fp_cases)s
+    return "%(fp)s";       /* (whichever world is played: asked before a switch to this one, src/world_fetch.c) */
+#else
+    return "";
 #endif
-    default:
-        return "";
-    }
 }
 
 /* Its version, for people (WORLD.ini's "version", the package's: world_import.py world_version), ""
@@ -2371,7 +2369,7 @@ def world_data_c(tag, leagues, resized, groups, playoffs, pools, cups, cupd, new
                            "st_cases": st_cases,
                            "conti_cases": conti_cases, "conti_cup_cases": conti_cup_cases, "prom_cases": prom_cases,
                            "squad_cases": "    case WORLD_%s:\n        return 1;" % tag if squad else "",
-                           "fp_cases": '    case WORLD_%s:\n        return "%s";' % (tag, fingerprint) if fingerprint else "",
+                           "fp": fingerprint or "",
                            "ver_cases": '    case WORLD_%s:\n        return "%s";' % (tag, version) if version else "",
                            "coef_cases": coef_cases,
                            "splits": "\n\n".join(split_tables), "split_cases": split_cases,

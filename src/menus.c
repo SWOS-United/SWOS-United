@@ -860,6 +860,10 @@ void ShowStadiumInit(void)
 
     /* Entry 0: game name */
     _menuEntries[0].fg = (uintptr_t)_gameName;
+    {   /* (copies of the competition's and the round's names: translated by their text) */
+        const char *t = tr_text((const char *)_gameName);
+        if (t) _menuEntries[0].fg = (uintptr_t)t;
+    }
 
     if (_gameRound[0] == 0) {
         /* No round info: hide entry 1, nudge entry 0 down */
@@ -867,7 +871,17 @@ void ShowStadiumInit(void)
         _menuEntries[0].y += 5;
     } else {
         /* Show round info in entry 1 */
-        _menuEntries[1].fg = (uintptr_t)_gameRound;
+        const char *t = tr_text((const char *)_gameRound);
+        _menuEntries[1].fg = t ? (uintptr_t)t : (uintptr_t)_gameRound;
+#ifdef SWOS_SDL_BUILD
+        /* (its layout for 240 lines, menus/240: the two lines of title lower and closer together, or
+         *  the upper stands on the first line shown) */
+        extern int Platform_MenusCropped(void);
+        if (Platform_MenusCropped()) {
+            _menuEntries[0].y += 5;
+            _menuEntries[1].y += 3;
+        }
+#endif
     }
 
     /* Entry 2: top team name + trailing space */
@@ -2393,11 +2407,12 @@ void OptionsMenuBeforeDraw(void)
     }
 #endif
     {   /* MODS (23/24, src/mods_menu.c): how many are on */
-        static char modsOn[16];
+        extern const char _aOn[], _aModsNone[];
+        static char modsOn[24];
         if (Mods_CountListed())        /* (a static mod is the game's own: not counted) */
-            snprintf(modsOn, sizeof modsOn, "%d ON", (int)Mods_CountListed());
+            snprintf(modsOn, sizeof modsOn, "%d %s", (int)Mods_CountListed(), (const char *)tr_fmt(_aOn));
         else
-            snprintf(modsOn, sizeof modsOn, "NONE");
+            snprintf(modsOn, sizeof modsOn, "%s", (const char *)tr_fmt(_aModsNone));
         _menuEntries[24].fg = (uintptr_t)modsOn;
     }
     {   /* SETUP (27/28): only when OpenSWOS Setup is beside the game */
@@ -3341,10 +3356,10 @@ void CommonMenuExit(void)
 
     /* Format "CONTINUE %a" or "REPLAY %a" into entry 11's string */
     uint8_t *dst = (uint8_t *)_menuEntries[11].fg;
-    PrintFormatted(fmtStr, dst, 0, 0, 0, 0, 0, 0, 0, nameStr, 0, 0);
+    PrintFormatted(tr_fmt(fmtStr), dst, 0, 0, 0, 0, 0, 0, 0, nameStr, 0, 0);
 
     /* Format "SAVE %a" into saveFileTitle */
-    PrintFormatted(_aSaveA, _saveFileTitle, 0, 0, 0, 0, 0, 0, 0, nameStr, 0, 0);
+    PrintFormatted(tr_fmt(_aSaveA), _saveFileTitle, 0, 0, 0, 0, 0, 0, 0, nameStr, 0, 0);
 
     /* Show both entries */
     _menuEntries[12].isInvisible = 0;
@@ -6518,6 +6533,14 @@ void ExitOptions(void)
    flag==0: during-match status bits (mask 0x1C), flag!=0: after-match bits (mask 0x03) */
 extern uint16_t ShouldApplyRandomPlayerStatusAfterSim(void);
 
+/* A light injury, which keeps nobody out: the face with it, one for each of the original's three.
+ * The fourth face (player_face3.h) has the black one's: the sprite after it is the cross with a 1,
+ * out for a match, and he looked injured and could play. */
+static uint16_t light_injury_icon(uint16_t face)
+{
+    return (uint16_t)(0x99 + (face == 3 ? 2 : face));
+}
+
 __attribute__((used, externally_visible))
 void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uint16_t flag)
 {
@@ -6538,7 +6561,7 @@ void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uin
                 return;
             }
             if (d3 == 0x20) {
-                entry->fgWord = d1 + 0x99;
+                entry->fgWord = light_injury_icon(d1);
                 return;
             }
             goto injury_0;
@@ -6583,7 +6606,7 @@ void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uin
             return;
         }
         if (d3 == 0x20) {
-            entry->fgWord = d1 + 0x99;
+            entry->fgWord = light_injury_icon(d1);
             return;
         }
         goto injury_1;
@@ -6647,7 +6670,7 @@ void SetSquadMenuEntryStatusSprite_AfterSim(MenuEntry *entry, PlayerFile *player
         return;
     }
     if (d3 == 0x20) {
-        entry->fgWord = d1 + 0x99;
+        entry->fgWord = light_injury_icon(d1);
         return;
     }
     /* Injured */
@@ -7195,19 +7218,19 @@ void CheckNumberOfTeams(void)
     } else if (diff < 0) {
         absDiff = (uint16_t)(-diff);
         if (absDiff == 1) {
-            StringCopy(_aSelect1MoreTea, outBuf);
+            StringCopy((uint8_t *)tr_fmt(_aSelect1MoreTea), outBuf);
             return;
         }
         fmt = _aSelect0MoreTea;
     } else {
         absDiff = (uint16_t)diff;
         if (absDiff == 1) {
-            StringCopy(_aSelect1LessTea, outBuf);
+            StringCopy((uint8_t *)tr_fmt(_aSelect1LessTea), outBuf);
             return;
         }
         fmt = _aSelect0LessTea;
     }
-    PrintFormatted(fmt, outBuf, absDiff, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    PrintFormatted(tr_fmt(fmt), outBuf, absDiff, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 }
 
 

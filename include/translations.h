@@ -42,6 +42,13 @@ void Countries_Localize(void);
  * localizes static menu-entry text, and the renderer only tr_ptr's entry pointers,
  * so text formatted into a runtime buffer needs this at the point of use. No-op on
  * the Amiga (tr_ptr returns NULL there) -> keeps the English original. */
+/* A text that is no compiled symbol (a JSON menu's literal, a string of the code's), translated by
+ * its English capitals -- the file's "texts" -- or NULL. Not for names. */
+const char *tr_text(const char *text);
+
+/* What a menu's entry shows, translated, or NULL. `menu`: its name (MenuJson_Name). A field with names keeps them. */
+const char *tr_menu_text(const char *menu, int entry, const char *text);
+
 static inline const unsigned char *tr_fmt(const void *s)
 {
     const char *t = tr_ptr(s);

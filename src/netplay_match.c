@@ -120,6 +120,8 @@ static struct {
     int64_t          paceBiasUs;          /* ... and the standing slowdown it has learned */
     int64_t          pacedUs;             /* live: all of it, for the report */
     uint32_t         timeSyncs;           /* p2p: TIMESYNC events that asked for a wait */
+    uint32_t         netErrors;           /* p2p: sends that failed (GGPO sends them again) */
+    uint32_t         netErrorMs;          /* ... and when the last one did */
     uint32_t         predictionWaits;     /* p2p: passes held at the prediction limit */
     /* live: the connection, for the log (logStats). Nothing here reaches the match. */
     int32_t          linkPing, linkJitter;            /* the link's, when the delay was agreed */
@@ -400,10 +402,41 @@ static uint64_t stateHash(uint32_t tiers)
 
 /* The frame's checksum, the one GGPO-X compares with the peer's once the frame is
  * confirmed. (Synctest compares the checksums of its saves instead.) */
+static uint64_t s_simHashFresh;         /* the SIM hash it took, for the save that follows (advanceFrame) */
+static int32_t  s_simHashFreshValid;
+static uint64_t s_keepTicks;            /* spent on the frames' hash and save since the last stats line */
+static uint32_t s_keepFrames;
+
 static uint16_t frameChecksum(void)
 {
     uint64_t h = stateHash(SIM_TIER_SIM);
+    s_simHashFresh = h;
+    s_simHashFreshValid = 1;
     return (uint16_t)(h ^ (h >> 16) ^ (h >> 32) ^ (h >> 48));
+}
+
+/* GGPO's advance, with the frame's checksum. GGPO saves the state inside it, before anything
+ * can change it: that save takes the hash just made instead of making it again. A step or a load
+ * forgets it. */
+static void advanceFrame(void)
+{
+    const uint64_t t0 = SDL_GetPerformanceCounter();
+    const uint16_t sum = frameChecksum();
+    s_keepTicks += SDL_GetPerformanceCounter() - t0;
+    s_keepFrames++;
+    Netplay_AdvanceFrame(s_np.session, sum);
+    s_simHashFreshValid = 0;
+}
+
+/* For a new match. The frame trace of the one before goes with it: it was only forgotten, 144 KB
+ * a match. */
+static void matchReset(void)
+{
+    free(s_np.traceSim);
+    free(s_np.traceView);
+    free(s_np.traceObs);
+    free(s_np.over);
+    memset(&s_np, 0, sizeof s_np);
 }
 
 static void traceGrow(uint32_t frame)
@@ -655,6 +688,7 @@ static GameFrameResult step(const uint8_t *inputs, int32_t logFrame, int32_t com
     GameFrameResult r;
     int32_t p;
 
+    s_simHashFreshValid = 0;
     /* Between peers a frame past the end of the match gets played: predicted, or
      * re-simulated after a correction that ended the match sooner. The match is over at
      * it, and the frame changes nothing. */
@@ -710,17 +744,23 @@ static int32_t cbSave(void *ctx, uint8_t **state, int32_t *len, int32_t *checksu
 {
     uint8_t *buf = (uint8_t *)malloc(s_np.stateSize);
     uint64_t sim, view, both;
+    const uint64_t t0 = SDL_GetPerformanceCounter();
 
     (void)ctx;
     if (!buf)
         return 0;
     SimState_Save(buf, SIM_TIER_ALL);
-    sim = stateHash(SIM_TIER_SIM);
-    view = stateHash(SIM_TIER_VIEW);
+    sim = s_simHashFreshValid ? s_simHashFresh : stateHash(SIM_TIER_SIM);
+    s_simHashFreshValid = 0;
+    /* The VIEW tier counts only where the saves' checksums are compared (synctest) or a trace is
+     * written: between peers GGPO compares the frame's (frameChecksum), a save's only goes to
+     * its log. */
+    view = s_np.mode == NETPLAY_MATCH_SYNCTEST || s_np.tracePath ? stateHash(SIM_TIER_VIEW) : 0;
     both = sim ^ ((view << 1) | (view >> 63));
     *state = buf;
     *len = (int32_t)s_np.stateSize;
     *checksum = (int32_t)(uint32_t)(both ^ (both >> 32));
+    s_keepTicks += SDL_GetPerformanceCounter() - t0;
     s_np.saves++;
     /* The state the match kicked off in, for the resumable recording (replay_v2.h): with
      * the setup and every frame's input it plays the match again exactly. Frame 0's first
@@ -752,6 +792,7 @@ static int32_t cbSave(void *ctx, uint8_t **state, int32_t *len, int32_t *checksu
 static int32_t cbLoad(void *ctx, const uint8_t *state, int32_t len, int32_t framesToRollback)
 {
     (void)ctx;
+    s_simHashFreshValid = 0;
     if ((uint32_t)len != s_np.stateSize)
         return 0;
     SimState_Load(state, SIM_TIER_ALL);
@@ -806,7 +847,7 @@ static int32_t cbAdvance(void *ctx)
         if (done >= 0)
             ReplayRec_SetInput((uint32_t)done, inputs);     /* replaces the predicted one */
     }
-    Netplay_AdvanceFrame(s_np.session, frameChecksum());
+    advanceFrame();
     return 1;
 }
 
@@ -876,7 +917,9 @@ static void cbEvent(void *ctx, const NetplayEvent *ev)
             fail("the peer (player %d) disconnected", ev->player);
         fprintf(stderr, "[netplay] the peer (player %d) disconnected\n", ev->player);
         if (!s_np.abortWhy)
-            s_np.abortWhy = "THE OTHER PLAYER LEFT";
+            /* (this machine's own sends failing to the end: its network, not the other player) */
+            s_np.abortWhy = s_np.netErrors && SDL_GetTicks() - s_np.netErrorMs < 1000
+                                ? "A NETWORK ERROR ENDED THE MATCH" : "THE OTHER PLAYER LEFT";
         break;
     case NETPLAY_EVENT_TIMESYNC:
         /* Frame pacing. Two machines never run at exactly the same rate, and nothing
@@ -923,11 +966,21 @@ static void cbEvent(void *ctx, const NetplayEvent *ev)
         }
         break;
     case NETPLAY_EVENT_NETWORK_ERROR:
+        /* A send that failed. GGPO keeps the packet and sends it again; whether the link is
+         * really gone is for its disconnect timeout to say. (Found by tommysammy1976's
+         * Vampire V4 port: one unreachable moment ended a whole match.) */
         if (!s_np.live)
             fail("network error %d", ev->errorCode);
-        fprintf(stderr, "[netplay] network error %d\n", ev->errorCode);
-        if (!s_np.abortWhy)
-            s_np.abortWhy = "A NETWORK ERROR ENDED THE MATCH";
+        {
+            static uint32_t s_logged;
+            const uint32_t now = SDL_GetTicks();
+            s_np.netErrorMs = now;
+            if (++s_np.netErrors == 1 || now - s_logged >= 5000) {
+                s_logged = now;
+                fprintf(stderr, "[netplay] a send failed, error %d (%u so far): it is sent again\n",
+                        ev->errorCode, (unsigned)s_np.netErrors);
+            }
+        }
         break;
     default:
         break;
@@ -1139,7 +1192,7 @@ int32_t NetplayMatch_StartLive(int32_t localPlayer, const char *peerIp, uint16_t
         InputSDL_ReleaseAll();
     }
 
-    memset(&s_np, 0, sizeof s_np);
+    matchReset();
     s_liveOutcome    = NETPLAY_LIVE_NONE;
     s_liveWhy[0]     = '\0';
     s_np.mode        = NETPLAY_MATCH_P2P;
@@ -1507,7 +1560,7 @@ static int32_t singleProcessFrame(void)
         soundFrameEnd();
         /* Where synctest rolls back and re-simulates, every checkDistance frames. */
         if (r == GAME_FRAME_DONE)
-            Netplay_AdvanceFrame(s_np.session, frameChecksum());
+            advanceFrame();
     }
 
     if (r == GAME_FRAME_DONE) {
@@ -1660,10 +1713,14 @@ static void logStats(uint32_t now, int32_t force)
         snprintf(what, sizeof what, "%u:%02u, frame %u", secs / 60, secs % 60, s_np.frames);
         logStatsLine(what, s_np.statN, s_np.statSum, s_np.statMin, s_np.statMax, s_np.statJitSum);
         if (s_np.statN > 0)
-            fprintf(stderr, "; %u rollbacks, %u holds since the last line; %s%d.%d frames ahead\n",
+            fprintf(stderr, "; %u rollbacks, %u holds since the last line; %s%d.%d frames ahead; "
+                            "%.2f ms a frame for its hash and save\n",
                     s_np.loads - s_np.statLoads, s_np.predictionWaits - s_np.statWaits,
                     aheadX10 < 0 ? "-" : "", (aheadX10 < 0 ? -aheadX10 : aheadX10) / 10,
-                    (aheadX10 < 0 ? -aheadX10 : aheadX10) % 10);
+                    (aheadX10 < 0 ? -aheadX10 : aheadX10) % 10,
+                    s_keepFrames ? (double)s_keepTicks * 1000.0 / (double)SDL_GetPerformanceFrequency() / s_keepFrames : 0.0);
+        s_keepTicks = 0;
+        s_keepFrames = 0;
         s_np.statLoads = s_np.loads;
         s_np.statWaits = s_np.predictionWaits;
         s_np.statN = s_np.statSum = s_np.statJitSum = s_np.statMax = 0;
@@ -2412,7 +2469,7 @@ prepared:
         if (frame >= 0)
             ReplayRec_SetInput((uint32_t)frame, synced);
     }
-    Netplay_AdvanceFrame(s_np.session, frameChecksum());
+    advanceFrame();
     if (s_np.live && s_np.abortWhy) {
         liveEnd(NETPLAY_LIVE_ENDED_EARLY, s_np.abortWhy);
         return GAME_FRAME_MATCH_OVER;
@@ -2591,7 +2648,7 @@ int32_t NetplayMatch_StartResim(const uint8_t *kickoff, uint32_t kickoffLen, con
 {
     int32_t rc;
 
-    memset(&s_np, 0, sizeof s_np);
+    matchReset();
     memset(&s_resim, 0, sizeof s_resim);
     s_np.mode = NETPLAY_MATCH_RESIM;
     { extern TeamFileEx _selectedTeams[]; LongBench_Prepare(&_selectedTeams[0].team, &_selectedTeams[1].team); }

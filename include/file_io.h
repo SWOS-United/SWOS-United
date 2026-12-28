@@ -49,6 +49,7 @@ void SelectFilesInputSaveFilenameOnSelect(MenuEntry *entry);
 void SelectFilesInit(void);
 void SelectFilesOnReturn(void);
 void SelectFilesSort(void);             /* the list's order ([general] file_sort: name | date) */
+void SelectFilesFilterOnSelect(void);   /* FILTER BY NAME: its field */
 void SelectFilesSortOnSelect(void);     /* SORTED BY: the other order */
 
 /* The next load lists (GetFilenameAndExtension) show only these two extensions ('.SRP' as

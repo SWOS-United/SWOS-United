@@ -2215,7 +2215,6 @@ static void test_scramble(int32_t after)
 
 int32_t NetplayLobby_ApplyMatch(void)
 {
-    extern void InitTeams(void);
     int32_t rc;
 
     if (s_lobby.state != LOBBY_KICKOFF && s_lobby.state != LOBBY_CLOSED)
@@ -2278,7 +2277,7 @@ int32_t NetplayLobby_ApplyMatch(void)
         return rc;
     NetplayMatch_SetPacketKey(s_lobby.packetKey);
     s_lobby.keyMade = 0;                /* (the next match's key, its id, is made in the next lobby) */
-    InitTeams();            /* as the friendly menu does before PlayFriendly (ChooseTeamsMenu) */
+    NetplaySetup_InitTeams();       /* as the friendly menu does before PlayFriendly (ChooseTeamsMenu) */
     NetplaySetup_ArmTieRules(1);    /* the friendly init clears them; it takes these back */
     return 0;
 }

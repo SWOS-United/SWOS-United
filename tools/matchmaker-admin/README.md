@@ -105,7 +105,7 @@ and `latest.log` - the page polls `latest.log` regardless of which tier ran.
 
 2. **Root crontab** (`sudo crontab -e`, as root):
    ```
-   * * * * * /home/redhair/git/OpenSWOS/tools/matchmaker-admin/admin-cron-worker.sh >/dev/null 2>&1
+   * * * * * /path/to/OpenSWOS/tools/matchmaker-admin/admin-cron-worker.sh >/dev/null 2>&1
    ```
    (the path of the checkout on that server: the scripts take their checkout from where
    they are, and the user they run as from who owns it -- online.openswos.net's is

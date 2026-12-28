@@ -1,0 +1,267 @@
+{
+  "name": "liveWaitMenu",
+  "comment": "LIVE CAST's screen that waits for a match's kick-off (src/mod_menus2020.c): it closes by itself and the match is shown from its start. Ordinals: 0 header, 1 and 2 the players, 3 the V between them, 4 and 5 their teams, 6 the competition, 7 what it waits for, 8 the time left, 9 CANCEL (while it waits), 10 EXIT and 11 WAIT AGAIN (when the time is up).",
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": "menus2020.liveWaitInit",
+  "onReturn": null,
+  "onDraw": "menus2020.liveWaitDraw",
+  "defaultEntry": 9,
+  "items": [
+    {
+      "kind": "coords_mode",
+      "wide": true
+    },
+    {
+      "kind": "entry",
+      "name": "header",
+      "coords": {
+        "x": 59,
+        "y": 0,
+        "w": 180,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 1,
+          "background_color": 7
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "LIVE CAST"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_1",
+      "coords": {
+        "x": 0,
+        "y": 54,
+        "w": 140,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x10"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "player_2",
+      "coords": {
+        "x": 164,
+        "y": 54,
+        "w": 140,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x10"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "v",
+      "coords": {
+        "x": 140,
+        "y": 54,
+        "w": 24,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "V"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "team_1",
+      "coords": {
+        "x": 0,
+        "y": 69,
+        "w": 140,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "team_2",
+      "coords": {
+        "x": 164,
+        "y": 69,
+        "w": 140,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "competition",
+      "coords": {
+        "x": 0,
+        "y": 88,
+        "w": 304,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "status",
+      "coords": {
+        "x": 0,
+        "y": 112,
+        "w": 304,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "time",
+      "coords": {
+        "x": 0,
+        "y": 126,
+        "w": 304,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "cancel",
+      "coords": {
+        "x": 77,
+        "y": 185,
+        "w": 150,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "CANCEL"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "SetExitMenuFlag"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "exit",
+      "coords": {
+        "x": 1,
+        "y": 185,
+        "w": 150,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aExit"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "SetExitMenuFlag"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "again",
+      "coords": {
+        "x": 153,
+        "y": 185,
+        "w": 150,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "literal": "WAIT AGAIN"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.liveWaitAgain"
+        }
+      ]
+    }
+  ]
+}

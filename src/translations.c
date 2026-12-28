@@ -42,6 +42,12 @@ typedef struct { void *addr; const char *text; } TrPtrEntry;
 static TrPtrEntry *s_trp      = NULL;   /* sorted by addr */
 static int         s_trpCount = 0;
 
+/* English text -> translation (tr_text): the file's "texts" -- what the JSON menus' literals and
+ * the code's own strings say, which are no compiled symbol -- and under them each symbol's
+ * English text. Sorted by the English text. */
+static TrEntry *s_txt      = NULL;
+static int      s_txtCount = 0;
+
 static int tr_cmp(const void *a, const void *b)
 {
     return strcmp(((const TrEntry *)a)->sym, ((const TrEntry *)b)->sym);
@@ -131,6 +137,39 @@ static char *tr_dup(const char *tok, int len)
     return s;
 }
 
+/* The "texts" of the file, then the symbols' own English texts the file does not have there. */
+static void load_texts(const char *buf, int n)
+{
+    const char *tx = NULL;
+    int tl = 0, o = 0, ko, kl, vo, vl, vt, cap = s_trpCount, own;
+    /* (an older list stays: a menu may hold its texts) */
+    s_txt = NULL;
+    s_txtCount = 0;
+    if (mjson_find(buf, n, "$.texts", &tx, &tl) != MJSON_TOK_OBJECT)
+        return;                                     /* (a language without them: as before) */
+    while ((o = mjson_next(tx, tl, o, &ko, &kl, &vo, &vl, &vt)) != 0) cap++;
+    s_txt = (TrEntry *)malloc((size_t)(cap + 1) * sizeof *s_txt);
+    if (!s_txt) return;
+    while ((o = mjson_next(tx, tl, o, &ko, &kl, &vo, &vl, &vt)) != 0) {
+        char *en = vt == MJSON_TOK_STRING ? tr_dup(tx + ko, kl) : NULL;
+        char *to = en ? tr_dup(tx + vo, vl) : NULL;
+        if (en && to) { s_txt[s_txtCount].sym = en; s_txt[s_txtCount].text = to; s_txtCount++; }
+        else { free(en); free(to); }
+    }
+    own = s_txtCount;
+    qsort(s_txt, (size_t)own, sizeof *s_txt, tr_cmp);
+    for (int i = 0; i < s_trpCount; i++) {
+        TrEntry key = { (const char *)s_trp[i].addr, NULL };
+        if ((unsigned char)key.sym[0] < ' ' ||      /* (a country's flag byte, a line count) */
+            bsearch(&key, s_txt, (size_t)own, sizeof *s_txt, tr_cmp))
+            continue;
+        s_txt[s_txtCount].sym = key.sym;
+        s_txt[s_txtCount].text = s_trp[i].text;
+        s_txtCount++;
+    }
+    qsort(s_txt, (size_t)s_txtCount, sizeof *s_txt, tr_cmp);
+}
+
 /* Look up a string symbol's compiled &address by name (startup-only, linear). */
 static void *sym_addr(const char *name)
 {
@@ -193,6 +232,7 @@ static void merge_mod_strings(const char *path)
 void Translations_Load(const char *lang)
 {
     s_tr = NULL; s_trCount = 0;
+    s_txt = NULL; s_txtCount = 0;
     if (!lang || !lang[0]) lang = "en";
 
     char path[160];
@@ -337,6 +377,7 @@ void Translations_Load(const char *lang)
             qsort(s_trp, (size_t)s_trpCount, sizeof *s_trp, trp_cmp);
         }
     }
+    load_texts(buf, (int)n);
     free(buf);   /* tr_dup / packed strings copied everything we keep */
 
     fprintf(stderr, "[i18n] loaded %d strings + %d countries from %s (%d address-mapped)\n",
@@ -364,6 +405,105 @@ const char *tr_ptr(const void *strAddr)
     return e ? e->text : NULL;
 }
 
+const char *tr_text(const char *text)
+{
+    TrEntry key, *e;
+    if (!s_txtCount || !text || !text[0]) return NULL;
+    key.sym = text;
+    key.text = NULL;
+    e = (TrEntry *)bsearch(&key, s_txt, (size_t)s_txtCount, sizeof *s_txt, tr_cmp);
+    return e ? e->text : NULL;
+}
+
+/* The menus' fields that show a player's, a club's or a person's name, or what somebody typed:
+ * by the menu's name and the entries' ordinals. Their texts are nobody's to translate -- a
+ * player called BROWN stays BROWN. (A table's first row is its heading: not listed.) */
+static const struct { const char *menu; int16_t first, last; } k_names[] = {
+    { "swos2020/logInMenu", 4, 5 },
+    { "swos2020/matchMakingMenu", 3, 3 },
+    { "swos2020/matchMakingMenu", 5, 13 },
+    { "swos2020/matchMakingMenu", 35, 44 },
+    { "swos2020/mpGameSetupMenu", 0, 0 },
+    { "swos2020/mpGameSetupMenu", 12, 13 },
+    { "swos2020/mpGameSetupMenu", 15, 16 },
+    { "swos2020/mpGameSetupMenu", 50, 61 },
+    { "swos2020/mpGameSetupMenu", 64, 64 },
+    { "swos2020/leaderboardMenu", 32, 41 },
+    { "swos2020/newsMenu", 29, 33 },
+    { "swos2020/viewMyRecordsMenu", 1, 1 },
+    { "swos2020/chartHighlightsMenu", 21, 27 },
+    { "swos2020/chartHighlightsMenu", 29, 35 },
+    { "swos2020/rateHighlightsMenu", 10, 16 },
+    { "swos2020/rateHighlightsMenu", 18, 24 },
+    { "swos2020/shareHighlightsMenu", 2, 8 },
+    { "swos2020/shareHighlightsMenu", 10, 16 },
+    { "swos2020/leagueInfoViewMenu", 24, 41 },
+    { "swos2020/cupMatchViewMenu", 1, 42 },
+    { "swos2020/matchViewMenu", 2, 38 },
+    { "swos2020/matchInfoMenu", 0, 0 },
+    { "swos2020/myFriendlyStatsMenu", 1, 1 },
+    { "swos2020/myFriendlyStatsMenu", 3, 14 },
+    { "swos2020/myRankedStatsMenu", 1, 1 },
+    { "swos2020/myRankedStatsMenu", 3, 14 },
+    { "swos2020/rankingMenu", 22, 39 },
+    { "swos2020/tournaInfoMenu", 0, 0 },
+    { "swos2020/tournaInfoMenu", 5, 14 },
+    { "swos2020/tournaInfoMenu", 20, 29 },
+    { "swos2020/mLogReaderMenu", 19, 49 },
+    { "swos2020/mLogTickerMenu", 1, 36 },
+    { "swos2020/scenarioCompletionMenu", 1, 1 },
+    { "swos2020/scenarioCompletionMenu", 3, 17 },
+    { "swos2020/scenarioOnlineStatsMenu", 1, 1 },
+    { "swos2020/scenarioOnlineStatsMenu", 3, 17 },
+    { "swos2020/scenarioModeMainMenu", 1, 12 },
+    { "swos2020/selectScenarioActionMenu", 0, 1 },
+    { "swos2020/selectScenarioActionMenu", 3, 3 },
+    { "swos2020/customChallengesSelectSCNMenu", 1, 48 },
+    { "swos2020/customChallengesEditMenu", 1, 1 },
+    { "swos2020/customChallengesEditMenu", 3, 4 },
+    { "challenges/customChallengesEditMenu", 1, 1 },
+    { "challenges/customChallengesEditMenu", 3, 4 },
+    { "swos2020/customChallengesSentOffInjuryNewMenu", 55, 72 },
+    { "swos2020/customChallengesSentOffInjuryNewMenu", 163, 180 },
+    { "challenges/customChallengesSentOffInjuryNewMenu", 55, 72 },
+    { "challenges/customChallengesSentOffInjuryNewMenu", 163, 180 },
+    { "swos2020/selectUniformMenu", 1, 2 },
+    { "swos2020/selectMyCustomTeams", 1, 3 },
+    { "swos2020/selectFunCupTeams", 1, 8 },
+    { "openswos/kitsAlikeMenu", 1, 4 },
+    { "openswos/joypadConfigMenu", 15, 16 },
+    { "openswos/contiRoundMenu", 7, 151 },
+    { "openswos/matchReplaysMenu", 1, 84 },
+    { "openswos/matchReplaysMenu", 95, 95 },
+    { "openswos/searchReplaysMenu", 11, 34 },
+    { "openswos/teamPacksMenu", 2, 9 },
+    { "openswos/topScorersMenu", 2, 4 },
+    { "openswos/trophyRoomMenu", 4, 7 },
+    { "menus2020/liveMenu", 1, 84 },
+    { "menus2020/liveWaitMenu", 1, 6 },
+    { "menus2020/tickerMenu", 23, 33 },
+};
+
+/* The text an entry shows, in the language loaded, or NULL (it stays): a compiled UI string by
+ * its address; else by its English text -- in a JSON-only menu any that is no name (k_names), in
+ * the game's own menus, whose squads and tables are names everywhere, only a text of two words
+ * or more (no name in the team data is one of those). */
+const char *tr_menu_text(const char *menu, int entry, const char *text)
+{
+    const char *t = tr_ptr(text);
+    if (t || !s_txtCount || !text)
+        return t;
+    t = tr_text(text);
+    if (!t)
+        return NULL;
+    if (!menu || !strchr(menu, '/'))    /* (the main menu and OPTIONS show no names) */
+        return strchr(text, ' ') || (menu && (!strcmp(menu, "swosMainMenu") || !strcmp(menu, "optionsMenu"))) ? t : NULL;
+    for (size_t i = 0; i < sizeof k_names / sizeof k_names[0]; i++)
+        if (entry >= k_names[i].first && entry <= k_names[i].last && !strcmp(menu, k_names[i].menu))
+            return NULL;
+    return t;
+}
+
 void Countries_Localize(void)
 {
     /* countriesTable[262]: country-code → packed "<flag>NAME\0NAT" string, read
@@ -389,6 +529,9 @@ void Countries_Localize(void)
 void Translations_Load(const char *lang) { (void)lang; }
 const char *tr(const char *symbol) { (void)symbol; return 0; }
 const char *tr_ptr(const void *strAddr) { (void)strAddr; return 0; }
+const char *tr_text(const char *text) { (void)text; return 0; }
+const char *tr_menu_text(const char *menu, int entry, const char *text)
+{ (void)menu; (void)entry; (void)text; return 0; }
 void Countries_Localize(void) { }
 
 #endif /* SWOS_SDL_BUILD */

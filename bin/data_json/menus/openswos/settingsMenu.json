@@ -13,7 +13,7 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 72,
+        "x": 64,
         "y": 0,
         "w": 176,
         "h": 16
@@ -35,7 +35,7 @@
       "kind": "entry",
       "name": "subTitle",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 22,
         "w": 296,
         "h": 12
@@ -52,7 +52,7 @@
       "kind": "entry",
       "name": "controls",
       "coords": {
-        "x": 164,
+        "x": 156,
         "y": 78,
         "w": 136,
         "h": 16
@@ -85,7 +85,7 @@
       "kind": "entry",
       "name": "video",
       "coords": {
-        "x": 164,
+        "x": 156,
         "y": 40,
         "w": 136,
         "h": 16
@@ -118,7 +118,7 @@
       "kind": "entry",
       "name": "audio",
       "coords": {
-        "x": 164,
+        "x": 156,
         "y": 59,
         "w": 136,
         "h": 16
@@ -151,7 +151,7 @@
       "kind": "entry",
       "name": "gameplay",
       "coords": {
-        "x": 20,
+        "x": 12,
         "y": 40,
         "w": 136,
         "h": 16
@@ -184,7 +184,7 @@
       "kind": "entry",
       "name": "note",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 166,
         "w": 296,
         "h": 10
@@ -200,7 +200,7 @@
       "kind": "entry",
       "name": "exit",
       "coords": {
-        "x": 110,
+        "x": 102,
         "y": 180,
         "w": 100,
         "h": 15
@@ -233,7 +233,7 @@
       "kind": "entry",
       "name": "display",
       "coords": {
-        "x": 20,
+        "x": 12,
         "y": 78,
         "w": 136,
         "h": 16
@@ -266,7 +266,7 @@
       "kind": "entry",
       "name": "rules",
       "coords": {
-        "x": 20,
+        "x": 12,
         "y": 59,
         "w": 136,
         "h": 16
@@ -299,7 +299,7 @@
       "kind": "entry",
       "name": "general",
       "coords": {
-        "x": 20,
+        "x": 12,
         "y": 97,
         "w": 136,
         "h": 16
@@ -332,7 +332,7 @@
       "kind": "entry",
       "name": "menulook",
       "coords": {
-        "x": 164,
+        "x": 156,
         "y": 97,
         "w": 136,
         "h": 16

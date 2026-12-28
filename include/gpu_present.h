@@ -75,6 +75,7 @@ typedef struct {
     const uint8_t  *over;
     int             overKey;
     int             smooth;     /* [video] scaling = smooth */
+    int             multiple;   /* this many times its size, past the window's edges too; 0: as large as fits */
     int             stretch;    /* the picture fills the window (widescreen = stretch) */
     /* the menus' true-colour backdrop (Platform_SetMenuBackdrop): drawn covering the window, and
      * the frame's `backdropKey` pixels transparent over it; NULL none */

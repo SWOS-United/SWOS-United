@@ -26,6 +26,7 @@
  */
 #ifdef SWOS_SDL_BUILD
 
+#include "translations.h"
 #include "menu_dialog.h"
 #include "kit_variants.h"
 #include "menu_load_json.h"
@@ -1013,8 +1014,51 @@ static void vsync_change(int32_t dir)
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
 static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); save(); }
 
-static void scaling_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->scaling_smooth ? "SMOOTH" : "SHARP"); }
-static void scaling_change(int32_t dir) { (void)dir; O()->scaling_smooth = !O()->scaling_smooth; Platform_SetScalingSmooth(O()->scaling_smooth); save(); }
+/* SCALING: SMOOTH, SHARP, and PIXEL PERFECT on a screen it does something for (platform_sdl.c
+ * Platform_PixelPerfectOffer) -- set and shown on another, it is SHARP there, and said so. */
+extern int  Platform_PixelPerfectOffer(int *w, int *h, int *n);
+extern int  Platform_SharpPicture(int *w, int *h, int *n);
+extern void Platform_SetPixelPerfect(int on);
+static int32_t perfect_offered(void)
+{
+    int w, h, n;
+    return Platform_PixelPerfectOffer(&w, &h, &n);
+}
+static int32_t scaling_now(void) { return O()->scaling_smooth ? 0 : O()->pixel_perfect && perfect_offered() ? 2 : 1; }
+static const char *in_language(const char *text) { const char *t = tr_text(text); return t ? t : text; }
+/* What the value comes to on this screen; in a window only what it is. */
+static const char *scaling_note(void)
+{
+    static char line[96];
+    const int32_t at = scaling_now();
+    int w = 0, h = 0, n = 0, border;
+    if (at == 2) {
+        (void)Platform_PixelPerfectOffer(&w, &h, &n);
+        snprintf(line, sizeof line, "PIXEL PERFECT: %dX%d, %dX, %s", w, h, n, in_language("LESS PITCH"));
+        return line;
+    }
+    if (at == 1 && (border = Platform_SharpPicture(&w, &h, &n)) >= 0) {
+        snprintf(line, sizeof line, "%s: %dX%d, %dX, %s", in_language("SHARP"), w, h, n,
+                 in_language(border ? "WITH A BORDER" : "FILLS THE SCREEN"));
+        return line;
+    }
+    return "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE";
+}
+static void scaling_show(char *o, int32_t c)
+{
+    static const char *const k[3] = { "SMOOTH", "SHARP", "PIXEL PERFECT" };
+    snprintf(o, (size_t)c, "%s", k[scaling_now()]);
+}
+static void scaling_change(int32_t dir)
+{
+    const int32_t to = step(scaling_now(), dir, perfect_offered() ? 3 : 2);
+    O()->scaling_smooth = to == 0;
+    O()->pixel_perfect = to == 2;
+    Platform_SetScalingSmooth(O()->scaling_smooth);
+    Platform_SetPixelPerfect(O()->pixel_perfect);
+    note(scaling_note());
+    save();
+}
 
 /* MONITOR: the one the game is on and opens on ([video] screen), its size beside its number;
  * a change moves the window there at once (Platform_MoveToDisplay). One monitor: nothing to pick. */
@@ -1282,7 +1326,7 @@ static int scaling_is_res(void) { return O()->widescreen == 2; }
 static const char *scaling_name(void) { return scaling_is_res() ? "GAME RESOLUTION" : "SCALING"; }
 static const char *scaling_help(void)
 {
-    return scaling_is_res() ? res_note() : "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE";
+    return scaling_is_res() ? res_note() : scaling_note();
 }
 static void scaling_res_show(char *o, int32_t c)
 {
