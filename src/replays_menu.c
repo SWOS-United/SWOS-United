@@ -598,8 +598,8 @@ static void filter_typed(const char *text)
     DrawMenu();
 }
 
-/* The kind chosen in SEARCH stays. RETURN goes to the first one found, or stays in the field; ESC
- * puts back what was shown before. */
+/* The kind chosen in SEARCH stays. RETURN goes to the first one found, or stays in the field; a
+ * click elsewhere takes the text too; ESC puts back what was shown before. */
 static void matchReplays_Filter(void)
 {
     static char text[31];
@@ -616,7 +616,7 @@ static void matchReplays_Filter(void)
     if (typed) {
         if (strncmp(was, text, sizeof text - 1) != 0 || !same(was, s_find))
             filter_by(text);
-        SetCurrentEntry((uint16_t)(s_num ? L_row : L_filter));
+        SetCurrentEntry((uint16_t)(s_num && !InputText_EndedByClick() ? L_row : L_filter));
     } else if (!same(was, s_find)) {
         snprintf(s_find, sizeof s_find, "%s", was);
         s_exact = wasExact;

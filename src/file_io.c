@@ -1933,7 +1933,8 @@ static void filter_by(const char *text)
 #endif
 
 /* The filter's field: the list follows as it is typed. RETURN takes it, the cursor then on the first
- * file found, or still in the field; ESC puts the filter back that was there. */
+ * file found, or still in the field; a click elsewhere takes it too; ESC puts the filter back that was
+ * there. */
 void SelectFilesFilterOnSelect(void)
 {
 #ifdef SWOS_SDL_BUILD
@@ -1954,7 +1955,8 @@ void SelectFilesFilterOnSelect(void)
     char typed[sizeof s_filter];
     snprintf(typed, sizeof typed, "%s", s_filter);
     filter_by(typed);
-    SetCurrentEntry(first_file_entry());
+    if (!InputText_EndedByClick())
+        SetCurrentEntry(first_file_entry());
     DrawMenu();
 #endif
 }

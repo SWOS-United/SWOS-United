@@ -363,6 +363,9 @@ static int32_t s_endedByTab;
 int32_t InputText_EndedByTab(void) { return s_endedByTab; }
 #ifdef SWOS_SDL_BUILD
 extern int InputSDL_TakeTab(void);
+/* ... with a click beside it (as ENTER, committed; only a field with InputText_OnTyped) */
+static int32_t s_endedByClick;
+int32_t InputText_EndedByClick(void) { return s_endedByClick; }
 #endif
 
 __attribute__((optimize("no-tree-loop-distribute-patterns")))
@@ -386,6 +389,7 @@ uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entryRaw)
     _fireResetFlag = 1;
     s_endedByTab = 0;
 #ifdef SWOS_SDL_BUILD
+    s_endedByClick = 0;
     (void)InputSDL_TakeTab();           /* (one from before the field opened is not this field's) */
 #endif
     _gTextInputActive = 1;
@@ -457,6 +461,13 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         if (InputSDL_TakeTab()) {       /* TAB: done, as ENTER -- and on to the next field */
             s_endedByTab = 1;
             goto commit;
+        }
+        if (s_onTyped && !Osk_Up()) {
+            extern int32_t MenuMouse_ClickedBeside(const MenuEntry *field);
+            if (MenuMouse_ClickedBeside(entry)) {
+                s_endedByClick = 1;
+                goto commit;
+            }
         }
 #endif
 

@@ -52,6 +52,9 @@ void InputText_SetSmall(int32_t on);
  * another than it last heard -- a list filtered as its filter is typed. NULL: nobody; not while the
  * on-screen keyboard is up. It may draw the menu again: the field is then drawn with the cursor in it. */
 void InputText_OnTyped(void (*fn)(const char *text));
+/* SDL: such a field ends with a click beside it, as with ENTER; the click does nothing else.
+ * 1 when the last field ended so: the cursor is best left in the field. */
+int32_t InputText_EndedByClick(void);
 
 /* ---- InsertCharacter ----
  * Inserts a character at pos in inMenuKeyboardBuffer, shifting right.
