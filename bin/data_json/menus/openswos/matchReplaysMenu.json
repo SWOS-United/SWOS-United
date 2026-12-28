@@ -2294,6 +2294,54 @@
           "flags": "0x0"
         }
       ]
+    },
+    {
+      "kind": "entry",
+      "name": "filterLabel",
+      "coords": {
+        "x": 106,
+        "y": 174,
+        "w": 0,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x4000"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "filter",
+      "coords": {
+        "x": 108,
+        "y": 174,
+        "w": 184,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Filter"
+        }
+      ]
     }
   ]
 }

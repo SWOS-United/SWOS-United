@@ -91,7 +91,8 @@ save/replays/replays.idx                the index
   each file is asked, a little at a time too.
 - **MATCH REPLAYS** (`src/replays_menu.c`): date,
   players (offline: teams), score, kind; SEARCH by player, team or competition, by kind, or by a
-  player picked from the list (of those met in the kind chosen); DELETE, then the row to delete (it asks first; DONE ends it). LATEST.SRP is left out while its dated copy is there.
+  player picked from the list (of those met in the kind chosen); FILTER BY NAME under the list while the
+  cursor is on no row (on one, that match in full), the list following as it is typed; DELETE, then the row to delete (it asks first; DONE ends it). LATEST.SRP is left out while its dated copy is there.
   The colours are the menus' JSON's, but for DONE (green) and the row to delete (red).
   `SWOS_REPLAYS_FAKE=list|all|opponent|delete|few|empty|busy` (search: `search|many|filter|few`) with `--menu=`
   shows them with replays made up.

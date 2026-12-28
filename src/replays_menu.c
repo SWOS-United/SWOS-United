@@ -2,12 +2,14 @@
  * replays_menu.c -- MATCH REPLAYS: every whole-match replay by who played, not by file name.
  *
  * A row a match: what it was played for, the players (offline: the teams) and the score, the day;
- * the row under the cursor in full in two lines below. SEARCH finds them by a player, a team or a
+ * the row under the cursor in full in two lines below -- on no row, FILTER BY NAME there, the list
+ * following as it is typed. SEARCH finds them by a player, a team or a
  * competition, and lists whom you played how often. What is shown is the index's
  * (src/replay_files.c). The menus are JSON only, and flagged dos_redraw: their onDraw runs every frame.
  */
 #include "replays_menu.h"
 
+#include "input_text.h"
 #include "menu_load_json.h"
 #include "menu_system.h"
 #include "mod_api.h"
@@ -21,7 +23,8 @@
 
 enum { kRows = 14, kPlayers = 12 };
 enum {                                  /* matchReplaysMenu.json */
-    L_header, L_row, L_cell = L_row + kRows, L_info = L_cell + 5 * kRows, L_exit, L_sort, L_search, L_delete, L_up, L_down, L_page, L_info2
+    L_header, L_row, L_cell = L_row + kRows, L_info = L_cell + 5 * kRows, L_exit, L_sort, L_search, L_delete, L_up, L_down, L_page, L_info2,
+    L_filterLabel, L_filter
 };
 enum {                                  /* searchReplaysMenu.json */
     S_header, S_textLabel, S_text, S_showLabel, S_kind, S_playersLabel = S_kind + 6, S_player,
@@ -56,6 +59,7 @@ static uint16_t s_back[L_down + 1], s_searchBack[S_search + 1];     /* the entri
 static char     s_find[40];             /* SEARCH's text, "" none */
 static int32_t  s_exact;                /* ... is a player picked from the list: that one alone */
 static int32_t  s_show;                 /* SHOW_* */
+static int32_t  s_typing;               /* FILTER BY NAME is being typed in: its field shows that */
 
 /* ---- drawing ---- */
 
@@ -450,7 +454,7 @@ static void matchReplays_OnDraw(void)
         snprintf(info, sizeof info, "%s", s_busyText);
     else if (!s_num)
         snprintf(info, sizeof info, "%s", s_find[0] || s_show ? "NO REPLAY LIKE THAT" : "NO REPLAYS YET");
-    else {
+    else if (onRow) {
         const ReplayFile *r = &s_all[s_view[s_chosen]];
         char when[24];
         date_text(r, when, sizeof when, "%Y-%m-%d %H:%M");
@@ -465,6 +469,16 @@ static void matchReplays_OnDraw(void)
     }
     ModApi_MenuText(L_info, info);          /* the teams; when, and in what */
     ModApi_MenuText(L_info2, info2);
+    const int32_t filter = !onRow && !s_busy && s_numAll > 0;       /* (in the row's lines, on none) */
+    ModApi_MenuVisible(L_filterLabel, filter);
+    ModApi_MenuVisible(L_filter, filter);
+    ModApi_MenuText(L_filterLabel, "FILTER BY NAME:");
+    if (!s_typing) {
+        static char shown[sizeof s_find];
+        snprintf(shown, sizeof shown, "%s", s_find);
+        fit(L_filter, shown, sizeof shown);
+        ModApi_MenuText(L_filter, shown);
+    }
 
     ModApi_MenuText(L_sort, s_oldest ? "OLDEST FIRST" : "NEWEST FIRST");
     ModApi_MenuVisible(L_sort, !s_busy);
@@ -477,13 +491,14 @@ static void matchReplays_OnDraw(void)
     ModApi_MenuText(L_delete, s_deleting ? "DONE" : "DELETE");
     ModApi_MenuColour(L_delete, s_deleting ? kGreen : s_back[L_delete]);
     {
-        const int32_t last = rows ? L_row + rows - 1 : -1;
-        ModApi_MenuNav4(L_exit, -1, L_sort, last, -1);
-        ModApi_MenuNav4(L_sort, L_exit, L_search, last, -1);
-        ModApi_MenuNav4(L_search, L_sort, s_num ? L_delete : -1, last, -1);
-        ModApi_MenuNav4(L_delete, L_search, -1, s_top < most ? L_down : last, -1);
+        const int32_t last = rows ? L_row + rows - 1 : -1, over = filter ? L_filter : last;
+        ModApi_MenuNav4(L_filter, -1, s_top < most ? L_down : -1, last, L_search);
+        ModApi_MenuNav4(L_exit, -1, L_sort, over, -1);
+        ModApi_MenuNav4(L_sort, L_exit, L_search, over, -1);
+        ModApi_MenuNav4(L_search, L_sort, s_num ? L_delete : -1, over, -1);
+        ModApi_MenuNav4(L_delete, L_search, -1, s_top < most ? L_down : over, -1);
         ModApi_MenuNav4(L_up, L_row, -1, -1, s_top < most ? L_down : L_delete);
-        ModApi_MenuNav4(L_down, last, -1, s_top > 0 ? L_up : -1, L_delete);
+        ModApi_MenuNav4(L_down, over, -1, s_top > 0 ? L_up : -1, L_delete);
     }
 }
 
@@ -554,6 +569,59 @@ static void matchReplays_Sort(void)
     s_oldest = !s_oldest;
     make_view();
     s_top = s_chosen = 0;
+}
+
+/* ---- FILTER BY NAME ---- */
+
+static void filter_by(const char *text)
+{
+    char find[sizeof s_find];
+    size_t n;
+    while (*text == ' ')
+        text++;
+    snprintf(find, sizeof find, "%s", text);
+    for (n = strlen(find); n && find[n - 1] == ' '; )
+        find[--n] = 0;
+    if (same(find, s_find))
+        return;
+    snprintf(s_find, sizeof s_find, "%s", find);
+    s_exact = 0;                        /* (a name typed is any with it, not a player picked) */
+    make_view();
+    s_top = s_chosen = 0;
+}
+
+static void filter_typed(const char *text)
+{
+    filter_by(text);
+    DrawMenu();
+}
+
+/* The kind chosen in SEARCH stays. RETURN goes to the first one found, or stays in the field; ESC
+ * puts back what was shown before. */
+static void matchReplays_Filter(void)
+{
+    static char text[31];
+    char was[sizeof s_find];
+    const int32_t wasExact = s_exact, wasTop = s_top, wasChosen = s_chosen;
+    snprintf(was, sizeof was, "%s", s_find);
+    snprintf(text, sizeof text, "%s", s_find);
+    s_typing = 1;
+    InputText_OnTyped(filter_typed);
+    const int32_t typed = ModApi_MenuInputText(L_filter, text, (int32_t)sizeof text - 1);
+    InputText_OnTyped(NULL);
+    s_typing = 0;
+    _fireResetFlag = 1;                 /* (that RETURN is not the row's too) */
+    if (typed) {
+        if (strncmp(was, text, sizeof text - 1) != 0 || !same(was, s_find))
+            filter_by(text);
+        SetCurrentEntry((uint16_t)(s_num ? L_row : L_filter));
+    } else if (!same(was, s_find)) {
+        snprintf(s_find, sizeof s_find, "%s", was);
+        s_exact = wasExact;
+        make_view();
+        s_top = wasTop;
+        s_chosen = wasChosen;
+    }
 }
 
 /* DELETE: choosing a row deletes it instead of showing it, one after another, until DELETE is
@@ -804,6 +872,7 @@ void ReplaysMenu_Register(void)
 #define H(f) { #f, (void *)f, SYM_FUNC }
         H(matchReplays_OnInit), H(matchReplays_OnDraw), H(matchReplays_Row), H(matchReplays_Sort),
         H(matchReplays_Search), H(matchReplays_Delete), H(matchReplays_Up), H(matchReplays_Down),
+        H(matchReplays_Filter),
         H(searchReplays_OnInit), H(searchReplays_OnDraw), H(searchReplays_Text), H(searchReplays_Kind),
         H(searchReplays_Player), H(searchReplays_Up), H(searchReplays_Down), H(searchReplays_All),
         H(searchReplays_Now),

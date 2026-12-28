@@ -474,6 +474,7 @@ static const struct { const char *menu; int16_t first, last; } k_names[] = {
     { "openswos/joypadConfigMenu", 15, 16 },
     { "openswos/contiRoundMenu", 7, 151 },
     { "openswos/matchReplaysMenu", 1, 84 },
+    { "openswos/matchReplaysMenu", 95, 95 },
     { "openswos/searchReplaysMenu", 11, 34 },
     { "openswos/teamPacksMenu", 2, 9 },
     { "openswos/topScorersMenu", 2, 4 },
