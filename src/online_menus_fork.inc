@@ -227,6 +227,8 @@ static const char *game_mode(const MmGame *g)
     if (sscanf(g->data, "U1;%d;%d", &style, &mode) != 2 || style < 0 || style >= GAMEPLAY_STYLES ||
         mode < LOBBY_MODE_FRIENDLY || mode > LOBBY_MODE_RANKED)
         return "-";
+    if (strcmp(g->data, "U1;0;0A") == 0)        /* hosted on an Amiga (amiga_net_online.c): always */
+        return "ON AN AMIGA";                   /* this style, always a friendly */
     return mode_text(text, sizeof text, style, mode);
 }
 

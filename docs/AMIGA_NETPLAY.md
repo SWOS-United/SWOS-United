@@ -83,8 +83,34 @@ PC's source, shared: `p2p_link.c`, `netplay_lobby.c`, `netplay_setup.c`, `state_
 Walked through by hand in FS-UAE, keys and stick typed into the emulator: MULTIPLAYER, JOIN, the address,
 a team, its line-up, CONFIRM, the match, ESC, the lobby again.
 
-Missing next to the PC: the matchmaking server, chat from the Amiga's side, kits (UNIFORM), custom teams of
+Missing next to the PC: chat from the Amiga's side, kits (UNIFORM), custom teams of
 its own, worlds, replays, match reports.
+
+## The server
+
+MULTIPLAYER opens `amiga/amigaOnline.json` (`src/amiga_net_online.c`): the player's name (kept in
+`save/ONLINE.NAM`), CONNECT, the open games to join, HOST A GAME, and a player who asks in let in or not.
+BY IP ADDRESS is the older screen. The client is the PC's `src/mm_client.c` on the PC's ENet;
+`src/enet_amiga.c` stands for ENet's `unix.c`. The server is `online.swos.eu` (`PROJECT_MM_HOST`), looked up by the
+TCP/IP stack (`gethostbyname`: the picture stands still for as long as that takes).
+
+- Paired by the server, both sides punch from the port it saw, or play through it (`--relay`), as on the PC.
+- Each side asks the server about both teams: the Amiga's claim (`CustomTeam_Claim`, amiga_net_lobby.c) is
+  the 96/97 id and the checksum of the players as they came, in the database's order.
+- **What the list says of a game**: its style and mode, as ever (`U1;<style>;<mode>`); an Amiga's own is
+  `U1;0;0A`, which the PC shows as ON AN AMIGA in the MODE column. The Amiga leaves out the games it could not
+  play: another style, ranked, league, or one opened for another player. The server needs no change.
+- **No account**: the Amiga logs in by name alone, so it plays friendlies. An account's player takes the name
+  from it (THAT NAME IS IN USE), and a server run with `--require-token` lets it in not at all (THIS SERVER
+  WANTS AN ACCOUNT). The match's random numbers come from the server (MATCHKEY), as the PC's.
+- **The speed check** (`speed_check`): a state's save and sum timed as MULTIPLAYER opens, the worst rollback
+  worked out from them (12 saves and a sum). Longer than a frame, the first CONNECT or BY IP ADDRESS is
+  answered THIS AMIGA IS TOO SLOW ONLINE; the second goes. FS-UAE's fast 68040 10 ms, a 68020 123 ms.
+- Proved in FS-UAE against a local server only (2026-12-28): hosting and joining a PC, direct and through
+  the relay, each match's final state equal on both; no server, a name in use, a player turned away.
+- To test: `EXTRA_CFLAGS="-DAMIGA_NET_TEST='\"mm-host\"'"` (or `mm-join`; `mm-hand` leaves the pressing to
+  you) with `AMIGA_NET_TEST_SERVER` (default 127.0.0.1:19655), a local `swos-matchmaker 19655`, and the PC
+  with `SWOS_MM_HOST/PORT`, `SWOS_MM_AUTO=join|host` and `SWOS_LOBBY_READY=keep`.
 
 ## The crowd
 The host sends which cells of the stands hold a fan the animation flips (`include/pitch.h`): that decides the
@@ -151,7 +177,8 @@ loaded: without it `Bsd_Open` answers 1.
    fast enough. (A Vampire V2 plays.)
 2. The highlights miss what a replayed frame corrected.
 3. AmiTCP_NG (Roadshow works, on a real A1200).
-4. The matchmaking server, once playing by address has been tried by people.
+4. The matchmaking server on a real Amiga over the internet, and its speed warning's limit set by the
+   times real 68060s report (`[online] speed` in the log).
 
 ## Running it
 `scripts/amiga/net_test.sh` plays the two through the menus (`AMIGA=host`, `FRAMES=`, `MATCHES=`,
