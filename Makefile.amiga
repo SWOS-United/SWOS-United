@@ -407,7 +407,7 @@ $(MENU_BAKE_TOOL): $(MENU_BAKE_SRCS)
 	@mkdir -p obj
 	@$(HOSTCC) -O1 -DMENU_BAKE -Iinclude -o $@ tools/menu_bake/menu_bake.c src/menu_load_json.c src/mjson.c
 
-obj/menus_baked.c: $(MENU_BAKE_TOOL) $(BAKED_MENU_JSON) Makefile.amiga
+obj/menus_baked.c: $(MENU_BAKE_TOOL) $(BAKED_MENU_JSON) Makefile.amiga $(BUILD_FLAGS_STAMP)   # (NETPLAY=1 adds menus: a flag change re-bakes)
 	@$(MENU_BAKE_TOOL) $@ $(foreach f,$(BAKED_MENU_JSON),$(patsubst %.json,%,$(lastword $(subst data_json/menus/, ,$(f))))=$(f))
 	@touch $@
 

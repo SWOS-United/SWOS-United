@@ -452,7 +452,7 @@ void LoadPitchMap(uint16_t mapIndex)
     memset(g_crowdCell, 0, sizeof g_crowdCell);     /* (Pitch_ApplyCrowdLayout marks them again) */
 #endif
 #if defined(AGA) && !defined(SWOS_SDL_BUILD)
-    if (_pitchStyleOption && loadPitchMap2020(mapIndex))
+    if (0 && _pitchStyleOption && loadPitchMap2020(mapIndex))   /* (off: the pitch buffer holds the original pitches only) */
         return;
 #endif
     uint8_t *filename = (uint8_t *)pitch_map_file(mapIndex);

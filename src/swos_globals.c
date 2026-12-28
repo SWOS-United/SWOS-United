@@ -782,7 +782,7 @@ __asm__(
  * Note: sound/sfx.in1 (71500 bytes) loads into poolplyrDatBuffer
  * (52200 bytes) — which overruns by ~19 KB. Fix when sfx path lights up. */
 uint8_t _menuSongData[8  * 1024];
-#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+#if 0
 /* The menu music's samples share chip RAM with the END of the pitch buffer (2026-10-16,
  * 64 KB back), as the original's buffers did by when they are used: only the menus play
  * them, and the pitch buffer is only loaded for a match or the highlights -- after the
@@ -816,7 +816,7 @@ uint8_t _sfxSongData [8  * 1024];
  * than IN1 and lives at the same offset so it overlays cleanly when
  * SFX isn't loaded (the original SWOS overlay behaviour, tracked by
  * `audioBankLoaded`). */
-#define SFX_BANK_BACKING_BYTES   (192 * 1024)
+#define SFX_BANK_BACKING_BYTES   (156 * 1024)   /* IN1 + IN2 = 152,568 */
 #define SFX_BANK_IN2_OFFSET      71500u
 SWOS_CHIP_BSS uint8_t _sfxInsBankBacking[SFX_BANK_BACKING_BYTES];
 __asm__(".globl " _ASM_PFX "_poolplyrDatBuffer\n"
@@ -1056,10 +1056,6 @@ int16_t _kGoalieSkill0Table[30] = { 0x0007, 0x01A8, -50,    0x0340, 0x00A0, 0x00
  * load-size check (pitch.c) rejects any map > PITCHFILE_MAX_SIZE, so a map that
  * would overflow is refused (no overrun); real AGA maps are <=78K. */
 SWOS_CHIP_BSS uint8_t _pitchDatBuffer[PITCHFILE_MAX_SIZE];
-_Static_assert(PITCHFILE_MAX_SIZE >= 2u * 64u * 1024u, "menu music bank at the pitch buffer's end");
-__asm__(".globl " _ASM_PFX "_menuInsBank\n"
-        ".equ   " _ASM_PFX "_menuInsBank, " _ASM_PFX "_pitchDatBuffer + (544 * 1024 - 64 * 1024)\n");
-_Static_assert(PITCHFILE_MAX_SIZE == 544u * 1024u, "update the _menuInsBank alias");
 #else
 SWOS_CHIP_BSS uint8_t _pitchDatBuffer[FRONTBUFFER_ALLOC_TOTAL_BYTES];
 #endif

@@ -806,12 +806,14 @@ int16_t AGA_Fm3Active(void);
 /* ---- File info ---- */
 #if defined(AGA) && !defined(SWOS_SDL_BUILD)
 /* Dedicated pitch buffer, in chip RAM (the blitter scrolls the pitch from it). The
- * DOS pitches (SWCPICHn.MAP) are <=78 KB; SWOS 2020's (P2020_n.MAP, OPTIONS ->
- * PITCHES) are 197-542 KB, the largest pitch 6 at 554,776 bytes. The room came from
- * the title tune sharing its chip RAM with the sprite pool (include/intro_chip_ram.h).
- * Both the load-size check (pitch.c) and _pitchDatBuffer allocation use this;
- * scripts/make_pitch_aga.py checks the maps against it. */
-#define PITCHFILE_MAX_SIZE          (544u * 1024u)
+ * original pitches (SWCPICHn.MAP) unpack to <=78,104 bytes. SWOS 2020's (P2020_n.MAP,
+ * 197-542 KB) are off on the Amiga (pitch.c LoadPitchMap): room for them made the
+ * game's chip RAM 1,549 KB, which an A1200 with Workbench and a network stack running
+ * could not give in one piece (2026-12-27). scripts/make_pitch_aga.py checks the maps
+ * against this. */
+#define PITCHFILE_MAX_SIZE          (80u * 1024u)    /* the original pitches only (<=78,104 bytes):
+                                                  * SWOS 2020's are off on the Amiga, to give the
+                                                  * chip RAM back (2026-12-27) */
 #else
 #define PITCHFILE_MAX_SIZE          FRONTBUFFER_SIZE_TOTAL_BYTES
 #endif

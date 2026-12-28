@@ -459,6 +459,14 @@ static void run_match(void)
         return;
     }
     InitAndPlayGame(&_selectedTeams[0], &_selectedTeams[1]);
+    {   /* A live match ends on the session's last frame, not through the game's own end of
+         * match, which is what clears _playGame (game_timers.c) -- as the PC's lobby does
+         * (online_menus.c). Left set, the menus kept the match's 320px FMODE=3 display window
+         * (AGA_Fm3Active), the lobby and the main menu cut off on the right (real A1200,
+         * 2026-12-27). */
+        extern volatile uint16_t _playGame;
+        _playGame = 0;
+    }
 
     finished = NetplayMatch_LiveOutcome(&why) == NETPLAY_LIVE_FINISHED;
     r = NetplayLobby_Rules();
