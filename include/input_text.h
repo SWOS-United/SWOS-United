@@ -48,6 +48,11 @@ void InputText_SetRaw(int32_t on, int32_t shown);
  * the field font). Off again with on 0. */
 void InputText_SetSmall(int32_t on);
 
+/* SDL: while a field is typed in, `fn` hears its text once the typing rests (120 ms) and the text is
+ * another than it last heard -- a list filtered as its filter is typed. NULL: nobody; not while the
+ * on-screen keyboard is up. It may draw the menu again: the field is then drawn with the cursor in it. */
+void InputText_OnTyped(void (*fn)(const char *text));
+
 /* ---- InsertCharacter ----
  * Inserts a character at pos in inMenuKeyboardBuffer, shifting right.
  * pos: pointer within inMenuKeyboardBuffer

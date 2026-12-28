@@ -1244,6 +1244,7 @@ static int32_t load_list_shows(uint32_t ext)
  * a folder of more files than a list holds the older ones are found too. */
 enum { kFilterChars = 20 };
 static char s_filter[kFilterChars + 1];
+static int32_t s_filterTyped;           /* its field is being typed in: that shows the text */
 
 static char upper(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
 
@@ -1742,7 +1743,8 @@ static void show_filter(void)
     static char label[] = "FILTER BY NAME:";
     const uint16_t first = first_file_entry();
     _menuEntries[SELFILES_FILTER_LABEL].fg = (uintptr_t)label;
-    _menuEntries[SELFILES_FILTER].fg = (uintptr_t)s_filter;
+    if (!s_filterTyped)
+        _menuEntries[SELFILES_FILTER].fg = (uintptr_t)s_filter;
     _menuEntries[SELFILES_FILTER_LABEL].isInvisible = _menuEntries[SELFILES_FILTER].isInvisible = 0;
     _menuEntries[SELFILES_FILTER].downEntry = (int8_t)(first == SELFILES_FILTER ? 50 : first);
     for (int32_t c = 0; c < 3; c++)
@@ -1906,21 +1908,43 @@ void SelectFilesOnReturn(void)
 #endif
 }
 
-/* The filter's field: its text is the filter (RETURN takes it, ESC leaves it as it was), the list read
- * again with it and the cursor on the first file found, or still in the field. */
-void SelectFilesFilterOnSelect(void)
-{
 #ifdef SWOS_SDL_BUILD
-    _allowExtraCharsFlag = 1;
-    const uint16_t cancelled = InputText(kFilterChars + 1, (uint8_t *)&_menuEntries[SELFILES_FILTER]);
-    _allowExtraCharsFlag = 0;
-    if (cancelled)
-        return;
+/* The list read again with `text` as its filter, without the spaces before and after it. */
+static void filter_by(const char *text)
+{
+    while (*text == ' ')
+        text++;
+    snprintf(s_filter, sizeof s_filter, "%s", text);
     int32_t n = (int32_t)strlen(s_filter);
     while (n > 0 && s_filter[n - 1] == ' ')
         s_filter[--n] = 0;
     s_scroll = 0;
     FileIo_RescanList();
+}
+#endif
+
+/* The filter's field: the list follows as it is typed. RETURN takes it, the cursor then on the first
+ * file found, or still in the field; ESC puts the filter back that was there. */
+void SelectFilesFilterOnSelect(void)
+{
+#ifdef SWOS_SDL_BUILD
+    char before[sizeof s_filter];
+    snprintf(before, sizeof before, "%s", s_filter);
+    _allowExtraCharsFlag = 1;
+    s_filterTyped = 1;
+    InputText_OnTyped(filter_by);
+    const uint16_t cancelled = InputText(kFilterChars + 1, (uint8_t *)&_menuEntries[SELFILES_FILTER]);
+    InputText_OnTyped(NULL);
+    s_filterTyped = 0;
+    _allowExtraCharsFlag = 0;
+    if (cancelled) {
+        if (strcmp(before, s_filter) != 0)
+            filter_by(before);
+        return;
+    }
+    char typed[sizeof s_filter];
+    snprintf(typed, sizeof typed, "%s", s_filter);
+    filter_by(typed);
     SetCurrentEntry(first_file_entry());
     DrawMenu();
 #endif
