@@ -466,7 +466,7 @@ static void matchReplays_OnDraw(void)
         if (r->f.kind == REPLAY_DAMAGED)
             snprintf(info, sizeof info, "%s", r->path);
         else
-            snprintf(info, sizeof info, "%s - %s", r->f.team[0], r->f.team[1]);
+            snprintf(info, sizeof info, "%s V %s", r->f.team[0], r->f.team[1]);
         snprintf(info2, sizeof info2, "%s%s%s%s%s", when, r->f.comp[0] ? " " : "", r->f.comp,
                  r->f.round[0] ? ", " : "", r->f.round);
         fit(L_info, info, sizeof info);
@@ -529,8 +529,8 @@ static void delete_row(const ReplayFile *r)
     if (r->f.kind == REPLAY_DAMAGED)                /* (who played is not known) */
         snprintf(text, sizeof text, "%s|%s", when, file);
     else
-        snprintf(text, sizeof text, "%s|%s - %s  %d-%d|%s", when, side(r, 0), side(r, 1), (int)r->f.goals[0],
-                 (int)r->f.goals[1], file);
+        snprintf(text, sizeof text, "%s|%s %d-%d %s|%s", when, side(r, 0), (int)r->f.goals[0], (int)r->f.goals[1],
+                 side(r, 1), file);
     _fireResetFlag = 1;                 /* (the fire that led here is not the answer) */
     if (ModApi_ShowDialog("DELETE THIS REPLAY?", text, kYesNo, 2, 1) != 0 || s_fake)
         return;
