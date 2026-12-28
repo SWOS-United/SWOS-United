@@ -225,7 +225,7 @@ static void to_top(void)
 
 /* ---- the list ---- */
 
-/* SWOS_REPLAYS_FAKE=list|all|opponent|delete|few|empty|busy|search|many|filter: replays made up, for a
+/* SWOS_REPLAYS_FAKE=list|all|norow|opponent|delete|few|empty|busy|search|many|filter: replays made up, for a
  * picture of the menus as they look full (the menu editor's) -- none is played or deleted. */
 static void fake_replays(void)
 {
@@ -330,6 +330,8 @@ static void matchReplays_OnInit(void)
             s_deleting = 1;
             SetCurrentEntry(L_row + 2);
         }
+        if (is_fake("norow"))           /* (no match chosen: FILTER BY NAME) */
+            SetCurrentEntry(L_search);
         if (is_fake("busy")) {
             s_busy = 1;
             s_num = 0;
