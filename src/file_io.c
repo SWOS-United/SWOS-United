@@ -1738,12 +1738,11 @@ static uint16_t first_file_entry(void)
 }
 
 /* FILTER BY NAME: under the list, as MATCH REPLAYS has it (LOAD's alone: SAVE has its name's field), down
- * from each column's last row and up from the buttons. With long names the chosen file's stands there
- * while the cursor is on a file (SelectFilesOnDraw): down from those goes to ABORT. */
+ * from each column's last row and up from the buttons. With long names the chosen file's stands in the
+ * line under it (SelectFilesOnDraw). */
 static void show_filter(void)
 {
     static char label[] = "FILTER BY NAME:";
-    const int32_t under = s_longNames ? 50 : SELFILES_FILTER;
     _menuEntries[SELFILES_FILTER_LABEL].fg = (uintptr_t)label;
     if (!s_filterTyped)
         _menuEntries[SELFILES_FILTER].fg = (uintptr_t)s_filter;
@@ -1754,7 +1753,7 @@ static void show_filter(void)
         const int32_t c = kOrder[i];
         const int32_t n = column_items(c) < 15 ? column_items(c) : 15;
         for (int32_t r = 0; r < n; r++)
-            _menuEntries[1 + 15 * c + r].downEntry = (int8_t)(r == n - 1 ? under : 2 + 15 * c + r);
+            _menuEntries[1 + 15 * c + r].downEntry = (int8_t)(r == n - 1 ? SELFILES_FILTER : 2 + 15 * c + r);
         if (n)
             _menuEntries[SELFILES_FILTER].upEntry = (int8_t)(15 * c + n);
     }
@@ -1776,11 +1775,7 @@ void SelectFilesOnDraw(void)
     if (!_savingFile && s_filter[0] && _numMatchedFiles == 0)
         DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2), 96, 2,
                              (uint8_t *)"NO FILES", (uint8_t *)_charTables[0]);
-    const int32_t named = !_savingFile && s_longNames && sel && sel->ordinal >= 1 && sel->ordinal <= 45 &&
-                          !sel->isInvisible;
-    if (!_savingFile)                   /* (the name in the filter's place) */
-        _menuEntries[SELFILES_FILTER_LABEL].isInvisible = _menuEntries[SELFILES_FILTER].isInvisible = (uint8_t)named;
-    if (!named)
+    if (_savingFile || !s_longNames || !sel || sel->ordinal < 1 || sel->ordinal > 45 || sel->isInvisible)
         return;
     const uint16_t f = entry_file_index(sel);
     if (f >= _numMatchedFiles)

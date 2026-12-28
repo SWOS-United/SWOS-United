@@ -455,7 +455,7 @@ static void matchReplays_OnDraw(void)
     if (s_busy)
         snprintf(info, sizeof info, "%s", s_busyText);
     else if (!s_num)
-        snprintf(info, sizeof info, "%s", s_find[0] || s_show ? "NO REPLAY LIKE THAT" : "NO REPLAYS YET");
+        snprintf(s_numAll ? info2 : info, sizeof info, "%s", s_find[0] || s_show ? "NO REPLAY LIKE THAT" : "NO REPLAYS YET");
     else if (onRow) {
         const ReplayFile *r = &s_all[s_view[s_chosen]];
         char when[24];
@@ -471,7 +471,7 @@ static void matchReplays_OnDraw(void)
     }
     ModApi_MenuText(L_info, info);          /* the teams; when, and in what */
     ModApi_MenuText(L_info2, info2);
-    const int32_t filter = !onRow && !s_busy && s_numAll > 0;       /* (in the row's lines, on none) */
+    const int32_t filter = !onRow && !s_busy && s_numAll > 0;       /* (in the row's upper line, on none) */
     ModApi_MenuVisible(L_filterLabel, filter);
     ModApi_MenuVisible(L_filter, filter);
     ModApi_MenuText(L_filterLabel, "FILTER BY NAME:");
