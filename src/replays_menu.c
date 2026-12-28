@@ -255,7 +255,7 @@ static void fake_replays(void)
         r->path = paths[i];
         r->f.when = 1797430000 - (int64_t)i * 31000;
         r->f.kind = kind;
-        snprintf(r->f.style, sizeof r->f.style, "%s", i % 5 == 3 ? "PC DOS" : i % 9 == 7 ? "XBLA" : "AMIGA");
+        snprintf(r->f.style, sizeof r->f.style, "%s", i % 5 == 3 ? "PC DOS" : i % 9 == 7 ? "AMIGA 60" : "AMIGA");
         r->f.goals[0] = i * 5 % 7;
         r->f.goals[1] = i % 13 == 6 ? 11 : i * 3 % 5;
         if (kind != REPLAY_OFFLINE) {
