@@ -622,10 +622,17 @@ typedef struct {
     uint32_t frames;                        /* recorded so far */
     int32_t  minute;                        /* on its clock now; -1 not known (the recorder's) */
     int32_t  goals[2];                      /* its score now (when minute is known) */
+    int32_t  soon;                          /* 1: not kicked off yet (ModApi_LiveListAll's) */
+    int32_t  kind;                          /* what it is played for: MODLIVE_* */
+    char     comp[40], round[40];           /* the league's or cup's name and round, "" none */
+    char     style[12];                     /* the gameplay, as MATCH REPLAYS says it ("PC DOS"); "" not known */
 } ModLiveMatch;
+enum { MODLIVE_UNKNOWN, MODLIVE_FRIENDLY, MODLIVE_LEAGUE, MODLIVE_CUP, MODLIVE_RANKED, MODLIVE_SWOS2020 };
 /* The live matches (up to `cap`): how many, -1 when the server cannot be reached. Blocks up to
  * ~2 s: show a "LOOKING..." line first. */
 int32_t ModApi_LiveList(ModLiveMatch *out, int32_t cap);
+/* ... and after them those whose players are still in the lobby (soon). */
+int32_t ModApi_LiveListAll(ModLiveMatch *out, int32_t cap);
 /* Is anything live? 1 / 0, -1 not known: the last answer, never waiting -- asked again in the
  * background at most every 20 s (a main-menu icon calls it each frame). */
 int32_t ModApi_LiveAny(void);

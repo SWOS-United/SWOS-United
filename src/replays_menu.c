@@ -81,7 +81,7 @@ static MenuEntry *at(int32_t ordinal) { return CalcMenuEntryAddress((uint16_t)or
 /* `s` cut to the entry's width, "..." at its end */
 extern void *_charTables[];             /* the menu fonts: small, big */
 
-static void fit(int32_t ordinal, char *s, size_t cap)
+void ReplaysMenu_Fit(int32_t ordinal, char *s, size_t cap)
 {
     uint8_t *table = (uint8_t *)_charTables[0];
     const int32_t limit = (int32_t)at(ordinal)->dwWidth - 4;
@@ -375,25 +375,32 @@ static char s_goals[kRows][2][8];       /* the rows' goals, drawn by draw_goals 
 /* The score as a cup's matches show it (diyCupMenu: the dash, each side's goals centred 9 pixels
  * from it): the dash in the middle of its cell (its text), the goals centred beside it as there, so
  * all three stand under each other whatever the digits' widths. */
-static void draw_goals(MenuEntry *e)
+void ReplaysMenu_DrawGoals(MenuEntry *e, const char *one, const char *two)
 {
-    const int32_t i = (int32_t)(e - at(L_cell)) / 5;
     uint8_t *font = (uint8_t *)_charTables[((e->stringFlags & STR_FLAGS_MASK) >> 2) / 4];
     uint16_t colour = e->stringFlags & STR_COLOR_MASK, y;
     const int32_t mid = e->x + (e->dwWidth >> 1), off = 9;
     int32_t over;
-    if (i < 0 || i >= kRows || !s_goals[i][0][0] || !font)
+    if (!one[0] || !font)
         return;
     if (!colour)
         colour = 2;
     over = (int16_t)e->dwHeight - *(uint16_t *)(font + CHARTABLE_CHARHEIGHT);
     y = (uint16_t)(e->y + (over == 1 ? 1 : over == 3 ? 2 : over >> 1));     /* (as the entry's text) */
     for (int32_t c = 0; c < 2; c++) {
+        uint8_t *goals = (uint8_t *)(c ? two : one);
         /* (two digits: no nearer to the dash than beside it) */
-        const int32_t least = (GetTextWidth((uint8_t *)"-", font) + GetTextWidth((uint8_t *)s_goals[i][c], font)) / 2 + 1;
+        const int32_t least = (GetTextWidth((uint8_t *)"-", font) + GetTextWidth(goals, font)) / 2 + 1;
         const int32_t away = off > least ? off : least;
-        DrawMenuTextCentered((uint16_t)(c ? mid + away : mid - away), y, colour, (uint8_t *)s_goals[i][c], font);
+        DrawMenuTextCentered((uint16_t)(c ? mid + away : mid - away), y, colour, goals, font);
     }
+}
+
+static void draw_goals(MenuEntry *e)
+{
+    const int32_t i = (int32_t)(e - at(L_cell)) / 5;
+    if (i >= 0 && i < kRows)
+        ReplaysMenu_DrawGoals(e, s_goals[i][0], s_goals[i][1]);
 }
 
 static void matchReplays_OnDraw(void)
@@ -434,7 +441,7 @@ static void matchReplays_OnDraw(void)
                  said(s_num && !s_find[0] && !s_show && !s_style ? "SELECT A REPLAY TO PLAY" : "MATCH REPLAYS"), (int)s_num, s_find[0] ? " - " : "", s_find,
              s_show ? " - " : "", s_show ? said(kShown[s_show]) : "",
                  s_style ? " - " : "", s_style ? said(kStyles[s_style]) : "");
-    fit(L_header, title, sizeof title);
+    ReplaysMenu_Fit(L_header, title, sizeof title);
     ModApi_MenuText(L_header, title);
     for (int32_t i = 0; i < kRows; i++) {
         const int32_t cell = L_cell + 5 * i, row = L_row + i;
@@ -449,8 +456,8 @@ static void matchReplays_OnDraw(void)
         date_text(r, date[i], sizeof date[i], "%Y-%m-%d");
         snprintf(one[i], sizeof one[i], "%.39s", side(r, 0));
         snprintf(two[i], sizeof two[i], "%.39s", side(r, 1));
-        fit(cell + C_one, one[i], sizeof one[i]);
-        fit(cell + C_two, two[i], sizeof two[i]);
+        ReplaysMenu_Fit(cell + C_one, one[i], sizeof one[i]);
+        ReplaysMenu_Fit(cell + C_two, two[i], sizeof two[i]);
         for (int32_t c = 0; c < 2; c++) {
             s_goals[i][c][0] = 0;
             if (r->f.kind != REPLAY_DAMAGED)
@@ -489,8 +496,8 @@ static void matchReplays_OnDraw(void)
         style = r->f.style;
         snprintf(info2, sizeof info2, "%s%s%s%s%s", when, r->f.comp[0] ? " " : "", r->f.comp,
                  r->f.round[0] ? ", " : "", r->f.round);
-        fit(L_info, info, sizeof info);
-        fit(L_info2, info2, sizeof info2);
+        ReplaysMenu_Fit(L_info, info, sizeof info);
+        ReplaysMenu_Fit(L_info2, info2, sizeof info2);
     }
     ModApi_MenuText(L_info, info);          /* the teams; when, and in what */
     ModApi_MenuText(L_info2, info2);
@@ -502,7 +509,7 @@ static void matchReplays_OnDraw(void)
     if (!s_typing) {
         static char shown[sizeof s_find];
         snprintf(shown, sizeof shown, "%s", s_find);
-        fit(L_filter, shown, sizeof shown);
+        ReplaysMenu_Fit(L_filter, shown, sizeof shown);
         ModApi_MenuText(L_filter, shown);
     }
 
@@ -796,7 +803,7 @@ static void searchReplays_OnDraw(void)
         if (i >= rows)
             continue;
         snprintf(name[i], sizeof name[i], "%s", s_players[s_playersTop + i].name);
-        fit(e, name[i], sizeof name[i]);
+        ReplaysMenu_Fit(e, name[i], sizeof name[i]);
         snprintf(games[i], sizeof games[i], "%d", (int)s_players[s_playersTop + i].games);
         ModApi_MenuText(e, name[i]);
         ModApi_MenuText(S_games + i, games[i]);
@@ -890,7 +897,7 @@ static void searchReplays_Player(void)
 /* Up on the first row or down on the last one (menu_system.c MenuSystem_ScrollAtEdge asks): the page
  * before or after, the cursor on its last or first row. 1 when it did; at the list's end the cursor
  * goes on as ever. */
-static int32_t turn(int32_t *top, int32_t total, int32_t n, int32_t row, int32_t down)
+int32_t ReplaysMenu_Turn(int32_t *top, int32_t total, int32_t n, int32_t row, int32_t down)
 {
     if (ModApi_MenuCurrentEntry() != row + (down ? n - 1 : 0) || (down ? *top + n >= total : *top <= 0))
         return 0;
@@ -903,8 +910,9 @@ int32_t ReplaysMenu_ScrollAtEdge(int32_t down)
 {
     extern uint8_t _currentMenu[];
     const MenuVoidFn drawn = ((const Menu *)_currentMenu)->onDraw;
-    return drawn == matchReplays_OnDraw ? turn(&s_top, s_num, kRows, L_row, down)
-         : drawn == searchReplays_OnDraw ? turn(&s_playersTop, s_numPlayers, kPlayers, S_player, down) : 0;
+    return drawn == matchReplays_OnDraw ? ReplaysMenu_Turn(&s_top, s_num, kRows, L_row, down)
+         : drawn == searchReplays_OnDraw ? ReplaysMenu_Turn(&s_playersTop, s_numPlayers, kPlayers, S_player, down)
+         : Menus2020_LiveTurn(down);
 }
 
 static void searchReplays_Up(void)     { s_playersTop -= kPlayers; }
