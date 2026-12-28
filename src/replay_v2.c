@@ -1559,6 +1559,11 @@ int32_t ReplayV2_ReadFacts(const char *path, ReplayFacts *out)
     if (meta && metaLen >= META_BYTES) {
         rc = 0;
         out->when = BE_READ_U32(meta + 8);
+        {   /* the style, by the flags build_meta writes */
+            const uint32_t v = BE_READ_U16(meta + 4);
+            snprintf(out->style, sizeof out->style, "%s", v & 128 ? "MOON" : v & 64 ? "AMIGA 60"
+                     : v & 32 ? (v & 256 ? "XBLA" : "XBOX") : v & 1 ? "PC DOS" : "AMIGA");
+        }
         out->goals[0] = BE_READ_U16(meta + kScore);
         out->goals[1] = BE_READ_U16(meta + kScore + 2);
         snprintf(out->comp, sizeof out->comp, "%.40s", (const char *)meta + kGameName);

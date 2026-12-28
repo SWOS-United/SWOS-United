@@ -2342,6 +2342,22 @@
           "func": "matchReplays_Filter"
         }
       ]
+    },
+    {
+      "kind": "entry",
+      "name": "style",
+      "coords": {
+        "x": 302,
+        "y": 6,
+        "w": 0,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x4000"
+        }
+      ]
     }
   ]
 }

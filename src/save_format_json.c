@@ -12130,6 +12130,13 @@ int16_t SaveJson_LoadHighlights(uint8_t *filename, const uint8_t *src_unused,
         for (int32_t i = 0; i < 5; i++)         /* (GAMEPLAY_STYLES) */
             if (!strcmp(style, Gameplay_StyleName(i)))
                 Highlights_SetStyle(i);
+        if (!style[0] && moon == 0 && fps == 50) {      /* (from before it was kept: replay_files.c) */
+            extern int32_t HilJson_StyleByFlight(const char *json);
+            Highlights_SetStyle(HilJson_StyleByFlight((const char *)src));
+        }
+        extern int32_t Highlights_Style(void);
+        if (Highlights_Style() == 4)        /* (GAMEPLAY_MOON: MOON's alone, so on its pitch) */
+            Moon_SetHighlights(1);
     }
 #endif
 

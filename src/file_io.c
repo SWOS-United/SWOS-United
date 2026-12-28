@@ -1841,7 +1841,7 @@ static void file_info(const char *file, const char *shown, char *out, size_t cap
             strftime(when, sizeof when, "%Y-%m-%d", tm);
     }
     if (dot && !strcasecmp(dot, ".HIL") && HilFile_ReadFacts(path, &facts) == 0) {
-        snprintf(out, cap, "%s%s%d %s %s%s%s %d-%d %s", facts.style, facts.style[0] ? " " : "", (int)facts.scenes,
+        snprintf(out, cap, "%s%s%d %s %s%s%s %d-%d %s", facts.style[0] ? info_label(facts.style) : "", facts.style[0] ? " " : "", (int)facts.scenes,
                  info_label(facts.scenes == 1 ? "SCENE" : "SCENES"), when, when[0] ? " " : "", facts.team[0],
                  (int)facts.goals[0], (int)facts.goals[1], facts.team[1]);
         elide((uint8_t *)out, 312);

@@ -43,7 +43,7 @@ typedef struct {
     int64_t when;                           /* UTC, seconds since 1970 */
     int32_t kind;                           /* ReplayKind */
     int32_t scenes;                         /* a .HIL's */
-    char    style[12];                      /* a .HIL's gameplay style, as OPTIONS says it; "" not known */
+    char    style[12];                      /* the gameplay style, as OPTIONS says it; "" not known */
 } ReplayFacts;
 
 /* A .SRP / .XRP's facts from its head, META and PLYR (src/replay_v2.c). 0 when read. */
@@ -51,6 +51,8 @@ int32_t ReplayV2_ReadFacts(const char *path, ReplayFacts *out);
 
 /* A .HIL's: the teams, the score, the competition, the gameplay style, how many scenes; `when` is the file's. 0 when read. */
 int32_t HilFile_ReadFacts(const char *path, ReplayFacts *out);
+/* The gameplay style of JSON highlights played at 50, from the ball's flight: GAMEPLAY_*, or -1. */
+int32_t HilJson_StyleByFlight(const char *json);
 
 typedef struct {
     char       *path;                       /* from the save folder: "replays/2026-12/X.SRP" */

@@ -29,7 +29,7 @@ enum { C_score, C_one, C_two, C_kind, C_date };
 
 enum {                                  /* matchReplaysMenu.json */
     L_header, L_row, L_cell = L_row + kRows, L_info = L_cell + 5 * kRows, L_exit, L_sort, L_search, L_delete, L_up, L_down, L_page, L_info2,
-    L_filterLabel, L_filter
+    L_filterLabel, L_filter, L_style
 };
 enum {                                  /* searchReplaysMenu.json */
     S_header, S_textLabel, S_text, S_showLabel, S_kind, S_playersLabel = S_kind + 6, S_player,
@@ -255,6 +255,7 @@ static void fake_replays(void)
         r->path = paths[i];
         r->f.when = 1797430000 - (int64_t)i * 31000;
         r->f.kind = kind;
+        snprintf(r->f.style, sizeof r->f.style, "%s", i % 5 == 3 ? "PC DOS" : i % 9 == 7 ? "XBLA" : "AMIGA");
         r->f.goals[0] = i * 5 % 7;
         r->f.goals[1] = i % 13 == 6 ? 11 : i * 3 % 5;
         if (kind != REPLAY_OFFLINE) {
@@ -293,6 +294,7 @@ static void fake_replays(void)
             memset(&r->f, 0, sizeof r->f);
             r->f.when = 1770059320 - (int64_t)i * 60;       /* 2026-02-02: only a 1 is narrow */
             r->f.kind = kAll[i].kind;
+            snprintf(r->f.style, sizeof r->f.style, "%s", r->f.kind == REPLAY_DAMAGED ? "" : i % 3 ? "AMIGA" : "PC DOS");
             for (int32_t c = 0; c < 2; c++) {
                 const char *who = c ? kAll[i].two : kAll[i].one;
                 r->f.goals[c] = kAll[i].goals[c];
@@ -462,6 +464,7 @@ static void matchReplays_OnDraw(void)
                         i + 1 < rows ? row + 1 : L_exit);
     }
 
+    const char *style = "";              /* the chosen one's gameplay style: at the top, across from the page */
     info[0] = info2[0] = 0;
     if (s_busy)
         snprintf(info, sizeof info, "%s", s_busyText);
@@ -475,6 +478,7 @@ static void matchReplays_OnDraw(void)
             snprintf(info, sizeof info, "%s", r->path);
         else
             snprintf(info, sizeof info, "%s V %s", r->f.team[0], r->f.team[1]);
+        style = r->f.style;
         snprintf(info2, sizeof info2, "%s%s%s%s%s", when, r->f.comp[0] ? " " : "", r->f.comp,
                  r->f.round[0] ? ", " : "", r->f.round);
         fit(L_info, info, sizeof info);
@@ -482,6 +486,7 @@ static void matchReplays_OnDraw(void)
     }
     ModApi_MenuText(L_info, info);          /* the teams; when, and in what */
     ModApi_MenuText(L_info2, info2);
+    ModApi_MenuText(L_style, style);
     const int32_t filter = !onRow && !s_busy && s_numAll > 0;       /* (in the row's upper line, on none) */
     ModApi_MenuVisible(L_filterLabel, filter);
     ModApi_MenuVisible(L_filter, filter);
