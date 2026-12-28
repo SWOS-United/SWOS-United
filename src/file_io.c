@@ -1821,7 +1821,7 @@ static const char *info_label(const char *text)
 }
 
 /* What its button does not say about `file`: when it was saved; of highlights how many scenes there
- * are, who played and how it ended; of tactics what they were made from; of any other its whole
+ * are, who played, how it ended and what it was; of tactics what they were made from; of any other its whole
  * name, when the button, `shown`, has it cut. */
 static void file_info(const char *file, const char *shown, char *out, size_t cap)
 {
@@ -1840,10 +1840,11 @@ static void file_info(const char *file, const char *shown, char *out, size_t cap
             strftime(when, sizeof when, "%Y-%m-%d", tm);
     }
     if (dot && !strcasecmp(dot, ".HIL") && HilFile_ReadFacts(path, &facts) == 0) {
-        snprintf(out, cap, "%s%s%d %s %s %d-%d %s", when, when[0] ? " " : "", (int)facts.scenes,
-                 info_label(facts.scenes == 1 ? "SCENE" : "SCENES"), facts.team[0], (int)facts.goals[0],
-                 (int)facts.goals[1], facts.team[1]);
+        snprintf(out, cap, "%d %s %s%s%s %d-%d %s", (int)facts.scenes,
+                 info_label(facts.scenes == 1 ? "SCENE" : "SCENES"), when, when[0] ? " " : "", facts.team[0],
+                 (int)facts.goals[0], (int)facts.goals[1], facts.team[1]);
         elide((uint8_t *)out, 312);
+        info_add(out, cap, facts.comp);         /* (FRIENDLY, a league: if there is room) */
         return;
     }
     if (strlen(shown) != stem || strncmp(shown, file, stem) != 0) {
