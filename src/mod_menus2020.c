@@ -1570,7 +1570,7 @@ static void liveRefresh(void) { s_liveAction = 2; SetExitMenuFlag(); }
  * menus2020/liveWaitMenu.json. The server is asked for the match at once and answers with its first
  * frame, so the screen closes by itself and the match is watched from the start. kWaitSeconds at a
  * time: WAIT AGAIN goes on. */
-enum { Wait_header, Wait_players, Wait_teams, Wait_comp, Wait_status, Wait_time, Wait_cancel, Wait_exit, Wait_again };
+enum { Wait_header, Wait_player, Wait_v = Wait_player + 2, Wait_team, Wait_comp = Wait_team + 2, Wait_status, Wait_time, Wait_cancel, Wait_exit, Wait_again };
 enum { kWaitSeconds = 5 * 60 };
 
 static uint32_t s_waitUntil;            /* SDL_GetTicks when the waiting ends; 0: it has ended */
@@ -1586,28 +1586,28 @@ static void wait_from_now(void)
 
 static void wait_show(void)
 {
-    static char players[64], teams[64], comp[96], left[16];
+    static char name[2][28], team[2][28], comp[96], left[16];
+    extern void *_charTables[];             /* the menu fonts: small, big */
     const int32_t on = s_waitUntil != 0;
     const int32_t ms = on ? (int32_t)(s_waitUntil - SDL_GetTicks()) : 0, s = ms > 0 ? (ms + 999) / 1000 : 0;
     const ModLiveMatch *m = &s_waitFor;
-    snprintf(players, sizeof players, "%s V %s", m->players[0], m->players[1]);
-    teams[0] = 0;
-    if (m->teams[0][0] || m->teams[1][0])       /* (none while a player has not chosen) */
-        snprintf(teams, sizeof teams, "%s V %s", m->teams[0][0] ? m->teams[0] : "?", m->teams[1][0] ? m->teams[1] : "?");
+    int32_t small = 0;                      /* one is too long for the big letters: both in the small ones */
+    for (int32_t i = 0; i < 2; i++)
+        small |= _charTables[1] && GetTextWidth((uint8_t *)m->players[i], (uint8_t *)_charTables[1]) >
+                                   (int32_t)entry(Wait_player + i)->dwWidth - 4;
+    for (int32_t i = 0; i < 2; i++) {       /* (no team while its player has not chosen) */
+        if (small)
+            entry(Wait_player + i)->stringFlags &= (uint16_t)~0x10;
+        snprintf(name[i], sizeof name[i], "%s", m->players[i]);
+        snprintf(team[i], sizeof team[i], "%s", m->teams[i]);
+        ReplaysMenu_Fit(Wait_player + i, name[i], sizeof name[i]);
+        ReplaysMenu_Fit(Wait_team + i, team[i], sizeof team[i]);
+        ModApi_MenuText(Wait_player + i, name[i]);
+        ModApi_MenuText(Wait_team + i, team[i]);
+    }
     snprintf(comp, sizeof comp, "%s%s%s", m->comp, m->comp[0] && m->round[0] ? ", " : "", m->round);
     snprintf(left, sizeof left, "%d:%02d", (int)(s / 60), (int)(s % 60));
-    {   /* (in the big letters, the menu's; two long names that do not fit so: in the small ones) */
-        extern void *_charTables[];
-        MenuEntry *e = entry(Wait_players);
-        if ((e->stringFlags & 0x10) && _charTables[1] &&
-            GetTextWidth((uint8_t *)players, (uint8_t *)_charTables[1]) > (int32_t)e->dwWidth - 4)
-            e->stringFlags &= (uint16_t)~0x10;
-    }
-    ReplaysMenu_Fit(Wait_players, players, sizeof players);
-    ReplaysMenu_Fit(Wait_teams, teams, sizeof teams);
     ReplaysMenu_Fit(Wait_comp, comp, sizeof comp);
-    ModApi_MenuText(Wait_players, players);
-    ModApi_MenuText(Wait_teams, teams);
     ModApi_MenuText(Wait_comp, comp);
     ModApi_MenuText(Wait_status, on ? "WAITING FOR THE KICK-OFF" : "NOT KICKED OFF YET");
     ModApi_MenuText(Wait_time, left);

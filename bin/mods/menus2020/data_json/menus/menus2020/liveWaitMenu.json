@@ -1,13 +1,13 @@
 {
   "name": "liveWaitMenu",
-  "comment": "LIVE CAST's screen that waits for a match's kick-off (src/mod_menus2020.c): it closes by itself and the match is shown from its start. Ordinals: 0 header, 1 the players, 2 the teams, 3 the competition, 4 what it waits for, 5 the time left, 6 CANCEL (while it waits), 7 EXIT and 8 WAIT AGAIN (when the time is up).",
+  "comment": "LIVE CAST's screen that waits for a match's kick-off (src/mod_menus2020.c): it closes by itself and the match is shown from its start. Ordinals: 0 header, 1 and 2 the players, 3 the V between them, 4 and 5 their teams, 6 the competition, 7 what it waits for, 8 the time left, 9 CANCEL (while it waits), 10 EXIT and 11 WAIT AGAIN (when the time is up).",
   "menu_flags": {
     "dos_redraw": true
   },
   "onInit": "menus2020.liveWaitInit",
   "onReturn": null,
   "onDraw": "menus2020.liveWaitDraw",
-  "defaultEntry": 6,
+  "defaultEntry": 9,
   "items": [
     {
       "kind": "coords_mode",
@@ -37,11 +37,11 @@
     },
     {
       "kind": "entry",
-      "name": "players",
+      "name": "player_1",
       "coords": {
         "x": 0,
-        "y": 52,
-        "w": 304,
+        "y": 54,
+        "w": 140,
         "h": 14
       },
       "commands": [
@@ -53,11 +53,60 @@
     },
     {
       "kind": "entry",
-      "name": "teams",
+      "name": "player_2",
+      "coords": {
+        "x": 164,
+        "y": 54,
+        "w": 140,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x10"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "v",
+      "coords": {
+        "x": 140,
+        "y": 54,
+        "w": 24,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "V"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "team_1",
       "coords": {
         "x": 0,
-        "y": 70,
-        "w": 304,
+        "y": 69,
+        "w": 140,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "team_2",
+      "coords": {
+        "x": 164,
+        "y": 69,
+        "w": 140,
         "h": 10
       },
       "commands": [
@@ -72,7 +121,7 @@
       "name": "competition",
       "coords": {
         "x": 0,
-        "y": 84,
+        "y": 88,
         "w": 304,
         "h": 10
       },

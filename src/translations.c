@@ -480,7 +480,7 @@ static const struct { const char *menu; int16_t first, last; } k_names[] = {
     { "openswos/topScorersMenu", 2, 4 },
     { "openswos/trophyRoomMenu", 4, 7 },
     { "menus2020/liveMenu", 1, 84 },
-    { "menus2020/liveWaitMenu", 1, 3 },
+    { "menus2020/liveWaitMenu", 1, 6 },
     { "menus2020/tickerMenu", 23, 33 },
 };
 
