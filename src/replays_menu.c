@@ -602,7 +602,7 @@ static void filter_typed(const char *text)
  * click elsewhere takes the text too; ESC puts back what was shown before. */
 static void matchReplays_Filter(void)
 {
-    static char text[31];
+    static char text[21];
     char was[sizeof s_find];
     const int32_t wasExact = s_exact, wasTop = s_top, wasChosen = s_chosen;
     snprintf(was, sizeof was, "%s", s_find);
