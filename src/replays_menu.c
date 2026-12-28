@@ -15,6 +15,7 @@
 #include "mod_api.h"
 #include "replay_files.h"
 #include "text_render.h"
+#include "translations.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,6 +67,13 @@ static int32_t  s_show;                 /* SHOW_* */
 static int32_t  s_typing;               /* FILTER is being typed in: its field shows that */
 
 /* ---- drawing ---- */
+
+/* `text` in the language chosen, for one that is put together here (the menu translates whole ones) */
+static const char *said(const char *text)
+{
+    const char *t = tr_text(text);
+    return t ? t : text;
+}
 
 static MenuEntry *at(int32_t ordinal) { return CalcMenuEntryAddress((uint16_t)ordinal); }
 
@@ -414,8 +422,8 @@ static void matchReplays_OnDraw(void)
         snprintf(title, sizeof title, "SELECT A REPLAY TO DELETE");
     else
         snprintf(title, sizeof title, "%s (%d)%s%s%s%s",
-                 s_num && !s_find[0] && !s_show ? "SELECT A REPLAY TO PLAY" : "MATCH REPLAYS", (int)s_num, s_find[0] ? " - " : "", s_find,
-             s_show ? " - " : "", kShown[s_show]);
+                 said(s_num && !s_find[0] && !s_show ? "SELECT A REPLAY TO PLAY" : "MATCH REPLAYS"), (int)s_num, s_find[0] ? " - " : "", s_find,
+             s_show ? " - " : "", s_show ? said(kShown[s_show]) : "");
     fit(L_header, title, sizeof title);
     ModApi_MenuText(L_header, title);
     for (int32_t i = 0; i < kRows; i++) {
@@ -493,7 +501,10 @@ static void matchReplays_OnDraw(void)
     ModApi_MenuVisible(L_page, most > 0);
     show_arrows(L_up, L_down, s_top > 0, s_top < most);
     ModApi_MenuVisible(L_delete, s_num > 0);
-    ModApi_MenuText(L_delete, s_deleting ? "DONE" : "DELETE");
+    {   /* (its DONE is no challenge's, that says "done it" in other languages) */
+        const char *done = tr_text("DONE DELETING");
+        ModApi_MenuText(L_delete, !s_deleting ? "DELETE" : done ? done : "DONE");
+    }
     ModApi_MenuColour(L_delete, s_deleting ? kGreen : s_back[L_delete]);
     {
         const int32_t last = rows ? L_row + rows - 1 : -1, over = filter ? L_filter : last;
