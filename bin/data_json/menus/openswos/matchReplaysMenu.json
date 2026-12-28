@@ -2299,7 +2299,7 @@
       "kind": "entry",
       "name": "filterLabel",
       "coords": {
-        "x": 106,
+        "x": 76,
         "y": 164,
         "w": 0,
         "h": 8
@@ -2315,7 +2315,7 @@
       "kind": "entry",
       "name": "filter",
       "coords": {
-        "x": 108,
+        "x": 78,
         "y": 164,
         "w": 184,
         "h": 8
