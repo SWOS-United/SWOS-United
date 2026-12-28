@@ -22,6 +22,10 @@
 #include <time.h>
 
 enum { kRows = 14, kPlayers = 12 };
+/* A row's cells, from the middle outwards: each paints its box over what the ones before it let run
+ * into it, so what the match was and the date, the last, are always whole. */
+enum { C_score, C_one, C_two, C_kind, C_date };
+
 enum {                                  /* matchReplaysMenu.json */
     L_header, L_row, L_cell = L_row + kRows, L_info = L_cell + 5 * kRows, L_exit, L_sort, L_search, L_delete, L_up, L_down, L_page, L_info2,
     L_filterLabel, L_filter
@@ -111,7 +115,7 @@ static uint16_t kind_colour(int32_t kind)
 {
     static const char *const kState[] = { "local_text", "unknown_text", "friendly_text", "league_text", "cup_text",
                                           "ranked_text", "swos2020_text", "damaged_text" };
-    return (uint16_t)(MenuExtras_StateColor(L_cell + 4, kState[kind], 2) & STR_COLOR_MASK);
+    return (uint16_t)(MenuExtras_StateColor(L_cell + C_kind, kState[kind], 2) & STR_COLOR_MASK);
 }
 
 static const char *kind_text(int32_t kind)
@@ -427,23 +431,23 @@ static void matchReplays_OnDraw(void)
         date_text(r, date[i], sizeof date[i], "%Y-%m-%d");
         snprintf(one[i], sizeof one[i], "%.39s", side(r, 0));
         snprintf(two[i], sizeof two[i], "%.39s", side(r, 1));
-        fit(cell + 1, one[i], sizeof one[i]);
-        fit(cell + 3, two[i], sizeof two[i]);
+        fit(cell + C_one, one[i], sizeof one[i]);
+        fit(cell + C_two, two[i], sizeof two[i]);
         for (int32_t c = 0; c < 2; c++) {
             s_goals[i][c][0] = 0;
             if (r->f.kind != REPLAY_DAMAGED)
                 snprintf(s_goals[i][c], sizeof s_goals[i][c], "%u", (unsigned)(r->f.goals[c] % 1000));
         }
-        at(cell + 2)->afterDrawCb = draw_goals;
-        ModApi_MenuText(cell, date[i]);
-        ModApi_MenuText(cell + 1, one[i]);
-        ModApi_MenuText(cell + 2, "-");
-        ModApi_MenuText(cell + 3, two[i]);
-        ModApi_MenuText(cell + 4, kind_text(r->f.kind));
+        at(cell + C_score)->afterDrawCb = draw_goals;
+        ModApi_MenuText(cell + C_date, date[i]);
+        ModApi_MenuText(cell + C_one, one[i]);
+        ModApi_MenuText(cell + C_score, "-");
+        ModApi_MenuText(cell + C_two, two[i]);
+        ModApi_MenuText(cell + C_kind, kind_text(r->f.kind));
         for (int32_t c = 0; c < 5; c++)
             at(cell + c)->stringFlags = (uint16_t)((at(cell + c)->stringFlags & ~STR_COLOR_MASK) |
                                                    (marked ? 2 : kind_colour(r->f.kind)));
-        at(cell + 2)->stringFlags &= 0x3FFF;    /* (the dash is the middle: draw_goals) */
+        at(cell + C_score)->stringFlags &= 0x3FFF;    /* (the dash is the middle: draw_goals) */
         for (int32_t c = 0; c < 5; c++)
             ModApi_MenuColour(cell + c, colour ? colour : s_back[cell + c]);
         ModApi_MenuNav4(row, -1, arrow_beside(i, kRows, L_up, L_down, s_top > 0, s_top < most), i ? row - 1 : -1,
