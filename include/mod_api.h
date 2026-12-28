@@ -640,6 +640,12 @@ int32_t ModApi_LiveAny(void);
  * and return to the calling menu: 0 when the match ended, 1 the viewer left (ESC), -1 no such
  * match or no server. */
 int32_t ModApi_LiveWatch(uint64_t id);
+/* Waiting for a match not kicked off yet (soon): Begin asks the server for it (0; -1 no server), then
+ * Poll, each frame, says 0 not yet, 1 it is on -- ModApi_LiveWatch(id) shows it from its first frame --
+ * -1 it is off (the lobby left), -2 the connection is lost. End gives up; nothing after a watch. */
+int32_t ModApi_LiveWaitBegin(uint64_t id);
+int32_t ModApi_LiveWaitPoll(void);
+void    ModApi_LiveWaitEnd(void);
 
 /* ---- a match a mod plays (H2, H4) ---- */
 typedef enum { MODSIDE_CPU, MODSIDE_PLAYER1, MODSIDE_PLAYER2 } ModSide;

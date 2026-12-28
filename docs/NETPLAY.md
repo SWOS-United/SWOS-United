@@ -1728,8 +1728,12 @@ same anywhere), and it never touches the players or the match.
   `ModApi_SetMenuImage` changes an entry's image while its menu is up (the icon's live / idle).
 - **LIVE CAST's list** (`mod_menus2020.c`, `menus2020/liveMenu`) is laid out as MATCH REPLAYS. The
   recorder says who plays and the teams; the score, the minute, what the match is played for and
-  the gameplay style come from swos.eu's list of live matches, and stay empty without it.
-  `SWOS_LIVE_FAKE=list|many|unknown|empty|down` shows it with matches made up.
+  the gameplay style come from swos.eu's list of live matches, and stay empty without it (it is
+  waited for three seconds at most). A match not kicked off yet says SOON; chosen, it is waited
+  for on a screen of its own (`menus2020/liveWaitMenu`, `ModApi_LiveWaitBegin`), five minutes at a
+  time, and shown from its first frame.
+  `SWOS_LIVE_FAKE=list|many|unknown|empty|down|wait|late` shows them with matches made up,
+  `SWOS_LIVE_WAIT=<seconds>` shortens the wait.
 - **A player can say no:** `[netplay] live_cast = false` (default true, as SWOS 2020's LIVE CAST
   ON) sets HELLO's `RECORD_HELLO_NO_WATCH`; the recorder never lists or sends a match either player
   keeps from viewers. Recording it for the desync checks goes on as before.

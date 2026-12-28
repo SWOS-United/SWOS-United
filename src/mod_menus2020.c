@@ -65,6 +65,7 @@
 
 extern int16_t DoContinueAbortMenu(uint8_t *header, uint8_t *changing, uint8_t *contText,
                                    uint8_t *abortTextStr, uint16_t defaultEntry);
+extern uint16_t _fireResetFlag;
 extern void MultiplayerMenuSelected(void);
 extern void CreditsMenuSelected(void);
 extern void ModesMenuSelected(void);
@@ -660,6 +661,7 @@ static void menus_selftest(void)
     static const char *const kMenus[] = {
         "swosMainMenu", SLUG "/competitionMenu", SLUG "/practiceMenu", SLUG "/editingMenu",
         SLUG "/extrasMenu", SLUG "/quitMenu", SLUG "/tickerMenu", SLUG "/liveMenu",
+        SLUG "/liveWaitMenu",
     };
     int32_t failed = 0;
     for (uint32_t i = 0; i < sizeof kMenus / sizeof kMenus[0]; i++) {
@@ -1382,12 +1384,14 @@ enum { Live_header, Live_first, Live_cell = Live_first + kLiveRows, Live_info = 
 static ModLiveMatch s_live[kLiveMax];
 static int32_t      s_liveCount;        /* -1: the server cannot be reached */
 static int32_t      s_liveTop;          /* the first match shown */
-static int32_t      s_liveAction;       /* what the list chose: 0 leave, 1 watch, 2 refresh */
+static int32_t      s_liveAction;       /* what the list chose: 0 leave, 1 watch, 2 refresh, 3 wait */
+static ModLiveMatch s_waitFor;          /* the match waited for (below) */
 static uint64_t     s_watchId;          /* the match last under the cursor */
 static char         s_liveGoals[kLiveRows][2][8];
 
 /* SWOS_LIVE_FAKE=<scene>: the list with matches made up, for looking at it (the menu editor's):
- * list, many (more than a page), unknown (only what the recorder says), empty, down. */
+ * list, many (more than a page), unknown (only what the recorder says), empty, down; the screen that
+ * waits for a kick-off: wait, late. */
 static int32_t live_fake(void)
 {
     static const struct { const char *one, *two, *team1, *team2; int32_t g1, g2, minute, kind;
@@ -1487,6 +1491,8 @@ static void live_show(void)
         ModApi_MenuText(cell + LC_score, "-");
         ModApi_MenuText(cell + LC_kind, kKind[m->kind]);
         ModApi_MenuText(cell + LC_minute, minute[i]);
+        entry(cell + LC_minute)->stringFlags = (uint16_t)((entry(cell + LC_minute)->stringFlags & ~STR_COLOR_MASK) |
+            (m->soon ? MenuExtras_StateColor(Live_cell + LC_minute, "soon_text", 14) & STR_COLOR_MASK : 2));
         entry(cell + LC_kind)->stringFlags = (uint16_t)((entry(cell + LC_kind)->stringFlags & ~STR_COLOR_MASK) |
             (m->kind ? MenuExtras_StateColor(Live_cell + LC_kind, kState[m->kind], 2) & STR_COLOR_MASK : 2));
         ModApi_MenuNav4(row, -1, isUp && (i < kLiveRows / 2 || !isDown) ? Live_up : isDown ? Live_down : -1,
@@ -1551,16 +1557,123 @@ static void liveWatch(void)
     const int32_t i = s_liveTop + ModApi_MenuCurrentEntry() - Live_first;
     if (i < s_liveTop || i >= s_liveCount)
         return;
-    if (s_live[i].soon) {
-        ModApi_ShowError("THIS MATCH HAS NOT KICKED OFF YET");
-        return;
-    }
     s_watchId = s_live[i].id;
-    s_liveAction = 1;
+    s_waitFor = s_live[i];
+    s_liveAction = s_live[i].soon ? 3 : 1;
     SetExitMenuFlag();
 }
 
 static void liveRefresh(void) { s_liveAction = 2; SetExitMenuFlag(); }
+
+/* ---- a match not kicked off yet: the screen that waits for it ----
+ * menus2020/liveWaitMenu.json. The server is asked for the match at once and answers with its first
+ * frame, so the screen closes by itself and the match is watched from the start. kWaitSeconds at a
+ * time: WAIT AGAIN goes on. */
+enum { Wait_header, Wait_players, Wait_teams, Wait_comp, Wait_status, Wait_time, Wait_cancel, Wait_exit, Wait_again };
+enum { kWaitSeconds = 5 * 60 };
+
+static uint32_t s_waitUntil;            /* SDL_GetTicks when the waiting ends; 0: it has ended */
+static int32_t  s_waitResult;           /* ModApi_LiveWaitPoll's last: 0 the player left */
+
+static void wait_from_now(void)
+{
+    const char *test = getenv("SWOS_LIVE_WAIT");        /* (seconds, for testing) */
+    s_waitUntil = SDL_GetTicks() + 1000u * (uint32_t)(test && atoi(test) > 0 ? atoi(test) : kWaitSeconds);
+    if (!s_waitUntil)
+        s_waitUntil = 1;
+}
+
+static void wait_show(void)
+{
+    static char players[64], teams[64], comp[96], left[16];
+    const int32_t on = s_waitUntil != 0;
+    const int32_t ms = on ? (int32_t)(s_waitUntil - SDL_GetTicks()) : 0, s = ms > 0 ? (ms + 999) / 1000 : 0;
+    const ModLiveMatch *m = &s_waitFor;
+    snprintf(players, sizeof players, "%s V %s", m->players[0], m->players[1]);
+    teams[0] = 0;
+    if (m->teams[0][0] || m->teams[1][0])       /* (none while a player has not chosen) */
+        snprintf(teams, sizeof teams, "%s V %s", m->teams[0][0] ? m->teams[0] : "?", m->teams[1][0] ? m->teams[1] : "?");
+    snprintf(comp, sizeof comp, "%s%s%s", m->comp, m->comp[0] && m->round[0] ? ", " : "", m->round);
+    snprintf(left, sizeof left, "%d:%02d", (int)(s / 60), (int)(s % 60));
+    ReplaysMenu_Fit(Wait_players, players, sizeof players);
+    ReplaysMenu_Fit(Wait_teams, teams, sizeof teams);
+    ReplaysMenu_Fit(Wait_comp, comp, sizeof comp);
+    ModApi_MenuText(Wait_players, players);
+    ModApi_MenuText(Wait_teams, teams);
+    ModApi_MenuText(Wait_comp, comp);
+    ModApi_MenuText(Wait_status, on ? "WAITING FOR THE KICK-OFF" : "NOT KICKED OFF YET");
+    ModApi_MenuText(Wait_time, left);
+    ModApi_MenuVisible(Wait_time, on);
+    ModApi_MenuVisible(Wait_cancel, on);
+    ModApi_MenuVisible(Wait_exit, !on);
+    ModApi_MenuVisible(Wait_again, !on);
+    ModApi_MenuNav4(Wait_cancel, -1, -1, -1, -1);
+    ModApi_MenuNav4(Wait_exit, -1, Wait_again, -1, -1);
+    ModApi_MenuNav4(Wait_again, Wait_exit, -1, -1, -1);
+}
+
+static void liveWaitInit(void)
+{
+    const char *scene = getenv("SWOS_LIVE_FAKE");
+    if (scene && scene[0] && !s_waitFor.players[0][0]) {        /* (the menu editor's: "wait", "late") */
+        live_fake();
+        s_waitFor = s_live[s_liveCount > 0 ? s_liveCount - 1 : 0];
+        wait_from_now();
+        if (!strcmp(scene, "late"))
+            s_waitUntil = 0;
+    }
+    wait_show();
+    ModApi_MenuSelect(s_waitUntil ? Wait_cancel : Wait_again);
+}
+
+static void liveWaitDraw(void)
+{
+    if (s_waitUntil && !getenv("SWOS_LIVE_FAKE")) {
+        s_waitResult = ModApi_LiveWaitPoll();
+        if (s_waitResult) {
+            SetExitMenuFlag();
+            return;
+        }
+    }
+    if (s_waitUntil && (int32_t)(s_waitUntil - SDL_GetTicks()) <= 0) {
+        ModApi_LiveWaitEnd();
+        s_waitUntil = 0;
+        ModApi_MenuSelect(Wait_again);
+    }
+    wait_show();
+}
+
+static void liveWaitAgain(void)
+{
+    if (ModApi_LiveWaitBegin(s_waitFor.id) != 0) {
+        s_waitResult = -2;
+        SetExitMenuFlag();
+        return;
+    }
+    wait_from_now();
+    wait_show();
+    ModApi_MenuSelect(Wait_cancel);
+}
+
+/* 1: it has kicked off and is to be watched */
+static int32_t live_wait(void)
+{
+    if (ModApi_LiveWaitBegin(s_waitFor.id) != 0)
+        s_waitResult = -2;
+    else {
+        s_waitResult = 0;
+        wait_from_now();
+        _fireResetFlag = 1;
+        if (ModApi_ShowMenu(SLUG "/liveWaitMenu") != 0)
+            s_waitResult = 0;
+    }
+    if (s_waitResult == 1)
+        return 1;
+    ModApi_LiveWaitEnd();
+    if (s_waitResult)
+        ModApi_ShowError(s_waitResult == -1 ? "THIS MATCH WAS CALLED OFF" : "THE SERVER CANNOT BE REACHED");
+    return 0;
+}
 
 static void liveCast(void)
 {
@@ -1573,9 +1686,12 @@ static void liveCast(void)
     for (;;) {
         s_liveCount = ModApi_LiveListAll(s_live, kLiveMax);
         s_liveAction = 0;
+        _fireResetFlag = 1;             /* (the fire that led here chooses no match) */
         if (ModApi_ShowMenu(SLUG "/liveMenu") != 0)
             break;
-        if (s_liveAction == 1) {
+        if (s_liveAction == 3 && !live_wait())
+            continue;
+        if (s_liveAction == 1 || s_liveAction == 3) {
             if (ModApi_LiveWatch(s_watchId) < 0)
                 ModApi_ShowError("THAT MATCH IS NO LONGER LIVE");
         } else if (s_liveAction != 2) {
@@ -1592,6 +1708,7 @@ static void init(void)
         { "mainInit", mainInit }, { "mainDrawn", mainDrawn }, { "mainDraw", mainDraw },
         { "liveCast", liveCast }, { "liveInit", liveInit }, { "liveWatch", liveWatch },
         { "liveRefresh", liveRefresh }, { "liveDraw", liveDraw }, { "liveUp", liveUp }, { "liveDown", liveDown },
+        { "liveWaitInit", liveWaitInit }, { "liveWaitDraw", liveWaitDraw }, { "liveWaitAgain", liveWaitAgain },
         { "compete", compete }, { "practice", practice }, { "replays", replays },
         { "options", options }, { "editing", editing }, { "extras", extras },
         { "continueContest", continueContest }, { "saveContest", saveContest },

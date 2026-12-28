@@ -446,9 +446,10 @@ static int run_list(void)
     return 0;
 }
 
-/* Connects, asks for match `s_id`, and waits for its look and first frames, then writes them as
- * the .SRP the viewer opens. 0 = ready to view. */
-static int32_t start(void)
+static int32_t s_waiting;               /* match `s_id` is asked for, its reader on (ModApi_LiveWaitBegin) */
+
+/* Connects and asks for match `s_id`: 0, its reader is filling the buffers. */
+static int32_t begin(void)
 {
     s_done = 0;
     s_outcome = -1;
@@ -469,6 +470,16 @@ static int32_t start(void)
         if (!s_thread)
             return 1;
     }
+    return 0;
+}
+
+/* Asks for match `s_id` (one waited for is already), waits for its look and first frames, then
+ * writes them as the .SRP the viewer opens. 0 = ready to view. */
+static int32_t start(void)
+{
+    if (!s_waiting && begin() != 0)
+        return 1;
+    s_waiting = 0;
     /* A recorder's match comes with all of it so far (its 50 frames at once); a fork's stream from
      * its live edge, a frame at a time: a few will do, and the viewer is never kept waiting long. */
     const uint32_t need = s_forkLag ? 5 : 50, patience = s_forkLag ? 5000 : 15000, began = SDL_GetTicks();
@@ -729,6 +740,38 @@ int32_t ModApi_LiveAny(void)
     return SDL_AtomicGet(&s_anyAnswer);
 }
 
+int32_t ModApi_LiveWaitBegin(uint64_t id)
+{
+    if (s_viewing || s_waiting)
+        return -1;
+    use_default_server();
+    s_id = id;
+    if (begin() != 0) {
+        stop();
+        return -1;
+    }
+    s_waiting = 1;
+    return 0;
+}
+
+int32_t ModApi_LiveWaitPoll(void)
+{
+    int32_t on;
+    if (!s_waiting)
+        return -2;
+    SDL_LockMutex(s_lock);
+    on = s_meta && s_frames > 0 ? 1 : !s_done ? 0 : s_outcome == 2 ? -1 : -2;
+    SDL_UnlockMutex(s_lock);
+    return on;
+}
+
+void ModApi_LiveWaitEnd(void)
+{
+    if (s_waiting)
+        stop();
+    s_waiting = 0;
+}
+
 int32_t ModApi_LiveWatch(uint64_t id)
 {
     extern void ShowHighlights(void);
@@ -737,6 +780,8 @@ int32_t ModApi_LiveWatch(uint64_t id)
     int32_t rc;
     if (s_viewing)
         return -1;
+    if (s_waiting && s_id != id)
+        ModApi_LiveWaitEnd();
     use_default_server();
     s_id = id;
     if (start() != 0) {
@@ -778,6 +823,9 @@ void    LiveCast_Pump(void) {}
 int32_t ModApi_LiveList(ModLiveMatch *out, int32_t cap) { (void)out; (void)cap; return -1; }
 int32_t ModApi_LiveListAll(ModLiveMatch *out, int32_t cap) { (void)out; (void)cap; return -1; }
 int32_t ModApi_LiveWatch(uint64_t id) { (void)id; return -1; }
+int32_t ModApi_LiveWaitBegin(uint64_t id) { (void)id; return -1; }
+int32_t ModApi_LiveWaitPoll(void) { return -2; }
+void    ModApi_LiveWaitEnd(void) {}
 #if defined(__EMSCRIPTEN__) && defined(SWOS_HTTPS)
 /* The web build: no recorder (no TCP) and no thread, so the TV asks swos.eu's live list -- every
  * live match there, SWOS United's (its recorder's, through swos.eu) and SWOS 2020's -- with the

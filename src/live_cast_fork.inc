@@ -86,13 +86,73 @@ static int32_t l2_tell(ModLiveMatch *m)
     return 0;
 }
 
+/* The server's list, asked for on a thread of its own: a server that does not answer must not keep
+ * the menu waiting, which has the recorder's matches already. The thread left behind ends by itself,
+ * and none is started beside it. */
+enum { kL2Patience = 3000 };
+static SDL_mutex     *s_l2AskLock;
+static UnitedLive2020 s_l2Answer[kL2Max];
+static int32_t        s_l2AnswerCount, s_l2Asked, s_l2Answered;     /* (the lists asked for, answered) */
+
+static int SDLCALL l2_ask(void *unused)
+{
+    static UnitedLive2020 m[kL2Max];            /* (one thread at a time) */
+    const int32_t n = United_Live2020List(m, kL2Max);
+    (void)unused;
+    SDL_LockMutex(s_l2AskLock);
+    memcpy(s_l2Answer, m, sizeof m);
+    s_l2AnswerCount = n;
+    s_l2Answered = s_l2Asked;
+    SDL_UnlockMutex(s_l2AskLock);
+    return 0;
+}
+
+static int32_t l2_answer(UnitedLive2020 *m)
+{
+    static SDL_SpinLock making;
+    int32_t n = -1, mine, had;
+    SDL_AtomicLock(&making);
+    if (!s_l2AskLock)
+        s_l2AskLock = SDL_CreateMutex();
+    SDL_AtomicUnlock(&making);
+    SDL_LockMutex(s_l2AskLock);
+    if (s_l2Asked == s_l2Answered) {            /* (else one is on its way: its answer will do) */
+        SDL_Thread *t = SDL_CreateThread(l2_ask, "live-list", NULL);
+        if (!t) {
+            SDL_UnlockMutex(s_l2AskLock);
+            return -1;
+        }
+        SDL_DetachThread(t);
+        s_l2Asked++;
+    }
+    mine = s_l2Asked;
+    SDL_UnlockMutex(s_l2AskLock);
+    for (const uint32_t began = SDL_GetTicks();;) {
+        SDL_LockMutex(s_l2AskLock);
+        had = s_l2Answered >= mine;
+        if (had) {
+            n = s_l2AnswerCount;
+            memcpy(m, s_l2Answer, sizeof s_l2Answer);
+        }
+        SDL_UnlockMutex(s_l2AskLock);
+        if (had || SDL_GetTicks() - began >= kL2Patience)
+            break;
+        SDL_Delay(5);
+    }
+    if (!had)
+        fprintf(stderr, "[live2020] no answer in %d s: the list without it\n", kL2Patience / 1000);
+    return n;
+}
+
 static int32_t l2_list(ModLiveMatch *out, int32_t cap)
 {
     UnitedLive2020 m[kL2Max];
-    int32_t n = United_Live2020List(m, kL2Max);
+    int32_t n = l2_answer(m);
     int32_t k;
-    if (n < 0)
+    if (n < 0) {
+        s_l2UnitedCount = 0;                    /* (no scores of a list before) */
         return -1;
+    }
     {   /* (only the matches being played: one still in its lobby streams no frames yet) */
         int32_t live = 0, united = 0;
         for (k = 0; k < n; k++) {

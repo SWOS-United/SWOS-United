@@ -562,7 +562,10 @@
           "literal": " "
         }
       ],
-      "flat": true
+      "flat": true,
+      "state_colors": {
+        "soon_text": 14
+      }
     },
     {
       "kind": "entry",
