@@ -6,6 +6,7 @@
  * them is read once and kept in replays.idx: a line a file, its fields parted by tabs.
  */
 #include "replay_files.h"
+#include "mjson.h"
 
 #include "swos_io.h"
 
@@ -283,6 +284,61 @@ static int32_t rpl_facts(const char *path, ReplayFacts *f)
     f->goals[0] = b[kGoals] | b[kGoals + 1] << 8;
     f->goals[1] = b[kGoals + 2] | b[kGoals + 3] << 8;
     return 0;
+}
+
+/* A .HIL's head: ours is JSON, its scenes (megabytes) after what is wanted; SWOS 2020's and the PC's
+ * as a .RPL's; the Amiga's binary, the header _hilFileBuffer has (swos_globals.c). */
+int32_t HilFile_ReadFacts(const char *path, ReplayFacts *f)
+{
+    enum { kMost = 65536, kTeam1 = 8, kTeam2 = 1026, kName = 22, kComp = 2044, kRound = 2144, kGoals = 2246, kHead = 2254 };
+    struct stat st;
+    int32_t bad = 1;
+    memset(f, 0, sizeof *f);
+    f->when = stat(path, &st) == 0 ? (int64_t)st.st_mtime : 0;
+    char *b = (char *)malloc(kMost + 1);
+    FILE *in = b ? fopen(path, "rb") : NULL;
+    const size_t got = in ? fread(b, 1, kMost, in) : 0;
+    if (in)
+        fclose(in);
+    if (got) {
+        const uint8_t *u = (const uint8_t *)b;
+        b[got] = 0;
+        if (b[0] == '{') {
+            char *scenes = strstr(b, "\"scenes\"");
+            char *end = scenes ? strrchr((*scenes = 0, b), ',') : NULL;
+            double goals[2];
+            if (end) {                          /* (the object closed before its scenes) */
+                strcpy(end, "}");
+                const int n = (int)strlen(b);
+                if (mjson_get_string(b, n, "$.top_team.team_name", f->team[0], sizeof f->team[0]) > 0 &&
+                    mjson_get_string(b, n, "$.bottom_team.team_name", f->team[1], sizeof f->team[1]) > 0 &&
+                    mjson_get_number(b, n, "$.team_1_goals", &goals[0]) &&
+                    mjson_get_number(b, n, "$.team_2_goals", &goals[1])) {
+                    mjson_get_string(b, n, "$.game_name", f->comp, sizeof f->comp);
+                    mjson_get_string(b, n, "$.game_round", f->round, sizeof f->round);
+                    f->goals[0] = (int32_t)goals[0];
+                    f->goals[1] = (int32_t)goals[1];
+                    bad = 0;
+                }
+            }
+        } else if (u[0] == 8)
+            bad = rpl_facts(path, f);
+        else if (got >= kHead && !u[0] && !u[1] && !u[2] && u[3] == 0x0C) {
+            snprintf(f->team[0], sizeof f->team[0], "%.17s", b + kTeam1 + kName);
+            snprintf(f->team[1], sizeof f->team[1], "%.17s", b + kTeam2 + kName);
+            snprintf(f->comp, sizeof f->comp, "%.40s", b + kComp);
+            snprintf(f->round, sizeof f->round, "%.40s", b + kRound);
+            f->goals[0] = u[kGoals] << 8 | u[kGoals + 1];
+            f->goals[1] = u[kGoals + 2] << 8 | u[kGoals + 3];
+            bad = 0;
+        }
+    }
+    free(b);
+    for (int32_t i = 0; i < 2; i++)
+        clean(f->team[i], 1);
+    clean(f->comp, 1);
+    clean(f->round, 1);
+    return bad;
 }
 
 static void read_facts(ReplayFile *r)

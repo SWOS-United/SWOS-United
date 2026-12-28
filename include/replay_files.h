@@ -47,6 +47,9 @@ typedef struct {
 /* A .SRP / .XRP's facts from its head, META and PLYR (src/replay_v2.c). 0 when read. */
 int32_t ReplayV2_ReadFacts(const char *path, ReplayFacts *out);
 
+/* A .HIL's: the teams, the score, the competition; `when` is the file's. 0 when read. */
+int32_t HilFile_ReadFacts(const char *path, ReplayFacts *out);
+
 typedef struct {
     char       *path;                       /* from the save folder: "replays/2026-12/X.SRP" */
     int64_t     size, mtime;

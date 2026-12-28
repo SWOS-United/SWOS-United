@@ -1616,13 +1616,16 @@ __attribute__((used, externally_visible))
 #ifdef SWOS_SDL_BUILD
 #include "platform_sdl.h"
 #include "swos_io.h"
+#include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
+#include "translations.h"
 extern PlatformInitOptions *g_arcadeOpts;
 /* Names longer than the original's 8 (save_filename.h; the owner, 2026-11-17): as SWOS 2020
  * (selectFilesMenu.cpp splitIntoColumns / repositionEntries), while any of the files listed has
  * one the list is TWO columns of 108-pixel names (its kLongNameWidth) instead of three of 56, the
  * columns spread over the three's room, a name too long for its button shortened with "...", more
- * than the two columns' 30 scrolled. The chosen file's whole name is under the list
+ * than the two columns' 30 scrolled. What the chosen file is stands under the list
  * (SelectFilesOnDraw). The buttons' places are the menu's own, kept at its show (SelectFilesInit)
  * and put back when no name is long. */
 enum { kLongNameW = 108, kTypeW = 39 };
@@ -1689,7 +1692,7 @@ static void elide(uint8_t *s, int32_t width)
     }
 }
 
-/* SWOS_FILES_TEST=load|save|tactics|replays|competitions: the LOAD / SAVE file screen opened from the main menu's 5th
+/* SWOS_FILES_TEST=load|save|tactics|highlights|replays|competitions: the LOAD / SAVE file screen opened from the main menu's 5th
  * frame (a test's: with SWOS_PRESENT_CAPTURE, the long names' columns), or IMPORT TACTICS' LOAD. */
 void SelectFiles_TestFrame(void)
 {
@@ -1705,6 +1708,10 @@ void SelectFiles_TestFrame(void)
     else if (!strcmp(t, "tactics")) {
         FileIo_ListOnly(0x2E544143u, 0x2E544143u);  /* '.TAC' */
         GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD EDITED TACTICS");
+        FileIo_ListOnly(0, 0);
+    } else if (!strcmp(t, "highlights")) {      /* (as LOAD HIGHLIGHTS) */
+        FileIo_ListOnly(0x2E48494Cu, 0x2E48494Cu);  /* '.HIL' */
+        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD HIGHLIGHTS");
         FileIo_ListOnly(0, 0);
     } else if (!strcmp(t, "replays")) {         /* (as REPLAYS' MATCH REPLAYS asks) */
         FileIo_ListOnly(0x2E535250u, 0x2E52504Cu);  /* '.SRP', '.RPL' */
@@ -1731,9 +1738,6 @@ static int32_t list_of_matches(void)
     return s_listOnly[0] == 0x2E535250u || s_listOnly[0] == 0x2E48494Cu;     /* '.SRP', '.HIL' */
 }
 
-/* The chosen file's whole name between the list and the buttons, as SWOS 2020 (selectFilesOnDraw's
- * desc). Loading only: a SAVE screen has its name box there. Drawn with the menu, which is drawn
- * again when another file is chosen (SelectFiles_Frame). */
 /* the button of the list's first file; none listed: the filter's field */
 static uint16_t first_file_entry(void)
 {
@@ -1744,7 +1748,7 @@ static uint16_t first_file_entry(void)
 }
 
 /* FILTER BY NAME: under the list, as MATCH REPLAYS has it (LOAD's alone: SAVE has its name's field), down
- * from each column's last row and up from the buttons. With long names the chosen file's stands in the
+ * from each column's last row and up from the buttons. What the chosen file is stands in the
  * line under it (SelectFilesOnDraw). */
 static void show_filter(void)
 {
@@ -1770,26 +1774,114 @@ static void show_filter(void)
 
 static const MenuEntry *s_nameOf;       /* the entry chosen when the menu was last drawn */
 
+/* `s` and two spaces and `more`, if the line has the room */
+static void info_add(char *s, size_t cap, const char *more)
+{
+    extern void *_charTables[];
+    const size_t n = strlen(s);
+    if (!more[0])
+        return;
+    snprintf(s + n, cap - n, "%s%s", n ? "  " : "", more);
+    if (n && _charTables[0] && GetTextWidth((uint8_t *)s, (uint8_t *)_charTables[0]) > 312)
+        s[n] = 0;
+}
+
+/* The game's own tactics a .TAC's were made from (its last field, ballOutOfPlayTactics: the editor
+ * copies it with them), "5-2-3"; "" when it does not say. JSON, or the original's 370 bytes. */
+static void tactics_base(const char *path, char *out, size_t cap)
+{
+    extern void *_teamTacticsTable[];
+    enum { kGames = 12, kBytes = 370 };         /* (the ones after them are USER A ... F) */
+    static const char kKey[] = "\"ball_out_of_play_tactics\":";
+    char b[4096];
+    int32_t base = -1;
+    FILE *in = fopen(path, "rb");
+    const size_t got = in ? fread(b, 1, sizeof b - 1, in) : 0;
+    if (in)
+        fclose(in);
+    b[got] = 0;
+    out[0] = 0;
+    if (b[0] == '{') {
+        const char *at = strstr(b, kKey);
+        base = at ? atoi(at + sizeof kKey - 1) : -1;
+    } else if (got == kBytes)
+        base = (uint8_t)b[kBytes - 1];
+    if (base >= 0 && base < kGames && _teamTacticsTable[base])
+        snprintf(out, cap, "%.9s", (const char *)_teamTacticsTable[base]);
+    if (strlen(out) == 3 && strspn(out, "0123456789") == 3) {      /* ("523": as the menus write it) */
+        const char d[3] = { out[0], out[1], out[2] };
+        snprintf(out, cap, "%c-%c-%c", d[0], d[1], d[2]);
+    }
+}
+
+static const char *info_label(const char *text)
+{
+    const char *t = tr_text(text);
+    return t ? t : text;
+}
+
+/* What its button does not say about `file`: of highlights who played and how it ended, of any its
+ * whole name when the button, `shown`, has it cut; when it was saved; what tactics were made from, the
+ * highlights' competition. */
+static void file_info(const char *file, const char *shown, char *out, size_t cap)
+{
+    const char *dot = strrchr(file, '.');
+    const size_t stem = dot ? (size_t)(dot - file) : strlen(file);
+    char path[1024], text[100];
+    ReplayFacts facts;
+    struct stat st;
+    memset(&facts, 0, sizeof facts);
+    out[0] = 0;
+    if (!ReplayFiles_Path(file, path, sizeof path, 0))
+        snprintf(path, sizeof path, "%s/%s", swos_save_dir(), file);
+    if (dot && !strcasecmp(dot, ".HIL") && HilFile_ReadFacts(path, &facts) == 0) {
+        snprintf(text, sizeof text, "%s %d-%d %s", facts.team[0], (int)facts.goals[0], (int)facts.goals[1], facts.team[1]);
+        info_add(out, cap, text);
+    } else if (strlen(shown) != stem || strncmp(shown, file, stem) != 0) {
+        snprintf(text, sizeof text, "%s", file);
+        elide((uint8_t *)text, 312);
+        info_add(out, cap, text);
+    }
+    if (stat(path, &st) == 0) {
+        const time_t t = st.st_mtime;
+        const struct tm *tm = localtime(&t);
+        char when[24] = "";
+        if (tm)
+            strftime(when, sizeof when, "%Y-%m-%d %H:%M", tm);
+        snprintf(text, sizeof text, "%s%s%s", out[0] ? "" : info_label("LAST CHANGE:"), out[0] ? "" : " ", when);
+        info_add(out, cap, when[0] ? text : "");
+    }
+    if (dot && !strcasecmp(dot, ".TAC")) {
+        char base[12];
+        tactics_base(path, base, sizeof base);
+        snprintf(text, sizeof text, "%s %s", info_label("BASED ON"), base);
+        info_add(out, cap, base[0] ? text : "");
+    }
+    info_add(out, cap, facts.comp);
+}
+
+/* The chosen file's line between the list and the buttons (SWOS 2020 has its name there,
+ * selectFilesOnDraw's desc). Loading only: a SAVE screen has its name box there. Drawn with the menu,
+ * which is drawn again when another file is chosen (SelectFiles_Frame). */
 void SelectFilesOnDraw(void)
 {
     extern void *_charTables[];
     extern uint8_t _currentMenu[];
     const Menu *menu = (const Menu *)(void *)_currentMenu;
     const MenuEntry *sel = menu->selectedEntry;
-    uint8_t name[72];
+    char info[200];
     s_nameOf = sel;
     if (!_savingFile && s_filter[0] && _numMatchedFiles == 0)
         DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2), 96, 2,
                              (uint8_t *)"NO FILES", (uint8_t *)_charTables[0]);
-    if (_savingFile || !s_longNames || !sel || sel->ordinal < 1 || sel->ordinal > 45 || sel->isInvisible)
+    if (_savingFile || !sel || sel->ordinal < 1 || sel->ordinal > 45 || sel->isInvisible)
         return;
     const uint16_t f = entry_file_index(sel);
     if (f >= _numMatchedFiles)
         return;
-    snprintf((char *)name, sizeof name, "%s", (const char *)_foundFilesPtrTable[f]);
-    elide(name, 312);
+    file_info((const char *)_foundFilesPtrTable[f], (const char *)sel->fg, info, sizeof info);
     DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2),
-                         (uint16_t)(_menuEntries[50].y - 11), 2, name, (uint8_t *)_charTables[0]);
+                         (uint16_t)(_menuEntries[50].y - 11), 15, (uint8_t *)info, (uint8_t *)_charTables[0]);
 }
 /* Every frame of any menu (ModHooks_MenuDrawn): this one drawn again once another file is chosen */
 void SelectFiles_Frame(void)
@@ -1797,7 +1889,7 @@ void SelectFiles_Frame(void)
     extern uint8_t _currentMenu[];
     extern volatile uint16_t _menuStatus;
     const Menu *menu = (const Menu *)(void *)_currentMenu;
-    if (menu->onDraw == SelectFilesOnDraw && s_longNames && !_savingFile && menu->selectedEntry != s_nameOf)
+    if (menu->onDraw == SelectFilesOnDraw && !_savingFile && menu->selectedEntry != s_nameOf)
         _menuStatus = 1;                /* (MenuProc draws the whole menu for it) */
 }
 
