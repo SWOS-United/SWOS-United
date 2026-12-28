@@ -41,7 +41,7 @@ Left out of the checksum, the display's alone: `display_only` in `src/sim_state.
 `SimState_Checksum`: the hash's values, a longword at a time, animation pointers remembered; 3.2 ms
 against 14.5 (FS-UAE 68040), taken on one frame in 8 (`SIM_CHECKSUM_EVERY`; the others send 0): 0.4 ms
 a frame. A desync shows up to 8 frames later than before. Both peers send it (`peerChecksum` in
-`src/netplay_match.c`, `NETPLAY_COMPAT` 26), folded to the 16 bits GGPO-X carries, and both take it at the
+`src/netplay_match.c`, `NETPLAY_COMPAT`, 32 here), folded to the 16 bits GGPO-X carries, and both take it at the
 same moment: after `GameLoop_Frame`, before the clock moves.
 
 ## A match with AmigaDOS running (`src/amiga_os_alive.c`)
