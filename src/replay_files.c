@@ -288,8 +288,9 @@ static int32_t rpl_facts(const char *path, ReplayFacts *f)
     return 0;
 }
 
-/* A .HIL's gameplay style: by its name in the file. One from before it was kept has the rate only
- * (and "moon", for a while): 50 is taken for the Amiga's, 60 could be two. */
+/* A .HIL's gameplay style: by its name in the file. One from before it was kept says it only as far
+ * as it is certain: "moon" (kept a little earlier) is MOON's or not, the rate 70 the PC's; 50 alone
+ * is the Amiga's or MOON's, 60 one of two, and those say nothing. */
 static void json_style(const char *b, int n, ReplayFacts *f)
 {
     static const char *const shown[GAMEPLAY_STYLES] = { "AMIGA", "PC DOS", "XBLA", "AMIGA 60", "MOON" };
@@ -300,11 +301,16 @@ static void json_style(const char *b, int n, ReplayFacts *f)
         for (int32_t i = 0; i < GAMEPLAY_STYLES; i++)
             if (!strcmp(name, Gameplay_StyleName(i)))
                 style = i;
-    } else if (mjson_get_number(b, n, "$.moon", &moon) && moon != 0)
-        style = GAMEPLAY_MOON;
-    else if (mjson_get_number(b, n, "$.replay_fps", &fps))
-        style = fps == 70 ? GAMEPLAY_DOS : fps != 50 ? -1
-              : !strcasecmp(f->comp, "MOON LEAGUE") ? GAMEPLAY_MOON : GAMEPLAY_AMIGA;
+    } else {
+        const int32_t says = mjson_get_number(b, n, "$.moon", &moon) != 0;
+        mjson_get_number(b, n, "$.replay_fps", &fps);
+        if (says && moon != 0)
+            style = GAMEPLAY_MOON;
+        else if (fps == 70)
+            style = GAMEPLAY_DOS;
+        else if (says && fps == 50)
+            style = GAMEPLAY_AMIGA;
+    }
     if (style >= 0)
         snprintf(f->style, sizeof f->style, "%s", shown[style]);
 }
