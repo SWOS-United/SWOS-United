@@ -35,6 +35,10 @@ void Perf_Mark(const char *label);
 void Perf_Mark2(const char *label, const char *part);
 void Perf_MarkFrame(void);
 void Perf_MarkReport(const char *what);
+/* A match's stalls, always on: a frame that took 250 ms or more gets a line of its own in SWOS.log, when
+ * it was and which span took the most of it. On from the match's start (what came before does not
+ * count) to its end. */
+void Perf_StallWatch(int on);
 /* With SWOS_PERF, called at every mark before the span is closed: SDL's software renderer only
  * queues what is drawn and does it at the present, where every mod's and picture's cost would be
  * booked -- the platform has the queue done here, so each span holds its own drawing. */
@@ -47,6 +51,7 @@ void Perf_SetMarkFlush(void (*flush)(void));
 #define Perf_Mark2(l, p) ((void)0)
 #define Perf_MarkFrame() ((void)0)
 #define Perf_MarkReport(w) ((void)0)
+#define Perf_StallWatch(on) ((void)0)
 #endif
 
 #endif

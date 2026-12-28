@@ -44,6 +44,7 @@ void FpsOverlay_MatchStart(void)
 {
     s_mOn = 1;
     { extern void Perf_MarkReport(const char *what); Perf_MarkReport("the menus before the match"); }
+    { extern void Perf_StallWatch(int on); Perf_StallWatch(1); }
     s_mStart = s_mSec = SDL_GetPerformanceCounter();
     s_mFrames = s_mSecFrames = 0;
     s_mSlowest = -1;
@@ -56,6 +57,7 @@ void FpsOverlay_MatchEnd(void)
     if (!s_mOn)
         return;
     s_mOn = 0;
+    { extern void Perf_StallWatch(int on); Perf_StallWatch(0); }
     { extern void Perf_MarkReport(const char *what); Perf_MarkReport("the match"); }   /* (where its frames' time went) */
     if (secs < 1.0)
         return;
