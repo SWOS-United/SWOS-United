@@ -12005,6 +12005,14 @@ int16_t SaveJson_WriteHighlights(uint8_t *filename)
         "pitch_number",    (unsigned)hdr->pitch_number,
         "max_substitutes", (unsigned)hdr->max_substitutes,
         "replay_fps",      (unsigned)DosGameplay_TargetFps());
+#ifdef SWOS_SDL_BUILD
+    {   /* played on the moon (src/moon_world.c): shown there again, whatever world is played then
+         * (an older file that does not say, saved again: still not) */
+        extern int32_t Moon_Highlights(void);
+        if (Moon_Highlights() >= 0)
+            mjson_printf(json_out_emit, &out, ",\n  %Q:%u", "moon", (unsigned)Moon_Highlights());
+    }
+#endif
     PROF_END(header, "highlights-write");
 
     PROF_START(scenes);
@@ -12106,6 +12114,10 @@ int16_t SaveJson_LoadHighlights(uint8_t *filename, const uint8_t *src_unused,
         if (mjson_get_long((const char *)src, (int)src_size,
                              "$.replay_fps", &fps) > 0 && fps >= 1 && fps <= 240)
             _replayPlaybackFps = (int)fps;
+        extern void Moon_SetHighlights(int32_t moon);
+        long moon = 0;                  /* (absent before 1.0C: not known) */
+        if (mjson_get_long((const char *)src, (int)src_size, "$.moon", &moon) > 0)
+            Moon_SetHighlights(moon != 0);
     }
 #endif
 

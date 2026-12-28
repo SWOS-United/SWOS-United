@@ -1344,6 +1344,10 @@ StartMatchSequence(TeamGame *topTeam, TeamGame *bottomTeam)
     _playGame = 1;
     EnsureSfxLoadedAndStart();
     SetPitchTypeAndNumber();
+#ifdef SWOS_SDL_BUILD
+    { extern int32_t Moon_Active(void); extern void Moon_SetHighlights(int32_t moon);
+      Moon_SetHighlights(Moon_Active()); }      /* (this match's highlights: where they are from) */
+#endif
     InitGameSaveTeams(topTeam, bottomTeam);
     /* AFTER the fade, not before: InitGameSaveTeams fades the pre-match team
      * line-up out, and that line-up is menu-sized. Switching the view while it is
@@ -1404,7 +1408,13 @@ ViewMatchSequence(void)
 void __attribute__((used, externally_visible))
 ViewHighlights(void)
 {
+#ifdef SWOS_SDL_BUILD
+    { extern void Moon_PlaybackBegin(void); Moon_PlaybackBegin(); }     /* (a moon match on the moon) */
+#endif
     ViewHighLightsMain(&_topTeamInGame, &_bottomTeamInGame);
+#ifdef SWOS_SDL_BUILD
+    { extern void Moon_PlaybackEnd(void); Moon_PlaybackEnd(); }
+#endif
 }
 
 /* ====================================================================

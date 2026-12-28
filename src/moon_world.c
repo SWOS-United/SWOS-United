@@ -30,6 +30,17 @@ int32_t Moon_Active(void)
     return slug && strcmp(slug, MOON_SLUG) == 0;
 }
 
+/* What a recording being watched was played on, for its pictures alone: 1 the moon, 0 a world with
+ * grass, -1 none is watched (Moon_PlaybackBegin). */
+static int32_t s_shown = -1;
+
+/* The pitch on screen is the moon's: a match's in MOON, and a moon match watched again whatever world
+ * is played -- and any other match watched again in MOON is on its own grass. */
+int32_t Moon_OnPitch(void)
+{
+    return s_shown >= 0 ? s_shown : Moon_Active();
+}
+
 /* A country or a continent of a team list (src/teams.c): in MOON only the three planets and the
  * MILKY WAY open, as in the demo -- the rest are there, scrambled, and a press does nothing. */
 int32_t Moon_Opens(uint8_t entry)
@@ -95,17 +106,18 @@ static void menu_colours(int32_t moon)
 }
 
 /* MOON's crater pitch, the demo's SWCPITCH.MAP (scripts/make_originals_package.py: originals/
- * orig-moon/moon/, read through the season's mod), while MOON is played and the file is there; else
+ * orig-moon/moon/, read through the season's mod), while the pitch shown is the moon's (Moon_OnPitch) and
+ * the file is there -- in another world it is found in MOON's own folder (swos_io.c) --; else
  * NULL, the pitch the game would play (pitch.c, match_setup.c: its colours). The Amiga tiers draw it
  * (OCS/ECS and PC/AGA: pitch.c finds a map's depth itself, the demo's is 4bpp). */
 const char *Moon_PitchFile(void)
 {
     extern int swos_data_exists(const char *rel);
     extern int _gDosGraphics;
-    static const char kFile[] = "moon/SWCPITCH.MAP";
+    static const char kFile[] = MOON_PITCH_FILE;
     /* (MATCH GRAPHICS 2020/DLC, or a SWOS.ini's dos: the PC's pitch renderer, which draws the PC's
      * PITCHn.DAT/.BLK, not an Amiga map -- its own pitch, till the crater one is made for it) */
-    return Moon_Active() && !_gDosGraphics && swos_data_exists(kFile) ? kFile : NULL;
+    return Moon_OnPitch() && !_gDosGraphics && swos_data_exists(kFile) ? kFile : NULL;
 }
 
 /* MOON's menu music, the demo's MENMUSIC.MOD (originals/orig-moon/moon/), while MOON is played and
@@ -160,6 +172,39 @@ static void graphics_follows(int32_t moon)
     }
     fprintf(stderr, "[moon] match graphics: %s (%s)\n",
             _gDosGraphics ? "the PC's" : _gOcsGraphics ? "OCS/ECS" : "PC/AGA", moon ? "MOON's" : "MOON left");
+}
+
+/* The highlights in memory (_hilFileBuffer) were played on the moon: 1, not: 0, -1 not known (a file
+ * from before it was kept: as the world played, as ever). Set by the match (game_loop.c) and by the
+ * file loaded (file_io.c, save_format_json.c). */
+static int32_t s_highlights = -1;
+void    Moon_SetHighlights(int32_t moon) { s_highlights = moon; }
+int32_t Moon_Highlights(void)            { return s_highlights; }
+
+/* Around the viewer (game_loop.c ViewHighlights): a recording is shown on the pitch it was played on,
+ * with the graphics that go with it (graphics_follows). Pictures only: the world, the physics and
+ * SWOS.ini are left alone. A moon match without the crater pitch installed: on grass. */
+void Moon_PlaybackBegin(void)
+{
+    extern int swos_data_exists(const char *rel);
+    extern int32_t ReplayV2_OnMoon(void);           /* a .SRP's: 1, 0; -1 none loaded */
+    extern uint8_t *_rplBufferPtr;                  /* (a .RPL, SWOS 2020's or the PC's) */
+    const int32_t srp = ReplayV2_OnMoon();
+    int32_t moon = srp >= 0 ? srp : _rplBufferPtr ? 0 : s_highlights >= 0 ? s_highlights : Moon_Active();
+    if (moon && !swos_data_exists(MOON_PITCH_FILE)) {
+        fprintf(stderr, "[moon] a match on the moon, but MOON is not installed: shown on grass\n");
+        moon = 0;
+    }
+    s_shown = moon;
+    if (moon != Moon_Active())
+        fprintf(stderr, "[moon] this match is shown on %s\n", moon ? "the moon it was played on" : "its own grass");
+    graphics_follows(moon);
+}
+
+void Moon_PlaybackEnd(void)
+{
+    s_shown = -1;
+    graphics_follows(Moon_Active());
 }
 
 /* The menus' music again when MOON is chosen or left (not at the start: nothing plays yet). */

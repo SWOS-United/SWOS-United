@@ -751,6 +751,9 @@ int16_t LoadHilFile(uint8_t *filename)
 {
     int16_t result;
 
+#ifdef SWOS_SDL_BUILD
+    { extern void Moon_SetHighlights(int32_t moon); Moon_SetHighlights(-1); }    /* (the JSON's says) */
+#endif
     if (SaveJson_FileIsJson(filename) == 1) {
 #ifdef SWOS_SDL_BUILD
         {   /* as the other branches: our own recording's geometry and rate (the JSON sets its
@@ -782,8 +785,11 @@ int16_t LoadHilFile(uint8_t *filename)
         _replayRecordingIsWide = 0;   /* native Amiga HIL is 336-wide; DosReplay sets it for DOS/2020 */
         _replayPlaybackFps = 50;      /* native Amiga = 50 Hz; DosReplay_LoadHil sets the file's own */
         int dr = DosReplay_LoadHil(filename);
-        if (dr == 0)
+        if (dr == 0) {
+            extern void Moon_SetHighlights(int32_t moon);
+            Moon_SetHighlights(0);      /* (the PC's and SWOS 2020's: on grass) */
             return 0;
+        }
         if (dr > 0) {
             _hilNumGoals = 0;
             ShowErrorMenu(_aNotAHighlights);

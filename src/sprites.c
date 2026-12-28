@@ -446,8 +446,8 @@ void InitDisplaySprites(void)
         {   /* MOON (src/moon_world.c): no boards on the moon -- the adverts run as ever
              * (ManageAdvertisements: its Rand() calls, its state), only not drawn */
             extern Sprite _advertInGameSprites[8];
-            extern int32_t Moon_Active(void);
-            if (spr >= _advertInGameSprites && spr < _advertInGameSprites + 8 && Moon_Active())
+            extern int32_t Moon_OnPitch(void);
+            if (spr >= _advertInGameSprites && spr < _advertInGameSprites + 8 && Moon_OnPitch())
                 continue;
         }
 #endif

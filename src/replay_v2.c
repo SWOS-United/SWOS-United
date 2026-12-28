@@ -1365,6 +1365,7 @@ static struct {
     uint32_t   *seenAt;         /* frameCount + 1: where frame f's records start in `seen` */
     int32_t     dosView;        /* the view it was played in: 1 DOS, 0 Amiga, -1 not known */
     char        names[2][64];   /* PLYR: who played, "" when the file does not say */
+    int32_t     moon;           /* META: played on the moon (src/moon_world.c) */
     uint16_t    simHeight;      /* META: the view height it was simulated in, 0 not known */
     char        file[256];      /* the file it was loaded from (ReplayV2_SaveCopy) */
     int32_t     foreign;        /* an .XRP or the Xbox 360 game's .HIL: not copied as .SRP */
@@ -1395,6 +1396,7 @@ void ReplayV2_Unload(void)
 }
 
 int32_t ReplayV2_Loaded(void)   { return s_play.loaded; }
+int32_t ReplayV2_OnMoon(void)   { return s_play.loaded ? s_play.moon : -1; }
 
 /* LIVE CAST (src/live_cast.c): frames that arrived after the recording was loaded, appended --
  * the player then plays on into them where it would have held the last frame. `frms` is
@@ -1963,6 +1965,7 @@ static int32_t load_replay(const uint8_t *name, uint8_t *file, uint32_t fileLen,
         load_prediction(file, fileLen);
         s_play.dosView = recorded_view(meta, file, fileLen);
         s_play.simHeight = BE_READ_U16(meta + 6);
+        s_play.moon = !foreign && (BE_READ_U16(meta + 4) & 128) != 0;
     }
 
     if (why) {
