@@ -646,6 +646,9 @@ int32_t ModApi_LiveWatch(uint64_t id);
 int32_t ModApi_LiveWaitBegin(uint64_t id);
 int32_t ModApi_LiveWaitPoll(void);
 void    ModApi_LiveWaitEnd(void);
+/* The two teams as the lobby has them now, asked again in the background every ten seconds while the
+ * match is waited for: 1 when an answer has come since the last call (m->teams), 0 none. */
+int32_t ModApi_LiveWaitTeams(ModLiveMatch *m);
 
 /* ---- a match a mod plays (H2, H4) ---- */
 typedef enum { MODSIDE_CPU, MODSIDE_PLAYER1, MODSIDE_PLAYER2 } ModSide;

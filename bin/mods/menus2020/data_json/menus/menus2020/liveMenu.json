@@ -2234,9 +2234,9 @@
       "kind": "entry",
       "name": "style",
       "coords": {
-        "x": 239,
+        "x": 248,
         "y": 6,
-        "w": 56,
+        "w": 47,
         "h": 9
       },
       "commands": [

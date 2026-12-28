@@ -1642,6 +1642,7 @@ static void liveWaitDraw(void)
             SetExitMenuFlag();
             return;
         }
+        ModApi_LiveWaitTeams(&s_waitFor);       /* (a team chosen or changed meanwhile) */
     }
     if (s_waitUntil && (int32_t)(s_waitUntil - SDL_GetTicks()) <= 0) {
         ModApi_LiveWaitEnd();

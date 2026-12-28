@@ -1731,7 +1731,7 @@ same anywhere), and it never touches the players or the match.
   the gameplay style come from swos.eu's list of live matches, and stay empty without it (it is
   waited for three seconds at most). A match not kicked off yet says SOON; chosen, it is waited
   for on a screen of its own (`menus2020/liveWaitMenu`, `ModApi_LiveWaitBegin`), five minutes at a
-  time, and shown from its first frame.
+  time, and shown from its first frame. The teams on it are asked for again every ten seconds.
   `SWOS_LIVE_FAKE=list|many|unknown|empty|down|wait|late` shows them with matches made up,
   `SWOS_LIVE_WAIT=<seconds>` shortens the wait.
 - **A player can say no:** `[netplay] live_cast = false` (default true, as SWOS 2020's LIVE CAST

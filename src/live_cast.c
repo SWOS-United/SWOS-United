@@ -740,6 +740,8 @@ int32_t ModApi_LiveAny(void)
     return SDL_AtomicGet(&s_anyAnswer);
 }
 
+static uint32_t s_lobbyAsked;           /* when the lobby was last asked for its teams (ModApi_LiveWaitTeams) */
+
 int32_t ModApi_LiveWaitBegin(uint64_t id)
 {
     if (s_viewing || s_waiting)
@@ -751,6 +753,7 @@ int32_t ModApi_LiveWaitBegin(uint64_t id)
         return -1;
     }
     s_waiting = 1;
+    s_lobbyAsked = SDL_GetTicks();          /* (the list just shown is new enough) */
     return 0;
 }
 
@@ -763,6 +766,53 @@ int32_t ModApi_LiveWaitPoll(void)
     on = s_meta && s_frames > 0 ? 1 : !s_done ? 0 : s_outcome == 2 ? -1 : -2;
     SDL_UnlockMutex(s_lock);
     return on;
+}
+
+/* (one asking at a time; its answer lies in s_lobby until it is taken) */
+static SDL_atomic_t s_lobbyBusy;
+static SDL_SpinLock s_lobbyLock;
+static ModLiveMatch s_lobby;
+static int32_t      s_lobbyNew;
+
+static int SDLCALL lobby_thread(void *unused)
+{
+    static ModLiveMatch m[64];
+    const uint64_t id = s_lobby.id;
+    const int32_t n = list_data(m, 64, 1);
+    (void)unused;
+    for (int32_t k = 0; k < n; k++)
+        if (m[k].id == id) {
+            SDL_AtomicLock(&s_lobbyLock);
+            s_lobby = m[k];
+            s_lobbyNew = 1;
+            SDL_AtomicUnlock(&s_lobbyLock);
+        }
+    SDL_AtomicSet(&s_lobbyBusy, 0);
+    return 0;
+}
+
+int32_t ModApi_LiveWaitTeams(ModLiveMatch *m)
+{
+    const uint32_t now = SDL_GetTicks();
+    int32_t took = 0;
+    SDL_AtomicLock(&s_lobbyLock);
+    if (s_lobbyNew && s_lobby.id == m->id) {
+        memcpy(m->teams, s_lobby.teams, sizeof m->teams);
+        took = 1;
+    }
+    s_lobbyNew = 0;
+    SDL_AtomicUnlock(&s_lobbyLock);
+    if (s_waiting && now - s_lobbyAsked >= 10000 && SDL_AtomicCAS(&s_lobbyBusy, 0, 1)) {
+        SDL_Thread *t;
+        s_lobbyAsked = now;
+        s_lobby.id = m->id;
+        t = SDL_CreateThread(lobby_thread, "live-lobby", NULL);
+        if (t)
+            SDL_DetachThread(t);
+        else
+            SDL_AtomicSet(&s_lobbyBusy, 0);
+    }
+    return took;
 }
 
 void ModApi_LiveWaitEnd(void)
@@ -826,6 +876,7 @@ int32_t ModApi_LiveWatch(uint64_t id) { (void)id; return -1; }
 int32_t ModApi_LiveWaitBegin(uint64_t id) { (void)id; return -1; }
 int32_t ModApi_LiveWaitPoll(void) { return -2; }
 void    ModApi_LiveWaitEnd(void) {}
+int32_t ModApi_LiveWaitTeams(ModLiveMatch *m) { (void)m; return 0; }
 #if defined(__EMSCRIPTEN__) && defined(SWOS_HTTPS)
 /* The web build: no recorder (no TCP) and no thread, so the TV asks swos.eu's live list -- every
  * live match there, SWOS United's (its recorder's, through swos.eu) and SWOS 2020's -- with the
