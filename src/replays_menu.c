@@ -259,7 +259,7 @@ static void fake_replays(void)
             snprintf(r->f.round, sizeof r->f.round, "%s", kind == REPLAY_CUP ? "ROUND OF 16" : "ROUND 3");
         }
     }
-    if (!strcmp(s_fake, "all")) {       /* one page: every kind, scores up to 20, the longest names */
+    if (!strcmp(s_fake, "all")) {       /* one page: every kind, scores up to 20, the longest names and date */
         static const struct { uint8_t kind, goals[2]; const char *one, *two; } kAll[kRows] = {
             { REPLAY_CUP,      { 20, 20 }, "REDHAIR", "SEMPERFI" },
             { REPLAY_CUP,      {  1,  1 }, "FRODOO", "REDHAIR" },
@@ -278,16 +278,15 @@ static void fake_replays(void)
         };
         for (int32_t i = 0; i < kRows; i++) {
             ReplayFile *r = &made[i];
-            const int64_t when = r->f.when;
             memset(&r->f, 0, sizeof r->f);
-            r->f.when = when;
+            r->f.when = 1797793720 - (int64_t)i * 60;       /* 2026-12-20 */
             r->f.kind = kAll[i].kind;
             for (int32_t c = 0; c < 2; c++) {
                 const char *who = c ? kAll[i].two : kAll[i].one;
                 r->f.goals[c] = kAll[i].goals[c];
                 snprintf(r->f.player[c], sizeof r->f.player[c], "%s", who ? who : "");
                 if (r->f.kind != REPLAY_DAMAGED)
-                    snprintf(r->f.team[c], sizeof r->f.team[c], "%s", (i & 1) == c ? "BORUSSIA MONCHENGLADBACH" : "AC MILAN");
+                    snprintf(r->f.team[c], sizeof r->f.team[c], "%s", (i & 1) == c ? "KAISERSLAUTERN" : "MONCHENGLADBACH");
             }
             if (r->f.kind == REPLAY_LEAGUE || r->f.kind == REPLAY_CUP) {
                 snprintf(r->f.comp, sizeof r->f.comp, "%s", r->f.kind == REPLAY_CUP ? "SWOS UNITED WORLD CUP 2026" : "POLISH LEAGUE 2026");
