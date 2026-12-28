@@ -839,6 +839,13 @@ void ModMatch_Sides(void)
         _teamStarting = (uint16_t)(s_mm.setup.kickOff + 1);
 }
 
+/* The mod's match began with men missing: lines left out, or a challenge's sent-off men. */
+int32_t ModMatch_StartedShort(void)
+{
+    return s_mm.active && (s_mm.setup.linesOut[0] | s_mm.setup.linesOut[1] | s_mm.setup.sentOff[0] |
+                           s_mm.setup.sentOff[1]) != 0;
+}
+
 /* InitPlayersBeforeEnteringPitch's end (G4): the lines left out, gone as a sent-off man goes --
  * the engine already plays around one (sentAway) -- but in the tunnel already. */
 void ModMatch_PlayersEntered(void)
@@ -847,8 +854,7 @@ void ModMatch_PlayersEntered(void)
     extern Sprite **_team2SpritesTable;
     extern TeamGame *_topTeamPtr;
     extern TeamGame *_bottomTeamPtr;
-    if (!s_mm.active || !(s_mm.setup.linesOut[0] | s_mm.setup.linesOut[1] | s_mm.setup.sentOff[0] |
-                          s_mm.setup.sentOff[1]))
+    if (!ModMatch_StartedShort())
         return;
     for (int32_t t = 0; t < 2; t++) {
         Sprite **tab = t == 0 ? _team1SpritesTable : _team2SpritesTable;
