@@ -1698,6 +1698,7 @@ static void elide(uint8_t *s, int32_t width)
 void SelectFiles_TestFrame(void)
 {
     static int32_t frames, done;
+    extern uint8_t _aLoadEditedTact[], _aLoadHighlights[], _aLoadOldCompeti[];   /* (their addresses: translated) */
     const char *t = getenv("SWOS_FILES_TEST");
     extern int32_t Menu_IsMainMenu(void);
     if (!t || done || !Menu_IsMainMenu() || ++frames < 5)
@@ -1708,11 +1709,11 @@ void SelectFiles_TestFrame(void)
         SelectFileToSaveDialog(0x2E434152u, (uint8_t *)"A VERY LONG CAREER NAME.CAR", (uint8_t *)"SAVE CAREER");
     else if (!strcmp(t, "tactics")) {
         FileIo_ListOnly(0x2E544143u, 0x2E544143u);  /* '.TAC' */
-        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD EDITED TACTICS");
+        GetFilenameAndExtension(0, (uint8_t *)"", _aLoadEditedTact);
         FileIo_ListOnly(0, 0);
     } else if (!strcmp(t, "highlights")) {      /* (as LOAD HIGHLIGHTS) */
         FileIo_ListOnly(0x2E48494Cu, 0x2E48494Cu);  /* '.HIL' */
-        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD HIGHLIGHTS");
+        GetFilenameAndExtension(0, (uint8_t *)"", _aLoadHighlights);
         FileIo_ListOnly(0, 0);
     } else if (!strcmp(t, "replays")) {         /* (as REPLAYS' MATCH REPLAYS asks) */
         FileIo_ListOnly(0x2E535250u, 0x2E52504Cu);  /* '.SRP', '.RPL' */
@@ -1720,10 +1721,10 @@ void SelectFiles_TestFrame(void)
         FileIo_ListOnly(0, 0);
     } else if (!strcmp(t, "competitions")) {    /* (as the main menu's LOAD OLD COMPETITION asks) */
         FileIo_ListCompetitions(1);
-        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD OLD COMPETITION");
+        GetFilenameAndExtension(0, (uint8_t *)"", _aLoadOldCompeti);
         FileIo_ListCompetitions(0);
     } else
-        GetFilenameAndExtension(0, (uint8_t *)"", (uint8_t *)"LOAD OLD COMPETITION");
+        GetFilenameAndExtension(0, (uint8_t *)"", _aLoadOldCompeti);
 }
 
 static int32_t files_by_date(void)
@@ -1907,11 +1908,14 @@ void SelectFilesOnReturn(void)
 #ifdef SWOS_SDL_BUILD
     if (!_savingFile && list_of_matches()) {    /* (SWOS 2020's selectFilesOnDraw: how many) */
         const uint32_t found = Resload_ListFound();
+        const char *title = tr_ptr((const void *)_menuTitle);   /* (with a number after it the menu's */
+        if (!title)                                             /*  own look-up no longer knows it) */
+            title = info_label((const char *)_menuTitle);
         if (found > _numMatchedFiles)
-            snprintf(s_title, sizeof s_title, "%s (NEWEST %u OF %u)", (const char *)_menuTitle,
-                     (unsigned)_numMatchedFiles, (unsigned)found);
+            snprintf(s_title, sizeof s_title, "%s (%s %u %s %u)", title, info_label("NEWEST"),
+                     (unsigned)_numMatchedFiles, info_label("OF"), (unsigned)found);
         else
-            snprintf(s_title, sizeof s_title, "%s (%u)", (const char *)_menuTitle, (unsigned)_numMatchedFiles);
+            snprintf(s_title, sizeof s_title, "%s (%u)", title, (unsigned)_numMatchedFiles);
         _menuEntries[0].fg = (uintptr_t)s_title;
     }
     snprintf(s_sortLabel, sizeof s_sortLabel, "%s", files_by_date() ? "SORTED BY DATE" : "SORTED BY NAME");
