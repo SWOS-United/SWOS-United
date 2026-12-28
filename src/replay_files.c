@@ -7,6 +7,7 @@
  */
 #include "replay_files.h"
 #include "mjson.h"
+#include "dos_mode.h"
 
 #include "swos_io.h"
 
@@ -287,6 +288,34 @@ static int32_t rpl_facts(const char *path, ReplayFacts *f)
     return 0;
 }
 
+/* A .HIL's gameplay style: by its name in the file. One from before it was kept has the rate only
+ * (and "moon", for a while): 50 is taken for the Amiga's, 60 could be two. */
+static void json_style(const char *b, int n, ReplayFacts *f)
+{
+    static const char *const shown[GAMEPLAY_STYLES] = { "AMIGA", "PC DOS", "XBLA", "AMIGA 60", "MOON" };
+    char name[16] = "";
+    double fps = 0, moon = 0;
+    int32_t style = -1;
+    if (mjson_get_string(b, n, "$.gameplay", name, sizeof name) > 0) {
+        for (int32_t i = 0; i < GAMEPLAY_STYLES; i++)
+            if (!strcmp(name, Gameplay_StyleName(i)))
+                style = i;
+    } else if (mjson_get_number(b, n, "$.moon", &moon) && moon != 0)
+        style = GAMEPLAY_MOON;
+    else if (mjson_get_number(b, n, "$.replay_fps", &fps))
+        style = fps == 70 ? GAMEPLAY_DOS : fps != 50 ? -1
+              : !strcasecmp(f->comp, "MOON LEAGUE") ? GAMEPLAY_MOON : GAMEPLAY_AMIGA;
+    if (style >= 0)
+        snprintf(f->style, sizeof f->style, "%s", shown[style]);
+}
+
+/* SWOS 2020's, its byte 5 (dos_replay_load.c replay_fps_from_gamestyle): its styles, or 30 and 31. */
+static void swos2020_style(uint8_t s, ReplayFacts *f)
+{
+    static const char *const shown[] = { "PC DOS", "AMIGA", "MOON", "AMIGA 60", "XBOX" };
+    snprintf(f->style, sizeof f->style, "%s", s < 5 ? shown[s] : s == 30 || s == 31 ? shown[s & 1] : "");
+}
+
 /* A .HIL's head: ours is JSON, its scenes (megabytes) after what is wanted; SWOS 2020's and the PC's
  * as a .RPL's; the Amiga's binary, the header _hilFileBuffer has (swos_globals.c). */
 int32_t HilFile_ReadFacts(const char *path, ReplayFacts *f)
@@ -318,13 +347,17 @@ int32_t HilFile_ReadFacts(const char *path, ReplayFacts *f)
                     mjson_get_string(b, n, "$.game_name", f->comp, sizeof f->comp);
                     mjson_get_string(b, n, "$.game_round", f->round, sizeof f->round);
                     f->scenes = mjson_get_number(b, n, "$.num_goals", &num) ? (int32_t)num : 0;
+                    json_style(b, n, f);
                     f->goals[0] = (int32_t)goals[0];
                     f->goals[1] = (int32_t)goals[1];
                     bad = 0;
                 }
             }
-        } else if (u[0] == 8)
+        } else if (u[0] == 8) {
             bad = rpl_facts(path, f);
+            if (got > 5)
+                swos2020_style(u[5], f);
+        }
         else if (got >= kHead && !u[0] && !u[1] && !u[2] && u[3] == 0x0C) {
             snprintf(f->team[0], sizeof f->team[0], "%.17s", b + kTeam1 + kName);
             snprintf(f->team[1], sizeof f->team[1], "%.17s", b + kTeam2 + kName);

@@ -752,7 +752,8 @@ int16_t LoadHilFile(uint8_t *filename)
     int16_t result;
 
 #ifdef SWOS_SDL_BUILD
-    { extern void Moon_SetHighlights(int32_t moon); Moon_SetHighlights(-1); }    /* (the JSON's says) */
+    { extern void Moon_SetHighlights(int32_t moon), Highlights_SetStyle(int32_t style);
+      Moon_SetHighlights(-1); Highlights_SetStyle(-1); }     /* (the JSON's says) */
 #endif
     if (SaveJson_FileIsJson(filename) == 1) {
 #ifdef SWOS_SDL_BUILD
@@ -1820,9 +1821,9 @@ static const char *info_label(const char *text)
     return t ? t : text;
 }
 
-/* What its button does not say about `file`: when it was saved; of highlights how many scenes there
- * are, who played, how it ended and what it was; of tactics what they were made from; of any other its whole
- * name, when the button, `shown`, has it cut. */
+/* What its button does not say about `file`: when it was saved; of highlights the gameplay style, how
+ * many scenes there are, who played, how it ended and what it was; of tactics what they were made
+ * from; of any other its whole name, when the button, `shown`, has it cut. */
 static void file_info(const char *file, const char *shown, char *out, size_t cap)
 {
     const char *dot = strrchr(file, '.');
@@ -1840,7 +1841,7 @@ static void file_info(const char *file, const char *shown, char *out, size_t cap
             strftime(when, sizeof when, "%Y-%m-%d", tm);
     }
     if (dot && !strcasecmp(dot, ".HIL") && HilFile_ReadFacts(path, &facts) == 0) {
-        snprintf(out, cap, "%d %s %s%s%s %d-%d %s", (int)facts.scenes,
+        snprintf(out, cap, "%s%s%d %s %s%s%s %d-%d %s", facts.style, facts.style[0] ? " " : "", (int)facts.scenes,
                  info_label(facts.scenes == 1 ? "SCENE" : "SCENES"), when, when[0] ? " " : "", facts.team[0],
                  (int)facts.goals[0], (int)facts.goals[1], facts.team[1]);
         elide((uint8_t *)out, 312);

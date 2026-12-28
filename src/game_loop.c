@@ -1346,7 +1346,9 @@ StartMatchSequence(TeamGame *topTeam, TeamGame *bottomTeam)
     SetPitchTypeAndNumber();
 #ifdef SWOS_SDL_BUILD
     { extern int32_t Moon_Active(void); extern void Moon_SetHighlights(int32_t moon);
-      Moon_SetHighlights(Moon_Active()); }      /* (this match's highlights: where they are from) */
+      extern void Highlights_SetStyle(int32_t style);
+      Moon_SetHighlights(Moon_Active());        /* (this match's highlights: where they are from) */
+      Highlights_SetStyle(_gGameplayStyle); }
 #endif
     InitGameSaveTeams(topTeam, bottomTeam);
     /* AFTER the fade, not before: InitGameSaveTeams fades the pre-match team

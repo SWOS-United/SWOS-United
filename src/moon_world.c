@@ -181,6 +181,11 @@ static int32_t s_highlights = -1;
 void    Moon_SetHighlights(int32_t moon) { s_highlights = moon; }
 int32_t Moon_Highlights(void)            { return s_highlights; }
 
+/* And the gameplay style they were played in, GAMEPLAY_* (dos_mode.h); -1 not known. Set there too. */
+static int32_t s_highlightsStyle = -1;
+void    Highlights_SetStyle(int32_t style) { s_highlightsStyle = style; }
+int32_t Highlights_Style(void)             { return s_highlightsStyle; }
+
 /* Around the viewer (game_loop.c ViewHighlights): a recording is shown on the pitch it was played on,
  * with the graphics that go with it (graphics_follows). Pictures only: the world, the physics and
  * SWOS.ini are left alone. A moon match without the crater pitch installed: on grass. */

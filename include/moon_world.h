@@ -24,6 +24,8 @@ void    Moon_PlaybackBegin(void);       /* a recording is watched: on the pitch 
 void    Moon_PlaybackEnd(void);         /* ... until here */
 void    Moon_SetHighlights(int32_t moon);   /* the highlights in memory: from the moon 1, not 0, not known -1 */
 int32_t Moon_Highlights(void);
+void    Highlights_SetStyle(int32_t style); /* their gameplay style, GAMEPLAY_*; not known -1 */
+int32_t Highlights_Style(void);
 const char *Moon_MenuMusic(void);       /* the demo's menu music while MOON is played, else NULL */
 void    Moon_ApplyStyle(void);          /* the moon's physics while MOON is played, else the player's */
 

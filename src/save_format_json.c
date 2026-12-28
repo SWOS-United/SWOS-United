@@ -12011,6 +12011,11 @@ int16_t SaveJson_WriteHighlights(uint8_t *filename)
         extern int32_t Moon_Highlights(void);
         if (Moon_Highlights() >= 0)
             mjson_printf(json_out_emit, &out, ",\n  %Q:%u", "moon", (unsigned)Moon_Highlights());
+        /* and the gameplay style, by its name (the LOAD list shows it) */
+        extern int32_t Highlights_Style(void);
+        extern const char *Gameplay_StyleName(int style);
+        if (Highlights_Style() >= 0)
+            mjson_printf(json_out_emit, &out, ",\n  %Q:%Q", "gameplay", Gameplay_StyleName(Highlights_Style()));
     }
 #endif
     PROF_END(header, "highlights-write");
@@ -12118,6 +12123,13 @@ int16_t SaveJson_LoadHighlights(uint8_t *filename, const uint8_t *src_unused,
         long moon = 0;                  /* (absent before 1.0C: not known) */
         if (mjson_get_long((const char *)src, (int)src_size, "$.moon", &moon) > 0)
             Moon_SetHighlights(moon != 0);
+        extern void Highlights_SetStyle(int32_t style);
+        extern const char *Gameplay_StyleName(int style);
+        char style[16] = "";
+        mjson_get_string((const char *)src, (int)src_size, "$.gameplay", style, sizeof style);
+        for (int32_t i = 0; i < 5; i++)         /* (GAMEPLAY_STYLES) */
+            if (!strcmp(style, Gameplay_StyleName(i)))
+                Highlights_SetStyle(i);
     }
 #endif
 
