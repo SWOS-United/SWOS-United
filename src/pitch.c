@@ -1271,7 +1271,6 @@ int32_t Pitch_Picture(int32_t number, uint8_t *idx, uint8_t rgb[768], uint8_t *f
     }
     return 1;
 }
-=======
 #else   /* the Amiga's (docs/AMIGA_NETPLAY.md, "The crowd") */
 
 /* Each file's once: unpacking the six takes seconds. Again when OPTIONS -> PITCHES changes. */

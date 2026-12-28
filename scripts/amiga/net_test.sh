@@ -14,6 +14,7 @@
 # It builds the Amiga's game in a copy of the tree ($WORK/<role>/tree), so bin/SWOS2 stays yours.
 # bin/SWOS.x86_64 must be built from the same source. The game's data: SWOS_ASSETS (a player's
 # assets folder); FSUAE_BIN, KICKSTART, AMIGA_TOOLCHAIN for this machine's paths. No window, no sound.
+# The PC's match is not posted on Discord (SWOS_DISCORD=0): keep that in any copy of this.
 # One run at a time (the ports are fixed), and not while the machine is busy: a starved emulator only looks like a hang.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -47,18 +48,26 @@ while time.time() < end:
     except socket.timeout: pass
 P
 LOG=$!
-SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$FSUAE_BIN" --amiga_model=a1200 --automatic_input_grab=0 --hard_drive_0="$D" \
-    --ntsc_mode=0 --kickstart_file="$KICKSTART" --chip_memory=2048 --fast_memory=8192 --clipboard_sharing=0 \
-    --bsdsocket_library=1 --uae_cpu_speed=max --uae_cycle_exact=false --uae_cpu_model=68040 --uae_fpu_model=68040 \
-    --uae_cpu_24bit_addressing=false > "$W/fsuae.log" 2>&1 < /dev/null &
-UAE=$!
+amiga() {
+    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$FSUAE_BIN" --amiga_model=a1200 --automatic_input_grab=0 --hard_drive_0="$D" \
+        --ntsc_mode=0 --kickstart_file="$KICKSTART" --chip_memory=2048 --fast_memory=8192 --clipboard_sharing=0 \
+        --bsdsocket_library=1 --uae_cpu_speed=max --uae_cycle_exact=false --uae_cpu_model=68040 --uae_fpu_model=68040 \
+        --uae_cpu_24bit_addressing=false > "$W/fsuae.log" 2>&1 < /dev/null &
+    UAE=$!
+}
+pc() {
+    ( cd "$ROOT/bin" && env SWOS_ASSETS="$ASSETS" SWOS_WORLD=9697 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+        SWOS_NO_ASSETS_CHECK=1 SWOS_SKIP_INTRO=1 SWOS_NO_LOG=1 SWOS_DISCORD=0 SWOS_UNITED_DRY_RUN=1 HOME="$W/home" SWOS_P2P_TEST=$pc SWOS_LOBBY_TEAM=50:0B \
+        SWOS_LOBBY_READY=keep SWOS_LOBBY_START=1 SWOS_LOBBY_MATCHES=$MATCHES SWOS_LIVE_FRAMES=$FRAMES \
+        SWOS_LIVE_RANDOM_INPUT=0xA5A5F00D $PC_ENV timeout -s KILL "$SECS" ./SWOS.x86_64 --menu=p2p/p2pMenu ) > "$W/pc.log" 2>&1 &
+    PC=$!
+}
 # The host first: on one machine a joiner that comes first takes the port the host would listen on.
-[ $AMIGA = host ] && for _ in $(seq 40); do grep -qsa p2pMenu "$W/amiga.log" && break; sleep .5; done
-( cd "$ROOT/bin" && env SWOS_ASSETS="$ASSETS" SWOS_WORLD=9697 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-    SWOS_NO_ASSETS_CHECK=1 SWOS_SKIP_INTRO=1 SWOS_NO_LOG=1 HOME="$W/home" SWOS_P2P_TEST=$pc SWOS_LOBBY_TEAM=50:0B \
-    SWOS_LOBBY_READY=keep SWOS_LOBBY_START=1 SWOS_LOBBY_MATCHES=$MATCHES SWOS_LIVE_FRAMES=$FRAMES \
-    SWOS_LIVE_RANDOM_INPUT=0xA5A5F00D $PC_ENV timeout -s KILL "$SECS" ./SWOS.x86_64 --menu=p2p/p2pMenu ) > "$W/pc.log" 2>&1 &
-PC=$!
+if [ $AMIGA = host ]; then
+    amiga; for _ in $(seq 40); do grep -qsa p2pMenu "$W/amiga.log" && break; sleep .5; done; pc
+else
+    pc; for _ in $(seq 60); do ss -uln | grep -q ':27885 ' && break; sleep .5; done; amiga
+fi
 for _ in $(seq "$SECS"); do
     [ -s "$D/NETTEST9.TXT" ] && break
     grep -qa "refused" "$W/pc.log" && break

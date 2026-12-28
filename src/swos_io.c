@@ -385,12 +385,15 @@ static int portable_user_dir(char *user, size_t cap)
  * was not taken; "" otherwise. For SWOS.log's first lines: it is said before the log is open. */
 const char *swos_user_dir_note(void)
 {
-#ifdef SWOS_PORTABLE_DIR
+#if defined(__amigaos4__)
+    return "the player's folder is the game's own drawer (PROGDIR:)";
+#elif defined(SWOS_PORTABLE_DIR)
     return s_user_dir_note;
 #else
     return "";
 #endif
 }
+
 #if defined(__amigaos4__)
 /* OS4: the program's own folder (PROGDIR:) as a path, for the player's folder and
  * the chdir to the data. Never ENVARC:/HOME. Returns 0 on success. */
@@ -479,7 +482,7 @@ void swos_save_dir_init(void)
 # endif
 # if defined(SWOS_PORTABLE_DIR) || defined(__amigaos4__)
     if (portable)
-        fprintf(stderr, "[settings] %s\n", s_user_dir_note);
+        fprintf(stderr, "[settings] %s\n", swos_user_dir_note());
     else
 # endif
     {

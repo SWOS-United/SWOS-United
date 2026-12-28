@@ -47,10 +47,11 @@
 #ifndef RELEASE_DATE
 #define RELEASE_DATE "unknown"
 #endif
+#include "project_identity.h"
 #ifndef AMIGA_VERSION
-#define AMIGA_VERSION "1.0"
+#define AMIGA_VERSION PROJECT_VERSION
 #endif
-#define VSTRING "OpenSWOS " AMIGA_VERSION " (" RELEASE_DATE ")"
+#define VSTRING PROJECT_NAME " " AMIGA_VERSION " (" RELEASE_DATE ")"
 #define VERSTAG "\0$VER: " VSTRING
 static const char stack[] __attribute__((used)) = "$STACK:1000000";
 static const char version[] __attribute__((used)) = VERSTAG;

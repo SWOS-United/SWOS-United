@@ -1058,7 +1058,9 @@ int32_t SetInGameTeamsOnlineKits(TeamFile *team1File, TeamFile *team2File, int32
         SetInGameTeamsPrimaryColors(team1File, team2File);
         return 0;
     }
+#ifdef SWOS_SDL_BUILD
     KitPalette_NewMatch();          /* (a new match's kits: its variants take entries afresh) */
+#endif
     MeasureTeamKitsSimilarity(team1File, team2File);
     if (chosen1 != chosen2 && _teamKitsSimilarity[0] >= 11) {
         /* (the chosen side's two kits are the same: 1 = the second team's second kit,

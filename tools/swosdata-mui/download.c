@@ -1,5 +1,5 @@
 /*
- * download.c -- fetch a file over HTTPS with AmiSSL (OpenSSL 4), for OpenSWOS Setup's World
+ * download.c -- fetch a file over HTTPS with AmiSSL (OpenSSL 4), for SWOS United Setup's World
  * packages. One function, run in a thread of its own: it opens its own AmiSSL, so nothing is shared
  * with the window's task.
  *
@@ -312,7 +312,7 @@ int Download_Get(const char *url, const char *dest, Download_Progress progress, 
             goto out;
         }
         snprintf(req, sizeof req,
-                 "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: OpenSWOS-Setup\r\nAccept: */*\r\n"
+                 "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: SWOS-United-Setup\r\nAccept: */*\r\n"
                  "Connection: close\r\n\r\n", u.path, u.host);
         if (BIO_write(bio, req, (int)strlen(req)) <= 0 || BIO_flush(bio) <= 0) {
             seterr(err, errCap, "cannot send the request");

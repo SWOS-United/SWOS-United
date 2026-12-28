@@ -1,5 +1,5 @@
 /*
- * swosdata_mui.c -- OpenSWOS Setup for AmigaOS 4: makes the game's data from the player's own
+ * swosdata_mui.c -- SWOS United Setup for AmigaOS 4: makes the game's data from the player's own
  * copy of Sensible World of Soccer, with a MUI window. The conversion is tools/swosdata/lib (the
  * same code the command-line `swosdata` and the PC setup use); this is only the front end.
  *
@@ -36,12 +36,12 @@ extern int32_t Sg_MakeDirs(const char *path);
 #include <clib/alib_protos.h>
 
 #ifndef AMIGA_VERSION
-#define AMIGA_VERSION "1.0"
+#define AMIGA_VERSION PROJECT_VERSION
 #endif
 #ifndef RELEASE_DATE
 #define RELEASE_DATE "unknown"
 #endif
-#define VSTRING "OpenSWOS Setup " AMIGA_VERSION " (" RELEASE_DATE ")"
+#define VSTRING "SWOS United Setup " AMIGA_VERSION " (" RELEASE_DATE ")"
 static const char version[] __attribute__((used)) = "\0$VER: " VSTRING;
 static const char stackCookie[] __attribute__((used)) = "$STACK:1000000";
 
@@ -233,9 +233,6 @@ static void refresh_sources(void)
                  s->dosFloppy2[0] ? base_name(s->dosFloppy2) : "(disk 2 missing)");
     else
         src_line("PC game:  not added");
-    missing = SdSources_DosMissing(s, first, sizeof first);
-    if (missing)
-        src_line("   note: not complete: %d of the game's files are missing (%s ...)", (int)missing, first);
     if (s->dosCd[0])
         src_line("PC CD:  %s", base_name(s->dosCd));
     if (s->dosDir[0] || s->dosCd[0])
@@ -246,7 +243,6 @@ static void refresh_sources(void)
     for (int32_t i = 0; i < SD_WORLDS_MORE; i++)
         if (s->worldMore[i][0])
             src_line("World:  %s  (%s)", world_name(s->worldMore[i], wn, sizeof wn), base_name(s->worldMore[i]));
-    if (s->moonDemo[0])  src_line("Moon demo disk:  %s", base_name(s->moonDemo));
 
     src_line("");
     src_line("What will be made:");
@@ -345,15 +341,15 @@ static ULONG hook_done(struct Hook *h, Object *obj, ULONG *msg)
         char line[400];
         if (rc == 0) {
             append_log("Done: the game data is made.");
-            MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK",
-                        "The game data is made.\nStart OpenSWOS from its icon.%s",
+            MUI_Request(app, win, 0, "SWOS United Setup", "*_OK",
+                        "The game data is made.\nStart SWOS United from its icon.%s",
                         (g_job.src.world[0] || g_job.src.worldMore[0][0])
                             ? "\n\nTo play a world: OPTIONS, then WORLD, in the game."
                             : "");
         } else {
             snprintf(line, sizeof line, "Failed: %s", g_err[0] ? g_err : "(no reason given)");
             append_log(line);
-            MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "The game data could not be made:\n%s",
+            MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "The game data could not be made:\n%s",
                         g_err[0] ? g_err : "(no reason given)");
         }
     } else if (kind == JOB_DOWNLOAD) {
@@ -365,13 +361,13 @@ static ULONG hook_done(struct Hook *h, Object *obj, ULONG *msg)
             } else {
                 snprintf(line, sizeof line, "Downloaded %s, but it is not a world package.", base_name(g_dlDest));
                 append_log(line);
-                MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "%s", line);
+                MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "%s", line);
             }
         } else {
             snprintf(line, sizeof line, "Download failed: %s", g_err);
             append_log(line);
             if (strcmp(g_err, "cancelled") != 0)
-                MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "%s", line);
+                MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "%s", line);
         }
         set(gauge, MUIA_Gauge_Current, 0);
     } else {
@@ -414,7 +410,7 @@ static void do_add_file(void)
     if (!pick("Add a file: .adf, .hdf, .lha, a CD image, a cartridge, a world package", 0, path, sizeof path))
         return;
     if (SdSources_AddFile(&g_job.src, path) != 0 && SdSources_AddDosCd(&g_job.src, path) != 0)
-        MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "Not recognised as part of the game:\n%s", path);
+        MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "Not recognised as part of the game:\n%s", path);
     refresh_sources();
 }
 
@@ -460,12 +456,12 @@ static void do_run(void)
     for (int32_t i = 0; i < SD_STEP_COUNT; i++)
         any |= info[i].ready;
     if (!any) {
-        MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "Nothing can be made yet:\nadd your copy of the game first.");
+        MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "Nothing can be made yet:\nadd your copy of the game first.");
         return;
     }
     get(strOut, MUIA_String_Contents, &out);
     if (!out || !out[0]) {
-        MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "Choose where the game data goes.");
+        MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "Choose where the game data goes.");
         return;
     }
     snprintf(g_job.outDir, sizeof g_job.outDir, "%s", out);
@@ -475,7 +471,7 @@ static void do_run(void)
     else
         g_job.modsDir[0] = '\0';
     if (!find_res(g_job.resDir, sizeof g_job.resDir)) {
-        MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK",
+        MUI_Request(app, win, 0, "SWOS United Setup", "*_OK",
                     "The setup's own files are missing:\nthe folders setup/ and data/ of the release\nmust be next to this program.");
         return;
     }
@@ -497,12 +493,12 @@ static void do_download(const char *url, const char *name)
         return;
     refresh_net();
     if (!g_netOk) {
-        MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "A download is not possible now:\n%s", g_netText);
+        MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "A download is not possible now:\n%s", g_netText);
         return;
     }
     get(strOut, MUIA_String_Contents, &out);
     if (!out || !out[0]) {
-        MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "Choose where the game data goes first:\nthe download goes beside it.");
+        MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "Choose where the game data goes first:\nthe download goes beside it.");
         return;
     }
     sibling_dir_of(out, "downloads", dir, sizeof dir);
@@ -522,15 +518,15 @@ static void do_download(const char *url, const char *name)
 
 static void do_about(void)
 {
-    MUI_Request(app, win, 0, "About OpenSWOS Setup", "*_OK",
-                "\033c\033bOpenSWOS Setup\033n\n"
+    MUI_Request(app, win, 0, "About SWOS United Setup", "*_OK",
+                "\033c\033bSWOS United Setup\033n\n"
                 "Version " AMIGA_VERSION " (" RELEASE_DATE ")\n\n"
-                "Makes the game data OpenSWOS needs from your own copy of\n"
+                "Makes the game data SWOS United needs from your own copy of\n"
                 "Sensible World of Soccer: the Amiga disks or .lha, the PC\n"
                 "game (GOG, CD or its image), the Jaguar cartridge, SWOS 2020,\n"
                 "and the optional World 2026-27 and Europe 1984-85 packages.\n\n"
-                "OpenSWOS by Ben Baker and its contributors.\n"
-                "https://github.com/benbaker76/OpenSWOS\n\n"
+                "SWOS United by its team, from OpenSWOS by Ben Baker.\n"
+                "https://" PROJECT_URL "\n\n"
                 "AmigaOS 4 port and this setup tool by George Sokianos.\n"
                 "https://ko-fi.com/walkero");
 }
@@ -576,7 +572,7 @@ int main(void)
     int running = 1;
 
     if (!open_libs()) {
-        puts("OpenSWOS Setup needs MUI (muimaster.library).");
+        puts("SWOS United Setup needs MUI (muimaster.library).");
         return 20;
     }
 
@@ -588,9 +584,9 @@ int main(void)
     snprintf(g_lastDrawer, sizeof g_lastDrawer, "%s", "");
 
     app = ApplicationObject,
-        MUIA_Application_Title, "OpenSWOS Setup",
+        MUIA_Application_Title, "SWOS United Setup",
         MUIA_Application_Version, "$VER: " VSTRING,
-        MUIA_Application_Description, "Makes OpenSWOS's game data from your copy of SWOS",
+        MUIA_Application_Description, "Makes SWOS United's game data from your copy of SWOS",
         MUIA_Application_Base, "OPENSWOSSETUP",
         MUIA_Application_Menustrip, MenustripObject,
             Child, MenuObjectT("Project"),
@@ -600,11 +596,11 @@ int main(void)
             End,
         End,
         SubWindow, win = WindowObject,
-            MUIA_Window_Title, "OpenSWOS Setup",
+            MUIA_Window_Title, "SWOS United Setup",
             MUIA_Window_ID, MAKE_ID('S', 'W', 'S', 'U'),
             WindowContents, VGroup,
                 Child, TextObject, MUIA_Text_Contents,
-                    "\033cMakes OpenSWOS's game data from your own copy\nof Sensible World of Soccer.", End,
+                    "\033cMakes SWOS United's game data from your own copy\nof Sensible World of Soccer.", End,
                 Child, HGroup, MUIA_VertWeight, 200,
                     Child, VGroup, GroupFrameT("1. Your copy of the game"), MUIA_HorizWeight, 100,
                         Child, ListviewObject, MUIA_Listview_List, lvSources = make_list(), End,
@@ -655,7 +651,7 @@ int main(void)
     End;
 
     if (!app) {
-        puts("OpenSWOS Setup: cannot make the window.");
+        puts("SWOS United Setup: cannot make the window.");
         close_libs();
         return 20;
     }
@@ -689,7 +685,7 @@ int main(void)
         switch (id) {
         case MUIV_Application_ReturnID_Quit:
             if (g_busy)
-                MUI_Request(app, win, 0, "OpenSWOS Setup", "*_OK", "Please wait: a job is still running.");
+                MUI_Request(app, win, 0, "SWOS United Setup", "*_OK", "Please wait: a job is still running.");
             else
                 running = 0;
             break;
@@ -701,7 +697,7 @@ int main(void)
         case ID_ABOUT:     do_about(); break;
         case ID_CANCEL:    g_cancel = 1; break;
         case ID_RECHECK:   if (!g_busy) refresh_net(); break;
-        case ID_GET2627:   if (!g_busy) do_download(PROJECT_WORLD_PACKAGE_URL, "OpenSWOS-World-2627.zip"); break;
+        case ID_GET2627:   if (!g_busy) do_download(PROJECT_WORLD_PACKAGE_URL, "SWOSU-World-Data.zip"); break;
         case ID_GET8485:   if (!g_busy) do_download(PROJECT_WORLD8485_PACKAGE_URL, "OpenSWOS-World-8485.zip"); break;
         default: break;
         }

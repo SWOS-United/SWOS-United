@@ -738,7 +738,7 @@ static void __attribute__((noinline)) handleGoalScored(TeamGeneralInfo *teamData
             camDir = 0;
             turnFlags = 199;
         }
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
         {
             /* KICK-OFF: ANY WAY holds at this kick-off as at a period's (match_setup.c
              * PrepareForInitialKick, which a goal's restart does not pass through). A match setup

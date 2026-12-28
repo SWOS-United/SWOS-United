@@ -1446,10 +1446,17 @@ void InitializeInGameTeamsAndStartGame(int16_t randomizePitch, int16_t minSubs,
 
     /* Set primary colors */
 #ifdef SWOS_AMIGA_NETPLAY
-    {   /* An online match's kits are the first ones, as sent (the SDL half above says why). */
-        extern int32_t NetplayMatch_IsLive(void);
+    {   /* An online match's kits, by who chose one in the lobby (the SDL half above says why). */
+        extern int32_t NetplayMatch_IsLive(void), NetplaySetup_KitChosen(int32_t player);
         extern void SetInGameTeamsFirstKits(TeamFile *team1File, TeamFile *team2File);
-        if (NetplayMatch_IsLive())
+        extern int32_t SetInGameTeamsOnlineKits(TeamFile *team1File, TeamFile *team2File,
+                                                int32_t chosen1, int32_t chosen2);
+        const int32_t live = NetplayMatch_IsLive();
+        const int32_t chosen1 = live ? NetplaySetup_KitChosen(1) : -1;
+        const int32_t chosen2 = live ? NetplaySetup_KitChosen(2) : -1;
+        if (chosen1 >= 0 && chosen2 >= 0)
+            SetInGameTeamsOnlineKits(team1, team2, chosen1, chosen2);
+        else if (live)
             SetInGameTeamsFirstKits(team1, team2);
         else
             SetInGameTeamsPrimaryColors(team1, team2);

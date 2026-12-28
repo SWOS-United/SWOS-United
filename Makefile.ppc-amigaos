@@ -104,6 +104,16 @@ $(OBJDIR)/enet/%.o: $(ENET_DIR)/%.c
 	$(CC) $(ENET_CFLAGS) -c $< -o $@
 endif
 
+# ---- SWOS United's own part, as the other SDL builds have it: mbedTLS, SWOS-API's client, the
+# 7z decoder (fork.mk). It hangs its objects on the Makefile's flags stamp: a plain one here.
+ARCHFLAGS := -mcrt=$(LIBC)
+include fork.mk
+# mbedTLS knows no AmigaOS: clib4 is a Unix to it, and its random numbers are clib4's getentropy
+# (src/united_os4.c).
+FORK_CFLAGS += -D__unix__ -DMBEDTLS_NO_PLATFORM_ENTROPY -DMBEDTLS_ENTROPY_HARDWARE_ALT
+$(OBJDIR)/.build-flags:
+	@mkdir -p $(dir $@)
+	@touch $@
 
 # ---- The data setup (tools/swosdata): `make -f Makefile.ppc-amigaos setup` -> bin/swosdata -----
 # The command-line half of SWOS United Setup, run on OS4 itself: it makes the game's data from the
@@ -191,6 +201,7 @@ release:
 	@bash scripts/stage_runtime.sh ./release/SWOS-United data data_json setup mods grafs_arcade
 	@for d in data data_json setup mods grafs_arcade; do test -d ./release/SWOS-United/$$d || \
 	    { echo "release: nothing staged for $$d (git not working here?)" >&2; exit 1; }; done
+	@cp ./bin/cacert.pem ./release/SWOS-United/        # (the log-in and the downloads check certificates with it)
 	@$(STRIP) ./release/SWOS-United/SWOS
 	@$(STRIP) ./release/SWOS-United/swosdata
 	@$(STRIP) ./release/SWOS-United/SWOS_Setup

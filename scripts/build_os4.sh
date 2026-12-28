@@ -43,7 +43,7 @@ docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
     fail "the build failed"
 
 # What a player cannot do without.
-for f in SWOS swosdata SWOS_Setup data/credits_icons.bmp data_json/ setup/ mods/ grafs_arcade/; do
+for f in SWOS swosdata SWOS_Setup cacert.pem data/credits_icons.bmp data_json/ setup/ mods/ grafs_arcade/; do
     grep -q " SWOS-United/$f" bin/os4/contents.txt || fail "the archive has no $f"
 done
 mkdir -p dist && mv SWOS-AmigaOS4.lha "$OUT" || fail "could not move the archive to $OUT"

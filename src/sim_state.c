@@ -64,10 +64,10 @@
 #include "mod_hooks.h"        /* g_modMatchWords: a gameplay mod's own match state (SIM_OPTIONAL) */
 #include "mod_api.h"          /* g_modKeeperDive: an online shoot-out's keeper (mod_match.c) */
 
+#include <stdlib.h>             /* (malloc: the start-up state, SimState_LoadPortable's scratch) */
 #include <string.h>
 #if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 #include <stdio.h>
-#include <stdlib.h>             /* (malloc: SimState_LoadPortable's scratch; the m68k build has none) */
 #endif
 #ifndef SWOS_SDL_BUILD
 /* The m68k build: no libc. strlen is the support library's; the input latch is match_step.c's,

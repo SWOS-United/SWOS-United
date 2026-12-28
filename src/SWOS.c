@@ -399,6 +399,9 @@ skip_title_screens: ;
 #ifdef SWOS_DET_PROBE
     { extern void DetProbe_Run(void); DetProbe_Run(); return; }    /* (src/det_probe.c: both targets) */
 #endif
+#ifdef SWOS_AMIGA_NETPLAY    /* (as the PC keeps it, below) */
+    { extern void SimState_KeepStartState(void); SimState_KeepStartState(); }
+#endif
 #ifdef SWOS_SDL_BUILD
     {
         extern int  NetplayLiveTest_Armed(void);

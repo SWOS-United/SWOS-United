@@ -2052,6 +2052,7 @@ static void team_check(void)
                                                                        LOBBY_TEAM_REFUSED_CHANGED;
                 /* A team of a pack held in memory (SWOS United's fun cup) is on no server's list:
                  * this game's own copy of it is what it is checked against. */
+#ifdef SWOS_SDL_BUILD
                 if (pl->verified == LOBBY_TEAM_REFUSED_UNKNOWN &&
                     TeamPacks_Memory(pl->team.team.countryNumber, NULL) && CustomTeam_Allowed(&pl->team)) {
                     pl->verified = LOBBY_TEAM_NO_ANSWER;
@@ -2060,6 +2061,7 @@ static void team_check(void)
                             (const char *)pl->team.team.teamName);
                     continue;
                 }
+#endif
                 fprintf(stderr, "[lobby] team check: player %d's %.16s is %s\n", (int)p + 1,
                         (const char *)pl->team.team.teamName,
                         pl->verified == LOBBY_TEAM_CANONICAL ? "canonical" :

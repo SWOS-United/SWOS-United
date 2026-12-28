@@ -24,6 +24,7 @@
 #include "menu_system.h"
 #include "net_clock.h"
 #include "netplay_lobby.h"
+#include "match_record.h"
 #include "netplay_match.h"
 #include "netplay_setup.h"
 #include "online_menus.h"
@@ -55,6 +56,10 @@ int  _gArcadeMode;
 void GameplayStyle_Borrow(int style) { (void)style; }
 void GameplayStyle_GiveBack(void) {}
 void MatchRecord_SetArrangedByServer(int32_t on) { (void)on; }
+int32_t MatchRecord_LiveCast(void) { return 0; }        /* (nor LIVE CAST: the PC's lobby is told so) */
+const char *MatchRecord_Target(void) { return ""; }
+void MatchRecord_Lobby(const MatchRecordLobby *lobby) { (void)lobby; }
+void MatchRecord_LobbyEnd(int32_t withdrawn) { (void)withdrawn; }
 
 /* ---- the way in ---- */
 

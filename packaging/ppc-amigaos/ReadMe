@@ -1,11 +1,11 @@
 
- OPENSWOS SETUP FOR AMIGAOS 4
- ============================
+ SWOS UNITED SETUP FOR AMIGAOS 4
+ ===============================
 
- OpenSWOS does not include Sensible World of Soccer's graphics, sound or
- team data. OpenSWOS Setup makes them, once, from a copy of the game you
+ SWOS United does not include Sensible World of Soccer's graphics, sound or
+ team data. SWOS United Setup makes them, once, from a copy of the game you
  own. This one runs on the Amiga itself, with a MUI window, and makes the
- data the AmigaOS 4 version of OpenSWOS reads.
+ data the AmigaOS 4 version of SWOS United reads.
 
  You need at least one of:
 
@@ -22,7 +22,7 @@
    must be the plain file: a .zip has to be unpacked first.
  - a SWOS 2020 install, for its pitches
  - World 2026-27 and Europe 1984-85: today's clubs and players, and a
-   classic season. Each is a package of its own (OpenSWOS-World-2627.zip,
+   classic season. Each is a package of its own (SWOSU-World-Data.zip,
    OpenSWOS-World-8485.zip), a download from the window itself.
 
  The setup does not supply the game: it only converts the copy you own
@@ -115,8 +115,6 @@
    Jaguar cartridge           the Jaguar sprites (the PC game too)
    SWOS 2020                  its pitches
    World packages             the worlds, as mods
-   Moon demo disk (Amiga Action 65)
-                              the Moon Soccer mod
 
  The PC commentary is on the GOG install (its SFX folder) and on the PC CD
  (or its image). A PC folder installed from the CD does not have it, and
@@ -165,10 +163,10 @@
  slowly under emulation. A 60 Hz screen shows 50 Hz play with a little
  judder.
 
- Found a bug? Please report it at github.com/walkero-gr/OpenSWOS/issues
+ Found a bug? Please report it at github.com/SWOS-United/SWOS-United/issues
  with what happened, the version (Project, About...) and SWOS.log.
 
 
- "Sensible World of Soccer" (C) 1994-97 Sensible Software. OpenSWOS is a
+ "Sensible World of Soccer" (C) 1994-97 Sensible Software. SWOS United is a
  fan project and is not affiliated with Sensible Software or its current
  rights holders. World 2026-27: data by the SWOS 96/97 Mod's authors.
