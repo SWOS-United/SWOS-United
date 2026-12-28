@@ -2,7 +2,7 @@
  * replays_menu.c -- MATCH REPLAYS: every whole-match replay by who played, not by file name.
  *
  * A row a match: what it was played for, the players (offline: the teams) and the score, the day;
- * the row under the cursor in full in two lines below -- on no row, FILTER BY NAME there, the list
+ * the row under the cursor in full in two lines below -- on no row, FILTER there, the list
  * following as it is typed. SEARCH finds them by a player, a team or a
  * competition, and lists whom you played how often. What is shown is the index's
  * (src/replay_files.c). The menus are JSON only, and flagged dos_redraw: their onDraw runs every frame.
@@ -59,7 +59,7 @@ static uint16_t s_back[L_down + 1], s_searchBack[S_search + 1];     /* the entri
 static char     s_find[40];             /* SEARCH's text, "" none */
 static int32_t  s_exact;                /* ... is a player picked from the list: that one alone */
 static int32_t  s_show;                 /* SHOW_* */
-static int32_t  s_typing;               /* FILTER BY NAME is being typed in: its field shows that */
+static int32_t  s_typing;               /* FILTER is being typed in: its field shows that */
 
 /* ---- drawing ---- */
 
@@ -330,7 +330,7 @@ static void matchReplays_OnInit(void)
             s_deleting = 1;
             SetCurrentEntry(L_row + 2);
         }
-        if (is_fake("norow"))           /* (no match chosen: FILTER BY NAME) */
+        if (is_fake("norow"))           /* (no match chosen: FILTER) */
             SetCurrentEntry(L_search);
         if (is_fake("busy")) {
             s_busy = 1;
@@ -474,7 +474,7 @@ static void matchReplays_OnDraw(void)
     const int32_t filter = !onRow && !s_busy && s_numAll > 0;       /* (in the row's upper line, on none) */
     ModApi_MenuVisible(L_filterLabel, filter);
     ModApi_MenuVisible(L_filter, filter);
-    ModApi_MenuText(L_filterLabel, "FILTER BY NAME:");
+    ModApi_MenuText(L_filterLabel, "FILTER:");
     if (!s_typing) {
         static char shown[sizeof s_find];
         snprintf(shown, sizeof shown, "%s", s_find);
@@ -573,7 +573,7 @@ static void matchReplays_Sort(void)
     s_top = s_chosen = 0;
 }
 
-/* ---- FILTER BY NAME ---- */
+/* ---- FILTER ---- */
 
 static void filter_by(const char *text)
 {
