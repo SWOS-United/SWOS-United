@@ -33,7 +33,7 @@ enum {                                  /* matchReplaysMenu.json */
 };
 enum {                                  /* searchReplaysMenu.json */
     S_header, S_textLabel, S_text, S_showLabel, S_kind, S_playersLabel = S_kind + 6, S_player,
-    S_games = S_player + kPlayers, S_up = S_games + kPlayers, S_down, S_exit, S_all, S_search, S_page
+    S_games = S_player + kPlayers, S_up = S_games + kPlayers, S_down, S_exit, S_all, S_search, S_page, S_style
 };
 enum { kRed = 10, kGreen = 14 };      /* what DELETE deletes, what is chosen; the rest is the menus' JSON's */
 enum { SHOW_ALL, SHOW_RANKED, SHOW_LEAGUE_CUP, SHOW_FRIENDLY, SHOW_OFFLINE, SHOW_SWOS2020 };
@@ -64,6 +64,7 @@ static uint16_t s_back[L_down + 1], s_searchBack[S_search + 1];     /* the entri
 static char     s_find[40];             /* SEARCH's text, "" none */
 static int32_t  s_exact;                /* ... is a player picked from the list: that one alone */
 static int32_t  s_show;                 /* SHOW_* */
+static int32_t  s_style;                /* ... and played in kStyles[] of it; 0 any */
 static int32_t  s_typing;               /* FILTER is being typed in: its field shows that */
 
 /* ---- drawing ---- */
@@ -177,9 +178,15 @@ static int32_t arrow_beside(int32_t i, int32_t n, int32_t up, int32_t down, int3
 
 static int32_t same(const char *a, const char *b) { return strcmp(a, b) == 0; }     /* (all in capitals) */
 
-static int32_t is_kind(const ReplayFile *r, int32_t show)
+/* The gameplay styles as ReplayFacts says them, in the order GAMESTYLE goes through them */
+static const char *const kStyles[] = { "ALL", "AMIGA", "PC DOS", "XBLA", "AMIGA 60", "XBOX", "MOON" };
+enum { kNumStyles = sizeof kStyles / sizeof kStyles[0] };
+
+static int32_t is_kind(const ReplayFile *r, int32_t show, int32_t style)
 {
     const int32_t kind = r->f.kind;
+    if (style && strcmp(r->f.style, kStyles[style]))
+        return 0;
     return show == SHOW_RANKED ? kind == REPLAY_RANKED : show == SHOW_LEAGUE_CUP ? kind == REPLAY_LEAGUE || kind == REPLAY_CUP
          : show == SHOW_FRIENDLY ? kind == REPLAY_FRIENDLY : show == SHOW_OFFLINE ? kind == REPLAY_OFFLINE
          : show == SHOW_SWOS2020 ? kind == REPLAY_SWOS2020 : 1;
@@ -188,7 +195,7 @@ static int32_t is_kind(const ReplayFile *r, int32_t show)
 static int32_t wanted(const ReplayFile *r)
 {
     const ReplayFacts *f = &r->f;
-    if (!is_kind(r, s_show))
+    if (!is_kind(r, s_show, s_style))
         return 0;
     if (!s_find[0])
         return 1;
@@ -329,7 +336,7 @@ static void matchReplays_OnInit(void)
     for (int32_t i = 0; i < kRows; i++)
         s_rowBox[i] = at(L_row + i)->background;
     s_find[0] = 0;
-    s_exact = s_show = s_busy = s_deleting = s_num = 0;
+    s_exact = s_show = s_style = s_busy = s_deleting = s_num = 0;
     s_fake = getenv("SWOS_REPLAYS_FAKE");
     if (s_fake && s_fake[0]) {
         fake_replays();
@@ -423,9 +430,10 @@ static void matchReplays_OnDraw(void)
     else if (s_deleting)
         snprintf(title, sizeof title, "SELECT A REPLAY TO DELETE");
     else
-        snprintf(title, sizeof title, "%s (%d)%s%s%s%s",
-                 said(s_num && !s_find[0] && !s_show ? "SELECT A REPLAY TO PLAY" : "MATCH REPLAYS"), (int)s_num, s_find[0] ? " - " : "", s_find,
-             s_show ? " - " : "", s_show ? said(kShown[s_show]) : "");
+        snprintf(title, sizeof title, "%s (%d)%s%s%s%s%s%s",
+                 said(s_num && !s_find[0] && !s_show && !s_style ? "SELECT A REPLAY TO PLAY" : "MATCH REPLAYS"), (int)s_num, s_find[0] ? " - " : "", s_find,
+             s_show ? " - " : "", s_show ? said(kShown[s_show]) : "",
+                 s_style ? " - " : "", s_style ? said(kStyles[s_style]) : "");
     fit(L_header, title, sizeof title);
     ModApi_MenuText(L_header, title);
     for (int32_t i = 0; i < kRows; i++) {
@@ -469,7 +477,7 @@ static void matchReplays_OnDraw(void)
     if (s_busy)
         snprintf(info, sizeof info, "%s", s_busyText);
     else if (!s_num)
-        snprintf(s_numAll ? info2 : info, sizeof info, "%s", s_find[0] || s_show ? "NO REPLAY LIKE THAT" : "NO REPLAYS YET");
+        snprintf(s_numAll ? info2 : info, sizeof info, "%s", s_find[0] || s_show || s_style ? "NO REPLAY LIKE THAT" : "NO REPLAYS YET");
     else if (onRow) {
         const ReplayFile *r = &s_all[s_view[s_chosen]];
         char when[24];
@@ -667,7 +675,7 @@ static void matchReplays_Down(void) { s_top += kRows; }
 
 typedef struct { const char *name; int32_t games; } Player;
 static Player *s_players;
-static int32_t s_numPlayers, s_playersTop, s_newShow;
+static int32_t s_numPlayers, s_playersTop, s_newShow, s_newStyle;
 static int32_t s_nothing;              /* the last search found none: said under the text */
 static const char *s_own;              /* the player himself, NULL when it cannot be told */
 static char    s_newFind[40];
@@ -680,9 +688,9 @@ static int by_games(const void *a, const void *b)
     return x->games != y->games ? y->games - x->games : strcmp(x->name, y->name);
 }
 
-/* Everybody in the matches of a kind (SHOW_*), those met most first, but the player himself. Who is in
+/* Everybody in the matches of a kind (SHOW_*) and style, those met most first, but the player himself. Who is in
  * most of all the replays is he (the log-in's name would miss the matches played under another). */
-static void count_players(int32_t show)
+static void count_players(int32_t show, int32_t style)
 {
     int32_t n = 0, games = 0;
     free(s_players);
@@ -691,7 +699,7 @@ static void count_players(int32_t show)
     if (!s_players)
         return;
     for (int32_t i = 0; i < s_numAll; i++) {
-        if (!is_kind(&s_all[i], show) || is_copy(&s_all[i]) || !s_all[i].f.player[0][0] || !s_all[i].f.player[1][0])
+        if (!is_kind(&s_all[i], show, style) || is_copy(&s_all[i]) || !s_all[i].f.player[0][0] || !s_all[i].f.player[1][0])
             continue;
         games++;
         for (int32_t k = 0; k < 2; k++) {
@@ -710,7 +718,7 @@ static void count_players(int32_t show)
             s_players[s_numPlayers++] = s_players[i];
     if (s_numPlayers)
         qsort(s_players, (size_t)s_numPlayers, sizeof *s_players, by_games);
-    if (show == SHOW_ALL && !s_own && s_numPlayers > 2 && s_players[0].games * 2 > games &&
+    if (show == SHOW_ALL && !style && !s_own && s_numPlayers > 2 && s_players[0].games * 2 > games &&
         s_players[0].games > s_players[1].games) {
         s_own = s_players[0].name;
         memmove(s_players, s_players + 1, (size_t)--s_numPlayers * sizeof *s_players);
@@ -731,25 +739,26 @@ static void searchReplays_OnInit(void)
         }
     }
     s_own = NULL;
-    count_players(SHOW_ALL);
+    count_players(SHOW_ALL, 0);
     s_newShow = s_show;
-    if (s_newShow != SHOW_ALL)
-        count_players(s_newShow);
+    s_newStyle = s_style;
+    if (s_newShow != SHOW_ALL || s_newStyle)
+        count_players(s_newShow, s_newStyle);
     snprintf(s_newFind, sizeof s_newFind, "%s", s_find);
     s_nothing = 0;
     s_hint = at(S_textLabel)->fg;
     SetCurrentEntry((uint16_t)(s_numPlayers ? S_player : S_text));
 }
 
-/* The one of the `n` entries from `first` on that is nearest to `from` in height (-1: none). */
-static int32_t beside(int32_t from, int32_t first, int32_t n)
+/* The one of the `n` entries `of` that is nearest to `from` in height (-1: none). */
+static int32_t beside(int32_t from, const int32_t *of, int32_t n)
 {
     int32_t best = -1, least = 0;
     for (int32_t i = 0; i < n; i++) {
-        const int32_t d = abs((int16_t)at(first + i)->y * 2 + at(first + i)->dwHeight
+        const int32_t d = abs((int16_t)at(of[i])->y * 2 + at(of[i])->dwHeight
                               - (int16_t)at(from)->y * 2 - at(from)->dwHeight);
         if (best < 0 || d < least) {
-            best = first + i;
+            best = of[i];
             least = d;
         }
     }
@@ -760,12 +769,13 @@ static void searchReplays_OnDraw(void)
 {
     static char page[24], label[40], name[kPlayers][44], games[kPlayers][12];
     const int32_t most = s_numPlayers ? (s_numPlayers - 1) / kPlayers * kPlayers : 0;    /* (the last page's first) */
-    int32_t rows, last, kind[6];
+    static char style[40];
+    int32_t rows, last, kind[7], row[kPlayers];
 
     s_playersTop = s_playersTop > most ? most : s_playersTop < 0 ? 0 : s_playersTop;
     rows = s_numPlayers - s_playersTop < kPlayers ? s_numPlayers - s_playersTop : kPlayers;
     last = rows ? S_player + rows - 1 : -1;
-    snprintf(label, sizeof label, "%s (%d)", s_own ? "YOUR OPPONENTS" : "PLAYERS", (int)s_numPlayers);
+    snprintf(label, sizeof label, "%s (%d)", said(s_own ? "YOUR OPPONENTS" : "PLAYERS"), (int)s_numPlayers);
     ModApi_MenuText(S_playersLabel, label);
     ModApi_MenuText(S_text, s_newFind);
     ModApi_MenuText(S_textLabel, s_nothing ? "NO REPLAY LIKE THAT" : (const char *)s_hint);
@@ -773,11 +783,15 @@ static void searchReplays_OnDraw(void)
     for (int32_t i = 0; i < 6; i++)
         ModApi_MenuColour(S_kind + i, i == s_newShow ? (uint16_t)MenuExtras_StateColor(S_kind, "selected", kGreen)
                                                      : s_searchBack[S_kind + i]);
-    for (int32_t i = 0; i < 6; i++) {       /* the kinds from the top down, as the menu places them */
+    snprintf(style, sizeof style, "%s: %s", said("GAMESTYLE"), said(kStyles[s_newStyle]));
+    fit(S_style, style, sizeof style);
+    ModApi_MenuText(S_style, style);
+    for (int32_t i = 0; i < 7; i++) {       /* the kinds and GAMESTYLE from the top down, as the menu places them */
+        const int32_t e = i < 6 ? S_kind + i : S_style;
         int32_t j = i;
-        for (; j && (int16_t)at(kind[j - 1])->y > (int16_t)at(S_kind + i)->y; j--)
+        for (; j && (int16_t)at(kind[j - 1])->y > (int16_t)at(e)->y; j--)
             kind[j] = kind[j - 1];
-        kind[j] = S_kind + i;
+        kind[j] = e;
     }
     for (int32_t i = 0; i < kPlayers; i++) {
         const int32_t e = S_player + i;
@@ -790,7 +804,7 @@ static void searchReplays_OnDraw(void)
         snprintf(games[i], sizeof games[i], "%d", (int)s_players[s_playersTop + i].games);
         ModApi_MenuText(e, name[i]);
         ModApi_MenuText(S_games + i, games[i]);
-        ModApi_MenuNav4(e, i ? beside(e, S_kind, 6) : S_text,
+        ModApi_MenuNav4(e, i ? beside(e, kind, 7) : S_text,
                         arrow_beside(i, kPlayers, S_up, S_down, s_playersTop > 0, s_playersTop < most), i ? e - 1 : -1, i + 1 < rows ? e + 1 : S_search);
     }
     show_arrows(S_up, S_down, s_playersTop > 0, s_playersTop < most);
@@ -798,30 +812,34 @@ static void searchReplays_OnDraw(void)
     ModApi_MenuText(S_page, page);
     ModApi_MenuVisible(S_page, most > 0);
     ModApi_MenuNav4(S_text, -1, rows ? S_player : -1, -1, kind[0]);
-    for (int32_t i = 0; i < 6; i++)
-        ModApi_MenuNav4(kind[i], -1, beside(kind[i], S_player, rows), i ? kind[i - 1] : S_text, i < 5 ? kind[i + 1] : S_exit);
+    for (int32_t i = 0; i < rows; i++)
+        row[i] = S_player + i;
+    for (int32_t i = 0; i < 7; i++)
+        ModApi_MenuNav4(kind[i], -1, beside(kind[i], row, rows), i ? kind[i - 1] : S_text, i < 6 ? kind[i + 1] : S_exit);
     ModApi_MenuNav4(S_up, S_player, -1, -1, s_playersTop < most ? S_down : S_search);
     ModApi_MenuNav4(S_down, last, -1, s_playersTop > 0 ? S_up : -1, S_search);
-    ModApi_MenuNav4(S_exit, -1, S_all, kind[5], -1);
-    ModApi_MenuNav4(S_all, S_exit, S_search, kind[5], -1);
-    ModApi_MenuNav4(S_search, S_all, -1, rows ? last : kind[5], -1);
+    ModApi_MenuNav4(S_exit, -1, S_all, kind[6], -1);
+    ModApi_MenuNav4(S_all, S_exit, S_search, kind[6], -1);
+    ModApi_MenuNav4(S_search, S_all, -1, rows ? last : kind[6], -1);
 }
 
 /* The list shows what is found; when that is nothing it stays as it was, and this screen up. */
-static void search(const char *text, int32_t exact, int32_t showKind)
+static void search(const char *text, int32_t exact, int32_t showKind, int32_t style)
 {
     char was[sizeof s_find];
-    const int32_t wasExact = s_exact, wasShow = s_show, wasTop = s_top, wasChosen = s_chosen;
+    const int32_t wasExact = s_exact, wasShow = s_show, wasStyle = s_style, wasTop = s_top, wasChosen = s_chosen;
     snprintf(was, sizeof was, "%s", s_find);
     snprintf(s_find, sizeof s_find, "%s", text);
     s_exact = exact;
     s_show = showKind;
+    s_style = style;
     make_view();
-    s_nothing = !s_num && (s_find[0] || s_show);
+    s_nothing = !s_num && (s_find[0] || s_show || s_style);
     if (s_nothing) {
         snprintf(s_find, sizeof s_find, "%s", was);
         s_exact = wasExact;
         s_show = wasShow;
+        s_style = wasStyle;
         make_view();
         s_top = wasTop;
         s_chosen = wasChosen;
@@ -832,7 +850,7 @@ static void search(const char *text, int32_t exact, int32_t showKind)
     SetExitMenuFlag();
 }
 
-static void searchReplays_Now(void)    { search(s_newFind, s_exact && same(s_newFind, s_find), s_newShow); }
+static void searchReplays_Now(void)    { search(s_newFind, s_exact && same(s_newFind, s_find), s_newShow, s_newStyle); }
 
 /* (RETURN after the text searches at once, TAB goes on to the kinds, the text kept; ESC leaves the
  * text as it was, and this screen up) */
@@ -853,13 +871,24 @@ static void searchReplays_Kind(void)            /* (the players of such matches)
 {
     s_newShow = ModApi_MenuCurrentEntry() - S_kind;
     s_nothing = 0;
-    count_players(s_newShow);
+    count_players(s_newShow, s_newStyle);
+}
+static void searchReplays_Style(void)           /* (the next one there are replays of, then ALL) */
+{
+    int32_t found = 0;
+    while (!found && ++s_newStyle < kNumStyles)
+        for (int32_t i = 0; i < s_numAll && !found; i++)
+            found = !strcmp(s_all[i].f.style, kStyles[s_newStyle]);
+    if (!found)
+        s_newStyle = 0;
+    s_nothing = 0;
+    count_players(s_newShow, s_newStyle);
 }
 static void searchReplays_Player(void)
 {
     const int32_t i = s_playersTop + ModApi_MenuCurrentEntry() - S_player;
     if (i >= 0 && i < s_numPlayers)
-        search(s_players[i].name, 1, s_newShow);
+        search(s_players[i].name, 1, s_newShow, s_newStyle);
 }
 /* Up on the first row or down on the last one (menu_system.c MenuSystem_ScrollAtEdge asks): the page
  * before or after, the cursor on its last or first row. 1 when it did; at the list's end the cursor
@@ -883,7 +912,7 @@ int32_t ReplaysMenu_ScrollAtEdge(int32_t down)
 
 static void searchReplays_Up(void)     { s_playersTop -= kPlayers; }
 static void searchReplays_Down(void)   { s_playersTop += kPlayers; }
-static void searchReplays_All(void)    { search("", 0, SHOW_ALL); }
+static void searchReplays_All(void)    { search("", 0, SHOW_ALL, 0); }
 
 static void matchReplays_Search(void)
 {
@@ -902,7 +931,7 @@ void ReplaysMenu_Register(void)
         H(matchReplays_Filter),
         H(searchReplays_OnInit), H(searchReplays_OnDraw), H(searchReplays_Text), H(searchReplays_Kind),
         H(searchReplays_Player), H(searchReplays_Up), H(searchReplays_Down), H(searchReplays_All),
-        H(searchReplays_Now),
+        H(searchReplays_Now), H(searchReplays_Style),
 #undef H
     };
     static int32_t done;
