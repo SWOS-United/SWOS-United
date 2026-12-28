@@ -1774,14 +1774,14 @@ static void show_filter(void)
 
 static const MenuEntry *s_nameOf;       /* the entry chosen when the menu was last drawn */
 
-/* `s`, a space and `more`, if the line has the room */
-static void info_add(char *s, size_t cap, const char *more)
+/* `s`, `between` and `more`, if the line has the room */
+static void info_add(char *s, size_t cap, const char *between, const char *more)
 {
     extern void *_charTables[];
     const size_t n = strlen(s);
     if (!more[0])
         return;
-    snprintf(s + n, cap - n, "%s%s", n ? " " : "", more);
+    snprintf(s + n, cap - n, "%s%s", n ? between : "", more);
     if (n && _charTables[0] && GetTextWidth((uint8_t *)s, (uint8_t *)_charTables[0]) > 312)
         s[n] = 0;
 }
@@ -1844,21 +1844,21 @@ static void file_info(const char *file, const char *shown, char *out, size_t cap
                  info_label(facts.scenes == 1 ? "SCENE" : "SCENES"), when, when[0] ? " " : "", facts.team[0],
                  (int)facts.goals[0], (int)facts.goals[1], facts.team[1]);
         elide((uint8_t *)out, 312);
-        info_add(out, cap, facts.comp);         /* (FRIENDLY, a league: if there is room) */
+        info_add(out, cap, ", ", facts.comp);         /* (FRIENDLY, a league: if there is room) */
         return;
     }
     if (strlen(shown) != stem || strncmp(shown, file, stem) != 0) {
         snprintf(text, sizeof text, "%s", file);
         elide((uint8_t *)text, 312);
-        info_add(out, cap, text);
+        info_add(out, cap, " ", text);
     }
     snprintf(text, sizeof text, "%s%s%s", out[0] ? "" : info_label("LAST CHANGE:"), out[0] ? "" : " ", when);
-    info_add(out, cap, when[0] ? text : "");
+    info_add(out, cap, " ", when[0] ? text : "");
     if (dot && !strcasecmp(dot, ".TAC")) {
         char base[12];
         tactics_base(path, base, sizeof base);
         snprintf(text, sizeof text, "%s %s", info_label("BASED ON"), base);
-        info_add(out, cap, base[0] ? text : "");
+        info_add(out, cap, " ", base[0] ? text : "");
     }
 }
 
