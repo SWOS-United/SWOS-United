@@ -522,9 +522,15 @@ static void again(void)                 /* the folders have changed: read them a
 static void delete_row(const ReplayFile *r)
 {
     static const char *const kYesNo[2] = { "YES", "NO" };
-    char text[200], when[24];
+    char text[400], when[24];
+    const char *file = strrchr(r->path, '/');       /* (its month's folder left out) */
+    file = file ? file + 1 : r->path;
     date_text(r, when, sizeof when, "%Y-%m-%d %H:%M");
-    snprintf(text, sizeof text, "%s|%s - %s  %d-%d", when, side(r, 0), side(r, 1), (int)r->f.goals[0], (int)r->f.goals[1]);
+    if (r->f.kind == REPLAY_DAMAGED)                /* (who played is not known) */
+        snprintf(text, sizeof text, "%s|%s", when, file);
+    else
+        snprintf(text, sizeof text, "%s|%s - %s  %d-%d|%s", when, side(r, 0), side(r, 1), (int)r->f.goals[0],
+                 (int)r->f.goals[1], file);
     _fireResetFlag = 1;                 /* (the fire that led here is not the answer) */
     if (ModApi_ShowDialog("DELETE THIS REPLAY?", text, kYesNo, 2, 1) != 0 || s_fake)
         return;
