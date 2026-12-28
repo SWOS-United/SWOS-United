@@ -1501,17 +1501,17 @@ void RepositionSelectFileEntries(void) {
     if (_savingFile)
         _selFilesColumnEndY = _menuEntries[48].y;
     else
+#ifdef SWOS_SDL_BUILD
+        _selFilesColumnEndY = _menuEntries[SELFILES_FILTER].y;      /* (FILTER BY NAME, over ABORT) */
+#else
         _selFilesColumnEndY = _menuEntries[50].y;
+#endif
 
     /* Calculate centered Y start */
     uint16_t totalHeight = maxItems * 9;
     uint16_t availableHeight = _selFilesColumnEndY - _selFilesColumnStartY;
     uint16_t yOffset = (uint16_t)(availableHeight - totalHeight) >> 1;
     uint16_t colStartY = _selFilesColumnStartY + yOffset;
-#ifdef SWOS_SDL_BUILD
-    if (!_savingFile)
-        colStartY += 5;                 /* (room under FILTER BY NAME; the long names' line is below) */
-#endif
 
     /* Position entries: 3 columns × 15 entries, starting at menuEntries[1] */
     MenuEntry *e = &_menuEntries[1];
@@ -1737,20 +1737,30 @@ static uint16_t first_file_entry(void)
     return SELFILES_FILTER;
 }
 
-/* FILTER BY NAME: over the list (LOAD's alone: SAVE has its name's field), up from its first row */
+/* FILTER BY NAME: under the list, as MATCH REPLAYS has it (LOAD's alone: SAVE has its name's field), down
+ * from each column's last row and up from the buttons. With long names the chosen file's stands there
+ * while the cursor is on a file (SelectFilesOnDraw): down from those goes to ABORT. */
 static void show_filter(void)
 {
     static char label[] = "FILTER BY NAME:";
-    const uint16_t first = first_file_entry();
+    const int32_t under = s_longNames ? 50 : SELFILES_FILTER;
     _menuEntries[SELFILES_FILTER_LABEL].fg = (uintptr_t)label;
     if (!s_filterTyped)
         _menuEntries[SELFILES_FILTER].fg = (uintptr_t)s_filter;
     _menuEntries[SELFILES_FILTER_LABEL].isInvisible = _menuEntries[SELFILES_FILTER].isInvisible = 0;
-    _menuEntries[SELFILES_FILTER].downEntry = (int8_t)(first == SELFILES_FILTER ? 50 : first);
-    for (int32_t c = 0; c < 3; c++)
-        _menuEntries[1 + 15 * c].upEntry = SELFILES_FILTER;
-    _menuEntries[SELFILES_ARROW_UP].upEntry = SELFILES_FILTER;
-    _menuEntries[50].upEntry = _menuEntries[51].upEntry = (int8_t)(first == SELFILES_FILTER ? SELFILES_FILTER : 49);
+    _menuEntries[SELFILES_FILTER].upEntry = -1;
+    for (int32_t i = 0; i < 3; i++) {
+        static const int8_t kOrder[3] = { 2, 0, 1 };        /* (up goes to the middle column, if it has files) */
+        const int32_t c = kOrder[i];
+        const int32_t n = column_items(c) < 15 ? column_items(c) : 15;
+        for (int32_t r = 0; r < n; r++)
+            _menuEntries[1 + 15 * c + r].downEntry = (int8_t)(r == n - 1 ? under : 2 + 15 * c + r);
+        if (n)
+            _menuEntries[SELFILES_FILTER].upEntry = (int8_t)(15 * c + n);
+    }
+    _menuEntries[SELFILES_FILTER].downEntry = 50;
+    _menuEntries[SELFILES_ARROW_DOWN].downEntry = SELFILES_FILTER;
+    _menuEntries[50].upEntry = _menuEntries[51].upEntry = SELFILES_FILTER;
 }
 
 static const MenuEntry *s_nameOf;       /* the entry chosen when the menu was last drawn */
@@ -1766,7 +1776,11 @@ void SelectFilesOnDraw(void)
     if (!_savingFile && s_filter[0] && _numMatchedFiles == 0)
         DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2), 96, 2,
                              (uint8_t *)"NO FILES", (uint8_t *)_charTables[0]);
-    if (_savingFile || !s_longNames || !sel || sel->ordinal < 1 || sel->ordinal > 45 || sel->isInvisible)
+    const int32_t named = !_savingFile && s_longNames && sel && sel->ordinal >= 1 && sel->ordinal <= 45 &&
+                          !sel->isInvisible;
+    if (!_savingFile)                   /* (the name in the filter's place) */
+        _menuEntries[SELFILES_FILTER_LABEL].isInvisible = _menuEntries[SELFILES_FILTER].isInvisible = (uint8_t)named;
+    if (!named)
         return;
     const uint16_t f = entry_file_index(sel);
     if (f >= _numMatchedFiles)
