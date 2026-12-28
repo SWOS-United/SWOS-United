@@ -42,12 +42,13 @@ typedef struct {
     int32_t goals[2];
     int64_t when;                           /* UTC, seconds since 1970 */
     int32_t kind;                           /* ReplayKind */
+    int32_t scenes;                         /* a .HIL's */
 } ReplayFacts;
 
 /* A .SRP / .XRP's facts from its head, META and PLYR (src/replay_v2.c). 0 when read. */
 int32_t ReplayV2_ReadFacts(const char *path, ReplayFacts *out);
 
-/* A .HIL's: the teams, the score, the competition; `when` is the file's. 0 when read. */
+/* A .HIL's: the teams, the score, the competition, how many scenes; `when` is the file's. 0 when read. */
 int32_t HilFile_ReadFacts(const char *path, ReplayFacts *out);
 
 typedef struct {

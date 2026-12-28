@@ -281,6 +281,7 @@ static int32_t rpl_facts(const char *path, ReplayFacts *f)
     snprintf(f->team[0], sizeof f->team[0], "%.17s", (const char *)b + kTeam1 + kName);
     snprintf(f->team[1], sizeof f->team[1], "%.17s", (const char *)b + kTeam2 + kName);
     snprintf(f->comp, sizeof f->comp, "%.40s", (const char *)b + kComp);
+    f->scenes = b[kGoals - 2] | b[kGoals - 1] << 8;
     f->goals[0] = b[kGoals] | b[kGoals + 1] << 8;
     f->goals[1] = b[kGoals + 2] | b[kGoals + 3] << 8;
     return 0;
@@ -306,7 +307,7 @@ int32_t HilFile_ReadFacts(const char *path, ReplayFacts *f)
         if (b[0] == '{') {
             char *scenes = strstr(b, "\"scenes\"");
             char *end = scenes ? strrchr((*scenes = 0, b), ',') : NULL;
-            double goals[2];
+            double goals[2], num;
             if (end) {                          /* (the object closed before its scenes) */
                 strcpy(end, "}");
                 const int n = (int)strlen(b);
@@ -316,6 +317,7 @@ int32_t HilFile_ReadFacts(const char *path, ReplayFacts *f)
                     mjson_get_number(b, n, "$.team_2_goals", &goals[1])) {
                     mjson_get_string(b, n, "$.game_name", f->comp, sizeof f->comp);
                     mjson_get_string(b, n, "$.game_round", f->round, sizeof f->round);
+                    f->scenes = mjson_get_number(b, n, "$.num_goals", &num) ? (int32_t)num : 0;
                     f->goals[0] = (int32_t)goals[0];
                     f->goals[1] = (int32_t)goals[1];
                     bad = 0;
@@ -328,6 +330,7 @@ int32_t HilFile_ReadFacts(const char *path, ReplayFacts *f)
             snprintf(f->team[1], sizeof f->team[1], "%.17s", b + kTeam2 + kName);
             snprintf(f->comp, sizeof f->comp, "%.40s", b + kComp);
             snprintf(f->round, sizeof f->round, "%.40s", b + kRound);
+            f->scenes = u[kGoals - 2] << 8 | u[kGoals - 1];
             f->goals[0] = u[kGoals] << 8 | u[kGoals + 1];
             f->goals[1] = u[kGoals + 2] << 8 | u[kGoals + 3];
             bad = 0;

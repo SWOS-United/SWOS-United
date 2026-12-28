@@ -1774,14 +1774,14 @@ static void show_filter(void)
 
 static const MenuEntry *s_nameOf;       /* the entry chosen when the menu was last drawn */
 
-/* `s` and two spaces and `more`, if the line has the room */
+/* `s`, a space and `more`, if the line has the room */
 static void info_add(char *s, size_t cap, const char *more)
 {
     extern void *_charTables[];
     const size_t n = strlen(s);
     if (!more[0])
         return;
-    snprintf(s + n, cap - n, "%s%s", n ? "  " : "", more);
+    snprintf(s + n, cap - n, "%s%s", n ? " " : "", more);
     if (n && _charTables[0] && GetTextWidth((uint8_t *)s, (uint8_t *)_charTables[0]) > 312)
         s[n] = 0;
 }
@@ -1820,44 +1820,45 @@ static const char *info_label(const char *text)
     return t ? t : text;
 }
 
-/* What its button does not say about `file`: of highlights who played and how it ended, of any its
- * whole name when the button, `shown`, has it cut; when it was saved; what tactics were made from, the
- * highlights' competition. */
+/* What its button does not say about `file`: when it was saved; of highlights how many scenes there
+ * are, who played and how it ended; of tactics what they were made from; of any other its whole
+ * name, when the button, `shown`, has it cut. */
 static void file_info(const char *file, const char *shown, char *out, size_t cap)
 {
     const char *dot = strrchr(file, '.');
     const size_t stem = dot ? (size_t)(dot - file) : strlen(file);
-    char path[1024], text[100];
+    char path[1024], text[100], when[16] = "";
     ReplayFacts facts;
     struct stat st;
-    memset(&facts, 0, sizeof facts);
     out[0] = 0;
     if (!ReplayFiles_Path(file, path, sizeof path, 0))
         snprintf(path, sizeof path, "%s/%s", swos_save_dir(), file);
+    if (stat(path, &st) == 0) {
+        const time_t t = st.st_mtime;
+        const struct tm *tm = localtime(&t);
+        if (tm)
+            strftime(when, sizeof when, "%Y-%m-%d", tm);
+    }
     if (dot && !strcasecmp(dot, ".HIL") && HilFile_ReadFacts(path, &facts) == 0) {
-        snprintf(text, sizeof text, "%s %d-%d %s", facts.team[0], (int)facts.goals[0], (int)facts.goals[1], facts.team[1]);
-        info_add(out, cap, text);
-    } else if (strlen(shown) != stem || strncmp(shown, file, stem) != 0) {
+        snprintf(out, cap, "%s%s%d %s %s %d-%d %s", when, when[0] ? " " : "", (int)facts.scenes,
+                 info_label(facts.scenes == 1 ? "SCENE" : "SCENES"), facts.team[0], (int)facts.goals[0],
+                 (int)facts.goals[1], facts.team[1]);
+        elide((uint8_t *)out, 312);
+        return;
+    }
+    if (strlen(shown) != stem || strncmp(shown, file, stem) != 0) {
         snprintf(text, sizeof text, "%s", file);
         elide((uint8_t *)text, 312);
         info_add(out, cap, text);
     }
-    if (stat(path, &st) == 0) {
-        const time_t t = st.st_mtime;
-        const struct tm *tm = localtime(&t);
-        char when[24] = "";
-        if (tm)
-            strftime(when, sizeof when, "%Y-%m-%d %H:%M", tm);
-        snprintf(text, sizeof text, "%s%s%s", out[0] ? "" : info_label("LAST CHANGE:"), out[0] ? "" : " ", when);
-        info_add(out, cap, when[0] ? text : "");
-    }
+    snprintf(text, sizeof text, "%s%s%s", out[0] ? "" : info_label("LAST CHANGE:"), out[0] ? "" : " ", when);
+    info_add(out, cap, when[0] ? text : "");
     if (dot && !strcasecmp(dot, ".TAC")) {
         char base[12];
         tactics_base(path, base, sizeof base);
         snprintf(text, sizeof text, "%s %s", info_label("BASED ON"), base);
         info_add(out, cap, base[0] ? text : "");
     }
-    info_add(out, cap, facts.comp);
 }
 
 /* The chosen file's line between the list and the buttons (SWOS 2020 has its name there,
@@ -1881,7 +1882,7 @@ void SelectFilesOnDraw(void)
         return;
     file_info((const char *)_foundFilesPtrTable[f], (const char *)sel->fg, info, sizeof info);
     DrawMenuTextCentered((uint16_t)(_menuEntries[0].x + _menuEntries[0].dwWidth / 2),
-                         (uint16_t)(_menuEntries[50].y - 11), 15, (uint8_t *)info, (uint8_t *)_charTables[0]);
+                         (uint16_t)(_menuEntries[50].y - 11), 1, (uint8_t *)info, (uint8_t *)_charTables[0]);
 }
 /* Every frame of any menu (ModHooks_MenuDrawn): this one drawn again once another file is chosen */
 void SelectFiles_Frame(void)
