@@ -279,7 +279,7 @@ static void fake_replays(void)
         for (int32_t i = 0; i < kRows; i++) {
             ReplayFile *r = &made[i];
             memset(&r->f, 0, sizeof r->f);
-            r->f.when = 1797793720 - (int64_t)i * 60;       /* 2026-12-20 */
+            r->f.when = 1770059320 - (int64_t)i * 60;       /* 2026-02-02: only a 1 is narrow */
             r->f.kind = kAll[i].kind;
             for (int32_t c = 0; c < 2; c++) {
                 const char *who = c ? kAll[i].two : kAll[i].one;
