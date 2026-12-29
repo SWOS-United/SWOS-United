@@ -4,6 +4,7 @@
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
 #include "transfer_market.h"
+#include "ballon_dor.h"      /* Bdo_HolderMark */
 #include "world_finance.h"
 #include "cpu_repl.h"
 #include "squad_extras.h"
@@ -2851,6 +2852,8 @@ void TransferRow_Identity(uint16_t team, uint16_t slot, int16_t row)
  * 10: Country code
  * 11: Value/status text
  * ================================================================ */
+static const PlayerFile *s_markPf;     /* (the row just built's player: TransferRow_DrawMark) */
+
 __attribute__((used, externally_visible))
 void BuildTransferPlayerMenuEntry(void *itemPtr, uint8_t *player,
                                     uint16_t y, int16_t idx,
@@ -2867,6 +2870,7 @@ void BuildTransferPlayerMenuEntry(void *itemPtr, uint8_t *player,
             a0++;
         } while (--count >= 0);
         s_rowTeam = 0xFFFF; s_rowSlot = 0xFF; s_rowIndex = -1;     /* (an empty row: no one's) */
+        s_markPf = 0;
         return;
     }
 
@@ -2899,6 +2903,7 @@ void BuildTransferPlayerMenuEntry(void *itemPtr, uint8_t *player,
             a0->y = y;
             a0++;
         } while (--count >= 0);
+        s_markPf = 0;
         return;
     }
 
@@ -3014,6 +3019,14 @@ void BuildTransferPlayerMenuEntry(void *itemPtr, uint8_t *player,
     ModHooks_PlayerRowDrawn(2 /* MODROWS_MARKET */, s_rowTeam, s_rowSlot, s_rowIndex,
                             (int16_t)((MenuEntry *)itemPtr - _menuEntries), 12, pf);
     s_rowTeam = 0xFFFF; s_rowSlot = 0xFF; s_rowIndex = -1;
+    s_markPf = pf;
+}
+
+/* The Ballon d'Or holder's mark, any club's, once the row just built is drawn (ballon_dor.c). */
+void TransferRow_DrawMark(void *itemPtr)
+{
+    MenuEntry *v = (MenuEntry *)itemPtr + 11;
+    Bdo_HolderMark(s_markPf, (MenuEntry *)itemPtr + 2, v, v->fg == (uintptr_t)_fundsBuffer ? _fundsBuffer : 0);
 }
 
 /* ================================================================

@@ -45,6 +45,7 @@
 #include "world.h"
 #include "conti_view.h"        /* VIEW COMPETITIONS' CONTINENTAL CUPS */
 #include "nat_rank_view.h"     /* VIEW COMPETITIONS' FIFA RANKING */
+#include "player_records.h"    /* VIEW COMPETITIONS' PLAYER RECORDS */
 #include "world_supercup.h"   /* ... and slot 4's Super Cup */
 #include "project_identity.h"   /* (the version egg, both targets) */
 #ifdef SWOS_SDL_BUILD
@@ -64,6 +65,7 @@
 #include "text_render.h"
 #include "nat_qual.h"    /* NatQual_ShowMemo: the Euro qualifying's notice at the hub */
 #include "world_finance.h"   /* Ffp_ProgressMemo */
+#include "ballon_dor.h"      /* Bdo_YearEnd */
 #include "nat_comps.h"   /* NatComps_NationalityEligible: World 2026-27's career nationalities */
 #include "nat_wcq.h"     /* NatWcq_ShowMemo: the World Cup qualifying's */
 #include "cal_label.h"   /* CareerGameListCommon: a long competition name fitted */
@@ -2132,6 +2134,8 @@ void SquadAfterDrawCommon(void *entryPtr)
     /* Draw 18 entries starting from entry 46 */
     DrawMultipleItems(18, &_menuEntries[46]);
     SquadGoals_DrawRow(pf, d7, yPos);
+    Bdo_HolderMark(pf, &_menuEntries[46], &_menuEntries[57],
+                   _menuEntries[57].fg == (uintptr_t)_fundsBuffer ? _fundsBuffer : 0);   /* (the Ballon d'Or holder's mark; ballon_dor.c) */
 }
 
 /* SquadFinish (SWOS2.s line 48543)
@@ -4329,6 +4333,8 @@ void PlayMatchMenu(MenuEntry *callerEntry)
     NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
     NatWcq_ShowMemo();      /* (and the World Cup qualifying's: nat_wcq.c) */
     Ffp_ProgressMemo();     /* (World 2026-27: the CFO on FFP, a third and two thirds in: world_finance.c) */
+    Bdo_YearEnd();          /* (World 2026-27: the Ballon d'Or once the calendar year ends: ballon_dor.c) */
+    GoldenBoot_Announce();  /* (World 2026-27: the season's top scorer, once named at its end: ballon_dor.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
@@ -4367,6 +4373,8 @@ void NextMatch(MenuEntry *callerEntry)
     NatQual_ShowMemo();     /* (World 2026-27: the Euro qualifying's notice, once: nat_qual.c) */
     NatWcq_ShowMemo();      /* (and the World Cup qualifying's: nat_wcq.c) */
     Ffp_ProgressMemo();     /* (World 2026-27: the CFO on FFP, a third and two thirds in: world_finance.c) */
+    Bdo_YearEnd();          /* (World 2026-27: the Ballon d'Or once the calendar year ends: ballon_dor.c) */
+    GoldenBoot_Announce();  /* (World 2026-27: the season's top scorer, once named at its end: ballon_dor.c) */
 
     if (_careerFinished != 0 || _seasonFinished != 0) {
         _fireResetFlag = 1;
@@ -5856,7 +5864,8 @@ void ViewCompetitionsOnReturn(void)
 
 /* OpenSWOS (a world career's): CONTINENTAL CUPS (entry 8; the SWOS 96/97 Mod 4.1's, SDL:
  * conti_view.c), the Super Cup in slot 4 (entry 9; world_supercup.c) and SWOS United's FIFA RANKING
- * (entry 10; World 2026-27, SDL: nat_rank_view.c), all hidden otherwise. When one shows, the rows
+ * (entry 10; World 2026-27, SDL: nat_rank_view.c) and PLAYER RECORDS (entry 11; World 2026-27, SDL:
+ * player_records.c, under FIFA RANKING), all hidden otherwise. When one shows, the rows
  * are laid out again in the order 1-4, the Super Cup, TOP GOAL SCORERS, CONTINENTAL CUPS, FIFA
  * RANKING, MANAGEMENT RECORD (closer together when they would reach EXIT; FIFA RANKING right over
  * MANAGEMENT RECORD when there is room), linked in that order; else the screen is the original's. */
@@ -5864,7 +5873,7 @@ static void ViewCompetitionsWorldEntries(void)
 {
     extern uint8_t _currentMenu[];
     extern CompetitionSlotBuffer _diyCompetitionContextBuf;
-    static const uint8_t order[] = { 1, 2, 3, 4, 9, 5, 8, 10, 6 };
+    static const uint8_t order[] = { 1, 2, 3, 4, 9, 5, 8, 10, 11, 6 };
     const Menu *menu = (const Menu *)_currentMenu;
     uint8_t shown[sizeof order];
     int32_t n = 0;
@@ -5874,11 +5883,18 @@ static void ViewCompetitionsWorldEntries(void)
     _menuEntries[9].isInvisible = 1;
     if (menu->numEntries > 10)
         _menuEntries[10].isInvisible = 1;
+    if (menu->numEntries > 11)
+        _menuEntries[11].isInvisible = 1;
     const int32_t cc = _gameType == 4 && ContiView_Available();
     const int32_t sc = _gameType == 4 && SuperCup_InSlot4();
     const int32_t fr = _gameType == 4 && menu->numEntries > 10 && NatRankView_Available();
-    if (!cc && !sc && !fr)
+    const int32_t pr = _gameType == 4 && menu->numEntries > 11 && PlayerRecords_Available();
+    if (!cc && !sc && !fr && !pr)
         return;
+    if (pr) {
+        _menuEntries[11].isInvisible = 0;
+        _menuEntries[11].fg = (uintptr_t)"PLAYER RECORDS";
+    }
     if (fr) {
         _menuEntries[10].isInvisible = 0;
         _menuEntries[10].fg = (uintptr_t)"FIFA RANKING";
@@ -5895,23 +5911,44 @@ static void ViewCompetitionsWorldEntries(void)
         if (!_menuEntries[order[i]].isInvisible)
             shown[n++] = order[i];
     /* (the rows' y as unpacked: entry 1's is never moved; MANAGEMENT RECORD's 125 below it, as the menu has it) */
-    const int32_t top = _menuEntries[1].y, bottom = top + 125;
+    const int32_t top = _menuEntries[1].y;
+    int32_t bottom = top + 125;
     int32_t step = 25;
     if (n > 1 && top + step * (n - 1) > bottom)
         step = (bottom - top) / (n - 1);
+    /* (rows closer than a row's height: down into the gap over EXIT, and each a little lower -- PLAYER
+     *  RECORDS made ten; the text still fits) */
+    int32_t rowH = 15;
+    if (n > 1 && step < 15) {     /* (nine rows fit at 15 as they always did) */
+        bottom += 6;
+        step = (bottom - top) / (n - 1);
+        rowH = step - 1 < 15 ? step - 1 : 15;
+    }
     for (int32_t i = 0; i < n; i++) {
         MenuEntry *e = &_menuEntries[shown[i]];
         e->y = (uint16_t)(top + step * i);
+        e->dwHeight = (uint16_t)rowH;
         if (shown[i] == 6 && step == 25)
             e->y = (uint16_t)bottom;                /* (MANAGEMENT RECORD where the original has it) */
         if (shown[i] == 10 && step == 25 && i + 1 < n && shown[i + 1] == 6)
             e->y = (uint16_t)(bottom - 25);         /* (FIFA RANKING right over MANAGEMENT RECORD) */
+        if (shown[i] == 11 && step == 25 && i + 1 < n && shown[i + 1] == 6)
+            e->y = (uint16_t)(bottom - 25);         /* (PLAYER RECORDS right over it) */
+        if (shown[i] == 10 && step == 25 && i + 2 < n && shown[i + 1] == 11 && shown[i + 2] == 6)
+            e->y = (uint16_t)(bottom - 50);         /* (and FIFA RANKING over PLAYER RECORDS) */
         e->upEntry = (int8_t)(i ? shown[i - 1] : -1);
         e->downEntry = (int8_t)(i + 1 < n ? shown[i + 1] : 7);
         e->directionUp = e->directionDown = -1;
     }
     _menuEntries[7].upEntry = (int8_t)(n ? shown[n - 1] : -1);
     _menuEntries[7].directionUp = -1;
+}
+
+/* VIEW COMPETITIONS' PLAYER RECORDS (entry 11): World 2026-27's award winners (player_records.c). */
+__attribute__((used, externally_visible))
+void ViewPlayerRecords(void)
+{
+    PlayerRecords_Show();
 }
 
 /* VIEW COMPETITIONS' FIFA RANKING (entry 10): World 2026-27's national ranking (nat_rank_view.c). */
@@ -7106,6 +7143,7 @@ void ViewSquadAfterDrawCommon(void *entryPtr)
     BuildTransferPlayerMenuEntry(&_menuEntries[23], player, yCoord,
                                    (int16_t)d6, style, 0);
     DrawMultipleItems(12, &_menuEntries[23]);
+    { extern void TransferRow_DrawMark(void *itemPtr); TransferRow_DrawMark(&_menuEntries[23]); }  /* (the Ballon d'Or holder's) */
 }
 
 /* ================================================================
@@ -8128,6 +8166,7 @@ void SelectNationalTeamAfterDrawCommon(void *entryPtr)
     _menuEntries[37].isInvisible = 1;
 
     DrawMultipleItems(12, &_menuEntries[27]);
+    { extern void TransferRow_DrawMark(void *itemPtr); TransferRow_DrawMark(&_menuEntries[27]); }  /* (the Ballon d'Or holder's) */
 }
 
 /* ---- Chunk 217: SelectAndShowSquadToView + StatsViewSquads + SquadMenu ---- */

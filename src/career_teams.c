@@ -304,7 +304,12 @@ int32_t Career_PeekTeam(uint16_t teamId, TeamFileEx *out)
  * team-file buffer is put back as it was. `each` returns nonzero to stop. The clubs visited,
  * -1 when there is no memory.
  * ================================================================ */
-int32_t Career_ForEachClub(int32_t (*each)(const TeamFileEx *club, void *ctx), void *ctx)
+/* Whether the club `each` is given is a live copy (the career's, the current team, the cache's) or the
+ * team file's: a file's goal counters are only the season's in the career's own country (the Golden
+ * Boot: a club abroad's file keeps the counters of the last season the career played there). */
+int32_t Career_ForEachClubLive;
+
+static int32_t for_each_club(int32_t world, int32_t (*each)(const TeamFileEx *club, void *ctx), void *ctx)
 {
     extern void *_competitionsTable[];
     extern uint8_t _currentTeam[];
@@ -318,9 +323,22 @@ int32_t Career_ForEachClub(int32_t (*each)(const TeamFileEx *club, void *ctx), v
             TeamFile_PutBack(aside);
         return -1;
     }
-    for (int32_t file = 0; file < CN_EUROPE && !stop; file++) {
+    uint8_t played[256];                /* (the world's: the countries its season plays, their second files) */
+    for (int32_t f = 0; f < 256; f++)
+        played[f] = 0;
+    if (world) {
+        const uint8_t *c = World_SeasonCountries();
+        for (; c && *c != 0xFF; c++) {
+            played[*c] = 1;
+            if (World_SecondFile(*c))
+                played[World_SecondFile(*c)] = 1;
+        }
+    }
+    for (int32_t file = 0; file < (world ? 256 : CN_EUROPE) && !stop; file++) {
         void **entry = (void **)_competitionsTable[file];
         if (file == CN_CUSTOM)          /* (its entry is the custom teams' table, not a league) */
+            continue;
+        if (world && !played[file])     /* (not a league of the world: the legends', the nations') */
             continue;
         if (!entry || (intptr_t)entry == -1 || !entry[0] || (intptr_t)entry[0] == -1 ||
             !teamFileExists((uint8_t)file) || LoadTeamFile((uint16_t)file) != 0)
@@ -334,6 +352,7 @@ int32_t Career_ForEachClub(int32_t (*each)(const TeamFileEx *club, void *ctx), v
             uint16_t idx;
             if (club.team.countryNumber != (uint8_t)file)
                 continue;               /* (a club of another country's in this file) */
+            Career_ForEachClubLive = 1;
             if (id == _selTeamNumber)
                 club = _careerTeam;
             else if (id == _currentTeamNumber &&
@@ -342,8 +361,10 @@ int32_t Career_ForEachClub(int32_t (*each)(const TeamFileEx *club, void *ctx), v
                 club = *(TeamFileEx *)_currentTeam;
             else if (findTeamInCache(id, &live, &idx) == 0 || (live = findTeamInTmdBuffer(id)) != NULL)
                 club = *live;
-            else
+            else {
+                Career_ForEachClubLive = 0;
                 Career_PatchTeamWithForeignMarketPlayers(&club);
+            }
             visited++;
             stop = each(&club, ctx);
         }
@@ -351,6 +372,20 @@ int32_t Career_ForEachClub(int32_t (*each)(const TeamFileEx *club, void *ctx), v
     free(copy);
     TeamFile_PutBack(aside);
     return visited;
+}
+
+int32_t Career_ForEachClub(int32_t (*each)(const TeamFileEx *club, void *ctx), void *ctx)
+{
+    return for_each_club(0, each, ctx);
+}
+
+/* Career_ForEachWorldClub -- the same over the world's leagues: the countries its season plays
+ * (World_SeasonCountries: World 2026-27's 86..98, past the national teams' files, too) and their
+ * second files -- never a file of legends or of nations (the Ballon d'Or: ballon_dor.c).
+ * Career_ForEachClub stays as the mods have always had it. */
+int32_t Career_ForEachWorldClub(int32_t (*each)(const TeamFileEx *club, void *ctx), void *ctx)
+{
+    return for_each_club(1, each, ctx);
 }
 
 /* ================================================================

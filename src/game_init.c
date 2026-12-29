@@ -417,6 +417,7 @@ void UpdatePlayerInjuries(TeamGame *tg, TeamFileEx *teamFileBase)
 }
 
 #include "career_scorers.h"
+#include "ballon_dor.h"
 #include "slot_goals.h"      /* a slot-4 contest's goals, on their own list */
 
 /* ================================================================
@@ -458,6 +459,7 @@ void AccumulateMatchGoalsIntoTeamFile(TeamGame *tg, TeamFileEx *teamFileBase,
         PlayerFile *pf = (PlayerFile *)(playerBase + sizeof(TeamFile));
         pf->goalStats[statOffset] += (uint8_t)goals;
         CareerScorers_Scored(&teamFileBase->team, pf, (uint8_t)goals); /* (TOP SCORERS: career_scorers.c) */
+        Bdo_Scored(&teamFileBase->team, pf, (uint8_t)goals, statOffset);           /* (the Ballon d'Or: ballon_dor.c) */
         if (slot == 4)
             SlotGoals_Scored(&teamFileBase->team, pf, (uint8_t)goals);     /* (its own list: slot_goals.c) */
     }

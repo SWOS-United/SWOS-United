@@ -8,6 +8,8 @@
  * Chunk 61: 3 functions ported from SWOS2.s.
  */
 
+#include "ballon_dor.h"
+#include "player_records.h"
 #include "ic2026.h"
 #include "season_extra.h"
 #include "career_scorers.h"
@@ -347,6 +349,8 @@ void ChooseTeamAndStartCareer(void)
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     SlotGoals_Reset();          /* (the Super Cups' and play-offs' goals: slot_goals.c) */
     CareerScorers_Reset();      /* (TOP SCORERS: career_scorers.c) */
+    Bdo_Reset();                /* (the Ballon d'Or: ballon_dor.c) */
+    GoldenBoot_Reset();         /* (the Golden Boot: its winners) */
     UefaPrize_NewCareer();
     Ffp_NewCareer();
     CpuRepl_NewCareer();
@@ -773,6 +777,8 @@ void InitCareer(uint16_t teamNo)
     RetiredRows_Reset();        /* (retired calendar rows' names: career_teams.c) */
     SlotGoals_Reset();          /* (the Super Cups' and play-offs' goals: slot_goals.c) */
     CareerScorers_Reset();      /* (TOP SCORERS: career_scorers.c) */
+    Bdo_Reset();                /* (the Ballon d'Or: ballon_dor.c) */
+    GoldenBoot_Reset();         /* (the Golden Boot: its winners) */
     UefaPrize_NewCareer();
     Ffp_NewCareer();
     CpuRepl_NewCareer();
@@ -1601,6 +1607,9 @@ void InitializeNewSeason(void)
     CupD_SeasonStart();     /* the Coppa Italia Serie D's rounds before the first match (world_cupd.c) */
     SuperCup_SeasonStart(); /* a world's Super Cup tie built early (world_supercup.c) */
     CupRecord_SeasonStart(); /* a world's cups' SUMMARY: the European record starts again */
+
+    GoldenBoot_Announce();  /* (World 2026-27: the last season's top scorer, before the chairman's memo:
+                             *  ballon_dor.c -- the owner, 2026-12-23) */
 
     /* Show appropriate chairman message */
     if (_stayingInOldClub != 0) {

@@ -152,6 +152,8 @@ vasm_objects := $(addprefix obj/, $(patsubst %.asm,%.o,$(notdir $(vasm_sources))
 HOSTCC ?= cc
 BAKED_MENU_MODS := $(patsubst %/mod.json,%,$(shell grep -l '"amiga"' bin/mods/*/mod.json 2>/dev/null))
 BAKED_MENU_JSON := bin/data_json/menus/openswos/modEntriesMenu.json \
+    bin/data_json/menus/openswos/ballonDorMenu.json \
+    bin/data_json/menus/openswos/goldenBootMenu.json \
     $(foreach m,$(BAKED_MENU_MODS),$(wildcard $(m)/data_json/menus/*/*.json))
 MENU_BAKE_TOOL := obj/menu_bake_host
 MENU_BAKE_SRCS := tools/menu_bake/menu_bake.c src/menu_load_json.c src/mjson.c include/menu_baked.h \

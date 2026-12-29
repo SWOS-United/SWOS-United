@@ -1355,6 +1355,8 @@ typedef struct Menu_ViewCompetitions
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry9;    /* OpenSWOS: slot 4's Super Cup (world_supercup.c) */
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry10;   /* SWOS United: FIFA RANKING (World 2026-27, SDL: */
                                                         /*  nat_rank_view.c) */
+  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry11;   /* SWOS United: PLAYER RECORDS (World 2026-27, SDL: */
+                                                        /*  player_records.c) */
   MenuMark markEndMenu;
 } Menu_ViewCompetitions;
 #pragma pack(pop)

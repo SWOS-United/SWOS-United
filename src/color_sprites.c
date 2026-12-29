@@ -784,3 +784,72 @@ void ConvertColorsAndTextSprites(TeamGame *team1, TeamGame *team2)
     }
 #endif
 }
+
+/* ================================================================
+ * ColorSprites_MenuPlayer -- the Ballon d'Or announcement's celebrating player (ballon_dor.c)
+ *
+ * The sheets a match loads, loaded from a menu as InitGameSaveTeams loads them before a kick-off (the
+ * highlights do the same from the menus): both sides' files the club's pattern. The given frames of
+ * the first skin set (227..327) are coloured for the MENU palette, as the tactics screen colours its
+ * little players (edit_tactics.c): the kit by ConvertPlayerDressColor, the skin and hair by
+ * FillSkinColorConversionTable -- the player sheets' 16 colour roles are theirs. Nothing of the match's
+ * own state is touched: the next match loads its sheets and colours them over these.
+ * ================================================================ */
+extern uint16_t _littlePlayersConvertTable[16];
+extern void FillSkinColorConversionTable(uint16_t skinColor, uint16_t *convertTable);
+extern uint16_t ConvertPlayerDressColor(uint16_t color);
+
+int32_t ColorSprites_MenuPlayer(const uint8_t kit[5], int32_t face, const uint16_t *frames, int32_t n,
+                                int32_t amigaSheets)
+{
+#ifdef SWOS_SDL_BUILD
+    if (JagGfx_Enabled())
+        return 0;           /* (its sheets are drawn in the match palette's own ramps) */
+#endif
+    const uint16_t base = KitPattern_Base(kit[0]);
+    _team1Filename = (uintptr_t)_teamFilenamesTable[base];
+    _team2Filename = _team1Filename;
+#ifdef SWOS_SDL_BUILD
+    {
+        static char own[160];
+        const char *f = KitPattern_File(kit[0], 1);
+        char aga[192];
+        if (f) {
+            snprintf(own, sizeof own, "grafs/%s", f);
+            snprintf(aga, sizeof aga, GRAFS "%s", f);
+            if (file_there(aga) || file_there(own))
+                _team1Filename = _team2Filename = (uintptr_t)own;
+        }
+    }
+#endif
+    ProcessImageCommandStream(_menuColorAndTextScript, *(uint8_t * volatile *)&_menuImageStreamBaseEnd);
+#ifdef SWOS_SDL_BUILD
+    /* (amigaSheets: the Amiga's sheets just loaded kept, where they are there, whatever the match's
+     *  graphics -- the announcements build their figures from the Amiga's frames, and a mod's own
+     *  sprite.dat had other pictures at those numbers: the owner's 2026-12-29 playtest, a pitch mod's
+     *  2020 sheet turned the Ballon d'Or's arms-up pose into another) */
+    if (_gDosGraphics && !(amigaSheets && file_there((const char *)_team1Filename)))
+        dos_prepare_sprites((int)kit[0], (int)kit[0]);
+#else
+    (void)amigaSheets;
+#endif
+
+    uint16_t table[16];
+    for (int32_t i = 0; i < 16; i++)
+        table[i] = _littlePlayersConvertTable[i];
+    uint16_t shirt = ConvertPlayerDressColor(kit[1]);
+    uint16_t stripes = base != SHIRT_ORDINARY ? ConvertPlayerDressColor(kit[2]) : shirt;
+    if (base == 2) {                    /* (as the match: a striped shirt's two colours swapped) */
+        const uint16_t t = shirt;
+        shirt = stripes;
+        stripes = t;
+    }
+    table[11] = shirt;
+    table[10] = stripes;
+    table[14] = ConvertPlayerDressColor(kit[3]);
+    table[15] = ConvertPlayerDressColor(kit[4]);
+    FillSkinColorConversionTable((uint16_t)(face & 3), table);
+    for (int32_t i = 0; i < n; i++)
+        ConvertSpriteColors(frames[i], table);
+    return 1;
+}

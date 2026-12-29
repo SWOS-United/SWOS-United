@@ -414,6 +414,7 @@ extern void ViewFutureTeamLeague(void);
 extern void ViewNationalRanking(void);
 extern void ViewOffersMenu(void);
 extern void ViewOpponentsSelect(void);
+extern void ViewPlayerRecords(void);
 extern void ViewSelected(void);
 extern void ViewSelectedTeams(void);
 extern void ViewSquad21AfterDraw(void);
@@ -1148,6 +1149,7 @@ const MenuSymbol _menuSymbols[] = {
     { "ViewNationalRanking", (void*)ViewNationalRanking, SYM_FUNC },
     { "ViewOffersMenu", (void*)ViewOffersMenu, SYM_FUNC },
     { "ViewOpponentsSelect", (void*)ViewOpponentsSelect, SYM_FUNC },
+    { "ViewPlayerRecords", (void*)ViewPlayerRecords, SYM_FUNC },
     { "ViewSelected", (void*)ViewSelected, SYM_FUNC },
     { "ViewSelectedTeams", (void*)ViewSelectedTeams, SYM_FUNC },
     { "ViewSquad21AfterDraw", (void*)ViewSquad21AfterDraw, SYM_FUNC },
