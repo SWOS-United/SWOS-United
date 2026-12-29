@@ -236,6 +236,21 @@ bool FitWindowToScreen() {
 #endif
 }
 
+bool MainScreenSize(int* w, int* h) {
+#ifdef _WIN32
+  DEVMODEW mode{};
+  mode.dmSize = sizeof mode;
+  if (!EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode)) return false;
+  *w = int(mode.dmPelsWidth);
+  *h = int(mode.dmPelsHeight);
+  return *w > 0 && *h > 0;
+#else
+  (void)w;
+  (void)h;
+  return false;
+#endif
+}
+
 // ------------------------------------------------------------ dropped files ---
 static std::function<void(std::vector<std::string>)> s_onDrop;
 static std::function<void(bool)> s_onHover;

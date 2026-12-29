@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 #include "swos_io.h"
+#include "picture_fit.h"
 #include "chat_font.h"
 #include "project_identity.h"
 #include "platform_sdl.h"
@@ -1049,7 +1050,7 @@ static int window_w(int scale)
  * screens that leaves a border on: the match is drawn in the lines that fill them (240 at least:
  * 426x240 is 3x in 720p, 6x in 1440p; game_loop.c match_picture) and of the menus their middle is
  * shown as large. Anywhere it gains nothing it is SHARP. */
-enum { kCropColumns = 4, kCropRows = 2, kPerfectLines = 240 };
+enum { kPerfectLines = 240 };           /* (kCropColumns, kCropRows: picture_fit.h) */
 static int s_pixel_perfect;             /* [video] scaling = pixel_perfect */
 static int s_cropN;                     /* SDL's renderer: the multiple set by hand, 0 its own letterbox */
 static int s_hiddenRows;                /* rows of the picture above the screen's top edge */
@@ -1099,9 +1100,7 @@ static int crop_multiple(int lw, int lh, int ow, int oh)
         !Video_Widened() || !full_screen_now())
         return 0;
     fit = ow / lw < oh / lh ? ow / lw : oh / lh;
-    n = fit + 1;
-    if (lw * n - ow > kCropColumns * n || lh * n - oh > kCropRows * n)
-        n = fit;
+    n = PictureFit_Multiple(lw, lh, ow, oh, 1);
     if (s_pixel_perfect) {
         const int p = perfect_multiple(oh, NULL);
         if (p > n)

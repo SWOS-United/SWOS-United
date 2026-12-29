@@ -37,6 +37,9 @@ bool ApplyNativeWindowIcon();
 // False while the window does not exist yet; true elsewhere.
 bool FitWindowToScreen();
 
+// The main screen's size in its own pixels. Windows only: false elsewhere, or when it is not known.
+bool MainScreenSize(int* w, int* h);
+
 // Files dropped on the setup's window: onDrop gets their paths, onHover whether a drag is over
 // the window. Windows only (an OLE drop target on the window; Slint's winit backend passes no
 // dropped file on): elsewhere false, and nothing happens. AttachFileDrop registers it on the
