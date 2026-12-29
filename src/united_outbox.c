@@ -30,6 +30,7 @@
 #include <SDL.h>
 
 #include "https_client.h"
+#include "menu_worker.h"
 #include "netplay_lobby.h"
 #include "swos_io.h"
 #include "united_api.h"
@@ -454,7 +455,7 @@ static void start(void)
     s_job.http = 0;
     s_job.status[0] = 0;
     SDL_AtomicSet(&s_job.done, 0);
-    s_job.thread = SDL_CreateThread(worker, "outbox", NULL);
+    s_job.thread = MenuWorker_Start(worker, "outbox", NULL);
 }
 
 static void finished(const Entry *was)
@@ -512,7 +513,7 @@ void Outbox_MenuFrame(void)
     if (s_job.thread) {
         if (!SDL_AtomicGet(&s_job.done))
             return;
-        SDL_WaitThread(s_job.thread, NULL);
+        MenuWorker_Wait(s_job.thread);
         s_job.thread = NULL;
         if (!s_job.closing)
             finished(&was);
