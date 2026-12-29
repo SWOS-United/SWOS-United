@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "translations.h"
 #include "kit_variants.h"
 #include "long_bench.h"
 #include "shirt_edit.h"
@@ -2392,16 +2393,16 @@ void SetChooseChangeTeamsEntries(void)
     if (diff < 0) {
         diff = -diff;
         if (diff == 1) {
-            StringCopy(_aSelect1MoreTea, dst);
+            StringCopy((uint8_t *)tr_fmt(_aSelect1MoreTea), dst);
             return;
         }
-        PrintFormatted(_aSelect0MoreTea, dst, (uint32_t)diff, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        PrintFormatted(tr_fmt(_aSelect0MoreTea), dst, (uint32_t)diff, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     } else {
         if (diff == 1) {
-            StringCopy(_aSelect1LessTea, dst);
+            StringCopy((uint8_t *)tr_fmt(_aSelect1LessTea), dst);
             return;
         }
-        PrintFormatted(_aSelect0LessTea, dst, (uint32_t)diff, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        PrintFormatted(tr_fmt(_aSelect0LessTea), dst, (uint32_t)diff, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 }
 
@@ -3185,16 +3186,16 @@ void SelectTeamsReinit(void)
     uint8_t *headerDst = (uint8_t *)_menuEntries[0].fg;
     uint8_t *prefix = (uint8_t *)_chooseTeamsHeader1stPart;
     if (prefix != (uint8_t *)0) {
-        headerDst = StringCopy(prefix, headerDst);
+        headerDst = StringCopy((uint8_t *)tr_fmt(prefix), headerDst);
     } else {
         uint8_t *label = _aChooseTeamsFor;
         if (_numSelectedTeams == _numNeededTeams)
             label = _aChangeTeamsFor;
-        headerDst = StringCopy(label, headerDst);
+        headerDst = StringCopy((uint8_t *)tr_fmt(label), headerDst);
     }
     uint8_t *gts = (uint8_t *)_gameTypeStr;
     if (gts != (uint8_t *)0) {
-        headerDst = StringCopy(gts, headerDst);
+        headerDst = StringCopy((uint8_t *)tr_fmt(gts), headerDst);
     }
 
     /* Check if country name fits (total <= 47) */
@@ -3364,13 +3365,13 @@ void ChooseTeamsInit(void)
     char *dst = (char *)headerEntry->fg;
     char *src = (char *)_chooseTeamsHeader1stPart;
     if (src != 0) {
-        dst = (char *)StringCopy((const uint8_t *)src, (uint8_t *)dst);
+        dst = (char *)StringCopy(tr_fmt(src), (uint8_t *)dst);
     } else {
-        dst = (char *)StringCopy(_aChooseTeamsFor, (uint8_t *)dst);
+        dst = (char *)StringCopy(tr_fmt(_aChooseTeamsFor), (uint8_t *)dst);
     }
     src = (char *)_gameTypeStr;
     if (src != 0) {
-        StringCopy((const uint8_t *)src, (uint8_t *)dst);
+        StringCopy(tr_fmt(src), (uint8_t *)dst);
     }
 }
 

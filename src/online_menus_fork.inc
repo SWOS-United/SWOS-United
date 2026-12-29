@@ -443,6 +443,9 @@ static void mm2_buttons(MmMenuMode mode)
     entry_at(MatchMakingMenu_rankings)->isInvisible  = Account_Has(ACCOUNT_HAS_RANKINGS) ? 0 : 1;
     entry_at(MatchMakingMenu_leagues)->isInvisible   = Account_Has(ACCOUNT_HAS_LEAGUES) ? 0 : 1;
     entry_at(MatchMakingMenu_matchLogs)->isInvisible = Account_Has(ACCOUNT_HAS_MATCH_LOGS) ? 0 : 1;
+    /* (LEAGUES has MATCH LOGS under it: hidden with a service that has none, then EXIT) */
+    link(MatchMakingMenu_leagues, -2, -2, -2,
+         entry_at(MatchMakingMenu_matchLogs)->isInvisible ? MatchMakingMenu_menuExit : MatchMakingMenu_matchLogs);
 }
 
 /* The player on the users list's row `row` (this page), their whole name: NULL none. */
@@ -883,6 +886,8 @@ static void draw_flag(int16_t flag, int32_t ox, int32_t oy)
     for (y = 0; y < kFlagH; y++)
         for (x = 0; x < kFlagW; x++) {
             const uint8_t *c = &k_flagAtlasRgb[((fy + y) * kFlagAtlasW + fx + x) * 3];
+            if (!(c[0] | c[1] | c[2]))
+                continue;       /* (the sheet's empty: a flag's corners, the rest beside a square one) */
             uint8_t own[3];
             if (ring >= 0) {
                 const int32_t gold = c[0] > c[2];
@@ -1475,6 +1480,26 @@ static void fork_auto_joining(const char *owner)
     snprintf(s_mm2AskedOwner, sizeof s_mm2AskedOwner, "%s", owner);
 }
 
+/* While this player's own game waits, another's invitation has no ACCEPT: two who invited each other
+ * would both wait for good. The line for it -- CANCEL closes the own game, and ACCEPT is there --
+ * or NULL. */
+static const char *mm2_invited_by(void)
+{
+    static char text[64];
+    int32_t i, n = 0;
+    const MmGame *games = MmClient_OpenGames(&n);
+    for (i = 0; games && i < n; i++)
+        if (mm2_invite(&games[i]) >= 0 && !mm2_barred(&games[i])) {
+            char name[MM_NAME_MAX];
+            snprintf(name, sizeof name, "%.14s", games[i].owner);
+            upper_in_place(name);
+            shorten_dot(name, 60);      /* (the line ends where the players' list begins) */
+            snprintf(text, sizeof text, "%s INVITES YOU: CANCEL TO ACCEPT", name);
+            return text;
+        }
+    return NULL;
+}
+
 /* MATCH MAKING, SWOS 2020's table: the request a host turned down, or a host gone, then the table. */
 static void fork_matchmaking_draw(void)
 {
@@ -1491,6 +1516,8 @@ static void fork_matchmaking_draw(void)
         set_entry(MatchMakingMenu_desc, refused ? "YOU ARE NOT ALLOWED TO JOIN" : "THE HOST LEFT THE GAME", 0, 0);
     else if (s_mm2NotAllowedUntil && SDL_GetTicks() < s_mm2NotAllowedUntil)
         set_entry(MatchMakingMenu_desc, s_mm2NotAllowed, 0, 0);
+    else if (mm2_mode() == MMM_1_WAIT && mm2_invited_by())      /* waiting, and invited meanwhile: say how */
+        set_entry(MatchMakingMenu_desc, mm2_invited_by(), 0, 0);
     else if (s_openFor[0] && mm2_mode() != MMM_0_DEFAULT) {     /* this player's invitation, while it is open */
         static char text[64];
         int32_t i, n = 0;

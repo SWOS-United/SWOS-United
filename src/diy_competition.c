@@ -6333,7 +6333,7 @@ void DesignDIYTournamentOnDraw(void)
                 } else {
                     name = _aKnockout; /* "KNOCKOUT" */
                 }
-                StringCopy(name, dst);
+                StringCopy(tr_fmt(name), dst);
             } else {
                 /* Group stage: "%0 GROUPS OF %1" or "1 GROUP OF %1" */
                 uint16_t numGrp = slot->groups;
@@ -6348,7 +6348,7 @@ void DesignDIYTournamentOnDraw(void)
                 } else {
                     fmt = _a0GroupsOf1; /* "%0 GROUPS OF %1" */
                 }
-                PrintFormatted(fmt, dst, numGrp, grpSize, 0, 0, 0, 0, 0, 0, 0, 0);
+                PrintFormatted(tr_fmt(fmt), dst, numGrp, grpSize, 0, 0, 0, 0, 0, 0, 0, 0);
             }
         }
 
@@ -6372,15 +6372,15 @@ void DesignDIYTournamentOnDraw(void)
                     StringCopy((const uint8_t *)"(THE SEMI-FINAL LOSERS)", dst);
                 } else if (slot->formatFlag16E != 2) {
                     if (slot->divisionFactor == 1) {
-                        StringCopy(_aMatchWinnerWin, dst); /* "(MATCH WINNER WINS TOURNAMENT)" */
+                        StringCopy(tr_fmt(_aMatchWinnerWin), dst); /* "(MATCH WINNER WINS TOURNAMENT)" */
                     } else {
-                        StringCopy(_aMatchWinnersQu, dst); /* "(MATCH WINNERS QUALIFY)" */
+                        StringCopy(tr_fmt(_aMatchWinnersQu), dst); /* "(MATCH WINNERS QUALIFY)" */
                     }
                 } else {
                     if (slot->divisionFactor == 1) {
-                        StringCopy(_aMatchWinnerOnA, dst); /* "(MATCH WINNER ON AGGREGATE WINS TOURNAM..." */
+                        StringCopy(tr_fmt(_aMatchWinnerOnA), dst); /* "(MATCH WINNER ON AGGREGATE WINS TOURNAM..." */
                     } else {
-                        StringCopy(_aMatchWinnersOn, dst); /* "(MATCH WINNERS ON AGGREGATE QUALIFY)" */
+                        StringCopy(tr_fmt(_aMatchWinnersOn), dst); /* "(MATCH WINNERS ON AGGREGATE QUALIFY)" */
                     }
                 }
             } else {
@@ -6398,7 +6398,7 @@ void DesignDIYTournamentOnDraw(void)
                     goto after_qual_text;
                 }
                 if (d0 == 1) {
-                    StringCopy(_aGroupWinnerWin, dst); /* "(GROUP WINNER WINS TOURNAMENT)" */
+                    StringCopy(tr_fmt(_aGroupWinnerWin), dst); /* "(GROUP WINNER WINS TOURNAMENT)" */
                     goto after_qual_text;
                 }
 
@@ -6408,7 +6408,7 @@ void DesignDIYTournamentOnDraw(void)
                 }
 
                 if (d0 == d2) {
-                    StringCopy(_aWinnersOfEachG, dst); /* "(WINNERS OF EACH GROUP QUALIFY)" */
+                    StringCopy(tr_fmt(_aWinnersOfEachG), dst); /* "(WINNERS OF EACH GROUP QUALIFY)" */
                     goto after_qual_text;
                 }
 
@@ -6434,7 +6434,7 @@ void DesignDIYTournamentOnDraw(void)
 
                     if (quotient == 1) {
                         if (d1 == 1) {
-                            StringCopy(_aWinnersOfEachG_0, dst);
+                            StringCopy(tr_fmt(_aWinnersOfEachG_0), dst);
                             goto after_qual_text;
                         }
                         fmt = _aWinnersOfEachG_1;
@@ -6454,7 +6454,7 @@ void DesignDIYTournamentOnDraw(void)
                     fmt = _aTop0InEachGrou_1;
                 }
 print_qual:
-                PrintFormatted(fmt, dst, d0, d2, 0, 0, 0, 0, 0, 0, 0, 0);
+                PrintFormatted(tr_fmt(fmt), dst, d0, d2, 0, 0, 0, 0, 0, 0, 0, 0);
 after_qual_text: ;
             }
         }
@@ -9066,11 +9066,11 @@ void ChooseTeamsSetHeader(void)
             headerPrefix = _aChangeTeamsFor;
         }
     }
-    dst = StringCopy(headerPrefix, dst);
+    dst = StringCopy((uint8_t *)tr_fmt(headerPrefix), dst);
 
     uint8_t *gameType = (uint8_t *)_gameTypeStr;
     if (gameType != 0) {
-        dst = StringCopy(gameType, dst);
+        dst = StringCopy((uint8_t *)tr_fmt(gameType), dst);
     }
 
     /* Append " - <country>" if total length <= 47 (0x2F) */
@@ -9125,7 +9125,7 @@ void CheckNumTeamsAllowed(void)
         /* Need more teams */
         uint16_t needed = (uint16_t)(-diff);
         if (needed == 1) {
-            StringCopy(_aSelect1MoreTea, statusDst);
+            StringCopy((uint8_t *)tr_fmt(_aSelect1MoreTea), statusDst);
         } else {
             PrintFormatted(tr_fmt(_aSelect0MoreTea), statusDst,
                             needed, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -9134,7 +9134,7 @@ void CheckNumTeamsAllowed(void)
         /* Too many teams */
         uint16_t excess = (uint16_t)diff;
         if (excess == 1) {
-            StringCopy(_aSelect1LessTea, statusDst);
+            StringCopy((uint8_t *)tr_fmt(_aSelect1LessTea), statusDst);
         } else {
             PrintFormatted(tr_fmt(_aSelect0LessTea), statusDst,
                             excess, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -12024,7 +12024,8 @@ uint16_t DIY_PlayCupMatchAndAdvance(int16_t allowSquadChanges, int16_t mode) {
         /* Play sim match */
         InitInGameTeams_WithMatchParam(team1, team2);
     } else if (mode == 1) {
-        if (PlayDIYCupFixtureAndCacheResult(team1, team2, allowSquadChanges, 0) != 0)
+        /* (VIEW MATCH: as the league's, DIY_PlayOrSimulateLeagueFixture) */
+        if (PlayDIYCupFixtureAndCacheResult(team1, team2, 1, 0) != 0)
             return 1;
     } else if (mode == 3) {
         if (PlayDIYCupFixtureAndCacheResult(team1, team2, allowSquadChanges, 1) != 0)
@@ -12045,7 +12046,7 @@ uint16_t DIY_PlayCupMatchAndAdvance(int16_t allowSquadChanges, int16_t mode) {
          * league selector==2 already forces 1. (Bug reported 2026-07-10: preset
          * WC group stage OK, KO stage "VIEW RESULT".)
          *
-         * mode 0/1/3 (RESULT / VIEW MATCH / VIEW HIGHLIGHTS) keep the passed
+         * mode 0/3 (RESULT / VIEW HIGHLIGHTS) keep the passed
          * value, matching their league siblings which also inherit d6. */
         if (PlayDIYCupFixtureAndCacheResult(team1, team2, 1, 0) != 0)
             return 1;
@@ -12483,7 +12484,10 @@ uint16_t DIY_PlayOrSimulateLeagueFixture(int16_t allowSquadChanges, int16_t sele
         /* Sim match */
         InitInGameTeams_WithMatchParam(team1, team2);
     } else if (selector == 1) {
-        if (PlayDIYLeagueMatchAndCacheResult(team1, team2, allowSquadChanges, 0) != 0)
+        /* VIEW MATCH: the match is watched, so its team screen is a friendly's between two
+         * computer teams -- VIEW MATCH and UNIFORM. A standalone competition passes 0 here,
+         * which showed VIEW RESULT and no UNIFORM. */
+        if (PlayDIYLeagueMatchAndCacheResult(team1, team2, 1, 0) != 0)
             return 1;
     } else if (selector == 3) {
         if (PlayDIYLeagueMatchAndCacheResult(team1, team2, allowSquadChanges, 1) != 0)

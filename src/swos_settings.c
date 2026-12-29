@@ -262,8 +262,9 @@ static int handler(void *user, const char *section,
         } else if (eqi(name, "crt_corners")) {
             int n = atoi(value); if (n >= 0 && n <= 100) opts->crt_corners = n;
         } else if (eqi(name, "scaling")) {
+            opts->pixel_perfect = eqi(value, "pixel_perfect");
             if      (eqi(value, "smooth")) opts->scaling_smooth = 1;
-            else if (eqi(value, "sharp"))  opts->scaling_smooth = 0;
+            else if (eqi(value, "sharp") || opts->pixel_perfect) opts->scaling_smooth = 0;
         } else if (eqi(name, "render_driver")) {
             snprintf(opts->render_driver, sizeof opts->render_driver, "%s", value);
         } else if (eqi(name, "fullscreen")) {
@@ -773,9 +774,11 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; its own rate: with it the camera and the figures are drawn where they are at each of the screen's\n"
         "; refreshes, so the pitch scrolls evenly. The GPU renderer with subpixel_scroll only (OpenGL and\n"
         "; Metal: with vsync too).", opts->smooth_motion ? "true" : "false" };
-    SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"
+    SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth | pixel_perfect. sharp: the picture only ever a whole number of times its size, every pixel\n"
         "; square and as big as the next -- a window or screen it does not fill leaves a border.\n"
-        "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft", opts->scaling_smooth ? "smooth" : "sharp" };
+        "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft\n"
+        "; pixel_perfect: sharp, and full screen a match in fewer lines where only they fill it (720p: 426x240, 3x)",
+        opts->scaling_smooth ? "smooth" : opts->pixel_perfect ? "pixel_perfect" : "sharp" };
     SETTING(n) = (IniEntry){ "video",  "crt_mask",   "; crt_mask: off | aperture | slot | scanlines (one to each row of the game's pixels, at any size; their strength is fixed). Synthetic CRT shadow-mask drawn over the finished frame. Costs one full-screen draw however many effects are on", crt_mask_str(opts->crt_mask) };
     SETTING(n) = (IniEntry){ "video",  "crt_mask_strength", "; crt_mask_strength: 0-100. How dark the grille's off-phase gets. 0 = invisible, 100 = black between phosphors", vbuf[4] };
     SETTING(n) = (IniEntry){ "video",  "crt_vignette", "; crt_vignette: 0-100. Darkens towards the corners like a tube's edges. 0 = off", vbuf[5] };
@@ -942,7 +945,7 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "replays", "auto_save",
         "; auto_save: true | false — every match is recorded to LATEST.SRP in the save\n"
         "; folder and can be watched from HIGHLIGHTS -> LOAD. true also keeps a dated\n"
-        "; copy of each (MMDDHHMM.SRP), so a match is not overwritten by the next one.",
+        "; copy of each in save/replays, so a match is not overwritten by the next one.",
         opts->replay_auto_save ? "true" : "false" };
     {
         static char vols[4][8];

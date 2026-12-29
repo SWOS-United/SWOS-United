@@ -116,6 +116,14 @@ static int32_t exit_entry(void)
                 return i;
         }
     }
+    /* (none called so: a button that does nothing but leave, the replays' search's CANCEL) */
+    extern void SetExitMenuFlag(void);
+    for (uint16_t i = 0; i < menu->numEntries; i++) {
+        const MenuEntry *e = CalcMenuEntryAddress(i);
+        if (!e->isInvisible && !e->isDisabled && e->content == ENTRY_STRING &&
+            (uintptr_t)e->onSelect == (uintptr_t)SetExitMenuFlag)
+            return i;
+    }
     return -1;
 }
 
@@ -317,6 +325,32 @@ void MenuMouse_Frame(void)
         _menuControlsDirection = wheel > 0 ? 0 : 4;     /* up / down, as the arrow keys */
         _menuControlsDirection2 = _menuControlsDirection;
     }
+}
+
+/* A frame of a field being typed in (src/input_text.c), which has the menu standing still: the cursor
+ * shown as in a menu; 1 when the mouse was clicked anywhere but on `field`. The click is taken: it
+ * leaves the field and presses nothing. */
+int32_t MenuMouse_ClickedBeside(const MenuEntry *field)
+{
+    const Uint32 now = SDL_GetTicks();
+    const int32_t left = s_left, right = s_right;
+    int wx, wy, x = -1, y = -1;
+
+    s_left = s_right = s_wheel = 0;
+    s_lastFrame = now;
+    SDL_GetMouseState(&wx, &wy);
+    const int onPicture = Platform_MouseToPicture(wx, wy, &x, &y) == 0;
+    if ((onPicture && (x != s_lastX || y != s_lastY)) || left || right)
+        s_movedAt = now;
+    if (onPicture) {
+        s_lastX = x;
+        s_lastY = y;
+    }
+    Platform_ShowMouseCursor(s_movedAt != 0 && now - s_movedAt < MOUSE_IDLE_MS);
+    x -= _menu_draw_x_offset;
+    const int onField = onPicture && x >= (int)field->x && x < (int)field->x + (int)field->dwWidth &&
+                        y >= (int)field->y && y < (int)field->y + (int)field->dwHeight;
+    return right || (left && !onField);
 }
 
 /* A left click since the last call (or the last menu frame), taken: the intro's pictures skip on

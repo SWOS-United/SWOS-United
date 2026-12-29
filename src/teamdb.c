@@ -90,6 +90,20 @@ static int32_t division_counts(int32_t file, int32_t count[LEAGUE_MAX_DIVISIONS]
 {
     static unsigned char buf[2 + kMaxTeams * sizeof(TeamFileEx)];
     memset(count, 0, LEAGUE_MAX_DIVISIONS * sizeof count[0]);
+    extern int32_t DataJson_CountDivisions(int32_t country, int32_t *count, int32_t max);
+    const int32_t clubs = DataJson_CountDivisions(file, count, LEAGUE_MAX_DIVISIONS);
+    if (clubs >= 0) {
+        if (getenv("SWOS_TEAMDB_COUNT_TEST")) {     /* (a test: the same as the whole file decoded) */
+            int32_t full[LEAGUE_MAX_DIVISIONS] = { 0 };
+            const int k = DataJson_LoadTeamFileForCountry(file, buf, kMaxTeams);
+            for (int i = 0; i < k; i++)
+                if (((const TeamFileEx *)(buf + 2))[i].team.league < LEAGUE_MAX_DIVISIONS)
+                    full[((const TeamFileEx *)(buf + 2))[i].team.league]++;
+            printf("TEAMDB COUNT file %d: %d clubs %s\n", (int)file, (int)clubs,
+                   (k > 0 ? k : 0) == clubs && memcmp(full, count, sizeof full) == 0 ? "same" : "DIFFERENT");
+        }
+        return clubs;
+    }
     const int n = DataJson_LoadTeamFileForCountry(file, buf, kMaxTeams);
     if (n <= 0)
         return 0;

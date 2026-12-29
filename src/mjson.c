@@ -655,6 +655,43 @@ static int next_cb(int tok, const char *s, int off, int len, void *ud) {
 int mjson_next(const char *s, int n, int off, int *koff, int *klen, int *voff,
                int *vlen, int *vtype) {
   struct nextdata d = {off, 0, 0, 0, 0, -1, koff, klen, voff, vlen, vtype};
+  /* An object's next member, from where the last one ended (SWOS United): read from its start for
+   * every member, 1000 strings were 1000 readings of the file. An array goes the long way (its koff
+   * is the element's index, which needs the count); so does anything not as expected here. */
+  if (off > 0 && off < n && s[0] == '{') {
+    int i = off, k, v, len;
+#define MJSON_WS() while (i < n && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) i++
+    MJSON_WS();
+    if (i < n && s[i] == '}') return 0;
+    if (i < n && s[i] == ',') {
+      i++;
+      MJSON_WS();
+      k = i;
+      if (i < n && s[i] == '"' && (len = mjson_pass_string(&s[i + 1], n - i - 1)) >= 0) {
+        i += len + 2;
+        MJSON_WS();
+        if (i < n && s[i] == ':') {
+          const int kl = len + 2;
+          i++;
+          MJSON_WS();
+          v = i;
+          if (i < n && (len = mjson(&s[i], n - i, NULL, NULL)) > 0) {
+            const char c = s[v];
+            if (koff) *koff = k;
+            if (klen) *klen = kl;
+            if (voff) *voff = v;
+            if (vlen) *vlen = len;
+            if (vtype)
+              *vtype = c == '{' ? MJSON_TOK_OBJECT : c == '[' ? MJSON_TOK_ARRAY : c == '"' ? MJSON_TOK_STRING :
+                       c == 't' ? MJSON_TOK_TRUE : c == 'f' ? MJSON_TOK_FALSE : c == 'n' ? MJSON_TOK_NULL :
+                       MJSON_TOK_NUMBER;
+            return v + len;
+          }
+        }
+      }
+    }
+#undef MJSON_WS
+  }
   mjson(s, n, next_cb, &d);
   return d.len;
 }

@@ -176,7 +176,8 @@ static void print_usage(const char *argv0)
         "                            the presented frame by the remainder. Quantised to\n"
         "                            whole output pixels, so it never blurs. Turn it off\n"
         "                            to compare.\n"
-        "  --scaling=<sharp|smooth>  How the frame is scaled to the window (default\n"
+        "  --scaling=<sharp|smooth|pixel_perfect>\n"
+        "                            How the frame is scaled to the window (default\n"
         "                            sharp). A fullscreen scale is rarely a whole\n"
         "                            number (1080/272 = 3.97), so a plain nearest copy\n"
         "                            gives one source pixel 4 output pixels and its\n"
@@ -399,6 +400,9 @@ static const char *match_kv(const char *arg, const char *key)
 
 /* ---- The render width: the display's shape, at 272 lines ---- */
 
+static int s_videoNarrow;               /* the picture is the view's own, not widened (Video_WidescreenChanged) */
+int Video_Widened(void) { return !s_videoNarrow; }
+
 /* The widescreen width for a display of dw x dh (resolution=auto: its desktop mode). *aspect
  * (optional): the width before the display's own cap. */
 int Video_WideWidth(int dw, int dh, int *aspect)
@@ -427,7 +431,6 @@ int Video_WideWidth(int dw, int dh, int *aspect)
  * (Video_ApplyDisplayChange): a match or replay on screen keeps the width it started with. */
 static int s_videoFollows;              /* widescreen + resolution=auto */
 static int s_videoPending;
-static int s_videoNarrow;               /* the picture is the view's own, not widened (Video_WidescreenChanged) */
 
 void Video_DisplayChanged(int dw, int dh)
 {
@@ -691,6 +694,9 @@ static int mods_reload_test(PlatformInitOptions *o)
 #if (defined(__unix__) || defined(__APPLE__) || defined(__CYGWIN__)) && !defined(__EMSCRIPTEN__) && \
     !defined(SWOS_WASM_BUILD) && !defined(SWOS_ANDROID_BUILD) && !defined(SWOS_IOS_BUILD) && !defined(SWOS_SWITCH_BUILD)
 #include <spawn.h>
+#if defined(__CYGWIN__)
+#include <process.h>
+#endif
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -773,7 +779,15 @@ int32_t Main_Relaunch(void)
         setenv("SWOS_RELAUNCH_PARENT", pid, 1);
     }
     s_selfArgv[0] = s_selfPath;
+#if defined(__CYGWIN__)
+    /* (Cygwin's posix_spawn forks first, and its fork loads the program's file again: after an
+     *  update that is the new SWOS.exe, not the one running, and the fork fails. spawnv starts
+     *  the file as it is, without a fork) */
+    pid = (pid_t)spawnv(_P_NOWAIT, s_selfPath, (const char *const *)s_selfArgv);
+    if (pid == -1) {
+#else
     if (posix_spawn(&pid, s_selfPath, NULL, NULL, s_selfArgv, environ) != 0) {
+#endif
         fprintf(stderr, "[mods] could not start %s again\n", s_selfPath);
         return 0;
     }
@@ -996,6 +1010,7 @@ int main(int argc, char **argv)
     opts.renderer   = PLATFORM_RENDERER_AUTO;
     opts.vsync      = 0;          /* default off — opt-in only */
     opts.subpixel_scroll = 1;     /* default on — smooth sub-pixel scrolling */
+    opts.pixel_perfect   = 0;
     opts.scaling_smooth  = 0;     /* default SHARP: hard pixels (SMOOTH until 2026-12-08) */
     opts.auto_centering  = 1;     /* default on (off until 2026-12-08): a moved window goes back to the middle */
     opts.clash_kits      = 1;     /* default on, as SWOS 2020's GK/REF CLASH KITS */
@@ -1196,10 +1211,11 @@ int main(int argc, char **argv)
                 return 1;
             }
         } else if ((v = match_kv(a, "scaling")) != NULL) {
+            opts.pixel_perfect = strcmp(v, "pixel_perfect") == 0;
             if (strcmp(v, "smooth") == 0)     opts.scaling_smooth = 1;
-            else if (strcmp(v, "sharp") == 0) opts.scaling_smooth = 0;
+            else if (strcmp(v, "sharp") == 0 || opts.pixel_perfect) opts.scaling_smooth = 0;
             else {
-                fprintf(stderr, "Invalid --scaling value '%s' (expected sharp|smooth)\n", v);
+                fprintf(stderr, "Invalid --scaling value '%s' (expected sharp|smooth|pixel_perfect)\n", v);
                 return 1;
             }
         } else if ((v = match_kv(a, "audio")) != NULL) {

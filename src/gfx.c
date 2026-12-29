@@ -98,6 +98,11 @@ void Gfx_PictureRect(float *x, float *y, float *w, float *h)
     int lw = 0, lh = 0, ww = 0, wh = 0;
     SDL_RenderGetLogicalSize(s_sdl, &lw, &lh);
     SDL_Window *win = s_win;
+    if (!lw || !lh) {                           /* (placed by hand, its edges past the screen's) */
+        extern int Platform_CropRect(float *x, float *y, float *w, float *h);
+        if (Platform_CropRect(x, y, w, h))
+            return;
+    }
     if (!lw || !lh || !win)
         return;                                 /* (stretched: the picture is the whole window) */
     SDL_GetWindowSize(win, &ww, &wh);

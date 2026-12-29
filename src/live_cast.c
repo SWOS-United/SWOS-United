@@ -76,8 +76,9 @@ static int32_t        s_haveScore, s_outcome = -1;
 typedef struct {
     int32_t (*list)(ModLiveMatch *out, int32_t cap);    /* its matches (out NULL: how many); -1 none reached */
     int32_t (*owns)(uint64_t id);                       /* an id of its list */
-    /* the clock and the score its last list had for a match of the recorder's: 1, 0 not there */
-    int32_t (*score)(uint64_t recorderId, int32_t *minute, int32_t goals[2]);
+    /* what its last list had for a match of the recorder's (m->id) that the recorder does not say --
+     * the clock, the score, what it is played for: 1, 0 not there */
+    int32_t (*tell)(ModLiveMatch *m);
     int32_t (*start)(uint64_t id);                      /* connected, its reader filling the buffers: 0 */
     void    (*stop)(void);                              /* its connection ended, its reader joined */
     int32_t lag;                                        /* seconds behind its live edge (0: kLag) */
@@ -90,6 +91,9 @@ static int32_t  s_seeked, s_ended, s_viewing;
 static uint32_t s_lastPump;             /* when LiveCast_Pump last ran (SDL_GetTicks) */
 static int32_t  s_wasPaused;            /* the viewer was paused at the last pump */
 static int32_t  s_buffering;            /* the viewer waits for the stream to be its lag ahead again */
+static int32_t  s_behind;               /* the match's past is still coming in (LiveCast_Pump) */
+static uint32_t s_rateAt, s_rateFrom;   /* when the arrivals were last looked at, and s_given then */
+static int32_t  s_rateSlow;             /* looks in a row at which they came no faster than played */
 
 int32_t LiveCast_Request(const char *spec, int32_t list)
 {
@@ -168,6 +172,17 @@ static int send_all(int s, const uint8_t *p, size_t n)
         n -= (size_t)k;
     }
     return 0;
+}
+
+/* (a list with `flags`: RECORD_WATCH_ANNOUNCED) */
+static int ask_list(int s, uint8_t flags)
+{
+    uint8_t m[RECORD_HEADER_LEN + 6];
+    memcpy(m + RECORD_HEADER_LEN, RECORD_VIEWER_MAGIC, 4);
+    m[RECORD_HEADER_LEN + 4] = RECORD_PROTOCOL;
+    m[RECORD_HEADER_LEN + 5] = flags;
+    Record_PutHeader(m, RECORD_WATCH_LIST, flags ? 6 : 5);
+    return send_all(s, m, RECORD_HEADER_LEN + (flags ? 6 : 5));
 }
 
 static int ask(int s, uint8_t type, uint64_t id)
@@ -371,8 +386,9 @@ static int write_snapshot(void)
     return 0;
 }
 
-/* The live matches, as data: the count, or -1 when the recorder cannot be reached. */
-static int32_t list_data(ModLiveMatch *out, int32_t cap)
+/* The live matches, as data: the count, or -1 when the recorder cannot be reached. `soon`: the ones
+ * before their kick-off too. */
+static int32_t list_data(ModLiveMatch *out, int32_t cap, int32_t soon)
 {
     uint8_t *buf = NULL, type;
     uint32_t bcap = 0, len, at, k, count;
@@ -383,7 +399,7 @@ static int32_t list_data(ModLiveMatch *out, int32_t cap)
         struct timeval tv = { 2, 0 };
         setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     }
-    if (ask(sock, RECORD_WATCH_LIST, 0) != 0 || read_message(sock, &type, &buf, &bcap, &len) != 0 ||
+    if (ask_list(sock, soon ? RECORD_WATCH_ANNOUNCED : 0) != 0 || read_message(sock, &type, &buf, &bcap, &len) != 0 ||
         type != RECORD_WATCH_MATCHES || len < 2) {
         close(sock);
         free(buf);
@@ -398,6 +414,7 @@ static int32_t list_data(ModLiveMatch *out, int32_t cap)
         m.minute = -1;
         m.id = Record_Get64(buf + at);
         m.frames = Record_Get32(buf + at + 8);
+        m.soon = soon && !m.frames;
         at += 12;
         str[0] = m.players[0]; str[1] = m.players[1]; str[2] = m.teams[0]; str[3] = m.teams[1];
         for (int i = 0; i < 4; i++) {
@@ -417,7 +434,7 @@ static int32_t list_data(ModLiveMatch *out, int32_t cap)
 static int run_list(void)
 {
     ModLiveMatch m[64];
-    const int32_t n = list_data(m, 64);
+    const int32_t n = list_data(m, 64, 0);
     if (n < 0) {
         fprintf(stdout, "LIVE: no answer from %s:%u\n", s_host, (unsigned)s_port);
         return 1;
@@ -429,9 +446,10 @@ static int run_list(void)
     return 0;
 }
 
-/* Connects, asks for match `s_id`, and waits for its look and first frames, then writes them as
- * the .SRP the viewer opens. 0 = ready to view. */
-static int32_t start(void)
+static int32_t s_waiting;               /* match `s_id` is asked for, its reader on (ModApi_LiveWaitBegin) */
+
+/* Connects and asks for match `s_id`: 0, its reader is filling the buffers. */
+static int32_t begin(void)
 {
     s_done = 0;
     s_outcome = -1;
@@ -452,6 +470,16 @@ static int32_t start(void)
         if (!s_thread)
             return 1;
     }
+    return 0;
+}
+
+/* Asks for match `s_id` (one waited for is already), waits for its look and first frames, then
+ * writes them as the .SRP the viewer opens. 0 = ready to view. */
+static int32_t start(void)
+{
+    if (!s_waiting && begin() != 0)
+        return 1;
+    s_waiting = 0;
     /* A recorder's match comes with all of it so far (its 50 frames at once); a fork's stream from
      * its live edge, a frame at a time: a few will do, and the viewer is never kept waiting long. */
     const uint32_t need = s_forkLag ? 5 : 50, patience = s_forkLag ? 5000 : 15000, began = SDL_GetTicks();
@@ -476,6 +504,9 @@ static int32_t start(void)
     s_lastPump = 0;
     s_wasPaused = 0;
     s_buffering = 1;                    /* (from the start: not the first few frames, then a wait) */
+    s_behind = !s_forkLag;              /* (a fork's stream starts at its live edge) */
+    s_rateAt = 0;
+    s_rateSlow = 0;
     s_ended = 0;
     s_viewing = 1;
     fprintf(stderr, "[live] watching %s:%u from frame %u\n", s_host, (unsigned)s_port, (unsigned)s_given);
@@ -546,7 +577,38 @@ void LiveCast_Pump(void)
     }
     const int over = s_done && s_given == s_frames;
     SDL_UnlockMutex(s_lock);
-    if (!s_seeked) {                        /* (a match joined late: to near its live edge) */
+    /* A match joined late comes with its past first, as fast as the network brings it. The picture
+     * stands until that is in, and goes to the live edge once: a jump at every piece set the camera
+     * and the pitch up again for each, a slide show for as long as it lasted (the original Xbox:
+     * 14 s for 7 minutes of match), and one jump at the first piece left the viewer that far behind.
+     * In = twice in a row no faster than twice the match's speed. */
+    {
+        const uint32_t now = SDL_GetTicks(), tick = s_tick ? s_tick : 50;
+        if (!s_rateAt) {
+            s_rateAt = now ? now : 1;
+            s_rateFrom = s_given;
+        }
+        const uint32_t ms = now - s_rateAt;
+        if (ms >= 400) {
+            const uint32_t got = s_given - s_rateFrom;
+            const int fast = (uint64_t)got * 1000u > (uint64_t)ms * tick * 2u;
+            if (!fast)
+                s_rateSlow++;
+            else
+                s_rateSlow = 0;
+            if (!s_behind && fast && got > tick * (uint32_t)(s_forkLag ? s_forkLag : kLag))
+                s_behind = 1;
+            s_rateAt = now ? now : 1;
+            s_rateFrom = s_given;
+        }
+        if (s_behind && (over || s_rateSlow >= 2)) {
+            s_behind = 0;
+            if (!ReplayV2_PlayerPaused())       /* (out of a pause it goes to the edge anyway) */
+                s_seeked = 0;
+            fprintf(stderr, "[live] at the live edge: frame %u\n", (unsigned)s_given);
+        }
+    }
+    if (!s_seeked && !s_behind) {           /* (a match joined late: to near its live edge) */
         /* (a fork's stream that starts at the live edge: as soon as it is past its own lag) */
         const int32_t back = (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
         s_seeked = 1;
@@ -564,11 +626,11 @@ void LiveCast_Pump(void)
         const int32_t paused = _paused != 0 || ReplayV2_PlayerPaused();
         const int32_t resumed = s_wasPaused && !paused;
         s_wasPaused = paused;
-        if (resumed) {                  /* (out of a pause: live again, not where it was paused) */
+        if (resumed && !s_behind) {     /* (out of a pause: live again, not where it was paused) */
             const int32_t edge = (int32_t)s_given - (int32_t)(s_tick ? s_tick : 50) * (s_forkLag ? s_forkLag : kLag);
             if (edge > ReplayV2_PlayerFrame())
                 ReplayV2_PlayerSeek(edge);
-        } else if (lost > 250 && !paused && !s_buffering) {
+        } else if (lost > 250 && !paused && !s_buffering && !s_behind) {
             const int32_t tick = (int32_t)(s_tick ? s_tick : 50);
             const int32_t edge = (int32_t)s_given - tick * (s_forkLag ? s_forkLag : kLag);
             const int32_t at = ReplayV2_PlayerFrame();
@@ -597,7 +659,7 @@ void LiveCast_Pump(void)
         } else if (!over && ahead <= 1) {
             s_buffering = 1;
         }
-        ReplayV2_PlayerHold(s_buffering);
+        ReplayV2_PlayerHold(over ? 0 : s_behind ? 2 : s_buffering ? 1 : 0);
     }
     if (over && !s_ended && ReplayV2_PlayerFrame() >= (int32_t)s_given - 1) {
         extern volatile uint16_t _playHighlightFlag;
@@ -615,23 +677,38 @@ static void use_default_server(void)
     s_port = MmClient_DefaultPort();
 }
 
-int32_t ModApi_LiveList(ModLiveMatch *out, int32_t cap)
+static int32_t live_list(ModLiveMatch *out, int32_t cap, int32_t soon)
 {
     int32_t n;
     if (s_viewing)
         return -1;
     use_default_server();
-    n = list_data(out, cap);
+    n = list_data(out, cap, soon);
     if (live_cast_fork()) {             /* (the fork's matches after the recorder's) */
         const int32_t have = n > 0 ? n : 0;
         const int32_t more = live_cast_fork()->list(out ? out + have : NULL, out ? cap - have : 0);
         if (more >= 0)
             n = have + more;
         /* The recorder names its matches, no more; the fork's server follows the same matches
-         * and knows each one's clock and score (by the recorder's id). */
+         * and knows each one's clock and score, and what it is played for (by the recorder's id). */
         for (int32_t k = 0; out && k < have && k < cap; k++)
-            live_cast_fork()->score(out[k].id, &out[k].minute, out[k].goals);
+            live_cast_fork()->tell(&out[k]);
     }
+    return n;
+}
+
+int32_t ModApi_LiveList(ModLiveMatch *out, int32_t cap) { return live_list(out, cap, 0); }
+
+int32_t ModApi_LiveListAll(ModLiveMatch *out, int32_t cap)
+{
+    const int32_t n = live_list(out, cap, 1);
+    int32_t played = 0;
+    for (int32_t k = 0; out && k < n && k < cap; k++)
+        if (!out[k].soon) {             /* (those being played first, each in its order) */
+            const ModLiveMatch m = out[k];
+            memmove(&out[played + 1], &out[played], (size_t)(k - played) * sizeof m);
+            out[played++] = m;
+        }
     return n;
 }
 
@@ -663,6 +740,88 @@ int32_t ModApi_LiveAny(void)
     return SDL_AtomicGet(&s_anyAnswer);
 }
 
+static uint32_t s_lobbyAsked;           /* when the lobby was last asked for its teams (ModApi_LiveWaitTeams) */
+
+int32_t ModApi_LiveWaitBegin(uint64_t id)
+{
+    if (s_viewing || s_waiting)
+        return -1;
+    use_default_server();
+    s_id = id;
+    if (begin() != 0) {
+        stop();
+        return -1;
+    }
+    s_waiting = 1;
+    s_lobbyAsked = SDL_GetTicks();          /* (the list just shown is new enough) */
+    return 0;
+}
+
+int32_t ModApi_LiveWaitPoll(void)
+{
+    int32_t on;
+    if (!s_waiting)
+        return -2;
+    SDL_LockMutex(s_lock);
+    on = s_meta && s_frames > 0 ? 1 : !s_done ? 0 : s_outcome == 2 ? -1 : -2;
+    SDL_UnlockMutex(s_lock);
+    return on;
+}
+
+/* (one asking at a time; its answer lies in s_lobby until it is taken) */
+static SDL_atomic_t s_lobbyBusy;
+static SDL_SpinLock s_lobbyLock;
+static ModLiveMatch s_lobby;
+static int32_t      s_lobbyNew;
+
+static int SDLCALL lobby_thread(void *unused)
+{
+    static ModLiveMatch m[64];
+    const uint64_t id = s_lobby.id;
+    const int32_t n = list_data(m, 64, 1);
+    (void)unused;
+    for (int32_t k = 0; k < n; k++)
+        if (m[k].id == id) {
+            SDL_AtomicLock(&s_lobbyLock);
+            s_lobby = m[k];
+            s_lobbyNew = 1;
+            SDL_AtomicUnlock(&s_lobbyLock);
+        }
+    SDL_AtomicSet(&s_lobbyBusy, 0);
+    return 0;
+}
+
+int32_t ModApi_LiveWaitTeams(ModLiveMatch *m)
+{
+    const uint32_t now = SDL_GetTicks();
+    int32_t took = 0;
+    SDL_AtomicLock(&s_lobbyLock);
+    if (s_lobbyNew && s_lobby.id == m->id) {
+        memcpy(m->teams, s_lobby.teams, sizeof m->teams);
+        took = 1;
+    }
+    s_lobbyNew = 0;
+    SDL_AtomicUnlock(&s_lobbyLock);
+    if (s_waiting && now - s_lobbyAsked >= 10000 && SDL_AtomicCAS(&s_lobbyBusy, 0, 1)) {
+        SDL_Thread *t;
+        s_lobbyAsked = now;
+        s_lobby.id = m->id;
+        t = SDL_CreateThread(lobby_thread, "live-lobby", NULL);
+        if (t)
+            SDL_DetachThread(t);
+        else
+            SDL_AtomicSet(&s_lobbyBusy, 0);
+    }
+    return took;
+}
+
+void ModApi_LiveWaitEnd(void)
+{
+    if (s_waiting)
+        stop();
+    s_waiting = 0;
+}
+
 int32_t ModApi_LiveWatch(uint64_t id)
 {
     extern void ShowHighlights(void);
@@ -671,6 +830,8 @@ int32_t ModApi_LiveWatch(uint64_t id)
     int32_t rc;
     if (s_viewing)
         return -1;
+    if (s_waiting && s_id != id)
+        ModApi_LiveWaitEnd();
     use_default_server();
     s_id = id;
     if (start() != 0) {
@@ -710,7 +871,12 @@ void    LiveCast_Pump(void) {}
 #ifdef SWOS_SDL_BUILD
 #include "mod_api.h"
 int32_t ModApi_LiveList(ModLiveMatch *out, int32_t cap) { (void)out; (void)cap; return -1; }
+int32_t ModApi_LiveListAll(ModLiveMatch *out, int32_t cap) { (void)out; (void)cap; return -1; }
 int32_t ModApi_LiveWatch(uint64_t id) { (void)id; return -1; }
+int32_t ModApi_LiveWaitBegin(uint64_t id) { (void)id; return -1; }
+int32_t ModApi_LiveWaitPoll(void) { return -2; }
+void    ModApi_LiveWaitEnd(void) {}
+int32_t ModApi_LiveWaitTeams(ModLiveMatch *m) { (void)m; return 0; }
 #if defined(__EMSCRIPTEN__) && defined(SWOS_HTTPS)
 /* The web build: no recorder (no TCP) and no thread, so the TV asks swos.eu's live list -- every
  * live match there, SWOS United's (its recorder's, through swos.eu) and SWOS 2020's -- with the

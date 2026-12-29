@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mods.h"
+#include "career_seasons.h"
+#include "moon_world.h"         /* MOON_PITCH_FILE, MOON_SLUG */
 #ifdef SWOS_WASM_BUILD
 #include <emscripten.h>   /* EM_ASM: swos_save_commit keeps SWOS.ini in localStorage */
 #endif
@@ -865,6 +867,12 @@ const char *swos_data_path(const char *rel, char *buf, uint32_t buf_sz)
                 return buf;
         }
 #ifndef SWOS_WASM_BUILD
+    /* MOON's crater pitch in another world: a moon match watched again (src/moon_world.c) */
+    if (rel && buf && buf_sz && strcmp(rel, MOON_PITCH_FILE) == 0) {
+        const char *moon = CareerSeasons_Dir(CareerSeasons_IndexOf(MOON_SLUG));
+        if (moon[0] && find_nocase(moon, rel, buf, buf_sz) == 0)
+            return buf;
+    }
     /* 96/97's teams as released, shipped beside the game (include/mods.h MODS_BASE_9697): before
      * the setup's copy from the player's own game, so every game plays the same 96/97 -- the
      * same data (the setup's JSON byte for byte, its binaries the same unpacked). Reads only:

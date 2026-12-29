@@ -926,7 +926,9 @@ static void contiRoundMenu_classic(MenuEntry *self)
     if (s_tpage >= s_tpages)
         return;
     static const int16_t kX[7] = { 126, 151, 176, 201, 226, 251, 276 };
-    static const char *const kHead[7] = { "PL", "W", "D", "L", "F", "A", "PTS" };
+    /* (the game's own strings, so the menus' drawing translates them by their pointer) */
+    extern char _aPl[], _aW[], _aD[], _aL[], _aF[], _aA_0[], _aPts[];
+    const char *const kHead[7] = { _aPl, _aW, _aD, _aL, _aF, _aA_0, _aPts };
     /* (the templates sit at the menu's (0, 0): the screen's offset is theirs) */
     const MenuEntry *th = entry_at(RV_tHead), *tt = entry_at(RV_tText);
     MenuEntry cell[9];

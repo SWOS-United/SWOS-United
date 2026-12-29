@@ -77,7 +77,7 @@
 #include "mjson.h"
 #include "mod_api.h"
 #include "mods.h"               /* Mods_Count, Mods_Id, Mods_Dir */
-#include "moon_world.h"         /* Moon_Active: no decals on the moon, the original's benches */
+#include "moon_world.h"         /* Moon_OnPitch: no decals on the moon, the original's benches */
 #include "swos_io.h"            /* swos_data_path, swos_data_path_base */
 #include "world.h"              /* World_SeasonYear, World_FirstYear: the season on the ad boards */
 
@@ -829,7 +829,7 @@ static const char *why_not(int32_t pitch)
 /* The decal is for this pitch, this kind of game, and its setting is on. */
 static int32_t decal_on(const Decal *d)
 {
-    if (Moon_Active())
+    if (Moon_OnPitch())
         return 0;               /* (on the moon: no stands, trees or nets -- moon_benches) */
     if (!(d->pitches & (1u << s_pitch)) || !(d->modes & (_trainingGame ? 2 : 1)))
         return 0;
@@ -1062,7 +1062,7 @@ static void work_out(void)
     if (!s_read || s_readForPicture)    /* (a picture's reading: from before the match was set up) */
         read_all();
     s_readForPicture = 0;
-    why = Moon_Active() ? "MOON (its pitch's own benches)" : s_decals ? why_not(pitch) : "no mod's decals";
+    why = Moon_OnPitch() ? "MOON (its pitch's own benches)" : s_decals ? why_not(pitch) : "no mod's decals";
     if (why[0] && test_on())
         fprintf(stderr, "[pitchdecals] pitch %d: nothing drawn -- %s\n", (int)pitch, why);
     for (int32_t i = 0; i < s_decals && !why[0]; i++) {
@@ -1090,7 +1090,7 @@ static void work_out(void)
         }
         s_on = 1;
     }
-    if (Moon_Active())
+    if (Moon_OnPitch())
         moon_benches();
     else
         benches_work_out(pitch, !why[0]);  /* (the training ground's: before the mod's pictures) */
@@ -1291,7 +1291,7 @@ static void match_frame(void)
         if (!so->event && (so->pitches & (1u << pitch)) && !so->failed && sound_volume(so) > 0)
             want = i;
     }
-    if (pitch != 6 || Moon_Active())
+    if (pitch != 6 || Moon_OnPitch())
         want = -1;          /* only the training ground: the one place with no crowd to hear (not the moon's) */
     if (want < 0) {
         sound_stop();
@@ -1321,7 +1321,7 @@ static void sound_event(uint8_t event, uint16_t arg)
     (void)arg;
     if (event != 20 /* DOS_EV_GOAL */ && event != 21 /* DOS_EV_OWN_GOAL */)
         return;
-    if (Moon_Active())
+    if (Moon_OnPitch())
         return;                 /* (no mod's sounds on the moon) */
     if ((_pitchNumberAndType >> 8) != 5 && !getenv("SWOS_PITCHDECALS_ANY_PITCH"))   /* (the test: any) */
         return;
@@ -1533,7 +1533,7 @@ static void ad_work_out(void)
         return;
     /* (the training ground has no hoardings: the game's boards are left out of its picture there
      *  -- mod_hooks.c advert_on_training_ground -- and so are a mod's) */
-    why = Moon_Active() ? "MOON" : s_pitch == 6 ? "the training ground (no hoardings)" : why_not(s_pitch);
+    why = Moon_OnPitch() ? "MOON" : s_pitch == 6 ? "the training ground (no hoardings)" : why_not(s_pitch);
     if (!why[0] && !ad_read()) {
         s_adReady = 0;          /* (the sprites not loaded yet: again at the first board drawn) */
         return;
@@ -1862,7 +1862,7 @@ static void pitch_picture(int32_t number, uint8_t *rgba)
     uint8_t pal[768];
     const int32_t was = s_pitch;
     int32_t decalsOn;
-    if (Moon_Active())
+    if (Moon_OnPitch())
         return;
     if (!s_read) {
         read_all();

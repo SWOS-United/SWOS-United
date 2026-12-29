@@ -13,9 +13,9 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 0,
-        "w": 296,
+        "w": 284,
         "h": 16
       },
       "commands": [
@@ -33,8 +33,11 @@
     {
       "kind": "entry",
       "name": "row0",
+      "state_colors": {
+        "selected": 14
+      },
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 22,
         "w": 284,
         "h": 12
@@ -47,7 +50,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -66,7 +69,7 @@
       "kind": "entry",
       "name": "row1",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 36,
         "w": 284,
         "h": 12
@@ -79,7 +82,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -98,7 +101,7 @@
       "kind": "entry",
       "name": "row2",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 50,
         "w": 284,
         "h": 12
@@ -111,7 +114,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -130,7 +133,7 @@
       "kind": "entry",
       "name": "row3",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 64,
         "w": 284,
         "h": 12
@@ -143,7 +146,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -162,7 +165,7 @@
       "kind": "entry",
       "name": "row4",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 78,
         "w": 284,
         "h": 12
@@ -175,7 +178,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -194,7 +197,7 @@
       "kind": "entry",
       "name": "row5",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 92,
         "w": 284,
         "h": 12
@@ -207,7 +210,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -226,7 +229,7 @@
       "kind": "entry",
       "name": "row6",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 106,
         "w": 284,
         "h": 12
@@ -239,7 +242,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -258,7 +261,7 @@
       "kind": "entry",
       "name": "row7",
       "coords": {
-        "x": 12,
+        "x": 10,
         "y": 120,
         "w": 284,
         "h": 12
@@ -271,7 +274,7 @@
         {
           "op": "colors",
           "frame_color": 0,
-          "background_color": 7
+          "background_color": 8
         },
         {
           "op": "nav",
@@ -290,7 +293,7 @@
       "kind": "entry",
       "name": "note",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 140,
         "w": 296,
         "h": 12
@@ -339,7 +342,7 @@
       "kind": "entry",
       "name": "scrollUp",
       "coords": {
-        "x": 300,
+        "x": 298,
         "y": 21,
         "w": 8,
         "h": 14
@@ -371,7 +374,7 @@
       "kind": "entry",
       "name": "scrollDown",
       "coords": {
-        "x": 300,
+        "x": 298,
         "y": 119,
         "w": 8,
         "h": 14

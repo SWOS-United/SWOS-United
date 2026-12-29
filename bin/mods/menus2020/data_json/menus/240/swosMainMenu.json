@@ -1,0 +1,580 @@
+{
+  "name": "swosMainMenu",
+  "source": {
+    "project": "swos-2020",
+    "file": "src/menus/main.mnu",
+    "commit": "df38d20"
+  },
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": "menus2020.mainInit",
+  "onReturn": "menus2020.mainDrawn",
+  "onDraw": "menus2020.mainDraw",
+  "defaultEntry": 0,
+  "exports": {},
+  "items": [
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 1
+    },
+    {
+      "kind": "entry",
+      "name": "competition",
+      "coords": {
+        "x": 0,
+        "y": 67,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "MULTIPLAYER"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": 2,
+          "up": -1,
+          "down": 5
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.multiplayer"
+        }
+      ],
+      "image": "grafs_2020/menus2020/multiplayer.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "practice",
+      "coords": {
+        "x": 154,
+        "y": 89,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "COMPETE"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "nav",
+          "left": 5,
+          "right": -1,
+          "up": 2,
+          "down": 14
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.compete"
+        }
+      ],
+      "image": "grafs_2020/menus2020/compete.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "replays",
+      "coords": {
+        "x": 154,
+        "y": 67,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "PRACTICE"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "nav",
+          "left": 0,
+          "right": -1,
+          "up": -1,
+          "down": 1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.practice"
+        }
+      ],
+      "image": "grafs_2020/menus2020/practice.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "options",
+      "coords": {
+        "x": 0,
+        "y": 111,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "OPTIONS"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 8
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": 14,
+          "up": 5,
+          "down": 4
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.options"
+        }
+      ],
+      "image": "grafs_2020/menus2020/options.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "editing",
+      "coords": {
+        "x": 0,
+        "y": 133,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "EXTRAS"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 3
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": 16,
+          "up": 3,
+          "down": 11
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.extras"
+        }
+      ],
+      "image": "grafs_2020/menus2020/extras.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "extras",
+      "coords": {
+        "x": 0,
+        "y": 89,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "REPLAYS"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 11
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": 1,
+          "up": 0,
+          "down": 3
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.replays"
+        }
+      ],
+      "image": "grafs_2020/menus2020/replays.bmp",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "kind": "entry",
+      "name": "exit",
+      "coords": {
+        "x": 0,
+        "y": 197,
+        "w": 31,
+        "h": 18
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": 12,
+          "up": 11,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.quit"
+        }
+      ],
+      "image": "grafs_2020/menus2020/quit.bmp",
+      "image_x": 0,
+      "image_y": 0
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 31,
+        "y": 205,
+        "w": 242,
+        "h": 10
+      },
+      "commands": [
+        {
+          "op": "invisible"
+        }
+      ],
+      "name": "ticker"
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 0,
+        "y": 39,
+        "w": 40,
+        "h": 26
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": 0
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.liveCast"
+        }
+      ],
+      "name": "liveCast",
+      "image": "grafs_2020/menus2020/tv_idle.bmp",
+      "image_x": -1,
+      "image_y": -9
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 87,
+        "y": -14,
+        "w": 130,
+        "h": 66
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        }
+      ],
+      "name": "logo",
+      "image": "grafs_united/logo.png"
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 89,
+        "y": 54,
+        "w": 129,
+        "h": 6
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x7",
+          "literal": "$VERSION"
+        }
+      ],
+      "name": "beta"
+    },
+    {
+      "kind": "entry",
+      "name": "continueContest",
+      "coords": {
+        "x": 45,
+        "y": 156,
+        "w": 212,
+        "h": 14
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 4,
+          "down": 12
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.continueContest"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "saveContest",
+      "coords": {
+        "x": 78,
+        "y": 172,
+        "w": 72,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "SAVE"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 10
+        },
+        {
+          "op": "nav",
+          "left": 6,
+          "right": 13,
+          "up": 11,
+          "down": 6
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.saveContest"
+        }
+      ],
+      "image": "grafs_2020/menus2020/save.bmp",
+      "image_x": 2,
+      "image_y": 3,
+      "icon_well": true
+    },
+    {
+      "kind": "entry",
+      "name": "loadOldCompetition",
+      "coords": {
+        "x": 154,
+        "y": 172,
+        "w": 72,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "LOAD"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 12
+        },
+        {
+          "op": "nav",
+          "left": 12,
+          "right": 15,
+          "up": 11,
+          "down": 15
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.loadContest"
+        }
+      ],
+      "image": "grafs_2020/menus2020/load.bmp",
+      "image_x": 2,
+      "image_y": 3,
+      "icon_well": true
+    },
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 1
+    },
+    {
+      "kind": "entry",
+      "name": "classicCareer",
+      "coords": {
+        "x": 154,
+        "y": 111,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "CLASSIC CAREER"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 5
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.classicCareer"
+        }
+      ],
+      "image": "grafs_2020/menus2020/classic_career.png",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    },
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "kind": "entry",
+      "name": "credits",
+      "coords": {
+        "x": 273,
+        "y": 197,
+        "w": 31,
+        "h": 18
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "nav",
+          "left": 13,
+          "right": -1,
+          "up": 11,
+          "down": -1
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.credits"
+        }
+      ],
+      "image": "grafs_2020/menus2020/credits.bmp",
+      "image_x": 4,
+      "image_y": 3
+    },
+    {
+      "kind": "set_origin",
+      "x": 0,
+      "y": 1
+    },
+    {
+      "kind": "entry",
+      "name": "worldCareer",
+      "coords": {
+        "x": 154,
+        "y": 133,
+        "w": 150,
+        "h": 20
+      },
+      "commands": [
+        {
+          "op": "text",
+          "flags": "0x10",
+          "literal": "WORLD CAREER"
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 4
+        },
+        {
+          "op": "onselect_fire",
+          "func": "menus2020.worldCareer"
+        }
+      ],
+      "image": "grafs_2020/menus2020/world_career.png",
+      "image_x": 2,
+      "image_y": 2,
+      "icon_well": true
+    }
+  ],
+  "ticker_entry": 7
+}

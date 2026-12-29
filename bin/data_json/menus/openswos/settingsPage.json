@@ -13,7 +13,7 @@
       "kind": "entry",
       "name": "header",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 0,
         "w": 296,
         "h": 16
@@ -34,7 +34,7 @@
       "kind": "entry",
       "name": "label0",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 20,
         "w": 166,
         "h": 11
@@ -55,7 +55,7 @@
       "kind": "entry",
       "name": "value0",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 20,
         "w": 126,
         "h": 11
@@ -88,7 +88,7 @@
       "kind": "entry",
       "name": "label1",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 32,
         "w": 166,
         "h": 11
@@ -109,7 +109,7 @@
       "kind": "entry",
       "name": "value1",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 32,
         "w": 126,
         "h": 11
@@ -142,7 +142,7 @@
       "kind": "entry",
       "name": "label2",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 44,
         "w": 166,
         "h": 11
@@ -163,7 +163,7 @@
       "kind": "entry",
       "name": "value2",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 44,
         "w": 126,
         "h": 11
@@ -196,7 +196,7 @@
       "kind": "entry",
       "name": "label3",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 56,
         "w": 166,
         "h": 11
@@ -217,7 +217,7 @@
       "kind": "entry",
       "name": "value3",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 56,
         "w": 126,
         "h": 11
@@ -250,7 +250,7 @@
       "kind": "entry",
       "name": "label4",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 68,
         "w": 166,
         "h": 11
@@ -271,7 +271,7 @@
       "kind": "entry",
       "name": "value4",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 68,
         "w": 126,
         "h": 11
@@ -304,7 +304,7 @@
       "kind": "entry",
       "name": "label5",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 80,
         "w": 166,
         "h": 11
@@ -325,7 +325,7 @@
       "kind": "entry",
       "name": "value5",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 80,
         "w": 126,
         "h": 11
@@ -358,7 +358,7 @@
       "kind": "entry",
       "name": "label6",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 92,
         "w": 166,
         "h": 11
@@ -379,7 +379,7 @@
       "kind": "entry",
       "name": "value6",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 92,
         "w": 126,
         "h": 11
@@ -412,7 +412,7 @@
       "kind": "entry",
       "name": "label7",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 104,
         "w": 166,
         "h": 11
@@ -433,7 +433,7 @@
       "kind": "entry",
       "name": "value7",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 104,
         "w": 126,
         "h": 11
@@ -466,7 +466,7 @@
       "kind": "entry",
       "name": "label8",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 116,
         "w": 166,
         "h": 11
@@ -487,7 +487,7 @@
       "kind": "entry",
       "name": "value8",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 116,
         "w": 126,
         "h": 11
@@ -520,7 +520,7 @@
       "kind": "entry",
       "name": "label9",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 128,
         "w": 166,
         "h": 11
@@ -541,7 +541,7 @@
       "kind": "entry",
       "name": "value9",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 128,
         "w": 126,
         "h": 11
@@ -574,7 +574,7 @@
       "kind": "entry",
       "name": "label10",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 140,
         "w": 166,
         "h": 11
@@ -595,7 +595,7 @@
       "kind": "entry",
       "name": "value10",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 140,
         "w": 126,
         "h": 11
@@ -628,7 +628,7 @@
       "kind": "entry",
       "name": "label11",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 152,
         "w": 166,
         "h": 11
@@ -649,7 +649,7 @@
       "kind": "entry",
       "name": "value11",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 152,
         "w": 126,
         "h": 11
@@ -682,7 +682,7 @@
       "kind": "entry",
       "name": "note",
       "coords": {
-        "x": 12,
+        "x": 4,
         "y": 166,
         "w": 296,
         "h": 10
@@ -698,7 +698,7 @@
       "kind": "entry",
       "name": "exit",
       "coords": {
-        "x": 110,
+        "x": 102,
         "y": 180,
         "w": 100,
         "h": 15
@@ -731,7 +731,7 @@
       "kind": "entry",
       "name": "minus0",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 20,
         "w": 11,
         "h": 11
@@ -765,7 +765,7 @@
       "kind": "entry",
       "name": "plus0",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 20,
         "w": 11,
         "h": 11
@@ -799,7 +799,7 @@
       "kind": "entry",
       "name": "minus1",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 32,
         "w": 11,
         "h": 11
@@ -833,7 +833,7 @@
       "kind": "entry",
       "name": "plus1",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 32,
         "w": 11,
         "h": 11
@@ -867,7 +867,7 @@
       "kind": "entry",
       "name": "minus2",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 44,
         "w": 11,
         "h": 11
@@ -901,7 +901,7 @@
       "kind": "entry",
       "name": "plus2",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 44,
         "w": 11,
         "h": 11
@@ -935,7 +935,7 @@
       "kind": "entry",
       "name": "minus3",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 56,
         "w": 11,
         "h": 11
@@ -969,7 +969,7 @@
       "kind": "entry",
       "name": "plus3",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 56,
         "w": 11,
         "h": 11
@@ -1003,7 +1003,7 @@
       "kind": "entry",
       "name": "minus4",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 68,
         "w": 11,
         "h": 11
@@ -1037,7 +1037,7 @@
       "kind": "entry",
       "name": "plus4",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 68,
         "w": 11,
         "h": 11
@@ -1071,7 +1071,7 @@
       "kind": "entry",
       "name": "minus5",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 80,
         "w": 11,
         "h": 11
@@ -1105,7 +1105,7 @@
       "kind": "entry",
       "name": "plus5",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 80,
         "w": 11,
         "h": 11
@@ -1139,7 +1139,7 @@
       "kind": "entry",
       "name": "minus6",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 92,
         "w": 11,
         "h": 11
@@ -1173,7 +1173,7 @@
       "kind": "entry",
       "name": "plus6",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 92,
         "w": 11,
         "h": 11
@@ -1207,7 +1207,7 @@
       "kind": "entry",
       "name": "minus7",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 104,
         "w": 11,
         "h": 11
@@ -1241,7 +1241,7 @@
       "kind": "entry",
       "name": "plus7",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 104,
         "w": 11,
         "h": 11
@@ -1275,7 +1275,7 @@
       "kind": "entry",
       "name": "minus8",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 116,
         "w": 11,
         "h": 11
@@ -1309,7 +1309,7 @@
       "kind": "entry",
       "name": "plus8",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 116,
         "w": 11,
         "h": 11
@@ -1343,7 +1343,7 @@
       "kind": "entry",
       "name": "minus9",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 128,
         "w": 11,
         "h": 11
@@ -1377,7 +1377,7 @@
       "kind": "entry",
       "name": "plus9",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 128,
         "w": 11,
         "h": 11
@@ -1411,7 +1411,7 @@
       "kind": "entry",
       "name": "minus10",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 140,
         "w": 11,
         "h": 11
@@ -1445,7 +1445,7 @@
       "kind": "entry",
       "name": "plus10",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 140,
         "w": 11,
         "h": 11
@@ -1479,7 +1479,7 @@
       "kind": "entry",
       "name": "minus11",
       "coords": {
-        "x": 182,
+        "x": 174,
         "y": 152,
         "w": 11,
         "h": 11
@@ -1513,7 +1513,7 @@
       "kind": "entry",
       "name": "plus11",
       "coords": {
-        "x": 297,
+        "x": 289,
         "y": 152,
         "w": 11,
         "h": 11

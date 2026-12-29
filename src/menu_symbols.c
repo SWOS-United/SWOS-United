@@ -329,8 +329,10 @@ extern void SelectCopyTactics(void);
 extern void SelectFilenameToSaveAndExit(void);
 extern void SelectFilesInit(void);
 extern void SelectFilesInputSaveFilenameOnSelect(void);
+extern void SelectFilesOnDraw(void);
 extern void SelectFilesOnReturn(void);
 extern void SelectFilesScrollDown(void);
+extern void SelectFilesFilterOnSelect(void);
 extern void SelectFilesScrollUp(void);
 extern void SelectFilesSortOnSelect(void);
 extern void SelectGoals(void);
@@ -1061,8 +1063,10 @@ const MenuSymbol _menuSymbols[] = {
     { "SelTeamForTacticsInit", (void*)SelTeamForTacticsInit, SYM_FUNC },
     { "SelectCopyTactics", (void*)SelectCopyTactics, SYM_FUNC },
     { "SelectFilenameToSaveAndExit", (void*)SelectFilenameToSaveAndExit, SYM_FUNC },
+    { "SelectFilesFilterOnSelect", (void*)SelectFilesFilterOnSelect, SYM_FUNC },
     { "SelectFilesInit", (void*)SelectFilesInit, SYM_FUNC },
     { "SelectFilesInputSaveFilenameOnSelect", (void*)SelectFilesInputSaveFilenameOnSelect, SYM_FUNC },
+    { "SelectFilesOnDraw", (void*)SelectFilesOnDraw, SYM_FUNC },
     { "SelectFilesOnReturn", (void*)SelectFilesOnReturn, SYM_FUNC },
     { "SelectFilesScrollDown", (void*)SelectFilesScrollDown, SYM_FUNC },
     { "SelectFilesScrollUp", (void*)SelectFilesScrollUp, SYM_FUNC },

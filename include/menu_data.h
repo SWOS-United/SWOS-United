@@ -3062,7 +3062,7 @@ typedef struct Menu_SelectTeams
 } Menu_SelectTeams;
 #pragma pack(pop)
 
-/* 232 - Menu 22: selectFilesMenu (0x35E = 862 bytes the original's; + the two scroll arrows) */
+/* 232 - Menu 22: selectFilesMenu (0x35E = 862 bytes the original's; + the two scroll arrows, the filter) */
 #pragma pack(push, 1)
 typedef struct Menu_SelectFiles
 {
@@ -3243,6 +3243,18 @@ typedef struct Menu_SelectFiles
   MenuCmd_SpriteFg entry53_sprite;
   MenuCmd_OnSelect entry53_onSelect;
   MenuCommand entry53_end;
+  /* FILTER BY NAME: and its field (src/file_io.c SelectFilesFilterOnSelect): the SDL load list's */
+  MenuCoords8 entry54_rc;
+  MenuCmd_Invisible entry54_invisible;
+  MenuCmd_TextNoPtr entry54_text;
+  MenuCommand entry54_end;
+  MenuCoords8 entry55_rc;
+  MenuCmd_Invisible entry55_invisible;
+  MenuCmd_Nav entry55_nav;
+  MenuCmd_Colors entry55_colors;
+  MenuCmd_TextNoPtr entry55_text;
+  MenuCmd_OnSelect entry55_onSelect;
+  MenuCommand entry55_end;
   MenuMark markEndMenu;
 } Menu_SelectFiles;
 #pragma pack(pop)
