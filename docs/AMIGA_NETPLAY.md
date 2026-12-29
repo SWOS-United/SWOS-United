@@ -100,9 +100,17 @@ TCP/IP stack (`gethostbyname`: the picture stands still for as long as that take
 - **What the list says of a game**: its style and mode, as ever (`U1;<style>;<mode>`); an Amiga's own is
   `U1;0;0A`, which the PC shows as ON AN AMIGA in the MODE column. The Amiga leaves out the games it could not
   play: another style, ranked, league, or one opened for another player. The server needs no change.
-- **No account**: the Amiga logs in by name alone, so it plays friendlies. An account's player takes the name
-  from it (THAT NAME IS IN USE), and a server run with `--require-token` lets it in not at all (THIS SERVER
-  WANTS AN ACCOUNT). The match's random numbers come from the server (MATCHKEY), as the PC's.
+- **The account** (2026-12-29): USERNAME and PASSWORD, as the PC's log-in, then CONNECT logs in to SWOS
+  United's site (`PROJECT_ACCOUNT_API` `auth/key`) over HTTPS through the player's own **AmiSSL 6.1 or later**
+  (`src/amiga_https.c`: amisslmaster.library, API 47, called by vector offset -- no SDK file is in the tree;
+  the certificate checked against `AmiSSL:Certs` and the host's name) and hands the matchmaker the
+  `matchmaker_token` it answers, so a server run with `--require-token` lets the Amiga in. The password is typed
+  as it is (`InputText_SetRaw` on the Amiga: SHIFT for capitals and symbols, the US layout -- not the
+  Workbench keymap yet), drawn as stars, never written down, wiped after the log-in; the token lasts the session.
+  AmiSSL's library is ~3.8 MB: an Amiga with little fast RAM free cannot load it (an FS-UAE A1200 with 8 MB
+  had 2 MB left with the game loaded), and the screen then says ONLINE NEEDS AMISSL 6.1 OR LATER.
+  The game's stack is 64 KB online for the TLS handshake. `AMIGA_NET_TEST="mm-login"` tries a made-up account.
+  Still friendlies only: ranked, league and private games are not offered on the Amiga. The match's random numbers come from the server (MATCHKEY), as the PC's.
 - **The speed check** (`speed_check`): a state's save and sum timed as MULTIPLAYER opens, the worst rollback
   worked out from them (12 saves and a sum). Longer than a frame, the first CONNECT or BY IP ADDRESS is
   answered THIS AMIGA IS TOO SLOW ONLINE; the second goes. FS-UAE's fast 68040 10 ms, a 68020 123 ms.

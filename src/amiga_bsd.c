@@ -119,6 +119,7 @@ int clock_gettime(int id, struct timespec *ts)
 }
 
 /* ---- sockets ---- */
+uint32_t Bsd_SocketBase(void)       { return s_sock; }      /* (AmiSSL works on its sockets: amiga_https.c) */
 int Bsd_Errno(void)                 { return (int)CALL(s_sock, -162, 0); }
 int close(int s)                    { return (int)CALL(s_sock, -120, .d0 = (uint32_t)s); }
 int socket(int f, int t, int p)     { return (int)CALL(s_sock, -30, .d0 = (uint32_t)f, .d1 = (uint32_t)t, .d2 = (uint32_t)p); }

@@ -5,7 +5,7 @@
 
 /* The game's own stack. Online, GGPO-X's receive path alone keeps 10 KB of packets on it. */
 #ifdef SWOS_AMIGA_NETPLAY
-#define SWOS_STACK_BYTES 49152u
+#define SWOS_STACK_BYTES 65536u     /* (and AmiSSL's TLS handshake, the log-in: amiga_https.c) */
 #else
 #define SWOS_STACK_BYTES 16384u
 #endif
