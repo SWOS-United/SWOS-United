@@ -493,6 +493,35 @@ static int                 s_frames;                          /* PostFrame calls
 static int dev_open(int d) { return s_dev_gc[d] || s_dev_raw[d]; }
 
 #ifdef SWOS_OGXBOX_BUILD
+/* Before QUIT TO DASHBOARD reboots the box: every pad's buttons let go, for a tenth of a second,
+ * or `maxMs` over. The box is back in its dashboard's loader within the second, and one that picks
+ * the dashboard by the button held (Dashloader: A is another one) took the A still down from
+ * choosing YES. Returns the milliseconds waited. */
+int InputSDL_WaitButtonsUp(int maxMs)
+{
+    const Uint32 t0 = SDL_GetTicks();
+    Uint32 upSince = 0;
+    for (;;) {
+        const Uint32 now = SDL_GetTicks();
+        int down = 0;
+        SDL_PumpEvents();
+        SDL_JoystickUpdate();
+        for (int d = 0; d < INPUTSDL_MAX_DEVICES && !down; d++) {
+            SDL_Joystick *j = s_dev_gc[d] ? SDL_GameControllerGetJoystick(s_dev_gc[d]) : s_dev_raw[d];
+            const int n = j ? SDL_JoystickNumButtons(j) : 0;
+            for (int b = 0; b < n && !down; b++)
+                down = SDL_JoystickGetButton(j, b) != 0;
+        }
+        if (down)
+            upSince = 0;
+        else if (!upSince)
+            upSince = now ? now : 1;
+        if ((upSince && now - upSince >= 100u) || (int)(now - t0) >= maxMs)
+            return (int)(now - t0);
+        SDL_Delay(5);
+    }
+}
+
 /* The menus' pointer on the original Xbox (menu_mouse.c): the right stick moves it, and the left
  * one too where it is a real analog stick -- seen between its middle and its end, not only at
  * them, as a joystick adapter that reports its switches as an axis is. Such a left stick then

@@ -2647,7 +2647,12 @@ int main(int argc, char **argv)
      * the getters used for any newly-added scale/fullscreen keys read SDL flags. */
     Settings_AppendMissing(&opts, ini_path);
 #ifdef SWOS_OGXBOX_BUILD
-    { extern void Ogx_QuitToDashboard(void); Ogx_QuitToDashboard(); }
+    {
+        extern void Ogx_QuitToDashboard(void);
+        extern int InputSDL_WaitButtonsUp(int maxMs);
+        fprintf(stderr, "[ogxbox] the pads' buttons let go after %d ms\n", InputSDL_WaitButtonsUp(3000));
+        Ogx_QuitToDashboard();
+    }
 #endif
 
     MatchReport_Flush(5000);        /* a match report still on its way to the server */
