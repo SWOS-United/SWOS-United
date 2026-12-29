@@ -18,6 +18,7 @@
 
 #include <SDL.h>
 #include "kit_variants.h"
+#include "picture_fit.h"
 #include "project_identity.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -407,10 +408,8 @@ int Video_Widened(void) { return !s_videoNarrow; }
  * (optional): the width before the display's own cap. */
 int Video_WideWidth(int dw, int dh, int *aspect)
 {
-    int w = (int)((long)SCREEN_HEIGHT * dw / (dh > 0 ? dh : 1));
-    w = (w + 1) & ~1;                          /* round up to even */
-    if (aspect)
-        *aspect = w;
+    _Static_assert(kPictureW == SCREEN_WIDTH && kPictureH == SCREEN_HEIGHT &&
+                   kPictureMaxW == PITCH_VIEW_MAX_WIDTH, "picture_fit.h");
     /* NEVER WIDER THAN THE DISPLAY IT IS FILLING. The width above is "how much game
      * fits this shape at 272 lines", which is the point on a 2560x1080 monitor -- but
      * a small resolution means a small screen, not a wide one. `resolution=320x200`
@@ -418,10 +417,7 @@ int Video_WideWidth(int dw, int dh, int *aspect)
      * 1.60:1, and 272 * 1.60 = 436, so the game came up 436x272: WIDER than either
      * original, showing more pitch than the thing being compared against. Reported by
      * a tester 2026-09-18, and reproduced exactly. */
-    if (w > dw) w = dw & ~1;
-    if (w < SCREEN_WIDTH)          w = SCREEN_WIDTH;
-    if (w > PITCH_VIEW_MAX_WIDTH)  w = PITCH_VIEW_MAX_WIDTH;
-    return w;
+    return PictureFit_WideWidth(dw, dh, aspect);
 }
 
 /* The window went to another display (platform_sdl.c): with widescreen on and the resolution

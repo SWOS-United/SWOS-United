@@ -283,7 +283,7 @@ the cost is one extra blit; measured at 3440x1440 it is 0.33 ms of a 20 ms
 frame, and it drops the edge-placement error from 0.42 to 0.10 output pixels.
 `SWOS.log` reports the factor it chose. `scaling=sharp`, the default since 2026-12-08, is the
 single nearest copy: hard pixels, exact in a window that is a whole number of times the game's
-picture. The setup writes `smooth` with a full screen and `sharp` with a window.
+picture. The setup writes `sharp` with a window, and with a full screen that a whole multiple fills (include/picture_fit.h, the main screen's size; Windows only), else `smooth`.
 
 ### The launcher's options (launcher options, agent A)
 

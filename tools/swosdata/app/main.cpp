@@ -24,6 +24,7 @@
 #include <atomic>
 #include "../../../include/project_identity.h"
 #include "../../../include/game_options.h"   // the wizard's GAME OPTIONS (the game's SWOS.ini keys)
+#include "../../../include/picture_fit.h"    // whether SHARP PIXELS fills the screen
 #include "../../../include/assets_ini.h"     // ASSETS_INI_NAME: what the last install made (the ticks)
 #include <chrono>
 #include <cstdint>
@@ -1609,6 +1610,14 @@ struct App {
     RefreshOptions();
   }
 
+  // SHARP PIXELS on the main screen, full: no border. False when its size is not known, or the game
+  // opens on another one ([video] screen).
+  static bool SharpFills(const std::string& ini) {
+    int w = 0, h = 0;
+    return std::atoi(IniValue(ini, "video", "screen").c_str()) == 0 && sd::MainScreenSize(&w, &h) &&
+           PictureFit_SharpFills(w, h, IniValue(ini, "video", "widescreen") != "false");
+  }
+
   // Option i set to its value k, in the SWOS.ini of every ticked target it is for.
   void WriteOption(int i, int k) {
     if (optChoice.empty()) LoadOptions();
@@ -1620,11 +1629,14 @@ struct App {
       const std::string path = IniPath(t);
       if (t != kComputer) sd::MakeDirs(sd::ParentDir(path));
       std::string text = IniSet(ReadFile(path), o.section, o.key, value);
-      // Screen decides the scaling with it (VIDEO: SCALING): in a window the picture is a whole
-      // number of times the game's (sharp: hard pixels), a full screen rarely is (1080 / 272 =
-      // 3.97 -- smooth: even pixels at any size). The player changes either in the game.
-      const bool screen = !std::strcmp(o.section, "video") && !std::strcmp(o.key, "fullscreen");
-      const char* scaling = std::strcmp(value, "off") ? "smooth" : "sharp";
+      // Screen decides the scaling with it (VIDEO: SCALING), and Shape does on a full screen: sharp
+      // in a window (a whole number of times the game's picture), and on a full screen a whole
+      // number fills (1080p, 2160p); else smooth. The player changes either in the game.
+      const bool video = !std::strcmp(o.section, "video");
+      const std::string full = IniValue(text, "video", "fullscreen");
+      const bool window = full.empty() || full == "off";
+      const bool screen = video && (!std::strcmp(o.key, "fullscreen") || (!std::strcmp(o.key, "widescreen") && !window));
+      const char* scaling = window || SharpFills(text) ? "sharp" : "smooth";
       if (screen) text = IniSet(text, "video", "scaling", scaling);
       // Menus is the whole look: the picture behind the menus with the buttons (MENU APPEARANCE:
       // MENU BACKGROUND, [graphics] menu_background -- the same two values, amiga | pc).
