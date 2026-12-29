@@ -356,9 +356,9 @@ See [docs/PLAYING.md](docs/PLAYING.md#gamepad-not-detected).
 | Amiga | the `save` folder inside the SWOS drawer (with WHDLoad: `SWOSUnitedAGA-NE/data/save`) |
 
 Saves are in `save`, the settings in `SWOS.ini` ([docs/SETTINGS.md](docs/SETTINGS.md)),
-the game data from the setup in `assets`. Reinstalling or updating OpenSWOS never touches
+the game data from the setup in `assets`. Reinstalling or updating SWOS United never touches
 them.
 
 **Still stuck, or found a bug?** Please report it on
-[github.com/benbaker76/OpenSWOS/issues](https://github.com/benbaker76/OpenSWOS/issues): say which version you have (the bottom
+[github.com/SWOS-United/SWOS-United/issues](https://github.com/SWOS-United/SWOS-United/issues): say which version you have (the bottom
 line of the main menu) and what happened, and attach your `SWOS.log`.
