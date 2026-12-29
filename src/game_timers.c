@@ -326,7 +326,7 @@ static void __attribute__((noinline)) handleBreakCameraMode(TeamGeneralInfo *a6)
                 if (_autoSaveHighlights != 0)
                     _saveHighlightScene = 1;
                 if (_autoReplays != 0
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
                     /* Not in an online match: the replay is a loop of its own outside the
                      * frame step GGPO repeats, so it cannot be rolled back, and the session
                      * would end at the first goal (docs/NETPLAY.md, "Rematch"). */
@@ -738,7 +738,7 @@ static void __attribute__((noinline)) handleGoalScored(TeamGeneralInfo *teamData
             camDir = 0;
             turnFlags = 199;
         }
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
         {
             /* KICK-OFF: ANY WAY holds at this kick-off as at a period's (match_setup.c
              * PrepareForInitialKick, which a goal's restart does not pass through). A match setup

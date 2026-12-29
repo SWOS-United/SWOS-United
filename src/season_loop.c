@@ -35,14 +35,24 @@ extern uint16_t _cameraXMod320, _cameraYMod320;
 extern void *_charTables[];
 extern void *_paletteTable[];
 extern uint16_t _paletteIndex;
+#ifdef AGA
 extern void LoaderIntro_Glow(const int16_t *entries, const uint16_t *rgb12, int32_t n, uint32_t frame);
 extern void LoaderIntro_GlowSet(const int16_t *entries, const uint16_t *rgb12, int32_t n);
+#else   /* 16 colours: none to spare for a glow (pick_entries) */
+#define LoaderIntro_Glow(entries, rgb12, n, frame) ((void)0)
+#define LoaderIntro_GlowSet(entries, rgb12, n)     ((void)(rgb12))
+#endif
 #ifdef SWOS_SDL_BUILD
 extern volatile uint16_t _pauseSkipRequested;
 #endif
 
 enum { kTapFrames = 15 };               /* (0.3 s: longer is a hold) */
 enum { kBtn = 11, kGap = 3, kTextH = 6 };
+#ifdef AGA
+#define kStillRed kIntro[1]
+#else
+enum { kStillRed = 10 };                /* the menus' red (_menuPalette) */
+#endif
 enum { kGlowN = 6 };                    /* ink, red, the button's highlights 138 150 158, its ring */
 
 /* The button's pixels: 0 clear, else 1 + its glow entry (kIntro's order). */
@@ -163,6 +173,8 @@ static int32_t pick_entries(void)
                 s_entry[k++] = (int16_t)e;
     }
     return k == kGlowN;
+#elif !defined(AGA)
+    return 0;
 #else
     for (int32_t i = 0; i < kGlowN; i++)
         s_entry[i] = kIntro[i];
@@ -191,7 +203,7 @@ static void draw_caption(void)
         for (int32_t x = 0; x < kBtn; x++)
             if (kButton[y][x]) {
                 const int32_t e = kButton[y][x] - 1;
-                put_pixel(x0 + wp + kGap + x, by + y, (uint8_t)(s_glow ? s_entry[e] : (e == 0 ? 2 : kIntro[1])));
+                put_pixel(x0 + wp + kGap + x, by + y, (uint8_t)(s_glow ? s_entry[e] : (e == 0 ? 2 : kStillRed)));
             }
     DrawMenuText((uint16_t)(x0 + wp + kGap + kBtn + kGap), (uint16_t)ty, ink, (uint8_t *)what, font);
     _menu_draw_x_offset = savedOffset;
