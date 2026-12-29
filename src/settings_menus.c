@@ -2130,7 +2130,13 @@ static const char *const k_clocks[3] = { "original", "compact", "full" };
 static const char *const k_clockNames[2] = { "players", "teams" };
 static void reskits_show(char *o, int32_t c)  { mod_setting_show("display2020", "kits", "off", o, c); }
 static void reskits_change(int32_t d)         { mod_setting_change("display2020", "kits", "off", NULL, 0, d); }
-static void resband_show(char *o, int32_t c)  { mod_setting_show("display2020", "band", "smooth", o, c); }
+/* (HUD BANDS: SMOOTH, GAME, OFF until 2026-12-29; SWOS.ini keeps its values) */
+static void resband_show(char *o, int32_t c)
+{
+    const char *v = ModApi_Setting("display2020", "band", "smooth");
+    snprintf(o, (size_t)c, "%s", !Mods_IsOn("display2020") ? "MOD OFF" : !strcmp(v, "off") ? "OFF" :
+             !strcmp(v, "game") ? "DITHERED" : "SHADED");
+}
 static void resband_change(int32_t d)         { mod_setting_change("display2020", "band", "smooth", k_bands, 3, d); }
 static void clock_show(char *o, int32_t c)    { mod_setting_show("display2020", "clock", "compact", o, c); }
 static void clock_change(int32_t d)           { mod_setting_change("display2020", "clock", "compact", k_clocks, 3, d); }
@@ -2277,7 +2283,7 @@ static const Row k_displayRows[] = {
     { "SCORE CLOCK",        clock_show,    clock_change, .help = "SCORE AND CLOCK: THE GAME'S, A SMALL BOX, OR WITH NAMES",
       .sideShow = board_show, .sideChange = board_change, .sideOff = board_off, .sideHelp = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },
     { "NAMES ONLINE",       names_show,    names_change, 0, names_off, names_why, .help = "ON THE FULL SCORE CLOCK: THE PLAYERS OR THE TEAMS" },
-    { "HUD BANDS",          resband_show,  resband_change, .help = "THE BAND BEHIND SCORE, RESULT AND STATISTICS" },
+    { "HUD BACKGROUND",     resband_show,  resband_change, .help = "BEHIND THE SCORE, RESULT AND STATISTICS" },
     { "KITS ON THE RESULT", reskits_show,  reskits_change, .help = "THE TEAMS' KITS WITH THE RESULT" },
     { "STYLE ON THE RESULT", resstyle_show, resstyle_change, .help = "THE GAME STYLE PLAYED, WITH THE RESULT" },
     { "TRAINING RADAR",          radar_show,    radar_change, .help = "THE SMALL PITCH MAP IN TEAM TRAINING" },     /* (2026-12-08) */

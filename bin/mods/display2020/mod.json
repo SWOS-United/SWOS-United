@@ -43,7 +43,7 @@
   },
   {
    "key": "band",
-   "label": "Bands",
+   "label": "HUD background",
    "choices": [
     "smooth",
     "game",
