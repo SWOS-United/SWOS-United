@@ -12,7 +12,23 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
 - this fork's differences stay in files OpenSWOS does not edit where it can:
   `include/project_identity.h` (name, online identifiers, servers, player folder), this file,
   `CONTRIBUTING.md` (on a merge conflict keep ours), and what only SWOS United has;
-- `.claude/CLAUDE.md` stays upstream's; notes for this fork go here.
+- `.claude/CLAUDE.md` stays upstream's but for the note at its top; notes for SWOS United go here.
+
+## Nothing waits for one person
+
+SWOS United left OpenSWOS's fork network on 2026-12-14. No step of a change or a release belongs to
+one person or one computer. **Never write that somebody "needs to run X on their machine"** -- not in
+an answer, a commit, a pull request or release notes: run it here, or say which check was not run
+and what it needs, for whoever has that.
+
+- **The setup's data versions**: whoever changes `tools/swosdata`, `third_party/swosgfx` or
+  `bin/setup` raises the part in `include/assets_ini.h`, runs
+  `scripts/check_data_versions.py --scan <folder with your copies of the game> --update` and commits
+  `tools/swosdata/data_versions.txt` with it. It builds swosdata itself. The record is a developers'
+  check only: the game and the setup never read it, so a line not recorded yet holds up no release.
+- **Tests that need recordings or saves you have not got** are skipped by their scripts: say so.
+- Toolchain, SDK and data paths in the docs are examples; the scripts take them from their options
+  or the environment.
 
 ## What only SWOS United has
 

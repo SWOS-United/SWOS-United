@@ -145,7 +145,7 @@ This is how the public server runs. Once, as root:
 sudo useradd --system --home-dir /srv/swos-matchmaker --shell /usr/sbin/nologin swos
 
 # 2. The checkout, built (§3). Its directory is also where the ledger and recordings go.
-sudo git clone https://github.com/benbaker76/OpenSWOS.git /srv/swos-matchmaker
+sudo git clone https://github.com/SWOS-United/SWOS-United.git /srv/swos-matchmaker
 cd /srv/swos-matchmaker && sudo scripts/run_matchmaker.sh --build-only
 sudo mkdir -p /srv/swos-matchmaker/recordings /srv/swos-matchmaker/reports /srv/swos-matchmaker/tls
 sudo chown -R swos:swos /srv/swos-matchmaker

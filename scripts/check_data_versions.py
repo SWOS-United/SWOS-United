@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check_data_versions.py -- did OpenSWOS Setup's output change without its data version?
+"""check_data_versions.py -- did the setup's output change without its data version?
 
 ASSETS.ini (include/assets_ini.h) gives every part the setup makes a DATA VERSION, and a
 player is asked to install again only when a part they have was made at a lower one. That
@@ -11,14 +11,21 @@ tools/swosdata/data_versions.txt:
   same version, files changed   FAIL: raise that part's version in include/assets_ini.h
   higher version                fine once recorded: rerun with --update
 
-  scripts/check_data_versions.py                      # check
-  scripts/check_data_versions.py --update             # record the fingerprints now
-  scripts/check_data_versions.py --scan DIR [--swos2020 DIR] [--swosdata PATH]
+  scripts/check_data_versions.py --scan DIR [--swos2020 DIR]            # check
+  scripts/check_data_versions.py --scan DIR [--swos2020 DIR] --update   # and record
 
-The reference copies (the PC game, both Amiga disks, the Jaguar cartridge, SWOS 2020) are
-the maintainer's own -- by default the folders on this machine (--scan, --swos2020). A part
-with no source here is reported and skipped. Run it after any change to tools/swosdata or
-third_party/swosgfx, before a release. Exit status: 0 fine, 1 a part changed unversioned.
+ANYBODY on the team can run it and record: no one computer is needed. DIR is a folder with your
+own copies of the game (the PC game, the Amiga disks, the Jaguar cartridge -- what you have);
+SWOS_REFERENCE_DATA and SWOS_2020_DIR in the environment stand in for the two options. The
+swosdata it runs is built here first (make -C tools/swosdata), so it is never an old one.
+
+A part you have no source for is skipped and keeps its line in the record. --update records the
+parts whose version was raised, whatever the others say. Your copy of the game can be another
+release than the one a line was recorded from: then a part nobody touched is reported as changed.
+That is no reason to raise its version, and it does not stop the raised ones being recorded.
+
+Run it after any change to tools/swosdata, third_party/swosgfx or bin/setup, and commit the
+record with that change. Exit status: 0 fine, 1 a part differs at the same version.
 """
 import argparse
 import hashlib
@@ -29,10 +36,16 @@ import tempfile
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 RECORD = os.path.join(REPO, "tools", "swosdata", "data_versions.txt")
-DEFAULT_SCAN = "/mnt/d/Projects/SWOS/OpenSWOS/Data"
-DEFAULT_2020 = "/mnt/c/Games/SWOS 2020"
-SWOSDATA = [os.path.expanduser("~/build/openswos-setup/bin/swosdata"),
-            os.path.join(REPO, "tools", "swosdata", "build", "swosdata")]
+SWOSDATA_DIR = os.path.join(REPO, "tools", "swosdata")
+
+
+def build_swosdata():
+    if not os.path.exists(os.path.join(REPO, "third_party", "swosgfx", "lib")):
+        sys.exit("check_data_versions: git submodule update --init third_party/swosgfx   first")
+    run = subprocess.run(["make", "-C", SWOSDATA_DIR, "-j4"], capture_output=True, text=True)
+    if run.returncode != 0:
+        sys.exit("check_data_versions: swosdata does not build:\n" + run.stdout + run.stderr)
+    return os.path.join(SWOSDATA_DIR, "build", "swosdata")
 
 
 def read_record():
@@ -47,10 +60,10 @@ def read_record():
 
 def write_record(parts):
     with open(RECORD, "w", encoding="utf-8", newline="\n") as f:
-        f.write("# OpenSWOS Setup's output per part, from the maintainer's reference copies:\n"
+        f.write("# The setup's output per part, from the copies of the game it was last recorded with:\n"
                 "# part  data version  sha1 of its files (path + content)  files.\n"
-                "# Written by scripts/check_data_versions.py --update; it fails when a part's\n"
-                "# files change and include/assets_ini.h does not raise its version.\n")
+                "# Written by scripts/check_data_versions.py --update (anybody's to run); it fails when a\n"
+                "# part's files change and include/assets_ini.h does not raise its version.\n")
         for part in sorted(parts):
             ver, digest, files = parts[part]
             f.write(f"{part} {ver} {digest} {files}\n")
@@ -59,14 +72,18 @@ def write_record(parts):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--update", action="store_true", help="record the fingerprints")
-    ap.add_argument("--scan", default=DEFAULT_SCAN, help="where the reference PC game, disks, cartridge are")
-    ap.add_argument("--swos2020", default=DEFAULT_2020, help="a SWOS 2020 install")
-    ap.add_argument("--swosdata", help="the swosdata program to run")
+    ap.add_argument("--scan", default=os.environ.get("SWOS_REFERENCE_DATA"),
+                    help="your copies of the game: PC game, Amiga disks, cartridge (or SWOS_REFERENCE_DATA)")
+    ap.add_argument("--swos2020", default=os.environ.get("SWOS_2020_DIR"),
+                    help="a SWOS 2020 install (or SWOS_2020_DIR)")
+    ap.add_argument("--swosdata", help="a swosdata program to run instead of building this one")
     args = ap.parse_args()
 
-    tool = args.swosdata or next((p for p in SWOSDATA if os.path.exists(p)), None)
-    if not tool:
-        sys.exit("check_data_versions: no swosdata built (tools/swosdata/build.sh), or --swosdata")
+    if not args.scan or not os.path.isdir(args.scan):
+        sys.exit("check_data_versions: --scan DIR (or SWOS_REFERENCE_DATA): a folder with your copies of the game")
+    if args.swos2020 and not os.path.isdir(args.swos2020):
+        sys.exit(f"check_data_versions: no such folder: {args.swos2020}")
+    tool = args.swosdata or build_swosdata()
     with tempfile.TemporaryDirectory(prefix="swos-dv-") as out:
         cmd = [tool, "--scan", args.scan, "--res", os.path.join(REPO, "bin"), "--out", out]
         if args.swos2020 and os.path.isdir(args.swos2020):
@@ -90,6 +107,7 @@ def main():
 
     rec = read_record()
     bad = 0
+    keep = []                  # parts recorded now: raised or new; the rest keep their line
     for part in sorted(set(rec) | set(now)):
         if part == "world":     # (a world's package is copied as it is: its files are the package's)
             continue
@@ -98,27 +116,28 @@ def main():
             continue
         ver, digest, n = now[part]
         if part not in rec:
-            print(f"  {part:12} v{ver}: not recorded yet{'' if args.update else ' (--update)'}")
+            print(f"  {part:12} v{ver}: not recorded yet{': recorded' if args.update else ' (--update)'}")
+            keep.append(part)
             continue
         rver, rdigest, rn = rec[part]
         if ver == rver and digest == rdigest:
             print(f"  {part:12} v{ver}: unchanged")
         elif ver == rver:
-            print(f"  {part:12} v{ver}: FILES CHANGED ({rn} -> {n} files) -- raise its data version "
-                  f"in include/assets_ini.h, then --update")
+            print(f"  {part:12} v{ver}: FILES DIFFER ({rn} -> {n} files). If the setup now makes them "
+                  f"differently, raise its version in include/assets_ini.h, then --update. If nobody "
+                  f"touched it, your copy of the game is another release: leave it")
             bad += 1
         elif ver > rver:
             print(f"  {part:12} v{rver} -> v{ver}: {'recorded' if args.update else 'raised; --update to record'}")
+            keep.append(part)
         else:
             print(f"  {part:12} v{ver} is BELOW the recorded v{rver}: a data version never goes down")
             bad += 1
-    if args.update and not bad:
-        merged = dict(rec)
-        merged.update(now)
-        write_record(merged)
-        print(f"check_data_versions: recorded {len(now)} part(s) in {os.path.relpath(RECORD, REPO)}")
+    if args.update and keep:
+        write_record({**rec, **{part: now[part] for part in keep}})
+        print(f"check_data_versions: recorded {', '.join(keep)} in {os.path.relpath(RECORD, REPO)}")
     elif args.update:
-        print("check_data_versions: not recorded -- fix the versions first")
+        print("check_data_versions: nothing to record")
     return 1 if bad else 0
 
 
