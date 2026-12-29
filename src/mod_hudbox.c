@@ -104,10 +104,29 @@ void HudBox_Present(HudBox *b)
         b->rgba = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
         b->texW = w;
         b->texH = h;
+        if (b->shade)
+            Gfx_DestroyTexture(b->shade);
+        b->shade = NULL;
+        free(b->less);
+        b->less = NULL;
         if (!b->tex || !b->rgba)
             return;
     }
-    const uint8_t *fb = b->mode == HUDBOX_SHADE ? Platform_FrameShown() : NULL;
+    /* The shade: taken off the picture where it is shown. A copy of the frame's pixels, shaded, is
+     * not where the pitch is: the sub-pixel scroll and smooth motion shift it after the frame. The
+     * copy is for a renderer that cannot subtract (SDL's software one: it does not shift). */
+    if (b->mode == HUDBOX_SHADE && !b->shade)
+        b->shade = Gfx_CreateTexture(w, h, 0);
+    if (b->mode == HUDBOX_SHADE && !b->less)
+        b->less = (uint8_t *)malloc((size_t)w * (size_t)h * 4);
+    const int32_t sub = b->mode == HUDBOX_SHADE && b->less && Gfx_CanSubtract(b->shade);
+    if (sub)
+        memset(b->less, 0, (size_t)w * (size_t)h * 4);
+    const uint8_t *fb = b->mode == HUDBOX_SHADE && !sub ? Platform_FrameShown() : NULL;
+    const int32_t k = b->scale > 1 ? b->scale : 1;
+    const SDL_FRect dst = { (float)b->x, (float)b->y, (float)(w * k), (float)(h * k) };
+    const GfxSpace space = Gfx_Space();
+    const GfxBlend blend = Gfx_Blend();
     for (int32_t j = 0; j < h; j++)
         for (int32_t i = 0; i < w; i++) {
             uint8_t *p = b->rgba + ((size_t)j * w + i) * 4;
@@ -151,6 +170,11 @@ void HudBox_Present(HudBox *b)
                 p[0] = b->bg[0];
                 p[1] = b->bg[1];
                 p[2] = b->bg[2];
+            } else if (sub) {
+                uint8_t *l = b->less + ((size_t)j * w + i) * 4;
+                l[0] = l[1] = l[2] = HUDBOX_SHADE_LESS;
+                l[3] = 255;
+                p[0] = p[1] = p[2] = p[3] = 0;
             } else if (fb && fx >= 0 && fy >= 0 && fx < _screen_width && fy < _screen_height) {
                 Platform_PaletteRgb(fb[(size_t)fy * FRONTBUFFER_ROW_STRIDE_BYTES + fx], &p[0], &p[1], &p[2]);
                 p[0] = HudBox_ShadeChannel(p[0]);
@@ -160,12 +184,13 @@ void HudBox_Present(HudBox *b)
                 p[3] = 0;
             }
         }
-    Gfx_UpdateTexture(b->tex, b->rgba, w * 4);
-    const GfxSpace space = Gfx_Space();
-    const GfxBlend blend = Gfx_Blend();
-    const int32_t k = b->scale > 1 ? b->scale : 1;
-    const SDL_FRect dst = { (float)b->x, (float)b->y, (float)(w * k), (float)(h * k) };
     Gfx_SetSpace(GFX_SPACE_PICTURE);
+    if (sub) {
+        Gfx_UpdateTexture(b->shade, b->less, w * 4);
+        Gfx_SetBlend(GFX_BLEND_SUB);
+        Gfx_DrawTexture(b->shade, NULL, &dst);
+    }
+    Gfx_UpdateTexture(b->tex, b->rgba, w * 4);
     Gfx_SetBlend(GFX_BLEND_ALPHA);
     Gfx_DrawTexture(b->tex, NULL, &dst);
     Gfx_SetBlend(blend);
