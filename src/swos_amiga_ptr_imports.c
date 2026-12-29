@@ -914,14 +914,16 @@ struct __attribute__((packed)) {
     { (void *)_aBenchBoth, (void *)_aBenchTaps, (void *)_aBenchButton }
 };
 
-/* OPTIONS -> PITCHES: DOS / 2020, indexed by _pitchStyleOption (pitch.c). */
-extern char _a2020Style[];
+/* OPTIONS -> PITCHES: DOS / 2020 / OCS/ECS, indexed by _pitchStyleOption (pitch.c). OCS/ECS (2,
+ * the Amiga AGA build's only): the original pitches in the original 336px match window, not the
+ * 320px FMODE=3 one (display.c AGA_Fm3Active). */
+extern char _a2020Style[], _aOcsEcsStyle[];
 extern uint16_t _pitchStyleOption;
 struct __attribute__((packed)) {
-    void    *indexPtr; uint16_t base; void    *entries[2];
+    void    *indexPtr; uint16_t base; void    *entries[3];
 } _pitchStyleStrTable = {
     (&_pitchStyleOption), 0,
-    { (void *)_aDosStyle, (void *)_a2020Style }
+    { (void *)_aDosStyle, (void *)_a2020Style, (void *)_aOcsEcsStyle }
 };
 
 /* OPTIONS -> WORLD: 96/97 / 2026-27 / Europe 1984-85, indexed by _worldOption (world.c: the

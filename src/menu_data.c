@@ -102,6 +102,7 @@ extern void ClubBusinessMenu(void);
 extern void ClubTeams(void);
 extern void CoachOrPlayerCoach(void);
 extern void CareerYearsToggle(void);
+extern void CurrencyToggle(void);
 extern void SeasonStartToggle(void);
 extern void SeasonInfo(void);
 extern void CompetitionInfo(void);
@@ -735,6 +736,8 @@ extern char* _skillFilterStringTable[];
 extern char _managerNameBuffer[];
 extern char _managerSexBuffer[];
 extern char _careerYearsText[];
+extern char _aCurrency[];
+extern char _careerCurrencyText[];
 extern char _seasonStartText[];
 extern char _managerSurnameBuffer[];
 extern char _offsetCoachOrPlayer[];
@@ -5454,6 +5457,16 @@ Menu_Career _careerMenu = {
     { MENU_CMD_COLORS, 0xD },
     { MENU_CMD_TEXT_PTR, 0x0, _aSeasonInfo },
     { MENU_CMD_ONSELECT_FIRE, SeasonInfo },
+    MENU_CMD_END,
+    { 30, 145, 120, 11 },
+    { MENU_CMD_COLORS, 0x9 },
+    { MENU_CMD_TEXT_PTR, 0x0, _aCurrency },
+    MENU_CMD_END,
+    { 154, 145, 40, 11 },
+    { MENU_CMD_NAV, -1, -1, 13, 10 },
+    { MENU_CMD_COLORS, 0xB },
+    { MENU_CMD_TEXT_PTR, 0x0, _careerCurrencyText },
+    { MENU_CMD_ONSELECT_FIRE, CurrencyToggle },
     MENU_CMD_END,
     MENU_MARK_END_MENU
 };

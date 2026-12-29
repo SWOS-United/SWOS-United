@@ -27,8 +27,41 @@ static uint8_t s_currencyChosen = 0x9C;                       /* the player's (S
  * pound as the euro -- the amounts as they are, the sign alone (the SWOS 96/97 Mod 4.1's
  * tools/euro.py, option A) -- unless the world mod's setting "euro" is off. A player who chose
  * the dollar keeps it. 96/97 (and a SWOS_WORLDS=0 build) keeps the pound. */
+/* A career's own sign (SWOS United, Playa 2026-12-28): CURRENCY on the career screen, under CAREER
+ * YEARS -- $, EURO or POUND, fire for the next. A classic (96/97) career starts on the pound, a world's
+ * on the euro, whatever SWOS.ini says; the career's save keeps another ("currency", written only when
+ * it is not that default, so every save before and every untouched career stays as it was). In force
+ * while a career is played (_gameType); everywhere else the player's (SWOS.ini) and the world's,
+ * as before. 0: the default. */
+static uint8_t s_careerSym;
+extern uint16_t _gameType;
+#define GAME_TYPE_CAREER 4
+
+static uint8_t career_default(void) { return World_Current() != WORLD_9697 ? 0x9D : 0x9C; }
+
+uint8_t Currency_Career(void) { return s_careerSym ? s_careerSym : career_default(); }
+
+void Currency_SetCareer(uint8_t sym)
+{
+    s_careerSym = (sym == 0x9C || sym == 0x24 || sym == 0x9D) && sym != career_default() ? sym : 0;
+    Currency_Apply();
+}
+
+/* A save's word for it, and back (NULL / 0: the default). */
+const char *Currency_CareerName(void)
+{
+    return !s_careerSym ? NULL : s_careerSym == 0x24 ? "dollar" : s_careerSym == 0x9D ? "euro" : "pound";
+}
+
+void Currency_SetCareerName(const char *name)
+{
+    Currency_SetCareer(!name || !name[0] ? 0 : name[0] == 'd' ? 0x24 : name[0] == 'e' ? 0x9D : 0x9C);
+}
+
 static uint8_t currency_for_world(void)
 {
+    if (_gameType == GAME_TYPE_CAREER)
+        return Currency_Career();
 #if SWOS_WORLDS
     if (s_currencyChosen == 0x9C && World_FirstYear() >= 2002) {
         extern int32_t ModApi_SettingInt(const char *slug, const char *key, int32_t fallback);
@@ -51,6 +84,26 @@ void Currency_Apply(void)
     const uint8_t sym = currency_for_world();
     _aPound[0] = sym;
     _a1k[0] = _a0m[0] = _a01m[0] = (char)sym;
+}
+
+/* The career screen's CURRENCY field (entries 17, 18; the label's text and the sign). */
+char _aCurrency[] = "CURRENCY";
+char _careerCurrencyText[2];
+
+void Currency_CareerSetField(void)
+{
+    _careerCurrencyText[0] = (char)Currency_Career();
+    _careerCurrencyText[1] = '\0';
+}
+
+/* fire: $ -> EURO -> POUND -> $ */
+__attribute__((used, externally_visible))
+void CurrencyToggle(MenuEntry *entry)
+{
+    const uint8_t now = Currency_Career();
+    Currency_SetCareer(now == 0x24 ? 0x9D : now == 0x9D ? 0x9C : 0x24);
+    Currency_CareerSetField();
+    CallDrawMenuItem(entry);
 }
 
 void Currency_Set(const char *name)

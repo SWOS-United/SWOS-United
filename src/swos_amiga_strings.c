@@ -482,6 +482,7 @@ char _aWorld9697[] = "96/97";
 char _aWorld2627[] = "2026-27";
 char _aWorld8485[] = "EUROPE 1984-85";
 char _a2020Style[] = "2020";
+char _aOcsEcsStyle[] = "OCS/ECS";   /* (PITCHES' third, the Amiga AGA build's: the match at 336px) */
 /* OPTIONS -> MODS (menus.c ShowModsMenu, src/mods_menu.c): its label, and its value with none on
  * (the SDL build writes how many are on over it, OptionsMenuBeforeDraw). */
 char _aModsOption[] = "MODS";

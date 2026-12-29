@@ -2511,12 +2511,18 @@ __attribute__((used, externally_visible))
 void ChangeCallBench2(MenuEntry *entry) { change_call_bench(2, entry); }
 
 /* OPTIONS -> PITCHES: DOS / 2020 (pitch.c, _pitchStyleOption). The next match loads
- * the set; nothing else depends on it. */
+ * the set; nothing else depends on it. The Amiga AGA build has a third, OCS/ECS (2): the
+ * original pitches in the original 336px match window instead of the 320px FMODE=3 one
+ * (display.c AGA_Fm3Active; Playa, 2026-12-28). Display only: what the match plays is the same. */
 __attribute__((used, externally_visible))
 void ChangePitchStyle(MenuEntry *entry)
 {
     extern uint16_t _pitchStyleOption;
+#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+    _pitchStyleOption = (uint16_t)(_pitchStyleOption >= 2 ? 0 : _pitchStyleOption + 1);
+#else
     _pitchStyleOption ^= 1;
+#endif
     CallDrawMenuItem(entry);
 }
 
@@ -5984,9 +5990,13 @@ void CareerMenuFinish(void)
          * its careers 20 seasons, START CAREER AS straight to CHOOSE TEAM again */
         extern void CareerYears_SetField(void);
         extern void SeasonStart_SetField(void);     /* (SEASON START, 14/15, and INFO, 16: career_seasons.c) */
+        extern void Currency_CareerSetField(void);  /* (CURRENCY, 17/18: string_utils.c) */
         CareerYears_SetField();
+        Currency_CareerSetField();
         SeasonStart_SetField();
 #ifndef SWOS_SDL_BUILD
+        _menuEntries[17].isInvisible = 1;
+        _menuEntries[18].isInvisible = 1;
         _menuEntries[12].isInvisible = 1;
         _menuEntries[13].isInvisible = 1;
         _menuEntries[14].isInvisible = 1;
@@ -6028,6 +6038,10 @@ void CareerMenuInit(void)
     SetDefaultNameAndSurname();
     /* (a new career's length: career_params.json's, not a career loaded before it) */
     _careerParams.num_seasons = _careerYearsDefault;
+    {   /* (a new career's money sign: the world's default, not a career loaded before it) */
+        extern void Currency_SetCareer(uint8_t sym);
+        Currency_SetCareer(0);
+    }
 #ifdef SWOS_SDL_BUILD
     { extern void CareerSeasons_CareerMenuInit(void);   /* (SEASON START; a restart's fields back) */
       CareerSeasons_CareerMenuInit(); }

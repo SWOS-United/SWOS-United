@@ -35,6 +35,7 @@ extern void CareerMenuInit(void);
 extern void CareerOverFinish(void);
 extern void CareerOverInit(void);
 extern void CareerYearsToggle(void);
+extern void CurrencyToggle(void);
 extern void ChairmanMemosContinue(void);
 extern void ChairmanMemosInit(void);
 extern void ChairmanMemosOnReturn(void);
@@ -462,6 +463,7 @@ extern char _aCallBench1[];
 extern char _aCallBench2[];
 extern char _aCareerTotal[];
 extern char _aCareerYears[];
+extern char _aCurrency[];
 extern char _aCareer_1[];
 extern char _aChooseTeam[];
 extern char _aChooseTeams[];
@@ -646,6 +648,7 @@ extern char* _autoSaveHlStrTable[];
 extern char* _callBench1StrTable[];
 extern char* _callBench2StrTable[];
 extern char _careerYearsText[];
+extern char _careerCurrencyText[];
 extern char* _diyAwayGoalsStrTab[];
 extern DIYCompetitionEx _diyCompetitionStart;
 extern char* _diyCupAwayGoalsStringTable[];
@@ -828,6 +831,7 @@ const MenuSymbol _menuSymbols[] = {
     { "ContinueSelected", (void*)ContinueSelected, SYM_FUNC },
     { "CopyTactics", (void*)CopyTactics, SYM_FUNC },
     { "CreditsMenuSelected", (void*)CreditsMenuSelected, SYM_FUNC },
+    { "CurrencyToggle", (void*)CurrencyToggle, SYM_FUNC },
     { "DIYCompetitionMenu", (void*)DIYCompetitionMenu, SYM_FUNC },
     { "DIYCupFinish", (void*)DIYCupFinish, SYM_FUNC },
     { "DIYCupInit", (void*)DIYCupInit, SYM_FUNC },
@@ -1218,6 +1222,7 @@ const MenuSymbol _menuSymbols[] = {
     { "_aCup2", (void*)_aCup2, SYM_STRING },
     { "_aCup_3", (void*)_aCup_3, SYM_STRING },
     { "_aCups", (void*)_aCups, SYM_STRING },
+    { "_aCurrency", (void*)_aCurrency, SYM_STRING },
     { "_aD", (void*)_aD, SYM_STRING },
     { "_aDearSirMadam", (void*)_aDearSirMadam, SYM_STRING },
     { "_aDefend", (void*)_aDefend, SYM_STRING },
@@ -1378,6 +1383,7 @@ const MenuSymbol _menuSymbols[] = {
     { "_autoSaveHlStrTable", (void*)_autoSaveHlStrTable, SYM_TABLE },
     { "_callBench1StrTable", (void*)_callBench1StrTable, SYM_TABLE },
     { "_callBench2StrTable", (void*)_callBench2StrTable, SYM_TABLE },
+    { "_careerCurrencyText", (void*)_careerCurrencyText, SYM_BUFFER },
     { "_careerYearsText", (void*)_careerYearsText, SYM_BUFFER },
     { "_diyAwayGoalsStrTab", (void*)_diyAwayGoalsStrTab, SYM_TABLE },
     { "_diyCompetitionStart.base.competitionName", (void*)_diyCompetitionStart.base.competitionName, SYM_BUFFER },

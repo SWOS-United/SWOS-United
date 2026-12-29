@@ -7568,6 +7568,14 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
      * and so does a 20-year career's (the golden career test's). */
     if (_careerParams.num_seasons != 20)
         mjson_printf(json_out_emit, &out, "%Q:%d,\n  ", "career_years", (int)_careerParams.num_seasons);
+    /* CURRENCY (the career screen: string_utils.c) -- the career's money sign, written only when it
+     * is not its world's default (pound for 96/97, euro for a world's): saves before stay as they were. */
+    {
+        extern const char *Currency_CareerName(void);
+        const char *cur = Currency_CareerName();
+        if (cur)
+            mjson_printf(json_out_emit, &out, "%Q:%Q,\n  ", "currency", cur);
+    }
     /* *Copy struct text[2] pointers are template-static — see
      * restore_comp_copy_text_ptrs_from_template — so they're NOT
      * encoded in the save. They get restored from each careerContests
@@ -8825,6 +8833,13 @@ static void apply_semantic_load(const char *src, int src_size)
         if (v > CAREER_MAX_SEASONS)
             v = CAREER_MAX_SEASONS;
         _careerParams.num_seasons = (uint16_t)v;
+    }
+    {   /* CURRENCY: the career's money sign ("currency"; none: its world's default) */
+        extern void Currency_SetCareerName(const char *name);
+        char cur[12] = "";
+        if (mjson_get_string(src, src_size, "$.currency", cur, (int)sizeof cur) <= 0)
+            cur[0] = 0;
+        Currency_SetCareerName(cur);
     }
 
     /* Re-lay teamSelectionKeyCache strides host-native AFTER the cache blob

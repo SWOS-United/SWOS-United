@@ -811,9 +811,10 @@ int16_t AGA_Fm3Active(void);
  * game's chip RAM 1,549 KB, which an A1200 with Workbench and a network stack running
  * could not give in one piece (2026-12-27). scripts/make_pitch_aga.py checks the maps
  * against this. */
-#define PITCHFILE_MAX_SIZE          (80u * 1024u)    /* the original pitches only (<=78,104 bytes):
-                                                  * SWOS 2020's are off on the Amiga, to give the
-                                                  * chip RAM back (2026-12-27) */
+#define PITCHFILE_MAX_SIZE          (82u * 1024u)    /* the original pitches only (<=78,104 bytes;
+                                                  * OPTIONS -> PITCHES = OCS/ECS's 4-plane ones, made
+                                                  * 8-plane on load, <=81,944): SWOS 2020's are off on
+                                                  * the Amiga, to give the chip RAM back (2026-12-27) */
 #else
 #define PITCHFILE_MAX_SIZE          FRONTBUFFER_SIZE_TOTAL_BYTES
 #endif
