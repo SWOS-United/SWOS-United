@@ -919,8 +919,9 @@ All in the loader and `UnpackMenu`. None occurs in the 47 compiled menus, and
     OPTIONS' own rows, or other features (pitch selection, clash kits).
   - MATCH APPEARANCE (how a match looks; one page APPEARANCE OPTIONS with the menus' until
     2026-12-08, DISPLAY until 2026-11-25): MATCH GRAPHICS (`[graphics] style`), PITCH PALETTE,
-    CROWD COLOURS, SCOREBOARD, HUD BANDS, KITS ON THE RESULT, STYLE ON THE RESULT, TRAINING RADAR
-    (the practice mod's `radar`), SHOW FPS.
+    CROWD COLOURS, SCORE CLOCK (two values in its row: the kind and the corner, `Row.sideShow`),
+    NAMES ONLINE, HUD BANDS, KITS ON THE RESULT, STYLE ON THE RESULT, TRAINING RADAR (the practice
+    mod's `radar`), SHOW FPS.
   - MENU APPEARANCE (how the menus look): MENU BUTTON LOOK, MENU BUTTON ICONS
     (`[mod.menus2020] icons`), MENU BACKGROUND, MENU OPACITY, MENU LOGO, MENU CURSOR, MOUSE
     POINTER, NEWS AND TIPS TICKER.

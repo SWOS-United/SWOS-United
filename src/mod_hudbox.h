@@ -25,6 +25,7 @@
 #include <stdint.h>
 
 enum { HUDBOX_SOLID, HUDBOX_SHADE, HUDBOX_CLEAR,    /* (CLEAR: only what the contents drew) */
+       HUDBOX_HALF,                                 /* (the picture under it at half its brightness) */
        HUDBOX_CHECKER };                            /* (the game's grid: every other pixel `checker`'s
                                                      *  colour, the picture between them as it is) */
 

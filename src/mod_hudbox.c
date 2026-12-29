@@ -144,6 +144,9 @@ void HudBox_Present(HudBox *b)
                     p[0] = p[1] = p[2] = p[3] = 0;
             } else if (b->mode == HUDBOX_CLEAR) {
                 p[0] = p[1] = p[2] = p[3] = 0;
+            } else if (b->mode == HUDBOX_HALF) {
+                p[0] = p[1] = p[2] = 0;
+                p[3] = 128;
             } else if (b->mode == HUDBOX_SOLID) {
                 p[0] = b->bg[0];
                 p[1] = b->bg[1];
