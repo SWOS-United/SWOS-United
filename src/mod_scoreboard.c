@@ -54,6 +54,7 @@ static int32_t corner(void)
          : strcmp(c, "bottom-right") == 0 ? BOTTOM_RIGHT : strcmp(c, "top-right") == 0 ? TOP_RIGHT : TOP_LEFT;
 }
 
+enum { kNameOverFull = -12 };           /* the name on the ball, from its place without a clock */
 int32_t Scoreboard2020_Sprite(const struct Sprite *sprite, const struct SpriteGraphics *gfx, int16_t *x, int16_t *y)
 {
     (void)gfx; (void)x;
@@ -63,15 +64,11 @@ int32_t Scoreboard2020_Sprite(const struct Sprite *sprite, const struct SpriteGr
     if (kind == MODSPRITE_CLOCK)
         return 1;                       /* (positionTimeSprite: 1000 off the screen) */
     if (kind == MODSPRITE_PLAYER_NAME && corner() == TOP_LEFT && !ModApi_HudHidden(MODHUD_SCOREBOARD)) {
-        /* (under the box, where the Amiga's name goes: the DOS view puts it flush with the top, 14
-         *  higher -- 7 lower left it inside the box, the two texts over each other; game_hud.c
-         *  SetCurrentPlayerName) */
+        /* (FULL: over its first row, at the screen's top. COMPACT: under the box, where the Amiga's
+         *  name goes -- 7 lower left it inside the box, the two texts over each other. The DOS view
+         *  puts it flush with the top, 14 higher: game_hud.c SetCurrentPlayerName) */
         extern int _gDosView;
-        *y = (int16_t)(*y + 7 + (_gDosView ? 14 : 0));
-        if (clock_kind() == CLOCK_FULL) {               /* (its three rows, the shoot-out's panel) */
-            ModMatchPhase ph;
-            *y = (int16_t)(*y + 23 + (ModApi_MatchPhase(&ph) && ph.shootout ? 2 : 0));
-        }
+        *y = (int16_t)(*y + (clock_kind() == CLOCK_FULL ? kNameOverFull : 7) + (_gDosView ? 14 : 0));
     }
     return 0;
 }
