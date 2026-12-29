@@ -17,6 +17,7 @@
  * UpdatePlayerPositionAndReturnRole remains in assembly with C-callable bridge.
  */
 
+#include "ballon_dor.h"
 #include "career_scorers.h"
 #include "slot_goals.h"
 #include "match_sim.h"
@@ -430,6 +431,7 @@ static void AssignSimulatedGoalsToScorers(TeamFileEx *team, uint8_t *remapTable,
         const uint16_t statCol = GoalStats_Column(viewResultStatColumnIndex);    /* (slot 4: game_init.c) */
         playerRec->goalStats[statCol]++;
         CareerScorers_Scored(&team->team, playerRec, 1);    /* (TOP SCORERS: career_scorers.c) */
+        Bdo_Scored(&team->team, playerRec, 1, statCol);              /* (the Ballon d'Or: ballon_dor.c) */
         if (viewResultStatColumnIndex == 4)
             SlotGoals_Scored(&team->team, playerRec, 1);    /* (its own list: slot_goals.c) */
     }
@@ -1076,6 +1078,10 @@ void CalculateViewResult(DIYCompetition *ctx, uint16_t modeFlag,
             (uint16_t)team2ViewBaseIndex, team2);
     }
 
+    /* The Ballon d'Or holder's side (World 2026-27 careers, ballon_dor.c): +3 to its team score */
+    team1ViewBaseIndex = (int16_t)(team1ViewBaseIndex + Bdo_ViewResultBonus(team1));
+    team2ViewBaseIndex = (int16_t)(team2ViewBaseIndex + Bdo_ViewResultBonus(team2));
+
     /* Calculate view offsets */
     {
         uint32_t packed = CalcTeamViewOffset(team1);
@@ -1692,6 +1698,8 @@ void AdjustPlayerSkills(uint16_t playerIdx, TeamFile *teamFile,
 
         pi->goalieSkill = (int8_t)gkSkill;
     }
+    /* (World 2026-27: the Ballon d'Or holder's +1, his three main skills or his keeper rating) */
+    Bdo_AdjustMatchSkills(teamGame == &_topTeamInGame ? 0 : 1, playerIdx, pf, pi);
 }
 
 

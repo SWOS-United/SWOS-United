@@ -41,6 +41,7 @@
  * Chunk 89: LoadTactics
  */
 
+#include "ballon_dor.h"
 #include "long_bench.h"
 #include "kit_variants.h"
 #include "player_face3.h"
@@ -3549,4 +3550,6 @@ void EditTacticsAfterDrawPlayerNames(MenuEntry *cur)
     e->stringFlags = (e->stringFlags & 0xFFF0) | colorVal;
 
     DrawMultipleItems(6, &_menuEntries[39]);
+    Bdo_HolderMark(pf, &_menuEntries[39], &_menuEntries[44],
+                   _menuEntries[44].fg == (uintptr_t)_fundsBuffer ? _fundsBuffer : 0);  /* (the Ballon d'Or holder's mark; ballon_dor.c) */
 }

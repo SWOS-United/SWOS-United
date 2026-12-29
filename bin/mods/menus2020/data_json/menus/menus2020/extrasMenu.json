@@ -103,7 +103,7 @@
           "op": "nav",
           "left": -1,
           "right": 5,
-          "up": -1,
+          "up": 6,
           "down": 3
         }
       ]
@@ -135,7 +135,7 @@
         {
           "op": "nav",
           "left": -1,
-          "right": 6,
+          "right": 4,
           "up": 2,
           "down": 8
         }
@@ -146,7 +146,7 @@
       "name": "editCustomTeams",
       "coords": {
         "x": 164,
-        "y": 43,
+        "y": 115,
         "w": 124,
         "h": 18
       },
@@ -167,10 +167,10 @@
         },
         {
           "op": "nav",
-          "left": 2,
+          "left": 3,
           "right": -1,
-          "up": -1,
-          "down": 5
+          "up": 5,
+          "down": 8
         }
       ]
     },
@@ -202,8 +202,8 @@
           "op": "nav",
           "left": 2,
           "right": -1,
-          "up": 4,
-          "down": 6
+          "up": 6,
+          "down": 4
         }
       ]
     },
@@ -211,8 +211,8 @@
       "kind": "entry",
       "name": "manual",
       "coords": {
-        "x": 164,
-        "y": 115,
+        "x": 90,
+        "y": 43,
         "w": 124,
         "h": 18
       },
@@ -233,10 +233,10 @@
         },
         {
           "op": "nav",
-          "left": 3,
+          "left": -1,
           "right": -1,
-          "up": 5,
-          "down": 8
+          "up": -1,
+          "down": 2
         }
       ]
     },
@@ -284,7 +284,7 @@
           "op": "nav",
           "left": -1,
           "right": -1,
-          "up": 6,
+          "up": 4,
           "down": -1
         }
       ]

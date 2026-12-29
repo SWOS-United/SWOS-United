@@ -873,6 +873,10 @@ void ApplyPitchPaletteAndFactors(void)
             extern uint8_t _paletteIndices[];
             const uint16_t *palPtr = _pitchPalettePtrs[pitchIdx];
             int16_t pi;
+#ifndef SWOS_SDL_BUILD
+            { extern void Pitch_FirstSixteenColours(void);   /* (OPTIONS -> PITCHES = OCS/ECS: the Amiga's 16, pitch.c) */
+              Pitch_FirstSixteenColours(); }
+#endif
             for (pi = 0; pi < 9; pi++)
             {
                 uint16_t idx = _paletteIndices[pi];

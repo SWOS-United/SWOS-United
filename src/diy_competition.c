@@ -8,6 +8,7 @@
  * Chunk 60: 16 functions ported from SWOS2.s.
  */
 
+#include "ballon_dor.h"
 #include "ic2026.h"            /* the 2026 Intercontinental Cup (World 2026-27) */
 #include "long_bench.h"
 #include "world.h"
@@ -11207,6 +11208,7 @@ void ProcessDIYLeagueMatchResultAndCareerUpdates(TeamFileEx *team1, TeamFileEx *
     }
 
     CupRecord_Match(team1, team2, d1, d2, d7, 0, 0, 1);   /* (a world's cups' SUMMARY: cup_record.c) */
+    Bdo_Match(team1, team2, d1, d2);                      /* (the Ballon d'Or: ballon_dor.c) */
     /* Career updates (form, contract negotiation, loss flag) */
     updateCareerAfterResult(team1, team2, d1, d2, d7);
 
@@ -11466,6 +11468,7 @@ setDecisive:
 
 careerUpdate:
     CupRecord_Match(team1, team2, d1, d2, d7, d5, d6, 0);  /* (a world's cups' SUMMARY: cup_record.c) */
+    Bdo_Match(team1, team2, d1, d2);                       /* (the Ballon d'Or: ballon_dor.c) */
     updateCareerAfterResult(team1, team2, d1, d2, d7);
 
     /* Pack results: d6=(d5<<8)+d6, d4=(d3<<8)+d4, d5=d4, d4=(d1<<8)+d2 */

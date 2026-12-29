@@ -16,6 +16,7 @@
  * TogglePlayerCoach, GetPlayerPosition.
  */
 
+#include "ballon_dor.h"
 #include "long_bench.h"
 #include "mod_hooks.h"        /* playerRowDrawn (SDL) */
 #include "mod_api.h"          /* ModApi_ShowDialog: a challenge's swap rule */
@@ -1446,6 +1447,7 @@ void DrawPlayerEntries(MenuEntry *a5) {
      * directly and is unaffected by the flag — still drew the "3" indicator.
      * Same split already applied to the edit-tactics squad screen
      * (edit_tactics.c EditTacticsAfterDrawPlayerNames). */
+
     if (!_viewingOpponentTeam) {
         if (IsPlayerInjuredForDisplay((PlayerFile *)player, _playMatchExcludeFlags)) {
             bgE->bgColor = (bgE->bgColor & 0xFFF0) | RED_10;
@@ -1553,6 +1555,8 @@ void DrawPlayerEntries(MenuEntry *a5) {
     ModHooks_PlayerRowDrawn(1 /* MODROWS_PLAY_MATCH */, PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal),
                             (uint8_t)fIdx, d7, 31, 6, (const PlayerFile *)(player + sizeof(TeamFile)));
     DrawMultipleItems(6, &_menuEntries[31]);
+    /* (World 2026-27: the Ballon d'Or holder's mark while he holds it; ballon_dor.c) */
+    Bdo_HolderMark((const PlayerFile *)(player + sizeof(TeamFile)), bgE, 0, 0);    /* (the pitch at his price's right) */
 }
 
 /* ================================================================

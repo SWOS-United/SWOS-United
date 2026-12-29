@@ -1,0 +1,164 @@
+{
+  "name": "ballonDorMenu",
+  "comment": "SWOS United's Ballon d'Or announcement (World 2026-27 careers): the year's winner, his club, position, points and three main skills (his +1 for the rest of the season), him lifting the Ballon d'Or (a small gold football) in his club's home kit, AWARDED BY FRANCE FOOTBALL AND UEFA between their signs; CONTINUE alone. JSON-only; handlers in src/ballon_dor.c.",
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": "ballonDorMenu_OnInit",
+  "onReturn": "ballonDorMenu_OnInit",
+  "onDraw": "ballonDorMenu_OnDraw",
+  "defaultEntry": 7,
+  "items": [
+    {
+      "kind": "coords_mode",
+      "wide": true
+    },
+    {
+      "kind": "entry",
+      "name": "header",
+      "coords": {
+        "x": 12,
+        "y": 0,
+        "w": 296,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 1,
+          "background_color": 7
+        },
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "name",
+      "coords": {
+        "x": 0,
+        "y": 30,
+        "w": 320,
+        "h": 16
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x10"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "info",
+      "coords": {
+        "x": 0,
+        "y": 54,
+        "w": 320,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "figure",
+      "coords": {
+        "x": 112,
+        "y": 76,
+        "w": 48,
+        "h": 80
+      },
+      "commands": [
+        {
+          "op": "after_draw",
+          "func": "ballonDorMenu_drawFigure"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "skills",
+      "coords": {
+        "x": 0,
+        "y": 54,
+        "w": 20,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0xf"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "boost",
+      "coords": {
+        "x": 0,
+        "y": 54,
+        "w": 40,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "after_draw",
+          "func": "ballonDorMenu_drawStars"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "awarded",
+      "coords": {
+        "x": 0,
+        "y": 163,
+        "w": 80,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "after_draw",
+          "func": "ballonDorMenu_drawAwarded"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "continue",
+      "coords": {
+        "x": 110,
+        "y": 182,
+        "w": 100,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aContinue"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "ballonDorMenu_continue"
+        }
+      ]
+    }
+  ]
+}

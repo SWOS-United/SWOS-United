@@ -56,4 +56,10 @@ void    Pitch_ApplyCrowdLayout(const uint16_t in[PITCH_CROWD_CELLS]);
 int32_t Pitch_Picture(int32_t number, uint8_t *idx, uint8_t rgb[768], uint8_t *fan);
 #endif
 
+#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+/* OPTIONS -> PITCHES = OCS/ECS (pitch.c): the Amiga's 16-colour pitches, in the 336px match window. */
+int32_t Pitch_OcsEcs(void);
+void    Pitch_FirstSixteenColours(void);   /* the match's colours 0-15: the Amiga's for OCS/ECS, else AGA's */
+#endif
+
 #endif

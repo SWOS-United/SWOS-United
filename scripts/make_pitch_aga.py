@@ -28,7 +28,7 @@ from swos_team_file import rnc_unpack  # noqa: E402  (to read the shipped maps f
 
 CELLS = 42 * 55
 TILE = 256
-BUFFER = 80 * 1024              # PITCHFILE_MAX_SIZE on the AGA Amiga (include/display.h): SWOS 2020 pitches are off there
+BUFFER = 82 * 1024              # PITCHFILE_MAX_SIZE on the AGA Amiga (include/display.h): SWOS 2020 pitches are off there
 
 
 def pc_files(tier, n):

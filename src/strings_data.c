@@ -58,19 +58,19 @@ const char _aSwos4Dk2[] = "swos4.dk2";
 
 /* --- Developer Names --- */
 
-const char _aBoxall[] = "BOXALL";
-const char _aChapman[] = "CHAPMAN";
-const char _aChris[] = "CHRIS";
-const char _aDavid[] = "DAVID";
-const char _aDavid_0[] = "DAVID";
-const char _aDearsley[] = "DEARSLEY";
-const char _aGraeme[] = "GRAEME";
-const char _aHare[] = "HARE";
-const char _aJon[] = "JON";
-const char _aMark[] = "MARK";
-const char _aNottingham[] = "NOTTINGHAM";
+const char _aBoxall[] = "LIM";
+const char _aChapman[] = "HABERMANN";
+const char _aChris[] = "PHILIPP";
+const char _aDavid[] = "ZLATKO";
+const char _aDavid_0[] = "BEN";
+const char _aDearsley[] = "JAENSCH";
+const char _aGraeme[] = "DONGSOO";
+const char _aHare[] = "ROTHHAAR";
+const char _aJon[] = "CARSTEN";
+const char _aMark[] = "MICHAEL";
+const char _aNottingham[] = "BAKER";
 const char _aSwosDate0[] = "SWOS DATE: %0";
-const char _aWilkin[] = "WILKIN";
+const char _aWilkin[] = "KARAKAS";
 
 /* --- Country Names --- */
 

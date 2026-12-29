@@ -107,9 +107,13 @@ SUBMENUS = {
         # (the owner, 2026-11-10: left out for now). TIPS AND REVIEWS and STREAMS AND VIDEOS
         # list the ticker's news (tips.txt), in SWOS 2020's ticker.mnu (below).
         hide=["newsList"],
-        nav={"tipsList": (-1, 5, -1, 3), "streamsList": (-1, 6, 2, 8),
-             "editCustomTeams": (2, -1, -1, 5), "editTactics": (2, -1, 4, 6),
-             "manual": (3, -1, 5, 8), "exit": (-1, -1, 6, -1)},
+        # INSTRUCTION MANUAL alone at the top, on the menu's middle, under the header; EDIT CUSTOM
+        # TEAMS where it stood (Playa, 2026-12-28).
+        move={"manual": (90, 43, 124, 18), "editCustomTeams": (164, 115, 124, 18)},
+        nav={"manual": (-1, -1, -1, 2),
+             "tipsList": (-1, 5, 6, 3), "streamsList": (-1, 4, 2, 8),
+             "editTactics": (2, -1, 6, 4), "editCustomTeams": (3, -1, 5, 8),
+             "exit": (-1, -1, 4, -1)},
     ),
     # REPLAYS (replaysMain.mnu, replaysMenu.cpp): SWOS GALORE -- the galore2020 mod's screen, what
     # PRACTICE's MODES opened until 2026-11-15 --, HIGHLIGHTS (the game's own), MATCH REPLAYS (the

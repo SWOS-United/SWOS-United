@@ -7,7 +7,7 @@
  "onInit": "amigaOnline_OnInit",
  "onReturn": "amigaOnline_OnInit",
  "onDraw": "amigaOnline_OnDraw",
- "defaultEntry": 13,
+ "defaultEntry": 15,
  "items": [
   {
    "kind": "entry",
@@ -52,15 +52,15 @@
    "name": "nameLabel",
    "coords": {
     "x": 35,
-    "y": 33,
+    "y": 31,
     "w": 92,
-    "h": 13
+    "h": 12
    },
    "commands": [
     {
      "op": "text",
      "flags": "0x0",
-     "literal": "YOUR NAME"
+     "literal": "USERNAME"
     },
     {
      "op": "colors",
@@ -74,9 +74,9 @@
    "name": "name",
    "coords": {
     "x": 135,
-    "y": 33,
+    "y": 31,
     "w": 150,
-    "h": 13
+    "h": 12
    },
    "commands": [
     {
@@ -103,28 +103,34 @@
   },
   {
    "kind": "entry",
-   "name": "list",
+   "name": "passwordLabel",
    "coords": {
     "x": 35,
-    "y": 50,
-    "w": 250,
-    "h": 10
+    "y": 45,
+    "w": 92,
+    "h": 12
    },
    "commands": [
     {
-     "op": "text_no_ptr",
-     "flags": "0x0"
+     "op": "text",
+     "flags": "0x0",
+     "literal": "PASSWORD"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 7
     }
    ]
   },
   {
    "kind": "entry",
-   "name": "row0",
+   "name": "password",
    "coords": {
-    "x": 60,
-    "y": 63,
-    "w": 200,
-    "h": 11
+    "x": 135,
+    "y": 45,
+    "w": 150,
+    "h": 12
    },
    "commands": [
     {
@@ -141,22 +147,38 @@
      "left": -1,
      "right": -1,
      "up": 3,
-     "down": 6
+     "down": 7
     },
     {
      "op": "onselect_fire",
-     "func": "amigaOnline_row_OnSelect"
+     "func": "amigaOnline_password_OnSelect"
     }
    ]
   },
   {
    "kind": "entry",
-   "name": "row1",
+   "name": "list",
+   "coords": {
+    "x": 35,
+    "y": 60,
+    "w": 250,
+    "h": 10
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "row0",
    "coords": {
     "x": 60,
-    "y": 75,
+    "y": 72,
     "w": 200,
-    "h": 11
+    "h": 10
    },
    "commands": [
     {
@@ -173,38 +195,6 @@
      "left": -1,
      "right": -1,
      "up": 5,
-     "down": 7
-    },
-    {
-     "op": "onselect_fire",
-     "func": "amigaOnline_row_OnSelect"
-    }
-   ]
-  },
-  {
-   "kind": "entry",
-   "name": "row2",
-   "coords": {
-    "x": 60,
-    "y": 87,
-    "w": 200,
-    "h": 11
-   },
-   "commands": [
-    {
-     "op": "text_no_ptr",
-     "flags": "0x0"
-    },
-    {
-     "op": "colors",
-     "frame_color": 0,
-     "background_color": 13
-    },
-    {
-     "op": "nav",
-     "left": -1,
-     "right": -1,
-     "up": 6,
      "down": 8
     },
     {
@@ -215,12 +205,12 @@
   },
   {
    "kind": "entry",
-   "name": "row3",
+   "name": "row1",
    "coords": {
     "x": 60,
-    "y": 99,
+    "y": 83,
     "w": 200,
-    "h": 11
+    "h": 10
    },
    "commands": [
     {
@@ -247,12 +237,12 @@
   },
   {
    "kind": "entry",
-   "name": "row4",
+   "name": "row2",
    "coords": {
     "x": 60,
-    "y": 111,
+    "y": 94,
     "w": 200,
-    "h": 11
+    "h": 10
    },
    "commands": [
     {
@@ -279,12 +269,12 @@
   },
   {
    "kind": "entry",
-   "name": "row5",
+   "name": "row3",
    "coords": {
     "x": 60,
-    "y": 123,
+    "y": 105,
     "w": 200,
-    "h": 11
+    "h": 10
    },
    "commands": [
     {
@@ -311,12 +301,12 @@
   },
   {
    "kind": "entry",
-   "name": "row6",
+   "name": "row4",
    "coords": {
     "x": 60,
-    "y": 135,
+    "y": 116,
     "w": 200,
-    "h": 11
+    "h": 10
    },
    "commands": [
     {
@@ -343,12 +333,12 @@
   },
   {
    "kind": "entry",
-   "name": "row7",
+   "name": "row5",
    "coords": {
     "x": 60,
-    "y": 147,
+    "y": 127,
     "w": 200,
-    "h": 11
+    "h": 10
    },
    "commands": [
     {
@@ -366,6 +356,70 @@
      "right": -1,
      "up": 11,
      "down": 13
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaOnline_row_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "row6",
+   "coords": {
+    "x": 60,
+    "y": 138,
+    "w": 200,
+    "h": 10
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": 12,
+     "down": 14
+    },
+    {
+     "op": "onselect_fire",
+     "func": "amigaOnline_row_OnSelect"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "row7",
+   "coords": {
+    "x": 60,
+    "y": 149,
+    "w": 200,
+    "h": 10
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 13
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": 13,
+     "down": 15
     },
     {
      "op": "onselect_fire",
@@ -395,9 +449,9 @@
     {
      "op": "nav",
      "left": -1,
-     "right": 14,
-     "up": 12,
-     "down": 15
+     "right": 16,
+     "up": 14,
+     "down": 17
     },
     {
      "op": "onselect_fire",
@@ -426,10 +480,10 @@
     },
     {
      "op": "nav",
-     "left": 13,
+     "left": 15,
      "right": -1,
-     "up": 12,
-     "down": 15
+     "up": 14,
+     "down": 17
     },
     {
      "op": "onselect_fire",
@@ -461,7 +515,7 @@
      "op": "nav",
      "left": -1,
      "right": -1,
-     "up": 13,
+     "up": 15,
      "down": -1
     },
     {

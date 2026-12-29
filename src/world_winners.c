@@ -22,6 +22,7 @@
  * row at all) gets one here: its table's 1st once every match day is played (division_line).
  */
 #include "slot_goals.h"
+#include "ballon_dor.h"
 #include "world_winners.h"
 #include "world.h"
 #include "world_playoff.h"
@@ -871,6 +872,7 @@ void WorldWinners_NationalWon(uint8_t compId, const int8_t *name, uint16_t team)
     if ((team >> 8) < 0x50 || (team >> 8) > 0x55)   /* (a national team's: the region files; not a club
                                                      *  league the season end plays out beside) */
         return;
+    Bdo_NationalWon(compId, team);                  /* (the Ballon d'Or: a real tournament's winner) */
     NatWinners *w = &g_natWinners;
     const uint8_t season = (uint8_t)(_seasonPlaying + 1);
     if (w->season != season) {

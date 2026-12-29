@@ -11,6 +11,7 @@
 #include "endian_helpers.h"
 #include "swos_types.h"
 #include "dos_mode.h"
+#include <string.h>         /* memcpy: every build (the Amiga's own: include/amiga_libc) */
 #ifdef SWOS_SDL_BUILD
 #include "dos_graphics.h"
 #include "jag_graphics.h"   /* DosGfx_ParsePitchMap, DOS_TILE_BYTES */
@@ -19,11 +20,9 @@
 #include "animated_patterns.h"   /* AnimatedPatterns_*OwnCell* */
 #include "moon_world.h"         /* Moon_PitchFile: MOON's crater pitch */
 #include <stdio.h>          /* snprintf for the DOS pitch filenames */
-#include <string.h>
 #include <stdlib.h>         /* getenv */
 #elif defined(SWOS_AMIGA_NETPLAY)
 #include <stdio.h>
-#include <string.h>
 #include <stdlib.h>
 #include "amiga_net_files.h"
 #endif
@@ -50,6 +49,11 @@ extern uint16_t _fansSidesSwapped;
  * the row is hidden elsewhere (OptionsMenuBeforeDraw), and SDL picks its pitches by
  * its graphics tier. For the session, like the menu's other rows on the Amiga. */
 uint16_t _pitchStyleOption;
+#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+/* OPTIONS -> PITCHES = OCS/ECS (2): the Amiga's 16-colour pitches, grafs/, in the 336px match
+ * window (display.c AGA_Fm3Active) -- the A500's match on the AGA build. */
+int32_t Pitch_OcsEcs(void) { return _pitchStyleOption == 2; }
+#endif
 
 /* ---- External functions ---- */
 extern int16_t LoadFileEx(uint8_t *filename, uint8_t *dest, uint32_t *outFileSize);
@@ -405,8 +409,63 @@ static const char *pitch_map_file(uint16_t mapIndex)
     if (Moon_PitchFile())
         return Moon_PitchFile();
 #endif
+#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+    if (Pitch_OcsEcs()) {
+        /* OPTIONS -> PITCHES: OCS/ECS -- the Amiga's own 16-colour pitch, grafs/SWCPICHn.MAP. In
+         * capitals: the AGA build sends every "grafs/" load to grafs_aga/ (resload.c), whose
+         * SWCPICHn.MAP is the PC pitch made into an AGA one (OpenSWOS Setup). AmigaDOS and WHDLoad
+         * do not mind the case; the redirect, which tests "grafs/", lets it through. */
+        static char name[] = "GRAFS/SWCPICH1.MAP";
+        name[13] = (char)('1' + (mapIndex < 6 ? mapIndex : 0));
+        return name;
+    }
+#endif
     return (const char *)_swcPitchMapFiles[mapIndex];
 }
+
+#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+/* The 4-plane pitch just read (OCS/ECS) as the 8-plane one the AGA build draws: each tile's rows
+ * from 4 plane words to 8, planes 4-7 clear (its colours 0-15), and every offset doubled with the
+ * tile's size. In place, from the last tile back: a tile only ever moves up. Returns the size. */
+static uint32_t widen_ocs_pitch(uint32_t fileSize)
+{
+    uint8_t *tiles = _pitchDatBuffer + PITCH_POINTER_COUNT * 4u;
+    uint32_t *ptrs = (uint32_t *)_pitchDatBuffer;
+    const uint32_t n = (fileSize - PITCH_POINTER_COUNT * 4u) / 128u;
+    if (PITCH_POINTER_COUNT * 4u + n * 256u > PITCHFILE_MAX_SIZE) {
+        _panicReasonCode = 3;               /* (as LoadPitchMap: a map that does not fit) */
+        PanicHaltLoop();
+    }
+    for (int32_t t = (int32_t)n - 1; t >= 0; t--)
+        for (int32_t row = TILE_HEIGHT - 1; row >= 0; row--) {
+            const uint16_t *src = (const uint16_t *)(tiles + (uint32_t)t * 128u + (uint32_t)row * 8u);
+            uint16_t *dst = (uint16_t *)(tiles + (uint32_t)t * 256u + (uint32_t)row * 16u);
+            uint16_t w0 = src[0], w1 = src[1], w2 = src[2], w3 = src[3];
+            dst[0] = w0; dst[1] = w1; dst[2] = w2; dst[3] = w3;
+            dst[4] = dst[5] = dst[6] = dst[7] = 0;
+        }
+    for (uint32_t k = 0; k < PITCH_POINTER_COUNT; k++)
+        ptrs[k] <<= 1;
+    return PITCH_POINTER_COUNT * 4u + n * 256u;
+}
+
+/* OCS/ECS's colours: the Amiga's first 16 (the OCS build's game palette) in place of the AGA
+ * palette's, which are close to them but the PC's (colour 14 $0D0, not $380): the pitch and the
+ * 4-plane sprites drawn in them as on an A500. Else the AGA ones, kept from the first call. */
+void Pitch_FirstSixteenColours(void)
+{
+    extern uint16_t _gamePalette[];
+    static const uint16_t kAmiga[16] = { 0x0360, 0x0999, 0x0FFF, 0x0000, 0x0721, 0x0A40, 0x0F71, 0x0250,
+                                         0x0030, 0x0370, 0x0F00, 0x000F, 0x0702, 0x088F, 0x0380, 0x0FF0 };
+    static uint16_t aga[16];
+    static int32_t kept;
+    if (!kept) {
+        memcpy(aga, _gamePalette, sizeof aga);
+        kept = 1;
+    }
+    memcpy(_gamePalette, Pitch_OcsEcs() ? kAmiga : aga, sizeof aga);
+}
+#endif
 
 #if defined(AGA) && !defined(SWOS_SDL_BUILD)
 static int32_t loadPitchMap2020(uint16_t mapIndex)
@@ -465,6 +524,8 @@ void LoadPitchMap(uint16_t mapIndex)
     s_pitchFileSize = fileSize;   /* -> pitchTilePlanes (source bitplane depth) */
 #endif
 #if defined(AGA) && !defined(SWOS_SDL_BUILD)
+    if (Pitch_OcsEcs() && fileSize > PITCH_POINTER_COUNT * 4u)
+        fileSize = widen_ocs_pitch(fileSize);       /* (4 planes to the 8 drawn) */
     s_pitchTileBytes = fileSize > PITCH_POINTER_COUNT * 4u ? fileSize - PITCH_POINTER_COUNT * 4u : 0u;
     g_pitchTilesFastDelta = 0;          /* stale until FixupAndColorPitchFile copies it */
 #endif
@@ -1290,7 +1351,7 @@ int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS])
     if (mapIndex >= PITCH_CROWD_FILES)
         return 0;
 #ifdef AGA
-    style = (uint8_t)(_pitchStyleOption + 1);
+    style = (uint8_t)(_pitchStyleOption + 1);      /* (1 DOS, 2 SWOS 2020's, 3 OCS/ECS: grafs/) */
 #endif
     if (have[mapIndex] != style) {
         static char name2020[] = "grafs/p2020_1.map";
@@ -1298,7 +1359,7 @@ int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS])
         uint32_t size = 0;
         uint8_t *buf = NULL;
         name2020[12] = (char)('1' + mapIndex);
-        if (style > 1)
+        if (style == 2)
             buf = AmigaNet_ReadFile(name2020, &size);
         if (!buf)
             buf = AmigaNet_ReadFile(pitch_map_file(mapIndex), &size);
@@ -1309,7 +1370,7 @@ int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS])
         slots = (const uint32_t *)buf;
         for (cell = 0; cell < PITCH_CROWD_CELLS; cell++) {
             const int32_t  slot = crowd_slot(cell);
-            const uint32_t tile = slots[slot] >> TILE_SIZE_SHIFT;
+            const uint32_t tile = slots[slot] >> (style == 3 ? TILE_SIZE_SHIFT - 1 : TILE_SIZE_SHIFT);  /* (OCS/ECS: 4-plane tiles, half the size) */
             kept[mapIndex][cell] = (uint16_t)((tile < PITCH_POINTER_COUNT ? tile : (uint32_t)slot) + 1);
         }
         free(buf);

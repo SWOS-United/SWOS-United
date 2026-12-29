@@ -738,6 +738,11 @@ void UefaQual_Daily(void)
     S->k++;
     UQ_S = S;
     uq_resolve();
+    /* The tie just decided keeps its own name in the fixture list: its rows retired while its record
+     * still has it, before the next record replaces it (the owner, 2026-12-24: a lost Europa League
+     * Q2 tie showed as QUAL. UECL beside the Conference League Q3 tie it dropped into). */
+    if (!UQ_R.done || UQ_R.dest < 3)
+        Career_RetireSlotCalendarEntries(3);
     if (!UQ_R.done) {                   /* the next tie */
         for (int32_t c = 0; c < 3; c++)
             clear_tie(c);

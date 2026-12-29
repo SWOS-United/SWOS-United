@@ -198,6 +198,14 @@ static const char *const k_iso2[] = {
     [220] = "VI", "AS", "CK",
 };
 
+/* A nationality's flag on the lobby's sheet, -1 for none (PLAYER RECORDS, player_records.c). */
+int32_t CareerScorers_Flag(uint8_t nationality)
+{
+    extern int32_t OnlineMenus_CountryFlag(const char *iso2);
+    const char *iso2 = nationality < sizeof k_iso2 / sizeof k_iso2[0] ? k_iso2[nationality] : NULL;
+    return iso2 ? OnlineMenus_CountryFlag(iso2) : -1;
+}
+
 static MenuEntry *entry_at(int32_t ordinal)
 {
     return CalcMenuEntryAddress((uint16_t)ordinal);

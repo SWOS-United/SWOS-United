@@ -11,9 +11,9 @@
 #include "input_text.h"
 #include "menu_system.h"
 #include "string_utils.h"
+#include <string.h>     /* (memset: a password wiped, both targets) */
 #ifdef SWOS_SDL_BUILD
 #include <stdio.h>
-#include <string.h>
 #include "osk.h"            /* the on-screen keyboard a pad types with */
 #endif
 #ifdef SWOS_WASM_BUILD
@@ -35,14 +35,34 @@ static void web_text_field(int on)
 #endif
 }
 
-#ifdef SWOS_SDL_BUILD
 /* RAW text (InputText_SetRaw): a password's characters as typed, small letters and symbols
  * too, kept in s_raw while the field draws each as '*' -- or, shown, as the menu font can
- * (shown 1: capitals) or as they are (shown 2: a field in the field font, field_font.h). */
-extern void InputSDL_RawText(int on);
-extern int  InputSDL_RawChar(void);
+ * (shown 1: capitals) or as they are (shown 2: a field in the field font, field_font.h). The
+ * Amiga's too since 2026-12-29 (its MULTIPLAYER log-in, amiga_net_online.c): its keyboard's
+ * characters, SHIFT giving capitals and symbols (raw_key). */
 static int     s_rawMode, s_rawShown;
 static uint8_t s_raw[100];
+
+void InputText_SetRaw(int32_t on, int32_t shown)
+{
+    s_rawMode  = on;
+    s_rawShown = shown;
+}
+
+static uint8_t raw_face(uint8_t c)
+{
+    if (!s_rawShown)
+        return '*';
+    if (s_rawShown == 2)
+        return (c >= ' ' && c <= '~') ? c : '?';
+    if (c >= 'a' && c <= 'z')
+        return (uint8_t)(c - 'a' + 'A');
+    return (c >= ' ' && c <= 'Z') ? c : '?';
+}
+
+#ifdef SWOS_SDL_BUILD
+extern void InputSDL_RawText(int on);
+extern int  InputSDL_RawChar(void);
 
 /* The next InputText calls take a name's letters as small ones (a field in the field font). */
 static int s_small;
@@ -71,12 +91,6 @@ static int32_t typing_rests(const uint8_t *text)
     return 1;
 }
 
-void InputText_SetRaw(int32_t on, int32_t shown)
-{
-    s_rawMode  = on;
-    s_rawShown = shown;
-}
-
 /* A password typed with the on-screen keyboard: the character just typed is shown for a moment,
  * as a phone's keyboard shows it -- the pad chooses a key and nothing says which was pressed
  * otherwise. s_peekAt: its place in the text, -1 none; gone with the next key or after kPeekMs. */
@@ -86,17 +100,6 @@ static uint32_t s_peekUntil;
 extern uint32_t SDL_GetTicks(void);
 extern int32_t  MenuExtras_FieldFont(const MenuEntry *ent);
 static int32_t  s_peekField;        /* the entry draws in the field font: the character as it is */
-
-static uint8_t raw_face(uint8_t c)
-{
-    if (!s_rawShown)
-        return '*';
-    if (s_rawShown == 2)
-        return (c >= ' ' && c <= '~') ? c : '?';
-    if (c >= 'a' && c <= 'z')
-        return (uint8_t)(c - 'a' + 'A');
-    return (c >= ' ' && c <= 'Z') ? c : '?';
-}
 
 /* The masked text's faces again: stars, but for the character being shown. */
 static void raw_peek_faces(uint8_t *shown)
@@ -274,6 +277,23 @@ static uint16_t shifted(uint16_t key)
             return (uint8_t)kTo[i];
     return key;
 }
+
+/* A password's character on the Amiga (InputText_SetRaw): a letter small, or with SHIFT a capital;
+ * the other keys' own characters, or with SHIFT their symbols (a US / UK keyboard's). 0: none --
+ * the editor's own keys (ENTER, ESC, the arrows, DEL, BACKSPACE) are left to it. ('~' is DEL's.) */
+static uint16_t raw_key(uint16_t key)
+{
+    static const char kFrom[] = "1234567890-=[]\\;',./", kTo[] = "!@#$%^&*()_+{}|:\"<>?";
+    if (key >= 'A' && key <= 'Z')
+        return _gAmigaShiftHeld ? key : (uint16_t)(key - 'A' + 'a');
+    if (key < ' ' || key >= 0x7E)
+        return 0;
+    if (_gAmigaShiftHeld)
+        for (int32_t i = 0; kFrom[i]; i++)
+            if ((uint8_t)kFrom[i] == key)
+                return (uint8_t)kTo[i];
+    return key;
+}
 #endif
 
 __attribute__((used, externally_visible))
@@ -432,6 +452,13 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
      * Asm: GetStringLength stub sets a0 = buffer + len (at NUL). */
     uint16_t initLen = GetStringLength(_inMenuKeyboardBuffer);
     uint8_t *pos = _inMenuKeyboardBuffer + initLen;
+#ifndef SWOS_SDL_BUILD
+    if (s_rawMode) {                    /* (the Amiga's: the characters kept, stars drawn) */
+        StringCopy(origStr, s_raw);
+        for (uint16_t i = 0; i < initLen; i++)
+            _inMenuKeyboardBuffer[i] = raw_face(s_raw[i]);
+    }
+#endif
 #ifdef SWOS_SDL_BUILD
     snprintf(s_heard, sizeof s_heard, "%s", (const char *)_inMenuKeyboardBuffer);
     snprintf(s_typed, sizeof s_typed, "%s", s_heard);
@@ -518,7 +545,31 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
             }
         }
 #endif
+#ifndef SWOS_SDL_BUILD
+        uint16_t key;
+        if (s_rawMode) {                /* a password's character: kept, a star drawn */
+            const uint16_t ch = raw_key(_currentKey);
+            key = _currentKey;
+            if (ch) {
+                uint16_t len = GetStringLength(_inMenuKeyboardBuffer);
+                uint16_t at = (uint16_t)(pos - _inMenuKeyboardBuffer);
+                if (len != maxLen) {
+                    for (uint16_t i = (uint16_t)(len + 1); i > at; i--)
+                        s_raw[i] = s_raw[i - 1];
+                    s_raw[at] = (uint8_t)ch;
+                    InsertCharacter(pos, raw_face((uint8_t)ch));
+                    pos++;
+                }
+                key = 0;
+            } else if (key != 13 && key != 27 && key != 127 && key != 126 && key != 18 && key != 19) {
+                key = 0;
+            }
+        } else {
+            key = InputTextFilterKey();
+        }
+#else
         uint16_t key = InputTextFilterKey();
+#endif
 #ifdef SWOS_SDL_BUILD
         if (key >= 0x20 && key < 0x7E)
             key = 0;                    /* (the game's own keys give the capitals: typed above) */
@@ -561,6 +612,19 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
             InputSDL_RawText(0);
             Osk_Close();
 #endif
+#ifndef SWOS_SDL_BUILD
+            if (s_rawMode) {            /* (the password as it was, drawn as stars) */
+                uint16_t i;
+                for (i = 0; origStr[i] && i < 98; i++)
+                    _inMenuKeyboardBuffer[i] = '*';
+                _inMenuKeyboardBuffer[i] = 0;
+                memset(s_raw, 0, sizeof s_raw);
+                inputTextRedraw(entry);
+                entry->fg = (uintptr_t)origStr;
+                _deadVar02 = 0;
+                return 1;
+            }
+#endif
             entry->fg = (uintptr_t)origStr;
             inputTextRedraw(entry);
             _deadVar02 = 0;
@@ -570,20 +634,16 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         if (key == 127) { /* Backspace — delete char to the left */
             if (pos > _inMenuKeyboardBuffer) {
                 pos--;
-#ifdef SWOS_SDL_BUILD
                 if (s_rawMode)
                     StringCopy(s_raw + (pos - _inMenuKeyboardBuffer) + 1, s_raw + (pos - _inMenuKeyboardBuffer));
-#endif
                 InputTextDeleteCharAtCursor(pos);
             }
             goto insert_cursor;
         }
 
         if (key == 126) { /* 0x7E — delete at cursor (like Delete key) */
-#ifdef SWOS_SDL_BUILD
             if (s_rawMode && *pos)
                 StringCopy(s_raw + (pos - _inMenuKeyboardBuffer) + 1, s_raw + (pos - _inMenuKeyboardBuffer));
-#endif
             InputTextDeleteCharAtCursor(pos);
             goto insert_cursor;
         }
@@ -614,6 +674,16 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
     }
 
 commit:
+#ifndef SWOS_SDL_BUILD
+    if (s_rawMode) {
+        StringCopy(s_raw, origStr);     /* the characters, not their faces */
+        memset(s_raw, 0, sizeof s_raw);
+        inputTextRedraw(entry);         /* (drawn as the stars it shows: never the characters) */
+        entry->fg = (uintptr_t)origStr;
+        _deadVar02 = 0;
+        return 0;
+    }
+#endif
 #ifdef SWOS_SDL_BUILD
     InputSDL_RawText(0);
     Osk_Close();

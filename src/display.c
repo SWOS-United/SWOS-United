@@ -552,7 +552,8 @@ int16_t AGA_HwSpriteXShift(void)
  * the 336px FMODE=1 display and keep it. */
 int16_t AGA_Fm3Active(void)
 {
-    return (int16_t)(_playGame != 0);
+    extern uint16_t _pitchStyleOption;      /* (OPTIONS -> PITCHES: OCS/ECS, 2, keeps the 336px FMODE=1 one) */
+    return (int16_t)(_playGame != 0 && _pitchStyleOption != 2);
 }
 /* Its fetch window and the pixel it shows at the window's left edge, as measured on FS-UAE
  * (see the FMODE=3 block in UpdatePlanePtrsAndBlitParams). Variables, not constants, so the
@@ -1635,6 +1636,10 @@ void WriteCopperPitchPalette(void)
         pitchIdx = 4; /* default to "normal" if out of range */
 
     pitchPal = _pitchPalettePtrs[pitchIdx];
+#ifndef SWOS_SDL_BUILD
+    {   extern void Pitch_FirstSixteenColours(void);   /* (OPTIONS -> PITCHES = OCS/ECS: pitch.c) */
+        Pitch_FirstSixteenColours(); }
+#endif
 
     /* Apply 9 entries into gamePalette */
     for (i = 0; i < 9; i++)

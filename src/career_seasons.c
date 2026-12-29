@@ -356,8 +356,26 @@ void SeasonStart_SetField(void)
     MenuEntry *label = CalcMenuEntryAddress(kSeasonEntries), *toggle = CalcMenuEntryAddress(kSeasonEntries + 1),
               *info = CalcMenuEntryAddress(kSeasonEntries + 2);
     label->isInvisible = toggle->isInvisible = info->isInvisible = (uint16_t)!shown;
-    CalcMenuEntryAddress(13)->downEntry = (int8_t)(shown ? kSeasonEntries + 1 : 10);
-    CalcMenuEntryAddress(10)->upEntry = (int8_t)(shown ? kSeasonEntries + 1 : 13);
+    /* CURRENCY (17 label, 18 toggle: string_utils.c) under CAREER YEARS, SEASON START under it. With
+     * SEASON START shown there is no row left above CHOOSE TEAM: NAME to CURRENCY a row higher. */
+    {
+        static const int32_t kRows[] = { 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 17, 18 };
+        static uint16_t s_y[sizeof kRows / sizeof kRows[0]];
+        static int32_t s_known;
+        for (int32_t i = 0; i < (int32_t)(sizeof kRows / sizeof kRows[0]); i++) {
+            MenuEntry *e = CalcMenuEntryAddress((uint16_t)kRows[i]);
+            if (!s_known)
+                s_y[i] = e->y;
+            e->y = (uint16_t)(s_y[i] - (shown ? 20 : 0));
+        }
+        s_known = 1;
+    }
+    CalcMenuEntryAddress(13)->downEntry = 18;
+    CalcMenuEntryAddress(18)->upEntry = 13;
+    CalcMenuEntryAddress(18)->downEntry = (int8_t)(shown ? kSeasonEntries + 1 : 10);
+    CalcMenuEntryAddress(kSeasonEntries + 1)->upEntry = 18;
+    CalcMenuEntryAddress(kSeasonEntries + 2)->upEntry = 18;
+    CalcMenuEntryAddress(10)->upEntry = (int8_t)(shown ? kSeasonEntries + 1 : 18);
 }
 
 /* Fire: the list of team databases -- ORIGINAL, SEASONS, DLC (src/world_menu.c) --, this one

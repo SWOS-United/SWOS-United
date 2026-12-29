@@ -7,7 +7,8 @@
 int32_t  Bsd_Open(void);
 int32_t  Bsd_OpenClock(void);     /* the clock alone (1, 2): no network */
 void     Bsd_Close(void);
-uint32_t Bsd_Microseconds(void);        /* since Bsd_Open; wraps after 71 minutes */
+uint32_t Bsd_Microseconds(void);
+uint32_t Bsd_SocketBase(void);          /* bsdsocket.library's base, 0 before Bsd_Open */        /* since Bsd_Open; wraps after 71 minutes */
 /* Is there a floating-point unit (GGPO-X's code needs one)? */
 int32_t  Bsd_HaveFpu(void);
 #endif

@@ -12,6 +12,7 @@
 
 #if defined(SWOS_SDL_BUILD)
 
+#include "ballon_dor.h"           /* Bdo_RecordWon: the Ballon d'Or, a row in the UEFA cell */
 #include "career_params.h"
 #include "display.h"
 #include "game_types.h"
@@ -93,7 +94,7 @@ typedef struct Line { uint8_t comp, first, count, head, cell; } Line;    /* (a r
 static Won     s_won[COMPS];
 static Line    s_line[LINES];
 static int32_t s_n, s_lines, s_top, s_perLine, s_nameRight, s_yearsX, s_yearW, s_gap, s_total, s_loaded;
-static uint8_t s_cups[10];
+static uint8_t s_cups[10], s_ballons;   /* (the Ballon d'Or: drawn by hand, no sprite) */
 static char    s_head[64], s_sub[64];
 
 static MenuEntry *entry_at(int32_t ordinal)
@@ -249,6 +250,7 @@ static void load(void)
     uint8_t order[COMPS];
     s_n = s_total = s_lines = s_top = 0;
     memset(s_cups, 0, sizeof s_cups);
+    s_ballons = 0;
     for (int32_t s = 0; s <= (int32_t)_currentSeasonShowing && s < CAREER_MAX_SEASONS; s++) {
         const SeasonInformations *si = &_seasonInformationsArray[s];
         const uint8_t file = (uint8_t)(si->clubNo >> 8);
@@ -281,6 +283,12 @@ static void load(void)
         const int32_t n = ManagementRecord_Trophies(si, cups);
         for (int32_t i = 0; i < n; i++)
             s_cups[cups[i] < 10 ? cups[i] : 9]++;
+        /* The Ballon d'Or won with the career's player (the owner, 2026-12-23): a competition of the
+         * UEFA's cell, as the record has it (ballon_dor.c) */
+        if (Bdo_RecordWon(s)) {
+            won("BALLON D'OR", C_EU, s);
+            s_ballons++;
+        }
     }
     /* the columns: the names as wide as the widest, the seasons in what is left */
     for (int32_t i = 0; i < s_n; i++) {
@@ -344,7 +352,7 @@ static void draw_text(int32_t x, int32_t y, int32_t w, const char *text, uint16_
 /* The confederations' signs at SWOS's size (Playa's choice, 2026-12-19, for the cells of the cups
  * between countries), drawn by hand in the game's pixels; a letter its colour (k_ink). CONCACAF's
  * has none: the lobby's ring flag. In C_EU's order. */
-typedef struct Sign { uint8_t w, h; const char *row[11]; } Sign;
+typedef struct Sign { uint8_t w, h; const char *row[18]; } Sign;
 static const Sign k_sign[7] = {
     { 11, 11, { "...sssss...", ".ssrrrrrss.", ".srrwwwrrs.", "srrwbbbwrrs", "srwbwwbbwrs", "srwbbwwwwrs", "srwcwwbcwrs", "srrwcccwrrs", ".srrwwwrrs.", ".ssrrrrrss.", "...sssss..." } },   /* UEFA */
     { 11, 11, { "...ggggg...", ".ggygygygg.", ".gywwwwwyg.", "ggwyyyyywgg", "gywaaaaywyg", "ggwaaaaawgg", "gywyyaaywyg", "ggwoyaaowgg", ".gywoaowyg.", ".ggywwwygg.", "...ggggg..." } },   /* CAF */
@@ -376,6 +384,50 @@ static void draw_sign(const Sign *s, int32_t x, int32_t y)
                 fb[(size_t)(y + j) * FRONTBUFFER_ROW_STRIDE_BYTES + (size_t)i] = colour[(uint8_t)s->row[j][i]];
 }
 
+/* FIFA's sign (the Golden Boot's announcement: ballon_dor.c), its top left at x, y (17 x 9). */
+void TrophyRoom_DrawFifaSign(int32_t x, int32_t y)
+{
+    draw_sign(&k_sign[C_WORLD - C_EU], x, y);
+}
+
+/* UEFA's sign (the Ballon d'Or's announcement), its top left at x, y (11 x 11). */
+void TrophyRoom_DrawUefaSign(int32_t x, int32_t y)
+{
+    draw_sign(&k_sign[0], x, y);
+}
+
+/* France Football's mark, drawn small for the Ballon d'Or's announcement after the owner's picture
+ * (2026-12-29): a red box, a small "FRANCE" in capitals over a big bold "football" in lowercase, white.
+ * 'r' the box, 'w' the letters. 46 x 14, its top left at x, y. */
+static const Sign k_franceFootball = { 46, 14, {
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrwwwrwwwrwwrrrwrrwrwrrwwrwwwrrrrrrrrwwrwwrr",
+    "rrrwwrrrwrrrwrwrwrwrwwwrwrrrwrrrrrrrrrrwwrwwrr",
+    "rrrwwrrrwwrrwwrrwwwrwwwrwrrrwwrrrrrrrrrwwrwwrr",
+    "rrrwwrrrwrrrwrwrwrwrwrwrwrrrwrrrrrrrrrrwwrwwrr",
+    "rrrwwrrrwrrrwrwrwrwrwrwrrwwrwwwrrrrrrrrwwrwwrr",
+    "rrrwwrrrrrrrrrrrrrrrrwwrrwwrrrrrrrrrrrrwwrwwrr",
+    "rrwwwwrrrwwwrrrwwwrrwwwwrwwwwwrrrwwwwrrwwrwwrr",
+    "rrrwwrrrwwrwwrwwrwwrrwwrrwwrrwwrrrrrwwrwwrwwrr",
+    "rrrwwrrrwwrwwrwwrwwrrwwrrwwrrwwrrwwwwwrwwrwwrr",
+    "rrrwwrrrwwrwwrwwrwwrrwwrrwwrrwwrwwrrwwrwwrwwrr",
+    "rrrwwrrrwwrwwrwwrwwrrwwrrwwrrwwrwwrrwwrwwrwwrr",
+    "rrrwwrrrrwwwrrrwwwrrrrwwrwwwwwrrrwwwwwrwwrwwrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+} };
+
+void TrophyRoom_DrawFranceFootballSign(int32_t x, int32_t y)
+{
+    /* (in the menus' own red and white, colours 10 and 2 -- the nearest to the logo's red was a dull
+     *  crimson; the menu's coordinates, as FillRectangle takes them) */
+    extern void FillRectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color);
+    const Sign *s = &k_franceFootball;
+    for (int32_t j = 0; j < s->h; j++)
+        for (int32_t i = 0; i < s->w; i++)
+            if (s->row[j][i] != '.')
+                FillRectangle((uint16_t)(x + i), (uint16_t)(y + j), 1, 1, s->row[j][i] == 'w' ? 2 : 10);
+}
+
 static void draw_cell(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     MenuEntry e = *entry_at(TR_cell);
@@ -396,6 +448,7 @@ static void trophyRoomMenu_list(MenuEntry *self)
     (void)self;
     for (int32_t i = 0; i < 10; i++)
         kinds += s_cups[i] != 0;
+    kinds += s_ballons != 0;
     const int32_t step = kinds > 7 ? 30 : 38;
     int32_t x = X_MID - (kinds - 1) * step / 2;
     for (int32_t i = 0; i < 10; i++) {
@@ -411,6 +464,12 @@ static void trophyRoomMenu_list(MenuEntry *self)
         snprintf(buf, sizeof buf, "%d", (int)s_cups[c]);
         draw_text(x - 15, Y_TIMES, 30, buf, CENTRED | YELLOW);
         x += step;
+    }
+    if (s_ballons) {                    /* (the last: a player's award, after the clubs' cups) */
+        const MenuEntry *cup = entry_at(TR_cup);
+        Bdo_DrawSmallBall(cup->x + x, cup->y + Y_CUPS);
+        snprintf(buf, sizeof buf, "%d", (int)s_ballons);
+        draw_text(x - 15, Y_TIMES, 30, buf, CENTRED | YELLOW);
     }
     if (s_total)
         snprintf(buf, sizeof buf, "%d TROPH%s", (int)s_total, s_total == 1 ? "Y" : "IES");

@@ -26,6 +26,7 @@
 #include "trophy_room.h"
 #include "career_scorers.h"
 #include "nat_rank_view.h"
+#include "player_records.h"
 #include "dos_mode.h"           /* the gameplay style: OPEN asks it, the lobby shows it */
 #include "project_identity.h"  /* PROJECT_HIDE_SWOS2020_EXTRAS */
 #include "mm_client.h"         /* the matchmaking server (docs/NETPLAY.md section 7) */
@@ -4418,6 +4419,7 @@ int32_t OnlineMenus_ShowStartMenu(void)
     ModsMenu_Init();            /* (--menu=openswos/modsMenu) */
     ContiView_Init();           /* (--menu=openswos/contiConfsMenu, ...) */
     NatRankView_Init();         /* (--menu=openswos/natRankingMenu) */
+    PlayerRecords_Init();       /* (--menu=openswos/playerRecordsMenu) */
     TrophyRoom_Init();          /* (--menu=openswos/trophyRoomMenu) */
     TopScorers_Init();
     { extern void ModEntries_Init(void); ModEntries_Init(); }   /* (--menu=openswos/modEntriesMenu) */
@@ -4504,7 +4506,7 @@ int32_t OnlineMenus_SelfTest(void)
     }
     {   /* SWOS 2020's OPTIONS screens and CONTROLLER SETUP (src/settings_menus.c) */
         static const struct { const char *name; int entries; } k_settings[] = {
-            { "openswos/settingsMenu", 12 }, { "openswos/settingsPage", 51 }, { "openswos/joypadConfigMenu", 44 },
+            { "openswos/settingsMenu", 12 }, { "openswos/settingsPage", 52 }, { "openswos/joypadConfigMenu", 44 },
         };
         extern void SettingsMenus_Init(void);
         SettingsMenus_Init();
@@ -4557,11 +4559,13 @@ int32_t OnlineMenus_SelfTest(void)
             { NAT_RANKING_MENU_NAME, NAT_RANKING_MENU_ENTRIES },   /* (FIFA RANKING: nat_rank_view.c) */
             { TROPHY_ROOM_MENU_NAME, TROPHY_ROOM_MENU_ENTRIES },   /* (TROPHY ROOM: trophy_room.c) */
             { TOP_SCORERS_MENU_NAME, TOP_SCORERS_MENU_ENTRIES },   /* (TOP SCORERS: career_scorers.c) */
+            { PLAYER_RECORDS_MENU_NAME, PLAYER_RECORDS_MENU_ENTRIES }, /* (PLAYER RECORDS: player_records.c) */
         };
         ContiView_Init();
         NatRankView_Init();
         TrophyRoom_Init();
         TopScorers_Init();
+        PlayerRecords_Init();
         for (size_t ci = 0; ci < sizeof k_conti / sizeof k_conti[0]; ci++) {
             int bad = MenuJson_VerifyDynamic(k_conti[ci].name, k_conti[ci].entries);
             menus++;
