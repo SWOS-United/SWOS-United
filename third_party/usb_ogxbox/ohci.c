@@ -266,6 +266,19 @@ static void ohci_shutdown(void)
 }
 
 
+/* ogxbox: the controller silent before the box reboots into the dashboard or this game again.
+ * Left running through a quick reboot it goes on writing the frame number into the HCCA -- memory
+ * that is no longer ours -- and asking for interrupts nobody answers yet. Not ohci_shutdown: that
+ * frees what the USB threads, still alive here, are using. USBReset: no frames, no lists. */
+void OgxUsb_Stop(void)
+{
+    if (!_hcca)
+        return;
+    _ohci->HcInterruptDisable = 0xFFFFFFFFu;
+    _ohci->HcControl = 0;
+    _ohci->HcInterruptStatus = _ohci->HcInterruptStatus;
+}
+
 /*
  *  Quit current trasnfer via UTR or hardware EP.
  */

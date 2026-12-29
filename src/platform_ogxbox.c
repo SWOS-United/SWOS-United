@@ -1097,7 +1097,10 @@ int Ogx_WasRelaunched(void)
  * screen after "quit to the dashboard" left nothing to tell where it was). */
 static void stop_devices(void)
 {
-    extern void OgxNet_Stop(void), Ogx_PresentStop(void);
+    extern void OgxNet_Stop(void), Ogx_PresentStop(void), OgxUsb_Stop(void);
+    OgxUsb_Stop();
+    fprintf(stderr, "[ogxbox] the USB controller has stopped\n");
+    fflush(stderr);
     OgxNet_Stop();
     fprintf(stderr, "[ogxbox] the network has stopped\n");
     fflush(stderr);
