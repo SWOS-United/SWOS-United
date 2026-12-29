@@ -2587,7 +2587,9 @@ static const Row k_gameplayRows[] = {
 #endif
     { "CPU TACTICS",             tactics_show,  tactics_change, .help = "EXPERT: SWOS 2020'S FORMATIONS, OFFLINE ONLY" },
     { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
+#ifndef SWOS_OGXBOX_BUILD          /* (the Xbox: there is no other window) */
     { "JOYPADS IN BACKGROUND",   bgpads_show,   bgpads_change, .help = "JOYPADS STILL WORK WHILE YOU USE ANOTHER WINDOW" },
+#endif
 };
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
