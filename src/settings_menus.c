@@ -908,16 +908,29 @@ static void pointer_show(char *o, int32_t c)
 {
     extern int32_t MouseCursors_Style(void);
     static const char *const k[3] = { "SYSTEM", "WORKBENCH 2.04", "WORKBENCH 1.X" };
+#ifdef SWOS_OGXBOX_BUILD        /* (no system pointer there: the pad's is one of the two drawn ones) */
+    snprintf(o, (size_t)c, "%s", k[MouseCursors_Style() == 2 ? 2 : 1]);
+#else
     snprintf(o, (size_t)c, "%s", k[MouseCursors_Style()]);
+#endif
 }
 static void pointer_change(int32_t dir)
 {
     extern int32_t MouseCursors_Style(void);
     extern void MouseCursors_Apply(int32_t style);
+#ifdef SWOS_OGXBOX_BUILD
+    (void)dir;
+    MouseCursors_Apply(MouseCursors_Style() == 2 ? 1 : 2);
+#else
     MouseCursors_Apply(step(MouseCursors_Style(), dir, 3));
+#endif
     if (g_arcadeOpts)
         g_arcadeOpts->mouse_cursor = MouseCursors_Style();
+#ifdef SWOS_OGXBOX_BUILD
+    note("THE POINTER THE RIGHT STICK MOVES IN THE MENUS");
+#else
     note("THE MOUSE POINTER IN THE MENUS");
+#endif
     save();
 }
 
