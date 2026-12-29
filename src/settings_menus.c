@@ -100,6 +100,8 @@ extern int         InputSDL_PadButtonDown(int d, int b);
 extern void        InputSDL_GivePlayerDevice(int p, int d);
 extern int         InputSDL_AutoDetect(void);
 extern void        InputSDL_SetAutoDetect(int on);
+extern int         InputSDL_PadsInBackground(void);
+extern void        InputSDL_SetPadsInBackground(int on);
 extern int         InputSDL_ShouldersOff(void);
 extern void        InputSDL_SetShouldersOff(int on);
 extern int         InputSDL_CallBench(int player);
@@ -2226,6 +2228,15 @@ static void exact_change(int32_t dir)
  * replays, the start-up and the way into a match. KIT COLOURS is on both APPEARANCE and RULES, the
  * same setting; PIXEL FILTER is VIDEO's, beside SCALING. SWOS.ini's keys are as they were.) */
 
+/* JOYPADS IN BACKGROUND: here and not on CONTROLS, which is full (12 rows). */
+static void bgpads_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(InputSDL_PadsInBackground())); }
+static void bgpads_change(int32_t dir)
+{
+    (void)dir;
+    InputSDL_SetPadsInBackground(!InputSDL_PadsInBackground());
+    save();
+}
+
 static const Row k_gameplayRows[] = {
     { "GAME STYLE",              style_show,    style_change, .help = "PLAYS AS THE AMIGA, THE PC OR THE XBOX GAME DID" },
 #if SWOS_TWEAK_FIXES
@@ -2236,6 +2247,7 @@ static const Row k_gameplayRows[] = {
 #endif
     { "CPU TACTICS",             tactics_show,  tactics_change, .help = "EXPERT: SWOS 2020'S FORMATIONS, OFFLINE ONLY" },
     { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
+    { "JOYPADS IN BACKGROUND",   bgpads_show,   bgpads_change, .help = "JOYPADS STILL WORK WHILE YOU USE ANOTHER WINDOW" },
 };
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
