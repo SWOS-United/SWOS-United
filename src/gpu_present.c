@@ -52,7 +52,7 @@ static struct {
     SDL_Window   *window;
     SDL_GLContext ctx;
     int           vsync;
-    sg_pipeline   world, hud, batch[3];
+    sg_pipeline   world, hud, batch[4];       /* (batch: by GfxBlend) */
     sg_sampler    nearest, linear;
     sg_image      index, argb, hudImage, palette;
     sg_view       indexView, argbView, hudView, paletteView;
@@ -366,6 +366,13 @@ static sg_pipeline make_pipeline(sg_shader shd, int strip, GfxBlend blend, int p
         b->dst_factor_rgb = SG_BLENDFACTOR_ZERO;
         b->src_factor_alpha = SG_BLENDFACTOR_ZERO;
         b->dst_factor_alpha = SG_BLENDFACTOR_ONE;
+    } else if (blend == GFX_BLEND_SUB) {                /* dst = dst - src * its alpha */
+        b->enabled = true;
+        b->src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
+        b->dst_factor_rgb = SG_BLENDFACTOR_ONE;
+        b->op_rgb = SG_BLENDOP_REVERSE_SUBTRACT;
+        b->src_factor_alpha = SG_BLENDFACTOR_ZERO;
+        b->dst_factor_alpha = SG_BLENDFACTOR_ONE;
     }
     return sg_make_pipeline(&d);
 }
@@ -477,7 +484,7 @@ int32_t GpuPresent_Init(SDL_Window *window, int vsync)
     const sg_shader batch = sg_make_shader(batch_shader_desc(be));
     G.world = make_pipeline(present, 1, GFX_BLEND_NONE, 0, 0, "present-world");
     G.hud = make_pipeline(present, 1, GFX_BLEND_NONE, 1, 0, "present-hud");
-    for (int b = 0; b < 3; b++)
+    for (int b = 0; b < 4; b++)
         G.batch[b] = make_pipeline(batch, 0, (GfxBlend)b, 0, 1, "batch");
 
     {   /* a pixel filter's: what is finer than the picture put back behind it (resolve_under) */
@@ -613,11 +620,22 @@ void GpuPresent_PictureRect(float *x, float *y, float *w, float *h)
     *x = G.picX; *y = G.picY; *w = G.picW; *h = G.picH;
 }
 
+extern void Platform_PictureAt(int lw, int lh, int ow, int oh, int n, int *x, int *y);  /* platform_sdl.c */
+
 /* Where the picture lands: SDL2's logical size, or the whole window (stretch). `whole`
  * (SCALING SHARP): the picture times the biggest whole number the window takes, centred, so
  * every pixel stays square and as big as the next -- the rest is border (2026-11-25). */
-static void picture_rect(int stretch, int lw, int lh, int whole)
+static void picture_rect(int stretch, int lw, int lh, int whole, int multiple)
 {
+    if (!stretch && multiple > 0 && lw > 0 && lh > 0) {     /* (its edges past the window's: Platform_PictureAt) */
+        int x, y;
+        Platform_PictureAt(lw, lh, G.outW, G.outH, multiple, &x, &y);
+        G.picX = (float)x;
+        G.picY = (float)y;
+        G.picW = (float)(lw * multiple);
+        G.picH = (float)(lh * multiple);
+        return;
+    }
     if (!stretch && whole && lw > 0 && lh > 0) {
         const int n = G.outW / lw < G.outH / lh ? G.outW / lw : G.outH / lh;
         if (n >= 1) {
@@ -879,7 +897,7 @@ static int make_under(void)
     }
     for (int i = 0; i < G.ndrawn; i++) {
         const struct Draw *d = &G.drawn[i];
-        if (!d->tex || d->blend == GFX_BLEND_MOD)
+        if (!d->tex || d->blend == GFX_BLEND_MOD || d->blend == GFX_BLEND_SUB)
             continue;
         for (int k = 0; k < (d->blend == GFX_BLEND_ALPHA ? kOverlayTimes : 1); k++)
             draw_vertices(G.batch[d->blend], d->tex->view, d->tex->linear, d->first, d->n, (float)G.srcW,
@@ -1053,7 +1071,7 @@ int32_t GpuPresent_Begin(const GpuFrame *f, const uint8_t clear[3])
     s_clear[0] = clear ? clear[0] / 255.0f : 0.0f;
     s_clear[1] = clear ? clear[1] / 255.0f : 0.0f;
     s_clear[2] = clear ? clear[2] / 255.0f : 0.0f;
-    picture_rect(f ? f->stretch : 0, f ? f->w : 0, f ? f->h : 0, f ? !f->smooth : 0);
+    picture_rect(f ? f->stretch : 0, f ? f->w : 0, f ? f->h : 0, f ? !f->smooth : 0, f ? f->multiple : 0);
     G.frames++;
 #if defined(GPU_NATIVE)
     GpuNative_FrameBegin();             /* (GpuNative_FrameEnd in GpuPresent_End) */

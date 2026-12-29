@@ -6,6 +6,8 @@
  * them is read once and kept in replays.idx: a line a file, its fields parted by tabs.
  */
 #include "replay_files.h"
+#include "mjson.h"
+#include "dos_mode.h"
 
 #include "swos_io.h"
 
@@ -20,6 +22,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include <utime.h>
 #ifdef _WIN32
 #include <direct.h>
 #define make_dir(p) _mkdir(p)
@@ -29,8 +32,8 @@
 
 #define FOLDER      "replays"
 #define INDEX_FILE  FOLDER "/replays.idx"
-#define INDEX_HEAD  "SWOS REPLAYS 1"
-enum { kPath = 1024, kFields = 15 };
+#define INDEX_HEAD  "SWOS REPLAYS 2"
+enum { kPath = 1024, kFields = 16 };
 
 extern void Resload_SavesChanged(void);     /* resload.c: made durable (the web, the Switch) */
 /* replay_dir.c: a folder's files with size and time at once; 0 where the system has no such list */
@@ -266,6 +269,13 @@ static void facts_from_name(const char *name, ReplayFacts *f)
     }
 }
 
+/* SWOS 2020's, its byte 5 (dos_replay_load.c replay_fps_from_gamestyle): its styles, or 30 and 31. */
+static void swos2020_style(uint8_t s, ReplayFacts *f)
+{
+    static const char *const shown[] = { "PC DOS", "AMIGA", "MOON", "AMIGA 60", "XBOX" };
+    snprintf(f->style, sizeof f->style, "%s", s < 5 ? shown[s] : s == 30 || s == 31 ? shown[s & 1] : "");
+}
+
 /* SWOS 2020's .RPL, the PC game's highlights' head: the teams, the competition, the score */
 static int32_t rpl_facts(const char *path, ReplayFacts *f)
 {
@@ -280,9 +290,226 @@ static int32_t rpl_facts(const char *path, ReplayFacts *f)
     snprintf(f->team[0], sizeof f->team[0], "%.17s", (const char *)b + kTeam1 + kName);
     snprintf(f->team[1], sizeof f->team[1], "%.17s", (const char *)b + kTeam2 + kName);
     snprintf(f->comp, sizeof f->comp, "%.40s", (const char *)b + kComp);
+    swos2020_style(b[5], f);
+    f->scenes = b[kGoals - 2] | b[kGoals - 1] << 8;
     f->goals[0] = b[kGoals] | b[kGoals + 1] << 8;
     f->goals[1] = b[kGoals + 2] | b[kGoals + 3] << 8;
     return 0;
+}
+
+/* The gameplay style of JSON highlights that do not say it, from the ball's flight: GAMEPLAY_MOON,
+ * GAMEPLAY_AMIGA, -1 too little to tell. For ones played at 50 frames a second, those two alone.
+ * The scenes have the ball and its shadow of every frame, and the shadow is z + z / 4 below the ball
+ * (ball_physics.c): 24 frames of a flight are a parabola, bent by 5/4 of the style's gravity, 3200
+ * against 5760 (dos_gameplay.c), in 65536ths. Where no parabola fits -- a bounce, a header, a ball
+ * held -- the frames say nothing. */
+int32_t HilJson_StyleByFlight(const char *json)
+{
+    enum { kSpan = 24, kEnough = 200 };
+    const double mid = (kSpan - 1) / 2.0, n = kSpan;
+    double s2 = 0, s4 = 0;
+    int32_t h[kSpan], run = 0, votes[2] = { 0, 0 }, ball = -1, shadow = -1;
+    for (int32_t i = 0; i < kSpan; i++) {
+        const double t2 = (i - mid) * (i - mid);
+        s2 += t2;
+        s4 += t2 * t2;
+    }
+    const char *p = strstr(json, "\"scenes\"");
+    while (p && (p = strchr(p + 1, '"')) != NULL && votes[0] + votes[1] < kEnough) {
+        if (!strncmp(p, "\"index\":10", 10)) {
+            char *q;                            /* (no sscanf: it measures the megabytes each time) */
+            const long index = strtol(p + 8, &q, 10);
+            q = index >= 1065 && index <= 1069 ? strstr(q, "\"y\":") : NULL;
+            if (q)
+                *(index == 1069 ? &shadow : &ball) = (int32_t)strtol(q + 4, NULL, 10);
+            continue;
+        }
+        if (strncmp(p, "\"cam_x\"", 7))
+            continue;
+        /* a frame begins: the one before it is whole */
+        const int32_t z = ball >= 0 && shadow >= 0 ? shadow - ball - 1 : 0;
+        ball = shadow = -1;
+        if (z < 3 || z > 400) {
+            run = 0;
+            continue;
+        }
+        if (run == kSpan)
+            memmove(h, h + 1, sizeof h - sizeof h[0]);
+        else
+            run++;
+        h[run - 1] = z;
+        if (run < kSpan)
+            continue;
+        double y0 = 0, y1 = 0, y2 = 0, off = 0;
+        for (int32_t i = 0; i < kSpan; i++) {
+            const double t = i - mid;
+            y0 += h[i];
+            y1 += h[i] * t;
+            y2 += h[i] * t * t;
+        }
+        const double c = (n * y2 - s2 * y0) / (n * s4 - s2 * s2), a = (y0 - c * s2) / n, b = y1 / s2;
+        for (int32_t i = 0; i < kSpan; i++) {
+            const double t = i - mid, d = a + b * t + c * t * t - h[i];
+            if (d > off || -d > off)
+                off = d < 0 ? -d : d;
+        }
+        const double g = -2 * c * 65536;
+        if (off <= 1.1 && g > 2100 && g < 7000)
+            votes[g > 4400]++;
+    }
+    const int32_t most = votes[1] > votes[0];
+    if (getenv("SWOS_TEST_FLIGHT"))
+        fprintf(stderr, "[replays] the ball's flight: %d like the moon's, %d like the Amiga's\n", (int)votes[0], (int)votes[1]);
+    return votes[most] < 8 || votes[most] < 5 * votes[!most] ? -1 : most ? GAMEPLAY_AMIGA : GAMEPLAY_MOON;
+}
+
+/* `style` written into the file at `path`, as a match's own highlights have it, so it is not looked for
+ * again: `b` is the file, `size` long. The rest and its date (the lists show it, and sort by it) stay.
+ * The new file is whole before it takes the old one's place; when anything fails the old one is left. */
+static void keep_style(const char *path, const char *b, size_t size, time_t when, int32_t style)
+{
+    char made[kPath + 540], old[kPath + 540];
+    const char *at = strstr(b, "\"replay_fps\":50"), *scenes = strstr(b, "\"scenes\"");
+    struct utimbuf t = { when, when };
+    struct stat st;
+    if (!at || !scenes || at > scenes || strlen(b) != size)
+        return;
+    at += strlen("\"replay_fps\":50");
+    snprintf(made, sizeof made, "%s.new", path);
+    snprintf(old, sizeof old, "%s.old", path);
+    FILE *out = fopen(made, "wb");
+    if (!out)
+        return;
+    const size_t head = (size_t)(at - b);
+    int32_t ok = fwrite(b, 1, head, out) == head;
+    ok &= fprintf(out, ",\"gameplay\":\"%s\"", Gameplay_StyleName(style)) > 0;
+    ok &= fwrite(at, 1, size - head, out) == size - head;
+    ok &= fclose(out) == 0;
+    ok = ok && utime(made, &t) == 0 && stat(made, &st) == 0 && st.st_mtime == when;
+    if (ok && rename(path, old) == 0) {     /* (Windows renames onto no file that is there) */
+        if (rename(made, path) == 0) {
+            remove(old);
+            Resload_SavesChanged();
+            fprintf(stderr, "[replays] %s: played in the %s style, by the ball's flight; kept in it\n", path,
+                    Gameplay_StyleName(style));
+            return;
+        }
+        rename(old, path);
+    }
+    remove(made);
+}
+
+/* The same of a file, whole in memory for it (megabytes), and kept in it. One that cannot be told or
+ * written: the last answer is remembered, as the LOAD list asks each time it is drawn. */
+static int32_t flight_of_file(const char *path, const struct stat *st)
+{
+    static char last[kPath + 520];
+    static int64_t size, mtime;
+    static int32_t style;
+    if (!strcmp(path, last) && size == (int64_t)st->st_size && mtime == (int64_t)st->st_mtime)
+        return style;
+    snprintf(last, sizeof last, "%s", path);
+    size = (int64_t)st->st_size;
+    mtime = (int64_t)st->st_mtime;
+    style = -1;
+    FILE *in = size > 0 && size < 64 * 1024 * 1024 ? fopen(path, "rb") : NULL;
+    char *b = in ? (char *)malloc((size_t)size + 1) : NULL;
+    const size_t got = b ? fread(b, 1, (size_t)size, in) : 0;
+    if (in)
+        fclose(in);
+    if (got && got == (size_t)size) {
+        b[got] = 0;
+        style = HilJson_StyleByFlight(b);
+        if (style >= 0)
+            keep_style(path, b, got, st->st_mtime, style);
+    }
+    free(b);
+    return style;
+}
+
+/* As OPTIONS says it; "" for -1 */
+static void show_style(int32_t style, ReplayFacts *f)
+{
+    static const char *const shown[GAMEPLAY_STYLES] = { "AMIGA", "PC DOS", "XBLA", "AMIGA 60", "MOON" };
+    snprintf(f->style, sizeof f->style, "%s", style >= 0 && style < GAMEPLAY_STYLES ? shown[style] : "");
+}
+
+/* A .HIL's gameplay style: by its name in the file. One from before it was kept: "moon" (kept a little
+ * earlier) is MOON's, the rate 70 the PC's; 50 is the Amiga's or MOON's, by the ball's flight; 60
+ * could be two. */
+static int32_t json_style(const char *b, int n, const char *path, const struct stat *st)
+{
+    char name[16] = "";
+    double fps = 0, moon = 0;
+    if (mjson_get_string(b, n, "$.gameplay", name, sizeof name) > 0) {
+        for (int32_t i = 0; i < GAMEPLAY_STYLES; i++)
+            if (!strcmp(name, Gameplay_StyleName(i)))
+                return i;
+        return -1;
+    }
+    if (mjson_get_number(b, n, "$.moon", &moon) && moon != 0)
+        return GAMEPLAY_MOON;
+    if (!mjson_get_number(b, n, "$.replay_fps", &fps))
+        return -1;
+    return fps == 70 ? GAMEPLAY_DOS : fps == 50 ? flight_of_file(path, st) : -1;
+}
+
+/* A .HIL's head: ours is JSON, its scenes (megabytes) after what is wanted; SWOS 2020's and the PC's
+ * as a .RPL's; the Amiga's binary, the header _hilFileBuffer has (swos_globals.c). */
+int32_t HilFile_ReadFacts(const char *path, ReplayFacts *f)
+{
+    enum { kMost = 65536, kTeam1 = 8, kTeam2 = 1026, kName = 22, kComp = 2044, kRound = 2144, kGoals = 2246, kHead = 2254 };
+    struct stat st;
+    int32_t bad = 1;
+    memset(f, 0, sizeof *f);
+    f->when = stat(path, &st) == 0 ? (int64_t)st.st_mtime : 0;
+    char *b = (char *)malloc(kMost + 1);
+    FILE *in = b ? fopen(path, "rb") : NULL;
+    const size_t got = in ? fread(b, 1, kMost, in) : 0;
+    if (in)
+        fclose(in);
+    if (got) {
+        const uint8_t *u = (const uint8_t *)b;
+        b[got] = 0;
+        if (b[0] == '{') {
+            char *scenes = strstr(b, "\"scenes\"");
+            char *end = scenes ? strrchr((*scenes = 0, b), ',') : NULL;
+            double goals[2], num;
+            if (end) {                          /* (the object closed before its scenes) */
+                strcpy(end, "}");
+                const int n = (int)strlen(b);
+                if (mjson_get_string(b, n, "$.top_team.team_name", f->team[0], sizeof f->team[0]) > 0 &&
+                    mjson_get_string(b, n, "$.bottom_team.team_name", f->team[1], sizeof f->team[1]) > 0 &&
+                    mjson_get_number(b, n, "$.team_1_goals", &goals[0]) &&
+                    mjson_get_number(b, n, "$.team_2_goals", &goals[1])) {
+                    mjson_get_string(b, n, "$.game_name", f->comp, sizeof f->comp);
+                    mjson_get_string(b, n, "$.game_round", f->round, sizeof f->round);
+                    f->scenes = mjson_get_number(b, n, "$.num_goals", &num) ? (int32_t)num : 0;
+                    show_style(json_style(b, n, path, &st), f);
+                    f->goals[0] = (int32_t)goals[0];
+                    f->goals[1] = (int32_t)goals[1];
+                    bad = 0;
+                }
+            }
+        } else if (u[0] == 8)
+            bad = rpl_facts(path, f);
+        else if (got >= kHead && !u[0] && !u[1] && !u[2] && u[3] == 0x0C) {
+            snprintf(f->team[0], sizeof f->team[0], "%.17s", b + kTeam1 + kName);
+            snprintf(f->team[1], sizeof f->team[1], "%.17s", b + kTeam2 + kName);
+            snprintf(f->comp, sizeof f->comp, "%.40s", b + kComp);
+            snprintf(f->round, sizeof f->round, "%.40s", b + kRound);
+            f->scenes = u[kGoals - 2] << 8 | u[kGoals - 1];
+            f->goals[0] = u[kGoals] << 8 | u[kGoals + 1];
+            f->goals[1] = u[kGoals + 2] << 8 | u[kGoals + 3];
+            bad = 0;
+        }
+    }
+    free(b);
+    for (int32_t i = 0; i < 2; i++)
+        clean(f->team[i], 1);
+    clean(f->comp, 1);
+    clean(f->round, 1);
+    return bad;
 }
 
 static void read_facts(ReplayFile *r)
@@ -409,7 +636,8 @@ static void index_load(void)
             take(r->f.team[1], sizeof r->f.team[1], f[10]);
             take(r->f.comp, sizeof r->f.comp, f[11]);
             take(r->f.round, sizeof r->f.round, f[12]);
-            if (f[13][0] != '.' || r->f.kind < 0 || r->f.kind > REPLAY_DAMAGED)
+            take(r->f.style, sizeof r->f.style, f[13]);
+            if (f[14][0] != '.' || r->f.kind < 0 || r->f.kind > REPLAY_DAMAGED)
                 ok = 0;
         }
         line = next ? next + 1 : NULL;
@@ -446,9 +674,10 @@ static void index_save(void)
         const ReplayFile *r = &s_files[i];
         if (!r->known)
             continue;
-        fprintf(out, "%s\t%lld\t%lld\t%lld\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t.\t\n", r->path, (long long)r->size,
+        fprintf(out, "%s\t%lld\t%lld\t%lld\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t.\t\n", r->path, (long long)r->size,
                 (long long)r->mtime, (long long)r->f.when, (int)r->f.kind, (int)r->f.goals[0], (int)r->f.goals[1],
-                r->f.player[0], r->f.player[1], r->f.team[0], r->f.team[1], r->f.comp, r->f.round);
+                r->f.player[0], r->f.player[1], r->f.team[0], r->f.team[1], r->f.comp, r->f.round,
+                r->f.style);
     }
     fclose(out);
     Resload_SavesChanged();

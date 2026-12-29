@@ -1422,6 +1422,7 @@ static struct {
     int32_t     swos2020;       /* SWOS 2020's live match: its own scoreboard is among the sprites */
     int32_t     dosView;        /* the view it was played in: 1 DOS, 0 Amiga, -1 not known */
     char        names[2][64];   /* PLYR: who played, "" when the file does not say */
+    int32_t     moon;           /* META: played on the moon (src/moon_world.c) */
     uint16_t    simHeight;      /* META: the view height it was simulated in, 0 not known */
     char        file[256];      /* the file it was loaded from (ReplayV2_SaveCopy) */
     int32_t     foreign;        /* an .XRP or the Xbox 360 game's .HIL: not copied as .SRP */
@@ -1452,6 +1453,7 @@ void ReplayV2_Unload(void)
 }
 
 int32_t ReplayV2_Loaded(void)   { return s_play.loaded; }
+int32_t ReplayV2_OnMoon(void)   { return s_play.loaded ? s_play.moon : -1; }
 
 /* 1 = a recording with things drawn at the edges of a picture not this one's (game_loop.c). */
 int32_t ReplayV2_ForeignPicture(void) { return s_play.loaded && (s_play.swos2020 || s_play.foreign); }
@@ -1682,6 +1684,11 @@ int32_t ReplayV2_ReadFacts(const char *path, ReplayFacts *out)
     if (meta && metaLen >= META_BYTES) {
         rc = 0;
         out->when = BE_READ_U32(meta + 8);
+        {   /* the style, by the flags build_meta writes */
+            const uint32_t v = BE_READ_U16(meta + 4);
+            snprintf(out->style, sizeof out->style, "%s", v & 128 ? "MOON" : v & 64 ? "AMIGA 60"
+                     : v & 32 ? (v & 256 ? "XBLA" : "XBOX") : v & 1 ? "PC DOS" : "AMIGA");
+        }
         out->goals[0] = BE_READ_U16(meta + kScore);
         out->goals[1] = BE_READ_U16(meta + kScore + 2);
         snprintf(out->comp, sizeof out->comp, "%.40s", (const char *)meta + kGameName);
@@ -2088,6 +2095,7 @@ static int32_t load_replay(const uint8_t *name, uint8_t *file, uint32_t fileLen,
         load_prediction(file, fileLen);
         s_play.dosView = recorded_view(meta, file, fileLen);
         s_play.simHeight = BE_READ_U16(meta + 6);
+        s_play.moon = !foreign && (BE_READ_U16(meta + 4) & 128) != 0;
     }
 
     if (why) {
@@ -2176,6 +2184,15 @@ EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerTickRate(void) { return s_play.loade
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerPaused(void)   { return s_player.paused; }
 /* The minute on the clock of the frame last drawn (highlight.c draws it beside the score). */
 int32_t ReplayV2_FrameMinute(void) { return s_play.loaded ? (int32_t)s_frameMinute : -1; }
+/* The first leg's goals in a second leg's recording (the frames' goals are SWOS's totals, which
+ * have them in): the first frame's, from the kick-off. 0-0 for any other match. */
+void ReplayV2_FirstLeg(int16_t goals[2])
+{
+    const uint8_t *h = s_play.loaded && s_play.frameCount ? s_play.frms + s_play.offsets[0] : NULL;
+    const int32_t kickOff = h && BE_READ_U16(h + 16) == 0;      /* (not a piece of a match) */
+    goals[0] = kickOff ? (int16_t)BE_READ_U16(h + 10) : 0;
+    goals[1] = kickOff ? (int16_t)BE_READ_U16(h + 12) : 0;
+}
 /* The frame on screen: the one last drawn. */
 EMSCRIPTEN_KEEPALIVE int32_t ReplayV2_PlayerFrame(void)
 {

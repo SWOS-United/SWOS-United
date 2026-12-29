@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mods.h"
+#include "career_seasons.h"
+#include "moon_world.h"         /* MOON_PITCH_FILE, MOON_SLUG */
 #ifdef SWOS_WASM_BUILD
 #include <emscripten.h>   /* EM_ASM: swos_save_commit keeps SWOS.ini in localStorage */
 #endif
@@ -31,7 +33,7 @@
  * tiny implementations here. SDL builds use the host libc so these
  * are skipped.
  * ============================================================ */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 
 size_t strlen(const char *s) {
     const char *p = s;
@@ -385,12 +387,25 @@ static int portable_user_dir(char *user, size_t cap)
  * was not taken; "" otherwise. For SWOS.log's first lines: it is said before the log is open. */
 const char *swos_user_dir_note(void)
 {
-#ifdef SWOS_PORTABLE_DIR
+#if defined(__amigaos4__)
+    return "the player's folder is the game's own drawer (PROGDIR:)";
+#elif defined(SWOS_PORTABLE_DIR)
     return s_user_dir_note;
 #else
     return "";
 #endif
 }
+
+#if defined(__amigaos4__)
+/* OS4: the program's own folder (PROGDIR:) as a path, for the player's folder and
+ * the chdir to the data. Never ENVARC:/HOME. Returns 0 on success. */
+#include <proto/dos.h>
+int swos_progdir(char *out, unsigned long cap)
+{
+    BPTR lock = IDOS->GetProgramDir();
+    return lock && IDOS->NameFromLock(lock, (STRPTR)out, (LONG)cap) ? 0 : -1;
+}
+#endif
 
 void swos_save_dir_init(void)
 {
@@ -454,10 +469,22 @@ void swos_save_dir_init(void)
      * truncation (a home path this long can't happen in practice). */
     char user[512];
 
-# ifdef SWOS_PORTABLE_DIR
+# if defined(__amigaos4__)
+    /* OS4: PROGDIR:userdata is the player's folder, as upstream's portable mode: SWOS.ini, save/ and
+     * DLC mods there, so the player's mods/ is never the canonical PROGDIR:mods. */
+    int portable = swos_progdir(user, sizeof user - 16) == 0;
+    if (portable) {
+        size_t n = strlen(user);     /* (a volume root, "Games2:", takes no "/") */
+        strcpy(user + n, n && user[n - 1] == ':' ? "userdata" : "/userdata");
+    }
+# elif defined(SWOS_PORTABLE_DIR)
     const int portable = portable_user_dir(user, sizeof user);
+# else
+    const int portable = 0;
+# endif
+# if defined(SWOS_PORTABLE_DIR) || defined(__amigaos4__)
     if (portable)
-        fprintf(stderr, "[settings] %s\n", s_user_dir_note);
+        fprintf(stderr, "[settings] %s\n", swos_user_dir_note());
     else
 # endif
     {
@@ -870,6 +897,12 @@ const char *swos_data_path(const char *rel, char *buf, uint32_t buf_sz)
                 return buf;
         }
 #ifndef SWOS_WASM_BUILD
+    /* MOON's crater pitch in another world: a moon match watched again (src/moon_world.c) */
+    if (rel && buf && buf_sz && strcmp(rel, MOON_PITCH_FILE) == 0) {
+        const char *moon = CareerSeasons_Dir(CareerSeasons_IndexOf(MOON_SLUG));
+        if (moon[0] && find_nocase(moon, rel, buf, buf_sz) == 0)
+            return buf;
+    }
     /* 96/97's teams as released, shipped beside the game (include/mods.h MODS_BASE_9697): before
      * the setup's copy from the player's own game, so every game plays the same 96/97 -- the
      * same data (the setup's JSON byte for byte, its binaries the same unpacked). Reads only:

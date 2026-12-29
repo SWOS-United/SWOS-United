@@ -299,7 +299,7 @@ void InitGameSaveTeams(TeamGame *leftTeam, TeamGame *rightTeam)
     /* Load pitch map (high byte of pitchNumberAndType is the index) */
     LoadPitchMap(_pitchNumberAndType >> 8);
     FixupAndColorPitchFile();
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     {   /* A live match: the host's crowd over this pitch's own (include/pitch.h). */
         extern const uint16_t *NetplaySetup_TakeCrowd(uint16_t mapIndex);
         extern void Pitch_ApplyCrowdLayout(const uint16_t *in);
@@ -927,6 +927,15 @@ void SetupPlayers(TeamFileEx *team1, TeamFileEx *team2, int16_t maxSubs,
         _aiRedCardCover1 = _aiRedCardCover2 = 0;   /* (World 2026-27's RED CARD COVER: none yet) */
     }
     _careerTeamCoachOnly = 0;
+#ifdef SWOS_DET_PROBE
+    {   /* the determinism probe's match (src/det_probe.c): both teams the computer's */
+        extern int32_t DetProbe_SetupPlayers(void);
+        if (DetProbe_SetupPlayers()) {
+            (void)team1; (void)team2; (void)maxSubs; (void)excludeFlags; (void)allowSquadChanges; (void)mode; (void)d0;
+            return;
+        }
+    }
+#endif
 
 #ifdef SWOS_SDL_BUILD
     /* A kit chosen on the UNIFORM screen is for one match: whatever was chosen before
@@ -945,6 +954,8 @@ void SetupPlayers(TeamFileEx *team1, TeamFileEx *team2, int16_t maxSubs,
             return;
         }
     }
+#endif
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     {
         /* A LIVE netplay match: both teams are human, one of them on the other
          * machine, so there is nobody here to answer a prompt -- and a menu
@@ -1145,7 +1156,7 @@ void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
     extern uint16_t _gameLength, _autoReplays;
     int32_t online = 0, ruled = 0;
     const uint16_t keepLength = _gameLength, keepReplays = _autoReplays;
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     { extern int32_t NetplayMatch_IsLive(void); online = NetplayMatch_IsLive(); }
 #endif
     if (!online)
@@ -1205,7 +1216,7 @@ void InitAndPlayGame(TeamFileEx *team1, TeamFileEx *team2) {
     _secondLeg = 0;
     _playing2ndGame = 0;
     _isGameFriendly = 1;
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     {
         /* An online match's cup rules (the lobby's), put back after the clear. */
         extern void NetplaySetup_TakeTieRules(void);
@@ -1434,7 +1445,25 @@ void InitializeInGameTeamsAndStartGame(int16_t randomizePitch, int16_t minSubs,
         team2->prBasicColor, team2->prShortsColor, team2->prSocksColor, &_bottomTeamInGame);
 
     /* Set primary colors */
+#ifdef SWOS_AMIGA_NETPLAY
+    {   /* An online match's kits, by who chose one in the lobby (the SDL half above says why). */
+        extern int32_t NetplayMatch_IsLive(void), NetplaySetup_KitChosen(int32_t player);
+        extern void SetInGameTeamsFirstKits(TeamFile *team1File, TeamFile *team2File);
+        extern int32_t SetInGameTeamsOnlineKits(TeamFile *team1File, TeamFile *team2File,
+                                                int32_t chosen1, int32_t chosen2);
+        const int32_t live = NetplayMatch_IsLive();
+        const int32_t chosen1 = live ? NetplaySetup_KitChosen(1) : -1;
+        const int32_t chosen2 = live ? NetplaySetup_KitChosen(2) : -1;
+        if (chosen1 >= 0 && chosen2 >= 0)
+            SetInGameTeamsOnlineKits(team1, team2, chosen1, chosen2);
+        else if (live)
+            SetInGameTeamsFirstKits(team1, team2);
+        else
+            SetInGameTeamsPrimaryColors(team1, team2);
+    }
+#else
     SetInGameTeamsPrimaryColors(team1, team2);
+#endif
 #endif
 
     /* If not career and all player teams are equal, compute average price */

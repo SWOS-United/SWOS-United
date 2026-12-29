@@ -823,7 +823,7 @@ void Stadium_LongBenchPages(int32_t waitFrames)
     extern void Platform_RequestScreenshot(void);
     extern uint8_t _stadiumMenu[];
     const uint16_t places = LongBench_Places();
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     extern int32_t NetplayMatch_Enabled(void);
     if (NetplayMatch_Enabled())
         waitFrames = -1;                /* (online: the screens before a match are the game's own) */
@@ -880,6 +880,14 @@ void ShowStadiumInit(void)
          * before. */
         _menuEntries[0].y += 5;
         _menuEntries[1].y += 3;
+#elif defined(SWOS_SDL_BUILD)
+        /* (its layout for 240 lines, menus/240: the two lines of title lower and closer together, or
+         *  the upper stands on the first line shown) */
+        extern int Platform_MenusCropped(void);
+        if (Platform_MenusCropped()) {
+            _menuEntries[0].y += 5;
+            _menuEntries[1].y += 3;
+        }
 #endif
     }
 
@@ -3043,13 +3051,14 @@ __attribute__((used, externally_visible))
 void MultiplayerMenuSelected(void)
 {
 #ifdef SWOS_NETPLAY
-#ifdef SWOS_SDL_BUILD
+#ifdef SWOS_AMIGA_NETPLAY
+    { extern void AmigaNet_Multiplayer(void); AmigaNet_Multiplayer(); }     /* (amiga_net_lobby.c) */
+#else
     /* Mods that say "online": false (a team database, SEASON START's season) and mods that change
      * the match (gameplay, data) are set aside for online play and come back after it: MULTIPLAYER
      * is 96/97 as it comes, whatever is on offline (Playa, 2026-11-21; it used to refuse with "turn
      * them off, then restart"; the match-changing mods since 2026-12-10, "YOUR MODS ARE DIFFERENT"). */
     const int32_t switched = WorldSwitch_OnlineBegin();
-#endif
     {   /* Mods that change the game play online against a player with the same ones: the
          * handshake compares their signature (Mods_OnlineSignature, src/p2p_link.c). */
         char mods[160];
@@ -3060,7 +3069,6 @@ void MultiplayerMenuSelected(void)
     /* (online is SWOS 96/97 whatever world this game plays offline, the world back after it:
      *  OnlineMenus_Show, src/world_online.c) */
     OnlineMenus_Show("swos2020/logInMenu");
-#ifdef SWOS_SDL_BUILD
     if (switched)
         WorldSwitch_OnlineEnd();
 #endif
@@ -3333,7 +3341,7 @@ void CommonMenuExit(void)
 #endif
     /* OpenSWOS's MULTIPLAYER button (entry 14) plays over the network, so it is only
      * in a build that has the netplay library (make NETPLAY=1, docs/NETPLAY.md): never
-     * on the Amiga, and never on the web, where a browser has no UDP to play over. */
+     * on the web, where a browser has no UDP to play over. */
     _menuEntries[14].isInvisible = 1;
 #endif
     if (_gameType == GAME_TYPE_DIY_COMPETITION) {
@@ -6544,6 +6552,14 @@ void ExitOptions(void)
    flag==0: during-match status bits (mask 0x1C), flag!=0: after-match bits (mask 0x03) */
 extern uint16_t ShouldApplyRandomPlayerStatusAfterSim(void);
 
+/* A light injury, which keeps nobody out: the face with it, one for each of the original's three.
+ * The fourth face (player_face3.h) has the black one's: the sprite after it is the cross with a 1,
+ * out for a match, and he looked injured and could play. */
+static uint16_t light_injury_icon(uint16_t face)
+{
+    return (uint16_t)(0x99 + (face == 3 ? 2 : face));
+}
+
 __attribute__((used, externally_visible))
 void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uint16_t flag)
 {
@@ -6564,7 +6580,7 @@ void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uin
                 return;
             }
             if (d3 == 0x20) {
-                entry->fgWord = d1 + 0x99;
+                entry->fgWord = light_injury_icon(d1);
                 return;
             }
             goto injury_0;
@@ -6609,7 +6625,7 @@ void SetSquadMenuEntryStatusSprite(MenuEntry *entry, PlayerFile *playerFile, uin
             return;
         }
         if (d3 == 0x20) {
-            entry->fgWord = d1 + 0x99;
+            entry->fgWord = light_injury_icon(d1);
             return;
         }
         goto injury_1;
@@ -6673,7 +6689,7 @@ void SetSquadMenuEntryStatusSprite_AfterSim(MenuEntry *entry, PlayerFile *player
         return;
     }
     if (d3 == 0x20) {
-        entry->fgWord = d1 + 0x99;
+        entry->fgWord = light_injury_icon(d1);
         return;
     }
     /* Injured */

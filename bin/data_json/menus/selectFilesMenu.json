@@ -1267,6 +1267,58 @@
           "func": "SelectFilesScrollDown"
         }
       ]
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 138,
+        "y": -92,
+        "w": 0,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "invisible"
+        },
+        {
+          "op": "text_no_ptr",
+          "flags": "0x4000"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "coords": {
+        "x": 140,
+        "y": -92,
+        "w": 110,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "invisible"
+        },
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": 30,
+          "down": 50
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "SelectFilesFilterOnSelect"
+        }
+      ]
     }
   ]
 }

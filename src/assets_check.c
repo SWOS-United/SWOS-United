@@ -35,7 +35,9 @@
 #include "world.h"
 #include "world_fetch.h"
 #if !defined(SWOS_OGXBOX_BUILD)          /* (nxdk: no processes to spawn) */
+#ifndef __amigaos4__ /* shortcut: OS4 SDK has no posix_spawn; the setup launcher is stubbed out */
 #include <spawn.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -224,8 +226,15 @@ void AssetsCheck_Run(PlatformInitOptions *opts, const char *iniPath)
         const SDL_MessageBoxData box = { SDL_MESSAGEBOX_WARNING, NULL, "No game data", msg,
                                          haveSetup ? 2 : 1, buttons, NULL };
         int hit = 0;
+        /* The 50 Hz timer thread (started by Platform_Init) renders the empty window and pumps audio
+         * on its own while this box waits: on the software renderer that is a busy CPU for as long
+         * as the box is open. Nothing of the game runs until the player answers, so stop it. */
+        { extern void Platform_QuiesceTimerThread(void); Platform_QuiesceTimerThread(); }
         if (SDL_ShowMessageBox(&box, &hit) == 0 && hit == 1)
             AssetsCheck_LaunchSetupHeadless();   /* (the window only when it needs the player) */
+#ifdef __amigaos4__
+        { extern void Platform_Shutdown(void); Platform_Shutdown(); }   /* the timer and audio pump threads */
+#endif
         SDL_Quit();
         exit(1);
     }
@@ -346,12 +355,17 @@ static int32_t launch_setup(int32_t headless)
 #else
     char *argv[] = { path, headless ? "--headless" : NULL, NULL };
 #endif
+#ifdef __amigaos4__
+    (void)pid; (void)argv;
+    return 0;
+#else
     if (posix_spawn(&pid, argv[0], NULL, NULL, argv, environ) != 0) {
         fprintf(stderr, "[assets] could not start %s\n", path);
         return 0;
     }
     fprintf(stderr, "[assets] started %s%s\n", path, headless ? " --headless" : "");
     return 1;
+#endif
 }
 
 int32_t AssetsCheck_LaunchSetup(void) { return launch_setup(0); }

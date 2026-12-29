@@ -318,7 +318,7 @@ static int32_t bench_taps_off(const TeamGeneralInfo *team)
     const int32_t n = team->playerNumber ? team->playerNumber : team->playerCoachNumber;
     if (n < 1 || n > 2)
         return 0;
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     {
         extern int32_t NetplayMatch_Enabled(void);
         extern int32_t NetplaySetup_BenchTapsOff(int32_t player);
@@ -403,9 +403,9 @@ static int aiSubPositionCost(int oldPos, int newPos)
 }
 
 static void aiReplaceInjuredPlayer(TeamGeneralInfo *team, TeamGame *tg,
-                                   int isTopTeam, int isAllowed)
+                                   int isTeam1, int isAllowed)
 {
-    uint16_t *used = isTopTeam ? &_team1NumSubs : &_team2NumSubs;
+    uint16_t *used = isTeam1 ? &_team1NumSubs : &_team2NumSubs;
     int leaving = -1, entering = -1, best = 100000;
     int i, j;
     uintptr_t oldBenchTeam, oldBenchGame;
@@ -461,7 +461,7 @@ static void aiReplaceInjuredPlayer(TeamGeneralInfo *team, TeamGame *tg,
     }
     ++*used;
     if (entering == 11) {
-        if (isTopTeam) ++_team1GoalkeeperReplaced;
+        if (isTeam1) ++_team1GoalkeeperReplaced;
         else ++_team2GoalkeeperReplaced;
     }
     InitializePlayerSpriteFrameIndices();
@@ -474,8 +474,8 @@ static void aiReplaceInjuredPlayer(TeamGeneralInfo *team, TeamGame *tg,
     { extern void ModMatch_Event(int32_t kind, int32_t team, int32_t player, int32_t arg);
       ModMatch_Event(17 /* MODEVENT_SUBSTITUTION */, team->teamNumber, (int32_t)leaving, (int32_t)entering); }
 #ifdef SWOS_SDL_BUILD
-    fprintf(stderr, "[tweaks] ai_injury_subs: the %s team's slot %d off injured, bench %d on\n",
-            isTopTeam ? "top" : "bottom", leaving, entering);
+    fprintf(stderr, "[tweaks] ai_injury_subs: team %s's slot %d off injured, bench %d on\n",
+            isTeam1 ? "1" : "2", leaving, entering);
 #endif
 }
 
@@ -489,9 +489,9 @@ static int32_t aiIsDefender(int32_t pos)
     return pos == POS_RIGHT_BACK || pos == POS_LEFT_BACK || pos == POS_DEFENDER;
 }
 
-static void aiCoverSentOffDefender(TeamGeneralInfo *team, TeamGame *tg, int isTopTeam, int isAllowed)
+static void aiCoverSentOffDefender(TeamGeneralInfo *team, TeamGame *tg, int isTeam1, int isAllowed)
 {
-    uint8_t *done = isTopTeam ? &_aiRedCardCover1 : &_aiRedCardCover2;
+    uint8_t *done = isTeam1 ? &_aiRedCardCover1 : &_aiRedCardCover2;
     int32_t sentOffDefenders = 0, hole = -1, cover = -1, best = -1;
     if (!isAllowed || team->playerNumber != 0 || team->playerCoachNumber != 0)
         return;
@@ -588,8 +588,8 @@ static void aiCoverSentOffDefender(TeamGeneralInfo *team, TeamGame *tg, int isTo
         _benchTeamGame = oldBenchGame;
     }
 #ifdef SWOS_SDL_BUILD
-    fprintf(stderr, "[world] red_card_cover: the %s team's place %d (a defender sent off) taken by place %d's man\n",
-            isTopTeam ? "top" : "bottom", (int)hole, (int)cover);
+    fprintf(stderr, "[world] red_card_cover: team %s's place %d (a defender sent off) taken by place %d's man\n",
+            isTeam1 ? "1" : "2", (int)hole, (int)cover);
 #endif
 }
 
@@ -600,7 +600,10 @@ static void aiCheckInjuredSubs(void)
      * COVER (include/world_rules.h): the original's computer never substitutes
      * (BenchCheckControls answers only a player calling the bench). */
     const int32_t subs = Tweaks_On(TWEAK_AI_INJURY_SUBS) || WorldRules_On2627(WRULE_AI_INJURY_SUBS);
-    const int32_t cover = WorldRules_On2627(WRULE_RED_CARD_COVER);
+    /* (not where a mod's match began with men missing -- TEAM TRAINING's lines switched off: they are
+     *  gone as sent-off men are, and a striker went back into a defender's place at each stoppage) */
+    extern int32_t ModMatch_StartedShort(void);
+    const int32_t cover = WorldRules_On2627(WRULE_RED_CARD_COVER) && !ModMatch_StartedShort();
     if (!subs && !cover)
         return;
     if (_trainingGame || _inSubstitutesMenu || _substituteInProgress ||
@@ -608,20 +611,19 @@ static void aiCheckInjuredSubs(void)
         _refState || _injuriesForever || _statsTimer ||
         _gameStatePl == ST_GAME_IN_PROGRESS || _whichCard || _playingPenalties ||
         (_gameState >= ST_STARTING_GAME && _gameState <= ST_GAME_ENDED)) return;
-    if (cover) {    /* (first: a defender's place filled, then the bench) */
-        if (_topTeamPtr)
-            aiCoverSentOffDefender(&_topTeamData, _topTeamPtr, 1, _aiInjurySubsTeam1Allowed);
-        if (_bottomTeamPtr)
-            aiCoverSentOffDefender(&_bottomTeamData, _bottomTeamPtr, 0, _aiInjurySubsTeam2Allowed);
+    /* The side attacking the top goal is in _topTeamData, team 1 or team 2, and they change over at
+     * half time; _topTeamPtr and the Allowed flags are team 1's all match. So by the team's number. */
+    for (int32_t t = 1; t <= 2; t++) {
+        TeamGeneralInfo *team = _topTeamData.teamNumber == t ? &_topTeamData : &_bottomTeamData;
+        TeamGame *tg = t == 1 ? _topTeamPtr : _bottomTeamPtr;
+        const int allowed = t == 1 ? _aiInjurySubsTeam1Allowed : _aiInjurySubsTeam2Allowed;
+        if (!tg)
+            continue;
+        if (cover)      /* (first: a defender's place filled, then the bench) */
+            aiCoverSentOffDefender(team, tg, t == 1, allowed);
+        if (subs)
+            aiReplaceInjuredPlayer(team, tg, t == 1, allowed);
     }
-    if (!subs)
-        return;
-    if (_topTeamPtr)
-        aiReplaceInjuredPlayer(&_topTeamData, _topTeamPtr, 1,
-                               _aiInjurySubsTeam1Allowed);
-    if (_bottomTeamPtr)
-        aiReplaceInjuredPlayer(&_bottomTeamData, _bottomTeamPtr, 0,
-                               _aiInjurySubsTeam2Allowed);
 }
 
 /* ================================================================
@@ -2916,7 +2918,7 @@ extern TeamFile *_gameTeam1, *_gameTeam2;
 extern void FormTopSkillsString(uint8_t *dst, PlayerFile *playerFile);
 extern void FormatPlayerValueOrStatusText(uint8_t *base, uint8_t *dst);
 extern uint8_t *GetPlayer(uint16_t teamNumber, uint16_t playerFileIndex);
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 extern int32_t NetplayMatch_Enabled(void);
 #endif
 
@@ -3015,7 +3017,7 @@ static void benchInfoStrip(void)
 
 static int32_t opponentListAllowed(void)
 {
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     if (NetplayMatch_Enabled())
         return 0;       /* (online: a bench state the other game would not have) */
 #endif

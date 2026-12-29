@@ -50,38 +50,114 @@ static int32_t              s_l2Width = 480, s_l2Height = 272, s_l2Style = 1;
 /* SWOS United's own matches in the server's list: not streams of this fork -- the recorder
  * lists them, and they are watched there. Listed here too (until 0.9B), each match stood twice
  * in LIVE CAST: the recorder's row, and a row that looked like a SWOS 2020 stream with a score
- * and did not open. Kept for what the recorder does not say: the clock and the score. */
-static struct { uint64_t id; int32_t minute, goals[2]; } s_l2United[kL2Max];
+ * and did not open. Kept for what the recorder does not say: the clock, the score, what the
+ * match is played for and how. */
+static UnitedLive2020 s_l2United[kL2Max];
 static int32_t s_l2UnitedCount;
 
-static int32_t l2_score(uint64_t recorderId, int32_t *minute, int32_t goals[2])
+/* the clock, the score, what it is played for and the gameplay */
+static void l2_about(const UnitedLive2020 *u, ModLiveMatch *m)
+{
+    m->minute = u->minute;
+    m->goals[0] = u->goals[0];
+    m->goals[1] = u->goals[1];
+    m->kind = !strncmp(u->type, "FRIENDLY", 8) ? MODLIVE_FRIENDLY : !strcmp(u->type, "RANKED") ? MODLIVE_RANKED
+            : !strcmp(u->type, "TOURNAMENT") ? (u->cup ? MODLIVE_CUP : MODLIVE_LEAGUE) : MODLIVE_UNKNOWN;
+    snprintf(m->comp, sizeof m->comp, "%s", u->comp);
+    if (strcmp(u->round, u->comp) != 0)         /* (a league without rounds: its name again) */
+        snprintf(m->round, sizeof m->round, "%s", u->round);
+    if (u->unitedMatch) {
+        const char *s = u->playStyle;
+        snprintf(m->style, sizeof m->style, "%s", !strcmp(s, "PC") ? "PC DOS" : !strcmp(s, "XBOX") ? "XBLA" : s);
+    } else {
+        static const char *const kStyle[] = { "PC DOS", "AMIGA", "MOON", "AMIGA 60", "XBOX" };
+        m->kind = MODLIVE_SWOS2020;
+        snprintf(m->style, sizeof m->style, "%s", u->gameStyle >= 0 && u->gameStyle < 5 ? kStyle[u->gameStyle] : "");
+    }
+}
+
+static int32_t l2_tell(ModLiveMatch *m)
 {
     for (int32_t k = 0; k < s_l2UnitedCount; k++)
-        if (s_l2United[k].id == recorderId) {
-            *minute = s_l2United[k].minute;
-            goals[0] = s_l2United[k].goals[0];
-            goals[1] = s_l2United[k].goals[1];
+        if (s_l2United[k].unitedMatch == m->id) {
+            l2_about(&s_l2United[k], m);
             return 1;
         }
     return 0;
 }
 
+/* The server's list, asked for on a thread of its own: a server that does not answer must not keep
+ * the menu waiting, which has the recorder's matches already. The thread left behind ends by itself,
+ * and none is started beside it. */
+enum { kL2Patience = 3000 };
+static SDL_mutex     *s_l2AskLock;
+static UnitedLive2020 s_l2Answer[kL2Max];
+static int32_t        s_l2AnswerCount, s_l2Asked, s_l2Answered;     /* (the lists asked for, answered) */
+
+static int SDLCALL l2_ask(void *unused)
+{
+    static UnitedLive2020 m[kL2Max];            /* (one thread at a time) */
+    const int32_t n = United_Live2020List(m, kL2Max);
+    (void)unused;
+    SDL_LockMutex(s_l2AskLock);
+    memcpy(s_l2Answer, m, sizeof m);
+    s_l2AnswerCount = n;
+    s_l2Answered = s_l2Asked;
+    SDL_UnlockMutex(s_l2AskLock);
+    return 0;
+}
+
+static int32_t l2_answer(UnitedLive2020 *m)
+{
+    static SDL_SpinLock making;
+    int32_t n = -1, mine, had;
+    SDL_AtomicLock(&making);
+    if (!s_l2AskLock)
+        s_l2AskLock = SDL_CreateMutex();
+    SDL_AtomicUnlock(&making);
+    SDL_LockMutex(s_l2AskLock);
+    if (s_l2Asked == s_l2Answered) {            /* (else one is on its way: its answer will do) */
+        SDL_Thread *t = SDL_CreateThread(l2_ask, "live-list", NULL);
+        if (!t) {
+            SDL_UnlockMutex(s_l2AskLock);
+            return -1;
+        }
+        SDL_DetachThread(t);
+        s_l2Asked++;
+    }
+    mine = s_l2Asked;
+    SDL_UnlockMutex(s_l2AskLock);
+    for (const uint32_t began = SDL_GetTicks();;) {
+        SDL_LockMutex(s_l2AskLock);
+        had = s_l2Answered >= mine;
+        if (had) {
+            n = s_l2AnswerCount;
+            memcpy(m, s_l2Answer, sizeof s_l2Answer);
+        }
+        SDL_UnlockMutex(s_l2AskLock);
+        if (had || SDL_GetTicks() - began >= kL2Patience)
+            break;
+        SDL_Delay(5);
+    }
+    if (!had)
+        fprintf(stderr, "[live2020] no answer in %d s: the list without it\n", kL2Patience / 1000);
+    return n;
+}
+
 static int32_t l2_list(ModLiveMatch *out, int32_t cap)
 {
     UnitedLive2020 m[kL2Max];
-    int32_t n = United_Live2020List(m, kL2Max);
+    int32_t n = l2_answer(m);
     int32_t k;
-    if (n < 0)
+    if (n < 0) {
+        s_l2UnitedCount = 0;                    /* (no scores of a list before) */
         return -1;
+    }
     {   /* (only the matches being played: one still in its lobby streams no frames yet) */
         int32_t live = 0, united = 0;
         for (k = 0; k < n; k++) {
             if (m[k].unitedMatch) {
-                s_l2United[united].id = m[k].unitedMatch;
-                s_l2United[united].minute = m[k].minute;
-                s_l2United[united].goals[0] = m[k].goals[0];
-                s_l2United[united].goals[1] = m[k].goals[1];
-                united++;
+                s_l2United[united++] = m[k];
             } else if (m[k].state == 1) {
                 m[live++] = m[k];
             }
@@ -104,9 +180,7 @@ static int32_t l2_list(ModLiveMatch *out, int32_t cap)
             out[k].teams[i][23] = 0;
         }
         out[k].frames = (uint32_t)m[k].minute * 60u * 50u / 90u;      /* (roughly: how far it is) */
-        out[k].minute = m[k].minute;
-        out[k].goals[0] = m[k].goals[0];
-        out[k].goals[1] = m[k].goals[1];
+        l2_about(&m[k], &out[k]);
     }
     return k;
 }
@@ -303,7 +377,7 @@ static void l2_stop(void)
 static const LiveCastFork *live_cast_fork(void)
 {
     /* 1 s behind: the stream comes from the live edge, a frame every 20 ms (no backlog to buffer) */
-    static const LiveCastFork fork = { l2_list, l2_owns, l2_score, l2_start, l2_stop, 1 };
+    static const LiveCastFork fork = { l2_list, l2_owns, l2_tell, l2_start, l2_stop, 1 };
     return &fork;
 }
 

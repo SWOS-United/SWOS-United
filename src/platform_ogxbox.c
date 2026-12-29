@@ -26,6 +26,7 @@
 #include <threads.h>
 #include "ogxbox/dirent.h"
 #include "ogxbox/sys/stat.h"
+#include "ogxbox/utime.h"
 
 struct ogx_dir {
     HANDLE h;
@@ -432,6 +433,26 @@ int ogx_stat(const char *path, struct stat *st)
     st->st_size = ((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow;
     st->st_mtime = t < 116444736000000000ULL ? 0 : (time_t)((t - 116444736000000000ULL) / 10000000ULL);
     return 0;
+}
+
+/* A file's date set (replay_files.c: a highlight written again keeps the date the lists sort by).
+ * FATX keeps it to two seconds, as it gave it. */
+int ogx_utime(const char *path, const struct utimbuf *t)
+{
+    char p[MAX_PATH];
+    FILETIME ft;
+    if (!t)
+        return -1;
+    ogx_path_into(p, sizeof p, path);
+    const uint64_t v = (uint64_t)t->modtime * 10000000ULL + 116444736000000000ULL;
+    ft.dwLowDateTime  = (DWORD)v;
+    ft.dwHighDateTime = (DWORD)(v >> 32);
+    HANDLE h = CreateFileA(p, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return -1;
+    const BOOL ok = SetFileTime(h, NULL, NULL, &ft);
+    CloseHandle(h);
+    return ok ? 0 : -1;
 }
 
 int ogx_mkdir(const char *path, ...)

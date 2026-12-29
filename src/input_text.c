@@ -12,6 +12,8 @@
 #include "menu_system.h"
 #include "string_utils.h"
 #ifdef SWOS_SDL_BUILD
+#include <stdio.h>
+#include <string.h>
 #include "osk.h"            /* the on-screen keyboard a pad types with */
 #endif
 #ifdef SWOS_WASM_BUILD
@@ -45,6 +47,29 @@ static uint8_t s_raw[100];
 /* The next InputText calls take a name's letters as small ones (a field in the field font). */
 static int s_small;
 void InputText_SetSmall(int32_t on) { s_small = on; }
+
+/* InputText_OnTyped: s_heard the text last told, s_typed the one last seen, at s_typedAt. */
+enum { kTypingRestsMs = 120 };
+static void   (*s_onTyped)(const char *text);
+static char     s_heard[100], s_typed[100];
+static uint32_t s_typedAt;
+extern uint32_t SDL_GetTicks(void);
+void InputText_OnTyped(void (*fn)(const char *text)) { s_onTyped = fn; }
+
+/* The text (without the cursor) is to be told now. */
+static int32_t typing_rests(const uint8_t *text)
+{
+    if (!s_onTyped || Osk_Up())         /* (the on-screen keyboard stands over the list: told at its end) */
+        return 0;
+    if (strcmp((const char *)text, s_typed) != 0) {
+        snprintf(s_typed, sizeof s_typed, "%s", (const char *)text);
+        s_typedAt = SDL_GetTicks();
+    }
+    if (strcmp(s_typed, s_heard) == 0 || SDL_GetTicks() - s_typedAt < kTypingRestsMs)
+        return 0;
+    snprintf(s_heard, sizeof s_heard, "%s", s_typed);
+    return 1;
+}
 
 void InputText_SetRaw(int32_t on, int32_t shown)
 {
@@ -338,6 +363,9 @@ static int32_t s_endedByTab;
 int32_t InputText_EndedByTab(void) { return s_endedByTab; }
 #ifdef SWOS_SDL_BUILD
 extern int InputSDL_TakeTab(void);
+/* ... with a click beside it (as ENTER, committed; only a field with InputText_OnTyped) */
+static int32_t s_endedByClick;
+int32_t InputText_EndedByClick(void) { return s_endedByClick; }
 #endif
 
 __attribute__((optimize("no-tree-loop-distribute-patterns")))
@@ -361,6 +389,7 @@ uint16_t InputText(uint16_t maxLenPlus1, uint8_t *entryRaw)
     _fireResetFlag = 1;
     s_endedByTab = 0;
 #ifdef SWOS_SDL_BUILD
+    s_endedByClick = 0;
     (void)InputSDL_TakeTab();           /* (one from before the field opened is not this field's) */
 #endif
     _gTextInputActive = 1;
@@ -404,6 +433,8 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
     uint16_t initLen = GetStringLength(_inMenuKeyboardBuffer);
     uint8_t *pos = _inMenuKeyboardBuffer + initLen;
 #ifdef SWOS_SDL_BUILD
+    snprintf(s_heard, sizeof s_heard, "%s", (const char *)_inMenuKeyboardBuffer);
+    snprintf(s_typed, sizeof s_typed, "%s", s_heard);
     if (s_rawMode) {
         uint16_t i;
         StringCopy(origStr, s_raw);
@@ -430,6 +461,13 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
         if (InputSDL_TakeTab()) {       /* TAB: done, as ENTER -- and on to the next field */
             s_endedByTab = 1;
             goto commit;
+        }
+        if (s_onTyped && !Osk_Up()) {
+            extern int32_t MenuMouse_ClickedBeside(const MenuEntry *field);
+            if (MenuMouse_ClickedBeside(entry)) {
+                s_endedByClick = 1;
+                goto commit;
+            }
         }
 #endif
 
@@ -563,9 +601,14 @@ static uint16_t inputTextBody(uint16_t maxLenPlus1, uint8_t *entryRaw)
 #ifdef SWOS_SDL_BUILD
         if (s_rawMode && !s_rawShown)
             raw_peek_faces(_inMenuKeyboardBuffer);
+        const int32_t tell = typing_rests(_inMenuKeyboardBuffer);
 #endif
         /* Show cursor: insert 0xFF at pos, draw, then remove it */
         InsertCharacter(pos, 0xFF);
+#ifdef SWOS_SDL_BUILD
+        if (tell)
+            s_onTyped(s_heard);
+#endif
         inputTextRedraw(entry);
         InputTextDeleteCharAtCursor(pos);
     }

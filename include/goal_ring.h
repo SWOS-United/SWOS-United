@@ -20,6 +20,9 @@
 #ifdef SWOS_SDL_BUILD
 #define GOAL_SCENE_BYTES  61000u           /* a highlights scene: SWOS 2020's ~7 seconds */
 #define GOAL_RING_BYTES   (GOAL_SCENE_BYTES + 20000u)   /* a scene, and room past it */
+#elif defined(SWOS_AMIGA_NETPLAY)          /* one state layout: an online match's two games compare it */
+#define GOAL_SCENE_BYTES  GOAL_REPLAY_BYTES
+#define GOAL_RING_BYTES   81000u           /* the SDL build's (its scenes stay the Amiga's) */
 #else
 #define GOAL_SCENE_BYTES  GOAL_REPLAY_BYTES
 #define GOAL_RING_BYTES   GOAL_SCENE_BYTES

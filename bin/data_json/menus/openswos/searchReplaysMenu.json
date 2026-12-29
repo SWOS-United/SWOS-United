@@ -1046,9 +1046,9 @@
       "kind": "entry",
       "name": "exit",
       "coords": {
-        "x": 0,
+        "x": 1,
         "y": 185,
-        "w": 100,
+        "w": 74,
         "h": 15
       },
       "commands": [
@@ -1079,9 +1079,9 @@
       "kind": "entry",
       "name": "all",
       "coords": {
-        "x": 102,
+        "x": 153,
         "y": 185,
-        "w": 100,
+        "w": 74,
         "h": 15
       },
       "commands": [
@@ -1112,9 +1112,9 @@
       "kind": "entry",
       "name": "search",
       "coords": {
-        "x": 204,
+        "x": 229,
         "y": 185,
-        "w": 100,
+        "w": 74,
         "h": 15
       },
       "commands": [
@@ -1155,6 +1155,38 @@
         {
           "op": "text_no_ptr",
           "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "style",
+      "coords": {
+        "x": 77,
+        "y": 185,
+        "w": 74,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "searchReplays_Style"
         }
       ]
     }

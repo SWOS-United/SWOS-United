@@ -443,11 +443,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_00",
+      "name": "score_00",
       "coords": {
-        "x": 249,
+        "x": 137,
         "y": 19,
-        "w": 55,
+        "w": 30,
         "h": 9
       },
       "commands": [
@@ -458,7 +458,7 @@
         },
         {
           "op": "text",
-          "flags": "0x4000",
+          "flags": "0x0",
           "literal": " "
         }
       ],
@@ -482,29 +482,6 @@
         {
           "op": "text",
           "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "score_00",
-      "coords": {
-        "x": 137,
-        "y": 19,
-        "w": 30,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x0",
           "literal": " "
         }
       ],
@@ -568,34 +545,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_01",
+      "name": "date_00",
       "coords": {
         "x": 249,
-        "y": 29,
+        "y": 19,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_01",
-      "coords": {
-        "x": 55,
-        "y": 29,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -630,6 +584,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_01",
+      "coords": {
+        "x": 55,
+        "y": 29,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -683,34 +660,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_02",
+      "name": "date_01",
       "coords": {
         "x": 249,
-        "y": 39,
+        "y": 29,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_02",
-      "coords": {
-        "x": 55,
-        "y": 39,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -745,6 +699,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_02",
+      "coords": {
+        "x": 55,
+        "y": 39,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -798,34 +775,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_03",
+      "name": "date_02",
       "coords": {
         "x": 249,
-        "y": 49,
+        "y": 39,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_03",
-      "coords": {
-        "x": 55,
-        "y": 49,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -860,6 +814,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_03",
+      "coords": {
+        "x": 55,
+        "y": 49,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -913,34 +890,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_04",
+      "name": "date_03",
       "coords": {
         "x": 249,
-        "y": 59,
+        "y": 49,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_04",
-      "coords": {
-        "x": 55,
-        "y": 59,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -975,6 +929,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_04",
+      "coords": {
+        "x": 55,
+        "y": 59,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1028,34 +1005,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_05",
+      "name": "date_04",
       "coords": {
         "x": 249,
-        "y": 69,
+        "y": 59,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_05",
-      "coords": {
-        "x": 55,
-        "y": 69,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -1090,6 +1044,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_05",
+      "coords": {
+        "x": 55,
+        "y": 69,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1143,34 +1120,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_06",
+      "name": "date_05",
       "coords": {
         "x": 249,
-        "y": 79,
+        "y": 69,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_06",
-      "coords": {
-        "x": 55,
-        "y": 79,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -1205,6 +1159,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_06",
+      "coords": {
+        "x": 55,
+        "y": 79,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1258,34 +1235,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_07",
+      "name": "date_06",
       "coords": {
         "x": 249,
-        "y": 89,
+        "y": 79,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_07",
-      "coords": {
-        "x": 55,
-        "y": 89,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -1320,6 +1274,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_07",
+      "coords": {
+        "x": 55,
+        "y": 89,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1373,34 +1350,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_08",
+      "name": "date_07",
       "coords": {
         "x": 249,
-        "y": 99,
+        "y": 89,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_08",
-      "coords": {
-        "x": 55,
-        "y": 99,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -1435,6 +1389,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_08",
+      "coords": {
+        "x": 55,
+        "y": 99,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1488,34 +1465,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_09",
+      "name": "date_08",
       "coords": {
         "x": 249,
-        "y": 109,
+        "y": 99,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_09",
-      "coords": {
-        "x": 55,
-        "y": 109,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -1550,6 +1504,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_09",
+      "coords": {
+        "x": 55,
+        "y": 109,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1603,34 +1580,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_10",
+      "name": "date_09",
       "coords": {
         "x": 249,
-        "y": 119,
+        "y": 109,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_10",
-      "coords": {
-        "x": 55,
-        "y": 119,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -1665,6 +1619,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_10",
+      "coords": {
+        "x": 55,
+        "y": 119,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1718,34 +1695,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_11",
+      "name": "date_10",
       "coords": {
         "x": 249,
-        "y": 129,
+        "y": 119,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_11",
-      "coords": {
-        "x": 55,
-        "y": 129,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -1780,6 +1734,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_11",
+      "coords": {
+        "x": 55,
+        "y": 129,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1833,34 +1810,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_12",
+      "name": "date_11",
       "coords": {
         "x": 249,
-        "y": 139,
+        "y": 129,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_12",
-      "coords": {
-        "x": 55,
-        "y": 139,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -1895,6 +1849,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_12",
+      "coords": {
+        "x": 55,
+        "y": 139,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -1948,34 +1925,11 @@
     },
     {
       "kind": "entry",
-      "name": "date_13",
+      "name": "date_12",
       "coords": {
         "x": 249,
-        "y": 149,
+        "y": 139,
         "w": 55,
-        "h": 9
-      },
-      "commands": [
-        {
-          "op": "colors",
-          "frame_color": 0,
-          "background_color": 0
-        },
-        {
-          "op": "text",
-          "flags": "0x4000",
-          "literal": " "
-        }
-      ],
-      "flat": true
-    },
-    {
-      "kind": "entry",
-      "name": "one_13",
-      "coords": {
-        "x": 55,
-        "y": 149,
-        "w": 82,
         "h": 9
       },
       "commands": [
@@ -2010,6 +1964,29 @@
         {
           "op": "text",
           "flags": "0x0",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "one_13",
+      "coords": {
+        "x": 55,
+        "y": 149,
+        "w": 82,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -2056,6 +2033,29 @@
         {
           "op": "text",
           "flags": "0x8000",
+          "literal": " "
+        }
+      ],
+      "flat": true
+    },
+    {
+      "kind": "entry",
+      "name": "date_13",
+      "coords": {
+        "x": 249,
+        "y": 149,
+        "w": 55,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 0
+        },
+        {
+          "op": "text",
+          "flags": "0x4000",
           "literal": " "
         }
       ],
@@ -2292,6 +2292,70 @@
         {
           "op": "text_no_ptr",
           "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "filterLabel",
+      "coords": {
+        "x": 113,
+        "y": 164,
+        "w": 0,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x4000"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "filter",
+      "coords": {
+        "x": 115,
+        "y": 164,
+        "w": 110,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "nav",
+          "left": -1,
+          "right": -1,
+          "up": -1,
+          "down": -1
+        },
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 13
+        },
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "matchReplays_Filter"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "style",
+      "coords": {
+        "x": 239,
+        "y": 6,
+        "w": 56,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x4000"
         }
       ]
     }

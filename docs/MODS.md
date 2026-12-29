@@ -155,12 +155,24 @@ the pitches made with it are mods too (their `grafs_dos/pitch<N>.tmj`).
 
 ## 7. The Amiga OCS/ECS target
 
-The original's graphics on the original's chipset, as its own build beside the AGA one:
-`make -f Makefile.amiga OCS=1` -> `bin/SWOS2_OCS`, the 4-bitplane `grafs/` tier, without
-`#define AGA` (`include/display.h`: the switch exists, last verified before the recent AGA work,
-docs/AGA.md). Its own SWOS drawer in the setup. To measure first: the binary's size and what it
-needs of chip and fast RAM -- the AGA build needs 8 MB of fast; an A500 or A600 with an
-expansion, or an emulator set up as one, is the likely floor, and the doc will say so.
+**Built 2026-12-27.** The original's graphics on the original's chipset, beside the AGA build:
+`make -f Makefile.amiga OCS=1` -> `bin/SWOS2_OCS` and its Slave `bin/SWOSUnited_OCS.slave` (4 planes,
+16 colours, the `grafs/` tier; `SWOS_OCS` leaves `#define AGA` out, `include/display.h`). `obj/` is
+shared with the AGA build, so changing over rebuilds everything. `build_dist.sh`'s `amiga` target
+makes both and packs this one as `dist/SWOS-Amiga-ECS.zip`: the same drawer, the program in it still
+named `SWOS2` and the Slave `SWOSUnited.slave`, so the icon, the script and the data setup are the
+same. The setup carries the AGA program; "Choose..." takes the ECS archive.
+
+**What it needs:** a 68020 (both builds are compiled for one: no plain 68000), 1 MB of chip RAM
+(its hunks take 866 KB; the AGA build's 1.51 MB) and 8 MB of fast RAM (5.9 MB of hunks). With
+512 KB of chip it says there is not enough memory and does not start.
+
+**Tested in FS-UAE** (A500+, ECS, 68020, 1 MB chip, 8 MB fast), never on a real Amiga: 50 fps for
+most of a match, as the AGA build on an A1200.
+
+**One bug of the original's is fixed in it:** the whole-screen copies (`PANEL_HEIGHT_LINES`) blitted
+1,144 plane rows out of a buffer of 1,088, so the second frontbuffer ran into the first, and the
+first into the hardware sprites: the top 13 lines of a menu jumped 32 pixels, with an orange line.
 
 ---
 
@@ -1556,7 +1568,7 @@ so `scripts/check_netplay_compat.sh` and the rigs see the game unchanged.
 | `pitchselect` (modes) | SELECT PITCH (menu.cpp showPitchSelectMenu) | PLAY MATCH (the first screen the match shows, not VIEW RESULT or training) asks PITCH 1-5, TRAINING GROUND or RANDOM (1-5). Its setting ASK FOR THE PITCH (`ask`): `always` (the default) a player away to the computer as well, as SWOS 2020, `home only` on the home team's screen only (`ModApi_PlayMatchAway`); no `off`: the mod is turned off for that. Its menu `bin/mods/pitchselect/data_json/menus/pitchselect/selectPitchMenu.json`, imported from selectPitchNonWidescreen.mnu, the list at the left. Beside it the preview of the pitch the cursor is on (SWOS 2020's `preview\pitchN.bmp`): here the pitch itself, from the files of the graphics the game is set to, what a match shows of it (not the first and last row of cells: the crowd's other tiles), 168 x 212 (a quarter: whole pixels), as the match about to be played would show it: the fans in the two teams' first kits and the decals of the mods that are on (`ModApi_PitchPicture` with `match`, ModDef `pitchPicture`; test: `SWOS_PITCH_PICTURE_TEAMS=<id>,<id>` for the fans of two teams with no match set up) (`ModApi_PitchPicture`, `ModApi_SetMenuImageRgba`); RANDOM a strip of each of pitches 1-5 | no | `SWOS_PITCHSELECT_TEST=1..6`; `SWOS_PITCHSELECT_PREVIEW=<folder>` writes the seven previews as .ppm; `SWOS_PITCHSELECT_CURSOR=1..7` the cursor's entry when the menu comes up, `SWOS_PITCHSELECT_NO_PREVIEW=1` as without the pitch files (the menu editor's scenes) |
 | `netstats` (cosmetic) | F7 frame-fairness strip (mpgame.cpp drawImGui, ConnectionQualityTracker) | online: rollback timeline, balance bar, advantage, jitter, why it warns; F7 (a hotkey) cycles WHEN POOR / ALWAYS / NEVER (`[mod.netstats] show`) | yes | `SWOS_NETSTATS_TEST=1` prints at a live match's end (not run headless) |
 | `src/match_chat.c` | CHAT WINDOW SCALE (F11/F12), AUTO CLOSE CHATBOX | `[chat] scale` 0..8 (1x .. 5x), Page Up / Page Down in an online match (F11/F12 are screenshots here); `[chat] auto_close` 1..5 s (was a fixed 6) | 1x, 5 s | `--chat-selftest` |
-| `display2020` (cosmetic; launcher options, agent B) | `--new-scoreboard=1..4`, `--new-show-result`, `--remove-darken-banner` (game.cpp / render.cpp showTeamIcons, showTeamIconsLarge, drawDarkenRect) | SWOS 2020 HUD display (Playaveli's mod, same slug and uuid; author SWOS United). `[mod.display2020] scoreboard` = top-left / top-right / bottom-left / bottom-right / off: the clock, both kits and the score at a corner (the game's clock not drawn; at the top left the player's name under the box; a second leg's aggregate after the score, "2-1 AGG") -- the `scoreboard` mod's until 2026-12-04, src/mod_scoreboard.c; a SWOS.ini naming that mod in `[mods]` carries its state and `[mod.scoreboard] corner` over once (src/mods.c Mods_LegacyScoreboard). `band` = smooth / game / off for the scoreboard's box, the result's band and the match statistics' rows together (evenly darkened, the game's grid -- the scoreboard in its checker --, none; the statistics through the `gridDraw` hook). `kits` (each side's kit under its name on the result) and `style` (the game style -- AMIGA, PC DOS, XBLA, AMIGA 60, MOON -- small under the result's score). Rows on SETTINGS -> DISPLAY (docs/SETTINGS.md) | no | `SWOS_MODS_ENABLED=display2020 SWOS_MOD_MATCH_TEST=1 SWOS_DISPLAY2020_TEST=1` (and `SWOS_SCOREBOARD_TEST=1`) |
+| `display2020` (cosmetic; launcher options, agent B) | `--new-scoreboard=1..4`, `--new-show-result`, `--remove-darken-banner` (game.cpp / render.cpp showTeamIcons, showTeamIconsLarge, drawDarkenRect) | SWOS 2020 HUD display (Playaveli's mod, same slug and uuid; author SWOS United). `[mod.display2020] clock` = compact / full / original (the game's own), at the corner `scoreboard` = top-left / top-right / bottom-left / bottom-right names. compact: the clock, both kits and the score at a corner (the game's clock not drawn; at the top left the player's name under the box; a second leg's aggregate after the score, "2-1 AGG") -- the `scoreboard` mod's until 2026-12-04, src/mod_scoreboard.c; a SWOS.ini naming that mod in `[mods]` carries its state and `[mod.scoreboard] corner` over once (src/mods.c Mods_LegacyScoreboard). `band` = smooth / game / off for the scoreboard's box, the result's band and the match statistics' rows together (evenly darkened, the game's grid -- the scoreboard in its checker --, none; the statistics through the `gridDraw` hook). full: a row a side with its name (online the player's, or the team's with `names = teams`), its kit and its goals, the minute under them (swos.eu's replayer's). A .SRP and LIVE CAST show it too (`Display2020_Replay`, from highlight.c). `kits` (each side's kit above its name on the result) and `style` (the game style -- AMIGA, PC DOS, XBLA, AMIGA 60, MOON -- small under the result's score). Rows on SETTINGS -> MATCH APPEARANCE (docs/SETTINGS.md) | no | `SWOS_MODS_ENABLED=display2020 SWOS_MOD_MATCH_TEST=1 SWOS_DISPLAY2020_TEST=1` (and `SWOS_SCOREBOARD_TEST=1`) |
 
 The hooks, for any mod: `ModApi_Ball` (the ball's place, step, speed, loose), `ModApi_SpriteKind`
 (a `spriteDraw` sprite is the ball / the HUD clock / the player's name), `ModApi_SetTeamControl` /

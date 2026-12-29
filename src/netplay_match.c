@@ -16,6 +16,7 @@
 #include "netplay_match.h"
 #include "teams.h"          /* TeamName_Copy: the recording's team names */
 #include "audio_sfx_filter.h"
+#include "sfx_again.h"
 #include "dos_gameplay.h"   /* DosGameplay_TargetFps: the match's frame rate */
 #include "contest_log.h"    /* --contest-log, while a recording is re-simulated */
 #include "display.h"        /* _sim_draw_width, _screen_width */
@@ -111,6 +112,7 @@ static struct {
     uint32_t         endScanFrom;         /* p2p: every frame below this is final, not over */
     uint32_t         lingerStartMs;       /* p2p: 0 until the end is known */
     uint32_t         stallRng;            /* p2p: when to pause -- never the game's generator */
+    uint16_t         stepSum;             /* p2p: the last step's peerChecksum */
     uint32_t         randomInput;         /* live: SWOS_LIVE_RANDOM_INPUT's generator, 0 = the pad */
     int32_t          benchInput;          /* live: SWOS_LIVE_BENCH_INPUT's bench place, 0 = none */
     uint32_t         chaseInput;          /* live: SWOS_LIVE_CHASE_INPUT's generator, 0 = off */
@@ -400,13 +402,13 @@ static uint64_t stateHash(uint32_t tiers)
     return h;
 }
 
-/* The frame's checksum, the one GGPO-X compares with the peer's once the frame is
- * confirmed. (Synctest compares the checksums of its saves instead.) */
 static uint64_t s_simHashFresh;         /* the SIM hash it took, for the save that follows (advanceFrame) */
 static int32_t  s_simHashFreshValid;
 static uint64_t s_keepTicks;            /* spent on the frames' hash and save since the last stats line */
 static uint32_t s_keepFrames;
 
+/* A frame's checksum where both players are local, the one GGPO-X compares once the frame is
+ * confirmed. (Synctest compares the checksums of its saves instead.) */
 static uint16_t frameChecksum(void)
 {
     uint64_t h = stateHash(SIM_TIER_SIM);
@@ -415,13 +417,26 @@ static uint16_t frameChecksum(void)
     return (uint16_t)(h ^ (h >> 16) ^ (h >> 32) ^ (h >> 48));
 }
 
-/* GGPO's advance, with the frame's checksum. GGPO saves the state inside it, before anything
+/* ... and between peers, the two games' check on each other: one frame in SIM_CHECKSUM_EVERY, by
+ * the quick checksum, because a 68060 cannot hash the whole state every frame. Taken in the step,
+ * after the frame and before the clock moves -- where the Amiga's is (src/amiga_net_match.c). */
+static uint16_t peerChecksum(void)
+{
+    int32_t frame = 0;
+    uint32_t h;
+    Netplay_CurrentFrame(s_np.session, &frame);
+    h = (uint32_t)frame % SIM_CHECKSUM_EVERY ? 0 : SimState_Checksum(SIM_TIER_SIM);
+    return (uint16_t)(h ^ (h >> 16));
+}
+
+/* GGPO's advance, with the frame's checksum (above). GGPO saves the state inside it, before anything
  * can change it: that save takes the hash just made instead of making it again. A step or a load
  * forgets it. */
 static void advanceFrame(void)
 {
     const uint64_t t0 = SDL_GetPerformanceCounter();
-    const uint16_t sum = frameChecksum();
+    /* between peers the quick one (peerChecksum, taken in the step); locally the whole hash */
+    const uint16_t sum = s_np.mode == NETPLAY_MATCH_P2P ? s_np.stepSum : frameChecksum();
     s_keepTicks += SDL_GetPerformanceCounter() - t0;
     s_keepFrames++;
     Netplay_AdvanceFrame(s_np.session, sum);
@@ -583,74 +598,13 @@ static int32_t switchOn(int32_t sw)
     return (NETPLAY_SW_DEFAULT & sw) != 0;
 }
 
-/* ---- sound during a rollback ----
- *
- * A frame GGPO plays again already played once, and the effects it started were heard
- * then: a re-simulation that started them again would repeat every kick, whistle and
- * crowd chant in the rolled-back frames, up to eight frames late and once per rollback.
- *
- * So every effect a frame starts is written down against that frame, and a frame played
- * again starts only what is not written down yet -- an effect that happens only once the
- * corrected input is known, which then plays a few frames late rather than never. What
- * the mispredicted frames started and the corrected ones do not cannot be taken back;
- * those effects are short. Count matters, not just kind: a frame that started the same
- * effect twice starts it twice.
- *
- * The filter decides only what reaches the speakers. The match reads nothing back from
- * the mixer (the one gate that looks, GateKickSampleAndCrowd's _audioDbgFlagA bit 7, is
- * never set on SDL), so the state both peers compare is the same with sound on or off. */
-#define SOUND_FRAMES    32      /* a power of two, well past MAX_PREDICTION */
-#define SOUND_EVENTS    16      /* effects one frame starts; more are played, not written down */
+/* ---- sound during a rollback: src/sfx_again.c ---- */
+static FILE *s_soundTrace;
 
-typedef struct {
-    int32_t  frame;             /* -1: empty */
-    uint32_t count;
-    uint32_t event[SOUND_EVENTS];
-    uint32_t matched;           /* this pass over the frame: entries already accounted for */
-} SoundFrame;
-
-static SoundFrame s_sound[SOUND_FRAMES];
-static int32_t    s_soundFrame = -1;    /* the frame being stepped; -1 outside a step */
-static int32_t    s_soundAgain;         /* ... and it is a re-simulation */
-static uint32_t   s_soundPlayed, s_soundLate, s_soundRepeats;
-static FILE      *s_soundTrace;
-
-static void soundReset(void)
+static void soundPlayed(int32_t frame, uint8_t kind, uint8_t channel, uint16_t id, int32_t late)
 {
-    uint32_t i;
-    for (i = 0; i < SOUND_FRAMES; i++)
-        s_sound[i].frame = -1;
-    s_soundFrame = -1;
-    s_soundAgain = 0;
-    s_soundPlayed = s_soundLate = s_soundRepeats = 0;
-}
-
-static int32_t soundFilter(uint8_t kind, uint8_t channel, uint16_t id)
-{
-    SoundFrame *f;
-    uint32_t ev = (uint32_t)kind << 24 | (uint32_t)channel << 16 | id, i;
-
-    if (s_soundFrame < 0)
-        return 1;               /* not a frame of the match: the pre-match screens */
-    f = &s_sound[(uint32_t)s_soundFrame & (SOUND_FRAMES - 1)];
-    for (i = 0; i < f->count; i++) {
-        if (f->event[i] == ev && !(f->matched & (1u << i))) {
-            f->matched |= 1u << i;
-            s_soundRepeats++;
-            return 0;           /* heard when this frame was first played */
-        }
-    }
-    if (f->count < SOUND_EVENTS) {
-        f->matched |= 1u << f->count;
-        f->event[f->count++] = ev;
-    }
-    s_soundPlayed++;
-    if (s_soundAgain)
-        s_soundLate++;
     if (s_soundTrace)
-        fprintf(s_soundTrace, "%d %u %u %u%s\n", s_soundFrame, kind, channel, id,
-                s_soundAgain ? " late" : "");
-    return 1;
+        fprintf(s_soundTrace, "%d %u %u %u%s\n", frame, kind, channel, id, late ? " late" : "");
 }
 
 /* Around every step: which frame it is, and whether it has been played before. */
@@ -661,20 +615,7 @@ static void soundFrameBegin(int32_t frame, int32_t again)
     { extern void ReplayRec_SetFrame(uint32_t frame); ReplayRec_SetFrame((uint32_t)frame); }
     if (s_np.live)
         ModHooks_NetFrame(frame);       /* (the mods: a frame played again voids what it said) */
-    SoundFrame *f = &s_sound[(uint32_t)frame & (SOUND_FRAMES - 1)];
-    if (f->frame != frame) {
-        f->frame = frame;
-        f->count = 0;
-    }
-    f->matched = 0;
-    s_soundFrame = frame;
-    s_soundAgain = again;
-}
-
-static void soundFrameEnd(void)
-{
-    s_soundFrame = -1;
-    s_soundAgain = 0;
+    SfxAgain_Begin(frame, again);
 }
 
 /* One frame: the players' inputs into the game, the frame, its ticks, its buffer swap and
@@ -692,8 +633,10 @@ static GameFrameResult step(const uint8_t *inputs, int32_t logFrame, int32_t com
     /* Between peers a frame past the end of the match gets played: predicted, or
      * re-simulated after a correction that ended the match sooner. The match is over at
      * it, and the frame changes nothing. */
-    if (s_np.mode == NETPLAY_MATCH_P2P && _playGame[0] == 0)
+    if (s_np.mode == NETPLAY_MATCH_P2P && _playGame[0] == 0) {
+        s_np.stepSum = peerChecksum();
         return GAME_FRAME_MATCH_OVER;
+    }
 
     for (p = 0; p < MATCH_PLAYERS; p++)
         MatchStep_UnpackInput(&in[p], inputs + p * MATCH_INPUT_SIZE);
@@ -722,6 +665,8 @@ static GameFrameResult step(const uint8_t *inputs, int32_t logFrame, int32_t com
     { extern void Perf_Begin(int); Perf_Begin(1 /* PERF_NETPLAY */); }
     r = GameLoop_Frame();
     { extern void Perf_End(int); Perf_End(1 /* PERF_NETPLAY */); }
+    if (s_np.mode == NETPLAY_MATCH_P2P)
+        s_np.stepSum = peerChecksum();
     if (r != GAME_FRAME_DONE && r != GAME_FRAME_HELD)
         return r;
     if (compare)
@@ -867,7 +812,7 @@ static int32_t cbAdvance(void *ctx)
     s_resimulating = 1;
     r = step(inputs, -1, 0);
     s_resimulating = 0;
-    soundFrameEnd();
+    SfxAgain_End();
     if (s_np.mode == NETPLAY_MATCH_P2P) {
         Ghost_Played(resimFrame, 0);        /* the correction replaces what was drawn */
         if (resimFrame >= 0)
@@ -1058,7 +1003,7 @@ int32_t NetplayMatch_Start(void)
         s_np.timeoutMs = DEFAULT_TIMEOUT_MS;
     for (i = 0; i < FIRST_RUN_FRAMES; i++)
         s_firstRun[i].frame = -1;
-    soundReset();
+    SfxAgain_Reset(soundPlayed);
     if (s_np.soundTracePath && !(s_soundTrace = fopen(s_np.soundTracePath, "w"))) {
         fprintf(stderr, "[netplay] cannot write %s\n", s_np.soundTracePath);
         return 1;
@@ -1109,7 +1054,7 @@ int32_t NetplayMatch_Start(void)
                 switchOn(NETPLAY_SW_SHORT_PRESSES) ? "ON" : "OFF", switchOn(NETPLAY_SW_KICKOFF_SYNC) ? "ON" : "OFF",
                 switchOn(NETPLAY_SW_CARDS_INJURIES) ? "ON" : "OFF");
 
-    Audio_SetSfxFilter(soundFilter);      /* sound during a rollback, above */
+    Audio_SetSfxFilter(SfxAgain_Filter);      /* sound during a rollback, above */
     if (Netem_Enabled())
         fprintf(stderr, "[netplay] network emulation: %s\n", Netem_Describe());
     fprintf(stderr, "[netplay] %s match: %d bytes of input per player, %u bytes of state per save",
@@ -1585,7 +1530,7 @@ static int32_t singleProcessFrame(void)
             traceRecordNow(0);
         soundFrameBegin((int32_t)frame, 0);
         r = step(local, (int32_t)frame, !testRandomInput());
-        soundFrameEnd();
+        SfxAgain_End();
         if (r == GAME_FRAME_DONE && s_np.tracePath)
             traceRecordNow(frame + 1);
     } else {
@@ -1603,7 +1548,7 @@ static int32_t singleProcessFrame(void)
             fail("frame %u: GGPO returned other inputs than the frame's own", frame);
         soundFrameBegin((int32_t)frame, 0);
         r = step(synced, (int32_t)frame, !testRandomInput());
-        soundFrameEnd();
+        SfxAgain_End();
         /* Where synctest rolls back and re-simulates, every checkDistance frames. */
         if (r == GAME_FRAME_DONE)
             advanceFrame();
@@ -1621,44 +1566,6 @@ static int32_t singleProcessFrame(void)
     }
     return r;
 }
-
-/* The joystick history the game keeps between frames -- the registry's "controls"
- * block (src/sim_state.c) -- back to its boot state, all zero.
- *
- * Player1StatusProc/Player2StatusProc carry a fire counter, a last-fired flag and the
- * was/press edge detectors from one call to the next, and they run in the MENUS too. A
- * player who pressed START left their counter mid-count: two peers came out of the
- * lobby with _pl1FireCounter 2 against 0, and desynced on frame 1. The directions
- * themselves are recomputed from the registers on every call; they are cleared only
- * so the whole block starts the same. The live test never met this -- it skips the
- * front end, so its controls were still at boot. */
-static void resetControlHistory(void)
-{
-    extern uint16_t _pl1Direction[1], _pl2Direction[1];
-    extern uint8_t  _pl1Fire, _pl2Fire, _pl1ShortFire, _pl2ShortFire;
-    extern uint8_t  _pl1Up, _pl1Down, _pl1Left, _pl1Right, _pl2Up, _pl2Down, _pl2Left, _pl2Right;
-    extern uint8_t  _pl1UpRight, _pl1UpLeft, _pl1DownLeft, _pl1DownRight;
-    extern uint8_t  _pl2UpRight, _pl2UpLeft, _pl2DownLeft, _pl2DownRight;
-    extern uint8_t  _pl1WasUp, _pl1WasDown, _pl1WasLeft, _pl1WasRight;
-    extern uint8_t  _pl2WasUp, _pl2WasDown, _pl2WasLeft, _pl2WasRight;
-    extern uint8_t  _pl1UpPress, _pl1DownPress, _pl1LeftPress, _pl1RightPress;
-    extern uint8_t  _pl2UpPress, _pl2DownPress, _pl2LeftPress, _pl2RightPress;
-    extern uint16_t _pl1FireCounter[1], _pl2FireCounter[1];
-    extern uint8_t  _pl1LastFired, _pl2LastFired, _subsFire;
-
-    _pl1Direction[0] = _pl2Direction[0] = 0;
-    _pl1Fire = _pl2Fire = _pl1ShortFire = _pl2ShortFire = 0;
-    _pl1Up = _pl1Down = _pl1Left = _pl1Right = _pl2Up = _pl2Down = _pl2Left = _pl2Right = 0;
-    _pl1UpRight = _pl1UpLeft = _pl1DownLeft = _pl1DownRight = 0;
-    _pl2UpRight = _pl2UpLeft = _pl2DownLeft = _pl2DownRight = 0;
-    _pl1WasUp = _pl1WasDown = _pl1WasLeft = _pl1WasRight = 0;
-    _pl2WasUp = _pl2WasDown = _pl2WasLeft = _pl2WasRight = 0;
-    _pl1UpPress = _pl1DownPress = _pl1LeftPress = _pl1RightPress = 0;
-    _pl2UpPress = _pl2DownPress = _pl2LeftPress = _pl2RightPress = 0;
-    _pl1FireCounter[0] = _pl2FireCounter[0] = 0;
-    _pl1LastFired = _pl2LastFired = _subsFire = 0;
-}
-
 
 /* p2p: a pass that plays no frame still shows one, and yields to the peer's process. */
 static void waitForPeer(void)
@@ -1810,6 +1717,7 @@ static void liveEnd(int32_t outcome, const char *why)
      * highlight ring, recorded in drawn coordinates, so it differs between peers on
      * different screen widths without the match doing so. */
     printf("[live] final sim hash %016llx\n", (unsigned long long)SimState_Hash(SIM_TIER_SIM));
+    printf("[live] final checksum %08x\n", (unsigned)SimState_Checksum(SIM_TIER_SIM));  /* (an Amiga's too) */
     {
         /* One tick a frame, as the Amiga (NetplayMatch_OwnsClock): the clocks start at 0
          * with the match, so they end at its frame. relay_test.sh holds it to that. */
@@ -2155,7 +2063,7 @@ static int32_t p2pFrame(void)
             s_np.lastProgressMs = now;
             /* (A stall's backlog is dropped, as off line: CATCH UP, which played it back to
              * back -- fd911618 -- was removed 2026-10-30; it caused netplay problems.) */
-            resetControlHistory();      /* before GGPO saves frame 0 */
+            MatchStep_ResetControls();      /* before GGPO saves frame 0 */
             /* And the clock, AGAIN, here. StartLive zeroed it, but the pre-match screens
              * run in between -- the stadium line-up and its waits -- and the SDL timer
              * thread keeps ticking through them by the wall clock. Two peers spend
@@ -2460,7 +2368,7 @@ prepared:
     }
     soundFrameBegin(frame, 0);
     r = step(synced, frame, 0);
-    soundFrameEnd();
+    SfxAgain_End();
     Ghost_Played(frame, 1);             /* what this peer draws */
     if (r != GAME_FRAME_DONE && r != GAME_FRAME_MATCH_OVER)
         fail("frame %d left the match loop (GameFrameResult %d), which a netplay match cannot "
@@ -2633,7 +2541,7 @@ static void resimView(uint32_t f, int32_t p, uint32_t lag, int16_t (*final)[2])
         ContestLog_SetView(p + 1, k != f);
         soundFrameBegin((int32_t)k, 1);
         r = step(in, -1, 0);
-        soundFrameEnd();
+        SfxAgain_End();
         if (r != GAME_FRAME_DONE) {         /* a guess that leaves the match loop: not replayed */
             s_resim.viewSkipped[p]++;
             return;
@@ -2772,7 +2680,7 @@ static int32_t resimFrame(void)
         s_resim.loaded = 1;
         /* The first step of a live match (p2pFrame): released controls, the clock at its
          * kick-off values. The recorded state overwrites what it holds of them. */
-        resetControlHistory();
+        MatchStep_ResetControls();
         {
             extern volatile uint16_t _currentGameTick;
             extern volatile uint16_t _currentTick;
@@ -2815,7 +2723,7 @@ static int32_t resimFrame(void)
     soundFrameBegin((int32_t)f, 0);
     CONTEST_LOG(ContestLog_SetFrame(f));
     r = step(s_resim.inputs + (size_t)f * SRP_INPUT_BYTES, (int32_t)f, 0);
-    soundFrameEnd();
+    SfxAgain_End();
     if (r == GAME_FRAME_DONE && s_resim.pred && s_resim.ring[(f + 1) & 15]) {
         SimState_Save(s_resim.ring[(f + 1) & 15], SIM_TIER_ALL);
         resimViews(f);
@@ -2889,7 +2797,7 @@ int32_t NetplayMatch_Finish(void)
     Audio_SetSfxFilter(NULL);
     fprintf(stderr, "[netplay] sound: %u effects played (%u of them late, first heard when a "
                     "rollback corrected the input), %u repeats in re-simulated frames kept "
-                    "silent\n", s_soundPlayed, s_soundLate, s_soundRepeats);
+                    "silent\n", g_sfxAgain.played, g_sfxAgain.late, g_sfxAgain.repeats);
     if (s_soundTrace) {
         fclose(s_soundTrace);
         s_soundTrace = NULL;

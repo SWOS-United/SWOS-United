@@ -110,6 +110,10 @@ typedef struct {
                                               * its neighbour 3. 0 = the old single nearest copy.
                                               * No-ops when the output is already a whole multiple
                                               * (every windowed scale is). PC-only; see platform_sdl.c. */
+    int                    pixel_perfect;    /* [video] scaling = pixel_perfect (scaling_smooth 0): on a screen the
+                                              * whole picture has no whole number for, a match drawn in the 240..272
+                                              * lines that have one (720p: 426x240, 3x) and the menus' middle shown
+                                              * as large; anywhere else as sharp (Platform_PixelPerfectView) */
     /* CRT presentation effects (PC-only; see include/crt_effects.h). All are
      * applied to the FINISHED frame, so none of them touch the simulation. */
     int                    crt_mask;         /* 0 off, 1 aperture, 2 slot, 3 scanlines */
@@ -260,6 +264,7 @@ typedef struct {
      * (SWOS 2020 port, agent A; src/input_sdl.c, src/settings_menus.c, src/match_chat.c) ---- */
     char                   pad_pref[2][48];      /* [input] pad1/pad2: auto | keyboard | none | <guid>[#n] */
     int                    auto_detect_pads;     /* [input] auto_detect_pads (1) */
+    int                    pads_in_background;   /* [input] pads_in_background (0) */
     char                   pad_config[512];      /* [input] pad_config: per pad GUID, fire/bench/cut-offs */
     int                    shoulder_buttons_off; /* [input] shoulder_buttons: 1 = off, as SWOS 2020's default */
     int                    call_bench;           /* [input] call_bench_p1: player 1's CALL BENCH -- 0 both, 1 taps, 2 button */

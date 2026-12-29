@@ -148,8 +148,8 @@
  * A list request may carry one more byte after RECORD_PROTOCOL, flags: RECORD_WATCH_ANNOUNCED
  * asks for the matches that have not kicked off yet as well -- a player's HELLO has come (the
  * two are linked, the pre-match screens are on), no frame yet. They are listed with 0 frames;
- * a RECORD_WATCH for one waits for its META. A list request without the byte (every LIVE CAST
- * build) gets only the matches being played, as before.
+ * a RECORD_WATCH for one waits for its META. A list request without the byte (LIVE CAST's
+ * up to 1.0B) gets only the matches being played, as before.
  *
  * RECORD_ARCHIVED: an archive (swos.eu) says it holds these matches' recordings whole -- the
  * recorder's own .SRP, every chunk -- so the recorder may let its copy go

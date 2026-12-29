@@ -50,7 +50,7 @@ extern volatile uint16_t _seasonUpdateInProgress;
  * the decomposed write triggers the blit mid-update with a half-formed
  * size — fill/copy operations either do nothing or write garbage.
  * Same macros as in blitter.c / sprites.c / scroll_blit.c.  */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 #define BLT_W(reg, val)                                                     \
     do {                                                                    \
         uint16_t _v = (uint16_t)(val);                                      \
@@ -305,12 +305,23 @@ void Int2Ascii(uint16_t value, uint8_t *out)
  * PC-relative data (keyCount, keyBuffer, keycodeLut) accessed as
  * globals since they are now exported via xdef.
  * ================================================================ */
+#ifdef SWOS_AMIGA_NETPLAY
+void (*g_menuFrameHook)(void);      /* called on every read of the keyboard: online, the link's poll */
+#endif
+
 __attribute__((used, externally_visible))
 uint16_t GetKey(void)
 {
     uint16_t d0;
 
     d0 = 0;
+#ifdef SWOS_AMIGA_NETPLAY
+    {   /* AmigaDOS has the keyboard: the keys come from its handler (amiga_os_alive.c) */
+        extern void OsAlive_FeedKeys(void);
+        OsAlive_FeedKeys();
+        if (g_menuFrameHook) g_menuFrameHook();
+    }
+#endif
 
     _currentKey = _keyCount;
     if (_keyCount == 0)
@@ -1522,6 +1533,17 @@ static inline uintptr_t unpackReadPtr(uint8_t **pp)
     return v;
 }
 
+/* The layout to unpack for a menu (menu_load_json.c MenuJson_ForPicture: PIXEL PERFECT's). */
+static uint8_t *menu_layout(uint8_t *packed)
+{
+#ifdef SWOS_SDL_BUILD
+    extern uint8_t *MenuJson_ForPicture(uint8_t *packed);
+    return MenuJson_ForPicture(packed);
+#else
+    return packed;
+#endif
+}
+
 /* ================================================================
  * UnpackMenu — unpack packed menu data into MenuEntry array
  *
@@ -1917,6 +1939,9 @@ void DrawSelectedMenuItemFrame(void)
 /* ================================================================
  * DrawMenu
  * ================================================================ */
+#ifdef SWOS_AMIGA_NETPLAY
+static void need_drawn(const Menu *menu);
+#endif
 __attribute__((used, externally_visible, noinline))
 static uint32_t s_menusRestored;       /* menus come back to (RestorePreviousMenu) */
 
@@ -2042,6 +2067,9 @@ void DrawMenu(void)
 #endif
     WaitForVSync();
     BlitterCopyOverlayToScreen();
+#ifdef SWOS_AMIGA_NETPLAY
+    need_drawn(menu);
+#endif
 }
 
 /* ================================================================
@@ -2287,6 +2315,89 @@ void MenuInputInjectPoint(void)
 static int32_t s_pressSelected;
 void Menu_PressSelected(void) { s_pressSelected = 1; }
 
+#ifdef SWOS_AMIGA_NETPLAY
+/* A dos_redraw menu on the Amiga (the online ones). The whole menu every frame is 160 ms of blits: a
+ * press was missed, the other player's packets waited. So onDraw runs every frame and only the entries
+ * it changed are drawn, with what they lie on. */
+enum { NEED_ENTRIES = 64 };
+static uint32_t  s_needSum[NEED_ENTRIES];
+static uintptr_t s_needMenu;            /* the menu those sums are of; 0: draw it all */
+
+static uint32_t entry_sum(const MenuEntry *e)
+{
+    const uint8_t *p = (const uint8_t *)e;
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 2; i < sizeof *e; i++)    /* (not alreadyDrawn) */
+        h = (h ^ p[i]) * 16777619u;
+    if (e->content == ENTRY_STRING && e->fg)
+        for (p = (const uint8_t *)e->fg; *p; p++)
+            h = (h ^ *p) * 16777619u;
+    return h;
+}
+
+static void need_drawn(const Menu *menu)        /* the whole menu has just been drawn */
+{
+    s_needMenu = menu->numEntries <= NEED_ENTRIES ? _currentMenuPtr : 0;
+    for (int32_t i = 0; s_needMenu && i < menu->numEntries; i++)
+        s_needSum[i] = entry_sum(&_menuEntries[i]);
+}
+
+static int32_t entries_meet(const MenuEntry *a, const MenuEntry *b)
+{
+    return a->x < b->x + b->dwWidth && b->x < a->x + a->dwWidth &&
+           a->y < b->y + b->dwHeight && b->y < a->y + a->dwHeight;
+}
+
+/* The backdrop is seen where it is: a text without a box, or an entry just made invisible, whose box is
+ * still on the screen (a button that went stayed there, pressed by nobody). */
+static int32_t is_bare(const MenuEntry *e) { return e->background == NO_BACKGROUND || e->isInvisible; }
+
+static int32_t draw_by_need(void)               /* 0: the whole menu is wanted */
+{
+    const Menu *menu = (const Menu *)_currentMenu;
+    uint8_t draw[NEED_ENTRIES] = { 0 };
+    int32_t any = 0, n, i, j;
+
+    if (_menuStatus != 0 || s_needMenu == 0 || s_needMenu != _currentMenuPtr)
+        return 0;
+    if (menu->onDraw)
+        CallMenuCallback((void *)menu->onDraw);
+    if (_menuStatus != 0 || s_needMenu != _currentMenuPtr)      /* (it showed another menu) */
+        return 0;
+    n = menu->numEntries;
+    for (i = 0; i < n; i++) {
+        const uint32_t h = entry_sum(&_menuEntries[i]);
+        if (h == s_needSum[i])
+            continue;
+        s_needSum[i] = h;
+        draw[i] = 1;
+        any = 1;
+    }
+    if (!any)
+        return 1;
+    for (i = n - 1; i >= 0; i--)                /* what a bare text lies on, or a box now gone */
+        for (j = 0; j < i && draw[i] && is_bare(&_menuEntries[i]); j++)
+            if (_menuEntries[j].background != NO_BACKGROUND && entries_meet(&_menuEntries[i], &_menuEntries[j]))
+                draw[j] = 1;
+    for (i = 0; i < n; i++)                     /* what lies on a box drawn again */
+        for (j = i + 1; j < n && draw[i] && _menuEntries[i].background != NO_BACKGROUND; j++)
+            if (entries_meet(&_menuEntries[i], &_menuEntries[j]))
+                draw[j] = 1;
+    for (int32_t buffer = 0; buffer < 2; buffer++) {
+        for (i = 0; i < n; i++) {
+            MenuEntry *e = &_menuEntries[i];
+            if (!draw[i])
+                continue;
+            if (is_bare(e) && e->dwWidth && e->dwHeight)
+                DrawMenuItemBackgroundMasked(e->x, e->y, e->dwWidth, e->dwHeight);
+            DrawMenuItem(e);
+        }
+        WaitForVSync();
+    }
+    return 1;
+}
+#endif
+
 /* ================================================================
  * MenuProc
  * ================================================================ */
@@ -2359,6 +2470,13 @@ void MenuProc(void)
     }
 #endif
 
+#ifdef SWOS_AMIGA_NETPLAY
+    if ((s_menuFlags & MENU_FLAG_DOS_REDRAW) && draw_by_need()) {
+        DrawSelectedMenuItemFrame();
+        WaitForVSync();
+        _menuCursorFrame++;
+    } else
+#endif
     if (s_menuFlags & MENU_FLAG_DOS_REDRAW) {
         /* DOS MenuProc, which SWOS 2020's menus are written against: redraw the
          * whole menu every frame -- onDraw, every entry, the selection frame --
@@ -2699,7 +2817,7 @@ void ActivateMenu(uint8_t *packedMenu)
     s_seasonUpdateHoldCounter = 0;
     SeasonLoop_NewScreen();
 
-    UnpackMenu(packedMenu, _currentMenu);
+    UnpackMenu(menu_layout(packedMenu), _currentMenu);
 
     menu = (Menu *)_currentMenu;
     /* The unpacker may write either an ordinal (0..65535) or a real
@@ -2814,7 +2932,7 @@ void RestorePreviousMenu(MenuEntry *oldSelectedEntry, uint8_t *oldPackedMenu)
     if (oldPackedMenu == 0)
         return;
 
-    UnpackMenu(oldPackedMenu, _currentMenu);
+    UnpackMenu(menu_layout(oldPackedMenu), _currentMenu);
     s_menusRestored++;
 
     menu = (Menu *)_currentMenu;

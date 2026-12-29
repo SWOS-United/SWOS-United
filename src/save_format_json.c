@@ -95,7 +95,7 @@ uint8_t SaveJson_GetLoadedPrimaryCountryCode(void)
  * is undeclared too. Provide explicit prototypes for the strict
  * builtin-mismatch check; the symbols themselves resolve at link
  * time via libc / gcc8_c_support. */
-#if defined(__m68k__) || defined(__amigaos__) || defined(__amigaos4__)
+#if (defined(__m68k__) || defined(__amigaos__)) && !defined(__amigaos4__)
 extern size_t strlen(const char *s);
 extern int    strcmp(const char *a, const char *b);
 extern int    memcmp(const void *a, const void *b, size_t n);
@@ -12005,6 +12005,19 @@ int16_t SaveJson_WriteHighlights(uint8_t *filename)
         "pitch_number",    (unsigned)hdr->pitch_number,
         "max_substitutes", (unsigned)hdr->max_substitutes,
         "replay_fps",      (unsigned)DosGameplay_TargetFps());
+#ifdef SWOS_SDL_BUILD
+    {   /* played on the moon (src/moon_world.c): shown there again, whatever world is played then
+         * (an older file that does not say, saved again: still not) */
+        extern int32_t Moon_Highlights(void);
+        if (Moon_Highlights() >= 0)
+            mjson_printf(json_out_emit, &out, ",\n  %Q:%u", "moon", (unsigned)Moon_Highlights());
+        /* and the gameplay style, by its name (the LOAD list shows it) */
+        extern int32_t Highlights_Style(void);
+        extern const char *Gameplay_StyleName(int style);
+        if (Highlights_Style() >= 0)
+            mjson_printf(json_out_emit, &out, ",\n  %Q:%Q", "gameplay", Gameplay_StyleName(Highlights_Style()));
+    }
+#endif
     PROF_END(header, "highlights-write");
 
     PROF_START(scenes);
@@ -12106,6 +12119,24 @@ int16_t SaveJson_LoadHighlights(uint8_t *filename, const uint8_t *src_unused,
         if (mjson_get_long((const char *)src, (int)src_size,
                              "$.replay_fps", &fps) > 0 && fps >= 1 && fps <= 240)
             _replayPlaybackFps = (int)fps;
+        extern void Moon_SetHighlights(int32_t moon);
+        long moon = 0;                  /* (absent before 1.0C: not known) */
+        if (mjson_get_long((const char *)src, (int)src_size, "$.moon", &moon) > 0)
+            Moon_SetHighlights(moon != 0);
+        extern void Highlights_SetStyle(int32_t style);
+        extern const char *Gameplay_StyleName(int style);
+        char style[16] = "";
+        mjson_get_string((const char *)src, (int)src_size, "$.gameplay", style, sizeof style);
+        for (int32_t i = 0; i < 5; i++)         /* (GAMEPLAY_STYLES) */
+            if (!strcmp(style, Gameplay_StyleName(i)))
+                Highlights_SetStyle(i);
+        if (!style[0] && moon == 0 && fps == 50) {      /* (from before it was kept: replay_files.c) */
+            extern int32_t HilJson_StyleByFlight(const char *json);
+            Highlights_SetStyle(HilJson_StyleByFlight((const char *)src));
+        }
+        extern int32_t Highlights_Style(void);
+        if (Highlights_Style() == 4)        /* (GAMEPLAY_MOON: MOON's alone, so on its pitch) */
+            Moon_SetHighlights(1);
     }
 #endif
 

@@ -115,6 +115,8 @@ static int handler_swos2020_controls(PlatformInitOptions *opts, const char *sect
             snprintf(opts->pad_pref[name[3] - '1'], sizeof opts->pad_pref[0], "%s", value);
         else if (eqi(name, "auto_detect_pads") && parse_bool(value, &b))
             opts->auto_detect_pads = b;
+        else if (eqi(name, "pads_in_background") && parse_bool(value, &b))
+            opts->pads_in_background = b;
         else if (eqi(name, "pad_config"))
             snprintf(opts->pad_config, sizeof opts->pad_config, "%s", value);
         else if (eqi(name, "shoulder_buttons"))
@@ -274,8 +276,9 @@ static int handler(void *user, const char *section,
         } else if (eqi(name, "match_view")) {
             opts->match_view_240 = eqi(value, "320x240");
         } else if (eqi(name, "scaling")) {
+            opts->pixel_perfect = eqi(value, "pixel_perfect");
             if      (eqi(value, "smooth")) opts->scaling_smooth = 1;
-            else if (eqi(value, "sharp"))  opts->scaling_smooth = 0;
+            else if (eqi(value, "sharp") || opts->pixel_perfect) opts->scaling_smooth = 0;
         } else if (eqi(name, "render_driver")) {
             snprintf(opts->render_driver, sizeof opts->render_driver, "%s", value);
         } else if (eqi(name, "fullscreen")) {
@@ -815,9 +818,11 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; its own rate: with it the camera and the figures are drawn where they are at each of the screen's\n"
         "; refreshes, so the pitch scrolls evenly. The GPU renderer with subpixel_scroll only (OpenGL and\n"
         "; Metal: with vsync too).", opts->smooth_motion ? "true" : "false" };
-    SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth. sharp: the picture only ever a whole number of times its size, every pixel\n"
+    SETTING(n) = (IniEntry){ "video",  "scaling",    "; scaling: sharp | smooth | pixel_perfect. sharp: the picture only ever a whole number of times its size, every pixel\n"
         "; square and as big as the next -- a window or screen it does not fill leaves a border.\n"
-        "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft", opts->scaling_smooth ? "smooth" : "sharp" };
+        "; smooth: it fills the window (1080/272 = 3.97), resampled evenly, a little soft\n"
+        "; pixel_perfect: sharp, and full screen a match in fewer lines where only they fill it (720p: 426x240, 3x)",
+        opts->scaling_smooth ? "smooth" : opts->pixel_perfect ? "pixel_perfect" : "sharp" };
     SETTING(n) = (IniEntry){ "video",  "crt_mask",   "; crt_mask: off | aperture | slot | scanlines (one to each row of the game's pixels, at any size; their strength is fixed). Synthetic CRT shadow-mask drawn over the finished frame. Costs one full-screen draw however many effects are on", crt_mask_str(opts->crt_mask) };
     SETTING(n) = (IniEntry){ "video",  "crt_mask_strength", "; crt_mask_strength: 0-100. How dark the grille's off-phase gets. 0 = invisible, 100 = black between phosphors", vbuf[4] };
     SETTING(n) = (IniEntry){ "video",  "crt_vignette", "; crt_vignette: 0-100. Darkens towards the corners like a tube's edges. 0 = off", vbuf[5] };
@@ -923,6 +928,9 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
         "; auto_detect_pads: true | false. A pad plugged in later goes to a free auto player;\n"
         "; false: it waits until SELECT JOYPAD gives it to one.",
         opts->auto_detect_pads ? "true" : "false" };
+    SETTING(n) = (IniEntry){ "input", "pads_in_background",
+        "; pads_in_background: true | false. The pads play on while another window has the keyboard.",
+        opts->pads_in_background ? "true" : "false" };
     SETTING(n) = (IniEntry){ "input", "pad_config",
         "; pad_config: CONTROLLER SETUP's, per pad GUID: guid:fire:bench:x+:x-:y+:y- separated by ;\n"
         "; (a button number, -1 the default; a stick cut-off in percent, 0 = stick_deadzone).",

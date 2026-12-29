@@ -81,6 +81,8 @@ in wide-coords mode, so it would otherwise be an entry at x = -1000). Bit 0,
 `MENU_FLAG_DOS_REDRAW`, gives the menu the DOS MenuProc: redraw the whole menu,
 `onDraw` included, every frame. JSON: `"menu_flags": {"dos_redraw": true}`. No compiled
 menu has it. See §10.
+On an online Amiga build (`SWOS_AMIGA_NETPLAY`) such a menu draws only the entries `onDraw` changed
+(`draw_by_need`): a whole menu is 160 ms of blits there.
 
 ### 0b. Entry / marker stream (terminated by `end-menu`)
 
@@ -765,6 +767,7 @@ C++ `CodeGenerator` with a JSON backend.
 | Output | |
 |---|---|
 | `bin/data_json/menus/swos2020/<menu>.json` | one per menu, loaded at run time |
+| `data_json/menus/240/<menu>.json` | a built-in menu's layout for the middle 240 lines (SCALING PIXEL PERFECT), beside the menu itself: the same entries in other places, unpacked in its stead (`MenuJson_ForPicture`). An entry added to the menu goes into it too |
 | `include/swos2020_menus.h` | entry ordinals (`LogInMenu::header` -> `LogInMenu_header`), exported constants (`MatchMakingMenu_kGS_MaxRows`), `SWOS2020_MENUS(X)`, `SWOS2020_MENU_CALLBACKS(X)` |
 
 The default set is `MULTIPLAYER_MENUS` in the script: 30 menus (the 29 online ones and
@@ -918,8 +921,9 @@ All in the loader and `UnpackMenu`. None occurs in the 47 compiled menus, and
     OPTIONS' own rows, or other features (pitch selection, clash kits).
   - MATCH APPEARANCE (how a match looks; one page APPEARANCE OPTIONS with the menus' until
     2026-12-08, DISPLAY until 2026-11-25): MATCH GRAPHICS (`[graphics] style`), PITCH PALETTE,
-    CROWD COLOURS, SCOREBOARD, HUD BANDS, KITS ON THE RESULT, STYLE ON THE RESULT, TRAINING RADAR
-    (the practice mod's `radar`), SHOW FPS.
+    CROWD COLOURS, SCORE CLOCK (two values in its row: the kind and the corner, `Row.sideShow`),
+    NAMES ONLINE, HUD BACKGROUND, KITS ON THE RESULT, STYLE ON THE RESULT, TRAINING RADAR (the practice
+    mod's `radar`), SHOW FPS.
   - MENU APPEARANCE (how the menus look): MENU BUTTON LOOK, MENU BUTTON ICONS
     (`[mod.menus2020] icons`), MENU BACKGROUND, MENU OPACITY, MENU LOGO, MENU CURSOR, MOUSE
     POINTER, NEWS AND TIPS TICKER.

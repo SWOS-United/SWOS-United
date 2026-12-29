@@ -27,6 +27,7 @@ matchmaking are SWOS 2020 menus, imported separately (docs/MENUS.md §10).
 | `scripts/netplay_test.sh` | recorded matches through the step, GGPO's synctest and two peers over loopback, compared frame by frame with plain runs |
 | `include/p2p_link.h`, `src/p2p_link.c` | the UDP handshake two players make before a match (§6) |
 | `include/p2p_menu.h`, `src/p2p_menu.c` | the direct-IP menu over it, JSON-only (§6, docs/MENUS.md §10); MULTIPLAYER itself opens the matchmaking flow (§7) |
+| `src/amiga_net_match.c`, `src/amiga_net_lobby.c` | the 68k Amiga's match driver and lobby, `NETPLAY=1` on `Makefile.amiga` only (docs/AMIGA_NETPLAY.md) |
 | `include/netplay_lobby.h`, `src/netplay_lobby.c` | the lobby's protocol: each side, the rules, START and its answer, rematch (§6) |
 | `src/online_menus.c` | the imported online menus' handlers (docs/MENUS.md §10) |
 | `include/audio_sfx_filter.h` | the gate every sound effect passes, so a rollback does not repeat them (§5) |
@@ -513,7 +514,7 @@ should ever be survivable rather than fatal.
 A frame GGPO plays again has already been played once, and the sound effects it started were
 heard then. Replaying them would repeat every kick, whistle and crowd chant of the rolled-back
 frames, up to eight frames late, once per rollback. Effects are now gated
-(`include/audio_sfx_filter.h`, installed by `netplay_match.c`):
+(`include/audio_sfx_filter.h`, installed by `netplay_match.c`; the filter itself is `src/sfx_again.c`, the Amiga's too):
 
 - Every effect a frame starts -- a preset (`AudioApplyPresetToChannels`) or a wave
   (`AudioChannelQueueNextWaveIfEnabled`), the only two ways the match starts one on SDL -- is
@@ -1722,10 +1723,18 @@ same anywhere), and it never touches the players or the match.
 - The client appends what arrives to the loaded recording (`ReplayV2_LiveAppend`), so the player
   plays on where it would have held the last frame.
 - **For a mod's menus** (include/mod_api.h, "LIVE CAST"): `ModApi_LiveList` (the matches as
-  data, ~2 s at most), `ModApi_LiveAny` (is anything live: the last answer, asked again in the
+  data, ~2 s at most), `ModApi_LiveListAll` (those not kicked off yet too, `soon`), `ModApi_LiveAny` (is anything live: the last answer, asked again in the
   background at most every 20 s, for a main-menu icon), `ModApi_LiveWatch(id)` (watch, and back to
   the calling menu: 0 the match ended, 1 the viewer left). All on the server matchmaking uses.
   `ModApi_SetMenuImage` changes an entry's image while its menu is up (the icon's live / idle).
+- **LIVE CAST's list** (`mod_menus2020.c`, `menus2020/liveMenu`) is laid out as MATCH REPLAYS. The
+  recorder says who plays and the teams; the score, the minute, what the match is played for and
+  the gameplay style come from swos.eu's list of live matches, and stay empty without it (it is
+  waited for three seconds at most). A match not kicked off yet says SOON; chosen, it is waited
+  for on a screen of its own (`menus2020/liveWaitMenu`, `ModApi_LiveWaitBegin`), five minutes at a
+  time, and shown from its first frame. The teams on it are asked for again every ten seconds.
+  `SWOS_LIVE_FAKE=list|many|unknown|empty|down|wait|late` shows them with matches made up,
+  `SWOS_LIVE_WAIT=<seconds>` shortens the wait.
 - **A player can say no:** `[netplay] live_cast = false` (default true, as SWOS 2020's LIVE CAST
   ON) sets HELLO's `RECORD_HELLO_NO_WATCH`; the recorder never lists or sends a match either player
   keeps from viewers. Recording it for the desync checks goes on as before.
@@ -1736,8 +1745,8 @@ same anywhere), and it never touches the players or the match.
   host makes its packet key in the lobby). Only when both players allow it: each says so in the
   lobby STATE's features byte (`LOBBY_FEATURE_LOBBY_CAST`: `live_cast` on, and a build that knows
   the announcement -- an older build says nothing, and nothing is announced). The recorder lists it
-  for a list request with `RECORD_WATCH_ANNOUNCED` only (swos.eu's; LIVE CAST's own list never
-  shows it), and a viewer of it waits; at the kick-off the players' HELLOs with that id take over.
+  for a list request with `RECORD_WATCH_ANNOUNCED` only (swos.eu's, and
+  LIVE CAST's list, which shows it as SOON), and a viewer of it waits; at the kick-off the players' HELLOs with that id take over.
   Nobody ready for a minute, or the lobby left: withdrawn (the next announcement gets a new id). An
   older recorder closes the announcement's connection and nothing else happens.
 - **The server must be rebuilt and redeployed** for viewers (an older one closes a viewer's
