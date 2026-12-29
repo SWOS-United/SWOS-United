@@ -3,8 +3,8 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "skill_ext.h"      /* (both targets) */
 #ifdef SWOS_SDL_BUILD
-#include "skill_ext.h"
 #include <stdio.h>
 #include <stdlib.h>
 #endif

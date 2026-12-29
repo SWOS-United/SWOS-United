@@ -18,11 +18,9 @@
 #include "career_params.h"      /* CAREER_MAX_SEASONS */
 #include "blitter.h"            /* FillRectangle: the small trophy */
 
-#ifdef SWOS_SDL_BUILD
-#include <stdio.h>
+#include <stdio.h>     /* (both targets: the Amiga's from include/amiga_libc) */
 #include <stdlib.h>
 #include <string.h>
-#endif
 
 /* Prevent GCC from converting byte loops to memcpy/memset (no libc on the Amiga) */
 #pragma GCC optimize("no-tree-loop-distribute-patterns")
@@ -1116,8 +1114,18 @@ int32_t Bdo_YearEnd(void)
         }
         s_calScale[cg] = 1000;
         if (s_calN[cg] >= 4 * CAL_TOP && calEst > 0) {   /* (enough sides to see a top) */
-            const int64_t f = calReal * 1000 / calEst;
-            s_calScale[cg] = (int32_t)(f < 500 ? 500 : f > 3000 ? 3000 : f);
+            /* calReal * 1000 / calEst held to 500..3000 -- found by multiplying, not dividing: the
+             * Amiga build has no 64-bit divide (-nostdlib, no libgcc). The same number exactly. */
+            const int64_t num = calReal * 1000;
+            int32_t lo = 500, hi = 3000;
+            while (lo < hi) {
+                const int32_t mid = (lo + hi + 1) / 2;
+                if ((int64_t)mid * calEst <= num)
+                    lo = mid;
+                else
+                    hi = mid - 1;
+            }
+            s_calScale[cg] = lo;
         }
     }
     s_pass = 1;
