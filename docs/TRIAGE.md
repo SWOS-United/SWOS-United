@@ -148,7 +148,7 @@ scripts/build_setup_zip.sh  # OpenSWOS-Setup.zip: the setup for Windows, macOS, 
 ```
 
 Changed `tools/swosdata`, `third_party/swosgfx` or `bin/setup` since the last release? First
-`scripts/check_data_versions.py`: it fails when the setup now makes a part differently and that
+`scripts/check_data_versions.py --scan <your copies of the game>`: it fails when the setup now makes a part differently and that
 part's data version in `include/assets_ini.h` was not raised -- raise it (players with that part
 are then asked to Update), `--update`, commit. Mention it in the changelog entry.
 
