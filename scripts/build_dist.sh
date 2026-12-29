@@ -649,7 +649,9 @@ if wanted amiga; then
         # the benbaker76 fork (see .claude/CLAUDE.md). A wrong path fails as
         # 'Error 127' and an up-to-date tree hides it as "Nothing to be done".
         if PATH="$AMIGA_TOOLCHAIN/opt/bin:$AMIGA_TOOLCHAIN:$PATH" \
-               make -f Makefile.amiga EXTRA_CFLAGS="$EXTRA_DEFS" -j"$JOBS"; then
+               make -f Makefile.amiga NETPLAY=1 EXTRA_CFLAGS="$EXTRA_DEFS" -j"$JOBS"; then
+            # (NETPLAY=1 since 1.0C: online play through the menus -- an Amiga with an FPU and AmiSSL 6
+            #  plays a PC; without one MULTIPLAYER says why and the game plays offline as ever)
             record amiga "OK"; echo "-- OK: amiga"
             # The OCS/ECS build shares obj/: the changed flag rebuilds every object, so it goes second.
             banner "amiga m68k, OCS/ECS -> bin/SWOS2_OCS"
