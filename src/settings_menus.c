@@ -1073,7 +1073,8 @@ static void vsync_change(int32_t dir)
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
 static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); save(); }
 
-/* SCALING: SMOOTH, SHARP, and PIXEL PERFECT on a screen it does something for (platform_sdl.c
+/* SCALING: SOFT PIXELS (SMOOTH until 2026-12-29: taken for SMOOTH MOTION), SHARP PIXELS, and
+ * PIXEL PERFECT on a screen it does something for (platform_sdl.c
  * Platform_PixelPerfectOffer) -- set and shown on another, it is SHARP there, and said so. */
 extern int  Platform_PixelPerfectOffer(int *w, int *h, int *n);
 extern int  Platform_SharpPicture(int *w, int *h, int *n);
@@ -1097,15 +1098,15 @@ static const char *scaling_note(void)
         return line;
     }
     if (at == 1 && (border = Platform_SharpPicture(&w, &h, &n)) >= 0) {
-        snprintf(line, sizeof line, "%s: %dX%d, %dX, %s", in_language("SHARP"), w, h, n,
+        snprintf(line, sizeof line, "%s: %dX%d, %dX, %s", in_language("SHARP PIXELS"), w, h, n,
                  in_language(border ? "WITH A BORDER" : "FILLS THE SCREEN"));
         return line;
     }
-    return "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE";
+    return "HOW THE PIXELS LOOK, NOT HOW THE GAME MOVES";
 }
 static void scaling_show(char *o, int32_t c)
 {
-    static const char *const k[3] = { "SMOOTH", "SHARP", "PIXEL PERFECT" };
+    static const char *const k[3] = { "SOFT PIXELS", "SHARP PIXELS", "PIXEL PERFECT" };
     snprintf(o, (size_t)c, "%s", k[scaling_now()]);
 }
 static void scaling_change(int32_t dir)

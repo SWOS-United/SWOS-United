@@ -310,17 +310,17 @@ and the game opens there from then on (`[video] screen`, 0 the first). A window 
 monitor is remembered the same way. With one monitor there is nothing to pick. The start's log
 lists the monitors (`[video] monitor N: "name" WxH at x,y`).
 
-SCALING SHARP shows the picture only ever a whole number of times its size (the biggest the window
+SCALING SHARP PIXELS shows the picture only ever a whole number of times its size (the biggest the window
 or screen takes), so every pixel is square and as big as the next; what it does not fill is
-border, the menus' backdrop behind it. SMOOTH fills the window, resampled evenly (2026-11-25).
+border, the menus' backdrop behind it. SOFT PIXELS fills the window, resampled evenly (2026-11-25).
 
-Full screen, SHARP takes the next whole number when the widened picture misses it by no more than 4
+Full screen, SHARP PIXELS takes the next whole number when the widened picture misses it by no more than 4
 columns and 2 rows, and cuts those off evenly all round (2026-12-27): 484x272 shows 480x270 of itself,
 4x on 1920x1080 and 8x on 3840x2160, without a border. Only what is shown: the frame, its screenshots
 and the match are whole. A window is never cut.
 
 PIXEL PERFECT is a third value, offered where it does something: full screen, WIDE FILL MORE PITCH,
-and a screen SHARP leaves a border on that takes 240 lines or more a whole number of times. A match
+and a screen SHARP PIXELS leaves a border on that takes 240 lines or more a whole number of times. A match
 is then drawn in just those lines (from the next kick-off, online too: the match is computed in its
 style's view whatever is shown), and of the menus their middle is shown as large. The three that reach
 further -- the main menu, PLAY MATCH, the stadium screen -- have a layout for it, the original Xbox's
@@ -334,7 +334,7 @@ further -- the main menu, PLAY MATCH, the stadium screen -- have a layout for it
 | 1920x1200 | 384x240 | 5x |
 | 3440x1440 | 572x240 | 6x |
 
-Saved and used on a screen where it is not offered, it is SHARP there and stays saved. The line under
+Saved and used on a screen where it is not offered, it is SHARP PIXELS there and stays saved. The line under
 the page says what the value comes to on this screen, and the log does (`[video] scaling=`).
 `SWOS_TEST_FULLSCREEN=WxH` takes a window of that size for a full screen, to test one without having it
 (with `[video] resolution` for its shape).
