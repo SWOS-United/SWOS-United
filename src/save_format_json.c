@@ -43,6 +43,8 @@
 #include "nat_wcrest.h"          /* "national_qualifying": its Euro qualifying draw */
 #include "slot_goals.h"
 #include "career_scorers.h"
+#include "ballon_dor.h"
+#include "player_records.h"   /* the Golden Boot's winners */
 #include "season_extra.h"      /* "season_extra_lines" in career saves */
 #include "ic2026.h"            /* "ic2026" in career saves */
 #include "league_playoffs.h"   /* "league_stages" in career saves */
@@ -8320,6 +8322,97 @@ int16_t SaveJson_WriteCareer(uint8_t *filename)
         json_out_emit("]", 1, &out);
     }
 
+    /* The Ballon d'Or (ballon_dor.c; World 2026-27 careers): the last year named, the holder, the year's
+     * players [name, nationality, team, goals, clean sheets, appearances (a competition class each)],
+     * trophies [team, kind, place, year] (the background's and the real national ones), clubs' league
+     * matches tracked [global, n] and their last full season [global, place, teams, division, played,
+     * for, against]. On a line of its own. */
+    if (Bdo_On()) {
+        const BdoState *b = &g_bdo;
+        const BdoHolder *h = &b->holder;
+        mjson_printf(json_out_emit, &out, ",\n  %Q:{%Q:%d,%Q:[%Q,%d,%d,%Q,%d,%d,%d,%d],%Q:[", "ballon_dor",
+                     "last_year", (int)b->lastYear, "holder", h->name, (int)h->nationality, (int)h->team, h->club,
+                     (int)h->position, (int)h->season, (int)h->year, (int)h->points, "players");
+        for (int i = 0; i < b->nLedger; i++) {
+            const BdoEntry *e = &b->ledger[i];
+            mjson_printf(json_out_emit, &out, "%s[%Q,%d,%d", i ? "," : "", e->name, (int)e->nationality, (int)e->team);
+            for (int k = 0; k < 3; k++) {
+                const uint8_t *v = k == 0 ? e->goals : k == 1 ? e->cleanSheets : e->apps;
+                for (int c = 0; c < BDO_CLASSES; c++)
+                    mjson_printf(json_out_emit, &out, "%s%d", c ? "," : ",[", (int)v[c]);
+                json_out_emit("]", 1, &out);
+            }
+            json_out_emit("]", 1, &out);
+        }
+        mjson_printf(json_out_emit, &out, "],%Q:[", "trophies");
+        for (int i = 0; i < b->nTrophies; i++)
+            mjson_printf(json_out_emit, &out, "%s[%d,%d,%d,%d]", i ? "," : "", (int)b->trophies[i].team,
+                         (int)b->trophies[i].kind, (int)b->trophies[i].place, (int)b->trophies[i].year);
+        mjson_printf(json_out_emit, &out, "],%Q:[", "real");
+        for (int i = 0; i < b->nReal; i++)
+            mjson_printf(json_out_emit, &out, "%s[%d,%d,%d,%d]", i ? "," : "", (int)b->real[i].team,
+                         (int)b->real[i].kind, (int)b->real[i].place, (int)b->real[i].year);
+        mjson_printf(json_out_emit, &out, "],%Q:[", "tracked");
+        {
+            int any = 0;
+            for (int g = 0; g < GLOBAL_TEAM_NUMBERS; g++)
+                if (b->tracked[g])
+                    mjson_printf(json_out_emit, &out, "%s[%d,%d]", any++ ? "," : "", g, (int)b->tracked[g]);
+        }
+        mjson_printf(json_out_emit, &out, "],%Q:[", "last_season");
+        {
+            int any = 0;
+            for (int g = 0; g < GLOBAL_TEAM_NUMBERS; g++) {
+                const BdoSeasonLine *l = &b->last[g];
+                if (l->place)
+                    mjson_printf(json_out_emit, &out, "%s[%d,%d,%d,%d,%d,%d,%d]", any++ ? "," : "", g, (int)l->place,
+                                 (int)l->teams, (int)l->division, (int)l->played, (int)l->goalsFor,
+                                 (int)l->goalsAgainst);
+            }
+        }
+        /* (every winner of the career, the oldest first: PLAYER RECORDS; [as the holder]) */
+        mjson_printf(json_out_emit, &out, "],%Q:[", "winners");
+        for (int i = 0; i < b->nWinners; i++) {
+            const BdoHolder *w = &b->winners[i];
+            mjson_printf(json_out_emit, &out, "%s[%Q,%d,%d,%Q,%d,%d,%d,%d,%d,%d]", i ? "," : "", w->name,
+                         (int)w->nationality, (int)w->team, w->club, (int)w->position, (int)w->season,
+                         (int)w->year, (int)w->points, (int)w->yours, (int)w->recordSeason);
+        }
+        /* (the Golden Boot's winners, the oldest first: [name, nat, club, year, national goals, club
+         *  goals, team, national team, calendar, record season, yours, position]) */
+        mjson_printf(json_out_emit, &out, "],%Q:[", "golden_boots");
+        for (int i = GoldenBoot_WinnerCount() - 1, k = 0; i >= 0; i--, k++) {
+            const GoldenBootWinner *w = GoldenBoot_Winner(i);
+            mjson_printf(json_out_emit, &out, "%s[%Q,%d,%Q,%d,%d,%d,%d,%d,%d,%d,%d,%d]", k ? "," : "", w->name,
+                         (int)w->nationality, w->club, (int)w->year, (int)w->nationalGoals, (int)w->clubGoals,
+                         (int)w->team, (int)w->nationalTeam, (int)w->calendar, (int)w->recordSeason,
+                         (int)w->yours, (int)w->position);
+        }
+        /* (the Golden Boot's season so far: its European and international goals by competition --
+         *  [name, nat, goals by class] -- and its scorers seen -- [name, club, nat, position, face,
+         *  division, country, price, share, team, goals x4, kit x5]) */
+        mjson_printf(json_out_emit, &out, "],%Q:[", "golden_boot_goals");
+        for (int i = 0; i < g_gbSeasonN; i++) {
+            const GbSeasonGoals *s = &g_gbSeason[i];
+            mjson_printf(json_out_emit, &out, "%s[%Q,%d", i ? "," : "", s->name, (int)s->nationality);
+            for (int k = 0; k < BDO_CLASSES; k++)
+                mjson_printf(json_out_emit, &out, ",%d", (int)s->goals[k]);
+            for (int k = 0; k < 4; k++)     /* (then the goal counters they went into) */
+                mjson_printf(json_out_emit, &out, ",%d", (int)s->inColumn[k]);
+            json_out_emit("]", 1, &out);
+        }
+        mjson_printf(json_out_emit, &out, "],%Q:[", "golden_boot_scorers");
+        for (int i = 0; i < g_gbCandN; i++) {
+            const GbCandidate *c = &g_gbCand[i];
+            mjson_printf(json_out_emit, &out, "%s[%Q,%Q,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]",
+                         i ? "," : "", c->name, c->club, (int)c->nationality, (int)c->position, (int)c->face,
+                         (int)c->division, (int)c->country, (int)c->price, (int)c->share, (int)c->team,
+                         (int)c->g[0], (int)c->g[1], (int)c->g[2], (int)c->g[3], (int)c->kit[0], (int)c->kit[1],
+                         (int)c->kit[2], (int)c->kit[3], (int)c->kit[4]);
+        }
+        json_out_emit("]}", 2, &out);
+    }
+
     /* A season's competition rows past the record's four (season_extra.c): [season, name, code]. */
     {
         int any = 0;
@@ -9954,6 +10047,208 @@ static void apply_semantic_load(const char *src, int src_size)
                     mjson_get_long(sg + vo, vl, "$[3]", &na) > 0 && na >= 0 && na <= 0xFF &&
                     mjson_get_long(sg + vo, vl, "$[4]", &go) > 0 && go > 0 && go <= 0xFFFF)
                     CareerScorers_Add((uint16_t)tm, cl, pl, (uint8_t)na, (uint16_t)go);
+            }
+        }
+    }
+
+    /* The Ballon d'Or (ballon_dor.c); a save without it: from nothing (its first year named at the
+     * next new calendar year). */
+    Bdo_Reset();
+    GoldenBoot_Reset();
+    {
+        const char *bd = NULL, *a = NULL;
+        int bdlen = 0, alen = 0;
+        long v = 0;
+        if (mjson_find(src, src_size, "$.ballon_dor", &bd, &bdlen) == MJSON_TOK_OBJECT) {
+            BdoState *b = &g_bdo;
+            BdoHolder *h = &b->holder;
+            if (mjson_get_long(bd, bdlen, "$.last_year", &v) > 0) b->lastYear = (uint16_t)v;
+            if (mjson_find(bd, bdlen, "$.holder", &a, &alen) == MJSON_TOK_ARRAY) {
+                mjson_get_string(a, alen, "$[0]", h->name, (int)sizeof h->name);
+                if (mjson_get_long(a, alen, "$[1]", &v) > 0) h->nationality = (uint8_t)v;
+                if (mjson_get_long(a, alen, "$[2]", &v) > 0) h->team = (uint16_t)v;
+                mjson_get_string(a, alen, "$[3]", h->club, (int)sizeof h->club);
+                if (mjson_get_long(a, alen, "$[4]", &v) > 0) h->position = (uint8_t)v;
+                if (mjson_get_long(a, alen, "$[5]", &v) > 0) h->season = (uint8_t)v;
+                if (mjson_get_long(a, alen, "$[6]", &v) > 0) h->year = (uint16_t)v;
+                if (mjson_get_long(a, alen, "$[7]", &v) > 0) h->points = (int32_t)v;
+            }
+            if (mjson_find(bd, bdlen, "$.players", &a, &alen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt;
+                while ((off = mjson_next(a, alen, off, &ko, &kl, &vo, &vl, &vt)) != 0 && b->nLedger < BDO_LEDGER) {
+                    BdoEntry *e = &b->ledger[b->nLedger];
+                    const char *x = a + vo;
+                    if (vt != MJSON_TOK_ARRAY || mjson_get_string(x, vl, "$[0]", e->name, (int)sizeof e->name) <= 0)
+                        continue;
+                    if (mjson_get_long(x, vl, "$[1]", &v) > 0) e->nationality = (uint8_t)v;
+                    if (mjson_get_long(x, vl, "$[2]", &v) > 0) e->team = (uint16_t)v;
+                    for (int k = 0; k < 3; k++) {
+                        uint8_t *dst = k == 0 ? e->goals : k == 1 ? e->cleanSheets : e->apps;
+                        for (int c = 0; c < BDO_CLASSES; c++) {
+                            char path[16];
+                            path[0] = '$'; path[1] = '['; path[2] = (char)('3' + k); path[3] = ']'; path[4] = '[';
+                            path[5] = (char)('0' + c); path[6] = ']'; path[7] = 0;
+                            dst[c] = mjson_get_long(x, vl, path, &v) > 0 ? (uint8_t)v : 0;
+                        }
+                    }
+                    b->nLedger++;
+                }
+            }
+            for (int r = 0; r < 2; r++)
+                if (mjson_find(bd, bdlen, r ? "$.real" : "$.trophies", &a, &alen) == MJSON_TOK_ARRAY) {
+                    int off = 0, ko, kl, vo, vl, vt;
+                    uint16_t *n = r ? &b->nReal : &b->nTrophies;
+                    BdoTrophy *list = r ? b->real : b->trophies;
+                    const uint16_t cap = r ? 32 : BDO_TROPHIES;
+                    while ((off = mjson_next(a, alen, off, &ko, &kl, &vo, &vl, &vt)) != 0 && *n < cap) {
+                        long t = 0, k = 0, pl = 0, yr = 0;
+                        if (vt == MJSON_TOK_ARRAY && mjson_get_long(a + vo, vl, "$[0]", &t) > 0 &&
+                            mjson_get_long(a + vo, vl, "$[1]", &k) > 0 && mjson_get_long(a + vo, vl, "$[2]", &pl) > 0 &&
+                            mjson_get_long(a + vo, vl, "$[3]", &yr) > 0) {
+                            list[*n].team = (uint16_t)t;
+                            list[*n].kind = (uint8_t)k;
+                            list[*n].place = (uint8_t)pl;
+                            list[*n].year = (uint16_t)yr;
+                            (*n)++;
+                        }
+                    }
+                }
+            if (mjson_find(bd, bdlen, "$.tracked", &a, &alen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt;
+                while ((off = mjson_next(a, alen, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                    long g = -1, n = 0;
+                    if (vt == MJSON_TOK_ARRAY && mjson_get_long(a + vo, vl, "$[0]", &g) > 0 &&
+                        mjson_get_long(a + vo, vl, "$[1]", &n) > 0 && g >= 0 && g < GLOBAL_TEAM_NUMBERS)
+                        b->tracked[g] = (uint8_t)n;
+                }
+            }
+            if (mjson_find(bd, bdlen, "$.last_season", &a, &alen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt;
+                while ((off = mjson_next(a, alen, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                    long f[7] = { -1, 0, 0, 0, 0, 0, 0 };
+                    static const char *const path[7] = { "$[0]", "$[1]", "$[2]", "$[3]", "$[4]", "$[5]", "$[6]" };
+                    if (vt != MJSON_TOK_ARRAY)
+                        continue;
+                    for (int k = 0; k < 7; k++)
+                        mjson_get_long(a + vo, vl, path[k], &f[k]);
+                    if (f[0] < 0 || f[0] >= GLOBAL_TEAM_NUMBERS)
+                        continue;
+                    BdoSeasonLine *l = &b->last[f[0]];
+                    l->place = (uint8_t)f[1];
+                    l->teams = (uint8_t)f[2];
+                    l->division = (uint8_t)f[3];
+                    l->played = (uint8_t)f[4];
+                    l->goalsFor = (uint8_t)f[5];
+                    l->goalsAgainst = (uint8_t)f[6];
+                }
+            }
+            /* the winners (PLAYER RECORDS); a save from before them: its holder the first */
+            if (mjson_find(bd, bdlen, "$.winners", &a, &alen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt;
+                while ((off = mjson_next(a, alen, off, &ko, &kl, &vo, &vl, &vt)) != 0 && b->nWinners < BDO_WINNERS) {
+                    BdoHolder *w = &b->winners[b->nWinners];
+                    const char *x = a + vo;
+                    if (vt != MJSON_TOK_ARRAY || mjson_get_string(x, vl, "$[0]", w->name, (int)sizeof w->name) <= 0)
+                        continue;
+                    w->yours = w->recordSeason = 0xFF;     /* (a save from before them: worked out) */
+                    if (mjson_get_long(x, vl, "$[1]", &v) > 0) w->nationality = (uint8_t)v;
+                    if (mjson_get_long(x, vl, "$[2]", &v) > 0) w->team = (uint16_t)v;
+                    mjson_get_string(x, vl, "$[3]", w->club, (int)sizeof w->club);
+                    if (mjson_get_long(x, vl, "$[4]", &v) > 0) w->position = (uint8_t)v;
+                    if (mjson_get_long(x, vl, "$[5]", &v) > 0) w->season = (uint8_t)v;
+                    if (mjson_get_long(x, vl, "$[6]", &v) > 0) w->year = (uint16_t)v;
+                    if (mjson_get_long(x, vl, "$[7]", &v) > 0) w->points = (int32_t)v;
+                    if (mjson_get_long(x, vl, "$[8]", &v) > 0) w->yours = (uint8_t)v;
+                    if (mjson_get_long(x, vl, "$[9]", &v) > 0) w->recordSeason = (uint8_t)v;
+                    b->nWinners++;
+                }
+            } else if (h->year) {
+                b->winners[0] = *h;
+                b->winners[0].yours = b->winners[0].recordSeason = 0xFF;
+                b->nWinners = 1;
+            }
+            /* the Golden Boot's winners */
+            if (mjson_find(bd, bdlen, "$.golden_boots", &a, &alen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt;
+                while ((off = mjson_next(a, alen, off, &ko, &kl, &vo, &vl, &vt)) != 0) {
+                    GoldenBootWinner w;
+                    uint8_t *wb = (uint8_t *)&w;
+                    for (unsigned i = 0; i < sizeof w; i++)
+                        wb[i] = 0;
+                    const char *x = a + vo;
+                    if (vt != MJSON_TOK_ARRAY || mjson_get_string(x, vl, "$[0]", w.name, (int)sizeof w.name) <= 0)
+                        continue;
+                    w.nationalTeam = 0xFFFF;
+                    w.recordSeason = w.yours = 0xFF;
+                    if (mjson_get_long(x, vl, "$[1]", &v) > 0) w.nationality = (uint8_t)v;
+                    mjson_get_string(x, vl, "$[2]", w.club, (int)sizeof w.club);
+                    if (mjson_get_long(x, vl, "$[3]", &v) > 0) w.year = (uint16_t)v;
+                    if (mjson_get_long(x, vl, "$[4]", &v) > 0) w.nationalGoals = (uint16_t)v;
+                    if (mjson_get_long(x, vl, "$[5]", &v) > 0) w.clubGoals = (uint16_t)v;
+                    if (mjson_get_long(x, vl, "$[6]", &v) > 0) w.team = (uint16_t)v;
+                    if (mjson_get_long(x, vl, "$[7]", &v) > 0) w.nationalTeam = (uint16_t)v;
+                    if (mjson_get_long(x, vl, "$[8]", &v) > 0) w.calendar = (uint8_t)v;
+                    if (mjson_get_long(x, vl, "$[9]", &v) > 0) w.recordSeason = (uint8_t)v;
+                    if (mjson_get_long(x, vl, "$[10]", &v) > 0) w.yours = (uint8_t)v;
+                    if (mjson_get_long(x, vl, "$[11]", &v) > 0) w.position = (uint8_t)v;
+                    GoldenBoot_Add(&w);
+                }
+            }
+            /* the Golden Boot's season so far */
+            if (mjson_find(bd, bdlen, "$.golden_boot_goals", &a, &alen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt;
+                while ((off = mjson_next(a, alen, off, &ko, &kl, &vo, &vl, &vt)) != 0 && g_gbSeasonN < GB_SEASON_GOALS) {
+                    GbSeasonGoals *s = &g_gbSeason[g_gbSeasonN];
+                    uint8_t *sb = (uint8_t *)s;
+                    for (unsigned i = 0; i < sizeof *s; i++)
+                        sb[i] = 0;
+                    const char *x = a + vo;
+                    if (vt != MJSON_TOK_ARRAY || mjson_get_string(x, vl, "$[0]", s->name, (int)sizeof s->name) <= 0)
+                        continue;
+                    if (mjson_get_long(x, vl, "$[1]", &v) > 0) s->nationality = (uint8_t)v;
+                    for (int k = 0; k < BDO_CLASSES; k++) {
+                        char path[8];
+                        snprintf(path, sizeof path, "$[%d]", k + 2);
+                        if (mjson_get_long(x, vl, path, &v) > 0) s->goals[k] = (uint8_t)v;
+                    }
+                    for (int k = 0; k < 4; k++) {   /* (an older save: none) */
+                        char path[8];
+                        snprintf(path, sizeof path, "$[%d]", k + 2 + BDO_CLASSES);
+                        if (mjson_get_long(x, vl, path, &v) > 0) s->inColumn[k] = (uint8_t)v;
+                    }
+                    g_gbSeasonN++;
+                }
+            }
+            if (mjson_find(bd, bdlen, "$.golden_boot_scorers", &a, &alen) == MJSON_TOK_ARRAY) {
+                int off = 0, ko, kl, vo, vl, vt;
+                while ((off = mjson_next(a, alen, off, &ko, &kl, &vo, &vl, &vt)) != 0 && g_gbCandN < GB_CANDIDATES) {
+                    GbCandidate *c = &g_gbCand[g_gbCandN];
+                    uint8_t *cb = (uint8_t *)c;
+                    for (unsigned i = 0; i < sizeof *c; i++)
+                        cb[i] = 0;
+                    const char *x = a + vo;
+                    if (vt != MJSON_TOK_ARRAY || mjson_get_string(x, vl, "$[0]", c->name, (int)sizeof c->name) <= 0)
+                        continue;
+                    mjson_get_string(x, vl, "$[1]", c->club, (int)sizeof c->club);
+                    uint8_t *f8[7] = { &c->nationality, &c->position, &c->face, &c->division, &c->country, &c->price, &c->share };
+                    for (int k = 0; k < 7; k++) {
+                        char path[8];
+                        snprintf(path, sizeof path, "$[%d]", k + 2);
+                        if (mjson_get_long(x, vl, path, &v) > 0) *f8[k] = (uint8_t)v;
+                    }
+                    if (mjson_get_long(x, vl, "$[9]", &v) > 0) c->team = (uint16_t)v;
+                    for (int k = 0; k < 4; k++) {
+                        char path[8];
+                        snprintf(path, sizeof path, "$[%d]", k + 10);
+                        if (mjson_get_long(x, vl, path, &v) > 0) c->g[k] = (uint8_t)v;
+                    }
+                    for (int k = 0; k < 5; k++) {
+                        char path[8];
+                        snprintf(path, sizeof path, "$[%d]", k + 14);
+                        if (mjson_get_long(x, vl, path, &v) > 0) c->kit[k] = (uint8_t)v;
+                    }
+                    g_gbCandN++;
+                }
             }
         }
     }

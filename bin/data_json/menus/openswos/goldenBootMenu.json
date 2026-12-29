@@ -1,0 +1,244 @@
+{
+  "name": "goldenBootMenu",
+  "comment": "SWOS United's Golden Boot announcement (World 2026-27 careers): the season's top scorer, his club's, his country's and his total goals, him lifting the Golden Boot in his club's home kit then his country's, AWARDED BY FIFA. JSON-only; handlers in src/ballon_dor.c.",
+  "menu_flags": {
+    "dos_redraw": true
+  },
+  "onInit": "goldenBootMenu_OnInit",
+  "onReturn": "goldenBootMenu_OnInit",
+  "onDraw": "goldenBootMenu_OnDraw",
+  "defaultEntry": 12,
+  "items": [
+    {
+      "kind": "coords_mode",
+      "wide": true
+    },
+    {
+      "kind": "entry",
+      "name": "header",
+      "coords": {
+        "x": 12,
+        "y": 0,
+        "w": 296,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 1,
+          "background_color": 7
+        },
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "name",
+      "coords": {
+        "x": 0,
+        "y": 26,
+        "w": 320,
+        "h": 16
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x10"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "label1",
+      "coords": {
+        "x": 0,
+        "y": 50,
+        "w": 100,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x8000"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "goals1",
+      "coords": {
+        "x": 0,
+        "y": 50,
+        "w": 60,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x800f"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "label2",
+      "coords": {
+        "x": 0,
+        "y": 60,
+        "w": 100,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x8000"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "goals2",
+      "coords": {
+        "x": 0,
+        "y": 60,
+        "w": 60,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x800f"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "label3",
+      "coords": {
+        "x": 0,
+        "y": 70,
+        "w": 100,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x8000"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "goals3",
+      "coords": {
+        "x": 0,
+        "y": 70,
+        "w": 60,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x800f"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "balls",
+      "coords": {
+        "x": 0,
+        "y": 60,
+        "w": 40,
+        "h": 8
+      },
+      "commands": [
+        {
+          "op": "after_draw",
+          "func": "goldenBootMenu_drawBalls"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "figure",
+      "coords": {
+        "x": 112,
+        "y": 96,
+        "w": 48,
+        "h": 58
+      },
+      "commands": [
+        {
+          "op": "after_draw",
+          "func": "goldenBootMenu_drawFigure"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "trophy",
+      "coords": {
+        "x": 168,
+        "y": 96,
+        "w": 40,
+        "h": 58
+      },
+      "commands": [
+        {
+          "op": "after_draw",
+          "func": "goldenBootMenu_drawTrophy"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "fifa",
+      "coords": {
+        "x": 0,
+        "y": 163,
+        "w": 80,
+        "h": 9
+      },
+      "commands": [
+        {
+          "op": "text_no_ptr",
+          "flags": "0x0"
+        },
+        {
+          "op": "after_draw",
+          "func": "goldenBootMenu_drawFifa"
+        }
+      ]
+    },
+    {
+      "kind": "entry",
+      "name": "continue",
+      "coords": {
+        "x": 110,
+        "y": 182,
+        "w": 100,
+        "h": 15
+      },
+      "commands": [
+        {
+          "op": "colors",
+          "frame_color": 0,
+          "background_color": 14
+        },
+        {
+          "op": "text",
+          "flags": "0x0",
+          "str": "_aContinue"
+        },
+        {
+          "op": "onselect_fire",
+          "func": "goldenBootMenu_continue"
+        }
+      ]
+    }
+  ]
+}

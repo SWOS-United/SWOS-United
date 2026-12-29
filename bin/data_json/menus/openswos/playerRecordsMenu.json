@@ -1,0 +1,254 @@
+{
+ "name": "playerRecordsMenu",
+ "comment": "SWOS United's PLAYER RECORDS (VIEW COMPETITIONS, World 2026-27 careers): the career's Ballon d'Or winners and Golden Boot winners, one list at a time (the two buttons at the top), the most recent first, under the list's title and its trophy. tHead/tText are the cells' templates, table the entry whose before_draw draws the trophy and the table. JSON-only; handlers in src/player_records.c.",
+ "menu_flags": {
+  "dos_redraw": true
+ },
+ "onInit": "playerRecordsMenu_OnInit",
+ "onReturn": "playerRecordsMenu_OnInit",
+ "onDraw": "playerRecordsMenu_OnDraw",
+ "defaultEntry": 0,
+ "items": [
+  {
+   "kind": "entry",
+   "name": "tabBallon",
+   "coords": {
+    "x": 8,
+    "y": 0,
+    "w": 148,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "BALLON D'OR WINNERS"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "playerRecordsMenu_ballon"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tabBoot",
+   "coords": {
+    "x": 164,
+    "y": 0,
+    "w": 148,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "GOLDEN BOOT WINNERS"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 14
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "playerRecordsMenu_boot"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "title",
+   "coords": {
+    "x": 0,
+    "y": 19,
+    "w": 320,
+    "h": 16
+   },
+   "commands": [
+    {
+     "op": "text_no_ptr",
+     "flags": "0x10"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "exit",
+   "coords": {
+    "x": 110,
+    "y": 182,
+    "w": 100,
+    "h": 15
+   },
+   "commands": [
+    {
+     "op": "text",
+     "flags": "0x0",
+     "literal": "EXIT"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 12
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "playerRecordsMenu_exit"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "scrollUp",
+   "coords": {
+    "x": 319,
+    "y": 40,
+    "w": 8,
+    "h": 14
+   },
+   "commands": [
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 0
+    },
+    {
+     "op": "sprite_fg",
+     "index": 183
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "playerRecordsMenu_scrollUp"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "scrollDown",
+   "coords": {
+    "x": 319,
+    "y": 167,
+    "w": 8,
+    "h": 14
+   },
+   "commands": [
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 0
+    },
+    {
+     "op": "sprite_fg",
+     "index": 184
+    },
+    {
+     "op": "nav",
+     "left": -1,
+     "right": -1,
+     "up": -1,
+     "down": -1
+    },
+    {
+     "op": "onselect_fire",
+     "func": "playerRecordsMenu_scrollDown"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tHead",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 8
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    },
+    {
+     "op": "colors",
+     "frame_color": 0,
+     "background_color": 5
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "tText",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 18,
+    "h": 6
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "text_no_ptr",
+     "flags": "0x0"
+    }
+   ]
+  },
+  {
+   "kind": "entry",
+   "name": "table",
+   "coords": {
+    "x": 0,
+    "y": 0,
+    "w": 1,
+    "h": 1
+   },
+   "commands": [
+    {
+     "op": "invisible"
+    },
+    {
+     "op": "before_draw",
+     "func": "playerRecordsMenu_table"
+    }
+   ]
+  }
+ ]
+}

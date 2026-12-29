@@ -180,6 +180,8 @@ ifneq ($(NETPLAY),0)
 NETPLAY_MENUS := bin/data_json/menus/p2p/p2pMenu.json bin/data_json/menus/amiga/amigaLobby.json bin/data_json/menus/amiga/amigaOnline.json
 endif
 BAKED_MENU_JSON := bin/data_json/menus/openswos/modEntriesMenu.json \
+    bin/data_json/menus/openswos/ballonDorMenu.json \
+    bin/data_json/menus/openswos/goldenBootMenu.json \
     $(NETPLAY_MENUS) $(foreach m,$(BAKED_MENU_MODS),$(wildcard $(m)/data_json/menus/*/*.json))
 MENU_BAKE_TOOL := obj/menu_bake_host
 MENU_BAKE_SRCS := tools/menu_bake/menu_bake.c src/menu_load_json.c src/mjson.c include/menu_baked.h \

@@ -4,6 +4,7 @@
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
 #ifdef SWOS_SDL_BUILD
+#include "skill_ext.h"
 #include <stdio.h>
 #include <stdlib.h>
 #endif
@@ -193,7 +194,7 @@ SetPlayerDowntimeAfterTackle(Sprite *player, TeamGeneralInfo *team)
         table = _kPlayerTacklingDownTime;
 
     tackleSkill = pi->tackling;
-    downtime = table[tackleSkill];
+    downtime = SKILL_TABLE(table, tackleSkill);     /* (past 7: skill_ext.h) */
     player->playerDownTimer = (int8_t)(uint8_t)downtime;
     CONTEST_LOG(ContestLog_Down(team, player, downtime));
 }

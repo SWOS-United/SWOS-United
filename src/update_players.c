@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "ballon_dor.h"
 #include "update_players.h"
 #include "dos_sound.h"
 #include "dos_mode.h"       /* _gDosGameplay: the DOS-only clear on the keeper handoff */
@@ -771,6 +772,12 @@ not_in_penalty:
                 }
                 {
                     int16_t idx = finishingSkill + 7;
+                    /* (the Ballon d'Or holder past 7: a finisher's 8 against the weakest keeper reads
+                     *  the table's best, a keeper's 8 against the weakest finisher its worst) */
+                    if (idx > 14)
+                        idx = 14;
+                    if (idx < 0 && Bdo_InfoIsHolder(GetPlayerPointerFromShirtNumber(player, team)))
+                        idx = 0;
                     int16_t tick = _currentGameTick;
                     tick = (tick >> 1) & 0xF;
                     if ((uint8_t)tick < _goalScoredChances[idx]) {

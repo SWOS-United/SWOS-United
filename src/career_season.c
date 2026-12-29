@@ -40,6 +40,7 @@
 #include "world_playoff.h"
 #include "world_winners.h"
 #include "world_finance.h"   /* Ffp_SeasonEndBad: a world's FFP caps the season verdict */
+#include "ballon_dor.h"      /* the Ballon d'Or: the season end's tables and titles */
 #include "world_cups.h"
 #include "world_supercup.h"
 #include "states.h"
@@ -806,6 +807,12 @@ static void careerCompetitionFinished(const uint8_t *record, uint8_t kind, uint8
         winner = (uint16_t)_diyFileBufferCopy.header.resultCode;
     /* (every country's last season for the WINNERS page: world_winners.c) */
     WorldWinners_KeepFinished(_currentCompetitionIndex, kind, division, winner);
+    if (kind == MODCOMP_LEAGUE)             /* (the Ballon d'Or: every club's line, the titles) */
+        Bdo_LeagueFinished(division);
+    if (kind == MODCOMP_CUP || kind == MODCOMP_SECOND_CUP || kind == MODCOMP_THIRD_CUP)
+        GoldenBoot_CupFinished();           /* (the Golden Boot: its scorers' cup goals) */
+    else if (winner != 0xFFFFu)
+        Bdo_Won(kind, division, winner);
     if (winner != 0xFFFFu)
         ModHooks_CompetitionFinished(_currentSeasonShowing, comp_id(record), kind, division, winner);
 }
@@ -1903,6 +1910,7 @@ extern void Career_UpdateCopaLibertadoresCompetitionSlot(void);
 __attribute__((used, externally_visible))
 void Career_AdvanceToNextSeason_UpdateCompetitions(void)
 {
+    Bdo_SeasonEnd();            /* (the Ballon d'Or: the summer's international tournaments) */
     DIY_LoadLeagueScratchFromTable();
 
     _playPromotedAnimation = 0;
@@ -1936,6 +1944,7 @@ void Career_AdvanceToNextSeason_UpdateCompetitions(void)
                 ModHooks_CompetitionFinished(_currentSeasonShowing, euro[k].id, MODCOMP_CONTINENTAL, 0,
                                              euro[k].holder);
                 WorldWinners_KeepFinished(0xFF, MODCOMP_CONTINENTAL, euro[k].id, euro[k].holder);  /* (WINNERS) */
+                Bdo_ContinentalWon(k, euro[k].holder);                          /* (the Ballon d'Or) */
             }
         /* (a world's UEFA Super Cup: the three holders, before the qualifiers clear them --
          *  the Mod's usc_snap; world_supercup.c) */
@@ -1995,6 +2004,7 @@ void Career_AdvanceToNextSeason_UpdateCompetitions(void)
     if (_careerFileBuffer == euroBefore + Career_CopaLibertadoresQualifiedTeamCount()) {
         Career_DrawEuropeanCupTeamsAndCopyGrids();
         _seasonUpdateInProgress = 0;
+        GoldenBoot_SeasonEnd();     /* (the season's top scorer: every league worked out now; ballon_dor.c) */
         RestoreSelectedTeams();
 
         if (_euroCupQualifiedTeamCount == (lp ? 36 : ko ? ko->cup[0]->header.teams : 16) &&
