@@ -4538,9 +4538,12 @@ static void draw_overlays(void)
     draw_shot_note();                /* (F12: where the screenshot went) */
     { extern void FpsOverlay_Draw(void); FpsOverlay_Draw(); }   /* ([video] show_fps: src/fps_overlay.c) */
 #ifdef SWOS_OGXBOX_BUILD
-    if (s_smooth_motion && Render_ScrollMotion(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, &(int32_t){0})) {
-        /* (smooth motion's mark, top left, in a match: green the camera and the figures, blue the
-         *  camera alone, yellow it cannot here) -- as in vsync-experiment */
+    static int s_ogxMark = -1;      /* (SWOS.env's SWOS_SMOOTH_MARK=1: g_perfOn is always on there) */
+    if (s_ogxMark < 0)
+        s_ogxMark = getenv("SWOS_SMOOTH_MARK") != NULL;
+    if (s_smooth_motion && s_ogxMark && Render_ScrollMotion(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, &(int32_t){0})) {
+        /* (a test's only -- smooth motion's mark, top left, in a match: green the camera and the
+         *  figures, blue the camera alone, yellow it cannot here) */
         extern int Ogx_ShiftPossible(void), Ogx_SmoothNoRoom(void);
         const int can = s_subpixel_scroll && Ogx_ShiftPossible() && !Ogx_SmoothNoRoom() && s_display_hz > 0 &&
                         Platform_ActivePacingFps() != s_display_hz;
