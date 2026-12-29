@@ -156,7 +156,7 @@ and the deployed server, peer to peer and relayed, recorded:
     MM_HOST=online.swos.eu scripts/relay_test.sh
 
 It must end `relay-test: PASSED`. (NETPLAY_SETUP.md §6 and §13 have more, including a browser
-against the server over `wss://`.) Ben can run it from his machine -- tell him when §9 is done.
+against the server over `wss://`.) Anybody with a checkout can run it, once §9 is done.
 
 ## 11. Later: the recordings player
 

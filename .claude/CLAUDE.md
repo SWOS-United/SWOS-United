@@ -1,3 +1,10 @@
+> **This is SWOS United, a project of its own** (github.com/SWOS-United/SWOS-United), no longer a
+> fork of OpenSWOS. **Read `.claude/UNITED.md` too: where it and this file differ, it wins.** Most of
+> what follows was written for OpenSWOS and on one computer: "the owner" / "the maintainer" there is
+> not somebody to wait for, and paths such as `/mnt/c/Users/headk`, `/mnt/d/Projects/SWOS` or the Mac
+> mini are examples of where things are, not places the work has to be done. Whoever makes a change
+> finishes it (UNITED.md, "Nothing waits for one person").
+
 # OpenSWOS — one C source tree, two targets (Amiga m68k + portable SDL)
 
 ## What this project is
@@ -687,9 +694,9 @@ all save types are proven."
 > time. A part's version goes up ONLY when the setup makes that part differently -- then the
 > setup shows "update needed" / an Update button, and the game says so once at start-up
 > (`src/assets_check.c`, "Don't remind me" = `[general] assets_reminder_off`). An assets folder
-> without ASSETS.ini is an older setup's. `scripts/check_data_versions.py` runs the setup on the
-> reference copies and FAILS when a part's files change and its version did not (record:
-> `tools/swosdata/data_versions.txt`, `--update` after raising one): run it after touching
+> without ASSETS.ini is an older setup's. `scripts/check_data_versions.py --scan <your copies>` runs the setup on
+> them and FAILS when a part's files change and its version did not (record:
+> `tools/swosdata/data_versions.txt`, `--update` after raising one; anybody records it, in the same commit): run it after touching
 > tools/swosdata, third_party/swosgfx or bin/setup. The AGA ball (setup/*_AGA.bmp) is the Amiga
 > drawer's only: `assets/amiga/grafs_aga/`, copied over the drawer's by "Add the game data".
 
