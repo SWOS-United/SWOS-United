@@ -274,6 +274,18 @@ rebase), `git cherry-pick <commit>` one fix, or nothing at all. `upstream` is fe
 - `.gitmodules` lists it beside OpenSWOS's submodules: a merge that brings a new upstream
   submodule keeps both entries.
 
+## The Amigas (from OpenSWOS, 2026-12-27)
+
+- **ECS / OCS**: `make -f Makefile.amiga OCS=1` -> `bin/SWOS2_OCS`, `dist/SWOS-Amiga-ECS.zip` (docs/MODS.md §7).
+- **AmigaOS 4** (PowerPC, walkero's port): `scripts/build_os4.sh` -> `dist/SWOS-AmigaOS4.lha`, in a Docker image.
+  It includes `fork.mk` as the other SDL builds do (mbedTLS, SWOS-API's client, the 7z decoder); mbedTLS's
+  random numbers there are `src/united_os4.c`. Never run by us: it needs somebody with an OS4 machine.
+- **68k netplay**: `make -f Makefile.amiga NETPLAY=1` (docs/AMIGA_NETPLAY.md): direct IP only
+  (`--menu=p2p/p2pMenu` on the PC), 96/97 and the AMIGA style, a 68060 at least. No log-in, matchmaking, ranked
+  matches or LIVE CAST. NETPLAY_COMPAT 32. **A match rule under `#ifdef SWOS_SDL_BUILD` parts the two games**: write
+  `|| defined(SWOS_AMIGA_NETPLAY)` (the online kits and KICK-OFF BACK were that), then
+  `scripts/amiga/net_test.sh`, which plays a PC against FS-UAE and posts nothing on Discord.
+
 ## Its identity (2026-10-31)
 
 `include/project_identity.h`: SWOS United, tag `SWOS_UNITED` / GGPO session `swos_united` (not

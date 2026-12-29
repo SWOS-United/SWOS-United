@@ -347,6 +347,19 @@ static int SDLCALL reader(void *unused)
     return 0;
 }
 
+/* Who plays the matches last listed: the stream does not say, and the score clock names them
+ * (ReplayV2_PlayerName, from the snapshot's PLYR). */
+static struct { uint64_t id; char players[2][24]; } s_known[64];
+
+static void know(const ModLiveMatch *m, int32_t n)
+{
+    memset(s_known, 0, sizeof s_known);
+    for (int32_t k = 0; k < n && k < (int32_t)(sizeof s_known / sizeof s_known[0]); k++) {
+        s_known[k].id = m[k].id;
+        memcpy(s_known[k].players, m[k].players, sizeof s_known[k].players);
+    }
+}
+
 /* The recording as it stands, written where the viewer reads it. */
 static int write_snapshot(void)
 {
@@ -368,6 +381,11 @@ static int write_snapshot(void)
     c.chapterCount = s_chapCount;
     c.tickRate = s_tick;
     c.quirks = s_quirks;
+    for (uint32_t k = 0; s_id && k < sizeof s_known / sizeof s_known[0]; k++)
+        if (s_known[k].id == s_id && s_known[k].players[0][0] && s_known[k].players[1][0]) {
+            c.players[0] = s_known[k].players[0];
+            c.players[1] = s_known[k].players[1];
+        }
     file = Srp_Build(&c, &n);
     if (!file)
         return -1;
@@ -694,6 +712,8 @@ static int32_t live_list(ModLiveMatch *out, int32_t cap, int32_t soon)
         for (int32_t k = 0; out && k < have && k < cap; k++)
             live_cast_fork()->tell(&out[k]);
     }
+    if (out && n >= 0)
+        know(out, n < cap ? n : cap);
     return n;
 }
 

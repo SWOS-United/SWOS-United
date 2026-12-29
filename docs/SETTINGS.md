@@ -283,7 +283,7 @@ the cost is one extra blit; measured at 3440x1440 it is 0.33 ms of a 20 ms
 frame, and it drops the edge-placement error from 0.42 to 0.10 output pixels.
 `SWOS.log` reports the factor it chose. `scaling=sharp`, the default since 2026-12-08, is the
 single nearest copy: hard pixels, exact in a window that is a whole number of times the game's
-picture. The setup writes `smooth` with a full screen and `sharp` with a window.
+picture. The setup writes `sharp` with a window, and with a full screen that a whole multiple fills (include/picture_fit.h, the main screen's size; Windows only), else `smooth`.
 
 ### The launcher's options (launcher options, agent A)
 
@@ -310,17 +310,17 @@ and the game opens there from then on (`[video] screen`, 0 the first). A window 
 monitor is remembered the same way. With one monitor there is nothing to pick. The start's log
 lists the monitors (`[video] monitor N: "name" WxH at x,y`).
 
-SCALING SHARP shows the picture only ever a whole number of times its size (the biggest the window
+SCALING SHARP PIXELS shows the picture only ever a whole number of times its size (the biggest the window
 or screen takes), so every pixel is square and as big as the next; what it does not fill is
-border, the menus' backdrop behind it. SMOOTH fills the window, resampled evenly (2026-11-25).
+border, the menus' backdrop behind it. SOFT PIXELS fills the window, resampled evenly (2026-11-25).
 
-Full screen, SHARP takes the next whole number when the widened picture misses it by no more than 4
+Full screen, SHARP PIXELS takes the next whole number when the widened picture misses it by no more than 4
 columns and 2 rows, and cuts those off evenly all round (2026-12-27): 484x272 shows 480x270 of itself,
 4x on 1920x1080 and 8x on 3840x2160, without a border. Only what is shown: the frame, its screenshots
 and the match are whole. A window is never cut.
 
 PIXEL PERFECT is a third value, offered where it does something: full screen, WIDE FILL MORE PITCH,
-and a screen SHARP leaves a border on that takes 240 lines or more a whole number of times. A match
+and a screen SHARP PIXELS leaves a border on that takes 240 lines or more a whole number of times. A match
 is then drawn in just those lines (from the next kick-off, online too: the match is computed in its
 style's view whatever is shown), and of the menus their middle is shown as large. The three that reach
 further -- the main menu, PLAY MATCH, the stadium screen -- have a layout for it, the original Xbox's
@@ -334,7 +334,7 @@ further -- the main menu, PLAY MATCH, the stadium screen -- have a layout for it
 | 1920x1200 | 384x240 | 5x |
 | 3440x1440 | 572x240 | 6x |
 
-Saved and used on a screen where it is not offered, it is SHARP there and stays saved. The line under
+Saved and used on a screen where it is not offered, it is SHARP PIXELS there and stays saved. The line under
 the page says what the value comes to on this screen, and the log does (`[video] scaling=`).
 `SWOS_TEST_FULLSCREEN=WxH` takes a window of that size for a full screen, to test one without having it
 (with `[video] resolution` for its shape).
@@ -416,10 +416,11 @@ the RULES page as well (the same setting); GAME GRAPHICS, MENU BUTTON LOOK and M
 | KIT COLOURS | `[graphics] kit_colours = extended \| original` (extended) | — | which kits are too alike, so that one team changes: extended judges by how alike the colours look (CIEDE2000, worked out by `scripts/gen_kit_variants.py`), original by the original's two tables. A net game plays extended only when both players have it on (the lobby; the match setup); a recording from before is played by the original's. From the next match |
 | GK/REF CLASH KITS | `[graphics] clash_kits = true \| false` (true) | SWOS 2020's GK/REF CLASH KITS | with KIT COLOURS extended: the keepers in dark green, and when a team's shirt is too alike (CIEDE2000, as the kits) in the colour that differs most from both teams -- emerald or lime, else silver, else any colour; the referee in black, and when a team's shirt is too alike in the referee colour that differs most from both teams and the keepers (also when the keepers had to change to a colour too like black) (neon yellow, cyan, lilac, light orange; failing those, any colour): `scripts/kit_variants/kit_variants.json` "officials". With original: the keepers in green (grey if a team wears green) and the referee in yellow (light blue if a team wears yellow) when either team wears a dark kit (black, blue, burgundy), as SWOS 2020. `src/clash_kits.c`, as SWOS 2020: only the shirt (colour 8) changes, never the drop shadow. The original referee, black all over, is drawn as SWOS 2020's DLC referee-clashkit (his shirt in colour 8) while it is on; a DLC referee with such a shirt keeps his own. Drawing only, no effect online. From the next match |
 | PITCH PALETTE | `[video] improved_pitch_palette = true \| false` (false) | `--improved-pitch-palette` | the wet and soft pitches' grass has two stripes of one colour in the original; SWOS 2020 lightens the second (its `pitchWetColorTable[7]` 72 -> 79, `pitchSoftColorTable[7]` 56 -> 62): here palette entry 9's green, DOS 36 -> 39 and 28 -> 31 (six bits), Amiga 9 -> 10 and 7 -> 8 (four). A pitch drawn from a map (the pitchmaps mod) keeps the map's colours. From the next match |
-| KITS ON THE RESULT | `[mod.display2020] kits = on \| off` (on) | `--new-show-result` | the `display2020` mod, SWOS 2020 HUD display (canonical; OPTIONS -> MODS turns it on or off): each side's kit under its name on the result, the names 14 further out on a wide screen |
-| HUD BANDS | `[mod.display2020] band = smooth \| game \| off` (smooth) | `--remove-darken-banner` | the scoreboard's box, the result's band and the match statistics' rows together: darkened evenly, the game's own grid (the scoreboard in its checker), or none (SWOS 2020's flag turns its darkening off) |
+| KITS ON THE RESULT | `[mod.display2020] kits = on \| off` (on) | `--new-show-result` | the `display2020` mod, SWOS 2020 HUD display (canonical; OPTIONS -> MODS turns it on or off): each side's kit, 10 x 15, above its name on the result, at the end of the name that is by the score. Online the players' names are small under their teams', whatever this says |
+| HUD BACKGROUND | `[mod.display2020] band = smooth \| game \| off` (smooth) | `--remove-darken-banner` | the scoreboard's box, the result's band and the match statistics' rows together: SHADED (smooth) darkened evenly, DITHERED (game) the game's own grid (the scoreboard in its checker), or OFF none (SWOS 2020's flag turns its darkening off) |
 | STYLE ON THE RESULT | `[mod.display2020] style = on \| off` (on) | -- | the game style (AMIGA, PC DOS, XBLA, AMIGA 60, MOON) small under the result's score: every style runs at 60, so which one is played is no longer seen in how it moves |
-| SCOREBOARD | `[mod.display2020] scoreboard` | `--new-scoreboard=1..4` | the HUD display mod's scoreboard corner, or OFF (docs/MODS.md; the scoreboard mod's `[mod.scoreboard] corner` until 2026-12-04) |
+| SCORE CLOCK | `[mod.display2020] clock = original \| compact \| full` (compact), and beside it the corner, `scoreboard = top-left \| top-right \| bottom-left \| bottom-right` (top-left) | `--new-scoreboard=1..4` | the score and the clock: the game's own (ORIGINAL: the corner is greyed), a small box, or -- FULL -- a row a side with its name, its kit and its goals, the minute under them and a second leg's aggregate after it. Whole-match replays and LIVE CAST show the same one (always in a top corner: the replay's own box is at the bottom); goal replays and highlights keep the game's. `scoreboard = off`, until 2026-12-29 SCOREBOARD's, becomes ORIGINAL |
+| NAMES ONLINE | `[mod.display2020] names = players \| teams` (players) | -- | who is named on the FULL score clock in an online match, its replay and LIVE CAST; greyed with another clock. Offline the teams |
 
 A row for a mod's setting shows MOD OFF while that mod is off. `--settings-menus-selftest`
 checks the page's rows, the filters' answers (`PixelFilter_SelfTest`), purple's menu colour and

@@ -733,7 +733,7 @@ void EndFirstExtraTime(void)
     clearCameraVelocity();
 }
 
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 int32_t g_kickoffAnyWay;        /* [gameplay] kickoff (main.c): offline, a kick-off may go backwards */
 #endif
 
@@ -761,7 +761,7 @@ void PrepareForInitialKick(void)
         direction = 0;                 /* north */
         turnFlags = 0xC7;              /* only allow E, NE, N, NW, W */
     }
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     {
         /* KICK-OFF: the first touch any way, as SWOS 2020 since 3.0 -- the AI reads the same flags.
          * Online the match setup's (the lobby's KICK-OFF, ANY WAY by default: netplay_match.h);
@@ -873,6 +873,10 @@ void ApplyPitchPaletteAndFactors(void)
             extern uint8_t _paletteIndices[];
             const uint16_t *palPtr = _pitchPalettePtrs[pitchIdx];
             int16_t pi;
+#ifndef SWOS_SDL_BUILD
+            { extern void Pitch_FirstSixteenColours(void);   /* (OPTIONS -> PITCHES = OCS/ECS: the Amiga's 16, pitch.c) */
+              Pitch_FirstSixteenColours(); }
+#endif
             for (pi = 0; pi < 9; pi++)
             {
                 uint16_t idx = _paletteIndices[pi];

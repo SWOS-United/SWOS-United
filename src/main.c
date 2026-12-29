@@ -18,6 +18,7 @@
 
 #include <SDL.h>
 #include "kit_variants.h"
+#include "picture_fit.h"
 #include "project_identity.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,6 +40,23 @@
 #include <strings.h>         /* strcasecmp (the program's .exe, Cygwin) */
 #include <sys/stat.h>        /* stat: the Mac bundle's Resources */
 #endif
+
+#ifdef __amigaos4__
+/* AmigaOS version string and stack cookie (visible with Version and the Shell). The stack is
+ * 1 MB: the mod loader recurses through a mod's folders, and the default task stack is small.
+ * RELEASE_DATE (dd.mm.yyyy) is passed by Makefile.ppc-amigaos: the day the binary was compiled. */
+#ifndef RELEASE_DATE
+#define RELEASE_DATE "unknown"
+#endif
+#include "project_identity.h"
+#ifndef AMIGA_VERSION
+#define AMIGA_VERSION PROJECT_VERSION
+#endif
+#define VSTRING PROJECT_NAME " " AMIGA_VERSION " (" RELEASE_DATE ")"
+#define VERSTAG "\0$VER: " VSTRING
+static const char stack[] __attribute__((used)) = "$STACK:1000000";
+static const char version[] __attribute__((used)) = VERSTAG;
+#endif // __amigaos4__
 
 #include "test_rules.h"
 #include "platform_sdl.h"
@@ -107,6 +125,12 @@ static void chdir_to_binary(const char *argv0)
      * (the JSON menus: CREDITS, MULTIPLAYER) was looked for there and not found, while what
      * SWOS_ASSETS points at still loaded (2026-11-03). The loader passes the game's path on
      * as argv[0], so that is the one to use. */
+#if defined(__amigaos4__)
+    /* OS4: argv[0] is often a bare name; the program's own folder is PROGDIR:. */
+    if (swos_progdir(path, sizeof path) == 0 && chdir(path) != 0)
+        fprintf(stderr, "warning: chdir(%s) failed\n", path);
+    return;
+#endif
     ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
     if (n > 0) {
         const char *base;
@@ -407,10 +431,8 @@ int Video_Widened(void) { return !s_videoNarrow; }
  * (optional): the width before the display's own cap. */
 int Video_WideWidth(int dw, int dh, int *aspect)
 {
-    int w = (int)((long)SCREEN_HEIGHT * dw / (dh > 0 ? dh : 1));
-    w = (w + 1) & ~1;                          /* round up to even */
-    if (aspect)
-        *aspect = w;
+    _Static_assert(kPictureW == SCREEN_WIDTH && kPictureH == SCREEN_HEIGHT &&
+                   kPictureMaxW == PITCH_VIEW_MAX_WIDTH, "picture_fit.h");
     /* NEVER WIDER THAN THE DISPLAY IT IS FILLING. The width above is "how much game
      * fits this shape at 272 lines", which is the point on a 2560x1080 monitor -- but
      * a small resolution means a small screen, not a wide one. `resolution=320x200`
@@ -418,10 +440,7 @@ int Video_WideWidth(int dw, int dh, int *aspect)
      * 1.60:1, and 272 * 1.60 = 436, so the game came up 436x272: WIDER than either
      * original, showing more pitch than the thing being compared against. Reported by
      * a tester 2026-09-18, and reproduced exactly. */
-    if (w > dw) w = dw & ~1;
-    if (w < SCREEN_WIDTH)          w = SCREEN_WIDTH;
-    if (w > PITCH_VIEW_MAX_WIDTH)  w = PITCH_VIEW_MAX_WIDTH;
-    return w;
+    return PictureFit_WideWidth(dw, dh, aspect);
 }
 
 /* The window went to another display (platform_sdl.c): with widescreen on and the resolution
@@ -922,6 +941,23 @@ static void std_early_lines(void) {}
 
 int main(int argc, char **argv)
 {
+#ifdef __amigaos4__
+    /* Everything the start-up says before SWOS.log is opened below (the player's folder, SWOS.ini's
+     * path ...) would land on the Shell. On OS4 the log's place is known at once -- PROGDIR:userdata
+     * -- so open it now; it is opened again, the same file, where the code has always done it.
+     * SWOS_NO_LOG=1 keeps the console. */
+    if (getenv("SWOS_NO_LOG") == NULL) {
+        char dir[1024], path[1100];
+        if (swos_progdir(dir, sizeof dir - 32) == 0) {
+            FILE *early;
+            snprintf(path, sizeof path, "%s/userdata", dir);
+            mkdir(path, 0777);
+            snprintf(path, sizeof path, "%s/userdata/SWOS.log", dir);
+            if ((early = freopen(path, "w", stderr)) != NULL)
+                setvbuf(early, NULL, _IONBF, 0);
+        }
+    }
+#endif
     std_streams();
     note_self(argv);                    /* (Main_Relaunch: the mods screen's restart) */
     /* Line-buffer stdout. Every self-test and harness in here reports progress

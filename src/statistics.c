@@ -8,6 +8,7 @@
 #include "trophy_room.h"
 #include "career_scorers.h"
 #include "season_extra.h"      /* a season's competition rows past the record's four */
+#include "ballon_dor.h"        /* Bdo_RecordWon: the Ballon d'Or's row and trophy */
 #include <string.h>
 #include "swos_fixed_team_name.h"   /* SWOS_TeamNameCopy: a 17-byte name may have no NUL */
 #include "career_params.h"   /* num_seasons: the career's last season */
@@ -861,11 +862,35 @@ next_player:
  * Career and careerLoadedFlag==0, also adds career team scorers.
  * d0 = statIndex passed through to AddTeamScorersToHighestScorersTable
  * ================================================================ */
+/* A world career's league list counts only that league's clubs. The selection also holds the
+ * clubs of a European tie (appended for it), and a world's club comes from the pool with its OWN
+ * league's goals in goalStats[0] -- Ararat-Armenia's Armenian goals topped the Irish list
+ * (RAZORUNITED.CAR, a Champions League qualifier). 96/97's opponents came fresh from their
+ * team files, so their league goals were none and the original never needed this. */
+extern uint8_t *_diyTeamsBufferPtr;
+extern uint16_t _diyNumberOfTeams;
+extern uint16_t _diyCompetitionType;
+
+static int32_t ScorersLeagueOnly(int16_t statIndex)
+{
+    return statIndex == 0 && _gameType == GAME_TYPE_CAREER && World_Current() != WORLD_9697 &&
+           _diyCompetitionType == 0 && _diyTeamsBufferPtr && _diyNumberOfTeams;
+}
+
+static int32_t ScorersInLeague(uint16_t teamId)
+{
+    for (uint16_t i = 0; i < _diyNumberOfTeams; i++)
+        if (BE_READ_U16(_diyTeamsBufferPtr + i * 2) == teamId)
+            return 1;
+    return 0;
+}
+
 static void PopulateHighestScorersTableFromSelectedTeams(int16_t statIndex)
 {
     TeamFileEx *teamsPtr = _selectedTeams;
     uint16_t numTeams = _numSelectedTeams;
     uint16_t careerTeamNum;
+    const int32_t leagueOnly = ScorersLeagueOnly(statIndex);
 
 #ifdef SWOS_DEBUG_AUTOSKIP
     SWOS_AUTOSKIP_LOG("[bug2-scorers]   PopulateFromSelectedTeams statIdx=%d numSelectedTeams=%u",
@@ -881,7 +906,7 @@ static void PopulateHighestScorersTableFromSelectedTeams(int16_t statIndex)
     {
         uint16_t pid = PACK_BE_U16(teamsPtr->team.countryNumber,
                                    teamsPtr->team.teamOrdinal);
-        if (pid != careerTeamNum)
+        if (pid != careerTeamNum && (!leagueOnly || ScorersInLeague(pid)))
         {
             AddTeamScorersToHighestScorersTable(statIndex, (uint8_t *)teamsPtr);
         }
@@ -2245,11 +2270,14 @@ int32_t ManagementRecord_Trophies(const SeasonInformations *si, uint8_t out[TROP
     return shown;
 }
 
+static int32_t s_bdoTrophyX = -1;      /* (the Ballon d'Or's place in the row; drawn once the row's Y is set) */
+
 static void SetTrophySprites_Internal(SeasonInformations *si)
 {
     MenuEntry *base = &_menuEntries[17]; /* entry at $3B8/56 = 17 */
     MenuEntry *slot = base;
     uint8_t trophies[TROPHY_SLOTS];
+    s_bdoTrophyX = -1;
     uint16_t d0;
 
     /* Set all the trophy slots invisible, X from 176, spaced 20 apart (the original's 4; 6 since
@@ -2263,6 +2291,13 @@ static void SetTrophySprites_Internal(SeasonInformations *si)
     const int32_t n = ManagementRecord_Trophies(si, trophies);
     for (int32_t i = 0; i < n; i++)
         slot = SetTrophySprite_Internal(trophies[i], slot);
+    /* The Ballon d'Or won with the career's player (ballon_dor.c): its trophy after the others, the
+     * row kept centred as a slot would; drawn by hand (no sprite of its own), in its 20 wide place. */
+    if (Bdo_RecordWon(SeasonExtra_Index(si))) {
+        for (int32_t i = 0; i < TROPHY_SLOTS; i++)
+            base[i].x -= 10;
+        s_bdoTrophyX = base[0].x + 20 * n + 10;
+    }
 }
 
 
@@ -2568,10 +2603,17 @@ void FillManagementRecordInfo(void)
      * (season_extra.c), the room for them taken from the gaps -- per extra row 10 pixels, from
      * [top, after the title, after the country, after the lines, the two lower gaps] (the owner,
      * 2026-11-27: every competition shown). */
-    const int32_t extraRows = SeasonExtra_Count(SeasonExtra_Index(si));
-    static const uint8_t kSqueeze[SEASON_EXTRA_LINES + 1][6] = {
-        { 0, 0, 0, 0, 0, 0 }, { 0, 2, 5, 3, 0, 0 }, { 3, 3, 6, 4, 2, 2 } };
-    const uint8_t *sq = kSqueeze[extraRows > SEASON_EXTRA_LINES ? SEASON_EXTRA_LINES : extraRows];
+    const int32_t bdoRow = Bdo_RecordWon(_currentSeasonNumber);    /* (the Ballon d'Or's: ballon_dor.c) */
+    const int32_t extraRows = SeasonExtra_Count(SeasonExtra_Index(si)) + bdoRow;
+    static const uint8_t kSqueeze[SEASON_EXTRA_LINES + 2][6] = {
+        { 0, 0, 0, 0, 0, 0 }, { 0, 2, 5, 3, 0, 0 }, { 3, 3, 6, 4, 2, 2 }, { 5, 5, 8, 6, 3, 3 } };
+    const uint8_t *sq = kSqueeze[extraRows > SEASON_EXTRA_LINES + 1 ? SEASON_EXTRA_LINES + 1 : extraRows];
+    /* (seven lines -- the most -- squeezed for joint top scorers, a line more at the bottom: with one
+     *  scorer the room under him is the trophies' -- everything under them 14 lower, the title 7 clear
+     *  of them; with two, 7 lower. The owner, 2026-12-23: "make the trophies pop") */
+    static const uint8_t kSevenOne[6] = { 0, 3, 5, 4, 2, 2 }, kSevenTwo[6] = { 2, 4, 6, 5, 3, 3 };
+    if (extraRows >= SEASON_EXTRA_LINES + 1)
+        sq = si->bestScorerName[0] && si->secondScorerName[0] ? kSevenTwo : kSevenOne;
 
     d5 = 55 - sq[0]; /* starting Y */
 
@@ -2663,6 +2705,16 @@ void FillManagementRecordInfo(void)
         const SeasonExtraLine *e = SeasonExtra_Get(SeasonExtra_Index(si), x);
         if (e)
             RenderCompLine_Internal((const uint8_t *)e->name, e->code, 0, si, &d5);
+    }
+    if (bdoRow) {   /* BALLON D'OR -- WINNER (the owner, 2026-12-23: the winner only, not the places) */
+        static const uint8_t kName[] = "BALLON D'OR", kWinner[] = "WINNER";
+        MenuEntry *e7 = &_menuEntries[7], *e8 = &_menuEntries[8];
+        e7->y = e8->y = d5;
+        StringCopy(kName, (uint8_t *)e7->fg);
+        StringCopy(kWinner, (uint8_t *)e8->fg);
+        e8->stringFlags = (e8->stringFlags & 0xFFF0) | 0xF;     /* (yellow, as WINNERS) */
+        DrawMultipleItems(2, &_menuEntries[7]);
+        d5 += 10;
     }
 
     d5 += 8 - sq[3];
@@ -2873,6 +2925,10 @@ void FillManagementRecordInfo(void)
      * flags -- a title won after the league -- shows trophies too) */
     for (int32_t i = 0; i < TROPHY_SLOTS; i++)
         _menuEntries[17 + i].y = d5;
+    /* (the Ballon d'Or's trophy in the row, at the row's Y -- drawn before the Y was set, it stood
+     *  wherever the row had last been: over SEASON'S TOP SCORER in a season with no other trophy) */
+    if (s_bdoTrophyX >= 0)
+        Bdo_DrawSmallBall(s_bdoTrophyX, d5);
 
     FifaRankingLines_Place();
 }

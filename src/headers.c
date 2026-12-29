@@ -3,6 +3,7 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "skill_ext.h"
 #include "headers.h"
 #include "dos_sound.h"
 #include "dos_mode.h"      /* _gDosGameplay: the aim-anim tail is Amiga-only */
@@ -213,7 +214,7 @@ apply_dir:
     /* Apply heading attribute speed increase. */
     PlayerInfo *pi = GetPlayerPointerFromShirtNumber(player, team);
     int8_t headingSkill = pi->heading;
-    int16_t speedBonus = _kPlayerHeaderSpeedIncrease[(int16_t)headingSkill];
+    int16_t speedBonus = SKILL_TABLE(_kPlayerHeaderSpeedIncrease, headingSkill);   /* (past 7: skill_ext.h) */
     uint16_t _ballSpeed = (uint16_t)ball->speed;
     ball->speed = (int16_t)(_ballSpeed + speedBonus);
 
@@ -371,7 +372,7 @@ apply_hit:
     /* Apply heading attribute speed increase. */
     PlayerInfo *pi = GetPlayerPointerFromShirtNumber(player, team);
     int8_t headingSkill = pi->heading;
-    int16_t speedBonus = _kPlayerHeaderSpeedIncrease[(int16_t)headingSkill];
+    int16_t speedBonus = SKILL_TABLE(_kPlayerHeaderSpeedIncrease, headingSkill);   /* (past 7: skill_ext.h) */
     uint16_t ballSpeed = (uint16_t)ball->speed;
     ball->speed = (int16_t)(ballSpeed + speedBonus);
 

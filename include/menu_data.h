@@ -1332,6 +1332,19 @@ typedef struct Menu_Career
   MenuCmd_TextPtr seasonInfo_text;
   MenuCmd_OnSelect seasonInfo_onSelect;
   MenuCommand seasonInfo_end;
+  /* CURRENCY (SWOS United, Playa 2026-12-28): the career's money sign, $ / EURO / POUND (CurrencyToggle,
+   * src/string_utils.c), under CAREER YEARS. SDL only -- hidden on the Amiga; appended last
+   * (entries 17, 18), in the wide coordinates INFO left on. */
+  MenuCoords16 currencyLabel_rc;
+  MenuCmd_Colors currencyLabel_colors;
+  MenuCmd_TextPtr currencyLabel_text;
+  MenuCommand currencyLabel_end;
+  MenuCoords16 currency_rc;
+  MenuCmd_Nav currency_nav;
+  MenuCmd_Colors currency_colors;
+  MenuCmd_TextPtr currency_text;
+  MenuCmd_OnSelect currency_onSelect;
+  MenuCommand currency_end;
   MenuMark markEndMenu;
 } Menu_Career;
 #pragma pack(pop)
@@ -1355,6 +1368,8 @@ typedef struct Menu_ViewCompetitions
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry9;    /* OpenSWOS: slot 4's Super Cup (world_supercup.c) */
   MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry10;   /* SWOS United: FIFA RANKING (World 2026-27, SDL: */
                                                         /*  nat_rank_view.c) */
+  MenuEntry_Byte_Nav_Colors_TextPtr_OnSelect entry11;   /* SWOS United: PLAYER RECORDS (World 2026-27, SDL: */
+                                                        /*  player_records.c) */
   MenuMark markEndMenu;
 } Menu_ViewCompetitions;
 #pragma pack(pop)

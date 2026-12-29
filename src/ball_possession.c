@@ -3,6 +3,8 @@
  * SWOS Amiga C/68000 Reversed by Ben Baker (https://github.com/benbaker76)
  * SWOS DOS Reversed by Zlatko Karakaš (https://github.com/zlatkok)
  */
+#include "skill_ext.h"
+#include "ballon_dor.h"
 #include "tweaks.h"            /* [tweaks] contest_own_ratings */
 #include "ball_possession.h"
 #include "dos_sound.h"
@@ -200,11 +202,10 @@ DoPass(Sprite *player, TeamGeneralInfo *team)
         team->playerNumber == 0) {
         PlayerInfo *pi = a4;
         int16_t passingSkill = pi->passing;
-        int16_t idx = passingSkill * 2;
         int16_t threshold;
         int16_t tickVal;
 
-        threshold = *(int16_t *)((uint8_t *)_kAIFailedPassChance + idx);
+        threshold = SKILL_TABLE(_kAIFailedPassChance, passingSkill);   /* (past 7: skill_ext.h) */
         tickVal = (_currentGameTick & 0x1E) >> 1;
 
         if (tickVal < threshold) {
@@ -286,7 +287,7 @@ set_pass_speed:
         /* Adjust for passing skill */
         {
             PlayerInfo *pi = a4;
-            speed += _kBallSpeedPassingIncrease[pi->passing];
+            speed += SKILL_TABLE(_kBallSpeedPassingIncrease, pi->passing);
         }
         ball->speed = speed;
     }
@@ -401,7 +402,7 @@ check_shot_on_goal:
         {
             PlayerInfo *pi = a4;
             int16_t finSkill = pi->finishing;
-            int16_t bonus    = _kBallSpeedFinishing[finSkill];
+            int16_t bonus    = SKILL_TABLE(_kBallSpeedFinishing, finSkill);
             ball->speed += bonus;
         }
         goto not_a_shot;
@@ -411,7 +412,7 @@ check_shot_on_goal:
         {
             PlayerInfo *pi = a4;
             int16_t shootSkill = pi->shooting;
-            int16_t bonus      = _kBallSpeedKicking[shootSkill];
+            int16_t bonus      = SKILL_TABLE(_kBallSpeedKicking, shootSkill);
             ball->speed += bonus;
         }
     }
@@ -484,10 +485,12 @@ int _gContestOwnRatings = SWOS_CONTEST_OWN_RATINGS;
 
 static int contestOwnRatings(void)
 {
-#ifdef SWOS_SDL_BUILD
+#if (defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)) && !defined(SWOS_DET_PROBE)   /* (the probe plays the online rule) */
     extern int32_t NetplayMatch_Enabled(void);
     if (NetplayMatch_Enabled())
         return 0;
+#endif
+#if defined(SWOS_SDL_BUILD) && !defined(SWOS_DET_PROBE)
     if (Tweaks_On(TWEAK_CONTEST_OWN_RATINGS))
         return 1;
 #endif
@@ -572,7 +575,7 @@ CalculateIfPlayerWinsBall(uint16_t dir, Sprite *player, TeamGeneralInfo *team)
 
             /* Random chance based on skill difference */
             {
-                int16_t  diff_ext = (int16_t)(int8_t)diff;  /* ext.w d1 */
+                int16_t  diff_ext = (int16_t)SKILL_DIFF((int8_t)diff, 0, 7);  /* ext.w d1 (8: the holder's) */
                 uint16_t rnd      = Rand() & 0x1F;
                 if (rnd < (uint8_t)_plAvgTacklingBallControlDiffChance[diff_ext]) {
                     /* bcs: award to a6_reg */
@@ -637,7 +640,7 @@ calculate_ball_destination:
         if ((_gGameplayStyle == GAMEPLAY_XBLA ? _currentGameTick : _currentTick) & 2) {  /* btst #1,currentTick+1 */
             PlayerInfo *pi = a4;
             int16_t bcSkill = pi->ballControl;
-            speedDelta = _kBallSpeedDeltaWhenControlled[bcSkill];
+            speedDelta = SKILL_TABLE(_kBallSpeedDeltaWhenControlled, bcSkill);
         }
         speedDelta += player->speed;
         ball->speed = speedDelta;
@@ -666,14 +669,14 @@ calculate_ball_destination:
         {
             PlayerInfo *pi = a4;
             int16_t bcSkill  = pi->ballControl;
-            int16_t threshold = _ballControlTurnThresholds[bcSkill];
+            int16_t threshold = SKILL_TABLE(_ballControlTurnThresholds, bcSkill);
             if (threshold > team->ballControlTurnTimer)
                 goto finalize;
         }
 
         /* Lost ball on turn */
         CONTEST_LOG(ContestLog_Turn(team, player, team->ballControlTurnTimer,
-                                    _ballControlTurnThresholds[a4->ballControl]));
+                                    SKILL_TABLE(_ballControlTurnThresholds, a4->ballControl)));
         team->wonTheBallTimer = 8;
     }
 
@@ -711,9 +714,9 @@ UpdatePlayerSpeed(Sprite *player, TeamGeneralInfo *team)
     pi = a4;
     speedSkill = pi->speed;
     if (_gameStatePl == ST_GAME_IN_PROGRESS)
-        speed = _kPlayerSpeedsGameInProgress[speedSkill];
+        speed = SKILL_TABLE(_kPlayerSpeedsGameInProgress, speedSkill);
     else
-        speed = _kPlayerSpeedsGameStopped[speedSkill];
+        speed = SKILL_TABLE(_kPlayerSpeedsGameStopped, speedSkill);
     player->speed = speed;
 
     /* RunSlower penalty: reduce by 37.5% (quarter + eighth) */
@@ -854,6 +857,8 @@ UpdatePlayerShotChanceTable(Sprite *player, TeamGeneralInfo *team)
      * pointer -> SIGSEGV later in UpdatePlayers (gs->field_3A). */
     {
         uint16_t skill = (uint16_t)(uint8_t)pi->goalieSkill;
-        team->shotChanceTable = _kGoalieSkillTables[skill & 7];
+        /* (the Ballon d'Or holder in goal past 7: the best table, his +1 in the shot's chance --
+         *  update_players.c; anyone else as the original masks) */
+        team->shotChanceTable = _kGoalieSkillTables[skill > 7 && Bdo_InfoIsHolder(pi) ? 7 : skill & 7];
     }
 }

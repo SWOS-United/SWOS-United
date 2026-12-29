@@ -16,6 +16,7 @@
  * TogglePlayerCoach, GetPlayerPosition.
  */
 
+#include "ballon_dor.h"
 #include "long_bench.h"
 #include "mod_hooks.h"        /* playerRowDrawn (SDL) */
 #include "mod_api.h"          /* ModApi_ShowDialog: a challenge's swap rule */
@@ -227,7 +228,7 @@ void SavePositionsAndUpdateLittleCheckmark(void) {
 
 /* ================================================================ */
 __attribute__((used, externally_visible))
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 /* Set while the online lobby shows this screen (online_menus.c): the PLAY button's
  * label -- "CONFIRM", since there it confirms the side rather than starting a match. */
 const char *g_playMatchStartLabel;
@@ -249,7 +250,7 @@ void SetGameStartButtonText(void) {
         if (t1->team.teamControls != TEAM_PLAYER_COACH)
             e->fg = (uintptr_t)_aCoachMatch;
     }
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     if (g_playMatchStartLabel)
         e->fg = (uintptr_t)g_playMatchStartLabel;
 #endif
@@ -288,14 +289,14 @@ void ShowUseMatchTeamIfTraining(void) {
  *   loc_14876E  → hidePlayBtnPath
  *   loc_148780  → hidePlayBtn (set entry $1F8 invisible=1)
  * ================================================================ */
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 /* The online lobby's second leg (src/online_menus.c): CONFIRM is not there while this says the
  * eleven cannot play, as in SWOS 2020's PlayMatchMenu. */
 int32_t (*g_playMatchStartRefused)(const TeamFileEx *team);
 /* ... and VIEW OPPO is not there while this says there is no other side to look at: the other
  * player has picked no team yet, and the screen's second side is this player's own again. */
 int32_t (*g_playMatchNoOpponent)(void);
-/* ... and the other side's own tactic, when it plays one of its USER tactics: this game's USER
+/* The online lobby's other side's own tactic, when it plays one of its USER tactics: this game's USER
  * slots hold this player's, so VIEW OPPO drew the other team in THIS player's tactic of that
  * letter, under its name. NULL (or no hook): the tactic table's, as ever. */
 const TeamTactics *(*g_playMatchOtherTactic)(void);
@@ -312,7 +313,7 @@ static void showOrHidePlayMatchButton(void);
 __attribute__((used, externally_visible))
 void ShowOrHidePlayMatchButton(void) {
     showOrHidePlayMatchButton();
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     if (g_playMatchStartRefused && !_viewingOpponentTeam && g_playMatchStartRefused(_playMatchTeam1Ptr)) {
         extern uint8_t _currentMenu[];
         Menu *menu = (Menu *)_currentMenu;
@@ -1446,6 +1447,7 @@ void DrawPlayerEntries(MenuEntry *a5) {
      * directly and is unaffected by the flag — still drew the "3" indicator.
      * Same split already applied to the edit-tactics squad screen
      * (edit_tactics.c EditTacticsAfterDrawPlayerNames). */
+
     if (!_viewingOpponentTeam) {
         if (IsPlayerInjuredForDisplay((PlayerFile *)player, _playMatchExcludeFlags)) {
             bgE->bgColor = (bgE->bgColor & 0xFFF0) | RED_10;
@@ -1553,6 +1555,8 @@ void DrawPlayerEntries(MenuEntry *a5) {
     ModHooks_PlayerRowDrawn(1 /* MODROWS_PLAY_MATCH */, PACK_BE_U16(team->team.countryNumber, team->team.teamOrdinal),
                             (uint8_t)fIdx, d7, 31, 6, (const PlayerFile *)(player + sizeof(TeamFile)));
     DrawMultipleItems(6, &_menuEntries[31]);
+    /* (World 2026-27: the Ballon d'Or holder's mark while he holds it; ballon_dor.c) */
+    Bdo_HolderMark((const PlayerFile *)(player + sizeof(TeamFile)), bgE, 0, 0);    /* (the pitch at his price's right) */
 }
 
 /* ================================================================

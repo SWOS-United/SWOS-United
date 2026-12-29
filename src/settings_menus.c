@@ -100,6 +100,8 @@ extern int         InputSDL_PadButtonDown(int d, int b);
 extern void        InputSDL_GivePlayerDevice(int p, int d);
 extern int         InputSDL_AutoDetect(void);
 extern void        InputSDL_SetAutoDetect(int on);
+extern int         InputSDL_PadsInBackground(void);
+extern void        InputSDL_SetPadsInBackground(int on);
 extern int         InputSDL_ShouldersOff(void);
 extern void        InputSDL_SetShouldersOff(int on);
 extern int         InputSDL_CallBench(int player);
@@ -184,6 +186,11 @@ typedef struct {
                                              * (NULL: nothing, the buttons change it) */
     const char *(*name)(void);              /* its label when it is not always the same (NULL: label) */
     const char *(*helpNow)(void);           /* its help when that is not always the same (NULL: help) */
+    void      (*sideShow)(char *out, int32_t cap);  /* a second value right of the first, a column between
+                                             * them (NULL: none; one row of a page at most) */
+    void      (*sideChange)(int32_t dir);
+    int       (*sideOff)(void);             /* greyed, and not one the cursor stops at (NULL: never) */
+    const char *sideHelp;
 } Row;
 
 /* A label's background (settingsPage.json's labels are grey, 7). CONTROLS' players are told apart
@@ -207,7 +214,8 @@ enum {                                      /* settingsPage.json's entries */
     Page_note = Page_label0 + 2 * kRows,
     Page_exit,
     Page_minus0,                            /* minus<i> = minus0 + 2i, plus<i> = minus0 + 2i + 1 (Row.wide) */
-    Page_kNumEntries = Page_minus0 + 2 * kRows
+    Page_side = Page_minus0 + 2 * kRows,    /* the second value (Row.sideShow) */
+    Page_kNumEntries
 };
 
 static const Page *s_page;
@@ -302,11 +310,30 @@ static void value_fit(char *v, int32_t room)
     }
 }
 
+/* The page's row with a second value, -1 none. */
+static int32_t side_row(void)
+{
+    for (int32_t i = 0; s_page && i < s_page->count; i++)
+        if (s_page->rows[i].sideShow)
+            return i;
+    return -1;
+}
+static int32_t side_off(int32_t i) { return s_page->rows[i].sideOff && s_page->rows[i].sideOff(); }
+
 static void page_refresh(void)
 {
+    static char s_side[kValueLen];
     int32_t i;
     if (!s_page)
         return;
+    if ((i = side_row()) >= 0) {
+        MenuEntry *side = entry_at(Page_side);
+        s_page->rows[i].sideShow(s_side, kValueLen);
+        value_fit(s_side, (int32_t)side->dwWidth - 4);
+        side->fg = (uintptr_t)s_side;
+        side->bgColor = (uint16_t)((side->bgColor & 0xFFF0) | (side_off(i) ? kValueOff : kValueOn));
+        side->isDisabled = (uint16_t)side_off(i);
+    }
     entry_at(Page_header)->fg = (uintptr_t)s_page->title;
     for (i = 0; i < kRows; i++) {
         MenuEntry *label = entry_at(Page_label0 + 2 * i), *value = entry_at(Page_label0 + 2 * i + 1);
@@ -392,6 +419,16 @@ static void page_layout(void)
             value->isDisabled = (uint16_t)plain_value(i);
         }
     }
+    {   /* the row with two values: the first up to a column from the second, which is where the file has it */
+        MenuEntry *side = entry_at(Page_side);
+        const int32_t at = side_row();
+        side->isInvisible = at < 0;
+        if (at >= 0) {
+            MenuEntry *value = entry_at(Page_label0 + 2 * at + 1);
+            side->y = value->y;
+            value->dwWidth = (uint16_t)(side->x - 1 - value->x);
+        }
+    }
     if (shift && n > 0) {
         const int32_t below = s_row0 + (n - 1) * kStepLines + shift + entry_at(Page_label0)->dwHeight;
         entry_at(Page_note)->y = (uint16_t)(below + 2);
@@ -424,6 +461,12 @@ static void settingsPage_OnInit(void)
         nav_side(plus, plain ? minus : value, -1);
     }
     nav(Page_exit, n ? row_stop(n - 1) : -1, -1);
+    if ((i = side_row()) >= 0) {
+        const int32_t value = Page_label0 + 2 * i + 1;
+        nav(Page_side, i ? row_stop(i - 1) : -1, i + 1 < n ? row_stop(i + 1) : Page_exit);
+        nav_side(value, -1, Page_side);
+        nav_side(Page_side, value, -1);
+    }
     page_refresh();
 }
 
@@ -447,12 +490,14 @@ static void page_tip(void)
     int32_t row = -1;
     if (sel && s_page && sel->ordinal > Page_label0 && sel->ordinal < Page_note)
         row = (sel->ordinal - Page_label0) / 2;
-    else if (sel && s_page && sel->ordinal >= Page_minus0 && sel->ordinal < Page_kNumEntries)
+    else if (sel && s_page && sel->ordinal >= Page_minus0 && sel->ordinal < Page_side)
         row = (sel->ordinal - Page_minus0) / 2;
+    else if (sel && s_page && sel->ordinal == Page_side && side_row() >= 0)
+        row = kRows + side_row();
     if (row == s_tipRow)
         return;
     s_tipRow = row;
-    note(tip_text(row));
+    note(row >= kRows ? s_page->rows[row - kRows].sideHelp : tip_text(row));
 }
 
 static void settingsPage_OnDraw(void)
@@ -540,8 +585,24 @@ static void page_button(int32_t dir)
 {
     const Menu *menu = (const Menu *)_currentMenu;
     const MenuEntry *sel = menu ? menu->selectedEntry : NULL;
-    if (sel && sel->ordinal >= Page_minus0 && sel->ordinal < Page_kNumEntries)
+    if (sel && sel->ordinal >= Page_minus0 && sel->ordinal < Page_side)
         page_row_dir((sel->ordinal - Page_minus0) / 2, dir);
+}
+static void settingsPage_side_OnSelect(void)
+{
+    const int32_t i = side_row();
+    char before[kValueLen], after[kValueLen];
+    if (i < 0 || side_off(i) || !(_controlMask & 0x20))     /* (a press each, not held) */
+        return;
+    s_fireHeld = 1;
+    note("");
+    s_page->rows[i].sideShow(before, kValueLen);
+    s_page->rows[i].sideChange(1);
+    s_page->rows[i].sideShow(after, kValueLen);
+    if (!s_note[0])
+        note(s_page->rows[i].sideHelp);
+    fprintf(stderr, "[settings] %s: %s (2) %s -> %s\n", s_page->title, s_page->rows[i].label, before, after);
+    page_refresh();
 }
 static void settingsPage_minus_OnSelect(void) { page_button(-1); }
 static void settingsPage_plus_OnSelect(void)  { page_button(1); }
@@ -1014,7 +1075,8 @@ static void vsync_change(int32_t dir)
 static void scroll_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->subpixel_scroll)); }
 static void scroll_change(int32_t dir) { (void)dir; O()->subpixel_scroll = !O()->subpixel_scroll; Platform_SetSubpixelScroll(O()->subpixel_scroll); save(); }
 
-/* SCALING: SMOOTH, SHARP, and PIXEL PERFECT on a screen it does something for (platform_sdl.c
+/* SCALING: SOFT PIXELS (SMOOTH until 2026-12-29: taken for SMOOTH MOTION), SHARP PIXELS, and
+ * PIXEL PERFECT on a screen it does something for (platform_sdl.c
  * Platform_PixelPerfectOffer) -- set and shown on another, it is SHARP there, and said so. */
 extern int  Platform_PixelPerfectOffer(int *w, int *h, int *n);
 extern int  Platform_SharpPicture(int *w, int *h, int *n);
@@ -1038,15 +1100,15 @@ static const char *scaling_note(void)
         return line;
     }
     if (at == 1 && (border = Platform_SharpPicture(&w, &h, &n)) >= 0) {
-        snprintf(line, sizeof line, "%s: %dX%d, %dX, %s", in_language("SHARP"), w, h, n,
+        snprintf(line, sizeof line, "%s: %dX%d, %dX, %s", in_language("SHARP PIXELS"), w, h, n,
                  in_language(border ? "WITH A BORDER" : "FILLS THE SCREEN"));
         return line;
     }
-    return "SHARP: HARD PIXELS. SMOOTH: EVEN PIXELS AT ANY SIZE";
+    return "HOW THE PIXELS LOOK, NOT HOW THE GAME MOVES";
 }
 static void scaling_show(char *o, int32_t c)
 {
-    static const char *const k[3] = { "SMOOTH", "SHARP", "PIXEL PERFECT" };
+    static const char *const k[3] = { "SOFT PIXELS", "SHARP PIXELS", "PIXEL PERFECT" };
     snprintf(o, (size_t)c, "%s", k[scaling_now()]);
 }
 static void scaling_change(int32_t dir)
@@ -2065,13 +2127,28 @@ static void mod_setting_change(const char *slug, const char *key, const char *fa
 }
 
 static const char *const k_bands[3] = { "smooth", "game", "off" };
-static const char *const k_corners[5] = { "top-left", "top-right", "bottom-left", "bottom-right", "off" };
+static const char *const k_corners[4] = { "top-left", "top-right", "bottom-left", "bottom-right" };
+static const char *const k_clocks[3] = { "original", "compact", "full" };
+static const char *const k_clockNames[2] = { "players", "teams" };
 static void reskits_show(char *o, int32_t c)  { mod_setting_show("display2020", "kits", "off", o, c); }
 static void reskits_change(int32_t d)         { mod_setting_change("display2020", "kits", "off", NULL, 0, d); }
-static void resband_show(char *o, int32_t c)  { mod_setting_show("display2020", "band", "smooth", o, c); }
+/* (HUD BANDS: SMOOTH, GAME, OFF until 2026-12-29; SWOS.ini keeps its values) */
+static void resband_show(char *o, int32_t c)
+{
+    const char *v = ModApi_Setting("display2020", "band", "smooth");
+    snprintf(o, (size_t)c, "%s", !Mods_IsOn("display2020") ? "MOD OFF" : !strcmp(v, "off") ? "OFF" :
+             !strcmp(v, "game") ? "DITHERED" : "SHADED");
+}
 static void resband_change(int32_t d)         { mod_setting_change("display2020", "band", "smooth", k_bands, 3, d); }
+static void clock_show(char *o, int32_t c)    { mod_setting_show("display2020", "clock", "compact", o, c); }
+static void clock_change(int32_t d)           { mod_setting_change("display2020", "clock", "compact", k_clocks, 3, d); }
 static void board_show(char *o, int32_t c)    { mod_setting_show("display2020", "scoreboard", "top-left", o, c); }
-static void board_change(int32_t d)           { mod_setting_change("display2020", "scoreboard", "top-left", k_corners, 5, d); }
+static void board_change(int32_t d)           { mod_setting_change("display2020", "scoreboard", "top-left", k_corners, 4, d); }
+static int  board_off(void)                   { return !Mods_IsOn("display2020") || !strcmp(ModApi_Setting("display2020", "clock", "compact"), "original"); }
+static void names_show(char *o, int32_t c)    { mod_setting_show("display2020", "names", "players", o, c); }
+static void names_change(int32_t d)           { mod_setting_change("display2020", "names", "players", k_clockNames, 2, d); }
+static int  names_off(void)                   { return !Mods_IsOn("display2020") || strcmp(ModApi_Setting("display2020", "clock", "compact"), "full") != 0; }
+static const char *names_why(void)            { return "ONLY THE FULL SCORE CLOCK HAS NAMES"; }
 static void resstyle_show(char *o, int32_t c) { mod_setting_show("display2020", "style", "off", o, c); }
 static void resstyle_change(int32_t d)        { mod_setting_change("display2020", "style", "off", NULL, 0, d); }
 
@@ -2151,6 +2228,15 @@ static void exact_change(int32_t dir)
  * replays, the start-up and the way into a match. KIT COLOURS is on both APPEARANCE and RULES, the
  * same setting; PIXEL FILTER is VIDEO's, beside SCALING. SWOS.ini's keys are as they were.) */
 
+/* JOYPADS IN BACKGROUND: here and not on CONTROLS, which is full (12 rows). */
+static void bgpads_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(InputSDL_PadsInBackground())); }
+static void bgpads_change(int32_t dir)
+{
+    (void)dir;
+    InputSDL_SetPadsInBackground(!InputSDL_PadsInBackground());
+    save();
+}
+
 static const Row k_gameplayRows[] = {
     { "GAME STYLE",              style_show,    style_change, .help = "PLAYS AS THE AMIGA, THE PC OR THE XBOX GAME DID" },
 #if SWOS_TWEAK_FIXES
@@ -2161,6 +2247,7 @@ static const Row k_gameplayRows[] = {
 #endif
     { "CPU TACTICS",             tactics_show,  tactics_change, .help = "EXPERT: SWOS 2020'S FORMATIONS, OFFLINE ONLY" },
     { "PRE-MATCH PAUSE",         loadpause_show, loadpause_change, .help = "THE STADIUM SCREEN'S 3 SECONDS BEFORE A MATCH" },
+    { "JOYPADS IN BACKGROUND",   bgpads_show,   bgpads_change, .help = "JOYPADS STILL WORK WHILE YOU USE ANOTHER WINDOW" },
 };
 static const Page k_gameplayPage = { "GAMEPLAY OPTIONS", k_gameplayRows, (int32_t)(sizeof k_gameplayRows / sizeof k_gameplayRows[0]) };
 _Static_assert(sizeof k_gameplayRows / sizeof k_gameplayRows[0] <= kRows, "a settings page holds kRows rows at most");
@@ -2205,9 +2292,11 @@ static const Row k_displayRows[] = {
     { "MATCH GRAPHICS",     art_show,      art_change, 0, art_off, art_why, .help = "THE MATCH'S PICTURES: AMIGA, PC, OR SWOS 2020'S" },
     { "PITCH PALETTE",      pitchpal_show, pitchpal_change, .help = "IMPROVED: TRUER WET AND SOFT PITCH COLOURS" },
     { "CROWD COLOURS",      crowd_show,    crowd_change, .help = "WHICH KIT'S COLOURS THE FANS WEAR" },      /* (KIT COLOURS is RULES': which kits clash) */
-    { "SCOREBOARD",         board_show,    board_change, .help = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },
-    { "HUD BANDS",          resband_show,  resband_change, .help = "THE BAND BEHIND SCORE, RESULT AND STATISTICS" },
-    { "KITS ON THE RESULT", reskits_show,  reskits_change, .help = "THE TEAMS' KITS BESIDE THE RESULT" },
+    { "SCORE CLOCK",        clock_show,    clock_change, .help = "SCORE AND CLOCK: THE GAME'S, A SMALL BOX, OR WITH NAMES",
+      .sideShow = board_show, .sideChange = board_change, .sideOff = board_off, .sideHelp = "THE CORNER THE SCORE AND THE CLOCK ARE IN" },
+    { "NAMES ONLINE",       names_show,    names_change, 0, names_off, names_why, .help = "ON THE FULL SCORE CLOCK: THE PLAYERS OR THE TEAMS" },
+    { "HUD BACKGROUND",     resband_show,  resband_change, .help = "BEHIND THE SCORE, RESULT AND STATISTICS" },
+    { "KITS ON THE RESULT", reskits_show,  reskits_change, .help = "THE TEAMS' KITS WITH THE RESULT" },
     { "STYLE ON THE RESULT", resstyle_show, resstyle_change, .help = "THE GAME STYLE PLAYED, WITH THE RESULT" },
     { "TRAINING RADAR",          radar_show,    radar_change, .help = "THE SMALL PITCH MAP IN TEAM TRAINING" },     /* (2026-12-08) */
     { "SHOW FPS",                fps_show,      fps_change, .help = "THE FRAMES SHOWN A SECOND, TOP RIGHT" },       /* (VIDEO's till 2026-12-07: its page is full) */
@@ -2255,7 +2344,7 @@ static void hub_tip(void)
     static const char *const kTips[Hub_kNumEntries] = {
         [Hub_gameplay] = "HOW THE GAME PLAYS: AMIGA, PC OR XBLA STYLE, CPU",
         [Hub_rules]    = "LEAGUE RULES, SUBSTITUTES, KITS, FIXES",
-        [Hub_display]  = "THE MATCH'S LOOK: GRAPHICS, PITCH, SCOREBOARD",
+        [Hub_display]  = "THE MATCH'S LOOK: GRAPHICS, PITCH, SCORE CLOCK",
         [Hub_general]  = "SAVED REPLAYS AND HIGHLIGHTS",
         [Hub_video]    = "WINDOW, SCREEN SHAPE, SCALING, VSYNC",
         [Hub_audio]    = "VOLUMES, MUSIC, MATCH SOUNDS, COMMENTARY",
@@ -2611,6 +2700,7 @@ static const MenuSymbol k_handlers[] = {
     HANDLER(settingsPage_exit_OnSelect),
     HANDLER(settingsPage_minus_OnSelect),
     HANDLER(settingsPage_plus_OnSelect),
+    HANDLER(settingsPage_side_OnSelect),
     HANDLER(joypadConfig_joypadConfigMenuOnInit),
     HANDLER(joypadConfig_joypadConfigMenuOnDraw),
     HANDLER(joypadConfig_selectFireButton),

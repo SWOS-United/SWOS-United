@@ -29,5 +29,11 @@ void PrepareMenuForFadeIn(void);
 /* Select the money symbol: dollar!=0 -> '$', else the default '£'. */
 void Currency_SetDollar(int dollar);
 void Currency_Apply(void);      /* the sign again for the world now played (World_Set) */
+/* A career's sign (CURRENCY on the career screen; string_utils.c): 0x9C pound, 0x24 dollar, 0x9D euro. */
+uint8_t     Currency_Career(void);
+void        Currency_SetCareer(uint8_t sym);         /* 0: the world's default (pound / euro) */
+const char *Currency_CareerName(void);               /* the save's "currency", NULL for the default */
+void        Currency_SetCareerName(const char *name);
+void        Currency_CareerSetField(void);
 
 #endif

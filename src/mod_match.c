@@ -1184,7 +1184,7 @@ int32_t ModApi_ShootoutTaker(int32_t side, int32_t shooter, char *name, int32_t 
 int32_t ModApi_MatchKit(int32_t side, int32_t *type, int32_t *shirt, int32_t *stripes, int32_t *shorts)
 {
     extern TeamGame _topTeamInGame, _bottomTeamInGame;
-    if (side < 0 || side > 1 || !ModApi_InMatch())
+    if (side < 0 || side > 1 || !(ModApi_InMatch() || ModApi_InReplay()))   /* (a replay's teams are there too) */
         return 0;
     const TeamGame *g = side == 0 ? &_topTeamInGame : &_bottomTeamInGame;
     if (type) *type = g->prShirtType;
@@ -1405,7 +1405,7 @@ int32_t ModMatch_SpriteHidden(const Sprite *spr)
 int32_t ModMatch_HideClock(void) { return s_mm.active && s_mm.setup.hideClock; }
 
 /* A re-simulated frame (netplay): the match hooks are told only frames as first played. */
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 int32_t ModMatch_Quiet(void) { return NetplayMatch_Resimulating(); }
 #else
 int32_t ModMatch_Quiet(void) { return 0; }      /* (no netplay on the Amiga: every frame is shown) */

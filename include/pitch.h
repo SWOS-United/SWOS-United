@@ -31,7 +31,7 @@ void AdjustFanColor(uint8_t *destPattern, const uint16_t *convTable);
 #define PITCH_CROWD_CELLS        (2 * PITCH_CROWD_ROW_CELLS)
 #define PITCH_CROWD_FILES        6       /* LoadPitchMap's indices */
 #define PITCH_CROWD_KEEP         0xFFFFu
-#ifdef SWOS_SDL_BUILD
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 /* Pitch file `mapIndex`'s crowd as this game would load it, without loading it: 0 if its
  * file cannot be read. */
 int32_t Pitch_CrowdLayout(uint16_t mapIndex, uint16_t out[PITCH_CROWD_CELLS]);
@@ -54,6 +54,12 @@ void    Pitch_ApplyCrowdLayout(const uint16_t in[PITCH_CROWD_CELLS]);
  * (FixupAndColorPitchFile Steps 3-6) which of the map's two groups its tile is in -- 1 the first
  * row's slots 0-20, 2 its slots 21-41, 3 both -- plus 4 when it is kit slot 11 (the shirt), not 10. */
 int32_t Pitch_Picture(int32_t number, uint8_t *idx, uint8_t rgb[768], uint8_t *fan);
+#endif
+
+#if defined(AGA) && !defined(SWOS_SDL_BUILD)
+/* OPTIONS -> PITCHES = OCS/ECS (pitch.c): the Amiga's 16-colour pitches, in the 336px match window. */
+int32_t Pitch_OcsEcs(void);
+void    Pitch_FirstSixteenColours(void);   /* the match's colours 0-15: the Amiga's for OCS/ECS, else AGA's */
 #endif
 
 #endif

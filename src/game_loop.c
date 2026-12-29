@@ -10,6 +10,7 @@
 
 #include "goal_ring.h"
 #include "dos_mode.h"
+#include "sim_only.h"
 #include "raster_bars.h"     /* -DRASTER_BARS: the frame's phases as colour bands */
 #include "game_loop.h"
 #include "dos_sound.h"
@@ -150,9 +151,9 @@ extern void BenchCheckControls(void);
 extern void DrawBenchAndSubsMenu(void);
 #ifdef SWOS_NETPLAY
 extern int32_t NetplayMatch_IsLive(void);     /* netplay_match.c */
-extern int32_t NetplayMatch_Enabled(void);
 extern int32_t NetplayMatch_IsP2P(void);
 #endif
+extern int32_t NetplayMatch_Enabled(void);
 extern void UpdateAndDrawStatistics(void);
 extern void AllowStatistics(void);
 extern void StatisticsOff(void);
@@ -182,6 +183,8 @@ extern void DrawSprites(void);
  */
 static void waitVBlankSyncPresent(uint32_t xorMagic, uint32_t expected, int32_t present)
 {
+    if (SIM_ONLY())
+        return;                 /* nothing was drawn: no swap, no wait (sim_only.h) */
     _custom->dmacon = (uint16_t)DMACON_BLT_ON;
     (void)(_custom->dmaconr & (1u << 14));
     while (BLIT_BUSY()) {}
@@ -749,6 +752,9 @@ GameFrameResult GameLoop_Frame(void)
 
     /* Panel update block */
     RASTER(RASTER_UNDRAW);
+    if (SIM_ONLY())
+        ;                       /* (the buffers stay as the last shown frames left them) */
+    else
 #if MATCH_BACKGROUND_UNDRAW
     /* The bobs of two frames ago are wiped by the blitter on its own (display.c) while
      * the CPU reads the keys, moves the camera and runs the frame's logic. Anything that
@@ -759,6 +765,9 @@ GameFrameResult GameLoop_Frame(void)
     ProcessSpriteBlitQueue();
 #endif
     if (_subsWriteOnly != 0) {
+        if (SIM_ONLY())
+            ;
+        else
 #if defined(AGA) && !defined(SWOS_SDL_BUILD)
         { extern void RestoreWindowFromTwins(void); RestoreWindowFromTwins(); }
 #else
@@ -815,6 +824,9 @@ GameFrameResult GameLoop_Frame(void)
      * logic does not move the camera, so it is set here to the value the scroll will
      * write -- the logic reads what it always read. */
     _cameraCoordinatesValid = (uint16_t)(_cameraX.s.i == _oldCameraX && _cameraY.s.i == _oldCameraY);
+#if defined(SWOS_DET_PROBE) || defined(SWOS_AMIGA_NETPLAY)
+    _cameraCoordinatesValid = 1;    /* what the SDL build's is, always */
+#endif
 #else
     ScrollToCurrent();
     { extern void ModHooks_PitchDrawn(void); ModHooks_PitchDrawn(); }  /* (under the sprites: the mud) */
@@ -913,7 +925,12 @@ GameFrameResult GameLoop_Frame(void)
     {   /* the Amiga's second fire buttons (CALL BENCH; SDL's come from input_sdl.c) */
         extern uint16_t Input_SecondButtons(void);
         extern void Bench_SecondButton(int32_t player, int32_t pressed);
+#ifdef SWOS_OS_ALIVE
+        extern int32_t g_stepInput;     /* (a stepped match's come in its input: MATCH_BENCH) */
+        const uint16_t b = g_stepInput ? 0 : Input_SecondButtons();
+#else
         const uint16_t b = Input_SecondButtons();
+#endif
         Bench_SecondButton(1, b & 1);
         Bench_SecondButton(2, (b >> 1) & 1);
     }
@@ -981,6 +998,8 @@ static GameFrameResult runFrame(void)
     GameFrameResult r;
 
 #ifdef SWOS_SDL_BUILD
+#endif
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     /* A netplay match runs its frames as steps GGPO can repeat, and ends
      * them itself (docs/NETPLAY.md). */
     {
@@ -989,6 +1008,8 @@ static GameFrameResult runFrame(void)
         if (NetplayMatch_Enabled())
             return (GameFrameResult)NetplayMatch_Frame();
     }
+#endif
+#ifdef SWOS_SDL_BUILD
     /* Recorded-game replay: take this frame's record and inject its stick
      * state before anything reads input (docs/TESTS.md 5b). No-op unless the
      * rig is running. */
@@ -998,12 +1019,24 @@ static GameFrameResult runFrame(void)
     { extern void Perf_Begin(int); Perf_Begin(0 /* PERF_GAME */); }
     { extern void Perf_Mark(const char *label); Perf_Mark("game: the match's frame (GameLoop_Frame)"); }
 #endif
+#ifdef SWOS_DET_PROBE
+    { extern void DetProbe_FrameStart(void); DetProbe_FrameStart(); }
+#if defined(PROBE_PEER) || defined(PROBE_BENCH)
+    { extern GameFrameResult DetProbe_PeerFrame(void); return DetProbe_PeerFrame(); }
+#endif
+#endif
     r = GameLoop_Frame();
 #ifdef SWOS_SDL_BUILD
     { extern void Perf_End(int); Perf_End(0 /* PERF_GAME */); }
 #endif
     if (r == GAME_FRAME_MATCH_OVER || r == GAME_FRAME_QUIT)
         return r;
+#ifdef SWOS_DET_PROBE
+    if (r == GAME_FRAME_DONE || r == GAME_FRAME_HELD) {
+        extern void DetProbe_FrameEnd(void);
+        DetProbe_FrameEnd();            /* (its checksum, then the clock: src/det_probe.c) */
+    }
+#endif
 #ifdef SWOS_SDL_BUILD
     /* ... and compare the state this frame produced against the record. A
      * detour into the highlights or an instant replay deliberately skips
@@ -1024,6 +1057,9 @@ static GameFrameResult runFrame(void)
     GameLoop_EndFrame(1);
 #ifdef SWOS_SDL_BUILD
     { extern void InputLatency_Presented(void); InputLatency_Presented(); }
+#endif
+#ifdef SWOS_DET_PROBE
+    { extern void DetProbe_AfterFrame(void); DetProbe_AfterFrame(); }
 #endif
     return r;
 }
@@ -1146,6 +1182,8 @@ end_of_match_flow:
     /* Arcade returns straight to attract after the match — skip the friendly
      * "watch replay / exit" menu (it would block on cabinet input). */
     { extern int _gArcadeMode; arcadeNoReplayMenu = _gArcadeMode; }
+#endif
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
     /* So does an online match. Its REPLAY would kick off a second match on this
      * machine alone, with no session and nobody at the other end; playing again is
      * the lobby's START, where both players agree to it (docs/NETPLAY.md). */
