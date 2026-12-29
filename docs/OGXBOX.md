@@ -95,7 +95,7 @@ If XBMC goes on showing an old picture, it has kept a copy of its own under
 | B | fire as well; the bench in the PC style |
 | Start | leaves the match |
 | White | pause |
-| Black | smooth motion on and off |
+| Black | in a replay: the frame box shown and hidden |
 | Back | statistics |
 | Y | instant replay |
 | X | replay after the match |

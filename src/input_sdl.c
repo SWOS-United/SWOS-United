@@ -124,9 +124,9 @@ static const struct { int button; uint8_t tap, hold; const char *what; } k_padKe
      * pause goes to WHITE, which nxdk's driver reports as the left shoulder. */
     { SDL_CONTROLLER_BUTTON_START,      0x45, 0,    "ESC quit the match"                },
     { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 0x19, 0,  "P   pause (white)"                 },
-    /* BLACK (the right shoulder to nxdk): smooth motion on and off, as INSERT on a keyboard
-     * (branch vsync-experiment's key) -- no key of the game's */
-    { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 0,   0,  "    smooth motion on/off (black)"  },
+    /* BLACK (the right shoulder to nxdk): a replay's frame box shown and hidden, as I on a
+     * keyboard -- no key of the game's (pad_key_button) */
+    { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 0,   0,  "I   a replay's frame box (black)"  },
 #else
     { SDL_CONTROLLER_BUTTON_START,      0x19, 0x45, "P   pause; hold: ESC quit the match" },
 #endif
@@ -1698,9 +1698,10 @@ static void pad_key_button(int entry, SDL_JoystickID which, int down, uint32_t n
 {
 #ifdef SWOS_OGXBOX_BUILD
     if (k_padKeys[entry].button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-        extern void Platform_ToggleSmoothMotion(void);
-        if (down)
-            Platform_ToggleSmoothMotion();
+        extern int32_t ReplayV2_ViewerActive(void);
+        extern int32_t ReplayV2_ViewerKey(int32_t key);
+        if (down && ReplayV2_ViewerActive())
+            (void)ReplayV2_ViewerKey(SDLK_i);
         return;
     }
 #endif
@@ -1709,13 +1710,6 @@ static void pad_key_button(int entry, SDL_JoystickID which, int down, uint32_t n
         extern int32_t ReplayV2_ViewerActive(void);
         extern int32_t ReplayV2_ViewerKey(int32_t key);
         if (ReplayV2_ViewerActive() && ReplayV2_ViewerKey(SDLK_p))
-            return;
-    }
-    /* ... and X shows and hides its frame box, as I does: a pad has no I */
-    if (down && k_padKeys[entry].button == SDL_CONTROLLER_BUTTON_X) {
-        extern int32_t ReplayV2_ViewerActive(void);
-        extern int32_t ReplayV2_ViewerKey(int32_t key);
-        if (ReplayV2_ViewerActive() && ReplayV2_ViewerKey(SDLK_i))
             return;
     }
     if (!k_padKeys[entry].hold) {

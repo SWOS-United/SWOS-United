@@ -396,19 +396,12 @@ static int hud_layer_pending(void)
  *  frame are drawn into, on the original Xbox. The rows of the atlas's texture, ogxbox_present.c.) */
 enum { OGX_ATLAS_H = 256 };
 static int smooth_figures_on(void);
-/* Smooth motion's switch, as in branch vsync-experiment (INSERT or SCROLL LOCK there; here BLACK
- * too): off -> the camera and the figures (2) -> the camera alone (1, to compare) -> off. A mark
- * top left while it is on: green the camera and the figures, blue the camera alone, yellow it
- * cannot here (SMOOTH SCROLLING off, sharp's two passes, the game as fast as the TV). */
+/* Smooth motion: off, the camera alone (1, to compare: SWOS.ini only) or the camera and the
+ * figures (2). VIDEO OPTIONS' row switches it; the pad's and the keyboard's switch of the
+ * experiment are gone. */
 static int s_smooth_motion = 2;   /* ([video] xbox_smooth_motion, VIDEO OPTIONS' SMOOTH MOTION) */
 void Platform_SetSmoothMotion(int mode) { s_smooth_motion = mode < 0 ? 0 : mode > 2 ? 2 : mode; }
 int Platform_SmoothMotion(void) { return s_smooth_motion; }
-void Platform_ToggleSmoothMotion(void)
-{
-    s_smooth_motion = s_smooth_motion == 0 ? 2 : s_smooth_motion == 2 ? 1 : 0;
-    fprintf(stderr, "[ogxbox] smooth motion: %s\n",
-            s_smooth_motion == 2 ? "on, the camera and the figures" : s_smooth_motion ? "on, the camera alone" : "off");
-}
 
 /* ---- The sprite atlas: smooth motion's (an experiment; the notes before Platform_Present) ----
  * While smooth motion is on, every figure of the match -- players, the ball and its shadow, the
@@ -4105,12 +4098,6 @@ static void pump_events_any_thread(void)
                 if (ModApi_InMatch() && ModHooks_MatchKey(SDL_GetKeyName(ev.key.keysym.sym)))
                     continue;
             }
-#ifdef SWOS_OGXBOX_BUILD
-            if (ev.key.repeat == 0 && (ev.key.keysym.sym == SDLK_SCROLLLOCK || ev.key.keysym.sym == SDLK_INSERT)) {
-                extern void Platform_ToggleSmoothMotion(void);
-                Platform_ToggleSmoothMotion();      /* (smooth motion, as in vsync-experiment) */
-            }
-#endif
             /* F12 alone: a screenshot wherever a mod's match has not taken the key (TEAM
              * TRAINING: Shift+F12 there). */
 #ifndef SWOS_WASM_BUILD
