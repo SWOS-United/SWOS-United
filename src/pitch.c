@@ -11,6 +11,7 @@
 #include "endian_helpers.h"
 #include "swos_types.h"
 #include "dos_mode.h"
+#include <string.h>         /* memcpy: every build (the Amiga's own: include/amiga_libc) */
 #ifdef SWOS_SDL_BUILD
 #include "dos_graphics.h"
 #include "jag_graphics.h"   /* DosGfx_ParsePitchMap, DOS_TILE_BYTES */
@@ -19,11 +20,9 @@
 #include "animated_patterns.h"   /* AnimatedPatterns_*OwnCell* */
 #include "moon_world.h"         /* Moon_PitchFile: MOON's crater pitch */
 #include <stdio.h>          /* snprintf for the DOS pitch filenames */
-#include <string.h>
 #include <stdlib.h>         /* getenv */
 #elif defined(SWOS_AMIGA_NETPLAY)
 #include <stdio.h>
-#include <string.h>
 #include <stdlib.h>
 #include "amiga_net_files.h"
 #endif
