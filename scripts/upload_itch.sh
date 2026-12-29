@@ -38,6 +38,8 @@ CHANNELS=(
     "SWOS-portable.zip:windows-linux-portable"
     "OpenSWOS-macOS.dmg:mac-app"     # signed + notarized (was SWOS-macOS-app.zip until 2026-11-18)
     "SWOS-Amiga.zip:amiga"
+    "SWOS-Amiga-ECS.zip:amiga-ecs"
+    "SWOS-AmigaOS4.lha:amigaos4"
     "OpenSWOS-Setup.zip:setup-windows-mac-linux"
     "SWOS-United-Android.apk:android"
     "SWOS-United-iOS.ipa:ios"

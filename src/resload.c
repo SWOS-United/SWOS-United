@@ -1290,17 +1290,30 @@ static uint8_t *make_read_path(uint8_t *name)
     return make_data_path(name);
 }
 
+#ifdef SWOS_OS_ALIVE
+#include "amiga_os_alive.h"
+#endif
 /* Swap interrupt vector 2 to OS (restore saved) */
 static void swap_int2_to_os(void)
 {
+#ifdef SWOS_OS_ALIVE
+    if (g_osAlive) return;
+#endif
     if (whd()) return;      /* WHDLoad switches to the OS for a file itself */
     volatile uint32_t *vec = (volatile uint32_t *)(_S_VBR + LEVEL_2_VEC);
     *vec = S_SavedInt2;
 }
 
+#ifdef SWOS_OS_ALIVE
+int32_t Resload_UnderWhdload(void) { return whd(); }
+#endif
+
 /* Swap interrupt vector 2 back to game handler */
 static void swap_int2_to_game(void)
 {
+#ifdef SWOS_OS_ALIVE
+    if (g_osAlive) return;  /* the vector stays exec's (amiga_os_alive.c) */
+#endif
     if (whd()) return;
     volatile uint32_t *vec = (volatile uint32_t *)(_S_VBR + LEVEL_2_VEC);
     *vec = (uint32_t)Int2KeyboardHandler;
@@ -1326,6 +1339,9 @@ static inline __attribute__((always_inline)) void wait_blitter(void)
  * After this, no ISR can fire and any previous ISR has completed. */
 static void disable_vblank_and_wait(void)
 {
+#ifdef SWOS_OS_ALIVE
+    if (g_osAlive) return;  /* exec's interrupts stay on: the network's, the disk's own */
+#endif
     /* Disable VBlank interrupt (clear bit 5 — writing without SET bit clears) */
     _custom->intena = (1u << 5);
 
@@ -1342,6 +1358,9 @@ static void disable_vblank_and_wait(void)
 
 static void enable_vblank(void)
 {
+#ifdef SWOS_OS_ALIVE
+    if (g_osAlive) return;
+#endif
     /* Re-enable VBlank interrupt (SET bit + bit 5) */
     _custom->intena = 0x8000u | (1u << 5);
 }
@@ -1490,6 +1509,12 @@ void DetachOSDisplay(void)
 {
     void *gfxBase = (void *)S_GfxBase;
     open_native_screen();             /* (RTG: the monitor to the chipset) */
+    /* DMACONR/INTENAR/ADKCONR, with the SET bit, for ExitToDos -- however the game was started:
+     * saved only for a Workbench start, a game run from the Shell or a script (the drawer's icon
+     * is one, by IconX) gave AmigaDOS back the machine as the game had it, and it crashed. */
+    S_SavedDmaCon = _custom->dmaconr | 0x8000u;
+    S_SavedIntEna = _custom->intenar | 0x8000u;
+    S_SavedAdkCon = _custom->adkconr | 0x8000u;
     if (S_FromWB == 0 || !gfxBase) {
         force_pal_beam();
         return;
@@ -1503,10 +1528,6 @@ void DetachOSDisplay(void)
     os_GfxWaitTOF(gfxBase);
     os_GfxWaitTOF(gfxBase);
 
-    /* Save DMACONR/INTENAR/ADKCONR with SET bit for later restore */
-    S_SavedDmaCon = _custom->dmaconr | 0x8000u;
-    S_SavedIntEna = _custom->intenar | 0x8000u;
-    S_SavedAdkCon = _custom->adkconr | 0x8000u;
 
     /* Wait for blitter idle */
     wait_blitter();
@@ -1576,6 +1597,9 @@ __attribute__((used, externally_visible))
 void ExitToDos(void)
 {
     if (whd()) whd_Abort();     /* WHDLoad puts the machine back itself */
+#ifdef SWOS_OS_ALIVE
+    OsAlive_Leave();
+#endif
 
     /* Restore interrupt vectors */
     volatile uint32_t *vbr = (volatile uint32_t *)_S_VBR;
@@ -1595,6 +1619,10 @@ void ExitToDos(void)
     _custom->copjmp1 = 0;
 
     /* Restore DMA / interrupts / ADKCON */
+    _custom->intena = 0x7FFFu;
+    _custom->intreq = 0x7FFFu;
+    _custom->dmacon = 0x7FFFu;
+    _custom->adkcon = 0x7FFFu;
     _custom->dmacon = S_SavedDmaCon;
     _custom->intena = S_SavedIntEna;
     _custom->adkcon = S_SavedAdkCon;

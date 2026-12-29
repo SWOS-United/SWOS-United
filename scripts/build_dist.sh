@@ -23,6 +23,7 @@
 #                       unzip and play. Excludes save/ (24 MB of test careers
 #                       here); brings an empty userdata/, which makes the copy
 #                       keep the player's files in it, not in Documents.
+#   dist/SWOS-Amiga-ECS.zip the same for OCS/ECS machines (16 colours, no grafs_aga)
 #   dist/SWOS-Amiga.zip the m68k binary + ONLY the trees it actually opens
 #                       (data grafs grafs_aga sound), as a SWOS drawer with its
 #                       icon: drop it onto a hard drive and double-click SWOS.
@@ -47,6 +48,8 @@
 #   linux-armhf    make ARM=1 NETPLAY=1 -> bin/SWOS.armhf
 #   wasm           make WASM=1          -> dist/web/SWOS.html/.js/.wasm/.data
 #   amiga          make -f Makefile.amiga -> bin/SWOS2
+#   os4            scripts/build_os4.sh -> dist/SWOS-AmigaOS4.lha (PowerPC; in walkero's
+#                                          compiler image, needs Docker)
 #   windows        make (in Cygwin)     -> bin/SWOS.exe
 #   switch         scripts/build_switch.sh package
 #                                       -> bin/SWOS.nss + dist/SWOS.nsp
@@ -188,7 +191,7 @@ SDL_SWITCH_ROOT="${SDL_SWITCH_ROOT:-D:\\Projects\\GitHub\\SDL-switch}"
 
 # `installer` is a packaging step rather than a compile, but it lives in this
 # list so --only/--skip and the summary treat it like everything else.
-ALL_TARGETS="linux-x86 linux-x86_64 linux-arm64 portmaster linux-armhf wasm amiga windows setup switch installer"
+ALL_TARGETS="linux-x86 linux-x86_64 linux-arm64 portmaster linux-armhf wasm amiga os4 windows setup switch installer"
 ALL_TARGETS="$ALL_TARGETS dlc-manager"   # SWOS United (scripts/build_dlc_manager.sh)
 
 # Binaries that go into the zip. The WASM outputs are deliberately excluded:
@@ -346,6 +349,7 @@ NOINJ=1          # tester builds: suppress injuries/cards. --release turns it of
 ZIP_PATH="dist/SWOS.zip"
 FULL_ZIP_PATH="dist/SWOS-portable.zip"
 AMIGA_ZIP_PATH="dist/SWOS-Amiga.zip"
+AMIGA_ECS_ZIP_PATH="dist/SWOS-Amiga-ECS.zip"     # the OCS/ECS build (Makefile.amiga OCS=1)
 INSTALLER_PATH="dist/SWOS-Setup.exe"
 DO_FULL=1
 DO_INSTALLER=1
@@ -640,18 +644,38 @@ if wanted amiga; then
     if [ -x "$AMIGA_TOOLCHAIN/opt/bin/m68k-amiga-elf-gcc" ] || \
        command -v m68k-amiga-elf-gcc >/dev/null 2>&1; then
         banner "amiga m68k -> bin/SWOS2"
+        rm -f bin/SWOS2_OCS             # (never pack an earlier build's)
         # The toolchain ships inside the amiga-debug VSCode extension and MUST be
         # the benbaker76 fork (see .claude/CLAUDE.md). A wrong path fails as
         # 'Error 127' and an up-to-date tree hides it as "Nothing to be done".
         if PATH="$AMIGA_TOOLCHAIN/opt/bin:$AMIGA_TOOLCHAIN:$PATH" \
                make -f Makefile.amiga EXTRA_CFLAGS="$EXTRA_DEFS" -j"$JOBS"; then
             record amiga "OK"; echo "-- OK: amiga"
+            # The OCS/ECS build shares obj/: the changed flag rebuilds every object, so it goes second.
+            banner "amiga m68k, OCS/ECS -> bin/SWOS2_OCS"
+            if PATH="$AMIGA_TOOLCHAIN/opt/bin:$AMIGA_TOOLCHAIN:$PATH" \
+                   make -f Makefile.amiga OCS=1 EXTRA_CFLAGS="$EXTRA_DEFS" -j"$JOBS"; then
+                record amiga-ecs "OK"; echo "-- OK: amiga-ecs"
+            else
+                record amiga-ecs "FAIL"; echo "-- FAIL: amiga-ecs"
+            fi
         else
             record amiga "FAIL"; echo "-- FAIL: amiga"
         fi
     else
         record amiga "SKIP (no m68k-amiga-elf-gcc; set AMIGA_TOOLCHAIN)"
     fi
+fi
+
+# ---- AmigaOS 4 (PowerPC) ----------------------------------------------------
+if wanted os4; then
+    banner "AmigaOS 4 (PowerPC) -> dist/SWOS-AmigaOS4.lha"
+    if [ "$NOINJ" = 1 ]; then scripts/build_os4.sh; else scripts/build_os4.sh --release; fi
+    case $? in
+        0) record os4 "OK" ;;
+        3) record os4 "SKIP (Docker is not running)" ;;
+        *) record os4 "FAIL"; echo "-- FAIL: os4" ;;
+    esac
 fi
 
 # ---- windows (Cygwin) -------------------------------------------------------
@@ -1022,13 +1046,16 @@ if [ "$DO_FULL" = 1 ] && [ -n "$ZIPPED" ] && command -v zip >/dev/null 2>&1; the
     rm -rf "$FULL_TMP"
 fi
 
-# ---- package: Amiga dist (m68k binary + the trees it actually reads) ---------
-if [ "$DO_FULL" = 1 ] && [ -f bin/SWOS2 ] && command -v zip >/dev/null 2>&1; then
-    banner "package -> $AMIGA_ZIP_PATH  (Amiga: a SWOS drawer to drop onto a hard drive)"
+# ---- package: Amiga dists (m68k binary + the trees it actually reads) --------
+# pack_amiga ZIP PROGRAM SLAVE "TREES" WHAT: the program goes in as SWOS2 and the Slave as
+# SWOSUnited.slave whichever chipset it is for, so the icon, the script and the data setup are the same.
+pack_amiga() {
+    local zip="$1" program="$2" slave="$3" trees="$4" what="$5"
+    banner "package -> $zip  ($what: a SWOS drawer to drop onto a hard drive)"
     [ -f "$AMIGA_PKG_DIR/SWOS/SWOS" ] && [ -f "$AMIGA_PKG_DIR/SWOS/SWOS.info" ] ||
         echo "!! $AMIGA_PKG_DIR/SWOS/SWOS or its icon missing — the drop will not start from Workbench" >&2
-    outdir "$AMIGA_ZIP_PATH"
-    rm -f "$AMIGA_ZIP_PATH"
+    outdir "$zip"
+    rm -f "$zip"
     # Staged, so the zip holds exactly the layout above. save/ is created EMPTY --
     # the binary writes there but won't mkdir it -- and never copied from bin/save,
     # whose 24 MB of test careers must not leak in.
@@ -1038,19 +1065,23 @@ if [ "$DO_FULL" = 1 ] && [ -f bin/SWOS2 ] && command -v zip >/dev/null 2>&1; the
     # the data setup ("Amiga version" -> Add the game data), from their own copy.
     AMIGA_TMP="$(mktemp -d)"
     if cp -R "$AMIGA_PKG_DIR/." "$AMIGA_TMP/" &&
-       cp bin/SWOS2 "$AMIGA_TMP/SWOS/" &&
-       cp bin/SWOSUnited.slave "$AMIGA_TMP/SWOS/" &&
+       cp "$program" "$AMIGA_TMP/SWOS/SWOS2" &&
+       cp "$slave" "$AMIGA_TMP/SWOS/SWOSUnited.slave" &&
        scripts/build_dlc_manager.sh stage-amiga "$AMIGA_TMP/SWOS" &&
-       AMIGA_DIRS="$(scripts/stage_runtime.sh "$AMIGA_TMP/SWOS" $AMIGA_DATA_DIRS $AMIGA_BOOT_DIRS)" &&
+       AMIGA_DIRS="$(scripts/stage_runtime.sh "$AMIGA_TMP/SWOS" $trees $AMIGA_BOOT_DIRS)" &&
        mkdir -p "$AMIGA_TMP/SWOS/save" &&
-       ( cd "$AMIGA_TMP" && zip -r -q "$ROOT/$AMIGA_ZIP_PATH" . -x '*/.DS_Store' ); then
+       ( cd "$AMIGA_TMP" && zip -r -q "$ROOT/$zip" . -x '*/.DS_Store' ); then
         echo "-- drawer:  SWOS/ + SWOS.info; inside it SWOS2, SWOSUnited.slave, the Workbench script and icon, $AMIGA_DIRS, empty save/"
         echo "-- (no game data: the player adds it with the data setup)"
-        echo "-- OK: $AMIGA_ZIP_PATH"
+        echo "-- OK: $zip"
     else
-        echo "-- FAIL: $AMIGA_ZIP_PATH" >&2
+        echo "-- FAIL: $zip" >&2
     fi
     rm -rf "$AMIGA_TMP"
+}
+if [ "$DO_FULL" = 1 ] && command -v zip >/dev/null 2>&1; then
+    [ -f bin/SWOS2 ] && pack_amiga "$AMIGA_ZIP_PATH" bin/SWOS2 bin/SWOSUnited.slave "$AMIGA_DATA_DIRS" "Amiga AGA"
+    [ -f bin/SWOS2_OCS ] && pack_amiga "$AMIGA_ECS_ZIP_PATH" bin/SWOS2_OCS bin/SWOSUnited_OCS.slave "data grafs sound" "Amiga OCS/ECS"
 fi
 
 # ---- package: Windows installer (Inno Setup) --------------------------------
@@ -1089,7 +1120,7 @@ printf '  injuries + cards   : %s\n' \
     "$( [ "$NOINJ" = 1 ] && echo 'on; testers can switch them off OFFLINE in SWOS.ini (tester build — SWOS_TEST_RULES=1)' || echo 'on  (release build: the setting is compiled out)' )"
 echo ""
 RC=0
-for t in $ALL_TARGETS; do
+for t in $ALL_TARGETS amiga-ecs; do
     s="${STATUS[$t]:-}"
     [ -z "$s" ] && s="not requested"
     printf '  %-14s %s\n' "$t" "$s"

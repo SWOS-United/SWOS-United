@@ -1936,7 +1936,8 @@ static void lobby_test_draw(LobbyState st)
     if (s_testReady && st == LOBBY_OPEN) {     /* (until it takes: the joiner's before the host's rules
                                                  * have come is turned down, NetplayLobby_SetReady) */
         NetplayLobby_SetReady(1);
-        if (NetplayLobby_Player(NetplayLobby_LocalPlayer())->ready)
+        if (getenv("SWOS_LOBBY_READY")[0] != 'k' &&      /* (keep: again whenever it is taken down) */
+            NetplayLobby_Player(NetplayLobby_LocalPlayer())->ready)
             s_testReady = 0;
     }
     static uint32_t openSince;
