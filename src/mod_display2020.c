@@ -216,7 +216,7 @@ const char *Display2020_PlayerName(int32_t side) { return s_players[side & 1]; }
  * pixels there before the result's text; at the present the band is darkened wherever the text did
  * not draw, and the kits go over it. Two copies, one per frame buffer (the game draws into one
  * while the other is presented). */
-enum { kRects = 24 };
+enum { kRects = 24, kRaise = 7 };
 typedef struct {
     uintptr_t fb;                   /* the frame buffer it was drawn into */
     int32_t   n;                    /* its boxes: the result's band (its rows, the whole width) and */
@@ -302,10 +302,11 @@ static int32_t band_box(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
     return 1;
 }
 
-/* A grid sprite of the result: left out, its rows -- the whole width -- the band's. */
+/* A grid sprite of the result: left out, its rows -- the whole width -- the band's. It starts kRaise
+ * rows higher on a narrow screen, and on a wide one with the kits, which stand 4 rows over the grid. */
 static int32_t band_grid(int16_t y, int32_t h)
 {
-    return band_box(0, y - (wide_layout() ? 0 : 7), _screen_width, y + h);
+    return band_box(0, y - (wide_layout() && !kits_on() ? 0 : kRaise), _screen_width, y + h);
 }
 
 /* The band of the frame shown: black at half alpha (a colour halved) on every pixel the result's
@@ -346,12 +347,28 @@ static int32_t draw_band_on(const uint8_t *fb8, const uint8_t *hud)
 /* Over and under the team names, each at the end of its name that is by the score -- where the
  * scorers' lines end and start (game_state.c ShowResult) -- so in one place whatever the names,
  * the goals and the screen: the kits (the setting), and online the players' names. */
+static void checker_of(const SpriteGraphics *g, int32_t *index, int32_t *parity);
 static int16_t s_name2X;                /* team 2's name's left edge on the screen */
 
 static void dot_layer(void *ctx, int32_t x, int32_t y, int32_t ink)
 {
     (void)ctx;
     put(x, y, argb_of(ink ? 2 : kShadow));
+}
+
+/* The game's own grid under the kits: carried on upwards as the smooth band is (band_grid). */
+static int16_t s_gridX, s_gridY, s_gridSeen;    /* its first tile's place this frame, */
+static int32_t s_gridIndex, s_gridParity;       /* and its colour (checker_of) */
+
+static void raise_grid(void)
+{
+    const int32_t idx = s_gridIndex, par = s_gridParity;
+    if (band_mode() != BAND_GAME || !s_gridSeen || !idx)
+        return;
+    for (int32_t y = s_gridY - kRaise; y < s_gridY; y++)
+        for (int32_t x = 0; x < s_layerW; x++)
+            if (((x - s_gridX + y - s_gridY) & 1) == par)
+                put(x, y, argb_of(idx));
 }
 
 static int32_t draw_sides(void)
@@ -363,6 +380,7 @@ static int32_t draw_sides(void)
     const int32_t x2 = s_name2X, end1 = x2 - 65;        /* (team 1's: the column after its last) */
     if (kits) {
         const int32_t y = rb.nameTop - 18;
+        raise_grid();
         kit(end1 - (kKitW - 1), y, &_topTeamInGame);
         kit(x2, y, &_bottomTeamInGame);
         s_testKits++;
@@ -382,7 +400,11 @@ static int32_t draw_sides(void)
 static void grid_checker(int32_t *index, int32_t *parity)
 {
     extern uint8_t *_spriteGraphicsPtr;
-    const SpriteGraphics *g = _spriteGraphicsPtr ? ((SpriteGraphics **)_spriteGraphicsPtr)[1093] : NULL;
+    checker_of(_spriteGraphicsPtr ? ((SpriteGraphics **)_spriteGraphicsPtr)[1093] : NULL, index, parity);
+}
+
+static void checker_of(const SpriteGraphics *g, int32_t *index, int32_t *parity)
+{
     *index = 0;
     *parity = 0;
     const uint8_t *d = g ? (const uint8_t *)(uintptr_t)g->sprData : NULL;
@@ -431,6 +453,7 @@ static void frame_under_layer(void);
 static void sprites_begin(void)
 {
     s_gridBottom = 0;
+    s_gridSeen = 0;
     Band *b = band_for(_frontbufferBasePtr, 1);
     b->y0 = b->y1 = 0;
     b->n = 0;
@@ -456,6 +479,12 @@ static int32_t sprite_draw(const Sprite *spr, const SpriteGraphics *gfx, int16_t
         const int32_t mode = band_mode();
         if (*y + gfx->nlines > s_gridBottom)
             s_gridBottom = (int16_t)(*y + gfx->nlines);
+        if (!s_gridSeen || *y < s_gridY) {
+            s_gridX = *x;
+            s_gridY = *y;
+            s_gridSeen = 1;
+            checker_of(gfx, &s_gridIndex, &s_gridParity);
+        }
         if (mode == BAND_OFF)
             return 1;                               /* (no band: the result's text on the pitch) */
         if (mode == BAND_SMOOTH)
