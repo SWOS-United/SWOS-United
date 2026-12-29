@@ -713,9 +713,7 @@ static int mods_reload_test(PlatformInitOptions *o)
 #if (defined(__unix__) || defined(__APPLE__) || defined(__CYGWIN__)) && !defined(__EMSCRIPTEN__) && \
     !defined(SWOS_WASM_BUILD) && !defined(SWOS_ANDROID_BUILD) && !defined(SWOS_IOS_BUILD) && !defined(SWOS_SWITCH_BUILD)
 #include <spawn.h>
-#if defined(__CYGWIN__)
-#include <process.h>
-#endif
+#include "win_launch.h"
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -775,6 +773,9 @@ static void wait_for_parent(void)
     const pid_t parent = e ? (pid_t)atoi(e) : 0;
     int waited = 0;
     unsetenv("SWOS_RELAUNCH_PARENT");   /* (its own restart sets its own) */
+#if defined(__CYGWIN__)
+    WinLaunch_ForgetEnv("SWOS_RELAUNCH_PARENT");        /* (nor the setup's, and the game it starts) */
+#endif
     if (parent <= 0)
         return;
     while (kill(parent, 0) == 0 && waited < 10000) {
@@ -800,10 +801,10 @@ int32_t Main_Relaunch(void)
     s_selfArgv[0] = s_selfPath;
 #if defined(__CYGWIN__)
     /* (Cygwin's posix_spawn forks first, and its fork loads the program's file again: after an
-     *  update that is the new SWOS.exe, not the one running, and the fork fails. spawnv starts
-     *  the file as it is, without a fork) */
-    pid = (pid_t)spawnv(_P_NOWAIT, s_selfPath, (const char *const *)s_selfArgv);
-    if (pid == -1) {
+     *  update that is the new SWOS.exe, not the one running, and the fork fails. WinLaunch
+     *  starts the file as it is, without a fork, and without the console window of spawnv) */
+    pid = (pid_t)WinLaunch(s_selfArgv);
+    if (!pid) {
 #else
     if (posix_spawn(&pid, s_selfPath, NULL, NULL, s_selfArgv, environ) != 0) {
 #endif

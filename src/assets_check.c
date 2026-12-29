@@ -34,6 +34,7 @@
 #include "menu_dialog.h"        /* MenuDialog_Show */
 #include "world.h"
 #include "world_fetch.h"
+#include "win_launch.h"
 #ifndef __amigaos4__ /* shortcut: OS4 SDK has no posix_spawn; the setup launcher is stubbed out */
 #include <spawn.h>
 #endif
@@ -357,7 +358,12 @@ static int32_t launch_setup(int32_t headless)
     (void)pid; (void)argv;
     return 0;
 #else
+#ifdef __CYGWIN__
+    (void)pid;
+    if (!WinLaunch(argv)) {             /* (posix_spawn opened a console window beside it) */
+#else
     if (posix_spawn(&pid, argv[0], NULL, NULL, argv, environ) != 0) {
+#endif
         fprintf(stderr, "[assets] could not start %s\n", path);
         return 0;
     }
