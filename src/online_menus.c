@@ -2210,6 +2210,17 @@ static void lobby_ways_down(int32_t row)
     /* (and up from GAME LENGTH, with no team yet: past CUP's right half and TACTICS, both locked) */
     if (MenuSystem_Way(MpGameSetupMenu_gameLength1, 0) < 0)
         entry_at(MpGameSetupMenu_gameLength1)->upEntry = (int8_t)MpGameSetupMenu_legOpt1;
+    /* RIGHT while the other player is on the way back after a match, or the link is gone: this
+     * player's row is locked, and the way through it ended in nothing. To the chat's line, from
+     * there on to CANCEL, and round. */
+    {
+        const LobbyState st = NetplayLobby_State();
+        const int32_t across[] = { from[0], from[1], from[2], MpGameSetupMenu_cancel };
+        if (st == LOBBY_RECONNECTING || st == LOBBY_FAILED)
+            for (size_t i = 0; i < sizeof across / sizeof across[0]; i++)
+                if (MenuSystem_Way(across[i], 1) < 0)
+                    entry_at(across[i])->rightEntry = (int8_t)MpGameSetupMenu_inputChatMsg;
+    }
 }
 
 static int32_t lobby_can_start(void);
