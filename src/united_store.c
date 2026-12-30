@@ -7,11 +7,12 @@
 
 #include "united_store.h"
 
+#include <string.h>             /* memset (with or without HTTPS) */
+
 #if PROJECT_ACCOUNTS && defined(SWOS_HTTPS)
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <SDL.h>
 
 #include "united_api.h"

@@ -15,6 +15,9 @@
  * they have was made differently by an older setup. scripts/check_data_versions.py
  * fails when a part's output changes and its number does not.
  *
+ * 1.0C had aga_pc 3 and aga_amiga 2, for the Amiga's menu logo (drawn when an Amiga version
+ * is made since): the next change of either takes 4 and 3, or data made by 1.0C is not asked for.
+ *
  * The parts are the setup's steps (SdStep, tools/swosdata/lib/swosdata.h), in the same
  * order: X(NAME, "ini key", data version).
  */
@@ -26,8 +29,8 @@
 #define ASSETS_PARTS(X)                                                                 \
     X(AMIGA_FILES, "amiga_files", 1)  /* data/, grafs/, sound/ from the Amiga disks */  \
     X(DOS_FILES,   "dos_files",   2)  /* grafs_dos/, sound_dos/, video_dos/: PC game */  \
-    X(AGA_PC,      "aga_pc",      3)  /* grafs_aga/ backdrops, banks, pitches, credits */\
-    X(AGA_AMIGA,   "aga_amiga",   2)  /* grafs_aga/ loading and disk screens */         \
+    X(AGA_PC,      "aga_pc",      2)  /* grafs_aga/ backdrops, banks, pitches, credits */\
+    X(AGA_AMIGA,   "aga_amiga",   1)  /* grafs_aga/ loading and disk screens */         \
     X(TEAMS,       "teams",       1)  /* data_json/teams/ (and data/ teams) */          \
     X(JAGUAR,      "jaguar",      1)  /* grafs_jag/ */                                  \
     X(SWOS2020,    "swos2020",    1)  /* grafs_2020/, grafs_aga/P2020_n.MAP */          \

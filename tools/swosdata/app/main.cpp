@@ -1385,7 +1385,7 @@ struct App {
       if (rc == 0) {
         PipeLog(&pipe, kindDrawer ? "Making the drawer..." : "Making the WHDLoad package...");
         rc = kindDrawer
-                 ? SwosData_MakeAmigaDrawer(assets.c_str(), program.c_str(), dest.c_str(), withWorld, PipeLog,
+                 ? SwosData_MakeAmigaDrawer(assets.c_str(), program.c_str(), res.c_str(), dest.c_str(), withWorld, PipeLog,
                                             &pipe, err)
                  : SwosData_MakeWhdload(assets.c_str(), Join(program, "SWOS").c_str(), res.c_str(), dest.c_str(),
                                         withWorld, modsStage.c_str(), PipeLog, &pipe, err);

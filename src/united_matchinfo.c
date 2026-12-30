@@ -36,6 +36,7 @@
 #include <SDL.h>
 
 #include "https_client.h"
+#include "menu_worker.h"
 #include "menu_load_json.h"
 #include "menu_system.h"
 #include "mm_client.h"
@@ -466,9 +467,9 @@ static void ask(const char *name)
     snprintf(q->name, sizeof q->name, "%s", name);
     snprintf(q->key, sizeof q->key, "%s", United_ApiKey());
     Https_Escape(up, q->esc, sizeof q->esc);      /* (SWOS 2020 asks in capitals) */
-    t = SDL_CreateThread(worker, "matchinfo", q);
+    t = MenuWorker_Start(worker, "matchinfo", q);
     if (t) {
-        SDL_DetachThread(t);
+        MenuWorker_Detach(t);
     } else {
         free(q);
         s_state = -1;

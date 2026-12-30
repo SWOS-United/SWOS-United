@@ -22,6 +22,7 @@
 #include <SDL.h>
 
 #include "https_client.h"
+#include "menu_worker.h"
 #include "united_api.h"
 #include "united_outbox.h"
 #include "united_store.h"
@@ -109,7 +110,7 @@ void Opponents_Frame(void)
     if (s_job.thread) {
         if (!SDL_AtomicGet(&s_job.done))
             return;
-        SDL_WaitThread(s_job.thread, NULL);
+        MenuWorker_Wait(s_job.thread);
         s_job.thread = NULL;
         if (s_job.ok && SDL_strcasecmp(s_job.user, United_UserName()) == 0)
             s_list = s_job.list;        /* (no answer: what is known stays) */
@@ -134,7 +135,7 @@ void Opponents_Frame(void)
     everAsked = 1;
     asked = now;
     SDL_AtomicSet(&s_job.done, 0);
-    s_job.thread = SDL_CreateThread(worker, "opponents", NULL);
+    s_job.thread = MenuWorker_Start(worker, "opponents", NULL);
 }
 
 /* SWOS_MM_FAKE, the made-up lobby (mm_client.c): a match open against some of its players, for the

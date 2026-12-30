@@ -34,6 +34,7 @@
 #include "menu_dialog.h"        /* MenuDialog_Show */
 #include "world.h"
 #include "world_fetch.h"
+#include "win_launch.h"
 #ifndef __amigaos4__ /* shortcut: OS4 SDK has no posix_spawn; the setup launcher is stubbed out */
 #include <spawn.h>
 #endif
@@ -357,7 +358,12 @@ static int32_t launch_setup(int32_t headless)
     (void)pid; (void)argv;
     return 0;
 #else
+#ifdef __CYGWIN__
+    (void)pid;
+    if (!WinLaunch(argv)) {             /* (posix_spawn opened a console window beside it) */
+#else
     if (posix_spawn(&pid, argv[0], NULL, NULL, argv, environ) != 0) {
+#endif
         fprintf(stderr, "[assets] could not start %s\n", path);
         return 0;
     }
@@ -429,6 +435,13 @@ int32_t AssetsCheck_ShowNotice(void)
     if (chosen >= 0 && chosen == iSetup &&
         (s_notice == NOTICE_ASSETS ? AssetsCheck_LaunchSetupHeadless() : AssetsCheck_LaunchSetup())) {
         s_quitForSetup = 1;             /* (the game closes so the setup can replace the data) */
+        /* Asked once for these versions: a part whose source is gone stays as old after the update,
+         * and was asked about again at every start (1.0C, 2026-12-29). The setup's window says it. */
+        if (s_notice == NOTICE_ASSETS && s_opts) {
+            snprintf(s_opts->assets_reminder_off, sizeof s_opts->assets_reminder_off, "%s", s_noticeSig);
+            if (s_iniPath)
+                Settings_Save(s_opts, s_iniPath);
+        }
     } else if (chosen >= 0 && chosen == iNever && s_opts) {
         snprintf(s_opts->assets_reminder_off, sizeof s_opts->assets_reminder_off, "%s", s_noticeSig);
         if (s_iniPath)

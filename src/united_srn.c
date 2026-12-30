@@ -32,6 +32,7 @@ int32_t Srn_RankingForStyle(int32_t style)
 #include <SDL.h>
 
 #include "https_client.h"
+#include "menu_worker.h"
 #include "united_api.h"
 
 #define LIMITS_URL "https://swos.swosunited.com/swos2020/login_check.php"
@@ -205,7 +206,7 @@ void Srn_Frame(uint32_t styles)
     if (s_job.thread) {
         if (!SDL_AtomicGet(&s_job.done))
             return;
-        SDL_WaitThread(s_job.thread, NULL);
+        MenuWorker_Wait(s_job.thread);
         s_job.thread = NULL;
         Srn_ReadLimits(s_job.limits);
         if (s_job.ok)
@@ -255,7 +256,7 @@ void Srn_Frame(uint32_t styles)
         United_NewApiUrlTo(s_job.url, sizeof s_job.url, "rankings/users", query);
     }
     SDL_AtomicSet(&s_job.done, 0);
-    s_job.thread = SDL_CreateThread(worker, "srn", NULL);
+    s_job.thread = MenuWorker_Start(worker, "srn", NULL);
 }
 
 /* A player's SRN in this ranking, 1: it is known. Not known, or known for too long: asked about
