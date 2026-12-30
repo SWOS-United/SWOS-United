@@ -164,6 +164,7 @@ typedef struct {
     int                    replay_frame_overlay; /* 1 = the viewer's frame box shows at first (I toggles it) */
     int                    vol_music, vol_chants, vol_commentary, vol_effects;  /* 0..100 ([audio] *_volume) */
     int                    replay_half_speed;    /* 1 = recordings start at half speed in the viewer */
+    int                    replay_long;          /* 1 = the replays in a match go back as far as SWOS 2020's */
     int                    replay_box_x, replay_box_y; /* the viewer's frame box, moved with the mouse:
                                                         * its top left in picture pixels; -1 the
                                                         * bottom left (the default) */

@@ -929,8 +929,8 @@ All in the loader and `UnpackMenu`. None occurs in the 47 compiled menus, and
     POINTER, NEWS AND TIPS TICKER.
   - RULES OPTIONS: KIT COLOURS (which kits clash; APPEARANCE's too, the same setting), LEAGUE RULES, POINTS FOR A WIN, SUBSTITUTES,
     LEAGUE CRASH FIXES, CAREER EXACT LOADS.
-  - REPLAY OPTIONS (GENERAL OPTIONS until 2026-12-08): AUTO SAVE REPLAYS (next start), HIGHLIGHT
-    DEFAULT SPEED and FRAME INFO OVERLAY (`ReplayV2_ViewerConfigure`, now). PRE-MATCH PAUSE is
+  - REPLAY OPTIONS (GENERAL OPTIONS until 2026-12-08): AUTO SAVE REPLAYS (next start), REPLAY
+    LENGTH (`[replays] match_length`, the replays in a match, now), HIGHLIGHT DEFAULT SPEED and FRAME INFO OVERLAY (`ReplayV2_ViewerConfigure`, now). PRE-MATCH PAUSE is
     GAMEPLAY's since then.
   The hub (settingsMenu) is two columns of four since 2026-12-08: GAMEPLAY, RULES, MATCH
   APPEARANCE, REPLAYS on the left; VIDEO, AUDIO, CONTROLS, MENU APPEARANCE on the right.

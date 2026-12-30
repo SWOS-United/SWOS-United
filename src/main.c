@@ -1100,6 +1100,7 @@ int main(int argc, char **argv)
     opts.replay_auto_save = 0;    /* default: LATEST.SRP only, no dated copy per match */
     opts.replay_frame_overlay = 1;    /* (SWOS 2020's FRAME INFO OVERLAY: on) */
     opts.replay_half_speed = 0;
+    opts.replay_long = 0;         /* (the original's; TEAM TRAINING's are long whatever this says) */
     opts.replay_box_x = opts.replay_box_y = -1;
     opts.vol_music = opts.vol_chants = opts.vol_commentary = opts.vol_effects = 100;
     opts.netplay_name[0] = '\0';
@@ -1865,6 +1866,8 @@ int main(int argc, char **argv)
     ReplayRec_Configure(record_replay, opts.replay_auto_save);
     { extern void ReplayV2_ViewerConfigure(int32_t overlay, int32_t halfSpeed);
       ReplayV2_ViewerConfigure(opts.replay_frame_overlay, opts.replay_half_speed); }
+    { extern void Highlight_SetLongReplays(int32_t on);
+      Highlight_SetLongReplays(opts.replay_long); }
     { extern void AudioSDL_SetKindVolumes(int music, int chants, int commentary, int effects);
       AudioSDL_SetKindVolumes(opts.vol_music, opts.vol_chants, opts.vol_commentary, opts.vol_effects); }
 

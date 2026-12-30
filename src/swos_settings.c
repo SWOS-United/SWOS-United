@@ -406,6 +406,8 @@ static int handler(void *user, const char *section,
             opts->replay_frame_overlay = b;
         else if (eqi(name, "speed"))
             opts->replay_half_speed = eqi(value, "half");
+        else if (eqi(name, "match_length"))
+            opts->replay_long = eqi(value, "long");
         else if (eqi(name, "box_x") || eqi(name, "box_y")) {
             char *end;
             const long v = strtol(value, &end, 10);
@@ -976,6 +978,11 @@ static int settings_build(const PlatformInitOptions *opts, IniEntry *items, char
     SETTING(n) = (IniEntry){ "replays", "speed",
         "; speed: normal | half — the speed a recording starts at in the viewer.",
         opts->replay_half_speed ? "half" : "normal" };
+    SETTING(n) = (IniEntry){ "replays", "match_length",
+        "; match_length: original | long — how far back a replay in a match goes (R, and after a\n"
+        "; goal): the original's (some 5 seconds), or SWOS 2020's (10, in the PC's style 7).\n"
+        "; Team training's are long either way.",
+        opts->replay_long ? "long" : "original" };
     {
         static char bx[16], by[16];
         snprintf(bx, sizeof bx, "%d", opts->replay_box_x);
