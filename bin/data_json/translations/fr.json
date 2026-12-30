@@ -1000,10 +1000,6 @@
   "_aYourChairman": "VOTRE PRÉSIDENT"
  },
  "countries": {
-  "_aAfr_0": [
-   "A",
-   "F"
-  ],
   "_aAfrica": [
    "AFRICA",
    "AFRICAN"
@@ -1019,10 +1015,6 @@
   "_aArgentina": [
    "ARGENTINA",
    "ARGENTINIAN"
-  ],
-  "_aAsi_0": [
-   "A",
-   "S"
   ],
   "_aAsia": [
    "ASIA",
@@ -1072,18 +1064,6 @@
    "CROATIA",
    "CROATIAN"
   ],
-  "_aCup1": [
-   "C",
-   "U"
-  ],
-  "_aCup2": [
-   "C",
-   "U"
-  ],
-  "_aCup_10": [
-   "C",
-   "U"
-  ],
   "_aCustom": [
    "CUSTOM",
    "-"
@@ -1127,14 +1107,6 @@
   "_aEstonia": [
    "ESTONIA",
    "ESTONIAN"
-  ],
-  "_aEuro": [
-   "E",
-   "U"
-  ],
-  "_aEuro_0": [
-   "E",
-   "U"
   ],
   "_aEurope": [
    "EUROPE",
@@ -1180,10 +1152,6 @@
    "INDIA",
    "INDIAN"
   ],
-  "_aInt_0": [
-   "I",
-   "N"
-  ],
   "_aIsrael": [
    "ISRAEL",
    "ISRAELI"
@@ -1199,10 +1167,6 @@
   "_aLatvia": [
    "LATVIA",
    "LATVIAN"
-  ],
-  "_aLge_0": [
-   "L",
-   "G"
   ],
   "_aLithuania": [
    "LITHUANIA",
@@ -1220,10 +1184,6 @@
    "MEXICO",
    "MEXICAN"
   ],
-  "_aNam_0": [
-   "N",
-   "A"
-  ],
   "_aNewZealand": [
    "NEW ZEALAND",
    "NEW ZEALAND"
@@ -1239,10 +1199,6 @@
   "_aNorway": [
    "NORWAY",
    "NORWEGIAN"
-  ],
-  "_aOce_0": [
-   "O",
-   "C"
   ],
   "_aOceania": [
    "OCEANIA",
@@ -1279,10 +1235,6 @@
   "_aRussia": [
    "RUSSIA",
    "RUSSIAN"
-  ],
-  "_aSam_0": [
-   "S",
-   "A"
   ],
   "_aSanMarino": [
    "SAN MARINO",
@@ -1331,10 +1283,6 @@
   "_aTaiwan": [
    "TAIWAN",
    "TAIWANESE"
-  ],
-  "_aTot_0": [
-   "T",
-   "O"
   ],
   "_aTurkey": [
    "TURKEY",

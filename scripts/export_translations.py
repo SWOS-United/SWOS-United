@@ -67,6 +67,8 @@ def split_country(v: str):
     emitted as a raw string with binary bytes in it."""
     if len(v) >= 2 and ord(v[0]) < 0x20 and '\x00' in v[1:]:
         parts = v[1:].split('\x00')
+        if len(parts[0]) == 1:      # a column heading, a letter a line ("\4L\0G\0E\0 "): no country
+            return None
         return [parts[0], parts[1] if len(parts) > 1 else parts[0]]
     return None
 
@@ -84,6 +86,8 @@ def main():
                 dups += 1
                 continue            # first definition wins
             cc = split_country(body)
+            if cc is None and len(body) > 2 and ord(body[0]) < 0x20 and body[2] == '\x00':
+                continue            # (a heading: the compiled one is drawn; as a pair it lost its 3rd letter)
             if cc is not None:
                 countries[name] = cc          # ["NAME", "NATIONALITY"] — clean, no escapes
             else:
