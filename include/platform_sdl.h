@@ -277,6 +277,8 @@ typedef struct {
 
 int  Platform_Init(const PlatformInitOptions *opts);
 void Platform_Shutdown(void);
+/* Before SDL_Init: Windows gives the game the screen's own pixels, not scaled ones. */
+void Platform_ScreenPixels(void);
 /* Opens url in the player's browser; 0 done. SDL_OpenURL, except in the Windows (Cygwin) build:
  * Cygwin's SDL runs xdg-open, which a Windows machine does not have -- ShellExecute there. */
 int  Platform_OpenUrl(const char *url);
