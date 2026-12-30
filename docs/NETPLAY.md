@@ -782,18 +782,20 @@ covered: the browser build, SMOOTH MOTION and a display whose vsync alone paces 
 |---|---|---|---|
 | 1 | up to 40 ms | up to 47 ms | up to 56 ms |
 | 2 | 41–69 ms | 48–80 ms | 57–96 ms |
-| 3 | 70–97 ms | 81–113 ms | 97–136 ms |
-| 4 | 98–126 ms | 114–147 ms | 137–176 ms |
-| 5 | 127–154 ms | over 147 ms (the cap) | over 176 ms (the cap) |
-| 6 | over 154 ms (the cap) | — | — |
+| 3 | 70–111 ms | 81–130 ms | 97–156 ms |
+| 4 | 112–154 ms | over 130 ms (the cap) | over 156 ms (the cap) |
+| 5 | over 154 ms (the cap) | — | — |
 
 The rule behind it (2026-12-30): an input needs half the ping plus some 0.6 of a frame to
 reach the other game, and what the delay does not cover is guessed, so
 
     guessed frames = ping / (2 x frame time) + 0.6 - delay
 
-Each delay goes up to the ping where that is one frame: `2 x frame time x (delay + 0.4)`. One
-guessed frame is hardly seen. From the `PRED` and `SEEN` chunks of 318 recorded matches
+Each delay goes up to the ping where that reaches what is allowed at it, `2 x frame time x
+(delay + allowed - 0.6)`: 1 guessed frame at the delays 1 and 2, 1.5 at 3 and 2 at 4. The
+formula is measured; the allowed numbers and the caps are a decision. Up to two guessed
+frames are hardly seen, and the longer the delay already is, the sooner one more guess is the
+lesser evil. From the `PRED` and `SEEN` chunks of 318 recorded matches
 (December 2026, Amiga gameplay), by how many frames were guessed:
 
 | Guessed frames | Frames drawn somewhere else | Median | 8 pixels or more |
@@ -804,13 +806,26 @@ guessed frame is hardly seen. From the `PRED` and `SEEN` chunks of 318 recorded 
 | 4 | 16 % | 4 px | 1.7 % |
 | 5 | 18 % | 5 px | 4.3 % |
 
-Above the cap the guesses grow again: more delay would be felt worse. Jitter does not count.
+Above the cap the guesses grow (two from some 215 ms on Amiga, 185 on DOS); a player who wants
+a calmer picture there adds frames with FRAME DELAY. Jitter does not count.
 
 Playa's table (2026-10-30) stood here before: DOS 35 / 70 / 140 / 210 and then 5, Amiga
-50 / 99 / 175 and then 4, XBOX 42 / 83 / 146 and then 4. Its first two steps were nearly these;
-the later ones were longer (DOS at 140 ms: 2.5 guessed frames). It had replaced SWOS 2020's
-AUTO formula (33 ms off the ping, 0 on a clean link, ceil(rtt / 3 frames), capped at 3 / 4).
-A game from before plays with one from after: the larger proposal counts, and it takes up to 8.
+50 / 99 / 175 and then 4, XBOX 42 / 83 / 146 and then 4. The caps are still its own. Its limits
+were made with the ping that read some 17 ms too high (above), so the two cannot be compared
+number by number. On the same line, with the typical reading of then and now:
+
+| Real ping | Amiga | XBOX | DOS |
+|---|---|---|---|
+| 40 ms | 2 → 1 | 2 → 1 | 2 → 2 |
+| 60 ms | 2 → 2 | 2 → 2 | 3 → 2 |
+| 90 ms | 3 → 2 | 3 → 3 | 3 → 3 |
+| 120 ms | 3 → 3 | 3 → 3 | 3 → 4 |
+| 160 ms | 4 → 4 | 4 → 4 | 4 → 5 |
+| 200 ms | 4 → 4 | 4 → 4 | 5 → 5 |
+
+Playa's had replaced SWOS 2020's AUTO formula (33 ms off the ping, 0 on a clean link,
+ceil(rtt / 3 frames), capped at 3 / 4). A game from before plays with one from after: the
+larger proposal counts, and it takes up to 8.
 
 This is deliberate, and it is the bug that makes one player feel they are **chasing** the
 other. SWOS 2020 derives a delay on each machine from that machine's own ping, jitter and

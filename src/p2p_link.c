@@ -752,31 +752,32 @@ static int32_t propose_delay(int32_t pingMs, int32_t jitterMs)
      * precisely the asymmetry this routine exists to avoid. */
     const int32_t fps = DosGameplay_TargetFps();
 
-    /* The most ping each delay is for, so that a frame is drawn on about one guess of the
-     * other player's input at most (2026-12-30; docs/NETPLAY.md, "The proposal"). Measured:
+    /* The most ping each delay is for (2026-12-30; docs/NETPLAY.md, "The proposal"). Measured:
      * an input takes half the ping plus some 0.6 of a frame to be there, so
      *
      *      guessed frames = ping / (2 x frame time) + 0.6 - delay
      *
-     * and a delay's top is 2 x frame time x (delay + 0.4). Never 0 (no buffer at all), and
-     * capped at some 80 to 100 ms of delay: more is felt worse than the guesses.
+     * and a delay's top is 2 x frame time x (delay + allowed - 0.6). Allowed is how many
+     * guesses of the other player's input a frame may be drawn on: 1 at the delays 1 and 2,
+     * 1.5 at 3, 2 at 4 -- the longer the delay already is, the sooner a guess is the lesser
+     * evil, and up to 2 are hardly seen. Never 0 (no buffer at all), and capped where Playa's
+     * table was: nobody is to play with more than its 4 and 5.
      *
      *      delay   DOS (70 fps)   XBOX (60 fps)   AMIGA (50 fps)
      *      1       up to 40 ms    up to 47 ms     up to 56 ms
      *      2       41 - 69        48 - 80         57 - 96
-     *      3       70 - 97        81 - 113        97 - 136
-     *      4       98 - 126       114 - 147       137 - 176
-     *      5       127 - 154      over 147        over 176
-     *      6       over 154
+     *      3       70 - 111       81 - 130        97 - 156
+     *      4       112 - 154      over 130        over 156
+     *      5       over 154
      *
-     * Playa's table (2026-10-30) had the first two steps almost the same; from the third on
-     * its steps were longer (DOS 3 up to 140 ms: 2.5 guessed frames there) and the caps one
-     * lower. Before it: SWOS 2020's AUTO (MPGame::getAutoFrameDelay: 33 ms off the ping, 0
-     * frames on a clean link, ceil(rtt / (3 * frame time)), capped at 3 / 4). Jitter does not
-     * count: only the ping does. */
-    static const int16_t kDos[]   = { 40, 69, 97, 126, 154 };  /* each delay's top, ms */
-    static const int16_t kXbox[]  = { 47, 80, 113, 147 };
-    static const int16_t kAmiga[] = { 56, 96, 136, 176 };
+     * Playa's table (2026-10-30: DOS 35 / 70 / 140 / 210, AMIGA 50 / 99 / 175, XBOX 42 / 83 /
+     * 146) was made with a ping that read some 17 ms too high, so on the same line it went up
+     * at about these places, DOS to 4 and 5 somewhat later. Before it: SWOS 2020's AUTO (MPGame::getAutoFrameDelay: 33 ms off
+     * the ping, 0 frames on a clean link, ceil(rtt / (3 * frame time)), capped at 3 / 4).
+     * Jitter does not count: only the ping does. */
+    static const int16_t kDos[]   = { 40, 69, 111, 154 };   /* each delay's top, ms */
+    static const int16_t kXbox[]  = { 47, 80, 130 };
+    static const int16_t kAmiga[] = { 56, 96, 156 };
     const int16_t *top = fps > 60 ? kDos : fps > 50 ? kXbox : kAmiga;
     const int32_t n = fps > 60 ? (int32_t)(sizeof kDos / sizeof kDos[0])
                     : fps > 50 ? (int32_t)(sizeof kXbox / sizeof kXbox[0])
