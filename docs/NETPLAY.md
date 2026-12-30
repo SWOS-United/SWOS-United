@@ -793,7 +793,7 @@ reach the other game, and what the delay does not cover is guessed, so
     guessed frames = ping / (2 x frame time) + 0.6 - delay
 
 Each delay goes up to the ping where that is one frame: `2 x frame time x (delay + 0.4)`. One
-guessed frame is hardly seen. From the `PRED` and `SEEN` chunks of 346 recorded matches
+guessed frame is hardly seen. From the `PRED` and `SEEN` chunks of 318 recorded matches
 (December 2026, Amiga gameplay), by how many frames were guessed:
 
 | Guessed frames | Frames drawn somewhere else | Median | 8 pixels or more |
