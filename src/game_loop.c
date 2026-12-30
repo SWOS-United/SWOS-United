@@ -74,6 +74,14 @@ extern uint16_t _cameraCoordinatesValid;
 #else
 #define MATCH_BACKGROUND_UNDRAW 0
 #endif
+
+/* Whether a break may go on (_cameraCoordinatesValid) comes from the frame itself, not from the
+ * scroll: on SDL, which has no scroll, and wherever both sides of an online match must agree. */
+#if defined(SWOS_SDL_BUILD) || defined(SWOS_DET_PROBE) || defined(SWOS_AMIGA_NETPLAY)
+#define CAMERA_VALID_BY_RULE 1
+#else
+#define CAMERA_VALID_BY_RULE 0
+#endif
 extern FixedPoint _cameraY;
 extern volatile int16_t _waitingInterrupt;
 extern uint32_t _irqCookieObfuscated;
@@ -815,7 +823,17 @@ GameFrameResult GameLoop_Frame(void)
     RASTER(RASTER_SCROLL);
     if (_gGameplayStyle == GAMEPLAY_XBLA)
         XblaView_Step();
+#if CAMERA_VALID_BY_RULE
+    const int16_t cameraWasX = _cameraX.s.i, cameraWasY = _cameraY.s.i;
+#endif
     MoveCamera();
+#if CAMERA_VALID_BY_RULE
+    /* The original Amiga game's scroll marks the camera as moving on every frame that moved the
+     * picture, and a break (game_timers.c) and the bench (bench_subs.c) wait until it rests. The
+     * PC game does not wait, nor do the styles that are not the Amiga's own pace. */
+    const uint16_t cameraRests = _gGameplayStyle != GAMEPLAY_AMIGA
+                              || (_cameraX.s.i == cameraWasX && _cameraY.s.i == cameraWasY);
+#endif
 #if MATCH_BACKGROUND_UNDRAW
     /* The scroll draws into the frame being undrawn, so it waits for the undraw, after
      * the logic below. The logic reads one thing the scroll writes: whether the camera
@@ -824,12 +842,12 @@ GameFrameResult GameLoop_Frame(void)
      * logic does not move the camera, so it is set here to the value the scroll will
      * write -- the logic reads what it always read. */
     _cameraCoordinatesValid = (uint16_t)(_cameraX.s.i == _oldCameraX && _cameraY.s.i == _oldCameraY);
-#if defined(SWOS_DET_PROBE) || defined(SWOS_AMIGA_NETPLAY)
-    _cameraCoordinatesValid = 1;    /* what the SDL build's is, always */
-#endif
 #else
     ScrollToCurrent();
     { extern void ModHooks_PitchDrawn(void); ModHooks_PitchDrawn(); }  /* (under the sprites: the mud) */
+#endif
+#if CAMERA_VALID_BY_RULE
+    _cameraCoordinatesValid = cameraRests;
 #endif
     /* Record the camera in the SAME space the per-sprite coordinates are written
      * in. Those come off the draw path (sprites.c), which measures from
@@ -902,6 +920,9 @@ GameFrameResult GameLoop_Frame(void)
         g_scrollTwinQueue = 1;
         ScrollToCurrent();
         g_scrollTwinQueue = 0;
+#if CAMERA_VALID_BY_RULE
+        _cameraCoordinatesValid = cameraRests;      /* (the bench below reads it) */
+#endif
     }
 #endif
     RASTER(RASTER_CROWD);
