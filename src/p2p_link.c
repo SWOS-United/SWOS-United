@@ -23,6 +23,7 @@
  * ever waits, and nothing here runs during a match.
  */
 #include "p2p_link.h"
+#include "netplay_lobby.h"      /* NetplayLobby_State (P2PLink_Service) */
 
 #if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
@@ -1939,6 +1940,28 @@ int32_t P2PLink_Join(const char *address, uint16_t port)
     return link_join(&s_link, address, port, NULL);
 }
 void    P2PLink_Poll(void)                             { link_poll(&s_link, now_ms()); }
+
+/* The link served while a menu's frame waits its time out (platform_sdl.c, the pacing). Polled
+ * once a frame, a round trip waits for both games' next frame: up to 35 ms too many in the
+ * lobby's LATENCY, by the luck of how the two games' frames lie, and AUTO gave one line now one
+ * frame of delay, now two. Every 2 ms at most, and only while the round trips count: in an open
+ * lobby, on the way into it (LOBBY_CLOSED: the CONNECTING screen, whose first round trips a
+ * quick START plays by) and back into it after a match. From START on, its own poll serves the
+ * link. */
+int32_t P2PLink_Service(void)
+{
+    uint32_t now;
+    LobbyState st;
+    if (s_link.sock < 0 || s_link.state != P2P_CONNECTED)
+        return 0;
+    st = NetplayLobby_State();
+    if (st != LOBBY_OPEN && st != LOBBY_CLOSED && st != LOBBY_RECONNECTING)
+        return 0;
+    now = now_ms();
+    if (now - s_link.lastPollMs >= 2)
+        link_poll(&s_link, now);
+    return 1;
+}
 void    P2PLink_Close(void)                            { link_close(&s_link); }
 
 P2PLinkState   P2PLink_State(void)     { return s_link.state; }
@@ -2488,6 +2511,7 @@ int32_t P2PLink_SelfTest(void)
 int32_t P2PLink_Host(uint16_t port)                      { (void)port; return 1; }
 int32_t P2PLink_Join(const char *address, uint16_t port) { (void)address; (void)port; return 1; }
 void    P2PLink_Poll(void)                               { }
+int32_t P2PLink_Service(void)                            { return 0; }
 void    P2PLink_Close(void)                              { }
 
 P2PLinkState   P2PLink_State(void)     { return P2P_FAILED; }

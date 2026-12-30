@@ -30,6 +30,7 @@
 #include "dos_graphics.h"    /* DosGfx_BuildPalette */
 #include "build_info.h"      /* the commit, in the window title */
 #include "pixel_filter.h"    /* [video] pixel_filter (launcher options, agent B) */
+#include "p2p_link.h"        /* P2PLink_Service: the lobby's link while a frame waits */
 #include "match_setup.h"     /* [video] improved_pitch_palette */
 #include "gpu_slang.h"       /* (a shader preset is a filter of its own) */
 #include "gpu_native.h"      /* (Direct3D 11: SWOS_PRESENT_STATS' latency, GpuNative_InputRead) */
@@ -5076,7 +5077,13 @@ static int platform_present(void)
             double secs = (double)(s_next_frame_perf - now - spin_margin)
                           / (double)s_perf_freq;
             Uint32 ms = (Uint32)(secs * 1000.0);
-            if (ms > 0) SDL_Delay(ms);
+            /* An online lobby, open or opening: its link served through the wait (P2PLink_Service). */
+            if (ms > 0 && P2PLink_Service()) {
+                while (SDL_GetPerformanceCounter() + spin_margin < s_next_frame_perf) {
+                    SDL_Delay(1);
+                    P2PLink_Service();
+                }
+            } else if (ms > 0) SDL_Delay(ms);
         }
         /* Spin out the remainder. SDL_Delay typically wakes 0–2 ms late
          * with TIMER_RESOLUTION=1; this loop is at most ~2 ms of spin. */

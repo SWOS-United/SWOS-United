@@ -771,6 +771,11 @@ host puts the delay as it is when it starts into the START, and both play that n
 stood for the match: an original Xbox, still loading its lobby, measured 86 ms there and
 the match was played at a 2 ms ping with a delay of 2 instead of 1.)
 
+The link is served while a frame waits, too (`P2PLink_Service`, every 2 ms, in an open lobby
+and on the way into it). Polled only once a frame, a round trip waited for both games' next
+frame: up to 35 ms too many, and a 46 ms line read 50 in one lobby and 67 in the next. Not
+covered: the browser build, SMOOTH MOTION and a display whose vsync alone paces the game.
+
 **The proposal is Playa's table** (2026-10-30), from the measured ping, never 0, capped:
 
 | Delay | DOS gameplay (70 fps) | Amiga gameplay (50 fps) |
