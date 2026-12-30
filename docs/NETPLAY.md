@@ -773,8 +773,10 @@ the match was played at a 2 ms ping with a delay of 2 instead of 1.)
 
 The link is served while a frame waits, too (`P2PLink_Service`, every 2 ms, in an open lobby
 and on the way into it). Polled only once a frame, a round trip waited for both games' next
-frame: up to 35 ms too many, and a 46 ms line read 50 in one lobby and 67 in the next. Not
-covered: the browser build, SMOOTH MOTION and a display whose vsync alone paces the game.
+frame: up to 35 ms too many, and a 46 ms line read 50 in one lobby and 67 in the next. Every
+wait between two menu frames goes through `sleep_until` (`src/platform_sdl.c`): the timer's,
+SMOOTH MOTION's, and with vsync the time to some 4 ms before the refresh (6 ms where the
+present itself waits for it). Not covered: the browser build.
 
 **The proposal** comes from the measured ping (`propose_delay`), never 0, capped:
 

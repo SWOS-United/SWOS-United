@@ -4716,15 +4716,28 @@ static int smooth_motion_sprites(float camX, float camY)
     return s_atlas.count;
 }
 
+/* The sleep of a frame's wait, to about t. In an online lobby, open or opening, its link is served
+ * all the while (P2PLink_Service): each wait between two menu frames has to come through here, or
+ * the lobby's ping counts the frames too. */
+static void sleep_until(Uint64 t)
+{
+    const Uint64 now = SDL_GetPerformanceCounter();
+    const Uint32 ms = t > now ? (Uint32)((double)(t - now) * 1000.0 / (double)s_perf_freq) : 0;
+    if (ms == 0)
+        return;
+    if (!P2PLink_Service()) {
+        SDL_Delay(ms);
+        return;
+    }
+    while (SDL_GetPerformanceCounter() < t) {
+        SDL_Delay(1);
+        P2PLink_Service();
+    }
+}
+
 static void smooth_wait_until(Uint64 t)
 {
-    const Uint64 margin = (Uint64)((double)s_perf_freq * 0.002);
-    Uint64 now = SDL_GetPerformanceCounter();
-    if (t > now + margin) {
-        const Uint32 ms = (Uint32)((double)(t - now - margin) * 1000.0 / (double)s_perf_freq);
-        if (ms > 0)
-            SDL_Delay(ms);
-    }
+    sleep_until(t - (Uint64)((double)s_perf_freq * 0.002));
     while (SDL_GetPerformanceCounter() < t) {
     }
 }
@@ -4777,6 +4790,16 @@ static void smooth_motion_show_again(Uint64 deadline)
 
 }
 
+/* An online lobby, paced by the screen: the link served from one refresh, at `last`, until spareMs
+ * before the next. The wait for the refresh itself sleeps in the driver, where nothing is read. */
+static void lobby_until_refresh(Uint64 last, int spareMs)
+{
+    const Uint64 frame = (Uint64)s_perf_freq / (Uint64)Platform_ActivePacingFps();
+    const Uint64 spare = (Uint64)s_perf_freq * (Uint64)spareMs / 1000;
+    if (last && spare < frame && P2PLink_Service())
+        sleep_until(last + frame - spare);
+}
+
 /* Vsync, and the game paces at the screen's own rate: was this frame paced by the screen? The
  * other presenters' present waited for the refresh already. Direct3D 11's does not (its frames are
  * handed over without a queue, src/sokol_impl_d3d11.c's head): the wait for the refresh comes
@@ -4788,12 +4811,15 @@ static int paced_by_screen(void)
 #if defined(GPU_NATIVE) && defined(SOKOL_D3D11)
     if (s_gpu) {
         const Uint64 prev = s_next_frame_perf;
+        lobby_until_refresh(prev, 4);
         if (!GpuNative_WaitFrame())
             return 0;
         return !prev || (SDL_GetPerformanceCounter() - prev) * 2 >=
                         (Uint64)s_perf_freq / (Uint64)Platform_ActivePacingFps();
     }
 #endif
+    /* (its present came back at the refresh: the wait comes after it, with time left for the frame) */
+    lobby_until_refresh(SDL_GetPerformanceCounter(), 6);
     return 1;
 }
 
@@ -5073,18 +5099,8 @@ static int platform_present(void)
         now = SDL_GetPerformanceCounter();
         /* Sleep almost-to-deadline, leaving a 2 ms margin for the spin. */
         const Uint64 spin_margin = (Uint64)((double)s_perf_freq * 0.002);
-        if (s_next_frame_perf > now + spin_margin) {
-            double secs = (double)(s_next_frame_perf - now - spin_margin)
-                          / (double)s_perf_freq;
-            Uint32 ms = (Uint32)(secs * 1000.0);
-            /* An online lobby, open or opening: its link served through the wait (P2PLink_Service). */
-            if (ms > 0 && P2PLink_Service()) {
-                while (SDL_GetPerformanceCounter() + spin_margin < s_next_frame_perf) {
-                    SDL_Delay(1);
-                    P2PLink_Service();
-                }
-            } else if (ms > 0) SDL_Delay(ms);
-        }
+        if (s_next_frame_perf > now + spin_margin)
+            sleep_until(s_next_frame_perf - spin_margin);
         /* Spin out the remainder. SDL_Delay typically wakes 0–2 ms late
          * with TIMER_RESOLUTION=1; this loop is at most ~2 ms of spin. */
         while (SDL_GetPerformanceCounter() < s_next_frame_perf) {

@@ -1949,7 +1949,7 @@ int32_t P2PLink_Join(const char *address, uint16_t port)
 }
 void    P2PLink_Poll(void)                             { link_poll(&s_link, now_ms()); }
 
-/* The link served while a menu's frame waits its time out (platform_sdl.c, the pacing). Polled
+/* The link served while a menu's frame waits its time out or for the screen (platform_sdl.c, sleep_until). Polled
  * once a frame, a round trip waits for both games' next frame: up to 35 ms too many in the
  * lobby's LATENCY, by the luck of how the two games' frames lie, and AUTO gave one line now one
  * frame of delay, now two. Every 2 ms at most, and only while the round trips count: in an open
