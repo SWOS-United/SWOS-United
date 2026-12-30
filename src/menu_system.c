@@ -2338,6 +2338,7 @@ void MenuProc(void)
      * was the only one, so a player in RANKINGS or SETTINGS answered none of the server's pings and
      * was dropped after a few seconds. Cheap when nothing has arrived, a no-op unconnected. */
     { extern void MmClient_Poll(void); MmClient_Poll(); }
+#endif
     {   /* the money sign again when the game type changed: a career's own (CURRENCY), else the
          * player's (string_utils.c Currency_Apply) */
         extern uint16_t _gameType;
@@ -2348,7 +2349,6 @@ void MenuProc(void)
             Currency_Apply();
         }
     }
-#endif
 
     ReadTimerDelta();
 
