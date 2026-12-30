@@ -1840,7 +1840,12 @@ if (team.ballLessEqual4
     if (keeper) UpdateBallWithControllingGoalkeeper(player)
     else        UpdateControllingPlayer(player)
     team.passKickTimer = 0 ; team.passingKickingPlayer = NULL
-    if (keeper) { either flag goalkeeperPlaying, or GoalkeeperClaimedTheBall }
+    if (keeper) {
+        if (team == lastTeamPlayed && !playerHadBall)   /* a team-mate's back pass: his feet */
+            team.goalkeeperPlaying = goaliePlayingOrOut = ballOutOfPlayOrKeeper = 1
+        else
+            GoalkeeperClaimedTheBall()                  /* the other team touched it last: his hands */
+    }
     lastTeamPlayed = team ; lastPlayerPlayed = player
     penalty = 0 ; playerHadBall = 0
     finalize
