@@ -1449,6 +1449,12 @@ int16_t CheckContinueAbortPrompt(uint8_t *header)
 
     /* User chose abort — reset career variables */
     InitCareerVariables(0);
+#ifdef SWOS_SDL_BUILD
+    {   /* (the world it had borrowed goes with it: what comes next is played in the player's) */
+        extern int32_t WorldSwitch_Home(void);
+        WorldSwitch_Home();
+    }
+#endif
     return 0;
 }
 

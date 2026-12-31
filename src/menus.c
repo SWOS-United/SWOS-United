@@ -4639,10 +4639,6 @@ void PresetCompetitionMenu(void)
 
     /* SWOS United: first CLASSIC (a season of 96/97's presets), WORLD 26/27 or HISTORIC TOURNAMENTS
      * (src/preset_worlds.c; the Amiga: the list at once); ABORT on the list comes back to it. */
-    {
-        extern void PresetWorlds_RememberWorld(void);
-        PresetWorlds_RememberWorld();   /* (left without a preset: back to it, src/preset_worlds.c) */
-    }
     for (;;) {
         extern int32_t PresetWorlds_Choose(void), PresetWorlds_On(void);
         extern void    PresetWorlds_RestoreWorld(void);

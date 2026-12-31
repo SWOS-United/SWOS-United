@@ -540,8 +540,11 @@ static int32_t fetch_step(void *user, int32_t *percent, char *line, uint32_t cap
         extern int32_t WorldSwitch_To(const char *world, const char *season);
         char tag[16];
         snprintf(tag, sizeof tag, "%s", World_TagOf((WorldId)F.w));
-        WorldSwitch_To("9697", g_arcadeOpts ? g_arcadeOpts->season : "");
-        WorldSwitch_To(tag, NULL);
+        extern int32_t WorldSwitch_Borrow(const char *world, const char *season), WorldSwitch_Borrowed(void);
+        int32_t (*const go)(const char *, const char *) =       /* (a career's own: still borrowed) */
+            WorldSwitch_Borrowed() ? WorldSwitch_Borrow : WorldSwitch_To;
+        go("9697", g_arcadeOpts ? g_arcadeOpts->season : "");
+        go(tag, NULL);
         F.phase = 3;
         *percent = 100;
         snprintf(line, cap, "DOWNLOADED AND INSTALLED");
