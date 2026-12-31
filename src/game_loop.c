@@ -82,6 +82,9 @@ extern uint16_t _cameraCoordinatesValid;
 #else
 #define CAMERA_VALID_BY_RULE 0
 #endif
+/* Where the camera stood on the last two frames, x and y: the last frame's, then the one's before.
+ * Match state (sim_state.c). */
+int16_t _cameraDrawn[4];
 extern FixedPoint _cameraY;
 extern volatile int16_t _waitingInterrupt;
 extern uint32_t _irqCookieObfuscated;
@@ -823,16 +826,19 @@ GameFrameResult GameLoop_Frame(void)
     RASTER(RASTER_SCROLL);
     if (_gGameplayStyle == GAMEPLAY_XBLA)
         XblaView_Step();
-#if CAMERA_VALID_BY_RULE
-    const int16_t cameraWasX = _cameraX.s.i, cameraWasY = _cameraY.s.i;
-#endif
     MoveCamera();
 #if CAMERA_VALID_BY_RULE
-    /* The original Amiga game's scroll marks the camera as moving on every frame that moved the
-     * picture, and a break (game_timers.c) and the bench (bench_subs.c) wait until it rests. The
-     * PC game does not wait, nor do the styles that are not the Amiga's own pace. */
+    /* The original Amiga game's scroll marks the camera as moving on every frame that has to shift
+     * the picture, and a break (game_timers.c) and the bench (bench_subs.c) wait until it rests. It
+     * draws into two buffers in turn and keeps the camera's place for each (SWOS2 0x1021cc), so the
+     * place it asks about is the one of TWO frames ago. The PC game does not wait, nor do the
+     * styles that are not the Amiga's own pace. */
     const uint16_t cameraRests = _gGameplayStyle != GAMEPLAY_AMIGA
-                              || (_cameraX.s.i == cameraWasX && _cameraY.s.i == cameraWasY);
+                              || (_cameraX.s.i == _cameraDrawn[2] && _cameraY.s.i == _cameraDrawn[3]);
+    _cameraDrawn[2] = _cameraDrawn[0];
+    _cameraDrawn[3] = _cameraDrawn[1];
+    _cameraDrawn[0] = _cameraX.s.i;
+    _cameraDrawn[1] = _cameraY.s.i;
 #endif
 #if MATCH_BACKGROUND_UNDRAW
     /* The scroll draws into the frame being undrawn, so it waits for the undraw, after

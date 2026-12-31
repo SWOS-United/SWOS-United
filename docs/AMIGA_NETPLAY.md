@@ -27,7 +27,8 @@ Not shown there: a second button in a hand, bookings, penalties, other teams, a 
 ## The two rules that had to be alike
 - `_cameraCoordinatesValid`: the Amiga clears it while the camera moves, so a break waits for the
   camera. SDL has no scroll that could, and an online Amiga's draws only the shown frames: both take
-  it from the frame, whether `MoveCamera` moved the picture (`CAMERA_VALID_BY_RULE`, `game_loop.c`).
+  it from the frame, whether the camera stands where it stood two frames ago, the frame its buffer
+  was last drawn on (`CAMERA_VALID_BY_RULE`, `game_loop.c`).
   In the AMIGA style only; in the others it is always 1 (DOS never waits).
 - `contest_own_ratings`: on offline on SDL, off online and on the Amiga.
 
