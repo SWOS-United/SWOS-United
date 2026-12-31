@@ -173,6 +173,7 @@ if(SD_WITH_APP)
       # globbed: a drop carries tracked files only.
       set(SD_RES_FILES
           setup/glyphs.txt setup/LOADER1_AGA.bmp setup/MENUS2_AGA.bmp
+          setup/MENUS2_UNITED_AGA.bmp setup/MENUS2_UNITED_OCS.bmp
           setup/CJCTEAM1_CELEB.bmp setup/CJCTEAM2_CELEB.bmp setup/CJCTEAM3_CELEB.bmp
           setup/whdload/SWOSUnited.info setup/whdload/SWOSUnitedAGA-NE.info
           data/credits_icons.bmp)
