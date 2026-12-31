@@ -719,7 +719,8 @@ typedef struct { const char *section, *key, *comment, *value; } IniEntry;
 
 static void world_season_to_write(const PlatformInitOptions *opts, const char **world, const char **season)
 {
-    if (strcmp(opts->season, MOON_SLUG) == 0) {
+    extern int32_t WorldSwitch_Borrowed(void);  /* (a career's own world: the player's stays) */
+    if (strcmp(opts->season, MOON_SLUG) == 0 || WorldSwitch_Borrowed()) {
         *world = s_worldKept;
         *season = s_seasonKept;
         return;

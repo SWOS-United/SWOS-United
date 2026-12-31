@@ -45,6 +45,7 @@
 extern PlatformInitOptions *g_arcadeOpts;
 extern const char *g_arcadeIniPath;
 extern uint16_t _worldOption;
+extern const char *WorldSwitch_HomeWorld(void), *WorldSwitch_HomeSeason(void);
 extern void SetExitMenuFlag(void);
 
 #define WORLD_MENU_NAME "openswos/worldMenu"
@@ -93,13 +94,13 @@ static char s_field[56];
  * "96/97", "V0.9", "95/96 ECE", "XBLA", "2008/09", "WORLD 26/27" (Redhair, 2026-12-10). */
 const char *WorldMenu_FieldText(void)
 {
-    const char *tag = g_arcadeOpts && g_arcadeOpts->world[0] ? g_arcadeOpts->world : "9697";
+    const char *tag = WorldSwitch_HomeWorld();
     const int32_t w = World_FromTag(tag);
     if (w > 0) {
         snprintf(s_field, sizeof s_field, "%s", world_name(w));
         return s_field;
     }
-    const int32_t i = CareerSeasons_IndexOf(g_arcadeOpts ? g_arcadeOpts->season : "");
+    const int32_t i = CareerSeasons_IndexOf(WorldSwitch_HomeSeason());
     snprintf(s_field, sizeof s_field, "%s", CareerSeasons_Label(i));
     return s_field;
 }
@@ -262,10 +263,10 @@ static void build(void)
             order[b] = x;
         }
     /* the one chosen now */
-    const char *tag = g_arcadeOpts && g_arcadeOpts->world[0] ? g_arcadeOpts->world : "9697";
+    const char *tag = WorldSwitch_HomeWorld();
     const int32_t w = s_seasonMode ? WORLD_9697 : World_FromTag(tag);
     const int32_t pick = w > 0 ? -1 : s_seasonMode ? s_seasonPick
-                                    : CareerSeasons_IndexOf(g_arcadeOpts ? g_arcadeOpts->season : "");
+                                    : CareerSeasons_IndexOf(WorldSwitch_HomeSeason());
     s_current = -1;
 
     const int32_t g0 = s_group >= 0 ? s_group : CAREER_SEASON_ORIGINAL;
@@ -442,12 +443,19 @@ static void worldMenu_OnDraw(void) { layout(); }
 static void switch_now(const char *world, const char *season, const char *what)
 {
     extern int32_t WorldSwitch_To(const char *world, const char *season);
+    extern int32_t WorldSwitch_Borrowed(void);
     extern int16_t CheckContinueAbortPrompt(uint8_t *header);
     extern void InputSDL_ClearKeyState(void);
     extern uint16_t _fireResetFlag;
     const char *running = CareerSeasons_RunningSlug();
     if (strcmp(World_Tag(), world) == 0 && strcmp(running ? running : "", season) == 0) {
+        WorldSwitch_To(world, season);  /* (no switch: a career's own world is the player's now) */
         SetExitMenuFlag();              /* (played already) */
+        return;
+    }
+    if (WorldSwitch_Borrowed() && strcmp(WorldSwitch_HomeWorld(), world) == 0 &&
+        (strcmp(world, "9697") != 0 || strcmp(WorldSwitch_HomeSeason(), season) == 0)) {
+        SetExitMenuFlag();              /* (the player's already; the career on keeps its own) */
         return;
     }
     if (CheckContinueAbortPrompt((uint8_t *)"WORLD") != 0) {

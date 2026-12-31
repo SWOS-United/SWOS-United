@@ -468,7 +468,7 @@ static int32_t is_original(const uint8_t *b, uint32_t size, uint32_t *teams)
  * is; the caller saves and plays it. *matched: find_season's. */
 static int32_t rebuild(const char *path, const uint8_t *b, uint32_t size, int32_t *matched)
 {
-    extern int32_t WorldSwitch_To(const char *world, const char *season);
+    extern int32_t WorldSwitch_Borrow(const char *world, const char *season);
     static uint8_t divisions[GLOBAL_TEAM_NUMBERS];
     uint32_t teams = 0;
     if (!is_original(b, size, &teams)) {
@@ -477,7 +477,7 @@ static int32_t rebuild(const char *path, const uint8_t *b, uint32_t size, int32_
     }
     printf("[rebuild] %s: %s, %u teams\n", path, s_lay->what, (unsigned)teams);
     const int32_t inSeason = find_season(b, teams, matched);
-    if (WorldSwitch_To("9697", CareerSeasons_Slug(inSeason)) != 0)
+    if (WorldSwitch_Borrow("9697", CareerSeasons_Slug(inSeason)) != 0)
         return 1;
     if (CareerSeasons_Running() != inSeason)    /* (a test rig plays 96/97 unless SWOS_TEST_SEASONS) */
         printf("[rebuild] %s is not played here: %s\n", CareerSeasons_Title(inSeason),
