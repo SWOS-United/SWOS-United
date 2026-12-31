@@ -915,6 +915,136 @@ static void blend_in_place(uint32_t *fb, int pitch, const uint8_t *rgba, int32_t
 
 static int s_framed;            /* the frame shown last has MenuExtras_InPlace's pictures in it */
 
+/* ---- figures over everything a menu shows (MenuExtras_Figure) ----
+ * The icon wells and the .png pictures go over the finished frame, so what is drawn into the 8bpp
+ * frame passes under them and over the rest of the menu: the main menu's little men ran over the
+ * buttons and under their icons. A figure is palette indices (0 clear), given anew each menu frame
+ * (after MenuExtras_FiguresBegin), and shown after the pictures. A list of its own: the pictures'
+ * is made again in the middle of a menu frame (MenuExtras_Drawn), and a present may come between. */
+enum { kMaxFigures = 4, kFigureSize = 32 };
+static struct {
+    int32_t x, y, w, h, framed;     /* framed: MenuExtras_InPlace drew it, this frame */
+    uint8_t rgba[kFigureSize * kFigureSize * 4];
+    uint8_t shown[kFigureSize * kFigureSize * 4];   /* (what its texture holds) */
+    GfxTexture *tex;
+} s_figure[kMaxFigures];
+static int32_t   s_figureCount;
+static uintptr_t s_figureMenu;
+
+void MenuExtras_FiguresBegin(void)
+{
+    s_figureCount = 0;
+    s_figureMenu = _currentMenuPtr;
+}
+
+/* Its top left at (x, y) of the frame, `stride` indices a row. */
+void MenuExtras_Figure(const uint8_t *idx, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y)
+{
+    if (!idx || s_figureCount == kMaxFigures || w <= 0 || h <= 0 || w > kFigureSize || h > kFigureSize)
+        return;
+    const int32_t n = s_figureCount;
+    memset(s_figure[n].rgba, 0, sizeof s_figure[n].rgba);
+    for (int32_t r = 0; r < h; r++)
+        for (int32_t c = 0; c < w; c++) {
+            const uint8_t i = idx[r * stride + c];
+            uint8_t *p = &s_figure[n].rgba[(r * kFigureSize + c) * 4];
+            if (!i)
+                continue;
+            Platform_PaletteColour(i, &p[0], &p[1], &p[2]);
+            p[3] = 255;
+        }
+    s_figure[n].x = x;
+    s_figure[n].y = y;
+    s_figure[n].w = w;
+    s_figure[n].h = h;
+    s_figure[n].framed = 0;
+    s_figureCount++;
+}
+
+static int32_t figures_up(void)
+{
+    extern int32_t ModApi_InMenus(void);
+    return s_figureCount && s_figureMenu == _currentMenuPtr && ModApi_InMenus();
+}
+
+/* Into the frame's own pixels (the software renderer): not one a picture still goes over (the
+ * logo's HD copy, MenuExtras_Present). */
+static void figures_in_place(uint32_t *fb, int pitch, uint32_t lit, uint32_t alpha)
+{
+    for (int32_t k = 0; k < s_figureCount; k++) {
+        int32_t under = 0;
+        for (int32_t i = 0; i < s_shownCount && s_shownMenu == _currentMenuPtr; i++) {
+            const Extra *e = s_shown[i].e;
+            if (e && !goes_in_place(e, s_shown[i].well) &&
+                s_figure[k].x < s_shown[i].x + e->w && s_figure[k].x + s_figure[k].w > s_shown[i].x &&
+                s_figure[k].y < s_shown[i].y + e->h && s_figure[k].y + s_figure[k].h > s_shown[i].y)
+                under = 1;
+        }
+        s_figure[k].framed = !under;
+        if (!under)
+            blend_in_place(fb, pitch, s_figure[k].rgba, kFigureSize, kFigureSize, s_figure[k].x, s_figure[k].y,
+                           lit, alpha);
+    }
+}
+
+/* Over the finished picture, the menu's pictures too. */
+static void figures_present(void)
+{
+    extern int g_fadeLevel;
+    const int fade = g_fadeLevel < 0 ? 0 : g_fadeLevel > 0x80 ? 0x80 : g_fadeLevel;
+    const int overA = Platform_MenuFadeAlpha();
+    const uint8_t lit = (uint8_t)(overA < 255 ? 255 : fade * 255 / 0x80);
+    const uint8_t alpha = (uint8_t)(overA < 255 ? overA : 255);
+    const GfxSpace space = Gfx_Space();
+    const GfxBlend blend = Gfx_Blend();
+    for (int32_t k = 0; k < s_figureCount; k++) {
+        const int framed = s_figure[k].framed;
+        s_figure[k].framed = 0;
+        if (framed)
+            continue;
+#ifdef SWOS_OGXBOX_BUILD
+        {   /* (into the frame, as direct_picture puts the logo there) */
+            extern uint32_t *Platform_DirectFrame(int *pitch_px);
+            int pitch = 0;
+            uint32_t *fb = Platform_DirectFrame(&pitch);
+            if (fb && !Gfx_IsGpu()) {
+                Gfx_FlushSdl();
+                blend_in_place(fb, pitch, s_figure[k].rgba, kFigureSize, kFigureSize, s_figure[k].x, s_figure[k].y,
+                               lit, alpha);
+                continue;
+            }
+        }
+#endif
+        if (!s_figure[k].tex || memcmp(s_figure[k].shown, s_figure[k].rgba, sizeof s_figure[k].rgba) != 0) {
+            if (!s_figure[k].tex)
+                s_figure[k].tex = Gfx_CreateTexture(kFigureSize, kFigureSize, 0);
+            if (!s_figure[k].tex)
+                continue;
+            Gfx_UpdateTexture(s_figure[k].tex, s_figure[k].rgba, kFigureSize * 4);
+            memcpy(s_figure[k].shown, s_figure[k].rgba, sizeof s_figure[k].rgba);
+        }
+        const float x0 = (float)s_figure[k].x, y0 = (float)s_figure[k].y;
+        const float x1 = x0 + kFigureSize, y1 = y0 + kFigureSize;
+        const float px[6] = { x0, x1, x0, x1, x1, x0 }, py[6] = { y0, y0, y1, y0, y1, y1 };
+        const float tu[6] = { 0, 1, 0, 1, 1, 0 }, tv[6] = { 0, 0, 1, 0, 1, 1 };
+        GfxVertex v[6];
+        for (int i = 0; i < 6; i++) {
+            memset(&v[i], 0, sizeof v[i]);
+            v[i].position.x = px[i];
+            v[i].position.y = py[i];
+            v[i].color.r = v[i].color.g = v[i].color.b = lit;
+            v[i].color.a = alpha;
+            v[i].tex_coord.x = tu[i];
+            v[i].tex_coord.y = tv[i];
+        }
+        Gfx_SetSpace(GFX_SPACE_PICTURE);
+        Gfx_SetBlend(GFX_BLEND_ALPHA);
+        Gfx_Geometry(s_figure[k].tex, v, 6, NULL, 0);
+    }
+    Gfx_SetBlend(blend);
+    Gfx_SetSpace(space);
+}
+
 /* A screenshot in the game's own pixels (Ctrl+F12, platform_sdl.c write_screenshot) with the
  * menu's pictures in it -- the logo, the buttons' icons: they are drawn over the frame, so the
  * frame alone has none. Two passes. MenuExtras_IntoShot: into a COPY of the frame, each picture
@@ -998,6 +1128,19 @@ void MenuExtras_IntoShotHD(uint8_t *rgba, int w, int h, int scale)
             }
         }
     }
+    if (!figures_up())
+        return;
+    for (int32_t k = 0; k < s_figureCount; k++)
+        for (int y = 0; y < s_figure[k].h * scale; y++)
+            for (int x = 0; x < s_figure[k].w * scale; x++) {
+                const uint8_t *p = &s_figure[k].rgba[(y / scale * kFigureSize + x / scale) * 4];
+                const int fx = s_figure[k].x * scale + x, fy = s_figure[k].y * scale + y;
+                if (!p[3] || fx < 0 || fy < 0 || fx >= w || fy >= h)
+                    continue;
+                uint8_t *o = rgba + ((size_t)fy * w + fx) * 4;
+                for (int c = 0; c < 3; c++)
+                    o[c] = (uint8_t)((p[c] * lit / 255u * alpha + o[c] * (255 - alpha) + 127) / 255u);
+            }
 }
 
 void MenuExtras_InPlace(void)
@@ -1025,6 +1168,8 @@ void MenuExtras_InPlace(void)
         } else if (e->rgba)
             blend_in_place(fb, pitch, e->rgba, e->w, e->h, s_shown[i].x, s_shown[i].y, lit, alpha);
     }
+    if (figures_up())
+        figures_in_place(fb, pitch, lit, alpha);
     s_inPlace = 1;
     s_framed = 1;
 }
@@ -1191,7 +1336,16 @@ static void own_present(void)
     }
 }
 
+static void pictures_present(void);
+
 void MenuExtras_Present(void)
+{
+    pictures_present();
+    if (Gfx_InFrame() && figures_up())
+        figures_present();
+}
+
+static void pictures_present(void)
 {
     extern int g_fadeLevel;
     extern int32_t ModApi_InMenus(void);
