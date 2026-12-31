@@ -155,7 +155,7 @@ void               NetplayLobby_SetRules(const LobbyRules *rules);
 void               NetplayLobby_SetMatchKey(const uint8_t *key);
 int32_t            NetplayLobby_IsHost(void);
 /* FRAME DELAY (SWOS 2020's): never below AUTO -- the delay the link agreed from the ping
- * (P2PLink_AgreedDelay, Playa's table) -- but either player may add frames, against a stutter.
+ * (P2PLink_AgreedDelay) -- but either player may add frames, against a stutter.
  * Both play the same: AUTO plus the larger of the two players' extras, which the host puts in
  * the START (NetplayLobby_Peer gives it). A change takes both ready flags down. */
 #define LOBBY_EXTRA_DELAY_MAX 4

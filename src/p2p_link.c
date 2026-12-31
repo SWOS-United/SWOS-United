@@ -23,6 +23,7 @@
  * ever waits, and nothing here runs during a match.
  */
 #include "p2p_link.h"
+#include "netplay_lobby.h"      /* NetplayLobby_State (P2PLink_Service) */
 
 #if defined(SWOS_SDL_BUILD) || defined(SWOS_AMIGA_NETPLAY)
 
@@ -751,24 +752,32 @@ static int32_t propose_delay(int32_t pingMs, int32_t jitterMs)
      * precisely the asymmetry this routine exists to avoid. */
     const int32_t fps = DosGameplay_TargetFps();
 
-    /* Playa's table (2026-10-30), from the ping the lobby shows: never 0 (no buffer
-     * at all), and capped; each gameplay mode has its own (its frame time):
+    /* The most ping each delay is for (2026-12-30; docs/NETPLAY.md, "The proposal"). Measured:
+     * an input takes half the ping plus some 0.6 of a frame to be there, so
      *
-     *      DOS (70 fps)              AMIGA (50 fps)
-     *      1   up to 35 ms           1   up to 50 ms
-     *      2   36 - 70 ms            2   51 - 99 ms
-     *      3   71 - 140 ms           3   100 - 175 ms
-     *      4   141 - 210 ms          4   over 175 ms (the cap)
-     *      5   over 210 ms (the cap)
+     *      guessed frames = ping / (2 x frame time) + 0.6 - delay
      *
-     * It replaced SWOS 2020's AUTO (MPGame::getAutoFrameDelay: 33 ms off the ping, 0 frames
-     * on a clean link, ceil(rtt / (3 * frame time)), capped at 3 / 4). Jitter no longer
-     * counts: only the ping does. */
-    static const int16_t kDos[]   = { 35, 70, 140, 210 };   /* each delay's top, ms */
-    static const int16_t kAmiga[] = { 50, 99, 175 };
-    /* XBOX (60 fps) has no table of Playa's: the Amiga's, scaled to its frame time
-     * (x50/60), capped the same -- 1 to 42 ms, 2 to 83, 3 to 146, then 4. */
-    static const int16_t kXbox[]  = { 42, 83, 146 };
+     * and a delay's top is 2 x frame time x (delay + allowed - 0.6). Allowed is how many
+     * guesses of the other player's input a frame may be drawn on: 1 at the delays 1 and 2,
+     * 1.5 at 3, 2 at 4 -- the longer the delay already is, the sooner a guess is the lesser
+     * evil, and up to 2 are hardly seen. Never 0 (no buffer at all), and capped where Playa's
+     * table was: nobody is to play with more than its 4 and 5.
+     *
+     *      delay   DOS (70 fps)   XBOX (60 fps)   AMIGA (50 fps)
+     *      1       up to 40 ms    up to 47 ms     up to 56 ms
+     *      2       41 - 69        48 - 80         57 - 96
+     *      3       70 - 111       81 - 130        97 - 156
+     *      4       112 - 154      over 130        over 156
+     *      5       over 154
+     *
+     * Playa's table (2026-10-30: DOS 35 / 70 / 140 / 210, AMIGA 50 / 99 / 175, XBOX 42 / 83 /
+     * 146) was made with a ping that read some 17 ms too high, so on the same line it went up
+     * at about these places, DOS to 4 and 5 somewhat later. Before it: SWOS 2020's AUTO (MPGame::getAutoFrameDelay: 33 ms off
+     * the ping, 0 frames on a clean link, ceil(rtt / (3 * frame time)), capped at 3 / 4).
+     * Jitter does not count: only the ping does. */
+    static const int16_t kDos[]   = { 40, 69, 111, 154 };   /* each delay's top, ms */
+    static const int16_t kXbox[]  = { 47, 80, 130 };
+    static const int16_t kAmiga[] = { 56, 96, 156 };
     const int16_t *top = fps > 60 ? kDos : fps > 50 ? kXbox : kAmiga;
     const int32_t n = fps > 60 ? (int32_t)(sizeof kDos / sizeof kDos[0])
                     : fps > 50 ? (int32_t)(sizeof kXbox / sizeof kXbox[0])
@@ -1939,6 +1948,28 @@ int32_t P2PLink_Join(const char *address, uint16_t port)
     return link_join(&s_link, address, port, NULL);
 }
 void    P2PLink_Poll(void)                             { link_poll(&s_link, now_ms()); }
+
+/* The link served while a menu's frame waits its time out or for the screen (platform_sdl.c, sleep_until). Polled
+ * once a frame, a round trip waits for both games' next frame: up to 35 ms too many in the
+ * lobby's LATENCY, by the luck of how the two games' frames lie, and AUTO gave one line now one
+ * frame of delay, now two. Every 2 ms at most, and only while the round trips count: in an open
+ * lobby, on the way into it (LOBBY_CLOSED: the CONNECTING screen, whose first round trips a
+ * quick START plays by) and back into it after a match. From START on, its own poll serves the
+ * link. */
+int32_t P2PLink_Service(void)
+{
+    uint32_t now;
+    LobbyState st;
+    if (s_link.sock < 0 || s_link.state != P2P_CONNECTED)
+        return 0;
+    st = NetplayLobby_State();
+    if (st != LOBBY_OPEN && st != LOBBY_CLOSED && st != LOBBY_RECONNECTING)
+        return 0;
+    now = now_ms();
+    if (now - s_link.lastPollMs >= 2)
+        link_poll(&s_link, now);
+    return 1;
+}
 void    P2PLink_Close(void)                            { link_close(&s_link); }
 
 P2PLinkState   P2PLink_State(void)     { return s_link.state; }
@@ -2488,6 +2519,7 @@ int32_t P2PLink_SelfTest(void)
 int32_t P2PLink_Host(uint16_t port)                      { (void)port; return 1; }
 int32_t P2PLink_Join(const char *address, uint16_t port) { (void)address; (void)port; return 1; }
 void    P2PLink_Poll(void)                               { }
+int32_t P2PLink_Service(void)                            { return 0; }
 void    P2PLink_Close(void)                              { }
 
 P2PLinkState   P2PLink_State(void)     { return P2P_FAILED; }
