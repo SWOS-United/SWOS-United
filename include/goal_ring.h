@@ -10,13 +10,17 @@
  * SECONDS", which it always played: options.cpp setHighlightVariables): a scene is 61000 bytes,
  * the newest 61000 of a ring big enough to hold them, and a .HIL's scenes are that long. An
  * instant replay still goes back as far as a 4:3 screen's 19000 bytes would have
- * (highlight.c HandleInstantReplayStateSwitch): the same length at every width, as before.
+ * (highlight.c HandleInstantReplayStateSwitch): the same length at every width, as before. In TEAM
+ * TRAINING, and with [replays] match_length = long, it is as long as SWOS 2020's: that one records
+ * every player, on the screen or not, so its 61000 bytes are some 500 frames (its options screen:
+ * 10 seconds in the Amiga's style, 7 in the PC's); ours, of the drawn ones only, hold more.
  * The Amiga's ring and scenes are the original's 19000.
  */
 #ifndef SWOS_GOAL_RING_H
 #define SWOS_GOAL_RING_H
 
 #define GOAL_REPLAY_BYTES 19000u           /* an instant replay's bytes at 4:3; the original's scene */
+#define GOAL_LONG_FRAMES  500u             /* a long instant replay */
 #ifdef SWOS_SDL_BUILD
 #define GOAL_SCENE_BYTES  61000u           /* a highlights scene: SWOS 2020's ~7 seconds */
 #define GOAL_RING_BYTES   (GOAL_SCENE_BYTES + 20000u)   /* a scene, and room past it */

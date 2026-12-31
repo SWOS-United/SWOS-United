@@ -902,6 +902,8 @@ enum { DR_NONE, DR_FREE1, DR_FREE7 = DR_FREE1 + 6, DR_FREE_HERE, DR_CORNER_LEFT,
 static int8_t s_drill;
 static uint8_t s_training;              /* our training is the match */
 
+int32_t Practice_InTraining(void) { return s_training && ModApi_ModMatch("practice"); }   /* (highlight.c) */
+
 static int32_t training_key(const char *key)
 {
     static const char *const kKeys[] = { "F1", "F2", "F3", "F4", "F5", "F6", "F7", "Left Alt", "F8", "F9", "F10",

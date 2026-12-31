@@ -95,8 +95,9 @@ int32_t SwosData_Run(SdJob *job, char *err);
  * grafs_aga/, sound/) from an assets folder SwosData_Run filled into a SWOS
  * drawer unpacked from SWOS-Amiga.zip, which ships the program but no game
  * data. The drawer is recognised by its SWOS2 program. Needs the Amiga disks'
- * files in the assets folder (grafs/, sound/). 0 on success. */
-int32_t SwosData_FillAmigaDrawer(const char *assetsDir, const char *drawerDir, int32_t withWorld,
+ * files in the assets folder (grafs/, sound/). SWOS United's logo is drawn on its main menu
+ * here, from resDir/setup (SdJob.resDir), kept in the assets folder's amiga/. 0 on success. */
+int32_t SwosData_FillAmigaDrawer(const char *assetsDir, const char *drawerDir, const char *resDir, int32_t withWorld,
                                  void (*log)(void *user, const char *line), void *user,
                                  char *err);
 
@@ -110,8 +111,8 @@ int32_t SwosData_AmigaMod(const char *modDir, int32_t removeJson, void (*log)(vo
 /* A ready drawer in `destDir`: SWOS.info and SWOS/ copied from `programDir` (where
  * SWOS-Amiga.zip was unpacked; the setup carries one in amiga/), then filled as
  * SwosData_FillAmigaDrawer does. 0 on success. */
-int32_t SwosData_MakeAmigaDrawer(const char *assetsDir, const char *programDir, const char *destDir,
-                                 int32_t withWorld, void (*log)(void *user, const char *line), void *user,
+int32_t SwosData_MakeAmigaDrawer(const char *assetsDir, const char *programDir, const char *resDir,
+                                 const char *destDir, int32_t withWorld, void (*log)(void *user, const char *line), void *user,
                                  char *err);
 
 /* The WHDLoad package, SWOSUnitedAGA-WHDL.lha at `outPath`: OpenSWOS's own Slave

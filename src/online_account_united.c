@@ -23,8 +23,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(SWOS_SDL_BUILD) && defined(SWOS_HTTPS)
-#include <SDL.h>
+#include <SDL.h>                 /* SDL_strcasecmp (with or without HTTPS) */
+#ifdef SWOS_HTTPS
 #include "https_client.h"
 #endif
 

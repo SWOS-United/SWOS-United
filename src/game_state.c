@@ -413,7 +413,8 @@ void ShowResult(void)
 
     /* resultTimer < 0 -> jump to hide phase */
     if (_resultTimer < 0)
-        goto hide_result;
+        goto hide_result;       /* (both originals pass the statistics over when fire closes the
+                                 * result; kept on purpose: they stay up at a match's end) */
 
     /* --- timer init phase: map magic values to countdown values --- */
     if (_resultTimer == 30000)

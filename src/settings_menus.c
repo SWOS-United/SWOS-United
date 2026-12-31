@@ -2078,6 +2078,17 @@ static void autosave_change(int32_t dir)
 static void hlspeed_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->replay_half_speed ? "HALF" : "NORMAL"); }
 static void hlspeed_change(int32_t dir) { (void)dir; O()->replay_half_speed = !O()->replay_half_speed; viewer_apply(); }
 
+static void rlength_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", O()->replay_long ? "LONG" : "ORIGINAL"); }
+static void rlength_change(int32_t dir)
+{
+    extern void Highlight_SetLongReplays(int32_t on);
+    (void)dir;
+    O()->replay_long = !O()->replay_long;
+    Highlight_SetLongReplays(O()->replay_long);
+    note(O()->replay_long ? "UP TO 10 SECONDS, AS IN SWOS 2020" : "SHORT, AS THE ORIGINAL. TRAINING: ALWAYS LONG");
+    save();
+}
+
 static void overlay_show(char *o, int32_t c) { snprintf(o, (size_t)c, "%s", on_off(O()->replay_frame_overlay)); }
 static void overlay_change(int32_t dir) { (void)dir; O()->replay_frame_overlay = !O()->replay_frame_overlay; viewer_apply(); }
 
@@ -2633,6 +2644,7 @@ static void radar_change(int32_t d)         { mod_setting_change("practice", "ra
 
 static const Row k_generalRows[] = {
     { "AUTO SAVE REPLAYS",       autosave_show, autosave_change, .help = "KEEPS A DATED COPY OF EVERY MATCH'S REPLAY" },
+    { "REPLAY LENGTH",           rlength_show,  rlength_change, .help = "THE REPLAY AFTER A GOAL, AND WITH THE R KEY" },
     { "HIGHLIGHT DEFAULT SPEED", hlspeed_show,  hlspeed_change, .help = "THE SPEED HIGHLIGHTS START AT" },
     { "FRAME INFO OVERLAY",      overlay_show,  overlay_change, .help = "A REPLAY'S FRAME BOX SHOWN FROM THE START (I)" },
 };
