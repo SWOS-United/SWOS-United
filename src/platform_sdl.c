@@ -1476,7 +1476,7 @@ static int test_fullscreen(int *w, int *h)
  * 1600x900 or stayed, by the size the window had had (2026-12-30). */
 static void exclusive_in_desktop_mode(void)
 {
-#ifndef SWOS_WASM_BUILD
+#if !defined(SWOS_WASM_BUILD) && !defined(SWOS_OGXBOX_BUILD)    /* (the Xbox: the TV mode is set already) */
     SDL_DisplayMode dm;
     const int d = SDL_GetWindowDisplayIndex(s_window);
     if (SDL_GetDesktopDisplayMode(d >= 0 ? d : 0, &dm) != 0 || SDL_SetWindowDisplayMode(s_window, &dm) != 0)
@@ -1850,6 +1850,7 @@ int Platform_Init(const PlatformInitOptions *opts)
     }
 #endif
     int pinned = 0;
+#ifndef SWOS_OGXBOX_BUILD       /* (its presenter is given the game's picture, not the TV's size: black else) */
     if (fs_mode == PLATFORM_FULLSCREEN_EXCLUSIVE) {
         SDL_DisplayMode dm;             /* (exclusive_in_desktop_mode: the window's size is the mode's) */
         if (SDL_GetDesktopDisplayMode(screen, &dm) == 0 && dm.w > 0 && dm.h > 0) {
@@ -1857,6 +1858,7 @@ int Platform_Init(const PlatformInitOptions *opts)
             client_h = dm.h;
         }
     }
+#endif
     pinned = test_fullscreen(&client_w, &client_h);
     s_pinned_w = s_pinned_h = 0;
 #ifdef SWOS_OGXBOX_BUILD
