@@ -1613,8 +1613,13 @@ int Platform_PixelPerfectView(int *w, int *h)
  * layout for it (menu_load_json.c MenuJson_ForPicture). */
 int Platform_MenusCropped(void)
 {
+#ifdef SWOS_OGXBOX_BUILD        /* (240 in 480 and 720p, fewer with SCREEN POSITION; 1080i has 270, near all of them) */
+    extern int _gMatchView240, Ogx_View240Height(void);
+    return Ogx_PresentOn() && _gMatchView240 && Ogx_View240Height() < 270;
+#else
     int w, h;
     return Platform_PixelPerfectView(&w, &h);
+#endif
 }
 
 /* VIDEO OPTIONS' SCALING, what its values come to on this screen: PIXEL PERFECT's picture (0: not

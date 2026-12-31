@@ -875,14 +875,7 @@ void ShowStadiumInit(void)
         /* Show round info in entry 1 */
         const char *t = tr_text((const char *)_gameRound);
         _menuEntries[1].fg = t ? (uintptr_t)t : (uintptr_t)_gameRound;
-#ifdef SWOS_OGXBOX_BUILD
-        /* Two lines: the upper stood on the very first line the TV is given (the PC's layout, in the
-         * middle 240 of the menu's 272: row 16), which a TV's overscan cuts -- a live match's two
-         * lines of title, 2026-12-07. Both a little lower, closer together: over the teams' bars as
-         * before. */
-        _menuEntries[0].y += 5;
-        _menuEntries[1].y += 3;
-#elif defined(SWOS_SDL_BUILD)
+#ifdef SWOS_SDL_BUILD
         /* (its layout for 240 lines, menus/240: the two lines of title lower and closer together, or
          *  the upper stands on the first line shown) */
         extern int Platform_MenusCropped(void);
@@ -1000,14 +993,8 @@ void ShowStadiumInit(void)
             {   /* 240 lines shown (menus/240): that line would stand above the first of them. Everything
                  * 8 lower -- the bench's last name ends 13 above the last line -- and the titles
                  * from the bars up: 10 apart with a round, else 12 as ever. */
-#ifdef SWOS_OGXBOX_BUILD        /* (240 in 480 and 720p; 1080i shows 270) */
-                extern int _gMatchView240, Ogx_View240Height(void);
-                const int cropped = _gMatchView240 && Ogx_View240Height() <= 240;
-#else
                 extern int Platform_MenusCropped(void);
-                const int cropped = Platform_MenusCropped();
-#endif
-                if (cropped) {
+                if (Platform_MenusCropped()) {
                     enum { kDown = 8 };
                     const int32_t round = !_menuEntries[1].isInvisible;
                     for (int32_t i = 0; i <= 60; i++)
