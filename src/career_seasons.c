@@ -337,7 +337,7 @@ static void season_start_text(char *out, size_t size, const char *title)
         return;
     }
     const char *rest = t + 7;
-    while (*rest == ' ')
+    while (*rest == ' ' || *rest == '-')    /* ("2008/09 - TEAM UPDATES": 08/09 (TEAM UPDATES)) */
         rest++;
     if (*rest)
         snprintf(out, size, "%.2s/%.2s (%s)", t + 2, t + 5, rest);
