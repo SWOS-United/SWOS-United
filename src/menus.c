@@ -989,6 +989,22 @@ void ShowStadiumInit(void)
                 const int16_t dy = (int16_t)(_menuEntries[1].y - _menuEntries[0].y) + (_menuEntries[1].isInvisible ? 5 : 0);
                 _menuEntries[60].y = (uint16_t)(_menuEntries[0].y - dy);
             }
+#ifdef SWOS_SDL_BUILD
+            {   /* 240 lines shown (menus/240): that line would stand above the first of them. Everything
+                 * 8 lower -- the bench's last name ends 13 above the last line -- and the titles
+                 * from the bars up: 10 apart with a round, else 12 as ever. */
+                extern int Platform_MenusCropped(void);
+                if (Platform_MenusCropped()) {
+                    enum { kDown = 8 };
+                    const int32_t round = !_menuEntries[1].isInvisible;
+                    for (int32_t i = 0; i <= 60; i++)
+                        _menuEntries[i].y = (uint16_t)(_menuEntries[i].y + kDown);
+                    _menuEntries[60].y = (uint16_t)(_menuEntries[2].y - (round ? 32 : 30));
+                    _menuEntries[0].y = (uint16_t)(_menuEntries[60].y + (round ? 10 : 12));
+                    _menuEntries[1].y = (uint16_t)(_menuEntries[0].y + 10);
+                }
+            }
+#endif
         }
     }
 
@@ -4623,10 +4639,6 @@ void PresetCompetitionMenu(void)
 
     /* SWOS United: first CLASSIC (a season of 96/97's presets), WORLD 26/27 or HISTORIC TOURNAMENTS
      * (src/preset_worlds.c; the Amiga: the list at once); ABORT on the list comes back to it. */
-    {
-        extern void PresetWorlds_RememberWorld(void);
-        PresetWorlds_RememberWorld();   /* (left without a preset: back to it, src/preset_worlds.c) */
-    }
     for (;;) {
         extern int32_t PresetWorlds_Choose(void), PresetWorlds_On(void);
         extern void    PresetWorlds_RestoreWorld(void);

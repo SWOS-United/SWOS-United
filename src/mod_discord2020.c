@@ -20,6 +20,7 @@
 #include "mod_api.h"
 #include "mods.h"
 #include "netplay_lobby.h"
+#include "dos_gameplay.h"    /* DosGameplay_TargetFps */
 #include "dos_sound.h"
 #include "dos_mode.h"
 #include "game_types.h"
@@ -249,12 +250,18 @@ static int32_t s_confirmed;
 static int32_t s_injuries[2];
 static int32_t s_finalPosted;           /* the final whistle's line has gone */
 
+enum {
+    LINE,
+    LINE_FINAL,                         /* the final whistle's: the score board goes with it */
+    LINE_WOODWORK                       /* the post or the bar: once a touch (post_line) */
+};
+
 /* A moment reported in a frame that is not confirmed yet. */
 #define PENDING_MAX 48
 typedef struct {
     int32_t frame;
     int32_t injuryTeam;                 /* an injury: its team, for the score board's count */
-    int32_t final;                      /* the final whistle's line: the score board goes with it */
+    int32_t kind;                       /* LINE_... */
     char    text[320];
 } Pending;
 static Pending s_pending[PENDING_MAX];
@@ -379,29 +386,46 @@ static void post_final(const char *text)
     score_board();
 }
 
-static void add_event(const char *text, int32_t injuryTeam, int32_t final)
+/* A confirmed frame's line. A ball that stays on the post or the bar hits it again frame after
+ * frame, and the game says so each time: one line until it has been off the woodwork for a second.
+ * Decided here, not as it is reported -- a rollback plays the frames again. */
+static int32_t s_woodFrame;             /* the last confirmed touch */
+
+static void post_line(const char *text, int32_t frame, int32_t injuryTeam, int32_t kind)
+{
+    if (injuryTeam)
+        s_injuries[injuryTeam - 1]++;
+    if (kind == LINE_FINAL) {
+        post_final(text);
+        return;
+    }
+    if (kind == LINE_WOODWORK) {
+        const int32_t since = frame - s_woodFrame;
+        s_woodFrame = frame;
+        if (since < DosGameplay_TargetFps())
+            return;
+    }
+    post(ticker_type(), text);
+}
+
+static void add_event(const char *text, int32_t injuryTeam, int32_t kind)
 {
     if (s_frame <= s_confirmed) {           /* (a frame already confirmed: nothing to wait for) */
-        if (injuryTeam)
-            s_injuries[injuryTeam - 1]++;
-        if (final)
-            post_final(text);
-        else
-            post(ticker_type(), text);
+        post_line(text, s_frame, injuryTeam, kind);
         return;
     }
     if (s_pendingCount == PENDING_MAX)
         return;
     s_pending[s_pendingCount].frame = s_frame;
     s_pending[s_pendingCount].injuryTeam = injuryTeam;
-    s_pending[s_pendingCount].final = final;
+    s_pending[s_pendingCount].kind = kind;
     snprintf(s_pending[s_pendingCount].text, sizeof s_pending[0].text, "%s", text);
     s_pendingCount++;
 }
 
 static void add(const char *text, int32_t injuryTeam)
 {
-    add_event(text, injuryTeam, 0);
+    add_event(text, injuryTeam, LINE);
 }
 
 static void won_str(char *out, uint32_t cap);
@@ -438,6 +462,7 @@ void LiveTicker_Begin(const LiveTickerMatch *match)
     s_injuries[0] = s_injuries[1] = 0;
     s_finalPosted = 0;
     s_goal.have = 0;
+    s_woodFrame = -1000;
     s_penaltyTeam = 0;
     memset(s_snap, 0xFF, sizeof s_snap);
     fprintf(stderr, "[ticker] this match %s on Discord%s\n", s_enabled ? "goes" : "does not go",
@@ -552,7 +577,7 @@ static void net_frame(int32_t frame)
         if (final_state(now.gameState) && !final_state(prev->gameState)) {
             char over[320];
             match_over_text(over, sizeof over);
-            add_event(over, 0, 1);
+            add_event(over, 0, LINE_FINAL);
         }
     }
     s_snap[(uint32_t)frame & (SNAP_FRAMES - 1)] = now;
@@ -566,12 +591,7 @@ static void net_confirmed(int32_t frame)
     s_confirmed = frame;
     for (i = n = 0; i < s_pendingCount; i++) {
         if (s_pending[i].frame <= frame) {
-            if (s_pending[i].injuryTeam)
-                s_injuries[s_pending[i].injuryTeam - 1]++;
-            if (s_pending[i].final)
-                post_final(s_pending[i].text);
-            else
-                post(ticker_type(), s_pending[i].text);
+            post_line(s_pending[i].text, s_pending[i].frame, s_pending[i].injuryTeam, s_pending[i].kind);
         } else {
             s_pending[n++] = s_pending[i];
         }
@@ -655,7 +675,7 @@ static void sound_event(uint8_t event, uint16_t arg)
         snprintf(text, sizeof text, "%s *(%d mins.)* %s **%s** *hit the %s!!!* : **%d - %d**",
                  arg ? ":grey_exclamation:" : ":white_square_button:", minute(), vs(), team_name(team),
                  arg ? "post" : "bar", goals(1), goals(2));
-        add(text, 0);
+        add_event(text, 0, LINE_WOODWORK);
         break;
     case DOS_EV_CORNER:                 /* for the other team (game_timers.c) */
         team = _lastTeamPlayed ? 3 - _lastTeamPlayed->teamNumber : 0;
@@ -853,6 +873,7 @@ static void ticker_test_frame(void)
         s_pendingCount = 0;
         s_finalPosted = 0;
         s_goal.have = 0;
+        s_woodFrame = -1000;
         s_penaltyTeam = 0;
         memset(s_snap, 0xFF, sizeof s_snap);
     }

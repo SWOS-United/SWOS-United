@@ -334,5 +334,13 @@ void FrontEndMainLoop(void)
     do
     {
         MenuProc();
+#ifdef SWOS_SDL_BUILD
+        /* The main menu with no contest on: the player's own world, if one had borrowed another
+         * (src/world_switch.c). */
+        extern int32_t WorldSwitch_Home(void);
+        extern uint16_t _gameType;
+        if (_gameType == 0 && _quitToDos == 0 && WorldSwitch_Home())   /* (GAME_TYPE_NO_GAME) */
+            FrontEnd_MenuBack();
+#endif
     } while (_quitToDos == 0);
 }

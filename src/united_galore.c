@@ -419,6 +419,7 @@ typedef struct {
     int32_t sharedWas, sceneWas;
     char    noteWas[64];
     int32_t away;       /* SHARE: shared on the site, no file of it here */
+    char    site[96];   /* SHARE: the file's name on the site (site_name) */
 } Hil;
 
 static Hil    *s_hil;               /* RATE: every shared highlight; SHARE: the local files */
@@ -616,7 +617,7 @@ static int job_main(void *unused)
         for (int32_t i = 0; i < s_hilN; i++) {      /* (no longer shared: its row deleted) */
             s_jobDone = i + 1;
             if (s_hil[i].sharedWas && !s_hil[i].shared)
-                ok &= UnitedRecords_GaloreUnshare(s_me, s_hil[i].file);
+                ok &= UnitedRecords_GaloreUnshare(s_me, s_hil[i].site);
         }
         s_jobPhase = 1;
         for (int32_t i = 0; i < s_hilN; i++) {
@@ -638,18 +639,18 @@ static int job_main(void *unused)
                     continue;
                 }
             }
-            const int32_t sent = UnitedRecords_GaloreShare(s_me, h->file, h->note, h->datetime, h->scene, data, size);
+            const int32_t sent = UnitedRecords_GaloreShare(s_me, h->site, h->note, h->datetime, h->scene, data, size);
             free(data);
             /* a new one whose file did not arrive: its row taken back, or it would count as shared
              * (listed, nothing to download) and never be sent again. Only when the server said
              * which were shared: this one was not */
             if (!sent && !h->sharedWas && !s_shareUnknown)
-                UnitedRecords_GaloreUnshare(s_me, h->file);
+                UnitedRecords_GaloreUnshare(s_me, h->site);
             s_jobPhase = 1;
             ok &= sent;
             if (sent && cards && used + 1024 < 65536) {     /* (the Discord card) */
                 char key[160], link[256], title[200], note[160], style[16], scene[32];
-                snprintf(key, sizeof key, "%s/%s", s_me, h->file);
+                snprintf(key, sizeof key, "%s/%s", s_me, h->site);
                 if (h->scene > 0)
                     snprintf(key + strlen(key), sizeof key - strlen(key), ":%d", (int)h->scene);
                 b64url(key, link, sizeof link);
@@ -931,6 +932,34 @@ static void note_save(const Hil *h)     /* (saveNote: the comment, then the scen
     ModApi_SaveFile(SLUG, name, text, (uint32_t)strlen(text));
 }
 
+/* A file's name on the site: upload_hil.php takes letters, digits, space, _ . and - (no .., and no
+ * space or dot first), and a dated copy has the players' names in it (YNWA1981!). The rest as _. */
+static void site_name(const char *file, char *out, size_t cap)
+{
+    size_t i;
+    for (i = 0; file[i] && i + 1 < cap; i++) {
+        const char c = file[i];
+        const int plain = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                          c == '_' || c == '-';
+        out[i] = plain || (i && c == ' ') || (i && c == '.' && file[i + 1] != '.') ? c : '_';
+    }
+    out[i] = 0;
+}
+
+/* The site has a file of this name under the player (s_jobText, download_hil_data's rows) */
+static int32_t on_site(const char *name)
+{
+    char want[160];
+    snprintf(want, sizeof want, "\t%s\t", name);
+    for (const char *line = s_jobText; line && *line;) {
+        const char *tab = strchr(line, '\t'), *nl = strchr(line, '\n');
+        if (tab && (!nl || tab < nl) && !strncmp(tab, want, strlen(want)))
+            return 1;
+        line = nl ? nl + 1 : NULL;
+    }
+    return 0;
+}
+
 static int32_t list_hil(const char *name, void *ctx)
 {
     (void)ctx;
@@ -989,16 +1018,10 @@ static void share_local(void)
                 free(text);
             }
             /* shared already: the server has its file under this player (getLocalHilData) */
-            char want[160];
-            snprintf(want, sizeof want, "\t%s\t", h->file);
-            for (const char *line = s_jobText; line && *line;) {
-                const char *tab = strchr(line, '\t'), *nl = strchr(line, '\n');
-                if (tab && (!nl || tab < nl) && !strncmp(tab, want, strlen(want))) {
-                    h->shared = h->sharedWas = 1;
-                    break;
-                }
-                line = nl ? nl + 1 : NULL;
-            }
+            snprintf(h->site, sizeof h->site, "%s", h->file);   /* (an old row may have it as it is) */
+            if (!on_site(h->site))
+                site_name(h->file, h->site, sizeof h->site);
+            h->shared = h->sharedWas = on_site(h->site);
             snprintf(h->noteWas, sizeof h->noteWas, "%s", h->note);
             h->sceneWas = h->scene;
             /* (the server's comment and scene, where it has the row, are what EXIT compares with) */
@@ -1014,7 +1037,7 @@ static void share_local(void)
                         if (p)
                             *p++ = 0;
                     }
-                    if (n == 5 && !strcmp(f[1], h->file)) {
+                    if (n == 5 && !strcmp(f[1], h->site)) {
                         snprintf(h->noteWas, sizeof h->noteWas, "%s", f[2]);
                         h->sceneWas = atoi(f[4]);
                         if (!noted) {   /* (shared from elsewhere: nothing kept here -- the
@@ -1052,13 +1075,14 @@ static void share_away(void)
         if (n != 5 || !f[1][0])
             continue;
         for (int32_t i = 0; i < s_hilN && !here; i++)
-            here = !strcmp(s_hil[i].file, f[1]);
+            here = !strcmp(s_hil[i].site, f[1]);
         if (here)
             continue;
         Hil *h = &s_hil[s_hilN++];
         memset(h, 0, sizeof *h);
         snprintf(h->user, sizeof h->user, "%s", f[0]);      /* (as the site spells it: its folder) */
         snprintf(h->file, sizeof h->file, "%s", f[1]);
+        snprintf(h->site, sizeof h->site, "%s", f[1]);
         snprintf(h->note, sizeof h->note, "%s", f[2]);
         snprintf(h->noteWas, sizeof h->noteWas, "%s", f[2]);
         snprintf(h->datetime, sizeof h->datetime, "%s", f[3]);

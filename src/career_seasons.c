@@ -10,7 +10,7 @@
  *
  * The world and season played are SWOS.ini's [general] world and season (main.c mods_start: a
  * season only in 96/97's world), and a career that needs others changes them while the game runs
- * (src/world_switch.c, WorldSwitch_To: no restart) -- a contest that is on asked about first, as
+ * (src/world_switch.c, WorldSwitch_Borrow: no restart) -- a contest that is on asked about first, as
  * the game asks before any new one (CheckContinueAbortPrompt).
  *
  * SEASON START is entries 14 / 15 of the career screen, under CAREER YEARS: hidden on the Amiga
@@ -289,7 +289,7 @@ static int32_t index_of(const char *slug)
 
 /* ---- the switch ------------------------------------------------------------------------- */
 
-extern int32_t WorldSwitch_To(const char *world, const char *season);
+extern int32_t WorldSwitch_Borrow(const char *world, const char *season);
 extern int16_t CheckContinueAbortPrompt(uint8_t *header);
 extern uint8_t _aCareer_1[];
 
@@ -299,7 +299,7 @@ static int32_t switch_to(const char *world, const char *season)
 {
     if (CheckContinueAbortPrompt(_aCareer_1) != 0)
         return -1;
-    WorldSwitch_To(world, season);
+    WorldSwitch_Borrow(world, season);
     return 0;
 }
 
@@ -336,7 +336,7 @@ static void season_start_text(char *out, size_t size, const char *title)
         return;
     }
     const char *rest = t + 7;
-    while (*rest == ' ')
+    while (*rest == ' ' || *rest == '-')    /* ("2008/09 - TEAM UPDATES": 08/09 (TEAM UPDATES)) */
         rest++;
     if (*rest)
         snprintf(out, size, "%.2s/%.2s (%s)", t + 2, t + 5, rest);
@@ -444,7 +444,7 @@ int32_t CareerSeasons_StartOther(void)
 {
     if (World_Current() != WORLD_9697 || s_pick == running() || s_pick < 0 || s_pick >= s_count)
         return 0;
-    WorldSwitch_To("9697", s_seasons[s_pick].slug);
+    WorldSwitch_Borrow("9697", s_seasons[s_pick].slug);
     return 0;
 }
 

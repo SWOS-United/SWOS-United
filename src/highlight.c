@@ -1268,8 +1268,19 @@ void ReplayUpdateCameraAndSwapBuffers(int16_t targetX, int16_t targetY)
 }
 
 #ifdef SWOS_SDL_BUILD
+/* REPLAY LENGTH ([replays] match_length): 0 the original's, 1 SWOS 2020's, for the replays in a match. */
+static int32_t s_longReplays;
+void Highlight_SetLongReplays(int32_t on) { s_longReplays = on != 0; }
+
+/* TEAM TRAINING's are always the long ones, as SWOS 2020's are. */
+static int32_t long_replay(void)
+{
+    extern int32_t Practice_InTraining(void);
+    return s_longReplays || Practice_InTraining();
+}
+
 /* An instant replay's first frame, from the ring's oldest (`oldest`): as far back as a 4:3
- * screen's 19000 bytes would have gone (goal_ring.h). Each frame costs what it would have cost
+ * screen's 19000 bytes would have gone (goal_ring.h), or a long one's GOAL_LONG_FRAMES. Each frame costs what it would have cost
  * there -- its marker's three longs, and a long for each sprite drawn in the middle 336 pixels
  * (a 4:3 screen draws no other) -- and the oldest frames go until the rest fits. At 336 wide
  * every sprite counts: the original's 19000 bytes exactly. */
@@ -1307,7 +1318,9 @@ static uint8_t *replay_start_as_4_3(uint8_t *oldest)
         if (p == _nextGoalPtr)
             p = _goalBasePtr;
     }
-    while (i + 1 < n && total > GOAL_REPLAY_BYTES)
+    if (long_replay())
+        i = n > GOAL_LONG_FRAMES ? n - GOAL_LONG_FRAMES : 0;
+    else while (i + 1 < n && total > GOAL_REPLAY_BYTES)
         total -= cost[i++];
     return n ? start[i] : oldest;
 }

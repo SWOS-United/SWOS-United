@@ -466,7 +466,7 @@ static int save_season_ok(const uint8_t *src, uint32_t size)
 static void save_switch_to(const uint8_t *src, uint32_t size, int career)
 {
 #ifdef SWOS_SDL_BUILD
-    extern int32_t WorldSwitch_To(const char *world, const char *season);
+    extern int32_t WorldSwitch_Borrow(const char *world, const char *season);
     extern const char *CareerSeasons_RunningSlug(void);
     char tag[16] = "9697", slug[40] = "";
     mjson_get_string((const char *)src, (int)size, "$.world", tag, sizeof tag);
@@ -493,7 +493,7 @@ static void save_switch_to(const uint8_t *src, uint32_t size, int career)
     }
     fprintf(stderr, "[save] made in %s%s%s: switching to it\n", tag, season && season[0] ? " " : "",
             season ? season : "");
-    WorldSwitch_To(tag, season ? season : "");
+    WorldSwitch_Borrow(tag, season ? season : "");
 #else
     (void)src; (void)size; (void)career;
 #endif

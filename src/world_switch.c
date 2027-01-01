@@ -278,12 +278,13 @@ static void reset_installers(void)
 }
 
 static void reinstall(WorldId w);
+static int32_t s_onlineSwitched;         /* (WorldSwitch_OnlineBegin) */
 
 /* The world `world` ("9697", "2627" ...) with the season `season` (a folder in seasons/, ""
  * none; only in 96/97's world), now: SWOS.ini's [general] world and season too. 0 when it is
  * played (already, or now), -1 when the world is unknown. Only between contests: the caller asks
  * first (CheckContinueAbortPrompt). */
-int32_t WorldSwitch_To(const char *world, const char *season)
+static int32_t switch_to(const char *world, const char *season, int32_t save)
 {
     extern void Mods_Reload(void);
     extern void Translations_Load(const char *lang);
@@ -306,7 +307,7 @@ int32_t WorldSwitch_To(const char *world, const char *season)
     snprintf(g_arcadeOpts->world, sizeof g_arcadeOpts->world, "%s", World_TagOf((WorldId)w));
     if (w == (int32_t)WORLD_9697 && season)
         snprintf(g_arcadeOpts->season, sizeof g_arcadeOpts->season, "%s", season);
-    if (g_arcadeIniPath)
+    if (save && g_arcadeIniPath)
         Settings_Save(g_arcadeOpts, g_arcadeIniPath);
     _worldOption = (uint16_t)w;
     if (same)
@@ -316,6 +317,80 @@ int32_t WorldSwitch_To(const char *world, const char *season)
             CareerSeasons_RunningSlug(), World_TagOf((WorldId)w), s[0] ? " " : "", s);
     reinstall((WorldId)w);
     return 0;
+}
+
+/* ---- the player's world, and one a contest has taken for itself ----
+ *
+ * OPTIONS -> WORLD chooses the player's world (WorldSwitch_To: SWOS.ini's). A career, a preset or a
+ * loaded save needs a world and season of its own and only borrows it (WorldSwitch_Borrow): it stays
+ * while the contest runs -- its CONTINUE needs the teams and leagues in memory -- and SWOS.ini keeps
+ * the player's meanwhile (WorldSwitch_Borrowed, src/swos_settings.c). With the contest given up,
+ * over or never started, WorldSwitch_Home: from CheckContinueAbortPrompt (the contest lost for
+ * another) and the main menu's loop (frontend.c). */
+static int32_t s_borrowed;
+static char    s_homeWorld[sizeof ((PlatformInitOptions *)0)->world];
+static char    s_homeSeason[sizeof ((PlatformInitOptions *)0)->season];    /* (SWOS.ini's) */
+static char    s_homeRunning[sizeof ((PlatformInitOptions *)0)->season];   /* (the one played) */
+
+int32_t WorldSwitch_Borrowed(void) { return s_borrowed; }
+
+/* The player's own, whatever is played: OPTIONS -> WORLD's row and list. */
+const char *WorldSwitch_HomeWorld(void)
+{
+    const char *w = s_borrowed ? s_homeWorld : g_arcadeOpts ? g_arcadeOpts->world : "";
+    return w[0] ? w : "9697";
+}
+const char *WorldSwitch_HomeSeason(void)
+{
+    return s_borrowed ? s_homeSeason : g_arcadeOpts ? g_arcadeOpts->season : "";
+}
+
+int32_t WorldSwitch_To(const char *world, const char *season)
+{
+    if (World_FromTag(world && world[0] ? world : "9697") < 0 || !g_arcadeOpts)
+        return -1;
+    s_borrowed = 0;
+    return switch_to(world, season, 1);
+}
+
+int32_t WorldSwitch_Borrow(const char *world, const char *season)
+{
+    extern const char *CareerSeasons_RunningSlug(void);
+    if (World_FromTag(world && world[0] ? world : "9697") < 0 || !g_arcadeOpts)
+        return -1;
+    if (!s_borrowed) {
+        snprintf(s_homeWorld, sizeof s_homeWorld, "%s", World_Tag());
+        snprintf(s_homeSeason, sizeof s_homeSeason, "%s", g_arcadeOpts->season);
+        snprintf(s_homeRunning, sizeof s_homeRunning, "%s", CareerSeasons_RunningSlug());
+        s_borrowed = 1;
+    }
+    return switch_to(world, season, 0);
+}
+
+/* Back in the player's world. 1 when that took a switch. */
+int32_t WorldSwitch_Home(void)
+{
+    extern const char *CareerSeasons_RunningSlug(void);
+    extern void InputSDL_ClearKeyState(void);
+    extern uint16_t _fireResetFlag;
+    if (!s_borrowed || s_onlineSwitched || !g_arcadeOpts)
+        return 0;
+    s_borrowed = 0;
+    const int32_t classic = World_FromTag(s_homeWorld) == (int32_t)WORLD_9697;
+    const int32_t away = strcmp(World_Tag(), s_homeWorld) != 0 ||
+                         strcmp(CareerSeasons_RunningSlug(), s_homeRunning) != 0;
+    switch_to(s_homeWorld, classic ? s_homeRunning : NULL, 0);
+    snprintf(g_arcadeOpts->season, sizeof g_arcadeOpts->season, "%s", s_homeSeason);
+    if (!away)
+        return 0;
+    /* (the key that left the contest, and anything pressed during the switch, is not the menu's) */
+    SDL_PumpEvents();
+    SDL_FlushEvents(SDL_KEYDOWN, SDL_TEXTINPUT);
+    SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEWHEEL);
+    SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_CONTROLLERDEVICEREMAPPED);
+    InputSDL_ClearKeyState();
+    _fireResetFlag = 1;
+    return 1;
 }
 
 /* The start's installs again, for the world `w` and the mods mods_start (main.c) now takes. */
@@ -362,7 +437,6 @@ static void reinstall(WorldId w)
  * start with them off would be -- SWOS.ini untouched -- and, after online play, the world and the
  * mods of before, again as a start. 1 when it switched (WorldSwitch_OnlineEnd then switches back). */
 static WorldId s_onlineBack;
-static int32_t s_onlineSwitched;
 
 int32_t WorldSwitch_OnlineBegin(void)
 {
@@ -405,7 +479,7 @@ void WorldSwitch_OnlineTest(void)
     exit(0);
 }
 
-/* SWOS_TEST_SWITCH=<world[:season]>,...: those switches, in order, before a test runs (the golden
+/* SWOS_TEST_SWITCH=<world[:season]>,...: those switches (~2627: borrowed; home: back), in order, before a test runs (the golden
  * careers: src/career_autopilot.c) -- what it then plays must be what a fresh start would. */
 void WorldSwitch_Test(void)
 {
@@ -418,7 +492,12 @@ void WorldSwitch_Test(void)
         char *colon = strchr(tok, ':');
         if (colon)
             *colon++ = 0;
-        if (WorldSwitch_To(tok, colon ? colon : "") != 0)
+        if (strcmp(tok, "home") == 0) {
+            WorldSwitch_Home();
+            continue;
+        }
+        if ((tok[0] == '~' ? WorldSwitch_Borrow(tok + 1, colon ? colon : "")
+                           : WorldSwitch_To(tok, colon ? colon : "")) != 0)
             fprintf(stderr, "[switch] test: no world '%s'\n", tok);
     }
 }
@@ -428,5 +507,6 @@ void WorldSwitch_Test(void)
 void Pristine_Keep(void *p, uint32_t n) { (void)p; (void)n; }
 const void *Pristine_Of(const void *p) { return p; }
 void WorldSwitch_OnlineTest(void) {}
+int32_t WorldSwitch_Home(void) { return 0; }
 
 #endif

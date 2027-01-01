@@ -297,10 +297,9 @@ static void main_refresh(void)
  * exactly at its last point: every player stands on its place, never short of it nor past it. The
  * places come from the picture's (run_places): each sprite stands where its player is in the logo
  * (6 px apart, as SWOS 2020's kEndPositions), so the swap does not jump. The legs step with the
- * distance covered (slower as the ease settles), the way it faces is the curve's direction. Drawn
- * into the 8bpp menu picture (ModApi_Frame) from menuDrawn, in the menu's coordinates (the wide
- * screen's margin added): the main menu is redrawn whole each frame (its dos_redraw), so nothing
- * under them needs keeping. */
+ * distance covered (slower as the ease settles), the way it faces is the curve's direction. Shown
+ * over the whole menu, its icons and logo too (run_show), from menuDrawn, in the menu's coordinates
+ * (the wide screen's margin added). */
 enum { kRunPlayers = 3, kRunImages = 24 };
 enum { kRunDelayMs = 500, kRunSettleMs = 540, kRunStridePx = 7 };   /* (kPlayersSettledDelay: 38 of 70) */
 /* The logo's place in the CREDITS entry (make_menus2020.py CREDITS_PICTURE_AT: keep the two the
@@ -578,30 +577,23 @@ static void run_update(void)
     }
 }
 
-/* One player's picture into the 8bpp frame at (x, y) -- its hot spot -- 0 see-through. */
-static void run_blit(uint8_t *frame, int32_t stride, int32_t fh, int32_t pl, int32_t x, int32_t y)
+/* One player's picture at (x, y) of the frame -- its hot spot -- over all the menu shows, the
+ * buttons' icons and the logo too (menu_extras.c). */
+static void run_show(int32_t pl, int32_t x, int32_t y)
 {
+    extern void MenuExtras_Figure(const uint8_t *idx, int32_t stride, int32_t w, int32_t h, int32_t x, int32_t y);
+    uint8_t idx[32 * 32];
     const int32_t img = s_run[pl].image;
     if (img < 0 || img >= kRunImages || !s_runImg[img].pix)
         return;
     const int32_t w = s_runImg[img].w, h = s_runImg[img].h;
-    const int32_t x0 = x - s_runImg[img].cx, y0 = y - s_runImg[img].cy;
-    for (int32_t r = 0; r < h; r++) {
-        const int32_t fy = y0 + r;
-        if (fy < 0 || fy >= fh)
-            continue;
-        const uint8_t *src = s_runImg[img].pix + r * w;
-        uint8_t *dst = frame + fy * stride;
-        for (int32_t c = 0; c < w; c++) {
-            const int32_t fx = x0 + c;
-            const uint8_t v = src[c];
-            if (!v || fx < 0 || fx >= stride)
-                continue;
-            const uint8_t col = v < 16 ? (uint8_t)s_run[pl].colours[v] : v;
-            if (col)
-                dst[fx] = col;
-        }
+    if (w > 32 || h > 32)
+        return;
+    for (int32_t i = 0; i < w * h; i++) {
+        const uint8_t v = s_runImg[img].pix[i];
+        idx[i] = v < 16 ? (uint8_t)s_run[pl].colours[v] : v;
     }
+    MenuExtras_Figure(idx, w, w, h, x - s_runImg[img].cx, y - s_runImg[img].cy);
 }
 
 /* Each main-menu frame (menuDrawn): move them, and draw them over the menu (drawPlayers: the
@@ -609,20 +601,17 @@ static void run_blit(uint8_t *frame, int32_t stride, int32_t fh, int32_t pl, int
 static void run_menu_frame(void)
 {
     static const int32_t kOrder[kRunPlayers] = { 0, 2, 1 };
-    int32_t sw = 0, sh = 0, stride = 0;
+    extern void MenuExtras_FiguresBegin(void);
     if (!s_runState || !ModApi_IsMainMenu())
         return;
+    MenuExtras_FiguresBegin();
     run_update();
     if (s_runState < 2 || (s_runState == 4 && run_picture()))
         return;
-    uint8_t *frame = ModApi_Frame(&stride);
-    if (!frame || stride <= 0)
-        return;
-    ModApi_ScreenSize(&sw, &sh);
     const int32_t ox = ModApi_MenuMargin();
     for (int32_t k = 0; k < kRunPlayers; k++) {
         const int32_t i = kOrder[k];
-        run_blit(frame, stride, sh, i, ox + s_run[i].lastX, s_run[i].lastY);
+        run_show(i, ox + s_run[i].lastX, s_run[i].lastY);
     }
 }
 

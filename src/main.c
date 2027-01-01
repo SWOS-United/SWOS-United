@@ -713,9 +713,7 @@ static int mods_reload_test(PlatformInitOptions *o)
 #if (defined(__unix__) || defined(__APPLE__) || defined(__CYGWIN__)) && !defined(__EMSCRIPTEN__) && \
     !defined(SWOS_WASM_BUILD) && !defined(SWOS_ANDROID_BUILD) && !defined(SWOS_IOS_BUILD) && !defined(SWOS_SWITCH_BUILD)
 #include <spawn.h>
-#if defined(__CYGWIN__)
-#include <process.h>
-#endif
+#include "win_launch.h"
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -775,6 +773,9 @@ static void wait_for_parent(void)
     const pid_t parent = e ? (pid_t)atoi(e) : 0;
     int waited = 0;
     unsetenv("SWOS_RELAUNCH_PARENT");   /* (its own restart sets its own) */
+#if defined(__CYGWIN__)
+    WinLaunch_ForgetEnv("SWOS_RELAUNCH_PARENT");        /* (nor the setup's, and the game it starts) */
+#endif
     if (parent <= 0)
         return;
     while (kill(parent, 0) == 0 && waited < 10000) {
@@ -800,10 +801,10 @@ int32_t Main_Relaunch(void)
     s_selfArgv[0] = s_selfPath;
 #if defined(__CYGWIN__)
     /* (Cygwin's posix_spawn forks first, and its fork loads the program's file again: after an
-     *  update that is the new SWOS.exe, not the one running, and the fork fails. spawnv starts
-     *  the file as it is, without a fork) */
-    pid = (pid_t)spawnv(_P_NOWAIT, s_selfPath, (const char *const *)s_selfArgv);
-    if (pid == -1) {
+     *  update that is the new SWOS.exe, not the one running, and the fork fails. WinLaunch
+     *  starts the file as it is, without a fork, and without the console window of spawnv) */
+    pid = (pid_t)WinLaunch(s_selfArgv);
+    if (!pid) {
 #else
     if (posix_spawn(&pid, s_selfPath, NULL, NULL, s_selfArgv, environ) != 0) {
 #endif
@@ -1099,6 +1100,7 @@ int main(int argc, char **argv)
     opts.replay_auto_save = 0;    /* default: LATEST.SRP only, no dated copy per match */
     opts.replay_frame_overlay = 1;    /* (SWOS 2020's FRAME INFO OVERLAY: on) */
     opts.replay_half_speed = 0;
+    opts.replay_long = 0;         /* (the original's; TEAM TRAINING's are long whatever this says) */
     opts.replay_box_x = opts.replay_box_y = -1;
     opts.vol_music = opts.vol_chants = opts.vol_commentary = opts.vol_effects = 100;
     opts.netplay_name[0] = '\0';
@@ -1864,6 +1866,8 @@ int main(int argc, char **argv)
     ReplayRec_Configure(record_replay, opts.replay_auto_save);
     { extern void ReplayV2_ViewerConfigure(int32_t overlay, int32_t halfSpeed);
       ReplayV2_ViewerConfigure(opts.replay_frame_overlay, opts.replay_half_speed); }
+    { extern void Highlight_SetLongReplays(int32_t on);
+      Highlight_SetLongReplays(opts.replay_long); }
     { extern void AudioSDL_SetKindVolumes(int music, int chants, int commentary, int effects);
       AudioSDL_SetKindVolumes(opts.vol_music, opts.vol_chants, opts.vol_commentary, opts.vol_effects); }
 
@@ -2306,6 +2310,7 @@ int main(int argc, char **argv)
      * Set via the raw hint name so it compiles on any SDL2 (the macro is 2.24+)
      * and is ignored on Linux/WASM/older SDL. */
     SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
+    Platform_ScreenPixels();            /* (Cygwin's SDL2 does not look at the hint) */
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS |
                   SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {

@@ -310,17 +310,11 @@ static const struct {
 } kAgaPatches[] = {
     { "LOADER1", "setup/LOADER1_AGA.bmp", 200, 72 },
     { "MENUS2",  "setup/MENUS2_AGA.bmp",   72, 24 },
-    /* SWOS United's logo on the main menu (sprite 0xE0: MENUS2's 128x90 top left), over the
-     * ball above: scripts/make_menu_logo_aga.c makes it, in the menu's 256 colours (Playa,
-     * 2026-12-28). The OCS/ECS build's 16-colour one is grafs/MENUS2's (step_aga_amiga). */
-    { "MENUS2",  "setup/MENUS2_UNITED_AGA.bmp", 0, 0 },
 };
 
-/* 1 when it drew name's patches into img (all of them, in the list's order), 0 when name has
- * none, -1 on an error. */
+/* 1 when it drew the AGA ball into img, 0 when name has none, -1 on an error. */
 static int32_t apply_aga_patch(SdJob *job, const char *name, SgImage *img, char *err)
 {
-    int32_t drawn = 0;
     for (uint32_t i = 0; i < sizeof kAgaPatches / sizeof kAgaPatches[0]; i++) {
         if (strcmp(kAgaPatches[i].name, name) != 0)
             continue;
@@ -338,58 +332,9 @@ static int32_t apply_aga_patch(SdJob *job, const char *name, SgImage *img, char 
         for (int32_t row = 0; row < patch.h && rc == 0; row++)
             memcpy(img->px + (y + row) * img->w + x, patch.px + row * patch.w, (size_t)patch.w);
         SgImage_Free(&patch);
-        if (rc != 0)
-            return rc;
-        drawn = 1;
+        return rc == 0 ? 1 : rc;
     }
-    return drawn;
-}
-
-/* The OCS/ECS Amiga's main menu logo: the Amiga's own grafs/MENUS2.RAW (4 planes, 16 colours)
- * with SWOS United's logo, setup/MENUS2_UNITED_OCS.bmp, at its top left -- to
- * AGA_ONLY_DIR/grafs/MENUS2.RAW, which SwosData_FillAmigaDrawer copies over the drawer's grafs/
- * (the PC builds' grafs/ keeps the game's own). */
-#define OCS_LOGO_REL AGA_ONLY_DIR "/grafs/MENUS2.RAW"
-static int32_t make_ocs_menu_logo(SdJob *job, char *err)
-{
-    SgBuf raw, plain = { 0 }, out;
-    SgImage img, logo;
-    char path[1100];
-    int32_t w, h, rc;
-    if (SdSources_ReadAmiga(&job->src, "grafs/MENUS2.RAW", &raw, err) != 0)
-        return -1;
-    if (Sg_IsRnc(&raw)) {
-        rc = Sg_RncUnpack(&raw, &plain, err);
-        Sg_BufFree(&raw);
-        if (rc != 0)
-            return -1;
-    } else {
-        plain = raw;
-    }
-    rc = Sg_AmigaRawDimensions(plain.size, 4, &w, &h) == 0 ? Sg_AmigaRawDecode(&plain, w, h, 4, &img, err) : -1;
-    if (rc != 0 && !err[0])
-        snprintf(err, 256, "grafs/MENUS2.RAW is not a 4-plane picture (%u bytes)", (unsigned)plain.size);
-    Sg_BufFree(&plain);
-    if (rc != 0)
-        return -1;
-    Sg_PathJoin(path, sizeof path, job->resDir, "setup/MENUS2_UNITED_OCS.bmp");
-    if (SgImage_ReadBmp(&logo, path, err) != 0) {
-        SgImage_Free(&img);
-        return -1;
-    }
-    if (logo.w > img.w || logo.h > img.h) {
-        snprintf(err, 256, "setup/MENUS2_UNITED_OCS.bmp does not fit MENUS2");
-        rc = -1;
-    }
-    for (int32_t row = 0; row < logo.h && rc == 0; row++)
-        memcpy(img.px + row * img.w, logo.px + row * logo.w, (size_t)logo.w);
-    SgImage_Free(&logo);
-    if (rc == 0 && (rc = Sg_AmigaRawEncode(&img, 4, &out, err)) == 0) {
-        rc = write_packed(job, OCS_LOGO_REL, &out, err);
-        Sg_BufFree(&out);
-    }
-    SgImage_Free(&img);
-    return rc;
+    return 0;
 }
 
 static int32_t write_raw(SdJob *job, const char *rel, const SgImage *img, char *err)
@@ -515,10 +460,7 @@ static int32_t step_aga_amiga(SdJob *job, int32_t *done, int32_t total, char *er
             return -1;
         tick(job, done, total);
     }
-    if (make_ocs_menu_logo(job, err) != 0)
-        return -1;
-    tick(job, done, total);
-    logf_(job, "AGA from the Amiga: %d files, and the OCS/ECS menu logo", count);
+    logf_(job, "AGA from the Amiga: %d files", count);
     return 0;
 }
 
@@ -709,7 +651,7 @@ int32_t SwosData_Run(SdJob *job, char *err)
     if (info[SD_STEP_AGA_PC].ready)
         total += AGA_PC_COUNT;
     if (info[SD_STEP_AGA_AMIGA].ready)
-        total += (int32_t)(sizeof kAmigaPictures / sizeof kAmigaPictures[0]) + 1;   /* (+ the OCS logo) */
+        total += (int32_t)(sizeof kAmigaPictures / sizeof kAmigaPictures[0]);
     if (info[SD_STEP_TEAMS].ready)
         total += count_teams();
     if (info[SD_STEP_JAGUAR].ready)
@@ -1038,7 +980,6 @@ void SwosData_Installed(const char *assetsDir, SdInstalled out[SD_STEP_COUNT])
         snprintf(rel, sizeof rel, AGA_ONLY_DIR "/grafs_aga/%s.RAW", kAgaPatches[i].name);
         count_file(assetsDir, rel, &out[amiga ? SD_STEP_AGA_AMIGA : SD_STEP_AGA_PC]);
     }
-    count_file(assetsDir, OCS_LOGO_REL, &out[SD_STEP_AGA_AMIGA]);
 
     n = &out[SD_STEP_TEAMS];
     for (int32_t i = 0; g_sdAmigaCopy[i]; i++) {
@@ -1283,10 +1224,86 @@ static int32_t copy_tree(const char *src, const char *dst, const char *rel, char
     return count;
 }
 
+/* SWOS United's logo on the Amiga's main menu (Playa, 2026-12-28): the project's own drawings in
+ * setup/ (scripts/make_menu_logo_aga.c makes them), over the top left of MENUS2 -- sprite 0xE0, its
+ * 128x90 -- for the AGA program in 256 colours and for the OCS/ECS one in 16. To AGA_ONLY_DIR, which
+ * no PC build reads: the PC keeps the game's own.
+ *
+ * Drawn when an Amiga version is made, from the pictures the assets folder has, and not when the
+ * data is: as a part of the data it raised two parts' versions, and every PC player was asked to
+ * update for a picture only the Amiga shows -- again at each start where one of the original
+ * sources was gone (1.0C, 2026-12-29). Drawing it twice changes nothing. */
+static int32_t draw_logo(const char *assetsDir, const char *resDir, const char *const from[2], const char *to,
+                         const char *file, int32_t planes, char *err)
+{
+    SgBuf raw = { 0 }, plain = { 0 }, out = { 0 }, packed = { 0 };
+    SgImage img, logo;
+    char path[1100];
+    int32_t w, h, depth = 8, rc;
+    if (Sg_FindNoCase(assetsDir, from[0], path, sizeof path) != 0 &&
+        Sg_FindNoCase(assetsDir, from[1], path, sizeof path) != 0) {
+        snprintf(err, 256, "the game data is not complete: no %s", from[1]);
+        return -1;
+    }
+    if (Sg_ReadFile(path, &raw, err) != 0)
+        return -1;
+    if (Sg_IsRnc(&raw)) {
+        rc = Sg_RncUnpack(&raw, &plain, err);
+        Sg_BufFree(&raw);
+        if (rc != 0)
+            return -1;
+    } else {
+        plain = raw;
+    }
+    if (Sg_AmigaRawDimensions(plain.size, depth, &w, &h) != 0) {
+        depth = 4;
+        if (Sg_AmigaRawDimensions(plain.size, depth, &w, &h) != 0) {
+            snprintf(err, 256, "%s is not a menu picture (%u bytes)", from[1], (unsigned)plain.size);
+            Sg_BufFree(&plain);
+            return -1;
+        }
+    }
+    rc = Sg_AmigaRawDecode(&plain, w, h, depth, &img, err);
+    Sg_BufFree(&plain);
+    if (rc != 0)
+        return -1;
+    Sg_PathJoin(path, sizeof path, resDir ? resDir : "", file);
+    if (SgImage_ReadBmp(&logo, path, err) != 0) {
+        SgImage_Free(&img);
+        return -1;
+    }
+    if (logo.w > img.w || logo.h > img.h) {
+        snprintf(err, 256, "%s does not fit MENUS2", file);
+        rc = -1;
+    }
+    for (int32_t row = 0; row < logo.h && rc == 0; row++)
+        memcpy(img.px + row * img.w, logo.px + row * logo.w, (size_t)logo.w);
+    SgImage_Free(&logo);
+    if (rc == 0)
+        rc = Sg_AmigaRawEncode(&img, planes, &out, err);
+    SgImage_Free(&img);
+    if (rc == 0 && (rc = Sg_RncPackLikeSwosGfx(&out, &packed, err)) == 0) {
+        Sg_PathJoin(path, sizeof path, assetsDir, to);
+        rc = Sg_WriteFile(path, packed.data, packed.size, err);
+        Sg_BufFree(&packed);
+    }
+    Sg_BufFree(&out);
+    return rc == 0 ? 0 : -1;
+}
+
+static int32_t draw_amiga_logos(const char *assetsDir, const char *resDir, char *err)
+{
+    static const char *const kAga[2] = { AGA_ONLY_DIR "/grafs_aga/MENUS2.RAW", "grafs_aga/MENUS2.RAW" };
+    static const char *const kOcs[2] = { "grafs/MENUS2.RAW", "grafs/MENUS2.RAW" };
+    if (draw_logo(assetsDir, resDir, kAga, AGA_ONLY_DIR "/grafs_aga/MENUS2.RAW", "setup/MENUS2_UNITED_AGA.bmp", 8, err) != 0)
+        return -1;
+    return draw_logo(assetsDir, resDir, kOcs, AGA_ONLY_DIR "/grafs/MENUS2.RAW", "setup/MENUS2_UNITED_OCS.bmp", 4, err);
+}
+
 /* A ready drawer: the program (`programDir` holds SWOS.info and the SWOS drawer, as
  * SWOS-Amiga.zip unpacks) copied into `destDir`, then filled as above. */
-int32_t SwosData_MakeAmigaDrawer(const char *assetsDir, const char *programDir, const char *destDir,
-                                 int32_t withWorld, void (*log)(void *user, const char *line), void *user,
+int32_t SwosData_MakeAmigaDrawer(const char *assetsDir, const char *programDir, const char *resDir,
+                                 const char *destDir, int32_t withWorld, void (*log)(void *user, const char *line), void *user,
                                  char *err)
 {
     char from[1100], to[1100], drawer[1100];
@@ -1319,7 +1336,7 @@ int32_t SwosData_MakeAmigaDrawer(const char *assetsDir, const char *programDir, 
         log(user, line);
     }
     Sg_PathJoin(drawer, sizeof drawer, destDir, "SWOS");
-    return SwosData_FillAmigaDrawer(assetsDir, drawer, withWorld, log, user, err);
+    return SwosData_FillAmigaDrawer(assetsDir, drawer, resDir, withWorld, log, user, err);
 }
 
 /* ---- the WHDLoad package --------------------------------------------------- */
@@ -1457,6 +1474,8 @@ int32_t SwosData_MakeWhdload(const char *assetsDir, const char *drawerDir, const
                            "Amiga game and the PC game");
         return -1;
     }
+    if (draw_amiga_logos(assetsDir, resDir, err) != 0)
+        return -1;
     for (uint32_t i = 0; i < sizeof kTemplate / sizeof kTemplate[0]; i++) {
         Sg_PathJoin(probe, sizeof probe, resDir, kTemplate[i][1]);
         FILE *f = fopen(probe, "rb");
@@ -1547,7 +1566,7 @@ done:
     return rc;
 }
 
-int32_t SwosData_FillAmigaDrawer(const char *assetsDir, const char *drawerDir, int32_t withWorld,
+int32_t SwosData_FillAmigaDrawer(const char *assetsDir, const char *drawerDir, const char *resDir, int32_t withWorld,
                                  void (*log)(void *user, const char *line), void *user,
                                  char *err)
 {
@@ -1566,6 +1585,8 @@ int32_t SwosData_FillAmigaDrawer(const char *assetsDir, const char *drawerDir, i
                            "Amiga disks and the PC game");
         return -1;
     }
+    if (draw_amiga_logos(assetsDir, resDir, err) != 0)
+        return -1;
     for (uint32_t i = 0; i < sizeof kTrees / sizeof kTrees[0]; i++) {
         int32_t n = copy_tree(assetsDir, drawerDir, kTrees[i], err);
         if (n < 0)
@@ -1584,7 +1605,7 @@ int32_t SwosData_FillAmigaDrawer(const char *assetsDir, const char *drawerDir, i
         if (Sg_FindNoCase(amigaOnly, "grafs_aga", probe, sizeof probe) == 0 &&
             copy_tree(amigaOnly, drawerDir, "grafs_aga", err) < 0)
             return -1;
-        /* (and the OCS/ECS build's: its menu logo, make_ocs_menu_logo) */
+        /* (and the OCS/ECS program's: its menu logo, draw_amiga_logos) */
         if (Sg_FindNoCase(amigaOnly, "grafs", probe, sizeof probe) == 0 &&
             copy_tree(amigaOnly, drawerDir, "grafs", err) < 0)
             return -1;
